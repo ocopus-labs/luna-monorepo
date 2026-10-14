@@ -13131,7 +13131,12 @@
       "mounted": true,
       "public": false,
       "optionalAuth": false,
-      "roles": null,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
       "platformRoles": null,
       "permissions": null,
       "features": [

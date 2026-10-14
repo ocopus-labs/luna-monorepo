@@ -203,13 +203,25 @@ export class OrderAuditEntryDto {
   details?: Record<string, unknown>;
 }
 
+/**
+ * The table an order carries (`ORDER_TABLE_FIELDS`): display fields only,
+ * never the QR token, the QR image or the session's PIN.
+ */
+export class OrderTableDto {
+  id: string;
+  tableNumber: string;
+  displayName: string;
+  capacity: number;
+  status: string;
+}
+
 /** The order on `GET …/orders/:orderId` and `GET …/orders/by-number/:n`. */
 export class OrderDetailDto extends OrderDto {
   auditTrail: OrderAuditEntryDto[];
   timestamps: Record<string, unknown>;
   /** Payment rows on the order (Prisma rows; Decimals as strings). */
   payments: Record<string, unknown>[];
-  table?: Record<string, unknown> | null;
+  table?: OrderTableDto | null;
   staff?: { id: string; name: string | null; email: string } | null;
 }
 

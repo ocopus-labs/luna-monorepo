@@ -106,6 +106,7 @@ import {
   pinStillRequired,
   tableNotSeated,
 } from './qr-order-guard';
+import { ORDER_TABLE_INCLUDE } from 'src/lib/tables/table-projection';
 
 /** A device id for a request that brought none (tests, internal calls). */
 const mintDevice = (): QrDevice => resolveQrDevice(undefined, undefined);
@@ -776,7 +777,7 @@ export class CustomerOrderService {
       },
     ];
 
-    let order: Prisma.OrderGetPayload<{ include: { table: true } }>;
+    let order: Prisma.OrderGetPayload<{ include: typeof ORDER_TABLE_INCLUDE }>;
     try {
       order = await this.prisma.$transaction(async (tx) => {
         const daily = await assignDailyNumber(tx, restaurant.id);
@@ -818,7 +819,7 @@ export class CustomerOrderService {
             // BE-QR-01: the column stays until a later drop; never true now.
             prepayRequired: false,
           },
-          include: { table: true },
+          include: ORDER_TABLE_INCLUDE,
         });
 
         await tx.auditLog.create({
@@ -951,7 +952,7 @@ export class CustomerOrderService {
   private async findOrderForToken(trackingToken: string) {
     const order = await this.prisma.order.findUnique({
       where: { trackingToken },
-      include: { table: true },
+      include: ORDER_TABLE_INCLUDE,
     });
     if (!order || order.deletedAt) {
       throw new NotFoundException('Order not found');

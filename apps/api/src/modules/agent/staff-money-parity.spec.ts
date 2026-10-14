@@ -97,7 +97,6 @@ const STAFF_TOOLS = [
   'estimate-wait-time',
   'find-customer-by-phone',
   'find-delivery-zone-for-point',
-  'generate-table-qr',
   'get-active-orders',
   'get-business-subscription',
   'get-customer',

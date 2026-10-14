@@ -231,7 +231,13 @@ describe('BE-29 approval policy', () => {
 
   it('accepting through the generic PATCH …/status records the acceptor too', async () => {
     const { service, order } = setup();
-    await service.updateOrderStatus('r-1', 'o-1', 'u-7', { status: 'active' } as never, MANAGER);
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-7',
+      { status: 'active' } as never,
+      MANAGER,
+    );
     expect(order().status).toBe('active');
     expect(order().acceptedById).toBe('u-7');
   });
@@ -239,7 +245,9 @@ describe('BE-29 approval policy', () => {
   it('a lost race (decided by someone else under the lock) leaves no acceptor', async () => {
     const { db, service, order } = setup();
     db.onLock('orders', () => Object.assign(order(), { status: 'cancelled' }));
-    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER).catch(() => undefined);
+    await service
+      .acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER)
+      .catch(() => undefined);
     expect(order().acceptedById).toBeUndefined();
   });
 
@@ -351,6 +359,49 @@ describe('BE-ORD-05 kitchen view of GET /orders/active', () => {
     const { service, findMany } = stub();
     await service.getActiveOrders('r-1', 'st-1');
     expect(statusesQueried(findMany)).not.toContain('pending_approval');
+  });
+});
+
+describe('order reads carry only the table display fields', () => {
+  // The full table row holds the QR token, the stored QR image and the
+  // session's PIN and device HMACs; staff (STAFF, ACCOUNTANT, KDS) get none.
+  const DISPLAY = {
+    id: true,
+    tableNumber: true,
+    displayName: true,
+    capacity: true,
+    status: true,
+  };
+
+  it('GET /orders/active (POS, KDS) selects the display columns only', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const { service } = setup();
+    (service as any).prisma = {
+      order: { findMany },
+      kitchenStation: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    await service.getActiveOrders('r-1');
+    expect(findMany.mock.calls[0][0].include.table).toEqual({
+      select: DISPLAY,
+    });
+  });
+
+  it('GET /orders and GET /orders/:id select the display columns only', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const count = jest.fn().mockResolvedValue(0);
+    const findFirst = jest.fn().mockResolvedValue(null);
+    const { service } = setup();
+    (service as any).prisma = { order: { findMany, count, findFirst } };
+    await service.getOrders('r-1', { limit: 20, offset: 0 });
+    expect(findMany.mock.calls[0][0].include.table).toEqual({
+      select: DISPLAY,
+    });
+    await service.getOrderById('r-1', 'o-1').catch(() => undefined);
+    await service.getOrderByNumber('r-1', 'ORD-1').catch(() => undefined);
+    for (const [args] of findFirst.mock.calls) {
+      expect(args.include.table).toEqual({ select: DISPLAY });
+    }
+    expect(findFirst).toHaveBeenCalledTimes(2);
   });
 });
 

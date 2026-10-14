@@ -27,8 +27,8 @@ export interface TableSession {
   staffId?: string;
   staffName?: string;
   /**
-   * BE-OO-26: the session's 4-digit QR PIN. Staff reads only (the table
-   * drawer, `GET …/tables/:id/qr-pin`, the KOT); never on a public route.
+   * BE-OO-26: the session's 4-digit QR PIN. Read only through
+   * `GET …/tables/:id/qr-pin` and the KOT; table reads never carry it.
    */
   qrPin?: string;
 

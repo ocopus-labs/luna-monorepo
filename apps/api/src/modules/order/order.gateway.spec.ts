@@ -602,6 +602,66 @@ describe('OrderGateway', () => {
     });
   });
 
+  describe('business-room order payloads carry no table secrets', () => {
+    const withTable = () => ({
+      id: 'o1',
+      status: 'preparing',
+      tableId: 't-4',
+      table: {
+        id: 't-4',
+        tableNumber: '4',
+        displayName: 'Window 4',
+        capacity: 4,
+        status: 'occupied',
+        qrToken: 'qr_secret_token',
+        qrCode: {
+          url: 'https://x/order/cafe/4?t=qr_secret_token',
+          dataUrl: 'data:image/png;base64,AAA',
+        },
+        currentSession: { qrPin: '4821', qrPinDevices: ['hmac-1'] },
+        maintenanceLog: [{ action: 'cleaned' }],
+      },
+    });
+
+    it.each([
+      ['order:created', 'emitOrderCreated'],
+      ['order:updated', 'emitOrderUpdated'],
+    ] as const)(
+      '%s reduces the table to its display fields',
+      (event, method) => {
+        const { gateway, roomEmit } = makeGateway();
+        gateway[method]('biz-1', withTable());
+        const [, payload] = roomEmit.mock.calls.find(([e]) => e === event)!;
+        expect((payload as { table: unknown }).table).toEqual({
+          id: 't-4',
+          tableNumber: '4',
+          displayName: 'Window 4',
+          capacity: 4,
+          status: 'occupied',
+        });
+        expect(JSON.stringify(payload)).not.toMatch(
+          /qr_secret_token|qrToken|qrCode|4821|hmac-1|currentSession/,
+        );
+      },
+    );
+
+    it('item:status reduces the nested order table too', () => {
+      const { gateway, roomEmit } = makeGateway();
+      gateway.emitItemStatusChanged('biz-1', {
+        orderId: 'o1',
+        itemId: 'i1',
+        status: 'ready',
+        order: withTable(),
+      });
+      const [, payload] = roomEmit.mock.calls.find(
+        ([e]) => e === 'item:status',
+      )!;
+      expect(JSON.stringify(payload)).not.toMatch(
+        /qr_secret_token|4821|hmac-1/,
+      );
+    });
+  });
+
   describe('table:updated (BE-TBL-03)', () => {
     it('relays a table change to the business room only, without PII', () => {
       const { gateway, to, roomEmit } = makeGateway();

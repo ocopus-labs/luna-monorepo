@@ -183,6 +183,10 @@ import {
   selfReportIdempotencyKey,
 } from 'src/lib/payments';
 import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
+import {
+  ORDER_TABLE_INCLUDE,
+  ORDER_TABLE_SELECT,
+} from 'src/lib/tables/table-projection';
 
 /**
  * Provenance and links another *service* stamps on an order it is creating.
@@ -506,7 +510,7 @@ export class OrderService {
     const order = r.snapshotted
       ? await tx.order.findFirst({
           where: { id: orderId, restaurantId: businessId },
-          include: { table: true },
+          include: ORDER_TABLE_INCLUDE,
         })
       : written.order;
     return {
@@ -1999,7 +2003,7 @@ export class OrderService {
           idempotencyKey,
         },
       },
-      include: { table: true },
+      include: ORDER_TABLE_INCLUDE,
     });
     if (!existing) return null;
     assertSameRequest(existing.idempotencyHash, fingerprint);
@@ -2113,7 +2117,7 @@ export class OrderService {
           auditTrail: auditTrail as unknown as object[],
         },
         include: {
-          table: true,
+          table: { select: ORDER_TABLE_SELECT },
         },
       });
       // AG-02: "Paid to Swiggy". The app collected from its customer and
@@ -2481,15 +2485,7 @@ export class OrderService {
         take: options?.limit || 50,
         skip: options?.offset || 0,
         include: {
-          table: {
-            select: {
-              id: true,
-              tableNumber: true,
-              displayName: true,
-              capacity: true,
-              status: true,
-            },
-          },
+          table: { select: ORDER_TABLE_SELECT },
           staff: {
             select: { id: true, name: true, email: true },
           },
@@ -2604,7 +2600,7 @@ export class OrderService {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, restaurantId: businessId, deletedAt: null },
       include: {
-        table: true,
+        table: { select: ORDER_TABLE_SELECT },
         staff: {
           select: { id: true, name: true, email: true },
         },
@@ -2623,7 +2619,7 @@ export class OrderService {
     const order = await this.prisma.order.findFirst({
       where: { orderNumber, restaurantId: businessId, deletedAt: null },
       include: {
-        table: true,
+        table: { select: ORDER_TABLE_SELECT },
         staff: {
           select: { id: true, name: true, email: true },
         },
@@ -2661,7 +2657,7 @@ export class OrderService {
       },
       orderBy: { createdAt: 'desc' },
       include: {
-        table: true,
+        table: { select: ORDER_TABLE_SELECT },
         staff: {
           select: { id: true, name: true, email: true },
         },
@@ -3005,7 +3001,7 @@ export class OrderService {
 
     const updated = await tx.order.findFirst({
       where: { id: order.id, restaurantId: order.restaurantId },
-      include: { table: true },
+      include: ORDER_TABLE_INCLUDE,
     });
     return { order: updated, state };
   }
@@ -3567,7 +3563,7 @@ export class OrderService {
 
         const updated = await tx.order.findFirst({
           where: { id: orderId, restaurantId: businessId },
-          include: { table: true },
+          include: ORDER_TABLE_INCLUDE,
         });
         return {
           order: updated,
@@ -3953,7 +3949,7 @@ export class OrderService {
           // Idempotent re-send from a KDS: nothing to change.
           const order = await tx.order.findFirst({
             where: { id: orderId, restaurantId: businessId },
-            include: { table: true },
+            include: ORDER_TABLE_INCLUDE,
           });
           return { order, derived: null, previousStatus: existing.status };
         }
@@ -3993,7 +3989,7 @@ export class OrderService {
         });
         const order = await tx.order.findFirst({
           where: { id: orderId, restaurantId: businessId },
-          include: { table: true },
+          include: ORDER_TABLE_INCLUDE,
         });
         return { order, derived, previousStatus: existing.status };
       },
@@ -4100,7 +4096,7 @@ export class OrderService {
         });
         const order = await tx.order.findFirst({
           where: { id: orderId, restaurantId: businessId },
-          include: { table: true },
+          include: ORDER_TABLE_INCLUDE,
         });
         return {
           order,
@@ -4434,7 +4430,7 @@ export class OrderService {
   ) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, restaurantId: businessId, deletedAt: null },
-      include: { table: true },
+      include: ORDER_TABLE_INCLUDE,
     });
 
     if (!order) {
@@ -4491,7 +4487,7 @@ export class OrderService {
         tableNumber: targetTable.tableNumber,
         auditTrail: auditTrail as unknown as object[],
       },
-      include: { table: true },
+      include: ORDER_TABLE_INCLUDE,
     });
 
     // End source table session, start target table session
@@ -4912,7 +4908,7 @@ export class OrderService {
               },
             ] as object[],
           },
-          include: { table: true },
+          include: ORDER_TABLE_INCLUDE,
         });
         await OrderService.repointStockRows(
           tx,
@@ -5680,7 +5676,7 @@ export class OrderService {
         });
         return tx.order.findFirst({
           where: { id: orderId, restaurantId: businessId },
-          include: { table: true },
+          include: ORDER_TABLE_INCLUDE,
         });
       },
     );
@@ -5789,7 +5785,7 @@ export class OrderService {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, restaurantId: businessId, deletedAt: null },
       include: {
-        table: true,
+        table: { select: ORDER_TABLE_SELECT },
         staff: { select: { id: true, name: true } },
         payments: {
           where: { deletedAt: null, restaurantId: businessId },

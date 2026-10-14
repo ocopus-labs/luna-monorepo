@@ -20878,7 +20878,11 @@
             "type": "string"
           },
           "table": {
-            "additionalProperties": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderTableDto"
+              }
+            ],
             "nullable": true,
             "type": "object"
           },
@@ -21975,6 +21979,33 @@
         },
         "required": [
           "summary"
+        ],
+        "type": "object"
+      },
+      "OrderTableDto": {
+        "properties": {
+          "capacity": {
+            "type": "number"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tableNumber": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tableNumber",
+          "displayName",
+          "capacity",
+          "status"
         ],
         "type": "object"
       },
@@ -30621,6 +30652,31 @@
         ],
         "type": "object"
       },
+      "TableEnvelopeDto": {
+        "properties": {
+          "table": {
+            "$ref": "#/components/schemas/TableResponseDto"
+          }
+        },
+        "required": [
+          "table"
+        ],
+        "type": "object"
+      },
+      "TableListResponseDto": {
+        "properties": {
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/TableResponseDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tables"
+        ],
+        "type": "object"
+      },
       "TablePositionDto": {
         "properties": {
           "floor": {
@@ -30643,6 +30699,144 @@
         "required": [
           "x",
           "y"
+        ],
+        "type": "object"
+      },
+      "TableQrLinkDto": {
+        "properties": {
+          "generatedAt": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "TableResponseDto": {
+        "properties": {
+          "areaId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "callsMutedUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "capacity": {
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currentSession": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TableSessionResponseDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "dimensions": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maintenanceLog": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "position": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "qrCode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TableQrLinkDto"
+              }
+            ],
+            "description": "MANAGER+ only.",
+            "nullable": true,
+            "type": "object"
+          },
+          "qrPausedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "reservations": {
+            "description": "Today's active bookings (`GET …/tables` only).",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "restaurantId": {
+            "type": "string"
+          },
+          "rotation": {
+            "type": "number"
+          },
+          "seatLayout": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "shape": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tableNumber": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "dimensions",
+          "seatLayout",
+          "settings",
+          "maintenanceLog",
+          "id",
+          "restaurantId",
+          "tableNumber",
+          "displayName",
+          "capacity",
+          "shape",
+          "status",
+          "areaId",
+          "rotation",
+          "currentSession",
+          "qrPausedAt",
+          "callsMutedUntil",
+          "createdAt",
+          "updatedAt"
         ],
         "type": "object"
       },
@@ -30684,6 +30878,55 @@
           "bottom",
           "left"
         ],
+        "type": "object"
+      },
+      "TableSessionResponseDto": {
+        "properties": {
+          "currentTotal": {
+            "description": "Live running total of the session's order; null when unresolvable.",
+            "nullable": true,
+            "type": "number"
+          },
+          "customerCount": {
+            "type": "number"
+          },
+          "itemCount": {
+            "type": "number"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "partySize": {
+            "type": "number"
+          },
+          "qrSeated": {
+            "type": "boolean"
+          },
+          "reservationId": {
+            "type": "string"
+          },
+          "source": {
+            "description": "`manual`, `order`, `reservation` or `waitlist`.",
+            "type": "string"
+          },
+          "staffId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "staffName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "waitlistEntryId": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "TableSettingsDto": {
@@ -56797,6 +57040,7 @@
             "description": ""
           }
         },
+        "summary": "The stored code (link + image). MANAGER+, like generate and rotate: the\nlink carries the table's QR token, which lets a phone order on the table.",
         "tags": [
           "Qr"
         ]
@@ -58903,6 +59147,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -58998,6 +59249,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableEnvelopeDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -59081,6 +59339,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableEnvelopeDto"
+                }
+              }
+            },
             "description": ""
           }
         },

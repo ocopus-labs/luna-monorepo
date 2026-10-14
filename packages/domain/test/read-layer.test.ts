@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CATALOG_CHANGE_SCOPES,
   ORDER_PII_FIELDS,
+  ORDER_TABLE_FIELDS,
+  TABLE_QR_ROLES,
+  canReadTableQr,
   catalogScopesForSections,
   menuForRole,
   menuItemForRole,
@@ -10,6 +13,7 @@ import {
   toPersistedOrders,
   toPersistedTable,
   toSocketOrder,
+  toStaffTable,
   withoutMenuCost,
   withoutMenuItemCost,
 } from '../src/read-layer';
@@ -250,5 +254,112 @@ describe('image presets', () => {
       expect(t).not.toMatch(/dpr_auto|w_auto/);
       expect(IMAGE_PRESET_SPECS[p].w1).toBeGreaterThan(0);
     }
+  });
+});
+
+const fullTable = {
+  id: 't1',
+  restaurantId: 'b1',
+  tableNumber: '4',
+  displayName: 'Window 4',
+  capacity: 4,
+  status: 'occupied',
+  areaId: 'a1',
+  position: { x: 10, y: 20 },
+  qrToken: 'qr_secret_token',
+  qrCode: {
+    url: 'https://x/order/s/4?t=qr_secret_token',
+    dataUrl: 'data:image/png;base64,AAA',
+    generatedAt: '2026-10-01T00:00:00.000Z',
+  },
+  maintenanceLog: [{ action: 'cleaned' }],
+  currentSession: {
+    orderId: 'o1',
+    orderNumber: 'A-1',
+    startedAt: '2026-10-14T10:00:00.000Z',
+    source: 'order',
+    currentTotal: 640,
+    itemCount: 3,
+    qrPin: '4821',
+    qrPinDevices: ['hmac1'],
+  },
+};
+
+describe('order table projection', () => {
+  it('reduces an included table on the socket order to the display fields', () => {
+    const s = toSocketOrder({ ...order, table: fullTable }) as Record<string, unknown>;
+    expect(Object.keys(s.table as object).sort()).toEqual([...ORDER_TABLE_FIELDS].sort());
+    expect(JSON.stringify(s)).not.toMatch(/qr_secret_token|4821|hmac1|dataUrl/);
+  });
+
+  it('passes a null table through', () => {
+    const s = toSocketOrder({ ...order, table: null }) as Record<string, unknown>;
+    expect(s.table).toBeNull();
+  });
+});
+
+describe('staff table projection', () => {
+  it('never carries the QR token, the session PIN or its device HMACs', () => {
+    const json = JSON.stringify(toStaffTable(fullTable));
+    expect(json).not.toMatch(/qr_secret_token|qrToken|qrCode|4821|qrPin|hmac1/);
+    const t = toStaffTable(fullTable) as Record<string, unknown>;
+    expect(t.currentSession).toEqual({
+      orderId: 'o1',
+      orderNumber: 'A-1',
+      startedAt: '2026-10-14T10:00:00.000Z',
+      source: 'order',
+      currentTotal: 640,
+      itemCount: 3,
+    });
+    expect(t.position).toEqual({ x: 10, y: 20 });
+    expect(t.maintenanceLog).toEqual([{ action: 'cleaned' }]);
+  });
+
+  it('with withQr keeps the link and its date, never the token column or the image', () => {
+    const t = toStaffTable(fullTable, { withQr: true }) as Record<string, unknown>;
+    expect(t.qrCode).toEqual({
+      url: 'https://x/order/s/4?t=qr_secret_token',
+      generatedAt: '2026-10-01T00:00:00.000Z',
+    });
+    expect(t).not.toHaveProperty('qrToken');
+    expect(JSON.stringify(t)).not.toMatch(/dataUrl|4821|hmac1/);
+  });
+
+  it('reduces bookings to the floor fields: no guest phone, email or requests', () => {
+    const t = toStaffTable({
+      ...fullTable,
+      reservations: [
+        {
+          id: 'r1',
+          customerName: 'Asha',
+          customerPhone: 'enc:phone',
+          customerEmail: 'enc:email',
+          specialRequests: 'nut allergy',
+          createdBy: 'u1',
+          partySize: 2,
+          reservationTime: '19:30',
+          status: 'confirmed',
+          notes: 'window',
+        },
+      ],
+    }) as { reservations: Record<string, unknown>[] };
+    expect(t.reservations).toEqual([
+      { id: 'r1', customerName: 'Asha', partySize: 2, reservationTime: '19:30', status: 'confirmed', notes: 'window' },
+    ]);
+  });
+
+  it('QR links are for MANAGER+ only', () => {
+    expect(TABLE_QR_ROLES).toEqual(['super_admin', 'franchise_owner', 'restaurant_owner', 'manager']);
+    expect(canReadTableQr('manager')).toBe(true);
+    expect(canReadTableQr('staff')).toBe(false);
+    expect(canReadTableQr('accountant')).toBe(false);
+    expect(canReadTableQr(undefined)).toBe(false);
+  });
+
+  it('passes non-objects through and never mutates its input', () => {
+    expect(toStaffTable(null)).toBeNull();
+    const before = JSON.stringify(fullTable);
+    toStaffTable(fullTable, { withQr: true });
+    expect(JSON.stringify(fullTable)).toBe(before);
   });
 });

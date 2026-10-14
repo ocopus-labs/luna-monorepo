@@ -119,6 +119,16 @@ export const ORDER_PII_FIELDS = [
 export const SOCKET_CUSTOMER_FIELDS = ['id', 'name'] as const;
 
 /**
+ * The only fields of an included `table` an order carries on the wire (HTTP
+ * order reads, KDS, the `order:*` socket events). The full row holds the QR
+ * secret (`qrToken`, `qrCode` with the token in its URL) and the session's
+ * QR PIN and device HMACs; none of that belongs on an order. The API selects
+ * exactly these columns (`ORDER_TABLE_SELECT`) and {@link toSocketOrder}
+ * reduces `table` to them again before a broadcast.
+ */
+export const ORDER_TABLE_FIELDS = ['id', 'tableNumber', 'displayName', 'capacity', 'status'] as const;
+
+/**
  * Order fields a device never stores on top of {@link ORDER_PII_FIELDS}: guest
  * free text (`deliveryNotes`, `feedback`) and nested relations that carry
  * contact or payment detail (`delivery` holds the customer's address, phone
@@ -176,12 +186,14 @@ function projectOrder<T>(order: T, customerFields: readonly string[]): T {
   const copy: Record<string, unknown> = { ...(order as Record<string, unknown>) };
   for (const field of ORDER_PII_FIELDS) delete copy[field];
   if ('customer' in copy) copy.customer = pick(copy.customer, customerFields);
+  if ('table' in copy) copy.table = pick(copy.table, ORDER_TABLE_FIELDS);
   return copy as T;
 }
 
 /**
  * An order as the `business:<id>` room may see it: no contact data, an
- * included `customer` reduced to `{id, name}`. Non-objects pass through.
+ * included `customer` reduced to `{id, name}`, an included `table` reduced to
+ * {@link ORDER_TABLE_FIELDS}. Non-objects pass through.
  */
 export function toSocketOrder<T>(order: T): T {
   return projectOrder(order, SOCKET_CUSTOMER_FIELDS);
@@ -253,6 +265,119 @@ export function toPersistedTable<T>(table: T): T {
   const record = pick(table, PERSISTED_TABLE_FIELDS) as Record<string, unknown>;
   if (record.currentSession && typeof record.currentSession === 'object') {
     record.currentSession = pick(record.currentSession, PERSISTED_TABLE_SESSION_FIELDS);
+  }
+  return record as T;
+}
+
+// ── Staff table projection (HTTP responses) ───────────────────────────────
+
+/**
+ * The fields of a table any member of the business may read from the table
+ * and floor-plan routes (allow-list). Never `qrToken`; `qrCode` only through
+ * {@link toStaffTable} with `withQr` (roles in {@link TABLE_QR_ROLES}).
+ * `reservations` (reduced to {@link STAFF_TABLE_RESERVATION_FIELDS}) and
+ * `area` are the relations those routes include.
+ */
+export const STAFF_TABLE_FIELDS = [
+  'id',
+  'restaurantId',
+  'tableNumber',
+  'displayName',
+  'capacity',
+  'position',
+  'shape',
+  'dimensions',
+  'status',
+  'areaId',
+  'rotation',
+  'seatLayout',
+  'currentSession',
+  'qrPausedAt',
+  'callsMutedUntil',
+  'settings',
+  'maintenanceLog',
+  'createdAt',
+  'updatedAt',
+  'reservations',
+  'area',
+] as const;
+
+/**
+ * The fields of a table's `currentSession` a staff response carries. Never
+ * the session's QR PIN (`qrPin`: staff with the table permission read it from
+ * `GET …/tables/:id/qr-pin`) or the device HMACs that passed the PIN check
+ * (`qrPinDevices`: server only).
+ */
+export const STAFF_TABLE_SESSION_FIELDS = [
+  'orderId',
+  'orderNumber',
+  'startedAt',
+  'source',
+  'staffId',
+  'staffName',
+  'customerCount',
+  'partySize',
+  'reservationId',
+  'waitlistEntryId',
+  'qrSeated',
+  'currentTotal',
+  'itemCount',
+] as const;
+
+/**
+ * The fields of a booking on a table read (today's bookings on the floor):
+ * who, how many, when, status and the host's note. Never the guest's phone
+ * or email (encrypted at rest; `GET …/reservations` decrypts them for the
+ * booking screens), special requests or who created it.
+ */
+export const STAFF_TABLE_RESERVATION_FIELDS = [
+  'id',
+  'tableId',
+  'customerName',
+  'partySize',
+  'reservationDate',
+  'reservationTime',
+  'duration',
+  'status',
+  'notes',
+] as const;
+
+/**
+ * Roles that may read a table's QR link on table reads: the roles that
+ * generate, rotate and print codes (`…/qr/table/:id`, MANAGER+). The link
+ * carries `qrToken`, the secret that lets a phone place orders on the table.
+ */
+export const TABLE_QR_ROLES: readonly string[] = [
+  'super_admin',
+  'franchise_owner',
+  'restaurant_owner',
+  'manager',
+];
+
+/** True when `role` may read a table's QR link. */
+export function canReadTableQr(role: string | null | undefined): boolean {
+  return !!role && TABLE_QR_ROLES.includes(role);
+}
+
+/**
+ * A table as a staff response carries it: {@link STAFF_TABLE_FIELDS}, the
+ * session reduced to {@link STAFF_TABLE_SESSION_FIELDS}, and with `withQr`
+ * the QR link as `qrCode: { url, generatedAt }` (never the stored image or
+ * `qrToken`). Non-objects pass through.
+ */
+export function toStaffTable<T>(table: T, opts: { withQr?: boolean } = {}): T {
+  if (!table || typeof table !== 'object' || Array.isArray(table)) return table;
+  const source = table as Record<string, unknown>;
+  const record = pick(source, STAFF_TABLE_FIELDS) as Record<string, unknown>;
+  if (record.currentSession && typeof record.currentSession === 'object') {
+    record.currentSession = pick(record.currentSession, STAFF_TABLE_SESSION_FIELDS);
+  }
+  if (Array.isArray(record.reservations)) {
+    record.reservations = record.reservations.map((r) => pick(r, STAFF_TABLE_RESERVATION_FIELDS));
+  }
+  if (opts.withQr && source.qrCode && typeof source.qrCode === 'object') {
+    const qr = pick(source.qrCode, ['url', 'generatedAt']) as Record<string, unknown>;
+    if (typeof qr.url === 'string') record.qrCode = qr;
   }
   return record as T;
 }

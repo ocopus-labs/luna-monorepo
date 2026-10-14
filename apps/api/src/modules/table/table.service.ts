@@ -286,16 +286,18 @@ export class TableService {
     });
 
     const withTotals = await this.attachLiveSessionTotals(restaurantId, tables);
-    // BE-OO-26: staff see the session PIN, never the device hashes.
-    return withTotals.map((t) => redactTableQr(t, true));
+    // BE-OO-26: no session PIN or device hashes past the service; the
+    // controllers also apply the staff allow-list (`presentTable`).
+    return withTotals.map((t) => redactTableQr(t));
   }
 
   async findById(restaurantId: string, id: string): Promise<Table | null> {
     const table = await this.prisma.table.findFirst({
       where: { id, restaurantId },
     });
-    // BE-OO-26: staff see the session PIN, never the device hashes.
-    return table ? redactTableQr(table, true) : null;
+    // BE-OO-26: no session PIN or device hashes past the service; the
+    // controllers also apply the staff allow-list (`presentTable`).
+    return table ? redactTableQr(table) : null;
   }
 
   async findByIdOrFail(restaurantId: string, id: string): Promise<Table> {
@@ -374,8 +376,9 @@ export class TableService {
     // Filtering to `occupied` is exactly the billing sweep, so this path needs
     // totals at least as much as the unfiltered one.
     const withTotals = await this.attachLiveSessionTotals(restaurantId, tables);
-    // BE-OO-26: staff see the session PIN, never the device hashes.
-    return withTotals.map((t) => redactTableQr(t, true));
+    // BE-OO-26: no session PIN or device hashes past the service; the
+    // controllers also apply the staff allow-list (`presentTable`).
+    return withTotals.map((t) => redactTableQr(t));
   }
 
   async update(

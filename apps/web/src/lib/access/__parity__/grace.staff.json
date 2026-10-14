@@ -435,7 +435,7 @@
     "takePayment": true,
     "transfer": false,
     "maskNames": false,
-    "qrView": true,
+    "qrView": false,
     "qrManage": false,
     "qrRotate": false,
     "reservations": {

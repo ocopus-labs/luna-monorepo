@@ -7,8 +7,8 @@ type PinDb = Pick<Prisma.TransactionClient, 'table'>;
 /**
  * A table row without the QR secrets in its session: `qrPinDevices` always
  * (device hashes are for the PIN check only), and `qrPin` too unless
- * `keepPin` (staff table reads keep it for the table drawer; MCP / assistant
- * output and audit rows never carry it).
+ * `keepPin`. Table reads drop both; staff read the PIN from
+ * `GET …/tables/:id/qr-pin`. Responses also go through `presentTable`.
  */
 export function redactTableQr<T extends { currentSession?: unknown }>(
   table: T,
@@ -46,11 +46,12 @@ export function sessionQrPin(session: unknown): string | null {
  * (sessions started before PINs existed, or a table set `occupied` by hand
  * with no session). `null` when the table isn't seated: no session, no PIN.
  *
- * Staff-only: the PIN lives in the session JSON, which no public route
- * returns (staff table reads keep `qrPin`; MCP output and audit rows drop it,
- * see `redactTableQr`). The write is conditional on the row's `updatedAt`, so it can't
- * overwrite a session change made since the read; on a lost race the winner's
- * PIN is read back.
+ * Staff-only: the PIN lives in the session JSON, which no route returns
+ * (table reads, MCP output and audit rows drop it, see `redactTableQr` and
+ * `presentTable`); `GET …/tables/:id/qr-pin` and the KOT are the readers.
+ * The write is conditional on the row's `updatedAt`, so it can't overwrite a
+ * session change made since the read; on a lost race the winner's PIN is
+ * read back.
  */
 export async function ensureTableQrPin(
   db: PinDb,

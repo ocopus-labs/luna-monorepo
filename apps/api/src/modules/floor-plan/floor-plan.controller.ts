@@ -16,9 +16,12 @@ import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
 import {
   BusinessRoles,
+  CurrentBusinessUser,
   RequireBusinessFeature,
+  type RequestBusinessUser,
   UserSession,
 } from 'src/lib/common';
+import { presentTables } from 'src/lib/tables';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { FloorPlanService } from './floor-plan.service';
 import {
@@ -32,6 +35,14 @@ import {
   UpdateFloorAreaDto,
   UpdateFloorFixtureDto,
 } from './dto';
+
+/** An area with its tables reduced to what the caller's role may read. */
+function presentArea<A extends { tables: readonly unknown[] }>(
+  area: A,
+  role: string,
+): A {
+  return { ...area, tables: presentTables(area.tables, role) };
+}
 
 /**
  * The floor plan: areas (rooms/floors), their fixtures, and the atomic layout
@@ -47,18 +58,27 @@ export class FloorPlanController {
   /** Every area with its tables (live status, as `GET /tables`) and fixtures. */
   @Get()
   @ApiOkResponse({ type: FloorAreaListResponseDto })
-  async list(@Param('businessId') businessId: string) {
-    return this.floorPlan.listAreas(businessId);
+  async list(
+    @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
+  ) {
+    const { areas, unassignedTables } =
+      await this.floorPlan.listAreas(businessId);
+    return {
+      areas: areas.map((a) => presentArea(a, member.role)),
+      unassignedTables: presentTables(unassignedTables, member.role),
+    };
   }
 
   @Get(':areaId')
   @ApiOkResponse({ type: FloorAreaEnvelopeDto })
   async get(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Param('areaId') areaId: string,
   ) {
     const area = await this.floorPlan.getArea(businessId, areaId);
-    return { area };
+    return { area: presentArea(area, member.role) };
   }
 
   @Post()
@@ -70,6 +90,7 @@ export class FloorPlanController {
   )
   async create(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Body() dto: CreateFloorAreaDto,
     @Session() session: UserSession,
   ) {
@@ -78,7 +99,7 @@ export class FloorPlanController {
       dto,
       session.user.id,
     );
-    return { area };
+    return { area: presentArea(area, member.role) };
   }
 
   @Patch(':areaId')
@@ -90,6 +111,7 @@ export class FloorPlanController {
   )
   async update(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Param('areaId') areaId: string,
     @Body() dto: UpdateFloorAreaDto,
     @Session() session: UserSession,
@@ -100,7 +122,7 @@ export class FloorPlanController {
       dto,
       session.user.id,
     );
-    return { area };
+    return { area: presentArea(area, member.role) };
   }
 
   /** 409 `FLOOR_AREA_NOT_EMPTY` while tables remain in the area. */
@@ -135,6 +157,7 @@ export class FloorPlanController {
   )
   async saveLayout(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Param('areaId') areaId: string,
     @Body() dto: SaveFloorLayoutDto,
     @Session() session: UserSession,
@@ -145,7 +168,7 @@ export class FloorPlanController {
       dto,
       session.user.id,
     );
-    return { area };
+    return { area: presentArea(area, member.role) };
   }
 
   @Post(':areaId/fixtures')
