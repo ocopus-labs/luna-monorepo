@@ -1,4 +1,5 @@
 import { toApiError } from '@ocopus/contract';
+import { NATIVE_OAUTH_PATHS, type NativeOAuthProvider } from '@ocopus/domain/browser';
 import { DEFAULT_TIMEOUT_MS, apiUrl } from '../http/clients';
 
 /**
@@ -74,6 +75,20 @@ export interface StaffAuth {
     callbackURL: string;
     errorCallbackURL?: string;
   }): Promise<{ url: string }>;
+  /**
+   * Native apps only (TAURI-07): start a sign-in through the system browser.
+   * Device-signed (the bearer transport); returns the URL to open there.
+   */
+  nativeOAuthStart(input: {
+    provider: NativeOAuthProvider;
+    codeChallenge: string;
+    redirectUri: string;
+  }): Promise<{ url: string }>;
+  /**
+   * Native apps only: trade the one-time code from the callback (and the PKCE
+   * verifier) for a device-bound session; the transport keeps the token.
+   */
+  nativeOAuthExchange(input: { code: string; codeVerifier: string }): Promise<{ user: StaffUser }>;
   /** Second factor after `two-factor` (Better Auth `twoFactor` plugin, TOTP). */
   verifyTotp(input: { code: string; trustDevice?: boolean }): Promise<{ user: StaffUser }>;
   /** Second factor with a single-use backup code (`AUTH-FR-02`). */
@@ -180,6 +195,16 @@ export function createStaffAuth(options: StaffAuthOptions): StaffAuth {
       const result = await call<{ url?: string }>('POST', '/sign-in/social', input);
       if (!result?.url) throw new Error('Sign-in returned no provider URL');
       return { url: result.url };
+    },
+    async nativeOAuthStart(input) {
+      const result = await call<{ url?: string }>('POST', NATIVE_OAUTH_PATHS.start, input);
+      if (!result?.url) throw new Error('Sign-in returned no browser URL');
+      return { url: result.url };
+    },
+    async nativeOAuthExchange(input) {
+      const result = await call<{ user?: StaffUser }>('POST', NATIVE_OAUTH_PATHS.exchange, input);
+      if (!result?.user) throw new Error('Sign-in returned no user');
+      return { user: result.user };
     },
     async verifyTotp(input) {
       const result = await call<{ user?: StaffUser }>('POST', '/two-factor/verify-totp', input);

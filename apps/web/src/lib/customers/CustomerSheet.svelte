@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveText } from '$lib/files/save';
   import {
     ApiError,
     consentEventLabel,
@@ -144,13 +145,8 @@
     if (!c) return;
     try {
       const json = await fetchCustomerDataExport(client, p.businessId, c.id);
-      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `customer-${c.id}.json`;
-      a.click();
-      // The blob holds personal data: release it as soon as the save starts.
-      setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      // Personal data: saveFile releases the blob as soon as the save starts.
+      await saveText(json, `customer-${c.id}.json`, 'application/json');
       toast.success('Customer data exported');
     } catch (e) {
       toast.error(toPresentedError(e).message);

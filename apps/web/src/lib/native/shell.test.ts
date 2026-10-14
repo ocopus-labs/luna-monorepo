@@ -98,6 +98,23 @@ describe('App Links (NAT-03)', () => {
     });
   });
 
+  it('hands the sign-in callback to the pending sign-in, never to the router (TAURI-07)', () => {
+    expect(resolveDeepLink('com.ocopuslabs.luna://auth/callback?code=abc')).toEqual({
+      kind: 'auth-callback',
+      code: 'abc',
+      error: null,
+    });
+    expect(resolveDeepLink('https://app.example.in/auth/callback?error=access_denied')).toEqual({
+      kind: 'auth-callback',
+      code: null,
+      error: 'access_denied',
+    });
+    expect(resolveDeepLink('com.ocopuslabs.luna://other/path')).toEqual({ kind: 'ignore' });
+    expect(resolveDeepLink('http://app.example.in/auth/callback?code=x')).toEqual({
+      kind: 'ignore',
+    });
+  });
+
   it('ignores anything that is not an https URL', () => {
     expect(resolveDeepLink('javascript:alert(1)')).toEqual({ kind: 'ignore' });
     expect(resolveDeepLink('http://app.example.in/x')).toEqual({ kind: 'ignore' });

@@ -44,9 +44,30 @@
                 <data android:host="${appLinkHost}" />
                 <data android:pathPrefix="/invite/" />
                 <data android:pathPrefix="/pair/" />
+                <!-- Google sign-in through the system browser returns here
+                     with a one-time code (TAURI-07, $lib/auth/native-google.ts). -->
+                <data android:path="/auth/callback" />
+            </intent-filter>
+
+            <!-- The same sign-in callback on the app's own scheme, for when
+                 Android hasn't verified the App Links host (always, until the
+                 domain is chosen): <applicationId>://auth/callback. The code
+                 in it is single use, 60 s, and only redeemable with this
+                 install's device key and PKCE verifier, so another app that
+                 claims the scheme gets nothing usable. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" android:host="auth" android:path="/callback" />
             </intent-filter>
 
         </activity>
+
+        <!-- The App Links host, for the sign-in callback choice (NativeSignIn.kt). -->
+        <meta-data
+            android:name="ocopus.appLinkHost"
+            android:value="${appLinkHost}" />
 
         <!-- Push (NAT-02): the status-bar icon and the fallback channel for an
              FCM notification message that names none. The server always sets

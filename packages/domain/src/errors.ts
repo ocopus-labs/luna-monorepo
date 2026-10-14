@@ -2178,6 +2178,31 @@ export const ERROR_CODES = {
       'The business already has 5 pairing codes waiting. Use one or wait for them to expire (10 minutes).',
   },
 
+  // ── Native sign-in (TAURI-07 / NAT: Google through the system browser) ──
+  NATIVE_SIGN_IN_DEVICE_REQUIRED: {
+    httpStatus: 403,
+    area: 'devices',
+    description:
+      'App sign-in through the system browser starts and finishes only on a request the app signed with its device key.',
+  },
+  NATIVE_SIGN_IN_REDIRECT_INVALID: {
+    httpStatus: 400,
+    area: 'devices',
+    description:
+      'The app asked to return to an address that is not one of its registered callbacks (the app scheme or its App Link).',
+  },
+  NATIVE_SIGN_IN_INVALID: {
+    httpStatus: 401,
+    area: 'devices',
+    description:
+      'The one-time sign-in code is wrong, expired (60 seconds), already used, or was issued to another device (deliberately one answer for all). Start the sign-in again.',
+  },
+  NATIVE_SIGN_IN_RATE_LIMITED: {
+    httpStatus: 429,
+    area: 'devices',
+    description: 'Too many app sign-in attempts from this device. Wait a minute and try again.',
+  },
+
   // ── Socket acks only ─────────────────────────────────────────────────
   INVALID_SLUG: {
     httpStatus: null,

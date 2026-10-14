@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveFile } from '$lib/files/save';
   import {
     daysLeftLabel,
     exportInventoryCsv,
@@ -238,14 +239,7 @@
     try {
       const blob = await exportInventoryCsv(client, p.businessId, { category, status, kind, q });
       const name = `inventory-${dateKey(Date.now(), { timeZone: p.timezone })}.csv`;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = name;
-      document.body.append(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      await saveFile(blob, name);
       toast.success('Export ready', { description: name });
     } catch (e) {
       // 413 EXPORT_TOO_LARGE carries its own words ("Export by category").

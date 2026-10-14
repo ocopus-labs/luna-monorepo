@@ -1,3 +1,4 @@
+import { saveText } from '$lib/files/save';
 import {
   formatDateTime,
   messageText,
@@ -28,12 +29,7 @@ export function conversationMarkdown(
 }
 
 export function downloadText(filename: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  void saveText(text, filename, 'text/markdown;charset=utf-8');
 }
 
 export function exportFilename(title: string): string {

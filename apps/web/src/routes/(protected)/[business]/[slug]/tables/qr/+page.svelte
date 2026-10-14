@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveText } from '$lib/files/save';
   import { formatDateTime, generateMissingQrs, generateTableQr, rotateTableQr, type TableView } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { Button, ConfirmDialog, CopyButton, DropdownMenu, EmptyState, ErrorState, Icon, IconButton, QrCode, Skeleton, toast } from '@ocopus/ui';
@@ -71,12 +72,7 @@
   function csv() {
     const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
     const body = ['Table,Number,Section,Link', ...all.filter((x) => x.qr).map((x) => [x.name, x.number, x.section, x.qr!.url].map(esc).join(','))].join('\n');
-    const url = URL.createObjectURL(new Blob([body], { type: 'text/csv' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${t.slug}-table-links.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    void saveText(body, `${t.slug}-table-links.csv`, 'text/csv');
   }
 
   let viewFor = $state<TableView | null>(null);

@@ -29,8 +29,11 @@ import { staffSessionCache, withSessionCache } from './session-cache';
 import {
   createDeviceSessionBinder,
   deviceBearer,
+  deviceBearerResponse,
   trustedOriginsFor,
 } from './device-bearer';
+import { nativeOAuth } from './native-oauth';
+import { writePlatformAudit } from '../billing/platform-audit';
 
 // Initialize Dodo Payments client
 const dodoPaymentsClient = process.env.DODO_PAYMENTS_API_KEY
@@ -132,6 +135,11 @@ export const createAuthConfig = (
           select: { deviceId: true },
         }),
       ),
+      // Google sign-in in the native apps through the system browser, with a
+      // device-bound one-time code (TAURI-07 shared design, native-oauth.ts).
+      nativeOAuth({
+        audit: (entry) => writePlatformAudit(prisma, entry),
+      }),
       // Email OTP Plugin
       emailOTP({
         async sendVerificationOTP({ email, otp, type }) {
@@ -214,6 +222,9 @@ export const createAuthConfig = (
             }),
           ]
         : []),
+      // Last: the device's session token, device id and pending second
+      // factor, read from the response every other plugin left (TAURI-03).
+      deviceBearerResponse(),
     ],
 
     // Advanced features

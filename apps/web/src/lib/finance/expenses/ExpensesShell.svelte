@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadApiFileOrToast } from '$lib/files/save';
   import {
     expenseKeys,
     fetchExpenseCategories,
@@ -180,7 +181,7 @@
                 {#if exportHref && access.exportCsv}
                   <DropdownMenu.Item
                     class="sm:hidden"
-                    onSelect={() => (window.location.href = exportHref!)}
+                    onSelect={() => void downloadApiFileOrToast(exportHref!)}
                     ><Icon name="download" size={16} />Export CSV</DropdownMenu.Item
                   >
                 {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadApiFileOrToast } from '$lib/files/save';
   import AskPrompt from '$lib/assistant/AskPrompt.svelte';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
@@ -304,12 +305,7 @@
   function downloadCustomers() {
     piiOpen = false;
     if (!customersHref) return;
-    const a = document.createElement('a');
-    a.href = customersHref;
-    a.download = '';
-    document.body.append(a);
-    a.click();
-    a.remove();
+    void downloadApiFileOrToast(customersHref);
   }
 
   // an15: saved reports.

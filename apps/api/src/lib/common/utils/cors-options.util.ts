@@ -1,5 +1,9 @@
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
-import { CLIENT_HEADER, DEVICE_HEADERS } from '@ocopus/domain';
+import {
+  CLIENT_HEADER,
+  DEVICE_HEADERS,
+  TWO_FACTOR_PENDING_HEADER,
+} from '@ocopus/domain';
 import {
   frontendOrigins,
   marketingOrigins,
@@ -38,10 +42,21 @@ const DEVICE_ALLOWED_HEADERS = [
   'content-type',
   'idempotency-key',
   CLIENT_HEADER,
+  // The sealed pending second factor on a 2FA code step (two-factor-carry.ts).
+  TWO_FACTOR_PENDING_HEADER,
   ...Object.values(DEVICE_HEADERS),
 ];
-/** Response headers a native app must read. */
-const DEVICE_EXPOSED_HEADERS = ['set-auth-token', 'x-ocopus-device-id'];
+/**
+ * Response headers a native app must read: the session token and device id
+ * after a sign-in, the sealed pending second factor after a 2FA password
+ * step, and an export's file name (the app saves downloads itself).
+ */
+const DEVICE_EXPOSED_HEADERS = [
+  'set-auth-token',
+  'x-ocopus-device-id',
+  TWO_FACTOR_PENDING_HEADER,
+  'content-disposition',
+];
 
 /**
  * Whether a request (or its preflight) is device-signed: it carries, or

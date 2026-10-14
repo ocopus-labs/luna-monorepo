@@ -4,6 +4,7 @@
     STORAGE_KEYS,
     browserStorage,
     isAuthCode,
+    postSignInPath,
     rememberPlanIntent,
     rememberSignupSource,
     safeReturnTo,
@@ -26,7 +27,14 @@
   import { withQuery } from '$lib/url';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
-  import { browserStaffAuth, type PendingSignupConsent } from '$lib/session/staff';
+  import { afterSignIn, browserStaffAuth, type PendingSignupConsent } from '$lib/session/staff';
+  import { goAfterSignIn } from '$lib/auth/after-sign-in';
+  import {
+    NativeSignInError,
+    googleSignInAvailable,
+    signInWithGoogleNative,
+    usesNativeGoogle,
+  } from '$lib/auth/native-google';
   import GoogleIcon from '$lib/shell/GoogleIcon.svelte';
 
   const appName = publicEnv().PUBLIC_APP_NAME;
@@ -102,9 +110,30 @@
     }
   }
 
+  // The apps: Google through the system browser (TAURI-07), same account
+  // rules as the web (a new Google account is created, then asked for
+  // consent on first entry).
+  const offerGoogle = googleSignInAvailable();
+  const nativeGoogle = usesNativeGoogle();
+
   async function signUpWithGoogle() {
     googleLoading = true;
     failure = null;
+    if (nativeGoogle) {
+      try {
+        const user = await signInWithGoogleNative();
+        await afterSignIn(user);
+        await goAfterSignIn(postSignInPath(user, returnTo));
+        return;
+      } catch (error) {
+        if (!(error instanceof NativeSignInError && error.reason === 'cancelled')) {
+          failure = toPresentedAuthError(error);
+        }
+      } finally {
+        googleLoading = false;
+      }
+      return;
+    }
     try {
       // Google sign-ups get the consent step on first entry (AUTH-FR-30).
       const { url } = await browserStaffAuth().signInSocial({
@@ -233,17 +262,19 @@
   </Button>
 </form>
 
-<OrDivider />
+{#if offerGoogle}
+  <OrDivider />
 
-<Button
-  variant="outline"
-  block
-  loading={googleLoading}
-  disabled={submitting}
-  onclick={signUpWithGoogle}
->
-  {#if !googleLoading}<GoogleIcon />{/if} Continue with Google
-</Button>
+  <Button
+    variant="outline"
+    block
+    loading={googleLoading}
+    disabled={submitting}
+    onclick={signUpWithGoogle}
+  >
+    {#if !googleLoading}<GoogleIcon />{/if} Continue with Google
+  </Button>
+{/if}
 
 <p class="text-sm text-muted-foreground">
   Already have an account?
