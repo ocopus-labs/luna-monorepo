@@ -719,6 +719,46 @@ export const ERROR_CODES = {
     description:
       'The managerApprovalToken is expired, already used, issued to another cashier, or for a different discount.',
   },
+  MANAGER_APPROVAL_REQUEST_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'orders',
+    description:
+      'No remote approval request with that id at this business (or, on the till routes, it is not the caller’s own).',
+  },
+  MANAGER_APPROVAL_REQUEST_CLOSED: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'The remote approval request was already decided, cancelled, claimed or has expired. `details.status` is where it stands.',
+  },
+  MANAGER_APPROVAL_REQUEST_LIMIT: {
+    httpStatus: 429,
+    area: 'orders',
+    description:
+      'Too many open remote approval requests from this cashier, or this approver reached the daily cap of remote approvals.',
+  },
+  MANAGER_APPROVAL_SELF: {
+    httpStatus: 403,
+    area: 'orders',
+    description: 'An approver cannot decide their own remote approval request.',
+  },
+  MANAGER_APPROVAL_ORDER_CLOSED: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'The order a remote approval request is bound to is no longer open (paid, cancelled or deleted).',
+  },
+  REAUTH_REQUIRED: {
+    httpStatus: 403,
+    area: 'auth',
+    description:
+      'Approving needs fresh re-authentication: a biometric-unlocked request from your own device, your password, or a sign-in within the last 5 minutes. `details.methods` lists what this request can use.',
+  },
+  REAUTH_FAILED: {
+    httpStatus: 403,
+    area: 'auth',
+    description: 'The password given for re-authentication is not right.',
+  },
   ORDER_APPROVAL_REQUIRES_MANAGER: {
     httpStatus: 403,
     area: 'orders',

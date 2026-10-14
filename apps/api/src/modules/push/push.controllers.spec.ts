@@ -167,6 +167,25 @@ describe('PushEventsListener', () => {
     );
   });
 
+  it('a till’s remote approval request → E8 once per request, the requester suppressed', async () => {
+    const { l, fanout } = harness();
+    await l.onApprovalRequested({
+      businessId: 'biz',
+      requestId: 'mar-1',
+      actorUserId: 'u-staff',
+    });
+    expect(fanout.add).toHaveBeenCalledWith(
+      'approval_request',
+      {
+        event: 'approval_request',
+        businessId: 'biz',
+        requestId: 'mar-1',
+        actorUserId: 'u-staff',
+      },
+      { jobId: 'push-e8-mar-1' },
+    );
+  });
+
   it('an online order → E2 straight away, no escalation', async () => {
     const { l, fanout } = harness({
       orderSource: 'online',

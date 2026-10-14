@@ -7,3 +7,4 @@ export * from './report-builder.dto';
 export * from './reports.dto';
 export * from './home.dto';
 export * from './trends.dto';
+export * from './owner-home.dto';

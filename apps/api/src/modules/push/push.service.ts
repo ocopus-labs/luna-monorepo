@@ -35,6 +35,7 @@ import { isAllowedWebPushEndpoint } from './config/push.config';
 import { buildTestContent } from './push-payload';
 import { PUSH_SEND_QUEUE, pushJobId, type PushSendJob } from './push-queues';
 import type {
+  PushAlertDto,
   PushBusinessPrefsDto,
   PushConfigResponseDto,
   PushDeviceDto,
@@ -42,6 +43,9 @@ import type {
   UpdatePushBusinessPrefsDto,
   UpsertPushSubscriptionDto,
 } from './dto';
+
+/** Owner home's alerts window (native-apps-brief §2.2: 7 days). */
+export const ALERTS_WINDOW_MS = 7 * 24 * 3_600_000;
 
 /** Hex SHA-256 of an endpoint or token: lookup and uniqueness (D-B12). */
 export function pushAddressHash(address: string): string {
@@ -521,5 +525,58 @@ export class PushService {
         subscription: { userId: scope.userId },
       },
     });
+  }
+
+  /**
+   * The caller's own pushes from this business over the last seven days
+   * (native-apps-brief §2.2: "a 7-day list of the user's own pushes"), from
+   * the fan-out rows in `notification_logs` that list them as a recipient.
+   * Bodies are the lock-screen text, which never carries money or PII.
+   */
+  async listAlerts(
+    businessId: string,
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<{ alerts: PushAlertDto[]; since: Date }> {
+    const since = new Date(now.getTime() - ALERTS_WINDOW_MS);
+    const rows = await this.prisma.notificationLog.findMany({
+      where: {
+        restaurantId: businessId,
+        type: 'push',
+        createdAt: { gte: since },
+        metadata: { path: ['userIds'], array_contains: [userId] },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: {
+        id: true,
+        subject: true,
+        body: true,
+        metadata: true,
+        createdAt: true,
+      },
+    });
+    const alerts: PushAlertDto[] = [];
+    for (const r of rows) {
+      const meta = (r.metadata ?? {}) as Record<string, unknown>;
+      const event = typeof meta.event === 'string' ? meta.event : '';
+      if (!isPushEventKey(event)) continue;
+      const path =
+        typeof meta.path === 'string' &&
+        meta.path.startsWith('/') &&
+        !meta.path.startsWith('//')
+          ? meta.path
+          : null;
+      alerts.push({
+        id: r.id,
+        event,
+        eventId: PUSH_EVENTS[event].id,
+        title: r.subject ?? PUSH_EVENTS[event].label,
+        body: r.body,
+        path,
+        createdAt: r.createdAt,
+      });
+    }
+    return { alerts, since };
   }
 }

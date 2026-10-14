@@ -54,6 +54,7 @@ model Restaurant {
   managerPins           ManagerPin[]
   teamInvitations       TeamInvitation[]
   managerApprovals      ManagerApproval[]
+  managerApprovalRequests ManagerApprovalRequest[]
   gatewayAttempts       PendingGatewayAttempt[]
   qrBlocks              QrBlock[]
   customers             Customer[]
@@ -331,6 +332,44 @@ model ManagerApproval {
 
   @@index([restaurantId, createdAt])
   @@map("manager_approvals")
+}
+
+/// A till asking for a manager's approval from a phone (BE-NAT-01, NAT-08):
+/// the remote alternative to typing the PIN on the till. `pending` until an
+/// approver decides on Owner home (approve needs fresh re-auth) or it
+/// expires; an approved request is claimed once by the requesting cashier,
+/// which issues an ordinary single-use `manager_approvals` token. No token or
+/// PIN is stored here.
+model ManagerApprovalRequest {
+  id                String    @id @default(uuid())
+  restaurantId      String    @map("restaurant_id")
+  requestedByUserId String    @map("requested_by_user_id")
+  /// `discount` (the only action manager approval covers today).
+  action            String    @default("discount")
+  discountType      String    @map("discount_type")
+  discountValue     Decimal   @map("discount_value") @db.Decimal(10, 2)
+  orderId           String?   @map("order_id")
+  /// `pending` | `approved` | `denied` | `cancelled`; a pending row past `expiresAt` reads as expired.
+  status            String    @default("pending")
+  /// Pending: until it must be decided. Approved: until it must be claimed.
+  expiresAt         DateTime  @map("expires_at")
+  decidedByUserId   String?   @map("decided_by_user_id")
+  decidedByMemberId String?   @map("decided_by_member_id")
+  decidedAt         DateTime? @map("decided_at")
+  /// `device` | `password` | `session`: how the approver re-authenticated.
+  decidedVia        String?   @map("decided_via")
+  decidedDeviceId   String?   @map("decided_device_id")
+  claimedAt         DateTime? @map("claimed_at")
+  /// The token row issued at claim.
+  approvalId        String?   @unique @map("approval_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, status, expiresAt])
+  @@index([restaurantId, requestedByUserId, createdAt])
+  @@map("manager_approval_requests")
 }
 
 // ==================== FRANCHISE MODELS ====================

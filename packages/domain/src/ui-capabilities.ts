@@ -95,6 +95,8 @@ export const UI_CAPABILITIES = {
   'pos.coupons': op('coupons/applicable', 'GET', ['pos', 'coupons']),
   'pos.approvals.request': op('manager-approvals', 'POST', POS),
   'pos.approvals.approvers': op('manager-pin/approvers', 'GET', POS),
+  /** BE-NAT-01: ask a manager's phone instead of the PIN. */
+  'pos.approvals.remote': op('manager-approvals/requests', 'POST', POS),
   'pos.favorites': op('menu/favorites', 'POST', POS),
   'pos.availability': op(
     'menu/items/:itemId/toggle-availability',
@@ -387,6 +389,12 @@ export const UI_CAPABILITIES = {
   // ── Home (analytics-brief §6.1) ──────────────────────────────────────
   /** `analytics/overview`: STAFF never request it (ANL-FR-38). */
   'home.money': gate('analytics/overview'),
+  // Owner home (NAT-08): today's money (owners and managers only), the
+  // remote approvals inbox and the caller's own alerts.
+  'owner.today': gate('owner-home/today'),
+  'owner.approvals': gate('manager-approvals/pending'),
+  'owner.approvals.decide': gate('manager-approvals/:requestId/approve', 'POST'),
+  'owner.alerts': gate('push/alerts'),
   'home.setup': gate('onboarding'),
   'home.newOrder': gate('orders', 'POST', POS),
   'home.assistant': gate('agent/sessions', 'GET', ['ai-assistant']),

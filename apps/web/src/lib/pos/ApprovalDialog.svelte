@@ -19,8 +19,10 @@
     Input,
     Keypad,
     RadioGroup,
+    SegmentedControl,
     Skeleton,
   } from '@ocopus/ui';
+  import RemoteApproval from './RemoteApproval.svelte';
   import { managerPinSchema } from '@ocopus/validation';
   import { browserStaffClient } from '$lib/session/staff';
 
@@ -30,23 +32,38 @@
    * two-minute, single-use token for this exact discount, which the till
    * uses on the next quote and create only. The PIN is masked, never stored
    * and never autofilled; it leaves the device only in this request.
+   *
+   * With `remote` (BE-NAT-01, NAT-08) the cashier can instead ask an owner
+   * or manager who isn't at the till to approve from their phone; the
+   * answer arrives here and yields the same single-use token.
    */
   interface Props {
     open: boolean;
     businessId: string;
     discount: CartDiscount | null;
     currency: string;
+    /** Offer "Ask on a phone" (BE-NAT-01). */
+    remote?: boolean;
     onApproved: (approval: Approval) => void;
     onOpenChange: (open: boolean) => void;
   }
 
-  let { open, businessId, discount, currency, onApproved, onOpenChange }: Props = $props();
+  let {
+    open,
+    businessId,
+    discount,
+    currency,
+    remote = false,
+    onApproved,
+    onOpenChange,
+  }: Props = $props();
+  let mode = $state<'pin' | 'remote'>('pin');
   const client = browserStaffClient();
 
   const approvers = createQuery(() => ({
     queryKey: posKeys.approvers(businessId),
     queryFn: () => fetchApprovers(client, businessId),
-    enabled: open,
+    enabled: open && mode === 'pin',
     staleTime: 0,
   }));
 
@@ -124,7 +141,34 @@
       </Dialog.Description>
     </Dialog.Header>
 
-    {#if approvers.isError}
+    {#if remote}
+      <SegmentedControl
+        aria-label="How the manager approves"
+        value={mode}
+        options={[
+          { value: 'pin', label: 'PIN on this till' },
+          { value: 'remote', label: 'Ask on a phone' },
+        ]}
+        size="touch"
+        block
+        onValueChange={(v) => {
+          mode = v === 'remote' ? 'remote' : 'pin';
+          error = null;
+          pin = '';
+        }}
+      />
+    {/if}
+
+    {#if remote && mode === 'remote'}
+      <RemoteApproval
+        {businessId}
+        {discount}
+        onApproved={(approval) => {
+          onApproved(approval);
+          onOpenChange(false);
+        }}
+      />
+    {:else if approvers.isError}
       <ErrorState
         level={3}
         title="Couldn't load managers"

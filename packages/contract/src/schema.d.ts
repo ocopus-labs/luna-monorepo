@@ -4954,6 +4954,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/manager-approvals/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Owner home's approvals inbox: pending, unexpired requests here. */
+        get: operations["ManagerApprovalController_listPending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/manager-approvals/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ManagerApprovalController_createRemote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/manager-approvals/requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The till's own request (poll fallback when the socket is down). */
+        get: operations["ManagerApprovalController_getRemote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/manager-approvals/requests/{requestId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The requesting cashier withdraws a pending request. */
+        post: operations["ManagerApprovalController_cancelRemote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/manager-approvals/requests/{requestId}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Once approved, the requesting cashier exchanges it (once) for the same
+         *     two-minute, single-use `approvalToken` the PIN path returns.
+         */
+        post: operations["ManagerApprovalController_claimRemote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/manager-approvals/{requestId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve from a phone. Needs fresh re-auth (`reauth.method`): `device`
+         *     (biometric-unlocked, signed by the approver's own phone), `password`,
+         *     or `session` (signed in within 5 minutes); otherwise 403
+         *     `REAUTH_REQUIRED` listing the methods this request can use. Single-use
+         *     and idempotent; audited.
+         */
+        post: operations["ManagerApprovalController_approveRemote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/manager-approvals/{requestId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deny from a phone (no re-auth: it can only take a discount away). */
+        post: operations["ManagerApprovalController_rejectRemote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/manager-pin": {
         parameters: {
             query?: never;
@@ -6370,6 +6497,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/owner-home/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OwnerHomeController_today"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/payment-credentials": {
         parameters: {
             query?: never;
@@ -6767,6 +6910,27 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["PurchaseOrderController_markSent"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/push/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's own pushes from this business, last 7 days (Owner home,
+         *     NAT-08). Only rows that list the caller as a recipient; the text is the
+         *     lock-screen copy, which never carries money or customer data.
+         */
+        get: operations["PushBusinessController_alerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/business/{businessId}/push/subscriptions/{id}": {
@@ -13224,6 +13388,12 @@ export interface components {
              */
             unitPrice?: number;
         };
+        CreateRemoteApprovalDto: {
+            /** @description The exact discount to approve; the token issued later is valid for it only. */
+            discount: components["schemas"]["ManagerApprovalDiscountDto"];
+            /** @description Bind the request to an existing open order; omit for a new sale. */
+            orderId?: string;
+        };
         CreateReservationDto: {
             /** Format: email */
             customerEmail?: string;
@@ -16568,6 +16738,50 @@ export interface components {
             date: string;
             netSales: number;
         };
+        OwnerHomeHourDto: {
+            /** @description 0–23 on the business clock. */
+            hour: number;
+            /** @description The same hour on the comparison day. */
+            previousValue: number;
+            /** @description Gross value of the orders placed in the hour, business currency. */
+            value: number;
+        };
+        OwnerHomeTablesDto: {
+            occupied: number;
+            total: number;
+        };
+        OwnerHomeTodayDto: {
+            asOf: string;
+            /** @description M9: gross ÷ bills; null with no bills. */
+            averageBill: components["schemas"]["AnalyticsAverageFigureDto"];
+            /** @description M8. */
+            bills: components["schemas"]["AnalyticsCountFigureDto"];
+            comparison: components["schemas"]["AnalyticsComparisonDto"];
+            currency: string;
+            /** @description The current hour on the business clock. */
+            currentHour: number;
+            excluded: components["schemas"]["AnalyticsExcludedDto"];
+            /** @description Today by hour (placed time), with the comparison day's values. */
+            hours: components["schemas"]["OwnerHomeHourDto"][];
+            /** @description M1: bills settled today minus refunds made today. */
+            netSales: components["schemas"]["AnalyticsMoneyFigureDto"];
+            /** @description Orders open right now. */
+            openOrders: number;
+            /** @description M10: orders placed today (not cancelled). */
+            orders: number;
+            /** @description QR and online orders waiting for someone to accept them. */
+            pendingOrders: number;
+            /** @description Today's business day (`from` = `to`) in the outlet's timezone. */
+            range: components["schemas"]["AnalyticsRangeDto"];
+            /** @description Null when the business doesn't use tables. */
+            tables: components["schemas"]["OwnerHomeTablesDto"] | null;
+            /** @description Usual trading hours over the last 4 weeks; null with no orders. */
+            tradingHours: components["schemas"]["OwnerHomeTradingHoursDto"] | null;
+        };
+        OwnerHomeTradingHoursDto: {
+            first: number;
+            last: number;
+        };
         PairingCodeResponseDto: {
             /** @description `ABCD-EFGH`. Shown once; only its hash is stored. */
             code: string;
@@ -17139,6 +17353,28 @@ export interface components {
             /** @enum {string} */
             verdict: "within" | "short_open" | "short_closed" | "over";
         };
+        PushAlertDto: {
+            /** @description The lock-screen text: never an amount, a name or an item (D-B7). */
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @enum {string} */
+            event: "qr_waiting" | "manager_approval" | "order_ready" | "count_variance" | "low_stock" | "waiter_call" | "daily_summary" | "approval_request" | "device_attention";
+            /** @description E1–E9. */
+            eventId: string;
+            id: string;
+            /** @description The in-app path the notification opened, under the tenant base. */
+            path: string | null;
+            title: string;
+        };
+        PushAlertListDto: {
+            alerts: components["schemas"]["PushAlertDto"][];
+            /**
+             * Format: date-time
+             * @description Start of the window (now − 7 days).
+             */
+            since: string;
+        };
         PushBusinessPrefsDto: {
             businessId: string;
             enabled: boolean;
@@ -17555,6 +17791,92 @@ export interface components {
             paymentId: string;
             /** @description Already recorded by an earlier reject of the same order. */
             replay: boolean;
+        };
+        RemoteApprovalCancelledDto: {
+            id: string;
+            /** @enum {string} */
+            status: "cancelled";
+        };
+        RemoteApprovalCreatedDto: {
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+            /** @enum {string} */
+            status: "pending";
+        };
+        RemoteApprovalDecidedDto: {
+            /** Format: date-time */
+            decidedAt: string | null;
+            id: string;
+            /** @enum {string} */
+            status: "approved" | "denied";
+        };
+        RemoteApprovalDecisionDto: {
+            reauth?: components["schemas"]["RemoteApprovalReauthDto"];
+        };
+        RemoteApprovalPendingDiscountDto: {
+            /**
+             * @description What it takes off, from the server's order subtotal (display only; the
+             *     order routes compute the applied discount). Null for a percentage on a
+             *     new sale that has no server price yet.
+             */
+            amount: number | null;
+            /** @enum {string} */
+            type: "fixed" | "percentage";
+            value: number;
+        };
+        RemoteApprovalPendingDto: {
+            /** @enum {string} */
+            action: "discount";
+            /** Format: date-time */
+            createdAt: string;
+            discount: components["schemas"]["RemoteApprovalPendingDiscountDto"];
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+            /** @description The order it is bound to; null for a new sale not yet saved. */
+            order: components["schemas"]["RemoteApprovalPendingOrderDto"] | null;
+            /** @description The caller's own request (they can't decide it). */
+            own: boolean;
+            requestedBy: components["schemas"]["RemoteApprovalPendingRequesterDto"];
+        };
+        RemoteApprovalPendingListDto: {
+            requests: components["schemas"]["RemoteApprovalPendingDto"][];
+        };
+        RemoteApprovalPendingOrderDto: {
+            currency: string;
+            id: string;
+            orderNumber: string;
+            /** @description The server's order subtotal, in the order's currency. */
+            subtotal: number | null;
+        };
+        RemoteApprovalPendingRequesterDto: {
+            name: string | null;
+            userId: string;
+        };
+        RemoteApprovalReauthDto: {
+            /**
+             * @description `device` (biometric-unlocked, signed by your own phone), `password`, or `session` (signed in within 5 minutes).
+             * @enum {string}
+             */
+            method: "session" | "password" | "device";
+            /** @description With `method: password` only. Checked, never stored or logged. */
+            password?: string;
+        };
+        RemoteApprovalRequestStatusDto: {
+            /** @description The approval token was already issued for it. */
+            claimed: boolean;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decidedByName: string | null;
+            /**
+             * Format: date-time
+             * @description Pending: decide by. Approved: claim by.
+             */
+            expiresAt: string;
+            id: string;
+            /** @enum {string} */
+            status: "approved" | "expired" | "pending" | "cancelled" | "denied";
         };
         RemoveDeviceTokenDto: {
             token: string;
@@ -28589,6 +28911,166 @@ export interface operations {
             };
         };
     };
+    ManagerApprovalController_listPending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteApprovalPendingListDto"];
+                };
+            };
+        };
+    };
+    ManagerApprovalController_createRemote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRemoteApprovalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteApprovalCreatedDto"];
+                };
+            };
+        };
+    };
+    ManagerApprovalController_getRemote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteApprovalRequestStatusDto"];
+                };
+            };
+        };
+    };
+    ManagerApprovalController_cancelRemote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteApprovalCancelledDto"];
+                };
+            };
+        };
+    };
+    ManagerApprovalController_claimRemote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerApprovalResponseDto"];
+                };
+            };
+        };
+    };
+    ManagerApprovalController_approveRemote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteApprovalDecisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteApprovalDecidedDto"];
+                };
+            };
+        };
+    };
+    ManagerApprovalController_rejectRemote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteApprovalDecidedDto"];
+                };
+            };
+        };
+    };
     ManagerApprovalController_setOwnPin: {
         parameters: {
             query?: never;
@@ -31145,6 +31627,27 @@ export interface operations {
             };
         };
     };
+    OwnerHomeController_today: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerHomeTodayDto"];
+                };
+            };
+        };
+    };
     PaymentCredentialsController_getAll: {
         parameters: {
             query?: never;
@@ -31842,6 +32345,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurchaseOrderResponseDto"];
+                };
+            };
+        };
+    };
+    PushBusinessController_alerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushAlertListDto"];
                 };
             };
         };

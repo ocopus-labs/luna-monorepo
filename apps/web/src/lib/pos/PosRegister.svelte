@@ -1365,7 +1365,9 @@
       </p>
       <div class="grid auto-cols-fr grid-flow-col gap-2">
         {#if access.managerApproval}
-          <Button class="h-12 px-2" onclick={() => (approvalOpen = true)}>Manager PIN</Button>
+          <Button class="h-12 px-2" onclick={() => (approvalOpen = true)}
+            >{access.remoteApproval ? 'Ask a manager' : 'Manager PIN'}</Button
+          >
         {/if}
         <Button
           variant="outline"
@@ -2004,6 +2006,7 @@
     open={approvalOpen}
     {businessId}
     {currency}
+    remote={access.remoteApproval}
     discount={register.cart.discount}
     onApproved={(a) => {
       register.approval = {

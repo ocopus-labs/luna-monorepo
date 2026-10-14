@@ -352,9 +352,10 @@ describe('PushService business prefs', () => {
     const owner = PushService.offeredEvents(USER_ROLES.RESTAURANT_OWNER, []);
     expect(owner).not.toContain('qr_waiting');
     expect(owner).not.toContain('count_variance');
-    expect(owner).not.toContain('approval_request');
     expect(owner).not.toContain('device_attention');
     expect(owner).toContain('daily_summary');
+    // BE-NAT-01 (NAT-08) produces E8 now.
+    expect(owner).toContain('approval_request');
   });
 
   it('400 PUSH_EVENT_NOT_ALLOWED when STAFF asks for E4 or E7', async () => {
@@ -486,5 +487,73 @@ describe('PushService business prefs', () => {
         quietEnd: null,
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('PushService.listAlerts (Owner home, NAT-08)', () => {
+  it('reads only this business, pushes, the last 7 days, and rows listing the caller', async () => {
+    const now = new Date('2026-10-14T08:00:00Z');
+    const findMany = jest.fn(async () => [
+      {
+        id: 'log-1',
+        subject: 'Approval requested',
+        body: 'A till at Spice Route is waiting for your approval.',
+        metadata: {
+          event: 'approval_request',
+          userIds: ['u-owner'],
+          path: '/restaurant/spice-route/owner?approval=mar-1',
+        },
+        createdAt: now,
+      },
+      {
+        id: 'log-2',
+        subject: 'x',
+        body: 'x',
+        metadata: { event: 'not_an_event', userIds: ['u-owner'] },
+        createdAt: now,
+      },
+      {
+        id: 'log-3',
+        subject: null,
+        body: 'Spice Route',
+        metadata: { event: 'daily_summary', path: '//evil.example/x' },
+        createdAt: now,
+      },
+    ]);
+    const svc = new PushService(
+      { notificationLog: { findMany } } as any,
+      pushConfig(),
+      queue(),
+    );
+    const out = await svc.listAlerts('biz-1', 'u-owner', now);
+    const arg = (findMany.mock.calls[0] as any[])[0];
+    expect(arg.where).toEqual({
+      restaurantId: 'biz-1',
+      type: 'push',
+      createdAt: { gte: new Date('2026-10-07T08:00:00Z') },
+      metadata: { path: ['userIds'], array_contains: ['u-owner'] },
+    });
+    expect(out.since).toEqual(new Date('2026-10-07T08:00:00Z'));
+    expect(out.alerts).toEqual([
+      {
+        id: 'log-1',
+        event: 'approval_request',
+        eventId: 'E8',
+        title: 'Approval requested',
+        body: 'A till at Spice Route is waiting for your approval.',
+        path: '/restaurant/spice-route/owner?approval=mar-1',
+        createdAt: now,
+      },
+      {
+        id: 'log-3',
+        event: 'daily_summary',
+        eventId: 'E7',
+        title: "Yesterday's summary",
+        body: 'Spice Route',
+        // A path that isn't ours is dropped, never linked.
+        path: null,
+        createdAt: now,
+      },
+    ]);
   });
 });

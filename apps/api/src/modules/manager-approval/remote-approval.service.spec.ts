@@ -1,0 +1,834 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-call, @typescript-eslint/require-await -- hand-built async mocks are untyped */
+// Remote manager approval (BE-NAT-01, NAT-08) on small in-memory tables.
+jest.mock('src/modules/prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+jest.mock('src/lib/common', () => ({
+  AuditLogService: class AuditLogService {},
+}));
+jest.mock('@thallesp/nestjs-better-auth', () => ({
+  AuthService: class AuthService {},
+}));
+
+import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { REMOTE_APPROVAL_LIMITS } from '@ocopus/domain';
+import { APPROVAL_REQUESTED_EVENT } from 'src/lib/events/push.events';
+import { MANAGER_APPROVAL_CHANGED_EVENT } from 'src/lib/events/manager-approval.events';
+import {
+  RemoteApprovalService,
+  effectiveStatus,
+  reauthMethodsFor,
+  type ReauthEvidence,
+  type RemoteApprover,
+} from './remote-approval.service';
+import {
+  consumeManagerApproval,
+  findUsableManagerApproval,
+} from './manager-approval.tokens';
+
+type Row = Record<string, any>;
+
+const T0 = new Date('2026-10-14T08:00:00Z');
+const at = (ms: number) => new Date(T0.getTime() + ms);
+
+function matches(row: Row, where: Row): boolean {
+  return Object.entries(where).every(([k, v]) => {
+    if (v && typeof v === 'object' && !(v instanceof Date)) {
+      if ('gt' in v) return row[k] > v.gt;
+      if ('in' in v) return (v.in as unknown[]).includes(row[k]);
+      return false;
+    }
+    if (v === null) return row[k] === null || row[k] === undefined;
+    return row[k] === v;
+  });
+}
+
+function world() {
+  const requests: Row[] = [];
+  const approvals: Row[] = [];
+  const audit: Row[] = [];
+  const emitted: { event: string; payload: any }[] = [];
+  const orders: Row[] = [
+    { id: 'o-open', restaurantId: 'r-1', status: 'active', deletedAt: null },
+    { id: 'o-paid', restaurantId: 'r-1', status: 'completed', deletedAt: null },
+    { id: 'o-other', restaurantId: 'r-2', status: 'active', deletedAt: null },
+  ];
+  const users = new Map([
+    ['u-staff', 'Sam'],
+    ['u-owner', 'Olivia'],
+    ['u-mgr', 'Meera'],
+  ]);
+  let seq = 0;
+  const prisma: any = {
+    managerApprovalRequest: {
+      create: jest.fn(async ({ data }: any) => {
+        const row = {
+          id: `mar-${++seq}`,
+          createdAt: T0,
+          decidedByUserId: null,
+          decidedByMemberId: null,
+          decidedAt: null,
+          claimedAt: null,
+          approvalId: null,
+          ...data,
+        };
+        requests.push(row);
+        return row;
+      }),
+      count: jest.fn(
+        async ({ where }: any) =>
+          requests.filter((r) => matches(r, where)).length,
+      ),
+      findFirst: jest.fn(
+        async ({ where }: any) =>
+          requests.find((r) => matches(r, where)) ?? null,
+      ),
+      findMany: jest.fn(async ({ where }: any) =>
+        requests.filter((r) => matches(r, where)),
+      ),
+      updateMany: jest.fn(async ({ where, data }: any) => {
+        const hit = requests.filter((r) => matches(r, where));
+        for (const r of hit) Object.assign(r, data);
+        return { count: hit.length };
+      }),
+    },
+    managerApproval: {
+      create: jest.fn(async ({ data }: any) => {
+        const row = { id: `ma-${++seq}`, usedAt: null, ...data };
+        approvals.push(row);
+        return row;
+      }),
+      findUnique: jest.fn(
+        async ({ where }: any) =>
+          approvals.find((a) => a.tokenHash === where.tokenHash) ?? null,
+      ),
+      updateMany: jest.fn(async ({ where, data }: any) => {
+        const hit = approvals.filter((a) => matches(a, where));
+        for (const a of hit) Object.assign(a, data);
+        return { count: hit.length };
+      }),
+    },
+    order: {
+      findFirst: jest.fn(
+        async ({ where }: any) => orders.find((o) => matches(o, where)) ?? null,
+      ),
+      findMany: jest.fn(async ({ where }: any) =>
+        orders
+          .filter((o) => matches(o, where))
+          .map((o) => ({
+            ...o,
+            orderNumber: 'ORD-1',
+            pricing: { subtotal: 1180 },
+            currency: 'INR',
+          })),
+      ),
+    },
+    user: {
+      findUnique: jest.fn(async ({ where }: any) =>
+        users.has(where.id) ? { name: users.get(where.id) } : null,
+      ),
+      findMany: jest.fn(async ({ where }: any) =>
+        (where.id.in as string[]).map((id) => ({ id, name: users.get(id) })),
+      ),
+    },
+  };
+  prisma.$transaction = jest.fn(async (fn: (tx: any) => any) => fn(prisma));
+  const auditLog: any = {
+    create: jest.fn(async (...args: any[]) => {
+      audit.push({ action: args[2], resourceId: args[4], details: args[5] });
+    }),
+  };
+  const events: any = {
+    emit: jest.fn((event: string, payload: any) => {
+      emitted.push({ event, payload });
+      return true;
+    }),
+  };
+  class TestService extends RemoteApprovalService {
+    password = 'correct horse';
+    protected async verifyPassword(_userId: string, password: string) {
+      return password === this.password;
+    }
+  }
+  const svc = new TestService(prisma, auditLog, events, {} as any);
+  return { svc, prisma, requests, approvals, audit, emitted };
+}
+
+const OWNER: RemoteApprover = {
+  userId: 'u-owner',
+  role: 'restaurant_owner',
+  memberId: 'bu-owner',
+};
+const MGR: RemoteApprover = {
+  userId: 'u-mgr',
+  role: 'manager',
+  memberId: 'bu-mgr',
+};
+
+/** A browser session signed in an hour ago: only the password works. */
+const OLD_SESSION: ReauthEvidence = {
+  session: { createdAt: at(-3_600_000), deviceId: null },
+  device: null,
+};
+/** The owner's own phone, signed in a week ago, session bound to it. */
+const OWNER_PHONE: ReauthEvidence = {
+  session: { createdAt: at(-7 * 86_400_000), deviceId: 'dev-owner' },
+  device: {
+    id: 'dev-owner',
+    restaurantId: null,
+    userId: 'u-owner',
+    kind: 'personal',
+    mode: null,
+  },
+};
+
+const DISCOUNT = { type: 'percentage' as const, value: 15 };
+
+async function pending(w: ReturnType<typeof world>, over: Row = {}) {
+  return w.svc.create(
+    'r-1',
+    'u-staff',
+    { discount: DISCOUNT, ...over },
+    undefined,
+    T0,
+  );
+}
+
+describe('reauthMethodsFor (brief §7.2)', () => {
+  it('a session bound to the approver’s own personal device can use `device`', () => {
+    expect(reauthMethodsFor('u-owner', OWNER_PHONE, T0)).toEqual([
+      'device',
+      'password',
+    ]);
+  });
+
+  it('never `device` for a shared till, someone else’s phone, or a session not bound to it', () => {
+    const shared = {
+      ...OWNER_PHONE,
+      device: { ...OWNER_PHONE.device!, kind: 'shared' as const, userId: null },
+    };
+    expect(reauthMethodsFor('u-owner', shared, T0)).not.toContain('device');
+    expect(reauthMethodsFor('u-mgr', OWNER_PHONE, T0)).not.toContain('device');
+    const cookie = {
+      ...OWNER_PHONE,
+      session: { createdAt: at(-1000), deviceId: null },
+    };
+    expect(reauthMethodsFor('u-owner', cookie, T0)).toEqual([
+      'session',
+      'password',
+    ]);
+  });
+
+  it('`session` only within five minutes of signing in', () => {
+    const fresh: ReauthEvidence = {
+      session: { createdAt: at(-REMOTE_APPROVAL_LIMITS.reauthWindowMs + 1000) },
+      device: null,
+    };
+    expect(reauthMethodsFor('u-owner', fresh, T0)).toEqual([
+      'session',
+      'password',
+    ]);
+    expect(reauthMethodsFor('u-owner', OLD_SESSION, T0)).toEqual(['password']);
+  });
+});
+
+describe('effectiveStatus', () => {
+  it('reads a pending or unclaimed approved row past its deadline as expired', () => {
+    expect(
+      effectiveStatus(
+        { status: 'pending', expiresAt: at(-1), claimedAt: null },
+        T0,
+      ),
+    ).toBe('expired');
+    expect(
+      effectiveStatus(
+        { status: 'approved', expiresAt: at(-1), claimedAt: null },
+        T0,
+      ),
+    ).toBe('expired');
+    expect(
+      effectiveStatus(
+        { status: 'approved', expiresAt: at(-1), claimedAt: at(-5) },
+        T0,
+      ),
+    ).toBe('approved');
+    expect(
+      effectiveStatus(
+        { status: 'denied', expiresAt: at(-1), claimedAt: null },
+        T0,
+      ),
+    ).toBe('denied');
+  });
+});
+
+describe('RemoteApprovalService: the till asks', () => {
+  it('creates a pending request for the exact discount, audits it, and emits E8 and the room event (ids only)', async () => {
+    const w = world();
+    const r = await pending(w);
+    expect(r).toEqual({
+      id: 'mar-1',
+      status: 'pending',
+      expiresAt: at(REMOTE_APPROVAL_LIMITS.requestTtlMs),
+    });
+    expect(w.requests[0]).toMatchObject({
+      restaurantId: 'r-1',
+      requestedByUserId: 'u-staff',
+      discountType: 'percentage',
+      discountValue: 15,
+      orderId: null,
+    });
+    expect(w.audit.map((a) => a.action)).toEqual([
+      'manager_approval.remote_requested',
+    ]);
+    const push = w.emitted.find((e) => e.event === APPROVAL_REQUESTED_EVENT)!;
+    expect(push.payload).toMatchObject({
+      businessId: 'r-1',
+      requestId: 'mar-1',
+      actorUserId: 'u-staff',
+    });
+    expect(Object.keys(push.payload)).not.toContain('discount');
+    const room = w.emitted.find(
+      (e) => e.event === MANAGER_APPROVAL_CHANGED_EVENT,
+    )!;
+    expect(room.payload).toEqual({
+      businessId: 'r-1',
+      requestId: 'mar-1',
+      status: 'pending',
+    });
+  });
+
+  it('refuses an order of another business (404) or a closed one (409)', async () => {
+    const w = world();
+    await expect(pending(w, { orderId: 'o-other' })).rejects.toThrow(
+      'Order not found',
+    );
+    await expect(pending(w, { orderId: 'o-paid' })).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_ORDER_CLOSED' },
+    });
+  });
+
+  it('caps open requests per cashier', async () => {
+    const w = world();
+    for (let i = 0; i < REMOTE_APPROVAL_LIMITS.maxOpenPerRequester; i++)
+      await pending(w);
+    await expect(pending(w)).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_REQUEST_LIMIT' },
+    });
+  });
+
+  it('only the requester sees or cancels their request', async () => {
+    const w = world();
+    await pending(w);
+    await expect(
+      w.svc.getOwn('r-1', 'u-mgr', 'mar-1', T0),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_REQUEST_NOT_FOUND' },
+    });
+    await expect(
+      w.svc.getOwn('r-2', 'u-staff', 'mar-1', T0),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_REQUEST_NOT_FOUND' },
+    });
+    await expect(
+      w.svc.cancel('r-1', 'u-staff', 'mar-1', undefined, T0),
+    ).resolves.toEqual({
+      id: 'mar-1',
+      status: 'cancelled',
+    });
+    // Idempotent, and a cancelled request can't be approved.
+    await expect(
+      w.svc.cancel('r-1', 'u-staff', 'mar-1', undefined, T0),
+    ).resolves.toMatchObject({
+      status: 'cancelled',
+    });
+    await expect(
+      w.svc.approve(
+        'r-1',
+        OWNER,
+        'mar-1',
+        { reauth: { method: 'device' } },
+        OWNER_PHONE,
+        undefined,
+        T0,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'MANAGER_APPROVAL_REQUEST_CLOSED',
+        details: { status: 'cancelled' },
+      },
+    });
+  });
+});
+
+describe('RemoteApprovalService: approving needs fresh re-auth', () => {
+  it('403 REAUTH_REQUIRED (audited, listing the methods) without proof; nothing changes', async () => {
+    const w = world();
+    await pending(w);
+    await expect(
+      w.svc.approve('r-1', OWNER, 'mar-1', {}, OLD_SESSION, undefined, T0),
+    ).rejects.toMatchObject({
+      response: { code: 'REAUTH_REQUIRED', details: { methods: ['password'] } },
+    });
+    // Claiming `device` from a browser doesn't work either.
+    await expect(
+      w.svc.approve(
+        'r-1',
+        OWNER,
+        'mar-1',
+        { reauth: { method: 'device' } },
+        OLD_SESSION,
+        undefined,
+        T0,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'REAUTH_REQUIRED' } });
+    expect(w.requests[0].status).toBe('pending');
+    expect(
+      w.audit.filter(
+        (a) => a.action === 'manager_approval.remote_reauth_refused',
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('a wrong password is 403 REAUTH_FAILED; the right one approves', async () => {
+    const w = world();
+    await pending(w);
+    await expect(
+      w.svc.approve(
+        'r-1',
+        OWNER,
+        'mar-1',
+        { reauth: { method: 'password', password: 'nope' } },
+        OLD_SESSION,
+        undefined,
+        T0,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'REAUTH_FAILED' } });
+    await expect(
+      w.svc.approve(
+        'r-1',
+        OWNER,
+        'mar-1',
+        { reauth: { method: 'password', password: 'correct horse' } },
+        OLD_SESSION,
+        undefined,
+        at(1000),
+      ),
+    ).resolves.toMatchObject({ id: 'mar-1', status: 'approved' });
+    expect(w.requests[0]).toMatchObject({
+      decidedVia: 'password',
+      decidedByUserId: 'u-owner',
+    });
+    // No password lands in the audit trail.
+    expect(JSON.stringify(w.audit)).not.toContain('correct horse');
+  });
+
+  it('device re-auth approves, records the device, restarts the window for the claim, and audits', async () => {
+    const w = world();
+    await pending(w);
+    const r = await w.svc.approve(
+      'r-1',
+      OWNER,
+      'mar-1',
+      { reauth: { method: 'device' } },
+      OWNER_PHONE,
+      undefined,
+      at(30_000),
+    );
+    expect(r).toEqual({
+      id: 'mar-1',
+      status: 'approved',
+      decidedAt: at(30_000),
+    });
+    expect(w.requests[0]).toMatchObject({
+      status: 'approved',
+      decidedByMemberId: 'bu-owner',
+      decidedVia: 'device',
+      decidedDeviceId: 'dev-owner',
+      expiresAt: at(30_000 + REMOTE_APPROVAL_LIMITS.claimTtlMs),
+    });
+    const a = w.audit.find(
+      (x) => x.action === 'manager_approval.remote_approved',
+    )!;
+    expect(a.details).toMatchObject({
+      requestedBy: 'u-staff',
+      via: 'device',
+      deviceId: 'dev-owner',
+      discountValue: 15,
+    });
+    expect(w.emitted.at(-1)!.payload).toEqual({
+      businessId: 'r-1',
+      requestId: 'mar-1',
+      status: 'approved',
+    });
+  });
+
+  it('is idempotent for the same approver and 409 for anyone else', async () => {
+    const w = world();
+    await pending(w);
+    await w.svc.approve(
+      'r-1',
+      OWNER,
+      'mar-1',
+      { reauth: { method: 'device' } },
+      OWNER_PHONE,
+      undefined,
+      T0,
+    );
+    await expect(
+      w.svc.approve(
+        'r-1',
+        OWNER,
+        'mar-1',
+        { reauth: { method: 'device' } },
+        OWNER_PHONE,
+        undefined,
+        at(1000),
+      ),
+    ).resolves.toMatchObject({ status: 'approved' });
+    await expect(
+      w.svc.approve(
+        'r-1',
+        MGR,
+        'mar-1',
+        { reauth: { method: 'password', password: 'correct horse' } },
+        OLD_SESSION,
+        undefined,
+        at(1000),
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      w.svc.deny('r-1', MGR, 'mar-1', undefined, at(1000)),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_REQUEST_CLOSED' },
+    });
+    expect(
+      w.audit.filter((a) => a.action === 'manager_approval.remote_approved'),
+    ).toHaveLength(1);
+  });
+
+  it('refuses an expired request, the requester themselves, and below-manager roles', async () => {
+    const w = world();
+    await pending(w);
+    await expect(
+      w.svc.approve(
+        'r-1',
+        OWNER,
+        'mar-1',
+        { reauth: { method: 'device' } },
+        OWNER_PHONE,
+        undefined,
+        at(REMOTE_APPROVAL_LIMITS.requestTtlMs + 1),
+      ),
+    ).rejects.toMatchObject({ response: { details: { status: 'expired' } } });
+    await expect(
+      w.svc.approve(
+        'r-1',
+        { userId: 'u-staff', role: 'manager', memberId: null },
+        'mar-1',
+        {},
+        OLD_SESSION,
+        undefined,
+        T0,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_SELF' } });
+    await expect(
+      w.svc.approve(
+        'r-1',
+        { userId: 'u-x', role: 'staff', memberId: null },
+        'mar-1',
+        {},
+        OLD_SESSION,
+        undefined,
+        T0,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      w.svc.approve(
+        'r-2',
+        OWNER,
+        'mar-1',
+        { reauth: { method: 'device' } },
+        OWNER_PHONE,
+        undefined,
+        T0,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_REQUEST_NOT_FOUND' },
+    });
+  });
+
+  it('refuses when the bound order closed in the meantime', async () => {
+    const w = world();
+    await pending(w, { orderId: 'o-open' });
+    // The order was paid before the owner decided.
+    (await w.prisma.order.findFirst({ where: { id: 'o-open' } })).status =
+      'completed';
+    await expect(
+      w.svc.approve(
+        'r-1',
+        OWNER,
+        'mar-1',
+        { reauth: { method: 'device' } },
+        OWNER_PHONE,
+        undefined,
+        T0,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_ORDER_CLOSED' },
+    });
+    expect(w.requests[0].status).toBe('pending');
+  });
+
+  it('caps remote approvals per approver per day (R-N13)', async () => {
+    const w = world();
+    for (
+      let i = 0;
+      i < REMOTE_APPROVAL_LIMITS.maxApprovalsPerApproverPerDay;
+      i++
+    ) {
+      w.requests.push({
+        id: `old-${i}`,
+        restaurantId: 'r-1',
+        status: 'approved',
+        decidedByUserId: 'u-owner',
+        decidedAt: at(-3_600_000),
+      });
+    }
+    await pending(w);
+    const id = w.requests.at(-1)!.id;
+    await expect(
+      w.svc.approve(
+        'r-1',
+        OWNER,
+        id,
+        { reauth: { method: 'device' } },
+        OWNER_PHONE,
+        undefined,
+        T0,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_REQUEST_LIMIT' },
+    });
+  });
+
+  it('deny needs no re-auth, is audited and idempotent', async () => {
+    const w = world();
+    await pending(w);
+    await expect(
+      w.svc.deny('r-1', MGR, 'mar-1', undefined, T0),
+    ).resolves.toMatchObject({ status: 'denied' });
+    await expect(
+      w.svc.deny('r-1', MGR, 'mar-1', undefined, T0),
+    ).resolves.toMatchObject({ status: 'denied' });
+    expect(
+      w.audit.filter((a) => a.action === 'manager_approval.remote_denied'),
+    ).toHaveLength(1);
+    await expect(
+      w.svc.claim('r-1', 'u-staff', 'mar-1', undefined, T0),
+    ).rejects.toMatchObject({
+      response: { details: { status: 'denied' } },
+    });
+  });
+
+  it('lists only pending, unexpired requests of this business, with server order values', async () => {
+    const w = world();
+    await pending(w, { orderId: 'o-open' });
+    await pending(w);
+    w.requests.push({
+      id: 'x',
+      restaurantId: 'r-2',
+      status: 'pending',
+      expiresAt: at(60_000),
+      requestedByUserId: 'u-x',
+    });
+    const list = await w.svc.listPending('r-1', 'u-owner', T0);
+    expect(list.map((r) => r.id).sort()).toEqual(['mar-1', 'mar-2']);
+    const bound = list.find((r) => r.id === 'mar-1')!;
+    expect(bound).toMatchObject({
+      // 15% of the server subtotal 1180, for the approver to read.
+      discount: { type: 'percentage', value: 15, amount: 177 },
+      requestedBy: { userId: 'u-staff', name: 'Sam' },
+      order: { id: 'o-open', subtotal: 1180, currency: 'INR' },
+      own: false,
+    });
+    expect(list.find((r) => r.id === 'mar-2')!.discount.amount).toBeNull();
+    expect(
+      await w.svc.listPending(
+        'r-1',
+        'u-owner',
+        at(REMOTE_APPROVAL_LIMITS.requestTtlMs + 1),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('RemoteApprovalService: the till claims a single-use token (money path)', () => {
+  async function approved(w: ReturnType<typeof world>, over: Row = {}) {
+    await pending(w, over);
+    await w.svc.approve(
+      'r-1',
+      OWNER,
+      'mar-1',
+      { reauth: { method: 'device' } },
+      OWNER_PHONE,
+      undefined,
+      T0,
+    );
+  }
+
+  it('issues the PIN path’s token once: bound to the cashier and the exact discount, consumed once by the order transaction', async () => {
+    const w = world();
+    await approved(w);
+    const grant = await w.svc.claim(
+      'r-1',
+      'u-staff',
+      'mar-1',
+      undefined,
+      at(5000),
+    );
+    expect(grant.approver).toEqual({ memberId: 'bu-owner', name: 'Olivia' });
+    expect(w.approvals[0]).toMatchObject({
+      restaurantId: 'r-1',
+      approverUserId: 'u-owner',
+      requestedByUserId: 'u-staff',
+      action: 'discount',
+      discountType: 'percentage',
+      discountValue: 15,
+    });
+    // Only the hash is stored, never the token.
+    expect(JSON.stringify(w.approvals)).not.toContain(grant.approvalToken);
+    expect(w.requests[0].approvalId).toBe(w.approvals[0].id);
+
+    // A different discount, cashier or business can't use it.
+    const base = {
+      restaurantId: 'r-1',
+      token: grant.approvalToken,
+      requestedByUserId: 'u-staff',
+    };
+    await expect(
+      findUsableManagerApproval(
+        w.prisma,
+        { ...base, discount: { type: 'percentage', value: 25 } },
+        at(6000),
+      ),
+    ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_EXPIRED' } });
+    await expect(
+      findUsableManagerApproval(
+        w.prisma,
+        { ...base, requestedByUserId: 'u-mgr', discount: DISCOUNT },
+        at(6000),
+      ),
+    ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_EXPIRED' } });
+    await expect(
+      findUsableManagerApproval(
+        w.prisma,
+        { ...base, restaurantId: 'r-2', discount: DISCOUNT },
+        at(6000),
+      ),
+    ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_EXPIRED' } });
+
+    // The order transaction consumes it once.
+    await expect(
+      consumeManagerApproval(
+        w.prisma,
+        { ...base, discount: DISCOUNT, orderId: 'o-new' },
+        at(6000),
+      ),
+    ).resolves.toMatchObject({ approverUserId: 'u-owner' });
+    await expect(
+      consumeManagerApproval(
+        w.prisma,
+        { ...base, discount: DISCOUNT, orderId: 'o-new' },
+        at(7000),
+      ),
+    ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_EXPIRED' } });
+
+    const granted = w.audit.find(
+      (a) => a.action === 'manager_approval.granted',
+    )!;
+    expect(granted.details).toMatchObject({
+      remote: true,
+      requestId: 'mar-1',
+      requestedBy: 'u-staff',
+    });
+  });
+
+  it('a second claim is 409 (never a second token), and only the requester may claim', async () => {
+    const w = world();
+    await approved(w);
+    await expect(
+      w.svc.claim('r-1', 'u-mgr', 'mar-1', undefined, at(1000)),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_REQUEST_NOT_FOUND' },
+    });
+    await w.svc.claim('r-1', 'u-staff', 'mar-1', undefined, at(1000));
+    await expect(
+      w.svc.claim('r-1', 'u-staff', 'mar-1', undefined, at(2000)),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'MANAGER_APPROVAL_REQUEST_CLOSED',
+        details: { status: 'claimed' },
+      },
+    });
+    expect(w.approvals).toHaveLength(1);
+  });
+
+  it('an approval not claimed in time expires; a pending one can’t be claimed', async () => {
+    const w = world();
+    await pending(w);
+    await expect(
+      w.svc.claim('r-1', 'u-staff', 'mar-1', undefined, T0),
+    ).rejects.toMatchObject({
+      response: { details: { status: 'pending' } },
+    });
+    await w.svc.approve(
+      'r-1',
+      OWNER,
+      'mar-1',
+      { reauth: { method: 'device' } },
+      OWNER_PHONE,
+      undefined,
+      T0,
+    );
+    await expect(
+      w.svc.claim(
+        'r-1',
+        'u-staff',
+        'mar-1',
+        undefined,
+        at(REMOTE_APPROVAL_LIMITS.claimTtlMs + 1),
+      ),
+    ).rejects.toMatchObject({ response: { details: { status: 'expired' } } });
+    expect(w.approvals).toHaveLength(0);
+  });
+
+  it('a token bound to an order is valid for that order only', async () => {
+    const w = world();
+    await approved(w, { orderId: 'o-open' });
+    const grant = await w.svc.claim(
+      'r-1',
+      'u-staff',
+      'mar-1',
+      undefined,
+      at(1000),
+    );
+    const req = {
+      restaurantId: 'r-1',
+      token: grant.approvalToken,
+      requestedByUserId: 'u-staff',
+      discount: DISCOUNT,
+    };
+    await expect(
+      consumeManagerApproval(
+        w.prisma,
+        { ...req, orderId: 'o-elsewhere' },
+        at(2000),
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_EXPIRED' },
+    });
+    await expect(
+      consumeManagerApproval(w.prisma, { ...req, orderId: 'o-open' }, at(2000)),
+    ).resolves.toBeTruthy();
+  });
+});

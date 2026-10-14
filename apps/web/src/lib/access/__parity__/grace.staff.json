@@ -357,6 +357,7 @@
     "loyalty": false,
     "coupons": true,
     "managerApproval": false,
+    "remoteApproval": false,
     "staffDiscountCap": true,
     "favorites": false,
     "toggleAvailability": false,

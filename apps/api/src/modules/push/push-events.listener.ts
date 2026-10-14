@@ -16,6 +16,8 @@ import {
   DeviceRevokedEvent,
 } from 'src/lib/events/device.events';
 import {
+  APPROVAL_REQUESTED_EVENT,
+  ApprovalRequestedEvent,
   DAILY_SUMMARY_READY_EVENT,
   DEVICE_ATTENTION_EVENT,
   ORDER_AWAITING_APPROVAL_EVENT,
@@ -76,6 +78,7 @@ function acceptedByOf(order: unknown): string | null {
  * | `catalog.stock_state` low/out | E5, batched 10 min |
  * | `service_request.created` | E6 |
  * | `daily_summary.ready` | E7 |
+ * | `manager_approval.requested` | E8 (BE-NAT-01) |
  * | `device.attention` | E9 (skeleton: no producer yet) |
  * | `device.revoked` | deletes that device's subscriptions |
  */
@@ -231,6 +234,20 @@ export class PushEventsListener {
         businessDay: event.businessDay,
       },
       pushJobId('e7', event.businessId, event.businessDay),
+    );
+  }
+
+  /** E8: a till asked for a remote approval (BE-NAT-01). */
+  @OnEvent(APPROVAL_REQUESTED_EVENT)
+  async onApprovalRequested(event: ApprovalRequestedEvent): Promise<void> {
+    await this.enqueue(
+      {
+        event: 'approval_request',
+        businessId: event.businessId,
+        requestId: event.requestId,
+        actorUserId: event.actorUserId,
+      },
+      pushJobId('e8', event.requestId),
     );
   }
 

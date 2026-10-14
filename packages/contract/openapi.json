@@ -10917,6 +10917,27 @@
         ],
         "type": "object"
       },
+      "CreateRemoteApprovalDto": {
+        "properties": {
+          "discount": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ManagerApprovalDiscountDto"
+              }
+            ],
+            "description": "The exact discount to approve; the token issued later is valid for it only."
+          },
+          "orderId": {
+            "description": "Bind the request to an existing open order; omit for a new sale.",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "discount"
+        ],
+        "type": "object"
+      },
       "CreateReservationDto": {
         "properties": {
           "customerEmail": {
@@ -22421,6 +22442,167 @@
         ],
         "type": "object"
       },
+      "OwnerHomeHourDto": {
+        "properties": {
+          "hour": {
+            "description": "0–23 on the business clock.",
+            "type": "number"
+          },
+          "previousValue": {
+            "description": "The same hour on the comparison day.",
+            "type": "number"
+          },
+          "value": {
+            "description": "Gross value of the orders placed in the hour, business currency.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "hour",
+          "value",
+          "previousValue"
+        ],
+        "type": "object"
+      },
+      "OwnerHomeTablesDto": {
+        "properties": {
+          "occupied": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "occupied",
+          "total"
+        ],
+        "type": "object"
+      },
+      "OwnerHomeTodayDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "averageBill": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsAverageFigureDto"
+              }
+            ],
+            "description": "M9: gross ÷ bills; null with no bills."
+          },
+          "bills": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsCountFigureDto"
+              }
+            ],
+            "description": "M8."
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/AnalyticsComparisonDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "currentHour": {
+            "description": "The current hour on the business clock.",
+            "type": "number"
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/AnalyticsExcludedDto"
+          },
+          "hours": {
+            "description": "Today by hour (placed time), with the comparison day's values.",
+            "items": {
+              "$ref": "#/components/schemas/OwnerHomeHourDto"
+            },
+            "type": "array"
+          },
+          "netSales": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsMoneyFigureDto"
+              }
+            ],
+            "description": "M1: bills settled today minus refunds made today."
+          },
+          "openOrders": {
+            "description": "Orders open right now.",
+            "type": "number"
+          },
+          "orders": {
+            "description": "M10: orders placed today (not cancelled).",
+            "type": "number"
+          },
+          "pendingOrders": {
+            "description": "QR and online orders waiting for someone to accept them.",
+            "type": "number"
+          },
+          "range": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsRangeDto"
+              }
+            ],
+            "description": "Today's business day (`from` = `to`) in the outlet's timezone."
+          },
+          "tables": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OwnerHomeTablesDto"
+              }
+            ],
+            "description": "Null when the business doesn't use tables.",
+            "nullable": true,
+            "type": "object"
+          },
+          "tradingHours": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OwnerHomeTradingHoursDto"
+              }
+            ],
+            "description": "Usual trading hours over the last 4 weeks; null with no orders.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "asOf",
+          "range",
+          "currency",
+          "comparison",
+          "netSales",
+          "bills",
+          "averageBill",
+          "orders",
+          "openOrders",
+          "pendingOrders",
+          "tables",
+          "hours",
+          "currentHour",
+          "tradingHours",
+          "excluded"
+        ],
+        "type": "object"
+      },
+      "OwnerHomeTradingHoursDto": {
+        "properties": {
+          "first": {
+            "type": "number"
+          },
+          "last": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "first",
+          "last"
+        ],
+        "type": "object"
+      },
       "PairingCodeResponseDto": {
         "properties": {
           "code": {
@@ -24397,6 +24579,77 @@
         ],
         "type": "object"
       },
+      "PushAlertDto": {
+        "properties": {
+          "body": {
+            "description": "The lock-screen text: never an amount, a name or an item (D-B7).",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "event": {
+            "enum": [
+              "qr_waiting",
+              "manager_approval",
+              "order_ready",
+              "count_variance",
+              "low_stock",
+              "waiter_call",
+              "daily_summary",
+              "approval_request",
+              "device_attention"
+            ],
+            "type": "string"
+          },
+          "eventId": {
+            "description": "E1–E9.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "path": {
+            "description": "The in-app path the notification opened, under the tenant base.",
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "event",
+          "id",
+          "eventId",
+          "title",
+          "body",
+          "path",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "PushAlertListDto": {
+        "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/PushAlertDto"
+            },
+            "type": "array"
+          },
+          "since": {
+            "description": "Start of the window (now − 7 days).",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "alerts",
+          "since"
+        ],
+        "type": "object"
+      },
       "PushBusinessPrefsDto": {
         "properties": {
           "businessId": {
@@ -25638,6 +25891,278 @@
           "amount",
           "gateway",
           "replay"
+        ],
+        "type": "object"
+      },
+      "RemoteApprovalCancelledDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "cancelled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "RemoteApprovalCreatedDto": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "RemoteApprovalDecidedDto": {
+        "properties": {
+          "decidedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "approved",
+              "denied"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "decidedAt"
+        ],
+        "type": "object"
+      },
+      "RemoteApprovalDecisionDto": {
+        "properties": {
+          "reauth": {
+            "$ref": "#/components/schemas/RemoteApprovalReauthDto"
+          }
+        },
+        "type": "object"
+      },
+      "RemoteApprovalPendingDiscountDto": {
+        "properties": {
+          "amount": {
+            "description": "What it takes off, from the server's order subtotal (display only; the\norder routes compute the applied discount). Null for a percentage on a\nnew sale that has no server price yet.",
+            "nullable": true,
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "fixed",
+              "percentage"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "value",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "RemoteApprovalPendingDto": {
+        "properties": {
+          "action": {
+            "enum": [
+              "discount"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/RemoteApprovalPendingDiscountDto"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "order": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RemoteApprovalPendingOrderDto"
+              }
+            ],
+            "description": "The order it is bound to; null for a new sale not yet saved.",
+            "nullable": true,
+            "type": "object"
+          },
+          "own": {
+            "description": "The caller's own request (they can't decide it).",
+            "type": "boolean"
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/RemoteApprovalPendingRequesterDto"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "discount",
+          "requestedBy",
+          "order",
+          "own",
+          "createdAt",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "RemoteApprovalPendingListDto": {
+        "properties": {
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/RemoteApprovalPendingDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "requests"
+        ],
+        "type": "object"
+      },
+      "RemoteApprovalPendingOrderDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "subtotal": {
+            "description": "The server's order subtotal, in the order's currency.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "subtotal",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "RemoteApprovalPendingRequesterDto": {
+        "properties": {
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name"
+        ],
+        "type": "object"
+      },
+      "RemoteApprovalReauthDto": {
+        "properties": {
+          "method": {
+            "description": "`device` (biometric-unlocked, signed by your own phone), `password`, or `session` (signed in within 5 minutes).",
+            "enum": [
+              "session",
+              "password",
+              "device"
+            ],
+            "type": "string"
+          },
+          "password": {
+            "description": "With `method: password` only. Checked, never stored or logged.",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "type": "object"
+      },
+      "RemoteApprovalRequestStatusDto": {
+        "properties": {
+          "claimed": {
+            "description": "The approval token was already issued for it.",
+            "type": "boolean"
+          },
+          "decidedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "decidedByName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "expiresAt": {
+            "description": "Pending: decide by. Approved: claim by.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "approved",
+              "expired",
+              "pending",
+              "cancelled",
+              "denied"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "claimed",
+          "expiresAt",
+          "decidedAt",
+          "decidedByName"
         ],
         "type": "object"
       },
@@ -49705,6 +50230,282 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/manager-approvals/pending": {
+      "get": {
+        "operationId": "ManagerApprovalController_listPending",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteApprovalPendingListDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Owner home's approvals inbox: pending, unexpired requests here.",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-approvals/requests": {
+      "post": {
+        "operationId": "ManagerApprovalController_createRemote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRemoteApprovalDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteApprovalCreatedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-approvals/requests/{requestId}": {
+      "get": {
+        "operationId": "ManagerApprovalController_getRemote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteApprovalRequestStatusDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The till's own request (poll fallback when the socket is down).",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-approvals/requests/{requestId}/cancel": {
+      "post": {
+        "operationId": "ManagerApprovalController_cancelRemote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteApprovalCancelledDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The requesting cashier withdraws a pending request.",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-approvals/requests/{requestId}/claim": {
+      "post": {
+        "operationId": "ManagerApprovalController_claimRemote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagerApprovalResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Once approved, the requesting cashier exchanges it (once) for the same\ntwo-minute, single-use `approvalToken` the PIN path returns.",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-approvals/{requestId}/approve": {
+      "post": {
+        "operationId": "ManagerApprovalController_approveRemote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteApprovalDecisionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteApprovalDecidedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Approve from a phone. Needs fresh re-auth (`reauth.method`): `device`\n(biometric-unlocked, signed by the approver's own phone), `password`,\nor `session` (signed in within 5 minutes); otherwise 403\n`REAUTH_REQUIRED` listing the methods this request can use. Single-use\nand idempotent; audited.",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-approvals/{requestId}/reject": {
+      "post": {
+        "operationId": "ManagerApprovalController_rejectRemote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteApprovalDecidedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Deny from a phone (no re-auth: it can only take a discount away).",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/manager-pin": {
       "put": {
         "operationId": "ManagerApprovalController_setOwnPin",
@@ -54111,6 +54912,36 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/owner-home/today": {
+      "get": {
+        "operationId": "OwnerHomeController_today",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerHomeTodayDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "OwnerHome"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/payment-credentials": {
       "get": {
         "operationId": "PaymentCredentialsController_getAll",
@@ -55435,6 +56266,37 @@
         },
         "tags": [
           "PurchaseOrder"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/push/alerts": {
+      "get": {
+        "operationId": "PushBusinessController_alerts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushAlertListDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The caller's own pushes from this business, last 7 days (Owner home,\nNAT-08). Only rows that list the caller as a recipient; the text is the\nlock-screen copy, which never carries money or customer data.",
+        "tags": [
+          "PushBusiness"
         ]
       }
     },

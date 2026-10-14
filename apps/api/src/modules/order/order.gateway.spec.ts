@@ -89,6 +89,22 @@ const makeClient = () => ({
 });
 
 describe('OrderGateway', () => {
+  describe('remote approval relay (BE-NAT-01)', () => {
+    it('tells the business room the request id and status only', () => {
+      const { gateway, to, roomEmit } = makeGateway({});
+      gateway.handleManagerApprovalChanged({
+        businessId: 'biz-1',
+        requestId: 'mar-1',
+        status: 'approved',
+      });
+      expect(to).toHaveBeenCalledWith('business:biz-1');
+      expect(roomEmit).toHaveBeenCalledWith('approval:changed', {
+        requestId: 'mar-1',
+        status: 'approved',
+      });
+    });
+  });
+
   describe('handleConnection', () => {
     it('resolves the staff session from the handshake headers', async () => {
       const { gateway, getSession } = makeGateway({ user: { id: 'u1' } });

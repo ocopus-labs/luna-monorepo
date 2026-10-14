@@ -71,6 +71,34 @@ export function kioskBridge(): KioskBridge {
   };
 }
 
+/**
+ * The system biometric / screen-lock prompt and the app's background
+ * lifecycle, for Owner home's re-lock and the approval re-auth (NAT-08).
+ * Rejections carry the plugin's `code` (`BIOMETRIC_CANCELLED`, …).
+ */
+export interface OwnerLockBridge {
+  available(): Promise<boolean>;
+  authenticate(title: string, subtitle?: string): Promise<void>;
+  /** Calls `fn` when the app goes to the background; returns the unsubscribe. */
+  onPause(fn: () => void): Promise<() => void>;
+  onResume(fn: () => void): Promise<() => void>;
+}
+
+export function ownerLockBridge(): OwnerLockBridge {
+  return {
+    available: () => OcopusDevice.biometricStatus().then((s) => s.available),
+    authenticate: (title, subtitle) => OcopusDevice.authenticate({ title, subtitle }),
+    onPause: async (fn) => {
+      const handle = await App.addListener('pause', fn);
+      return () => void handle.remove();
+    },
+    onResume: async (fn) => {
+      const handle = await App.addListener('resume', fn);
+      return () => void handle.remove();
+    },
+  };
+}
+
 let info: Promise<AppInfo> | null = null;
 
 /** The installed app's facts (version, model, WebView), read once. */

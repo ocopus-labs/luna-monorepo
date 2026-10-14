@@ -35,6 +35,7 @@ Table restaurants {
   managerPins manager_pins [not null]
   teamInvitations team_invitations [not null]
   managerApprovals manager_approvals [not null]
+  managerApprovalRequests manager_approval_requests [not null]
   gatewayAttempts pending_gateway_attempts [not null]
   qrBlocks qr_blocks [not null]
   customers customers [not null]
@@ -275,6 +276,35 @@ Table manager_approvals {
   Note: 'A single-use manager approval issued after a correct PIN (BE-POS-03).
 Only the token\'s SHA-256 is stored; bound to the business, approver,
 requesting cashier and the exact discount.'
+}
+
+Table manager_approval_requests {
+  id String [pk]
+  restaurantId String [not null]
+  requestedByUserId String [not null]
+  action String [not null, default: 'discount', note: '`discount` (the only action manager approval covers today).']
+  discountType String [not null]
+  discountValue Decimal [not null]
+  orderId String
+  status String [not null, default: 'pending', note: '`pending` | `approved` | `denied` | `cancelled`; a pending row past `expiresAt` reads as expired.']
+  expiresAt DateTime [not null, note: 'Pending: until it must be decided. Approved: until it must be claimed.']
+  decidedByUserId String
+  decidedByMemberId String
+  decidedAt DateTime
+  decidedVia String [note: '`device` | `password` | `session`: how the approver re-authenticated.']
+  decidedDeviceId String
+  claimedAt DateTime
+  approvalId String [unique, note: 'The token row issued at claim.']
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+
+  Note: 'A till asking for a manager\'s approval from a phone (BE-NAT-01, NAT-08):
+the remote alternative to typing the PIN on the till. `pending` until an
+approver decides on Owner home (approve needs fresh re-auth) or it
+expires; an approved request is claimed once by the requesting cashier,
+which issues an ordinary single-use `manager_approvals` token. No token or
+PIN is stored here.'
 }
 
 Table franchises {
@@ -3325,6 +3355,8 @@ Ref: team_invitations.restaurantId > restaurants.id [delete: Cascade]
 Ref: team_invitations.invitedByUserId > users.id [delete: Set Null]
 
 Ref: manager_approvals.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: manager_approval_requests.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: franchises.ownerId > users.id
 
