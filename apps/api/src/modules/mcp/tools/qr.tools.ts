@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { UpiSettings } from 'src/modules/qr';
+import { canReadTableQr } from '@ocopus/domain';
 import { McpContext } from '../interfaces';
 
 export function registerQrTools(server: McpServer, ctx: McpContext) {
@@ -20,18 +21,25 @@ export function registerQrTools(server: McpServer, ctx: McpContext) {
       },
     );
 
-    server.tool(
-      'get-table-qr',
-      'Get the stored QR code blob for a specific table',
-      { tableId: z.string().describe('The table UUID') },
-      async ({ tableId }) => {
-        const result = await ctx.qrService.getTableQr(ctx.businessId, tableId);
-        await ctx.audit('qr.table_read', 'qr', tableId);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
+    // The stored link carries the table's QR token: MANAGER+ only, like
+    // `…/qr/table/:tableId` over HTTP. Unknown role = no tool.
+    if (canReadTableQr(ctx.role)) {
+      server.tool(
+        'get-table-qr',
+        'Get the stored QR code blob for a specific table',
+        { tableId: z.string().describe('The table UUID') },
+        async ({ tableId }) => {
+          const result = await ctx.qrService.getTableQr(
+            ctx.businessId,
+            tableId,
+          );
+          await ctx.audit('qr.table_read', 'qr', tableId);
+          return {
+            content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          };
+        },
+      );
+    }
 
     server.tool(
       'generate-payment-qr',
@@ -57,7 +65,10 @@ export function registerQrTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.hasPermission('restaurant:manage_tables')) {
+  if (
+    ctx.hasPermission('restaurant:manage_tables') &&
+    canReadTableQr(ctx.role)
+  ) {
     server.tool(
       'generate-table-qr',
       "Generate and persist the ordering QR code for a single table. Overwrites that table's stored qrCode.",
@@ -122,7 +133,11 @@ export function registerQrTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.canDestruct() && ctx.hasPermission('restaurant:manage_tables')) {
+  if (
+    ctx.canDestruct() &&
+    ctx.hasPermission('restaurant:manage_tables') &&
+    canReadTableQr(ctx.role)
+  ) {
     server.tool(
       'generate-all-table-qrs',
       'DESTRUCTIVE BULK WRITE. Regenerates and overwrites the stored QR code on EVERY table in the business. Any previously printed QR that pointed at a different base URL stops matching what is stored.',

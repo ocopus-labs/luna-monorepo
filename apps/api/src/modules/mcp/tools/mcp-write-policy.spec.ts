@@ -26,7 +26,11 @@ type Handler = (...a: unknown[]) => Promise<unknown>;
 function register(
   scopes: string[],
   permissions: string[],
-  opts: { source?: 'mcp' | 'agent'; toolAudit?: McpContext['toolAudit'] } = {},
+  opts: {
+    source?: 'mcp' | 'agent';
+    toolAudit?: McpContext['toolAudit'];
+    role?: string;
+  } = {},
 ): Map<string, Handler> {
   const tools = new Map<string, Handler>();
   const server = {
@@ -40,6 +44,7 @@ function register(
     userName: 'U',
     scopes,
     permissions,
+    role: opts.role ?? 'restaurant_owner',
     readOnlyScopes: [],
     source: opts.source ?? 'mcp',
     toolAudit: opts.toolAudit,
@@ -188,6 +193,17 @@ describe('MCP write policy — closed world (BE-KEY-09)', () => {
       .filter((n) => !isReadOnlyToolName(n))
       .sort();
     expect(names).toEqual([...MCP_NON_MONEY_WRITES].sort());
+  });
+
+  it('table QR tools (the link carries the QR token) are MANAGER+ only', () => {
+    const qr = ['get-table-qr', 'generate-table-qr', 'generate-all-table-qrs'];
+    const all = [...ALL_SCOPES, 'destructive'];
+    for (const role of ['staff', 'accountant', 'unknown']) {
+      const names = [...register(all, ALL_PERMS, { role }).keys()];
+      for (const t of qr) expect(names).not.toContain(t);
+    }
+    const manager = [...register(all, ALL_PERMS, { role: 'manager' }).keys()];
+    for (const t of qr) expect(manager).toContain(t);
   });
 
   it('a context that does not say where it came from gets the policy (fails closed)', () => {
