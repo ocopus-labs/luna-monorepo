@@ -47,6 +47,25 @@ describe('hardware back button (NAT-03)', () => {
       backAction({ pathname: '/restaurant/acme/pos', canGoBack: false, overlayOpen: false }),
     ).toBe('exit');
   });
+
+  it('never leaves the app while the kiosk holds it (NAT-06)', () => {
+    const at = (pathname: string, canGoBack: boolean) =>
+      backAction({ pathname, canGoBack, overlayOpen: false, kiosk: true });
+    expect(at('/restaurant/acme', true)).toBe('stay');
+    expect(at('/restaurant/acme/kitchen-display', false)).toBe('stay');
+    expect(at('/login', false)).toBe('stay');
+    // The kitchen display and the till are the kiosk's home: back stays there.
+    expect(at('/restaurant/acme/kitchen-display/orders', true)).toBe('stay');
+    expect(at('/restaurant/acme/pos', true)).toBe('stay');
+    expect(
+      backAction({ pathname: '/restaurant/acme/pos', canGoBack: true, overlayOpen: false }),
+    ).toBe('history-back');
+    // Going back inside the app and closing a dialog still work.
+    expect(at('/restaurant/acme/orders', true)).toBe('history-back');
+    expect(
+      backAction({ pathname: '/restaurant/acme', canGoBack: true, overlayOpen: true, kiosk: true }),
+    ).toBe('close-overlay');
+  });
 });
 
 describe('in-app history', () => {

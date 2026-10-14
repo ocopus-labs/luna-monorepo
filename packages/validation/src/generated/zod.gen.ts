@@ -4136,6 +4136,11 @@ export const zItemModifierGroupsResponseDto = z.object({
     modifierGroups: z.array(zCatalogModifierGroup)
 });
 
+export const zKioskExitApprovalDto = z.object({
+    approverMemberId: z.string(),
+    pin: z.string().regex(/^\d{4,8}$/)
+});
+
 export const zKotItemDto = z.object({
     id: z.string(),
     menuItemId: z.string(),
@@ -4422,6 +4427,11 @@ export const zManagerApprovalDiscountDto = z.object({
 export const zManagerApprovalResponseApproverDto = z.object({
     memberId: z.string(),
     name: z.string().nullable()
+});
+
+export const zKioskExitApprovalResponseDto = z.object({
+    approvedAt: z.iso.datetime(),
+    approver: zManagerApprovalResponseApproverDto
 });
 
 export const zManagerApprovalResponseDto = z.object({
@@ -12568,6 +12578,14 @@ export const zManagerApprovalControllerApprovePath = z.object({
 });
 
 export const zManagerApprovalControllerApproveResponse = zManagerApprovalResponseDto;
+
+export const zManagerApprovalControllerApproveKioskExitBody = zKioskExitApprovalDto;
+
+export const zManagerApprovalControllerApproveKioskExitPath = z.object({
+    businessId: z.string()
+});
+
+export const zManagerApprovalControllerApproveKioskExitResponse = zKioskExitApprovalResponseDto;
 
 export const zManagerApprovalControllerSetOwnPinBody = zSetManagerPinDto;
 

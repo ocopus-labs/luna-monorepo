@@ -5,9 +5,13 @@
     type AppMode,
     type DeviceMode,
   } from '@ocopus/domain/browser';
-  import { Alert, Button, Icon, toast } from '@ocopus/ui';
+  import { Alert, Button, Field, Icon, Switch, toast } from '@ocopus/ui';
+  import { onMount } from 'svelte';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
+  import { isKioskMode, lockSummary } from '$lib/device/kiosk';
+  import { kioskState } from '$lib/device/kiosk.svelte';
+  import KioskExitDialog from '$lib/device/KioskExitDialog.svelte';
   import { personalModes } from '$lib/device/mode';
   import ModePicker from '$lib/device/ModePicker.svelte';
   import { setSharedMode } from '$lib/device/pairing';
@@ -22,6 +26,11 @@
    * mode is saved on its device row, so Settings › Devices shows it too), or
    * a personal phone's mode (kept on the phone). A mode changes only where
    * the app opens and what the bottom nav puts first.
+   *
+   * Kiosk (NAT-06), on a till or kitchen screen in the app: keep awake, pin
+   * or lock to the app, start on boot. Leaving needs a manager's PIN, and so
+   * does changing what it opens as while it's locked (a waiter phone has no
+   * kiosk, so switching would otherwise be a way out).
    */
   let { data }: PageProps = $props();
   const appName = publicEnv().PUBLIC_APP_NAME;
@@ -33,6 +42,44 @@
   const current = $derived<AppMode | null>(shared?.mode ?? deviceProfile.personal?.mode ?? null);
   let saving = $state(false);
   let error = $state<string | null>(null);
+
+  const kioskMode = $derived(isKioskMode(shared?.mode) && kioskState.available);
+  const kiosk = $derived(kioskState.status);
+  const summary = $derived(lockSummary(kiosk?.lockTaskMode ?? 'none', kiosk?.deviceOwner ?? false));
+  const modeLocked = $derived(!!shared && kioskState.holdsApp);
+  // The person may have unpinned with Android's gesture since: look again.
+  // A failed native read keeps the last known state (the plugin is local;
+  // there's nothing to retry against), so it isn't surfaced.
+  onMount(() => void kioskState.refresh().catch(() => undefined));
+  let exitOpen = $state(false);
+  let kioskBusy = $state(false);
+  let kioskError = $state<string | null>(null);
+
+  async function kioskAction(run: () => Promise<void>, failure: string) {
+    kioskBusy = true;
+    kioskError = null;
+    try {
+      await run();
+    } catch {
+      kioskError = failure;
+    } finally {
+      kioskBusy = false;
+    }
+  }
+
+  const lockNow = () =>
+    kioskAction(() => kioskState.enable(), 'Android didn’t pin the app. Try again.');
+
+  async function released(approverName: string) {
+    await kioskAction(async () => {
+      await kioskState.release();
+      toast.success(`Unlocked by ${approverName}`);
+    }, 'Approved, but Android didn’t unpin the app. Try again.');
+  }
+
+  function bootStart(on: boolean) {
+    void kioskAction(() => kioskState.setBootStart(on), 'Couldn’t save that. Try again.');
+  }
 
   async function choose(mode: AppMode) {
     if (mode === current || saving) return;
@@ -113,9 +160,79 @@
       {modes}
       value={current}
       onValueChange={choose}
-      disabled={saving}
+      disabled={saving || modeLocked}
       aria-labelledby="device-mode-title"
     />
+    {#if modeLocked}
+      <p class="text-sm text-muted-foreground">
+        Locked to the app. A manager leaves kiosk below before this can change.
+      </p>
+    {/if}
     {#if error}<Alert tone="destructive">{error}</Alert>{/if}
   </SettingsSection>
+
+  {#if shared && kioskMode && kiosk}
+    <SettingsSection
+      id="device-kiosk"
+      title="Kiosk"
+      description="Keeps the screen on and everyone in {appName}. Only a manager’s PIN lets the device out."
+    >
+      <div class="flex items-start gap-3">
+        <Icon
+          name={kiosk.lockTaskMode === 'none' ? 'device-tablet' : 'lock'}
+          class="mt-0.5 shrink-0 {kiosk.lockTaskMode === 'none'
+            ? 'text-muted-foreground'
+            : 'text-success'}"
+        />
+        <div class="flex min-w-0 flex-col gap-0.5">
+          <p class="text-sm font-medium text-foreground">{summary.title}</p>
+          <p class="text-sm text-pretty text-muted-foreground">{summary.body}</p>
+          <p class="text-sm text-pretty text-muted-foreground">
+            The screen stays on while {appName} is open.
+          </p>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        {#if kiosk.lockTaskMode === 'none'}
+          <Button onclick={lockNow} loading={kioskBusy}>
+            {kiosk.deviceOwner ? 'Lock to this app' : 'Pin to this app'}
+          </Button>
+        {/if}
+        {#if kioskState.plan.lock || kiosk.lockTaskMode !== 'none'}
+          <Button variant="outline" onclick={() => (exitOpen = true)} disabled={kioskBusy}>
+            Leave kiosk
+          </Button>
+        {/if}
+      </div>
+
+      <Field.Root
+        orientation="horizontal"
+        disabled={kioskBusy}
+        class="flex-nowrap items-start justify-between gap-6 border-t pt-5"
+      >
+        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <Field.Label>Open when the device starts</Field.Label>
+          <Field.Description>
+            {kiosk.deviceOwner || kiosk.canDrawOverlays
+              ? `After a restart or power cut, ${appName} opens by itself.`
+              : `After a restart, a notification opens ${appName}. To open it by itself, allow “Display over other apps” (see the guide).`}
+          </Field.Description>
+        </div>
+        <Switch bind:checked={() => kiosk.bootStart, bootStart} class="mt-0.5" />
+      </Field.Root>
+
+      {#if kioskError}<Alert tone="destructive">{kioskError}</Alert>{/if}
+
+      <Button href="/dashboard/device/dedicated" variant="link" class="-my-2 self-start px-0">
+        Set up a dedicated device<Icon name="chevron-right" size={16} />
+      </Button>
+    </SettingsSection>
+
+    <KioskExitDialog
+      open={exitOpen}
+      businessId={shared.business.id}
+      onOpenChange={(o) => (exitOpen = o)}
+      onApproved={released}
+    />
+  {/if}
 {/if}

@@ -179,6 +179,28 @@ export function formatPairingCode(code: string): string {
 }
 
 /**
+ * What the Settings › Devices QR encodes: `https://<app host>/pair/ABCD-EFGH`.
+ * A phone camera opens it in the app through App Links (the intent filter
+ * claims `/pair/`), or the web `/pair` page when the app isn't installed.
+ * `origin` is the web app's public origin (config; the domain isn't chosen).
+ */
+export function pairingLink(origin: string, code: string): string {
+  return `${origin.replace(/\/+$/, '')}/pair/${formatPairingCode(code)}`;
+}
+
+/**
+ * The code in whatever was typed, pasted or scanned: a bare code
+ * (`abcd efgh`, `ABCD-EFGH`) or a pairing link from any host
+ * (`https://app.example.in/pair/ABCD-EFGH`). Null when there's no code in it.
+ */
+export function pairingCodeFromText(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const text = raw.trim();
+  const link = /\/pair\/([A-Za-z0-9-]+)\/?(?:[?#].*)?$/.exec(text);
+  return normalizePairingCode(link ? link[1] : text);
+}
+
+/**
  * The bytes a device signs on every request. `path` is the URL path without
  * the query string (`/api/v1/business/…`); `method` is upper case.
  */

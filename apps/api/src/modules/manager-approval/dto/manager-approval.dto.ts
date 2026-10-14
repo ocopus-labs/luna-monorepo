@@ -99,3 +99,19 @@ export class ManagerPinStatusDto {
   /** Managers and owners with a membership here may hold a PIN. */
   allowed: boolean;
 }
+
+/** `POST …/manager-approvals/kiosk-exit` (NAT-06): a manager lets a shared device leave kiosk. */
+export class KioskExitApprovalDto {
+  /** The approving manager's membership id (from `GET …/manager-pin/approvers`). */
+  @IsString()
+  approverMemberId: string;
+
+  @IsString()
+  @Matches(/^\d{4,8}$/, { message: PIN_MESSAGE })
+  pin: string;
+}
+
+export class KioskExitApprovalResponseDto {
+  approvedAt: Date;
+  approver: ManagerApprovalResponseApproverDto;
+}

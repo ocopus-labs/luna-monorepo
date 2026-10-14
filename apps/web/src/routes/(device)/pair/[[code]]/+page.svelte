@@ -3,6 +3,7 @@
     DEVICE_MODES,
     PAIRING_CODE_LENGTH,
     normalizePairingCode,
+    pairingCodeFromText,
     type AppMode,
     type DeviceMode,
   } from '@ocopus/domain/browser';
@@ -28,10 +29,14 @@
   const appName = publicEnv().PUBLIC_APP_NAME;
   const supported = canPairHere();
 
-  /** `abcdefgh` / `ABCD EFGH` → `ABCD-EFGH` while typing. */
+  /**
+   * `abcdefgh` / `ABCD EFGH` → `ABCD-EFGH` while typing. A pasted or scanned
+   * pairing link (`https://…/pair/ABCD-EFGH`, what the Settings › Devices QR
+   * encodes) gives its code; a link without one gives nothing.
+   */
   function display(raw: string): string {
-    const chars = raw
-      .toUpperCase()
+    const link = /\/pair\/|:\/\//i.test(raw);
+    const chars = (link ? (pairingCodeFromText(raw) ?? '') : raw.toUpperCase())
       .replace(/[^A-Z0-9]/g, '')
       .slice(0, PAIRING_CODE_LENGTH);
     return chars.length > 4 ? `${chars.slice(0, 4)}-${chars.slice(4)}` : chars;
@@ -147,8 +152,8 @@
             Pair this device
           </h1>
           <p class="text-sm leading-6 text-pretty text-muted-foreground">
-            A manager gets a code in Settings › Devices › Pair a device. It works once, for 10
-            minutes.
+            A manager gets a code in Settings › Devices › Pair a device. Type it, or paste the
+            pairing link. It works once, for 10 minutes.
           </p>
         </div>
         {#if signedIn}
@@ -168,7 +173,6 @@
               autocapitalize="characters"
               spellcheck={false}
               enterkeyhint="go"
-              maxlength={PAIRING_CODE_LENGTH + 1}
               placeholder="ABCD-EFGH"
               class="h-14 text-center font-mono text-2xl tracking-[0.2em] uppercase placeholder:tracking-[0.2em]"
             />

@@ -12,7 +12,35 @@ import {
   devicePairingPayload,
   formatPairingCode,
   normalizePairingCode,
+  pairingCodeFromText,
+  pairingLink,
 } from '../src/devices';
+
+describe('pairing links (NAT-06)', () => {
+  it('builds https://<host>/pair/ABCD-EFGH from the app origin', () => {
+    expect(pairingLink('https://app.example.in', 'ABCDEFGH')).toBe(
+      'https://app.example.in/pair/ABCD-EFGH',
+    );
+    expect(pairingLink('https://app.example.in/', 'ABCD-EFGH')).toBe(
+      'https://app.example.in/pair/ABCD-EFGH',
+    );
+  });
+
+  it('reads the code from a bare code or a scanned/pasted link', () => {
+    expect(pairingCodeFromText('abcd efgh')).toBe('ABCDEFGH');
+    expect(pairingCodeFromText(' https://app.example.in/pair/ABCD-EFGH ')).toBe('ABCDEFGH');
+    expect(pairingCodeFromText('http://localhost:5173/pair/abcdefgh/')).toBe('ABCDEFGH');
+    expect(pairingCodeFromText('https://x.test/pair/ABCD-EFGH?src=qr#a')).toBe('ABCDEFGH');
+    expect(pairingCodeFromText(pairingLink('https://a.b', 'WXYZ2345'))).toBe('WXYZ2345');
+  });
+
+  it('finds no code in anything else', () => {
+    expect(pairingCodeFromText('https://app.example.in/pair/')).toBeNull();
+    expect(pairingCodeFromText('https://app.example.in/invite/ABCDEFGH')).toBeNull();
+    expect(pairingCodeFromText('https://app.example.in/pair/ABCD-EFG0')).toBeNull();
+    expect(pairingCodeFromText(42)).toBeNull();
+  });
+});
 
 describe('pairing codes', () => {
   it('normalises case, spaces and the dash', () => {

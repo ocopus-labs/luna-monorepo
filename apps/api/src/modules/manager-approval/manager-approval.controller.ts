@@ -24,7 +24,10 @@ import {
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { ManagerApprovalService } from './manager-approval.service';
+import { requestDevice } from 'src/lib/auth/device-auth';
 import {
+  KioskExitApprovalDto,
+  KioskExitApprovalResponseDto,
   ManagerApprovalResponseDto,
   ManagerApproverListResponseDto,
   ManagerPinSetResponseDto,
@@ -162,6 +165,41 @@ export class ManagerApprovalController {
       businessId,
       session.user.id,
       dto,
+      contextOf(req),
+    );
+  }
+
+  /**
+   * Leave kiosk on a shared device (NAT-06): the manager picks their name and
+   * types their PIN on the locked device. A correct PIN answers 200 and the
+   * device stops its lock task; wrong PINs count toward the same five-strike
+   * lock as discount approvals. Nothing is issued and the PIN is never kept.
+   */
+  @Post('manager-approvals/kiosk-exit')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: KioskExitApprovalResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  @Throttle({
+    short: { ttl: 1000, limit: 2 },
+    medium: { ttl: 60000, limit: 15 },
+  })
+  approveKioskExit(
+    @Param('businessId') businessId: string,
+    @Body() dto: KioskExitApprovalDto,
+    @Session() session: UserSession,
+    @Req() req: any,
+  ): Promise<KioskExitApprovalResponseDto> {
+    return this.service.approveKioskExit(
+      businessId,
+      session.user.id,
+      dto,
+      requestDevice(req),
       contextOf(req),
     );
   }

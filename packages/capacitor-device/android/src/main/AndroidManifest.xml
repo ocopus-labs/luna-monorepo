@@ -2,4 +2,38 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- The optional biometric gate (BiometricPrompt). Normal permission, no runtime prompt. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Kiosk (NAT-06): the opt-in start on boot. Normal permission. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Kiosk (NAT-06): Android 10+ lets a boot receiver open the app only when
+         it is the device owner or may display over other apps. The person
+         grants this in system settings from the dedicated-device guide; it is
+         never requested at runtime. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <application>
+        <!-- Kiosk (NAT-06): the component `adb shell dpm set-device-owner` names
+             for a dedicated terminal. No admin policies; inert until provisioned. -->
+        <receiver
+            android:name="com.ocopuslabs.capacitor.device.KioskAdminReceiver"
+            android:description="@string/ocopus_kiosk_admin_description"
+            android:exported="true"
+            android:label="@string/ocopus_kiosk_admin_label"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/ocopus_kiosk_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Kiosk (NAT-06): start on boot, only when turned on in the app. -->
+        <receiver
+            android:name="com.ocopuslabs.capacitor.device.KioskBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+    </application>
 </manifest>

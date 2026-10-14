@@ -1,5 +1,6 @@
 import { App } from '@capacitor/app';
 import { OcopusDevice, type AppInfo } from '@ocopus/capacitor-device';
+import { kioskState, startKiosk, type KioskBridge } from '$lib/device/kiosk.svelte';
 import type { NativeDeviceBridge } from '@ocopus/client-core';
 import { goto } from '$app/navigation';
 import {
@@ -29,8 +30,12 @@ import {
  *   (`./push`, its own lazy chunk), started before the launch URL is read so
  *   a tap that launched the app is delivered.
  *
- * Printing (NAT-05) and kiosk (NAT-06) hook in here later. Device modes
- * (NAT-04) live in `$lib/device`: they need no native code.
+ * - kiosk (NAT-06): keep awake, pinning / lock task, start on boot, through
+ *   `kioskBridge()`; the rules and state live in `$lib/device/kiosk*`. The
+ *   back button never leaves the app while the kiosk holds it.
+ *
+ * Printing (NAT-05) hooks in here later. Device modes (NAT-04) live in
+ * `$lib/device`: they need no native code.
  */
 
 /**
@@ -50,6 +55,19 @@ export function deviceBridge(): NativeDeviceBridge {
     createDeviceKey: () => OcopusDevice.createDeviceKey(),
     clearDeviceKey: () => OcopusDevice.clearDeviceKey(),
     sign: (o) => OcopusDevice.sign(o),
+  };
+}
+
+/** The plugin's kiosk methods as a plain object (same reason as `deviceBridge`). */
+export function kioskBridge(): KioskBridge {
+  return {
+    status: () => OcopusDevice.kioskStatus(),
+    setKeepAwake: (enabled) => OcopusDevice.setKeepAwake({ enabled }),
+    startLockTask: () => OcopusDevice.startLockTask(),
+    stopLockTask: () => OcopusDevice.stopLockTask(),
+    setLock: (deviceId, enabled) => OcopusDevice.setKioskLock({ deviceId, enabled }),
+    setBootStart: (enabled) => OcopusDevice.setBootStart({ enabled }),
+    openSettings: (screen) => OcopusDevice.openKioskSettings({ screen }),
   };
 }
 
@@ -110,6 +128,7 @@ async function syncSystemBars(): Promise<void> {
 let started = false;
 
 const BOOT_INDEX_KEY = 'ocopus:native-boot-history-index';
+const LAUNCH_URL_KEY = 'ocopus:native-launch-url-opened';
 
 /**
  * The SvelteKit history index the app session started on, kept in
@@ -136,17 +155,29 @@ export async function startCapacitorShell(): Promise<void> {
       pathname: location.pathname,
       canGoBack: canGoBack || hasInAppHistory(history.state, bootIndex),
       overlayOpen: !!document.querySelector(OVERLAY_SELECTOR),
+      kiosk: kioskState.holdsApp,
     });
     if (action === 'close-overlay') closeTopOverlay();
     else if (action === 'history-back') history.back();
-    else void App.exitApp();
+    else if (action === 'exit') void App.exitApp();
   });
+
+  // Kiosk (NAT-06): apply this device's plan now and whenever it changes,
+  // and again when the app comes back (a reboot launch, an OS unpin).
+  startKiosk(kioskBridge());
+  await App.addListener('resume', () => void kioskState.refresh(true));
 
   await import('./push').then((push) => push.startNativePush()).catch(() => undefined);
 
   await App.addListener('appUrlOpen', ({ url }) => void openLink(url));
+  // The link the app was launched with, once per app session: getLaunchUrl
+  // keeps returning it, so without this every full reload (the kiosk's daily
+  // 04:00 reload, NAT-06) would jump back to that link, e.g. a used /pair code.
   const launch = await App.getLaunchUrl().catch(() => undefined);
-  if (launch?.url) await openLink(launch.url);
+  if (launch?.url && sessionStorage.getItem(LAUNCH_URL_KEY) !== launch.url) {
+    sessionStorage.setItem(LAUNCH_URL_KEY, launch.url);
+    await openLink(launch.url);
+  }
 
   // The theme is the `dark` class and the palette attribute on <html>
   // (app.html bootstrap, Settings › Appearance, the business palette).

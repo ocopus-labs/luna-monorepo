@@ -52,7 +52,19 @@ const TOP_LEVEL = new Set([
 /** Business screens that are a device mode's home, so back leaves the app there. */
 const MODE_HOMES = new Set(['captain', 'owner']);
 
-export type BackAction = 'close-overlay' | 'exit' | 'history-back';
+/**
+ * A kiosk mode's own screen (NAT-06): the kitchen display or the till, at any
+ * depth. Back there would walk the history into sign-in and the start
+ * redirect, so a held kiosk stays put.
+ */
+const KIOSK_HOMES = new Set(['kitchen-display', 'pos']);
+
+function isKioskHome(pathname: string): boolean {
+  const segments = pathname.split('/').filter(Boolean);
+  return !TOP_LEVEL.has(segments[0] ?? '') && KIOSK_HOMES.has(segments[2] ?? '');
+}
+
+export type BackAction = 'close-overlay' | 'exit' | 'history-back' | 'stay';
 
 /** SvelteKit's history index in `history.state` (one more per in-app push). */
 export const SVELTEKIT_HISTORY_INDEX = 'sveltekit:history';
@@ -69,14 +81,20 @@ export function hasInAppHistory(state: unknown, bootIndex: number | null): boole
   return typeof index === 'number' && bootIndex !== null && index > bootIndex;
 }
 
-/** What the hardware back button does on this screen. */
+/**
+ * What the hardware back button does on this screen. While the kiosk holds
+ * the app (NAT-06), back never leaves it: finishing the activity would end
+ * the pinned task, so a root screen just stays.
+ */
 export function backAction(input: {
   pathname: string;
   canGoBack: boolean;
   overlayOpen: boolean;
+  kiosk?: boolean;
 }): BackAction {
   if (input.overlayOpen) return 'close-overlay';
-  if (isRootPath(input.pathname) || !input.canGoBack) return 'exit';
+  if (input.kiosk && isKioskHome(input.pathname)) return 'stay';
+  if (isRootPath(input.pathname) || !input.canGoBack) return input.kiosk ? 'stay' : 'exit';
   return 'history-back';
 }
 

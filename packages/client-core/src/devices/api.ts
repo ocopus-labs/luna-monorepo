@@ -154,6 +154,27 @@ export async function setOwnDeviceMode(
   );
 }
 
+/**
+ * Leave kiosk on a shared device (NAT-06): a manager's PIN, checked by the
+ * API with the same picker, lockout and audit as a discount approval
+ * (`fetchApprovers` lists who can). Resolves when the device may unlock;
+ * rejects `MANAGER_PIN_INVALID` / `MANAGER_PIN_LOCKED`. The PIN goes in this
+ * one request body and nowhere else.
+ */
+export async function approveKioskExit(
+  client: PolicyClient,
+  businessId: string,
+  body: { approverMemberId: string; pin: string },
+): Promise<{ approverName: string }> {
+  const raw = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/manager-approvals/kiosk-exit', {
+      params: { path: { businessId } },
+      body,
+    }),
+  );
+  return { approverName: raw.approver.name || 'Manager' };
+}
+
 // ── Presentation ─────────────────────────────────────────────────────────
 
 /** A device counts as online when it was seen in the last 5 minutes. */

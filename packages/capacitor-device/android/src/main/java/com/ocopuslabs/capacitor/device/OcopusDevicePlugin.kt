@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.view.WindowCompat
 import com.getcapacitor.JSObject
@@ -27,6 +28,7 @@ class OcopusDevicePlugin : Plugin() {
     private lateinit var vault: TokenVault
     private lateinit var keys: DeviceKeys
     private lateinit var gate: BiometricGate
+    private lateinit var kiosk: Kiosk
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private var barsTheme: Pair<Int, Boolean>? = null
 
@@ -34,6 +36,7 @@ class OcopusDevicePlugin : Plugin() {
         vault = TokenVault(context)
         keys = DeviceKeys(context)
         gate = BiometricGate { activity }
+        kiosk = Kiosk(context)
     }
 
     // ── Session token ───────────────────────────────────────────────────
@@ -221,6 +224,131 @@ class OcopusDevicePlugin : Plugin() {
     override fun handleOnResume() {
         super.handleOnResume()
         if (::gate.isInitialized) gate.onResume()
+        // The window flag belongs to the activity; put it back if it was recreated.
+        if (::kiosk.isInitialized && kiosk.keepAwake) kiosk.applyKeepAwake(activity, true)
+    }
+
+    // ── Kiosk (NAT-06) ──────────────────────────────────────────────────
+
+    @PluginMethod
+    fun kioskStatus(call: PluginCall) {
+        call.resolve(kioskJson())
+    }
+
+    private fun kioskJson(): JSObject {
+        val pref = kiosk.lockPreference()
+        return JSObject()
+            .put("lockTaskMode", kiosk.lockTaskMode())
+            .put("deviceOwner", kiosk.isDeviceOwner())
+            .put("lockTaskPermitted", kiosk.lockTaskPermitted())
+            .put("keepAwake", kiosk.keepAwake)
+            .put("bootStart", kiosk.bootStart)
+            .put("canDrawOverlays", kiosk.canDrawOverlays())
+            .put("ignoringBatteryOptimizations", kiosk.ignoringBatteryOptimizations())
+            .put("adminComponent", KioskPolicy.adminComponentName(context.packageName, KioskAdminReceiver::class.java.name))
+            .put(
+                "lockPreference",
+                pref?.let { JSObject().put("deviceId", it.first).put("enabled", it.second) } ?: JSObject.NULL,
+            )
+    }
+
+    @PluginMethod
+    fun setKeepAwake(call: PluginCall) {
+        val enabled = call.getBoolean("enabled") ?: run {
+            call.reject("enabled is required")
+            return
+        }
+        bridge.executeOnMainThread {
+            kiosk.applyKeepAwake(activity, enabled)
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun startLockTask(call: PluginCall) {
+        val act = activity ?: run {
+            call.reject("No activity")
+            return
+        }
+        bridge.executeOnMainThread {
+            try {
+                kiosk.startLockTask(act)
+                call.resolve(kioskJson())
+            } catch (e: Exception) {
+                call.reject("Could not pin the app", "KIOSK", e)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun stopLockTask(call: PluginCall) {
+        val act = activity ?: run {
+            call.reject("No activity")
+            return
+        }
+        bridge.executeOnMainThread {
+            try {
+                kiosk.stopLockTask(act)
+                call.resolve(kioskJson())
+            } catch (e: Exception) {
+                call.reject("Could not unpin the app", "KIOSK", e)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun setKioskLock(call: PluginCall) {
+        val id = call.getString("deviceId")
+        val enabled = call.getBoolean("enabled")
+        if (id.isNullOrEmpty() || id.length > 64 || enabled == null) {
+            call.reject("deviceId (max 64 characters) and enabled are required")
+            return
+        }
+        kiosk.setLockPreference(id, enabled)
+        call.resolve(kioskJson())
+    }
+
+    @PluginMethod
+    fun clearKioskLock(call: PluginCall) {
+        kiosk.clearLockPreference()
+        call.resolve(kioskJson())
+    }
+
+    @PluginMethod
+    fun setBootStart(call: PluginCall) {
+        val enabled = call.getBoolean("enabled") ?: run {
+            call.reject("enabled is required")
+            return
+        }
+        kiosk.bootStart = enabled
+        call.resolve(kioskJson())
+    }
+
+    /** System settings screens the dedicated-device guide links to. */
+    @PluginMethod
+    fun openKioskSettings(call: PluginCall) {
+        val pkg = Uri.parse("package:${context.packageName}")
+        val intent = when (call.getString("screen")) {
+            "battery" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg)
+            "security" -> Intent(Settings.ACTION_SECURITY_SETTINGS)
+            "app" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
+            else -> {
+                call.reject("screen must be battery, overlay, security or app")
+                return
+            }
+        }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+            call.resolve()
+        } catch (e: ActivityNotFoundException) {
+            try {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                call.resolve()
+            } catch (e2: ActivityNotFoundException) {
+                call.reject("No settings screen")
+            }
+        }
     }
 
     // ── Shell ───────────────────────────────────────────────────────────

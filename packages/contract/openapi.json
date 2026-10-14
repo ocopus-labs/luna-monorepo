@@ -17413,6 +17413,39 @@
         ],
         "type": "object"
       },
+      "KioskExitApprovalDto": {
+        "properties": {
+          "approverMemberId": {
+            "description": "The approving manager's membership id (from `GET …/manager-pin/approvers`).",
+            "type": "string"
+          },
+          "pin": {
+            "pattern": "^\\d{4,8}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "approverMemberId",
+          "pin"
+        ],
+        "type": "object"
+      },
+      "KioskExitApprovalResponseDto": {
+        "properties": {
+          "approvedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "approver": {
+            "$ref": "#/components/schemas/ManagerApprovalResponseApproverDto"
+          }
+        },
+        "required": [
+          "approvedAt",
+          "approver"
+        ],
+        "type": "object"
+      },
       "KotItemDto": {
         "properties": {
           "id": {
@@ -22414,7 +22447,7 @@
             "type": "string"
           },
           "qrValue": {
-            "description": "What the QR encodes (the code itself; the app's scanner reads it).",
+            "description": "What the QR encodes: `https://<web app>/pair/ABCD-EFGH` (the first\nFRONTEND_URL), so a phone camera opens the app via App Links or the web\n`/pair` page. Show `code` beside it for typing.",
             "type": "string"
           }
         },
@@ -49626,6 +49659,47 @@
           }
         },
         "summary": "A manager enters their PIN on the cashier's device; a correct PIN returns\na two-minute, single-use `approvalToken` for this exact discount.",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-approvals/kiosk-exit": {
+      "post": {
+        "operationId": "ManagerApprovalController_approveKioskExit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskExitApprovalDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KioskExitApprovalResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Leave kiosk on a shared device (NAT-06): the manager picks their name and\ntypes their PIN on the locked device. A correct PIN answers 200 and the\ndevice stops its lock task; wrong PINs count toward the same five-strike\nlock as discount approvals. Nothing is issued and the PIN is never kept.",
         "tags": [
           "ManagerApproval"
         ]

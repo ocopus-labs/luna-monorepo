@@ -20,6 +20,7 @@ import {
   devicePairingPayload,
   formatPairingCode,
   normalizePairingCode,
+  pairingLink,
   type DeviceKind,
   type DeviceMode,
   type DevicePlatform,
@@ -36,6 +37,7 @@ import {
 } from 'src/lib/auth/device-auth';
 import { writePlatformAudit } from 'src/lib/billing';
 import { isBusinessBlocked, isUniqueViolation } from 'src/lib/common';
+import { primaryFrontendUrl } from 'src/lib/common/utils';
 import { setSocketDeviceResolver } from 'src/lib/common/utils/socket-session.util';
 import { DEVICE_REVOKED_EVENT, DeviceRevokedEvent } from 'src/lib/events';
 import type {
@@ -200,7 +202,9 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
         return {
           id: row.id,
           code: formatted,
-          qrValue: formatted,
+          // A link, so a phone camera opens the app (App Links) or the
+          // web /pair page; the app's /pair screen accepts it pasted too.
+          qrValue: pairingLink(primaryFrontendUrl(), formatted),
           mode: row.mode as DeviceMode,
           name: row.name,
           expiresAt: row.expiresAt.toISOString(),
