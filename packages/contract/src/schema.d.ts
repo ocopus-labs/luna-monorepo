@@ -4932,6 +4932,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/manager-approvals/kiosk-exit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave kiosk on a shared device (NAT-06): the manager picks their name and
+         *     types their PIN on the locked device. A correct PIN answers 200 and the
+         *     device stops its lock task; wrong PINs count toward the same five-strike
+         *     lock as discount approvals. Nothing is issued and the PIN is never kept.
+         */
+        post: operations["ManagerApprovalController_approveKioskExit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/manager-pin": {
         parameters: {
             query?: never;
@@ -15022,6 +15044,16 @@ export interface components {
             options: components["schemas"]["OptionRecipeDto"][];
             stopWhenOut: boolean;
         };
+        KioskExitApprovalDto: {
+            /** @description The approving manager's membership id (from `GET …/manager-pin/approvers`). */
+            approverMemberId: string;
+            pin: string;
+        };
+        KioskExitApprovalResponseDto: {
+            /** Format: date-time */
+            approvedAt: string;
+            approver: components["schemas"]["ManagerApprovalResponseApproverDto"];
+        };
         KotItemDto: {
             id: string;
             menuItemId: string;
@@ -16545,7 +16577,11 @@ export interface components {
             /** @enum {string} */
             mode: "counter" | "captain" | "kitchen";
             name: string | null;
-            /** @description What the QR encodes (the code itself; the app's scanner reads it). */
+            /**
+             * @description What the QR encodes: `https://<web app>/pair/ABCD-EFGH` (the first
+             *     FRONTEND_URL), so a phone camera opens the app via App Links or the web
+             *     `/pair` page. Show `code` beside it for typing.
+             */
             qrValue: string;
         };
         PairingCodeStatusResponseDto: {
@@ -28524,6 +28560,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManagerApprovalResponseDto"];
+                };
+            };
+        };
+    };
+    ManagerApprovalController_approveKioskExit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KioskExitApprovalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KioskExitApprovalResponseDto"];
                 };
             };
         };

@@ -10,7 +10,11 @@ import { AuditLogService, type AuditContext } from 'src/lib/common';
 import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
 import { isWeakPin, manageRefusal } from '@ocopus/domain';
 import { franchiseRoleForBusiness } from 'src/lib/common/utils/business-membership.util';
-import type { RequestManagerApprovalDto, SetManagerPinDto } from './dto';
+import type {
+  KioskExitApprovalDto,
+  RequestManagerApprovalDto,
+  SetManagerPinDto,
+} from './dto';
 import {
   APPROVAL_TTL_MS,
   hashPin,
@@ -239,15 +243,14 @@ export class ManagerApprovalService {
       }));
   }
 
-  /** Verify a manager's PIN and issue a single-use approval token. */
-  async approve(
-    businessId: string,
-    requestedByUserId: string,
-    dto: RequestManagerApprovalDto,
-    context?: AuditContext,
-  ) {
+  /**
+   * The approver's PIN row for this business, refusing an unknown member, no
+   * PIN, an inactive or below-manager member (all with the wrong-PIN answer,
+   * so the endpoint can't be used to probe who holds one) and a locked PIN.
+   */
+  private async loadApprover(businessId: string, approverMemberId: string) {
     const pin = await this.prisma.managerPin.findFirst({
-      where: { businessUserId: dto.approverMemberId, restaurantId: businessId },
+      where: { businessUserId: approverMemberId, restaurantId: businessId },
       include: {
         businessUser: {
           select: {
@@ -255,15 +258,15 @@ export class ManagerApprovalService {
             userId: true,
             role: true,
             status: true,
+            restaurantId: true,
             user: { select: { name: true } },
           },
         },
       },
     });
-    // Unknown member, no PIN, inactive or below manager: the same answer as a
-    // wrong PIN, so the endpoint can't be used to probe who holds one.
     if (
       !pin ||
+      pin.businessUser.restaurantId !== businessId ||
       pin.businessUser.status !== 'active' ||
       !isManagerOrAbove(pin.businessUser.role)
     ) {
@@ -272,6 +275,44 @@ export class ManagerApprovalService {
     if (pin.lockedUntil && pin.lockedUntil > new Date()) {
       throw ManagerApprovalService.pinLocked(pin.lockedUntil);
     }
+    return pin;
+  }
+
+  /** Check the typed PIN: a wrong one is counted (and may lock); a right one clears the count. */
+  private async confirmPin(
+    businessId: string,
+    pin: { id: string; pinHash: string; failedAttempts: number },
+    memberId: string,
+    typed: string,
+    requestedByUserId: string,
+    context?: AuditContext,
+  ): Promise<void> {
+    if (!(await verifyPin(typed, pin.pinHash))) {
+      await this.recordFailure(
+        businessId,
+        pin.id,
+        memberId,
+        context,
+        requestedByUserId,
+      );
+      throw ManagerApprovalService.pinInvalid();
+    }
+    if (pin.failedAttempts > 0) {
+      await this.prisma.managerPin.updateMany({
+        where: { id: pin.id, restaurantId: businessId },
+        data: { failedAttempts: 0 },
+      });
+    }
+  }
+
+  /** Verify a manager's PIN and issue a single-use approval token. */
+  async approve(
+    businessId: string,
+    requestedByUserId: string,
+    dto: RequestManagerApprovalDto,
+    context?: AuditContext,
+  ) {
+    const pin = await this.loadApprover(businessId, dto.approverMemberId);
 
     if (dto.orderId) {
       const order = await this.prisma.order.findFirst({
@@ -281,23 +322,14 @@ export class ManagerApprovalService {
       if (!order) throw new NotFoundException('Order not found');
     }
 
-    if (!(await verifyPin(dto.pin, pin.pinHash))) {
-      await this.recordFailure(
-        businessId,
-        pin.id,
-        pin.businessUser.id,
-        context,
-        requestedByUserId,
-      );
-      throw ManagerApprovalService.pinInvalid();
-    }
-
-    if (pin.failedAttempts > 0) {
-      await this.prisma.managerPin.updateMany({
-        where: { id: pin.id, restaurantId: businessId },
-        data: { failedAttempts: 0 },
-      });
-    }
+    await this.confirmPin(
+      businessId,
+      pin,
+      pin.businessUser.id,
+      dto.pin,
+      requestedByUserId,
+      context,
+    );
 
     const { token, tokenHash } = newApprovalToken();
     const expiresAt = new Date(Date.now() + APPROVAL_TTL_MS);
@@ -333,6 +365,51 @@ export class ManagerApprovalService {
     return {
       approvalToken: token,
       expiresAt,
+      approver: {
+        memberId: pin.businessUser.id,
+        name: pin.businessUser.user?.name ?? null,
+      },
+    };
+  }
+
+  /**
+   * Leaving kiosk on a shared device (NAT-06, native-apps-brief §4.6: exit is
+   * PIN-gated, MANAGER+, audited). The same PIN, picker, lockout and audit
+   * trail as a discount approval; nothing is issued, because the device
+   * itself stops the lock once this answers. `device` is the signed device
+   * making the request, recorded only when it is this business's own.
+   */
+  async approveKioskExit(
+    businessId: string,
+    requestedByUserId: string,
+    dto: KioskExitApprovalDto,
+    device: { id: string; restaurantId: string | null; kind: string } | null,
+    context?: AuditContext,
+  ) {
+    const pin = await this.loadApprover(businessId, dto.approverMemberId);
+    await this.confirmPin(
+      businessId,
+      pin,
+      pin.businessUser.id,
+      dto.pin,
+      requestedByUserId,
+      context,
+    );
+    const deviceId =
+      device && device.kind === 'shared' && device.restaurantId === businessId
+        ? device.id
+        : null;
+    await this.auditLogService.create(
+      businessId,
+      pin.businessUser.userId,
+      'device.kiosk_exit_approved',
+      deviceId ? 'device' : 'business_user',
+      deviceId ?? pin.businessUser.id,
+      { requestedBy: requestedByUserId, approverMemberId: pin.businessUser.id },
+      context,
+    );
+    return {
+      approvedAt: new Date(),
       approver: {
         memberId: pin.businessUser.id,
         name: pin.businessUser.user?.name ?? null,

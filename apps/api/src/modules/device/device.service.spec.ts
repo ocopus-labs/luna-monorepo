@@ -1,6 +1,7 @@
 import { generateKeyPairSync, sign } from 'crypto';
 import { DEVICE_LIMITS, devicePairingPayload } from '@ocopus/domain';
 import { DEVICE_REVOKED_EVENT } from 'src/lib/events';
+import { primaryFrontendUrl } from 'src/lib/common/utils';
 import {
   DeviceService,
   generatePairingCode,
@@ -96,6 +97,8 @@ describe('pairing codes', () => {
       mode: 'kitchen',
     });
     expect(out.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    // The QR is a link to the web app's /pair page (App Links), first FRONTEND_URL.
+    expect(out.qrValue).toBe(`${primaryFrontendUrl()}/pair/${out.code}`);
     const data = prisma.devicePairingCode.create.mock.calls[0][0].data;
     expect(data.codeHash).toBe(hashPairingCode(out.code.replace('-', '')));
     expect(JSON.stringify(data)).not.toContain(out.code.replace('-', ''));

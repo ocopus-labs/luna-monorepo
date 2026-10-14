@@ -83,6 +83,7 @@ export interface AuthenticateOptions {
  * - `NO_KEY`: `sign` before `createDeviceKey`.
  * - `KEYSTORE`: the Keystore refused (key invalidated, device reset).
  * - `BIOMETRIC_UNAVAILABLE`, `BIOMETRIC_CANCELLED`, `BIOMETRIC_FAILED`.
+ * - `KIOSK`: Android refused to start or stop the lock task.
  */
 export type OcopusDeviceErrorCode =
   | 'LOCKED'
@@ -90,7 +91,8 @@ export type OcopusDeviceErrorCode =
   | 'KEYSTORE'
   | 'BIOMETRIC_UNAVAILABLE'
   | 'BIOMETRIC_CANCELLED'
-  | 'BIOMETRIC_FAILED';
+  | 'BIOMETRIC_FAILED'
+  | 'KIOSK';
 
 export interface SystemBarsTheme {
   /** The page background behind the status and navigation bars, `#rrggbb`. */
@@ -98,6 +100,34 @@ export interface SystemBarsTheme {
   /** Dark page: light bar icons. */
   dark: boolean;
 }
+
+/**
+ * Kiosk state (NAT-06, native-apps-brief §4.6).
+ *
+ * - `lockTaskMode`: `pinned` is screen pinning (the person confirmed it and
+ *   can leave with the system gesture); `locked` is lock task as device
+ *   owner (no way out but the app's PIN-gated exit).
+ * - `deviceOwner`: the app was provisioned as device owner (`adb shell dpm
+ *   set-device-owner <adminComponent>`), so `startLockTask` locks fully.
+ * - `lockPreference`: whether this paired device wants the lock, as last
+ *   set with `setKioskLock`; null for the mode's default. Keyed by device id
+ *   so a re-pair starts fresh.
+ */
+export interface KioskStatus {
+  lockTaskMode: 'none' | 'pinned' | 'locked';
+  deviceOwner: boolean;
+  lockTaskPermitted: boolean;
+  keepAwake: boolean;
+  bootStart: boolean;
+  /** "Display over other apps": lets a reboot open the app without device owner. */
+  canDrawOverlays: boolean;
+  ignoringBatteryOptimizations: boolean;
+  /** `<appId>/com.ocopuslabs.capacitor.device.KioskAdminReceiver`, as `dpm set-device-owner` takes it. */
+  adminComponent: string;
+  lockPreference: { deviceId: string; enabled: boolean } | null;
+}
+
+export type KioskSettingsScreen = 'battery' | 'overlay' | 'security' | 'app';
 
 export interface OcopusDevicePlugin {
   // Session token (Keystore-wrapped)
@@ -135,4 +165,18 @@ export interface OcopusDevicePlugin {
   openInBrowser(options: { url: string }): Promise<void>;
   /** Open this app's store listing (the 426 "update the app" screen). */
   openStoreListing(): Promise<void>;
+
+  // Kiosk (NAT-06)
+  kioskStatus(): Promise<KioskStatus>;
+  /** `FLAG_KEEP_SCREEN_ON` on the app's window (kept across WebView reloads). */
+  setKeepAwake(options: { enabled: boolean }): Promise<void>;
+  /** Screen pinning (asks the person), or a full lock task as device owner. Rejects `KIOSK`. */
+  startLockTask(): Promise<KioskStatus>;
+  /** Only after the API approved a manager's PIN. Rejects `KIOSK`. */
+  stopLockTask(): Promise<KioskStatus>;
+  setKioskLock(options: { deviceId: string; enabled: boolean }): Promise<KioskStatus>;
+  clearKioskLock(): Promise<KioskStatus>;
+  /** Open the app after a reboot (device owner or overlay allowed), else a notification to tap. */
+  setBootStart(options: { enabled: boolean }): Promise<KioskStatus>;
+  openKioskSettings(options: { screen: KioskSettingsScreen }): Promise<void>;
 }

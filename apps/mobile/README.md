@@ -57,4 +57,16 @@ Only debug builds allow cleartext http, and only to `localhost`, `127.0.0.1` and
 - `google-services.json` is never committed. `mobile:sync` copies it from `GOOGLE_SERVICES_JSON` (a path; on the Windows dev machine `tmp-inv/firebase/google-services.json` under `D:/ocopus` when it exists) and fails with the fix when it has no client for the package being built. Without one the app builds with push off.
 - `--app-id-suffix=.spike` (or `MOBILE_APP_ID_SUFFIX`) builds under `<appId>.spike` for local push tests while the Firebase project only knows the NAT-00 spike's package. Never ship it. Details: `docs/native/NAT-02-push.md`.
 
-Printing (NAT-05), device modes (NAT-04) and kiosk (NAT-06) aren't here yet. They hook into `apps/web/src/lib/native/capacitor.ts` and add their own plugins and permissions.
+## Kiosk (NAT-06)
+
+Shared kitchen screens and counters (not waiter phones or personal phones):
+
+- **Keep awake**: `FLAG_KEEP_SCREEN_ON` on the window for the kitchen and counter modes, on top of the web Wake Lock the till and KDS already use.
+- **Pin / lock**: `startLockTask()`. On an ordinary device that's screen pinning (Android asks to confirm; its own unpin gesture still works). When the app is the device owner it allow-lists itself first and the same call is a full lock task. A kitchen screen pins itself at launch; a counter opts in on Account › This device. The back button never leaves the app while it's held.
+- **Leave**: a manager's till PIN, checked by `POST /api/v1/business/:id/manager-approvals/kiosk-exit` (same picker, five-strike lock and audit as discount approvals). Nothing about the PIN is stored on the device. Changing the device's mode doesn't unlock it; unpairing does.
+- **Start on boot**: opt-in switch on This device (`KioskBootReceiver`). Android 10+ only lets it open the app as device owner or with "Display over other apps" allowed; otherwise it posts a notification to tap.
+- **Dedicated device**: Account › This device › Set up a dedicated device documents pinning, `adb shell dpm set-device-owner <appId>/com.ocopuslabs.capacitor.device.KioskAdminReceiver` (on a freshly reset device with no accounts; undo is a factory reset) and battery exemptions. Provisioning is never automated here (MDM is NAT-18).
+
+Kotlin: `packages/capacitor-device` (`Kiosk.kt`, `KioskReceivers.kt`); rules and state: `apps/web/src/lib/device/kiosk.ts`, `kiosk.svelte.ts`.
+
+Printing (NAT-05) isn't here yet. It hooks into `apps/web/src/lib/native/capacitor.ts` and adds its own plugin and permissions.

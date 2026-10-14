@@ -165,7 +165,13 @@ function world() {
   };
   const auditLog = {
     create: jest.fn((...args: unknown[]) => {
-      audit.push({ action: args[2], userId: args[1], details: args[5] });
+      audit.push({
+        action: args[2],
+        userId: args[1],
+        entity: args[3],
+        entityId: args[4],
+        details: args[5],
+      });
       return Promise.resolve();
     }),
   };
@@ -383,6 +389,100 @@ describe('ManagerApprovalService — approve', () => {
       expect((err as ForbiddenException).getResponse()).toMatchObject({
         code: 'MANAGER_PIN_INVALID',
       });
+    }
+  });
+});
+
+describe('ManagerApprovalService — kiosk exit (NAT-06)', () => {
+  const KITCHEN = { id: 'dev-1', restaurantId: 'r-1', kind: 'shared' };
+
+  it('a correct PIN approves, records the device and issues nothing', async () => {
+    const { service, approvals, audit } = await withPin();
+    const res = await service.approveKioskExit(
+      'r-1',
+      'u-staff',
+      { approverMemberId: 'bu-mgr', pin: '2580' },
+      KITCHEN,
+    );
+    expect(res.approver).toEqual({ memberId: 'bu-mgr', name: 'Meera' });
+    expect(res).not.toHaveProperty('approvalToken');
+    expect(approvals).toHaveLength(0);
+    expect(audit.at(-1)).toMatchObject({
+      action: 'device.kiosk_exit_approved',
+      userId: 'u-mgr',
+      details: { requestedBy: 'u-staff', approverMemberId: 'bu-mgr' },
+    });
+  });
+
+  it('records the device only when it is this business’s shared device', async () => {
+    const { service, prisma, audit } = await withPin();
+    await service.approveKioskExit(
+      'r-1',
+      'u-staff',
+      { approverMemberId: 'bu-mgr', pin: '2580' },
+      KITCHEN,
+    );
+    expect(audit.at(-1)).toMatchObject({ entity: 'device', entityId: 'dev-1' });
+    for (const device of [
+      { id: 'dev-2', restaurantId: 'r-2', kind: 'shared' },
+      { id: 'dev-3', restaurantId: null, kind: 'personal' },
+      null,
+    ]) {
+      await service.approveKioskExit(
+        'r-1',
+        'u-staff',
+        { approverMemberId: 'bu-mgr', pin: '2580' },
+        device,
+      );
+      expect(audit.at(-1)).toMatchObject({
+        entity: 'business_user',
+        entityId: 'bu-mgr',
+      });
+    }
+    expect(prisma.managerPin.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { businessUserId: 'bu-mgr', restaurantId: 'r-1' },
+      }),
+    );
+  });
+
+  it('wrong PINs are refused and share the discount lockout', async () => {
+    const { service, pins, audit } = await withPin();
+    for (let i = 0; i < PIN_MAX_ATTEMPTS; i++) {
+      await expect(
+        service.approveKioskExit(
+          'r-1',
+          'u-staff',
+          { approverMemberId: 'bu-mgr', pin: '1111' },
+          KITCHEN,
+        ),
+      ).rejects.toMatchObject({ response: { code: 'MANAGER_PIN_INVALID' } });
+    }
+    expect(pins[0].lockedUntil).toBeInstanceOf(Date);
+    expect(audit.at(-1)?.action).toBe('manager_pin.locked');
+    expect(audit.some((a) => a.action === 'device.kiosk_exit_approved')).toBe(
+      false,
+    );
+    await expect(
+      service.approve('r-1', 'u-staff', {
+        approverMemberId: 'bu-mgr',
+        pin: '2580',
+        discount: DISCOUNT,
+      }),
+    ).rejects.toMatchObject({ response: { code: 'MANAGER_PIN_LOCKED' } });
+  });
+
+  it('another business’s manager, staff or an unknown member gets the wrong-PIN answer', async () => {
+    const { service } = await withPin();
+    for (const approverMemberId of ['bu-other', 'bu-staff', 'nobody']) {
+      await expect(
+        service.approveKioskExit(
+          'r-1',
+          'u-staff',
+          { approverMemberId, pin: '2580' },
+          KITCHEN,
+        ),
+      ).rejects.toMatchObject({ response: { code: 'MANAGER_PIN_INVALID' } });
     }
   });
 });

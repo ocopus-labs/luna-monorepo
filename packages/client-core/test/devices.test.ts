@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createStaffClient } from '../src';
 import {
   DEVICE_ONLINE_MS,
+  approveKioskExit,
   deviceState,
   fetchPersonalDevices,
   revokePersonalDevice,
@@ -87,5 +88,44 @@ describe('personal devices (NAT-03)', () => {
     const gone = await revokePersonalDevice(client, 'd');
     expect(gone.revokedAt).not.toBeNull();
     expect(seen).toEqual(['GET /api/v1/account/devices', 'DELETE /api/v1/account/devices/d']);
+  });
+});
+
+describe('kiosk exit (NAT-06)', () => {
+  it('posts the approver and PIN to the business and returns the approver', async () => {
+    const seen: { path: string; body: unknown }[] = [];
+    const fetch = vi.fn(async (req: Request) => {
+      seen.push({ path: `${req.method} ${new URL(req.url).pathname}`, body: await req.json() });
+      return new Response(
+        JSON.stringify({
+          approvedAt: '2026-10-14T10:00:00Z',
+          approver: { memberId: 'bu-1', name: 'Meera' },
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      );
+    }) as unknown as typeof globalThis.fetch;
+    const client = createStaffClient({ baseUrl: 'https://api.test', fetch });
+    const out = await approveKioskExit(client, 'b1', { approverMemberId: 'bu-1', pin: '2580' });
+    expect(out).toEqual({ approverName: 'Meera' });
+    expect(seen).toEqual([
+      {
+        path: 'POST /api/v1/business/b1/manager-approvals/kiosk-exit',
+        body: { approverMemberId: 'bu-1', pin: '2580' },
+      },
+    ]);
+  });
+
+  it('surfaces a wrong PIN as the API error code', async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ code: 'MANAGER_PIN_INVALID', message: 'No' }), {
+          status: 403,
+          headers: { 'content-type': 'application/json' },
+        }),
+    ) as unknown as typeof globalThis.fetch;
+    const client = createStaffClient({ baseUrl: 'https://api.test', fetch });
+    await expect(
+      approveKioskExit(client, 'b1', { approverMemberId: 'bu-1', pin: '0000' }),
+    ).rejects.toMatchObject({ code: 'MANAGER_PIN_INVALID' });
   });
 });

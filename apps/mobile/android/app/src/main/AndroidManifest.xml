@@ -84,8 +84,10 @@
         </intent>
     </queries>
 
-    <!-- Permissions. Bluetooth printing (NAT-05) and kiosk/boot (NAT-06) add
-         theirs in those items. -->
+    <!-- Permissions. Bluetooth printing (NAT-05) adds its own. Kiosk and start
+         on boot (NAT-06) come from @ocopus/capacitor-device's manifest
+         (RECEIVE_BOOT_COMPLETED, SYSTEM_ALERT_WINDOW, the device-admin and
+         boot receivers), merged at build time. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Push (NAT-02): Android 13+ asks for it at runtime, at a useful
          moment in the app (never on first launch). -->

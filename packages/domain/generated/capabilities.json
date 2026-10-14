@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 720,
+  "routeCount": 721,
   "routes": [
     {
       "method": "GET",
@@ -8891,6 +8891,42 @@
       "routePath": "/business/:businessId/manager-approvals",
       "controller": "ManagerApprovalController",
       "handler": "approve",
+      "file": "src/modules/manager-approval/manager-approval.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 1000,
+          "limit": 2
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 15
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/manager-approvals/kiosk-exit",
+      "routePath": "/business/:businessId/manager-approvals/kiosk-exit",
+      "controller": "ManagerApprovalController",
+      "handler": "approveKioskExit",
       "file": "src/modules/manager-approval/manager-approval.controller.ts",
       "mounted": true,
       "public": false,

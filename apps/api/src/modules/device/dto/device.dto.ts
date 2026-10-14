@@ -181,7 +181,11 @@ export class PairingCodeResponseDto {
   id: string;
   /** `ABCD-EFGH`. Shown once; only its hash is stored. */
   code: string;
-  /** What the QR encodes (the code itself; the app's scanner reads it). */
+  /**
+   * What the QR encodes: `https://<web app>/pair/ABCD-EFGH` (the first
+   * FRONTEND_URL), so a phone camera opens the app via App Links or the web
+   * `/pair` page. Show `code` beside it for typing.
+   */
   qrValue: string;
   @ApiProperty({ enum: DEVICE_MODES })
   mode: DeviceMode;

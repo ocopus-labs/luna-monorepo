@@ -132,16 +132,16 @@
       <Dialog.Header>
         <Dialog.Title>Enter this code on the device</Dialog.Title>
         <Dialog.Description>
-          Open the app on the device, choose <span class="font-medium text-foreground"
-            >Pair with a code</span
-          >, then type the code or scan it. It works once.
+          Scan the QR with the device’s camera to open the app on it, or open the app, choose
+          <span class="font-medium text-foreground">Pair with a code</span> and type the code. It works
+          once.
         </Dialog.Description>
       </Dialog.Header>
 
       <div class="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-6">
         <QrCode
           value={code.qrValue}
-          label="Pairing code {code.code}"
+          label="Pairing link for code {code.code}"
           size={152}
           class={expired ? 'opacity-30' : ''}
         />
