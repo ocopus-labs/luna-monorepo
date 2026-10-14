@@ -21,6 +21,8 @@
     canPick: boolean;
     canAddRound: boolean;
     canPrintKot: boolean;
+    /** False while offline read only (READ-08): payments wait for the server. */
+    canPay?: boolean;
     now: number;
     onRetry: () => void;
     onPick: (table: PosTable) => void;
@@ -40,6 +42,7 @@
     canPick,
     canAddRound,
     canPrintKot,
+    canPay = true,
     now,
     onRetry,
     onPick,
@@ -207,7 +210,7 @@
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <Button class="h-12 flex-1" onclick={() => onPay(s.orderId)}
+        <Button class="h-12 flex-1" disabled={!canPay} onclick={() => onPay(s.orderId)}
           ><Icon name="cash" size={20} />Pay</Button
         >
         {#if canAddRound}

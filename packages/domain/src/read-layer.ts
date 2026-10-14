@@ -98,6 +98,28 @@ export function parseSettingsChanged(payload: unknown): SettingsChangedPayload |
   return { businessId: p.businessId, versions, sections };
 }
 
+/**
+ * A membership changed (BE-READ-05): the caller's role, permissions or status
+ * in a business moved, or they were removed. Sent to the member's own room
+ * (`user:<id>`), never the business room: `{ businessId }` only. The client
+ * wipes that business namespace at once (instead of on the next 403) and
+ * reloads the business context, which tells it the new role or no access.
+ */
+export const MEMBER_CHANGED_SOCKET_EVENT = 'member:changed';
+
+export interface MemberChangedPayload {
+  readonly businessId: string;
+}
+
+/** Parse a `member:changed` payload from the wire; null when it isn't one. */
+export function parseMemberChanged(payload: unknown): MemberChangedPayload | null {
+  const id = (payload as { businessId?: unknown } | null)?.businessId;
+  return typeof id === 'string' && id ? { businessId: id } : null;
+}
+
+/** The per-user socket room `member:changed` goes to. */
+export const memberRoom = (userId: string) => `user:${userId}`;
+
 // ── Order projections ─────────────────────────────────────────────────────
 
 /**
@@ -173,7 +195,7 @@ export const PERSISTED_CUSTOMER_FIELDS = ['id'] as const;
  * copy made under the old rule is dropped (part of the read-cache buster,
  * brief §4.2).
  */
-export const READ_PROJECTION_VERSION = 2;
+export const READ_PROJECTION_VERSION = 3;
 
 const pick = (value: unknown, fields: readonly string[]): unknown => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
@@ -243,6 +265,20 @@ export const PERSISTED_TABLE_FIELDS = [
   'sortOrder',
   'currentSession',
   'updatedAt',
+  // Geometry for the floor plan (part C): sizes, rotation, seat layout.
+  'dimensions',
+  'rotation',
+  'seatLayout',
+  // Reduced to PERSISTED_TABLE_SETTINGS_FIELDS (no free-text `notes`).
+  'settings',
+] as const;
+
+/** The booking rules of a table a device stores; never its free-text `notes`. */
+export const PERSISTED_TABLE_SETTINGS_FIELDS = [
+  'isReservable',
+  'defaultTurnoverTime',
+  'minPartySize',
+  'maxPartySize',
 ] as const;
 
 /**
@@ -266,6 +302,31 @@ export function toPersistedTable<T>(table: T): T {
   if (record.currentSession && typeof record.currentSession === 'object') {
     record.currentSession = pick(record.currentSession, PERSISTED_TABLE_SESSION_FIELDS);
   }
+  if ('settings' in record) record.settings = pick(record.settings, PERSISTED_TABLE_SETTINGS_FIELDS);
+  return record as T;
+}
+
+/**
+ * The floor plan as a device may store it (`GET …/floor-areas`: `{ areas:
+ * [{ …area, fixtures, tables }], unassignedTables }`): every table through
+ * {@link toPersistedTable} (the full rows carry the QR token, the session PIN
+ * and today's bookings), areas and fixtures as sent (names, geometry, the
+ * background image URL). Anything else passes through.
+ */
+export function toPersistedFloorAreas<T>(raw: T): T {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const record = { ...(raw as Record<string, unknown>) };
+  const tables = (list: unknown) =>
+    Array.isArray(list) ? list.map((t) => toPersistedTable(t)) : list;
+  if (Array.isArray(record.areas)) {
+    record.areas = record.areas.map((area) => {
+      if (!area || typeof area !== 'object' || Array.isArray(area)) return area;
+      const a = { ...(area as Record<string, unknown>) };
+      if ('tables' in a) a.tables = tables(a.tables);
+      return a;
+    });
+  }
+  if ('unassignedTables' in record) record.unassignedTables = tables(record.unassignedTables);
   return record as T;
 }
 

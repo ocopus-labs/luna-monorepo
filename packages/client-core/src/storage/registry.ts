@@ -194,6 +194,17 @@ export const STORAGE_KEYS = {
     pii: false,
     clearOn: 'never',
   },
+  /**
+   * "Save menu photos for offline use" on this device (read-layer-brief
+   * §7.4): `'off'` turns the menu photo prefetch off; absent = on.
+   */
+  photoPrefetch: {
+    name: 'photo-prefetch',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Till tile density on this device: `auto` (by the menu's photos), `photo` or `compact`. */
   posTileDensity: {
     name: 'pos-tile-density',
@@ -463,6 +474,19 @@ export const IDB_STORES = {
     name: 'device-keys',
     storage: 'idb',
     scope: 'user',
+    pii: false,
+    clearOn: 'logout',
+  },
+  /**
+   * The service worker's image reference index (device scope, area
+   * `img-index` in `entries`, READ-05): photo keys (`v<ver>/<folder>/<id>`)
+   * per `<user>|<business>` and kind, and the image `Accept` header. Wiped
+   * with `ocopus-img-v1` on sign-out (`CLEAR_RUNTIME`).
+   */
+  imageIndex: {
+    name: 'img-index',
+    storage: 'idb',
+    scope: 'device',
     pii: false,
     clearOn: 'logout',
   },

@@ -1,10 +1,12 @@
 import type { QueryClient } from '@tanstack/query-core';
 import {
   CATALOG_CHANGED_SOCKET_EVENT,
+  MEMBER_CHANGED_SOCKET_EVENT,
   MENU_PUBLISHED_SOCKET_EVENT,
   SETTINGS_CHANGED_SOCKET_EVENT,
   SUBSCRIPTION_PLAN_CHANGED_SOCKET_EVENT,
   parseCatalogChanged,
+  parseMemberChanged,
   parseSettingsChanged,
 } from '@ocopus/domain';
 import { catalogKeys } from '../catalog/api';
@@ -45,6 +47,12 @@ export interface BusinessSignalOptions {
     sections: readonly string[];
     versions: Readonly<Record<string, number>>;
   }) => void;
+  /**
+   * The caller's membership in a business moved (BE-READ-05, the per-user
+   * room): any business, not only the open one. The web wipes that business
+   * namespace and, for the open business, reloads the context.
+   */
+  readonly onMemberChanged?: (businessId: string) => void;
   readonly setTimer?: (fn: () => void, ms: number) => unknown;
   readonly clearTimer?: (handle: unknown) => void;
 }
@@ -125,6 +133,10 @@ export function businessSignalHandlers(opts: BusinessSignalOptions): BusinessSig
           void opts.queryClient.invalidateQueries({ queryKey: posKeys.settings(id) });
         }
         opts.onSettingsChanged?.({ sections: change.sections, versions: change.versions });
+      },
+      [MEMBER_CHANGED_SOCKET_EVENT]: (payload) => {
+        const change = parseMemberChanged(payload);
+        if (change) opts.onMemberChanged?.(change.businessId);
       },
       [SUBSCRIPTION_PLAN_CHANGED_SOCKET_EVENT]: (payload) => {
         const id = opts.businessId();

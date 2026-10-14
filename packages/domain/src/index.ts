@@ -40,6 +40,7 @@ export * from './push';
 export * from './remote-approval';
 export * from './read-layer';
 export * from './media';
+export * from './client-telemetry';
 export * from './nav-capabilities';
 export * from './onboarding-capabilities';
 export * from './ui-capabilities';

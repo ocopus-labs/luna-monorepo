@@ -29,6 +29,8 @@
     tenant: string;
     canAddRound: boolean;
     canPrintKot: boolean;
+    /** False while offline read only (READ-08): payments wait for the server. */
+    canPay?: boolean;
     onRetry: () => void;
     onPay: (orderId: string) => void;
     onKot: (orderId: string) => void;
@@ -44,6 +46,7 @@
     tenant,
     canAddRound,
     canPrintKot,
+    canPay = true,
     onRetry,
     onPay,
     onKot,
@@ -159,7 +162,7 @@
               >{money(o.balanceDueMinor, o.currency)}</span
             >
             <span class="flex items-center gap-1">
-              <Button class="h-12" onclick={() => onPay(o.id)}>Pay</Button>
+              <Button class="h-12" disabled={!canPay} onclick={() => onPay(o.id)}>Pay</Button>
               {#if canPrintKot}
                 <Button
                   variant="outline"

@@ -3,6 +3,7 @@ import { fetchBusinessContext, fetchBusinesses, fetchUiCapabilities } from '@oco
 import { landingPath, modeAvailability } from '$lib/device/mode';
 import { deviceProfile, type DeviceBusiness } from '$lib/device/profile.svelte';
 import { loadApi } from '$lib/load/api';
+import { offlineShell } from '$lib/offline/session';
 import { IS_SPA } from '$lib/platform';
 import { tenantBase } from '$lib/tenant/paths';
 import type { PageLoad } from './$types';
@@ -21,7 +22,24 @@ import type { PageLoad } from './$types';
  * has no modes: `/start` is the account dashboard there.
  */
 export const load: PageLoad = async (event) => {
-  const { user } = await event.parent();
+  const { user, offline } = await event.parent();
+  // A cold offline start (READ-08): open the remembered business in its
+  // mode from what this device saved; the server isn't asked.
+  if (offline) {
+    deviceProfile.load(user.id);
+    const saved = deviceProfile.shared?.business ?? deviceProfile.personal?.lastBusiness ?? null;
+    const known = offline.session.businesses;
+    const business =
+      (saved && known.find((b) => b.id === saved.id)) ?? (known.length === 1 ? known[0] : null);
+    if (!business) redirect(307, '/dashboard');
+    const base = tenantBase(business.type, business.slug);
+    const shell = await offlineShell(offline.session, business.slug);
+    const path = shell
+      ? landingPath(base, deviceProfile.mode, modeAvailability(shell.context.role, shell.capabilities))
+      : `${base}/pos`;
+    // The business home has nothing saved to show; the till does.
+    redirect(307, path.endsWith('/dashboard') ? `${base}/pos` : path);
+  }
   if (!IS_SPA) redirect(307, '/dashboard');
   deviceProfile.load(user.id);
   const shared = deviceProfile.shared;

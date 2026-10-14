@@ -19,6 +19,8 @@ import { serviceCallsAccess } from '$lib/access/service-calls-access';
 import { canonicalTenantUrl } from '$lib/tenant/paths';
 import { isOwner, planBanner, roleLabel } from '$lib/tenant/shell-data';
 import { assistantAccess } from '$lib/access/assistant-access';
+import { offlineMode } from '$lib/offline/read-only.svelte';
+import { offlineShell } from '$lib/offline/session';
 import type { LayoutLoad } from './$types';
 
 /**
@@ -49,10 +51,58 @@ export const load: LayoutLoad = async (event) => {
     } as const;
   };
 
+  /**
+   * A cold offline start of the app builds (READ-08, §6.3): the shell this
+   * device saved for the business, read only. Asked only after the context
+   * read failed to reach the server (so an online boot stays parallel), and
+   * only when the session layout itself opened offline. Write actions are
+   * refused (the transport guard) and disabled on screen.
+   */
+  const offline = async () => {
+    const parentData = await event.parent();
+    if (!parentData.offline) return null;
+    const saved = await offlineShell(parentData.offline.session, params.slug);
+    if (!saved) error(503, { message: "Can't reach the server.", kind: 'unreachable' });
+    const canonical = canonicalTenantUrl(url, saved.context.business.type);
+    if (canonical) redirect(308, canonical);
+    offlineMode.setShell(saved.savedAt, saved.context.business.timezone);
+    const businesses: BusinessSummary[] = parentData.offline.session.businesses.map((b) => ({
+      id: b.id,
+      name: b.name,
+      slug: b.slug,
+      type: b.type,
+      status: 'active',
+      role: b.role,
+    }));
+    return {
+      outcome: 'ok',
+      palette: saved.context.business.palette,
+      context: saved.context,
+      capabilities: saved.capabilities,
+      businesses,
+      nav: buildShellNav(saved.context, saved.capabilities),
+      roleLabel: roleLabel(saved.context.role),
+      // Nothing that would call the server or sell: no plan banner, alerts,
+      // guest calls, time clock or assistant while offline.
+      planBanner: null,
+      approvalAlerts: false,
+      serviceCalls: null,
+      clock: null,
+      assistant: null,
+      offline: true,
+    } as const;
+  };
+
   let context;
   try {
     context = await fetchBusinessContext(api.staff, params.slug);
   } catch (cause) {
+    // Only a server that couldn't be reached (never a 4xx answer), and only
+    // when the session layout itself opened offline.
+    if (contextFailure(cause) === 'retryable') {
+      const saved = await offline();
+      if (saved) return saved;
+    }
     return failure(cause);
   }
 
@@ -111,5 +161,6 @@ export const load: LayoutLoad = async (event) => {
     // The docked panel and its launcher (assistant brief §5.6): from the
     // capability set, so a refused role never loads the agent client.
     assistant: assistantAccess(context, capabilities),
+    offline: false,
   } as const;
 };

@@ -53,6 +53,8 @@ const EXPECTED_A = [
   'floorKeys.areas',
   'tablesKeys.list',
   'inventoryKeys.stockStates',
+  'shellKeys.context',
+  'shellKeys.capabilities',
 ].sort();
 
 /** Families that must never persist, whatever the table says (brief §9.6). */
@@ -158,13 +160,12 @@ describe('read classes (READ-00)', () => {
 
   it('every class-A family is projected unless its wire DTO is known to carry nothing personal', () => {
     // Stations (name/colour/categories), favorites (item ids), stock states
-    // (item/option/state/portions) and floor areas (layout) carry no guest,
-    // cost or secret fields; everything else must be projected.
+    // (item/option/state/portions) carry no guest, cost or secret fields;
+    // everything else must be projected (floor areas embed full table rows).
     const UNPROJECTED_OK = new Set([
       'posKeys.favorites',
       'ordersKeys.stations',
       'inventoryKeys.stockStates',
-      'floorKeys.areas',
     ]);
     for (const [name, key] of keys) {
       const p = readPolicyOf(key);
@@ -173,6 +174,9 @@ describe('read classes (READ-00)', () => {
     }
     expect(readPolicyOf(['biz', 'b', 'pos', 'tables'])).toMatchObject({
       projection: 'tableNoGuests',
+    });
+    expect(readPolicyOf(['biz', 'b', 'tables', 'floor-areas'])).toMatchObject({
+      projection: 'floorNoSecrets',
     });
   });
 });

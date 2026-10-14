@@ -6,6 +6,7 @@ import { build, files, version } from '$service-worker';
 import { BRAND } from '@ocopus/brand';
 import type { PushSubscriptionInput } from '@ocopus/client-core';
 import * as policy from '$lib/pwa/cache-policy';
+import { createImageCache } from '$lib/pwa/sw-image-cache';
 import {
   handleNotificationClick,
   handlePush,
@@ -27,6 +28,11 @@ import {
  *   offline page. Guest pages and API navigations (OAuth callbacks) go to
  *   the network only, answered with the preload response so they are never
  *   sent twice. HTML is never stored.
+ * - Images (read-layer-brief §7.3/§7.4, READ-05): our cloud's preset photos
+ *   (menu, logos, floor plans; never avatars) in `ocopus-img-v1`, cache
+ *   first, stored only as CORS 200s, pruned by reference (`IMAGE_REFS`, no
+ *   size cap), prefetched on request (`PREFETCH_IMAGES`), wiped by
+ *   `CLEAR_RUNTIME`. The cloud comes from the registration URL (`?cloud=`).
  * - No `skipWaiting()` on install: a new version waits until the user taps
  *   Reload (or a kiosk reaches its reload moment) and the page posts
  *   `SKIP_WAITING`.
@@ -44,6 +50,9 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 const SHELL = policy.shellCacheName(version);
 const PRECACHE = policy.precacheList(build, files);
 const PRECACHED = new Set(PRECACHE);
+/** Our Cloudinary cloud; null = no image cache on this deploy. */
+const CLOUD = policy.cloudFromWorkerUrl(sw.location.href);
+const images = createImageCache({ cloud: CLOUD, caches, fetch: (input, init) => fetch(input, init) });
 
 /** Look up only in our shell caches: this version's, then N-1. */
 async function fromShells(request: Request): Promise<Response | undefined> {
@@ -85,10 +94,25 @@ sw.addEventListener('message', (event) => {
         try {
           const doomed = policy.runtimeCachesToClear(await caches.keys());
           await Promise.all(doomed.map((key) => caches.delete(key)));
+          // The image reference index goes with the images (§9.2).
+          await images.clearIndex();
         } finally {
           port?.postMessage({ type: policy.CLEAR_RUNTIME_DONE });
         }
       })(),
+    );
+  }
+  if (type === policy.IMAGE_REFS) {
+    event.waitUntil(images.setRefs(event.data as unknown));
+  }
+  if (type === policy.PREFETCH_IMAGES) {
+    const port = event.ports[0];
+    const urls = (event.data as { urls?: unknown } | null)?.urls;
+    event.waitUntil(
+      images
+        .prefetch(Array.isArray(urls) ? urls.filter((u): u is string => typeof u === 'string') : [])
+        .then((result) => port?.postMessage({ type: policy.PREFETCH_DONE, ...result }))
+        .catch(() => port?.postMessage({ type: policy.PREFETCH_DONE, fetched: 0, skipped: 0, failed: 0 })),
     );
   }
 });
@@ -101,10 +125,17 @@ sw.addEventListener('fetch', (event) => {
       method: request.method,
       mode: request.mode,
       origin: sw.location.origin,
+      destination: request.destination,
+      cloud: CLOUD,
     },
     PRECACHED,
   );
   if (decision === 'pass') return;
+
+  if (decision === 'image') {
+    event.respondWith(images.respond(request, (p) => event.waitUntil(p)));
+    return;
+  }
 
   if (decision === 'precache') {
     event.respondWith(fromShells(request).then((hit) => hit ?? fetch(request)));

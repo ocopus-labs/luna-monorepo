@@ -50,6 +50,7 @@ export * from './push';
 export * from './remote-approval';
 export * from './read-layer';
 export * from './media';
+export * from './client-telemetry';
 export * from './ui-capability-set';
 export type * from './capabilities';
 export type * from './can';

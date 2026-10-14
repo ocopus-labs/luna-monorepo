@@ -173,6 +173,8 @@ export class ReadCache {
   private readonly opts: ReadCacheOptions;
   private userId: string | null = null;
   private locked = false;
+  /** Bound for a cold offline start (READ-08): no unlock, no pruning. */
+  private offline = false;
   private disabled: boolean;
   private skewMs = 0;
   private channel: ReadChannel | null = null;
@@ -222,14 +224,15 @@ export class ReadCache {
    * wipes that user's data first. Also prunes namespaces unopened for 30
    * days and checks the eviction sentinel. Never throws.
    */
-  async setUser(userId: string | null): Promise<void> {
-    if (userId === this.userId && !this.locked) return;
+  async setUser(userId: string | null, opts: { offline?: boolean } = {}): Promise<void> {
+    if (userId === this.userId && !this.locked && this.offline === (opts.offline === true)) return;
     this.channel?.close();
     this.channel = null;
     this.gates.clear();
     this.owners.clear();
     this.userId = userId;
     this.locked = false;
+    this.offline = opts.offline === true;
     if (!userId) return;
     try {
       const lock = await this.readMeta<{ userId: string; lockedAt: number }>(LOCK_KEY);
@@ -238,15 +241,27 @@ export class ReadCache {
         if (lock.userId !== userId || expired) {
           await this.store.clear({ userId: lock.userId });
           (this.opts.cipher as { forget?: (u: string) => void } | undefined)?.forget?.(lock.userId);
+          await this.store.delete(DEVICE_META, LOCK_KEY);
+        } else if (this.offline) {
+          // A 401-locked user starting offline (READ-08): nobody proved the
+          // session again, so the data stays locked until they sign in.
+          this.locked = true;
+        } else {
+          await this.store.delete(DEVICE_META, LOCK_KEY);
         }
-        await this.store.delete(DEVICE_META, LOCK_KEY);
       }
       await this.checkSentinel();
     } catch {
       // A bookkeeping failure never blocks the session.
     }
     this.channel = this.opts.openChannel?.(userId, (n) => this.receive(n)) ?? null;
-    void this.prune().catch(() => undefined);
+    // Offline nothing can be downloaded again: keep what is there.
+    if (!this.offline) void this.prune().catch(() => undefined);
+  }
+
+  /** Bound for a cold offline start (READ-08). */
+  get isOffline(): boolean {
+    return this.offline;
   }
 
   /**
@@ -438,7 +453,9 @@ export class ReadCache {
     maxAgeMs: number,
     meta?: ReadEntryMeta,
   ): Promise<boolean> {
-    if (!this.enabled) return false;
+    // A cold offline start only reads: nothing it shows came from the server
+    // this session, so nothing may be written back as fresh (READ-08).
+    if (!this.enabled || this.offline) return false;
     const userId = this.userId;
     if (!(await this.waitGate(businessId)) || this.userId !== userId || !this.enabled) {
       return false;
@@ -458,6 +475,62 @@ export class ReadCache {
       for (const l of this.writeListeners) l(businessId);
     }
     return ok;
+  }
+
+  // ── User scope (READ-08 session projection, brief §6.3, §9.1) ────────
+
+  private userNs(): Namespace {
+    return { scope: 'user', userId: this.userId!, area: 'rc' };
+  }
+
+  /**
+   * A user-scope entry of the signed-in user (no business gate: it is what
+   * decides whether any business may be read offline). Undefined when
+   * missing, stale, locked or disabled.
+   */
+  async readUser<T>(key: string): Promise<ReadHit<T> | undefined> {
+    if (!this.enabled) return undefined;
+    const ns = this.userNs();
+    try {
+      const entry = await this.store.get(ns, key);
+      if (!entry) return undefined;
+      const now = this.now();
+      if (entryState(entry, this.buster, now) !== 'fresh') {
+        await this.store.delete(ns, key);
+        return undefined;
+      }
+      const value = await this.decode<T>(ns, key, entry);
+      if (value === undefined) {
+        await this.store.delete(ns, key);
+        return undefined;
+      }
+      return { value, writtenAt: entry.writtenAt, age: entryAge(entry, now), meta: entry.meta ?? {} };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Write a user-scope entry (already projected). Never while bound offline. */
+  async writeUser(key: string, value: unknown, maxAgeMs: number): Promise<boolean> {
+    if (!this.enabled || this.offline || maxAgeMs <= 0) return false;
+    const ns = this.userNs();
+    let entry: StoredEntry | null;
+    try {
+      entry = await this.encode(ns, key, value, maxAgeMs, undefined);
+    } catch {
+      return false;
+    }
+    if (!entry) return false;
+    return this.putWithPressure(ns, key, entry, '');
+  }
+
+  async removeUser(key: string): Promise<void> {
+    if (!this.userId) return;
+    try {
+      await this.store.delete(this.userNs(), key);
+    } catch {
+      // Already gone.
+    }
   }
 
   async remove(businessId: string, key: string): Promise<void> {

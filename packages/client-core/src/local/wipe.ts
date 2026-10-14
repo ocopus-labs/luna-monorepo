@@ -109,6 +109,21 @@ export async function reconcileBusinessNamespace(
 }
 
 /**
+ * Who a business namespace was last reconciled for, without changing it: a
+ * cold offline start (READ-08) opens the read gate for that owner, since the
+ * server can't be asked. Undefined when the namespace was never opened here.
+ */
+export async function readNamespaceOwner(
+  store: StorageAdapter,
+  userId: string,
+  businessId: string,
+): Promise<NamespaceOwner | undefined> {
+  const stored = await store.get(metaNs(userId, businessId), META_KEY);
+  const owner = stored ? readJsonEntry<NamespaceOwner>(stored) : undefined;
+  return owner && typeof owner.role === 'string' ? owner : undefined;
+}
+
+/**
  * How a failed request for the current business affects its namespace
  * (§9.2): a 403 or a blocked business wipes it; a 401 locks it (the read
  * cache stops reading it until the same user signs in again; part B).

@@ -8347,6 +8347,86 @@
         ],
         "type": "object"
       },
+      "ClientMetricDto": {
+        "properties": {
+          "name": {
+            "enum": [
+              "boot.pos_menu_visible_ms",
+              "boot.kds_board_visible_ms",
+              "rc.restore_hit",
+              "rc.restore_miss",
+              "rc.writes",
+              "rc.quota_skip",
+              "rc.quota_evictions",
+              "rc.decrypt_failures",
+              "rc.stale_drops",
+              "rc.evicted",
+              "storage.usage_bytes",
+              "img.requests",
+              "img.cache_hits",
+              "img.transfer_bytes",
+              "img.errors",
+              "img.fallbacks",
+              "prefetch.urls",
+              "prefetch.skipped"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ClientMetricsBatchDto": {
+        "properties": {
+          "boot": {
+            "enum": [
+              "warm",
+              "cold",
+              "offline"
+            ],
+            "type": "string"
+          },
+          "memory": {
+            "enum": [
+              "unknown",
+              "low",
+              "high",
+              "mid"
+            ],
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/ClientMetricDto"
+            },
+            "type": "array"
+          },
+          "shell": {
+            "enum": [
+              "spa",
+              "web",
+              "pwa",
+              "tauri",
+              "capacitor-android"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "shell",
+          "boot",
+          "memory",
+          "metrics"
+        ],
+        "type": "object"
+      },
       "ClockHistoryResponseDto": {
         "properties": {
           "shifts": {
@@ -63837,6 +63917,30 @@
         },
         "tags": [
           "Subscription"
+        ]
+      }
+    },
+    "/api/v1/telemetry/client": {
+      "post": {
+        "operationId": "TelemetryController_record",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientMetricsBatchDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded as aggregates."
+          }
+        },
+        "tags": [
+          "Telemetry"
         ]
       }
     },

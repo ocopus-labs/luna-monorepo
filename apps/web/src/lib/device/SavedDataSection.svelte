@@ -1,11 +1,15 @@
 <script lang="ts">
   import { fetchBusinesses, queryKeys, resetReadFreshness } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Alert, Button, Icon, Skeleton, toast } from '@ocopus/ui';
+  import { Alert, Button, Field, Icon, Skeleton, Switch, toast } from '@ocopus/ui';
   import { onMount } from 'svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { localAdapter, localDegraded, readCache } from '$lib/local/store';
   import { browserStaffClient } from '$lib/session/staff';
+  import { publicEnv } from '$lib/env';
+  import { IS_SPA } from '$lib/platform';
+  import { clearServiceWorkerRuntime } from '$lib/pwa/clear-runtime';
+  import { photoPrefetchEnabled, postImageRefs, setPhotoPrefetch } from '$lib/pwa/offline-images';
 
   /**
    * Account › This device › Saved data (read-layer-brief §4.9, D-R14): how
@@ -61,6 +65,15 @@
   const native = $derived(kind === 'tauri-sqlite' || kind === 'capacitor-sqlite');
   const total = $derived((rows ?? []).reduce((sum, r) => sum + r.bytes, 0));
 
+  // "Save menu photos for offline use" (§7.4): the staff web app's service
+  // worker keeps menu photos; the native apps have no worker (READ-10).
+  const photosHere = !IS_SPA && !!publicEnv().PUBLIC_CLOUDINARY_CLOUD_NAME;
+  let savePhotos = $state(photoPrefetchEnabled());
+  function changePhotos(on: boolean) {
+    savePhotos = on;
+    setPhotoPrefetch(on);
+  }
+
   async function clear(scope: { businessId: string } | 'all') {
     if (!readCache) return;
     busy = scope === 'all' ? 'all' : scope.businessId;
@@ -68,8 +81,17 @@
       await readCache.clear(scope);
       if (scope === 'all') {
         resetReadFreshness();
+        // Every saved photo too (§4.9); they download again when shown.
+        await clearServiceWorkerRuntime();
       } else {
         resetReadFreshness(scope.businessId);
+        // Photos only this business referenced go with it (§4.9).
+        const userId = readCache.currentUser;
+        if (userId) {
+          for (const kind of ['menu', 'logo', 'floor'] as const) {
+            postImageRefs(userId, scope.businessId, kind, []);
+          }
+        }
       }
       toast.success('Saved data cleared', {
         description: 'It downloads again the next time those screens open.',
@@ -162,6 +184,20 @@
       >
         Clear all saved data
       </Button>
+    {/if}
+    {#if photosHere}
+      <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
+        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <Field.Label class="text-sm font-medium text-foreground"
+            >Save menu photos for offline use</Field.Label
+          >
+          <Field.Description
+            >On this device. Photos download on Wi-Fi when the menu changes, never with Data Saver
+            on.</Field.Description
+          >
+        </div>
+        <Switch bind:checked={() => savePhotos, changePhotos} class="mt-0.5" />
+      </Field.Root>
     {/if}
     {#if readCache && !readCache.enabled && readCache.currentUser}
       <Alert tone="info">Nothing is saved on this device during a support session.</Alert>

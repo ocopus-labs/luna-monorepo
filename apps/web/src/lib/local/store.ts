@@ -7,6 +7,7 @@ import {
   detectRuntime,
   lazyAdapter,
   openLocalStore,
+  readNamespaceOwner,
   reconcileBusinessNamespace,
   vaultCipherProvider,
   wipeAllUsers,
@@ -166,6 +167,24 @@ export async function reconcileBusinessLocal(
     ok = true;
   });
   readCache?.openGate(businessId, owner.role, ok);
+}
+
+/**
+ * A cold offline start (READ-08): open a business namespace for the owner it
+ * was last reconciled for (the server can't be asked). Nothing is wiped or
+ * written. Resolves false when the namespace was never opened here.
+ */
+export async function openBusinessOffline(userId: string, businessId: string): Promise<boolean> {
+  const h = local();
+  if (!h || !readCache) return false;
+  try {
+    const owner = await readNamespaceOwner((await h).store, userId, businessId);
+    if (!owner) return false;
+    readCache.openGate(businessId, owner.role, true);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** A 401 (§9.2, D-R8): lock persisted data until the same user signs in again. */

@@ -8,3 +8,4 @@ export * from './push.events';
 export * from './manager-approval.events';
 export * from './catalog.events';
 export * from './settings.events';
+export * from './member.events';

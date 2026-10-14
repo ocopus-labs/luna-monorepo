@@ -10,9 +10,13 @@ import type { LayoutLoad } from './$types';
 export const load: LayoutLoad = async ({ parent }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { kds: null, shellFocus: false };
-  const access = kdsAccess(data.capabilities);
-  if (!access.view && (access.reason === 'deferred' || access.reason === 'unbacked')) {
+  const allowed = kdsAccess(data.capabilities);
+  if (!allowed.view && (allowed.reason === 'deferred' || allowed.reason === 'unbacked')) {
     error(404, { message: "This page doesn't exist.", kind: 'not-found' });
   }
+  // A cold offline start (READ-08): the board shows saved orders, read only.
+  const access = data.offline
+    ? { ...allowed, act: false, complete: false, reprintKot: false, canEnableFeature: false }
+    : allowed;
   return { kds: access, shellFocus: access.view };
 };

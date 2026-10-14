@@ -9,6 +9,7 @@ import type { Server, Socket } from 'socket.io';
 import { OrderGateway } from './order.gateway';
 import {
   CatalogChangedEvent,
+  MemberChangedEvent,
   SettingsChangedEvent,
   TableUpdatedEvent,
 } from 'src/lib/events';
@@ -734,6 +735,20 @@ describe('OrderGateway', () => {
       expect(roomEmit).toHaveBeenCalledWith('menu:published', {
         businessId: 'biz-1',
       });
+    });
+
+    it('member:changed goes to the member’s own room with the business id only (BE-READ-05)', () => {
+      const { gateway, to, roomEmit, inRoom, socketsLeave } = makeGateway();
+      gateway.handleMemberChanged(new MemberChangedEvent('u1', 'biz-1', false));
+      expect(to).toHaveBeenCalledWith('user:u1');
+      expect(roomEmit).toHaveBeenCalledWith('member:changed', {
+        businessId: 'biz-1',
+      });
+      expect(inRoom).not.toHaveBeenCalled();
+
+      gateway.handleMemberChanged(new MemberChangedEvent('u1', 'biz-1', true));
+      expect(inRoom).toHaveBeenCalledWith('user:u1');
+      expect(socketsLeave).toHaveBeenCalledWith('business:biz-1');
     });
 
     it('settings:changed carries section versions only, to its own room (BE-READ-03)', () => {

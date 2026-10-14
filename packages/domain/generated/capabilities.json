@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 733,
+  "routeCount": 734,
   "routes": [
     {
       "method": "GET",
@@ -18488,6 +18488,36 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/telemetry/client",
+      "routePath": "/telemetry/client",
+      "controller": "TelemetryController",
+      "handler": "record",
+      "file": "src/modules/telemetry/telemetry.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "actorThrottle": {
+        "scope": "telemetry",
+        "limits": {
+          "minute": {
+            "ttl": 60000,
+            "limit": 10
+          }
+        }
+      },
       "cacheTtlSeconds": null
     },
     {

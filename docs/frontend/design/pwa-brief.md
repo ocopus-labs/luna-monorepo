@@ -330,6 +330,8 @@ Lifecycle:
 
 **What is never in Cache Storage:** HTML, `__data.json`, any `/api` response, any image under `/media` or uploads (they may show customer-uploaded content), and the manifest. This satisfies FND-FR-99 and GAPS-55 by construction. There is no allow-list to keep in sync.
 
+**Amended by read-layer-brief §7.3 (READ-05, part C):** the one exception is our own Cloudinary cloud's `catalog-images`, `business-logos` and `floor-plans` at the preset sizes, kept in `ocopus-img-v1` as CORS responses only (never avatars, never an opaque response). They are business-public photos (the storefront serves the same ones), pruned by reference and wiped on sign-out (`CLEAR_RUNTIME`).
+
 ### 4.5 Registration (PWA-05)
 
 In `svelte.config.js`:

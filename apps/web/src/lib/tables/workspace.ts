@@ -3,8 +3,9 @@ import {
   fetchDayReservations,
   fetchReservationStats,
   fetchTableStats,
-  fetchTables,
+  fetchTablesRaw,
   fetchWaitlist,
+  tablesSelect,
   tablesKeys,
   type PolicyClient,
 } from '@ocopus/client-core';
@@ -12,6 +13,7 @@ import { TABLES_POLL } from '@ocopus/domain/browser';
 import type { QueryClient } from '@tanstack/svelte-query';
 import { getContext, setContext } from 'svelte';
 import type { LiveHandle } from './live.svelte';
+import { persisted } from '$lib/local/persisted';
 import type { TablesPage } from './access';
 
 /**
@@ -24,6 +26,8 @@ export interface TablesWorkspace {
   readonly client: PolicyClient;
   readonly floor: LiveHandle;
   readonly queue: LiveHandle;
+  /** For the persisted (class A) table list. */
+  readonly queryClient: QueryClient;
   /** Business-timezone date key for today. */
   today(): string;
 }
@@ -34,14 +38,24 @@ export const getTablesWorkspace = () => getContext<TablesWorkspace>(KEY);
 
 export const businessToday = (timeZone: string, now = Date.now()) => dateKey(now, { timeZone });
 
+/**
+ * The table list: class A (read-layer-brief §3), restored from this device
+ * and refreshed from the server. The raw `GET …/tables` is what is kept
+ * (through `toPersistedTable`: no bookings, QR secret or session PIN) and
+ * the screen parses it in `select`.
+ */
 export function tablesQuery(w: TablesWorkspace) {
-  return {
-    queryKey: tablesKeys.list(w.page.businessId),
-    queryFn: () => fetchTables(w.client, w.page.businessId, w.page.currency),
-    refetchInterval: () => w.floor.poll(TABLES_POLL.floor),
-    refetchOnWindowFocus: true,
-    enabled: w.page.access.read,
-  };
+  return persisted(
+    {
+      queryKey: tablesKeys.list(w.page.businessId),
+      queryFn: () => fetchTablesRaw(w.client, w.page.businessId),
+      select: tablesSelect(w.page.currency),
+      refetchInterval: () => w.floor.poll(TABLES_POLL.floor),
+      refetchOnWindowFocus: true,
+      enabled: w.page.access.read,
+    },
+    w.queryClient,
+  );
 }
 
 export function tableStatsQuery(w: TablesWorkspace) {

@@ -4,6 +4,8 @@
   import PwaRoot from '$lib/pwa/PwaRoot.svelte';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { bindReadSession, watchReadCache } from '$lib/local/read-session';
+  import { watchImageRefs } from '$lib/pwa/offline-images';
+  import { readTelemetry, startReadTelemetry } from '$lib/local/telemetry';
   import type { LayoutProps } from './$types';
 
   // The support-session banner (pa19) sits above every protected shell:
@@ -20,9 +22,21 @@
     bindReadSession(data.user.id, {
       impersonated: !!data.impersonatedBy,
       superAdmin: data.user.role === 'super_admin',
+      offline: !!data.offline,
     });
   bind();
   watchReadCache(queryClient);
+  // The staff image cache: what the data references, and the menu prefetch
+  // (read-layer-brief §7.3/§7.4). A no-op without a service worker.
+  watchImageRefs(
+    queryClient,
+    () => data.user.id,
+    (outcome) => {
+      readTelemetry?.count('prefetch.urls', outcome.fetched);
+      if (outcome.skip) readTelemetry?.count('prefetch.skipped', 1);
+    },
+  );
+  startReadTelemetry();
   $effect.pre(bind);
 </script>
 

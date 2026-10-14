@@ -18,12 +18,13 @@ import { readCache, wipeBusinessLocal } from './store';
 /** The signed-in staff user (the `(protected)` layout). */
 export function bindReadSession(
   userId: string,
-  opts: { impersonated: boolean; superAdmin: boolean },
+  opts: { impersonated: boolean; superAdmin: boolean; offline?: boolean },
 ): void {
   if (!readCache) return;
   // Impersonation and the platform console never persist anything (§4.4).
   if (opts.impersonated || opts.superAdmin) readCache.disable();
-  void readCache.setUser(userId);
+  // A cold offline start (READ-08) reads only, and never lifts a 401 lock.
+  void readCache.setUser(userId, { offline: opts.offline === true });
 }
 
 let watching: QueryClient | null = null;

@@ -24,7 +24,13 @@
 export type ReadClass = 'A' | 'B' | 'C';
 export type ReadScope = 'business' | 'user+business';
 /** A projection the persister runs before writing (brief §4.3). */
-export type ReadProjection = 'menuForRole' | 'orderNoPii' | 'tableNoGuests';
+export type ReadProjection =
+  | 'menuForRole'
+  | 'orderNoPii'
+  | 'tableNoGuests'
+  | 'floorNoSecrets'
+  | 'shellContext'
+  | 'capabilitySet';
 
 export interface ReadPolicy {
   readonly class: ReadClass;
@@ -67,13 +73,30 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
     { class: 'A', maxAgeMs: 12 * H, scope: 'business', projection: 'orderNoPii' },
   ],
   [['biz', '*', 'kitchen-stations'], { class: 'A', maxAgeMs: 7 * D, scope: 'business' }],
-  [['biz', '*', 'tables', 'floor-areas'], { class: 'A', maxAgeMs: 7 * D, scope: 'business' }],
+  // The plan's full table rows carry today's bookings (guest names) and the
+  // session: every table goes through the table allow-list (part C).
+  [
+    ['biz', '*', 'tables', 'floor-areas'],
+    { class: 'A', maxAgeMs: 7 * D, scope: 'business', projection: 'floorNoSecrets' },
+  ],
   // Reservations (guest names, notes) are dropped before persisting (D-R6).
   [
     ['biz', '*', 'tables', 'list'],
     { class: 'A', maxAgeMs: 12 * H, scope: 'business', projection: 'tableNoGuests' },
   ],
   [['biz', '*', 'inventory', 'stock-states'], { class: 'A', maxAgeMs: 1 * H, scope: 'business' }],
+  // The shell for a cold offline start (READ-08, brief §6.3): the business
+  // context (identity, palette, timezone, currency, role, tier, features; no
+  // billing dates or plan source) and the evaluated capability set. Written
+  // by the tenant layout, not a query; the offline window is the menu's.
+  [
+    ['biz', '*', 'shell', 'context'],
+    { class: 'A', maxAgeMs: 72 * H, scope: 'business', projection: 'shellContext' },
+  ],
+  [
+    ['biz', '*', 'shell', 'capabilities'],
+    { class: 'A', maxAgeMs: 72 * H, scope: 'business', projection: 'capabilitySet' },
+  ],
 
   // ── Class C: money, Customer PII, admin, transcripts (brief §3, §9.6) ──
   [['biz', '*', 'pos', 'quote', '**'], { class: 'C' }],

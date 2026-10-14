@@ -49,6 +49,7 @@
     client,
     floor,
     queue,
+    queryClient,
     today: () => businessToday(t?.timezone ?? 'Asia/Kolkata'),
   };
   setTablesWorkspace(workspace);

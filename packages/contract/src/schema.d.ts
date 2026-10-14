@@ -9839,6 +9839,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/telemetry/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TelemetryController_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/uploads/images": {
         parameters: {
             query?: never;
@@ -12599,6 +12615,20 @@ export interface components {
         ClearGatewayAttemptDto: {
             /** @description Why it is safe to take another payment (required, ≤ 500). */
             reason: string;
+        };
+        ClientMetricDto: {
+            /** @enum {string} */
+            name: "boot.pos_menu_visible_ms" | "boot.kds_board_visible_ms" | "rc.restore_hit" | "rc.restore_miss" | "rc.writes" | "rc.quota_skip" | "rc.quota_evictions" | "rc.decrypt_failures" | "rc.stale_drops" | "rc.evicted" | "storage.usage_bytes" | "img.requests" | "img.cache_hits" | "img.transfer_bytes" | "img.errors" | "img.fallbacks" | "prefetch.urls" | "prefetch.skipped";
+            value: number;
+        };
+        ClientMetricsBatchDto: {
+            /** @enum {string} */
+            boot: "warm" | "cold" | "offline";
+            /** @enum {string} */
+            memory: "unknown" | "low" | "high" | "mid";
+            metrics: components["schemas"]["ClientMetricDto"][];
+            /** @enum {string} */
+            shell: "spa" | "web" | "pwa" | "tauri" | "capacitor-android";
         };
         ClockHistoryResponseDto: {
             shifts: components["schemas"]["ClockShiftDto"][];
@@ -37193,6 +37223,28 @@ export interface operations {
         responses: {
             /** @description ENDPOINT_RETIRED */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TelemetryController_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientMetricsBatchDto"];
+            };
+        };
+        responses: {
+            /** @description Recorded as aggregates. */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
