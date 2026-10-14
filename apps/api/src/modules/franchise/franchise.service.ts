@@ -36,6 +36,7 @@ import { CloudinaryService } from 'src/lib/common/upload';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CATALOG_CHANGE_SCOPES } from '@ocopus/domain';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
+import { recordChange, recordMenuRevision } from 'src/lib/sync';
 
 /**
  * Franchise-level roles, as stored on `FranchiseUser.role`.
@@ -888,26 +889,51 @@ export class FranchiseService {
     // One transaction: a mid-sync failure must not leave the franchise
     // half-updated across locations.
     const menuTemplate = franchise.menuTemplate;
-    await this.prisma.$transaction(
-      targets.map((business) =>
-        this.prisma.menuItem.updateMany({
-          where: { restaurantId: business.id },
-          // BE-READ-02: a sync is a catalog write like any other.
-          data: { categories: menuTemplate, revision: { increment: 1 } },
-        }),
-      ),
+    const revisions = await this.prisma.$transaction(
+      async (tx) => {
+        const written: {
+          id: string;
+          restaurantId: string;
+          revision: number;
+        }[] = [];
+        for (const business of targets) {
+          await tx.menuItem.updateMany({
+            where: { restaurantId: business.id },
+            // BE-READ-02: a sync is a catalog write like any other.
+            data: { categories: menuTemplate, revision: { increment: 1 } },
+          });
+          const rows = await tx.menuItem.findMany({
+            where: { restaurantId: business.id },
+            select: { id: true, restaurantId: true, revision: true },
+          });
+          // OFF-02a: the feed row and price book row commit with the sync.
+          for (const r of rows) {
+            await recordChange(tx, {
+              restaurantId: r.restaurantId,
+              entity: 'menu',
+              entityId: r.id,
+              op: 'upsert',
+              version: r.revision,
+            });
+            await recordMenuRevision(
+              tx,
+              r.restaurantId,
+              r.revision,
+              menuTemplate,
+            );
+          }
+          written.push(...rows);
+        }
+        return written;
+        // A few round trips per location: room for a large franchise.
+      },
+      { timeout: 60_000, maxWait: 10_000 },
     );
     const synced = targets.length;
-    if (synced > 0) {
-      const revisions = await this.prisma.menuItem.findMany({
-        where: { restaurantId: { in: targets.map((t) => t.id) } },
-        select: { restaurantId: true, revision: true },
-      });
-      for (const r of revisions) {
-        emitCatalogChanged(this.eventEmitter, r.restaurantId, r.revision, [
-          ...CATALOG_CHANGE_SCOPES,
-        ]);
-      }
+    for (const r of revisions) {
+      emitCatalogChanged(this.eventEmitter, r.restaurantId, r.revision, [
+        ...CATALOG_CHANGE_SCOPES,
+      ]);
     }
 
     this.logger.log(

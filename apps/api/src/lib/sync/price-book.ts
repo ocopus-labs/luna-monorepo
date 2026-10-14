@@ -1,0 +1,188 @@
+import type { Prisma } from '@prisma/client';
+
+/**
+ * The menu price book (OFF-02a, BE-OFF-07, offline-write-brief §4.1).
+ *
+ * One `menu_revisions` row per catalog revision, written in the transaction
+ * that bumps `menu_items.revision`, so the offline replay (OFF-03a) can price
+ * a line from the revision the device cites instead of today's menu. It holds
+ * exactly what the order pricing reads (`PricingMenu` in
+ * `order-line-pricing.ts`, the tax lookup in `OrderService.resolveTax`): item
+ * and option ids, names, prices, availability, kitchen routing, combo parts,
+ * tax codes. No images, descriptions, recipes, costs or staff lists.
+ */
+
+export interface PriceBookOption {
+  id: string;
+  name: string;
+  price: number;
+  isAvailable?: boolean;
+}
+
+export interface PriceBookItem {
+  id: string;
+  name: string;
+  price: number;
+  categoryId?: string;
+  isAvailable?: boolean;
+  requiresKitchen?: boolean | null;
+  isCombo?: boolean;
+  comboComponents?: { menuItemId: string; name?: string; quantity: number }[];
+  modifiers?: {
+    sizes?: PriceBookOption[];
+    spiceLevels?: PriceBookOption[];
+    addOns?: PriceBookOption[];
+  };
+  modifierGroupIds?: string[];
+  taxCode?: string;
+  taxCategory?: string;
+  customTaxRate?: number;
+}
+
+export interface PriceBookGroup {
+  id: string;
+  name: string;
+  required?: boolean;
+  multiSelect?: boolean;
+  minSelections?: number;
+  maxSelections?: number;
+  options: PriceBookOption[];
+}
+
+export interface PriceBookCategory {
+  id: string;
+  isActive?: boolean;
+  requiresKitchen?: boolean;
+}
+
+/** A `PricingMenu` (order-line-pricing.ts) plus the category kitchen flags. */
+export interface PriceBook {
+  v: 1;
+  items: PriceBookItem[];
+  modifierGroups: PriceBookGroup[];
+  categories: PriceBookCategory[];
+}
+
+type Loose = Record<string, unknown>;
+
+const isObj = (v: unknown): v is Loose =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+const list = (v: unknown): Loose[] => (Array.isArray(v) ? v.filter(isObj) : []);
+/**
+ * A number the way order pricing reads it (`Number(menuItem.price)` in
+ * `order-line-pricing.ts`, `Number(option.price)` in the modifier check): a
+ * numeric string (a raw franchise template, an old blob) counts.
+ */
+const num = (v: unknown): number | undefined => {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : undefined;
+  }
+  return undefined;
+};
+const str = (v: unknown): string | undefined =>
+  typeof v === 'string' ? v : undefined;
+const bool = (v: unknown): boolean | undefined =>
+  typeof v === 'boolean' ? v : undefined;
+
+/** Drop `undefined` keys so the stored JSON stays small. */
+function compact<T extends Loose>(o: T): T {
+  return Object.fromEntries(
+    Object.entries(o).filter(([, v]) => v !== undefined),
+  ) as T;
+}
+
+function option(o: Loose): PriceBookOption {
+  return compact({
+    id: str(o.id) ?? '',
+    name: str(o.name) ?? '',
+    price: num(o.price) ?? 0,
+    isAvailable: bool(o.isAvailable),
+  });
+}
+
+function options(v: unknown): PriceBookOption[] | undefined {
+  return Array.isArray(v) ? list(v).map(option) : undefined;
+}
+
+/** The pricing projection of a menu blob (`menu_items.categories`). */
+export function priceBookOf(menuData: unknown): PriceBook {
+  const data = isObj(menuData) ? menuData : {};
+  const items = list(data.items).map((i): PriceBookItem => {
+    const mods = isObj(i.modifiers) ? i.modifiers : undefined;
+    const modifiers = mods
+      ? compact({
+          sizes: options(mods.sizes),
+          spiceLevels: options(mods.spiceLevels),
+          addOns: options(mods.addOns),
+        })
+      : undefined;
+    return compact({
+      id: str(i.id) ?? '',
+      name: str(i.name) ?? '',
+      price: num(i.price) ?? 0,
+      categoryId: str(i.categoryId),
+      isAvailable: bool(i.isAvailable),
+      requiresKitchen:
+        i.requiresKitchen === null ? null : bool(i.requiresKitchen),
+      isCombo: bool(i.isCombo),
+      comboComponents: Array.isArray(i.comboComponents)
+        ? list(i.comboComponents).map((c) =>
+            compact({
+              menuItemId: str(c.menuItemId) ?? '',
+              name: str(c.name),
+              quantity: num(c.quantity) ?? 1,
+            }),
+          )
+        : undefined,
+      modifiers:
+        modifiers && Object.keys(modifiers).length ? modifiers : undefined,
+      modifierGroupIds: Array.isArray(i.modifierGroupIds)
+        ? i.modifierGroupIds.filter((g): g is string => typeof g === 'string')
+        : undefined,
+      taxCode: str(i.taxCode),
+      taxCategory: str(i.taxCategory),
+      customTaxRate: num(i.customTaxRate),
+    });
+  });
+  const modifierGroups = list(data.modifierGroups).map((g): PriceBookGroup =>
+    compact({
+      id: str(g.id) ?? '',
+      name: str(g.name) ?? '',
+      required: bool(g.required),
+      multiSelect: bool(g.multiSelect),
+      minSelections: num(g.minSelections),
+      maxSelections: num(g.maxSelections),
+      options: options(g.options) ?? [],
+    }),
+  );
+  const categories = list(data.categories).map((c): PriceBookCategory =>
+    compact({
+      id: str(c.id) ?? '',
+      isActive: bool(c.isActive),
+      requiresKitchen: bool(c.requiresKitchen),
+    }),
+  );
+  return { v: 1, items, modifierGroups, categories };
+}
+
+/**
+ * Write the price book row of `revision`. Call it inside the transaction that
+ * moved `menu_items.revision` to that number. Revisions only grow under the
+ * menu row lock; a business with several legacy menu rows (franchise) can
+ * repeat a number, and then the first row written for it is kept.
+ */
+export async function recordMenuRevision(
+  tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  restaurantId: string,
+  revision: number,
+  menuData: unknown,
+): Promise<void> {
+  const pricing = JSON.stringify(priceBookOf(menuData));
+  await tx.$executeRaw`
+    INSERT INTO "menu_revisions" ("restaurant_id", "revision", "pricing")
+    VALUES (${restaurantId}, ${revision}, ${pricing}::jsonb)
+    ON CONFLICT ("restaurant_id", "revision") DO NOTHING
+  `;
+}

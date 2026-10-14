@@ -87,6 +87,8 @@ const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
 
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+    // OFF-02a: change_log + menu_revisions rows in the same transaction.
+    $executeRaw: jest.fn().mockResolvedValue(1),
     menuItem: {
       findUnique: jest.fn().mockImplementation(() => ({
         categories: structuredClone(db.row.categories),
@@ -138,6 +140,29 @@ const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
   );
   return { service, prisma, tx, db, eventEmitter };
 };
+
+describe('MenuService.saveMenuData change feed + price book (OFF-02a)', () => {
+  it('writes the feed row and the price book row of the new revision inside the transaction', async () => {
+    const { service, tx, prisma } = makeService();
+
+    await service.toggleItemAvailability('r-1', 'item-1', 'u-1');
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    const calls = tx.$executeRaw.mock.calls as unknown[][];
+    const sql = calls.map((c) => (c[0] as string[]).join('?'));
+    const feed = calls[sql.findIndex((q) => q.includes('"change_log"'))];
+    const book = calls[sql.findIndex((q) => q.includes('"menu_revisions"'))];
+    // restaurant, entity, entity id, op, version = the bumped revision (5 → 6).
+    expect(feed.slice(1)).toEqual(['r-1', 'menu', 'menu-1', 'upsert', 6n]);
+    expect(book.slice(1, 3)).toEqual(['r-1', 6]);
+    const pricing = JSON.parse(book[3] as string);
+    expect(pricing.v).toBe(1);
+    expect(pricing.items[0]).toMatchObject({
+      id: 'item-1',
+      isAvailable: false,
+    });
+  });
+});
 
 describe('MenuService.saveMenuData merge (CAT-01)', () => {
   it('toggling item availability preserves groups and posLayout', async () => {

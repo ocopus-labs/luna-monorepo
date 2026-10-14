@@ -221,6 +221,7 @@ export * from './local/native-sql';
 export * from './local/lazy';
 export * from './read/events';
 export * from './read/sync-state';
+export * from './read/changes';
 export * from './read/cache';
 export * from './read/persist';
 export * from './read/freshness';

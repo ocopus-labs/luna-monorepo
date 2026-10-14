@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CapabilitiesService } from 'src/modules/capabilities';
 import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
+import { headCursor, minCursor } from 'src/lib/sync';
 import type { SyncStateResponseDto } from './dto/sync-state.dto';
 
 /** Only the numeric section versions of `settings.versions` (BE-SET-02). */
@@ -37,27 +38,32 @@ export class SyncStateService {
     member: RequestBusinessUser,
     now: Date = new Date(),
   ): Promise<SyncStateResponseDto> {
-    const [business, menu, areas, stations, caps] = await Promise.all([
-      this.prisma.restaurant.findUnique({
-        where: { id: businessId },
-        select: { settings: true },
-      }),
-      this.prisma.menuItem.findFirst({
-        where: { restaurantId: businessId },
-        orderBy: { createdAt: 'asc' },
-        select: { revision: true, menuVersion: true },
-      }),
-      this.prisma.floorArea.findMany({
-        where: { restaurantId: businessId },
-        select: { id: true, layoutVersion: true },
-      }),
-      this.prisma.kitchenStation.aggregate({
-        where: { restaurantId: businessId },
-        _count: { _all: true },
-        _max: { updatedAt: true },
-      }),
-      this.capabilities.forMember(businessId, member, now),
-    ]);
+    const [business, menu, areas, stations, caps, cursor, oldest] =
+      await Promise.all([
+        this.prisma.restaurant.findUnique({
+          where: { id: businessId },
+          select: { settings: true },
+        }),
+        this.prisma.menuItem.findFirst({
+          where: { restaurantId: businessId },
+          orderBy: { createdAt: 'asc' },
+          select: { revision: true, menuVersion: true },
+        }),
+        this.prisma.floorArea.findMany({
+          where: { restaurantId: businessId },
+          select: { id: true, layoutVersion: true },
+        }),
+        this.prisma.kitchenStation.aggregate({
+          where: { restaurantId: businessId },
+          _count: { _all: true },
+          _max: { updatedAt: true },
+        }),
+        this.capabilities.forMember(businessId, member, now),
+        // OFF-02a: the feed head and the oldest cursor still served. Global
+        // positions, not tenant data (the feed filters by business).
+        headCursor(this.prisma),
+        minCursor(this.prisma),
+      ]);
     if (!business) {
       throw new NotFoundException({
         code: 'BUSINESS_NOT_FOUND',
@@ -81,6 +87,7 @@ export class SyncStateService {
       },
       capabilities: { hash: caps.version },
       client: { minVersion: minVersion || null },
+      changes: { cursor, minCursor: oldest },
     };
   }
 }

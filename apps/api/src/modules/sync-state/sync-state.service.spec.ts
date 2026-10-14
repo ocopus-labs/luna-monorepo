@@ -47,6 +47,14 @@ const makeService = (
         _max: { updatedAt: new Date(1_700_000_000_000) },
       }),
     },
+    // OFF-02a: the feed head (snapshot xmin) and the retention watermark.
+    $queryRaw: jest.fn((strings: string[]) =>
+      Promise.resolve(
+        strings.join('?').includes('change_log_watermark')
+          ? [{ xid: '900', row_id: 77n }]
+          : [{ xmin: '4242' }],
+      ),
+    ),
   };
   const capabilities = {
     forMember: jest.fn().mockResolvedValue({ version: 'rules:ctx' }),
@@ -78,6 +86,10 @@ describe('SyncStateService', () => {
       stations: { version: '3-1700000000000' },
       capabilities: { hash: 'rules:ctx' },
       client: { minVersion: '2026.10.1' },
+      changes: {
+        cursor: '00000000000000004242.0000000000000000000',
+        minCursor: '00000000000000000900.0000000000000000077',
+      },
     });
   });
 
