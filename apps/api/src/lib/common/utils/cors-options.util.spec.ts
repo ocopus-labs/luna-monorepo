@@ -148,7 +148,12 @@ describe('corsOptionsFor', () => {
     ]) {
       expect(
         corsOptionsFor(req('https://app.example.in', method, url)),
-      ).toEqual({ origin: 'https://app.example.in', credentials: true });
+      ).toEqual({
+        origin: 'https://app.example.in',
+        credentials: true,
+        // Date: the read layer's clock-skew estimate (BE-READ-01).
+        exposedHeaders: ['date'],
+      });
     }
   });
 

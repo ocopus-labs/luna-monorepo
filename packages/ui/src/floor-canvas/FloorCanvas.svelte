@@ -84,6 +84,12 @@
     /** Pan so this object stays clear of a drawer covering the right `reserveRight` px. */
     reveal?: string | null;
     reserveRight?: number;
+    /**
+     * Maps the background image URL to the one to load (the app's `floor`
+     * delivery preset, read-layer-brief §7.2). Rendering only: the stored URL
+     * is what the editor keeps and saves.
+     */
+    imageHref?: (url: string) => string;
     class?: string;
   }
 
@@ -101,6 +107,7 @@
     onscale,
     reveal = null,
     reserveRight = 0,
+    imageHref,
     class: className,
   }: Props = $props();
 
@@ -541,7 +548,7 @@
       />
       {#if area.background}
         <image
-          href={area.background.url}
+          href={imageHref ? imageHref(area.background.url) : area.background.url}
           x={area.background.x}
           y={area.background.y}
           width={area.background.width}

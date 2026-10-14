@@ -1,5 +1,7 @@
 <script lang="ts">
   import { cn } from '../utils';
+  import Img from '../image/Img.svelte';
+  import type { ImageInput } from '../image/image-source';
 
   /**
    * A person's photo, or their initial on the accent tint when there is no
@@ -8,7 +10,8 @@
    */
   interface Props {
     name: string;
-    src?: string | null;
+    /** A URL, or a ready image (`imageRef(…, 'avatar')`) with srcset and fallback. */
+    src?: ImageInput;
     /** 32, 40, 56 or 80 px. */
     size?: 'sm' | 'md' | 'lg' | 'xl';
     alt?: string;
@@ -17,8 +20,6 @@
 
   let { name, src = null, size = 'md', alt, class: className }: Props = $props();
 
-  let failed = $state<string | null>(null);
-  const showImage = $derived(!!src && failed !== src);
   const initial = $derived((name.trim().charAt(0) || '?').toUpperCase());
   const sizes = {
     sm: 'size-8 text-sm',
@@ -38,15 +39,7 @@
   aria-label={alt}
   aria-hidden={alt ? undefined : 'true'}
 >
-  {#if showImage}
-    <img
-      {src}
-      alt=""
-      class="size-full object-cover"
-      referrerpolicy="no-referrer"
-      onerror={() => (failed = src)}
-    />
-  {:else}
-    {initial}
-  {/if}
+  <Img image={src} class="size-full object-cover" referrerpolicy="no-referrer" loading="eager">
+    {#snippet fallback()}{initial}{/snippet}
+  </Img>
 </span>

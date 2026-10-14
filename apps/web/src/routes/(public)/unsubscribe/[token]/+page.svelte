@@ -5,7 +5,8 @@
     toPresentedError,
     type UnsubscribeView,
   } from '@ocopus/client-core';
-  import { Alert, Button, Icon } from '@ocopus/ui';
+  import { Alert, Button, Icon, Img } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
   import { storeClient } from '$lib/store/customer.svelte';
@@ -64,14 +65,18 @@
   <div class="mx-auto flex w-full max-w-md flex-1 flex-col gap-8 px-6 py-14 sm:py-20">
     {#if view}
       <div class="flex items-center gap-3">
-        {#if view.logoUrl}
-          <img src={view.logoUrl} alt="" class="size-10 rounded-lg object-cover" />
-        {:else}
-          <span
-            class="flex size-10 items-center justify-center rounded-lg bg-primary text-base font-semibold text-primary-foreground"
-            aria-hidden="true">{business.slice(0, 1).toUpperCase()}</span
-          >
-        {/if}
+        <Img
+          image={cloudImage(view.logoUrl, 'logo')}
+          loading="eager"
+          class="size-10 rounded-lg object-cover"
+        >
+          {#snippet fallback()}
+            <span
+              class="flex size-10 items-center justify-center rounded-lg bg-primary text-base font-semibold text-primary-foreground"
+              aria-hidden="true">{business.slice(0, 1).toUpperCase()}</span
+            >
+          {/snippet}
+        </Img>
         <span class="text-base font-semibold tracking-tight text-foreground">{business}</span>
       </div>
     {/if}

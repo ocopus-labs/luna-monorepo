@@ -15,6 +15,8 @@
   import { modeAvailability, modeNav, promptOnNavigation } from '$lib/device/mode';
   import { syncSharedDevice } from '$lib/device/pairing';
   import { deviceProfile } from '$lib/device/profile.svelte';
+  import { useBusinessSignals } from '$lib/tenant/business-signals.svelte';
+  import { reconcileBusinessLocal, wipeBusinessLocal } from '$lib/local/store';
   import type { LayoutProps } from './$types';
 
   let { data, children }: LayoutProps = $props();
@@ -56,6 +58,8 @@
     const id = data.outcome === 'ok' ? data.context.business.id : null;
     if (previousBusinessId && previousBusinessId !== id) {
       void releaseBusiness(queryClient, previousBusinessId);
+      // And its device read cache for this user (read-layer-brief §9.2, A5).
+      void wipeBusinessLocal(data.user.id, previousBusinessId);
       // Abort the old business's assistant streams and drop its threads (AI-FR-05).
       disposeAgentStores(previousBusinessId);
       // The panel's conversation and any handed-off question stay behind.
@@ -64,6 +68,23 @@
     previousBusinessId = id;
     // Account › Notifications turns this business on first (pwa-brief §6.7).
     if (id) rememberAlertsBusiness(id);
+  });
+
+  // The shell's business-room signals: menu edits and publishes refresh the
+  // menu everywhere, a plan change reloads the context (FND-FR-63).
+  useBusinessSignals(
+    () => (data.outcome === 'ok' ? data.context.business.id : null),
+    () => (data.outcome === 'ok' ? data.context.business.slug : null),
+  );
+
+  // A device cache written for another role or capability set is wiped
+  // before anything could read it (read-layer-brief §9.2).
+  $effect(() => {
+    if (data.outcome !== 'ok') return;
+    void reconcileBusinessLocal(data.user.id, data.context.business.id, {
+      role: data.context.role,
+      capabilityHash: data.capabilities.version,
+    });
   });
 
   // The installed app's /launch device cookies (pwa-brief §4.2): the server

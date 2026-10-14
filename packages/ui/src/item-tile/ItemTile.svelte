@@ -29,6 +29,8 @@
   import type { Snippet } from 'svelte';
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import Icon from '../icons/Icon.svelte';
+  import Img from '../image/Img.svelte';
+  import { toImageSource, type ImageInput } from '../image/image-source';
   import type { IconName } from '../icons/registry';
   import { cn } from '../utils';
 
@@ -57,7 +59,10 @@
     qualifier?: string | null;
     qualifierIcon?: IconName | null;
     variant?: 'photo' | 'row' | 'compact';
-    image?: string | null;
+    /** A URL, or a ready image (`imageRef(…, 'tile')`) with srcset and fallback. */
+    image?: ImageInput;
+    /** The first visible tiles load eagerly with high priority (brief §7.2). */
+    imagePriority?: boolean;
     fallbackIcon?: IconName;
     tone?: TileTone;
     soldOut?: boolean;
@@ -79,6 +84,7 @@
     qualifierIcon = null,
     variant = 'photo',
     image = null,
+    imagePriority = false,
     fallbackIcon = 'dish',
     tone = 1,
     soldOut = false,
@@ -93,6 +99,7 @@
     ...rest
   }: Props = $props();
 
+  const hasImage = $derived(toImageSource(image) !== null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let longPressed = false;
 
@@ -140,30 +147,34 @@
     class={cn(
       'relative block shrink-0 overflow-hidden',
       size === 'frame' ? 'aspect-[4/3] w-full' : 'size-16 rounded-xl',
-      !image && TILE_TONES[tone],
+      !hasImage && TILE_TONES[tone],
     )}
   >
-    {#if image}
-      <img
-        src={image}
-        alt=""
-        loading="lazy"
-        width={size === 'frame' ? 360 : 128}
-        height={size === 'frame' ? 270 : 128}
-        class={cn('size-full object-cover', soldOut && 'opacity-55 grayscale')}
-      />
-    {:else}
-      <span
-        class={cn('flex size-full items-center justify-center', soldOut && 'opacity-40 grayscale')}
-      >
-        <Icon
-          name={fallbackIcon}
-          variant="duotone"
-          size={24}
-          class={size === 'frame' ? 'size-10' : 'size-7'}
-        />
-      </span>
-    {/if}
+    <Img
+      {image}
+      loading={imagePriority ? 'eager' : 'lazy'}
+      fetchpriority={imagePriority ? 'high' : undefined}
+      width={size === 'frame' ? 240 : 64}
+      height={size === 'frame' ? 180 : 64}
+      class={cn('size-full object-cover', soldOut && 'opacity-55 grayscale')}
+    >
+      {#snippet fallback()}
+        <span
+          class={cn(
+            'flex size-full items-center justify-center',
+            TILE_TONES[tone],
+            soldOut && 'opacity-40 grayscale',
+          )}
+        >
+          <Icon
+            name={fallbackIcon}
+            variant="duotone"
+            size={24}
+            class={size === 'frame' ? 'size-10' : 'size-7'}
+          />
+        </span>
+      {/snippet}
+    </Img>
     {#if soldOut && size === 'frame'}
       <span class="absolute inset-0 flex items-center justify-center">
         <span

@@ -18,11 +18,13 @@
     Field,
     Icon,
     IconButton,
+    Img,
     OptionGroup,
     QuantityStepper,
     Textarea,
     cn,
   } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { onMount, tick } from 'svelte';
   import VegMark from '$lib/catalog/VegMark.svelte';
   import { money } from './money';
@@ -194,15 +196,11 @@
   <header class="flex shrink-0 items-center gap-3 px-3 py-3 sm:px-4">
     <IconButton label="Back to the menu" icon="arrow-left" onclick={onBack} class="shrink-0" />
     <div class="mx-auto flex w-full max-w-[40rem] min-w-0 items-center gap-3">
-      {#if item.image}
-        <img
-          src={item.image}
-          alt=""
-          width="112"
-          height="112"
-          class="size-14 shrink-0 rounded-2xl object-cover shadow-xs"
-        />
-      {/if}
+      <Img
+        image={cloudImage(item.image, 'thumb')}
+        loading="eager"
+        class="size-14 shrink-0 rounded-2xl object-cover shadow-xs"
+      />
       <div class="flex min-w-0 flex-1 flex-col gap-0.5">
         <h2 class="flex items-center gap-2 text-lg leading-6 font-semibold text-foreground">
           <VegMark veg={item.isVegetarian} />

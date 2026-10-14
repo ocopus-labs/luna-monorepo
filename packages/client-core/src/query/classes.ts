@@ -1,0 +1,150 @@
+/**
+ * The read-class registry (read-layer-brief §3, §4.2, READ-00). Every query
+ * family is one of:
+ *
+ * - **A** persist and show instantly: written to the device's read cache,
+ *   restored on boot, labelled with its age when not fresh;
+ * - **B** memory only (the default for anything not listed);
+ * - **C** never cached: money, Customer PII, admin. Memory for as long as the
+ *   screen shows it (`gcTime` ≤ 60 s), never persisted, never in the SW.
+ *
+ * Deny by default: a family is A only if it is listed here as A, and
+ * `test/read-classes.test.ts` walks every exported key builder to prove no
+ * money, PII or admin family can be persisted. Persisting itself (the
+ * per-query persister, READ-03) reads this table; nothing persists yet.
+ *
+ * Projections run on the **wire DTO** (`toPersistedOrder`, `toPersistedTable`,
+ * `menuForRole` in `@ocopus/domain`): class-A query functions must return the
+ * raw response and parse in `select` (brief §4.3), because a parsed view may
+ * already have copied a guest name into a field the projection doesn't know
+ * (`OrderView.customerName`). READ-03 makes that switch before anything is
+ * written.
+ */
+
+export type ReadClass = 'A' | 'B' | 'C';
+export type ReadScope = 'business' | 'user+business';
+/** A projection the persister runs before writing (brief §4.3). */
+export type ReadProjection = 'menuForRole' | 'orderNoPii' | 'tableNoGuests';
+
+export interface ReadPolicy {
+  readonly class: ReadClass;
+  /** Class A: entries older than this are deleted on read and never shown. */
+  readonly maxAgeMs?: number;
+  readonly scope?: ReadScope;
+  readonly projection?: ReadProjection;
+}
+
+const M = 60_000;
+const H = 60 * M;
+const D = 24 * H;
+
+/**
+ * Key patterns, segment by segment. `*` matches one segment (an id or a
+ * params object), `**` the rest of the key (zero or more segments). The
+ * first matching row wins, so specific rows sit above general ones.
+ */
+export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[] = [
+  // ── Class A (brief §3; D-R5 maxAge) ──
+  [
+    ['biz', '*', 'menu'],
+    { class: 'A', maxAgeMs: 72 * H, scope: 'business', projection: 'menuForRole' },
+  ],
+  [['biz', '*', 'pos', 'favorites'], { class: 'A', maxAgeMs: 30 * D, scope: 'user+business' }],
+  [['biz', '*', 'pos', 'tables'], { class: 'A', maxAgeMs: 12 * H, scope: 'business' }],
+  [
+    ['biz', '*', 'pos', 'open-orders'],
+    { class: 'A', maxAgeMs: 12 * H, scope: 'business', projection: 'orderNoPii' },
+  ],
+  // The KDS board per station (`KitchenDisplay`). The orders workspace list
+  // (`orders/active/*`) stays B: it holds QR approvals with guest contact.
+  [
+    ['biz', '*', 'orders', 'kds', '*'],
+    { class: 'A', maxAgeMs: 12 * H, scope: 'business', projection: 'orderNoPii' },
+  ],
+  [['biz', '*', 'kitchen-stations'], { class: 'A', maxAgeMs: 7 * D, scope: 'business' }],
+  [['biz', '*', 'tables', 'floor-areas'], { class: 'A', maxAgeMs: 7 * D, scope: 'business' }],
+  // Reservations (guest names, notes) are dropped before persisting (D-R6).
+  [
+    ['biz', '*', 'tables', 'list'],
+    { class: 'A', maxAgeMs: 12 * H, scope: 'business', projection: 'tableNoGuests' },
+  ],
+  [['biz', '*', 'inventory', 'stock-states'], { class: 'A', maxAgeMs: 1 * H, scope: 'business' }],
+
+  // ── Class C: money, Customer PII, admin, transcripts (brief §3, §9.6) ──
+  [['biz', '*', 'pos', 'quote', '**'], { class: 'C' }],
+  [['biz', '*', 'pos', 'customer', '**'], { class: 'C' }],
+  [['biz', '*', 'orders', 'summary', '**'], { class: 'C' }],
+  [['biz', '*', 'orders', 'stats', '**'], { class: 'C' }],
+  [['biz', '*', 'orders', 'payments', '**'], { class: 'C' }],
+  [['biz', '*', 'orders', 'refunds', '**'], { class: 'C' }],
+  [['biz', '*', 'orders', 'einvoice', '**'], { class: 'C' }],
+  [['biz', '*', 'catalog', 'recipe', '**'], { class: 'C' }],
+  [['biz', '*', 'catalog', 'costing', '**'], { class: 'C' }],
+  [['biz', '*', 'catalog', 'recipe-summary', '**'], { class: 'C' }],
+  [['biz', '*', 'catalog', 'group-recipes', '**'], { class: 'C' }],
+  [['biz', '*', 'inventory', 'purchasing', '**'], { class: 'C' }],
+  [['biz', '*', 'purchasing', '**'], { class: 'C' }],
+  [['biz', '*', 'finance', '**'], { class: 'C' }],
+  [['biz', '*', 'expenses', '**'], { class: 'C' }],
+  [['biz', '*', 'tax', '**'], { class: 'C' }],
+  [['biz', '*', 'settings-tax', '**'], { class: 'C' }],
+  [['biz', '*', 'settings-tax-regimes', '**'], { class: 'C' }],
+  [['biz', '*', 'analytics', '**'], { class: 'C' }],
+  [['biz', '*', 'reports', '**'], { class: 'C' }],
+  [['biz', '*', 'owner', '**'], { class: 'C' }],
+  [['biz', '*', 'daily-summary', '**'], { class: 'C' }],
+  [['biz', '*', 'customers', '**'], { class: 'C' }],
+  [['biz', '*', 'loyalty', '**'], { class: 'C' }],
+  [['biz', '*', 'billing', '**'], { class: 'C' }],
+  [['biz', '*', 'agent', '**'], { class: 'C' }],
+  [['biz', '*', 'payment-credentials', '**'], { class: 'C' }],
+  [['admin', '**'], { class: 'C' }],
+  [['account', 'sessions', '**'], { class: 'C' }],
+  [['account', 'subscription', '**'], { class: 'C' }],
+  [['account', 'plans', '**'], { class: 'C' }],
+  [['account', 'billing', '**'], { class: 'C' }],
+  [['account', 'usage', '**'], { class: 'C' }],
+];
+
+const DEFAULT_POLICY: ReadPolicy = { class: 'B' };
+
+function matches(pattern: readonly string[], key: readonly unknown[]): boolean {
+  for (let i = 0; i < pattern.length; i++) {
+    const p = pattern[i];
+    if (p === '**') return true;
+    if (i >= key.length) return false;
+    if (p === '*') continue;
+    if (key[i] !== p) return false;
+  }
+  return key.length === pattern.length;
+}
+
+/** The policy for a query key: the first matching row, else class B. */
+export function readPolicyOf(queryKey: readonly unknown[]): ReadPolicy {
+  for (const [pattern, policy] of READ_CLASSES) {
+    if (matches(pattern, queryKey)) return policy;
+  }
+  return DEFAULT_POLICY;
+}
+
+export function readClassOf(queryKey: readonly unknown[]): ReadClass {
+  return readPolicyOf(queryKey).class;
+}
+
+/**
+ * Guard for the persister (READ-03): only class A may be written to a
+ * device. Throws for anything else, so a mis-wired call fails loudly in
+ * development and tests instead of quietly persisting money or PII.
+ */
+export function assertPersistable(queryKey: readonly unknown[]): ReadPolicy {
+  const policy = readPolicyOf(queryKey);
+  if (policy.class !== 'A') {
+    throw new Error(
+      `Query key ${JSON.stringify(queryKey)} is class ${policy.class}; only class A may be persisted`,
+    );
+  }
+  return policy;
+}
+
+/** Class C queries stay in memory at most this long after the screen lets go. */
+export const CLASS_C_GC_MS = 60_000;

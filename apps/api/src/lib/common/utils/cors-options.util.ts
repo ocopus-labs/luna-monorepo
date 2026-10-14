@@ -52,11 +52,19 @@ const DEVICE_ALLOWED_HEADERS = [
  * step, and an export's file name (the app saves downloads itself).
  */
 const DEVICE_EXPOSED_HEADERS = [
+  'date',
   'set-auth-token',
   'x-ocopus-device-id',
   TWO_FACTOR_PENDING_HEADER,
   'content-disposition',
 ];
+
+/**
+ * `Date` is not a CORS-safelisted response header, so a cross-origin client
+ * can't read it unless it is exposed. The read layer estimates clock skew
+ * from it (read-layer-brief §5.4, BE-READ-01).
+ */
+const WEB_EXPOSED_HEADERS = ['date'];
 
 /**
  * Whether a request (or its preflight) is device-signed: it carries, or
@@ -88,7 +96,7 @@ export function corsOptionsFor(req: CorsRequestLike): CorsOptions {
     : req.headers.origin;
   if (!origin) return { origin: false };
   if (frontendOrigins().includes(origin)) {
-    return { origin, credentials: true };
+    return { origin, credentials: true, exposedHeaders: WEB_EXPOSED_HEADERS };
   }
   // Native app shells (TAURI-03): uncredentialed, device-signed requests
   // only, so the origin can never carry a cookie session.

@@ -25,6 +25,7 @@
     Skeleton,
     toast,
   } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { teamErrorMessage } from '$lib/team/errors';
@@ -336,7 +337,7 @@
       }}
       class="flex min-h-16 min-w-0 flex-1 items-center gap-3.5 rounded-lg py-3 outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-ring"
     >
-      <Avatar name={name} src={m.user.image} size="md" />
+      <Avatar name={name} src={cloudImage(m.user.image, 'avatar')} size="md" />
       <span class="flex min-w-0 flex-col">
         <span class="flex items-center gap-2 truncate text-[0.9375rem] font-medium text-foreground">
           <span class="truncate">{name}</span>

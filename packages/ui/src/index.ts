@@ -98,6 +98,8 @@ export { default as OptionGroup, type OptionChoice } from './option-group/Option
 export { default as TableTile } from './table-tile/TableTile.svelte';
 export { default as TillRail, type TillRailItem } from './till-rail/TillRail.svelte';
 export { default as Avatar } from './avatar/Avatar.svelte';
+export { default as Img } from './image/Img.svelte';
+export { toImageSource, type ImageInput, type ImageSource } from './image/image-source';
 export { default as QrCode } from './qr-code/QrCode.svelte';
 export { default as StatusBadge } from './badge/StatusBadge.svelte';
 export { badgeVariants, type BadgeTone } from './badge/variants';
@@ -208,11 +210,7 @@ export {
   type ApprovalState,
 } from './assistant/ApprovalCard.svelte';
 export { default as EnvelopeView } from './assistant/EnvelopeView.svelte';
-export {
-  default as UsageMeter,
-  usageHeadline,
-  usageTone,
-} from './assistant/UsageMeter.svelte';
+export { default as UsageMeter, usageHeadline, usageTone } from './assistant/UsageMeter.svelte';
 export {
   formatValue,
   readPath,

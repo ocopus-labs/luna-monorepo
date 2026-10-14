@@ -6,7 +6,8 @@
     type LineChoices,
     type PosItem,
   } from '@ocopus/client-core';
-  import { Button, OptionGroup, QuantityStepper } from '@ocopus/ui';
+  import { Button, Img, OptionGroup, QuantityStepper } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { onMount } from 'svelte';
   import VegMark from '$lib/catalog/VegMark.svelte';
   import { money } from './money';
@@ -103,15 +104,11 @@
   class="flex h-full animate-rise flex-col gap-3 rounded-2xl border border-primary bg-card p-3 shadow-sm ring-1 ring-primary"
 >
   <div class="flex items-start gap-3">
-    {#if image}
-      <img
-        src={image}
-        alt=""
-        width="128"
-        height="96"
-        class="h-16 w-20 shrink-0 rounded-lg object-cover"
-      />
-    {/if}
+    <Img
+      image={cloudImage(image, 'tile')}
+      loading="eager"
+      class="h-16 w-20 shrink-0 rounded-lg object-cover"
+    />
     <div class="flex min-w-0 flex-col gap-0.5">
       <p class="flex items-center gap-1.5 text-[0.9375rem] leading-5 font-semibold text-foreground">
         <VegMark veg={item.isVegetarian} />

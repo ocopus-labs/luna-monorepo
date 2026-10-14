@@ -26,6 +26,8 @@ import { toast } from '@ocopus/ui';
 import { publicEnv } from '$lib/env';
 import { IS_SPA } from '$lib/platform';
 import { apiFetch, bearerTransport } from './transport';
+import { wipeAllUsersLocal } from '$lib/local/store';
+import { clearServiceWorkerRuntime } from '$lib/pwa/clear-runtime';
 
 /**
  * The browser's Better Auth client (`/api/auth`, via the dev proxy when
@@ -79,6 +81,9 @@ export const CONSENT_VERSION = '1.0';
  */
 export async function afterSignIn(user: { id: string }): Promise<void> {
   const areas = browserStorage();
+  const previous = readStored<string>(areas, STORAGE_KEYS.lastUser);
+  // Another user's device cache goes with their storage keys (§9.2).
+  if (previous && previous !== user.id) await wipeAllUsersLocal();
   adoptUser(areas, user.id);
   const pending = readStored<PendingSignupConsent>(areas, STORAGE_KEYS.pendingSignupConsent);
   if (!pending) return;
@@ -103,9 +108,9 @@ export async function afterSignIn(user: { id: string }): Promise<void> {
 /**
  * Sign out of the staff identity (`signOutEverywhere`, `FND-FR-76`): end the
  * session, drop every query and toast, remove user-scoped storage (the setup
- * draft among it), then hard-navigate so no in-memory state of this user
- * survives. The offline queue, sockets, IndexedDB and service-worker steps
- * join here as those layers land.
+ * draft among it), wipe the device read cache and the worker's runtime
+ * caches (awaiting the worker's answer), then hard-navigate so no in-memory
+ * state of this user survives.
  */
 /**
  * Leave a support session (pa19, ADM-FR-03): the server ends it and restores
@@ -128,9 +133,7 @@ export async function stopDeviceAlerts(): Promise<void> {
       .catch(() => undefined);
     return;
   }
-  await import('$lib/pwa/web-push')
-    .then((push) => push.webPushSignOut())
-    .catch(() => undefined);
+  await import('$lib/pwa/web-push').then((push) => push.webPushSignOut()).catch(() => undefined);
 }
 
 export async function leaveSupportSession(
@@ -147,6 +150,8 @@ export async function leaveSupportSession(
     disposeOrdersSockets();
     disposeWaitlistSockets();
     clearUserStorage(browserStorage());
+    // Neither identity's device cache survives a support session (§9.2).
+    await Promise.all([wipeAllUsersLocal(), clearServiceWorkerRuntime()]);
     toast.clear();
     window.location.assign(restored ? landing : '/login');
   }
@@ -162,13 +167,11 @@ export async function signOutEverywhere(queryClient: QueryClient): Promise<void>
     // The SPA's bearer token (TAURI-02); `clearUserStorage` drops it too.
     await bearerTransport()?.forgetSession();
     await clearAllQueries(queryClient);
-    // The service worker stores no user data (pwa-brief §4.4); this is the
-    // hook for when it does. Device keys and the app shell stay.
-    try {
-      navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_RUNTIME' });
-    } catch {
-      /* no worker */
-    }
+    // Step 5/6 (read-layer-brief §9.2): the device read cache of every user
+    // (device scope stays) and the worker's runtime caches. The worker
+    // answers when done (1 s at most), so the navigation below can't cut the
+    // clean-up short (finding 7). Device keys and the app shell stay.
+    await Promise.all([wipeAllUsersLocal(), clearServiceWorkerRuntime()]);
     disposeAgentStores();
     disposeOrdersSockets();
     disposeWaitlistSockets();

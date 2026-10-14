@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import type { ChartTone } from './tones';
+  import type { ImageInput } from '../image/image-source';
 
   export interface BarListItem {
     id: string;
@@ -21,12 +22,14 @@
      * list carries the key, every row gets a thumbnail in place of the tone
      * swatch; null shows the label's initial on a quiet tile.
      */
-    image?: string | null;
+    /** A URL or a ready image (`imageRef(…, 'thumb')`); null shows the initial. */
+    image?: ImageInput;
   }
 </script>
 
 <script lang="ts">
   import { cn } from '../utils';
+  import Img from '../image/Img.svelte';
   import { chartToneClass } from './tones';
 
   /**
@@ -68,8 +71,6 @@
     }),
   );
   const withImages = $derived(items.some((i) => i.image !== undefined));
-  // Rows whose photo failed to load fall back to the initial.
-  let failed = $state<ReadonlySet<string>>(new Set());
   const initial = (label: string) => label.trim().charAt(0).toUpperCase() || '·';
   const pct = (share: number) =>
     share > 0 && share < 0.01 ? '<1%' : `${Math.round(share * 100)}%`;
@@ -84,17 +85,10 @@
           aria-hidden="true"
           data-thumb
         >
-          {#if r.image && !failed.has(r.id)}
-            <img
-              src={r.image}
-              alt=""
-              class="size-full object-cover"
-              loading="lazy"
-              onerror={() => (failed = new Set([...failed, r.id]))}
-            />
-          {:else}
-            {initial(r.label)}
-          {/if}
+          <!-- A photo that fails to load falls back to the initial. -->
+          <Img image={r.image} class="size-full object-cover">
+            {#snippet fallback()}{initial(r.label)}{/snippet}
+          </Img>
         </span>
       {/if}
       <div class="flex min-w-0 flex-1 flex-col gap-2">

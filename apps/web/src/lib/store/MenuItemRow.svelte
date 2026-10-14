@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Button, Icon, QuantityStepper, cn } from '@ocopus/ui';
+  import { Button, Icon, Img, QuantityStepper, cn } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import type { MenuItem } from '@ocopus/client-core';
   import VegMark from '$lib/catalog/VegMark.svelte';
   import { menuMoney as money } from './customer.svelte';
@@ -59,13 +60,8 @@
 
   <div class={cn('flex w-28 shrink-0 flex-col items-center', !item.image && 'justify-center')}>
     {#if item.image}
-      <img
-        src={item.image}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        width="112"
-        height="112"
+      <Img
+        image={cloudImage(item.image, 'hero')}
         class={cn(
           'size-28 rounded-xl bg-muted object-cover',
           !item.isAvailable && 'opacity-50 grayscale',

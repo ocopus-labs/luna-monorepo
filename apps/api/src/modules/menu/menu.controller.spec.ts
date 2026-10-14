@@ -29,9 +29,32 @@ const service = {
     .mockResolvedValue({ item: { id: 'item-1' }, modifierGroups: [] }),
   getFavorites: jest.fn().mockResolvedValue({ favorites: [] }),
   getPOSLayout: jest.fn().mockResolvedValue({ posLayout: null }),
+  getItemById: jest.fn(),
+  getItemByBarcode: jest.fn(),
 };
 
 let enabledFeatures: string[] = ['pos', 'menu'];
+let role = 'manager';
+
+/** A stored item from before inventory phase A, still carrying cost. */
+const legacyItem = () => ({
+  id: 'item-1',
+  name: 'Paneer tikka',
+  price: 240,
+  commissionType: 'percentage',
+  commissionValue: 12,
+  foodCost: 92.5,
+  ingredients: [
+    {
+      inventoryItemId: 'inv-1',
+      inventoryItemName: 'Paneer',
+      quantityUsed: 0.15,
+      unit: 'kg',
+      costPerUnit: 380,
+    },
+  ],
+});
+const COST_KEYS = /"(foodCost|costPerUnit|ingredients)"/;
 
 describe('MenuController over HTTP', () => {
   let app: INestApplication;
@@ -49,7 +72,7 @@ describe('MenuController over HTTP', () => {
     app.use((req: any, _res: unknown, next: () => void) => {
       req.session = { user: { id: 'user-1' } };
       req.businessUser = {
-        role: 'manager',
+        role,
         restaurant: { enabledFeatures, featureGraceExpiresAt: null },
       };
       next();
@@ -62,6 +85,7 @@ describe('MenuController over HTTP', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     enabledFeatures = ['pos', 'menu'];
+    role = 'manager';
   });
 
   const base = '/business/biz-1/menu';
@@ -175,6 +199,57 @@ describe('MenuController over HTTP', () => {
       await request(app.getHttpServer()).get(base).expect(200);
       await request(app.getHttpServer()).get(`${base}/favorites`).expect(200);
       await request(app.getHttpServer()).get(`${base}/pos-layout`).expect(200);
+    });
+  });
+
+  describe('menu reads carry no cost (BE-READ-00, staff money rule)', () => {
+    beforeEach(() => {
+      role = 'staff';
+      service.getMenu.mockResolvedValue({
+        categories: [],
+        items: [legacyItem(), { id: 'item-2', name: 'Chai', price: 30 }],
+        modifierGroups: [],
+        revision: 4,
+      });
+      service.getItems.mockResolvedValue({ items: [legacyItem()], total: 1 });
+      service.getItemById.mockResolvedValue(legacyItem());
+      service.getItemByBarcode.mockResolvedValue(legacyItem());
+    });
+
+    it('GET /menu drops legacy ingredients and foodCost for STAFF', async () => {
+      const res = await request(app.getHttpServer()).get(base).expect(200);
+      expect(JSON.stringify(res.body)).not.toMatch(COST_KEYS);
+      // Commission rules (staff pay) go too, for every role below manager.
+      expect(res.body.items).toEqual([
+        { id: 'item-1', name: 'Paneer tikka', price: 240 },
+        { id: 'item-2', name: 'Chai', price: 30 },
+      ]);
+      expect(res.body.revision).toBe(4);
+    });
+
+    it('also for ACCOUNTANT and for managers (no screen reads cost here)', async () => {
+      for (const r of ['accountant', 'manager', 'restaurant_owner']) {
+        role = r;
+        const res = await request(app.getHttpServer()).get(base).expect(200);
+        expect(JSON.stringify(res.body)).not.toMatch(COST_KEYS);
+        expect(res.body.items[0].commissionValue).toBe(
+          r === 'accountant' ? undefined : 12,
+        );
+      }
+    });
+
+    it('every item read is cost-free: list, detail, barcode lookup', async () => {
+      const server = app.getHttpServer();
+      for (const path of [
+        `${base}/items`,
+        `${base}/items/item-1`,
+        `${base}/lookup?barcode=890`,
+      ]) {
+        const res = await request(server).get(path).expect(200);
+        expect(JSON.stringify(res.body)).not.toMatch(COST_KEYS);
+        expect(JSON.stringify(res.body)).not.toContain('commission');
+        expect(JSON.stringify(res.body)).toContain('Paneer tikka');
+      }
     });
   });
 });

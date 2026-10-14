@@ -24,7 +24,18 @@ import {
   type SocketUser,
 } from 'src/lib/common/utils';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { orderCallNumber, REMOTE_APPROVAL_SOCKET_EVENT } from '@ocopus/domain';
+import {
+  CATALOG_CHANGED_SOCKET_EVENT,
+  MENU_PUBLISHED_SOCKET_EVENT,
+  orderCallNumber,
+  REMOTE_APPROVAL_SOCKET_EVENT,
+  toSocketOrder,
+} from '@ocopus/domain';
+import {
+  CATALOG_CHANGED_EVENT,
+  CatalogChangedEvent,
+} from 'src/lib/events/catalog.events';
+import { CatalogChangedCoalescer } from 'src/lib/events/catalog-changed.coalescer';
 import {
   MANAGER_APPROVAL_CHANGED_EVENT,
   ManagerApprovalChangedEvent,
@@ -135,48 +146,16 @@ export function parseDisplayJoin(
 }
 
 /**
- * Order fields never sent over a socket: customer PII (BE-CUS-18), and the
- * guest's `trackingToken`, which is a bearer capability for the public
- * track/cancel/pay routes and has no use on a staff screen.
- */
-const ORDER_PII_FIELDS = [
-  'customerInfo',
-  'deliveryAddress',
-  'trackingToken',
-  // Not Order columns, but flattened shapes some callers emit.
-  'customerPhone',
-  'customerEmail',
-] as const;
-
-/** The only fields of an included `customer` relation a socket may carry. */
-const SOCKET_CUSTOMER_FIELDS = ['id', 'name'] as const;
-
-/**
  * An order as the `business:<id>` room may see it (customers-brief BE-CUS-18).
  * Every member of the business joins that room, whatever their role, so the
- * payload carries no customer phone, email or address: `customerInfo` and
- * `deliveryAddress` are dropped, and an included `customer` keeps only its id
- * and name. Screens that need the contact details fetch the order over HTTP,
- * where the role checks run. Non-objects pass through unchanged.
+ * payload carries no customer phone, email or address, and no guest
+ * `trackingToken` (a bearer capability for the public track/cancel/pay
+ * routes); an included `customer` keeps only its id and name. Screens that
+ * need the contact details fetch the order over HTTP, where the role checks
+ * run. The field lists live in `@ocopus/domain` (`ORDER_PII_FIELDS`), shared
+ * with the clients' persisted projection (read-layer-brief §4.3).
  */
-export function toSocketOrder<T>(order: T): T {
-  if (!order || typeof order !== 'object' || Array.isArray(order)) return order;
-  const copy: Record<string, unknown> = {
-    ...(order as Record<string, unknown>),
-  };
-  for (const field of ORDER_PII_FIELDS) delete copy[field];
-  const customer = copy.customer;
-  if (customer && typeof customer === 'object') {
-    const source = customer as Record<string, unknown>;
-    copy.customer = Object.fromEntries(
-      SOCKET_CUSTOMER_FIELDS.filter((f) => f in source).map((f) => [
-        f,
-        source[f],
-      ]),
-    );
-  }
-  return copy as T;
-}
+export { toSocketOrder };
 
 const wsError = (code: string, message: string): WsErrorAck => ({
   event: 'error',
@@ -214,6 +193,13 @@ export class OrderGateway
   server: Server;
 
   private readonly logger = new Logger(OrderGateway.name);
+
+  /** `catalog:changed`, at most one per business per 500 ms (BE-READ-02). */
+  private readonly catalogChanged = new CatalogChangedCoalescer((payload) =>
+    this.server
+      ?.to(`business:${payload.businessId}`)
+      .emit(CATALOG_CHANGED_SOCKET_EVENT, payload),
+  );
 
   private fallbackDisplay?: DisplayService;
 
@@ -606,6 +592,17 @@ export class OrderGateway
       });
   }
 
+  /**
+   * A catalog write committed (BE-READ-02): `catalog:changed {businessId,
+   * revision, scopes}` on the business room, coalesced per business. No PII,
+   * no prices; screens refetch the menu when the revision is newer than
+   * their copy.
+   */
+  @OnEvent(CATALOG_CHANGED_EVENT)
+  handleCatalogChanged(event: CatalogChangedEvent) {
+    this.catalogChanged.push(event.businessId, event.revision, event.scopes);
+  }
+
   @OnEvent('menu.published')
   handleMenuPublished(payload: { businessId: string }) {
     this.emitMenuPublished(payload.businessId);
@@ -614,7 +611,7 @@ export class OrderGateway
   emitMenuPublished(businessId: string) {
     this.server
       .to(`business:${businessId}`)
-      .emit('menu:published', { businessId });
+      .emit(MENU_PUBLISHED_SOCKET_EVENT, { businessId });
     this.logger.log(`Emitted menu:published for business ${businessId}`);
   }
 }

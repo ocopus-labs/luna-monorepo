@@ -21,6 +21,7 @@
     EmptyState,
     Icon,
     IconButton,
+    Img,
     ItemTile,
     TILE_TONES,
     type TileTone,
@@ -30,6 +31,7 @@
   } from '@ocopus/ui';
   import type { Snippet } from 'svelte';
   import VegMark from '$lib/catalog/VegMark.svelte';
+  import { cloudImage } from '$lib/media/image';
   import ExpandingTile from './ExpandingTile.svelte';
   import { money } from './money';
 
@@ -360,24 +362,23 @@
               <span
                 class={cn(
                   'flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl',
-                  !item.image && TILE_TONES[toneOf[item.categoryId] ?? 1],
                 )}
               >
-                {#if item.image}
-                  <img
-                    src={item.image}
-                    alt=""
-                    width="96"
-                    height="96"
-                    loading="lazy"
-                    class={cn(
-                      'size-full object-cover',
-                      !item.isAvailable && 'opacity-60 grayscale',
-                    )}
-                  />
-                {:else}
-                  <Icon name={itemGlyph(item)} variant="duotone" size={24} />
-                {/if}
+                <Img
+                  image={cloudImage(item.image, 'thumb')}
+                  class={cn('size-full object-cover', !item.isAvailable && 'opacity-60 grayscale')}
+                >
+                  {#snippet fallback()}
+                    <span
+                      class={cn(
+                        'flex size-full items-center justify-center',
+                        TILE_TONES[toneOf[item.categoryId] ?? 1],
+                      )}
+                    >
+                      <Icon name={itemGlyph(item)} variant="duotone" size={24} />
+                    </span>
+                  {/snippet}
+                </Img>
               </span>
               <span class="flex min-w-0 flex-1 flex-col">
                 <span class="flex items-center gap-1.5">
@@ -433,7 +434,12 @@
               price={money(fromPrice(item), menu.currency)}
               qualifier={q.text}
               qualifierIcon={q.icon}
-              image={layout === 'photo' || layout === 'row' ? item.image : null}
+              image={layout === 'photo'
+                ? cloudImage(item.image, 'tile')
+                : layout === 'row'
+                  ? cloudImage(item.image, 'thumb')
+                  : null}
+              imagePriority={index < 8}
               fallbackIcon={itemGlyph(item)}
               tone={toneOf[item.categoryId] ?? 1}
               soldOut={!item.isAvailable}

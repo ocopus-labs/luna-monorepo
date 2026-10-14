@@ -74,8 +74,23 @@ sw.addEventListener('activate', (event) => {
 sw.addEventListener('message', (event) => {
   const type = (event.data as { type?: string } | null)?.type;
   if (type === 'SKIP_WAITING') void sw.skipWaiting();
-  // CLEAR_RUNTIME (sign-out, FND-FR-76): there are no runtime data caches to
-  // clear; the hook stays so sign-out has one place to call.
+  // CLEAR_RUNTIME (sign-out, FND-FR-76): drop the runtime caches (the image
+  // cache once READ-05 lands; never the shell), then answer on the port the
+  // page is waiting on, so its navigation can't cut the work short
+  // (read-layer-brief §7.3, finding 7).
+  if (type === policy.CLEAR_RUNTIME) {
+    const port = event.ports[0];
+    event.waitUntil(
+      (async () => {
+        try {
+          const doomed = policy.runtimeCachesToClear(await caches.keys());
+          await Promise.all(doomed.map((key) => caches.delete(key)));
+        } finally {
+          port?.postMessage({ type: policy.CLEAR_RUNTIME_DONE });
+        }
+      })(),
+    );
+  }
 });
 
 sw.addEventListener('fetch', (event) => {
@@ -166,9 +181,8 @@ const worker: PushWorker = {
     sw.registration.showNotification(title, options as NotificationOptions),
   openWindow: (url) => sw.clients.openWindow(url),
   setAppBadge: (count) =>
-    (navigator as unknown as { setAppBadge?: (n: number) => Promise<void> }).setAppBadge?.(
-      count,
-    ) ?? Promise.resolve(),
+    (navigator as unknown as { setAppBadge?: (n: number) => Promise<void> }).setAppBadge?.(count) ??
+    Promise.resolve(),
   clearAppBadge: () =>
     (navigator as unknown as { clearAppBadge?: () => Promise<void> }).clearAppBadge?.() ??
     Promise.resolve(),

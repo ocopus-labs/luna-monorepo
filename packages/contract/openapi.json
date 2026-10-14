@@ -19065,6 +19065,10 @@
           "posLayout": {
             "$ref": "#/components/schemas/CatalogPosLayout"
           },
+          "revision": {
+            "description": "Catalog revision (BE-READ-02): bumped in the same transaction as every\ncatalog write. `catalog:changed` carries the new value; a client skips a\nrefetch when its copy is already at or past it.",
+            "type": "number"
+          },
           "totalCategories": {
             "type": "number"
           },
@@ -19082,7 +19086,8 @@
           "totalCategories",
           "totalItems",
           "totalModifierGroups",
-          "menuVersion"
+          "menuVersion",
+          "revision"
         ],
         "type": "object"
       },
@@ -30473,6 +30478,115 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "SyncStateCapabilitiesDto": {
+        "properties": {
+          "hash": {
+            "description": "The caller's capability set version (`GET …/capabilities` ETag).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hash"
+        ],
+        "type": "object"
+      },
+      "SyncStateClientDto": {
+        "properties": {
+          "minVersion": {
+            "description": "Oldest client build this API still serves (`CLIENT_MIN_VERSION`); a\ncached shell older than this reloads. Null when unset.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "minVersion"
+        ],
+        "type": "object"
+      },
+      "SyncStateFloorDto": {
+        "properties": {
+          "areas": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "`layoutVersion` per floor area id.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "areas"
+        ],
+        "type": "object"
+      },
+      "SyncStateMenuDto": {
+        "properties": {
+          "publishedVersion": {
+            "description": "The last published version (`POST …/menu/publish`), e.g. 3.4.",
+            "type": "number"
+          },
+          "revision": {
+            "description": "Catalog revision (BE-READ-02); 0 for a business with no menu yet.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "revision",
+          "publishedVersion"
+        ],
+        "type": "object"
+      },
+      "SyncStateResponseDto": {
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/SyncStateCapabilitiesDto"
+          },
+          "client": {
+            "$ref": "#/components/schemas/SyncStateClientDto"
+          },
+          "floor": {
+            "$ref": "#/components/schemas/SyncStateFloorDto"
+          },
+          "menu": {
+            "$ref": "#/components/schemas/SyncStateMenuDto"
+          },
+          "serverTime": {
+            "description": "ISO timestamp; feeds the client's clock-skew estimate (§5.4).",
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "`settings.versions[section]` (BE-SET-02); a section never saved is absent.",
+            "type": "object"
+          },
+          "stations": {
+            "$ref": "#/components/schemas/SyncStateStationsDto"
+          }
+        },
+        "required": [
+          "settings",
+          "serverTime",
+          "menu",
+          "floor",
+          "stations",
+          "capabilities",
+          "client"
+        ],
+        "type": "object"
+      },
+      "SyncStateStationsDto": {
+        "properties": {
+          "version": {
+            "description": "Changes when a kitchen station is added, edited or removed\n(`<count>-<last updated ms>`). Opaque: compare for equality only.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
         "type": "object"
       },
       "TableCallsMuteResponseDto": {
@@ -58741,6 +58855,36 @@
         },
         "tags": [
           "Supplier"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/sync-state": {
+      "get": {
+        "operationId": "SyncStateController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncStateResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "SyncState"
         ]
       }
     },

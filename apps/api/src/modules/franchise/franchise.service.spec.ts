@@ -77,6 +77,7 @@ const makeService = (membership: { role: Role } | null) => {
     },
     menuItem: {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findMany: jest.fn().mockResolvedValue([]),
     },
     $transaction: jest.fn().mockResolvedValue([]),
   };
@@ -95,14 +96,18 @@ const makeService = (membership: { role: Role } | null) => {
       .fn()
       .mockResolvedValue({ url: 'https://cdn.test/logo.png', publicId: 'p-1' }),
   };
+  const eventEmitter = { emit: jest.fn() };
   const service = new FranchiseService(
     prisma as any,
     businessService as any,
     subscriptionService as any,
     cloudinaryService as any,
+    undefined,
+    eventEmitter as any,
   );
   return {
     service,
+    eventEmitter,
     prisma,
     businessService,
     subscriptionService,
@@ -209,6 +214,36 @@ describe('FranchiseService.pushMenuToLocations', () => {
     // A mid-sync failure must not leave the franchise half-updated.
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(prisma.$transaction.mock.calls[0][0]).toHaveLength(2);
+  });
+
+  it('bumps each location menu revision and signals catalog:changed (BE-READ-02)', async () => {
+    const { service, prisma, eventEmitter } = makeService({
+      role: 'franchise_owner',
+    });
+    prisma.restaurant.findMany.mockResolvedValue([{ id: 'b-1' }]);
+    prisma.menuItem.findMany.mockResolvedValue([
+      { restaurantId: 'b-1', revision: 12 },
+    ]);
+
+    await service.pushMenuToLocations('f-1', 'u-owner');
+
+    expect(prisma.menuItem.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { restaurantId: 'b-1' },
+        data: expect.objectContaining({ revision: { increment: 1 } }),
+      }),
+    );
+    expect(prisma.menuItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { restaurantId: { in: ['b-1'] } } }),
+    );
+    expect(eventEmitter.emit).toHaveBeenCalledWith(
+      'catalog.changed',
+      expect.objectContaining({
+        businessId: 'b-1',
+        revision: 12,
+        scopes: ['items', 'categories', 'modifiers', 'layout'],
+      }),
+    );
   });
 });
 

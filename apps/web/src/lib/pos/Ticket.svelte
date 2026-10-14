@@ -23,6 +23,7 @@
     DropdownMenu,
     Icon,
     IconButton,
+    Img,
     Kbd,
     QuantityStepper,
     Spinner,
@@ -35,6 +36,7 @@
     type TenderOption,
   } from '@ocopus/ui';
   import ReadyToServeMark from '$lib/orders/ReadyToServeMark.svelte';
+  import { cloudImage } from '$lib/media/image';
   import type { Snippet } from 'svelte';
   import { AGGREGATOR_CHANNEL_INFO, aggregatorPayee } from '@ocopus/domain/browser';
   import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
@@ -558,16 +560,20 @@
                 class={cn(
                   'flex shrink-0 items-center justify-center overflow-hidden rounded-xl',
                   thumbnails ? 'size-11' : 'size-10',
-                  !v.item?.image && TILE_TONES[toneOf[v.item?.categoryId ?? ''] ?? 1],
                 )}
               >
-                {#if v.item?.image}<img
-                    src={v.item.image}
-                    alt=""
-                    width="88"
-                    height="88"
-                    class="size-full object-cover"
-                  />{:else}<Icon name={glyphOf(v.item)} variant="duotone" size={20} />{/if}
+                <Img image={cloudImage(v.item?.image, 'thumb')} class="size-full object-cover">
+                  {#snippet fallback()}
+                    <span
+                      class={cn(
+                        'flex size-full items-center justify-center',
+                        TILE_TONES[toneOf[v.item?.categoryId ?? ''] ?? 1],
+                      )}
+                    >
+                      <Icon name={glyphOf(v.item)} variant="duotone" size={20} />
+                    </span>
+                  {/snippet}
+                </Img>
               </span>
               <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span class="flex items-baseline justify-between gap-3">

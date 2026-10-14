@@ -6,6 +6,7 @@
     type PresentedError,
   } from '@ocopus/client-core';
   import { Avatar, Badge, Button, Field, Icon, Input, RadioGroup, toast } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { onMount } from 'svelte';
   import { invalidate } from '$app/navigation';
   import FormAlert from '$lib/auth/FormAlert.svelte';
@@ -88,7 +89,11 @@
         {#if ACCOUNT_API.photoUpload}
           <ProfilePhoto name={data.user.name || data.user.email} image={data.user.image} />
         {:else}
-          <Avatar name={data.user.name || data.user.email} src={data.user.image} size="xl" />
+          <Avatar
+            name={data.user.name || data.user.email}
+            src={cloudImage(data.user.image, 'avatar')}
+            size="xl"
+          />
           <p class="max-w-xs text-sm leading-6 text-muted-foreground">
             {data.user.image
               ? 'Your photo comes from your Google account.'

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Avatar, Button, DropdownMenu, Icon, cn, toast } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { goto } from '$app/navigation';
   import { signOutEverywhere } from '$lib/session/staff';
@@ -43,7 +44,7 @@
         variant="ghost"
         class={cn('gap-2 px-2', wide && 'h-auto w-full justify-start py-2 text-left')}
       >
-        <Avatar name={displayName} src={user.image} size="sm" />
+        <Avatar name={displayName} src={cloudImage(user.image, 'avatar')} size="sm" />
         <span
           data-rail-hide
           class={cn(

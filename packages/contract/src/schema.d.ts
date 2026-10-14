@@ -7661,6 +7661,22 @@ export interface paths {
         patch: operations["SupplierController_update"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/sync-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SyncStateController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/tables": {
         parameters: {
             query?: never;
@@ -15741,6 +15757,12 @@ export interface components {
             menuVersion: number;
             modifierGroups: components["schemas"]["CatalogModifierGroup"][];
             posLayout?: components["schemas"]["CatalogPosLayout"];
+            /**
+             * @description Catalog revision (BE-READ-02): bumped in the same transaction as every
+             *     catalog write. `catalog:changed` carries the new value; a client skips a
+             *     refetch when its copy is already at or past it.
+             */
+            revision: number;
             totalCategories: number;
             totalItems: number;
             totalModifierGroups: number;
@@ -19157,6 +19179,49 @@ export interface components {
              *     business outside the franchise can never be reached.
              */
             locationIds?: string[];
+        };
+        SyncStateCapabilitiesDto: {
+            /** @description The caller's capability set version (`GET …/capabilities` ETag). */
+            hash: string;
+        };
+        SyncStateClientDto: {
+            /**
+             * @description Oldest client build this API still serves (`CLIENT_MIN_VERSION`); a
+             *     cached shell older than this reloads. Null when unset.
+             */
+            minVersion: string | null;
+        };
+        SyncStateFloorDto: {
+            /** @description `layoutVersion` per floor area id. */
+            areas: {
+                [key: string]: number;
+            };
+        };
+        SyncStateMenuDto: {
+            /** @description The last published version (`POST …/menu/publish`), e.g. 3.4. */
+            publishedVersion: number;
+            /** @description Catalog revision (BE-READ-02); 0 for a business with no menu yet. */
+            revision: number;
+        };
+        SyncStateResponseDto: {
+            capabilities: components["schemas"]["SyncStateCapabilitiesDto"];
+            client: components["schemas"]["SyncStateClientDto"];
+            floor: components["schemas"]["SyncStateFloorDto"];
+            menu: components["schemas"]["SyncStateMenuDto"];
+            /** @description ISO timestamp; feeds the client's clock-skew estimate (§5.4). */
+            serverTime: string;
+            /** @description `settings.versions[section]` (BE-SET-02); a section never saved is absent. */
+            settings: {
+                [key: string]: number;
+            };
+            stations: components["schemas"]["SyncStateStationsDto"];
+        };
+        SyncStateStationsDto: {
+            /**
+             * @description Changes when a kitchen station is added, edited or removed
+             *     (`<count>-<last updated ms>`). Opaque: compare for equality only.
+             */
+            version: string;
         };
         TableCallsMuteResponseDto: {
             /** @description ISO time the mute ends; null when calls are on. */
@@ -33823,6 +33888,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SupplierResponseDto"];
+                };
+            };
+        };
+    };
+    SyncStateController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncStateResponseDto"];
                 };
             };
         };

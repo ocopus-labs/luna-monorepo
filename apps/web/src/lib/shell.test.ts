@@ -190,6 +190,22 @@ describe('env schema (FND-FR-101)', () => {
     ).toThrow();
   });
 
+  it('takes an optional Cloudinary cloud name for image presets (READ-01)', () => {
+    expect(
+      validateEnv({}, { production: false, dev: true }).publicEnv.PUBLIC_CLOUDINARY_CLOUD_NAME,
+    ).toBe('');
+    expect(
+      validateEnv({ PUBLIC_CLOUDINARY_CLOUD_NAME: ' luna-prod ' }, { production: false, dev: true })
+        .publicEnv.PUBLIC_CLOUDINARY_CLOUD_NAME,
+    ).toBe('luna-prod');
+    expect(() =>
+      validateEnv(
+        { PUBLIC_CLOUDINARY_CLOUD_NAME: 'https://res.cloudinary.com/x' },
+        { production: false, dev: true },
+      ),
+    ).toThrow();
+  });
+
   it('resolves the marketing origin for the legal redirects (MKT-WEB-1)', () => {
     expect(validateEnv({}, { production: false, dev: true }).marketingUrl).toBe(
       'http://localhost:4321',

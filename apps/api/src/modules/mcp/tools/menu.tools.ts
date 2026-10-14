@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { menuForRole } from '@ocopus/domain';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
 import {
@@ -23,7 +24,10 @@ export function registerMenuTools(server: McpServer, ctx: McpContext) {
       'Get the complete menu with all categories and items',
       {},
       async () => {
-        const result = await ctx.menuService.getMenu(ctx.businessId);
+        const result = menuForRole(
+          await ctx.menuService.getMenu(ctx.businessId),
+          ctx.role,
+        );
         await ctx.audit('menu.read', 'menu', null);
         // Rendered as the item list; categories, modifier groups and the
         // version counters ride along as meta rather than being dropped.

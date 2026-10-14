@@ -200,5 +200,7 @@ export interface MenuResponse {
   totalItems: number;
   totalModifierGroups: number;
   menuVersion: number;
+  /** Catalog revision (BE-READ-02), bumped by every catalog write. */
+  revision: number;
   lastPublished?: string;
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { cn } from '@ocopus/ui';
+  import { cn, Img } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
 
   /**
    * The business's own mark: its logo when it has one, otherwise its initial
@@ -16,14 +17,9 @@
     class?: string;
   }
 
-  let {
-    name,
-    logo = null,
-    size = 'md',
-    palette = null,
-    class: className = '',
-  }: Props = $props();
-  let failed = $state(false);
+  let { name, logo = null, size = 'md', palette = null, class: className = '' }: Props = $props();
+  // The `logo` preset (padded, never cropped; read-layer-brief §7.2).
+  const image = $derived(cloudImage(logo, 'logo'));
   const box = $derived(
     {
       xs: 'size-6 rounded-md text-xs',
@@ -35,23 +31,24 @@
   );
 </script>
 
-{#if logo && !failed}
-  <img
-    src={logo}
-    alt=""
-    aria-hidden="true"
-    class={cn('shrink-0 border border-border bg-background object-cover', box, className)}
-    onerror={() => (failed = true)}
-  />
-{:else}
-  <span
-    data-palette={palette ?? undefined}
-    class={cn(
-      'flex shrink-0 items-center justify-center font-semibold',
-      palette ? 'bg-accent-panel text-accent-panel-foreground' : 'bg-primary text-primary-foreground',
-      box,
-      className,
-    )}
-    aria-hidden="true">{name.charAt(0).toUpperCase()}</span
-  >
-{/if}
+<Img
+  {image}
+  aria-hidden="true"
+  loading="eager"
+  class={cn('shrink-0 border border-border bg-background object-cover', box, className)}
+>
+  {#snippet fallback()}
+    <span
+      data-palette={palette ?? undefined}
+      class={cn(
+        'flex shrink-0 items-center justify-center font-semibold',
+        palette
+          ? 'bg-accent-panel text-accent-panel-foreground'
+          : 'bg-primary text-primary-foreground',
+        box,
+        className,
+      )}
+      aria-hidden="true">{name.charAt(0).toUpperCase()}</span
+    >
+  {/snippet}
+</Img>

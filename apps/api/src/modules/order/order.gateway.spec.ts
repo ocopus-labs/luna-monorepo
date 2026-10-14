@@ -7,7 +7,7 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
 
 import type { Server, Socket } from 'socket.io';
 import { OrderGateway } from './order.gateway';
-import { TableUpdatedEvent } from 'src/lib/events';
+import { CatalogChangedEvent, TableUpdatedEvent } from 'src/lib/events';
 
 type GatewayArgs = ConstructorParameters<typeof OrderGateway>;
 const asSocket = (c: unknown) => c as Socket;
@@ -610,6 +610,65 @@ describe('OrderGateway', () => {
         tableId: 't-4',
         status: 'occupied',
         reason: 'session_started',
+      });
+    });
+  });
+
+  describe('catalog signals (BE-READ-02, FND-FR-63)', () => {
+    it('relays a committed catalog write to its own business room only', () => {
+      const { gateway, to, roomEmit } = makeGateway();
+      gateway.handleCatalogChanged(
+        new CatalogChangedEvent('biz-1', 7, ['items']),
+      );
+      expect(to).toHaveBeenCalledTimes(1);
+      expect(to).toHaveBeenCalledWith('business:biz-1');
+      expect(roomEmit).toHaveBeenCalledWith('catalog:changed', {
+        businessId: 'biz-1',
+        revision: 7,
+        scopes: ['items'],
+      });
+    });
+
+    it('coalesces a burst into one trailing emit per business', () => {
+      jest.useFakeTimers();
+      try {
+        const { gateway, to, roomEmit } = makeGateway();
+        gateway.handleCatalogChanged(
+          new CatalogChangedEvent('biz-1', 1, ['items']),
+        );
+        gateway.handleCatalogChanged(
+          new CatalogChangedEvent('biz-1', 2, ['categories']),
+        );
+        gateway.handleCatalogChanged(
+          new CatalogChangedEvent('biz-1', 3, ['items']),
+        );
+        gateway.handleCatalogChanged(
+          new CatalogChangedEvent('biz-2', 9, ['layout']),
+        );
+        expect(roomEmit).toHaveBeenCalledTimes(2);
+        jest.advanceTimersByTime(500);
+        expect(roomEmit).toHaveBeenCalledTimes(3);
+        expect(roomEmit).toHaveBeenLastCalledWith('catalog:changed', {
+          businessId: 'biz-1',
+          revision: 3,
+          scopes: ['items', 'categories'],
+        });
+        expect(to.mock.calls.map((c: unknown[]) => c[0])).toEqual([
+          'business:biz-1',
+          'business:biz-2',
+          'business:biz-1',
+        ]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('menu:published goes to the business room with the id only', () => {
+      const { gateway, to, roomEmit } = makeGateway();
+      gateway.handleMenuPublished({ businessId: 'biz-1' });
+      expect(to).toHaveBeenCalledWith('business:biz-1');
+      expect(roomEmit).toHaveBeenCalledWith('menu:published', {
+        businessId: 'biz-1',
       });
     });
   });

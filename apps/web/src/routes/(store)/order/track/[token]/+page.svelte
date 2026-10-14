@@ -9,6 +9,7 @@
     ErrorState,
     Field,
     Icon,
+    Img,
     Input,
     RadioGroup,
     SegmentedControl,
@@ -17,6 +18,7 @@
     cn,
     type IconName,
   } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import {
     ApiError,
     TRACKER_STALE_MS,
@@ -502,7 +504,11 @@
               <CallStaffButton {calls} where={order.tableNumber ? `Table ${order.tableNumber}` : 'Your table'} />
             {/if}
             {#if order.business?.logo}
-              <img src={order.business.logo} alt="" class="size-9 rounded-xl object-cover" />
+              <Img
+                image={cloudImage(order.business.logo, 'logo')}
+                loading="eager"
+                class="size-9 rounded-xl object-cover"
+              />
             {/if}
           </span>
         </div>

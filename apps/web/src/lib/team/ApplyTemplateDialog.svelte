@@ -9,6 +9,7 @@
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { BULK_SHIFT_MAX } from '@ocopus/domain/browser';
   import { Alert, Avatar, Button, Checkbox, Dialog, Field, Select, cn } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { teamErrorMessage } from './errors';
   import { dayHeader, refreshSchedule, toneBar } from './schedule';
   import type { TeamWorkspace } from './workspace';
@@ -138,7 +139,7 @@
                 <Field.Label
                   class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 font-normal"
                 >
-                  <Avatar name={m.name} src={m.image} size="sm" />
+                  <Avatar name={m.name} src={cloudImage(m.image, 'avatar')} size="sm" />
                   <span class="truncate text-[0.875rem] text-foreground">{m.name}</span>
                   <span class="ml-auto text-[0.75rem] text-muted-foreground">{m.roleLabel}</span>
                 </Field.Label>

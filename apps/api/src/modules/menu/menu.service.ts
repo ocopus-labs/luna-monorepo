@@ -50,6 +50,8 @@ import {
 import { RecipeService } from '../inventory/recipe.service';
 import { AuditLogService } from 'src/lib/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { catalogScopesForSections } from '@ocopus/domain';
+import { emitCatalogChanged } from 'src/lib/events/catalog.events';
 import { MENU_TEMPLATES } from './config/menu-templates';
 import { getDefaultCategories } from './config/default-categories';
 
@@ -112,6 +114,7 @@ export class MenuService {
         totalItems: 0,
         totalModifierGroups: 0,
         menuVersion: 1.0,
+        revision: 0,
         lastPublished: undefined,
       };
     }
@@ -133,6 +136,7 @@ export class MenuService {
       totalItems: items.length,
       totalModifierGroups: modifierGroups.length,
       menuVersion: Number(menuRecord.menuVersion),
+      revision: menuRecord.revision ?? 0,
       lastPublished: menuRecord.lastPublished?.toISOString(),
     };
   }
@@ -188,7 +192,9 @@ export class MenuService {
       Object.entries(patch).filter(([, value]) => value !== undefined),
     ) as Partial<MenuData>;
 
-    await this.prisma.$transaction(async (tx) => {
+    // BE-READ-02: every catalog write moves the revision in the same
+    // transaction, and the signal goes out only after it committed.
+    const saved = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRawUnsafe(
         `SELECT "id" FROM "menu_items" WHERE "id" = $1 FOR UPDATE`,
         menuId,
@@ -202,13 +208,21 @@ export class MenuService {
       }
       const stored = (current.categories ?? {}) as unknown as Partial<MenuData>;
 
-      await tx.menuItem.update({
+      return tx.menuItem.update({
         where: { id: menuId },
         data: {
           categories: { ...stored, ...changes } as object,
+          revision: { increment: 1 },
         },
+        select: { restaurantId: true, revision: true },
       });
     });
+    emitCatalogChanged(
+      this.eventEmitter,
+      saved.restaurantId,
+      saved.revision,
+      catalogScopesForSections(Object.keys(changes)),
+    );
   }
 
   // ==================== CATEGORY OPERATIONS ====================
