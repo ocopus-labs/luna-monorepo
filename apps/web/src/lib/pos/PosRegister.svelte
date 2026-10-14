@@ -130,6 +130,9 @@
   import { Register, discountKey } from './register.svelte';
   import { posDefersUpdate } from './update-guard';
   import InstallHint from '$lib/pwa/InstallHint.svelte';
+  import OfflineBanner from '$lib/offline/OfflineBanner.svelte';
+  import { offlineMode } from '$lib/offline/read-only.svelte';
+  import { markBoot } from '$lib/local/telemetry';
   import { useFullscreenAvailable } from '$lib/pwa/fullscreen.svelte';
   import { deferUpdatesWhile } from '$lib/pwa/update-guard.svelte';
   import { usePosStock } from './stock.svelte';
@@ -326,6 +329,12 @@
   $effect(() => {
     if (menu) register.resolveAgainst(menu);
   });
+  // §10.2: navigation start → the menu grid painted (after this DOM update).
+  $effect(() => {
+    if (menu) markBoot('boot.pos_menu_visible_ms');
+  });
+  /** A cold offline start (READ-08): the till shows saved data, read only. */
+  const readOnly = $derived(offlineMode.readOnly);
 
   const favorites = $derived(favoritesQuery.data ?? []);
   const table = $derived(
@@ -714,7 +723,11 @@
         : 'takeaway',
   );
   const blockedReason = $derived(
-    offlineLong ? 'Offline. Sending and payments wait for the connection.' : null,
+    readOnly
+      ? 'Offline, read only. Orders and payments wait for the connection.'
+      : offlineLong
+        ? 'Offline. Sending and payments wait for the connection.'
+        : null,
   );
   const dineInNeedsTable = $derived(mode === 'dine_in' && !register.cart.tableId);
 
@@ -1005,7 +1018,7 @@
 
   function pick(item: PosItem) {
     if (panel === 'success') startNext();
-    if (register.locked || paying) return;
+    if (register.locked || paying || readOnly) return;
     if (!item.isAvailable) {
       toast.warning(`${item.name} is sold out`);
       return;
@@ -1548,7 +1561,7 @@
       {serverLines}
       selected={register.selected}
       justAdded={register.justAdded}
-      locked={register.locked}
+      locked={register.locked || readOnly}
       {payingLabel}
       paid={panel === 'success' && !!paying}
       orderNumber={paying?.orderNumber ?? null}
@@ -1643,9 +1656,10 @@
       {currency}
       selectedId={register.cart.tableId}
       warnAfter={60}
-      canPick={!register.cart.appendTo && access.orderTypes.includes('dine_in')}
-      canAddRound={access.addRounds}
-      canPrintKot={access.printKot}
+      canPick={!register.cart.appendTo && access.orderTypes.includes('dine_in') && !readOnly}
+      canAddRound={access.addRounds && !readOnly}
+      canPrintKot={access.printKot && !readOnly}
+      canPay={!readOnly}
       {now}
       onRetry={() => tablesQuery.refetch()}
       onPick={pickTable}
@@ -1667,8 +1681,9 @@
       error={openOrdersQuery.isError ? openOrdersQuery.error : null}
       {now}
       tenant={page.tenant}
-      canAddRound={access.addRounds}
-      canPrintKot={access.printKot}
+      canAddRound={access.addRounds && !readOnly}
+      canPrintKot={access.printKot && !readOnly}
+      canPay={!readOnly}
       onRetry={() => openOrdersQuery.refetch()}
       onPay={(id) => void openPay(id)}
       onKot={(id) => void kitchenTicket(id)}
@@ -1821,7 +1836,9 @@
         <UserMenu {user} {roleLabel} compact={desk.current || !wide.current ? true : !xl.current} />
       </div>
     </header>
-    {#if offlineLong}
+    {#if readOnly}
+      <OfflineBanner touch />
+    {:else if offlineLong}
       <div
         class="shrink-0 border-b bg-warning-soft px-5 py-2.5 text-sm text-warning-soft-foreground"
         role="status"
@@ -1830,7 +1847,7 @@
         Sending and payments wait for the connection.
       </div>
     {/if}
-    {#if saved.current?.note && !offlineLong}
+    {#if saved.current?.note && !offlineLong && !readOnly}
       <p
         class="shrink-0 border-b bg-warning-soft px-5 py-2.5 text-sm text-warning-soft-foreground"
         role="status"
@@ -2050,7 +2067,7 @@
               },
             ]
           : []),
-        ...(access.openDrawer && drawerHere
+        ...(access.openDrawer && drawerHere && !readOnly
           ? [
               {
                 id: 'drawer',

@@ -24,6 +24,28 @@ const MANIFEST_OFF_CLIENT = [
   { name: '@ocopus/domain/capabilities.json', message: MANIFEST_MESSAGE },
 ];
 
+// READ-07 (read-layer-brief §4.8, FND-FR-75): device storage goes through
+// client-core's local store (`$lib/local/store`), whose adapters are the only
+// code that opens IndexedDB; Cache Storage belongs to the service worker. A
+// direct `indexedDB` / `caches` call anywhere else could write data the
+// read-class registry and the projections never saw.
+const STORAGE_MESSAGE =
+  'Device storage goes through the local store ($lib/local/store, client-core/local); Cache Storage is the service worker’s.';
+const DIRECT_STORAGE = {
+  'no-restricted-globals': [
+    'error',
+    { name: 'indexedDB', message: STORAGE_MESSAGE },
+    { name: 'caches', message: STORAGE_MESSAGE },
+  ],
+  'no-restricted-properties': [
+    'error',
+    ...['window', 'self', 'globalThis'].flatMap((object) => [
+      { object, property: 'indexedDB', message: STORAGE_MESSAGE },
+      { object, property: 'caches', message: STORAGE_MESSAGE },
+    ]),
+  ],
+};
+
 export default [
   ...config,
   // Versioned builds for the PWA update tests (tests/pwa/build-versions.mjs).
@@ -49,6 +71,13 @@ export default [
         },
       ],
     },
+  },
+  {
+    files: ['src/**/*.{ts,svelte}'],
+    // The service worker owns Cache Storage (and opens the image index
+    // through client-core's adapter); tests inspect storage directly.
+    ignores: ['src/service-worker.ts', 'src/**/*.test.ts'],
+    rules: DIRECT_STORAGE,
   },
   {
     // Server-only exceptions: tests build capability sets the way the API

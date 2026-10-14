@@ -18,6 +18,7 @@
   import ShellPlanes from './ShellPlanes.svelte';
   import UserMenu from './UserMenu.svelte';
   import DeletionBanner from '$lib/account/DeletionBanner.svelte';
+  import OfflineBanner from '$lib/offline/OfflineBanner.svelte';
   import ClockControl from '$lib/team/ClockControl.svelte';
   import type { ClockAccess } from '$lib/team/access';
   import { effectiveDeletion, type PendingDeletion } from '$lib/account/deletion.svelte';
@@ -132,6 +133,8 @@
 </script>
 
 {#snippet banners()}
+  <!-- A cold offline start of the app builds (READ-08): read only. -->
+  <OfflineBanner />
   <PlatformNotice {watchMaintenance} initial={page.data.maintenance ?? null} />
   {#if pendingDeletion}<DeletionBanner deletion={pendingDeletion} />{/if}
   {#if showPlanBanner && planBanner}<BillingBanner

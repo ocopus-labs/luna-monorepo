@@ -9,6 +9,9 @@ import {
   menuForRole,
   menuItemForRole,
   parseCatalogChanged,
+  parseMemberChanged,
+  memberRoom,
+  toPersistedFloorAreas,
   toPersistedOrder,
   toPersistedOrders,
   toPersistedTable,
@@ -181,6 +184,60 @@ describe('table projection', () => {
     expect(json).not.toMatch(/qr_secret_token|qrCode|4821|hmac1|wobbly|Asha/);
     expect(json).toContain('"currentTotal":640');
     expect(json).toContain('"displayName":"Window 4"');
+  });
+});
+
+describe('table settings and floor plan projection (part C)', () => {
+  const table = {
+    id: 't1',
+    tableNumber: '4',
+    dimensions: { width: 80, height: 80 },
+    rotation: 90,
+    seatLayout: { top: 2 },
+    settings: { isReservable: true, minPartySize: 2, notes: 'call Asha on +919800000000' },
+    qrToken: 'qr_secret_token',
+    currentSession: { orderId: 'o1', qrPin: '4821', qrPinDevices: ['hmac1'] },
+    reservations: [{ customerName: 'Asha', customerPhone: '+919800000000' }],
+  };
+
+  it('keeps the geometry and booking rules, never the table notes', () => {
+    const p = toPersistedTable(table) as Record<string, unknown>;
+    expect(p.dimensions).toEqual({ width: 80, height: 80 });
+    expect(p.rotation).toBe(90);
+    expect(p.seatLayout).toEqual({ top: 2 });
+    expect(p.settings).toEqual({ isReservable: true, minPartySize: 2 });
+  });
+
+  it('strips every table in every area and the unassigned list', () => {
+    const raw = {
+      areas: [
+        {
+          id: 'a1',
+          name: 'Patio',
+          backgroundImageUrl: 'https://res.cloudinary.com/c/image/upload/v1/floor-plans/x.jpg',
+          layoutVersion: 4,
+          fixtures: [{ id: 'f1', kind: 'bar' }],
+          tables: [table],
+        },
+      ],
+      unassignedTables: [table],
+    };
+    const out = toPersistedFloorAreas(raw);
+    const json = JSON.stringify(out);
+    expect(json).not.toMatch(/qr_secret_token|4821|hmac1|Asha|9800000000|reservations/);
+    expect(out.areas[0]).toMatchObject({ id: 'a1', name: 'Patio', layoutVersion: 4 });
+    expect((out.areas[0] as { fixtures: unknown[] }).fixtures).toHaveLength(1);
+    expect(raw.areas[0]!.tables[0]).toHaveProperty('qrToken');
+    expect(toPersistedFloorAreas(null)).toBeNull();
+  });
+});
+
+describe('member:changed (BE-READ-05)', () => {
+  it('parses only a business id and names the per-user room', () => {
+    expect(parseMemberChanged({ businessId: 'b1', role: 'staff' })).toEqual({ businessId: 'b1' });
+    expect(parseMemberChanged({})).toBeNull();
+    expect(parseMemberChanged(null)).toBeNull();
+    expect(memberRoom('u1')).toBe('user:u1');
   });
 });
 

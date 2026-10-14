@@ -61,7 +61,23 @@ const byId = (businessId: string, id: string) => ({ params: { path: { businessId
 // ── Tables ─────────────────────────────────────────────────────────────
 
 export async function fetchTables(client: PolicyClient, businessId: string, currency = 'INR'): Promise<TableView[]> {
-  return parseTables(await unwrap(client.api.GET('/api/v1/business/{businessId}/tables', biz(businessId))), currency);
+  return parseTables(await fetchTablesRaw(client, businessId), currency);
+}
+
+/** `GET …/tables` as sent (class A: persisted through `toPersistedTable`, parsed in `select`). */
+export async function fetchTablesRaw(client: PolicyClient, businessId: string): Promise<unknown> {
+  return unwrap(client.api.GET('/api/v1/business/{businessId}/tables', biz(businessId)));
+}
+
+const tablesSelects = new Map<string, (raw: unknown) => TableView[]>();
+/** `select` for {@link fetchTablesRaw}, one function per currency (stable for memoisation). */
+export function tablesSelect(currency: string): (raw: unknown) => TableView[] {
+  let fn = tablesSelects.get(currency);
+  if (!fn) {
+    fn = (raw) => parseTables(raw, currency);
+    tablesSelects.set(currency, fn);
+  }
+  return fn;
 }
 
 export async function fetchTableStats(client: PolicyClient, businessId: string): Promise<TableStats> {
@@ -150,10 +166,23 @@ export const floorKeys = {
 
 /** Every area with its tables and fixtures, centres for the canvas. */
 export async function fetchFloorAreas(client: PolicyClient, businessId: string, currency = 'INR'): Promise<FloorAreasView> {
-  return parseFloorAreas(
-    await unwrap(client.api.GET('/api/v1/business/{businessId}/floor-areas', biz(businessId))),
-    currency,
-  );
+  return parseFloorAreas(await fetchFloorAreasRaw(client, businessId), currency);
+}
+
+/** `GET …/floor-areas` as sent (class A: persisted through `toPersistedFloorAreas`). */
+export async function fetchFloorAreasRaw(client: PolicyClient, businessId: string): Promise<unknown> {
+  return unwrap(client.api.GET('/api/v1/business/{businessId}/floor-areas', biz(businessId)));
+}
+
+const floorSelects = new Map<string, (raw: unknown) => FloorAreasView>();
+/** `select` for {@link fetchFloorAreasRaw}, one function per currency. */
+export function floorAreasSelect(currency: string): (raw: unknown) => FloorAreasView {
+  let fn = floorSelects.get(currency);
+  if (!fn) {
+    fn = (raw) => parseFloorAreas(raw, currency);
+    floorSelects.set(currency, fn);
+  }
+  return fn;
 }
 
 export async function createFloorArea(client: PolicyClient, businessId: string, name: string): Promise<string> {

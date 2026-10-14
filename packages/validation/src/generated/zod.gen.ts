@@ -1942,6 +1942,52 @@ export const zClearGatewayAttemptDto = z.object({
     reason: z.string().max(500)
 });
 
+export const zClientMetricDto = z.object({
+    name: z.enum([
+        'boot.pos_menu_visible_ms',
+        'boot.kds_board_visible_ms',
+        'rc.restore_hit',
+        'rc.restore_miss',
+        'rc.writes',
+        'rc.quota_skip',
+        'rc.quota_evictions',
+        'rc.decrypt_failures',
+        'rc.stale_drops',
+        'rc.evicted',
+        'storage.usage_bytes',
+        'img.requests',
+        'img.cache_hits',
+        'img.transfer_bytes',
+        'img.errors',
+        'img.fallbacks',
+        'prefetch.urls',
+        'prefetch.skipped'
+    ]),
+    value: z.number().gte(0)
+});
+
+export const zClientMetricsBatchDto = z.object({
+    boot: z.enum([
+        'warm',
+        'cold',
+        'offline'
+    ]),
+    memory: z.enum([
+        'unknown',
+        'low',
+        'high',
+        'mid'
+    ]),
+    metrics: z.array(zClientMetricDto),
+    shell: z.enum([
+        'spa',
+        'web',
+        'pwa',
+        'tauri',
+        'capacitor-android'
+    ])
+});
+
 export const zClockOutDto = z.object({
     notes: z.string().max(500).optional()
 });
@@ -15341,6 +15387,13 @@ export const zSubscriptionControllerMovePlanBody = zMovePlanDto;
 export const zSubscriptionControllerMovePlanResponse = zMovePlanResponseDto;
 
 export const zSubscriptionControllerGetPlansResponse = zSubscriptionPlansResponseDto;
+
+export const zTelemetryControllerRecordBody = zClientMetricsBatchDto;
+
+/**
+ * Recorded as aggregates.
+ */
+export const zTelemetryControllerRecordResponse = z.void();
 
 export const zMediaControllerUploadImageBody = zUploadImageDto;
 

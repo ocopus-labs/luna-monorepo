@@ -17,6 +17,7 @@ import {
 import { publicEnv } from '$lib/env';
 import { markClientTooOld } from '$lib/native/client-update.svelte';
 import { IS_SPA } from '$lib/platform';
+import { guardOfflineWrite } from '$lib/offline/read-only.svelte';
 
 /**
  * How this page reaches the API (TAURI-02).
@@ -151,5 +152,10 @@ export function bearerTransport(): BearerTransport | null {
  */
 export function apiFetch(base?: typeof fetch): typeof fetch | undefined {
   const t = bearerTransport();
-  return t ? t.wrap(base ?? ((input, init) => fetch(input, init))) : base;
+  const inner = base ?? ((input, init) => fetch(input, init));
+  // A cold offline start is read only (READ-08): writes never leave the
+  // page, whichever client sends them.
+  const guarded = IS_SPA ? guardOfflineWrite(inner) : inner;
+  if (t) return t.wrap(guarded);
+  return IS_SPA ? guarded : base;
 }

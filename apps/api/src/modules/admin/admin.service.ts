@@ -7,7 +7,10 @@ import {
   BadRequestException,
   NotFoundException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { emitMemberChanged } from 'src/lib/events/member.events';
 import { withoutSecrets } from 'src/lib/common/utils/business-settings.util';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import type { AuthConfig } from 'src/lib/auth/auth.config';
@@ -326,6 +329,7 @@ export class AdminService {
     private readonly notices: BillingNoticeService,
     @Inject(BILLING_GATEWAY) private readonly gateway: BillingGateway,
     private readonly metrics: AdminMetricsService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   /** An admin read of tenant data: one row per page view (§8). */
@@ -2808,6 +2812,12 @@ export class AdminService {
     });
 
     await invalidateBusinessAccess(this.cacheManager, this.prisma, businessId);
+    // Both members' roles moved (BE-READ-05): their devices drop the saved
+    // copy of this business now instead of on the next reconcile.
+    emitMemberChanged(this.events, newOwnerId, businessId);
+    if (previousOwnerId && previousOwnerId !== newOwnerId) {
+      emitMemberChanged(this.events, previousOwnerId, businessId);
+    }
 
     // Committed; the rest is local (a trial ends with the transfer; the
     // Dodo cancel is already done above, so this never calls Dodo again).

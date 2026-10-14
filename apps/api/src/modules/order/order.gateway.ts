@@ -26,7 +26,9 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   CATALOG_CHANGED_SOCKET_EVENT,
+  MEMBER_CHANGED_SOCKET_EVENT,
   MENU_PUBLISHED_SOCKET_EVENT,
+  memberRoom,
   orderCallNumber,
   REMOTE_APPROVAL_SOCKET_EVENT,
   SETTINGS_CHANGED_SOCKET_EVENT,
@@ -40,6 +42,10 @@ import {
   SETTINGS_CHANGED_EVENT,
   SettingsChangedEvent,
 } from 'src/lib/events/settings.events';
+import {
+  MEMBER_CHANGED_EVENT,
+  MemberChangedEvent,
+} from 'src/lib/events/member.events';
 import { CatalogChangedCoalescer } from 'src/lib/events/catalog-changed.coalescer';
 import {
   MANAGER_APPROVAL_CHANGED_EVENT,
@@ -321,6 +327,9 @@ export class OrderGateway
     }
 
     await client.join(`business:${businessId}`);
+    // The member's own room (BE-READ-05): `member:changed` for any of their
+    // businesses reaches every socket of theirs that holds a business room.
+    await client.join(memberRoom(user.id));
     this.logger.debug(
       `Client ${client.id} joined business room: ${businessId}`,
     );
@@ -622,6 +631,27 @@ export class OrderGateway
         versions: event.versions,
         sections: event.sections,
       });
+  }
+
+  /**
+   * A membership changed (BE-READ-05): `member:changed {businessId}` to the
+   * member's own room, ids only. On removal or suspension their sockets also
+   * leave the business room and its member display room on this gateway
+   * (the waitlist gateway's room is left to their next join's membership
+   * check), so no further order of that business reaches them here.
+   */
+  @OnEvent(MEMBER_CHANGED_EVENT)
+  handleMemberChanged(event: MemberChangedEvent) {
+    const room = this.server?.to(memberRoom(event.userId));
+    room?.emit(MEMBER_CHANGED_SOCKET_EVENT, { businessId: event.businessId });
+    if (event.lostAccess) {
+      this.server
+        ?.in(memberRoom(event.userId))
+        .socketsLeave([
+          `business:${event.businessId}`,
+          memberDisplayRoom(event.businessId),
+        ]);
+    }
   }
 
   @OnEvent('menu.published')

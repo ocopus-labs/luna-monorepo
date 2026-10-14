@@ -7,7 +7,8 @@
     fetchOrder,
     findFreePosition,
     legacyLayouts,
-    fetchFloorAreas,
+    fetchFloorAreasRaw,
+    floorAreasSelect,
     floorKeys,
     readFlag,
     readFloorView,
@@ -31,6 +32,7 @@
     type TablesSort,
   } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
+  import { persisted } from '$lib/local/persisted';
   import { nextTableNumber } from '@ocopus/domain/browser';
   import {
     Button,
@@ -112,13 +114,21 @@
   let sort = $state<TablesSort>(readTablesSort(storage));
   // Floor areas (PR #60) give the rooms, geometry and fixtures; the tables
   // query gives live status. A table's "section" on this page is its area.
-  const areas = createQuery(() => ({
-    queryKey: floorKeys.areas(t.businessId),
-    queryFn: () => fetchFloorAreas(w.client, t.businessId, t.currency),
-    refetchInterval: () => w.floor.poll(30_000),
-    refetchOnWindowFocus: true,
-    enabled: a.read,
-  }));
+  // Class A (read-layer-brief §3): the plan paints from this device, every
+  // table stripped to the persisted allow-list, then refreshes.
+  const areas = createQuery(() =>
+    persisted(
+      {
+        queryKey: floorKeys.areas(t.businessId),
+        queryFn: () => fetchFloorAreasRaw(w.client, t.businessId),
+        select: floorAreasSelect(t.currency),
+        refetchInterval: () => w.floor.poll(30_000),
+        refetchOnWindowFocus: true,
+        enabled: a.read,
+      },
+      w.queryClient,
+    ),
+  );
   const areaNames = $derived(
     new Map((areas.data?.layouts ?? []).map((l) => [l.area.id, l.area.name])),
   );

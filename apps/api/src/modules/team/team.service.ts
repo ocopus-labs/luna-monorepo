@@ -5,8 +5,11 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { emitMemberChanged } from 'src/lib/events/member.events';
 import { Cache } from 'cache-manager';
 import type { Prisma } from '@prisma/client';
 import {
@@ -129,6 +132,7 @@ export class TeamService {
     private readonly auditLogService: AuditLogService,
     private readonly clock: TeamClockService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   // ==================== AUTHORIZATION RULES (IDT-02) ====================
@@ -251,9 +255,15 @@ export class TeamService {
   }
 
   /** Drop the target's cached access so the change applies on their next request. */
+  /**
+   * After any membership change: drop the cached access and tell the
+   * member's devices (BE-READ-05 `member:changed`), so their saved copy of
+   * this business is wiped now rather than on their next 403.
+   */
   private async invalidateMember(
     restaurantId: string,
     userId: string,
+    lostAccess = false,
   ): Promise<void> {
     await invalidateMemberAccess(
       this.cacheManager,
@@ -261,6 +271,7 @@ export class TeamService {
       userId,
       restaurantId,
     );
+    emitMemberChanged(this.events, userId, restaurantId, lostAccess);
   }
 
   // ==================== READS ====================
@@ -505,7 +516,7 @@ export class TeamService {
       this.diff(existing, member),
       context,
     );
-    await this.invalidateMember(restaurantId, existing.userId);
+    await this.invalidateMember(restaurantId, existing.userId, suspending);
     return this.toMember(member);
   }
 
@@ -650,7 +661,7 @@ export class TeamService {
       },
       context,
     );
-    await this.invalidateMember(restaurantId, existing.userId);
+    await this.invalidateMember(restaurantId, existing.userId, true);
     return this.toMember(member);
   }
 
@@ -778,7 +789,7 @@ export class TeamService {
       context,
     );
     this.logger.log(`Member ${id} removed from team`);
-    await this.invalidateMember(restaurantId, existing.userId);
+    await this.invalidateMember(restaurantId, existing.userId, true);
   }
 
   /**
@@ -814,7 +825,7 @@ export class TeamService {
       { role: existing.role, ...effects },
       context,
     );
-    await this.invalidateMember(restaurantId, existing.userId);
+    await this.invalidateMember(restaurantId, existing.userId, true);
   }
 
   /** The team as CSV, dates in the business timezone (BE-TEAM-18). */

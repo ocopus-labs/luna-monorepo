@@ -1,5 +1,13 @@
 import type { QueryClient, QueryFunctionContext, QueryKey } from '@tanstack/query-core';
-import { menuForRole, toPersistedOrder, toPersistedTable } from '@ocopus/domain';
+import {
+  menuForRole,
+  toPersistedFloorAreas,
+  toPersistedOrder,
+  toPersistedTable,
+} from '@ocopus/domain';
+import type { UiCapabilitySet } from '@ocopus/domain/browser';
+import type { BusinessContext } from '../business/context';
+import { toPersistedCapabilities, toPersistedContext } from './offline';
 import { assertPersistable, type ReadPolicy, type ReadProjection } from '../query/classes';
 import type { ReadCache } from './cache';
 
@@ -90,6 +98,12 @@ export function projectForPersist(
       return mapList(raw, toPersistedOrder);
     case 'tableNoGuests':
       return mapList(raw, toPersistedTable);
+    case 'floorNoSecrets':
+      return toPersistedFloorAreas(raw);
+    case 'shellContext':
+      return raw && typeof raw === 'object' ? toPersistedContext(raw as BusinessContext) : raw;
+    case 'capabilitySet':
+      return raw && typeof raw === 'object' ? toPersistedCapabilities(raw as UiCapabilitySet) : raw;
     default:
       return raw;
   }
@@ -199,7 +213,11 @@ export async function adoptPersisted(
   const query = queryClient.getQueryCache().find({ queryKey, exact: true });
   if (!query || !query.isActive()) return false;
   const policy = assertPersistable(queryKey);
-  if (policy.projection === 'orderNoPii' || policy.projection === 'tableNoGuests') {
+  if (
+    policy.projection === 'orderNoPii' ||
+    policy.projection === 'tableNoGuests' ||
+    policy.projection === 'floorNoSecrets'
+  ) {
     // The stored copy is stripped (no guest name): keep this tab's fuller
     // copy and let its next socket event or focus refetch it.
     await queryClient.invalidateQueries({ queryKey, exact: true, refetchType: 'none' });

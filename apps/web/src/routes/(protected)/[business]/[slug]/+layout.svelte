@@ -8,7 +8,9 @@
   import ContextOutcome from '$lib/shell/ContextOutcome.svelte';
   import { tenantBase } from '$lib/tenant/paths';
   import TenantShell from '$lib/shell/TenantShell.svelte';
-  import { afterNavigate } from '$app/navigation';
+  import { afterNavigate, invalidateAll } from '$app/navigation';
+  import { postImageRefs } from '$lib/pwa/offline-images';
+  import { rememberOfflineSession, rememberShell } from '$lib/offline/session';
   import { IS_SPA } from '$lib/platform';
   import { rememberWorkspaceAfterNavigation, seedRememberedWorkspace } from '$lib/pwa/remember';
   import { rememberAlertsBusiness } from '$lib/pwa/device-alerts.svelte';
@@ -78,13 +80,47 @@
   );
 
   // A device cache written for another role or capability set is wiped
-  // before anything could read it (read-layer-brief §9.2).
+  // before anything could read it (read-layer-brief §9.2). Online, the app
+  // builds then save the shell and who is signed in, for a cold offline
+  // start (READ-08); offline nothing is written back.
   $effect(() => {
     if (data.outcome !== 'ok') return;
-    void reconcileBusinessLocal(data.user.id, data.context.business.id, {
-      role: data.context.role,
-      capabilityHash: data.capabilities.version,
+    const { context, capabilities, businesses } = data;
+    const userId = data.user.id;
+    const offline = data.offline;
+    const sessionExpiresAt = data.sessionExpiresAt;
+    const displayName = data.user.name;
+    void reconcileBusinessLocal(userId, context.business.id, {
+      role: context.role,
+      capabilityHash: capabilities.version,
+    }).then(() => {
+      if (offline) return;
+      void rememberShell(context.business.id, context, capabilities);
+      void rememberOfflineSession({
+        userId,
+        displayName,
+        sessionExpiresAt,
+        businesses,
+        current: context,
+      });
     });
+    // The logo is one of the photos this business's data references (§4.9).
+    postImageRefs(userId, context.business.id, 'logo', [context.business.logo]);
+  });
+
+  // Offline read-only (READ-08): when the connection is back, every load
+  // runs again against the server and the shell leaves offline mode.
+  $effect(() => {
+    if (data.outcome !== 'ok' || !data.offline) return;
+    const back = () => void invalidateAll();
+    window.addEventListener('online', back);
+    const timer = setInterval(() => {
+      if (navigator.onLine) back();
+    }, 30_000);
+    return () => {
+      window.removeEventListener('online', back);
+      clearInterval(timer);
+    };
   });
 
   // The installed app's /launch device cookies (pwa-brief §4.2): the server

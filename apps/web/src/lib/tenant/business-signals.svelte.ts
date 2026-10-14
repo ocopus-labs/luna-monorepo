@@ -10,7 +10,8 @@ import { toast } from '@ocopus/ui';
 import { browser } from '$app/environment';
 import { invalidate } from '$app/navigation';
 import { publicEnv } from '$lib/env';
-import { readCache } from '$lib/local/store';
+import { readCache, wipeBusinessLocal } from '$lib/local/store';
+import { forgetImageRefs } from '$lib/pwa/offline-images';
 import { browserStaffClient } from '$lib/session/staff';
 
 /**
@@ -26,6 +27,8 @@ import { browserStaffClient } from '$lib/session/staff';
  *   refetches its tender list when `paymentMethods` moved.
  * - `subscription:plan_changed`: the business context and capability set
  *   reload (nav and access update in place) and the change is announced.
+ * - `member:changed` (BE-READ-05, the caller's own room): that business's
+ *   saved data is wiped at once; the open business reloads its context.
  * - Freshness (§5.3, §5.7): when the room comes back live (or the browser
  *   comes back online) the device asks `sync-state` after a jitter and
  *   refetches only the families whose versions moved plus the volatile
@@ -54,6 +57,17 @@ export function useBusinessSignals(
       });
     },
     onSettingsChanged: () => reloadContext(),
+    // BE-READ-05: the caller's role or access in a business moved. Its saved
+    // copy goes now (every tab of this user), not on the next 403; the open
+    // business reloads its context (a new role, or the no-access screen).
+    onMemberChanged: (changedId) => {
+      const userId = readCache?.currentUser;
+      if (userId) {
+        void wipeBusinessLocal(userId, changedId, true);
+        forgetImageRefs(userId, changedId);
+      }
+      if (changedId === businessId()) reloadContext();
+    },
   });
 
   const room = useRoom(

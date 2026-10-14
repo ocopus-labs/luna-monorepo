@@ -1,13 +1,19 @@
+import { IMAGE_CACHE_NAME, cachedImageKey } from '@ocopus/client-core';
+
 /**
  * What the service worker may store and which requests it touches
  * (pwa-brief §4.4, PWA-04). Pure, so the rules are unit-tested; the worker
  * (`src/service-worker.ts`) only wires them to events.
  *
  * Nothing user-specific is ever written to Cache Storage: no HTML, no
- * `__data.json`, no `/api` response, no media. Only content-hashed build
- * assets, the icons and the data-free offline page. This holds by
- * construction: the precache list is fixed at build time, and the one
- * runtime write is a missing `/_app/immutable/` chunk.
+ * `__data.json`, no `/api` response. Only content-hashed build assets, the
+ * icons, the data-free offline page, and (read-layer-brief §7.3, READ-05,
+ * amending pwa-brief §4.4) our Cloudinary cloud's `catalog-images`,
+ * `business-logos` and `floor-plans` at preset sizes, in `ocopus-img-v1`,
+ * CORS responses only: business-public photos (the storefront serves the
+ * same ones), never avatars. The shell holds by construction: the precache
+ * list is fixed at build time, and its one runtime write is a missing
+ * `/_app/immutable/` chunk.
  */
 
 /** Our caches, one per deploy: `ocopus-shell-<version>`. */
@@ -80,10 +86,27 @@ export function precacheList(build: readonly string[], files: readonly string[])
 export function cachesToDelete(keys: readonly string[], current: string): string[] {
   const shells = keys.filter((k) => k.startsWith(SHELL_PREFIX) && k !== current);
   const previous = shells.at(-1);
+  // Never `ocopus-img-v1`: images survive deploys (read-layer-brief §7.3).
   return keys.filter(
     (k) =>
       OLD_FOREIGN_CACHES.test(k) || (k.startsWith(SHELL_PREFIX) && k !== current && k !== previous),
   );
+}
+
+/** The cloud name baked into the worker's registration URL (`?cloud=`). */
+export function cloudFromWorkerUrl(href: string): string | null {
+  try {
+    const cloud = new URL(href).searchParams.get('cloud')?.trim();
+    return cloud && /^[a-z0-9_-]{1,64}$/i.test(cloud) ? cloud : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The worker script URL for a cloud (none = the plain URL, no image cache). */
+export function workerScriptUrl(cloud: string | null | undefined): string {
+  const name = cloud?.trim();
+  return name ? `/service-worker.js?cloud=${encodeURIComponent(name)}` : '/service-worker.js';
 }
 
 /** Sign-out (FND-FR-76 step 6): the page asks the worker to drop runtime caches. */
@@ -97,6 +120,16 @@ export const CLEAR_RUNTIME_DONE = 'CLEAR_RUNTIME_DONE';
  * shell. Never a shell cache: the app must still open after sign-out.
  */
 export const RUNTIME_CACHE_PREFIX = 'ocopus-img-';
+
+/** The image cache (`ocopus-img-v1`): not per deploy, so `activate` never deletes it. */
+export const IMAGE_CACHE = IMAGE_CACHE_NAME;
+
+/** The page tells the worker which photos its current data references (§4.9). */
+export const IMAGE_REFS = 'IMAGE_REFS';
+/** The page asks the worker to fetch menu photos ahead of use (§7.4). */
+export const PREFETCH_IMAGES = 'PREFETCH_IMAGES';
+/** The worker's answer to a prefetch: how many it fetched, skipped or failed. */
+export const PREFETCH_DONE = 'PREFETCH_DONE';
 
 export function runtimeCachesToClear(keys: readonly string[]): string[] {
   return keys.filter((k) => k.startsWith(RUNTIME_CACHE_PREFIX));
@@ -131,6 +164,11 @@ export type FetchDecision =
    * send the request a second time (a used OAuth state would fail).
    */
   | 'navigate-network'
+  /**
+   * One of our cloud's preset photos (READ-05, §7.3): `ocopus-img-v1`, cache
+   * first (stale-while-revalidate past `max-age`), stored only as a CORS 200.
+   */
+  | 'image'
   /** Everything else (API, sockets, auth, page data, uploads, the manifest): not intercepted. */
   | 'pass';
 
@@ -140,9 +178,23 @@ export interface FetchInfo {
   readonly mode: string;
   /** The worker's own origin. */
   readonly origin: string;
+  /** `request.destination` (`image` for an `<img>`). */
+  readonly destination?: string;
+  /** Our Cloudinary cloud (from the worker's registration URL); empty = no image cache. */
+  readonly cloud?: string | null;
 }
 
 export function fetchDecision(req: FetchInfo, precached: ReadonlySet<string>): FetchDecision {
+  // Before the cross-origin `pass`: our cloud's preset photos, requested as
+  // images (an opaque `no-cors` fetch is never stored, so `mode` must be cors).
+  if (
+    req.method === 'GET' &&
+    req.destination === 'image' &&
+    req.mode === 'cors' &&
+    cachedImageKey(req.url, req.cloud)
+  ) {
+    return 'image';
+  }
   if (req.method !== 'GET' || req.url.origin !== req.origin) return 'pass';
   const path = req.url.pathname;
   if (req.mode === 'navigate') {

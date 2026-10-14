@@ -6,6 +6,7 @@
   import { page } from '$app/state';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import OfflineBanner from '$lib/offline/OfflineBanner.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { tablesPage } from '$lib/tables/access';
   import { useFloorLive, useWaitlistLive } from '$lib/tables/live.svelte';
@@ -49,6 +50,7 @@
     client,
     floor,
     queue,
+    queryClient,
     today: () => businessToday(t?.timezone ?? 'Asia/Kolkata'),
   };
   setTablesWorkspace(workspace);
@@ -122,6 +124,8 @@
     <StateNotice icon="forbidden" title="You can't open Tables" body="Your role in {business.name} doesn't include tables. Ask an owner if you need it." />
   {/if}
 {:else if bare}
+  <!-- The full-screen host view hides the shell's banners (READ-08). -->
+  <OfflineBanner touch />
   {@render children()}
 {:else}
   <div class="flex min-h-0 flex-col">

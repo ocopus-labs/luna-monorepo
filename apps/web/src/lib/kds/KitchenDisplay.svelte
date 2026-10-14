@@ -72,6 +72,9 @@
   import type { ShellNav } from '$lib/nav/tenant-nav';
   import { persisted } from '$lib/local/persisted';
   import { useSavedLabel } from '$lib/local/saved-label.svelte';
+  import { markBoot } from '$lib/local/telemetry';
+  import OfflineBanner from '$lib/offline/OfflineBanner.svelte';
+  import { offlineMode } from '$lib/offline/read-only.svelte';
   import { classifyWrite } from '$lib/orders/errors';
   import {
     ageText,
@@ -202,6 +205,11 @@
   const busy = new SvelteSet<string>();
   const k = (orderId: string, itemId: string) => `${orderId}:${itemId}`;
   const statusOf = (o: OrderView, l: OrderLine) => overrides.get(k(o.id, l.id)) ?? l.status;
+
+  // §10.2: navigation start → the board shows its tickets.
+  $effect(() => {
+    if (tickets.isSuccess) markBoot('boot.kds_board_visible_ms');
+  });
 
   const orders = $derived.by(() => {
     const list = (tickets.data ?? []).filter(
@@ -656,7 +664,7 @@
     {/if}
     <span class="ml-auto flex items-center gap-1">
       <ConnectionIndicator
-        state={live.indicator}
+        state={offlineMode.readOnly ? 'offline' : live.indicator}
         pollSeconds={10}
         saved={saved.current?.text ?? null}
         compact={!saved.current}
@@ -739,7 +747,10 @@
     />
   </div>
 
-  {#if !access.act}
+  {#if offlineMode.readOnly}
+    <!-- A cold offline start (READ-08): saved tickets, nothing can change. -->
+    <OfflineBanner touch />
+  {:else if !access.act}
     <p class="flex items-center gap-2 border-b bg-muted px-4 py-2 text-sm text-muted-foreground">
       <Icon name="eye" class="size-4" />View only. Your role can see tickets but not change them.
     </p>

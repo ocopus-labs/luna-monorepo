@@ -86,6 +86,7 @@ import { AccountModule } from './modules/account';
 import { MediaModule } from './modules/media';
 import { CapabilitiesModule } from './modules/capabilities';
 import { SyncStateModule } from './modules/sync-state';
+import { TelemetryModule } from './modules/telemetry';
 
 @Module({
   imports: [
@@ -148,6 +149,7 @@ import { SyncStateModule } from './modules/sync-state';
     BusinessModule,
     CapabilitiesModule,
     SyncStateModule,
+    TelemetryModule,
     MenuModule,
     OrderModule,
     PaymentModule,

@@ -2,6 +2,8 @@ import { dev } from '$app/environment';
 import { IS_SPA } from '$lib/platform';
 import { env } from '$env/dynamic/public';
 import { detectPlatform, type InstallPlatform } from './platform';
+import { workerScriptUrl } from './cache-policy';
+import { publicEnv } from '$lib/env';
 
 /**
  * The staff app's service worker and install state (pwa-brief §4.5, PWA-05).
@@ -97,7 +99,10 @@ class Pwa {
       hadController = true;
     });
     try {
-      const registration = await container.register('/service-worker.js', {
+      // The image cache needs our cloud's name (read-layer-brief §7.3); the
+      // worker has no runtime env, so it rides on the script URL.
+      const script = workerScriptUrl(publicEnv().PUBLIC_CLOUDINARY_CLOUD_NAME);
+      const registration = await container.register(script, {
         scope: '/',
         updateViaCache: 'none',
         type: forced ? 'module' : 'classic',

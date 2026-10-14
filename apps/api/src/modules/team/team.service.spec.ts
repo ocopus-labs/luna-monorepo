@@ -182,13 +182,15 @@ const makeService = (
   };
   const audit = { create: jest.fn().mockResolvedValue(undefined) };
   const clock = new TeamClockService(prisma as never, audit as never);
+  const events = { emit: jest.fn() };
   const service = new TeamService(
     prisma as never,
     audit as never,
     clock,
     cacheManager as never,
+    events as never,
   );
-  return { service, prisma, cacheManager, store, audit };
+  return { service, prisma, cacheManager, store, audit, events };
 };
 
 const code = (c: string) => ({
@@ -433,7 +435,7 @@ describe('TeamService — access-cache invalidation (IDT-10)', () => {
   });
 
   it('a refused change invalidates nothing', async () => {
-    const { service, cacheManager } = makeService([
+    const { service, cacheManager, events } = makeService([
       row('bu-mgr', 'u-mgr', 'manager'),
     ]);
 
@@ -442,6 +444,33 @@ describe('TeamService — access-cache invalidation (IDT-10)', () => {
       .catch(() => undefined);
 
     expect(cacheManager.del).not.toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('a role change tells the member’s devices (member:changed, BE-READ-05)', async () => {
+    const { service, events } = makeService([row('bu-s', 'u-s', 'staff')]);
+
+    await service.updateRole('b-1', 'bu-s', { role: 'accountant' }, OWNER);
+
+    expect(events.emit).toHaveBeenCalledWith(
+      'member.changed',
+      expect.objectContaining({
+        userId: 'u-s',
+        businessId: 'b-1',
+        lostAccess: false,
+      }),
+    );
+  });
+
+  it('a suspension tells the member’s devices they lost access', async () => {
+    const { service, events } = makeService([row('bu-s', 'u-s', 'staff')]);
+
+    await service.suspend('b-1', 'bu-s', OWNER);
+
+    expect(events.emit).toHaveBeenCalledWith(
+      'member.changed',
+      expect.objectContaining({ userId: 'u-s', lostAccess: true }),
+    );
   });
 });
 

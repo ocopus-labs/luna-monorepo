@@ -11,6 +11,8 @@ import {
 } from '@ocopus/client-core';
 import { loadApi } from '$lib/load/api';
 import { bearerTransport } from '$lib/session/transport';
+import { offlineMode } from '$lib/offline/read-only.svelte';
+import { offlineSession } from '$lib/offline/session';
 import type { LayoutLoad } from './$types';
 
 /** Consents every staff user needs for the current policy (PRD 01 AUTH-FR-30). */
@@ -35,8 +37,33 @@ export const load: LayoutLoad = async (event) => {
   try {
     session = await api.auth.getSession();
   } catch {
+    // The app builds with no network (READ-08, read-layer-brief §6.3): the
+    // last signed-in user's saved identity, inside its offline window, opens
+    // the shell read-only. Anything else is the retry screen, as before.
+    const saved = await offlineSession();
+    if (saved) {
+      offlineMode.enter();
+      return {
+        user: {
+          id: saved.userId,
+          name: saved.displayName,
+          email: '',
+          image: null,
+          role: null,
+          emailVerified: true,
+        },
+        impersonatedBy: null,
+        impersonation: null,
+        maintenance: null,
+        deletion: null,
+        sessionExpiresAt: null,
+        offline: { until: saved.offlineReadUntil, session: saved },
+      };
+    }
     error(503, { message: "Can't reach the server.", kind: 'unreachable' });
   }
+  // A server answered: whatever was shown offline is over.
+  offlineMode.leave();
   if (!session) {
     // The SPA's bearer token is stale (expired, revoked): drop it (TAURI-02).
     await bearerTransport()?.forgetSession();
@@ -103,5 +130,9 @@ export const load: LayoutLoad = async (event) => {
       profile?.deletionRequestedAt && profile.deletionScheduledFor
         ? { requestedAt: profile.deletionRequestedAt, scheduledFor: profile.deletionScheduledFor }
         : null,
+    /** The server's session expiry: bounds the offline read window (READ-08). */
+    sessionExpiresAt: session.session.expiresAt ? String(session.session.expiresAt) : null,
+    /** Set only for a cold offline start of the app builds (READ-08). */
+    offline: null,
   };
 };

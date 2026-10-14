@@ -8,7 +8,12 @@ import {
   fetchDecision,
   precacheList,
   shellCacheName,
+  IMAGE_CACHE,
+  cloudFromWorkerUrl,
+  runtimeCachesToClear,
+  workerScriptUrl,
 } from './cache-policy';
+import { imagePresetTransformation } from '@ocopus/domain/browser';
 
 const ORIGIN = 'https://app.example.in';
 // Built, not written: the app lint bans `/api/` literals outside client-core.
@@ -152,5 +157,50 @@ describe('service worker cache policy (pwa-brief §4.4)', () => {
     expect(shouldStore({ ...ok, type: 'opaque' })).toBe(false);
     expect(shouldStore({ ...ok, redirected: true })).toBe(false);
     expect(shouldStore({ ...ok, contentType: 'text/html; charset=utf-8' })).toBe(false);
+  });
+
+  describe('image cache (read-layer-brief §7.3, READ-05)', () => {
+    const CLOUD = 'luna-test';
+    const photo = (t: string, path = 'v17/catalog-images/a.jpg') =>
+      new URL(`https://res.cloudinary.com/${CLOUD}/image/upload/${t}/${path}`);
+    const image = (url: URL, over: Partial<{ mode: string; destination: string; cloud: string | null }> = {}) => ({
+      url,
+      method: 'GET',
+      mode: over.mode ?? 'cors',
+      origin: ORIGIN,
+      destination: over.destination ?? 'image',
+      cloud: over.cloud === undefined ? CLOUD : over.cloud,
+    });
+    const tile = imagePresetTransformation('tile', 1);
+
+    it('stores our cloud preset photos only, requested as CORS images', () => {
+      expect(fetchDecision(image(photo(tile)), precached)).toBe('image');
+      expect(fetchDecision(image(photo(imagePresetTransformation('logo', 2), 'v1/business-logos/l.png')), precached)).toBe('image');
+      // Opaque (no crossorigin), not an image request, no cloud configured.
+      expect(fetchDecision(image(photo(tile), { mode: 'no-cors' }), precached)).toBe('pass');
+      expect(fetchDecision(image(photo(tile), { destination: '' }), precached)).toBe('pass');
+      expect(fetchDecision(image(photo(tile), { cloud: null }), precached)).toBe('pass');
+      // Avatars, originals, minted variants and other clouds pass through.
+      expect(fetchDecision(image(photo(imagePresetTransformation('avatar', 1), 'v1/avatars/u.jpg')), precached)).toBe('pass');
+      expect(fetchDecision(image(new URL(`https://res.cloudinary.com/${CLOUD}/image/upload/v17/catalog-images/a.jpg`)), precached)).toBe('pass');
+      expect(fetchDecision(image(photo('w_4000')), precached)).toBe('pass');
+      expect(fetchDecision(image(photo(tile), { cloud: 'other' }), precached)).toBe('pass');
+    });
+
+    it('survives deploys: activate never deletes it; sign-out does', () => {
+      const current = shellCacheName('v3');
+      expect(cachesToDelete([IMAGE_CACHE, shellCacheName('v1'), shellCacheName('v2'), current], current)).toEqual([
+        shellCacheName('v1'),
+      ]);
+      expect(runtimeCachesToClear([IMAGE_CACHE, current])).toEqual([IMAGE_CACHE]);
+    });
+
+    it('carries the cloud on the worker URL', () => {
+      expect(workerScriptUrl('luna-prod')).toBe('/service-worker.js?cloud=luna-prod');
+      expect(workerScriptUrl('')).toBe('/service-worker.js');
+      expect(cloudFromWorkerUrl('https://app.example.in/service-worker.js?cloud=luna-prod')).toBe('luna-prod');
+      expect(cloudFromWorkerUrl('https://app.example.in/service-worker.js')).toBeNull();
+      expect(cloudFromWorkerUrl('https://app.example.in/service-worker.js?cloud=a/b')).toBeNull();
+    });
   });
 });
