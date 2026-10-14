@@ -1,6 +1,9 @@
 import {
   IsIn,
+  IsNumber,
   IsOptional,
+  Max,
+  Min,
   IsString,
   MaxLength,
   ValidateNested,
@@ -24,6 +27,17 @@ export class CreateRemoteApprovalDto {
   @IsString()
   @MaxLength(64)
   orderId?: string;
+
+  /**
+   * A new sale only (no `orderId`): the cart subtotal the till's last server
+   * quote returned. Required with a percentage. The approver is shown what
+   * the discount takes off it, and the token never allows more than that.
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(9999999.99)
+  subtotal?: number;
 }
 
 export class RemoteApprovalCreatedDto {
@@ -80,9 +94,9 @@ export class RemoteApprovalPendingDiscountDto {
   type: 'percentage' | 'fixed';
   value: number;
   /**
-   * What it takes off, from the server's order subtotal (display only; the
-   * order routes compute the applied discount). Null for a percentage on a
-   * new sale that has no server price yet.
+   * The most it takes off: the cap the issued token carries. The order
+   * routes refuse a discount worth more (so the cart can't grow after the
+   * approval).
    */
   amount: number | null;
 }
@@ -104,6 +118,10 @@ export class RemoteApprovalPendingDto {
   id: string;
   action: 'discount';
   discount: RemoteApprovalPendingDiscountDto;
+  /** The subtotal the cap was computed on. */
+  subtotal: number | null;
+  /** `order`: the bound order's own subtotal; `till`: the till's quoted cart subtotal. */
+  subtotalSource: 'order' | 'till';
   requestedBy: RemoteApprovalPendingRequesterDto;
   /** The order it is bound to; null for a new sale not yet saved. */
   order: RemoteApprovalPendingOrderDto | null;

@@ -4426,7 +4426,8 @@ export const zManagerApprovalDiscountDto = z.object({
 
 export const zCreateRemoteApprovalDto = z.object({
     discount: zManagerApprovalDiscountDto,
-    orderId: z.string().max(64).optional()
+    orderId: z.string().max(64).optional(),
+    subtotal: z.number().gte(0).lte(9999999.99).optional()
 });
 
 export const zManagerApprovalResponseApproverDto = z.object({
@@ -6835,7 +6836,9 @@ export const zRemoteApprovalPendingDto = z.object({
     id: z.string(),
     order: zRemoteApprovalPendingOrderDto.nullable(),
     own: z.boolean(),
-    requestedBy: zRemoteApprovalPendingRequesterDto
+    requestedBy: zRemoteApprovalPendingRequesterDto,
+    subtotal: z.number().nullable(),
+    subtotalSource: z.enum(['order', 'till'])
 });
 
 export const zRemoteApprovalPendingListDto = z.object({

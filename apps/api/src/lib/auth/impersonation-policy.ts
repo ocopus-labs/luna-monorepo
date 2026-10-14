@@ -50,6 +50,9 @@ const ALWAYS_BLOCKED: Rule[] = [
   { pattern: /\/refunds?(\/|$)/, methods: 'writes' },
   { pattern: /\/payouts?(\/|$)/, methods: 'writes' },
   { pattern: new RegExp(`${B}/payments/[^/]+/?$`), methods: 'delete' },
+  // Manager approvals change prices: a support session never asks for,
+  // grants or claims one (BE-NAT-01; the PIN path needs the PIN anyway).
+  { pattern: new RegExp(`${B}/manager-approvals(/|$)`), methods: 'writes' },
   // API keys are credentials.
   { pattern: new RegExp(`${B}/api-keys(/|$)`), methods: 'all' },
   // Access that would outlive the support session: deleting the business,

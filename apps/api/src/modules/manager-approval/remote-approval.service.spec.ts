@@ -49,9 +49,27 @@ function world() {
   const audit: Row[] = [];
   const emitted: { event: string; payload: any }[] = [];
   const orders: Row[] = [
-    { id: 'o-open', restaurantId: 'r-1', status: 'active', deletedAt: null },
-    { id: 'o-paid', restaurantId: 'r-1', status: 'completed', deletedAt: null },
-    { id: 'o-other', restaurantId: 'r-2', status: 'active', deletedAt: null },
+    {
+      id: 'o-open',
+      restaurantId: 'r-1',
+      status: 'active',
+      deletedAt: null,
+      pricing: { subtotal: 1180 },
+    },
+    {
+      id: 'o-paid',
+      restaurantId: 'r-1',
+      status: 'completed',
+      deletedAt: null,
+      pricing: { subtotal: 500 },
+    },
+    {
+      id: 'o-other',
+      restaurantId: 'r-2',
+      status: 'active',
+      deletedAt: null,
+      pricing: { subtotal: 900 },
+    },
   ];
   const users = new Map([
     ['u-staff', 'Sam'],
@@ -132,10 +150,49 @@ function world() {
       ),
     },
   };
+  const members: Row[] = [
+    {
+      id: 'bu-owner',
+      restaurantId: 'r-1',
+      userId: 'u-owner',
+      role: 'restaurant_owner',
+      status: 'active',
+    },
+    {
+      id: 'bu-mgr',
+      restaurantId: 'r-1',
+      userId: 'u-mgr',
+      role: 'manager',
+      status: 'active',
+    },
+  ];
+  prisma.businessUser = {
+    findFirst: jest.fn(
+      async ({ where }: any) => members.find((m) => matches(m, where)) ?? null,
+    ),
+  };
+  // The password brake counts this user's REAUTH_FAILED refusals.
+  prisma.auditLog = {
+    count: jest.fn(
+      async ({ where }: any) =>
+        audit.filter(
+          (a) =>
+            a.action === where.action &&
+            a.userId === where.userId &&
+            a.details?.code === where.details.equals,
+        ).length,
+    ),
+  };
+  prisma.$executeRaw = jest.fn(async () => 0);
   prisma.$transaction = jest.fn(async (fn: (tx: any) => any) => fn(prisma));
   const auditLog: any = {
     create: jest.fn(async (...args: any[]) => {
-      audit.push({ action: args[2], resourceId: args[4], details: args[5] });
+      audit.push({
+        userId: args[1],
+        action: args[2],
+        resourceId: args[4],
+        details: args[5],
+      });
     }),
   };
   const events: any = {
@@ -151,7 +208,7 @@ function world() {
     }
   }
   const svc = new TestService(prisma, auditLog, events, {} as any);
-  return { svc, prisma, requests, approvals, audit, emitted };
+  return { svc, prisma, requests, approvals, audit, emitted, members };
 }
 
 const OWNER: RemoteApprover = {
@@ -188,7 +245,8 @@ async function pending(w: ReturnType<typeof world>, over: Row = {}) {
   return w.svc.create(
     'r-1',
     'u-staff',
-    { discount: DISCOUNT, ...over },
+    // A new sale sends the till's quoted subtotal (₹40 here).
+    { discount: DISCOUNT, subtotal: 40, ...over },
     undefined,
     T0,
   );
@@ -276,6 +334,9 @@ describe('RemoteApprovalService: the till asks', () => {
       discountType: 'percentage',
       discountValue: 15,
       orderId: null,
+      subtotal: 40,
+      // 15% of ₹40: the cap the token will carry.
+      maxAmount: 6,
     });
     expect(w.audit.map((a) => a.action)).toEqual([
       'manager_approval.remote_requested',
@@ -651,7 +712,13 @@ describe('RemoteApprovalService: approving needs fresh re-auth', () => {
       order: { id: 'o-open', subtotal: 1180, currency: 'INR' },
       own: false,
     });
-    expect(list.find((r) => r.id === 'mar-2')!.discount.amount).toBeNull();
+    // The bound order's server subtotal wins over anything the till sends.
+    expect(bound).toMatchObject({ subtotal: 1180, subtotalSource: 'order' });
+    expect(list.find((r) => r.id === 'mar-2')).toMatchObject({
+      discount: { amount: 6 },
+      subtotal: 40,
+      subtotalSource: 'till',
+    });
     expect(
       await w.svc.listPending(
         'r-1',
@@ -704,7 +771,9 @@ describe('RemoteApprovalService: the till claims a single-use token (money path)
       restaurantId: 'r-1',
       token: grant.approvalToken,
       requestedByUserId: 'u-staff',
+      discountAmount: 6,
     };
+    expect(Number(w.approvals[0].maxAmount)).toBe(6);
     await expect(
       findUsableManagerApproval(
         w.prisma,
@@ -726,6 +795,29 @@ describe('RemoteApprovalService: the till claims a single-use token (money path)
         at(6000),
       ),
     ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_EXPIRED' } });
+
+    // The cart grew after the approval: the same 15% is now worth more than
+    // the ₹6 the owner approved, so the order route refuses it.
+    await expect(
+      consumeManagerApproval(
+        w.prisma,
+        { ...base, discountAmount: 7.5, discount: DISCOUNT, orderId: 'o-new' },
+        at(6000),
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_AMOUNT_EXCEEDED' },
+    });
+    // A caller that doesn't price the discount is refused too (fail closed).
+    const { discountAmount: _unpriced, ...unpriced } = base;
+    await expect(
+      findUsableManagerApproval(
+        w.prisma,
+        { ...unpriced, discount: DISCOUNT },
+        at(6000),
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_AMOUNT_EXCEEDED' },
+    });
 
     // The order transaction consumes it once.
     await expect(
@@ -817,6 +909,7 @@ describe('RemoteApprovalService: the till claims a single-use token (money path)
       token: grant.approvalToken,
       requestedByUserId: 'u-staff',
       discount: DISCOUNT,
+      discountAmount: 177,
     };
     await expect(
       consumeManagerApproval(
@@ -830,5 +923,123 @@ describe('RemoteApprovalService: the till claims a single-use token (money path)
     await expect(
       consumeManagerApproval(w.prisma, { ...req, orderId: 'o-open' }, at(2000)),
     ).resolves.toBeTruthy();
+  });
+});
+
+describe('RemoteApprovalService: review hardening', () => {
+  it('refuses a percentage over 100, a percentage with no subtotal, and a fixed amount over the subtotal', async () => {
+    const w = world();
+    await expect(
+      pending(w, { discount: { type: 'percentage', value: 150 } }),
+    ).rejects.toThrow('at most 100%');
+    await expect(
+      w.svc.create('r-1', 'u-staff', { discount: DISCOUNT }, undefined, T0),
+    ).rejects.toThrow('cart subtotal');
+    await expect(
+      pending(w, { discount: { type: 'fixed', value: 50 } }),
+    ).rejects.toThrow('more than the subtotal');
+    // A fixed amount needs no subtotal: the cap is the amount itself.
+    await w.svc.create(
+      'r-1',
+      'u-staff',
+      { discount: { type: 'fixed', value: 30 } },
+      undefined,
+      T0,
+    );
+    expect(Number(w.requests[0].maxAmount)).toBe(30);
+  });
+
+  it('a support (impersonation) session can only offer the password', () => {
+    const support: ReauthEvidence = {
+      session: {
+        createdAt: at(-1000),
+        deviceId: null,
+        impersonatedBy: 'admin-1',
+      },
+      device: null,
+    };
+    expect(reauthMethodsFor('u-owner', support, T0)).toEqual(['password']);
+  });
+
+  it('an approver without a membership here (franchise fallback) can’t approve remotely', async () => {
+    const w = world();
+    await pending(w);
+    await expect(
+      w.svc.approve(
+        'r-1',
+        { userId: 'u-fo', role: 'franchise_owner', memberId: null },
+        'mar-1',
+        { reauth: { method: 'password', password: 'correct horse' } },
+        OLD_SESSION,
+        undefined,
+        T0,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_NOT_MEMBER' },
+    });
+  });
+
+  it('a manager demoted between approving and the claim voids the approval', async () => {
+    const w = world();
+    await pending(w);
+    await w.svc.approve(
+      'r-1',
+      MGR,
+      'mar-1',
+      { reauth: { method: 'password', password: 'correct horse' } },
+      OLD_SESSION,
+      undefined,
+      T0,
+    );
+    w.members.find((m) => m.id === 'bu-mgr')!.role = 'staff';
+    await expect(
+      w.svc.claim('r-1', 'u-staff', 'mar-1', undefined, at(1000)),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_NOT_MEMBER' },
+    });
+    expect(w.approvals).toHaveLength(0);
+  });
+
+  it('stops offering the password after five wrong ones', async () => {
+    const w = world();
+    await pending(w);
+    for (let i = 0; i < 5; i++) {
+      await expect(
+        w.svc.approve(
+          'r-1',
+          OWNER,
+          'mar-1',
+          { reauth: { method: 'password', password: `wrong-${i}` } },
+          OLD_SESSION,
+          undefined,
+          T0,
+        ),
+      ).rejects.toMatchObject({ response: { code: 'REAUTH_FAILED' } });
+    }
+    await expect(
+      w.svc.approve(
+        'r-1',
+        OWNER,
+        'mar-1',
+        { reauth: { method: 'password', password: 'correct horse' } },
+        OLD_SESSION,
+        undefined,
+        T0,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'REAUTH_REQUIRED', details: { methods: [] } },
+    });
+    // The phone still works.
+    await expect(
+      w.svc.approve(
+        'r-1',
+        OWNER,
+        'mar-1',
+        { reauth: { method: 'device' } },
+        OWNER_PHONE,
+        undefined,
+        T0,
+      ),
+    ).resolves.toMatchObject({ status: 'approved' });
   });
 });

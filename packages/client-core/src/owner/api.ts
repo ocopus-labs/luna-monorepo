@@ -104,7 +104,12 @@ export interface RemoteRequestCreated {
 export async function createRemoteApproval(
   client: PolicyClient,
   businessId: string,
-  body: { discount: { type: 'fixed' | 'percentage'; value: number }; orderId?: string },
+  body: {
+    discount: { type: 'fixed' | 'percentage'; value: number };
+    orderId?: string;
+    /** A new sale: the cart subtotal from a server quote (the approval's cap is priced on it). */
+    subtotal?: number;
+  },
 ): Promise<RemoteRequestCreated> {
   const raw = await unwrap(
     client.api.POST('/api/v1/business/{businessId}/manager-approvals/requests', {

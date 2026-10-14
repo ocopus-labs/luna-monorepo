@@ -48,6 +48,7 @@
     printKot,
     quoteBody,
     quoteOrder,
+    toApiAmount,
     readPrintKotOnCreate,
     readTileDensity,
     setFavorite,
@@ -357,6 +358,18 @@
 
   // ── Quote (POS-FR-16..18) ─────────────────────────────────────────────
   const hash = $derived(menu ? cartHash(register.cart, menu.version) : '');
+  /**
+   * The cart's subtotal from the server, priced without the discount (a
+   * remote approval request is capped on it, BE-NAT-01). The quote that
+   * failed on the manager cap has no total, so this asks again.
+   */
+  async function remoteSubtotal(): Promise<number> {
+    if (!menu) throw new Error('The menu is still loading');
+    const { discount: _discount, ...body } = quoteBody(register.cart, menu, null);
+    const priced = await quoteOrder(client, businessId, body);
+    return toApiAmount(priced.pricing.subtotalMinor, currency);
+  }
+
   const approvalToken = $derived(
     register.approval && register.approval.discountKey === discountKey(register.cart.discount)
       ? register.approval.token
@@ -2007,6 +2020,7 @@
     {businessId}
     {currency}
     remote={access.remoteApproval}
+    quoteSubtotal={remoteSubtotal}
     discount={register.cart.discount}
     onApproved={(a) => {
       register.approval = {

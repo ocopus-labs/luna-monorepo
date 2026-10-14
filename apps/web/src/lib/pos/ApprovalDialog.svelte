@@ -44,6 +44,8 @@
     currency: string;
     /** Offer "Ask on a phone" (BE-NAT-01). */
     remote?: boolean;
+    /** The cart subtotal from a server quote without the discount (remote only). */
+    quoteSubtotal?: () => Promise<number>;
     onApproved: (approval: Approval) => void;
     onOpenChange: (open: boolean) => void;
   }
@@ -54,10 +56,15 @@
     discount,
     currency,
     remote = false,
+    quoteSubtotal = () => Promise.reject(new Error('No cart to price')),
     onApproved,
     onOpenChange,
   }: Props = $props();
   let mode = $state<'pin' | 'remote'>('pin');
+  // Each time it opens, the PIN on this till comes first.
+  $effect(() => {
+    if (!open) mode = 'pin';
+  });
   const client = browserStaffClient();
 
   const approvers = createQuery(() => ({
@@ -163,6 +170,7 @@
       <RemoteApproval
         {businessId}
         {discount}
+        {quoteSubtotal}
         onApproved={(approval) => {
           onApproved(approval);
           onOpenChange(false);

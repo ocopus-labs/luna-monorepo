@@ -13393,6 +13393,12 @@ export interface components {
             discount: components["schemas"]["ManagerApprovalDiscountDto"];
             /** @description Bind the request to an existing open order; omit for a new sale. */
             orderId?: string;
+            /**
+             * @description A new sale only (no `orderId`): the cart subtotal the till's last server
+             *     quote returned. Required with a percentage. The approver is shown what
+             *     the discount takes off it, and the token never allows more than that.
+             */
+            subtotal?: number;
         };
         CreateReservationDto: {
             /** Format: email */
@@ -17816,9 +17822,9 @@ export interface components {
         };
         RemoteApprovalPendingDiscountDto: {
             /**
-             * @description What it takes off, from the server's order subtotal (display only; the
-             *     order routes compute the applied discount). Null for a percentage on a
-             *     new sale that has no server price yet.
+             * @description The most it takes off: the cap the issued token carries. The order
+             *     routes refuse a discount worth more (so the cart can't grow after the
+             *     approval).
              */
             amount: number | null;
             /** @enum {string} */
@@ -17839,6 +17845,13 @@ export interface components {
             /** @description The caller's own request (they can't decide it). */
             own: boolean;
             requestedBy: components["schemas"]["RemoteApprovalPendingRequesterDto"];
+            /** @description The subtotal the cap was computed on. */
+            subtotal: number | null;
+            /**
+             * @description `order`: the bound order's own subtotal; `till`: the till's quoted cart subtotal.
+             * @enum {string}
+             */
+            subtotalSource: "order" | "till";
         };
         RemoteApprovalPendingListDto: {
             requests: components["schemas"]["RemoteApprovalPendingDto"][];

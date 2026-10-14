@@ -748,6 +748,18 @@ export const ERROR_CODES = {
     description:
       'The order a remote approval request is bound to is no longer open (paid, cancelled or deleted).',
   },
+  MANAGER_APPROVAL_AMOUNT_EXCEEDED: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'A remote approval carries the most it may take off (what the approver saw); the discount on this order is now worth more. Ask again.',
+  },
+  MANAGER_APPROVAL_NOT_MEMBER: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'Remote approval needs an active manager or owner membership at this location (to approve, and still at claim time).',
+  },
   REAUTH_REQUIRED: {
     httpStatus: 403,
     area: 'auth',

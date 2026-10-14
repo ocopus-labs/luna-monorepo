@@ -326,6 +326,10 @@ model ManagerApproval {
   expiresAt         DateTime  @map("expires_at")
   usedAt            DateTime? @map("used_at")
   usedOnOrderId     String?   @map("used_on_order_id")
+  /// Remote approvals (BE-NAT-01): the most the discount may take off, as the
+  /// approver saw it. The order routes refuse a larger discount. Null on the
+  /// PIN path (the manager is at the till and sees the cart).
+  maxAmount         Decimal?  @map("max_amount") @db.Decimal(10, 2)
   createdAt         DateTime  @default(now()) @map("created_at")
 
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
@@ -349,6 +353,11 @@ model ManagerApprovalRequest {
   discountType      String    @map("discount_type")
   discountValue     Decimal   @map("discount_value") @db.Decimal(10, 2)
   orderId           String?   @map("order_id")
+  /// The subtotal the approver is shown: the order's own (server) when bound
+  /// to one, else the till's quoted cart subtotal for a new sale.
+  subtotal          Decimal?  @db.Decimal(10, 2)
+  /// What the discount takes off that subtotal: the cap the token carries.
+  maxAmount         Decimal?  @map("max_amount") @db.Decimal(10, 2)
   /// `pending` | `approved` | `denied` | `cancelled`; a pending row past `expiresAt` reads as expired.
   status            String    @default("pending")
   /// Pending: until it must be decided. Approved: until it must be claimed.

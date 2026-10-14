@@ -270,6 +270,9 @@ Table manager_approvals {
   expiresAt DateTime [not null]
   usedAt DateTime
   usedOnOrderId String
+  maxAmount Decimal [note: 'Remote approvals (BE-NAT-01): the most the discount may take off, as the
+approver saw it. The order routes refuse a larger discount. Null on the
+PIN path (the manager is at the till and sees the cart).']
   createdAt DateTime [default: `now()`, not null]
   restaurant restaurants [not null]
 
@@ -286,6 +289,9 @@ Table manager_approval_requests {
   discountType String [not null]
   discountValue Decimal [not null]
   orderId String
+  subtotal Decimal [note: 'The subtotal the approver is shown: the order\'s own (server) when bound
+to one, else the till\'s quoted cart subtotal for a new sale.']
+  maxAmount Decimal [note: 'What the discount takes off that subtotal: the cap the token carries.']
   status String [not null, default: 'pending', note: '`pending` | `approved` | `denied` | `cancelled`; a pending row past `expiresAt` reads as expired.']
   expiresAt DateTime [not null, note: 'Pending: until it must be decided. Approved: until it must be claimed.']
   decidedByUserId String

@@ -84,7 +84,6 @@ const approverOf = (
  */
 @Controller('business/:businessId')
 @UsePipes(new ValidationPipe({ transform: true }))
-@Sanitize()
 export class ManagerApprovalController {
   constructor(
     private readonly service: ManagerApprovalService,
@@ -92,6 +91,7 @@ export class ManagerApprovalController {
   ) {}
 
   /** Set or change the caller's own till PIN (managers and owners). */
+  @Sanitize()
   @Put('manager-pin')
   @ApiOkResponse({ type: ManagerPinSetResponseDto })
   @BusinessRoles(
@@ -135,6 +135,7 @@ export class ManagerApprovalController {
   }
 
   /** An owner clears a member's PIN. */
+  @Sanitize()
   @Delete('manager-pin/:memberId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @BusinessRoles(
@@ -178,6 +179,7 @@ export class ManagerApprovalController {
    * A manager enters their PIN on the cashier's device; a correct PIN returns
    * a two-minute, single-use `approvalToken` for this exact discount.
    */
+  @Sanitize()
   @Post('manager-approvals')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: ManagerApprovalResponseDto })
@@ -212,6 +214,7 @@ export class ManagerApprovalController {
    * device stops its lock task; wrong PINs count toward the same five-strike
    * lock as discount approvals. Nothing is issued and the PIN is never kept.
    */
+  @Sanitize()
   @Post('manager-approvals/kiosk-exit')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: KioskExitApprovalResponseDto })
@@ -248,6 +251,7 @@ export class ManagerApprovalController {
    * for this exact discount. E8 goes to eligible approvers (no amounts);
    * the business room hears `approval:changed` with the id and status.
    */
+  @Sanitize()
   @Post('manager-approvals/requests')
   @HttpCode(HttpStatus.CREATED)
   @ApiOkResponse({ type: RemoteApprovalCreatedDto })
@@ -281,6 +285,7 @@ export class ManagerApprovalController {
    * Once approved, the requesting cashier exchanges it (once) for the same
    * two-minute, single-use `approvalToken` the PIN path returns.
    */
+  @Sanitize()
   @Post('manager-approvals/requests/:requestId/claim')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: ManagerApprovalResponseDto })
@@ -304,6 +309,7 @@ export class ManagerApprovalController {
   }
 
   /** The requesting cashier withdraws a pending request. */
+  @Sanitize()
   @Post('manager-approvals/requests/:requestId/cancel')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: RemoteApprovalCancelledDto })
@@ -342,6 +348,7 @@ export class ManagerApprovalController {
    * `REAUTH_REQUIRED` listing the methods this request can use. Single-use
    * and idempotent; audited.
    */
+  // No @Sanitize(): it would strip `<…>` out of the re-auth password.
   @Post('manager-approvals/:requestId/approve')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: RemoteApprovalDecidedDto })
@@ -369,6 +376,7 @@ export class ManagerApprovalController {
   }
 
   /** Deny from a phone (no re-auth: it can only take a discount away). */
+  @Sanitize()
   @Post('manager-approvals/:requestId/reject')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: RemoteApprovalDecidedDto })

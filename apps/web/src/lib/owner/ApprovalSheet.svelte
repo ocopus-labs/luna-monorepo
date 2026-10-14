@@ -3,6 +3,7 @@
     ApiError,
     approveRemoteRequest,
     clockLeft,
+    detectRuntime,
     discountWords,
     formatMoney,
     formatTime,
@@ -11,8 +12,7 @@
     toPresentedError,
     type PendingApproval,
   } from '@ocopus/client-core';
-  import { Alert, Button, Field, Icon, PasswordInput, Sheet } from '@ocopus/ui';
-  import { detectRuntime } from '@ocopus/client-core';
+  import { Alert, Button, Dialog, Field, Icon, PasswordInput } from '@ocopus/ui';
   import { confirmOnDevice } from '$lib/device/owner-lock.svelte';
   import { deviceProfile } from '$lib/device/profile.svelte';
   import { IS_SPA } from '$lib/platform';
@@ -47,6 +47,11 @@
   let askPassword = $state(!devicePrompt);
   let password = $state('');
   let passwordError = $state<string | null>(null);
+  let passwordRef = $state<HTMLInputElement | null>(null);
+  // When the password turns out to be needed (the server asked), go to it.
+  $effect(() => {
+    if (askPassword && devicePrompt) passwordRef?.focus();
+  });
 
   let now = $state(Date.now());
   $effect(() => {
@@ -73,6 +78,13 @@
     request && request.discount.type === 'percentage' && request.discount.amount !== null
       ? m(request.discount.amount)
       : null,
+  );
+  const subtotalWords = $derived(
+    request && request.subtotal !== null
+      ? request.subtotalSource === 'order'
+        ? `Order ${request.order?.orderNumber.split('-').at(-1) ?? ''} · subtotal ${m(request.subtotal)}`
+        : `A new sale at the till · subtotal ${m(request.subtotal)}`
+      : 'A new sale at the till',
   );
 
   function closedMessage(failure: unknown): string | null {
@@ -151,38 +163,31 @@
   }
 </script>
 
-<Sheet.Root
+<Dialog.Root
   open={!!request}
   onOpenChange={(o) => {
     if (!o) password = '';
     onOpenChange(o);
   }}
 >
-  <Sheet.Content side="bottom" class="mx-auto w-full max-w-lg gap-6 px-5 pt-6 pb-6">
+  <Dialog.Content class="max-w-lg gap-6">
     {#if request}
-      <Sheet.Header class="gap-1 pr-10 text-left">
-        <Sheet.Title class="text-lg">Approve a discount?</Sheet.Title>
-        <Sheet.Description>
+      <Dialog.Header class="gap-1 pr-10 text-left">
+        <Dialog.Title class="text-lg">Approve a discount?</Dialog.Title>
+        <Dialog.Description>
           {request.requestedBy.name ?? 'A cashier'} asked at {formatTime(request.createdAt, {
             timeZone,
           })}.
-        </Sheet.Description>
-      </Sheet.Header>
+        </Dialog.Description>
+      </Dialog.Header>
 
       <div class="flex flex-col gap-1" data-approval-what>
         <p class="text-[2rem] leading-10 font-semibold tracking-[-0.03em] tabular-nums">
           {what}
         </p>
         <p class="text-sm text-muted-foreground">
-          {#if request.order}
-            Order {request.order.orderNumber.split('-').at(-1)}{request.order.subtotal !== null
-              ? ` · subtotal ${m(request.order.subtotal)}`
-              : ''}{amount ? ` · takes off ${amount}` : ''}
-          {:else}
-            A new sale at the till, not saved yet{request.discount.type === 'percentage'
-              ? '. The till’s total decides the amount.'
-              : '.'}
-          {/if}
+          {subtotalWords}{amount ? ` · takes off ${amount}` : ''}. If the till adds items, it has to
+          ask again.
         </p>
       </div>
 
@@ -213,7 +218,11 @@
           {#if askPassword}
             <Field.Root invalid={!!passwordError} required>
               <Field.Label>Your password</Field.Label>
-              <PasswordInput bind:value={password} autocomplete="current-password" />
+              <PasswordInput
+                bind:ref={passwordRef}
+                bind:value={password}
+                autocomplete="current-password"
+              />
               <Field.Description>Approving changes a price, so we check it’s you.</Field.Description
               >
               {#if passwordError}<Field.Error message={passwordError} />{/if}
@@ -246,5 +255,5 @@
         </form>
       {/if}
     {/if}
-  </Sheet.Content>
-</Sheet.Root>
+  </Dialog.Content>
+</Dialog.Root>

@@ -34,10 +34,16 @@
   interface Props {
     businessId: string;
     discount: CartDiscount | null;
+    /**
+     * The cart's subtotal from a fresh server quote without the discount.
+     * The approver sees what the discount takes off it, and the token never
+     * allows more (so the cart can't grow after the approval).
+     */
+    quoteSubtotal: () => Promise<number>;
     onApproved: (approval: Approval) => void;
   }
 
-  let { businessId, discount, onApproved }: Props = $props();
+  let { businessId, discount, quoteSubtotal, onApproved }: Props = $props();
   const client = browserStaffClient();
 
   type Phase =
@@ -126,8 +132,10 @@
     if (!discount) return;
     phase = { kind: 'sending' };
     try {
+      const subtotal = await quoteSubtotal();
       const r = await createRemoteApproval(client, businessId, {
         discount: { type: discount.type, value: Number(discount.value) },
+        subtotal,
       });
       now = Date.now();
       phase = { kind: 'waiting', id: r.id, expiresAt: r.expiresAt };
@@ -154,8 +162,9 @@
 <div class="flex flex-col gap-5" data-remote-approval={phase.kind}>
   {#if phase.kind === 'idle' || phase.kind === 'sending'}
     <p class="text-sm leading-6 text-pretty text-muted-foreground">
-      The owner and the managers who get approval alerts are asked on their phone. They see what
-      you’re asking for, then approve or deny it.
+      The owner and the managers who get approval alerts are asked on their phone. They see this
+      sale’s total and what the discount takes off, then approve or deny it. If you add items
+      afterwards, ask again.
     </p>
     <Button size="touch" loading={phase.kind === 'sending'} onclick={send}>
       <Icon name="bell" size={20} />Send request
@@ -183,7 +192,7 @@
       Ask again
     </Button>
   {:else if phase.kind === 'expired'}
-    <Alert tone="info" role="alert" title="No answer in time">
+    <Alert tone="warning" role="alert" title="No answer in time">
       Nobody answered within three minutes. Ask again, or use a manager’s PIN on this till.
     </Alert>
     <Button variant="outline" size="touch" onclick={send}>Ask again</Button>

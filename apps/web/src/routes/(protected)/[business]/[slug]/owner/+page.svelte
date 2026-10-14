@@ -19,6 +19,7 @@
     safeAlertPath,
     secondsUntil,
     shortDay,
+    toSectionState,
     weekdayOf,
     type NativePushStatus,
     type PendingApproval,
@@ -30,6 +31,7 @@
     type OwnerRelockMinutes,
   } from '@ocopus/domain/browser';
   import {
+    Alert,
     Button,
     ConnectionIndicator,
     FigureStrip,
@@ -49,6 +51,7 @@
   import { ownerLock } from '$lib/device/owner-lock.svelte';
   import { publicEnv } from '$lib/env';
   import ApprovalSheet from '$lib/owner/ApprovalSheet.svelte';
+  import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
@@ -194,6 +197,10 @@
     (approvals.data ?? []).filter((r) => secondsUntil(r.expiresAt, now) > 0),
   );
 
+  const approvalsState = $derived(
+    toSectionState(approvals, { isEmpty: () => waiting.length === 0 }),
+  );
+
   // The push deep link (`?approval=<id>`) opens that request once it's loaded.
   let openId = $state<string | null>(null);
   const linked = $derived(page.url.searchParams.get('approval'));
@@ -227,6 +234,7 @@
     enabled: browser && !!o?.alerts && !locked,
     refetchOnWindowFocus: true,
   }));
+  const alertsState = $derived(toSectionState(alertsList, { isEmpty: (d) => d.length === 0 }));
   const alertIcon = (event: string) =>
     event === 'approval_request' || event === 'manager_approval' || event === 'qr_waiting'
       ? ('approval' as const)
@@ -256,6 +264,33 @@
 </script>
 
 <svelte:head><title>Home{o ? ` · ${o.businessName}` : ''}</title></svelte:head>
+
+{#snippet approvalRow(r: PendingApproval, left: number)}
+  <span
+    class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-warning-soft text-warning-soft-foreground"
+  >
+    <Icon name="percent" size={20} variant="duotone" />
+  </span>
+  <span class="flex min-w-0 flex-1 flex-col">
+    <span class="text-[0.9375rem] font-medium text-foreground tabular-nums">
+      {discountWords(r.discount, m)}{r.discount.type === 'percentage' && r.discount.amount !== null
+        ? ` · ${m(r.discount.amount)}`
+        : ''}
+    </span>
+    <span class="truncate text-sm font-normal text-muted-foreground">
+      {r.requestedBy.name ?? 'A cashier'} · {r.order
+        ? `order ${r.order.orderNumber.split('-').at(-1)}`
+        : 'new sale'}
+    </span>
+  </span>
+  <span
+    class="shrink-0 text-sm font-normal tabular-nums {left < 30
+      ? 'text-destructive'
+      : 'text-muted-foreground'}"
+  >
+    {clockLeft(left)}
+  </span>
+{/snippet}
 
 {#if !o}
   <!-- The tenant layout renders the business state. -->
@@ -396,74 +431,54 @@
           </h2>
           <span class="text-xs text-muted-foreground">From the till</span>
         </div>
-        {#if approvals.isPending}
-          <ul class="flex flex-col divide-y border-y" aria-busy="true">
-            {#each [0, 1] as i (i)}
-              <li class="flex min-h-16 items-center gap-3 py-3">
-                <Skeleton class="size-10 rounded-xl" />
-                <div class="flex flex-1 flex-col gap-1.5">
-                  <Skeleton class="h-4 w-28" /><Skeleton class="h-3.5 w-40" />
-                </div>
-              </li>
-            {/each}
-          </ul>
-        {:else if approvals.isError}
-          <p class="py-3 text-sm text-muted-foreground">
-            Couldn’t load approvals.
-            <Button
-              variant="link"
-              size="sm"
-              class="h-auto px-0 after:-inset-x-1 after:-inset-y-3"
-              onclick={() => void approvals.refetch()}>Retry</Button
-            >
-          </p>
-        {:else if waiting.length === 0}
-          <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
-            Nothing is waiting. When a till asks for a discount, it shows up here and on your lock
-            screen.
-          </p>
-        {:else}
-          <ul class="flex flex-col divide-y border-y">
-            {#each waiting as r (r.id)}
-              {@const left = secondsUntil(r.expiresAt, now)}
-              <li>
-                <Button
-                  variant="ghost"
-                  class="h-auto min-h-16 w-full justify-start gap-3 rounded-none px-0 py-3 text-left hover:bg-transparent"
-                  onclick={() => (openId = r.id)}
-                  disabled={!o.decide}
-                  data-approval-row
-                >
-                  <span
-                    class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-warning-soft text-warning-soft-foreground"
-                  >
-                    <Icon name="percent" size={20} variant="duotone" />
-                  </span>
-                  <span class="flex min-w-0 flex-1 flex-col">
-                    <span class="text-[0.9375rem] font-medium text-foreground tabular-nums">
-                      {discountWords(r.discount, m)}{r.discount.type === 'percentage' &&
-                      r.discount.amount !== null
-                        ? ` · ${m(r.discount.amount)}`
-                        : ''}
-                    </span>
-                    <span class="truncate text-sm font-normal text-muted-foreground">
-                      {r.requestedBy.name ?? 'A cashier'} · {r.order
-                        ? `order ${r.order.orderNumber.split('-').at(-1)}`
-                        : 'new sale'}
-                    </span>
-                  </span>
-                  <span
-                    class="shrink-0 text-sm font-normal tabular-nums {left < 30
-                      ? 'text-destructive'
-                      : 'text-muted-foreground'}"
-                  >
-                    {clockLeft(left)}
-                  </span>
-                </Button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
+        <SectionView
+          state={approvalsState}
+          noun="approvals"
+          onRetry={() => void approvals.refetch()}
+          retrying={approvals.isRefetching}
+        >
+          {#snippet loading()}
+            <ul class="flex flex-col divide-y border-y">
+              {#each [0, 1] as i (i)}
+                <li class="flex min-h-16 items-center gap-3 py-3">
+                  <Skeleton class="size-10 rounded-xl" />
+                  <div class="flex flex-1 flex-col gap-1.5">
+                    <Skeleton class="h-4 w-28" /><Skeleton class="h-3.5 w-40" />
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          {/snippet}
+          {#snippet empty()}
+            <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
+              Nothing is waiting. When a till asks for a discount, it shows up here and on your lock
+              screen.
+            </p>
+          {/snippet}
+          {#snippet data()}
+            <ul class="flex flex-col divide-y border-y">
+              {#each waiting as r (r.id)}
+                {@const left = secondsUntil(r.expiresAt, now)}
+                <li>
+                  {#if o.decide}
+                    <Button
+                      variant="ghost"
+                      class="h-auto min-h-16 w-full justify-start gap-3 rounded-none px-0 py-3 text-left whitespace-normal hover:bg-transparent"
+                      onclick={() => (openId = r.id)}
+                      data-approval-row
+                    >
+                      {@render approvalRow(r, left)}
+                    </Button>
+                  {:else}
+                    <div class="flex min-h-16 items-center gap-3 py-3" data-approval-row>
+                      {@render approvalRow(r, left)}
+                    </div>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {/snippet}
+        </SectionView>
         {#if o.ordersWaiting && t && t.pendingOrders > 0}
           <a
             href="{o.tenant}/orders/pending-approval"
@@ -485,62 +500,61 @@
           <h2 id="alerts-list-title" class="text-base font-semibold tracking-tight">Alerts</h2>
           <span class="text-xs text-muted-foreground">Last 7 days</span>
         </div>
-        {#if alertsList.isPending}
-          <ul class="flex flex-col divide-y border-y" aria-busy="true">
-            {#each [0, 1, 2] as i (i)}
-              <li class="flex min-h-14 items-center gap-3 py-2.5">
-                <Skeleton class="size-8 rounded-lg" />
-                <div class="flex flex-1 flex-col gap-1.5">
-                  <Skeleton class="h-3.5 w-32" /><Skeleton class="h-3.5 w-48" />
-                </div>
-              </li>
-            {/each}
-          </ul>
-        {:else if alertsList.isError}
-          <p class="py-3 text-sm text-muted-foreground">
-            Couldn’t load alerts.
-            <Button
-              variant="link"
-              size="sm"
-              class="h-auto px-0 after:-inset-x-1 after:-inset-y-3"
-              onclick={() => void alertsList.refetch()}>Retry</Button
-            >
-          </p>
-        {:else if (alertsList.data ?? []).length === 0}
-          <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
-            No alerts in the last 7 days. The ones sent to your phone are listed here.
-          </p>
-        {:else}
-          <ul class="flex flex-col divide-y border-y">
-            {#each alertsList.data ?? [] as a (a.id)}
-              {@const href = safeAlertPath(a.path)}
-              <li>
-                <svelte:element
-                  this={href ? 'a' : 'div'}
-                  {href}
-                  class="flex min-h-14 items-start gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span
-                    class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+        <SectionView
+          state={alertsState}
+          noun="alerts"
+          onRetry={() => void alertsList.refetch()}
+          retrying={alertsList.isRefetching}
+        >
+          {#snippet loading()}
+            <ul class="flex flex-col divide-y border-y">
+              {#each [0, 1, 2] as i (i)}
+                <li class="flex min-h-14 items-center gap-3 py-2.5">
+                  <Skeleton class="size-8 rounded-lg" />
+                  <div class="flex flex-1 flex-col gap-1.5">
+                    <Skeleton class="h-3.5 w-32" /><Skeleton class="h-3.5 w-48" />
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          {/snippet}
+          {#snippet empty()}
+            <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
+              No alerts in the last 7 days. The ones sent to your phone are listed here.
+            </p>
+          {/snippet}
+          {#snippet data(list)}
+            <ul class="flex flex-col divide-y border-y">
+              {#each list as a (a.id)}
+                {@const href = safeAlertPath(a.path)}
+                <li>
+                  <svelte:element
+                    this={href ? 'a' : 'div'}
+                    {href}
+                    class="flex min-h-14 items-start gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <Icon name={alertIcon(a.event)} size={16} />
-                  </span>
-                  <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span class="text-sm font-medium text-foreground">{a.title}</span>
-                    <span class="text-sm text-pretty text-muted-foreground">{a.body}</span>
-                  </span>
-                  <time
-                    datetime={a.createdAt}
-                    class="shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums"
-                    title={formatTime(a.createdAt, { timeZone: tz })}
-                  >
-                    {formatRelative(a.createdAt, now)}
-                  </time>
-                </svelte:element>
-              </li>
-            {/each}
-          </ul>
-        {/if}
+                    <span
+                      class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+                    >
+                      <Icon name={alertIcon(a.event)} size={16} />
+                    </span>
+                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span class="text-sm font-medium text-foreground">{a.title}</span>
+                      <span class="text-sm text-pretty text-muted-foreground">{a.body}</span>
+                    </span>
+                    <time
+                      datetime={a.createdAt}
+                      class="shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums"
+                      title={formatTime(a.createdAt, { timeZone: tz })}
+                    >
+                      {formatRelative(a.createdAt, now)}
+                    </time>
+                  </svelte:element>
+                </li>
+              {/each}
+            </ul>
+          {/snippet}
+        </SectionView>
       </section>
     {/if}
 
@@ -602,10 +616,10 @@
               before showing figures again.
             </p>
             {#if ownerLock.noLock}
-              <p class="text-[0.8125rem] leading-5 text-warning-soft-foreground">
+              <Alert tone="warning" role="status">
                 This phone has no screen lock, so Owner home can’t lock. Set one up in the phone’s
                 settings.
-              </p>
+              </Alert>
             {/if}
           </div>
         {/if}

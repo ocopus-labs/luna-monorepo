@@ -10931,6 +10931,12 @@
             "description": "Bind the request to an existing open order; omit for a new sale.",
             "maxLength": 64,
             "type": "string"
+          },
+          "subtotal": {
+            "description": "A new sale only (no `orderId`): the cart subtotal the till's last server\nquote returned. Required with a percentage. The approver is shown what\nthe discount takes off it, and the token never allows more than that.",
+            "maximum": 9999999.99,
+            "minimum": 0,
+            "type": "number"
           }
         },
         "required": [
@@ -25971,7 +25977,7 @@
       "RemoteApprovalPendingDiscountDto": {
         "properties": {
           "amount": {
-            "description": "What it takes off, from the server's order subtotal (display only; the\norder routes compute the applied discount). Null for a percentage on a\nnew sale that has no server price yet.",
+            "description": "The most it takes off: the cap the issued token carries. The order\nroutes refuse a discount worth more (so the cart can't grow after the\napproval).",
             "nullable": true,
             "type": "number"
           },
@@ -26031,12 +26037,27 @@
           },
           "requestedBy": {
             "$ref": "#/components/schemas/RemoteApprovalPendingRequesterDto"
+          },
+          "subtotal": {
+            "description": "The subtotal the cap was computed on.",
+            "nullable": true,
+            "type": "number"
+          },
+          "subtotalSource": {
+            "description": "`order`: the bound order's own subtotal; `till`: the till's quoted cart subtotal.",
+            "enum": [
+              "order",
+              "till"
+            ],
+            "type": "string"
           }
         },
         "required": [
           "id",
           "action",
           "discount",
+          "subtotal",
+          "subtotalSource",
           "requestedBy",
           "order",
           "own",

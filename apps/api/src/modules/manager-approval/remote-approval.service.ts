@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -29,7 +30,15 @@ import {
   ManagerApprovalChangedEvent,
 } from 'src/lib/events/manager-approval.events';
 import type { CreateRemoteApprovalDto, RemoteApprovalDecisionDto } from './dto';
-import { APPROVAL_TTL_MS, newApprovalToken } from './manager-approval.tokens';
+import {
+  APPROVAL_TTL_MS,
+  discountAmountOn,
+  newApprovalToken,
+} from './manager-approval.tokens';
+
+/** Wrong re-auth passwords in this window before the password stops being offered. */
+export const REAUTH_FAILURE_WINDOW_MS = 15 * 60_000;
+export const REAUTH_MAX_FAILURES = 5;
 
 /** Orders a discount can no longer be approved for. */
 const CLOSED_ORDER_STATUSES = ['completed', 'cancelled', 'refunded'];
@@ -53,6 +62,8 @@ export interface ReauthEvidence {
   session: {
     createdAt?: Date | string | null;
     deviceId?: string | null;
+    /** Set on a support (impersonation) session: the admin's user id. */
+    impersonatedBy?: string | null;
   } | null;
   /** The verified device that signed this request, if any. */
   device: RequestDevice | null;
@@ -89,6 +100,10 @@ export function reauthMethodsFor(
   now: Date = new Date(),
 ): RemoteApprovalReauthMethod[] {
   const out: RemoteApprovalReauthMethod[] = [];
+  // A support session is always freshly created and isn't the owner's
+  // phone: only the owner's password could approve (and the impersonation
+  // policy blocks the route for support sessions anyway).
+  if (evidence.session?.impersonatedBy) return ['password'];
   const d = evidence.device;
   if (
     d &&
@@ -183,7 +198,7 @@ export class RemoteApprovalService {
   ) {
     const order = await db.order.findFirst({
       where: { id: orderId, restaurantId: businessId },
-      select: { id: true, status: true, deletedAt: true },
+      select: { id: true, status: true, deletedAt: true, pricing: true },
     });
     if (!order) throw new NotFoundException('Order not found');
     if (order.deletedAt || CLOSED_ORDER_STATUSES.includes(order.status)) {
@@ -205,8 +220,43 @@ export class RemoteApprovalService {
     context?: AuditContext,
     now: Date = new Date(),
   ) {
-    if (dto.orderId)
-      await this.loadOpenOrder(this.prisma, businessId, dto.orderId);
+    if (dto.discount.type === 'percentage' && dto.discount.value > 100) {
+      throw new BadRequestException('A percentage discount is at most 100%.');
+    }
+    // The subtotal the approver decides on: the order's own (server) when the
+    // request is bound to one, else the till's quoted cart subtotal. The cap
+    // computed from it travels with the token, and the order routes refuse a
+    // discount worth more (the cart can't grow after the approval).
+    let subtotal: number | null = null;
+    if (dto.orderId) {
+      const order = await this.loadOpenOrder(
+        this.prisma,
+        businessId,
+        dto.orderId,
+      );
+      const s = Number(
+        (order.pricing as { subtotal?: unknown } | null)?.subtotal,
+      );
+      subtotal = Number.isFinite(s) ? s : null;
+    } else if (dto.subtotal !== undefined) {
+      subtotal = dto.subtotal;
+    }
+    if (subtotal === null && dto.discount.type === 'percentage') {
+      throw new BadRequestException(
+        'Send the cart subtotal with a percentage request, so the approver sees what it takes off.',
+      );
+    }
+    if (
+      subtotal !== null &&
+      dto.discount.type === 'fixed' &&
+      dto.discount.value > subtotal
+    ) {
+      throw new BadRequestException('The discount is more than the subtotal.');
+    }
+    const maxAmount =
+      subtotal === null
+        ? dto.discount.value
+        : discountAmountOn(dto.discount, subtotal);
 
     const open = await this.prisma.managerApprovalRequest.count({
       where: {
@@ -235,6 +285,8 @@ export class RemoteApprovalService {
         discountType: dto.discount.type,
         discountValue: dto.discount.value,
         orderId: dto.orderId ?? null,
+        subtotal,
+        maxAmount,
         status: 'pending',
         expiresAt: new Date(
           now.getTime() + REMOTE_APPROVAL_LIMITS.requestTtlMs,
@@ -250,6 +302,7 @@ export class RemoteApprovalService {
       {
         discountType: dto.discount.type,
         discountValue: dto.discount.value,
+        maxAmount,
         ...(dto.orderId && { orderId: dto.orderId }),
       },
       context,
@@ -367,6 +420,26 @@ export class RemoteApprovalService {
         throw RemoteApprovalService.closed(row.claimedAt ? 'claimed' : status);
       }
       if (row.orderId) await this.loadOpenOrder(tx, businessId, row.orderId);
+      // The approver must still be an active manager here (a demotion or
+      // removal since the decision voids it), as the PIN path checks at issue.
+      const approver = row.decidedByMemberId
+        ? await tx.businessUser.findFirst({
+            where: {
+              id: row.decidedByMemberId,
+              restaurantId: businessId,
+              userId: row.decidedByUserId,
+              status: 'active',
+            },
+            select: { role: true },
+          })
+        : null;
+      if (!approver || !isManagerOrAbove(approver.role)) {
+        throw new ForbiddenException({
+          code: 'MANAGER_APPROVAL_NOT_MEMBER',
+          message:
+            'The manager who approved this is no longer a manager here. Ask again.',
+        });
+      }
 
       // Only one claim can win; a replay finds `claimedAt` set.
       const won = await tx.managerApprovalRequest.updateMany({
@@ -384,13 +457,15 @@ export class RemoteApprovalService {
       const approval = await tx.managerApproval.create({
         data: {
           restaurantId: businessId,
-          approverMemberId: row.decidedByMemberId ?? row.decidedByUserId,
+          approverMemberId: row.decidedByMemberId!,
           approverUserId: row.decidedByUserId,
           requestedByUserId: row.requestedByUserId,
           action: 'discount',
           discountType: row.discountType,
           discountValue: row.discountValue,
           orderId: row.orderId,
+          // What the approver saw it take off: the order routes refuse more.
+          maxAmount: row.maxAmount,
           tokenHash,
           expiresAt,
         },
@@ -469,23 +544,10 @@ export class RemoteApprovalService {
     const orderOf = new Map(orders.map((o) => [o.id, o]));
     return rows.map((r) => {
       const order = r.orderId ? orderOf.get(r.orderId) : undefined;
-      const pricing = (order?.pricing ?? null) as { subtotal?: unknown } | null;
-      const subtotal = Number(pricing?.subtotal);
       const value = Number(r.discountValue);
-      const hasSubtotal = !!order && Number.isFinite(subtotal);
-      // What the discount takes off, for the approver to read (display only;
-      // the order routes compute and apply the real one). Unknown for a
-      // percentage on a new sale the server hasn't priced yet.
-      const amount =
-        r.discountType === 'fixed'
-          ? value
-          : hasSubtotal
-            ? new Prisma.Decimal(subtotal)
-                .times(value)
-                .dividedBy(100)
-                .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
-                .toNumber()
-            : null;
+      // The cap the approver approves; what the order routes enforce.
+      const amount = r.maxAmount === null ? null : Number(r.maxAmount);
+      const subtotal = r.subtotal === null ? null : Number(r.subtotal);
       return {
         id: r.id,
         action: 'discount' as const,
@@ -499,11 +561,14 @@ export class RemoteApprovalService {
           name: nameOf.get(r.requestedByUserId) ?? null,
         },
         // Server values of the bound order only; a new sale has none yet.
+        /** `order`: the order's own; `till`: the cart subtotal the till quoted. */
+        subtotal,
+        subtotalSource: order ? ('order' as const) : ('till' as const),
         order: order
           ? {
               id: order.id,
               orderNumber: order.orderNumber,
-              subtotal: hasSubtotal ? subtotal : null,
+              subtotal,
               currency: order.currency,
             }
           : null,
@@ -560,7 +625,24 @@ export class RemoteApprovalService {
     context: AuditContext | undefined,
     now: Date,
   ): Promise<{ via: RemoteApprovalReauthMethod; deviceId: string | null }> {
-    const methods = reauthMethodsFor(approver.userId, evidence, now);
+    let methods = reauthMethodsFor(approver.userId, evidence, now);
+    // A brake on guessing the password from a stolen session: after
+    // REAUTH_MAX_FAILURES wrong ones in the window, only the phone or a fresh
+    // sign-in can approve (Better Auth's sign-in limits don't cover this path).
+    if (methods.includes('password')) {
+      const misses = await this.prisma.auditLog.count({
+        where: {
+          restaurantId: businessId,
+          userId: approver.userId,
+          action: 'manager_approval.remote_reauth_refused',
+          createdAt: { gt: new Date(now.getTime() - REAUTH_FAILURE_WINDOW_MS) },
+          details: { path: ['code'], equals: 'REAUTH_FAILED' },
+        },
+      });
+      if (misses >= REAUTH_MAX_FAILURES) {
+        methods = methods.filter((m) => m !== 'password');
+      }
+    }
     const method = dto.reauth?.method;
     const refuse = async (code: 'REAUTH_REQUIRED' | 'REAUTH_FAILED') => {
       await this.auditLogService.create(
@@ -650,6 +732,15 @@ export class RemoteApprovalService {
     const row = await this.decideGuard(businessId, approver, requestId);
     if (row.status !== 'pending')
       return this.repeatOrClosed(row, approver, 'approved', now);
+    // The token names the approving membership, like the PIN path's (a
+    // franchise owner without a membership here approves at the till).
+    if (!approver.memberId) {
+      throw new ForbiddenException({
+        code: 'MANAGER_APPROVAL_NOT_MEMBER',
+        message:
+          'Only a manager or owner with a membership at this location can approve remotely.',
+      });
+    }
     if (row.expiresAt <= now) throw RemoteApprovalService.closed('expired');
 
     const { via, deviceId } = await this.assertReauth(
@@ -662,27 +753,29 @@ export class RemoteApprovalService {
       now,
     );
 
-    // R-N13: a daily cap per approver limits what a phished phone can do.
-    const today = await this.prisma.managerApprovalRequest.count({
-      where: {
-        restaurantId: businessId,
-        decidedByUserId: approver.userId,
-        status: 'approved',
-        decidedAt: { gt: new Date(now.getTime() - 24 * 3_600_000) },
-      },
-    });
-    if (today >= REMOTE_APPROVAL_LIMITS.maxApprovalsPerApproverPerDay) {
-      throw new HttpException(
-        {
-          code: 'MANAGER_APPROVAL_REQUEST_LIMIT',
-          message:
-            'You reached today’s limit of remote approvals. Approve at the till.',
-        },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
-
     const decided = await this.prisma.$transaction(async (tx) => {
+      // R-N13: a daily cap per approver limits what a phished phone can do.
+      // Counted under a per-approver lock, so parallel approvals can't each
+      // see one below the cap.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`remote-approval:${businessId}:${approver.userId}`}))`;
+      const today = await tx.managerApprovalRequest.count({
+        where: {
+          restaurantId: businessId,
+          decidedByUserId: approver.userId,
+          status: 'approved',
+          decidedAt: { gt: new Date(now.getTime() - 24 * 3_600_000) },
+        },
+      });
+      if (today >= REMOTE_APPROVAL_LIMITS.maxApprovalsPerApproverPerDay) {
+        throw new HttpException(
+          {
+            code: 'MANAGER_APPROVAL_REQUEST_LIMIT',
+            message:
+              'You reached today’s limit of remote approvals. Approve at the till.',
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
       if (row.orderId) await this.loadOpenOrder(tx, businessId, row.orderId);
       const won = await tx.managerApprovalRequest.updateMany({
         where: {

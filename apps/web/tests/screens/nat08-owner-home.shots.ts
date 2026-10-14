@@ -201,6 +201,7 @@ test('deny and expiry: the till hears both; an expired request can’t be approv
   const create = () =>
     staff.call<{ id: string }>('POST', `${biz()}/manager-approvals/requests`, {
       discount: { type: 'percentage', value: 30 },
+      subtotal: 600,
     });
   const denied = await create();
   await manager.call('POST', `${biz()}/manager-approvals/${denied.id}/reject`);
@@ -305,6 +306,8 @@ test('end to end: STAFF asks on a phone, the owner approves on Owner home, the t
   await phone.goto(`${host.business.base}/owner?approval=${request.id}`);
   const sheet = phone.getByRole('dialog', { name: 'Approve a discount?' });
   await expect(sheet.getByText('25% off')).toBeVisible({ timeout: 30_000 });
+  // The approver sees the server-quoted cart and the most it takes off.
+  await expect(sheet.getByText(/subtotal ₹40\.00 · takes off ₹10\.00/)).toBeVisible();
   // Outside the app there's no phone biometric: the password is the re-auth.
   await sheet.getByLabel('Your password').fill(PASSWORD);
   await sheet.screenshot({ path: `${OUT}approval-sheet-password-393-light.png` });
@@ -333,6 +336,7 @@ test('end to end: STAFF asks on a phone, the owner approves on Owner home, the t
   writeFileSync(`${DATA}/nat08-e2e-order.json`, JSON.stringify(row, null, 2));
   expect(row.pricing.discountType).toBe('percentage');
   expect(Number(row.pricing.discountValue)).toBe(25);
+  expect(Number(row.pricing.discountAmount)).toBe(10);
   const used = await db<{ used_at: Date | null; via: string }>(
     `select a.used_at, r.decided_via as via from manager_approval_requests r join manager_approvals a on a.id = r.approval_id where r.id = $1 and r.restaurant_id = $2`,
     [request.id, host.business.id],
@@ -350,6 +354,7 @@ test('Owner home and the approval sheet at 360/393/412, light and dark, with axe
   // Two waiting requests: a new sale (percentage) and a fixed amount.
   await staff.call('POST', `${biz()}/manager-approvals/requests`, {
     discount: { type: 'percentage', value: 15 },
+    subtotal: 1180,
   });
   await staff.call('POST', `${biz()}/manager-approvals/requests`, {
     discount: { type: 'fixed', value: 50 },
