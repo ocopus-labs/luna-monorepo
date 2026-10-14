@@ -114,6 +114,22 @@ export class AnonymizationService {
       // nothing more is sent (deliveries cascade).
       await tx.notificationRecipient.deleteMany({ where: { userId } });
 
+      // 3c. Offline (OFF-02b): their device PIN registrations go, and their
+      // display name leaves the issued-grant copies kept for replay checks
+      // (the signed copy on a device expires on its own, ≤ 5 days).
+      await tx.devicePinUser.deleteMany({ where: { userId } });
+      await tx.$executeRaw`
+        UPDATE "offline_grants"
+        SET "claims" = jsonb_set(
+          "claims", '{staff}',
+          (SELECT COALESCE(jsonb_agg(
+             CASE WHEN s->>'uid' = ${userId}
+                  THEN jsonb_set(s, '{name}', '"Deleted User"'::jsonb)
+                  ELSE s END), '[]'::jsonb)
+           FROM jsonb_array_elements("claims"->'staff') s))
+        WHERE "claims"->'staff' @> ${JSON.stringify([{ uid: userId }])}::jsonb
+      `;
+
       // 4. Delete auth artifacts
       await tx.session.deleteMany({ where: { userId } });
       await tx.account.deleteMany({ where: { userId } });

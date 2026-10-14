@@ -1990,9 +1990,9 @@ export const zClientMetricDto = z.object({
 
 export const zClientMetricsBatchDto = z.object({
     boot: z.enum([
+        'offline',
         'warm',
-        'cold',
-        'offline'
+        'cold'
     ]),
     memory: z.enum([
         'unknown',
@@ -3017,6 +3017,17 @@ export const zDeviceHeartbeatResponseDto = z.object({
 export const zDevicePersonDto = z.object({
     id: z.string(),
     name: z.string().nullable()
+});
+
+export const zDevicePinUserRemovedResponseDto = z.object({
+    deviceId: z.string(),
+    removed: z.boolean()
+});
+
+export const zDevicePinUserResponseDto = z.object({
+    deviceId: z.string(),
+    setAt: z.string(),
+    userId: z.string()
 });
 
 export const zDeviceSignedInDto = z.object({
@@ -4899,6 +4910,46 @@ export const zNoSaleDto = z.object({
 export const zNoSaleResponseDto = z.object({
     recordedAt: z.string(),
     sessionId: z.string().nullable()
+});
+
+export const zOfflineGrantPublicKeyDto = z.object({
+    active: z.boolean(),
+    alg: z.enum(['EdDSA']),
+    crv: z.enum(['Ed25519']),
+    kid: z.string(),
+    kty: z.enum(['OKP']),
+    x: z.string()
+});
+
+export const zOfflineGrantKeysResponseDto = z.object({
+    keys: z.array(zOfflineGrantPublicKeyDto)
+});
+
+export const zOfflineGrantResponseDto = z.object({
+    expiresAt: z.string(),
+    grant: z.string(),
+    grantId: z.string(),
+    issuedAt: z.string(),
+    kid: z.string(),
+    serverTime: z.string(),
+    staffCount: z.number()
+});
+
+export const zOfflineSettingsResponseDto = z.object({
+    approveMaxPct: z.number(),
+    approveMaxPerOrder: z.number(),
+    approvePerPeriod: z.number(),
+    cashPerPeriod: z.number(),
+    currency: z.string(),
+    enabled: z.boolean(),
+    tenders: z.array(z.enum([
+        'cash',
+        'card_terminal',
+        'upi_unverified'
+    ])),
+    upiPerTxn: z.number(),
+    version: z.number(),
+    windowHours: z.number()
 });
 
 export const zOnDutyEntryDto = z.object({
@@ -9417,6 +9468,22 @@ export const zUpdateModifierGroupDto = z.object({
     sortOrder: z.number().optional()
 });
 
+export const zUpdateOfflineSettingsDto = z.object({
+    approveMaxPct: z.number().optional(),
+    approveMaxPerOrder: z.number().optional(),
+    approvePerPeriod: z.number().optional(),
+    cashPerPeriod: z.number().optional(),
+    enabled: z.boolean().optional(),
+    expectedVersion: z.number().gte(0).optional(),
+    tenders: z.array(z.enum([
+        'cash',
+        'card_terminal',
+        'upi_unverified'
+    ])).optional(),
+    upiPerTxn: z.number().optional(),
+    windowHours: z.number().optional()
+});
+
 export const zUpdateOnboardingStateDto = z.object({
     complete: z.boolean().optional(),
     completed: z.record(z.string(), z.boolean()).optional(),
@@ -13443,6 +13510,20 @@ export const zDailySummaryControllerVerifyPath = z.object({
 
 export const zDailySummaryControllerVerifyResponse = zNotificationRecipientResponseDto;
 
+export const zOfflineSettingsControllerGetPath = z.object({
+    businessId: z.string()
+});
+
+export const zOfflineSettingsControllerGetResponse = zOfflineSettingsResponseDto;
+
+export const zOfflineSettingsControllerUpdateBody = zUpdateOfflineSettingsDto;
+
+export const zOfflineSettingsControllerUpdatePath = z.object({
+    businessId: z.string()
+});
+
+export const zOfflineSettingsControllerUpdateResponse = zOfflineSettingsResponseDto;
+
 export const zOnboardingControllerGetStatusPath = z.object({
     businessId: z.string()
 });
@@ -15061,6 +15142,8 @@ export const zDesktopUpdateControllerLatestResponse = z.union([
     z.void()
 ]);
 
+export const zOfflineGrantControllerKeysResponse = zOfflineGrantKeysResponseDto;
+
 export const zDevicePublicControllerRegisterBody = zRegisterDeviceDto;
 
 export const zDevicePublicControllerRegisterResponse = zRegisterDeviceResponseDto;
@@ -15080,6 +15163,24 @@ export const zDevicePublicControllerSetOwnModePath = z.object({
 });
 
 export const zDevicePublicControllerSetOwnModeResponse = zDeviceHeartbeatResponseDto;
+
+export const zOfflineGrantControllerIssuePath = z.object({
+    deviceId: z.string()
+});
+
+export const zOfflineGrantControllerIssueResponse = zOfflineGrantResponseDto;
+
+export const zOfflineGrantControllerRemovePinPath = z.object({
+    deviceId: z.string()
+});
+
+export const zOfflineGrantControllerRemovePinResponse = zDevicePinUserRemovedResponseDto;
+
+export const zOfflineGrantControllerRegisterPinPath = z.object({
+    deviceId: z.string()
+});
+
+export const zOfflineGrantControllerRegisterPinResponse = zDevicePinUserResponseDto;
 
 export const zDisplayControllerGetDisplayQueuePath = z.object({
     slug: z.string()

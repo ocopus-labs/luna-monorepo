@@ -40,6 +40,8 @@ export * from './push';
 export * from './remote-approval';
 export * from './read-layer';
 export * from './change-feed';
+export * from './canonical';
+export * from './offline-grant';
 export * from './media';
 export * from './client-telemetry';
 export * from './nav-capabilities';

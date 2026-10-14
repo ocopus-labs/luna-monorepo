@@ -172,3 +172,75 @@ export async function resolveBusinessMembership(
     franchiseAccess: true,
   };
 }
+
+/**
+ * The effective business role of each of `userIds` in `businessId`, with the
+ * same rules as {@link resolveBusinessMembership} (bans, active direct rows,
+ * franchise owners through an active franchise, the higher rank winning), in
+ * a fixed number of queries. Users with no access are absent from the map.
+ * For lists that must agree with the guard (the offline grant's staff).
+ */
+export async function resolveBusinessRoles(
+  prisma: MembershipPrisma,
+  businessId: string,
+  userIds: readonly string[],
+  now = new Date(),
+): Promise<Map<string, string>> {
+  const roles = new Map<string, string>();
+  const ids = [...new Set(userIds.filter(Boolean))];
+  if (!businessId || ids.length === 0) return roles;
+
+  const business = await prisma.restaurant.findUnique({
+    where: { id: businessId },
+    select: { franchiseId: true },
+  });
+  if (!business) return roles;
+
+  const [users, rows] = await Promise.all([
+    prisma.user.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, banned: true, banExpires: true },
+    }),
+    prisma.businessUser.findMany({
+      where: {
+        restaurantId: businessId,
+        userId: { in: ids },
+        status: 'active',
+      },
+      select: { userId: true, role: true },
+    }),
+  ]);
+
+  const franchiseRoles = new Map<string, string>();
+  if (business.franchiseId) {
+    const franchise = await prisma.franchise.findUnique({
+      where: { id: business.franchiseId },
+      select: { status: true },
+    });
+    if (franchise?.status === 'active') {
+      const fus = await prisma.franchiseUser.findMany({
+        where: {
+          franchiseId: business.franchiseId,
+          userId: { in: ids },
+          status: 'active',
+        },
+        select: { userId: true, role: true },
+      });
+      for (const fu of fus) {
+        const role = mapFranchiseRoleToBusinessRole(fu.role);
+        if (role) franchiseRoles.set(fu.userId, role);
+      }
+    }
+  }
+
+  const direct = new Map(rows.map((r) => [r.userId, r.role]));
+  for (const user of users) {
+    if (isUserBanned(user, now)) continue;
+    const a = direct.get(user.id);
+    const f = franchiseRoles.get(user.id);
+    const role =
+      a && f ? (getRoleRank(f) > getRoleRank(a) ? f : a) : (a ?? f ?? null);
+    if (role) roles.set(user.id, role);
+  }
+  return roles;
+}

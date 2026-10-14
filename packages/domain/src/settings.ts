@@ -42,6 +42,8 @@ export const SETTINGS_SECTIONS = [
   'aggregators',
   /** `settings.notifications.dailySummary`: the owner's daily summary (`PUT …/notifications/daily-summary`). */
   'notifications',
+  /** `settings.offline`: offline grant window and caps (`PUT …/offline/settings`, owners; OFF-02b). */
+  'offline',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 

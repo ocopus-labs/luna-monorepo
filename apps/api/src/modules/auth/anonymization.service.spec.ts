@@ -287,6 +287,8 @@ describe('AnonymizationService.anonymizeUser — team invitations', () => {
       teamInvitation: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       restaurant: { findMany: jest.fn().mockResolvedValue([]) },
       customer: { updateMany: jest.fn() },
+      devicePinUser: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      $executeRaw: jest.fn().mockResolvedValue(0),
       session: { deleteMany: jest.fn() },
       account: { deleteMany: jest.fn() },
       auditLog: { updateMany: jest.fn() },
@@ -364,6 +366,7 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       $executeRaw: jest.fn().mockResolvedValue(6),
+      devicePinUser: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       session: { deleteMany: jest.fn() },
       account: { deleteMany: jest.fn() },
       auditLog: { updateMany: jest.fn() },
@@ -432,7 +435,28 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
   it('owns no business: no customer erase at all', async () => {
     const tx = makeTx([]);
     await run(tx);
-    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    // Only the offline-grant name redaction runs as raw SQL; no customer erase.
+    const texts = tx.$executeRaw.mock.calls.map((call: unknown[]) =>
+      (call[0] as TemplateStringsArray).join('?'),
+    );
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toContain('"offline_grants"');
     expect(tx.order.findMany).not.toHaveBeenCalled();
+  });
+
+  it('drops their device PIN registrations and their name from issued offline grants (OFF-02b)', async () => {
+    const tx = makeTx([]);
+    await run(tx);
+    expect(tx.devicePinUser.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u-1' },
+    });
+    const [strings, ...values] = tx.$executeRaw.mock.calls[0] as [
+      TemplateStringsArray,
+      ...unknown[],
+    ];
+    const q = Prisma.sql(strings, ...(values as Prisma.Sql[]));
+    expect(q.text).toContain('UPDATE "offline_grants"');
+    expect(q.text).toContain('"Deleted User"');
+    expect(q.values).toEqual(['u-1', JSON.stringify([{ uid: 'u-1' }])]);
   });
 });

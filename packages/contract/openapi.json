@@ -8454,9 +8454,9 @@
         "properties": {
           "boot": {
             "enum": [
+              "offline",
               "warm",
-              "cold",
-              "offline"
+              "cold"
             ],
             "type": "string"
           },
@@ -13247,6 +13247,40 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "DevicePinUserRemovedResponseDto": {
+        "properties": {
+          "deviceId": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deviceId",
+          "removed"
+        ],
+        "type": "object"
+      },
+      "DevicePinUserResponseDto": {
+        "properties": {
+          "deviceId": {
+            "type": "string"
+          },
+          "setAt": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "deviceId",
+          "userId",
+          "setAt"
         ],
         "type": "object"
       },
@@ -20257,6 +20291,156 @@
           "recipients",
           "used",
           "cap"
+        ],
+        "type": "object"
+      },
+      "OfflineGrantKeysResponseDto": {
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/OfflineGrantPublicKeyDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "type": "object"
+      },
+      "OfflineGrantPublicKeyDto": {
+        "properties": {
+          "active": {
+            "description": "The key new grants are signed with.",
+            "type": "boolean"
+          },
+          "alg": {
+            "enum": [
+              "EdDSA"
+            ],
+            "type": "string"
+          },
+          "crv": {
+            "enum": [
+              "Ed25519"
+            ],
+            "type": "string"
+          },
+          "kid": {
+            "type": "string"
+          },
+          "kty": {
+            "enum": [
+              "OKP"
+            ],
+            "type": "string"
+          },
+          "x": {
+            "description": "base64url raw 32-byte public key.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kty",
+          "crv",
+          "alg",
+          "kid",
+          "x",
+          "active"
+        ],
+        "type": "object"
+      },
+      "OfflineGrantResponseDto": {
+        "properties": {
+          "expiresAt": {
+            "type": "string"
+          },
+          "grant": {
+            "description": "Compact JWS (`EdDSA`): verify with `GET /devices/grant-keys`, then store.",
+            "type": "string"
+          },
+          "grantId": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "type": "string"
+          },
+          "kid": {
+            "type": "string"
+          },
+          "serverTime": {
+            "type": "string"
+          },
+          "staffCount": {
+            "description": "How many people can unlock this device offline.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "grant",
+          "grantId",
+          "kid",
+          "issuedAt",
+          "expiresAt",
+          "serverTime",
+          "staffCount"
+        ],
+        "type": "object"
+      },
+      "OfflineSettingsResponseDto": {
+        "properties": {
+          "approveMaxPct": {
+            "type": "number"
+          },
+          "approveMaxPerOrder": {
+            "type": "number"
+          },
+          "approvePerPeriod": {
+            "type": "number"
+          },
+          "cashPerPeriod": {
+            "type": "number"
+          },
+          "currency": {
+            "description": "ISO 4217 code the amounts are in (the business currency).",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "tenders": {
+            "items": {
+              "enum": [
+                "cash",
+                "card_terminal",
+                "upi_unverified"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "upiPerTxn": {
+            "type": "number"
+          },
+          "version": {
+            "description": "`settings.versions.offline`; send back as `expectedVersion`.",
+            "type": "number"
+          },
+          "windowHours": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "tenders",
+          "enabled",
+          "windowHours",
+          "cashPerPeriod",
+          "upiPerTxn",
+          "approveMaxPct",
+          "approveMaxPerOrder",
+          "approvePerPeriod",
+          "currency",
+          "version"
         ],
         "type": "object"
       },
@@ -34088,6 +34272,50 @@
             "type": "boolean"
           },
           "sortOrder": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateOfflineSettingsDto": {
+        "properties": {
+          "approveMaxPct": {
+            "type": "number"
+          },
+          "approveMaxPerOrder": {
+            "type": "number"
+          },
+          "approvePerPeriod": {
+            "type": "number"
+          },
+          "cashPerPeriod": {
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "description": "The version loaded; a stale one is 409 SETTINGS_CONFLICT.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "tenders": {
+            "items": {
+              "enum": [
+                "cash",
+                "card_terminal",
+                "upi_unverified"
+              ],
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "upiPerTxn": {
+            "type": "number"
+          },
+          "windowHours": {
+            "description": "24–120 hours (1–5 days).",
             "type": "number"
           }
         },
@@ -53551,6 +53779,74 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/offline/settings": {
+      "get": {
+        "operationId": "OfflineSettingsController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineSettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "OfflineSettings"
+        ]
+      },
+      "put": {
+        "operationId": "OfflineSettingsController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOfflineSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineSettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "OfflineSettings"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/onboarding": {
       "get": {
         "operationId": "OnboardingController_getStatus",
@@ -61870,6 +62166,28 @@
         ]
       }
     },
+    "/api/v1/devices/grant-keys": {
+      "get": {
+        "operationId": "OfflineGrantController_keys",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineGrantKeysResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The public keys grants are signed with (active first, then the next and\nretiring ones during a rotation). Public: no secrets, cacheable.",
+        "tags": [
+          "OfflineGrant"
+        ]
+      }
+    },
     "/api/v1/devices/register": {
       "post": {
         "operationId": "DevicePublicController_register",
@@ -61981,6 +62299,97 @@
         "summary": "What this shared device opens as (NAT-04): the app's own device settings\nand the mode step right after pairing, before anyone has signed in. The\ndevice's signature is the credential, like the heartbeat. A mode only\npicks the start screen and the nav order; what anyone may do on the\ndevice still comes from their own role, so no session is needed.\nAudited. A personal device has no server mode (404 `DEVICE_NOT_FOUND`).",
         "tags": [
           "DevicePublic"
+        ]
+      }
+    },
+    "/api/v1/devices/{deviceId}/offline-grant": {
+      "post": {
+        "operationId": "OfflineGrantController_issue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineGrantResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "A fresh signed grant for this device (sliding: the app asks on every\nonline start and hourly). 403 `OFFLINE_GRANT_DEVICE_INELIGIBLE` on a\npersonal device, 401 `DEVICE_REVOKED` on a removed one, 403\n`BUSINESS_SUSPENDED`, `OFFLINE_GRANT_DISABLED`, `OFFLINE_ROLE_INELIGIBLE`;\n503 `OFFLINE_GRANT_UNAVAILABLE` without a signing key.",
+        "tags": [
+          "OfflineGrant"
+        ]
+      }
+    },
+    "/api/v1/devices/{deviceId}/pin-users/me": {
+      "delete": {
+        "operationId": "OfflineGrantController_removePin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicePinUserRemovedResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "\"I removed my device PIN here\" (sign-out, or the user's choice).",
+        "tags": [
+          "OfflineGrant"
+        ]
+      },
+      "put": {
+        "operationId": "OfflineGrantController_registerPin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicePinUserResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "\"I set a device PIN here\" (the PIN never leaves the device).",
+        "tags": [
+          "OfflineGrant"
         ]
       }
     },

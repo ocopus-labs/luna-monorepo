@@ -5783,6 +5783,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/offline/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OfflineSettingsController_get"];
+        put: operations["OfflineSettingsController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/onboarding": {
         parameters: {
             query?: never;
@@ -8733,6 +8749,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devices/grant-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The public keys grants are signed with (active first, then the next and
+         *     retiring ones during a rotation). Public: no secrets, cacheable.
+         */
+        get: operations["OfflineGrantController_keys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices/register": {
         parameters: {
             query?: never;
@@ -8793,6 +8829,47 @@ export interface paths {
         put: operations["DevicePublicController_setOwnMode"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{deviceId}/offline-grant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A fresh signed grant for this device (sliding: the app asks on every
+         *     online start and hourly). 403 `OFFLINE_GRANT_DEVICE_INELIGIBLE` on a
+         *     personal device, 401 `DEVICE_REVOKED` on a removed one, 403
+         *     `BUSINESS_SUSPENDED`, `OFFLINE_GRANT_DISABLED`, `OFFLINE_ROLE_INELIGIBLE`;
+         *     503 `OFFLINE_GRANT_UNAVAILABLE` without a signing key.
+         */
+        post: operations["OfflineGrantController_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{deviceId}/pin-users/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** "I set a device PIN here" (the PIN never leaves the device). */
+        put: operations["OfflineGrantController_registerPin"];
+        post?: never;
+        /** "I removed my device PIN here" (sign-out, or the user's choice). */
+        delete: operations["OfflineGrantController_removePin"];
         options?: never;
         head?: never;
         patch?: never;
@@ -12672,7 +12749,7 @@ export interface components {
         };
         ClientMetricsBatchDto: {
             /** @enum {string} */
-            boot: "warm" | "cold" | "offline";
+            boot: "offline" | "warm" | "cold";
             /** @enum {string} */
             memory: "unknown" | "low" | "high" | "mid";
             metrics: components["schemas"]["ClientMetricDto"][];
@@ -14155,6 +14232,15 @@ export interface components {
             id: string;
             /** @description Display name; null for a user without one. */
             name: string | null;
+        };
+        DevicePinUserRemovedResponseDto: {
+            deviceId: string;
+            removed: boolean;
+        };
+        DevicePinUserResponseDto: {
+            deviceId: string;
+            setAt: string;
+            userId: string;
         };
         DeviceSignedInDto: {
             /** @description ISO time the session was last refreshed. */
@@ -16148,6 +16234,47 @@ export interface components {
             recipients: components["schemas"]["NotificationRecipientViewDto"][];
             /** @description Active plus waiting, against `cap`. */
             used: number;
+        };
+        OfflineGrantKeysResponseDto: {
+            keys: components["schemas"]["OfflineGrantPublicKeyDto"][];
+        };
+        OfflineGrantPublicKeyDto: {
+            /** @description The key new grants are signed with. */
+            active: boolean;
+            /** @enum {string} */
+            alg: "EdDSA";
+            /** @enum {string} */
+            crv: "Ed25519";
+            kid: string;
+            /** @enum {string} */
+            kty: "OKP";
+            /** @description base64url raw 32-byte public key. */
+            x: string;
+        };
+        OfflineGrantResponseDto: {
+            expiresAt: string;
+            /** @description Compact JWS (`EdDSA`): verify with `GET /devices/grant-keys`, then store. */
+            grant: string;
+            grantId: string;
+            issuedAt: string;
+            kid: string;
+            serverTime: string;
+            /** @description How many people can unlock this device offline. */
+            staffCount: number;
+        };
+        OfflineSettingsResponseDto: {
+            approveMaxPct: number;
+            approveMaxPerOrder: number;
+            approvePerPeriod: number;
+            cashPerPeriod: number;
+            /** @description ISO 4217 code the amounts are in (the business currency). */
+            currency: string;
+            enabled: boolean;
+            tenders: ("cash" | "card_terminal" | "upi_unverified")[];
+            upiPerTxn: number;
+            /** @description `settings.versions.offline`; send back as `expectedVersion`. */
+            version: number;
+            windowHours: number;
         };
         OnDutyEntryDto: {
             businessUserId: string | null;
@@ -20301,6 +20428,19 @@ export interface components {
             options?: components["schemas"]["ModifierGroupOptionDto"][];
             required?: boolean;
             sortOrder?: number;
+        };
+        UpdateOfflineSettingsDto: {
+            approveMaxPct?: number;
+            approveMaxPerOrder?: number;
+            approvePerPeriod?: number;
+            cashPerPeriod?: number;
+            enabled?: boolean;
+            /** @description The version loaded; a stale one is 409 SETTINGS_CONFLICT. */
+            expectedVersion?: number;
+            tenders?: ("cash" | "card_terminal" | "upi_unverified")[];
+            upiPerTxn?: number;
+            /** @description 24–120 hours (1–5 days). */
+            windowHours?: number;
         };
         UpdateOnboardingStateDto: {
             /**
@@ -30854,6 +30994,52 @@ export interface operations {
             };
         };
     };
+    OfflineSettingsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    OfflineSettingsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOfflineSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineSettingsResponseDto"];
+                };
+            };
+        };
+    };
     OnboardingController_getStatus: {
         parameters: {
             query?: never;
@@ -35704,6 +35890,25 @@ export interface operations {
             };
         };
     };
+    OfflineGrantController_keys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineGrantKeysResponseDto"];
+                };
+            };
+        };
+    };
     DevicePublicController_register: {
         parameters: {
             query?: never;
@@ -35773,6 +35978,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviceHeartbeatResponseDto"];
+                };
+            };
+        };
+    };
+    OfflineGrantController_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineGrantResponseDto"];
+                };
+            };
+        };
+    };
+    OfflineGrantController_registerPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevicePinUserResponseDto"];
+                };
+            };
+        };
+    };
+    OfflineGrantController_removePin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevicePinUserRemovedResponseDto"];
                 };
             };
         };

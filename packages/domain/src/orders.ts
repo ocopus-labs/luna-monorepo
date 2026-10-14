@@ -87,6 +87,12 @@ export type OrderItemCancelReason = (typeof ORDER_ITEM_CANCEL_REASONS)[number];
 export const ORDER_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 export type OrderPriority = (typeof ORDER_PRIORITIES)[number];
 
+/**
+ * The largest discount a STAFF member may give without a manager (online: a
+ * manager role or a single-use approval token; offline: the grant's caps).
+ */
+export const STAFF_MAX_DISCOUNT_PERCENT = 20;
+
 /** Order-level discounts. Coupons use a different vocabulary (`COUPON_DISCOUNT_TYPES`). */
 export const ORDER_DISCOUNT_TYPES = ['percentage', 'fixed'] as const;
 export type OrderDiscountType = (typeof ORDER_DISCOUNT_TYPES)[number];
