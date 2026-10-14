@@ -30,7 +30,7 @@ const SPA = (process.env.E2E_SPA_URL ?? 'http://localhost:5192').replace(/\/$/, 
 const THEMES = ['light', 'dark'] as const;
 
 let host: Owner;
-let stations: { id: string; name: string }[] = [];
+const stations: { id: string; name: string }[] = [];
 
 /** Runs in the page before the app: the fake transport and this device's printers. */
 function preview(seed: { stations: { id: string; name: string }[] }) {

@@ -242,7 +242,10 @@ export class CashDrawerService {
         createdAt: recordedAt,
       },
     });
-    return { recordedAt: recordedAt.toISOString(), sessionId: open?.id ?? null };
+    return {
+      recordedAt: recordedAt.toISOString(),
+      sessionId: open?.id ?? null,
+    };
   }
 
   /**

@@ -72,7 +72,10 @@ describe('PrintService', () => {
         ),
         'utf8',
       ),
-    ) as Record<string, { data: ReceiptData & { timestamp: string }; hex: string }>;
+    ) as Record<
+      string,
+      { data: ReceiptData & { timestamp: string }; hex: string }
+    >;
 
     beforeEach(() => {
       jest

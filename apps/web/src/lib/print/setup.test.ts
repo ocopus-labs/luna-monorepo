@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_PRINTER_CONFIG, type ConfiguredPrinter } from '@ocopus/client-core';
+import {
+  EMPTY_PRINTER_CONFIG,
+  type ConfiguredPrinter,
+  type DevicePrinterConfig,
+} from '@ocopus/client-core';
 import { offeredTransports, printerRoles, statusView, withStationPrinter } from './setup';
 
 const lan: ConfiguredPrinter = {
@@ -42,7 +46,7 @@ describe('printer setup', () => {
   });
 
   it('lists a printer’s roles and maps stations', () => {
-    let cfg = {
+    let cfg: DevicePrinterConfig = {
       ...EMPTY_PRINTER_CONFIG,
       printers: [lan],
       receiptPrinterId: 'p1',
