@@ -3,6 +3,8 @@ import { inventoryKeys } from '../inventory/api';
 import { ordersKeys } from '../orders/api';
 import { posKeys } from '../pos/api';
 import { floorKeys, tablesKeys } from '../tables/api';
+import type { ChangeFeedEntry } from './changes';
+import { changeCursorUsable } from './changes';
 import type { ReadFreshness } from './persist';
 import type { SyncState, SyncStateDiff, TimedSyncState } from './sync-state';
 import { diffSyncState } from './sync-state';
@@ -22,7 +24,7 @@ const H = 60 * M;
 export interface CatchUpStep {
   readonly key: QueryKey;
   /** Why it is in the plan (tests, logging). */
-  readonly reason: 'volatile' | 'menu' | 'stock' | 'floor' | 'stations' | 'settings';
+  readonly reason: 'volatile' | 'menu' | 'stock' | 'floor' | 'stations' | 'settings' | 'feed';
 }
 
 /**
@@ -43,6 +45,41 @@ export function planCatchUp(businessId: string, diff: SyncStateDiff): CatchUpSte
   if (diff.menu) steps.push({ key: posKeys.menu(businessId), reason: 'menu' });
   steps.push({ key: inventoryKeys.stockStates(businessId), reason: 'stock' });
   if (diff.floorAreas.length) steps.push({ key: floorKeys.areas(businessId), reason: 'floor' });
+  if (diff.stations) steps.push({ key: ordersKeys.stations(businessId), reason: 'stations' });
+  if (diff.settings.includes('paymentMethods')) {
+    steps.push({ key: posKeys.settings(businessId), reason: 'settings' });
+  }
+  return steps;
+}
+
+/**
+ * The refetch plan from the change feed (OFF-02c, offline-write-brief §5.5):
+ * instead of refetching every volatile family after a reconnect, only the
+ * families the feed says moved, plus whatever the versions say (menu, floor,
+ * stations, tender settings). A device back from two hours offline with
+ * nothing changed makes one feed read and no refetch.
+ */
+export function planFromChanges(
+  businessId: string,
+  changes: readonly Pick<ChangeFeedEntry, 'entity'>[],
+  diff: SyncStateDiff,
+): CatchUpStep[] {
+  const moved = new Set(changes.map((c) => c.entity));
+  const steps: CatchUpStep[] = [];
+  if (moved.has('order')) {
+    steps.push({ key: posKeys.openOrders(businessId), reason: 'feed' });
+    steps.push({ key: ['biz', businessId, 'orders', 'kds'], reason: 'feed' });
+  }
+  if (moved.has('table')) {
+    steps.push({ key: posKeys.tables(businessId), reason: 'feed' });
+    steps.push({ key: tablesKeys.list(businessId), reason: 'feed' });
+  }
+  if (diff.menu || moved.has('menu')) steps.push({ key: posKeys.menu(businessId), reason: 'menu' });
+  if (moved.has('stock'))
+    steps.push({ key: inventoryKeys.stockStates(businessId), reason: 'stock' });
+  if (diff.floorAreas.length || moved.has('floor')) {
+    steps.push({ key: floorKeys.areas(businessId), reason: 'floor' });
+  }
   if (diff.stations) steps.push({ key: ordersKeys.stations(businessId), reason: 'stations' });
   if (diff.settings.includes('paymentMethods')) {
     steps.push({ key: posKeys.settings(businessId), reason: 'settings' });
@@ -114,6 +151,31 @@ export interface FreshnessOptions {
   readonly setTimer?: (fn: () => void, ms: number) => unknown;
   readonly clearTimer?: (handle: unknown) => void;
   readonly now?: () => number;
+  /**
+   * The change feed (OFF-02c): where this device's cursor stands per
+   * business, and how to read the feed. Without it a reconnect refetches
+   * every volatile family as before.
+   */
+  readonly changes?: ChangeFeedPort;
+}
+
+export interface ChangeFeedPort {
+  /** The cursor this device last caught up to for the business, or null. */
+  read(businessId: string): Promise<string | null>;
+  write(businessId: string, cursor: string): Promise<void>;
+  /** `drainChanges` bound to the client. */
+  drain(
+    businessId: string,
+    since: string,
+  ): Promise<
+    | {
+        readonly kind: 'done';
+        readonly cursor: string;
+        readonly changes: readonly ChangeFeedEntry[];
+        readonly more: boolean;
+      }
+    | { readonly kind: 'expired' }
+  >;
 }
 
 /** §5.7: stable families are checked this often while live, and while not. */
@@ -139,6 +201,8 @@ export interface FreshnessController {
 export interface CatchUpResult {
   readonly diff: SyncStateDiff;
   readonly requests: number;
+  /** How the volatile families were caught up on a reconnect. */
+  readonly via?: 'feed' | 'refetch';
 }
 
 export function createFreshness(opts: FreshnessOptions): FreshnessController {
@@ -177,21 +241,49 @@ export function createFreshness(opts: FreshnessOptions): FreshnessController {
         if (state.client?.minVersion) opts.onClientTooOld?.(state.client.minVersion);
         const prev = last && last.businessId === businessId ? last.state : null;
         last = { businessId, state };
+        const feed = opts.changes;
+        const head = state.changes;
         // First look this session: restored queries already refetch on their
         // own (persistentQuery), so only a reconnect plans the volatile set.
+        // The feed cursor starts from here (taken before those refetches land).
         if (!prev && reason !== 'reconnect') {
+          if (feed && head) await feed.write(businessId, head.cursor).catch(() => undefined);
           return { diff: diffSyncState(state, state), requests: 0 };
         }
         const diff = diffSyncState(prev, state);
         if (diff.capabilities && prev) opts.onCapabilitiesMoved?.();
         if (diff.settings.length && prev) opts.onSettingsMoved?.(diff.settings);
-        let steps = planCatchUp(businessId, diff);
         // A cadence/focus check (not a reconnect) only follows versions.
         if (reason === 'cadence' || reason === 'focus') {
-          steps = steps.filter((s) => s.reason !== 'volatile' && s.reason !== 'stock');
+          const steps = planCatchUp(businessId, diff).filter(
+            (s) => s.reason !== 'volatile' && s.reason !== 'stock',
+          );
+          const requests = await runCatchUp(opts.queryClient, steps);
+          return { diff, requests };
         }
-        const requests = await runCatchUp(opts.queryClient, steps);
-        return { diff, requests };
+        // A reconnect: through the feed when this device's cursor is still
+        // served (§5.5), else refetch every volatile family and restart the
+        // cursor from this sync-state (taken before the refetch).
+        if (feed && head) {
+          const stored = await feed.read(businessId).catch(() => null);
+          if (changeCursorUsable(stored, head.minCursor)) {
+            const drained = await feed.drain(businessId, stored!).catch(() => null);
+            if (drained?.kind === 'done' && !drained.more) {
+              if (opts.businessId() !== businessId) return null;
+              const requests = await runCatchUp(
+                opts.queryClient,
+                planFromChanges(businessId, drained.changes, diff),
+              );
+              await feed.write(businessId, drained.cursor).catch(() => undefined);
+              return { diff, requests, via: 'feed' };
+            }
+          }
+          const requests = await runCatchUp(opts.queryClient, planCatchUp(businessId, diff));
+          await feed.write(businessId, head.cursor).catch(() => undefined);
+          return { diff, requests, via: 'refetch' };
+        }
+        const requests = await runCatchUp(opts.queryClient, planCatchUp(businessId, diff));
+        return { diff, requests, via: 'refetch' };
       } catch {
         return null;
       } finally {

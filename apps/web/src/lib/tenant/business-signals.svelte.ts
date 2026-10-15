@@ -1,6 +1,7 @@
 import {
   businessSignalHandlers,
   createFreshness,
+  drainChanges,
   fetchSyncState,
   ordersSocketManager,
   resetReadFreshness,
@@ -9,6 +10,7 @@ import { useQueryClient, useRoom } from '@ocopus/client-core/svelte';
 import { toast } from '@ocopus/ui';
 import { browser } from '$app/environment';
 import { invalidate } from '$app/navigation';
+import { appLock } from '$lib/device/app-lock.svelte';
 import { publicEnv } from '$lib/env';
 import { readCache, wipeBusinessLocal } from '$lib/local/store';
 import { forgetImageRefs } from '$lib/pwa/offline-images';
@@ -38,6 +40,11 @@ import { browserStaffClient } from '$lib/session/staff';
  * The room is the business's own (`business:<id>`, membership checked by
  * the server at join); a payload naming another business is ignored.
  */
+/** Where this device's change-feed cursor is kept (business scope, like the data it covers). */
+const CHANGES_CURSOR_KEY = 'changes-cursor';
+/** The feed keeps 7 days of changes (§5.2); an older cursor is useless anyway. */
+const CHANGES_CURSOR_MAX_AGE_MS = 7 * 24 * 3_600_000;
+
 export function useBusinessSignals(
   businessId: () => string | null,
   slug: () => string | null,
@@ -84,7 +91,21 @@ export function useBusinessSignals(
         queryClient,
         businessId,
         fetchSyncState: (id) => fetchSyncState(browserStaffClient(), id),
-        onSkew: (ms) => readCache?.setSkew(ms),
+        onSkew: (ms) => {
+          readCache?.setSkew(ms);
+          // The server's clock re-anchors the device's high-water mark (OFF-02c).
+          void appLock.tickClock(Date.now() + ms).catch(() => undefined);
+        },
+        // OFF-02c: a reconnect catches up through the change feed when this
+        // device's cursor is still served (offline-write-brief §5.5).
+        changes: {
+          read: async (id) =>
+            (await readCache?.read<string>(id, CHANGES_CURSOR_KEY))?.value ?? null,
+          write: async (id, cursor) => {
+            await readCache?.write(id, CHANGES_CURSOR_KEY, cursor, CHANGES_CURSOR_MAX_AGE_MS);
+          },
+          drain: (id, since) => drainChanges(browserStaffClient(), id, since),
+        },
         onSettingsMoved: () => reloadContext(),
         onCapabilitiesMoved: () => reloadContext(),
         hidden: () => document.visibilityState === 'hidden',

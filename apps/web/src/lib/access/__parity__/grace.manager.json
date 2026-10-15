@@ -822,6 +822,11 @@
         "reason": null,
         "write": true
       },
+      "offline": {
+        "read": true,
+        "reason": null,
+        "write": false
+      },
       "features": {
         "read": true,
         "reason": null,

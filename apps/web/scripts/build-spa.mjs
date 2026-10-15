@@ -21,6 +21,15 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const env = { ...process.env, KIT_TARGET: 'spa' };
+
+// OFF-02c: without pinned offline grant keys the app trusts the keys the API
+// publishes (fine for development and staging). Production app builds must
+// pin them, or a device store written by an attacker could carry its own key.
+if (!process.env.PUBLIC_OFFLINE_GRANT_KEYS?.trim()) {
+  console.warn(
+    'build-spa: PUBLIC_OFFLINE_GRANT_KEYS is empty: offline grants are checked against the keys the API publishes. Pin them for production app builds.',
+  );
+}
 const out = process.env.KIT_OUT_DIR
   ? join(process.env.KIT_OUT_DIR, 'spa')
   : join(root, 'build-spa');

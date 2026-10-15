@@ -9,6 +9,10 @@ import {
   type NativeDeviceBridge,
   type NativeDeviceKeyInfo,
   type NativePrintTransport,
+  type OfflineClockStatus,
+  type OfflinePinBridge,
+  type OfflinePinStatus,
+  type OfflineUnlockResult,
 } from '@ocopus/client-core';
 import { goto } from '$app/navigation';
 import { kioskState, startKiosk, type KioskBridge } from '$lib/device/kiosk.svelte';
@@ -29,7 +33,8 @@ import { resolveDeepLink } from './shell';
  * - app facts for the `x-ocopus-client: desktop/<version>` header;
  * - `ocopus://` links (pairing, the sign-in callback) and the launch link;
  * - the system-browser sign-in (`openAuthSession`) and its "came back" signal;
- * - the save dialog for downloads; printing; the kiosk; the device PIN lock;
+ * - the save dialog for downloads; printing; the kiosk; the per-person device
+ *   PINs, the app lock and the clock high-water mark (OFF-02c);
  *   start with Windows; app updates.
  */
 
@@ -140,27 +145,28 @@ export function printTransport(): NativePrintTransport {
   return tauriPrintTransport(invoke);
 }
 
-// ── Device PIN lock ─────────────────────────────────────────────────────
+// ── Device PINs, the lock and the clock (OFF-02c) ───────────────────────
 
-export interface PinStatus {
-  set: boolean;
-  locked: boolean;
-  remaining: number;
+/**
+ * Each person's device PIN (Argon2id in Credential Manager, checked in Rust),
+ * the app lock that holds the session token back, and the clock high-water
+ * mark. The PIN crosses once per call; only the outcome comes back.
+ */
+export function pinBridge(): OfflinePinBridge {
+  return {
+    status: () => invoke<OfflinePinStatus>('device_pin_status'),
+    setSessionUser: (userId) => invoke<OfflinePinStatus>('session_user_set', { userId }),
+    setPin: (userId, pin, keep) =>
+      invoke<OfflinePinStatus>('device_pin_set', { userId, pin, keep }),
+    clearPin: (userId) => invoke<OfflinePinStatus>('device_pin_clear', { userId }),
+    unlock: (userId, pin) => invoke<OfflineUnlockResult>('device_pin_unlock', { userId, pin }),
+    lock: () => invoke<OfflinePinStatus>('app_lock'),
+    clock: (serverMs) =>
+      invoke<OfflineClockStatus>('offline_clock', {
+        serverMs: serverMs === undefined ? null : Math.round(serverMs),
+      }),
+  };
 }
-
-export interface UnlockResult {
-  unlocked: boolean;
-  remaining: number;
-  signedOut: boolean;
-}
-
-export const pinApi = {
-  status: () => invoke<PinStatus>('device_pin_status'),
-  set: (pin: string) => invoke<PinStatus>('device_pin_set', { pin }),
-  clear: () => invoke<PinStatus>('device_pin_clear'),
-  unlock: (pin: string) => invoke<UnlockResult>('device_pin_unlock', { pin }),
-  lock: () => invoke<PinStatus>('app_lock'),
-};
 
 // ── Start with Windows, updates ─────────────────────────────────────────
 

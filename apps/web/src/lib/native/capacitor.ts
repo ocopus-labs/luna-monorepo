@@ -1,7 +1,7 @@
 import { App } from '@capacitor/app';
 import { OcopusDevice, type AppInfo, type SavedFile } from '@ocopus/capacitor-device';
 import { kioskState, startKiosk, type KioskBridge } from '$lib/device/kiosk.svelte';
-import type { NativeDeviceBridge } from '@ocopus/client-core';
+import type { NativeDeviceBridge, OfflinePinBridge } from '@ocopus/client-core';
 import { goto } from '$app/navigation';
 import {
   SVELTEKIT_HISTORY_INDEX,
@@ -56,6 +56,24 @@ export function deviceBridge(): NativeDeviceBridge {
     createDeviceKey: () => OcopusDevice.createDeviceKey(),
     clearDeviceKey: () => OcopusDevice.clearDeviceKey(),
     sign: (o) => OcopusDevice.sign(o),
+  };
+}
+
+/**
+ * Each person's device PIN, the app lock and the clock high-water mark
+ * (OFF-02c): Argon2id and the Keystore-sealed store live in the plugin's
+ * `OfflineVault`; JS only gets outcomes. A plain object, as above.
+ */
+export function pinBridge(): OfflinePinBridge {
+  return {
+    status: () => OcopusDevice.offlineStatus(),
+    setSessionUser: (userId) => OcopusDevice.offlineSessionUser({ userId }),
+    setPin: (userId, pin, keep) => OcopusDevice.offlinePinSet({ userId, pin, keep }),
+    clearPin: (userId) => OcopusDevice.offlinePinClear({ userId }),
+    unlock: (userId, pin) => OcopusDevice.offlineUnlock({ userId, pin }),
+    lock: () => OcopusDevice.offlineLock(),
+    clock: (serverMs) =>
+      OcopusDevice.offlineClock(serverMs === undefined ? {} : { serverMs: Math.round(serverMs) }),
   };
 }
 

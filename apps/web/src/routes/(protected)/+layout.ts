@@ -13,6 +13,8 @@ import { loadApi } from '$lib/load/api';
 import { bearerTransport } from '$lib/session/transport';
 import { offlineMode } from '$lib/offline/read-only.svelte';
 import { offlineSession } from '$lib/offline/session';
+import { appLock } from '$lib/device/app-lock.svelte';
+import { IS_SPA } from '$lib/platform';
 import type { LayoutLoad } from './$types';
 
 /** Consents every staff user needs for the current policy (PRD 01 AUTH-FR-30). */
@@ -91,6 +93,9 @@ export const load: LayoutLoad = async (event) => {
   }
 
   const { user } = session;
+  // The app (OFF-02c): tell the native side whose token this is, so the
+  // device PIN lock and an offline user switch can hold it back from anyone else.
+  if (IS_SPA) void appLock.setSessionUser(user.id).catch(() => undefined);
   return {
     user: {
       id: user.id,

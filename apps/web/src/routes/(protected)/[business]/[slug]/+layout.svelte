@@ -11,6 +11,7 @@
   import { afterNavigate, invalidateAll } from '$app/navigation';
   import { postImageRefs } from '$lib/pwa/offline-images';
   import { rememberOfflineSession, rememberShell } from '$lib/offline/session';
+  import { offlineWrite } from '$lib/offline/write-gate.svelte';
   import { IS_SPA } from '$lib/platform';
   import { rememberWorkspaceAfterNavigation, seedRememberedWorkspace } from '$lib/pwa/remember';
   import { rememberAlertsBusiness } from '$lib/pwa/device-alerts.svelte';
@@ -107,6 +108,15 @@
     // The logo is one of the photos this business's data references (§4.9).
     postImageRefs(userId, context.business.id, 'logo', [context.business.logo]);
   });
+
+  // Offline writes (OFF-02c): on a shared device in the app, keep this
+  // business's grant fresh while online and evaluate `canWriteOffline`
+  // (grant, PIN unlock, clock) for the banner and the lock screen.
+  $effect(() => {
+    if (!IS_SPA || data.outcome !== 'ok') return;
+    offlineWrite.start(data.context.business.id, !data.offline);
+  });
+  $effect(() => () => offlineWrite.stop());
 
   // Offline read-only (READ-08): when the connection is back, every load
   // runs again against the server and the shell leaves offline mode.

@@ -30,6 +30,7 @@ class OcopusDevicePlugin : Plugin() {
     private lateinit var keys: DeviceKeys
     private lateinit var gate: BiometricGate
     private lateinit var kiosk: Kiosk
+    private lateinit var offline: OfflineVault
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private var barsTheme: Pair<Int, Boolean>? = null
 
@@ -38,12 +39,27 @@ class OcopusDevicePlugin : Plugin() {
         keys = DeviceKeys(context)
         gate = BiometricGate { activity }
         kiosk = Kiosk(context)
+        offline = OfflineVault(SealedPrefs(context), PinHasher())
+        offline.start(hasToken())
+    }
+
+    private fun hasToken(): Boolean = try {
+        vault.get() != null
+    } catch (e: Exception) {
+        false
     }
 
     // ── Session token ───────────────────────────────────────────────────
 
     @PluginMethod
     fun getSessionToken(call: PluginCall) {
+        // The device PIN lock (OFF-02c) holds the token back first.
+        try {
+            offline.checkTokenRelease()
+        } catch (e: OfflineVault.VaultException) {
+            call.reject(e.message, e.code)
+            return
+        }
         if (!gateEnabled() || gate.unlocked) {
             resolveToken(call)
             return
@@ -75,7 +91,13 @@ class OcopusDevicePlugin : Plugin() {
             return
         }
         try {
+            val previous = try {
+                vault.get()
+            } catch (e: Exception) {
+                null
+            }
             vault.set(token)
+            offline.onTokenSet(previous != token)
             call.resolve()
         } catch (e: Exception) {
             call.reject("Keystore unavailable", "KEYSTORE", e)
@@ -84,6 +106,8 @@ class OcopusDevicePlugin : Plugin() {
 
     @PluginMethod
     fun clearSessionToken(call: PluginCall) {
+        // Sign-out: the signed-in person's PIN goes too, unless they kept it.
+        offline.onSignOut()
         vault.clear()
         call.resolve()
     }
@@ -108,8 +132,68 @@ class OcopusDevicePlugin : Plugin() {
 
     @PluginMethod
     fun clearDeviceId(call: PluginCall) {
+        // Unpaired: every PIN set on this device goes with it.
+        offline.clearAllPins()
         prefs.edit().remove(KEY_DEVICE_ID).commit()
         call.resolve()
+    }
+
+    // ── Device PINs, the lock and the clock (OFF-02c) ─────────────
+
+    private fun offlineCall(call: PluginCall, run: () -> JSObject) {
+        try {
+            call.resolve(run())
+        } catch (e: OfflineVault.VaultException) {
+            call.reject(e.message, e.code)
+        } catch (e: Exception) {
+            call.reject("Keystore unavailable", "KEYSTORE", e)
+        }
+    }
+
+    private fun js(o: org.json.JSONObject): JSObject = JSObject.fromJSONObject(o)
+
+    @PluginMethod
+    fun offlineStatus(call: PluginCall) = offlineCall(call) { js(offline.status()) }
+
+    @PluginMethod
+    fun offlineSessionUser(call: PluginCall) = offlineCall(call) {
+        js(offline.setSessionUser(call.getString("userId") ?: "", hasToken()))
+    }
+
+    @PluginMethod
+    fun offlinePinSet(call: PluginCall) = offlineCall(call) {
+        js(
+            offline.setPin(
+                call.getString("userId") ?: "",
+                call.getString("pin") ?: "",
+                call.getBoolean("keep") ?: false,
+                hasToken(),
+            ),
+        )
+    }
+
+    @PluginMethod
+    fun offlinePinClear(call: PluginCall) = offlineCall(call) {
+        js(offline.clearPin(call.getString("userId") ?: ""))
+    }
+
+    @PluginMethod
+    fun offlineUnlock(call: PluginCall) = offlineCall(call) {
+        val r = offline.unlock(call.getString("userId") ?: "", call.getString("pin") ?: "")
+        JSObject()
+            .put("unlocked", r.unlocked)
+            .put("remaining", r.remaining)
+            .put("lockedUntil", r.lockedUntil ?: JSObject.NULL)
+            .put("needsOnline", r.needsOnline)
+    }
+
+    @PluginMethod
+    fun offlineLock(call: PluginCall) = offlineCall(call) { js(offline.lock(hasToken())) }
+
+    @PluginMethod
+    fun offlineClock(call: PluginCall) = offlineCall(call) {
+        val server = call.data.opt("serverMs")
+        js(offline.clock(if (server is Number) server.toLong() else null))
     }
 
     // ── Device key ──────────────────────────────────────────────────────

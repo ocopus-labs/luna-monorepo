@@ -52,6 +52,7 @@ export * from './read-layer';
 export * from './change-feed';
 export * from './canonical';
 export * from './offline-grant';
+export * from './offline-clock';
 export * from './media';
 export * from './client-telemetry';
 export * from './ui-capability-set';

@@ -5,7 +5,7 @@
     type AppMode,
     type DeviceMode,
   } from '@ocopus/domain/browser';
-  import { Alert, Button, Field, Icon, Switch, toast } from '@ocopus/ui';
+  import { Alert, Button, Field, Icon, StatusBadge, Switch, toast } from '@ocopus/ui';
   import { onMount } from 'svelte';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
@@ -18,6 +18,8 @@
   import { deviceProfile } from '$lib/device/profile.svelte';
   import { detectRuntime } from '@ocopus/client-core';
   import DesktopSettings from '$lib/device/DesktopSettings.svelte';
+  import { appLock } from '$lib/device/app-lock.svelte';
+  import { devicePinsAvailable } from '$lib/offline/pin-bridge';
   import SavedDataSection from '$lib/device/SavedDataSection.svelte';
   import { publicEnv } from '$lib/env';
   import { IS_SPA } from '$lib/platform';
@@ -63,6 +65,12 @@
   // A failed native read keeps the last known state (the plugin is local;
   // there's nothing to retry against), so it isn't surfaced.
   onMount(() => void kioskState.refresh().catch(() => undefined));
+  // Device PINs (OFF-02c): each person's own, in both apps.
+  const pins = $derived(data.app && devicePinsAvailable());
+  onMount(() => {
+    if (pins) void appLock.refresh().catch(() => undefined);
+  });
+  const myPin = $derived(appLock.status?.users.find((u) => u.userId === data.user.id) ?? null);
   let exitOpen = $state(false);
   let kioskBusy = $state(false);
   let kioskError = $state<string | null>(null);
@@ -189,6 +197,31 @@
     {/if}
     {#if error}<Alert tone="destructive">{error}</Alert>{/if}
   </SettingsSection>
+
+  {#if pins}
+    <SettingsSection
+      id="device-pin"
+      title="Your PIN"
+      description={shared
+        ? 'Unlocks the app here for you, also when the internet is down. Each person sets their own.'
+        : 'Locks the app on this device when you step away. It never leaves the device.'}
+    >
+      {#snippet aside()}
+        {#if myPin}<StatusBadge tone="success" label="Set" />{/if}
+      {/snippet}
+      <div class="flex items-start gap-3">
+        <Icon name="lock" class="mt-0.5 shrink-0 text-muted-foreground" />
+        <p class="text-sm text-pretty text-muted-foreground">
+          {myPin
+            ? `${appName} opens locked after a restart. Five wrong PINs lock it for 15 minutes.`
+            : 'No PIN yet: anyone at this device can use your sign-in while it’s open.'}
+        </p>
+      </div>
+      <Button href="/device/offline-pin" variant="outline" class="self-start">
+        {myPin ? 'Manage PIN' : 'Set a PIN'}<Icon name="chevron-right" size={16} />
+      </Button>
+    </SettingsSection>
+  {/if}
 
   <SettingsSection
     id="device-printers"

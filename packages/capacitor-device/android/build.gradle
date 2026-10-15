@@ -57,5 +57,10 @@ dependencies {
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     // Custom Tabs for sign-in through the system browser (NativeSignIn.kt).
     implementation "androidx.browser:browser:$androidxBrowserVersion"
+    // Argon2id for the offline device PIN (OFF-02c, PinHasher.kt): Bouncy
+    // Castle's pure-Java generator (MIT-style licence); Android has none built in.
+    implementation "org.bouncycastle:bcprov-jdk18on:1.79"
     testImplementation "junit:junit:$junitVersion"
+    // org.json is a stub in android.jar; the JVM tests need the real one.
+    testImplementation "org.json:json:20260814"
 }

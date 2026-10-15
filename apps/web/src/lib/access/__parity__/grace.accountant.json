@@ -672,6 +672,11 @@
         "reason": "role",
         "write": false
       },
+      "offline": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
       "features": {
         "read": true,
         "reason": null,

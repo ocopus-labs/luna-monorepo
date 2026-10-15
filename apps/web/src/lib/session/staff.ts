@@ -28,6 +28,7 @@ import { IS_SPA } from '$lib/platform';
 import { apiFetch, bearerTransport } from './transport';
 import { lockLocal, wipeAllUsersLocal } from '$lib/local/store';
 import { clearServiceWorkerRuntime } from '$lib/pwa/clear-runtime';
+import { forgetDevicePinOnSignOut } from '$lib/offline/pin-signout';
 
 /**
  * The browser's Better Auth client (`/api/auth`, via the dev proxy when
@@ -162,6 +163,8 @@ export async function signOutEverywhere(queryClient: QueryClient): Promise<void>
   // Step 2b (pwa-brief §6.9, native-apps-brief §6.6): stop this device's
   // alerts while the session still authorises the DELETE (3 s at most).
   await stopDeviceAlerts();
+  // OFF-02c: a device PIN not kept here is deregistered the same way.
+  await forgetDevicePinOnSignOut(browserStaffClient());
   try {
     await browserStaffAuth().signOut();
   } finally {

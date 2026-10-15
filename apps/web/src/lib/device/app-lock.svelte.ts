@@ -1,29 +1,36 @@
-import { browserStorage, clearUserStorage, detectRuntime } from '@ocopus/client-core';
-import { IS_SPA } from '$lib/platform';
-import type { PinStatus } from '$lib/native/tauri';
+import {
+  offlinePinErrorCode,
+  type OfflineClockStatus,
+  type OfflinePinStatus,
+} from '@ocopus/client-core';
+import { devicePinsAvailable, loadPinBridge } from '$lib/offline/pin-bridge';
 
 /**
- * The device PIN lock in the desktop app (TAURI-04, tauri-offline-brief §3.3
- * step 7). Everything that matters happens in Rust: the PIN is an Argon2id
- * hash in Windows Credential Manager, it's checked there, and while the app
- * is locked the Rust side refuses to hand the session token to the page, so
- * no API call can be made behind the lock screen. Five wrong PINs end the
- * session on this device. This module only mirrors that state for the UI.
+ * Device PINs and the app lock (TAURI-04, evolved for OFF-02c,
+ * offline-write-brief §6.5), in the Windows and Android apps.
  *
- * The PIN never leaves the device and is never stored by the page.
+ * Everything that matters happens natively: each person's PIN is an
+ * Argon2id hash in Windows Credential Manager / a Keystore-sealed store, it
+ * is checked there, and while the app is locked (or someone other than the
+ * signed-in person unlocked it offline) the native side refuses to hand the
+ * session token to the page, so no API call can be made behind the lock
+ * screen. Five wrong PINs lock that person's PIN for 15 minutes. This module
+ * only mirrors that state for the UI; the PIN never stays in the page.
  */
 
-const native = () => import('$lib/native/tauri');
-
 export function appLockAvailable(): boolean {
-  return IS_SPA && typeof window !== 'undefined' && detectRuntime() === 'tauri';
+  return typeof window !== 'undefined' && devicePinsAvailable();
 }
 
 export type UnlockOutcome =
-  { kind: 'unlocked' } | { kind: 'wrong'; remaining: number } | { kind: 'signed-out' };
+  | { kind: 'unlocked' }
+  | { kind: 'wrong'; remaining: number }
+  | { kind: 'locked-out'; until: number }
+  /** A second lockout: only an online sign-in with the password opens it again. */
+  | { kind: 'needs-online' };
 
 class AppLock {
-  status = $state<PinStatus | null>(null);
+  status = $state<OfflinePinStatus | null>(null);
 
   get available(): boolean {
     return this.status !== null;
@@ -33,40 +40,76 @@ class AppLock {
     return this.status?.locked === true;
   }
 
+  /** The signed-in person has a PIN on this device. */
   get hasPin(): boolean {
     return this.status?.set === true;
   }
 
-  async refresh(): Promise<void> {
-    if (!appLockAvailable()) return;
-    this.status = await (await native()).pinApi.status();
+  /** Who is using the app (unlocked with their PIN), or null. */
+  get activeUser(): string | null {
+    return this.status?.activeUser ?? null;
   }
 
-  async setPin(pin: string): Promise<void> {
-    this.status = await (await native()).pinApi.set(pin);
+  get clock(): OfflineClockStatus | null {
+    return this.status?.clock ?? null;
   }
 
-  async clearPin(): Promise<void> {
-    this.status = await (await native()).pinApi.clear();
+  async refresh(): Promise<OfflinePinStatus | null> {
+    const bridge = await loadPinBridge();
+    if (!bridge) return null;
+    this.status = await bridge.status();
+    return this.status;
+  }
+
+  /** After reading the session online: who the token belongs to. */
+  async setSessionUser(userId: string): Promise<void> {
+    const bridge = await loadPinBridge();
+    if (!bridge) return;
+    try {
+      this.status = await bridge.setSessionUser(userId);
+    } catch (error) {
+      // Locked, or an offline user holds the app: the lock screen shows.
+      if (offlinePinErrorCode(error) === 'UNKNOWN') throw error;
+      await this.refresh();
+    }
+  }
+
+  async setPin(userId: string, pin: string, keep: boolean): Promise<void> {
+    const bridge = await loadPinBridge();
+    if (!bridge) throw new Error('No device PINs in this app');
+    this.status = await bridge.setPin(userId, pin, keep);
+  }
+
+  async clearPin(userId: string): Promise<void> {
+    const bridge = await loadPinBridge();
+    if (!bridge) return;
+    this.status = await bridge.clearPin(userId);
   }
 
   async lockNow(): Promise<void> {
-    this.status = await (await native()).pinApi.lock();
+    const bridge = await loadPinBridge();
+    if (!bridge) return;
+    this.status = await bridge.lock();
   }
 
-  async unlock(pin: string): Promise<UnlockOutcome> {
-    const result = await (await native()).pinApi.unlock(pin);
-    if (result.signedOut) {
-      // The Rust side already removed the token and the PIN.
-      clearUserStorage(browserStorage());
-      return { kind: 'signed-out' };
-    }
-    if (!result.unlocked) {
-      this.status = this.status ? { ...this.status, remaining: result.remaining } : this.status;
-      return { kind: 'wrong', remaining: result.remaining };
-    }
-    this.status = this.status ? { ...this.status, locked: false } : this.status;
-    return { kind: 'unlocked' };
+  async unlock(userId: string, pin: string): Promise<UnlockOutcome> {
+    const bridge = await loadPinBridge();
+    if (!bridge) throw new Error('No device PINs in this app');
+    const result = await bridge.unlock(userId, pin);
+    await this.refresh();
+    if (result.unlocked) return { kind: 'unlocked' };
+    if (result.needsOnline) return { kind: 'needs-online' };
+    if (result.lockedUntil) return { kind: 'locked-out', until: result.lockedUntil };
+    return { kind: 'wrong', remaining: result.remaining };
+  }
+
+  /** A clock tick, or a server contact (`serverMs` = the server's clock now). */
+  async tickClock(serverMs?: number): Promise<OfflineClockStatus | null> {
+    const bridge = await loadPinBridge();
+    if (!bridge) return null;
+    const clock = await bridge.clock(serverMs);
+    if (this.status) this.status = { ...this.status, clock };
+    return clock;
   }
 }
 

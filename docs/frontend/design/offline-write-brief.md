@@ -496,6 +496,16 @@ interface OfflineCaps {
 - Signing key: `OFFLINE_GRANT_SIGNING_KEY` (secret, `<kid>:<base64 PKCS#8>`), `OFFLINE_GRANT_VERIFY_KEYS` (public, next and retiring keys). Unset outside production = a throwaway key per process; unset in production = 503 `OFFLINE_GRANT_UNAVAILABLE`.
 - `@ocopus/domain` holds the claim types, caps, canonical encoding and `verifyOfflineGrant` (WebCrypto Ed25519) for OFF-02c.
 
+### 6.8 As built (OFF-02c, 2026-10-15)
+
+- **Feed reconcile.** A reconnect reads `pos/changes` from the device's cursor (kept per business in the read cache, taken from `sync-state.changes.cursor` at boot and after every catch-up) and refetches only the families the feed names (`planFromChanges`); a quiet outage costs one feed read. A cursor below `minCursor` or a 410 falls back to refetching every volatile family and restarts from the `sync-state` cursor read before the refetch. Inline `data` isn't applied yet (the family is refetched).
+- **Grant.** Fetched on every online start of a shared device in the app and hourly; each answer's `serverTime` re-anchors the clock. Verified before it is stored, with the build's pinned keys (`PUBLIC_OFFLINE_GRANT_KEYS`, `kid:x` list) when set, else the published `grant-keys`; stored in the device scope of the local store (SQLCipher in the apps), re-verified against the high-water clock every minute and on every unlock. `OFFLINE_GRANT_DISABLED`, `OFFLINE_GRANT_DEVICE_INELIGIBLE`, `DEVICE_REVOKED`, `BUSINESS_SUSPENDED` remove the stored grant; an unreachable API or a role refusal keeps it.
+- **PINs.** Native in both shells (Rust `session.rs`, Kotlin `OfflineVault` + Bouncy Castle Argon2id, Keystore-sealed prefs), one per person, 6 digits, `isWeakPin` refused, Argon2id m = 64 MiB t = 3, 5 wrong → that PIN locked 15 min (no sign-out), removed on sign-out unless "keep" was ticked (the server registration is dropped first), all removed on unpair. The TAURI-04 single PIN is dropped on upgrade. The lock screen lists the people in the grant with a PIN here; anyone may unlock offline, but the native side hands the session token only to the person signed in (`OTHER_USER` otherwise), so a switched user never acts online as someone else; they sign in with their own password to go online. PIN lockouts are not yet uploaded as `audit.event` (OFF-03b).
+- **Clock.** High-water mark in device-clock terms plus the last server offset; a step back of more than 5 minutes (cumulative) sets `back` until the next server contact; grant expiry uses `max(device, highWater) + offset`.
+- **Gate.** `canWriteOffline()` in client-core beside `canReadOffline()`: native shell, shared device, verified grant for this device and business, not expired, clock not back, someone unlocked who is in the grant with `orders`. The banner shows the state ("unlocked until …", "The device clock changed", "Offline billing stopped", "Unlock with PIN"); write controls stay disabled and the transport still refuses writes offline until OFF-03a/b wire the outbox.
+- **Settings › Offline** (owners write, managers read) and **This device › Your PIN** (`/device/offline-pin`, the apps only).
+- **Not built here:** `member:changed` clearing a removed person's PIN locally (the next grant drops them, and the gate requires grant membership), the hub, the outbox.
+
 ---
 
 ## 7. Numbering and GST (Q5)

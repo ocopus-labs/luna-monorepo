@@ -31,7 +31,7 @@ use tauri_plugin_updater::UpdaterExt as _;
 
 use device_key::{DeviceKeys, KeyInfo};
 use error::{CmdError, CmdResult};
-use session::{PinStatus, Session, UnlockResult};
+use session::{ClockStatus, PinStatus, Session, UnlockResult};
 use shell::{DesktopSettings, KioskStatus, LockPreference};
 
 /// The device key's name in CNG (per Windows user).
@@ -214,7 +214,7 @@ async fn device_sign(state: Shared<'_>, payload: String) -> CmdResult<SignReply>
     .await
 }
 
-// ── Device PIN and the lock ──────────────────────────────────────────────
+// ── Device PINs, the lock and the clock (OFF-02c) ───────────────────────
 
 #[tauri::command]
 async fn device_pin_status(state: Shared<'_>) -> CmdResult<PinStatus> {
@@ -222,23 +222,44 @@ async fn device_pin_status(state: Shared<'_>) -> CmdResult<PinStatus> {
 }
 
 #[tauri::command]
-async fn device_pin_set(state: Shared<'_>, pin: String) -> CmdResult<PinStatus> {
-    blocking(&state, move |s| s.session.set_pin(&pin)).await
+async fn device_pin_set(
+    state: Shared<'_>,
+    user_id: String,
+    pin: String,
+    keep: bool,
+) -> CmdResult<PinStatus> {
+    blocking(&state, move |s| s.session.set_pin(&user_id, &pin, keep)).await
 }
 
 #[tauri::command]
-async fn device_pin_clear(state: Shared<'_>) -> CmdResult<PinStatus> {
-    blocking(&state, |s| s.session.clear_pin()).await
+async fn device_pin_clear(state: Shared<'_>, user_id: String) -> CmdResult<PinStatus> {
+    blocking(&state, move |s| s.session.clear_pin(&user_id)).await
 }
 
 #[tauri::command]
-async fn device_pin_unlock(state: Shared<'_>, pin: String) -> CmdResult<UnlockResult> {
-    blocking(&state, move |s| s.session.unlock(&pin)).await
+async fn device_pin_unlock(
+    state: Shared<'_>,
+    user_id: String,
+    pin: String,
+) -> CmdResult<UnlockResult> {
+    blocking(&state, move |s| s.session.unlock(&user_id, &pin)).await
 }
 
 #[tauri::command]
 async fn app_lock(state: Shared<'_>) -> CmdResult<PinStatus> {
     blocking(&state, |s| s.session.lock()).await
+}
+
+/// Who the session token belongs to (the page read the session online).
+#[tauri::command]
+async fn session_user_set(state: Shared<'_>, user_id: String) -> CmdResult<PinStatus> {
+    blocking(&state, move |s| s.session.set_session_user(&user_id)).await
+}
+
+/// A clock tick, or a server contact when `server_ms` is the server's clock.
+#[tauri::command]
+async fn offline_clock(state: Shared<'_>, server_ms: Option<i64>) -> CmdResult<ClockStatus> {
+    blocking(&state, move |s| s.session.clock(server_ms)).await
 }
 
 // ── App facts ────────────────────────────────────────────────────────────
@@ -661,6 +682,8 @@ pub fn run() {
             device_pin_clear,
             device_pin_unlock,
             app_lock,
+            session_user_set,
+            offline_clock,
             app_info,
             print_availability,
             print_discover,
