@@ -23,6 +23,7 @@ export type SettingsSectionId =
   | 'loyalty'
   | 'inventory'
   | 'devices'
+  | 'offline'
   | 'features'
   | 'api-keys'
   | 'assistant-usage'
@@ -203,6 +204,13 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         path: '/devices',
         icon: 'device-tablet',
         description: 'Tills, kitchen screens and waiter phones',
+      },
+      {
+        id: 'offline',
+        label: 'Offline',
+        path: '/offline',
+        icon: 'wifi-off',
+        description: 'Selling when the internet is down',
       },
     ],
   },

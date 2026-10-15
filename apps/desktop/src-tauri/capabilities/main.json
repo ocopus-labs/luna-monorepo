@@ -21,6 +21,8 @@
     "allow-device-pin-clear",
     "allow-device-pin-unlock",
     "allow-app-lock",
+    "allow-session-user-set",
+    "allow-offline-clock",
     "allow-app-info",
     "allow-print-availability",
     "allow-print-discover",

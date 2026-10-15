@@ -337,6 +337,9 @@ export const UI_CAPABILITIES = {
   /** TAURI-03: paired app installs, MANAGER+. */
   'settings.devices.read': op('devices'),
   'settings.devices.write': op('devices/pair', 'POST'),
+  /** OFF-02b/c: selling offline on shared devices. MANAGER+ read, owners write. */
+  'settings.offline.read': op('offline/settings'),
+  'settings.offline.write': op('offline/settings', 'PUT'),
   'settings.features.read': op('features'),
   'settings.features.write': op('features/enable', 'POST'),
   'settings.apiKeys.read': op('api-keys'),

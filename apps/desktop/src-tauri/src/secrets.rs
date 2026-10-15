@@ -1,5 +1,7 @@
 //! Small secrets in the OS keystore (tauri-offline-brief §3.3 step 3): the
-//! Better Auth session token, the device id and the device PIN record, as
+//! Better Auth session token, the device id, the signed-in person's id, the
+//! per-person device PIN records (Argon2id hashes, OFF-02c) and the clock
+//! high-water mark, as
 //! Windows Credential Manager generic credentials through `keyring`. They are
 //! scoped to the Windows user, encrypted with DPAPI by Windows, and never
 //! touch web storage or a file the app writes.
@@ -14,7 +16,16 @@ pub const SERVICE: &str = "com.ocopuslabs.luna";
 
 pub const SESSION_TOKEN: &str = "session-token";
 pub const DEVICE_ID: &str = "device-id";
-pub const DEVICE_PIN: &str = "device-pin";
+/// TAURI-04's single PIN for "this sign-in"; dropped on start (OFF-02c).
+pub const LEGACY_DEVICE_PIN: &str = "device-pin";
+/// The user id the session token belongs to (told by the page after sign-in).
+pub const SESSION_USER: &str = "session-user";
+/// `device-pin.<userId>`: one person's PIN record.
+pub const PIN_PREFIX: &str = "device-pin.";
+/// `device-pin-index.<n>`: who has a PIN here, in chunks (blobs cap at 2 560 bytes).
+pub const PIN_INDEX: &str = "device-pin-index";
+/// The clock high-water mark (offline-write-brief §6.4).
+pub const OFFLINE_CLOCK: &str = "offline-clock";
 
 pub trait SecretStore: Send + Sync {
     fn get(&self, name: &str) -> CmdResult<Option<String>>;

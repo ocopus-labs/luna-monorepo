@@ -642,6 +642,11 @@
         "reason": null,
         "write": true
       },
+      "offline": {
+        "read": true,
+        "reason": null,
+        "write": true
+      },
       "features": {
         "read": true,
         "reason": null,

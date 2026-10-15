@@ -23,6 +23,9 @@ const config: CapacitorConfig = {
   appId: identity.appId,
   appName: identity.appName,
   webDir: '../web/build-spa',
+  // Capacitor's debug builds log every plugin call's options to logcat; those
+  // include the session token and device PINs (OFF-02c), so never log them.
+  loggingBehavior: 'none',
   android: {
     // No http:// subresources on the https://localhost page. (http://localhost
     // is a secure context, so a debug build can still reach a local API

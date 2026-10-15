@@ -12,6 +12,13 @@
  *   `@ocopus/domain`) and gets a base64url raw `r||s` signature, the format
  *   the API verifies (TAURI-03 `device-auth.ts`).
  * - **Device id**: the registered id (not a secret).
+ * - **Device PINs** (OFF-02c): each person's own 6-digit PIN on a shared
+ *   device, kept as an Argon2id hash (m = 64 MiB, t = 3) sealed with a
+ *   Keystore key. JS sends a PIN once to set or check it and only ever gets
+ *   back right / wrong / locked; the hash never crosses. While the app is
+ *   locked, or someone other than the signed-in person unlocked it offline,
+ *   `getSessionToken` rejects (`LOCKED` / `OTHER_USER`). Also the clock
+ *   high-water mark that stops offline writes after the clock goes back.
  * - **Biometric gate** (optional, API only): when on, the token can't be read
  *   until the user passes the system biometric / screen-lock prompt; NAT-08's
  *   owner re-lock builds its UI on this.
@@ -98,6 +105,10 @@ export interface AuthenticateOptions {
  * - `KEYSTORE`: the Keystore refused (key invalidated, device reset).
  * - `BIOMETRIC_UNAVAILABLE`, `BIOMETRIC_CANCELLED`, `BIOMETRIC_FAILED`.
  * - `KIOSK`: Android refused to start or stop the lock task.
+ * - `OTHER_USER`: someone other than the signed-in person unlocked the app
+ *   offline (no session token for them).
+ * - `NO_PIN`, `NOT_SIGNED_IN_USER`, `SIGNED_OUT`, `PIN_USERS_FULL`,
+ *   `INVALID_INPUT`: device PIN refusals.
  * - `FILE`: a file couldn't be saved.
  */
 export type OcopusDeviceErrorCode =
@@ -108,7 +119,13 @@ export type OcopusDeviceErrorCode =
   | 'BIOMETRIC_CANCELLED'
   | 'BIOMETRIC_FAILED'
   | 'KIOSK'
-  | 'FILE';
+  | 'FILE'
+  | 'OTHER_USER'
+  | 'NO_PIN'
+  | 'NOT_SIGNED_IN_USER'
+  | 'SIGNED_OUT'
+  | 'PIN_USERS_FULL'
+  | 'INVALID_INPUT';
 
 export interface SystemBarsTheme {
   /** The page background behind the status and navigation bars, `#rrggbb`. */
@@ -143,6 +160,53 @@ export interface KioskStatus {
   lockPreference: { deviceId: string; enabled: boolean } | null;
 }
 
+/** One person with a device PIN here (OFF-02c). Never the hash. */
+export interface OfflinePinUser {
+  userId: string;
+  /** Kept after they sign out. */
+  keep: boolean;
+  /** Tries left before the PIN locks (0 while locked). */
+  remaining: number;
+  /** Server-clock ms while locked after 5 wrong tries. */
+  lockedUntil: number | null;
+  /** Locked until they sign in online (a second lockout). */
+  needsOnline: boolean;
+  setAt: number;
+}
+
+/** The clock high-water mark (offline-write-brief §6.4). */
+export interface OfflineClockStatus {
+  /** Device clock ms. */
+  highWater: number;
+  /** `server − device` at the last server contact. */
+  skewMs: number;
+  /** The clock went back: no offline writes until the next server contact. */
+  back: boolean;
+  /** Best estimate of the server clock now. */
+  now: number;
+}
+
+export interface OfflinePinStatus {
+  /** The app is locked: no session token until someone enters their PIN. */
+  locked: boolean;
+  /** Who unlocked it last (null since start or sign-in). */
+  activeUser: string | null;
+  /** The person signed in online here. */
+  sessionUser: string | null;
+  /** The signed-in person has a PIN here. */
+  set: boolean;
+  users: OfflinePinUser[];
+  clock: OfflineClockStatus;
+}
+
+export interface OfflineUnlockResult {
+  unlocked: boolean;
+  remaining: number;
+  lockedUntil: number | null;
+  /** Locked until that person signs in online with their password. */
+  needsOnline: boolean;
+}
+
 export type KioskSettingsScreen = 'battery' | 'overlay' | 'security' | 'app';
 
 export interface OcopusDevicePlugin {
@@ -163,6 +227,19 @@ export interface OcopusDevicePlugin {
   clearDeviceKey(): Promise<void>;
   /** base64url raw r||s (64 bytes) ECDSA-SHA256 signature of `payload` (UTF-8). */
   sign(options: { payload: string }): Promise<{ signature: string }>;
+
+  // Device PINs, the lock and the clock (OFF-02c)
+  offlineStatus(): Promise<OfflinePinStatus>;
+  /** Who the session token belongs to (after reading the session online). */
+  offlineSessionUser(options: { userId: string }): Promise<OfflinePinStatus>;
+  /** The signed-in person's own PIN: 6 digits, not a repeat or a run. */
+  offlinePinSet(options: { userId: string; pin: string; keep: boolean }): Promise<OfflinePinStatus>;
+  offlinePinClear(options: { userId: string }): Promise<OfflinePinStatus>;
+  offlineUnlock(options: { userId: string; pin: string }): Promise<OfflineUnlockResult>;
+  /** Lock now (needs a PIN on the device and a session). */
+  offlineLock(): Promise<OfflinePinStatus>;
+  /** A tick, or a server contact when `serverMs` is the server's clock. */
+  offlineClock(options?: { serverMs?: number }): Promise<OfflineClockStatus>;
 
   // Biometric gate (optional)
   biometricStatus(): Promise<BiometricStatus>;

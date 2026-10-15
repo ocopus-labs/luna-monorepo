@@ -64,6 +64,34 @@ export const publicEnvSchema = z.object({
       message: 'must be a Cloudinary cloud name (letters, digits, - and _), or empty',
     })
     .default(''),
+  /**
+   * The offline grant verification keys pinned into the app builds
+   * (OFF-02c, offline-write-brief §6.3): comma-separated `kid:x`, where `x`
+   * is the base64url raw Ed25519 public key `GET /devices/grant-keys`
+   * publishes (the API's `OFFLINE_GRANT_SIGNING_KEY` public half, plus the
+   * next key a release ahead of a rotation). Set: only these keys verify a
+   * grant. Empty (development, staging): the keys the API publishes over
+   * TLS are used.
+   */
+  PUBLIC_OFFLINE_GRANT_KEYS: z
+    .string()
+    .trim()
+    .transform((v) =>
+      v
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean),
+    )
+    .refine((list) => list.every((k) => /^[A-Za-z0-9._-]{1,64}:[A-Za-z0-9_-]{43}$/.test(k)), {
+      message: 'must be comma-separated kid:x pairs (x = base64url Ed25519 public key), or empty',
+    })
+    .transform((list) =>
+      list.map((k) => {
+        const [kid, x] = k.split(':') as [string, string];
+        return { kid, kty: 'OKP' as const, crv: 'Ed25519' as const, alg: 'EdDSA' as const, x };
+      }),
+    )
+    .default([]),
   /** Attribution shown on the map, required by the tile host's terms. */
   PUBLIC_MAP_TILE_ATTRIBUTION: z
     .string()

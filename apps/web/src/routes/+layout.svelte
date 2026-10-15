@@ -39,11 +39,12 @@
     if (IS_SPA && detectRuntime() === 'capacitor-android') {
       void import('$lib/native/capacitor').then((native) => native.startCapacitorShell());
     }
-    // The Windows desktop app (TAURI-04): deep links, kiosk, the PIN lock.
+    // The Windows desktop app (TAURI-04): deep links, kiosk.
     if (IS_SPA && detectRuntime() === 'tauri') {
       void import('$lib/native/tauri').then((native) => native.startTauriShell());
-      void appLock.refresh().catch(() => undefined);
     }
+    // Device PINs and the lock (TAURI-04, OFF-02c), in both apps.
+    if (appLockAvailable()) void appLock.refresh().catch(() => undefined);
     // The SPA with the bearer session: export links are fetched and saved,
     // not followed (they'd arrive without a cookie). The web never installs it.
     if (IS_SPA) return installApiDownloads();
