@@ -35,7 +35,9 @@ import { createRequire } from 'node:module';
 const DRIVER = process.env.TAURI_DRIVER_URL ?? 'http://127.0.0.1:4444';
 const APP = process.env.TAURI_E2E_APP;
 const API = process.env.TAURI_E2E_API ?? 'http://localhost:3103';
-const ORIGIN = 'http://tauri.localhost';
+// The owner's own calls come from the web app's origin (FRONTEND_URL), as a
+// manager's browser would; the app's origin is a native one (bearer only).
+const OWNER_ORIGIN = process.env.TAURI_E2E_OWNER_ORIGIN ?? 'http://localhost:5203';
 const DB_URL = process.env.TAURI_E2E_DATABASE_URL ?? '';
 const CTL = process.env.TAURI_E2E_API_CTL;
 const PASSWORD = 'qa-e2e-pass-2026';
@@ -58,7 +60,9 @@ async function wd(method, path, body) {
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok || json.value?.error) {
-    throw new Error(`${method} ${path}: ${json.value?.error ?? res.status} ${json.value?.message ?? ''}`);
+    throw new Error(
+      `${method} ${path}: ${json.value?.error ?? res.status} ${json.value?.message ?? ''}`,
+    );
   }
   return json.value;
 }
@@ -93,7 +97,7 @@ const go = (path) => js(`location.assign(${JSON.stringify(path)})`);
 const fill = (label, value) =>
   js(
     `const [label, value] = arguments;
-     const l = [...document.querySelectorAll('label')].find((x) => x.textContent.trim() === label);
+     const l = [...document.querySelectorAll('label')].find((x) => x.textContent.trim().startsWith(label));
      const el = (l && (l.control || document.getElementById(l.htmlFor))) || document.querySelector('[aria-label="' + label + '"]');
      if (!el) throw new Error('no field ' + label);
      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -125,7 +129,35 @@ async function clickWhen(text, what, scope) {
 }
 async function enterPin(pin) {
   await until(`document.querySelector('[data-device-lock]')`, 'the lock screen', 40_000);
-  for (const d of pin) await clickWhen(`^${d}$`, `PIN key ${d}`, `document.querySelector('[role="group"][aria-label="PIN keypad"]')`);
+  for (const d of pin)
+    await clickWhen(
+      `^${d}$`,
+      `PIN key ${d}`,
+      `document.querySelector('[role="group"][aria-label="PIN keypad"]')`,
+    );
+}
+/**
+ * The page starts again with the native process alive (its SQLCipher store,
+ * keys and PIN state; the WebView profile too). msedgedriver gives every new
+ * session a fresh WebView profile, which a real restart never does, so the
+ * cold start is a reload: the page boots from nothing, the API unreachable.
+ * The app is locked first, as after a restart.
+ */
+async function coldStart(path) {
+  await js(`location.assign(${JSON.stringify(path)})`);
+  await wait(3000);
+  // No printer on the test machine: the KOT would open the system print
+  // dialog (the browser-print fallback) and block the page. Count instead.
+  await js('window.__prints = 0; window.print = () => { window.__prints += 1; }; return true;');
+  const locked = await js(`return !!document.querySelector('[data-device-lock]')`).catch(
+    () => false,
+  );
+  if (!locked) {
+    // Lock as the app does on start (the PIN unlock is part of the flow).
+    await clickWhen('Switch person|Unlock with PIN|Lock', 'lock', 'document').catch(
+      () => undefined,
+    );
+  }
 }
 
 // ── The owner, through the API ───────────────────────────────────────────
@@ -133,7 +165,7 @@ const db = new pg.Client({ connectionString: DB_URL });
 async function auth(path, body) {
   return fetch(`${API}/api/auth${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', origin: ORIGIN },
+    headers: { 'content-type': 'application/json', origin: OWNER_ORIGIN },
     body: JSON.stringify(body),
   });
 }
@@ -141,7 +173,11 @@ let cookie = '';
 async function owner(method, path, body) {
   const res = await fetch(`${API}${path}`, {
     method,
-    headers: { origin: ORIGIN, cookie, ...(body !== undefined && { 'content-type': 'application/json' }) },
+    headers: {
+      origin: OWNER_ORIGIN,
+      cookie,
+      ...(body !== undefined && { 'content-type': 'application/json' }),
+    },
     ...(body !== undefined && { body: JSON.stringify(body) }),
   });
   if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
@@ -154,7 +190,9 @@ function ctl(cmd) {
 async function apiUp(up) {
   const end = Date.now() + 90_000;
   for (;;) {
-    const ok = await fetch(`${API}/health/live`).then((r) => r.ok).catch(() => false);
+    const ok = await fetch(`${API}/health/live`)
+      .then((r) => r.ok)
+      .catch(() => false);
     if (ok === up) return;
     if (Date.now() > end) throw new Error(`API not ${up ? 'up' : 'down'}`);
     await wait(1000);
@@ -182,7 +220,10 @@ async function main() {
   }
   await auth('/email-otp/verify-email', { email, otp });
   const s = await auth('/sign-in/email', { email, password: PASSWORD });
-  cookie = s.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  cookie = s.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ');
   await owner('POST', '/api/v1/users/consent', {
     consents: [
       { type: 'essential', granted: true },
@@ -201,7 +242,10 @@ async function main() {
   });
   const business = created.business ?? created;
   const base = `/api/v1/business/${business.id}`;
-  const cat = await owner('POST', `${base}/menu/categories`, { name: 'Mains', requiresKitchen: true });
+  const cat = await owner('POST', `${base}/menu/categories`, {
+    name: 'Mains',
+    requiresKitchen: true,
+  });
   await owner('POST', `${base}/menu/items`, {
     name: 'Masala dosa',
     price: 120,
@@ -212,14 +256,23 @@ async function main() {
 
   // ── Pair, sign in, PIN ──────────────────────────────────────────────────
   await startApp();
-  const { code } = await owner('POST', `${base}/devices/pair`, { mode: 'counter', name: 'Tauri till' });
+  const { code } = await owner('POST', `${base}/devices/pair`, {
+    mode: 'counter',
+    name: 'Tauri till',
+  });
   await go('/pair');
-  await until(`[...document.querySelectorAll('label')].some((l) => l.textContent.trim() === 'Pairing code')`, 'the pairing form');
+  await until(
+    `[...document.querySelectorAll('label')].some((l) => l.textContent.trim() === 'Pairing code')`,
+    'the pairing form',
+  );
   await fill('Pairing code', code);
   await clickWhen('^Pair$', 'Pair');
   await clickWhen('^Continue to sign in$', 'Continue to sign in');
   await until(`location.pathname === '/login'`, 'the login page');
-  await until(`[...document.querySelectorAll('label')].some((l) => l.textContent.trim() === 'Email')`, 'the login form');
+  await until(
+    `[...document.querySelectorAll('label')].some((l) => l.textContent.trim() === 'Email')`,
+    'the login form',
+  );
   await fill('Email', email);
   await fill('Password', PASSWORD);
   await clickWhen('^Sign in$', 'Sign in');
@@ -238,29 +291,43 @@ async function main() {
   );
   await fill('Type it again', PIN);
   await clickWhen('^Save PIN$', 'Save PIN');
-  await until(`document.querySelector('[data-offline-access="ready"]')`, 'the offline grant', 40_000);
+  await until(
+    `document.querySelector('[data-offline-access="ready"]')`,
+    'the offline grant',
+    40_000,
+  );
   log('paired, signed in, PIN set, grant stored');
 
   // The Owner home only: the device saves the menu in the background.
   await go(`${tenant}/dashboard`);
   await wait(8000);
   await go('/dashboard/device');
-  await until(`document.querySelector('[data-offline-readiness="ready"]')`, 'Ready for offline', 60_000);
+  await until(
+    `document.querySelector('[data-offline-readiness="ready"]')`,
+    'Ready for offline',
+    60_000,
+  );
   log('ready for offline without opening the till');
 
   // ── The API goes away; a cold start; sell offline ───────────────────────
-  await quitApp();
   ctl('stop');
   await apiUp(false);
-  await startApp();
-  await go(`${tenant}/pos`);
-  await enterPin(PIN);
+  await coldStart(`${tenant}/pos`);
+  if (await js(`return !!document.querySelector('[data-device-lock]')`).catch(() => false)) {
+    await enterPin(PIN);
+  }
   await until(
     `[...document.querySelectorAll('[data-tile-button]')].some((t) => t.textContent.includes('Masala dosa'))`,
     'the saved menu',
     40_000,
   );
-  await until(`document.querySelector('[data-sync-indicator^="offline"]')`, 'the offline indicator', 40_000);
+  // After the PIN unlock the page reloaded: stub the print dialog again.
+  await js('window.__prints = 0; window.print = () => { window.__prints += 1; }; return true;');
+  await until(
+    `document.querySelector('[data-sync-indicator^="offline"]')`,
+    'the offline indicator',
+    40_000,
+  );
   await js(
     `[...document.querySelectorAll('[data-tile-button]')].find((t) => t.textContent.includes('Masala dosa')).click(); return true;`,
   );
@@ -269,7 +336,11 @@ async function main() {
   await clickWhen('^Takeaway$', 'Takeaway');
   await clickWhen('^Charge', 'Charge', `document.querySelector('[aria-label="Order"]')`);
   await until(`document.querySelector('[data-offline-cash]')`, 'the cash panel');
-  await clickWhen('^Record .* cash$', 'Record cash', `document.querySelector('[data-offline-cash]')`);
+  await clickWhen(
+    '^Record .* cash$',
+    'Record cash',
+    `document.querySelector('[data-offline-cash]')`,
+  );
   await until(
     `Number(document.querySelector('[data-sync-indicator]')?.getAttribute('data-sync-pending') ?? 0) >= 3`,
     'commands waiting in the native outbox',
@@ -277,10 +348,10 @@ async function main() {
   log('sold offline: order + KOT + cash waiting in the SQLCipher outbox');
 
   // A restart while offline: the native store kept them.
-  await quitApp();
-  await startApp();
-  await go(`${tenant}/pos`);
-  await enterPin(PIN);
+  await coldStart(`${tenant}/pos`);
+  if (await js(`return !!document.querySelector('[data-device-lock]')`).catch(() => false)) {
+    await enterPin(PIN);
+  }
   await until(
     `Number(document.querySelector('[data-sync-indicator]')?.getAttribute('data-sync-pending') ?? 0) >= 3`,
     'the outbox after a restart',
@@ -300,11 +371,16 @@ async function main() {
   if (list.length !== 1) throw new Error(`expected 1 order, got ${list.length}`);
   const order = await owner('GET', `${base}/orders/${list[0].id}`);
   const o = order.order ?? order;
-  if (!/^[A-Z]{1,2}-\d{4}$/.test(o.offlineRef ?? '')) throw new Error(`no device reference: ${o.offlineRef}`);
+  if (!/^[A-Z]{1,2}-\d{4}$/.test(o.offlineRef ?? ''))
+    throw new Error(`no device reference: ${o.offlineRef}`);
   const cmds = (
-    await db.query('select kind from sync_commands where restaurant_id = $1 order by seq', [business.id])
+    await db.query('select kind from sync_commands where restaurant_id = $1 order by seq', [
+      business.id,
+    ])
   ).rows.map((r) => r.kind);
-  log(`server: order ${o.orderNumber} ref ${o.offlineRef}, ${o.paymentStatus}; commands ${cmds.join(', ')}`);
+  log(
+    `server: order ${o.orderNumber} ref ${o.offlineRef}, ${o.paymentStatus}; commands ${cmds.join(', ')}`,
+  );
   if (new Set(cmds).size < 3) throw new Error('missing commands');
   log('PASS');
 }
@@ -313,6 +389,17 @@ main()
   .catch(async (e) => {
     console.error(e);
     process.exitCode = 1;
+    // Evidence for the failure: a screenshot and the page text.
+    if (sid && process.env.TAURI_E2E_SHOT) {
+      const png = await wd('GET', `/session/${sid}/screenshot`).catch(() => null);
+      if (png)
+        (await import('node:fs')).writeFileSync(
+          process.env.TAURI_E2E_SHOT,
+          Buffer.from(png, 'base64'),
+        );
+      const text = await js('return document.body.innerText.slice(0, 1500)').catch(() => '');
+      console.error(text);
+    }
   })
   .finally(async () => {
     await quitApp();

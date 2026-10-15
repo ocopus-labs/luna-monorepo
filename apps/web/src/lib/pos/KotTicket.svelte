@@ -28,7 +28,13 @@
           </p>
         {/if}
         <p class="text-base font-bold">
-          {kot.isReprint ? 'KOT · REPRINT' : 'KOT'} · Order {callNumber(kot)}
+          <!-- OFF-04: offline, a VOID slip, and the till's call label until the server numbers it. -->
+          {kot.kind === 'void'
+            ? '*** VOID *** Stop: do not make'
+            : kot.isReprint
+              ? 'KOT · REPRINT'
+              : 'KOT'}
+          · Order {kot.callLabel || callNumber(kot)}
         </p>
         <p class="text-xs">{kot.orderNumber}</p>
         <p>
