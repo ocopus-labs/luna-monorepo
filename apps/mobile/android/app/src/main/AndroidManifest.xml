@@ -4,7 +4,9 @@
 
     <!-- The Luna staff app (NAT-03). The applicationId and label come from
          app-identity.properties through app/build.gradle; don't add them here. -->
+    <!-- LunaApplication wires the background outbox drain (NAT-12). -->
     <application
+        android:name=".LunaApplication"
         android:allowBackup="false"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"

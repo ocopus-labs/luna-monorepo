@@ -80,6 +80,15 @@ Kotlin: `packages/capacitor-device` (`Kiosk.kt`, `KioskReceivers.kt`); rules and
 - `@ocopus/capacitor-store` (`packages/capacitor-store`, Kotlin) is the device read cache's store (read-layer-brief §4.7): SQLCipher for Android (`net.zetetic:sqlcipher-android`) in the app's private files, with a random raw 256-bit key wrapped by an AES-GCM key inside the Android Keystore. The WebView sends allow-listed statement ids and parameters only (`run`, `batch`); the SQL is client-core's `local-store/statements.json`, shipped as `android/src/main/assets/ocopus-store/statements.json` (a client-core test fails if the copy drifts). Our own plugin rather than `@capacitor-community/sqlite`, which exposes a generic `execute`.
 - If the Keystore key is lost (restore onto another device) the store starts empty: it is a cache. `mobile:test` runs the plugin's JVM tests (`KvStore` over JDBC SQLite).
 
+## Offline sales in the background (NAT-12)
+
+- The till's outbox (OFF-03b/OFF-04) lives in the same SQLCipher store. While the app is open the JS replayer sends it; when the app is backgrounded or killed, `OutboxDrainWorker` (WorkManager, needs a network, Doze-friendly, exponential backoff from 30 s) sends what's left. It is scheduled when the app pauses with unsent commands and 60 s after every capture.
+- The worker is a Kotlin twin of the JS replayer (`OutboxDrainer`, same named statements and outcome rules). It sends the stored bytes the device key signed at capture and only signs the request (bearer token + device signature, from `@ocopus/capacitor-device` `DeviceCredentials`). `LunaApplication` wires the two plugins.
+- Both take one lease lock (`drainLock`), so a command is never in flight from both; the server dedupes by command id anyway.
+- When the app comes back it rebuilds the local orders the worker touched (`takeBackgroundDrainReport`). A force-stop from Android settings cancels the job; the next app start sends.
+- Logs: `adb logcat -s OcopusDrain` shows each run's outcome and counts (never a payload).
+- `GOOGLE_SERVICES_JSON=off` builds with push off even when the local Firebase file exists; with `-- --app-id-suffix=.nat12` the test build installs beside the real app.
+
 ## Printing (NAT-05)
 
 - `@ocopus/capacitor-print` (`packages/capacitor-print`, Kotlin) moves ESC/POS bytes; the layout is `@ocopus/print`, shared with the API's thermal receipt (TAURI-05). Transports: LAN raw TCP 9100 (with `DLE EOT` paper/cover status), Bluetooth Classic SPP to printers paired in Android settings (secure → insecure → RFCOMM channel 1, chunked writes, socket kept 20 s), USB OTG (printer-class bulk OUT, Android's per-device prompt), the Sunmi built-in printer (`sendRAWData`, bound only when Sunmi's print service exists). iMin is detected only (TODO: its SDK isn't on Maven Central; many iMin models expose the printer over USB).

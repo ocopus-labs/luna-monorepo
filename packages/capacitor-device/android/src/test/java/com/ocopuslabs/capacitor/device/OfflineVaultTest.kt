@@ -228,6 +228,45 @@ class OfflineVaultTest {
         assertTrue(v.clock(null).getBoolean("back"))
     }
 
+    // ── Cheap tablets (NAT-12, offline-write-brief §11: the high-water rule matters most here) ──
+
+    @Test
+    fun aSlowlyDriftingTabletKeepsWorkingAndCarriesTheServerOffset() {
+        val storage = MemoryStorage()
+        val v = signedIn(ASHA, storage)
+        // Last contact: the tablet runs 4 minutes behind the server.
+        v.clock(T0 + 4 * 60_000L)
+        // 72 hours offline, losing another 3 minutes: never "back", and `now`
+        // stays the server's time as best known (device + last offset).
+        for (hour in 1..72) {
+            clock = T0 + hour * H - hour * 2_500L
+            val c = v.clock(null)
+            assertFalse(c.getBoolean("back"))
+            assertEquals(clock + 4 * 60_000L, c.getLong("now"))
+        }
+        // The background drain reads the offset from the same sealed entry (DeviceCredentials).
+        val saved = org.json.JSONObject(storage.values[OfflineVault.KEY_CLOCK]!!)
+        assertEquals(4 * 60_000L, saved.getLong("skewMs"))
+    }
+
+    @Test
+    fun aTabletThatLostItsClockOnRebootIsStoppedUntilTheServerAnswers() {
+        val storage = MemoryStorage()
+        val v = signedIn(ASHA, storage)
+        v.clock(T0)
+        clock = T0 + 5 * H
+        v.clock(null)
+        // No RTC battery: the reboot comes up in 1970.
+        clock = 0L
+        val restarted = vault(storage)
+        restarted.start(hasToken = true)
+        val c = restarted.clock(null)
+        assertTrue(c.getBoolean("back"))
+        // Expiry is checked against the high-water mark, never the 1970 clock.
+        assertTrue(c.getLong("now") >= T0 + 4 * H)
+        assertTrue(restarted.clock(T0 + 5 * H + 60_000L).getBoolean("back").not())
+    }
+
     companion object {
         const val ASHA = "user_asha"
         const val RAVI = "user_ravi"

@@ -111,6 +111,8 @@
         "ANDROID_HOME",
         "ANDROID_SDK_ROOT",
         "JAVA_HOME",
+        "GOOGLE_SERVICES_JSON",
+        "MOBILE_APP_ID_SUFFIX",
         "MOBILE_APP_LINK_HOST"
       ]
     },
@@ -123,6 +125,8 @@
         "ANDROID_SDK_ROOT",
         "JAVA_HOME",
         "LOCALAPPDATA",
+        "GOOGLE_SERVICES_JSON",
+        "MOBILE_APP_ID_SUFFIX",
         "MOBILE_APP_LINK_HOST",
         "MOBILE_RELEASE"
       ]

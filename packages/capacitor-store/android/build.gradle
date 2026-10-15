@@ -5,6 +5,7 @@
 
 ext {
     junitVersion = project.hasProperty('junitVersion') ? rootProject.ext.junitVersion : '4.13.2'
+    androidxWorkVersion = project.hasProperty('androidxWorkVersion') ? rootProject.ext.androidxWorkVersion : '2.10.5'
 }
 
 apply plugin: 'com.android.library'
@@ -54,6 +55,9 @@ dependencies {
     // SQLite interfaces it implements.
     implementation "net.zetetic:sqlcipher-android:4.19.1@aar"
     implementation "androidx.sqlite:sqlite:2.7.0"
+    // The background outbox drain (NAT-12): one network-constrained one-shot
+    // job, Doze-friendly (OutboxDrainWorker.kt).
+    implementation "androidx.work:work-runtime:$androidxWorkVersion"
     testImplementation "junit:junit:$junitVersion"
     // JVM unit tests run the same KvStore over plain SQLite (JDBC): SQLCipher's
     // native library only loads on a device. org.json is a stub in android.jar.

@@ -591,10 +591,16 @@ class OcopusDevicePlugin : Plugin() {
     }
 
     companion object {
-        private const val PREFS = "ocopus.device"
-        private const val KEY_DEVICE_ID = "device.id"
+        private const val PREFS = DeviceCredentials.DEVICE_PREFS
+        private const val KEY_DEVICE_ID = DeviceCredentials.KEY_DEVICE_ID
         private const val KEY_GATE = "biometric.gate"
-        private const val MAX_PAYLOAD = 4096
+        /**
+         * The largest payload [sign] takes, in UTF-16 units like JS's
+         * `string.length`: an offline command's signing input (NAT-12;
+         * `OFFLINE_SYNC_LIMITS.maxCommandBytes`, which the capture enforces
+         * the same way). Request payloads are a few hundred characters.
+         */
+        private const val MAX_PAYLOAD = 64 * 1024
         private const val MAX_FILE_BYTES = 50 * 1024 * 1024
         private const val DEFAULT_PROMPT_TITLE = "Unlock"
     }

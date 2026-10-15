@@ -28,8 +28,11 @@ import { outboxSteps, type OutboxRow, type OutboxStatus, type OutboxStore } from
  *   over the POS, FND-FR-70); 403 for a revoked or ineligible device stops
  *   it; 426 pauses it (update after it drains, if the server still syncs).
  *
- * One replayer per device (§3.5 rule 5): the caller holds the lock
- * (`withLock`) and builds exactly one.
+ * One replayer per device (§3.5 rule 5): the caller builds exactly one.
+ * On Android a second sender exists, the background drain worker (NAT-12):
+ * both take the same native lock (`lock`) around every pass, so a command is
+ * never in flight from both. A pass that can't get it waits a few seconds
+ * (the worker is sending) and reads the rows again.
  */
 
 /** What the transport hands back: the HTTP status and the parsed body. */
@@ -88,6 +91,16 @@ export interface SyncedEvent {
   readonly answeredAt: number;
 }
 
+/**
+ * A lock shared with another sender of the same outbox (the Android
+ * background drain, NAT-12). `acquire` resolves false while the other side
+ * holds it; it is a lease, so a page that dies holding it loses it.
+ */
+export interface ReplayerLock {
+  acquire(): Promise<boolean>;
+  release(): Promise<void>;
+}
+
 export interface ReplayerOptions {
   readonly store: OutboxStore;
   readonly outbox: Pick<Outbox, 'businessId' | 'refreshOrders'>;
@@ -111,6 +124,8 @@ export interface ReplayerOptions {
   readonly onTelemetry?: (event: { type: 'stuck' | 'failed'; kind: string; code?: string }) => void;
   /** Max commands per batch (tests); never above 50. */
   readonly maxBatch?: number;
+  /** Taken around every pass when another sender shares the outbox (Android, NAT-12). */
+  readonly lock?: ReplayerLock;
 }
 
 export interface Replayer {
@@ -130,6 +145,8 @@ export interface Replayer {
 }
 
 const BACKOFF_MIN_MS = 1_000;
+/** How soon to look again when the other sender holds the lock. */
+const LOCK_BUSY_RETRY_MS = 3_000;
 const BACKOFF_MAX_MS = 60_000;
 const STUCK_RETRY_MS = 60 * 60_000;
 /** A whole-request 5xx counts against the one command it carried only if the server is otherwise up. */
@@ -465,11 +482,29 @@ export function createReplayer(opts: ReplayerOptions): Replayer {
     ]);
   }
 
-  /** One pass: one batch. True when there may be more to send at once. */
+  /** One pass under the shared lock, when there is one. */
   async function pass(): Promise<boolean> {
     if (disposed || !online) return false;
     if (state.kind === 'paused' || state.kind === 'stopped') return false;
     if (state.kind === 'backoff' && state.until > now()) return false;
+    const lock = opts.lock;
+    if (!lock) return passUnlocked();
+    if (!(await lock.acquire())) {
+      // The background drain is sending these rows right now: look again
+      // shortly (its answers land in the same table). Not a failure.
+      setState({ kind: 'backoff', until: now() + LOCK_BUSY_RETRY_MS, reason: 'busy' });
+      schedule(LOCK_BUSY_RETRY_MS);
+      return false;
+    }
+    try {
+      return await passUnlocked();
+    } finally {
+      await lock.release().catch(() => undefined);
+    }
+  }
+
+  /** One pass: one batch. True when there may be more to send at once. */
+  async function passUnlocked(): Promise<boolean> {
     const { batch, allStuckIncluded } = await nextBatch();
     // The stuck retry window closes once every stuck command went out once.
     if (allStuckIncluded) stuckWindow = false;

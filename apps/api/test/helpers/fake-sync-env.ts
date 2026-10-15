@@ -206,6 +206,11 @@ export function createSyncEnv(
      * client outbox fuzz signs with a WebCrypto P-256 key, as the apps do).
      */
     deviceKey?: { publicKey: string; keyAlgorithm: 'p256' | 'ed25519' };
+    /**
+     * Sign each command's signing input with this instead of the env's
+     * Ed25519 key (NAT-12: a P-256 key in the Android Keystore's formats).
+     */
+    signer?: (input: string) => string;
   } = {},
 ): SyncEnv {
   const now = opts.now ?? new Date();
@@ -678,9 +683,11 @@ export function createSyncEnv(
   const seqState = { seq: 0, prevHash: '' };
   const signWith = (unsigned: Omit<OfflineCommand, 'sig'>): OfflineCommand => {
     const input = offlineCommandSigningInput(unsigned);
-    const sig = sign(null, Buffer.from(input, 'utf8'), privateKey).toString(
-      'base64url',
-    );
+    const sig = opts.signer
+      ? opts.signer(input)
+      : sign(null, Buffer.from(input, 'utf8'), privateKey).toString(
+          'base64url',
+        );
     return { ...unsigned, sig } as OfflineCommand;
   };
   const cmd: SyncEnv['cmd'] = (kind, payload, o = {}) => {
