@@ -33,16 +33,19 @@
     void status?.stuck;
     void status?.failed;
     if (!open) return;
-    void offlineOutbox.review().then((r) => (rows = r));
+    void offlineOutbox
+      .review()
+      .then((r) => (rows = r))
+      .catch((e) =>
+        toast.error("Couldn't read what this device has waiting", {
+          description: (e as Error)?.message,
+        }),
+      );
   });
 
   const MANAGER_RANK = getRoleRank(USER_ROLES.MANAGER);
   const actingRole = $derived(
-    reachability.online
-      ? role
-      : offlineWrite.gate?.ok
-        ? offlineWrite.gate.staff.role
-        : null,
+    reachability.online ? role : offlineWrite.gate?.ok ? offlineWrite.gate.staff.role : null,
   );
   const canDiscard = $derived(!!actingRole && getRoleRank(actingRole) >= MANAGER_RANK);
 
@@ -127,8 +130,8 @@
     </Sheet.Header>
     {#if !offlineOutbox.runtime}
       <p class="px-5 py-6 text-sm text-muted-foreground">
-        This device sends everything as it happens. Offline selling works in the Windows and
-        Android apps on a shared till.
+        This device sends everything as it happens. Offline selling works in the Windows and Android
+        apps on a shared till.
       </p>
     {:else}
       <div class="divide-y">
@@ -152,8 +155,8 @@
             }}>Send now</Button
           >
         </section>
-        <section aria-label="Needs attention" class="px-5 py-4">
-          <h3 class="text-sm font-medium text-foreground">Needs attention</h3>
+        <section aria-labelledby="sync-attention" class="px-5 py-4">
+          <h3 id="sync-attention" class="text-sm font-medium text-foreground">Needs attention</h3>
           {#if rows.length === 0}
             <p class="mt-1 text-sm text-muted-foreground">Nothing. Everything sent went through.</p>
           {:else}
@@ -173,7 +176,9 @@
                   <div class="min-w-0 flex-1">
                     <p class="text-sm font-medium text-foreground">
                       {KIND[r.kind] ?? r.kind}
-                      <span class="font-normal text-muted-foreground">· {fmt(r.createdAt)}</span>
+                      {#if fmt(r.createdAt)}<span class="font-normal text-muted-foreground"
+                          >· {fmt(r.createdAt)}</span
+                        >{/if}
                     </p>
                     <p class="text-sm text-muted-foreground">{reason(r)}</p>
                   </div>
@@ -183,6 +188,7 @@
                     <Button
                       variant="destructive-ghost"
                       size="touch"
+                      aria-label={`Discard ${KIND[r.kind] ?? r.kind}${fmt(r.createdAt) ? ` from ${fmt(r.createdAt)}` : ''}`}
                       disabled={!canDiscard}
                       onclick={() => {
                         confirm = r;

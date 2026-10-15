@@ -14,12 +14,24 @@ import {
   ordersKeys,
   posKeys,
   tablesKeys,
+  STORAGE_KEYS,
+  browserStorage,
+  readStored,
+  readStoredPricingKit,
+  writeStored,
   type PolicyClient,
 } from '@ocopus/client-core';
 import { uiCapabilities, type UiCapabilitySet } from '@ocopus/domain/browser';
 import { persisted } from '$lib/local/persisted';
-import { readCache } from '$lib/local/store';
+import { localAdapter, readCache } from '$lib/local/store';
 import { IS_SPA } from '$lib/platform';
+
+interface StoredReadiness {
+  ready: boolean;
+  savedAt: number | null;
+  missing: string[];
+  at: number;
+}
 
 /**
  * "Make this device ready" (OFF-04 follow-up, read-layer-brief §3): in the
@@ -174,13 +186,15 @@ class OfflineReadiness {
     businessId: string,
     families: readonly FamilyDef[],
     queryClient: QueryClient,
-    opts: { force?: boolean } = {},
+    opts: { force?: boolean; needsPricing?: boolean } = {},
   ): Promise<void> {
     if (!this.supported) return Promise.resolve();
     const running = this.#running.get(businessId);
     if (running) return running;
     const last = this.#lastRun.get(businessId) ?? 0;
-    if (!opts.force && Date.now() - last < MIN_GAP_MS) return this.inspect(businessId, families);
+    const pricing = { needsPricing: opts.needsPricing === true };
+    if (!opts.force && Date.now() - last < MIN_GAP_MS)
+      return this.inspect(businessId, families, pricing);
     const run = (async () => {
       this.#set(businessId, { saving: true });
       for (const f of families) {
@@ -193,7 +207,7 @@ class OfflineReadiness {
           .catch(() => undefined);
       }
       this.#lastRun.set(businessId, Date.now());
-      await this.inspect(businessId, families);
+      await this.inspect(businessId, families, pricing);
     })().finally(() => {
       this.#running.delete(businessId);
       this.#set(businessId, { saving: false });
@@ -203,7 +217,11 @@ class OfflineReadiness {
   }
 
   /** What this device has saved for the business right now. */
-  async inspect(businessId: string, families: readonly FamilyDef[]): Promise<void> {
+  async inspect(
+    businessId: string,
+    families: readonly FamilyDef[],
+    opts: { needsPricing?: boolean } = {},
+  ): Promise<void> {
     const cache = readCache;
     if (!cache) return;
     let oldest: number | null = null;
@@ -213,11 +231,40 @@ class OfflineReadiness {
       if (!hit) missing.push(f.label);
       else oldest = oldest === null ? hit.writtenAt : Math.min(oldest, hit.writtenAt);
     }
-    this.#set(businessId, {
-      ready: missing.length === 0 && families.some((f) => f.required),
-      savedAt: missing.length === 0 ? oldest : null,
-      missing,
+    // A till that sells offline also needs the tax settings it prices with.
+    if (opts.needsPricing) {
+      const store = await localAdapter();
+      const kit = store ? await readStoredPricingKit(store, businessId).catch(() => null) : null;
+      if (!kit) missing.push('the tax settings');
+    }
+    const ready = missing.length === 0 && families.some((f) => f.required);
+    this.#set(businessId, { ready, savedAt: ready ? oldest : null, missing });
+    // Remembered for Account › This device (outside the business shell, where
+    // the business's cache namespace isn't open).
+    const all = readStored<Record<string, StoredReadiness>>(
+      browserStorage(),
+      STORAGE_KEYS.offlineReadiness,
+    );
+    writeStored(browserStorage(), STORAGE_KEYS.offlineReadiness, {
+      ...(all ?? {}),
+      [businessId]: { ready, savedAt: ready ? oldest : null, missing, at: Date.now() },
     });
+  }
+
+  /** What the business shell last found saved for this business, or undefined. */
+  remembered(businessId: string): Readiness | undefined {
+    const all = readStored<Record<string, StoredReadiness>>(
+      browserStorage(),
+      STORAGE_KEYS.offlineReadiness,
+    );
+    const r = all?.[businessId];
+    if (!r || typeof r.ready !== 'boolean') return undefined;
+    return {
+      ready: r.ready,
+      savedAt: typeof r.savedAt === 'number' ? r.savedAt : null,
+      missing: Array.isArray(r.missing) ? r.missing.filter((m) => typeof m === 'string') : [],
+      saving: false,
+    };
   }
 
   #set(businessId: string, patch: Partial<Readiness>): void {

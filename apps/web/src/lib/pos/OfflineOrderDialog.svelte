@@ -62,12 +62,17 @@
     current = order;
     if (!order) return;
     void offlineOutbox.version;
-    void offlineOutbox.order(order.id).then((v) => {
-      if (v && order && v.order.id === order.id) {
-        current = v.order;
-        pending = v.pendingCount;
-      }
-    });
+    void offlineOutbox
+      .order(order.id)
+      .then((v) => {
+        if (v && order && v.order.id === order.id) {
+          current = v.order;
+          pending = v.pendingCount;
+        }
+      })
+      .catch((e) =>
+        toast.error("Couldn't read this order on the till", { description: (e as Error)?.message }),
+      );
   });
 
   const gate = $derived(offlineWrite.gate);
@@ -168,6 +173,8 @@
   let dValue = $state('');
   let dReason = $state('');
   const dNum = $derived(Number(dValue) || 0);
+  /** Up to 20 % for anyone; a manager's own offline cap above it (grant caps). */
+  const discountCap = $derived(caps?.discountPct ?? 20);
   const dOk = $derived(
     !!current &&
       !!caps &&
@@ -234,9 +241,10 @@
         </Dialog.Title>
         <Dialog.Description>
           {ORDER_TYPE_LABELS[current.orderType as keyof typeof ORDER_TYPE_LABELS] ??
-            current.orderType}{current.tableNumber ? ` · ${current.tableNumber}` : ''}{current.localRef
-            ? ` · Ref ${current.localRef}`
-            : ''}. Offline: the server confirms the bill when it syncs.
+            current.orderType}{current.tableNumber
+            ? ` · ${current.tableNumber}`
+            : ''}{current.localRef ? ` · Ref ${current.localRef}` : ''}. Offline: the server
+          confirms the bill when it syncs.
         </Dialog.Description>
       </Dialog.Header>
 
@@ -266,6 +274,7 @@
               <Button
                 variant="destructive-ghost"
                 size="touch"
+                aria-label={`Void ${line.name}`}
                 disabled={!canSell || !!busy}
                 onclick={() => {
                   voiding = line;
@@ -307,7 +316,9 @@
         {/if}
         <div class="flex justify-between font-medium">
           <dt>Due</dt>
-          <dd class="tabular-nums" data-offline-order-due>{fmt(Math.max(0, current.balanceDue))}</dd>
+          <dd class="tabular-nums" data-offline-order-due>
+            {fmt(Math.max(0, current.balanceDue))}
+          </dd>
         </div>
       </dl>
 
@@ -332,7 +343,7 @@
           />
           <Field.Root>
             <Field.Label>Note (optional)</Field.Label>
-            <Input bind:value={voidNote} maxlength={200} />
+            <Input bind:value={voidNote} maxlength={200} class="h-12 text-base" />
             {#if voidNeedsManager}
               <Field.Error
                 message="The kitchen already has it. A manager voids it, or it waits for the connection."
@@ -373,21 +384,21 @@
           <Field.Root required invalid={dNum > 0 && !dOk}>
             <Field.Label>{dType === 'percentage' ? 'Percent off' : 'Amount off'}</Field.Label>
             {#if dType === 'percentage'}
-              <Input bind:value={dValue} inputmode="decimal" />
+              <Input bind:value={dValue} inputmode="decimal" class="h-12 text-base" />
             {:else}
-              <MoneyInput bind:value={dValue} {currency} />
+              <MoneyInput bind:value={dValue} {currency} class="h-12 text-base" />
             {/if}
             {#if dNum > 0 && !dOk}
               <Field.Error
-                message={`Over your offline limit (${caps?.discountPct ?? 20}%). Larger discounts need a manager online.`}
+                message={`Over your offline limit (${discountCap}%). Larger discounts need a manager online.`}
               />
             {:else}
-              <Field.Description>Up to {Math.min(20, caps?.discountPct ?? 20)}% offline.</Field.Description>
+              <Field.Description>Up to {discountCap}% offline.</Field.Description>
             {/if}
           </Field.Root>
           <Field.Root>
             <Field.Label>Reason</Field.Label>
-            <Input bind:value={dReason} maxlength={120} />
+            <Input bind:value={dReason} maxlength={120} class="h-12 text-base" />
           </Field.Root>
           <div class="flex justify-end gap-2">
             <Button variant="outline" size="touch" onclick={() => (discounting = false)}
@@ -406,7 +417,7 @@
         >
           <Field.Root required>
             <Field.Label>Why cancel the order?</Field.Label>
-            <Input bind:value={cancelReason} maxlength={120} />
+            <Input bind:value={cancelReason} maxlength={120} class="h-12 text-base" />
             {#if cancelNeedsManager}
               <Field.Error
                 message="It went to the kitchen or has a payment: a manager cancels it."
@@ -431,7 +442,8 @@
             size="touch"
             variant="outline"
             disabled={!canSell || !!busy || current.orderType !== 'dine_in'}
-            onclick={() => current && onRound(current)}><Icon name="plus" size={20} />Add items</Button
+            onclick={() => current && onRound(current)}
+            ><Icon name="plus" size={20} />Add items</Button
           >
           <Button size="touch" variant="outline" disabled={!!busy} onclick={() => kot(false)}
             ><Icon name="printer" size={20} />KOT</Button
@@ -474,7 +486,8 @@
           <Button
             size="touch"
             disabled={!canSell || !!busy}
-            onclick={() => current && onPay(current)}><Icon name="cash" size={20} />Take cash</Button
+            onclick={() => current && onPay(current)}
+            ><Icon name="cash" size={20} />Take cash</Button
           >
         {/if}
       </Dialog.Footer>

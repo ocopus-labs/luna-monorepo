@@ -39,7 +39,14 @@
   const short = $derived(receivedNum > 0 && receivedNum < due);
   const fmt = (n: number) => formatMoney(n.toFixed(2), currency);
   const quick = $derived(
-    [...new Set([due, Math.ceil(due / 100) * 100, Math.ceil(due / 500) * 500, Math.ceil(due / 2000) * 2000])]
+    [
+      ...new Set([
+        due,
+        Math.ceil(due / 100) * 100,
+        Math.ceil(due / 500) * 500,
+        Math.ceil(due / 2000) * 2000,
+      ]),
+    ]
       .filter((v) => v >= due && v > 0)
       .slice(0, 4),
   );
@@ -50,9 +57,7 @@
     <IconButton label="Back" icon="arrow-left" size="touch" onclick={onPayLater} />
     <div class="min-w-0 flex-1">
       <h2 class="text-lg font-semibold text-foreground">Take cash · {localOrderLabel(order)}</h2>
-      <p class="text-sm text-muted-foreground">
-        Offline. Card and UPI wait for the connection.
-      </p>
+      <p class="text-sm text-muted-foreground">Offline. Card and UPI wait for the connection.</p>
     </div>
   </header>
   <div class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
@@ -64,7 +69,7 @@
       </p>
     </div>
     {#if !cashAllowed}
-      <Alert tone="warning" title="Cash isn't allowed offline for you on this device">
+      <Alert tone="warning" role="none" title="Cash isn't allowed offline for you on this device">
         Ask a manager, or keep the order unpaid until the connection is back.
       </Alert>
     {:else}

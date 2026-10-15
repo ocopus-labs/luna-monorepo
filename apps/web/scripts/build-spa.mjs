@@ -30,6 +30,18 @@ if (!process.env.PUBLIC_OFFLINE_GRANT_KEYS?.trim()) {
     'build-spa: PUBLIC_OFFLINE_GRANT_KEYS is empty: offline grants are checked against the keys the API publishes. Pin them for production app builds.',
   );
 }
+// The Playwright test doubles (an unencrypted outbox and PIN store in web
+// storage) must never ship in an app: only a `web` distribution may carry
+// them (OFF-04).
+if (
+  process.env.VITE_E2E_PIN_BRIDGE === '1' &&
+  (process.env.PUBLIC_DISTRIBUTION ?? 'web') !== 'web'
+) {
+  console.error(
+    'build-spa: VITE_E2E_PIN_BRIDGE=1 is for test builds only (PUBLIC_DISTRIBUTION=web).',
+  );
+  process.exit(1);
+}
 const out = process.env.KIT_OUT_DIR
   ? join(process.env.KIT_OUT_DIR, 'spa')
   : join(root, 'build-spa');

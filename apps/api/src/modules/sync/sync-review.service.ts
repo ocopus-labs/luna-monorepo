@@ -100,10 +100,49 @@ export class SyncReviewService {
       take: SCAN_LIMIT,
     });
 
+    // A flag raised again after the manager acknowledged it (a second
+    // re-price, another over-payment) re-opens the order: the commands that
+    // flagged it since `offlineReviewedAt` say so in their audit rows.
+    const reviewedRows = rows.filter((r) => r.offlineReviewedAt);
+    const since2 = reviewedRows.reduce<Date | null>(
+      (min, r) => (!min || r.offlineReviewedAt! < min ? r.offlineReviewedAt! : min),
+      null,
+    );
+    const later = since2
+      ? await this.prisma.auditLog.findMany({
+          where: {
+            restaurantId: businessId,
+            action: 'sync.command_applied',
+            resource: 'order',
+            resourceId: { in: reviewedRows.map((r) => r.id) },
+            createdAt: { gt: since2 },
+          },
+          select: { resourceId: true, createdAt: true, details: true },
+          take: 5_000,
+        })
+      : [];
+    const raisedAgain = new Map<string, Set<OfflineFlag>>();
+    const reviewedAt = new Map(reviewedRows.map((r) => [r.id, r.offlineReviewedAt!]));
+    for (const a of later) {
+      const at = a.resourceId ? reviewedAt.get(a.resourceId) : undefined;
+      if (!a.resourceId || !at || a.createdAt <= at) continue;
+      const d = a.details as Record<string, unknown> | null;
+      const flags = flagsOf(Array.isArray(d?.flags) ? (d.flags as string[]) : []);
+      if (!flags.length) continue;
+      const set = raisedAgain.get(a.resourceId) ?? new Set<OfflineFlag>();
+      for (const f of flags) set.add(f);
+      raisedAgain.set(a.resourceId, set);
+    }
+
     const withOpen = rows.map((r) => {
       const flags = flagsOf(r.offlineFlags);
       const reviewed = new Set(r.offlineReviewedFlags ?? []);
-      return { row: r, flags, open: flags.filter((f) => !reviewed.has(f)) };
+      const again = raisedAgain.get(r.id) ?? new Set<OfflineFlag>();
+      return {
+        row: r,
+        flags,
+        open: flags.filter((f) => !reviewed.has(f) || again.has(f)),
+      };
     });
     const openCount = withOpen.filter((r) => r.open.length > 0).length;
     const picked = withOpen
@@ -286,20 +325,35 @@ export class SyncReviewService {
         });
       }
       const asked = new Set(flags);
-      const reviewed = flagsOf([
-        ...(order.offlineReviewedFlags ?? []),
-        ...carried.filter((f) => asked.has(f)),
-      ]);
+      const acknowledged = carried.filter((f) => asked.has(f));
+      if (acknowledged.length === 0) {
+        // Nothing the order carries: no write, no audit row.
+        const reviewed = flagsOf(order.offlineReviewedFlags);
+        return {
+          orderId: order.id,
+          reviewedFlags: reviewed,
+          openFlags: carried.filter((f) => !reviewed.includes(f)),
+          reviewedAt: new Date().toISOString(),
+        };
+      }
       const at = new Date();
-      await tx.order.updateMany({
-        where: { id: order.id, restaurantId: businessId },
-        data: {
-          offlineReviewedFlags: reviewed,
-          offlineReviewedAt: at,
-          offlineReviewedBy: userId,
-        },
-      });
-      const added = reviewed.filter((f) => !(order.offlineReviewedFlags ?? []).includes(f));
+      // Merged in SQL, so two managers acknowledging different flags at once
+      // both count (a read-merge-write at READ COMMITTED would drop one).
+      // `offline_reviewed_at` moves: a flag raised again after it re-opens
+      // the order (see `list`).
+      const updated = await tx.$queryRaw<{ offline_reviewed_flags: string[] }[]>`
+        UPDATE "orders"
+        SET "offline_reviewed_flags" = (
+              SELECT COALESCE(array_agg(DISTINCT f ORDER BY f), ARRAY[]::text[])
+              FROM unnest("offline_reviewed_flags" || ${acknowledged}::text[]) AS f
+            ),
+            "offline_reviewed_at" = ${at},
+            "offline_reviewed_by" = ${userId}
+        WHERE "id" = ${order.id} AND "restaurant_id" = ${businessId}
+        RETURNING "offline_reviewed_flags"
+      `;
+      const reviewed = flagsOf(updated[0]?.offline_reviewed_flags ?? acknowledged);
+      const added = acknowledged.filter((f) => !(order.offlineReviewedFlags ?? []).includes(f));
       await tx.auditLog.create({
         data: {
           restaurantId: businessId,
@@ -307,7 +361,7 @@ export class SyncReviewService {
           action: 'sync.review_resolved',
           resource: 'order',
           resourceId: order.id,
-          details: { flags: added },
+          details: { flags: acknowledged, newly: added },
           ...(ctx.ipAddress && { ipAddress: ctx.ipAddress }),
           ...(ctx.userAgent && { userAgent: ctx.userAgent }),
         },

@@ -75,12 +75,10 @@ export function isOutboxSync(input: RequestInfo | URL): boolean {
  */
 export function guardOfflineWrite(base: typeof fetch): typeof fetch {
   return (input, init) => {
-    if (
-      offlineMode.readOnly &&
-      !SAFE_METHODS.has(methodOf(input, init)) &&
-      !isOutboxSync(input)
-    ) {
-      return Promise.reject(new TypeError('Offline: this device is read only until it reconnects.'));
+    if (offlineMode.readOnly && !SAFE_METHODS.has(methodOf(input, init)) && !isOutboxSync(input)) {
+      return Promise.reject(
+        new TypeError('Offline: this device is read only until it reconnects.'),
+      );
     }
     return base(input, init);
   };

@@ -1,11 +1,7 @@
 <script lang="ts">
   import { formatMoney, localOrderLabel, type LocalOrderView } from '@ocopus/client-core';
-  import {
-    localOrderClosed,
-    localOrderFromServer,
-    type LocalOrder,
-  } from '@ocopus/domain/browser';
-  import { Badge, Button, EmptyState, IconButton, Skeleton } from '@ocopus/ui';
+  import { localOrderClosed, localOrderFromServer, type LocalOrder } from '@ocopus/domain/browser';
+  import { Badge, Button, EmptyState, ErrorState, IconButton, Skeleton } from '@ocopus/ui';
   import { offlineOutbox } from '$lib/offline/outbox.svelte';
   import { ORDER_TYPE_LABELS } from './access';
 
@@ -26,9 +22,16 @@
   let { saved, currency, now, onOpen, onClose }: Props = $props();
 
   let local = $state.raw<LocalOrderView[] | null>(null);
+  let loadError = $state<string | null>(null);
+  let attempt = $state(0);
   $effect(() => {
     void offlineOutbox.version;
-    void offlineOutbox.openOrders().then((v) => (local = v));
+    void attempt;
+    loadError = null;
+    offlineOutbox.openOrders().then(
+      (v) => (local = v),
+      (e) => (loadError = e instanceof Error ? e.message : 'Couldn’t read this till’s orders.'),
+    );
   });
 
   interface Row {
@@ -77,7 +80,17 @@
     <IconButton label="Back to the menu" icon="close" size="touch" onclick={onClose} />
   </header>
   <div class="min-h-0 flex-1 overflow-y-auto">
-    {#if rows === null}
+    {#if loadError}
+      <div class="p-6">
+        <ErrorState
+          level={3}
+          title="Couldn't read the open orders"
+          message={loadError}
+          onRetry={() => (attempt += 1)}
+          class="items-start text-left"
+        />
+      </div>
+    {:else if rows === null}
       <div class="flex flex-col divide-y" aria-busy="true">
         <span class="sr-only">Loading open orders…</span>
         {#each [0, 1, 2, 3] as i (i)}
@@ -101,7 +114,10 @@
     {:else}
       <ul class="flex flex-col divide-y" aria-label="Open orders on this till">
         {#each rows as r (r.order.id)}
-          <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6" data-offline-order={r.order.id}>
+          <li
+            class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6"
+            data-offline-order={r.order.id}
+          >
             <span
               class="w-16 shrink-0 font-mono text-[1.0625rem] leading-6 font-semibold text-foreground"
               >{localOrderLabel(r.order)}</span
@@ -126,8 +142,11 @@
               class="w-24 text-right text-[0.9375rem] font-semibold text-foreground tabular-nums"
               >{r.uncertain ? 'Checking' : fmt(r.order.balanceDue)}</span
             >
-            <Button size="touch" variant="outline" onclick={() => onOpen(r.order, r.mine)}
-              >Open</Button
+            <Button
+              size="touch"
+              variant="outline"
+              aria-label={`Open order ${localOrderLabel(r.order)}`}
+              onclick={() => onOpen(r.order, r.mine)}>Open</Button
             >
           </li>
         {/each}

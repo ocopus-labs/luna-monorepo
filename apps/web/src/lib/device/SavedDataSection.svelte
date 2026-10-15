@@ -10,9 +10,8 @@
   import { IS_SPA } from '$lib/platform';
   import { clearServiceWorkerRuntime } from '$lib/pwa/clear-runtime';
   import { forgetImageRefs, photoPrefetchEnabled, setPhotoPrefetch } from '$lib/pwa/offline-images';
-  import { posKeys } from '@ocopus/client-core';
   import { readShared } from '$lib/device/profile.svelte';
-  import { offlineReadiness, readinessText, type FamilyDef } from '$lib/offline/readiness.svelte';
+  import { offlineReadiness, readinessText } from '$lib/offline/readiness.svelte';
 
   /**
    * Account › This device › Saved data (read-layer-brief §4.9, D-R14): how
@@ -64,18 +63,13 @@
   // shell saves it in the background whenever the business opens online.
   const shared = IS_SPA ? readShared() : null;
   const sharedId = shared?.business.id ?? null;
-  const readiness = $derived(sharedId ? offlineReadiness.byBusiness[sharedId] : undefined);
-  onMount(() => {
-    if (!sharedId || offlineReadiness.byBusiness[sharedId]) return;
-    const menu: FamilyDef = {
-      id: 'menu',
-      label: 'the menu',
-      required: true,
-      queryKey: posKeys.menu(sharedId),
-      fetch: async () => null,
-    };
-    void offlineReadiness.inspect(sharedId, [menu]);
-  });
+  // What the business shell last found (it saves in the background whenever
+  // the business opens online); this page sits outside the business shell.
+  const readiness = $derived(
+    sharedId
+      ? (offlineReadiness.byBusiness[sharedId] ?? offlineReadiness.remembered(sharedId))
+      : undefined,
+  );
 
   function size(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
@@ -170,9 +164,12 @@
     </div>
 
     {#if shared}
-      <div class="flex items-start gap-3" data-offline-readiness={readiness?.ready ? 'ready' : 'not-ready'}>
+      <div
+        class="flex items-start gap-3"
+        data-offline-readiness={readiness?.ready ? 'ready' : 'not-ready'}
+      >
         <Icon
-          name={readiness?.ready ? 'check-circle' : 'wifi-off'}
+          name={readiness?.ready ? 'check-circle' : 'time'}
           class="mt-0.5 shrink-0 {readiness?.ready ? 'text-success' : 'text-muted-foreground'}"
         />
         <div class="flex min-w-0 flex-col gap-0.5">

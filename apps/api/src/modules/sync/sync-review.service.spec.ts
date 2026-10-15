@@ -33,8 +33,11 @@ function order(over: Record<string, unknown> = {}) {
   };
 }
 
-function makePrisma(orders: ReturnType<typeof order>[]) {
-  const tx = {
+function makePrisma(
+  orders: ReturnType<typeof order>[],
+  later: { resourceId: string; createdAt: Date; details: unknown }[] = [],
+) {
+  const tx: any = {
     order: {
       findFirst: jest.fn(async ({ where }: { where: { id: string; restaurantId: string } }) =>
         orders.find((o) => o.id === where.id && where.restaurantId === BIZ) ?? null,
@@ -42,8 +45,13 @@ function makePrisma(orders: ReturnType<typeof order>[]) {
       updateMany: jest.fn(async () => ({ count: 1 })),
     },
     auditLog: { create: jest.fn(async () => ({})) },
+    $queryRaw: jest.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const o = orders.find((x) => values.includes(x.id))!;
+      const add = values[0] as string[];
+      return [{ offline_reviewed_flags: [...new Set([...o.offlineReviewedFlags, ...add])].sort() }];
+    }),
   };
-  const prisma = {
+  const prisma: any = {
     order: { findMany: jest.fn(async () => orders) },
     syncCommand: {
       findMany: jest.fn(async () => [
@@ -64,7 +72,7 @@ function makePrisma(orders: ReturnType<typeof order>[]) {
       ]),
     },
     auditLog: {
-      findMany: jest.fn(async () => [
+      findMany: jest.fn(async (args: { where: { createdAt?: unknown } }) => args.where.createdAt ? later : [
         {
           resourceId: 'o-1',
           details: {
@@ -182,22 +190,17 @@ describe('SyncReviewService', () => {
     const res = await svc.resolve(BIZ, 'o-1', ['repriced', 'late_cash'], 'u-mgr');
     expect(res.reviewedFlags).toEqual(['oversold', 'repriced']);
     expect(res.openFlags).toEqual([]);
-    expect(tx.order.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'o-1', restaurantId: BIZ },
-        data: expect.objectContaining({
-          offlineReviewedFlags: ['oversold', 'repriced'],
-          offlineReviewedBy: 'u-mgr',
-        }),
-      }),
-    );
+    // Merged in SQL, scoped to the business.
+    const [strings, ...values] = tx.$queryRaw.mock.calls[0]!;
+    expect((strings as unknown as string[]).join('?')).toMatch(/UPDATE "orders"[\s\S]*"restaurant_id"/);
+    expect(values).toEqual([['repriced'], expect.any(Date), 'u-mgr', 'o-1', BIZ]);
     expect(tx.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         restaurantId: BIZ,
         userId: 'u-mgr',
         action: 'sync.review_resolved',
         resourceId: 'o-1',
-        details: { flags: ['repriced'] },
+        details: { flags: ['repriced'], newly: ['repriced'] },
       }),
     });
   });
@@ -211,7 +214,49 @@ describe('SyncReviewService', () => {
     await expect(svc.resolve(BIZ, 'o-3', ['repriced'], 'u')).rejects.toMatchObject({
       response: { code: 'OFFLINE_REVIEW_NOT_FOUND' },
     });
-    expect(tx.order.updateMany).not.toHaveBeenCalled();
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('asking for flags the order does not carry writes nothing', async () => {
+    const { prisma, tx } = makePrisma([order()]);
+    const svc = new SyncReviewService(prisma as never);
+    const res = await svc.resolve(BIZ, 'o-1', ['late_cash'], 'u-mgr');
+    expect(res.openFlags).toEqual(['oversold', 'repriced']);
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('the same flag raised again after the acknowledgement re-opens the order', async () => {
+    const reviewedAt = new Date('2026-10-15T11:00:00.000Z');
+    const { prisma } = makePrisma(
+      [
+        order({
+          offlineFlags: ['overpaid_offline', 'repriced'],
+          offlineReviewedFlags: ['overpaid_offline', 'repriced'],
+          offlineReviewedAt: reviewedAt,
+        }),
+        order({
+          id: 'o-2',
+          offlineFlags: ['late_cash'],
+          offlineReviewedFlags: ['late_cash'],
+          offlineReviewedAt: reviewedAt,
+        }),
+      ],
+      [
+        // Before the acknowledgement: no effect.
+        { resourceId: 'o-1', createdAt: new Date('2026-10-15T10:59:00.000Z'), details: { flags: ['repriced'] } },
+        // After it: a second over-payment on o-1.
+        { resourceId: 'o-1', createdAt: new Date('2026-10-15T11:30:00.000Z'), details: { flags: ['overpaid_offline'] } },
+        { resourceId: 'o-2', createdAt: new Date('2026-10-15T11:30:00.000Z'), details: { flags: [] } },
+      ],
+    );
+    const svc = new SyncReviewService(prisma as never);
+    const res = await svc.list(BIZ, {}, NOW);
+    expect(res.items.map((i) => [i.orderId, i.openFlags])).toEqual([['o-1', ['overpaid_offline']]]);
+    const laterCall = prisma.auditLog.findMany.mock.calls.find(
+      (c: [{ where: { createdAt?: unknown } }]) => c[0].where.createdAt,
+    )!;
+    expect(laterCall[0].where).toMatchObject({ restaurantId: BIZ, createdAt: { gt: reviewedAt } });
   });
 
   it('reviewFigures keeps numbers only, bounded', () => {

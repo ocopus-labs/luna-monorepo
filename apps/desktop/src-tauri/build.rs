@@ -50,6 +50,9 @@ fn main() {
     // The API origin baked in by scripts/desktop.mjs (from PUBLIC_API_BASE):
     // the only origin `open_auth_url` opens. Rebuild when it changes.
     println!("cargo:rerun-if-env-changed=OCOPUS_API_ORIGIN");
+    // A test build's own keystore service and CNG key name (OFF-04 WebDriver run).
+    println!("cargo:rerun-if-env-changed=OCOPUS_KEYRING_SERVICE");
+    println!("cargo:rerun-if-env-changed=OCOPUS_DEVICE_KEY_NAME");
     tauri_build::try_build(
         tauri_build::Attributes::new()
             .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),

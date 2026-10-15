@@ -11,8 +11,14 @@
 
 use crate::error::{CmdError, CmdResult};
 
-/// The keystore "service" every entry lives under (the app identifier).
-pub const SERVICE: &str = "com.ocopuslabs.luna";
+/// The keystore "service" every entry lives under (the app identifier). A
+/// test build (the Tauri WebDriver run, OFF-04) compiles in its own with
+/// `OCOPUS_KEYRING_SERVICE`, so it never reads or overwrites the real app's
+/// session, device id or store key on the same Windows account.
+pub const SERVICE: &str = match option_env!("OCOPUS_KEYRING_SERVICE") {
+    Some(s) => s,
+    None => "com.ocopuslabs.luna",
+};
 
 pub const SESSION_TOKEN: &str = "session-token";
 pub const DEVICE_ID: &str = "device-id";

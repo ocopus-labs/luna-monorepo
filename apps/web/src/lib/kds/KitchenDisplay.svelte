@@ -737,12 +737,7 @@
 
 <svelte:window onkeydown={onKey} onpointerdown={() => (keyboard = false)} />
 {#if offlineOutbox.runtime}
-  <SyncSheet
-    open={syncOpen}
-    timeZone={timezone}
-    role={null}
-    onOpenChange={(o) => (syncOpen = o)}
-  />
+  <SyncSheet open={syncOpen} timeZone={timezone} role={null} onOpenChange={(o) => (syncOpen = o)} />
 {/if}
 
 <div class="flex h-dvh flex-col bg-background text-foreground" data-kds data-size={size}>
@@ -783,15 +778,17 @@
     {/if}
     <span class="ml-auto flex items-center gap-1">
       {#if offlineOutbox.runtime}
+        <!-- One indicator: the outbox's one speaks for the connection too. -->
         <SyncIndicator timeZone={timezone} touch compact onOpen={() => (syncOpen = true)} />
+      {:else}
+        <ConnectionIndicator
+          state={offlineMode.readOnly ? 'offline' : live.indicator}
+          pollSeconds={10}
+          saved={saved.current?.text ?? null}
+          compact={!saved.current}
+          class={saved.current ? undefined : 'max-sm:hidden'}
+        />
       {/if}
-      <ConnectionIndicator
-        state={offlineMode.readOnly ? 'offline' : live.indicator}
-        pollSeconds={10}
-        saved={saved.current?.text ?? null}
-        compact={!saved.current}
-        class={saved.current ? undefined : 'max-sm:hidden'}
-      />
       <span class="px-2 text-xl font-semibold tabular-nums max-sm:hidden">{clock}</span>
       {#if !planRequired}
         <SoundGate

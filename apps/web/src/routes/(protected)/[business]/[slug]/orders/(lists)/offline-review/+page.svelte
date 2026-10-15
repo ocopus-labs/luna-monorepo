@@ -63,8 +63,10 @@
       return '';
     }
   }
-  const time = (iso: string | null | undefined) => at(iso, { hour: '2-digit', minute: '2-digit', hour12: false });
-  const day = (iso: string | null | undefined) => at(iso, { weekday: 'short', day: 'numeric', month: 'short' });
+  const time = (iso: string | null | undefined) =>
+    at(iso, { hour: '2-digit', minute: '2-digit', hour12: false });
+  const day = (iso: string | null | undefined) =>
+    at(iso, { weekday: 'short', day: 'numeric', month: 'short' });
   const label = (i: OfflineReviewItem) =>
     i.callLabel ?? (i.dailyNumber != null ? String(i.dailyNumber) : i.orderNumber);
 
@@ -115,7 +117,8 @@
     for (const d of i.details) {
       for (const [k, v] of Object.entries(d.figures ?? {})) {
         const name = FIGURE[k.split('.').pop() ?? k];
-        if (name && !out.some((x) => x.label === name)) out.push({ label: name, value: fmtMoney(v) });
+        if (name && !out.some((x) => x.label === name))
+          out.push({ label: name, value: fmtMoney(v) });
       }
     }
     return out.slice(0, 4);
@@ -136,8 +139,8 @@
       <div class="max-w-2xl">
         <h2 class="text-lg font-semibold text-foreground">Offline review</h2>
         <p class="text-sm text-muted-foreground">
-          Sales the tills took without the internet that need a look: a price that changed, an
-          item sold while sold out, more cash than the bill. Acknowledge each once you've checked.
+          Sales the tills took without the internet that need a look: a price that changed, an item
+          sold while sold out, more cash than the bill. Acknowledge each once you've checked.
         </p>
       </div>
       <SegmentedControl
@@ -146,7 +149,11 @@
         value={status}
         onValueChange={(v) => (status = v === 'resolved' ? 'resolved' : 'open')}
         options={[
-          { value: 'open', label: 'To check', count: status === 'open' ? (list.data?.open ?? null) : null },
+          {
+            value: 'open',
+            label: 'To check',
+            count: status === 'open' ? (list.data?.open ?? null) : null,
+          },
           { value: 'resolved', label: 'Checked' },
         ]}
       />
@@ -189,9 +196,8 @@
                 <span
                   ><span class="font-medium text-foreground">{dev.name}</span>
                   <span class="text-muted-foreground"
-                    >had missing or edited records from {day(dev.chainBrokenAt)} {time(
-                      dev.chainBrokenAt,
-                    )}. Check the device and who used it.</span
+                    >had missing or edited records from {day(dev.chainBrokenAt)}
+                    {time(dev.chainBrokenAt)}. Check the device and who used it.</span
                   ></span
                 >
               </p>
@@ -215,10 +221,13 @@
             <ul class="flex flex-col divide-y border-y">
               {#each g.items as i (i.orderId)}
                 {@const shown = (status === 'open' ? i.openFlags : i.flags) as OfflineFlag[]}
-                <li class="flex flex-wrap items-start gap-x-6 gap-y-3 py-4" data-review-item={i.orderId}>
+                <li
+                  class="flex flex-wrap items-start gap-x-6 gap-y-3 py-4"
+                  data-review-item={i.orderId}
+                >
                   <div class="flex w-24 shrink-0 flex-col">
                     <a
-                      class="font-mono text-[1.0625rem] font-semibold text-foreground underline-offset-4 hover:underline"
+                      class="inline-flex min-h-11 items-center font-mono text-[1.0625rem] font-semibold text-foreground underline-offset-4 hover:underline"
                       href={`${p.tenant}/orders/${i.orderId}`}>{label(i)}</a
                     >
                     <span class="text-xs text-muted-foreground">{i.offlineRef ?? ''}</span>
@@ -237,7 +246,9 @@
                           <span class="font-medium text-foreground"
                             >{OFFLINE_FLAG_TEXT[f]?.title ?? f}</span
                           >
-                          <span class="text-muted-foreground">{OFFLINE_FLAG_TEXT[f]?.action ?? ''}</span>
+                          <span class="text-muted-foreground"
+                            >{OFFLINE_FLAG_TEXT[f]?.action ?? ''}</span
+                          >
                         </li>
                       {/each}
                     </ul>
@@ -258,6 +269,7 @@
                         <Button
                           size="touch"
                           variant="outline"
+                          aria-label={`Acknowledge order ${label(i)}`}
                           loading={resolving === i.orderId}
                           onclick={() => void acknowledge(i)}>Acknowledge</Button
                         >

@@ -135,12 +135,23 @@
     reachability.setProbe(probeApi);
     void offlineOutbox.start(businessId, data.user.id, queryClient);
     const families = offlineFamilies(businessId, capabilities, browserStaffClient());
+    const needsPricing = offlineOutbox.supported(businessId);
     if (online) {
-      void offlineOutbox.refreshPricing(businessId);
-      void offlineReadiness.prepare(businessId, families, queryClient);
+      void offlineOutbox
+        .refreshPricing(businessId)
+        .finally(() =>
+          offlineReadiness.prepare(businessId, families, queryClient, { needsPricing }),
+        );
     } else {
-      void offlineReadiness.inspect(businessId, families);
+      void offlineReadiness.inspect(businessId, families, { needsPricing });
     }
+  });
+  // The pricing kit follows the grant (hourly while online, §6.4): a tax
+  // change online reaches the till before it next goes offline.
+  $effect(() => {
+    if (!IS_SPA || data.outcome !== 'ok') return;
+    if (offlineWrite.lastRefresh?.kind !== 'stored') return;
+    void offlineOutbox.refreshPricing(data.context.business.id);
   });
   $effect(() => () => offlineOutbox.stop());
   let wasOnline = true;
@@ -150,12 +161,13 @@
     offlineOutbox.setOnline(online);
     if (online && !wasOnline) {
       const businessId = data.context.business.id;
-      void offlineOutbox.refreshPricing(businessId);
-      void offlineReadiness.prepare(
-        businessId,
-        offlineFamilies(businessId, data.capabilities, browserStaffClient()),
-        queryClient,
-        { force: true },
+      const families = offlineFamilies(businessId, data.capabilities, browserStaffClient());
+      const needsPricing = offlineOutbox.supported(businessId);
+      void offlineOutbox.refreshPricing(businessId).finally(() =>
+        offlineReadiness.prepare(businessId, families, queryClient, {
+          force: true,
+          needsPricing,
+        }),
       );
       if (data.offline) void invalidateAll();
     }

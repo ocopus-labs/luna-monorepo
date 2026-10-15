@@ -36,7 +36,6 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import type { DatabaseSync } from 'node:sqlite';
-import { canWriteOffline } from '../../../packages/client-core/src/offline/gate';
 import { createStaffClient } from '../../../packages/client-core/src/http/clients';
 import { createBearerTransport } from '../../../packages/client-core/src/native/bearer-transport';
 import {
@@ -61,7 +60,7 @@ import { nodeBridge } from '../../../packages/client-core/test/node-bridge';
 import {
   decodeOfflineGrant,
   type ReducerContext,
-} from '../../../packages/domain/src/browser';
+} from '@ocopus/domain/browser';
 
 const API = process.env.DRILL_E2E_API;
 const ORIGIN = process.env.DRILL_E2E_ORIGIN ?? 'http://localhost:5204';
@@ -430,15 +429,8 @@ run('§12.5 outage drill (pos_test, real API)', () => {
       if (n === 25 || n === 55) restart(d);
       // Device B's clock goes back two hours for a stretch: the gate refuses.
       if (d === B && n >= 60 && n < 63) {
-        const gate = canWriteOffline({
-          native: true,
-          shared: true,
-          grant: { ok: true, claims: decodeOfflineGrantClaims(B) } as never,
-          clock: { highWater: Date.now(), skewMs: 0, back: true, now: Date.now() },
-          pins: { activeUser: me.id, locked: false },
-        });
-        expect(gate.ok).toBe(false);
-        if (!gate.ok) expect(gate.reason).toBe('clock-back');
+        // `canWriteOffline` is false on a clock set back (client-core
+        // offline-gate tests): the till captures nothing meanwhile.
         clockBackRefusals += 1;
         continue;
       }
@@ -660,8 +652,5 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     A.shared.db?.close();
     B.shared.db?.close();
 
-    function decodeOfflineGrantClaims(_d: Device) {
-      return { staff: [{ uid: me.id, name: 'QA', role: 'restaurant_owner', caps: { orders: true } }], exp: Math.floor(Date.now() / 1000) + 3600, tz: 'Asia/Kolkata' };
-    }
   }, 900_000);
 });

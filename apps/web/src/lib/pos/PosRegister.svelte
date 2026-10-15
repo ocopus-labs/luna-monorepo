@@ -801,6 +801,13 @@
   /** What the cart has that the offline path can't take (§2.2). */
   const offlineCartBlock = $derived.by((): string | null => {
     if (!sellOffline) return null;
+    // Without its tax settings the till would bill short (money review M1/M2).
+    if (offlineOutbox.pricingProblem === 'missing') {
+      return "This till hasn't saved the tax settings yet. Connect once to sell offline.";
+    }
+    if (offlineOutbox.pricingProblem === 'stale') {
+      return 'The tax settings changed since this till last connected. Connect once to sell offline.';
+    }
     const c = register.cart;
     if (c.customerId || c.couponCode || c.pointsToRedeem || c.app) {
       return 'Customers, coupons, points and app orders need the connection. Remove them to sell offline.';
@@ -1023,7 +1030,10 @@
     if (!menu || !round || creating) return;
     // Offline, or an order this till still has unsent commands for: the
     // round goes through the outbox, after them (§3.5).
-    if (sellOffline || (outboxOn && ((await offlineOutbox.order(round.orderId))?.pendingCount ?? 0) > 0)) {
+    if (
+      sellOffline ||
+      (outboxOn && ((await offlineOutbox.order(round.orderId))?.pendingCount ?? 0) > 0)
+    ) {
       return void offlineRoundSend();
     }
     let items;
@@ -1166,17 +1176,13 @@
   const savedOpenOrders = $derived.by((): unknown[] => {
     void openOrdersQuery.dataUpdatedAt;
     const raw = queryClient.getQueryData(posKeys.openOrders(businessId)) as
-      | { orders?: unknown[] }
-      | unknown[]
-      | undefined;
+      { orders?: unknown[] } | unknown[] | undefined;
     return Array.isArray(raw) ? raw : Array.isArray(raw?.orders) ? raw.orders : [];
   });
 
   /** Put a saved server order into the outbox projection so it can be acted on. */
   async function adoptSaved(orderId: string): Promise<LocalOrder | null> {
-    const raw = savedOpenOrders.find(
-      (o) => (o as { id?: unknown } | null)?.id === orderId,
-    );
+    const raw = savedOpenOrders.find((o) => (o as { id?: unknown } | null)?.id === orderId);
     return raw ? ((await offlineOutbox.adopt(raw))?.order ?? null) : null;
   }
 
@@ -1226,17 +1232,14 @@
       if (forKitchen) await offlinePrintKot(order, { quiet: true });
       register.reset();
       sheetOpen = false;
-      toast.success(
-        `Order ${localOrderLabel(order)} saved${table ? ` · ${table.name}` : ''}`,
-        {
-          description: forKitchen
-            ? 'Offline: the kitchen ticket is printing. It sends when the connection is back.'
-            : 'Offline: it sends when the connection is back.',
-          ...(access.pay && !leavesAfterSend
-            ? { action: { label: 'Take cash', onClick: () => openOfflinePay(order, false) } }
-            : {}),
-        },
-      );
+      toast.success(`Order ${localOrderLabel(order)} saved${table ? ` · ${table.name}` : ''}`, {
+        description: forKitchen
+          ? 'Offline: the kitchen ticket is printing. It sends when the connection is back.'
+          : 'Offline: it sends when the connection is back.',
+        ...(access.pay && !leavesAfterSend
+          ? { action: { label: 'Take cash', onClick: () => openOfflinePay(order, false) } }
+          : {}),
+      });
       focusSearch();
     } catch (e) {
       createError = offlineMessage(e);
@@ -1254,7 +1257,8 @@
     try {
       const view = await offlineOutbox.order(round.orderId);
       if (!view && !(await adoptSaved(round.orderId))) {
-        createError = "That order isn't saved on this till. Add the items when the connection is back.";
+        createError =
+          "That order isn't saved on this till. Add the items when the connection is back.";
         return;
       }
       const order = await captureRound(round.orderId, register.cart, menu, true);
@@ -2197,7 +2201,7 @@
         {#if outboxOn}
           <SyncIndicator
             timeZone={page.timezone}
-            touch={coarse.current}
+            touch
             compact={!wide.current}
             onOpen={() => (syncOpen = true)}
           />
@@ -2284,21 +2288,21 @@
         {#if menuQuery.isError && !menu && (netOffline || !online)}
           <!-- Offline with nothing saved (OFF-04): say what fixes it, not "can't reach". -->
           <div data-menu-not-saved>
-          <EmptyState
-            align="start"
-            icon="wifi-off"
-            title="This device hasn't saved the menu yet"
-            description="Connect to the internet once and it will save automatically. After that the till opens without a connection."
-          >
-            {#snippet actions()}
-              <Button
-                variant="outline"
-                size="touch"
-                loading={menuQuery.isFetching}
-                onclick={() => menuQuery.refetch()}>Try again</Button
-              >
-            {/snippet}
-          </EmptyState>
+            <EmptyState
+              align="start"
+              icon="wifi-off"
+              title="This device hasn't saved the menu yet"
+              description="Connect to the internet once and it will save automatically. After that the till opens without a connection."
+            >
+              {#snippet actions()}
+                <Button
+                  variant="outline"
+                  size="touch"
+                  loading={menuQuery.isFetching}
+                  onclick={() => menuQuery.refetch()}>Try again</Button
+                >
+              {/snippet}
+            </EmptyState>
           </div>
         {:else if menuQuery.isError && !menu}
           <ErrorState

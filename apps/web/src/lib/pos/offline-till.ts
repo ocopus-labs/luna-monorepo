@@ -93,7 +93,9 @@ export async function printOfflineKot(
 ): Promise<PrintOutcome & { printed: boolean }> {
   const printedAt = new Date().toISOString();
   const lineIds = opts.reprint
-    ? order.items.filter((i) => i.status !== 'cancelled' && i.readyToServe !== true).map((i) => i.id)
+    ? order.items
+        .filter((i) => i.status !== 'cancelled' && i.readyToServe !== true)
+        .map((i) => i.id)
     : unsentKitchenLineIds(order);
   const kot = localKot(order, {
     lineIds,
@@ -167,7 +169,8 @@ export function discountWithinCaps(
       : subtotal > 0
         ? (discount.value / subtotal) * 100
         : 100;
-  const amount = discount.type === 'percentage' ? (subtotal * discount.value) / 100 : discount.value;
+  const amount =
+    discount.type === 'percentage' ? (subtotal * discount.value) / 100 : discount.value;
   if (pct <= Math.min(20, caps.discountPct) + 1e-9) return true;
   return pct <= caps.discountPct + 1e-9 && amount <= caps.discountMaxAmount + 1e-9;
 }

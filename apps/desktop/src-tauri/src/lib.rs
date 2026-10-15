@@ -34,8 +34,13 @@ use error::{CmdError, CmdResult};
 use session::{ClockStatus, PinStatus, Session, UnlockResult};
 use shell::{DesktopSettings, KioskStatus, LockPreference};
 
-/// The device key's name in CNG (per Windows user).
-const DEVICE_KEY_NAME: &str = "OcopusLuna-DeviceKey-v1";
+/// The device key's name in CNG (per Windows user). A test build (the Tauri
+/// WebDriver run, OFF-04) compiles in its own with `OCOPUS_DEVICE_KEY_NAME`,
+/// so it never touches the real app's key on the same Windows account.
+const DEVICE_KEY_NAME: &str = match option_env!("OCOPUS_DEVICE_KEY_NAME") {
+    Some(s) => s,
+    None => "OcopusLuna-DeviceKey-v1",
+};
 
 /// Make the device key in the TPM when the PC has one. Off: a TPM signature
 /// costs tens of milliseconds and every API request is signed, so a page

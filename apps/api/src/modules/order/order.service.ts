@@ -1085,6 +1085,11 @@ export class OrderService {
       select: { settings: true },
     });
     const rates = OrderService.pricingSettings(outlet?.settings);
+    // Read the tax settings up front and let a failure fail the request:
+    // `resolveTax` falls back to the flat rate on an error, which is right
+    // for an order priced now but would leave a till pricing short for days
+    // (the client keeps its last good kit on a 5xx).
+    await this.taxService.getSettings(businessId);
     const tax = await this.resolveTax(businessId, null, rates.taxRate, []);
     return {
       tax: tax.context,

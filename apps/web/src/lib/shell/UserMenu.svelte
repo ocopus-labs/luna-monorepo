@@ -130,6 +130,7 @@
   description={`${unsent} ${unsent === 1 ? 'action is' : 'actions are'} still waiting to reach the server. They stay on this till and send when someone signs in here again. Sign out anyway?`}
   confirmLabel="Sign out"
   tone="destructive"
+  busy={signingOut}
   onConfirm={() => {
     unsentOpen = false;
     void signOut();

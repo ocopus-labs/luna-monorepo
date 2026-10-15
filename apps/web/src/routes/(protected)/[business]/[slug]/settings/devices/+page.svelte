@@ -361,7 +361,7 @@
   onConfirm={remove}
 >
   {#if unsentHere > 0}
-    <Alert tone="warning" title="This till has sales it hasn't sent">
+    <Alert tone="warning" role="none" title="This till has sales it hasn't sent">
       {unsentHere}
       {unsentHere === 1 ? 'action is' : 'actions are'} still waiting to reach the server. Connect and
       let them send first: once the till is removed, they can't.

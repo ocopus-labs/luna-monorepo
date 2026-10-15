@@ -17,7 +17,13 @@
   import { useOrdersLive } from '$lib/orders/live.svelte';
   import KitchenEntry from '$lib/orders/KitchenEntry.svelte';
   import InstallHint from '$lib/pwa/InstallHint.svelte';
-  import { activeQuery, approvalsQuery, openOrders, refreshLive, setWorkspace } from '$lib/orders/workspace';
+  import {
+    activeQuery,
+    approvalsQuery,
+    openOrders,
+    refreshLive,
+    setWorkspace,
+  } from '$lib/orders/workspace';
   import { browserStaffClient } from '$lib/session/staff';
   import type { LayoutProps } from './$types';
 
@@ -32,7 +38,9 @@
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   const label = $derived(
-    data.outcome === 'ok' && data.context ? getFeatureLabel('orders', data.context.business.type) : 'Orders',
+    data.outcome === 'ok' && data.context
+      ? getFeatureLabel('orders', data.context.business.type)
+      : 'Orders',
   );
 
   const live = useOrdersLive(
@@ -60,7 +68,12 @@
   const path = $derived(page.url.pathname.replace(/\/+$/, ''));
   const tabs = $derived([
     { href: base, label: 'Overview', current: path === base },
-    { href: `${base}/pending`, label: 'Open', count: active.data ? openOrders(active.data).length : null, current: path === `${base}/pending` },
+    {
+      href: `${base}/pending`,
+      label: 'Open',
+      count: active.data ? openOrders(active.data).length : null,
+      current: path === `${base}/pending`,
+    },
     {
       href: `${base}/pending-approval`,
       label: 'Approval',
@@ -103,7 +116,10 @@
       number = '';
       await goto(`${base}/${id}`);
     } catch (failure) {
-      jumpError = failure instanceof ApiError && failure.status === 404 ? `No order ${q}` : "Couldn't look that up. Try again.";
+      jumpError =
+        failure instanceof ApiError && failure.status === 404
+          ? `No order ${q}`
+          : "Couldn't look that up. Try again.";
     } finally {
       jumping = false;
     }
@@ -115,7 +131,9 @@
     <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div class="flex min-w-0 flex-1 items-start justify-between gap-3 sm:flex-none">
         <div class="flex min-w-0 flex-col gap-1">
-          <h1 class="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.03em] text-foreground sm:text-[2rem]">
+          <h1
+            class="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.03em] text-foreground sm:text-[2rem]"
+          >
             {label}
           </h1>
           <p class="text-[0.8125rem] leading-5 text-muted-foreground">
@@ -127,13 +145,25 @@
       <div class="flex w-full flex-wrap items-start gap-2 sm:w-auto">
         {#if orders.access.kitchen}
           <span class="max-sm:hidden">
-            <KitchenEntry kitchen={orders.access.kitchen} businessId={orders.businessId} tenant={orders.tenant} />
+            <KitchenEntry
+              kitchen={orders.access.kitchen}
+              businessId={orders.businessId}
+              tenant={orders.tenant}
+            />
           </span>
         {/if}
         <ConnectionIndicator state={live.indicator} pollSeconds={15} class="mt-2 max-sm:hidden" />
-        <form class="flex flex-1 flex-col gap-1 sm:flex-none" onsubmit={jump} role="search" aria-label="Jump to an order">
+        <form
+          class="flex flex-1 flex-col gap-1 sm:flex-none"
+          onsubmit={jump}
+          role="search"
+          aria-label="Jump to an order"
+        >
           <div class="relative">
-            <Icon name="hash" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Icon
+              name="hash"
+              class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            />
             <Input
               bind:value={number}
               aria-label="Order number"
@@ -146,7 +176,9 @@
               class={cn('h-11 w-full pl-9 uppercase placeholder:normal-case sm:w-56')}
             />
           </div>
-          {#if jumpError}<p id="jump-error" class="text-[0.8125rem] text-destructive">{jumpError}</p>{/if}
+          {#if jumpError}<p id="jump-error" class="text-[0.8125rem] text-destructive">
+              {jumpError}
+            </p>{/if}
         </form>
       </div>
     </div>

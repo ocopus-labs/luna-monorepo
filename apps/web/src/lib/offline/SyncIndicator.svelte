@@ -31,12 +31,12 @@
   );
   const toneClass = $derived(
     view.tone === 'success'
-      ? 'bg-success-soft text-success-soft-foreground'
+      ? 'bg-success-soft text-success-soft-foreground hover:bg-success-soft/80'
       : view.tone === 'info'
-        ? 'bg-info-soft text-info-soft-foreground'
+        ? 'bg-info-soft text-info-soft-foreground hover:bg-info-soft/80'
         : view.tone === 'destructive'
-          ? 'bg-destructive-soft text-destructive-soft-foreground'
-          : 'bg-warning-soft text-warning-soft-foreground',
+          ? 'bg-destructive-soft text-destructive-soft-foreground hover:bg-destructive-soft/80'
+          : 'bg-warning-soft text-warning-soft-foreground hover:bg-warning-soft/80',
   );
   const dot = $derived(
     view.tone === 'success'
@@ -52,11 +52,7 @@
 <Button
   variant="ghost"
   size={touch ? 'touch' : 'sm'}
-  class={cn(
-    'relative gap-2 rounded-full px-3 text-xs font-medium hover:opacity-90',
-    touch && 'min-h-12',
-    toneClass,
-  )}
+  class={cn('relative gap-2 rounded-full px-3 text-xs font-medium', touch && 'min-h-12', toneClass)}
   onclick={onOpen}
   aria-haspopup="dialog"
   aria-label={`${view.label}${view.attention ? `, ${view.attention} need attention` : ''}. Open sync status`}

@@ -1,6 +1,11 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import {
   OutboxCaptureError,
+  STORAGE_KEYS,
+  browserStorage,
+  readStored,
+  removeStored,
+  writeStored,
   createOutboxRuntime,
   createStaffClient,
   createSyncTransport,
@@ -62,7 +67,6 @@ import { offlineWrite } from './write-gate.svelte';
 
 /** Kinds still allowed once the grant expired (§6.4, default 10). */
 const AFTER_EXPIRY = new Set(['order.kot', 'kds.itemStatus', 'order.status', 'audit.event']);
-const LOCKOUTS_KEY = 'ocopus:offline-pin-lockouts';
 
 export class OfflineBlockedError extends Error {
   constructor(message: string) {
@@ -133,7 +137,8 @@ class OfflineOutbox {
   async start(businessId: string, sessionUserId: string, queryClient: QueryClient): Promise<void> {
     this.#sessionUserId = sessionUserId;
     this.#queryClient = queryClient;
-    if (this.#businessId === businessId && (this.runtime || this.#starting)) return this.#starting ?? undefined;
+    if (this.#businessId === businessId && (this.runtime || this.#starting))
+      return this.#starting ?? undefined;
     this.stop();
     if (!this.supported(businessId)) return;
     this.#businessId = businessId;
@@ -193,6 +198,7 @@ class OfflineOutbox {
       this.status = s;
     });
     runtime.replayer.setOnline(reachability.online);
+    void this.checkPricing(businessId);
     void this.#flushLockouts();
     void runtime.outbox.purge().catch(() => undefined);
   }
@@ -205,6 +211,27 @@ class OfflineOutbox {
     const client = createStaffClient({ baseUrl: publicEnv().PUBLIC_API_BASE, fetch: apiFetch() });
     const kit = await fetchOfflinePricingKit(client, businessId).catch(() => null);
     if (kit) await storePricingKit(store, businessId, kit).catch(() => undefined);
+    await this.checkPricing(businessId);
+  }
+
+  /**
+   * Why this till can't price a bill offline, or null (money review M1/M2):
+   * no pricing kit saved (it would bill without tax), or one older than the
+   * tax settings in the grant (a rate changed since). Offline sales wait
+   * until it is fixed; it fixes itself the next time the till is online.
+   */
+  pricingProblem = $state<'missing' | 'stale' | null>(null);
+
+  async checkPricing(businessId = this.#businessId): Promise<void> {
+    if (!businessId) return;
+    const store = await localAdapter();
+    const kit = store ? await readStoredPricingKit(store, businessId).catch(() => null) : null;
+    const claims = this.claims;
+    this.pricingProblem = !kit
+      ? 'missing'
+      : claims && typeof claims.taxVersion === 'number' && kit.taxVersion < claims.taxVersion
+        ? 'stale'
+        : null;
   }
 
   /** The network came and went. */
@@ -279,7 +306,13 @@ class OfflineOutbox {
       return { actorUserId: this.#sessionUserId, grantId: OFFLINE_ONLINE_GRANT };
     }
     if (gate?.ok) return { actorUserId: gate.staff.uid, grantId: gate.grantId };
-    if (gate && !gate.ok && gate.reason === 'grant-expired' && gate.claims && AFTER_EXPIRY.has(kind)) {
+    if (
+      gate &&
+      !gate.ok &&
+      gate.reason === 'grant-expired' &&
+      gate.claims &&
+      AFTER_EXPIRY.has(kind)
+    ) {
       const actor = appLock.activeUser;
       if (actor && offlineGrantStaffEntry(gate.claims, actor)) {
         return { actorUserId: actor, grantId: gate.claims.jti };
@@ -295,7 +328,10 @@ class OfflineOutbox {
   }
 
   /** Record one action; the replayer sends it as soon as the server answers. */
-  async capture(input: OfflineCapture, opts: { orderPending?: boolean } = {}): Promise<CaptureResult> {
+  async capture(
+    input: OfflineCapture,
+    opts: { orderPending?: boolean } = {},
+  ): Promise<CaptureResult> {
     const runtime = this.runtime;
     if (!runtime) throw new OfflineBlockedError('This device can’t work offline.');
     const who = this.authority(input.kind, opts.orderPending);
@@ -384,13 +420,9 @@ class OfflineOutbox {
 
   /** A PIN locked out (5 wrong tries): uploaded as `audit.event` (§6.5). */
   noteLockout(userId: string): void {
-    try {
-      const list = JSON.parse(localStorage.getItem(LOCKOUTS_KEY) ?? '[]') as string[];
-      list.push(userId);
-      localStorage.setItem(LOCKOUTS_KEY, JSON.stringify(list.slice(-20)));
-    } catch {
-      // Storage full or blocked: the lockout still happened natively.
-    }
+    const list = lockouts();
+    list.push(userId);
+    writeStored(browserStorage(), STORAGE_KEYS.offlinePinLockouts, list.slice(-20));
     void this.#flushLockouts();
   }
 
@@ -398,12 +430,7 @@ class OfflineOutbox {
     const runtime = this.runtime;
     const claims = this.claims;
     if (!runtime) return;
-    let list: string[];
-    try {
-      list = JSON.parse(localStorage.getItem(LOCKOUTS_KEY) ?? '[]') as string[];
-    } catch {
-      list = [];
-    }
+    const list = lockouts();
     const left: string[] = [];
     for (const userId of list) {
       const inGrant = claims ? offlineGrantStaffEntry(claims, userId) : null;
@@ -428,12 +455,15 @@ class OfflineOutbox {
         left.push(userId);
       }
     }
-    try {
-      localStorage.setItem(LOCKOUTS_KEY, JSON.stringify(left));
-    } catch {
-      // ignore
-    }
+    if (left.length) writeStored(browserStorage(), STORAGE_KEYS.offlinePinLockouts, left);
+    else removeStored(browserStorage(), STORAGE_KEYS.offlinePinLockouts);
   }
+}
+
+/** Lockouts waiting to upload (the storage registry's `offline-pin-lockouts`). */
+function lockouts(): string[] {
+  const v = readStored<unknown>(browserStorage(), STORAGE_KEYS.offlinePinLockouts);
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(-20) : [];
 }
 
 export const offlineOutbox = new OfflineOutbox();

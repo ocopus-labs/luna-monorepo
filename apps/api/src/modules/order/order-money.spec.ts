@@ -1596,6 +1596,13 @@ describe('OFF-04: the offline pricing kit', () => {
     });
   });
 
+  it('a tax settings read that fails fails the kit (never a silent flat, untaxed kit)', async () => {
+    const ctx = setup({ orders: [] });
+    const svc = ctx.service as any;
+    svc.taxService.getSettings.mockRejectedValue(new Error('db down'));
+    await expect(ctx.service.offlinePricingKit('r-1')).rejects.toThrow('db down');
+  });
+
   it('a business with tax off gets the flat context and no service charge', async () => {
     const ctx = setup({ orders: [] });
     ctx.db.restaurants[0].settings = {};
