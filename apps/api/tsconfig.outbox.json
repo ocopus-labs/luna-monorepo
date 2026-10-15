@@ -16,6 +16,10 @@
       "@ocopus/domain/browser": ["../../packages/domain/dist/browser.d.cts"]
     }
   },
-  "include": ["src/modules/sync/sync-outbox-fuzz.spec.ts", "test/offline-outbox.e2e-spec.ts"],
+  "include": [
+    "src/modules/sync/sync-outbox-fuzz.spec.ts",
+    "test/offline-outbox.e2e-spec.ts",
+    "test/offline-drill.e2e-spec.ts"
+  ],
   "exclude": []
 }

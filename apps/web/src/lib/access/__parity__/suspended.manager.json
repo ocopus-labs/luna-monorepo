@@ -127,6 +127,8 @@
     "sendReceipt": false,
     "export": false,
     "tables": false,
+    "offlineReview": false,
+    "offlineReviewResolve": false,
     "clearGuard": false,
     "gatewayAttempt": false,
     "kitchen": null,

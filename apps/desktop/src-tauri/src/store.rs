@@ -153,6 +153,16 @@ impl KvStore {
         Ok(kv)
     }
 
+    fn unsynced(&self) -> CmdResult<i64> {
+        self.conn
+            .query_row(
+                "SELECT count(*) FROM outbox WHERE status IN ('pending','stuck','needs_review','failed')",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(failed)
+    }
+
     fn migrate(&mut self) -> CmdResult<()> {
         let have: usize = self
             .conn
@@ -339,6 +349,31 @@ impl Store {
     pub fn close(&self) {
         *self.kv.lock().unwrap() = None;
     }
+
+    /// Offline commands the server hasn't finished (pending, stuck, in
+    /// review, failed): the sales a wipe would lose (offline-write-brief §13.3).
+    pub fn unsynced(&self) -> CmdResult<i64> {
+        self.with(|kv| kv.unsynced())
+    }
+
+    /// Delete the database file and its key (a remote wipe, a broken store).
+    /// OFF-04 (§13.3): never silently while it holds unsent commands. The
+    /// caller passes `discard_unsynced` only after a manager chose to lose
+    /// them; otherwise this refuses with `STORE_UNSYNCED` and the count.
+    pub fn wipe(&self, discard_unsynced: bool) -> CmdResult<()> {
+        let unsynced = self.unsynced().unwrap_or(0);
+        if unsynced > 0 && !discard_unsynced {
+            return Err(CmdError::new(
+                "STORE_UNSYNCED",
+                format!("{unsynced} offline actions haven't been sent yet."),
+            ));
+        }
+        self.close();
+        if let Some(path) = &self.path {
+            remove_files(path);
+        }
+        self.secrets.delete(STORE_KEY)
+    }
 }
 
 #[cfg(test)]
@@ -409,6 +444,37 @@ mod tests {
             .run("kv.del", &[json!("u/b/b/1/@rc"), json!("menu")])
             .unwrap();
         assert!(store.run("kv.namespaces", &[]).unwrap().is_empty());
+        store.close();
+        remove_files(&path);
+    }
+
+    #[test]
+    fn wipe_refuses_while_commands_are_unsent_unless_told_to_discard() {
+        let path = temp_db("wipe");
+        let store = Store::new(Some(path.clone()), Box::new(MemoryStore::default()));
+        put(&store, "u/a/b/1/@rc", "menu", "{}");
+        assert_eq!(store.unsynced().unwrap(), 0);
+        store
+            .with(|kv| {
+                kv.conn
+                    .execute(
+                        "INSERT INTO outbox (id, business_id, device_id, seq, kind, status, depends_on, canonical, hash, created_at, updated_at) VALUES ('c1','b','d',1,'order.create','pending','[]',x'7b7d','h',1,1)",
+                        [],
+                    )
+                    .map(|_| ())
+                    .map_err(failed)
+            })
+            .unwrap();
+        assert_eq!(store.unsynced().unwrap(), 1);
+        let err = store.wipe(false).unwrap_err();
+        assert_eq!(err.code, "STORE_UNSYNCED");
+        // Nothing was deleted: the command and the cache are still there.
+        assert_eq!(store.unsynced().unwrap(), 1);
+        assert_eq!(store.run("kv.keys", &[json!("u/a/b/1/@rc")]).unwrap().len(), 1);
+        // A manager's explicit choice: the file and its key go.
+        store.wipe(true).unwrap();
+        assert!(!path.exists());
+        assert_eq!(store.unsynced().unwrap(), 0);
         store.close();
         remove_files(&path);
     }

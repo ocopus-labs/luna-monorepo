@@ -171,6 +171,30 @@ export const STORAGE_KEYS = {
     clearOn: 'never',
   },
   /**
+   * "Ready for offline" per business (OFF-04): when this device last saved
+   * every family the offline till needs, or which are missing. Business ids,
+   * times and family labels only; Account › This device reads it.
+   */
+  offlineReadiness: {
+    name: 'offline-readiness',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+    maxAgeMs: 30 * 24 * 60 * 60 * 1000,
+  },
+  /**
+   * Device PIN lockouts not yet uploaded as `audit.event` (OFF-04, §6.5):
+   * staff user ids only, at most 20; emptied as they upload.
+   */
+  offlinePinLockouts: {
+    name: 'offline-pin-lockouts',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
+  /**
    * What this personal phone opens as and the business it last opened
    * (NAT-04), tagged with the user who chose it so someone else signing in
    * starts fresh. Opaque ids and a mode only; survives sign-out.

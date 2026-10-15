@@ -33,6 +33,9 @@ export interface OrdersAccess {
   readonly sendReceipt: boolean;
   readonly export: boolean;
   readonly tables: boolean;
+  /** Orders › Offline review (OFF-04, BE-OFF-09): MANAGER+, feature `pos`. */
+  readonly offlineReview: boolean;
+  readonly offlineReviewResolve: boolean;
   /** ORD-FR-72: clear a stuck gateway guard (MANAGER+). */
   readonly clearGuard: boolean;
   /** ORD-FR-23: read the server's pending gateway attempt (BE-POS-06). */

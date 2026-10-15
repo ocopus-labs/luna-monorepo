@@ -6,6 +6,7 @@ import {
 import {
   canWriteOffline,
   clearStoredGrant,
+  clearStoredPricingKits,
   readStoredGrant,
   refreshOfflineGrant,
   verifyStoredGrant,
@@ -61,7 +62,11 @@ class OfflineWrite {
     const pins = native ? await appLock.refresh().catch(() => null) : null;
     const store = await localAdapter();
     // Unpaired (or never shared): no grant may stay on the device (§13.3).
-    if (store && !shared) await clearStoredGrant(store).catch(() => undefined);
+    if (store && !shared) {
+      await clearStoredGrant(store).catch(() => undefined);
+      // The offline pricing kit goes with the grant (OFF-04).
+      await clearStoredPricingKits(store).catch(() => undefined);
+    }
     const stored = store && shared ? await readStoredGrant(store, businessId) : null;
     const clock = pins?.clock ?? { highWater: Date.now(), skewMs: 0, back: false, now: Date.now() };
     const grant =

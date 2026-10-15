@@ -6,6 +6,7 @@
   import { bearerTransport } from '$lib/session/transport';
   import { offlineMode } from './read-only.svelte';
   import { offlineWrite } from './write-gate.svelte';
+  import { offlineOutbox } from './outbox.svelte';
 
   /**
    * The offline notice (READ-08, read-layer-brief §6.3; OFF-02c,
@@ -76,7 +77,9 @@
           title: until
             ? `Offline · ${gate.staff.name} unlocked until ${until}.`
             : `Offline · ${gate.staff.name} unlocked.`,
-          body: `${saved} New orders and payments still wait for the connection in this version.${soon}`,
+          body: offlineOutbox.runtime
+            ? `${saved} Orders, KOTs and cash are kept on this till and sent when the connection is back. Card and UPI wait.${soon}`
+            : `${saved} New orders and payments wait for the connection.${soon}`,
         };
       }
       switch (gate.reason) {
@@ -148,7 +151,7 @@
       : 'border-warning/40 bg-warning-soft text-warning-soft-foreground'}"
   >
     <Icon name={notice.tone === 'destructive' ? 'time' : 'wifi-off'} size={16} class="shrink-0" />
-    <p class="min-w-0 flex-1">
+    <p class="min-w-0 flex-1 basis-[18rem]">
       <span class="font-medium">{notice.title}</span>
       {notice.body}
       {#if someoneElse}

@@ -59,6 +59,8 @@ export function ordersAccess(context: BusinessContext, set: UiCapabilitySet): Or
     sendReceipt: allowed('orders.sendReceipt'),
     export: allowed('orders.export'),
     tables: allowed('orders.tables'),
+    offlineReview: allowed('orders.offlineReview'),
+    offlineReviewResolve: allowed('orders.offlineReview.resolve'),
     // BE-POS-06 / ORD-FR-72: MANAGER+ (the route's roles) clear a stuck guard.
     clearGuard: ORDERS_API.gatewayAttempt && allowed('orders.guard.clear'),
     gatewayAttempt: ORDERS_API.gatewayAttempt && allowed('orders.guard.read'),

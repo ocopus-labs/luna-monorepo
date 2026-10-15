@@ -540,6 +540,30 @@ export async function verifyOfflineGrant(
   return { ok: true, header: decoded.header, claims };
 }
 
+/**
+ * Letters a device code may start with (offline-write-brief §7.1): never `C`
+ * or `D`, which mark credit and debit notes (`GST_SERIES_MARK`), and never
+ * `H` (the LAN hub's outlet-wide call labels, §10.4), `I` or `O` (read as
+ * 1 and 0 when called out).
+ */
+const DEVICE_CODE_LETTERS = 'ABEFGJKLMNPQRSTUVWXYZ';
+
+/**
+ * The next free device code for a business (OFF-04, §7.1): one letter while
+ * any is free (`A`, `B`, `E`, …), then two (`AA`, `AB`, …). Letters only, so
+ * the till's call labels (`A12`) never collide across tills. Never reused
+ * (`devices.series_code` is unique per business and kept after a revoke).
+ * Null when all are taken.
+ */
+export function nextDeviceCode(used: Iterable<string>): string | null {
+  const taken = new Set([...used].map((c) => c.trim().toUpperCase()));
+  for (const a of DEVICE_CODE_LETTERS) if (!taken.has(a)) return a;
+  for (const a of DEVICE_CODE_LETTERS) {
+    for (const b of DEVICE_CODE_LETTERS) if (!taken.has(a + b)) return a + b;
+  }
+  return null;
+}
+
 /** The person's entry in a verified grant, or null when they can't unlock offline. */
 export function offlineGrantStaffEntry(
   claims: OfflineGrantClaims,

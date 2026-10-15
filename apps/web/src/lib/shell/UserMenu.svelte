@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Avatar, Button, DropdownMenu, Icon, cn, toast } from '@ocopus/ui';
+  import { Avatar, Button, ConfirmDialog, DropdownMenu, Icon, cn, toast } from '@ocopus/ui';
+  import { offlineOutbox } from '$lib/offline/outbox.svelte';
   import { cloudImage } from '$lib/media/image';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { goto } from '$app/navigation';
@@ -23,6 +24,18 @@
   let signingOut = $state(false);
   // Install (pwa-brief §5.1): hidden once installed or where the browser can't.
   const install = $derived(currentInstallAction());
+
+  // Unsent sales on this till (OFF-04, FND-FR-74): they stay on the device
+  // and send when someone signs in again, but say so before signing out.
+  let unsentOpen = $state(false);
+  const unsent = $derived(offlineOutbox.unsent());
+  function askSignOut() {
+    if (unsent > 0) {
+      unsentOpen = true;
+      return;
+    }
+    void signOut();
+  }
 
   async function signOut() {
     signingOut = true;
@@ -105,8 +118,21 @@
       {/if}
     </DropdownMenu.Group>
     <DropdownMenu.Separator />
-    <DropdownMenu.Item variant="destructive" disabled={signingOut} onSelect={signOut}>
+    <DropdownMenu.Item variant="destructive" disabled={signingOut} onSelect={askSignOut}>
       <Icon name="logout" /> Sign out
     </DropdownMenu.Item>
   </DropdownMenu.Content>
 </DropdownMenu.Root>
+
+<ConfirmDialog
+  bind:open={unsentOpen}
+  title="Sales on this till haven't been sent"
+  description={`${unsent} ${unsent === 1 ? 'action is' : 'actions are'} still waiting to reach the server. They stay on this till and send when someone signs in here again. Sign out anyway?`}
+  confirmLabel="Sign out"
+  tone="destructive"
+  busy={signingOut}
+  onConfirm={() => {
+    unsentOpen = false;
+    void signOut();
+  }}
+/>

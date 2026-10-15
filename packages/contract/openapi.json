@@ -20387,6 +20387,37 @@
         ],
         "type": "object"
       },
+      "OfflinePricingKitDto": {
+        "properties": {
+          "flatRate": {
+            "description": "The business flat tax rate, percent.",
+            "type": "number"
+          },
+          "regimeDefaultRate": {
+            "description": "The regime's default rate, percent.",
+            "type": "number"
+          },
+          "serviceChargeRate": {
+            "description": "Service charge, percent of the subtotal; null = none.",
+            "nullable": true,
+            "type": "number"
+          },
+          "tax": {
+            "$ref": "#/components/schemas/OfflineTaxContextDto"
+          },
+          "taxVersion": {
+            "description": "The tax settings version it was computed at.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tax",
+          "regimeDefaultRate",
+          "flatRate",
+          "taxVersion"
+        ],
+        "type": "object"
+      },
       "OfflineSettingsResponseDto": {
         "properties": {
           "approveMaxPct": {
@@ -20441,6 +20472,32 @@
           "approvePerPeriod",
           "currency",
           "version"
+        ],
+        "type": "object"
+      },
+      "OfflineTaxContextDto": {
+        "properties": {
+          "mode": {
+            "description": "`regime`: per-line rates from the tax regime; `flat`: the business rate.",
+            "enum": [
+              "regime",
+              "flat"
+            ],
+            "type": "string"
+          },
+          "placeOfSupply": {
+            "type": "string"
+          },
+          "regime": {
+            "description": "Tax regime id (`in_gst`, …).",
+            "type": "string"
+          },
+          "regionCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
         ],
         "type": "object"
       },
@@ -27537,6 +27594,102 @@
         ],
         "type": "object"
       },
+      "ResolveSyncReviewDto": {
+        "properties": {
+          "flags": {
+            "description": "The flags the manager looked at. Only flags the order carries count; a flag a later command adds re-opens the order.",
+            "items": {
+              "enum": [
+                "repriced",
+                "priced_from_offline_menu",
+                "oversold",
+                "sold_while_unavailable",
+                "item_deleted",
+                "table_unseatable",
+                "redirected_to_merged_order",
+                "discount_over_offline_cap",
+                "cash_over_offline_cap",
+                "overpaid_offline",
+                "plan_limit_exceeded",
+                "late_cash",
+                "upi_unverified",
+                "chain_broken",
+                "clock_suspect"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "flags"
+        ],
+        "type": "object"
+      },
+      "ResolveSyncReviewResponseDto": {
+        "properties": {
+          "openFlags": {
+            "items": {
+              "enum": [
+                "repriced",
+                "priced_from_offline_menu",
+                "oversold",
+                "sold_while_unavailable",
+                "item_deleted",
+                "table_unseatable",
+                "redirected_to_merged_order",
+                "discount_over_offline_cap",
+                "cash_over_offline_cap",
+                "overpaid_offline",
+                "plan_limit_exceeded",
+                "late_cash",
+                "upi_unverified",
+                "chain_broken",
+                "clock_suspect"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "reviewedAt": {
+            "type": "string"
+          },
+          "reviewedFlags": {
+            "items": {
+              "enum": [
+                "repriced",
+                "priced_from_offline_menu",
+                "oversold",
+                "sold_while_unavailable",
+                "item_deleted",
+                "table_unseatable",
+                "redirected_to_merged_order",
+                "discount_over_offline_cap",
+                "cash_over_offline_cap",
+                "overpaid_offline",
+                "plan_limit_exceeded",
+                "late_cash",
+                "upi_unverified",
+                "chain_broken",
+                "clock_suspect"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "orderId",
+          "reviewedFlags",
+          "openFlags",
+          "reviewedAt"
+        ],
+        "type": "object"
+      },
       "RestockPartDto": {
         "properties": {
           "baseUnit": {
@@ -30987,6 +31140,253 @@
         },
         "type": "object"
       },
+      "SyncReviewDetailDto": {
+        "properties": {
+          "capturedAt": {
+            "description": "Device capture time, ISO.",
+            "type": "string"
+          },
+          "figures": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "What the server did, in figures (`deviceTotal`/`serverTotal` for a re-price, `excess` for cash over the bill). Numbers only.",
+            "type": "object"
+          },
+          "flags": {
+            "items": {
+              "enum": [
+                "repriced",
+                "priced_from_offline_menu",
+                "oversold",
+                "sold_while_unavailable",
+                "item_deleted",
+                "table_unseatable",
+                "redirected_to_merged_order",
+                "discount_over_offline_cap",
+                "cash_over_offline_cap",
+                "overpaid_offline",
+                "plan_limit_exceeded",
+                "late_cash",
+                "upi_unverified",
+                "chain_broken",
+                "clock_suspect"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "Command kind (`order.create`, `payment.record`, …).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "capturedAt",
+          "flags"
+        ],
+        "type": "object"
+      },
+      "SyncReviewDeviceDto": {
+        "properties": {
+          "chainBrokenAt": {
+            "description": "When a gap or an edited command was first seen on this device, ISO.",
+            "nullable": true,
+            "type": "string"
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "lastSeq": {
+            "description": "Last command the server verified.",
+            "nullable": true,
+            "type": "number"
+          },
+          "lastSyncAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "deviceId",
+          "name"
+        ],
+        "type": "object"
+      },
+      "SyncReviewItemDto": {
+        "properties": {
+          "actorName": {
+            "description": "Who captured the order (display name).",
+            "nullable": true,
+            "type": "string"
+          },
+          "balanceDue": {
+            "type": "number"
+          },
+          "callLabel": {
+            "description": "`A12`",
+            "nullable": true,
+            "type": "string"
+          },
+          "capturedAt": {
+            "description": "Supply time on the device, ISO.",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "Order creation on the server, ISO.",
+            "type": "string"
+          },
+          "dailyNumber": {
+            "nullable": true,
+            "type": "number"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/SyncReviewDetailDto"
+            },
+            "type": "array"
+          },
+          "deviceId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "deviceName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "flags": {
+            "items": {
+              "enum": [
+                "repriced",
+                "priced_from_offline_menu",
+                "oversold",
+                "sold_while_unavailable",
+                "item_deleted",
+                "table_unseatable",
+                "redirected_to_merged_order",
+                "discount_over_offline_cap",
+                "cash_over_offline_cap",
+                "overpaid_offline",
+                "plan_limit_exceeded",
+                "late_cash",
+                "upi_unverified",
+                "chain_broken",
+                "clock_suspect"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "offlineRef": {
+            "description": "`A1-0042`",
+            "nullable": true,
+            "type": "string"
+          },
+          "openFlags": {
+            "description": "Flags not yet acknowledged (empty when resolved).",
+            "items": {
+              "enum": [
+                "repriced",
+                "priced_from_offline_menu",
+                "oversold",
+                "sold_while_unavailable",
+                "item_deleted",
+                "table_unseatable",
+                "redirected_to_merged_order",
+                "discount_over_offline_cap",
+                "cash_over_offline_cap",
+                "overpaid_offline",
+                "plan_limit_exceeded",
+                "late_cash",
+                "upi_unverified",
+                "chain_broken",
+                "clock_suspect"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "reviewedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reviewedByName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "total": {
+            "description": "The server's order total (major units).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "status",
+          "paymentStatus",
+          "total",
+          "balanceDue",
+          "createdAt",
+          "openFlags",
+          "flags",
+          "details"
+        ],
+        "type": "object"
+      },
+      "SyncReviewListResponseDto": {
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/SyncReviewDeviceDto"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SyncReviewItemDto"
+            },
+            "type": "array"
+          },
+          "open": {
+            "description": "Open items in the window (all of them, not just this page).",
+            "type": "number"
+          },
+          "stuck": {
+            "items": {
+              "$ref": "#/components/schemas/SyncStuckCommandDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "open",
+          "devices",
+          "stuck"
+        ],
+        "type": "object"
+      },
       "SyncStateCapabilitiesDto": {
         "properties": {
           "hash": {
@@ -31119,6 +31519,37 @@
         },
         "required": [
           "version"
+        ],
+        "type": "object"
+      },
+      "SyncStuckCommandDto": {
+        "properties": {
+          "attempts": {
+            "type": "number"
+          },
+          "commandId": {
+            "type": "string"
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "deviceName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "lastAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "commandId",
+          "deviceId",
+          "kind",
+          "attempts",
+          "lastAt"
         ],
         "type": "object"
       },
@@ -59849,6 +60280,138 @@
         },
         "tags": [
           "Sync"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/sync/pricing": {
+      "get": {
+        "operationId": "SyncPricingController_pricing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflinePricingKitDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "SyncPricing"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/sync/reviews": {
+      "get": {
+        "operationId": "SyncReviewController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`open` (default): a flag nobody acknowledged yet. `resolved`: every flag acknowledged.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "open",
+                "resolved"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many days back (by order creation), 1–30. Default 30.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "maximum": 30,
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncReviewListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "SyncReview"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/sync/reviews/{orderId}/resolve": {
+      "post": {
+        "operationId": "SyncReviewController_resolve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveSyncReviewDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolveSyncReviewResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "SyncReview"
         ]
       }
     },

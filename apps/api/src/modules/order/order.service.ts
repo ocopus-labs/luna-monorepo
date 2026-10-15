@@ -31,6 +31,7 @@ import {
   OFFLINE_SYNC_LIMITS,
   TABLE_STATUSES,
   sameMoney,
+  settingsVersionOf,
 } from '@ocopus/domain';
 import { consumeOrderQuota } from 'src/lib/billing';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
@@ -988,6 +989,8 @@ export class OrderService {
     atCapture: TaxInputsRow | null = null,
   ): Promise<{
     context: TaxContext;
+    /** The regime's default rate (0 under a flat rate). */
+    regimeDefaultRate: number;
     rateFor: (menuItemId: string) => { taxRate: number; taxCode?: string };
   }> {
     let context: TaxContext = { mode: 'flat' };
@@ -1052,11 +1055,48 @@ export class OrderService {
     }
     return {
       context,
+      regimeDefaultRate,
       rateFor: (menuItemId: string) =>
         lineTaxInfo(context, menuTax.get(menuItemId), {
           regimeDefaultRate,
           flatRate,
         }),
+    };
+  }
+
+  /**
+   * OFF-04 (offline-write-brief §3.8): what a shared till needs to estimate a
+   * walk-in bill while offline, as `createOrder` prices it with no customer:
+   * the tax context (regime and region, or flat), the regime's default rate,
+   * the flat rate and the service-charge rate. The device folds it into the
+   * reducer's context with its cached menu (whose items carry their own tax
+   * codes and rates). An estimate input only: the server re-prices every
+   * synced command (§4.1). No customer data, no money.
+   */
+  async offlinePricingKit(businessId: string): Promise<{
+    tax: TaxContext;
+    regimeDefaultRate: number;
+    flatRate: number;
+    serviceChargeRate: number | null;
+    taxVersion: number;
+  }> {
+    const outlet = await this.prisma.restaurant.findUnique({
+      where: { id: businessId },
+      select: { settings: true },
+    });
+    const rates = OrderService.pricingSettings(outlet?.settings);
+    // Read the tax settings up front and let a failure fail the request:
+    // `resolveTax` falls back to the flat rate on an error, which is right
+    // for an order priced now but would leave a till pricing short for days
+    // (the client keeps its last good kit on a 5xx).
+    await this.taxService.getSettings(businessId);
+    const tax = await this.resolveTax(businessId, null, rates.taxRate, []);
+    return {
+      tax: tax.context,
+      regimeDefaultRate: tax.regimeDefaultRate,
+      flatRate: rates.taxRate,
+      serviceChargeRate: rates.serviceChargeRate ?? null,
+      taxVersion: settingsVersionOf(outlet?.settings, 'tax'),
     };
   }
 

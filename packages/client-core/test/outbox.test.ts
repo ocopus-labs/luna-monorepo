@@ -838,13 +838,13 @@ describe('review fixes (money path, PII, scoping)', () => {
       { ...create(), payload: { orderType: 'Delivery', items } },
       {
         kind: 'order.voidItem',
-        payload: { orderId: 'o', itemId: 'l', reason: 'guest a@b.in asked' },
+        payload: { orderId: 'o', itemId: 'l', reason: 'other', note: 'guest a@b.in asked' },
         actorUserId: ACTOR,
         grantId: GRANT,
       },
       {
         kind: 'order.voidItem',
-        payload: { orderId: 'o', itemId: 'l', reason: 'x'.repeat(121) },
+        payload: { orderId: 'o', itemId: 'l', reason: 'guest asked' },
         actorUserId: ACTOR,
         grantId: GRANT,
       },

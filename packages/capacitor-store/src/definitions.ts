@@ -41,6 +41,10 @@ export interface OcopusStorePlugin {
   /** Several allow-listed statements in one transaction. */
   batch(options: { steps: StoreStep[] }): Promise<void>;
   close(): Promise<void>;
-  /** Delete the database file and its key (remote wipe, a broken store). */
-  wipe(): Promise<void>;
+  /**
+   * Delete the database file and its key (remote wipe, a broken store).
+   * OFF-04: refused with `STORE_UNSYNCED` while offline commands are unsent,
+   * unless `discardUnsynced` (a manager chose to lose them).
+   */
+  wipe(options?: { discardUnsynced?: boolean }): Promise<void>;
 }

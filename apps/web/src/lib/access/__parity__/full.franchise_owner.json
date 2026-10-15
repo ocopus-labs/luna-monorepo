@@ -541,6 +541,8 @@
     "sendReceipt": true,
     "export": true,
     "tables": true,
+    "offlineReview": true,
+    "offlineReviewResolve": true,
     "clearGuard": true,
     "gatewayAttempt": true,
     "kitchen": {

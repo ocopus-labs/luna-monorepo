@@ -156,5 +156,8 @@ describe('priceBookOf (OFF-02a price book)', () => {
       /INSERT INTO "menu_revisions"[\s\S]*ON CONFLICT/,
     );
     expect(values.slice(0, 2)).toEqual(['biz-1', 7]);
+    // OFF-04: stamped in UTC, never the session's local time (the column has
+    // no time zone and Prisma reads it as UTC).
+    expect(strings.join('?')).toContain(`(now() AT TIME ZONE 'UTC')`);
   });
 });

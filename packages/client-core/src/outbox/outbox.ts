@@ -4,6 +4,7 @@ import {
   OFFLINE_ONLINE_GRANT,
   OFFLINE_SYNC_LIMITS,
   OFFLINE_SYNC_TENDERS,
+  ORDER_ITEM_CANCEL_REASONS,
   applyCommand,
   canonicalJson,
   capturedUnitPrices,
@@ -441,7 +442,11 @@ function checkPayload(input: CaptureInput): void {
       lines(input.payload.items);
       break;
     case 'order.voidItem':
-      text(input.payload.reason, TEXT_LIMITS.reason, 'the void reason', true);
+      // The route's `CancelItemDto.reason` is an enum (OFF-04: a free-text
+      // reason was stored here and refused at sync as OFFLINE_COMMAND_INVALID).
+      if (!(ORDER_ITEM_CANCEL_REASONS as readonly unknown[]).includes(input.payload.reason)) {
+        invalid(`The void reason must be one of: ${ORDER_ITEM_CANCEL_REASONS.join(', ')}.`);
+      }
       text(input.payload.note, TEXT_LIMITS.note, 'the void note');
       if (typeof input.payload.itemId !== 'string' || input.payload.itemId.length > 64)
         invalid('Bad itemId.');

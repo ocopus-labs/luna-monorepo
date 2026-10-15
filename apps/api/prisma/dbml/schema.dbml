@@ -1013,6 +1013,12 @@ this one into, so a round synced later is redirected there.']
   callLabel String
   offlineFlags String[] [not null]
   mergedIntoOrderId String
+  offlineReviewedFlags String[] [not null, note: 'OFF-04 (offline-write-brief §4.8, §12.4, BE-OFF-09): the flags a manager
+acknowledged in Orders › Offline review, who and when. An order is in
+the queue while `offline_flags` holds a flag not in this list, so a flag
+a later command adds re-opens it.']
+  offlineReviewedAt DateTime
+  offlineReviewedBy String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   customer customers

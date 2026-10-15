@@ -47,14 +47,38 @@ function methodOf(input: RequestInfo | URL, init?: RequestInit): string {
 }
 
 /**
+ * The outbox's replay (`POST …/sync/commands`, OFF-03b/04): it only sends
+ * commands already captured and signed on this device, so it may go out the
+ * moment the server answers again, before the shell has reloaded.
+ */
+const SYNC_PATH = /^\/api\/v1\/business\/[^/]+\/sync\/commands$/;
+export function isOutboxSync(input: RequestInfo | URL): boolean {
+  try {
+    /* eslint-disable svelte/prefer-svelte-reactivity -- a parse, not state */
+    const url =
+      typeof input === 'string'
+        ? new URL(input, 'http://x')
+        : input instanceof URL
+          ? input
+          : new URL(input.url);
+    /* eslint-enable svelte/prefer-svelte-reactivity */
+    return SYNC_PATH.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Wrap a `fetch` so a write is refused while offline read-only. It fails the
  * way a dropped connection does (a `TypeError`), so every screen shows its
  * existing "can't reach the server" state; nothing is queued or retried.
  */
 export function guardOfflineWrite(base: typeof fetch): typeof fetch {
   return (input, init) => {
-    if (offlineMode.readOnly && !SAFE_METHODS.has(methodOf(input, init))) {
-      return Promise.reject(new TypeError('Offline: this device is read only until it reconnects.'));
+    if (offlineMode.readOnly && !SAFE_METHODS.has(methodOf(input, init)) && !isOutboxSync(input)) {
+      return Promise.reject(
+        new TypeError('Offline: this device is read only until it reconnects.'),
+      );
     }
     return base(input, init);
   };

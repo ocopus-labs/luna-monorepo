@@ -111,11 +111,16 @@ export const UI_CAPABILITIES = {
   /** A manager's audited "Open drawer" with no sale (tauri-offline-brief §3.10). */
   'pos.openDrawer': op('cash-drawer/no-sale', 'POST', POS),
   'pos.sendReceipt': op('orders/:orderId/send-receipt', 'POST', POS),
+  /** The till may record sales through the offline outbox (OFF-04, offline-write-brief §3.6). */
+  'pos.offlineSync': op('sync/commands', 'POST', POS),
   /** Stock states on tiles and menus (D24). */
   'inventory.stockStates': gate('inventory/stock-states'),
 
   // ── Orders (PRD 04 §2) ───────────────────────────────────────────────
   'orders.list': op('orders', 'GET', ORD),
+  /** Orders › Offline review (OFF-04, BE-OFF-09): MANAGER+. */
+  'orders.offlineReview': op('sync/reviews', 'GET', POS),
+  'orders.offlineReview.resolve': op('sync/reviews/:orderId/resolve', 'POST', POS),
   'orders.status': op('orders/:orderId/status', 'PATCH', ORD),
   'orders.approve': op('orders/:orderId/accept', 'POST', ORD),
   'orders.items.add': op('orders/:orderId/items', 'POST', ORD),

@@ -16,6 +16,7 @@ import {
   financialYearStartFor,
   isDeviceMode,
   isOfflineGrantRole,
+  nextDeviceCode,
   offlineCapsFor,
   offlineGrantLimitsOf,
   offlineSettingsOf,
@@ -31,6 +32,8 @@ import {
   type OfflineGrantKeyring,
 } from 'src/lib/auth/offline-grant-keys';
 import { isBusinessBlocked, type UserSession } from 'src/lib/common';
+// From its file, not the barrel: specs stub 'src/lib/common'.
+import { isUniqueViolation } from 'src/lib/common/utils/idempotency.util';
 import {
   resolveBusinessMembership,
   resolveBusinessRoles,
@@ -143,13 +146,14 @@ export class OfflineGrantService {
       });
     }
 
-    const [staff, menu] = await Promise.all([
+    const [staff, menu, deviceCode] = await Promise.all([
       this.grantStaff(restaurantId, deviceId, settings),
       this.prisma.menuItem.findFirst({
         where: { restaurantId },
         orderBy: { createdAt: 'asc' },
         select: { revision: true },
       }),
+      this.ensureDeviceCode(restaurantId, deviceId, row.seriesCode),
     ]);
     const currency = business.currency || 'INR';
 
@@ -165,7 +169,7 @@ export class OfflineGrantService {
       nbf: iat,
       exp,
       srv: now.toISOString(),
-      deviceCode: row.seriesCode ?? null,
+      deviceCode,
       tz: business.timezone || 'UTC',
       fyStart: fyStartOf(business),
       menuRevision: menu?.revision ?? 0,
@@ -376,6 +380,47 @@ export class OfflineGrantService {
    * demoted-to-accountant people drop out on the next grant. Display names
    * only (no email or phone); sorted by id so the grant is stable.
    */
+  /**
+   * The device's code (OFF-04, offline-write-brief §7.1): assigned the first
+   * time it gets a grant, never reused (`series_code` is unique per business
+   * and stays on a revoked row). It prefixes the till's local references
+   * (`A-0042`) and call labels (`A12`), so two tills never call the same
+   * number. A lost race on the unique key reads the next free one; after
+   * three tries (or with every code taken) the grant goes out without one.
+   */
+  private async ensureDeviceCode(
+    restaurantId: string,
+    deviceId: string,
+    current: string | null,
+  ): Promise<string | null> {
+    const have = current?.trim();
+    if (have) return have;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const rows = await this.prisma.device.findMany({
+        where: { restaurantId, seriesCode: { not: null } },
+        select: { seriesCode: true },
+      });
+      const code = nextDeviceCode(rows.map((r) => r.seriesCode ?? ''));
+      if (!code) return null;
+      try {
+        const res = await this.prisma.device.updateMany({
+          where: { id: deviceId, restaurantId, seriesCode: null },
+          data: { seriesCode: code },
+        });
+        if (res.count === 1) return code;
+        // Another request gave this device its code first.
+        const again = await this.prisma.device.findFirst({
+          where: { id: deviceId, restaurantId },
+          select: { seriesCode: true },
+        });
+        return again?.seriesCode?.trim() || null;
+      } catch (e) {
+        if (!isUniqueViolation(e)) throw e;
+      }
+    }
+    return null;
+  }
+
   private async grantStaff(
     restaurantId: string,
     deviceId: string,

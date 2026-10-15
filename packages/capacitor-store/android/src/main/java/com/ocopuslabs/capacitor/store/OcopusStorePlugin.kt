@@ -125,8 +125,23 @@ class OcopusStorePlugin : Plugin() {
         call.resolve()
     }
 
+    /**
+     * Delete the database file and its key. OFF-04 (offline-write-brief
+     * §13.3): never silently while offline commands are unsent. Refused with
+     * `STORE_UNSYNCED` unless `discardUnsynced` is true (a manager chose to
+     * lose them).
+     */
     @PluginMethod
     fun wipe(call: PluginCall) {
+        val discard = call.getBoolean("discardUnsynced", false) ?: false
+        val unsynced = try {
+            synchronized(lock) { openLocked().unsynced() }
+        } catch (e: Exception) {
+            0L
+        }
+        if (unsynced > 0 && !discard) {
+            return call.reject("$unsynced offline actions haven't been sent yet.", "STORE_UNSYNCED")
+        }
         synchronized(lock) {
             db?.close()
             db = null

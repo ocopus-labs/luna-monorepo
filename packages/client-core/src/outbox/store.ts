@@ -99,10 +99,10 @@ export function base64ToText(b64: string): string {
   return dec.decode(out);
 }
 
-const s = (v: BridgeValue): string => (v === null ? '' : String(v));
-const n = (v: BridgeValue): number => (v === null ? 0 : Number(v));
-const sn = (v: BridgeValue): string | null => (v === null ? null : String(v));
-const nn = (v: BridgeValue): number | null => (v === null ? null : Number(v));
+const s = (v: BridgeValue | undefined): string => (v === null || v === undefined ? '' : String(v));
+const n = (v: BridgeValue | undefined): number => (v === null || v === undefined ? 0 : Number(v));
+const sn = (v: BridgeValue | undefined): string | null => (v === null || v === undefined ? null : String(v));
+const nn = (v: BridgeValue | undefined): number | null => (v === null || v === undefined ? null : Number(v));
 
 function toRow(r: BridgeValue[]): OutboxRow {
   const [

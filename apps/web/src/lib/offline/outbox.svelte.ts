@@ -1,0 +1,493 @@
+import type { QueryClient } from '@tanstack/svelte-query';
+import {
+  OutboxCaptureError,
+  STORAGE_KEYS,
+  browserStorage,
+  readStored,
+  removeStored,
+  writeStored,
+  createOutboxRuntime,
+  createStaffClient,
+  createSyncTransport,
+  fetchOfflinePricingKit,
+  fetchPosMenuRaw,
+  inventoryKeys,
+  offlineReducerContext,
+  ordersKeys,
+  posKeys,
+  readStoredPricingKit,
+  storePricingKit,
+  tablesKeys,
+  type CaptureInput,
+  type CaptureLine,
+  type CaptureResult,
+  type LocalOrderView,
+  type OutboxReviewRow,
+  type OutboxRuntime,
+  type OutboxStatusSnapshot,
+} from '@ocopus/client-core';
+import {
+  OFFLINE_COMMAND_VERSION,
+  OFFLINE_ONLINE_GRANT,
+  applyCommand,
+  offlineGrantStaffEntry,
+  type LocalOrder,
+  type OfflineCommand,
+  type OfflineGrantClaims,
+  type ReducerContext,
+} from '@ocopus/domain/browser';
+import { appLock } from '$lib/device/app-lock.svelte';
+import { readShared } from '$lib/device/profile.svelte';
+import { publicEnv } from '$lib/env';
+import { localAdapter } from '$lib/local/store';
+import { persisted } from '$lib/local/persisted';
+import { IS_SPA } from '$lib/platform';
+import { apiFetch, deviceKeyStore } from '$lib/session/transport';
+import { pinBridgeRuntime } from './pin-bridge';
+import { reachability } from './reachability.svelte';
+import { offlineWrite } from './write-gate.svelte';
+
+/**
+ * The till's offline outbox in the app (OFF-04, offline-write-brief §3,
+ * §12): one `createOutboxRuntime` per shared device and business (exactly
+ * one replayer, §3.5 rule 5), its status for the indicator and the sync
+ * sheet, and the capture calls the POS and the KDS use when the server
+ * can't be reached.
+ *
+ * Only the native shells on a device paired as shared to this business get
+ * one (W11: the browser and the PWA never write offline). The SPA built for
+ * the Playwright suite (`VITE_E2E_PIN_BRIDGE=1`) uses a test double of the
+ * native store, like the PIN bridge.
+ *
+ * Online the till keeps its direct calls (server quotes, customers,
+ * coupons, card and UPI); a sale goes through the outbox when the server
+ * can't be reached, and so does anything later on an order that still has
+ * unsent commands, so the server sees its commands in order.
+ */
+
+/** Kinds still allowed once the grant expired (§6.4, default 10). */
+const AFTER_EXPIRY = new Set(['order.kot', 'kds.itemStatus', 'order.status', 'audit.event']);
+
+export class OfflineBlockedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'OfflineBlockedError';
+  }
+}
+
+/** The capture payload without the actor and grant (the outbox fills those in). */
+export type OfflineCapture = Omit<CaptureInput, 'actorUserId' | 'grantId'>;
+
+interface Authority {
+  readonly actorUserId: string;
+  readonly grantId: string;
+}
+
+function businessDay(tz: string | undefined, now = Date.now()): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(now);
+  } catch {
+    return new Date(now).toISOString().slice(0, 10);
+  }
+}
+
+class OfflineOutbox {
+  runtime = $state.raw<OutboxRuntime | null>(null);
+  status = $state.raw<OutboxStatusSnapshot | null>(null);
+  /** Bumped on every capture and sync answer: local views re-read. */
+  version = $state(0);
+  #businessId: string | null = null;
+  #sessionUserId: string | null = null;
+  #queryClient: QueryClient | null = null;
+  #unsub: (() => void) | null = null;
+  #starting: Promise<void> | null = null;
+  #invalidate: ReturnType<typeof setTimeout> | null = null;
+
+  get businessId(): string | null {
+    return this.#businessId;
+  }
+
+  /** This shell can keep an outbox (the apps, shared device, paired here). */
+  supported(businessId: string): boolean {
+    if (!IS_SPA || pinBridgeRuntime() === null) return false;
+    const shared = readShared();
+    return !!shared && shared.business.id === businessId;
+  }
+
+  /** The server can't be reached right now. */
+  get offline(): boolean {
+    return !reachability.online;
+  }
+
+  /** May this person sell offline right now (`canWriteOffline`, §6.8)? */
+  get canSell(): boolean {
+    return !!this.runtime && offlineWrite.gate?.ok === true;
+  }
+
+  /** The grant expired (or the clock went back): no new sales; reprints and KDS still work. */
+  get afterExpiry(): boolean {
+    const g = offlineWrite.gate;
+    return !!this.runtime && !!g && !g.ok && g.reason === 'grant-expired' && !!g.claims;
+  }
+
+  get claims(): OfflineGrantClaims | null {
+    return offlineWrite.gate?.claims ?? null;
+  }
+
+  async start(businessId: string, sessionUserId: string, queryClient: QueryClient): Promise<void> {
+    this.#sessionUserId = sessionUserId;
+    this.#queryClient = queryClient;
+    if (this.#businessId === businessId && (this.runtime || this.#starting))
+      return this.#starting ?? undefined;
+    this.stop();
+    if (!this.supported(businessId)) return;
+    this.#businessId = businessId;
+    this.#starting = this.#build(businessId).finally(() => (this.#starting = null));
+    return this.#starting;
+  }
+
+  async #build(businessId: string): Promise<void> {
+    const shared = readShared();
+    const keys = deviceKeyStore();
+    if (!shared || !keys) return;
+    const [bridge, deviceKey] = await Promise.all([outboxBridge(), keys.load().catch(() => null)]);
+    if (!bridge || !deviceKey || this.#businessId !== businessId) return;
+    await bridge.open();
+    // A client without the sign-in redirect: a 401 pauses the replayer.
+    const client = createStaffClient({ baseUrl: publicEnv().PUBLIC_API_BASE, fetch: apiFetch() });
+    const runtime = createOutboxRuntime({
+      bridge,
+      businessId,
+      deviceId: shared.deviceId,
+      deviceKey,
+      transport: createSyncTransport(client),
+      context: () => this.#context(businessId),
+      clock: {
+        now: () => {
+          const c = appLock.clock;
+          return c ? Math.max(Date.now(), c.highWater) + c.skewMs : Date.now();
+        },
+        status: () => {
+          const c = appLock.clock;
+          return {
+            skewMs: c?.skewMs ?? 0,
+            highWater: new Date(c?.highWater ?? Date.now()).toISOString(),
+          };
+        },
+      },
+      refs: () => {
+        const claims = this.claims;
+        return claims ? { deviceCode: claims.deviceCode, day: businessDay(claims.tz) } : null;
+      },
+      capsFor: (actorUserId) => {
+        const claims = this.claims;
+        const staff = claims ? offlineGrantStaffEntry(claims, actorUserId) : null;
+        return staff ? { orders: staff.caps.orders, tenders: staff.caps.tenders } : null;
+      },
+      replayer: {
+        onSynced: () => this.#changed(true),
+        onRejected: () => this.#changed(false),
+      },
+    });
+    if (this.#businessId !== businessId) {
+      runtime.dispose();
+      return;
+    }
+    this.runtime = runtime;
+    this.#unsub = runtime.status.subscribe((s) => {
+      this.status = s;
+    });
+    runtime.replayer.setOnline(reachability.online);
+    void this.checkPricing(businessId);
+    void this.#flushLockouts();
+    void runtime.outbox.purge().catch(() => undefined);
+  }
+
+  /** Online: keep the pricing kit fresh beside the grant (§3.8). */
+  async refreshPricing(businessId: string): Promise<void> {
+    if (!this.supported(businessId)) return;
+    const store = await localAdapter();
+    if (!store) return;
+    const client = createStaffClient({ baseUrl: publicEnv().PUBLIC_API_BASE, fetch: apiFetch() });
+    const kit = await fetchOfflinePricingKit(client, businessId).catch(() => null);
+    if (kit) await storePricingKit(store, businessId, kit).catch(() => undefined);
+    await this.checkPricing(businessId);
+  }
+
+  /**
+   * Why this till can't price a bill offline, or null (money review M1/M2):
+   * no pricing kit saved (it would bill without tax), or one older than the
+   * tax settings in the grant (a rate changed since). Offline sales wait
+   * until it is fixed; it fixes itself the next time the till is online.
+   */
+  pricingProblem = $state<'missing' | 'stale' | null>(null);
+
+  async checkPricing(businessId = this.#businessId): Promise<void> {
+    if (!businessId) return;
+    const store = await localAdapter();
+    const kit = store ? await readStoredPricingKit(store, businessId).catch(() => null) : null;
+    const claims = this.claims;
+    this.pricingProblem = !kit
+      ? 'missing'
+      : claims && typeof claims.taxVersion === 'number' && kit.taxVersion < claims.taxVersion
+        ? 'stale'
+        : null;
+  }
+
+  /** The network came and went. */
+  setOnline(online: boolean): void {
+    this.runtime?.replayer.setOnline(online);
+    if (online) void this.runtime?.replayer.kick();
+  }
+
+  stop(): void {
+    this.#unsub?.();
+    this.#unsub = null;
+    this.runtime?.dispose();
+    this.runtime = null;
+    this.status = null;
+    this.#businessId = null;
+  }
+
+  async #context(businessId: string): Promise<ReducerContext> {
+    const qc = this.#queryClient;
+    let menu: unknown = qc?.getQueryData(posKeys.menu(businessId));
+    if (!menu && qc) {
+      menu = await qc
+        .fetchQuery(
+          persisted(
+            {
+              queryKey: posKeys.menu(businessId),
+              queryFn: () =>
+                fetchPosMenuRaw(
+                  createStaffClient({ baseUrl: publicEnv().PUBLIC_API_BASE, fetch: apiFetch() }),
+                  businessId,
+                ),
+            },
+            qc,
+          ),
+        )
+        .catch(() => null);
+    }
+    const store = await localAdapter();
+    const kit = store ? await readStoredPricingKit(store, businessId) : null;
+    const ctx = offlineReducerContext(menu, kit);
+    if (!ctx) {
+      throw new OutboxCaptureError(
+        'OUTBOX_ITEM_NOT_ON_MENU',
+        "This device hasn't saved the menu yet. Connect once and it saves automatically.",
+      );
+    }
+    return ctx;
+  }
+
+  #changed(synced: boolean): void {
+    this.version += 1;
+    if (!synced || !this.#queryClient || !this.#businessId) return;
+    // The server's copies replace the device's estimates (one refetch per burst).
+    if (this.#invalidate) clearTimeout(this.#invalidate);
+    const qc = this.#queryClient;
+    const id = this.#businessId;
+    this.#invalidate = setTimeout(() => {
+      void qc.invalidateQueries({ queryKey: posKeys.openOrders(id) });
+      void qc.invalidateQueries({ queryKey: posKeys.tables(id) });
+      void qc.invalidateQueries({ queryKey: tablesKeys.list(id) });
+      void qc.invalidateQueries({ queryKey: ordersKeys.all(id) });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.stockStates(id) });
+    }, 500);
+  }
+
+  /** Who is acting, under which grant (§3.10 grant and actor). */
+  authority(kind: CaptureInput['kind'], orderPending = false): Authority {
+    if (!this.runtime) throw new OfflineBlockedError('This device can’t work offline.');
+    const gate = offlineWrite.gate;
+    if (!this.offline && this.#sessionUserId && orderPending) {
+      // Online, on an order with unsent commands: same path, online rules.
+      return { actorUserId: this.#sessionUserId, grantId: OFFLINE_ONLINE_GRANT };
+    }
+    if (gate?.ok) return { actorUserId: gate.staff.uid, grantId: gate.grantId };
+    if (
+      gate &&
+      !gate.ok &&
+      gate.reason === 'grant-expired' &&
+      gate.claims &&
+      AFTER_EXPIRY.has(kind)
+    ) {
+      const actor = appLock.activeUser;
+      if (actor && offlineGrantStaffEntry(gate.claims, actor)) {
+        return { actorUserId: actor, grantId: gate.claims.jti };
+      }
+    }
+    if (gate && !gate.ok && gate.reason === 'grant-expired') {
+      throw new OfflineBlockedError('Offline billing stopped. Connect to continue.');
+    }
+    if (gate && !gate.ok && gate.reason === 'clock-back') {
+      throw new OfflineBlockedError('The device clock changed. Connect to continue.');
+    }
+    throw new OfflineBlockedError('Unlock with your PIN to work offline.');
+  }
+
+  /** Record one action; the replayer sends it as soon as the server answers. */
+  async capture(
+    input: OfflineCapture,
+    opts: { orderPending?: boolean } = {},
+  ): Promise<CaptureResult> {
+    const runtime = this.runtime;
+    if (!runtime) throw new OfflineBlockedError('This device can’t work offline.');
+    const who = this.authority(input.kind, opts.orderPending);
+    const result = await runtime.capture({ ...input, ...who } as CaptureInput);
+    this.version += 1;
+    return result;
+  }
+
+  /**
+   * The bill the till shows offline (§3.8): the cart priced with the shared
+   * pricing from the saved menu and the pricing kit. An estimate: the server
+   * re-prices at sync. Null when the device has no menu saved.
+   */
+  async estimate(payload: {
+    orderType: string;
+    items: CaptureLine[];
+    discount?: { type: 'percentage' | 'fixed'; value: number };
+  }): Promise<LocalOrder | null> {
+    const businessId = this.#businessId;
+    if (!businessId || payload.items.length === 0) return null;
+    const ctx = await this.#context(businessId).catch(() => null);
+    if (!ctx) return null;
+    const ids = payload.items.map((_, i) => `est-${i}`);
+    const draft = {
+      v: OFFLINE_COMMAND_VERSION,
+      id: 'estimate',
+      businessId,
+      deviceId: 'estimate',
+      seq: 1,
+      prevHash: '',
+      actorUserId: 'estimate',
+      capturedAt: new Date().toISOString(),
+      clock: { skewMs: 0, highWater: new Date().toISOString() },
+      grantId: OFFLINE_ONLINE_GRANT,
+      menuRevision: ctx.menu.revision,
+      kind: 'order.create',
+      dependsOn: [],
+      payload: {
+        ...payload,
+        offline: { orderId: 'estimate', lineIds: ids },
+      },
+      sig: '',
+    } as unknown as OfflineCommand;
+    try {
+      return applyCommand({}, draft, ctx)['estimate'] ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** A server copy (open orders, KDS board) the device may now act on offline. */
+  async adopt(raw: unknown): Promise<LocalOrderView | null> {
+    const runtime = this.runtime;
+    if (!runtime) return null;
+    const view = await runtime.outbox.applyServerOrder(raw).catch(() => null);
+    if (view) this.version += 1;
+    return view;
+  }
+
+  async order(orderId: string): Promise<LocalOrderView | null> {
+    return (await this.runtime?.outbox.order(orderId).catch(() => null)) ?? null;
+  }
+
+  async openOrders(): Promise<LocalOrderView[]> {
+    return (await this.runtime?.outbox.openOrders().catch(() => [])) ?? [];
+  }
+
+  async review(): Promise<OutboxReviewRow[]> {
+    return (await this.runtime?.outbox.review().catch(() => [])) ?? [];
+  }
+
+  /** Discard a rejected or failed command (a manager action, audited, §12.3). */
+  async discard(commandId: string): Promise<void> {
+    const runtime = this.runtime;
+    if (!runtime) return;
+    const who = this.authority('audit.event');
+    await runtime.outbox.discard(commandId, who);
+    this.version += 1;
+  }
+
+  /** How many commands haven't reached the server (unpair and sign-out warn on this). */
+  unsent(): number {
+    const s = this.status;
+    return s ? s.pending + s.needsReview + s.failed : 0;
+  }
+
+  /** A PIN locked out (5 wrong tries): uploaded as `audit.event` (§6.5). */
+  noteLockout(userId: string): void {
+    const list = lockouts();
+    list.push(userId);
+    writeStored(browserStorage(), STORAGE_KEYS.offlinePinLockouts, list.slice(-20));
+    void this.#flushLockouts();
+  }
+
+  async #flushLockouts(): Promise<void> {
+    const runtime = this.runtime;
+    const claims = this.claims;
+    if (!runtime) return;
+    const list = lockouts();
+    const left: string[] = [];
+    for (const userId of list) {
+      const inGrant = claims ? offlineGrantStaffEntry(claims, userId) : null;
+      const grantId =
+        inGrant && claims
+          ? claims.jti
+          : userId === this.#sessionUserId && !this.offline
+            ? OFFLINE_ONLINE_GRANT
+            : null;
+      if (!grantId) {
+        left.push(userId);
+        continue;
+      }
+      try {
+        await runtime.capture({
+          kind: 'audit.event',
+          payload: { event: 'pin_lockout', count: 5 },
+          actorUserId: userId,
+          grantId,
+        });
+      } catch {
+        left.push(userId);
+      }
+    }
+    if (left.length) writeStored(browserStorage(), STORAGE_KEYS.offlinePinLockouts, left);
+    else removeStored(browserStorage(), STORAGE_KEYS.offlinePinLockouts);
+  }
+}
+
+/** Lockouts waiting to upload (the storage registry's `offline-pin-lockouts`). */
+function lockouts(): string[] {
+  const v = readStored<unknown>(browserStorage(), STORAGE_KEYS.offlinePinLockouts);
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(-20) : [];
+}
+
+export const offlineOutbox = new OfflineOutbox();
+
+/** Cart lines → capture lines (the sync DTO's allow-list: no name, price or override). */
+export function captureLines(
+  items: readonly { menuItemId: string; quantity: number; modifiers?: unknown }[],
+): CaptureLine[] {
+  return items.map((i) => ({
+    menuItemId: i.menuItemId,
+    quantity: i.quantity,
+    ...(i.modifiers ? { modifiers: i.modifiers as CaptureLine['modifiers'] } : {}),
+  }));
+}
+
+/** The store bridge the outbox writes to, for this shell. */
+async function outboxBridge() {
+  const runtime = pinBridgeRuntime();
+  if (runtime === 'tauri') return (await import('$lib/native/tauri')).storeBridge();
+  if (runtime === 'capacitor-android') {
+    return (await import('$lib/native/capacitor-store')).storeBridge();
+  }
+  if (import.meta.env.VITE_E2E_PIN_BRIDGE === '1' && runtime === 'e2e') {
+    return (await import('./e2e-store-bridge')).e2eStoreBridge();
+  }
+  return null;
+}

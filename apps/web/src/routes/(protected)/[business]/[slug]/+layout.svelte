@@ -12,6 +12,11 @@
   import { postImageRefs } from '$lib/pwa/offline-images';
   import { rememberOfflineSession, rememberShell } from '$lib/offline/session';
   import { offlineWrite } from '$lib/offline/write-gate.svelte';
+  import { offlineOutbox } from '$lib/offline/outbox.svelte';
+  import { offlineFamilies, offlineReadiness } from '$lib/offline/readiness.svelte';
+  import { probeApi } from '$lib/offline/probe';
+  import { reachability } from '$lib/offline/reachability.svelte';
+  import { browserStaffClient } from '$lib/session/staff';
   import { IS_SPA } from '$lib/platform';
   import { rememberWorkspaceAfterNavigation, seedRememberedWorkspace } from '$lib/pwa/remember';
   import { rememberAlertsBusiness } from '$lib/pwa/device-alerts.svelte';
@@ -117,6 +122,57 @@
     offlineWrite.start(data.context.business.id, !data.offline);
   });
   $effect(() => () => offlineWrite.stop());
+
+  // Offline selling (OFF-04): the outbox on a shared device in the app, the
+  // pricing kit beside the grant, and "make this device ready": every family
+  // the offline till, KDS and tables read, saved in the background whenever
+  // the business opens online (and again when the connection comes back).
+  $effect(() => {
+    if (!IS_SPA || data.outcome !== 'ok') return;
+    const businessId = data.context.business.id;
+    const capabilities = data.capabilities;
+    const online = !data.offline;
+    reachability.setProbe(probeApi);
+    void offlineOutbox.start(businessId, data.user.id, queryClient);
+    const families = offlineFamilies(businessId, capabilities, browserStaffClient());
+    const needsPricing = offlineOutbox.supported(businessId);
+    if (online) {
+      void offlineOutbox
+        .refreshPricing(businessId)
+        .finally(() =>
+          offlineReadiness.prepare(businessId, families, queryClient, { needsPricing }),
+        );
+    } else {
+      void offlineReadiness.inspect(businessId, families, { needsPricing });
+    }
+  });
+  // The pricing kit follows the grant (hourly while online, §6.4): a tax
+  // change online reaches the till before it next goes offline.
+  $effect(() => {
+    if (!IS_SPA || data.outcome !== 'ok') return;
+    if (offlineWrite.lastRefresh?.kind !== 'stored') return;
+    void offlineOutbox.refreshPricing(data.context.business.id);
+  });
+  $effect(() => () => offlineOutbox.stop());
+  let wasOnline = true;
+  $effect(() => {
+    if (!IS_SPA || data.outcome !== 'ok') return;
+    const online = reachability.online;
+    offlineOutbox.setOnline(online);
+    if (online && !wasOnline) {
+      const businessId = data.context.business.id;
+      const families = offlineFamilies(businessId, data.capabilities, browserStaffClient());
+      const needsPricing = offlineOutbox.supported(businessId);
+      void offlineOutbox.refreshPricing(businessId).finally(() =>
+        offlineReadiness.prepare(businessId, families, queryClient, {
+          force: true,
+          needsPricing,
+        }),
+      );
+      if (data.offline) void invalidateAll();
+    }
+    wasOnline = online;
+  });
 
   // Offline read-only (READ-08): when the connection is back, every load
   // runs again against the server and the shell leaves offline mode.

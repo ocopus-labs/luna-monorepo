@@ -49,6 +49,18 @@ class KvStore(private val registry: StatementRegistry, private val db: SqlDb) {
         return db.query(statement.sql, args, statement.columns).map { row -> row.mapIndexed { i, v -> wire(statement.columns[i], v) } }
     }
 
+    /**
+     * Offline commands the server hasn't finished (pending, stuck, in review,
+     * failed): the sales a wipe would lose (OFF-04, offline-write-brief §13.3).
+     * Our own SQL, never reachable from the webview.
+     */
+    fun unsynced(): Long =
+        (db.query(
+            "SELECT count(*) FROM outbox WHERE status IN ('pending','stuck','needs_review','failed')",
+            emptyList(),
+            listOf(SqlType.INT),
+        ).firstOrNull()?.firstOrNull() as? Number)?.toLong() ?: 0L
+
     /** Every step in one transaction; any failure rolls all of them back. */
     fun batch(steps: List<Pair<String, List<Any?>>>) {
         // Validate everything before touching the database.

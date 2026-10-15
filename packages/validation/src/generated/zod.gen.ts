@@ -4952,6 +4952,21 @@ export const zOfflineSettingsResponseDto = z.object({
     windowHours: z.number()
 });
 
+export const zOfflineTaxContextDto = z.object({
+    mode: z.enum(['regime', 'flat']),
+    placeOfSupply: z.string().optional(),
+    regime: z.string().optional(),
+    regionCode: z.string().optional()
+});
+
+export const zOfflinePricingKitDto = z.object({
+    flatRate: z.number(),
+    regimeDefaultRate: z.number(),
+    serviceChargeRate: z.number().nullish(),
+    tax: zOfflineTaxContextDto,
+    taxVersion: z.number()
+});
+
 export const zOnDutyEntryDto = z.object({
     businessUserId: z.string().nullable(),
     clockInAt: z.iso.datetime(),
@@ -7235,6 +7250,65 @@ export const zRescheduleAppointmentDto = z.object({
     startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 });
 
+export const zResolveSyncReviewDto = z.object({
+    flags: z.array(z.enum([
+        'repriced',
+        'priced_from_offline_menu',
+        'oversold',
+        'sold_while_unavailable',
+        'item_deleted',
+        'table_unseatable',
+        'redirected_to_merged_order',
+        'discount_over_offline_cap',
+        'cash_over_offline_cap',
+        'overpaid_offline',
+        'plan_limit_exceeded',
+        'late_cash',
+        'upi_unverified',
+        'chain_broken',
+        'clock_suspect'
+    ])).min(1)
+});
+
+export const zResolveSyncReviewResponseDto = z.object({
+    openFlags: z.array(z.enum([
+        'repriced',
+        'priced_from_offline_menu',
+        'oversold',
+        'sold_while_unavailable',
+        'item_deleted',
+        'table_unseatable',
+        'redirected_to_merged_order',
+        'discount_over_offline_cap',
+        'cash_over_offline_cap',
+        'overpaid_offline',
+        'plan_limit_exceeded',
+        'late_cash',
+        'upi_unverified',
+        'chain_broken',
+        'clock_suspect'
+    ])),
+    orderId: z.string(),
+    reviewedAt: z.string(),
+    reviewedFlags: z.array(z.enum([
+        'repriced',
+        'priced_from_offline_menu',
+        'oversold',
+        'sold_while_unavailable',
+        'item_deleted',
+        'table_unseatable',
+        'redirected_to_merged_order',
+        'discount_over_offline_cap',
+        'cash_over_offline_cap',
+        'overpaid_offline',
+        'plan_limit_exceeded',
+        'late_cash',
+        'upi_unverified',
+        'chain_broken',
+        'clock_suspect'
+    ]))
+});
+
 export const zRestockPartDto = z.object({
     baseUnit: z.enum([
         'g',
@@ -8412,6 +8486,92 @@ export const zSyncMenuDto = z.object({
     locationIds: z.array(z.uuid()).optional()
 });
 
+export const zSyncReviewDetailDto = z.object({
+    capturedAt: z.string(),
+    figures: z.record(z.string(), z.number()).optional(),
+    flags: z.array(z.enum([
+        'repriced',
+        'priced_from_offline_menu',
+        'oversold',
+        'sold_while_unavailable',
+        'item_deleted',
+        'table_unseatable',
+        'redirected_to_merged_order',
+        'discount_over_offline_cap',
+        'cash_over_offline_cap',
+        'overpaid_offline',
+        'plan_limit_exceeded',
+        'late_cash',
+        'upi_unverified',
+        'chain_broken',
+        'clock_suspect'
+    ])),
+    kind: z.string()
+});
+
+export const zSyncReviewDeviceDto = z.object({
+    chainBrokenAt: z.string().nullish(),
+    deviceId: z.string(),
+    lastSeenAt: z.string().nullish(),
+    lastSeq: z.number().nullish(),
+    lastSyncAt: z.string().nullish(),
+    name: z.string()
+});
+
+export const zSyncReviewItemDto = z.object({
+    actorName: z.string().nullish(),
+    balanceDue: z.number(),
+    callLabel: z.string().nullish(),
+    capturedAt: z.string().nullish(),
+    createdAt: z.string(),
+    dailyNumber: z.number().nullish(),
+    details: z.array(zSyncReviewDetailDto),
+    deviceId: z.string().nullish(),
+    deviceName: z.string().nullish(),
+    flags: z.array(z.enum([
+        'repriced',
+        'priced_from_offline_menu',
+        'oversold',
+        'sold_while_unavailable',
+        'item_deleted',
+        'table_unseatable',
+        'redirected_to_merged_order',
+        'discount_over_offline_cap',
+        'cash_over_offline_cap',
+        'overpaid_offline',
+        'plan_limit_exceeded',
+        'late_cash',
+        'upi_unverified',
+        'chain_broken',
+        'clock_suspect'
+    ])),
+    offlineRef: z.string().nullish(),
+    openFlags: z.array(z.enum([
+        'repriced',
+        'priced_from_offline_menu',
+        'oversold',
+        'sold_while_unavailable',
+        'item_deleted',
+        'table_unseatable',
+        'redirected_to_merged_order',
+        'discount_over_offline_cap',
+        'cash_over_offline_cap',
+        'overpaid_offline',
+        'plan_limit_exceeded',
+        'late_cash',
+        'upi_unverified',
+        'chain_broken',
+        'clock_suspect'
+    ])),
+    orderId: z.string(),
+    orderNumber: z.string(),
+    paymentStatus: z.string(),
+    reviewedAt: z.string().nullish(),
+    reviewedByName: z.string().nullish(),
+    status: z.string(),
+    total: z.number()
+});
+
 export const zSyncStateCapabilitiesDto = z.object({
     hash: z.string()
 });
@@ -8447,6 +8607,22 @@ export const zSyncStateResponseDto = z.object({
     serverTime: z.string(),
     settings: z.record(z.string(), z.number()),
     stations: zSyncStateStationsDto
+});
+
+export const zSyncStuckCommandDto = z.object({
+    attempts: z.number(),
+    commandId: z.string(),
+    deviceId: z.string(),
+    deviceName: z.string().nullish(),
+    kind: z.string(),
+    lastAt: z.string()
+});
+
+export const zSyncReviewListResponseDto = z.object({
+    devices: z.array(zSyncReviewDeviceDto),
+    items: z.array(zSyncReviewItemDto),
+    open: z.number(),
+    stuck: z.array(zSyncStuckCommandDto)
 });
 
 export const zTableCallsMuteResponseDto = z.object({
@@ -14751,6 +14927,32 @@ export const zSyncControllerCommandsPath = z.object({
 });
 
 export const zSyncControllerCommandsResponse = zSyncCommandsResponseDto;
+
+export const zSyncPricingControllerPricingPath = z.object({
+    businessId: z.string()
+});
+
+export const zSyncPricingControllerPricingResponse = zOfflinePricingKitDto;
+
+export const zSyncReviewControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zSyncReviewControllerListQuery = z.object({
+    status: z.enum(['open', 'resolved']).optional(),
+    days: z.number().gte(1).lte(30).optional()
+});
+
+export const zSyncReviewControllerListResponse = zSyncReviewListResponseDto;
+
+export const zSyncReviewControllerResolveBody = zResolveSyncReviewDto;
+
+export const zSyncReviewControllerResolvePath = z.object({
+    businessId: z.string(),
+    orderId: z.string()
+});
+
+export const zSyncReviewControllerResolveResponse = zResolveSyncReviewResponseDto;
 
 export const zTableControllerFindAllPath = z.object({
     businessId: z.string()
