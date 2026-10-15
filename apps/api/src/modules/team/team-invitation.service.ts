@@ -633,6 +633,7 @@ export class TeamInvitationService {
             permissions,
             status: 'active',
             removedAt: null,
+            deactivatedAt: null,
             joinedAt: new Date(),
           },
         });

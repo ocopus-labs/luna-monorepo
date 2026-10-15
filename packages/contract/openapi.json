@@ -30829,6 +30829,149 @@
         ],
         "type": "object"
       },
+      "SyncCommandRefsDto": {
+        "properties": {
+          "dailyNumber": {
+            "type": "number"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SyncCommandResultDto": {
+        "properties": {
+          "attempts": {
+            "description": "Retry only: server failures so far. `stuck` after 3 while other commands succeed (§3.7).",
+            "type": "number"
+          },
+          "code": {
+            "description": "From ERROR_CODES.",
+            "type": "string"
+          },
+          "flags": {
+            "items": {
+              "enum": [
+                "repriced",
+                "priced_from_offline_menu",
+                "oversold",
+                "sold_while_unavailable",
+                "item_deleted",
+                "table_unseatable",
+                "redirected_to_merged_order",
+                "discount_over_offline_cap",
+                "cash_over_offline_cap",
+                "late_cash",
+                "upi_unverified",
+                "chain_broken",
+                "clock_suspect"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "applied",
+              "replayed",
+              "applied_with_flags",
+              "rejected",
+              "deferred",
+              "retry"
+            ],
+            "type": "string"
+          },
+          "refs": {
+            "$ref": "#/components/schemas/SyncCommandRefsDto"
+          },
+          "server": {
+            "$ref": "#/components/schemas/SyncCommandServerDto"
+          },
+          "stuck": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "SyncCommandServerDto": {
+        "properties": {
+          "balanceDue": {
+            "type": "number"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "balanceDue",
+          "paymentStatus",
+          "status"
+        ],
+        "type": "object"
+      },
+      "SyncCommandsDto": {
+        "properties": {
+          "commands": {
+            "description": "Signed offline commands (`OfflineCommand` in @ocopus/domain), in device `seq` order. 1–50 per batch, at most 1 MB.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "commands"
+        ],
+        "type": "object"
+      },
+      "SyncCommandsResponseDto": {
+        "properties": {
+          "cursor": {
+            "description": "The change-feed cursor after this batch (`GET …/pos/changes?since=`), so the device’s own writes don’t echo as refetches.",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SyncCommandResultDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results",
+          "cursor"
+        ],
+        "type": "object"
+      },
       "SyncMenuDto": {
         "properties": {
           "locationIds": {
@@ -54803,6 +54946,13 @@
         ],
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -55791,6 +55941,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -59650,6 +59807,46 @@
         },
         "tags": [
           "SyncState"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/sync/commands": {
+      "post": {
+        "operationId": "SyncController_commands",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncCommandsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncCommandsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Sync"
         ]
       }
     },

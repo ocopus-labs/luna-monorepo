@@ -1,0 +1,272 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsISO8601,
+  IsNumber,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import {
+  OFFLINE_AUDIT_EVENTS,
+  OFFLINE_FLAGS,
+  OFFLINE_OUTCOMES,
+  OFFLINE_SYNC_LIMITS,
+  type OfflineAuditEvent,
+  type OfflineFlag,
+  type OfflineOutcome,
+} from '@ocopus/domain';
+import {
+  CancelItemDto,
+  CreateOrderDto,
+  OrderItemDto,
+} from 'src/modules/order/dto';
+
+/**
+ * `POST /business/:businessId/sync/commands` (OFF-03a, offline-write-brief
+ * §3.6). The commands are read raw (their signatures cover their exact
+ * bytes), so this DTO only bounds the list; each command's envelope and
+ * payload are checked per command and answered per command.
+ */
+export class SyncCommandsDto {
+  @ApiProperty({
+    description:
+      'Signed offline commands (`OfflineCommand` in @ocopus/domain), in device `seq` order. 1–50 per batch, at most 1 MB.',
+    type: 'array',
+    items: { type: 'object', additionalProperties: true },
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(OFFLINE_SYNC_LIMITS.maxCommands)
+  @IsObject({ each: true })
+  commands: Record<string, unknown>[];
+}
+
+export class SyncCommandRefsDto {
+  @ApiPropertyOptional() orderId?: string;
+  @ApiPropertyOptional() orderNumber?: string;
+  @ApiPropertyOptional() dailyNumber?: number;
+  @ApiPropertyOptional() paymentId?: string;
+  @ApiPropertyOptional() invoiceNumber?: string;
+}
+
+export class SyncCommandServerDto {
+  @ApiProperty() total: number;
+  @ApiProperty() balanceDue: number;
+  @ApiProperty() paymentStatus: string;
+  @ApiProperty() status: string;
+}
+
+export class SyncCommandResultDto {
+  @ApiProperty() id: string;
+
+  @ApiProperty({ enum: OFFLINE_OUTCOMES })
+  outcome: OfflineOutcome;
+
+  @ApiPropertyOptional({ description: 'From ERROR_CODES.' })
+  code?: string;
+
+  @ApiPropertyOptional() message?: string;
+
+  @ApiPropertyOptional({ type: SyncCommandRefsDto })
+  refs?: SyncCommandRefsDto;
+
+  @ApiPropertyOptional({ type: SyncCommandServerDto })
+  server?: SyncCommandServerDto;
+
+  @ApiPropertyOptional({ enum: OFFLINE_FLAGS, isArray: true })
+  flags?: OfflineFlag[];
+
+  @ApiPropertyOptional({
+    description:
+      'Retry only: server failures so far. `stuck` after 3 while other commands succeed (§3.7).',
+  })
+  attempts?: number;
+
+  @ApiPropertyOptional() stuck?: boolean;
+}
+
+export class SyncCommandsResponseDto {
+  @ApiProperty({ type: [SyncCommandResultDto] })
+  results: SyncCommandResultDto[];
+
+  @ApiProperty({
+    description:
+      'The change-feed cursor after this batch (`GET …/pos/changes?since=`), so the device’s own writes don’t echo as refetches.',
+  })
+  cursor: string;
+}
+
+// ── Payloads, validated per command kind ─────────────────────────────────
+
+/** `order.create`: the till route's body (customers, coupons, points and app orders are online only). */
+export class SyncCreateOrderPayloadDto extends CreateOrderDto {}
+
+export class SyncAddItemsPayloadDto {
+  @IsString()
+  @MaxLength(64)
+  orderId: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => OrderItemDto)
+  items: OrderItemDto[];
+}
+
+export class SyncKotPayloadDto {
+  @IsString()
+  @MaxLength(64)
+  orderId: string;
+
+  @IsOptional()
+  @IsBoolean()
+  reprint?: boolean;
+
+  @IsOptional()
+  @IsISO8601()
+  printedAt?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsUUID('all', { each: true })
+  lineIds?: string[];
+}
+
+export class SyncVoidItemPayloadDto extends CancelItemDto {
+  @IsString()
+  @MaxLength(64)
+  orderId: string;
+
+  @IsString()
+  @MaxLength(64)
+  itemId: string;
+}
+
+export class SyncDiscountPayloadDto {
+  @IsString()
+  @MaxLength(64)
+  orderId: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  code?: string;
+
+  @IsIn(['percentage', 'fixed'])
+  type: 'percentage' | 'fixed';
+
+  @IsNumber()
+  @Min(0)
+  value: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  reason?: string;
+}
+
+export const SYNC_ORDER_STATUSES = [
+  'preparing',
+  'ready',
+  'serving',
+  'completed',
+  'cancelled',
+] as const;
+
+export class SyncOrderStatusPayloadDto {
+  @IsString()
+  @MaxLength(64)
+  orderId: string;
+
+  @IsIn(SYNC_ORDER_STATUSES)
+  status: (typeof SYNC_ORDER_STATUSES)[number];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
+}
+
+export const SYNC_ITEM_STATUSES = ['preparing', 'ready', 'served'] as const;
+
+export class SyncItemStatusPayloadDto {
+  @IsString()
+  @MaxLength(64)
+  orderId: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
+  itemIds: string[];
+
+  @IsIn(SYNC_ITEM_STATUSES)
+  status: (typeof SYNC_ITEM_STATUSES)[number];
+}
+
+export class SyncPaymentPayloadDto {
+  @IsString()
+  @MaxLength(64)
+  orderId: string;
+
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(10_000_000)
+  amount: number;
+
+  @IsString()
+  @MaxLength(32)
+  method: string;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(10_000_000)
+  cashReceived?: number;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(1_000_000)
+  tipAmount?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  transactionReference?: string;
+}
+
+export class SyncAuditPayloadDto {
+  @IsIn(OFFLINE_AUDIT_EVENTS)
+  event: OfflineAuditEvent;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  orderId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  reason?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(1_000_000)
+  count?: number;
+}

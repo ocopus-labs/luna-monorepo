@@ -634,7 +634,11 @@ export class TeamService {
       async (tx) => {
         const row = await tx.businessUser.update({
           where: { id },
-          data: { status: TEAM_MEMBER_STATUSES.SUSPENDED },
+          // OFF-03a: offline replay accepts their commands captured before now.
+          data: {
+            status: TEAM_MEMBER_STATUSES.SUSPENDED,
+            deactivatedAt: new Date(),
+          },
           include: MEMBER_INCLUDE,
         });
         const closed = await this.clock.closeOpenFor(
@@ -680,7 +684,7 @@ export class TeamService {
 
     const member = await this.prisma.businessUser.update({
       where: { id },
-      data: { status: TEAM_MEMBER_STATUSES.ACTIVE },
+      data: { status: TEAM_MEMBER_STATUSES.ACTIVE, deactivatedAt: null },
       include: MEMBER_INCLUDE,
     });
 
@@ -722,7 +726,11 @@ export class TeamService {
     return this.prisma.$transaction(async (tx) => {
       await tx.businessUser.update({
         where: { id: existing.id },
-        data: { status: TEAM_MEMBER_REMOVED, removedAt: new Date() },
+        data: {
+          status: TEAM_MEMBER_REMOVED,
+          removedAt: new Date(),
+          deactivatedAt: new Date(),
+        },
       });
       const closedClockShiftId = await this.clock.closeOpenFor(
         tx,

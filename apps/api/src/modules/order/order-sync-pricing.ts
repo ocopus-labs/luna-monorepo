@@ -1,0 +1,327 @@
+import {
+  capturedUnitPriceOf,
+  isOrderItemInvalidError,
+  orderItemInvalid as domainOrderItemInvalid,
+  priceSubmittedLines,
+  sameMoney,
+  type OfflineFlag,
+  type PricedLine,
+  type PricingMenu,
+  type PricingMenuItem,
+  type SubmittedLine,
+} from '@ocopus/domain';
+import type { PriceBook } from 'src/lib/sync/price-book';
+
+/**
+ * Line pricing on the offline sync path (OFF-03a, offline-write-brief §4.1,
+ * §4.2). Pure: the service loads the menus and passes them in.
+ *
+ * Every line is priced by the server from a menu it holds, never from the
+ * device's figures: the current menu, or the price book revision R the
+ * command cites when R is verified (it existed, the device could honestly
+ * have had it, and the captured unit price equals R's). The captured prices
+ * only choose *which* server price applies, and a mismatch costs the device
+ * the honour (re-priced from today's menu, flagged). The online staleness
+ * check (`basePrice` mismatch → 400) is skipped here because the server,
+ * not the client, picks the price source.
+ *
+ * Flags (§4.8): `repriced` (captured price didn't match a verified price),
+ * `priced_from_offline_menu` (charged R's price, which differs from today's),
+ * `item_deleted` (only R has it), `sold_while_unavailable` (86'd or an option
+ * off at replay: the kitchen may already have cooked it).
+ */
+
+/** A menu as the order service holds it: pricing plus category kitchen flags. */
+export interface SyncMenu extends PricingMenu {
+  items: ReadonlyArray<PricingMenuItem>;
+  categories: ReadonlyArray<{
+    id: string;
+    requiresKitchen?: boolean;
+    isActive?: boolean;
+  }>;
+  revision: number;
+}
+
+export interface SyncPricingInput {
+  current: SyncMenu;
+  /** The cited revision's price book, when it differs from the current revision. */
+  book?: { revision: number; pricing: PriceBook; verified: boolean } | null;
+  citedRevision: number;
+  lines: ReadonlyArray<SubmittedLine>;
+  capturedUnitPrices?: readonly number[];
+}
+
+export interface SyncRepricedLine {
+  lineIndex: number;
+  menuItemId: string;
+  captured: number | null;
+  charged: number;
+}
+
+export interface SyncPricingResult {
+  lines: PricedLine[];
+  /**
+   * The menu to read kitchen routing, tax fields and prep times from: the
+   * current menu, with each line priced from R swapped for R's copy of the
+   * item (its tax code and rate are R's, §4.1) and R-only items and
+   * categories added.
+   */
+  menu: SyncMenu;
+  flags: Set<OfflineFlag>;
+  repriced: SyncRepricedLine[];
+}
+
+const UNAVAILABLE_REASONS = new Set([
+  'item_unavailable',
+  'option_unavailable',
+  'combo_component_unavailable',
+]);
+
+/** One line from one menu, or null when the menu can't price it at all. */
+function tryPrice(
+  menu: PricingMenu,
+  line: SubmittedLine,
+): { line: PricedLine } | { error: unknown } {
+  try {
+    const [priced] = priceSubmittedLines(menu, [line], {
+      allowUnavailable: true,
+    });
+    return { line: priced };
+  } catch (error) {
+    return { error };
+  }
+}
+
+/** True when the strict (online) check refuses the line only for availability. */
+function unavailableNow(menu: PricingMenu, line: SubmittedLine): boolean {
+  try {
+    priceSubmittedLines(menu, [line]);
+    return false;
+  } catch (error) {
+    return (
+      isOrderItemInvalidError(error) &&
+      UNAVAILABLE_REASONS.has(error.details.reason)
+    );
+  }
+}
+
+/** The submitted options without their (staleness-check) prices. */
+function withoutOptionPrices(
+  modifiers: NonNullable<SubmittedLine['modifiers']>,
+): NonNullable<SubmittedLine['modifiers']> {
+  const strip = <T extends { price?: number } | null | undefined>(o: T): T => {
+    if (!o) return o;
+    const { price: _price, ...rest } = o as { price?: number };
+    return rest as T;
+  };
+  return {
+    ...modifiers,
+    ...(modifiers.size !== undefined && { size: strip(modifiers.size) }),
+    ...(modifiers.spiceLevel !== undefined && {
+      spiceLevel: strip(modifiers.spiceLevel),
+    }),
+    ...(modifiers.addOns != null && { addOns: modifiers.addOns.map(strip) }),
+  };
+}
+
+function rethrowAt(error: unknown, lineIndex: number): never {
+  if (isOrderItemInvalidError(error)) {
+    throw domainOrderItemInvalid(error.message, {
+      ...error.details,
+      lineIndex,
+    });
+  }
+  throw error;
+}
+
+export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
+  const { current, book } = input;
+  const flags = new Set<OfflineFlag>();
+  const repriced: SyncRepricedLine[] = [];
+  const fromBook = new Map<string, PricingMenuItem>();
+  const citedIsCurrent = input.citedRevision === current.revision;
+  const bookMenu: PricingMenu | null =
+    !citedIsCurrent && book?.verified
+      ? {
+          items: book.pricing.items as PricingMenuItem[],
+          modifierGroups: book.pricing.modifierGroups,
+        }
+      : null;
+
+  const lines = input.lines.map((submitted, lineIndex) => {
+    // The server chooses the price source; the device's basePrice and option
+    // prices (the online staleness checks) are moot.
+    const line: SubmittedLine = {
+      menuItemId: submitted.menuItemId,
+      quantity: submitted.quantity,
+      ...(submitted.name !== undefined && { name: submitted.name }),
+      ...(submitted.modifiers != null && {
+        modifiers: withoutOptionPrices(submitted.modifiers),
+      }),
+    };
+    const captured = input.capturedUnitPrices?.[lineIndex];
+    const cur = tryPrice(current, line);
+    const inCurrent = 'line' in cur;
+
+    let chosen: PricedLine;
+    if (bookMenu) {
+      const r = tryPrice(bookMenu, line);
+      if ('line' in r) {
+        const honoured =
+          captured !== undefined &&
+          sameMoney(captured, capturedUnitPriceOf(r.line));
+        if (honoured || !inCurrent) {
+          chosen = r.line;
+          fromBook.set(r.line.menuItem.id, r.line.menuItem);
+          if (!inCurrent) flags.add('item_deleted');
+          if (!honoured) {
+            flags.add('repriced');
+            repriced.push({
+              lineIndex,
+              menuItemId: line.menuItemId,
+              captured: captured ?? null,
+              charged: capturedUnitPriceOf(r.line),
+            });
+          } else if (
+            inCurrent &&
+            !sameMoney(
+              capturedUnitPriceOf(r.line),
+              capturedUnitPriceOf(cur.line),
+            )
+          ) {
+            flags.add('priced_from_offline_menu');
+          }
+        } else {
+          chosen = cur.line;
+          flags.add('repriced');
+          repriced.push({
+            lineIndex,
+            menuItemId: line.menuItemId,
+            captured: captured ?? null,
+            charged: capturedUnitPriceOf(cur.line),
+          });
+        }
+      } else if (inCurrent) {
+        // Not in R (or R can't price it) but on today's menu.
+        chosen = cur.line;
+        if (
+          captured === undefined ||
+          !sameMoney(captured, capturedUnitPriceOf(cur.line))
+        ) {
+          flags.add('repriced');
+          repriced.push({
+            lineIndex,
+            menuItemId: line.menuItemId,
+            captured: captured ?? null,
+            charged: capturedUnitPriceOf(cur.line),
+          });
+        }
+      } else {
+        rethrowAt(cur.error, lineIndex);
+      }
+    } else {
+      // The cited revision is the current one (verified by definition), or
+      // an unverifiable one: today's menu prices it either way.
+      if (!inCurrent) rethrowAt(cur.error, lineIndex);
+      chosen = cur.line;
+      if (
+        captured !== undefined &&
+        !sameMoney(captured, capturedUnitPriceOf(cur.line))
+      ) {
+        flags.add('repriced');
+        repriced.push({
+          lineIndex,
+          menuItemId: line.menuItemId,
+          captured,
+          charged: capturedUnitPriceOf(cur.line),
+        });
+      } else if (captured === undefined && !citedIsCurrent) {
+        // Nothing to compare and no verified revision: flag for review.
+        flags.add('repriced');
+        repriced.push({
+          lineIndex,
+          menuItemId: line.menuItemId,
+          captured: null,
+          charged: capturedUnitPriceOf(cur.line),
+        });
+      }
+    }
+    if (inCurrent && unavailableNow(current, line)) {
+      flags.add('sold_while_unavailable');
+    }
+    return chosen;
+  });
+
+  const currentIds = new Set(current.items.map((i) => i.id));
+  const categoryIds = new Set(current.categories.map((c) => c.id));
+  const menu: SyncMenu = {
+    revision: current.revision,
+    modifierGroups: current.modifierGroups,
+    items: [
+      ...current.items.map((i) => fromBook.get(i.id) ?? i),
+      ...[...fromBook.values()].filter((i) => !currentIds.has(i.id)),
+    ],
+    categories: [
+      ...current.categories,
+      ...(book?.pricing.categories ?? []).filter(
+        (c) =>
+          !categoryIds.has(c.id) &&
+          [...fromBook.values()].some((i) => i.categoryId === c.id),
+      ),
+    ],
+  };
+  return { lines, menu, flags, repriced };
+}
+
+/**
+ * Whether the device could honestly have priced from revision R (§4.1 rule
+ * 1): R is in the price book, published no later than the capture (plus the
+ * clock tolerance), and still current at some moment of the window the
+ * device was offline in (the next revision was published after
+ * `windowStart`, the grant's issue time). A revision with no successor in the
+ * book must be the current one. No price book row (no backfill before
+ * OFF-02a) = unverified.
+ */
+export function isPriceBookRevisionVerified(p: {
+  book: { revision: number; publishedAt: Date } | null;
+  next: { publishedAt: Date } | null;
+  currentRevision: number;
+  capturedAt: Date;
+  windowStart: Date;
+  toleranceMs: number;
+}): boolean {
+  if (!p.book) return false;
+  if (p.book.publishedAt.getTime() > p.capturedAt.getTime() + p.toleranceMs) {
+    return false;
+  }
+  if (!p.next) return p.book.revision === p.currentRevision;
+  return p.next.publishedAt.getTime() > p.windowStart.getTime();
+}
+
+/** One `tax_settings_history.settings` row (`change_log_tax_inputs`). */
+export interface TaxInputsRow {
+  tax?: unknown;
+  taxRate?: unknown;
+  serviceCharge?: unknown;
+  settingsCurrency?: unknown;
+  currency?: unknown;
+  country?: unknown;
+  type?: unknown;
+}
+
+/**
+ * Which tax inputs apply to a line captured at `capturedAt` (§4.1): the row
+ * in force then, but only when the settings changed after the capture (a
+ * newer row exists). No row in force then, or no change since = the current
+ * settings (null): the decision for a price book without backfill.
+ */
+export function taxInputsAtCapture(p: {
+  inForce: { settings: unknown } | null;
+  changedSince: boolean;
+}): TaxInputsRow | null {
+  if (!p.changedSince || !p.inForce) return null;
+  const s = p.inForce.settings;
+  return s && typeof s === 'object' && !Array.isArray(s)
+    ? (s as TaxInputsRow)
+    : null;
+}

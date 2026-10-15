@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import {
+  OFFLINE_SYNC_LIMITS,
+  canonical,
+  canonicalJson,
+  capturedUnitPriceOf,
+  isOrderItemInvalidError,
+  offlineCommandShapeError,
+  offlineCommandSigningInput,
+  offlineFieldsOf,
+  priceOrder,
+  priceSubmittedLines,
+  sameMoney,
+  type OfflineCommand,
+} from '../src';
+
+const UUID = '0192f3a1-7c00-7abc-8def-0123456789ab';
+const UUID2 = '0192f3a1-7c00-7abc-8def-0123456789ac';
+
+const base = (): OfflineCommand => ({
+  v: 1,
+  id: UUID,
+  businessId: 'b-1',
+  deviceId: 'd-1',
+  seq: 1,
+  prevHash: '',
+  actorUserId: 'u-1',
+  capturedAt: '2026-10-15T10:00:00.000Z',
+  clock: { skewMs: 0, highWater: '2026-10-15T10:00:00.000Z' },
+  grantId: 'g-1',
+  menuRevision: 3,
+  kind: 'order.create',
+  dependsOn: [],
+  payload: { orderType: 'takeaway', items: [] },
+  sig: 'c2ln',
+});
+
+describe('offline command envelope (offline-write-brief §3.2)', () => {
+  it('accepts a well-formed command', () => {
+    expect(offlineCommandShapeError(base())).toBeNull();
+  });
+
+  it.each([
+    ['version', { v: 2 }],
+    ['id', { id: 'not-a-uuid' }],
+    ['seq', { seq: 0 }],
+    ['prev_hash', { seq: 2, prevHash: 'abc' }],
+    ['prev_hash', { seq: 1, prevHash: 'a'.repeat(64) }],
+    ['captured_at', { capturedAt: 'yesterday' }],
+    ['clock', { clock: { skewMs: 'x', highWater: '2026-10-15T10:00:00Z' } }],
+    ['menu_revision', { menuRevision: -1 }],
+    ['kind', { kind: 'order.refund' }],
+    ['depends_on', { dependsOn: [UUID] }],
+    ['depends_on', { dependsOn: ['x'] }],
+    ['payload', { payload: [] }],
+    [
+      'approval',
+      {
+        approval: {
+          approverUserId: 'm',
+          method: 'till_pin',
+          at: '2026-10-15T10:00:00Z',
+        },
+      },
+    ],
+    ['signature', { sig: 'not base64url!' }],
+  ])('rejects a bad %s', (code, patch) => {
+    expect(offlineCommandShapeError({ ...base(), ...patch })).toBe(code);
+  });
+
+  it('caps dependsOn', () => {
+    const many = Array.from(
+      { length: OFFLINE_SYNC_LIMITS.maxDependsOn + 1 },
+      (_, i) => `0192f3a1-7c00-7abc-8def-${String(i).padStart(12, '0')}`,
+    );
+    expect(offlineCommandShapeError({ ...base(), dependsOn: many })).toBe(
+      'depends_on',
+    );
+  });
+
+  it('signs the canonical JSON of everything but sig (key order never matters)', () => {
+    const a = base();
+    const b = {
+      ...a,
+      payload: { items: [], orderType: 'takeaway' },
+      sig: 'other',
+    };
+    expect(offlineCommandSigningInput(a)).toBe(offlineCommandSigningInput(b));
+    expect(offlineCommandSigningInput(a)).not.toContain('"sig"');
+    expect(offlineCommandSigningInput(a)).toBe(
+      canonicalJson({ ...a, sig: undefined }),
+    );
+  });
+});
+
+describe('offlineFieldsOf', () => {
+  it('reads and lower-cases client ids', () => {
+    expect(
+      offlineFieldsOf({
+        offline: {
+          orderId: UUID.toUpperCase(),
+          lineIds: [UUID2],
+          localRef: 'A1-0042',
+          callLabel: 'A12',
+          capturedUnitPrices: [10, 20.5],
+          capturedTotal: 30.5,
+          stockOverrideReason: 'offline',
+        },
+      }),
+    ).toEqual({
+      orderId: UUID,
+      lineIds: [UUID2],
+      localRef: 'A1-0042',
+      callLabel: 'A12',
+      capturedUnitPrices: [10, 20.5],
+      capturedTotal: 30.5,
+      stockOverrideReason: 'offline',
+    });
+    expect(offlineFieldsOf({})).toEqual({});
+  });
+
+  it.each([
+    { orderId: 'x' },
+    { lineIds: [UUID, UUID] },
+    { localRef: 'nope' },
+    { capturedUnitPrices: [-1] },
+    { unknownField: 1 },
+  ])('refuses %o', (offline) => {
+    expect(offlineFieldsOf({ offline })).toBeNull();
+  });
+});
+
+describe('money helpers', () => {
+  it('captured unit price = item + options, to the paisa', () => {
+    expect(
+      capturedUnitPriceOf({ basePrice: 10.1, modifierUnitPrice: 0.2 }),
+    ).toBe(10.3);
+    expect(sameMoney(10, 10.004)).toBe(true);
+    expect(sameMoney(10, 10.01)).toBe(false);
+  });
+});
+
+describe('canonical (the idempotency fingerprint input)', () => {
+  it('sorts keys at every depth, drops undefined, keeps arrays and dates', () => {
+    const d = new Date('2026-10-15T00:00:00Z');
+    expect(
+      JSON.stringify(
+        canonical({ b: 1, a: { d: [3, { z: 1, y: undefined }], c: d } }),
+      ),
+    ).toBe('{"a":{"c":"2026-10-15T00:00:00.000Z","d":[3,{"z":1}]},"b":1}');
+  });
+});
+
+describe('pricing moved from the API (OFF-03a)', () => {
+  const menu = {
+    items: [
+      { id: 'm-1', name: 'Tea', price: 20, isAvailable: true },
+      { id: 'm-2', name: 'Cake', price: 100, isAvailable: false },
+    ],
+    modifierGroups: [],
+  };
+
+  it('prices lines from the menu and totals them with tax', () => {
+    const lines = priceSubmittedLines(menu, [
+      { menuItemId: 'm-1', quantity: 3, basePrice: 20 },
+    ]);
+    expect(lines[0]).toMatchObject({
+      basePrice: 20,
+      totalPrice: 60,
+      name: 'Tea',
+    });
+    const total = priceOrder({
+      lines: [{ id: 'l', name: 'Tea', amount: 60, taxRate: 5 }],
+      discount: { type: 'percentage', value: 10 },
+      tax: { mode: 'flat' },
+    });
+    expect(total).toMatchObject({
+      subtotal: 60,
+      discountAmount: 6,
+      taxAmount: 2.7,
+      total: 56.7,
+    });
+  });
+
+  it('throws a plain OrderItemInvalidError (no framework) for an 86’d item, unless allowed', () => {
+    try {
+      priceSubmittedLines(menu, [{ menuItemId: 'm-2', quantity: 1 }]);
+      throw new Error('expected a throw');
+    } catch (e) {
+      expect(isOrderItemInvalidError(e)).toBe(true);
+      expect((e as { details: { reason: string } }).details.reason).toBe(
+        'item_unavailable',
+      );
+    }
+    expect(
+      priceSubmittedLines(menu, [{ menuItemId: 'm-2', quantity: 1 }], {
+        allowUnavailable: true,
+      }),
+    ).toHaveLength(1);
+  });
+});

@@ -35,6 +35,29 @@ export function canonicalJson(value: unknown): string {
   }
 }
 
+/**
+ * A copy of `value` with object keys sorted at every depth and `undefined`
+ * members dropped (a `Date` is kept as is). `JSON.stringify(canonical(x))`
+ * is the request fingerprint input the API has always hashed for idempotency
+ * keys (`requestFingerprint`), moved here (OFF-03a) so a device can compute
+ * the exact fingerprint the server checks. Unlike {@link canonicalJson} it
+ * never throws: `JSON.stringify` decides how odd values (NaN, a Date) print,
+ * which keeps every fingerprint already stored valid.
+ */
+export function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    const obj = value as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.keys(obj)
+        .filter((k) => obj[k] !== undefined)
+        .sort()
+        .map((k) => [k, canonical(obj[k])]),
+    );
+  }
+  return value;
+}
+
 // ── UTF-8 and base64url without Buffer / TextEncoder ────────────────────
 
 /** UTF-8 bytes of a string (lone surrogates become U+FFFD). */

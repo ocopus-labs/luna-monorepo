@@ -59,6 +59,7 @@ import { CustomerOrderModule } from './modules/customer-order';
 import { ServiceRequestModule } from './modules/service-request';
 import { DeviceModule } from './modules/device';
 import { OfflineModule } from './modules/offline';
+import { SyncModule } from './modules/sync';
 import { FranchiseModule } from './modules/franchise';
 import { ReservationModule } from './modules/reservation';
 import { QueuesModule } from './lib/queues';
@@ -178,6 +179,7 @@ import { TelemetryModule } from './modules/telemetry';
     ServiceRequestModule,
     DeviceModule,
     OfflineModule,
+    SyncModule,
     FranchiseModule,
     ReservationModule,
     QueuesModule,

@@ -60,6 +60,15 @@ import type {
 } from './dto/payment-finance.dto';
 import { foldPaymentSummary, toMinorUnits } from './payment-summary';
 import {
+  offlineCapUsed,
+  type OfflineContext,
+} from 'src/lib/sync/offline-context';
+// From its file, not the barrel: specs stub 'src/lib/common'.
+import {
+  assertSameRequest as assertSamePaymentRequest,
+  requestFingerprint as paymentFingerprint,
+} from 'src/lib/common/utils/idempotency.util';
+import {
   SETTLED_PAYMENT_STATUSES,
   assertNoArmedGatewayAttempt,
   clearGatewayAttempts,
@@ -354,10 +363,21 @@ export class PaymentService {
     staffId: string,
     dto: CreatePaymentDto,
     context?: { ipAddress?: string; userAgent?: string },
+    /**
+     * OFF-03a: a payment replayed from a device (built by the sync endpoint
+     * from a verified command, never from a body): the device's payment id,
+     * its capture time, the per-device cash cap, and the `sync_commands` row
+     * written in the payment transaction.
+     */
+    offline?: OfflineContext,
   ) {
-    // Idempotency pre-check (fast path for serial retries; the DB unique
-    // constraint on (restaurantId, idempotencyKey) is the authoritative guard
-    // against concurrent duplicates — see the try/catch around the transaction).
+    // Idempotent retry (offline-write-brief F2, OFF-03a): a key already used
+    // replays the payment it recorded, as order creation does; the same key
+    // with another body is a 409 IDEMPOTENCY_KEY_REUSED. The fast path for
+    // serial retries; the DB unique constraint on (restaurantId,
+    // idempotencyKey) is the authoritative guard against concurrent sends —
+    // see the try/catch around the transaction.
+    const fingerprint = paymentFingerprint(dto);
     const existingPayment = await this.prisma.payment.findFirst({
       where: {
         restaurantId: businessId,
@@ -365,9 +385,16 @@ export class PaymentService {
       },
     });
     if (existingPayment) {
-      throw new ConflictException(
-        'Duplicate payment: this request has already been processed',
-      );
+      return this.replayPayment(businessId, existingPayment, fingerprint);
+    }
+    // OFF-03a: a client-minted payment id (UUIDv7) is the primary key on the
+    // sync path; taken already (anywhere) is one generic answer.
+    if (offline?.fields.paymentId) {
+      const taken = await this.prisma.payment.findUnique({
+        where: { id: offline.fields.paymentId },
+        select: { id: true },
+      });
+      if (taken) throw PaymentService.offlineIdConflict();
     }
 
     // Fast-path validation on a plain read; re-validated under the row lock.
@@ -414,6 +441,11 @@ export class PaymentService {
 
         const payment = await tx.payment.create({
           data: {
+            ...(offline && {
+              ...(offline.fields.paymentId && { id: offline.fields.paymentId }),
+              clientCapturedAt: offline.capturedAt,
+            }),
+            idempotencyHash: fingerprint,
             paymentNumber,
             restaurantId: businessId,
             orderId: dto.orderId,
@@ -531,6 +563,25 @@ export class PaymentService {
           );
         }
 
+        // OFF-03a: cash taken offline counts against the device's cap for
+        // this offline period (the grant in force). Above it the money is
+        // still recorded (the guest paid) and the manager sees a flag.
+        if (offline && !offline.online && dto.method === 'cash') {
+          const used = await offlineCapUsed(tx, businessId, offline, 'cash');
+          const cap = offline.grant?.claims.limits.cashPerPeriod ?? 0;
+          if (used + dto.amount > cap + 0.005) {
+            offline.flags.add('cash_over_offline_cap');
+            offline.notes.cashOverCap = { cap, usedThisPeriod: used };
+          }
+          offline.cap = { bucket: 'cash', amount: dto.amount };
+        }
+        if (offline) {
+          await offline.commit(tx, {
+            orderId: dto.orderId,
+            paymentId: payment.id,
+          });
+        }
+
         return {
           payment,
           orderNumber: order.orderNumber,
@@ -541,6 +592,16 @@ export class PaymentService {
       });
     } catch (error) {
       if (this.isIdempotencyConflict(error)) {
+        // Lost a race with a concurrent send of the same key: replay the
+        // winner's payment (or 409 when the bodies differ).
+        const winner = await this.prisma.payment.findFirst({
+          where: {
+            restaurantId: businessId,
+            idempotencyKey: dto.idempotencyKey,
+          },
+        });
+        if (winner) return this.replayPayment(businessId, winner, fingerprint);
+        if (offline) throw PaymentService.offlineIdConflict();
         throw new ConflictException(
           'Duplicate payment: this request has already been processed',
         );
@@ -566,6 +627,45 @@ export class PaymentService {
         drawerRecorded: outcome.drawerRecorded,
       }),
       ...(drawerWarning && { drawerWarning }),
+    };
+  }
+
+  /** OFF-03a: a client-minted payment id already taken (deliberately generic). */
+  static offlineIdConflict(): ConflictException {
+    return new ConflictException({
+      code: 'OFFLINE_ID_CONFLICT',
+      message: 'This id is already in use. Record the payment again.',
+    });
+  }
+
+  /**
+   * The answer to a retried payment (F2): the payment the key recorded and
+   * the order's balance now, flagged `idempotentReplay`. A key reused with a
+   * different body is a 409 `IDEMPOTENCY_KEY_REUSED` (rows from before the
+   * fingerprint existed are accepted). Nothing is written: no second drawer
+   * entry, no second invoice number.
+   */
+  private async replayPayment(
+    businessId: string,
+    payment: Payment & { idempotencyHash?: string | null },
+    fingerprint: string,
+  ) {
+    assertSamePaymentRequest(payment.idempotencyHash, fingerprint);
+    const order = await this.prisma.order.findFirst({
+      where: { id: payment.orderId, restaurantId: businessId },
+      select: { paymentStatus: true, balanceDue: true },
+    });
+    const change = Number(
+      (payment.receipt as { change?: unknown } | null)?.change ?? 0,
+    );
+    return {
+      message: 'Payment processed successfully',
+      payment,
+      change: change > 0 ? change : undefined,
+      orderPaymentStatus: (order?.paymentStatus ?? 'paid') as
+        'paid' | 'partial',
+      remainingBalance: Number(order?.balanceDue ?? 0),
+      idempotentReplay: true as const,
     };
   }
 

@@ -8349,6 +8349,63 @@ export const zSwapFeaturesDto = z.object({
     enable: z.string().max(64)
 });
 
+export const zSyncCommandRefsDto = z.object({
+    dailyNumber: z.number().optional(),
+    invoiceNumber: z.string().optional(),
+    orderId: z.string().optional(),
+    orderNumber: z.string().optional(),
+    paymentId: z.string().optional()
+});
+
+export const zSyncCommandServerDto = z.object({
+    balanceDue: z.number(),
+    paymentStatus: z.string(),
+    status: z.string(),
+    total: z.number()
+});
+
+export const zSyncCommandResultDto = z.object({
+    attempts: z.number().optional(),
+    code: z.string().optional(),
+    flags: z.array(z.enum([
+        'repriced',
+        'priced_from_offline_menu',
+        'oversold',
+        'sold_while_unavailable',
+        'item_deleted',
+        'table_unseatable',
+        'redirected_to_merged_order',
+        'discount_over_offline_cap',
+        'cash_over_offline_cap',
+        'late_cash',
+        'upi_unverified',
+        'chain_broken',
+        'clock_suspect'
+    ])).optional(),
+    id: z.string(),
+    message: z.string().optional(),
+    outcome: z.enum([
+        'applied',
+        'replayed',
+        'applied_with_flags',
+        'rejected',
+        'deferred',
+        'retry'
+    ]),
+    refs: zSyncCommandRefsDto.optional(),
+    server: zSyncCommandServerDto.optional(),
+    stuck: z.boolean().optional()
+});
+
+export const zSyncCommandsDto = z.object({
+    commands: z.array(z.record(z.string(), z.unknown())).min(1)
+});
+
+export const zSyncCommandsResponseDto = z.object({
+    cursor: z.string(),
+    results: z.array(zSyncCommandResultDto)
+});
+
 export const zSyncMenuDto = z.object({
     locationIds: z.array(z.uuid()).optional()
 });
@@ -13748,6 +13805,8 @@ export const zOrderControllerAcceptQrOrderPath = z.object({
     orderId: z.string()
 });
 
+export const zOrderControllerAcceptQrOrderResponse = z.record(z.string(), z.unknown());
+
 export const zOrderControllerSetOrderCouponBody = zSetOrderCouponDto;
 
 export const zOrderControllerSetOrderCouponPath = z.object({
@@ -13921,6 +13980,8 @@ export const zOrderControllerUpdateOrderStatusPath = z.object({
     businessId: z.string(),
     orderId: z.string()
 });
+
+export const zOrderControllerUpdateOrderStatusResponse = z.record(z.string(), z.unknown());
 
 export const zOrderControllerGetThermalReceiptPath = z.object({
     businessId: z.string(),
@@ -14680,6 +14741,14 @@ export const zSyncStateControllerGetPath = z.object({
 });
 
 export const zSyncStateControllerGetResponse = zSyncStateResponseDto;
+
+export const zSyncControllerCommandsBody = zSyncCommandsDto;
+
+export const zSyncControllerCommandsPath = z.object({
+    businessId: z.string()
+});
+
+export const zSyncControllerCommandsResponse = zSyncCommandsResponseDto;
 
 export const zTableControllerFindAllPath = z.object({
     businessId: z.string()
