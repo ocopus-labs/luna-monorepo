@@ -1,0 +1,726 @@
+{
+  "$comment": "The shared conformance suite for the named statements in statements.json (OFF-03b). Each case runs on a fresh, migrated database: client-core/test/native-store.test.ts (Node's SQLite), the Tauri store (cargo test, store.rs) and the Capacitor store (JVM tests, KvStoreTest.kt) replay the same steps and must produce the same rows. A step is either {run, params, rows} or {batch: [{id, params}], error?}; {run, params, error: true} expects a refusal. Values: text a string, int a number, blob base64, null.",
+  "cases": [
+    {
+      "name": "device_seq never goes back",
+      "steps": [
+        {
+          "run": "seq.get",
+          "params": ["d1"],
+          "rows": []
+        },
+        {
+          "run": "seq.advance",
+          "params": ["d1", 1, "h1"],
+          "rows": []
+        },
+        {
+          "run": "seq.get",
+          "params": ["d1"],
+          "rows": [[1, "h1"]]
+        },
+        {
+          "run": "seq.advance",
+          "params": ["d1", 1, "hX"],
+          "rows": []
+        },
+        {
+          "run": "seq.advance",
+          "params": ["d1", 0, "h0"],
+          "rows": []
+        },
+        {
+          "run": "seq.get",
+          "params": ["d1"],
+          "rows": [[1, "h1"]]
+        },
+        {
+          "run": "seq.advance",
+          "params": ["d1", 2, "h2"],
+          "rows": []
+        },
+        {
+          "run": "seq.get",
+          "params": ["d1"],
+          "rows": [[2, "h2"]]
+        },
+        {
+          "run": "seq.get",
+          "params": ["d2"],
+          "rows": []
+        }
+      ]
+    },
+    {
+      "name": "outbox lifecycle",
+      "steps": [
+        {
+          "batch": [
+            {
+              "id": "outbox.enqueue",
+              "params": [
+                "c1",
+                "b1",
+                "d1",
+                1,
+                "order.create",
+                "o1",
+                "[]",
+                "eyJhIjoxfQ==",
+                "h1",
+                100,
+                100
+              ]
+            },
+            {
+              "id": "seq.advance",
+              "params": ["d1", 1, "h1"]
+            },
+            {
+              "id": "outbox.enqueue",
+              "params": [
+                "c2",
+                "b1",
+                "d1",
+                2,
+                "order.kot",
+                "o1",
+                "[\"c1\"]",
+                "eyJiIjoyfQ==",
+                "h2",
+                101,
+                101
+              ]
+            },
+            {
+              "id": "seq.advance",
+              "params": ["d1", 2, "h2"]
+            },
+            {
+              "id": "outbox.enqueue",
+              "params": [
+                "c3",
+                "b2",
+                "d9",
+                1,
+                "audit.event",
+                null,
+                "[]",
+                "eyJjIjozfQ==",
+                "h3",
+                102,
+                102
+              ]
+            }
+          ]
+        },
+        {
+          "run": "outbox.unfinished",
+          "params": ["b1", "d1", 10],
+          "rows": [
+            [
+              "c1",
+              1,
+              "order.create",
+              "o1",
+              "pending",
+              "[]",
+              "eyJhIjoxfQ==",
+              "h1",
+              0,
+              0,
+              0,
+              null,
+              100
+            ],
+            [
+              "c2",
+              2,
+              "order.kot",
+              "o1",
+              "pending",
+              "[\"c1\"]",
+              "eyJiIjoyfQ==",
+              "h2",
+              0,
+              0,
+              0,
+              null,
+              101
+            ]
+          ]
+        },
+        {
+          "run": "outbox.unfinished",
+          "params": ["b1", "d1", 1],
+          "rows": [
+            [
+              "c1",
+              1,
+              "order.create",
+              "o1",
+              "pending",
+              "[]",
+              "eyJhIjoxfQ==",
+              "h1",
+              0,
+              0,
+              0,
+              null,
+              100
+            ]
+          ]
+        },
+        {
+          "run": "outbox.mark",
+          "params": ["c2", "pending", "DEPENDENCY_PENDING", null, 1, 0, null, 110, "b1", "d1"],
+          "rows": []
+        },
+        {
+          "run": "outbox.mark",
+          "params": ["c1", "synced", null, "{\"outcome\":\"applied\"}", 1, 0, 120, 120, "b1", "d1"],
+          "rows": []
+        },
+        {
+          "run": "outbox.mark",
+          "params": ["c1", "needs_review", "X", null, 1, 0, null, 130, "b1", "d1"],
+          "rows": []
+        },
+        {
+          "run": "outbox.get",
+          "params": ["c1", "b1", "d1"],
+          "rows": [
+            [
+              "c1",
+              1,
+              "order.create",
+              "o1",
+              "synced",
+              "[]",
+              "eyJhIjoxfQ==",
+              "h1",
+              1,
+              0,
+              1,
+              null,
+              100,
+              "{\"outcome\":\"applied\"}"
+            ]
+          ]
+        },
+        {
+          "run": "outbox.unfinished",
+          "params": ["b1", "d1", 10],
+          "rows": [
+            [
+              "c2",
+              2,
+              "order.kot",
+              "o1",
+              "pending",
+              "[\"c1\"]",
+              "eyJiIjoyfQ==",
+              "h2",
+              1,
+              0,
+              1,
+              "DEPENDENCY_PENDING",
+              101
+            ]
+          ]
+        },
+        {
+          "run": "outbox.mark",
+          "params": ["c2", "stuck", "OFFLINE_COMMAND_FAILED", null, 1, 3, null, 140, "b1", "d1"],
+          "rows": []
+        },
+        {
+          "run": "outbox.for_order",
+          "params": ["b1", "d1", "o1"],
+          "rows": [
+            [
+              "c1",
+              1,
+              "order.create",
+              "o1",
+              "synced",
+              "[]",
+              "eyJhIjoxfQ==",
+              "h1",
+              1,
+              0,
+              1,
+              null,
+              100,
+              "{\"outcome\":\"applied\"}"
+            ],
+            [
+              "c2",
+              2,
+              "order.kot",
+              "o1",
+              "stuck",
+              "[\"c1\"]",
+              "eyJiIjoyfQ==",
+              "h2",
+              2,
+              3,
+              1,
+              "OFFLINE_COMMAND_FAILED",
+              101,
+              null
+            ]
+          ]
+        },
+        {
+          "run": "outbox.counts",
+          "params": ["b1", "d1"],
+          "rows": [
+            ["stuck", 1, 101],
+            ["synced", 1, 100]
+          ]
+        },
+        {
+          "run": "outbox.list_review",
+          "params": ["b1", "d1"],
+          "rows": [["c2", 2, "order.kot", "o1", "stuck", "OFFLINE_COMMAND_FAILED", null, 101]]
+        },
+        {
+          "run": "outbox.set_status",
+          "params": ["c2", "pending", "discarded", 150, 150, "b1", "d1"],
+          "rows": []
+        },
+        {
+          "run": "outbox.set_status",
+          "params": ["c2", "stuck", "discarded", 150, 150, "b1", "d1"],
+          "rows": []
+        },
+        {
+          "run": "outbox.list_review",
+          "params": ["b1", "d1"],
+          "rows": []
+        },
+        {
+          "run": "outbox.purge",
+          "params": [121],
+          "rows": []
+        },
+        {
+          "run": "outbox.counts",
+          "params": ["b1", "d1"],
+          "rows": [["discarded", 1, 101]]
+        },
+        {
+          "run": "outbox.purge",
+          "params": [151],
+          "rows": []
+        },
+        {
+          "run": "outbox.counts",
+          "params": ["b1", "d1"],
+          "rows": []
+        },
+        {
+          "run": "outbox.counts",
+          "params": ["b2", "d9"],
+          "rows": [["pending", 1, 102]]
+        }
+      ]
+    },
+    {
+      "name": "a command is only seen and changed by its own business and device",
+      "steps": [
+        {
+          "batch": [
+            {
+              "id": "outbox.enqueue",
+              "params": [
+                "c1",
+                "b1",
+                "d1",
+                1,
+                "order.create",
+                "o1",
+                "[]",
+                "eyJhIjoxfQ==",
+                "h1",
+                100,
+                100
+              ]
+            }
+          ]
+        },
+        {
+          "run": "outbox.get",
+          "params": ["c1", "b2", "d1"],
+          "rows": []
+        },
+        {
+          "run": "outbox.get",
+          "params": ["c1", "b1", "d2"],
+          "rows": []
+        },
+        {
+          "run": "outbox.unfinished",
+          "params": ["b1", "d2", 10],
+          "rows": []
+        },
+        {
+          "run": "outbox.for_order",
+          "params": ["b1", "d2", "o1"],
+          "rows": []
+        },
+        {
+          "run": "outbox.counts",
+          "params": ["b2", "d1"],
+          "rows": []
+        },
+        {
+          "run": "outbox.mark",
+          "params": ["c1", "synced", null, null, 1, 0, 5, 5, "b2", "d1"],
+          "rows": []
+        },
+        {
+          "run": "outbox.set_status",
+          "params": ["c1", "pending", "discarded", 5, 5, "b1", "d2"],
+          "rows": []
+        },
+        {
+          "run": "outbox.counts",
+          "params": ["b1", "d1"],
+          "rows": [["pending", 1, 100]]
+        }
+      ]
+    },
+    {
+      "name": "a capture batch is atomic and a seq is never reused",
+      "steps": [
+        {
+          "batch": [
+            {
+              "id": "outbox.enqueue",
+              "params": [
+                "c1",
+                "b1",
+                "d1",
+                1,
+                "order.create",
+                "o1",
+                "[]",
+                "eyJhIjoxfQ==",
+                "h1",
+                100,
+                100
+              ]
+            },
+            {
+              "id": "seq.advance",
+              "params": ["d1", 1, "h1"]
+            },
+            {
+              "id": "outbox.enqueue",
+              "params": [
+                "c2",
+                "b1",
+                "d1",
+                1,
+                "order.create",
+                "o2",
+                "[]",
+                "eyJiIjoyfQ==",
+                "h2",
+                100,
+                100
+              ]
+            }
+          ],
+          "error": true
+        },
+        {
+          "run": "outbox.unfinished",
+          "params": ["b1", "d1", 10],
+          "rows": []
+        },
+        {
+          "run": "seq.get",
+          "params": ["d1"],
+          "rows": []
+        },
+        {
+          "batch": [
+            {
+              "id": "outbox.enqueue",
+              "params": [
+                "c1",
+                "b1",
+                "d1",
+                1,
+                "order.create",
+                "o1",
+                "[]",
+                "eyJhIjoxfQ==",
+                "h1",
+                100,
+                100
+              ]
+            }
+          ]
+        },
+        {
+          "batch": [
+            {
+              "id": "outbox.enqueue",
+              "params": [
+                "c1",
+                "b1",
+                "d1",
+                2,
+                "order.create",
+                "o1",
+                "[]",
+                "eyJhIjoxfQ==",
+                "h1",
+                100,
+                100
+              ]
+            }
+          ],
+          "error": true
+        },
+        {
+          "batch": [
+            {
+              "id": "outbox.enqueue",
+              "params": [
+                "c9",
+                "b1",
+                "d1",
+                1,
+                "order.create",
+                "o1",
+                "[]",
+                "eyJhIjoxfQ==",
+                "h1",
+                100,
+                100
+              ]
+            }
+          ],
+          "error": true
+        },
+        {
+          "run": "outbox.counts",
+          "params": ["b1", "d1"],
+          "rows": [["pending", 1, 100]]
+        }
+      ]
+    },
+    {
+      "name": "orders_local projection rows",
+      "steps": [
+        {
+          "run": "orders_local.put",
+          "params": ["b1", "o1", "active", null, "eyJvIjoxfQ==", 2, null, 100],
+          "rows": []
+        },
+        {
+          "run": "orders_local.put",
+          "params": ["b1", "o2", "completed", "eyJzIjoxfQ==", "eyJvIjoyfQ==", 0, 50, 90],
+          "rows": []
+        },
+        {
+          "run": "orders_local.put",
+          "params": ["b2", "o3", "active", null, "eyJvIjozfQ==", 0, null, 80],
+          "rows": []
+        },
+        {
+          "run": "orders_local.get",
+          "params": ["b1", "o1"],
+          "rows": [["active", null, "eyJvIjoxfQ==", 2, null, 100]]
+        },
+        {
+          "run": "orders_local.list_open",
+          "params": ["b1"],
+          "rows": [["o1", "active", null, "eyJvIjoxfQ==", 2, null, 100]]
+        },
+        {
+          "run": "orders_local.put",
+          "params": ["b1", "o1", "completed", "eyJzIjoxfQ==", "eyJvIjoxfQ==", 1, 120, 120],
+          "rows": []
+        },
+        {
+          "run": "orders_local.list_open",
+          "params": ["b1"],
+          "rows": [["o1", "completed", "eyJzIjoxfQ==", "eyJvIjoxfQ==", 1, 120, 120]]
+        },
+        {
+          "run": "orders_local.purge",
+          "params": [100],
+          "rows": []
+        },
+        {
+          "run": "orders_local.get",
+          "params": ["b1", "o2"],
+          "rows": []
+        },
+        {
+          "run": "orders_local.get",
+          "params": ["b1", "o1"],
+          "rows": [["completed", "eyJzIjoxfQ==", "eyJvIjoxfQ==", 1, 120, 120]]
+        },
+        {
+          "run": "orders_local.del",
+          "params": ["b1", "o1"],
+          "rows": []
+        },
+        {
+          "run": "orders_local.list_open",
+          "params": ["b1"],
+          "rows": []
+        },
+        {
+          "run": "orders_local.list_open",
+          "params": ["b2"],
+          "rows": [["o3", "active", null, "eyJvIjozfQ==", 0, null, 80]]
+        }
+      ]
+    },
+    {
+      "name": "local references only move forward",
+      "steps": [
+        {
+          "run": "refs.get",
+          "params": ["b1", "2026-10-15"],
+          "rows": []
+        },
+        {
+          "run": "refs.put",
+          "params": ["b1", "2026-10-15", 2, 2],
+          "rows": []
+        },
+        {
+          "run": "refs.put",
+          "params": ["b1", "2026-10-15", 1, 5],
+          "rows": []
+        },
+        {
+          "run": "refs.get",
+          "params": ["b1", "2026-10-15"],
+          "rows": [[2, 5]]
+        },
+        {
+          "run": "refs.put",
+          "params": ["b1", "2026-10-08", 9, 9],
+          "rows": []
+        },
+        {
+          "run": "refs.purge",
+          "params": ["2026-10-09"],
+          "rows": []
+        },
+        {
+          "run": "refs.get",
+          "params": ["b1", "2026-10-08"],
+          "rows": []
+        },
+        {
+          "run": "refs.get",
+          "params": ["b1", "2026-10-15"],
+          "rows": [[2, 5]]
+        }
+      ]
+    },
+    {
+      "name": "the read cache table still works beside the outbox",
+      "steps": [
+        {
+          "run": "kv.put",
+          "params": ["u/a/@rc", "menu", 1, "b", 1, 2, "json", 1, "eA==", null],
+          "rows": []
+        },
+        {
+          "run": "kv.get",
+          "params": ["u/a/@rc", "menu"],
+          "rows": [[1, "b", 1, 2, "json", 1, "eA==", null]]
+        },
+        {
+          "run": "kv.namespaces",
+          "params": [],
+          "rows": [["u/a/@rc", 1, 1]]
+        },
+        {
+          "run": "kv.put",
+          "params": ["u/a/@rc", "tables", 1, "b", 1, 2, "json", 2, "eHk=", "{\"r\":1}"],
+          "rows": []
+        },
+        {
+          "run": "kv.keys",
+          "params": ["u/a/@rc"],
+          "rows": [["menu"], ["tables"]]
+        },
+        {
+          "run": "kv.del",
+          "params": ["u/a/@rc", "menu"],
+          "rows": []
+        },
+        {
+          "run": "kv.get",
+          "params": ["u/a/@rc", "tables"],
+          "rows": [[1, "b", 1, 2, "json", 2, "eHk=", "{\"r\":1}"]]
+        },
+        {
+          "batch": [
+            {
+              "id": "kv.clear_ns",
+              "params": ["u/a/@rc"]
+            }
+          ]
+        },
+        {
+          "run": "kv.namespaces",
+          "params": [],
+          "rows": []
+        }
+      ]
+    },
+    {
+      "name": "refusals",
+      "steps": [
+        {
+          "run": "DROP TABLE outbox",
+          "params": [],
+          "error": true
+        },
+        {
+          "run": "outbox.get",
+          "params": [],
+          "error": true
+        },
+        {
+          "run": "seq.advance",
+          "params": ["d1", "one", "h"],
+          "error": true
+        },
+        {
+          "run": "outbox.enqueue",
+          "params": ["c1", "b1", "d1", 1, "k", null, "[]", "%%%", "h", 1, 1],
+          "error": true
+        },
+        {
+          "batch": [
+            {
+              "id": "outbox.unfinished",
+              "params": ["b1", 1]
+            }
+          ],
+          "error": true
+        },
+        {
+          "run": "outbox.counts",
+          "params": ["b1", "d1"],
+          "rows": []
+        }
+      ]
+    }
+  ]
+}

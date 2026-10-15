@@ -1,5 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -7,9 +9,9 @@ import {
   STORE_STATEMENTS,
   createNativeSqlAdapter,
   type BridgeValue,
-  type NativeStoreBridge,
   type StatementId,
 } from '../src/local/native-sql';
+import { nodeBridge } from './node-bridge';
 import { jsonEntry, readJsonEntry, type Namespace } from '../src/local/store';
 import { contract } from './storage-contract';
 
@@ -18,66 +20,9 @@ import { contract } from './storage-contract';
  * native adapter over the exact allow-listed SQL the Rust and Kotlin stores
  * compile in (`local-store/statements.json`), executed here by Node's SQLite
  * the way those bridges execute it (typed params, base64 blobs, an atomic
- * batch). The natives' own tests cover their halves (keys, SQLCipher).
+ * batch; `./node-bridge`). The natives' own tests cover their halves (keys,
+ * SQLCipher) and replay the shared suite `local-store/conformance.json`.
  */
-function nodeBridge(): NativeStoreBridge & { calls: StatementId[] } {
-  let db: DatabaseSync | null = null;
-  const calls: StatementId[] = [];
-  const bind = (id: StatementId, params: readonly BridgeValue[]) => {
-    const def = STORE_STATEMENTS[id];
-    if (!def) throw new Error('STORE_BAD_CALL');
-    if (params.length !== def.params.length) throw new Error('STORE_BAD_CALL');
-    return params.map((v, i) =>
-      v !== null && def.params[i] === 'blob' ? Buffer.from(String(v), 'base64') : v,
-    );
-  };
-  const exec = (id: StatementId, params: readonly BridgeValue[]): BridgeValue[][] => {
-    calls.push(id);
-    const def = STORE_STATEMENTS[id];
-    const stmt = db!.prepare(def.sql);
-    const args = bind(id, params) as (string | number | null | Buffer)[];
-    if (def.columns.length === 0) {
-      stmt.run(...args);
-      return [];
-    }
-    stmt.setReturnArrays(true);
-    return (stmt.all(...args) as unknown as unknown[][]).map((row) =>
-      row.map((v, i) =>
-        v === null || v === undefined
-          ? null
-          : def.columns[i] === 'blob'
-            ? Buffer.from(v as Uint8Array).toString('base64')
-            : (v as string | number),
-      ),
-    );
-  };
-  return {
-    calls,
-    async open() {
-      if (db) return;
-      db = new DatabaseSync(':memory:');
-      for (const m of STORE_MIGRATIONS) db.exec(m);
-    },
-    async run(id, params) {
-      return exec(id, params);
-    },
-    async batch(steps) {
-      db!.exec('BEGIN');
-      try {
-        for (const s of steps) exec(s.id, s.params);
-        db!.exec('COMMIT');
-      } catch (e) {
-        db!.exec('ROLLBACK');
-        throw e;
-      }
-    },
-    async close() {
-      db?.close();
-      db = null;
-    },
-  };
-}
-
 contract('native sqlite (allow-listed statements)', async () => {
   const a = createNativeSqlAdapter(nodeBridge(), { kind: 'tauri-sqlite' });
   await a.open();
@@ -145,12 +90,88 @@ describe('native adapter specifics', () => {
     );
   });
 
-  it('every statement is plain parameterised SQL over the kv table', () => {
+  it('every statement is plain parameterised SQL over the store tables', () => {
+    const tables = /\b(kv|outbox|device_seq|orders_local|local_refs)\b/;
     for (const [id, def] of Object.entries(STORE_STATEMENTS)) {
-      expect(def.sql, id).toMatch(/\bkv\b/);
+      expect(def.sql, id).toMatch(tables);
+      expect(def.sql, id).not.toMatch(/\b(ATTACH|PRAGMA|DROP|ALTER|CREATE)\b/i);
       expect(def.sql, id).not.toMatch(/;\s*\S/); // one statement each
-      const placeholders = new Set(def.sql.match(/\?\d+/g) ?? []);
-      expect(placeholders.size, id).toBe(def.params.length);
+      // Each placeholder once (the Rust test counts `?`), numbered 1..n.
+      const placeholders = def.sql.match(/\?\d+/g) ?? [];
+      expect(placeholders.length, id).toBe(def.params.length);
+      expect(new Set(placeholders).size, id).toBe(def.params.length);
     }
+  });
+});
+
+// ── The shared statement suite (OFF-03b) ─────────────────────────────────
+
+interface ConformanceStep {
+  run?: StatementId;
+  batch?: { id: StatementId; params: BridgeValue[] }[];
+  params?: BridgeValue[];
+  rows?: BridgeValue[][];
+  error?: boolean;
+}
+const suite = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../local-store/conformance.json', import.meta.url)), 'utf8'),
+) as { cases: { name: string; steps: ConformanceStep[] }[] };
+
+describe('shared statement suite (local-store/conformance.json)', () => {
+  it('covers every statement in the allow-list', () => {
+    const used = new Set<string>();
+    for (const c of suite.cases) {
+      for (const st of c.steps) {
+        if (st.run) used.add(st.run);
+        for (const b of st.batch ?? []) used.add(b.id);
+      }
+    }
+    for (const id of Object.keys(STORE_STATEMENTS)) expect(used, id).toContain(id);
+  });
+
+  for (const c of suite.cases) {
+    it(c.name, async () => {
+      const bridge = nodeBridge();
+      await bridge.open();
+      for (const [i, st] of c.steps.entries()) {
+        const where = `${c.name} step ${i}`;
+        if (st.batch) {
+          const run = bridge.batch(st.batch);
+          if (st.error) await expect(run, where).rejects.toThrow();
+          else await expect(run, where).resolves.toBeUndefined();
+          continue;
+        }
+        const run = (async () => bridge.run(st.run!, st.params ?? []))();
+        if (st.error) await expect(run, where).rejects.toThrow();
+        else expect(await run, where).toEqual(st.rows);
+      }
+      await bridge.close();
+    });
+  }
+
+  it('migrates a v1 database (kv only) to v2 and keeps its rows', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ocopus-store-'));
+    const path = join(dir, 'local.db');
+    const v1 = new DatabaseSync(path);
+    v1.exec(STORE_MIGRATIONS[0]!);
+    v1.exec('PRAGMA user_version = 1');
+    v1.exec("INSERT INTO kv VALUES ('ns', 'k', 1, 'b', 1, 2, 'json', 1, x'78', NULL)");
+    v1.close();
+    const bridge = nodeBridge(path);
+    await bridge.open();
+    expect(await bridge.run('kv.keys', ['ns'])).toEqual([['k']]);
+    expect(await bridge.run('outbox.counts', ['b1', 'd1'])).toEqual([]);
+    await bridge.close();
+    const db = new DatabaseSync(path);
+    const tables = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+      .all()
+      .map((r) => (r as { name: string }).name);
+    expect(tables).toEqual(['device_seq', 'kv', 'local_refs', 'orders_local', 'outbox']);
+    expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(
+      STORE_MIGRATIONS.length,
+    );
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
   });
 });

@@ -25,5 +25,11 @@
     "esModuleInterop": true,
     "resolveJsonModule": true
   },
-  "exclude": ["node_modules", "dist", "src/metadata.ts"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "src/metadata.ts",
+    "src/modules/sync/sync-outbox-fuzz.spec.ts",
+    "test/offline-outbox.e2e-spec.ts"
+  ]
 }

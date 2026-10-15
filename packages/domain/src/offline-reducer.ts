@@ -1,0 +1,669 @@
+/**
+ * The device's local projection of its offline commands (OFF-03b,
+ * offline-write-brief §3.8): a pure reducer `applyCommand(state, command,
+ * ctx)` that builds `orders_local` rows in the server's order DTO shape, so
+ * the POS, the KDS and the print code read one shape whether a row came from
+ * the server or from commands still in the outbox.
+ *
+ * It prices with the server's own code (`priceSubmittedLines`, `lineTaxInfo`,
+ * `priceOrder`, moved here by OFF-03a), from the menu revision the device
+ * holds. The result is an **estimate**: the server re-prices every command
+ * at sync (§4.1) and its answer replaces the local row. Nothing here is ever
+ * sent as an amount the server trusts; the only figures a command carries
+ * are `capturedUnitPrices` and `capturedTotal`, which the server compares
+ * against its own price book and flags when they differ.
+ *
+ * Shared by the device and (LAN-01) the hub. Pure: no I/O, no clock, no
+ * randomness; ids come in on the commands.
+ */
+
+import {
+  OFFLINE_ITEM_STATUS_RANK,
+  OFFLINE_ORDER_STATUS_RANK,
+  type OfflineCommand,
+  type OfflineCommandFields,
+  type OfflineCommandKind,
+  type OfflineFlag,
+} from './offline-commands';
+import { resolveReadyToServe } from './order-flow';
+import {
+  lineTaxInfo,
+  priceOrder,
+  toPricingLines,
+  type PricedOrder,
+  type PricingDiscount,
+  type TaxContext,
+} from './pricing-order-pricing';
+import {
+  priceSubmittedLines,
+  type PricingMenu,
+  type PricingMenuItem,
+  type SubmittedLine,
+} from './pricing-order-line-pricing';
+import type { ResolvedModifiers } from './pricing-order-modifier-validation';
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** A line of a local order: the subset of the server's `items[]` the screens read. */
+export interface LocalOrderItem {
+  id: string;
+  menuItemId: string;
+  name: string;
+  quantity: number;
+  /** The menu price per unit at the revision the device priced from. */
+  basePrice: number;
+  /** Menu price of the chosen options, per unit. */
+  modifierUnitPrice?: number;
+  totalPrice: number;
+  modifiers?: ResolvedModifiers;
+  /** `pending | preparing | ready | served | cancelled`. */
+  status: string;
+  readyToServe?: boolean;
+  taxRate?: number;
+  taxCode?: string;
+  categoryId?: string;
+  /** ISO, stamped by `order.kot` (OFF-03a stamps the same on the server). */
+  kotPrintedAt?: string;
+}
+
+/** The manual discount on a local order (one at a time, as online). */
+export interface LocalDiscount {
+  type: 'percentage' | 'fixed';
+  value: number;
+  reason?: string;
+  code?: string;
+  approvedBy?: string;
+}
+
+/**
+ * An order as the device shows it: the server's order DTO fields the POS,
+ * KDS and print code read, plus the offline references. No customer fields,
+ * ever (§13.1): offline orders can't carry a customer, and a server copy is
+ * reduced by {@link localOrderFromServer}.
+ */
+export interface LocalOrder {
+  id: string;
+  /** Server-assigned, null until the create synced. */
+  orderNumber: string | null;
+  dailyNumber: number | null;
+  /** `A1-0042` (§7.1), printed on the KOT and the provisional bill. */
+  localRef?: string;
+  /** `A12`, what the guest hears. */
+  callLabel?: string;
+  orderType: string;
+  tableId?: string | null;
+  tableNumber?: string | null;
+  status: string;
+  priority?: string;
+  items: LocalOrderItem[];
+  pricing: PricedOrder;
+  discountsApplied: LocalDiscount[];
+  paymentStatus: string;
+  balanceDue: number;
+  /** Money recorded against the order (server: the held total). */
+  amountPaid: number;
+  /**
+   * Ids of the payments `amountPaid` counts, so a payment folded onto a server
+   * copy that already holds it is never counted twice (a lost sync response).
+   */
+  paymentIds: string[];
+  /**
+   * False for a server copy that didn't list its payments (a change-feed row:
+   * the device projection drops `payments`): `paymentIds` is then unknown.
+   */
+  paymentIdsKnown: boolean;
+  /** ISO capture time of the create (or the server's createdAt). */
+  createdAt: string;
+  /** ISO time of the last command applied (or the server's updatedAt). */
+  updatedAt: string;
+  /** The device that created it offline, if any. */
+  offlineDeviceId?: string | null;
+  /** Server review flags (§4.8); empty for a purely local row. */
+  offlineFlags: OfflineFlag[];
+  /** Ids of the local commands folded into this row. */
+  localCommands: string[];
+  /** Where the base of this row came from. */
+  source: 'local' | 'server';
+}
+
+/** Everything the reducer needs to price like the server does. */
+export interface ReducerContext {
+  /** The menu the device holds (the cached POS menu). */
+  menu: PricingMenu & {
+    revision: number;
+    categories?: ReadonlyArray<{ id: string; requiresKitchen?: boolean | null }>;
+  };
+  /** The tax context the server would use for a till order (no customer). */
+  tax: TaxContext;
+  /** `defaultTaxRate` of the regime, and the business's flat `taxRate`. */
+  taxDefaults: { regimeDefaultRate: number; flatRate: number };
+  /** `businessPricingSettings(settings).serviceChargeRate`. */
+  serviceChargeRate?: number;
+}
+
+/** The projection: orders by id. */
+export type OfflineOrdersState = Readonly<Record<string, LocalOrder>>;
+
+/** Commands that act on an existing order (they carry `payload.orderId`). */
+export const ORDER_SCOPED_KINDS: readonly OfflineCommandKind[] = [
+  'order.addItems',
+  'order.kot',
+  'order.voidItem',
+  'order.discount',
+  'order.status',
+  'kds.itemStatus',
+  'payment.record',
+];
+
+/** The order a command is about, or null (an `audit.event` without one). */
+export function commandOrderId(
+  command: Pick<OfflineCommand, 'kind' | 'payload'>,
+): string | null {
+  if (command.kind === 'order.create') {
+    const offline = command.payload.offline as OfflineCommandFields | undefined;
+    return typeof offline?.orderId === 'string' ? offline.orderId.toLowerCase() : null;
+  }
+  const id = command.payload.orderId;
+  return typeof id === 'string' ? id.toLowerCase() : null;
+}
+
+/** Line ids a create or round adds (client-minted, W2). */
+export function commandLineIds(command: Pick<OfflineCommand, 'kind' | 'payload'>): string[] {
+  if (command.kind !== 'order.create' && command.kind !== 'order.addItems') return [];
+  const offline = command.payload.offline as OfflineCommandFields | undefined;
+  return Array.isArray(offline?.lineIds) ? offline.lineIds.map((l) => l.toLowerCase()) : [];
+}
+
+const isClosed = (status: string) => status === 'completed' || status === 'cancelled';
+
+/** True when the order has been settled or closed for the guest. */
+export function localOrderClosed(order: Pick<LocalOrder, 'status'>): boolean {
+  return isClosed(order.status);
+}
+
+// ── Pricing ─────────────────────────────────────────────────────────────
+
+/**
+ * The discount in force: the last manual one, else what the order's pricing
+ * carries (a coupon or a discount applied online keeps its type and value, so
+ * a percentage stays a percentage when lines change).
+ */
+function discountOf(order: Pick<LocalOrder, 'discountsApplied' | 'pricing'>): PricingDiscount | undefined {
+  const d = order.discountsApplied[order.discountsApplied.length - 1];
+  if (d) return { type: d.type, value: d.value };
+  const p = order.pricing;
+  if (p?.discountType && typeof p.discountValue === 'number') {
+    return { type: p.discountType, value: p.discountValue };
+  }
+  return undefined;
+}
+
+/**
+ * Re-price an order from its live lines, as the server's re-price does: the
+ * discount in force, loyalty points already redeemed, the service-charge
+ * rate and delivery fee the order was priced with (the business's current
+ * rate only for an order the device created), its own tax context.
+ */
+function reprice(order: LocalOrder, ctx: ReducerContext): LocalOrder {
+  const live = order.items.filter((i) => i.status !== 'cancelled');
+  const discount = discountOf(order);
+  const prior = order.pricing;
+  const serviceChargeRate =
+    order.source === 'server' ? prior?.serviceChargeRate : (ctx.serviceChargeRate ?? prior?.serviceChargeRate);
+  const pricing = priceOrder({
+    lines: toPricingLines(live),
+    ...(discount && { discount }),
+    ...(prior?.pointsDiscount ? { pointsValue: prior.pointsDiscount } : {}),
+    ...(serviceChargeRate != null && { serviceChargeRate }),
+    ...(prior && 'deliveryFee' in prior && typeof prior.deliveryFee === 'number'
+      ? { deliveryFee: prior.deliveryFee }
+      : {}),
+    tax: prior?.taxContext ?? ctx.tax,
+  });
+  return settle({ ...order, pricing });
+}
+
+/** Balance and payment status from the total and what was paid. */
+function settle(order: LocalOrder): LocalOrder {
+  const total = order.pricing.total;
+  const paid = round2(order.amountPaid);
+  const balanceDue = round2(Math.max(0, total - paid));
+  const paymentStatus =
+    total <= 0 ? 'paid' : balanceDue <= 0 ? 'paid' : paid > 0 ? 'partial' : 'pending';
+  return { ...order, balanceDue, paymentStatus };
+}
+
+/**
+ * Price submitted lines into order items. Offline captures sell what the
+ * kitchen may already have made: an item 86'd since the menu was cached is
+ * still priced (the server sells it and flags `sold_while_unavailable`), and
+ * the submitted `basePrice` is ignored (on the sync path the server, not the
+ * client, chooses the price source: §4.1).
+ */
+export function priceLocalLines(
+  lines: ReadonlyArray<SubmittedLine>,
+  lineIds: ReadonlyArray<string>,
+  ctx: ReducerContext,
+): LocalOrderItem[] {
+  const priced = priceSubmittedLines(
+    ctx.menu,
+    lines.map(({ basePrice: _ignored, ...rest }) => rest),
+    { allowUnavailable: true },
+  );
+  return priced.map((p, i) => {
+    const menuItem = p.menuItem as PricingMenuItem & {
+      taxCode?: string;
+      customTaxRate?: number;
+    };
+    const category = menuItem.categoryId
+      ? ctx.menu.categories?.find((c) => c.id === menuItem.categoryId)
+      : undefined;
+    const ready = resolveReadyToServe(menuItem, category);
+    const tax = lineTaxInfo(ctx.tax, menuItem, ctx.taxDefaults);
+    return {
+      id: (lineIds[i] ?? '').toLowerCase(),
+      menuItemId: menuItem.id,
+      name: p.name,
+      quantity: p.quantity,
+      basePrice: p.basePrice,
+      ...(p.modifierUnitPrice > 0 && { modifierUnitPrice: p.modifierUnitPrice }),
+      totalPrice: p.totalPrice,
+      ...(p.modifiers && { modifiers: p.modifiers }),
+      status: ready ? 'ready' : 'pending',
+      ...(ready && { readyToServe: true }),
+      taxRate: tax.taxRate,
+      ...(tax.taxCode && { taxCode: tax.taxCode }),
+      ...(menuItem.categoryId && { categoryId: menuItem.categoryId }),
+    };
+  });
+}
+
+/** The unit price (item + options) of each priced line, for `capturedUnitPrices`. */
+export function capturedUnitPrices(items: ReadonlyArray<LocalOrderItem>): number[] {
+  return items.map((i) => round2(i.basePrice + (i.modifierUnitPrice ?? 0)));
+}
+
+// ── The reducer ─────────────────────────────────────────────────────────
+
+type Payload = Record<string, unknown>;
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+function createOrder(cmd: OfflineCommand, ctx: ReducerContext): LocalOrder | null {
+  const p = cmd.payload as Payload;
+  const offline = (p.offline ?? {}) as OfflineCommandFields;
+  const orderId = offline.orderId?.toLowerCase();
+  if (!orderId || !Array.isArray(p.items)) return null;
+  const items = priceLocalLines(p.items as SubmittedLine[], offline.lineIds ?? [], ctx);
+  const discount = p.discount as LocalDiscount | undefined;
+  const base: LocalOrder = {
+    id: orderId,
+    orderNumber: null,
+    dailyNumber: null,
+    ...(offline.localRef && { localRef: offline.localRef }),
+    ...(offline.callLabel && { callLabel: offline.callLabel }),
+    orderType: str(p.orderType) ?? 'dine_in',
+    tableId: str(p.tableId) ?? null,
+    tableNumber: str(p.tableNumber) ?? null,
+    status: 'active',
+    ...(str(p.priority) && { priority: str(p.priority) }),
+    items,
+    pricing: priceOrder({ lines: [], tax: ctx.tax }),
+    discountsApplied: discount
+      ? [
+          {
+            type: discount.type,
+            value: num(discount.value),
+            ...(discount.reason && { reason: discount.reason }),
+            ...(cmd.approval && { approvedBy: cmd.approval.approverUserId }),
+          },
+        ]
+      : [],
+    paymentStatus: 'pending',
+    balanceDue: 0,
+    amountPaid: 0,
+    paymentIds: [],
+    paymentIdsKnown: true,
+    createdAt: cmd.capturedAt,
+    updatedAt: cmd.capturedAt,
+    offlineDeviceId: cmd.grantId === 'online' ? null : cmd.deviceId,
+    offlineFlags: [],
+    localCommands: [],
+    source: 'local',
+  };
+  return reprice(base, ctx);
+}
+
+function addItems(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): LocalOrder {
+  if (isClosed(order.status)) return order; // the server rejects a round on a closed order
+  const p = cmd.payload as Payload;
+  if (!Array.isArray(p.items)) return order;
+  const offline = (p.offline ?? {}) as OfflineCommandFields;
+  const known = new Set(order.items.map((i) => i.id));
+  const fresh = priceLocalLines(p.items as SubmittedLine[], offline.lineIds ?? [], ctx).filter(
+    (i) => i.id && !known.has(i.id),
+  );
+  return reprice({ ...order, items: [...order.items, ...fresh] }, ctx);
+}
+
+function kot(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
+  const p = cmd.payload as Payload;
+  if (p.reprint === true) return order;
+  const at = str(p.printedAt) ?? cmd.capturedAt;
+  const only = Array.isArray(p.lineIds)
+    ? new Set((p.lineIds as string[]).map((l) => l.toLowerCase()))
+    : null;
+  return {
+    ...order,
+    items: order.items.map((i) =>
+      i.kotPrintedAt || i.status === 'cancelled' || i.readyToServe
+        ? i
+        : only && !only.has(i.id)
+          ? i
+          : { ...i, kotPrintedAt: at },
+    ),
+  };
+}
+
+function voidItem(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): LocalOrder {
+  const itemId = str((cmd.payload as Payload).itemId)?.toLowerCase();
+  const target = order.items.find((i) => i.id === itemId);
+  // Already cancelled = the same end state (the server answers `replayed`).
+  if (!target || target.status === 'cancelled' || target.status === 'served') return order;
+  return reprice(
+    {
+      ...order,
+      items: order.items.map((i) => (i.id === itemId ? { ...i, status: 'cancelled' } : i)),
+    },
+    ctx,
+  );
+}
+
+function discount(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): LocalOrder {
+  if (isClosed(order.status)) return order;
+  const p = cmd.payload as Payload;
+  const type = p.type === 'fixed' ? 'fixed' : p.type === 'percentage' ? 'percentage' : null;
+  if (!type) return order;
+  const d: LocalDiscount = {
+    type,
+    value: Math.max(0, num(p.value)),
+    ...(str(p.reason) && { reason: str(p.reason) }),
+    ...(str(p.code) && { code: str(p.code) }),
+    ...(cmd.approval && { approvedBy: cmd.approval.approverUserId }),
+  };
+  return reprice({ ...order, discountsApplied: [d] }, ctx);
+}
+
+function orderStatus(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
+  const next = str((cmd.payload as Payload).status);
+  if (!next || OFFLINE_ORDER_STATUS_RANK[next] === undefined) return order;
+  // Monotonic (§3.2): never back, and a closed order stays closed.
+  if (isClosed(order.status)) return order;
+  const have = OFFLINE_ORDER_STATUS_RANK[order.status] ?? 0;
+  if (next !== 'cancelled' && OFFLINE_ORDER_STATUS_RANK[next] <= have) return order;
+  return { ...order, status: next };
+}
+
+function itemStatus(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
+  const p = cmd.payload as Payload;
+  const next = str(p.status);
+  if (!next || OFFLINE_ITEM_STATUS_RANK[next] === undefined || !Array.isArray(p.itemIds)) {
+    return order;
+  }
+  if (isClosed(order.status)) return order;
+  const ids = new Set((p.itemIds as string[]).map((i) => i.toLowerCase()));
+  return {
+    ...order,
+    items: order.items.map((i) => {
+      if (!ids.has(i.id) || i.status === 'cancelled') return i;
+      // §4.6: max(server, command); a regression is a no-op.
+      const have = OFFLINE_ITEM_STATUS_RANK[i.status] ?? 0;
+      return OFFLINE_ITEM_STATUS_RANK[next] > have ? { ...i, status: next } : i;
+    }),
+  };
+}
+
+function payment(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
+  const amount = num((cmd.payload as Payload).amount);
+  if (amount <= 0) return order;
+  const offline = ((cmd.payload as Payload).offline ?? {}) as OfflineCommandFields;
+  const id = offline.paymentId?.toLowerCase() ?? cmd.id;
+  // Already counted (a server copy that holds it): never twice.
+  if (order.paymentIds.includes(id)) return order;
+  // Offline cash is never refused for the balance (OFF-03a): it all counts.
+  return settle({
+    ...order,
+    amountPaid: round2(order.amountPaid + amount),
+    paymentIds: [...order.paymentIds, id],
+  });
+}
+
+/**
+ * Apply one command to the projection. Unknown orders (a command on an order
+ * this device never saw) and kinds without a local effect leave the state as
+ * it was. Never throws for a command the device itself built; a malformed
+ * one is ignored (the server is the judge).
+ */
+export function applyCommand(
+  state: OfflineOrdersState,
+  command: OfflineCommand,
+  ctx: ReducerContext,
+): OfflineOrdersState {
+  const orderId = commandOrderId(command);
+  if (!orderId) return state;
+  // The same command twice (a rebase over a row that already folded it): no-op.
+  if (state[orderId]?.localCommands.includes(command.id)) return state;
+  let next: LocalOrder | null;
+  try {
+    if (command.kind === 'order.create') {
+      if (state[orderId]) return state; // the same create twice: no-op
+      next = createOrder(command, ctx);
+    } else {
+      const order = state[orderId];
+      if (!order) return state;
+      switch (command.kind) {
+        case 'order.addItems':
+          next = addItems(order, command, ctx);
+          break;
+        case 'order.kot':
+          next = kot(order, command);
+          break;
+        case 'order.voidItem':
+          next = voidItem(order, command, ctx);
+          break;
+        case 'order.discount':
+          next = discount(order, command, ctx);
+          break;
+        case 'order.status':
+          next = orderStatus(order, command);
+          break;
+        case 'kds.itemStatus':
+          next = itemStatus(order, command);
+          break;
+        case 'payment.record':
+          next = payment(order, command);
+          break;
+        default:
+          next = order;
+      }
+    }
+  } catch {
+    // A line the cached menu can't price (deleted since): leave the row; the
+    // server prices it from its price book and answers.
+    return state;
+  }
+  if (!next) return state;
+  const stamped: LocalOrder = {
+    ...next,
+    updatedAt: command.capturedAt > next.updatedAt ? command.capturedAt : next.updatedAt,
+    localCommands: next.localCommands.includes(command.id)
+      ? next.localCommands
+      : [...next.localCommands, command.id],
+  };
+  return { ...state, [orderId]: stamped };
+}
+
+/** Fold commands, in order, onto a state. */
+export function applyCommands(
+  state: OfflineOrdersState,
+  commands: ReadonlyArray<OfflineCommand>,
+  ctx: ReducerContext,
+): OfflineOrdersState {
+  return commands.reduce((s, c) => applyCommand(s, c, ctx), state);
+}
+
+// ── Allow-lists for server copies ───────────────────────────────────────
+
+const pickOption = (v: unknown): { id: string; name: string; price: number } | null => {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  return { id: String(o.id ?? ''), name: String(o.name ?? ''), price: num(o.price) };
+};
+const pickStrings = (v: unknown, max: number): string[] | undefined =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, max)) : undefined;
+
+/** A line's options as the till needs them; `specialInstructions` capped (guest free text). */
+function pickModifiers(v: unknown): ResolvedModifiers | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const m = v as Record<string, unknown>;
+  const out: ResolvedModifiers = {};
+  const size = pickOption(m.size);
+  if (size) out.size = size;
+  const spice = pickOption(m.spiceLevel);
+  if (spice) out.spiceLevel = spice;
+  if (Array.isArray(m.addOns)) {
+    out.addOns = m.addOns.map(pickOption).filter((x): x is NonNullable<typeof x> => !!x);
+  }
+  const prep = pickStrings(m.preparation, 60);
+  if (prep) out.preparation = prep;
+  const removals = pickStrings(m.removals, 60);
+  if (removals) out.removals = removals;
+  if (typeof m.specialInstructions === 'string' && m.specialInstructions) {
+    out.specialInstructions = m.specialInstructions.slice(0, 200);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** The pricing fields a re-price needs, nothing else (coupon terms, notes dropped). */
+function pickPricing(v: unknown): PricedOrder | null {
+  if (!v || typeof v !== 'object') return null;
+  const p = v as Record<string, unknown>;
+  if (typeof p.total !== 'number') return null;
+  const tc = (p.taxContext ?? {}) as Record<string, unknown>;
+  const taxContext: TaxContext = {
+    mode: tc.mode === 'regime' ? 'regime' : 'flat',
+    ...(typeof tc.regime === 'string' && { regime: tc.regime as TaxContext['regime'] }),
+    ...(typeof tc.regionCode === 'string' && { regionCode: tc.regionCode }),
+    ...(typeof tc.placeOfSupply === 'string' && { placeOfSupply: tc.placeOfSupply }),
+    ...(tc.orderTaxRegime === 'ecom_9_5' && { orderTaxRegime: 'ecom_9_5' as const }),
+  };
+  return {
+    subtotal: num(p.subtotal),
+    ...((p.discountType === 'percentage' || p.discountType === 'fixed') && {
+      discountType: p.discountType,
+    }),
+    ...(typeof p.discountValue === 'number' && { discountValue: p.discountValue }),
+    discountAmount: num(p.discountAmount),
+    ...(typeof p.pointsDiscount === 'number' && p.pointsDiscount > 0 && { pointsDiscount: p.pointsDiscount }),
+    serviceCharge: num(p.serviceCharge),
+    ...(typeof p.serviceChargeRate === 'number' && { serviceChargeRate: p.serviceChargeRate }),
+    taxRate: num(p.taxRate),
+    taxAmount: num(p.taxAmount),
+    ...(typeof p.deliveryFee === 'number' && p.deliveryFee > 0 && { deliveryFee: p.deliveryFee }),
+    total: num(p.total),
+    taxContext,
+  } as PricedOrder;
+}
+
+// ── Server copies (rebase) ──────────────────────────────────────────────
+
+/**
+ * A server order (HTTP read, change feed `data`, socket payload) as a local
+ * row: an allow-list of the fields above, so no customer or PII field
+ * (`ORDER_PII_FIELDS`, the audit trail, payments) is ever copied.
+ */
+export function localOrderFromServer(raw: unknown): LocalOrder | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const id = str(o.id);
+  if (!id) return null;
+  const pricing = pickPricing(o.pricing);
+  if (!pricing) return null;
+  const items = Array.isArray(o.items) ? (o.items as Record<string, unknown>[]) : [];
+  const total = Number(pricing.total) || 0;
+  const balanceDue = Number(o.balanceDue ?? total) || 0;
+  const discounts = Array.isArray(o.discountsApplied)
+    ? (o.discountsApplied as Record<string, unknown>[])
+    : [];
+  return {
+    id: id.toLowerCase(),
+    orderNumber: str(o.orderNumber) ?? null,
+    dailyNumber: typeof o.dailyNumber === 'number' ? o.dailyNumber : null,
+    ...(str(o.offlineRef) && { localRef: str(o.offlineRef) }),
+    ...(str(o.callLabel) && { callLabel: str(o.callLabel) }),
+    orderType: str(o.orderType) ?? 'dine_in',
+    tableId: str(o.tableId) ?? null,
+    tableNumber: str(o.tableNumber) ?? null,
+    status: str(o.status) ?? 'active',
+    ...(str(o.priority) && { priority: str(o.priority) }),
+    items: items.map((i) => ({
+      id: String(i.id ?? '').toLowerCase(),
+      menuItemId: String(i.menuItemId ?? ''),
+      name: String(i.name ?? ''),
+      quantity: num(i.quantity),
+      basePrice: num(i.basePrice),
+      ...(typeof i.modifierUnitPrice === 'number' && { modifierUnitPrice: i.modifierUnitPrice }),
+      totalPrice: num(i.totalPrice),
+      ...(pickModifiers(i.modifiers) ? { modifiers: pickModifiers(i.modifiers)! } : {}),
+      status: str(i.status) ?? 'pending',
+      ...(i.readyToServe === true && { readyToServe: true }),
+      ...(typeof i.taxRate === 'number' && { taxRate: i.taxRate }),
+      ...(str(i.taxCode) && { taxCode: str(i.taxCode) }),
+      ...(str(i.categoryId) && { categoryId: str(i.categoryId) }),
+      ...(str(i.kotPrintedAt) && { kotPrintedAt: str(i.kotPrintedAt) }),
+    })),
+    pricing,
+    discountsApplied: discounts
+      .filter((d) => d.type === 'percentage' || d.type === 'fixed')
+      .map((d) => ({
+        type: d.type as 'percentage' | 'fixed',
+        value: num(d.value),
+        ...(str(d.reason) && { reason: str(d.reason) }),
+        ...(str(d.code) && { code: str(d.code) }),
+        ...(str(d.approvedBy) && { approvedBy: str(d.approvedBy) }),
+      })),
+    paymentStatus: str(o.paymentStatus) ?? 'pending',
+    balanceDue,
+    amountPaid: round2(Math.max(0, total - balanceDue)),
+    // Ids only (an HTTP read or socket payload lists payments; a feed row doesn't).
+    paymentIds: Array.isArray(o.payments)
+      ? (o.payments as Record<string, unknown>[])
+          .map((pay) => (typeof pay?.id === 'string' ? pay.id.toLowerCase() : ''))
+          .filter(Boolean)
+      : [],
+    paymentIdsKnown: Array.isArray(o.payments),
+    createdAt: str(o.createdAt) ?? new Date(0).toISOString(),
+    updatedAt: str(o.updatedAt) ?? new Date(0).toISOString(),
+    offlineDeviceId: str(o.offlineDeviceId) ?? null,
+    offlineFlags: Array.isArray(o.offlineFlags) ? (o.offlineFlags as OfflineFlag[]) : [],
+    localCommands: [],
+    source: 'server',
+  };
+}
+
+/**
+ * Rebase (§3.8): the server copy replaces the local row, then the commands
+ * still pending on the device are re-applied on top, in `seq` order.
+ */
+export function rebaseOrder(
+  server: LocalOrder | null,
+  pending: ReadonlyArray<OfflineCommand>,
+  ctx: ReducerContext,
+): LocalOrder | null {
+  const orderId = server?.id ?? (pending[0] ? commandOrderId(pending[0]) : null);
+  if (!orderId) return null;
+  const start: OfflineOrdersState = server ? { [orderId]: server } : {};
+  const sorted = [...pending].sort((a, b) => a.seq - b.seq);
+  return applyCommands(start, sorted, ctx)[orderId] ?? null;
+}
