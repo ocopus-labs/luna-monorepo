@@ -917,7 +917,7 @@ One agent per item, in order. Effort: S 1–2 agent-days, M 3–5, L 6–10. Eve
 | 4 | **OFF-03a** Sync endpoint (BE, money path) | `POST …/sync/commands`, `sync_commands`, `device_sync_state`, capture signature + chain checks, `OfflineContext` into `createOrder`/`addItemsToOrder`/`cancelItem`/`applyDiscount`/`updateOrderStatus`/`bulkUpdateItemStatuses`/`recordKotPrint`/`createPayment`; client ids; price-book pricing; offline flags; merged redirect; actor-at-capture; payment replay fix (F2); move `priceSubmittedLines`/`priceOrder`/`canonical` to `@ocopus/domain` | 1, 2 | API unit for every row of §3.2 and §4 | Fuzz harness (API side) passes 1 000 iterations | L |
 | 5 | **OFF-03b** Outbox + replayer (client) | statements v2; outbox, `device_seq`, `orders_local`; `applyCommand` reducer; replayer (batching, backoff, dependencies, poison, 401 pause); echo suppression; one path online and offline | 3, 4 | client-core unit + property tests; native conformance | Fuzz harness end to end, 10 000 iterations nightly green | L |
 | 6 | **OFF-04** Offline POS flows | POS create, rounds, voids (+ VOID slip), discounts ≤ 20 %, complete/cancel, local KOT print with `localRef`/`callLabel`, provisional bill, KDS local bump; indicators, sync sheet, manager review screen (BE-OFF-09); Tauri first | 5 | Playwright + Tauri WebDriver offline E2E | §12.5 drill without payments: 0 lost, 0 duplicates | L |
-| 7 | **OFF-05a** Invoice at sync | invoice date vs supply date on invoice/receipt, FY rule per CA answer, provisional bill copy, tracking-link invoice, receipts reprint; **gate: CA answer to W7** | 6, CA | API unit (FY boundary in business tz) | CA reviews a sample provisional bill and synced invoice | S |
+| 7 | **OFF-05a** Invoice at sync | invoice date vs supply date on invoice/receipt, FY rule per CA answer, provisional bill copy, tracking-link invoice, receipts reprint; **gate: W7 answered by research (§18.2a); report the `cross_period` flag and bucket offline sales by capture date** | 6, CA | API unit (FY boundary in business tz) | CA reviews a sample provisional bill and synced invoice | S |
 | 7b | OFF-05b Device series (only if the CA requires) | §7.6 | 6, CA | as Tauri OFF-05 | CA reviews Table 13 export | M |
 | 8 | **OFF-06** Offline tenders | cash/terminal/UPI-unverified on device; caps; drawer session-at-time + late cash + heartbeat `outboxPending`; UPI to verify (BE-OFF-10/11); write-off line fallback | 7 | money-path unit; drill with payments | §12.5 drill with payments passes; drawer variances correct | L |
 | 9 | **OFF-07** Offline approvals | manager device-PIN approval, limits in the grant, server re-check, owner alert over cap | 8 | unit + E2E | Approved discount syncs with `approvedBy`; over-cap flagged | M |
@@ -981,6 +981,38 @@ Serial ≈ 15–21 agent-weeks plus the CA cycle and a pilot. Parallel pairs whe
 5. An unconfirmed offline UPI payment treated as a receivable, not a cancelled invoice (D11).
 6. B2B invoices online-only, IRN at issue; no B2B-heavy outlet above ₹5 cr until a real IRP integration exists (D12).
 7. OFF-00's transition rule (`COMPACT_INVOICE_FORMAT_FROM`, D9) is still pending; unchanged by this brief.
+
+### 18.2a CA questions: researched answers (2026-10-16)
+
+These answers come from the statute, the rules and CBIC circulars, researched in place of waiting for a CA. They unblock OFF-05a, OFF-06 and OFF-07. **A CA should still sign them off before the first paying outlet goes offline in production.** Only one narrow point (2b) is still open.
+
+1. **W7 holds, for dine-in and takeaway alike.**
+   - Restaurant food is a supply of *services* (CGST Act Sch. II para 6(b)).
+   - "Restaurant service" covers food consumed "on or away from the premises" (Notification 11/2017-CT(R) cl. (xxxii), as amended by 20/2019-CT(R)). CBIC Circular 164/20/2021-GST confirms it includes takeaway and door delivery.
+   - For services, the tax invoice may be issued "before or after the provision of service" within **30 days** of the supply (s.31(2) read with Rule 47). The grant window (≤ 5 days) sits well inside that.
+   - The law already allows not handing over an invoice at the moment of sale in one case: s.31(3)(b) with Rule 46's fourth proviso lets B2C supplies under ₹200 go without one, covered by a consolidated invoice at the end of the day.
+   - **Limit:** bought-out goods sold on their own (bottled water or packaged snacks over a counter, not as part of the meal) are *goods*. A goods invoice is due at delivery (s.31(1)), so W7 doesn't cover them. Launch is restaurant-only, so this matters only for a future retail vertical. That vertical either uses the device series (2c) or doesn't sell offline.
+2. **Dates and FY.**
+   - (a) **Invoice date = issue (sync) date**, with the supply (capture) date printed on the invoice.
+   - **Time of supply** = the earlier of the invoice date and the date payment is received (s.13(2)(a)). Offline cash is received at capture, so **tax is due in the capture period**, whatever the sync date. Our GST summaries must therefore bucket offline sales by `paidAt`/`client_captured_at`, not by invoice date.
+   - The invoice takes the number from the series of the FY it is *issued* in (Rule 46(b): "unique for a financial year").
+   - (b) **Still open (narrow):** a sale captured on 31 March and synced on 1 April has its tax in March (3B) but its invoice in the new FY's series, and GSTR-1 generally follows the invoice date. B2CS is reported as rate-wise totals, so either reporting month is mechanically possible. Ask the CA which month to report it in.
+   - Mitigation: near month end and FY end the till keeps retrying the sync, and the review screen flags sales captured in one month but synced in the next (`cross_period`).
+   - (c) If ever needed, Rule 46(b) expressly allows numbering "in one or multiple series", so a per-device series (OFF-05b) is lawful as long as each series is consecutive and unique per FY within 16 characters. `INV2627/A100045` (15) complies.
+3. **Rate = the rate at capture.** If the supply and the payment both came before a rate change and the invoice comes after it, the time of supply is the payment date and the **old rate** applies (s.14(a)(iii), the "two of three" rule). That matches the price book and `tax_settings_history`. If a later UPI payment reaches the bank more than 4 working days after a rate change, the bank credit date governs (s.14 proviso). That is rare, and handled by flagging, not by repricing.
+4. **Device series:** not needed, because W7 holds. If it's ever wanted, 2(c) covers it. Report a lost device's unused numbers as cancelled in Table 13 for that series (the conservative reading). This is low stakes because the numbers were never issued.
+5. **An unconfirmed or disputed UPI payment is a receivable (D11 confirmed).**
+   - Indian GST has no bad-debt relief.
+   - A s.34 credit note can't be issued only because the payment didn't arrive (CBIC FAQ 48). The output tax stays payable.
+   - So the invoice stands, the balance re-opens as a receivable, and any write-off happens only for income tax.
+6. **B2B online-only (D12 confirmed).**
+   - Restaurants are not exempt from e-invoicing; Notification 13/2020-CT exempts only insurers, banks, NBFCs, GTAs, passenger transport and multiplexes.
+   - B2B e-invoicing applies above **₹5 cr AATO**. The IRN must exist before the invoice is issued, and above **₹10 cr AATO** an invoice must be reported to the IRP within 30 days.
+   - The B2C dynamic QR applies above ₹500 cr AATO. It's out of scope.
+   - Keep "no B2B-heavy outlet above ₹5 cr until a real IRP integration" as a product rule.
+7. **The OFF-00 transition rule (D9)** is a product decision, not a CA one. Rule 46(b) allows several series as long as each stays unique within the FY. We're pre-launch with no production invoices, so **use the compact format from launch**. For existing tenants the safe switch is at the next FY start.
+
+Sources: [Rule 46 (CBIC)](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter6/rule46_v1.00.html), [Section 31 (CBIC)](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter7/section31_v1.00.html), [Circular 164/20/2021-GST](https://cbic-gst.gov.in/pdf/Circular-No-164-2021-GST.pdf), [Rule 47](https://gstzen.in/a/time-limit-for-issuing-tax-invoice-cgst-rule-47.html), [s.13 time of supply](https://gstgyaan.com/section-13-time-of-supply-of-services-for-levy-of-tax), [s.14 rate change](https://gstgyaan.com/section-14-time-of-supply-on-change-in-rate-of-tax), [restaurant service definition](https://taxguru.in/goods-and-service-tax/complete-guide-applicability-gst-restaurant-services.html), [no bad-debt relief](https://taxguru.in/goods-and-service-tax/non-payment-disputes-gst-seek-relief-portal.html), [e-invoice scope](https://tallysolutions.com/accounting/e-invoicing-rules-in-india/), [B2C QR](https://einvoice6.gst.gov.in/content/e-invoice-b2c-qr-code-applicability-penalty-contents-generation-exemption-list/).
 
 ### 18.3 Legal — confirm
 
