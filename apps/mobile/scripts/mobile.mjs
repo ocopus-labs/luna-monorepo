@@ -17,7 +17,8 @@
  * (a path; on this repo's Windows dev machine it defaults to
  * tmp-inv/firebase/google-services.json at the D:/ocopus root when that exists) into
  * android/app/ (gitignored) and checks it has a client for the package being
- * built. Without one the app builds with push off.
+ * built. Without one the app builds with push off; GOOGLE_SERVICES_JSON=off
+ * forces push off (a test package such as `.nat12` with no Firebase client).
  *
  * Needs Node 24 + pnpm 10, JDK 21 (Android Studio's bundled JBR is used when
  * JAVA_HOME isn't 21+) and the Android SDK with platform 36 (ANDROID_HOME,
@@ -146,7 +147,12 @@ function googleServices(appId) {
   const packageName = `${appId}${suffix}`;
   const dest = join(android, 'app', 'google-services.json');
   const explicit = process.env.GOOGLE_SERVICES_JSON?.trim();
-  const src = explicit || (isWindows && existsSync(LOCAL_GOOGLE_SERVICES) ? LOCAL_GOOGLE_SERVICES : '');
+  // `off` builds with push off even where the local file exists (a test
+  // package such as `.nat12` that has no Firebase client).
+  const src =
+    explicit === 'off'
+      ? ''
+      : explicit || (isWindows && existsSync(LOCAL_GOOGLE_SERVICES) ? LOCAL_GOOGLE_SERVICES : '');
   if (!src) {
     if (existsSync(dest)) rmSync(dest);
     console.warn(`No GOOGLE_SERVICES_JSON: building ${packageName} with push off.`);

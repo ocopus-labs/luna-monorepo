@@ -8,57 +8,21 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 /**
- * `OcopusStore` (OFF-01 / READ-09): see packages/capacitor-store/src/definitions.ts
- * for the JS contract. One SQLCipher database in the app's private files
- * (`files/ocopus-store/local.db`); calls are serialised on this plugin's
- * single worker (Capacitor runs plugin methods off the main thread).
+ * `OcopusStore` (OFF-01 / READ-09, NAT-12): see
+ * packages/capacitor-store/src/definitions.ts for the JS contract. One
+ * SQLCipher database in the app's private files
+ * (`files/ocopus-store/local.db`), shared with the background drain worker
+ * through [LocalStore]; calls are serialised on its monitor (Capacitor runs
+ * plugin methods off the main thread).
  */
 @CapacitorPlugin(name = "OcopusStore")
 class OcopusStorePlugin : Plugin() {
-    private val lock = Any()
-    private var store: KvStore? = null
-    private var db: SqlDb? = null
-    private val registry: StatementRegistry by lazy {
-        StatementRegistry.parse(context.assets.open(StatementRegistry.ASSET).bufferedReader().use { it.readText() })
-    }
-
-    private fun dbFile(): File = File(File(context.filesDir, "ocopus-store"), "local.db")
-
-    private fun openLocked(): KvStore {
-        store?.let { return it }
-        val vault = DbKeyVault(context)
-        val file = dbFile()
-        file.parentFile?.mkdirs()
-        var key = vault.get()
-        if (key == null) {
-            // No key, or the Keystore lost it: the old file can't be read.
-            deleteFiles(file)
-            key = vault.create()
-        }
-        val opened = try {
-            SqlCipherDb.open(file, key)
-        } catch (e: Exception) {
-            // A file from another key or a corrupt one: start fresh (A1).
-            deleteFiles(file)
-            SqlCipherDb.open(file, key)
-        }
-        val kv = KvStore(registry, opened)
-        kv.migrate()
-        db = opened
-        store = kv
-        return kv
-    }
-
-    private fun deleteFiles(file: File) {
-        for (suffix in listOf("", "-wal", "-shm", "-journal")) File(file.path + suffix).delete()
-    }
-
     private fun fail(call: PluginCall, e: Exception) {
         val (code, message) = when {
             e is BadCallException -> "STORE_BAD_CALL" to (e.message ?: "Bad call")
+            e is StoreUnavailableException -> "STORE_UNAVAILABLE" to "The local store isn't available right now."
             (e.message ?: "").contains("full", ignoreCase = true) -> "STORE_FULL" to "The device storage is full."
             else -> "STORE_FAILED" to "The local store failed."
         }
@@ -76,7 +40,7 @@ class OcopusStorePlugin : Plugin() {
     @PluginMethod
     fun open(call: PluginCall) {
         try {
-            synchronized(lock) { openLocked() }
+            LocalStore.with(context) { }
             call.resolve()
         } catch (e: Exception) {
             call.reject("The local store isn't available on this device.", "STORE_UNAVAILABLE")
@@ -87,7 +51,7 @@ class OcopusStorePlugin : Plugin() {
     fun run(call: PluginCall) {
         val id = call.getString("id") ?: return call.reject("Missing id", "STORE_BAD_CALL")
         try {
-            val rows = synchronized(lock) { openLocked().run(id, values(call.getArray("params"))) }
+            val rows = LocalStore.with(context) { it.run(id, values(call.getArray("params"))) }
             val out = JSArray()
             for (row in rows) {
                 val r = JSONArray()
@@ -108,8 +72,12 @@ class OcopusStorePlugin : Plugin() {
                 val step = steps.getJSONObject(i)
                 step.getString("id") to values(step.optJSONArray("params"))
             }
-            synchronized(lock) { openLocked().batch(parsed) }
+            LocalStore.with(context) { it.batch(parsed) }
             call.resolve()
+            // A capture just landed (offline-write-brief §11): make sure a
+            // drain is scheduled even if the app is killed before the JS
+            // replayer sends it. The delay lets the foreground replayer go first.
+            if (parsed.any { it.first == "outbox.enqueue" }) scheduleDrain(CAPTURE_DRAIN_DELAY_MS)
         } catch (e: Exception) {
             fail(call, e)
         }
@@ -117,11 +85,7 @@ class OcopusStorePlugin : Plugin() {
 
     @PluginMethod
     fun close(call: PluginCall) {
-        synchronized(lock) {
-            db?.close()
-            db = null
-            store = null
-        }
+        LocalStore.close()
         call.resolve()
     }
 
@@ -134,21 +98,133 @@ class OcopusStorePlugin : Plugin() {
     @PluginMethod
     fun wipe(call: PluginCall) {
         val discard = call.getBoolean("discardUnsynced", false) ?: false
-        val unsynced = try {
-            synchronized(lock) { openLocked().unsynced() }
-        } catch (e: Exception) {
-            0L
+        val unsynced = LocalStore.wipe(context, discard)
+        if (unsynced == LocalStore.UNKNOWN) {
+            return call.reject(
+                "The local store can't be read right now, so it may hold unsent offline actions.",
+                "STORE_UNSYNCED",
+            )
         }
-        if (unsynced > 0 && !discard) {
+        if (unsynced > 0) {
             return call.reject("$unsynced offline actions haven't been sent yet.", "STORE_UNSYNCED")
         }
-        synchronized(lock) {
-            db?.close()
-            db = null
-            store = null
-            deleteFiles(dbFile())
-            DbKeyVault(context).clear()
-        }
+        BackgroundDrain.clear(context)
         call.resolve()
+    }
+
+    // ── One replayer (NAT-12, §3.5 rule 5) ──────────────────────────────
+
+    /** Take the shared drain lock for one JS replayer pass; `acquired: false` while the worker sends. */
+    @PluginMethod
+    fun drainLock(call: PluginCall) {
+        val owner = call.getString("owner")
+        if (owner.isNullOrEmpty() || owner.length > 64 || owner == "worker") {
+            return call.reject("owner is required (max 64 characters)", "STORE_BAD_CALL")
+        }
+        val ttl = (call.data.opt("ttlMs") as? Number)?.toLong() ?: DEFAULT_JS_LOCK_TTL_MS
+        call.resolve(JSObject().put("acquired", DrainLock.shared.tryAcquire(owner, ttl)))
+    }
+
+    @PluginMethod
+    fun drainUnlock(call: PluginCall) {
+        val owner = call.getString("owner")
+        if (owner.isNullOrEmpty() || owner == "worker") return call.reject("owner is required", "STORE_BAD_CALL")
+        DrainLock.shared.release(owner)
+        call.resolve()
+    }
+
+    // ── Background drain (NAT-12, §11) ──────────────────────────────────
+
+    /**
+     * The API origin pinned in this APK (`plugins.OcopusStore.apiBase` in the
+     * Capacitor config, written at `cap sync` from the SPA's
+     * `PUBLIC_API_BASE`). The background drain only ever sends there: script
+     * in the WebView can't point the device's session at another host.
+     */
+    private fun pinnedApiBase(): String? = try {
+        config.getString("apiBase")?.let(HttpSyncClient::normaliseBase)
+    } catch (e: Exception) {
+        null
+    }
+
+    @PluginMethod
+    fun configureBackgroundDrain(call: PluginCall) {
+        val pinned = pinnedApiBase()
+            ?: return call.reject("This build has no API origin for the background drain.", "STORE_UNAVAILABLE")
+        val asked = call.getString("apiBase")
+        if (asked != null && runCatching { HttpSyncClient.normaliseBase(asked) }.getOrNull() != pinned) {
+            return call.reject("The background drain only sends to this build's API.", "STORE_BAD_CALL")
+        }
+        val businessId = call.getString("businessId") ?: ""
+        val deviceId = call.getString("deviceId") ?: ""
+        val version = appVersion()
+        try {
+            BackgroundDrain.configure(context, BackgroundDrain.Config(pinned, businessId, deviceId, version))
+            call.resolve()
+        } catch (e: IllegalArgumentException) {
+            call.reject(e.message ?: "Bad background drain config", "STORE_BAD_CALL")
+        }
+    }
+
+    @PluginMethod
+    fun clearBackgroundDrain(call: PluginCall) {
+        BackgroundDrain.clear(context)
+        call.resolve()
+    }
+
+    /** What the background drain did since the app last asked (then reset). */
+    @PluginMethod
+    fun takeBackgroundDrainReport(call: PluginCall) {
+        val cfg = BackgroundDrain.config(context)
+        val report = cfg?.let { BackgroundDrain.take(context, it.businessId, it.deviceId) }
+        call.resolve(JSObject().put("report", report?.let { JSObject.fromJSONObject(it) } ?: JSObject.NULL))
+    }
+
+    @PluginMethod
+    fun scheduleBackgroundDrain(call: PluginCall) {
+        scheduleDrain((call.data.opt("delayMs") as? Number)?.toLong() ?: 0L)
+        call.resolve()
+    }
+
+    private fun scheduleDrain(delayMs: Long) {
+        try {
+            val config = BackgroundDrain.config(context) ?: return
+            val pending = LocalStore.with(context) { it.unsent(config.businessId, config.deviceId) }
+            if (pending > 0) BackgroundDrain.schedule(context, delayMs)
+        } catch (e: Exception) {
+            // Scheduling is best effort: the next pause or start tries again.
+        }
+    }
+
+    /**
+     * Leaving the foreground: the JS replayer may stop any moment now. These
+     * run on the main thread, so the store read and the enqueue go to a
+     * background thread.
+     */
+    override fun handleOnPause() {
+        super.handleOnPause()
+        scheduleInBackground()
+    }
+
+    override fun handleOnStop() {
+        super.handleOnStop()
+        scheduleInBackground()
+    }
+
+    private fun scheduleInBackground() {
+        lifecycleExecutor.execute { scheduleDrain(0L) }
+    }
+
+    private fun appVersion(): String = try {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0.0.0"
+    } catch (e: Exception) {
+        "0.0.0"
+    }
+
+    private val lifecycleExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    companion object {
+        private const val CAPTURE_DRAIN_DELAY_MS = 60_000L
+        private const val DEFAULT_JS_LOCK_TTL_MS = 120_000L
     }
 }

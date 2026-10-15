@@ -377,7 +377,7 @@ internal class OfflineVault(
         private const val KEY_SESSION_USER = "session.user"
         private const val KEY_PIN_PREFIX = "pin."
         private const val KEY_INDEX = "pins.index"
-        private const val KEY_CLOCK = "offline.clock"
+        internal const val KEY_CLOCK = "offline.clock"
 
         fun validUserId(id: String): Boolean =
             id.length in 1..64 && id.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }

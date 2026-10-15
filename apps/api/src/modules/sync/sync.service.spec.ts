@@ -63,6 +63,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { OfflineCommand } from '@ocopus/domain';
+import { generateKeyPairSync, sign as nodeSign } from 'crypto';
 import {
   BIZ,
   OTHER_BIZ,
@@ -1211,5 +1212,123 @@ describe('money-path review follow-ups: a sale that happened is never lost', () 
       flags: ['redirected_to_merged_order'],
       refs: { orderId: target.orderId },
     });
+  });
+});
+
+describe('Android (NAT-12): the Keystore key, and two senders on one device', () => {
+  /** A P-256 key as the Android Keystore holds it (StrongBox or TEE). */
+  function androidKey() {
+    const { publicKey, privateKey } = generateKeyPairSync('ec', {
+      namedCurve: 'prime256v1',
+    });
+    const spki = publicKey
+      .export({ type: 'spki', format: 'der' })
+      .toString('base64');
+    let format: 'ieee-p1363' | 'der' = 'ieee-p1363';
+    const signer = (input: string) =>
+      nodeSign('sha256', Buffer.from(input, 'utf8'), {
+        key: privateKey,
+        dsaEncoding: format,
+      }).toString('base64url');
+    return {
+      deviceKey: { publicKey: spki, keyAlgorithm: 'p256' as const },
+      signer,
+      /** `sign()` in the plugin returns raw r||s; the Keystore's own output is DER. */
+      use: (f: 'ieee-p1363' | 'der') => {
+        format = f;
+      },
+    };
+  }
+
+  it('commands signed by a P-256 device key verify: raw r||s (the plugin) and DER (Keystore)', async () => {
+    const key = androidKey();
+    const env = createSyncEnv({
+      deviceKey: key.deviceKey,
+      signer: key.signer,
+    });
+    const create = createOrder(env, [{ id: 'm-tea', name: 'Tea' }]);
+    expect(Buffer.from(create.command.sig, 'base64url')).toHaveLength(64);
+    key.use('der');
+    const kot = env.cmd('order.kot', { orderId: create.orderId });
+    const res = await env.send([create.command, kot]);
+    expect(res.results.map((r) => r.outcome)).toEqual(['applied', 'applied']);
+    // A command changed after signing doesn't verify with the device's key.
+    key.use('ieee-p1363');
+    const forged = env.cmd('order.status', {
+      orderId: create.orderId,
+      status: 'completed',
+    });
+    (forged.payload as Record<string, unknown>).status = 'cancelled';
+    const bad = await env.send([forged]);
+    expect(bad.results[0]).toMatchObject({
+      outcome: 'rejected',
+      code: 'OFFLINE_SIGNATURE_INVALID',
+    });
+  });
+
+  it('the JS replayer and the background drain sending the same commands: one effect per command, the copy replayed, the chain whole', async () => {
+    const key = androidKey();
+    const env = createSyncEnv({
+      deviceKey: key.deviceKey,
+      signer: key.signer,
+    });
+    const client = env.db.client as {
+      syncCommand: { findUnique: (a: unknown) => unknown };
+    };
+    const real = client.syncCommand.findUnique;
+    /** The second sender read the dedupe table just before the first one's commit. */
+    const missNextDedupe = () => {
+      let miss = true;
+      client.syncCommand.findUnique = (args: unknown) => {
+        if (miss) {
+          miss = false;
+          return Promise.resolve(null);
+        }
+        return real(args);
+      };
+    };
+    const create = createOrder(env, [{ id: 'm-tea', name: 'Tea' }]);
+    const kot = env.cmd('order.kot', { orderId: create.orderId });
+    const batch1 = [create.command, kot];
+    // The worker's copy commits first (the native lock was lost to an
+    // expired lease, so the page sends the same stored bytes).
+    const first = await env.send(batch1);
+    expect(first.results.map((r) => r.outcome)).toEqual(['applied', 'applied']);
+    for (const command of batch1) {
+      missNextDedupe();
+      const copy = await env.send([command]);
+      expect(copy.results[0].outcome).toBe('replayed');
+    }
+    const total = order(env, create.orderId)!.pricing.total;
+    const pay = env.cmd('payment.record', {
+      orderId: create.orderId,
+      amount: total,
+      method: 'cash',
+      cashReceived: total,
+      offline: { paymentId: testUuid() },
+    });
+    expect((await env.send([pay])).results[0].outcome).toBe('applied');
+    missNextDedupe();
+    expect((await env.send([pay])).results[0].outcome).toBe('replayed');
+    // And once more after a lost answer, the whole lot.
+    const again = await env.send([create.command, kot, pay]);
+    expect(again.results.map((r) => r.outcome)).toEqual([
+      'replayed',
+      'replayed',
+      'replayed',
+    ]);
+    expect(env.db.orders.filter((o) => o.id === create.orderId)).toHaveLength(
+      1,
+    );
+    expect(env.db.payments).toHaveLength(1);
+    const prints = order(env, create.orderId)!.auditTrail.filter(
+      (e: { action: string }) => e.action.startsWith('order.kot_'),
+    );
+    expect(prints).toHaveLength(1);
+    expect(env.side.syncCommands).toHaveLength(3);
+    expect(env.side.deviceSyncState[0].chainBrokenAt ?? null).toBeNull();
+    expect(order(env, create.orderId)!.offlineFlags ?? []).not.toContain(
+      'chain_broken',
+    );
   });
 });

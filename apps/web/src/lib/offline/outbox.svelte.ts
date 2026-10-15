@@ -63,6 +63,12 @@ import { offlineWrite } from './write-gate.svelte';
  * coupons, card and UPI); a sale goes through the outbox when the server
  * can't be reached, and so does anything later on an order that still has
  * unsent commands, so the server sees its commands in order.
+ *
+ * Android (NAT-12, offline-write-brief §11): the replayer here sends while
+ * the app is open; a WorkManager job in `@ocopus/capacitor-store` sends
+ * whatever is left after the app is backgrounded or killed. Both take the
+ * plugin's drain lock around every batch. When the app comes back, the
+ * orders the background drain touched get their local projection rebuilt.
  */
 
 /** Kinds still allowed once the grant expired (§6.4, default 10). */
@@ -102,6 +108,8 @@ class OfflineOutbox {
   #unsub: (() => void) | null = null;
   #starting: Promise<void> | null = null;
   #invalidate: ReturnType<typeof setTimeout> | null = null;
+  #android: typeof import('$lib/native/capacitor-store') | null = null;
+  #onVisible: (() => void) | null = null;
 
   get businessId(): string | null {
     return this.#businessId;
@@ -150,7 +158,13 @@ class OfflineOutbox {
     const shared = readShared();
     const keys = deviceKeyStore();
     if (!shared || !keys) return;
-    const [bridge, deviceKey] = await Promise.all([outboxBridge(), keys.load().catch(() => null)]);
+    const [bridge, deviceKey, android] = await Promise.all([
+      outboxBridge(),
+      keys.load().catch(() => null),
+      pinBridgeRuntime() === 'capacitor-android'
+        ? import('$lib/native/capacitor-store').catch(() => null)
+        : Promise.resolve(null),
+    ]);
     if (!bridge || !deviceKey || this.#businessId !== businessId) return;
     await bridge.open();
     // A client without the sign-in redirect: a 401 pauses the replayer.
@@ -187,6 +201,8 @@ class OfflineOutbox {
       replayer: {
         onSynced: () => this.#changed(true),
         onRejected: () => this.#changed(false),
+        // One sender at a time with the Android background drain (§3.5 rule 5).
+        ...(android && { lock: android.drainLock() }),
       },
     });
     if (this.#businessId !== businessId) {
@@ -198,6 +214,7 @@ class OfflineOutbox {
       this.status = s;
     });
     runtime.replayer.setOnline(reachability.online);
+    if (android) this.#startBackgroundDrain(android, businessId, shared.deviceId);
     void this.checkPricing(businessId);
     void this.#flushLockouts();
     void runtime.outbox.purge().catch(() => undefined);
@@ -240,7 +257,46 @@ class OfflineOutbox {
     if (online) void this.runtime?.replayer.kick();
   }
 
+  /**
+   * Android: tell the background drain whose outbox this is, and pick up
+   * what it did while the app was away (now and whenever the app returns).
+   */
+  #startBackgroundDrain(
+    android: typeof import('$lib/native/capacitor-store'),
+    businessId: string,
+    deviceId: string,
+  ): void {
+    this.#android = android;
+    const apiBase = publicEnv().PUBLIC_API_BASE;
+    if (apiBase) {
+      void android
+        .configureBackgroundDrain({ apiBase, businessId, deviceId })
+        .catch(() => undefined);
+    }
+    void this.#takeDrainReport();
+    this.#onVisible = () => {
+      if (document.visibilityState === 'visible') void this.#takeDrainReport();
+    };
+    document.addEventListener('visibilitychange', this.#onVisible);
+  }
+
+  async #takeDrainReport(): Promise<void> {
+    const runtime = this.runtime;
+    const android = this.#android;
+    if (!runtime || !android) return;
+    const report = await android.takeBackgroundDrainReport().catch(() => null);
+    if (report?.orderIds.length) {
+      await runtime.outbox.refreshOrders(report.orderIds).catch(() => undefined);
+    }
+    if (report) this.#changed(report.synced > 0);
+    // Re-read the counts (and send anything still waiting).
+    void runtime.replayer.kick();
+  }
+
   stop(): void {
+    if (this.#onVisible) document.removeEventListener('visibilitychange', this.#onVisible);
+    this.#onVisible = null;
+    this.#android = null;
     this.#unsub?.();
     this.#unsub = null;
     this.runtime?.dispose();

@@ -61,6 +61,18 @@ class KvStore(private val registry: StatementRegistry, private val db: SqlDb) {
             listOf(SqlType.INT),
         ).firstOrNull()?.firstOrNull() as? Number)?.toLong() ?: 0L
 
+    /**
+     * Commands of one business and device still to send (pending or stuck):
+     * whether the background drain (NAT-12) has anything to do. Our own SQL,
+     * never reachable from the webview.
+     */
+    fun unsent(businessId: String, deviceId: String): Long =
+        (db.query(
+            "SELECT count(*) FROM outbox WHERE business_id = ? AND device_id = ? AND status IN ('pending','stuck')",
+            listOf(businessId, deviceId),
+            listOf(SqlType.INT),
+        ).firstOrNull()?.firstOrNull() as? Number)?.toLong() ?: 0L
+
     /** Every step in one transaction; any failure rolls all of them back. */
     fun batch(steps: List<Pair<String, List<Any?>>>) {
         // Validate everything before touching the database.

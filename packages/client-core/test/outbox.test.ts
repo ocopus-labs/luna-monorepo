@@ -526,6 +526,68 @@ describe('replayer', () => {
     r2.dispose();
   });
 
+  it('shares a lock with the Android background drain: waits while it is held, releases after every pass', async () => {
+    const { outbox, server, store, clock, timers, transport } = await setup();
+    for (let i = 0; i < 3; i++) await outbox.capture(create());
+    let holder: string | null = 'worker';
+    const events: string[] = [];
+    const lock = {
+      async acquire() {
+        if (holder && holder !== 'js') {
+          events.push('busy');
+          return false;
+        }
+        holder = 'js';
+        events.push('acquire');
+        return true;
+      },
+      async release() {
+        if (holder === 'js') holder = null;
+        events.push('release');
+      },
+    };
+    const replayer = createReplayer({
+      store,
+      outbox,
+      transport,
+      now: clock.now,
+      random: () => 0.5,
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+      lock,
+    });
+    await replayer.drain();
+    // The worker holds it: nothing sent, a short retry, not a failure backoff.
+    expect(server.received).toHaveLength(0);
+    const st = replayer.status.get().state as { kind: string; reason: string; until: number };
+    expect(st).toMatchObject({ kind: 'backoff', reason: 'busy' });
+    expect(st.until - clock.now()).toBe(3_000);
+    // The worker finished and let go.
+    holder = null;
+    clock.advance(3_000);
+    timers.fireDue(clock.now());
+    await replayer.drain();
+    expect(server.received).toHaveLength(1);
+    expect(await store.unfinished(BIZ, 10)).toHaveLength(0);
+    expect(events).toEqual(['busy', 'acquire', 'release', 'acquire', 'release']);
+    expect(holder).toBeNull();
+    // Released even when the pass throws (a local store failure).
+    await outbox.capture(create());
+    const broken = createReplayer({
+      store: { ...store, unfinished: () => Promise.reject(new Error('disk')) },
+      outbox,
+      transport,
+      now: clock.now,
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+      lock,
+    });
+    await broken.drain();
+    expect(holder).toBeNull();
+    broken.dispose();
+    replayer.dispose();
+  });
+
   it('applyServerOrder rebases pending commands on the server copy and keeps no PII', async () => {
     const { outbox, store } = await setup();
     const serverOrderId = '0192f3a1-7c00-7abc-8def-0000000000aa';

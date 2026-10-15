@@ -52,9 +52,12 @@ pub fn p256_spki(x: &[u8], y: &[u8]) -> Option<Vec<u8>> {
     Some(der)
 }
 
-/// The largest payload we sign. `deviceSigningPayload` is a few lines
-/// (method, path, timestamp, id); a pairing proof adds a public key.
-pub const MAX_SIGN_PAYLOAD: usize = 4096;
+/// The largest payload we sign, in UTF-8 bytes. `deviceSigningPayload` is a
+/// few lines (method, path, timestamp, id); a pairing proof adds a public
+/// key; an offline command's signing input (OFF-03b capture) may be up to
+/// `OFFLINE_SYNC_LIMITS.maxCommandBytes` = 64 Ki UTF-16 units, so at most
+/// three times that in UTF-8 (NAT-12 found 4 KiB refused real orders).
+pub const MAX_SIGN_PAYLOAD: usize = 3 * 64 * 1024;
 
 #[cfg(windows)]
 pub use self::cng::DeviceKeys;

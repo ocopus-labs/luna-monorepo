@@ -10,7 +10,7 @@
  *   the 256-bit database key is random, wrapped by an AES-GCM key inside the
  *   Android Keystore and kept only as ciphertext in app-private preferences
  *   (backup is off for the app). A lost Keystore key (restore onto another
- *   device) drops the database: the read cache is disposable, and the
+ *   device) sets the database aside (renamed, never deleted): the read cache is disposable, and the
  *   offline outbox in it (v2, OFF-03b) can't be read without that key anyway
  *   (the server shows the device's `seq` gap).
  * - v2 of the allow-list adds the outbox tables (`outbox`, `device_seq`,
@@ -21,8 +21,13 @@
  *   run (a copy ships in this plugin's assets; a test keeps them identical).
  *   Unknown ids, a wrong parameter count or type reject with `STORE_BAD_CALL`.
  *
+ * - NAT-12: the JS replayer and a WorkManager job (`OutboxDrainWorker`)
+ *   share this store and one native lock (`drainLock`), so the outbox keeps
+ *   draining after the app is backgrounded or killed, and a command is
+ *   never in flight twice.
+ *
  * Errors reject with a `code`: `STORE_BAD_CALL`, `STORE_UNAVAILABLE`,
- * `STORE_FULL`, `STORE_FAILED`.
+ * `STORE_FULL`, `STORE_FAILED`, `STORE_UNSYNCED`.
  */
 
 /** A parameter or column value: blobs travel as base64. */
@@ -47,4 +52,48 @@ export interface OcopusStorePlugin {
    * unless `discardUnsynced` (a manager chose to lose them).
    */
   wipe(options?: { discardUnsynced?: boolean }): Promise<void>;
+
+  // ── NAT-12: one replayer, background drain (offline-write-brief §11) ──
+
+  /**
+   * Take the drain lock for one JS replayer pass (a lease of `ttlMs`,
+   * default 2 min, clamped to 5 s–10 min). `acquired: false` while the
+   * background drain worker is sending. `owner` is any id but `worker`.
+   */
+  drainLock(options: { owner: string; ttlMs?: number }): Promise<{ acquired: boolean }>;
+  /** Release it (a no-op unless `owner` still holds it). */
+  drainUnlock(options: { owner: string }): Promise<void>;
+  /**
+   * Tell the background drain whose outbox this is. It sends only to the API
+   * origin pinned in the APK (`plugins.OcopusStore.apiBase`, written at
+   * `cap sync` from the SPA's `PUBLIC_API_BASE`); `apiBase`, when given, must
+   * equal it (`STORE_BAD_CALL` otherwise; `STORE_UNAVAILABLE` when the build
+   * pins none). The token and device key stay native
+   * (`@ocopus/capacitor-device`). After this, leaving the app or a capture
+   * schedules a network-constrained WorkManager job that sends what the
+   * WebView didn't.
+   */
+  configureBackgroundDrain(options: {
+    apiBase?: string;
+    businessId: string;
+    deviceId: string;
+  }): Promise<void>;
+  /** Forget the config and the report and cancel a scheduled drain. A wipe does this too. */
+  clearBackgroundDrain(): Promise<void>;
+  /** Schedule a drain now (it waits for a network); a no-op with nothing to send. */
+  scheduleBackgroundDrain(options?: { delayMs?: number }): Promise<void>;
+  /**
+   * What background drains did for the configured business and device
+   * since the app last asked, then reset: the app rebuilds the local
+   * projection of `orderIds`. Null when none ran.
+   */
+  takeBackgroundDrainReport(): Promise<{ report: BackgroundDrainReport | null }>;
+}
+
+export interface BackgroundDrainReport {
+  lastRunAt: number;
+  outcome: 'drained' | 'retry' | 'busy' | 'unauthorized' | 'revoked' | 'client_too_old';
+  synced: number;
+  rejected: number;
+  orderIds: string[];
 }
