@@ -28,6 +28,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PaymentService } from './payment.service';
+import { requestFingerprint } from 'src/lib/common/utils/idempotency.util';
 
 /**
  * Money-path regression tests. Focus: the idempotency guarantees added in the
@@ -91,17 +92,86 @@ const dto = {
 };
 
 describe('PaymentService.createPayment — idempotency (Bug 2)', () => {
-  it('rejects a duplicate via the pre-check without opening a transaction', async () => {
+  it('replays a retried payment from the pre-check without opening a transaction (F2)', async () => {
     const { service, prisma } = makeMocks();
-    prisma.payment.findFirst.mockResolvedValue({ id: 'p-existing' });
+    prisma.payment.findFirst.mockResolvedValue({
+      id: 'p-existing',
+      orderId: 'o-1',
+      idempotencyHash: requestFingerprint(dto),
+      receipt: { change: 0 },
+    });
+    prisma.order.findFirst.mockResolvedValue({
+      paymentStatus: 'partial',
+      balanceDue: 60,
+    });
 
-    await expect(service.createPayment('r-1', 'staff-1', dto)).rejects.toThrow(
-      ConflictException,
+    const result = await service.createPayment('r-1', 'staff-1', dto);
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        idempotentReplay: true,
+        payment: expect.objectContaining({ id: 'p-existing' }),
+        orderPaymentStatus: 'partial',
+        remainingBalance: 60,
+      }),
     );
     expect(prisma.payment.findFirst).toHaveBeenCalledWith({
       where: { restaurantId: 'r-1', idempotencyKey: 'idem-1' },
     });
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('refuses a reused key with a different body: 409 IDEMPOTENCY_KEY_REUSED (F2)', async () => {
+    const { service, prisma } = makeMocks();
+    prisma.payment.findFirst.mockResolvedValue({
+      id: 'p-existing',
+      orderId: 'o-1',
+      idempotencyHash: requestFingerprint({ ...dto, amount: 999 }),
+    });
+
+    await expect(
+      service.createPayment('r-1', 'staff-1', dto),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'IDEMPOTENCY_KEY_REUSED' }),
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('a key used by a payment from before fingerprints (or a deleted one) is still a plain 409, never read back', async () => {
+    const { service, prisma } = makeMocks();
+    for (const row of [
+      { id: 'p-old', orderId: 'o-1', idempotencyHash: null },
+      {
+        id: 'p-del',
+        orderId: 'o-1',
+        idempotencyHash: requestFingerprint(dto),
+        deletedAt: new Date(),
+      },
+    ]) {
+      prisma.payment.findFirst.mockResolvedValueOnce(row);
+      await expect(
+        service.createPayment('r-1', 'staff-1', dto),
+      ).rejects.toBeInstanceOf(ConflictException);
+    }
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('a lost race on the key replays the winner (P2002 then re-read)', async () => {
+    const { service, prisma } = makeMocks();
+    prisma.payment.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: 'p-winner',
+      orderId: 'o-1',
+      idempotencyHash: requestFingerprint(dto),
+    });
+    prisma.order.findFirst.mockResolvedValue(anOrder());
+    prisma.$transaction.mockRejectedValue({ code: 'P2002' });
+
+    await expect(
+      service.createPayment('r-1', 'staff-1', dto),
+    ).resolves.toMatchObject({
+      idempotentReplay: true,
+      payment: { id: 'p-winner' },
+    });
   });
 
   it('maps a concurrent DB unique-constraint violation (P2002) to ConflictException', async () => {

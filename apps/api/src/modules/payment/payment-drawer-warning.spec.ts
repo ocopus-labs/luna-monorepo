@@ -207,12 +207,28 @@ describe('cash payment with no drawer open (bench #5)', () => {
 });
 
 describe('idempotency is unchanged', () => {
-  it('a retried cash payment (same key) is refused, with one payment and no second drawer entry', async () => {
+  it('a retried cash payment (same key) replays the first, with one payment and no second drawer entry (F2)', async () => {
     const { db, service } = setup([OPEN_DRAWER]);
-    await service.createPayment('r-1', 'staff-1', cash(40, 'k-retry'));
+    const first = await service.createPayment(
+      'r-1',
+      'staff-1',
+      cash(40, 'k-retry'),
+    );
 
+    const retry = await service.createPayment(
+      'r-1',
+      'staff-1',
+      cash(40, 'k-retry'),
+    );
+    expect(retry).toMatchObject({
+      idempotentReplay: true,
+      payment: { id: first.payment.id },
+      remainingBalance: 60,
+    });
+
+    // The same key with another body is a client bug: refused.
     await expect(
-      service.createPayment('r-1', 'staff-1', cash(40, 'k-retry')),
+      service.createPayment('r-1', 'staff-1', cash(30, 'k-retry')),
     ).rejects.toBeInstanceOf(ConflictException);
 
     expect(db.payments).toHaveLength(1);

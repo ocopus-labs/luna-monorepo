@@ -66,6 +66,11 @@ export interface OrderItem {
   cancelledAfterPrep?: boolean;
   /** When the kitchen first moved the line out of `pending` (D3). */
   prepStartedAt?: string;
+  /**
+   * OFF-03a: when a KOT first carried this line (device time for a KOT
+   * printed offline). A void after it needs a manager offline (§4.5).
+   */
+  kotPrintedAt?: string;
 }
 
 export interface OrderPricing {

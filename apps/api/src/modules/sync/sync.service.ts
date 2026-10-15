@@ -1,0 +1,1268 @@
+import { createHash, type KeyObject } from 'crypto';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
+import { plainToInstance, type ClassConstructor } from 'class-transformer';
+import { validate, type ValidationError } from 'class-validator';
+import {
+  OFFLINE_ONLINE_GRANT,
+  OFFLINE_SYNC_LIMITS,
+  OFFLINE_SYNC_TENDERS,
+  isOfflineGrantRole,
+  offlineCommandShapeError,
+  offlineCommandSigningInput,
+  offlineFieldsOf,
+  type OfflineCommand,
+  type OfflineCommandFields,
+  type OfflineFlag,
+  type OfflineGrantClaims,
+  type OfflineGrantStaff,
+  type DeviceKeyAlgorithm,
+} from '@ocopus/domain';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { OrderService } from 'src/modules/order/order.service';
+import { PaymentService } from 'src/modules/payment/payment.service';
+import type { UserSession } from 'src/lib/common';
+// From its file, not the barrel: specs stub 'src/lib/common'.
+import { isUniqueViolation } from 'src/lib/common/utils/idempotency.util';
+import {
+  parseDevicePublicKey,
+  verifyDeviceSignature,
+  type RequestDevice,
+} from 'src/lib/auth/device-auth';
+import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
+import { headCursor } from 'src/lib/sync/change-log';
+import {
+  createOfflineContext,
+  type OfflineContext,
+  type OfflineCommandResult,
+} from 'src/lib/sync/offline-context';
+import { chainVerdict, recordChainVerdict } from './sync-chain';
+import {
+  SyncAddItemsPayloadDto,
+  SyncAuditPayloadDto,
+  SyncCreateOrderPayloadDto,
+  SyncDiscountPayloadDto,
+  SyncItemStatusPayloadDto,
+  SyncKotPayloadDto,
+  SyncOrderStatusPayloadDto,
+  SyncPaymentPayloadDto,
+  SyncVoidItemPayloadDto,
+  type SyncCommandResultDto,
+  type SyncCommandsResponseDto,
+} from './dto';
+
+/** A command the server can't apply: answered `rejected` and stored. */
+class SyncRejection extends Error {
+  readonly code: string;
+  /** Store it (terminal). Unsigned or unverifiable commands aren't stored. */
+  readonly store: boolean;
+  constructor(p: { code: string; message: string; store?: boolean }) {
+    super(p.message);
+    this.code = p.code;
+    this.store = p.store ?? true;
+  }
+}
+
+/** A command that must wait (a dependency isn't applied yet). Not stored. */
+class SyncDeferral extends Error {
+  readonly code: string;
+  constructor(p: { code: string }) {
+    super(p.code);
+    this.code = p.code;
+  }
+}
+
+/** Kinds still allowed after the grant expired (§6.4: no new sales). */
+const ALLOWED_AFTER_EXPIRY = new Set([
+  'order.kot',
+  'kds.itemStatus',
+  'order.status',
+  'audit.event',
+]);
+
+/**
+ * Kinds redirected to the order a merge folded theirs into (§4.4). Lines keep
+ * their ids through a merge, so a void or a KDS bump still names its line.
+ */
+const REDIRECTED_ON_MERGE = new Set([
+  'order.addItems',
+  'order.kot',
+  'payment.record',
+  'order.voidItem',
+  'order.discount',
+  'kds.itemStatus',
+]);
+
+/**
+ * Business refusals that clear by themselves: answered `deferred` (sent
+ * again later), never stored as a rejection.
+ */
+const TRANSIENT_CODES = new Set([
+  // A card/online charge in flight on the order (BE-POS-06): it resolves.
+  'GATEWAY_ATTEMPT_PENDING',
+  // A concurrent edit moved the order under a priced redemption.
+  'ORDER_CHANGED',
+]);
+
+export interface SyncRequestContext {
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+interface DeviceKey {
+  key: KeyObject;
+  algorithm: DeviceKeyAlgorithm;
+}
+
+interface Actor {
+  userId: string;
+  name: string;
+  role: string;
+}
+
+interface Authority {
+  actor: Actor;
+  online: boolean;
+  grantStaff?: OfflineGrantStaff;
+  grant?: { claims: OfflineGrantClaims; issuedAt: Date; expiresAt: Date };
+  approver?: { userId: string; caps: OfflineGrantStaff['caps'] };
+  flags: OfflineFlag[];
+}
+
+const sha256Hex = (text: string): string =>
+  createHash('sha256').update(text, 'utf8').digest('hex');
+
+/** Tags stripped from every string, as the order routes' `@Sanitize()` does. */
+function stripTags(value: unknown): unknown {
+  if (typeof value === 'string') return value.replace(/<[^>]*>/g, '');
+  if (Array.isArray(value)) return value.map(stripTags);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([k, v]) => [
+        k,
+        stripTags(v),
+      ]),
+    );
+  }
+  return value;
+}
+
+/**
+ * A short staff note for an audit row with anything that looks like a phone
+ * number or an email taken out: audit details are never redacted at a
+ * customer's erasure, so guest contact details must not land there.
+ */
+export function scrubFreeText(text: string): string {
+  return text
+    .replace(/\S+@\S+/g, '[email]')
+    .replace(/\+?\d[\d\s().-]{5,}\d/g, '[number]')
+    .slice(0, 60);
+}
+
+function validationMessage(errors: ValidationError[], prefix = ''): string {
+  const out: string[] = [];
+  for (const e of errors) {
+    const path = prefix ? `${prefix}.${e.property}` : e.property;
+    if (e.constraints)
+      out.push(...Object.values(e.constraints).map((m) => `${path}: ${m}`));
+    if (e.children?.length) out.push(validationMessage(e.children, path));
+  }
+  return out.filter(Boolean).join('; ').slice(0, 500);
+}
+
+/**
+ * The offline sync endpoint (OFF-03a, offline-write-brief §3.6).
+ *
+ * One batch of signed commands from one shared device. Each command is
+ * checked and applied on its own, in array order, through the same service
+ * methods the online routes use (with an `OfflineContext`), each in its own
+ * transaction that also writes its `sync_commands` row, so it applies exactly
+ * once. A rejected or deferred command blocks only its dependants; a server
+ * failure is answered `retry` and counted so a poison command shows `stuck`.
+ */
+@Injectable()
+export class SyncService {
+  private readonly logger = new Logger(SyncService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly orders: OrderService,
+    private readonly payments: PaymentService,
+  ) {}
+
+  async syncCommands(
+    businessId: string,
+    body: unknown,
+    session: UserSession,
+    device: RequestDevice | null,
+    member: { role?: string | null } | undefined,
+    reqCtx: SyncRequestContext = {},
+  ): Promise<SyncCommandsResponseDto> {
+    // The device first: an unsigned caller never gets the batch parsed.
+    const key = await this.assertDevice(businessId, session, device);
+    const commands = SyncService.assertBatch(body);
+    const results: SyncCommandResultDto[] = [];
+    for (const raw of commands) {
+      results.push(
+        await this.processOne(
+          businessId,
+          device,
+          key,
+          raw,
+          session,
+          member,
+          reqCtx,
+        ),
+      );
+    }
+    return { results, cursor: await headCursor(this.prisma) };
+  }
+
+  // ── Batch-level checks ────────────────────────────────────────────────
+
+  static assertBatch(body: unknown): unknown[] {
+    const commands = (body as { commands?: unknown } | null)?.commands;
+    const invalid = () =>
+      new BadRequestException({
+        code: 'OFFLINE_BATCH_INVALID',
+        message: `Send 1–${OFFLINE_SYNC_LIMITS.maxCommands} commands, at most 1 MB.`,
+      });
+    if (
+      !Array.isArray(commands) ||
+      commands.length === 0 ||
+      commands.length > OFFLINE_SYNC_LIMITS.maxCommands
+    ) {
+      throw invalid();
+    }
+    const size = (() => {
+      try {
+        return JSON.stringify(commands).length;
+      } catch {
+        return Number.POSITIVE_INFINITY;
+      }
+    })();
+    if (size > OFFLINE_SYNC_LIMITS.maxBatchBytes) throw invalid();
+    return commands;
+  }
+
+  /**
+   * The uploader: a shared device paired to this business (its signature
+   * verified by the device middleware, not revoked), with the session of
+   * whoever is signed in on that device. Any session on the device may
+   * upload; each command is checked against its own actor.
+   */
+  private async assertDevice(
+    businessId: string,
+    session: UserSession,
+    device: RequestDevice | null,
+  ): Promise<DeviceKey> {
+    const refuse = () =>
+      new ForbiddenException({
+        code: 'OFFLINE_SYNC_DEVICE_INELIGIBLE',
+        message:
+          'Offline sales sync only from a shared device paired to this business, signed in on that device.',
+      });
+    if (
+      !device ||
+      device.kind !== 'shared' ||
+      device.restaurantId !== businessId ||
+      session.session?.deviceId !== device.id ||
+      session.session?.impersonatedBy
+    ) {
+      throw refuse();
+    }
+    const row = await this.prisma.device.findFirst({
+      where: { id: device.id, restaurantId: businessId, kind: 'shared' },
+      select: { publicKey: true, keyAlgorithm: true, revokedAt: true },
+    });
+    if (!row || row.revokedAt) throw refuse();
+    const key = parseDevicePublicKey(row.keyAlgorithm, row.publicKey);
+    if (!key) throw refuse();
+    return { key, algorithm: row.keyAlgorithm as DeviceKeyAlgorithm };
+  }
+
+  // ── One command ───────────────────────────────────────────────────────
+
+  private async processOne(
+    businessId: string,
+    device: RequestDevice,
+    deviceKey: DeviceKey,
+    raw: unknown,
+    session: UserSession,
+    member: { role?: string | null } | undefined,
+    reqCtx: SyncRequestContext,
+  ): Promise<SyncCommandResultDto> {
+    const id =
+      raw &&
+      typeof raw === 'object' &&
+      typeof (raw as { id?: unknown }).id === 'string'
+        ? (raw as { id: string }).id.slice(0, 64)
+        : '';
+    // 1. Envelope and signature. Nothing unsigned is stored.
+    const shape = offlineCommandShapeError(raw);
+    if (shape) {
+      return {
+        id,
+        outcome: 'rejected',
+        code: 'OFFLINE_COMMAND_INVALID',
+        message: `Malformed command (${shape}).`,
+      };
+    }
+    const cmd = raw as OfflineCommand;
+    if (cmd.businessId !== businessId || cmd.deviceId !== device.id) {
+      return {
+        id: cmd.id,
+        outcome: 'rejected',
+        code: 'OFFLINE_SIGNATURE_INVALID',
+        message:
+          'The command was not captured on this device for this business.',
+      };
+    }
+    let signingInput: string;
+    try {
+      signingInput = offlineCommandSigningInput(cmd);
+    } catch {
+      return {
+        id: cmd.id,
+        outcome: 'rejected',
+        code: 'OFFLINE_COMMAND_INVALID',
+        message: 'The command can’t be encoded canonically.',
+      };
+    }
+    if (signingInput.length > OFFLINE_SYNC_LIMITS.maxCommandBytes) {
+      return {
+        id: cmd.id,
+        outcome: 'rejected',
+        code: 'OFFLINE_COMMAND_INVALID',
+        message: 'The command is too large.',
+      };
+    }
+    if (
+      !verifyDeviceSignature(
+        deviceKey.key,
+        deviceKey.algorithm,
+        signingInput,
+        cmd.sig,
+      )
+    ) {
+      return {
+        id: cmd.id,
+        outcome: 'rejected',
+        code: 'OFFLINE_SIGNATURE_INVALID',
+        message:
+          'The capture signature does not verify with this device’s key.',
+      };
+    }
+    const hash = sha256Hex(signingInput);
+
+    // 2. Exactly once: a command already finished answers what it answered.
+    const stored = await this.prisma.syncCommand.findUnique({
+      where: {
+        restaurantId_commandId: { restaurantId: businessId, commandId: cmd.id },
+      },
+    });
+    if (stored) {
+      if (stored.hash !== hash) {
+        return {
+          id: cmd.id,
+          outcome: 'rejected',
+          code: 'OFFLINE_ID_CONFLICT',
+          message: 'This command id was already used for another command.',
+        };
+      }
+      return SyncService.answerStored(cmd.id, stored);
+    }
+
+    const flags: OfflineFlag[] = [];
+    try {
+      // 3. The device's chain (tamper evidence; never blocks a sale).
+      const chainBroken = await this.checkChain(businessId, cmd, hash);
+      if (chainBroken) flags.push('chain_broken');
+
+      // 4. Dependencies.
+      await this.checkDependencies(businessId, cmd);
+
+      // 5. Who captured it, under which grant.
+      const authority = await this.resolveAuthority(
+        businessId,
+        cmd,
+        session,
+        member,
+      );
+      flags.push(...authority.flags);
+
+      // 6. Apply.
+      const fields = offlineFieldsOf(cmd.payload);
+      if (!fields) {
+        throw new SyncRejection({
+          code: 'OFFLINE_COMMAND_INVALID',
+          message: 'Malformed offline fields.',
+        });
+      }
+      const result = await this.execute(
+        businessId,
+        cmd,
+        hash,
+        fields,
+        authority,
+        flags,
+        reqCtx,
+      );
+      await this.clearFailures(businessId, cmd.id);
+      return result;
+    } catch (error) {
+      return this.answerError(businessId, cmd, hash, error);
+    }
+  }
+
+  private static answerStored(
+    id: string,
+    stored: { outcome: string; code: string | null; result: unknown },
+  ): SyncCommandResultDto {
+    const result = (stored.result ?? {}) as Partial<OfflineCommandResult> & {
+      message?: string;
+    };
+    if (stored.outcome === 'rejected') {
+      return {
+        id,
+        outcome: 'rejected',
+        code: stored.code ?? 'OFFLINE_COMMAND_REJECTED',
+        ...(result.message && { message: result.message }),
+      };
+    }
+    return {
+      id,
+      outcome: 'replayed',
+      ...(result.refs && { refs: result.refs }),
+      ...(result.server && { server: result.server }),
+      ...(result.flags?.length && { flags: result.flags }),
+    };
+  }
+
+  private static answerApplied(
+    id: string,
+    result: OfflineCommandResult,
+  ): SyncCommandResultDto {
+    return {
+      id,
+      outcome: result.outcome,
+      refs: result.refs,
+      ...(result.server && { server: result.server }),
+      ...(result.flags.length > 0 && { flags: result.flags }),
+    };
+  }
+
+  /** Map a failure to its answer; rejections are stored, failures counted. */
+  private async answerError(
+    businessId: string,
+    cmd: OfflineCommand,
+    hash: string,
+    error: unknown,
+  ): Promise<SyncCommandResultDto> {
+    if (error instanceof SyncDeferral) {
+      return { id: cmd.id, outcome: 'deferred', code: error.code };
+    }
+    // A concurrent copy of this command committed first (its sync_commands
+    // row won the primary key): answer what it answered.
+    if (isUniqueViolation(error)) {
+      const winner = await this.prisma.syncCommand.findUnique({
+        where: {
+          restaurantId_commandId: {
+            restaurantId: businessId,
+            commandId: cmd.id,
+          },
+        },
+      });
+      if (winner && winner.hash === hash)
+        return SyncService.answerStored(cmd.id, winner);
+    }
+    let rejection: SyncRejection | null = null;
+    if (error instanceof SyncRejection) rejection = error;
+    else if (error instanceof HttpException) {
+      const status = error.getStatus();
+      if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+        const body = error.getResponse();
+        const obj =
+          typeof body === 'object' && body
+            ? (body as Record<string, unknown>)
+            : {};
+        const code =
+          typeof obj.code === 'string' ? obj.code : 'OFFLINE_COMMAND_REJECTED';
+        if (TRANSIENT_CODES.has(code)) {
+          return { id: cmd.id, outcome: 'deferred', code };
+        }
+        const rawMessage =
+          obj.message ?? (typeof body === 'string' ? body : error.message);
+        const message = (
+          Array.isArray(rawMessage)
+            ? rawMessage.map((m) => String(m)).join('; ')
+            : typeof rawMessage === 'string'
+              ? rawMessage
+              : error.message
+        ).slice(0, 300);
+        rejection = new SyncRejection({ code: code, message: message });
+      }
+    }
+    if (rejection) {
+      if (!rejection.store) {
+        return {
+          id: cmd.id,
+          outcome: 'rejected',
+          code: rejection.code,
+          message: rejection.message,
+        };
+      }
+      return this.storeRejection(businessId, cmd, hash, rejection);
+    }
+    // A server failure: retry later; count it so a poison command shows stuck.
+    this.logger.error(
+      `Offline command ${cmd.id} (${cmd.kind}) failed: ${error instanceof Error ? error.name : 'unknown'}`,
+    );
+    const attempts = await this.recordFailure(businessId, cmd);
+    return {
+      id: cmd.id,
+      outcome: 'retry',
+      code: 'OFFLINE_COMMAND_FAILED',
+      attempts,
+      ...(attempts >= OFFLINE_SYNC_LIMITS.stuckAfterFailures && {
+        stuck: true,
+      }),
+    };
+  }
+
+  private async storeRejection(
+    businessId: string,
+    cmd: OfflineCommand,
+    hash: string,
+    rejection: SyncRejection,
+  ): Promise<SyncCommandResultDto> {
+    try {
+      await this.prisma.syncCommand.create({
+        data: {
+          restaurantId: businessId,
+          commandId: cmd.id,
+          deviceId: cmd.deviceId,
+          seq: cmd.seq,
+          hash,
+          prevHash: cmd.prevHash,
+          kind: cmd.kind,
+          grantId: cmd.grantId,
+          actorUserId: cmd.actorUserId,
+          outcome: 'rejected',
+          code: rejection.code,
+          result: { code: rejection.code, message: rejection.message },
+          capturedAt: new Date(cmd.capturedAt),
+        },
+      });
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      const winner = await this.prisma.syncCommand.findUnique({
+        where: {
+          restaurantId_commandId: {
+            restaurantId: businessId,
+            commandId: cmd.id,
+          },
+        },
+      });
+      if (winner) return SyncService.answerStored(cmd.id, winner);
+    }
+    await this.clearFailures(businessId, cmd.id);
+    return {
+      id: cmd.id,
+      outcome: 'rejected',
+      code: rejection.code,
+      message: rejection.message,
+    };
+  }
+
+  private async recordFailure(
+    businessId: string,
+    cmd: OfflineCommand,
+  ): Promise<number> {
+    try {
+      const row = await this.prisma.syncCommandFailure.upsert({
+        where: {
+          restaurantId_commandId: {
+            restaurantId: businessId,
+            commandId: cmd.id,
+          },
+        },
+        create: {
+          restaurantId: businessId,
+          commandId: cmd.id,
+          deviceId: cmd.deviceId,
+          kind: cmd.kind,
+        },
+        update: { attempts: { increment: 1 }, lastAt: new Date() },
+        select: { attempts: true },
+      });
+      return row.attempts;
+    } catch {
+      return 1;
+    }
+  }
+
+  private async clearFailures(
+    businessId: string,
+    commandId: string,
+  ): Promise<void> {
+    await this.prisma.syncCommandFailure
+      .deleteMany({ where: { restaurantId: businessId, commandId } })
+      .catch(() => undefined);
+  }
+
+  // ── Chain, dependencies, authority ────────────────────────────────────
+
+  /** True when this command breaks the device's chain (§3.3). */
+  private async checkChain(
+    businessId: string,
+    cmd: OfflineCommand,
+    hash: string,
+  ): Promise<boolean> {
+    // Another command already holds this seq: a device never reuses one.
+    const sameSeq = await this.prisma.syncCommand.findFirst({
+      where: { restaurantId: businessId, deviceId: cmd.deviceId, seq: cmd.seq },
+      select: { commandId: true },
+    });
+    if (sameSeq && sameSeq.commandId !== cmd.id) {
+      await recordChainVerdict(this.prisma, {
+        deviceId: cmd.deviceId,
+        restaurantId: businessId,
+        seq: cmd.seq,
+        hash,
+        broken: true,
+      });
+      throw new SyncRejection({
+        code: 'OFFLINE_SEQ_REPLAYED',
+        message: 'Another command already used this sequence number.',
+        store: false,
+      });
+    }
+    const state = await this.prisma.deviceSyncState.findFirst({
+      where: { deviceId: cmd.deviceId, restaurantId: businessId },
+      select: { lastSeq: true, lastHash: true },
+    });
+    let neighbours = {};
+    if (state && cmd.seq <= state.lastSeq) {
+      const [prev, next] = await Promise.all([
+        this.prisma.syncCommand.findFirst({
+          where: {
+            restaurantId: businessId,
+            deviceId: cmd.deviceId,
+            seq: cmd.seq - 1,
+          },
+          select: { hash: true },
+        }),
+        this.prisma.syncCommand.findFirst({
+          where: {
+            restaurantId: businessId,
+            deviceId: cmd.deviceId,
+            seq: cmd.seq + 1,
+          },
+          select: { prevHash: true },
+        }),
+      ]);
+      neighbours = { prev, next };
+    }
+    const verdict = chainVerdict(
+      state,
+      { seq: cmd.seq, prevHash: cmd.prevHash, hash },
+      neighbours,
+    );
+    if (verdict.advance || verdict.broken) {
+      await recordChainVerdict(this.prisma, {
+        deviceId: cmd.deviceId,
+        restaurantId: businessId,
+        seq: cmd.seq,
+        hash,
+        broken: verdict.broken,
+      });
+    }
+    return verdict.broken;
+  }
+
+  /** Every `dependsOn` command applied; a rejected one rejects this one too. */
+  private async checkDependencies(
+    businessId: string,
+    cmd: OfflineCommand,
+  ): Promise<void> {
+    if (cmd.dependsOn.length === 0) return;
+    const rows = await this.prisma.syncCommand.findMany({
+      where: { restaurantId: businessId, commandId: { in: cmd.dependsOn } },
+      select: { commandId: true, outcome: true },
+    });
+    if (rows.some((r) => r.outcome === 'rejected')) {
+      throw new SyncRejection({
+        code: 'DEPENDENCY_REJECTED',
+        message: 'A command this one depends on was rejected.',
+      });
+    }
+    if (
+      new Set(rows.map((r) => r.commandId)).size < new Set(cmd.dependsOn).size
+    ) {
+      throw new SyncDeferral({ code: 'DEPENDENCY_PENDING' });
+    }
+  }
+
+  /**
+   * The actor and the rules in force (§3.6 step 4, §4.7, §6.6). Offline: the
+   * grant was issued to this device and business, the capture falls inside
+   * it (new sales stop at expiry; 10 minutes' grace), the actor is in it and
+   * was an active member at capture. Online (`grantId: 'online'`): the actor
+   * is the person signed in, the command is fresh, the online rules apply.
+   */
+  private async resolveAuthority(
+    businessId: string,
+    cmd: OfflineCommand,
+    session: UserSession,
+    member: { role?: string | null } | undefined,
+  ): Promise<Authority> {
+    const capturedAt = new Date(cmd.capturedAt);
+    const now = Date.now();
+    const tolerance = OFFLINE_SYNC_LIMITS.clockToleranceMs;
+    const flags: OfflineFlag[] = [];
+    if (capturedAt.getTime() > now + tolerance) flags.push('clock_suspect');
+
+    if (cmd.grantId === OFFLINE_ONLINE_GRANT) {
+      if (cmd.actorUserId !== session.user.id) {
+        throw new SyncRejection({
+          code: 'OFFLINE_ACTOR_NOT_MEMBER',
+          message:
+            'A command captured online must be sent by the person who captured it.',
+        });
+      }
+      if (
+        capturedAt.getTime() < now - OFFLINE_SYNC_LIMITS.onlineMaxAgeMs ||
+        capturedAt.getTime() > now + tolerance
+      ) {
+        throw new SyncRejection({
+          code: 'OFFLINE_GRANT_EXPIRED',
+          message:
+            'A command captured online arrived too late; capture it again.',
+        });
+      }
+      const role = member?.role ?? '';
+      if (!isOfflineGrantRole(role)) {
+        throw new SyncRejection({
+          code: 'OFFLINE_ACTOR_NOT_MEMBER',
+          message: 'Your role can’t sell at the till.',
+        });
+      }
+      return {
+        actor: {
+          userId: session.user.id,
+          name: session.user.name || 'Staff',
+          role,
+        },
+        online: true,
+        flags,
+      };
+    }
+
+    const grantRow = await this.prisma.offlineGrant.findFirst({
+      where: {
+        id: cmd.grantId,
+        restaurantId: businessId,
+        deviceId: cmd.deviceId,
+      },
+      select: { claims: true, issuedAt: true, expiresAt: true },
+    });
+    if (!grantRow) {
+      throw new SyncRejection({
+        code: 'OFFLINE_GRANT_UNKNOWN',
+        message: 'This offline grant was not issued to this device.',
+      });
+    }
+    const claims = grantRow.claims as unknown as OfflineGrantClaims;
+    if (claims.bid !== businessId || claims.sub !== cmd.deviceId) {
+      throw new SyncRejection({
+        code: 'OFFLINE_GRANT_UNKNOWN',
+        message: 'This offline grant was not issued to this device.',
+      });
+    }
+    const iat = claims.iat * 1000;
+    const exp = claims.exp * 1000;
+    if (
+      capturedAt.getTime() < iat - tolerance ||
+      capturedAt.getTime() > exp + tolerance
+    ) {
+      flags.push('clock_suspect');
+    }
+    if (
+      capturedAt.getTime() > exp + tolerance &&
+      !ALLOWED_AFTER_EXPIRY.has(cmd.kind)
+    ) {
+      throw new SyncRejection({
+        code: 'OFFLINE_GRANT_EXPIRED',
+        message: 'This was captured after the device’s offline grant expired.',
+      });
+    }
+    const grantStaff = claims.staff.find((s) => s.uid === cmd.actorUserId);
+    if (!grantStaff) {
+      throw new SyncRejection({
+        code: 'OFFLINE_ACTOR_NOT_MEMBER',
+        message:
+          'The person who captured this was not allowed to work offline on this device.',
+      });
+    }
+    if (!grantStaff.caps.orders) {
+      throw new SyncRejection({
+        code: 'OFFLINE_ACTION_NOT_ALLOWED',
+        message: 'This person can’t take orders offline.',
+      });
+    }
+    if (!(await this.activeAt(businessId, cmd.actorUserId, capturedAt))) {
+      throw new SyncRejection({
+        code: 'OFFLINE_ACTOR_NOT_MEMBER',
+        message:
+          'The person who captured this was not an active member at the time.',
+      });
+    }
+
+    let approver: Authority['approver'];
+    if (cmd.approval) {
+      const entry = claims.staff.find(
+        (s) => s.uid === cmd.approval.approverUserId,
+      );
+      if (
+        entry?.caps.approveOffline &&
+        getRoleRank(entry.role) >= getRoleRank(USER_ROLES.MANAGER) &&
+        (await this.activeAt(businessId, entry.uid, capturedAt))
+      ) {
+        approver = { userId: entry.uid, caps: entry.caps };
+      }
+    }
+    return {
+      actor: {
+        userId: cmd.actorUserId,
+        name: grantStaff.name || 'Staff',
+        role: grantStaff.role,
+      },
+      online: false,
+      grantStaff,
+      grant: { claims, issuedAt: new Date(iat), expiresAt: grantRow.expiresAt },
+      ...(approver && { approver }),
+      flags,
+    };
+  }
+
+  /** An active member at `at`: active now, or deactivated after it. */
+  private async activeAt(
+    businessId: string,
+    userId: string,
+    at: Date,
+  ): Promise<boolean> {
+    const row = await this.prisma.businessUser.findFirst({
+      where: { restaurantId: businessId, userId },
+      select: { status: true, deactivatedAt: true, joinedAt: true },
+    });
+    if (!row) return false;
+    // A member re-invited after a removal: not a member before they rejoined.
+    if (row.joinedAt && row.joinedAt.getTime() > at.getTime()) return false;
+    if (row.status === 'active') return true;
+    return !!row.deactivatedAt && row.deactivatedAt.getTime() > at.getTime();
+  }
+
+  // ── Execution ─────────────────────────────────────────────────────────
+
+  private async validatePayload<T extends object>(
+    cls: ClassConstructor<T>,
+    payload: Record<string, unknown>,
+  ): Promise<T> {
+    const rest: Record<string, unknown> = { ...payload };
+    delete rest.offline;
+    const instance = plainToInstance(cls, stripTags(rest) as object);
+    const errors = await validate(instance, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+    if (errors.length > 0) {
+      throw new SyncRejection({
+        code: 'OFFLINE_COMMAND_INVALID',
+        message: `Invalid payload: ${validationMessage(errors)}`,
+      });
+    }
+    return instance;
+  }
+
+  /**
+   * The order a merge folded `orderId` into, if any (§4.4): a merged source is
+   * cancelled with `merged_into_order_id` set; follow it (at most 5 hops).
+   */
+  private async resolveMergedTarget(
+    businessId: string,
+    orderId: string,
+  ): Promise<{ orderId: string; redirected: boolean }> {
+    let current = orderId;
+    for (let hop = 0; hop < 5; hop++) {
+      const row = await this.prisma.order.findFirst({
+        where: { id: current, restaurantId: businessId, deletedAt: null },
+        select: { status: true, mergedIntoOrderId: true },
+      });
+      if (!row || row.status !== 'cancelled' || !row.mergedIntoOrderId) break;
+      current = row.mergedIntoOrderId;
+    }
+    return { orderId: current, redirected: current !== orderId };
+  }
+
+  private async execute(
+    businessId: string,
+    cmd: OfflineCommand,
+    hash: string,
+    fields: OfflineCommandFields,
+    authority: Authority,
+    preFlags: OfflineFlag[],
+    reqCtx: SyncRequestContext,
+  ): Promise<SyncCommandResultDto> {
+    const offline = !authority.online;
+    const flags = [...preFlags];
+    let orderId: string | undefined =
+      typeof cmd.payload.orderId === 'string' ? cmd.payload.orderId : undefined;
+    if (orderId && REDIRECTED_ON_MERGE.has(cmd.kind)) {
+      const target = await this.resolveMergedTarget(businessId, orderId);
+      if (target.redirected) {
+        flags.push('redirected_to_merged_order');
+        orderId = target.orderId;
+      }
+    }
+    const ctx: OfflineContext = createOfflineContext({
+      restaurantId: businessId,
+      commandId: cmd.id,
+      kind: cmd.kind,
+      deviceId: cmd.deviceId,
+      seq: cmd.seq,
+      hash,
+      prevHash: cmd.prevHash,
+      capturedAt: new Date(cmd.capturedAt),
+      grantId: cmd.grantId,
+      online: authority.online,
+      actor: authority.actor,
+      ...(authority.grantStaff && { grantStaff: authority.grantStaff }),
+      ...(authority.grant && { grant: authority.grant }),
+      menuRevision: cmd.menuRevision,
+      fields,
+      ...(cmd.approval && { approval: cmd.approval }),
+      ...(authority.approver && { approver: authority.approver }),
+      flags,
+    });
+    const actor = {
+      role: authority.actor.role,
+      userId: authority.actor.userId,
+    };
+    const staffId = authority.actor.userId;
+    let replayedExisting = false;
+
+    switch (cmd.kind) {
+      case 'order.create': {
+        const dto = await this.validatePayload(
+          SyncCreateOrderPayloadDto,
+          cmd.payload,
+        );
+        SyncService.assertCreateSupported(dto, offline);
+        if (dto.idempotencyKey !== undefined && dto.idempotencyKey !== cmd.id) {
+          throw new SyncRejection({
+            code: 'OFFLINE_COMMAND_INVALID',
+            message: 'idempotencyKey must be the command id.',
+          });
+        }
+        if (
+          !fields.orderId ||
+          !fields.lineIds ||
+          fields.lineIds.length !== dto.items.length
+        ) {
+          throw new SyncRejection({
+            code: 'OFFLINE_COMMAND_INVALID',
+            message:
+              'An order needs its client-minted order id and one line id per item.',
+          });
+        }
+        SyncService.assertCapturedPrices(fields, dto.items.length);
+        const res = await this.orders.createOrder(
+          businessId,
+          staffId,
+          authority.actor.name,
+          { ...dto, idempotencyKey: cmd.id },
+          { ...reqCtx, actorRole: authority.actor.role },
+          { offline: ctx },
+        );
+        replayedExisting = !!(res as { idempotentReplay?: boolean })
+          .idempotentReplay;
+        break;
+      }
+      case 'order.addItems': {
+        const dto = await this.validatePayload(
+          SyncAddItemsPayloadDto,
+          cmd.payload,
+        );
+        if (!fields.lineIds || fields.lineIds.length !== dto.items.length) {
+          throw new SyncRejection({
+            code: 'OFFLINE_COMMAND_INVALID',
+            message: 'A round needs one line id per item.',
+          });
+        }
+        SyncService.assertCapturedPrices(fields, dto.items.length);
+        await this.orders.addItemsToOrder(
+          businessId,
+          orderId,
+          staffId,
+          { items: dto.items },
+          actor,
+          ctx,
+        );
+        break;
+      }
+      case 'order.kot': {
+        const dto = await this.validatePayload(SyncKotPayloadDto, cmd.payload);
+        const kot = {
+          ...(dto.printedAt && {
+            printedAt: new Date(dto.printedAt).toISOString(),
+          }),
+          ...(dto.lineIds && {
+            lineIds: dto.lineIds.map((l) => l.toLowerCase()),
+          }),
+        };
+        if (dto.reprint) {
+          await this.orders.reprintKot(businessId, orderId, staffId, ctx, kot);
+        } else {
+          await this.orders.printKot(businessId, orderId, staffId, ctx, kot);
+        }
+        break;
+      }
+      case 'order.voidItem': {
+        const dto = await this.validatePayload(
+          SyncVoidItemPayloadDto,
+          cmd.payload,
+        );
+        await this.orders.cancelItem(
+          businessId,
+          orderId ?? dto.orderId,
+          staffId,
+          dto.itemId,
+          { reason: dto.reason, ...(dto.note && { note: dto.note }) },
+          actor,
+          ctx,
+        );
+        break;
+      }
+      case 'order.discount': {
+        const dto = await this.validatePayload(
+          SyncDiscountPayloadDto,
+          cmd.payload,
+        );
+        await this.orders.applyDiscount(
+          businessId,
+          orderId ?? dto.orderId,
+          staffId,
+          {
+            type: dto.type,
+            value: dto.value,
+            ...(dto.code && { code: dto.code }),
+            ...(dto.reason && { reason: dto.reason }),
+          },
+          actor,
+          ctx,
+        );
+        break;
+      }
+      case 'order.status': {
+        const dto = await this.validatePayload(
+          SyncOrderStatusPayloadDto,
+          cmd.payload,
+        );
+        await this.orders.updateOrderStatus(
+          businessId,
+          dto.orderId,
+          staffId,
+          { status: dto.status, ...(dto.reason && { reason: dto.reason }) },
+          actor,
+          { offline: ctx },
+        );
+        break;
+      }
+      case 'kds.itemStatus': {
+        const dto = await this.validatePayload(
+          SyncItemStatusPayloadDto,
+          cmd.payload,
+        );
+        await this.orders.bulkUpdateItemStatuses(
+          businessId,
+          orderId ?? dto.orderId,
+          staffId,
+          dto.itemIds,
+          dto.status,
+          ctx,
+        );
+        break;
+      }
+      case 'payment.record': {
+        const dto = await this.validatePayload(
+          SyncPaymentPayloadDto,
+          cmd.payload,
+        );
+        if (offline) {
+          // Offline tenders before OFF-06 and the CA's answer: cash only, and
+          // only when the person's grant lists it (§8.1).
+          const tender = dto.method === 'cash' ? 'cash' : null;
+          if (
+            !tender ||
+            !(OFFLINE_SYNC_TENDERS as readonly string[]).includes(tender) ||
+            !authority.grantStaff?.caps.tenders.includes(tender)
+          ) {
+            throw new SyncRejection({
+              code: 'OFFLINE_TENDER_UNAVAILABLE',
+              message: 'Only cash can be recorded offline for now.',
+            });
+          }
+          if (!fields.paymentId) {
+            throw new SyncRejection({
+              code: 'OFFLINE_COMMAND_INVALID',
+              message: 'An offline payment needs its client-minted id.',
+            });
+          }
+        }
+        const res = await this.payments.createPayment(
+          businessId,
+          staffId,
+          {
+            orderId: orderId,
+            amount: dto.amount,
+            method: dto.method as never,
+            idempotencyKey: cmd.id,
+            ...(dto.cashReceived !== undefined && {
+              cashReceived: dto.cashReceived,
+            }),
+            ...(dto.tipAmount !== undefined && { tipAmount: dto.tipAmount }),
+            ...(dto.transactionReference && {
+              transactionReference: dto.transactionReference,
+            }),
+          },
+          reqCtx,
+          ctx,
+        );
+        replayedExisting = !!(res as { idempotentReplay?: boolean })
+          .idempotentReplay;
+        break;
+      }
+      case 'audit.event': {
+        const dto = await this.validatePayload(
+          SyncAuditPayloadDto,
+          cmd.payload,
+        );
+        await this.recordAuditEvent(businessId, dto, ctx);
+        break;
+      }
+      default:
+        throw new SyncRejection({
+          code: 'OFFLINE_COMMAND_UNSUPPORTED',
+          message: 'Unknown command kind.',
+        });
+    }
+
+    if (ctx.result) return SyncService.answerApplied(cmd.id, ctx.result);
+    if (replayedExisting) {
+      const stored = await this.prisma.syncCommand.findUnique({
+        where: {
+          restaurantId_commandId: {
+            restaurantId: businessId,
+            commandId: cmd.id,
+          },
+        },
+      });
+      if (stored) return SyncService.answerStored(cmd.id, stored);
+      // The key was used by a request outside the sync path: same command id
+      // reused for something else.
+      throw new SyncRejection({
+        code: 'OFFLINE_ID_CONFLICT',
+        message: 'This command id was already used.',
+      });
+    }
+    throw new Error('Offline command applied without a record');
+  }
+
+  /** Customers, coupons, points, delivery and app orders are online only (§2.2). */
+  private static assertCreateSupported(
+    dto: SyncCreateOrderPayloadDto,
+    offline: boolean,
+  ): void {
+    const unsupported =
+      dto.customerId ||
+      dto.customerInfo ||
+      dto.couponCode ||
+      dto.loyaltyRedemption ||
+      dto.deliveryLocation ||
+      dto.orderType === 'delivery' ||
+      dto.orderType === 'online' ||
+      (dto.orderSource && dto.orderSource !== 'pos') ||
+      dto.channel ||
+      (dto as { externalOrderId?: unknown }).externalOrderId ||
+      (offline && dto.managerApprovalToken);
+    if (unsupported) {
+      throw new SyncRejection({
+        code: 'OFFLINE_COMMAND_UNSUPPORTED',
+        message:
+          'Customers, coupons, points, delivery, app orders and approval tokens are online only.',
+      });
+    }
+  }
+
+  private static assertCapturedPrices(
+    fields: OfflineCommandFields,
+    lines: number,
+  ): void {
+    if (
+      fields.capturedUnitPrices &&
+      fields.capturedUnitPrices.length !== lines
+    ) {
+      throw new SyncRejection({
+        code: 'OFFLINE_COMMAND_INVALID',
+        message: 'capturedUnitPrices needs one price per item.',
+      });
+    }
+  }
+
+  /** `audit.event`: a local-only fact (reprint, drawer kick, discard, PIN lockout). */
+  private async recordAuditEvent(
+    businessId: string,
+    dto: SyncAuditPayloadDto,
+    ctx: OfflineContext,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      let orderId: string | null = null;
+      if (dto.orderId) {
+        const order = await tx.order.findFirst({
+          where: { id: dto.orderId, restaurantId: businessId },
+          select: { id: true },
+        });
+        if (!order) {
+          throw new SyncRejection({
+            code: 'OFFLINE_COMMAND_REJECTED',
+            message: 'Order not found.',
+          });
+        }
+        orderId = order.id;
+      }
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId: ctx.actor.userId,
+          action: `offline.${dto.event}`,
+          resource: orderId ? 'order' : 'device',
+          resourceId: orderId ?? ctx.deviceId,
+          details: {
+            source: 'offline',
+            deviceId: ctx.deviceId,
+            capturedAt: ctx.capturedAt.toISOString(),
+            ...(dto.reason && { reason: scrubFreeText(dto.reason) }),
+            ...(dto.count !== undefined && { count: dto.count }),
+          },
+        },
+      });
+      await ctx.commit(tx, { orderId });
+    });
+  }
+}

@@ -226,6 +226,11 @@ model BusinessUser {
   /// keep their member. A removed row grants nothing (every access check
   /// requires `active`) and is reused if the person is invited back.
   removedAt    DateTime? @map("removed_at")
+  /// OFF-03a (offline-write-brief §4.7, BE-OFF-08): when the member stopped
+  /// being active (suspended or removed); cleared on reactivation. Offline
+  /// replay accepts a command whose actor was active at `capturedAt`, i.e.
+  /// still active, or deactivated after the capture.
+  deactivatedAt DateTime? @map("deactivated_at")
 
   /// This member's default commission: `percentage` or `flat`, or NULL for
   /// none. A per-service rate on the catalog row overrides it -- the usual
@@ -1220,6 +1225,18 @@ model Order {
   /// AG-02: `ORDER_TAX_REGIMES`, set by the server only. `ecom_9_5`: the
   /// operator pays the GST (s.9(5)); no output GST, GSTR-1 Table 14(b).
   taxRegime               String                 @default("regular") @map("tax_regime")
+  /// OFF-03a (offline-write-brief §3.4, §7.1, §4.4, §4.8): set only by the
+  /// offline sync path. The device's capture time (the supply time), the
+  /// device that captured it, the local reference printed on the KOT and
+  /// provisional bill (`A1-0042`), the kitchen call label (`A12`), the flags
+  /// for the manager review queue, and (any order) the order a merge folded
+  /// this one into, so a round synced later is redirected there.
+  clientCapturedAt        DateTime?              @map("client_captured_at")
+  offlineDeviceId         String?                @map("offline_device_id")
+  offlineRef              String?                @map("offline_ref")
+  callLabel               String?                @map("call_label")
+  offlineFlags            String[]               @default([]) @map("offline_flags")
+  mergedIntoOrderId       String?                @map("merged_into_order_id")
   createdAt               DateTime               @default(now()) @map("created_at")
   updatedAt               DateTime               @updatedAt @map("updated_at")
   customer                Customer?              @relation(fields: [customerId], references: [id])
@@ -1255,6 +1272,7 @@ model Order {
   @@index([restaurantId, actualCompletionTime(sort: Desc)])
   @@index([restaurantId, qrDeviceHash])
   @@index([restaurantId, invoicedAt])
+  @@index([restaurantId, offlineRef])
   @@map("orders")
 }
 
@@ -1401,6 +1419,13 @@ model Payment {
   processedBy          String?    @map("processed_by")
   processedAt          DateTime?  @map("processed_at")
   settlementInfo       Json?      @map("settlement_info")
+  /// OFF-03a (offline-write-brief F2): SHA-256 fingerprint of the request
+  /// that first used `idempotencyKey`, so a retry replays the payment and a
+  /// reused key with another body is a 409 `IDEMPOTENCY_KEY_REUSED`. Null on
+  /// rows written before it existed (accepted as a replay).
+  idempotencyHash      String?    @map("idempotency_hash")
+  /// OFF-03a: the device's capture time of a payment synced from offline.
+  clientCapturedAt     DateTime?  @map("client_captured_at")
   deletedAt            DateTime?  @map("deleted_at")
   createdAt            DateTime   @default(now()) @map("created_at")
   updatedAt            DateTime   @updatedAt @map("updated_at")
@@ -2248,6 +2273,71 @@ model OfflineGrant {
   @@index([restaurantId, deviceId, issuedAt])
   @@index([expiresAt])
   @@map("offline_grants")
+}
+
+/// OFF-03a (offline-write-brief §3.6, §14): one row per offline command the
+/// server finished (applied, replayed as a no-op, or rejected), written in the
+/// same transaction as the command's effect, so a command applies exactly
+/// once. Deferred and retried commands are not stored. `hash` / `prevHash`
+/// keep the device's chain; `capBucket` / `capAmount` count the per-device,
+/// per-grant caps (cash, discounts above 20 %). No payload is kept. SQL-only
+/// FKs to restaurants and devices (ON DELETE CASCADE). Pruned after 30 days.
+model SyncCommand {
+  restaurantId String   @map("restaurant_id")
+  commandId    String   @map("command_id")
+  deviceId     String   @map("device_id")
+  seq          Int
+  hash         String
+  prevHash     String   @map("prev_hash")
+  kind         String
+  grantId      String   @map("grant_id")
+  actorUserId  String   @map("actor_user_id")
+  outcome      String
+  code         String?
+  orderId      String?  @map("order_id")
+  capBucket    String?  @map("cap_bucket")
+  capAmount    Decimal? @map("cap_amount") @db.Decimal(12, 2)
+  /// `{ refs, server, flags }` as answered (no payload, no customer data).
+  result       Json?
+  capturedAt   DateTime @map("captured_at")
+  appliedAt    DateTime @default(now()) @map("applied_at")
+
+  @@id([restaurantId, commandId])
+  @@index([deviceId, seq])
+  @@index([deviceId, grantId, capBucket])
+  @@index([appliedAt])
+  @@map("sync_commands")
+}
+
+/// OFF-03a: the last command each device's chain reached (highest `seq`
+/// verified, its hash), and when the chain was first seen broken (a gap or a
+/// `prevHash` that doesn't match). SQL-only FK to devices.
+model DeviceSyncState {
+  deviceId      String    @id @map("device_id")
+  restaurantId  String    @map("restaurant_id")
+  lastSeq       Int       @map("last_seq")
+  lastHash      String    @map("last_hash")
+  chainBrokenAt DateTime? @map("chain_broken_at")
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  @@index([restaurantId])
+  @@map("device_sync_state")
+}
+
+/// OFF-03a (offline-write-brief §3.7): server failures (5xx) per command, so a
+/// poison command is reported `stuck` after 3 while the rest flow. Cleared
+/// when the command finally applies. SQL-only FK to restaurants.
+model SyncCommandFailure {
+  restaurantId String   @map("restaurant_id")
+  commandId    String   @map("command_id")
+  deviceId     String   @map("device_id")
+  kind         String
+  attempts     Int      @default(1)
+  lastAt       DateTime @default(now()) @map("last_at")
+
+  @@id([restaurantId, commandId])
+  @@index([lastAt])
+  @@map("sync_command_failures")
 }
 
 /// TAURI-03: a short-lived, single-use pairing code (10 minutes). Only the

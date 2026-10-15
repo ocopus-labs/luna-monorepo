@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 741,
+  "routeCount": 742,
   "routes": [
     {
       "method": "GET",
@@ -14648,6 +14648,48 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/sync/commands",
+      "routePath": "/business/:businessId/sync/commands",
+      "controller": "SyncController",
+      "handler": "commands",
+      "file": "src/modules/sync/sync.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "pos"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": true,
+      "actorThrottle": {
+        "scope": "offline-sync",
+        "by": "device",
+        "limits": {
+          "burst": {
+            "ttl": 1000,
+            "limit": 5
+          },
+          "sustained": {
+            "ttl": 60000,
+            "limit": 120
+          }
+        }
+      },
       "cacheTtlSeconds": null
     },
     {

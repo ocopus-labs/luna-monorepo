@@ -7713,6 +7713,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/sync/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SyncController_commands"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/tables": {
         parameters: {
             query?: never;
@@ -17660,7 +17676,7 @@ export interface components {
             value: string | null;
             variancePct: string;
             /** @enum {string} */
-            verdict: "within" | "short_open" | "short_closed" | "over";
+            verdict: "over" | "within" | "short_open" | "short_closed";
         };
         PushAlertDto: {
             /** @description The lock-screen text: never an amount, a name or an item (D-B7). */
@@ -19386,6 +19402,44 @@ export interface components {
             disable: string;
             /** @description The extra feature to turn on (its dependencies come with it). */
             enable: string;
+        };
+        SyncCommandRefsDto: {
+            dailyNumber?: number;
+            invoiceNumber?: string;
+            orderId?: string;
+            orderNumber?: string;
+            paymentId?: string;
+        };
+        SyncCommandResultDto: {
+            /** @description Retry only: server failures so far. `stuck` after 3 while other commands succeed (§3.7). */
+            attempts?: number;
+            /** @description From ERROR_CODES. */
+            code?: string;
+            flags?: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+            id: string;
+            message?: string;
+            /** @enum {string} */
+            outcome: "applied" | "replayed" | "applied_with_flags" | "rejected" | "deferred" | "retry";
+            refs?: components["schemas"]["SyncCommandRefsDto"];
+            server?: components["schemas"]["SyncCommandServerDto"];
+            stuck?: boolean;
+        };
+        SyncCommandServerDto: {
+            balanceDue: number;
+            paymentStatus: string;
+            status: string;
+            total: number;
+        };
+        SyncCommandsDto: {
+            /** @description Signed offline commands (`OfflineCommand` in @ocopus/domain), in device `seq` order. 1–50 per batch, at most 1 MB. */
+            commands: {
+                [key: string]: unknown;
+            }[];
+        };
+        SyncCommandsResponseDto: {
+            /** @description The change-feed cursor after this batch (`GET …/pos/changes?since=`), so the device’s own writes don’t echo as refetches. */
+            cursor: string;
+            results: components["schemas"]["SyncCommandResultDto"][];
         };
         SyncMenuDto: {
             /**
@@ -31556,7 +31610,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": Record<string, never>;
+                };
             };
         };
     };
@@ -32107,7 +32163,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": Record<string, never>;
+                };
             };
         };
     };
@@ -34300,6 +34358,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncStateResponseDto"];
+                };
+            };
+        };
+    };
+    SyncController_commands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyncCommandsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncCommandsResponseDto"];
                 };
             };
         };

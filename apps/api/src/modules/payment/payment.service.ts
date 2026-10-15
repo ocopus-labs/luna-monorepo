@@ -60,6 +60,15 @@ import type {
 } from './dto/payment-finance.dto';
 import { foldPaymentSummary, toMinorUnits } from './payment-summary';
 import {
+  offlineCapUsed,
+  type OfflineContext,
+} from 'src/lib/sync/offline-context';
+// From its file, not the barrel: specs stub 'src/lib/common'.
+import {
+  assertSameRequest as assertSamePaymentRequest,
+  requestFingerprint as paymentFingerprint,
+} from 'src/lib/common/utils/idempotency.util';
+import {
   SETTLED_PAYMENT_STATUSES,
   assertNoArmedGatewayAttempt,
   clearGatewayAttempts,
@@ -354,10 +363,21 @@ export class PaymentService {
     staffId: string,
     dto: CreatePaymentDto,
     context?: { ipAddress?: string; userAgent?: string },
+    /**
+     * OFF-03a: a payment replayed from a device (built by the sync endpoint
+     * from a verified command, never from a body): the device's payment id,
+     * its capture time, the per-device cash cap, and the `sync_commands` row
+     * written in the payment transaction.
+     */
+    offline?: OfflineContext,
   ) {
-    // Idempotency pre-check (fast path for serial retries; the DB unique
-    // constraint on (restaurantId, idempotencyKey) is the authoritative guard
-    // against concurrent duplicates — see the try/catch around the transaction).
+    // Idempotent retry (offline-write-brief F2, OFF-03a): a key already used
+    // replays the payment it recorded, as order creation does; the same key
+    // with another body is a 409 IDEMPOTENCY_KEY_REUSED. The fast path for
+    // serial retries; the DB unique constraint on (restaurantId,
+    // idempotencyKey) is the authoritative guard against concurrent sends —
+    // see the try/catch around the transaction.
+    const fingerprint = paymentFingerprint(dto);
     const existingPayment = await this.prisma.payment.findFirst({
       where: {
         restaurantId: businessId,
@@ -365,9 +385,16 @@ export class PaymentService {
       },
     });
     if (existingPayment) {
-      throw new ConflictException(
-        'Duplicate payment: this request has already been processed',
-      );
+      return this.replayPayment(businessId, existingPayment, fingerprint);
+    }
+    // OFF-03a: a client-minted payment id (UUIDv7) is the primary key on the
+    // sync path; taken already (anywhere) is one generic answer.
+    if (offline?.fields.paymentId) {
+      const taken = await this.prisma.payment.findUnique({
+        where: { id: offline.fields.paymentId },
+        select: { id: true },
+      });
+      if (taken) throw PaymentService.offlineIdConflict();
     }
 
     // Fast-path validation on a plain read; re-validated under the row lock.
@@ -377,7 +404,11 @@ export class PaymentService {
     if (!preview) {
       throw new NotFoundException('Order not found');
     }
-    PaymentService.assertPayable(preview, dto.amount);
+    // OFF-03a: cash a till took offline is real money in the drawer: it is
+    // always recorded (never refused for the balance), see
+    // offlineCashPayability. Every other payment is checked as before.
+    const offlineCash = !!offline && !offline.online && dto.method === 'cash';
+    if (!offlineCash) PaymentService.assertPayable(preview, dto.amount);
 
     PaymentService.assertManualMethod(dto.method);
 
@@ -404,16 +435,41 @@ export class PaymentService {
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
         const order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
-        const balanceDue = PaymentService.assertPayable(order, dto.amount);
+        let balanceDue: number;
+        let applied = dto.amount;
+        let touchOrder = true;
+        if (offlineCash) {
+          const p = PaymentService.offlineCashPayability(order, dto.amount);
+          balanceDue = p.balanceDue;
+          applied = p.applied;
+          touchOrder = p.touchOrder;
+          if (p.excess > 0.005) {
+            // More cash than the server's bill (re-priced, paid twice by two
+            // tills, voided meanwhile): the excess is owed back, flagged.
+            offline!.flags.add('overpaid_offline');
+            offline!.notes.overpaid = {
+              amount: dto.amount,
+              applied,
+              excess: p.excess,
+            };
+          }
+        } else {
+          balanceDue = PaymentService.assertPayable(order, dto.amount);
+        }
         // A gateway charge that may have taken money guards the order
         // (BE-POS-06): don't let a second payment land on top of it.
         await assertNoArmedGatewayAttempt(tx, businessId, dto.orderId);
-        const newBalance = roundMoney(balanceDue - dto.amount);
+        const newBalance = roundMoney(balanceDue - applied);
         const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
         const taxDetails = PaymentService.taxDetailsFor(order.pricing);
 
         const payment = await tx.payment.create({
           data: {
+            ...(offline && {
+              ...(offline.fields.paymentId && { id: offline.fields.paymentId }),
+              clientCapturedAt: offline.capturedAt,
+            }),
+            idempotencyHash: fingerprint,
             paymentNumber,
             restaurantId: businessId,
             orderId: dto.orderId,
@@ -447,7 +503,7 @@ export class PaymentService {
         // Invoice number when the order becomes fully paid (tax enabled),
         // inside this transaction.
         const invoiceNumber =
-          newPaymentStatus === 'paid'
+          touchOrder && newPaymentStatus === 'paid'
             ? await this.assignInvoiceNumber(tx, businessId, order)
             : undefined;
 
@@ -468,16 +524,20 @@ export class PaymentService {
           },
         });
 
-        // Single atomic order update (balance + status + audit trail)
+        // Single atomic order update (balance + status + audit trail). An
+        // offline cash payment on an order already settled or cancelled
+        // leaves its state alone (the excess is flagged for a refund).
         await tx.order.updateMany({
           where: { id: dto.orderId, restaurantId: businessId },
-          data: {
-            balanceDue: newBalance,
-            paymentStatus: newPaymentStatus,
-            auditTrail: existingAuditTrail as unknown as object[],
-            ...(invoiceNumber && { invoiceNumber }),
-            ...invoicedAtStamp(newPaymentStatus, order),
-          },
+          data: touchOrder
+            ? {
+                balanceDue: newBalance,
+                paymentStatus: newPaymentStatus,
+                auditTrail: existingAuditTrail as unknown as object[],
+                ...(invoiceNumber && { invoiceNumber }),
+                ...invoicedAtStamp(newPaymentStatus, order),
+              }
+            : { auditTrail: existingAuditTrail as unknown as object[] },
         });
         // The rollup (BE-ANA-10): this bill may have been invoiced now. Same
         // transaction, savepointed: never blocks the payment.
@@ -485,7 +545,7 @@ export class PaymentService {
 
         // A paid order can't also have an open "I paid" self-report, or an
         // unarmed gateway attempt left from a charge that never ran.
-        if (newPaymentStatus === 'paid') {
+        if (touchOrder && newPaymentStatus === 'paid') {
           await supersedePendingSelfReport(tx, businessId, dto.orderId);
           await clearGatewayAttempts(tx, businessId, dto.orderId);
         }
@@ -525,10 +585,47 @@ export class PaymentService {
               paymentId: payment.id,
               description: `Cash payment for order ${order.orderNumber}`,
               performedBy: staffId,
-              performedAt: new Date().toISOString(),
+              // Offline: when the cash was taken, not when it synced.
+              performedAt: (offline?.capturedAt ?? new Date()).toISOString(),
             },
             tx,
           );
+        }
+        // OFF-03a (brief §8.3, F7): the drawer it lands in is the one open
+        // now. Cash taken before that session opened (or with none open)
+        // belongs to an earlier count: flag it for the manager. Attaching it
+        // to the session open at capture is OFF-06.
+        if (offlineCash) {
+          const open = await tx.cashDrawerSession.findFirst({
+            where: { restaurantId: businessId, status: 'open' },
+            select: { openedAt: true },
+          });
+          if (
+            drawerRecorded === false ||
+            !open ||
+            open.openedAt.getTime() > offline!.capturedAt.getTime()
+          ) {
+            offline!.flags.add('late_cash');
+          }
+        }
+
+        // OFF-03a: cash taken offline counts against the device's cap for
+        // this offline period (the grant in force). Above it the money is
+        // still recorded (the guest paid) and the manager sees a flag.
+        if (offline && !offline.online && dto.method === 'cash') {
+          const used = await offlineCapUsed(tx, businessId, offline, 'cash');
+          const cap = offline.grant?.claims.limits.cashPerPeriod ?? 0;
+          if (used + dto.amount > cap + 0.005) {
+            offline.flags.add('cash_over_offline_cap');
+            offline.notes.cashOverCap = { cap, usedThisPeriod: used };
+          }
+          offline.cap = { bucket: 'cash', amount: dto.amount };
+        }
+        if (offline) {
+          await offline.commit(tx, {
+            orderId: dto.orderId,
+            paymentId: payment.id,
+          });
         }
 
         return {
@@ -541,6 +638,16 @@ export class PaymentService {
       });
     } catch (error) {
       if (this.isIdempotencyConflict(error)) {
+        // Lost a race with a concurrent send of the same key: replay the
+        // winner's payment (or 409 when the bodies differ).
+        const winner = await this.prisma.payment.findFirst({
+          where: {
+            restaurantId: businessId,
+            idempotencyKey: dto.idempotencyKey,
+          },
+        });
+        if (winner) return this.replayPayment(businessId, winner, fingerprint);
+        if (offline) throw PaymentService.offlineIdConflict();
         throw new ConflictException(
           'Duplicate payment: this request has already been processed',
         );
@@ -566,6 +673,52 @@ export class PaymentService {
         drawerRecorded: outcome.drawerRecorded,
       }),
       ...(drawerWarning && { drawerWarning }),
+    };
+  }
+
+  /** OFF-03a: a client-minted payment id already taken (deliberately generic). */
+  static offlineIdConflict(): ConflictException {
+    return new ConflictException({
+      code: 'OFFLINE_ID_CONFLICT',
+      message: 'This id is already in use. Record the payment again.',
+    });
+  }
+
+  /**
+   * The answer to a retried payment (F2): the payment the key recorded and
+   * the order's balance now, flagged `idempotentReplay`. A key reused with a
+   * different body is a 409 `IDEMPOTENCY_KEY_REUSED` (rows from before the
+   * fingerprint existed are accepted). Nothing is written: no second drawer
+   * entry, no second invoice number.
+   */
+  private async replayPayment(
+    businessId: string,
+    payment: Payment & { idempotencyHash?: string | null },
+    fingerprint: string,
+  ) {
+    // A row from before fingerprints (no hash) or a deleted payment can't
+    // prove the retry is the same request: refuse as before (409), so an old
+    // key can't read back someone else's payment (its contact details).
+    if (!payment.idempotencyHash || payment.deletedAt) {
+      throw new ConflictException(
+        'Duplicate payment: this request has already been processed',
+      );
+    }
+    assertSamePaymentRequest(payment.idempotencyHash, fingerprint);
+    const order = await this.prisma.order.findFirst({
+      where: { id: payment.orderId, restaurantId: businessId },
+      select: { paymentStatus: true, balanceDue: true },
+    });
+    const change = Number(
+      (payment.receipt as { change?: unknown } | null)?.change ?? 0,
+    );
+    return {
+      message: 'Payment processed successfully',
+      payment,
+      change: change > 0 ? change : undefined,
+      orderPaymentStatus: order?.paymentStatus ?? 'paid',
+      remainingBalance: Number(order?.balanceDue ?? 0),
+      idempotentReplay: true as const,
     };
   }
 
@@ -639,6 +792,45 @@ export class PaymentService {
    * Validate an order can take `amount` and return its current balance due.
    * Used both as a fast pre-check and, authoritatively, under the row lock.
    */
+  /**
+   * OFF-03a: how an offline cash payment lands. The cash is in the drawer, so
+   * it is always recorded: up to the balance it pays the bill; above it (or
+   * on an order already settled or cancelled) the excess is owed back and
+   * flagged. App orders still take no till money.
+   */
+  static offlineCashPayability(
+    order: {
+      paymentStatus: string;
+      status: string;
+      balanceDue: unknown;
+      orderSource?: string | null;
+    },
+    amount: number,
+  ): {
+    balanceDue: number;
+    applied: number;
+    excess: number;
+    touchOrder: boolean;
+  } {
+    if (order.orderSource === 'aggregator') {
+      PaymentService.assertPayable(order, amount);
+    }
+    if (
+      order.status === 'cancelled' ||
+      SETTLED_ORDER_STATUSES.includes(order.paymentStatus)
+    ) {
+      return { balanceDue: 0, applied: 0, excess: amount, touchOrder: false };
+    }
+    const balanceDue = Math.max(0, Number(order.balanceDue) || 0);
+    const applied = roundMoney(Math.min(amount, balanceDue));
+    return {
+      balanceDue,
+      applied,
+      excess: roundMoney(amount - applied),
+      touchOrder: true,
+    };
+  }
+
   private static assertPayable(
     order: {
       paymentStatus: string;

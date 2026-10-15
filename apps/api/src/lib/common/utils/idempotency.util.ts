@@ -1,5 +1,8 @@
 import { createHash } from 'crypto';
 import { ConflictException } from '@nestjs/common';
+// JSON with object keys sorted, so key order never changes the hash. Shared
+// with the devices (OFF-03a): both sides fingerprint the same bytes.
+import { canonical } from '@ocopus/domain';
 
 /**
  * Client idempotency keys for create endpoints (orders, refunds).
@@ -15,20 +18,6 @@ import { ConflictException } from '@nestjs/common';
  * client bug, and replaying the first result would hide it, so it is refused
  * with `IDEMPOTENCY_KEY_REUSED`.
  */
-
-/** JSON with object keys sorted, so key order never changes the hash. */
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === 'object' && !(value instanceof Date)) {
-    return Object.fromEntries(
-      Object.keys(value as Record<string, unknown>)
-        .filter((k) => (value as Record<string, unknown>)[k] !== undefined)
-        .sort()
-        .map((k) => [k, canonical((value as Record<string, unknown>)[k])]),
-    );
-  }
-  return value;
-}
 
 /** Fingerprint of a request body, excluding the key itself. */
 export function requestFingerprint(body: object): string {

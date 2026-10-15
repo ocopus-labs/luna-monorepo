@@ -187,6 +187,10 @@ Table business_users {
 stays with `status = \'removed\'` so past rota, leave and clock history
 keep their member. A removed row grants nothing (every access check
 requires `active`) and is reused if the person is invited back.']
+  deactivatedAt DateTime [note: 'OFF-03a (offline-write-brief §4.7, BE-OFF-08): when the member stopped
+being active (suspended or removed); cleared on reactivation. Offline
+replay accepts a command whose actor was active at `capturedAt`, i.e.
+still active, or deactivated after the capture.']
   commissionType String [note: 'This member\'s default commission: `percentage` or `flat`, or NULL for
 none. A per-service rate on the catalog row overrides it -- the usual
 salon arrangement is one rate per stylist with exceptions for particular
@@ -998,6 +1002,17 @@ the older free-text analytics label.']
 Unique per business and channel, so one app order is keyed in once.']
   taxRegime String [not null, default: 'regular', note: 'AG-02: `ORDER_TAX_REGIMES`, set by the server only. `ecom_9_5`: the
 operator pays the GST (s.9(5)); no output GST, GSTR-1 Table 14(b).']
+  clientCapturedAt DateTime [note: 'OFF-03a (offline-write-brief §3.4, §7.1, §4.4, §4.8): set only by the
+offline sync path. The device\'s capture time (the supply time), the
+device that captured it, the local reference printed on the KOT and
+provisional bill (`A1-0042`), the kitchen call label (`A12`), the flags
+for the manager review queue, and (any order) the order a merge folded
+this one into, so a round synced later is redirected there.']
+  offlineDeviceId String
+  offlineRef String
+  callLabel String
+  offlineFlags String[] [not null]
+  mergedIntoOrderId String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   customer customers
@@ -1139,6 +1154,11 @@ Table payments {
   processedBy String
   processedAt DateTime
   settlementInfo Json
+  idempotencyHash String [note: 'OFF-03a (offline-write-brief F2): SHA-256 fingerprint of the request
+that first used `idempotencyKey`, so a retry replays the payment and a
+reused key with another body is a 409 `IDEMPOTENCY_KEY_REUSED`. Null on
+rows written before it existed (accepted as a replay).']
+  clientCapturedAt DateTime [note: 'OFF-03a: the device\'s capture time of a payment synced from offline.']
   deletedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
@@ -1811,6 +1831,68 @@ Table offline_grants {
 exact signed claims, so replay (OFF-03a) can check a command\'s grantId and
 its caps. Display names, roles, caps and limits only. Kept 30 days past
 expiry. SQL-only FK to restaurants (ON DELETE CASCADE).'
+}
+
+Table sync_commands {
+  restaurantId String [not null]
+  commandId String [not null]
+  deviceId String [not null]
+  seq Int [not null]
+  hash String [not null]
+  prevHash String [not null]
+  kind String [not null]
+  grantId String [not null]
+  actorUserId String [not null]
+  outcome String [not null]
+  code String
+  orderId String
+  capBucket String
+  capAmount Decimal
+  result Json [note: '`{ refs, server, flags }` as answered (no payload, no customer data).']
+  capturedAt DateTime [not null]
+  appliedAt DateTime [default: `now()`, not null]
+
+  indexes {
+    (restaurantId, commandId) [pk]
+  }
+
+  Note: 'OFF-03a (offline-write-brief §3.6, §14): one row per offline command the
+server finished (applied, replayed as a no-op, or rejected), written in the
+same transaction as the command\'s effect, so a command applies exactly
+once. Deferred and retried commands are not stored. `hash` / `prevHash`
+keep the device\'s chain; `capBucket` / `capAmount` count the per-device,
+per-grant caps (cash, discounts above 20 %). No payload is kept. SQL-only
+FKs to restaurants and devices (ON DELETE CASCADE). Pruned after 30 days.'
+}
+
+Table device_sync_state {
+  deviceId String [pk]
+  restaurantId String [not null]
+  lastSeq Int [not null]
+  lastHash String [not null]
+  chainBrokenAt DateTime
+  updatedAt DateTime [default: `now()`, not null]
+
+  Note: 'OFF-03a: the last command each device\'s chain reached (highest `seq`
+verified, its hash), and when the chain was first seen broken (a gap or a
+`prevHash` that doesn\'t match). SQL-only FK to devices.'
+}
+
+Table sync_command_failures {
+  restaurantId String [not null]
+  commandId String [not null]
+  deviceId String [not null]
+  kind String [not null]
+  attempts Int [not null, default: 1]
+  lastAt DateTime [default: `now()`, not null]
+
+  indexes {
+    (restaurantId, commandId) [pk]
+  }
+
+  Note: 'OFF-03a (offline-write-brief §3.7): server failures (5xx) per command, so a
+poison command is reported `stuck` after 3 while the rest flow. Cleared
+when the command finally applies. SQL-only FK to restaurants.'
 }
 
 Table device_pairing_codes {

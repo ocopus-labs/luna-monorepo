@@ -1,0 +1,285 @@
+import type { Prisma } from '@prisma/client';
+import type {
+  OfflineApproval,
+  OfflineCaps,
+  OfflineCommandFields,
+  OfflineCommandKind,
+  OfflineFlag,
+  OfflineGrantClaims,
+  OfflineGrantStaff,
+} from '@ocopus/domain';
+
+/**
+ * What a service method needs to know when it applies an offline command
+ * (OFF-03a, offline-write-brief §3.6 step 5). The sync endpoint builds it
+ * from a verified command; nothing in it ever comes from a plain HTTP body.
+ *
+ * The method does its normal work with the extra rules the sync path allows
+ * (client-minted ids, price-book pricing, commit-and-flag instead of refuse)
+ * and calls {@link OfflineContext.commit} **inside its own transaction**, so
+ * the `sync_commands` row that makes the command exactly-once commits or
+ * rolls back with the effect (CLAUDE.md money-path rule).
+ */
+export interface OfflineContext {
+  commandId: string;
+  kind: OfflineCommandKind;
+  deviceId: string;
+  seq: number;
+  /** SHA-256 hex of the command's signing input. */
+  hash: string;
+  prevHash: string;
+  capturedAt: Date;
+  /** The cited grant id, or `'online'`. */
+  grantId: string;
+  /** Captured while online: online rules apply (no grant caps). */
+  online: boolean;
+  /** The person who captured it, as the server resolved them. */
+  actor: { userId: string; name: string; role: string };
+  /** Their grant entry (offline only). */
+  grantStaff?: OfflineGrantStaff;
+  /** The grant's signed claims and issue time (offline only). */
+  grant?: { claims: OfflineGrantClaims; issuedAt: Date; expiresAt: Date };
+  menuRevision: number;
+  fields: OfflineCommandFields;
+  approval?: OfflineApproval;
+  /**
+   * The approver when `approval` checked out at replay (a MANAGER+ member at
+   * capture, in the cited grant with `approveOffline`). Absent = no usable
+   * approval: the actor's own caps apply.
+   */
+  approver?: { userId: string; caps: OfflineCaps };
+  /** Flags for the review queue, added by the service as it applies. */
+  flags: Set<OfflineFlag>;
+  /** Details for the audit row (both figures of a re-price, …). */
+  notes: Record<string, unknown>;
+  /** The command was already in effect (a void of a cancelled line…): `replayed`. */
+  noop: boolean;
+  /** A per-device, per-grant cap this command counts against. */
+  cap?: { bucket: OfflineCapBucket; amount: number };
+  /** Set once committed: what was stored and is answered. */
+  result?: OfflineCommandResult;
+  commit(
+    tx: Prisma.TransactionClient,
+    refs: { orderId?: string | null; paymentId?: string | null },
+  ): Promise<OfflineCommandResult>;
+}
+
+export type OfflineCapBucket = 'cash' | 'discount_above_staff';
+
+/** What a finished command answers (stored in `sync_commands.result`). */
+export interface OfflineCommandResult {
+  outcome: 'applied' | 'applied_with_flags' | 'replayed';
+  refs: {
+    orderId?: string;
+    orderNumber?: string;
+    dailyNumber?: number;
+    paymentId?: string;
+    invoiceNumber?: string;
+  };
+  server?: {
+    total: number;
+    balanceDue: number;
+    paymentStatus: string;
+    status: string;
+  };
+  flags: OfflineFlag[];
+}
+
+export interface OfflineContextInit {
+  restaurantId: string;
+  commandId: string;
+  kind: OfflineCommandKind;
+  deviceId: string;
+  seq: number;
+  hash: string;
+  prevHash: string;
+  capturedAt: Date;
+  grantId: string;
+  online: boolean;
+  actor: { userId: string; name: string; role: string };
+  grantStaff?: OfflineGrantStaff;
+  grant?: { claims: OfflineGrantClaims; issuedAt: Date; expiresAt: Date };
+  menuRevision: number;
+  fields: OfflineCommandFields;
+  approval?: OfflineApproval;
+  approver?: { userId: string; caps: OfflineCaps };
+  /** Flags the sync layer already knows (chain_broken, clock_suspect). */
+  flags?: OfflineFlag[];
+}
+
+/**
+ * How much of a per-device cap this offline period already used: the sum of
+ * the amounts of commands this device recorded under the same grant (the
+ * grant in force during an outage is the offline period, §8.1, §9).
+ */
+export async function offlineCapUsed(
+  db: {
+    syncCommand: Pick<Prisma.TransactionClient['syncCommand'], 'aggregate'>;
+  },
+  restaurantId: string,
+  ctx: Pick<OfflineContext, 'deviceId' | 'grantId'>,
+  bucket: OfflineCapBucket,
+): Promise<number> {
+  const agg = await db.syncCommand.aggregate({
+    where: {
+      restaurantId,
+      deviceId: ctx.deviceId,
+      grantId: ctx.grantId,
+      capBucket: bucket,
+    },
+    _sum: { capAmount: true },
+  });
+  return Number(agg._sum.capAmount ?? 0);
+}
+
+const num = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/**
+ * Build the context. `commit` writes, in the caller's transaction: the
+ * order's offline flags (merged, never removed), the `sync_commands` row
+ * (its primary key is the exactly-once guard: a concurrent duplicate fails
+ * the insert and rolls the whole effect back) and one audit row with the
+ * capture facts (§13.5). Every write is scoped by `restaurantId`.
+ */
+export function createOfflineContext(init: OfflineContextInit): OfflineContext {
+  const ctx: OfflineContext = {
+    commandId: init.commandId,
+    kind: init.kind,
+    deviceId: init.deviceId,
+    seq: init.seq,
+    hash: init.hash,
+    prevHash: init.prevHash,
+    capturedAt: init.capturedAt,
+    grantId: init.grantId,
+    online: init.online,
+    actor: init.actor,
+    ...(init.grantStaff && { grantStaff: init.grantStaff }),
+    ...(init.grant && { grant: init.grant }),
+    menuRevision: init.menuRevision,
+    fields: init.fields,
+    ...(init.approval && { approval: init.approval }),
+    ...(init.approver && { approver: init.approver }),
+    flags: new Set(init.flags ?? []),
+    notes: {},
+    noop: false,
+    async commit(tx, refs) {
+      if (ctx.result) {
+        throw new Error('Offline command committed twice');
+      }
+      const restaurantId = init.restaurantId;
+      const orderId = refs.orderId ?? null;
+      const flags = [...ctx.flags].sort();
+      if (orderId && flags.length > 0) {
+        await tx.$executeRaw`
+          UPDATE "orders"
+          SET "offline_flags" = (
+            SELECT COALESCE(array_agg(DISTINCT f ORDER BY f), ARRAY[]::text[])
+            FROM unnest("offline_flags" || ${flags}::text[]) AS f
+          )
+          WHERE "id" = ${orderId} AND "restaurant_id" = ${restaurantId}
+        `;
+      }
+      const order = orderId
+        ? await tx.order.findFirst({
+            where: { id: orderId, restaurantId },
+            select: {
+              id: true,
+              orderNumber: true,
+              dailyNumber: true,
+              invoiceNumber: true,
+              pricing: true,
+              balanceDue: true,
+              paymentStatus: true,
+              status: true,
+            },
+          })
+        : null;
+      const outcome: OfflineCommandResult['outcome'] = ctx.noop
+        ? 'replayed'
+        : flags.length > 0
+          ? 'applied_with_flags'
+          : 'applied';
+      const result: OfflineCommandResult = {
+        outcome,
+        refs: {
+          ...(order && {
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            ...(order.dailyNumber != null && {
+              dailyNumber: order.dailyNumber,
+            }),
+            ...(order.invoiceNumber && { invoiceNumber: order.invoiceNumber }),
+          }),
+          ...(refs.paymentId && { paymentId: refs.paymentId }),
+        },
+        ...(order && {
+          server: {
+            total: num((order.pricing as { total?: unknown } | null)?.total),
+            balanceDue: num(order.balanceDue),
+            paymentStatus: order.paymentStatus,
+            status: order.status,
+          },
+        }),
+        flags,
+      };
+      await tx.syncCommand.create({
+        data: {
+          restaurantId,
+          commandId: ctx.commandId,
+          deviceId: ctx.deviceId,
+          seq: ctx.seq,
+          hash: ctx.hash,
+          prevHash: ctx.prevHash,
+          kind: ctx.kind,
+          grantId: ctx.grantId,
+          actorUserId: ctx.actor.userId,
+          outcome,
+          orderId,
+          ...(ctx.cap && {
+            capBucket: ctx.cap.bucket,
+            capAmount: ctx.cap.amount,
+          }),
+          result: result as unknown as Prisma.InputJsonValue,
+          capturedAt: ctx.capturedAt,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          restaurantId,
+          userId: ctx.actor.userId,
+          action: 'sync.command_applied',
+          resource: orderId ? 'order' : 'device',
+          resourceId: orderId ?? ctx.deviceId,
+          details: {
+            source: ctx.online ? 'online' : 'offline',
+            kind: ctx.kind,
+            commandId: ctx.commandId,
+            deviceId: ctx.deviceId,
+            seq: ctx.seq,
+            grantId: ctx.grantId,
+            capturedAt: ctx.capturedAt.toISOString(),
+            outcome,
+            ...(flags.length > 0 && { flags }),
+            // Only an approver the server verified (in the grant, MANAGER+,
+            // active at capture); a claim it refused is kept apart.
+            ...(ctx.approver && {
+              approval: 'offline_device_pin',
+              approvedBy: ctx.approver.userId,
+            }),
+            ...(ctx.approval &&
+              !ctx.approver && {
+                approvalRefused: true,
+              }),
+            ...(Object.keys(ctx.notes).length > 0 && { notes: ctx.notes }),
+          } as Prisma.InputJsonValue,
+        },
+      });
+      ctx.result = result;
+      return result;
+    },
+  };
+  return ctx;
+}

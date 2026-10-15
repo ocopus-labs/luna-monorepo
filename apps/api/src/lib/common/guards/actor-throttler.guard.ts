@@ -54,6 +54,24 @@ export interface ActorThrottleOptions {
   scope: string;
   /** Named windows; every one must have room for the request to pass. */
   limits: Record<string, ActorThrottleLimit>;
+  /**
+   * Who is counted: the signed-in user (default), or the verified device
+   * (OFF-03a: the offline sync batch is one budget per till, whoever is
+   * signed in; a request without a verified device falls back to the user).
+   */
+  by?: 'actor' | 'device';
+}
+
+/** `device:<id>:biz:<businessId>` for a verified device, else the actor key. */
+export function deviceThrottleTracker(
+  req: ActorThrottleRequest & { ocopusDevice?: { id?: unknown } | null },
+): string {
+  const deviceId = req.ocopusDevice?.id;
+  const businessId = req.params?.businessId ?? '-';
+  if (typeof deviceId === 'string' && deviceId !== '') {
+    return `device:${deviceId}:biz:${businessId}`;
+  }
+  return actorThrottleTracker(req);
 }
 
 export const ACTOR_THROTTLE_KEY = 'ocopus:actor-throttle';
@@ -92,7 +110,10 @@ export class ActorThrottlerGuard implements CanActivate {
     if (!options) return true;
 
     const req = context.switchToHttp().getRequest<ActorThrottleRequest>();
-    const tracker = actorThrottleTracker(req);
+    const tracker =
+      options.by === 'device'
+        ? deviceThrottleTracker(req)
+        : actorThrottleTracker(req);
 
     for (const [name, { ttl, limit }] of Object.entries(options.limits)) {
       const throttlerName = `actor-${options.scope}-${name}`;

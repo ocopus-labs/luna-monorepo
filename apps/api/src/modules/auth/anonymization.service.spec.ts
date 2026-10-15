@@ -292,6 +292,7 @@ describe('AnonymizationService.anonymizeUser — team invitations', () => {
       session: { deleteMany: jest.fn() },
       account: { deleteMany: jest.fn() },
       auditLog: { updateMany: jest.fn() },
+      syncCommand: { updateMany: jest.fn() },
     };
     const prisma = {
       $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
@@ -303,6 +304,11 @@ describe('AnonymizationService.anonymizeUser — team invitations', () => {
     // Their daily summary recipients go too: nothing more is sent (R7).
     expect(tx.notificationRecipient.deleteMany).toHaveBeenCalledWith({
       where: { userId: 'u-1' },
+    });
+    // OFF-03a: synced offline commands they captured lose their user id.
+    expect(tx.syncCommand.updateMany).toHaveBeenCalledWith({
+      where: { actorUserId: 'u-1' },
+      data: { actorUserId: expect.stringMatching(/^REDACTED-/) },
     });
 
     const calls = tx.teamInvitation.updateMany.mock.calls as unknown as [
@@ -370,6 +376,7 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
       session: { deleteMany: jest.fn() },
       account: { deleteMany: jest.fn() },
       auditLog: { updateMany: jest.fn() },
+      syncCommand: { updateMany: jest.fn() },
     };
   }
   const run = async (tx: ReturnType<typeof makeTx>) => {

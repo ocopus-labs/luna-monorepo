@@ -125,6 +125,16 @@ These are the compliance controls already in place — they form a foundation to
 | Customer data | None in the summary (aggregates, item and stock names, the drawer closer's first name) | Good |
 | Retention | Rows of a member who left stay until removed; `webhook_events` keeps keyed sender hashes | Gap: no sweep yet |
 
+### Offline sync (2026-10, OFF-03a, offline-write-brief §3.6)
+
+| Control | Implementation | Status |
+|---------|---------------|--------|
+| Customer data | None: offline commands can't carry a customer, coupon, points or delivery address (refused `OFFLINE_COMMAND_UNSUPPORTED`); `sync_commands.result` holds refs, totals and flags only; no payload is stored | Good |
+| Staff identifiers | `sync_commands.actor_user_id` (operational, pseudonymous); `anonymizeUser` rewrites it to `REDACTED-<hash>`; the `sync.command_applied` audit row carries the verified approver id like other audit details | Good |
+| Free text | `audit.event` reason ≤ 60 chars with phone/email-looking runs replaced (`scrubFreeText`); void/discount/status reasons follow the online routes (audit details are not redacted at a customer's erasure) | Acceptable |
+| Retention | `sync_commands` and `sync_command_failures` deleted after 30 days (`SyncRetentionService`); `device_sync_state` lives with the device | Good |
+| Export | The staff data export covers the matching `sync.command_applied` audit rows; `sync_commands` itself is not exported (same facts) | Acceptable |
+
 ### Legal Pages
 
 | Page | Route | Last Updated |

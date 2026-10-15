@@ -2204,6 +2204,100 @@ export const ERROR_CODES = {
     description:
       'The server has no offline grant signing key configured (`OFFLINE_GRANT_SIGNING_KEY`). Online use is unaffected.',
   },
+  // ── Offline sync (OFF-03a): per-command codes in a 200 batch answer ───
+  OFFLINE_SYNC_DEVICE_INELIGIBLE: {
+    httpStatus: 403,
+    area: 'devices',
+    description:
+      'Only a shared device paired to this business, signed in on that device, can upload offline commands (not a personal phone, a browser or a support session).',
+  },
+  OFFLINE_BATCH_INVALID: {
+    httpStatus: 400,
+    area: 'devices',
+    description: 'The sync batch is malformed: `commands` must be a list of 1–50 commands, at most 1 MB.',
+  },
+  OFFLINE_COMMAND_INVALID: {
+    httpStatus: null,
+    area: 'devices',
+    description:
+      'A command’s envelope or payload is malformed (wrong version, ids, seq, time, kind or DTO). Rejected; the device puts it in review.',
+  },
+  OFFLINE_SIGNATURE_INVALID: {
+    httpStatus: null,
+    area: 'devices',
+    description:
+      'The command’s capture signature does not verify with the device’s registered key, or it names another device or business. Rejected and not stored.',
+  },
+  OFFLINE_SEQ_REPLAYED: {
+    httpStatus: null,
+    area: 'devices',
+    description:
+      'Another command already used this device sequence number. Rejected: a device never reuses a `seq`.',
+  },
+  OFFLINE_ID_CONFLICT: {
+    httpStatus: null,
+    area: 'devices',
+    description:
+      'A client-minted order, line or payment id is already taken. Rejected; deliberately says nothing about whose.',
+  },
+  OFFLINE_GRANT_UNKNOWN: {
+    httpStatus: null,
+    area: 'devices',
+    description: 'The command cites an offline grant that was never issued to this device and business.',
+  },
+  OFFLINE_GRANT_EXPIRED: {
+    httpStatus: null,
+    area: 'devices',
+    description:
+      'The command was captured after its grant expired (10 minutes’ grace). New orders stop when a grant expires.',
+  },
+  OFFLINE_ACTOR_NOT_MEMBER: {
+    httpStatus: null,
+    area: 'devices',
+    description:
+      'The person who captured the command was not an active member with that role at capture time, or is not in the cited grant (or, online, is not the person signed in). A manager can adopt it in review.',
+  },
+  OFFLINE_ACTION_NOT_ALLOWED: {
+    httpStatus: null,
+    area: 'devices',
+    description:
+      'The grant does not let this person do this offline (for example a void after the KOT without a manager or an offline approval, or cancelling a printed order as STAFF).',
+  },
+  OFFLINE_TENDER_UNAVAILABLE: {
+    httpStatus: null,
+    area: 'devices',
+    description:
+      'This tender can’t be recorded through offline sync yet. Cash only until offline card and UPI ship (OFF-06), and only tenders in the person’s grant.',
+  },
+  OFFLINE_COMMAND_UNSUPPORTED: {
+    httpStatus: null,
+    area: 'devices',
+    description:
+      'This action can’t be replayed from a device: coupons, points, customers, delivery and app orders are online only.',
+  },
+  DEPENDENCY_PENDING: {
+    httpStatus: null,
+    area: 'devices',
+    description: 'A command this one depends on is not applied yet. Deferred: send it again after its dependency.',
+  },
+  DEPENDENCY_REJECTED: {
+    httpStatus: null,
+    area: 'devices',
+    description:
+      'A command this one depends on was rejected, so this one can’t apply. Rejected with it; fix or discard the parent in review.',
+  },
+  OFFLINE_COMMAND_REJECTED: {
+    httpStatus: null,
+    area: 'devices',
+    description:
+      'A business rule refused the command (the online route would answer 4xx without a specific code, for example "Order not found" or "Cannot modify a non-active order"); `message` says why. The device puts it in review.',
+  },
+  OFFLINE_COMMAND_FAILED: {
+    httpStatus: null,
+    area: 'devices',
+    description:
+      'The server failed to apply the command (not a business rule). Retry with backoff; after 3 failures while others succeed it is reported `stuck`.',
+  },
   DEVICE_PIN_USER_LIMIT: {
     httpStatus: 409,
     area: 'devices',

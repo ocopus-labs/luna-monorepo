@@ -26,6 +26,11 @@ import {
   isKitchenLine,
   resolveReadyToServe,
   STAFF_MAX_DISCOUNT_PERCENT,
+  OFFLINE_ITEM_STATUS_RANK,
+  OFFLINE_ORDER_STATUS_RANK,
+  OFFLINE_SYNC_LIMITS,
+  TABLE_STATUSES,
+  sameMoney,
 } from '@ocopus/domain';
 import { consumeOrderQuota } from 'src/lib/billing';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
@@ -134,6 +139,19 @@ import {
   type TaxContext,
 } from 'src/modules/tax/utils/order-pricing';
 import { resolvePlaceOfSupply } from 'src/modules/tax/utils/place-of-supply';
+import { resolveTaxSettings } from 'src/modules/tax/utils/tax-settings';
+import {
+  isPriceBookRevisionVerified,
+  priceLinesForSync,
+  taxInputsAtCapture,
+  type TaxInputsRow,
+} from './order-sync-pricing';
+import {
+  offlineCapUsed,
+  type OfflineContext,
+} from 'src/lib/sync/offline-context';
+import type { PriceBook } from 'src/lib/sync/price-book';
+import { asHttpOrderItemErrors } from './order-modifier-validation';
 import { decryptField } from 'src/lib/crypto';
 // From its file, not the barrel: specs stub 'src/lib/common', which the
 // inventory controllers (re-exported by the barrel's module) decorate with.
@@ -239,6 +257,23 @@ export interface CreateOrderOptions {
    * validated; only the availability gate is lifted.
    */
   allowUnavailableItems?: boolean;
+  /**
+   * OFF-03a: the order replays an offline command (built by the sync
+   * endpoint from a verified, signed command; never from a request body).
+   * Client-minted order and line ids, price-book pricing, stock-outs and
+   * 86'd items sold and flagged, an unseatable table left unseated, offline
+   * discount caps instead of a manager token, and the `sync_commands` row
+   * written in the order transaction.
+   */
+  offline?: OfflineContext;
+}
+
+/** OFF-03a: a KOT a device printed locally (`order.kot` payload). */
+export interface OfflineKotPrint {
+  /** Device time of the print, ISO. */
+  printedAt?: string;
+  /** The order lines the ticket carried. */
+  lineIds?: string[];
 }
 
 /** One line of a quote, as the server priced it (`POST /orders/quote`). */
@@ -384,6 +419,140 @@ export class OrderService {
   }
 
   /**
+   * Price lines captured offline (OFF-03a, offline-write-brief §4.1, §4.2):
+   * from the price book revision the command cites when it is verified and
+   * the captured unit prices match it, else from today's menu, flagging what
+   * the manager should see. Items 86'd since are sold (the kitchen may have
+   * cooked them) and flagged; an item in neither menu is a 400
+   * `ORDER_ITEM_INVALID`. The returned menu carries R's copy of items priced
+   * from R, so their tax code and rate are R's.
+   */
+  private async priceLinesSync(
+    businessId: string,
+    items: CreateOrderDto['items'],
+    offline: OfflineContext,
+  ): Promise<{ menu: MenuResponse; lines: PricedLine[] }> {
+    const current = await this.menuService.getMenu(businessId);
+    let book: {
+      revision: number;
+      pricing: PriceBook;
+      verified: boolean;
+    } | null = null;
+    if (offline.menuRevision !== current.revision) {
+      const [row, next] = await Promise.all([
+        this.prisma.menuRevision.findUnique({
+          where: {
+            restaurantId_revision: {
+              restaurantId: businessId,
+              revision: offline.menuRevision,
+            },
+          },
+        }),
+        this.prisma.menuRevision.findFirst({
+          where: {
+            restaurantId: businessId,
+            revision: { gt: offline.menuRevision },
+          },
+          orderBy: { revision: 'asc' },
+          select: { publishedAt: true },
+        }),
+      ]);
+      if (row) {
+        book = {
+          revision: row.revision,
+          pricing: row.pricing as unknown as PriceBook,
+          verified: isPriceBookRevisionVerified({
+            book: row,
+            next,
+            currentRevision: current.revision,
+            capturedAt: offline.capturedAt,
+            // The device could have held R since its grant was issued (or,
+            // captured online, since a moment before the capture).
+            windowStart:
+              offline.grant?.issuedAt ??
+              new Date(
+                offline.capturedAt.getTime() -
+                  OFFLINE_SYNC_LIMITS.onlineMaxAgeMs,
+              ),
+            toleranceMs: OFFLINE_SYNC_LIMITS.clockToleranceMs,
+          }),
+        };
+      }
+    }
+    const priced = asHttpOrderItemErrors(() =>
+      priceLinesForSync({
+        current: {
+          items: current.items as unknown as PricedLine['menuItem'][],
+          modifierGroups: current.modifierGroups,
+          categories: current.categories,
+          revision: current.revision,
+        },
+        book,
+        citedRevision: offline.menuRevision,
+        lines: items,
+        capturedUnitPrices: offline.fields.capturedUnitPrices,
+      }),
+    );
+    for (const flag of priced.flags) offline.flags.add(flag);
+    if (priced.repriced.length > 0) {
+      offline.notes.repriced = priced.repriced;
+    }
+    return {
+      menu: {
+        ...current,
+        items: priced.menu.items as unknown as MenuResponse['items'],
+        categories: priced.menu.categories as MenuResponse['categories'],
+      },
+      lines: priced.lines,
+    };
+  }
+
+  /**
+   * The tax inputs in force when an offline command was captured, when the
+   * settings changed after it (offline-write-brief §4.1: a rate is a legal
+   * fact of the supply date). Null = the current settings (also when no
+   * history row covers the capture: there is no backfill before OFF-02a).
+   */
+  private async taxAtCapture(
+    businessId: string,
+    offline: OfflineContext | undefined,
+  ): Promise<TaxInputsRow | null> {
+    // Captured online, or a capture time the server can't trust (outside
+    // the grant, in the future): the current settings. A device clock must
+    // never pick an older, lower rate.
+    if (!offline || offline.online || offline.flags.has('clock_suspect')) {
+      return null;
+    }
+    const tolerance = OFFLINE_SYNC_LIMITS.clockToleranceMs;
+    if (
+      !offline.grant ||
+      offline.capturedAt.getTime() <
+        offline.grant.issuedAt.getTime() - tolerance ||
+      offline.capturedAt.getTime() > Date.now() + tolerance
+    ) {
+      return null;
+    }
+    const [inForce, later] = await Promise.all([
+      this.prisma.taxSettingsHistory.findFirst({
+        where: {
+          restaurantId: businessId,
+          effectiveAt: { lte: offline.capturedAt },
+        },
+        orderBy: { effectiveAt: 'desc' },
+        select: { settings: true },
+      }),
+      this.prisma.taxSettingsHistory.findFirst({
+        where: {
+          restaurantId: businessId,
+          effectiveAt: { gt: offline.capturedAt },
+        },
+        select: { id: true },
+      }),
+    ]);
+    return taxInputsAtCapture({ inForce, changedSince: !!later });
+  }
+
+  /**
    * Auto-86 at the till (inventory-brief §5.3, D5, BE-INV-08): a line whose
    * dish or option is out by stock is a 409 `ITEM_OUT_OF_STOCK`
    * (`overridable: true`) until the cashier confirms and resends it with
@@ -486,6 +655,48 @@ export class OrderService {
       item.status === 'preparing' ||
       item.status === 'served' ||
       !!item.prepStartedAt
+    );
+  }
+
+  /**
+   * OFF-03a (offline-write-brief §3.2 `order.status`, §4.6): a replayed
+   * status change is monotonic. The server already at that status, or past
+   * it (`completed`/`cancelled` win over any progress status), is a no-op.
+   * A cancel of a completed order is not a no-op: it is refused normally.
+   */
+  static offlineStatusIsNoop(current: string, requested: string): boolean {
+    if (current === requested) return true;
+    if (current === 'completed' || current === 'cancelled') {
+      return requested !== 'cancelled' && requested !== 'completed';
+    }
+    const cur = OFFLINE_ORDER_STATUS_RANK[current];
+    const req = OFFLINE_ORDER_STATUS_RANK[requested];
+    if (cur === undefined || req === undefined) return false;
+    return requested !== 'cancelled' && requested !== 'completed' && req < cur;
+  }
+
+  /**
+   * OFF-03a (offline-write-brief §4.5): the kitchen knows about this line: a
+   * KOT listed it (`kotPrintedAt`, stamped since OFF-03a), the kitchen
+   * started it, or a KOT was printed before per-line stamps existed (then
+   * every kitchen line counts, the safe reading). Ready-to-serve lines never
+   * go to the kitchen.
+   */
+  static lineSentToKitchen(
+    order: { auditTrail: unknown },
+    item: OrderItem,
+  ): boolean {
+    if (!isKitchenLine(item)) return false;
+    if ((item as { kotPrintedAt?: unknown }).kotPrintedAt) return true;
+    if (OrderService.kitchenStarted(item)) return true;
+    const trail = (order.auditTrail ?? []) as OrderAuditEntry[];
+    return trail.some(
+      (e) =>
+        (e.action === 'order.kot_printed' ||
+          e.action === 'order.kot_reprinted') &&
+        !Array.isArray(
+          (e.details as { lineIds?: unknown } | undefined)?.lineIds,
+        ),
     );
   }
 
@@ -770,6 +981,11 @@ export class OrderService {
     }>,
     /** AG-02: the order's server-derived treatment; `ecom_9_5` = no output GST. */
     orderTaxRegime: OrderTaxRegime = 'regular',
+    /**
+     * OFF-03a (offline-write-brief §4.1): the tax inputs in force when an
+     * offline line was captured, when they changed since. Null = current.
+     */
+    atCapture: TaxInputsRow | null = null,
   ): Promise<{
     context: TaxContext;
     rateFor: (menuItemId: string) => { taxRate: number; taxCode?: string };
@@ -781,7 +997,19 @@ export class OrderService {
       { taxCode?: string; customTaxRate?: number }
     >();
     try {
-      const taxSettings = await this.taxService.getSettings(businessId);
+      const taxSettings = atCapture
+        ? resolveTaxSettings({
+            settings: {
+              tax: atCapture.tax,
+              currency: atCapture.settingsCurrency,
+            },
+            currency:
+              typeof atCapture.currency === 'string'
+                ? atCapture.currency
+                : null,
+            address: { country: atCapture.country },
+          })
+        : await this.taxService.getSettings(businessId);
       if (taxSettings.enabled) {
         menuTax = new Map(menuItems.map((mi) => [mi.id, mi]));
 
@@ -789,10 +1017,12 @@ export class OrderService {
         // business's own state; for goods businesses (retail/wholesale) an
         // out-of-state registered buyer makes the supply inter-state (IGST).
         const [restaurant, customer] = await Promise.all([
-          this.prisma.restaurant.findUnique({
-            where: { id: businessId },
-            select: { type: true },
-          }),
+          atCapture && typeof atCapture.type === 'string'
+            ? { type: atCapture.type }
+            : this.prisma.restaurant.findUnique({
+                where: { id: businessId },
+                select: { type: true },
+              }),
           customerId
             ? this.prisma.customer.findFirst({
                 where: { id: customerId, restaurantId: businessId },
@@ -920,6 +1150,74 @@ export class OrderService {
       discountAmount: discountAmountOn(discount, subtotal),
       ...(orderId && { orderId }),
     });
+  }
+
+  /** OFF-03a: a client-minted id already taken (deliberately generic). */
+  static offlineIdConflict(): ConflictException {
+    return new ConflictException({
+      code: 'OFFLINE_ID_CONFLICT',
+      message: 'This id is already in use. Create the action again.',
+    });
+  }
+
+  /**
+   * An offline discount (offline-write-brief §9, §6.7 as built). Ranges are
+   * checked as online. Up to the STAFF 20 % nothing else applies. Above it,
+   * the approver's caps (a valid device-PIN approval) or else the actor's own
+   * grant caps bound the percentage and the amount, and the device's
+   * approvals this offline period are counted against `approvePerPeriod`.
+   * Outside them (only a tampered device gets there) the discount is still
+   * applied, because the bill was paid, and flagged
+   * `discount_over_offline_cap` for the owner. Returns the approver's id.
+   */
+  private async applyOfflineDiscountPolicy(
+    businessId: string,
+    offline: OfflineContext,
+    discount: { type: 'percentage' | 'fixed'; value: number },
+    subtotal: number,
+  ): Promise<string | null> {
+    // Range only: the role cap is replaced by the grant's caps below.
+    OrderService.assertDiscountAllowed(discount, subtotal, {
+      role: USER_ROLES.RESTAURANT_OWNER,
+    });
+    const amount = roundMoney(discountAmountOn(discount, subtotal));
+    const percent =
+      discount.type === 'percentage'
+        ? Number(discount.value)
+        : subtotal > 0
+          ? (amount / subtotal) * 100
+          : 0;
+    if (percent <= STAFF_MAX_DISCOUNT_PERCENT + 0.001) return null;
+
+    const approver = offline.approver ?? null;
+    const caps = approver?.caps ?? offline.grantStaff?.caps;
+    const limits = offline.grant?.claims.limits;
+    const used = await offlineCapUsed(
+      this.prisma,
+      businessId,
+      offline,
+      'discount_above_staff',
+    );
+    const pctMax = approver ? caps?.approveMaxPct : caps?.discountPct;
+    const amountMax = approver
+      ? caps?.approveMaxAmount
+      : caps?.discountMaxAmount;
+    const within =
+      !!caps &&
+      !!limits &&
+      percent <= (pctMax ?? 0) + 0.001 &&
+      amount <= (amountMax ?? 0) + 0.005 &&
+      used + amount <= limits.approvePerPeriod + 0.005;
+    if (!within) {
+      offline.flags.add('discount_over_offline_cap');
+      offline.notes.discountOverCap = {
+        percent: Math.round(percent * 100) / 100,
+        amount,
+        usedThisPeriod: used,
+      };
+    }
+    offline.cap = { bucket: 'discount_above_staff', amount };
+    return approver?.userId ?? null;
   }
 
   private static assertItemStatusValue(status: unknown): void {
@@ -1581,33 +1879,70 @@ export class OrderService {
     // points; a channel and app id), before any id in the body is read.
     validateAggregatorRequest(dto);
 
+    const offline = options?.offline;
+    // Captured offline (not online through the same outbox): the commit-and-
+    // flag rules apply. A command captured online gets the online rules.
+    const lenient = !!offline && !offline.online;
+    // OFF-03a: a client-minted order id (UUIDv7) is used as the primary key
+    // on the sync path only. Taken already, here or by another business:
+    // one generic answer, no hint whose (offline-write-brief §3.4).
+    if (offline?.fields.orderId) {
+      const taken = await this.prisma.order.findUnique({
+        where: { id: offline.fields.orderId },
+        select: { id: true },
+      });
+      if (taken) throw OrderService.offlineIdConflict();
+    }
+
     // Price every line from the menu (prices, names, options, combos,
-    // modifier-group rules); nothing priced comes from the request.
-    const { menu: menuForCategories, lines: priced } = await this.priceLines(
-      businessId,
-      dto.items,
-      options?.allowUnavailableItems,
-    );
+    // modifier-group rules); nothing priced comes from the request. Offline:
+    // from the verified price book revision the device cites, else today's
+    // menu, flagged (offline-write-brief §4.1).
+    const { menu: menuForCategories, lines: priced } = lenient
+      ? await this.priceLinesSync(businessId, dto.items, offline)
+      : await this.priceLines(
+          businessId,
+          dto.items,
+          options?.allowUnavailableItems,
+        );
     // An appointment checkout bills work already done: stock never gates it.
+    // Offline, the sale happened: an out-of-stock line is sold over the out
+    // state (the ledger records the oversell) and flagged (§4.2).
     const overridden = options?.allowUnavailableItems
       ? new Set<number>()
       : await this.checkTillStock(
           businessId,
           priced,
-          dto.items,
+          lenient
+            ? dto.items.map((i) => ({ ...i, stockOverride: true }))
+            : dto.items,
           menuForCategories.items,
         );
+    if (lenient && overridden.size > 0) offline.flags.add('oversold');
 
     // Every id in the body must belong to this business (ORD-11, ORD-41): a
     // foreign tableId would otherwise be accepted by the FK, and completing
     // the order would free another tenant's table.
+    let unseatable = false;
     if (dto.tableId) {
       const table = await this.prisma.table.findFirst({
         where: { id: dto.tableId, restaurantId: businessId },
-        select: { id: true },
+        select: { id: true, status: true },
       });
       if (!table) throw new NotFoundException('Table not found');
+      // Offline: a table taken out of service during the outage can't be
+      // seated; the order is kept without it and flagged (§4.3).
+      if (
+        lenient &&
+        (table.status === TABLE_STATUSES.OUT_OF_SERVICE ||
+          table.status === TABLE_STATUSES.MAINTENANCE)
+      ) {
+        unseatable = true;
+        offline.flags.add('table_unseatable');
+        offline.notes.unseatableTableId = dto.tableId;
+      }
     }
+    if (unseatable) dto = { ...dto, tableId: undefined };
     if (dto.customerId) {
       const customer = await this.prisma.customer.findFirst({
         where: { id: dto.customerId, restaurantId: businessId },
@@ -1630,7 +1965,9 @@ export class OrderService {
       );
 
       return {
-        id: uuidv4(),
+        // Offline: the device's line id, so a later void or KDS bump it
+        // captured can name the line (W2).
+        id: offline?.fields.lineIds?.[lineIndex] ?? uuidv4(),
         menuItemId: menuItem.id,
         name: line.name,
         quantity: line.quantity,
@@ -1678,8 +2015,18 @@ export class OrderService {
         throw aggregatorDuplicate(app.channel, app.externalOrderId, existing);
       }
     }
+    // Offline: the tax inputs in force at capture when they changed since
+    // (offline-write-brief §4.1); else the current settings.
+    const atCapture = await this.taxAtCapture(businessId, offline);
     const rates = OrderService.appOrderRates(
-      OrderService.pricingSettings(outlet?.settings),
+      OrderService.pricingSettings(
+        atCapture
+          ? {
+              taxRate: atCapture.taxRate,
+              serviceCharge: atCapture.serviceCharge,
+            }
+          : outlet?.settings,
+      ),
       app,
     );
 
@@ -1691,6 +2038,7 @@ export class OrderService {
       rates.taxRate,
       menuForCategories.items,
       app?.taxRegime,
+      atCapture,
     );
     for (const item of orderItems) {
       const info = tax.rateFor(item.menuItemId);
@@ -1701,7 +2049,20 @@ export class OrderService {
     // Above the STAFF cap the discount needs a manager's PIN approval; it is
     // checked here and used (single-use) inside the order transaction.
     let approval: ApprovalGrant | null = null;
-    if (dto.discount) {
+    let offlineApprovedBy: string | null = null;
+    if (dto.discount && offline && !offline.online) {
+      // Offline: the grant's caps and the manager's device-PIN approval
+      // stand in for a server-held approval token (offline-write-brief §9).
+      const itemsSubtotal = roundMoney(
+        orderItems.reduce((sum, i) => sum + i.totalPrice, 0),
+      );
+      offlineApprovedBy = await this.applyOfflineDiscountPolicy(
+        businessId,
+        offline,
+        dto.discount,
+        itemsSubtotal,
+      );
+    } else if (dto.discount) {
       const actor = { role: context?.actorRole, userId: staffId };
       const itemsSubtotal = roundMoney(
         orderItems.reduce((sum, i) => sum + i.totalPrice, 0),
@@ -1771,6 +2132,17 @@ export class OrderService {
       pricing.loyaltyRedemption = redemption;
     }
     if (promos.coupon) pricing.coupon = promos.coupon.terms;
+    // Offline till promotions aren't in the price book: the server's result
+    // under today's rules stands, and a total that differs from the one the
+    // device showed goes to the manager (OFF-03a as-built, brief §4.1).
+    if (
+      offline?.fields.capturedTotal !== undefined &&
+      !sameMoney(offline.fields.capturedTotal, pricing.total)
+    ) {
+      offline.flags.add('repriced');
+      offline.notes.capturedTotal = offline.fields.capturedTotal;
+      offline.notes.serverTotal = pricing.total;
+    }
 
     // Build timestamps
     const timestamps: OrderTimestamps = {
@@ -1798,6 +2170,7 @@ export class OrderService {
         amount: pricing.discountAmount,
         reason: dto.discount.reason,
         ...(approval && { approvedBy: approval.approverUserId }),
+        ...(offlineApprovedBy && { approvedBy: offlineApprovedBy }),
       });
     }
 
@@ -1811,6 +2184,16 @@ export class OrderService {
           orderType: dto.orderType,
           itemCount: orderItems.length,
           ...(approval && { discountApprovedBy: approval.approverUserId }),
+          ...(offlineApprovedBy && {
+            discountApprovedBy: offlineApprovedBy,
+            approval: 'offline_device_pin',
+          }),
+          ...(offline && {
+            source: offline.online ? 'online' : 'offline',
+            capturedAt: offline.capturedAt.toISOString(),
+            deviceId: offline.deviceId,
+            commandId: offline.commandId,
+          }),
           ...(app && {
             orderSource: app.orderSource,
             channel: app.channel,
@@ -1870,7 +2253,8 @@ export class OrderService {
         initialStatus,
         stock,
         tableSeat,
-        seatTable,
+        seatTable: seatTable && !unseatable,
+        ...(offline && { offline }),
         businessId,
         staffId,
         staffName,
@@ -1935,6 +2319,10 @@ export class OrderService {
         if (winner) {
           throw aggregatorDuplicate(app.channel, app.externalOrderId, winner);
         }
+      }
+      // OFF-03a: a client-minted id another row took meanwhile.
+      if (offline && isUniqueViolation(error)) {
+        throw OrderService.offlineIdConflict();
       }
       throw error;
     }
@@ -2048,6 +2436,8 @@ export class OrderService {
     initialStatus?: 'active' | 'ready';
     /** AG-02: an app order, paid to the app in this transaction. */
     app?: AggregatorOrder;
+    /** OFF-03a: an offline command, recorded in this transaction. */
+    offline?: OfflineContext;
   }) {
     const {
       businessId,
@@ -2076,6 +2466,18 @@ export class OrderService {
       );
       const created = await tx.order.create({
         data: {
+          // OFF-03a: the device's ids and capture facts (sync path only).
+          ...(p.offline && {
+            ...(p.offline.fields.orderId && { id: p.offline.fields.orderId }),
+            clientCapturedAt: p.offline.capturedAt,
+            offlineDeviceId: p.offline.deviceId,
+            ...(p.offline.fields.localRef && {
+              offlineRef: p.offline.fields.localRef,
+            }),
+            ...(p.offline.fields.callLabel && {
+              callLabel: p.offline.fields.callLabel,
+            }),
+          }),
           orderNumber,
           dailyNumber: daily.dailyNumber,
           businessDay: daily.businessDay,
@@ -2356,7 +2758,15 @@ export class OrderService {
       // Count it against the plan, last in the transaction (BE-PA-08/20): the
       // limit is checked and the usage row incremented atomically, and a
       // rolled-back order un-counts itself.
-      await consumeOrderQuota(tx, businessId);
+      const quota = await consumeOrderQuota(tx, businessId, {
+        ...(p.offline && !p.offline.online && { allowOver: true }),
+      });
+      // OFF-03a: a sale a till made offline past the plan's monthly bills
+      // happened: it is counted and flagged, never refused.
+      if (quota?.over && p.offline) p.offline.flags.add('plan_limit_exceeded');
+
+      // OFF-03a: the command is recorded with its effect, or not at all.
+      if (p.offline) await p.offline.commit(tx, { orderId: created.id });
 
       return created;
     });
@@ -2747,6 +3157,11 @@ export class OrderService {
       tx: Prisma.TransactionClient,
       order: Prisma.OrderGetPayload<object>,
     ) => Promise<T>,
+    /**
+     * OFF-03a: an offline command; its `sync_commands` row is written in this
+     * same transaction, after the edit, so it commits or rolls back with it.
+     */
+    offline?: OfflineContext,
   ): Promise<T> {
     return this.prisma.$transaction(async (tx) => {
       const locked = await lockOrderForPayment(tx, orderId, businessId);
@@ -2756,7 +3171,9 @@ export class OrderService {
           })
         : null;
       if (!order) throw new NotFoundException('Order not found');
-      return fn(tx, order);
+      const result = await fn(tx, order);
+      if (offline) await offline.commit(tx, { orderId });
+      return result;
     });
   }
 
@@ -3094,8 +3511,15 @@ export class OrderService {
       customerCancel?: boolean;
       /** BE-OO-06: the unpaid-order sweep; the row must be untouched since. */
       expireUnpaid?: { notTouchedSince: Date };
+      /**
+       * OFF-03a: a status change replayed from a device. Monotonic: a status
+       * the server is already at or past is a no-op (`replayed`); a cancel of
+       * an order the kitchen got (or with a payment) needs MANAGER+ offline.
+       */
+      offline?: OfflineContext;
     },
   ) {
+    const offline = opts?.offline;
     const customerCancel = opts?.customerCancel === true;
     const expireUnpaid = opts?.expireUnpaid ?? null;
     // A cancel nobody on staff made: the customer from the tracker, or the
@@ -3141,6 +3565,44 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, existing) => {
+        if (offline) {
+          const noop = OrderService.offlineStatusIsNoop(
+            existing.status,
+            dto.status,
+          );
+          if (noop) {
+            offline.noop = true;
+            return {
+              order: await tx.order.findFirst({
+                where: { id: orderId, restaurantId: businessId },
+                include: ORDER_TABLE_INCLUDE,
+              }),
+              previousStatus: existing.status,
+              newStatus: existing.status,
+              existing,
+              tableFreed: false,
+              tableSeated: undefined as TableSeatOutcome | undefined,
+              qrPaused: false,
+              stockStates: [] as CatalogStockStateChange[],
+            };
+          }
+          if (
+            dto.status === 'cancelled' &&
+            !offline.online &&
+            getRoleRank(offline.actor.role) < getRoleRank(USER_ROLES.MANAGER) &&
+            !offline.approver &&
+            (existing.paymentStatus !== 'pending' ||
+              (existing.items as unknown as OrderItem[]).some((i) =>
+                OrderService.lineSentToKitchen(existing, i),
+              ))
+          ) {
+            throw new ForbiddenException({
+              code: 'OFFLINE_ACTION_NOT_ALLOWED',
+              message:
+                'This order went to the kitchen or has a payment. Cancelling it offline needs a manager.',
+            });
+          }
+        }
         if (opts?.decision && existing.status !== 'pending_approval') {
           throw new ConflictException({
             code: 'ORDER_ALREADY_DECIDED',
@@ -3577,7 +4039,13 @@ export class OrderService {
           stockStates,
         };
       },
+      offline,
     );
+
+    // OFF-03a: a replayed status the server was already at: nothing moved.
+    if (offline?.noop) {
+      return { message: `Order ${newStatus}`, order };
+    }
 
     emitCatalogStockState(this.eventEmitter, businessId, stockStates);
 
@@ -3660,18 +4128,25 @@ export class OrderService {
     staffId: string,
     dto: AddItemsToOrderDto,
     actor?: OrderActor,
+    /** OFF-03a: a round replayed from a device (see `CreateOrderOptions.offline`). */
+    offline?: OfflineContext,
   ) {
-    // Price the new lines from the menu, exactly as createOrder does.
-    const { menu, lines: priced } = await this.priceLines(
-      businessId,
-      dto.items,
-    );
+    // Price the new lines from the menu, exactly as createOrder does
+    // (offline: the verified price book revision, else today's menu).
+    const lenient = !!offline && !offline.online;
+    const { menu, lines: priced } = lenient
+      ? await this.priceLinesSync(businessId, dto.items, offline)
+      : await this.priceLines(businessId, dto.items);
     const overridden = await this.checkTillStock(
       businessId,
       priced,
-      dto.items,
+      lenient
+        ? dto.items.map((i) => ({ ...i, stockOverride: true }))
+        : dto.items,
       menu.items,
     );
+    if (lenient && overridden.size > 0) offline.flags.add('oversold');
+    const atCapture = await this.taxAtCapture(businessId, offline);
 
     const result = await this.withLockedOrder(
       businessId,
@@ -3697,10 +4172,19 @@ export class OrderService {
         const existingItems = existing.items as unknown as OrderItem[];
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
 
+        // OFF-03a: the device's line ids; one already on the order is a
+        // conflict (never two lines with one id).
+        if (
+          offline?.fields.lineIds?.some((id) =>
+            existingItems.some((i) => i.id === id),
+          )
+        ) {
+          throw OrderService.offlineIdConflict();
+        }
         const newItems: OrderItem[] = priced.map((line, lineIndex) => {
           const readyToServe = OrderService.readyToServeOf(menu, line.menuItem);
           return {
-            id: uuidv4(),
+            id: offline?.fields.lineIds?.[lineIndex] ?? uuidv4(),
             menuItemId: line.menuItem.id,
             name: line.name,
             quantity: line.quantity,
@@ -3721,17 +4205,23 @@ export class OrderService {
             businessId,
             existing.customerId,
             OrderService.pricingSettings(
-              (
-                await tx.restaurant.findUnique({
-                  where: { id: businessId },
-                  select: { settings: true },
-                })
-              )?.settings,
+              atCapture
+                ? {
+                    taxRate: atCapture.taxRate,
+                    serviceCharge: atCapture.serviceCharge,
+                  }
+                : (
+                    await tx.restaurant.findUnique({
+                      where: { id: businessId },
+                      select: { settings: true },
+                    })
+                  )?.settings,
             ).taxRate,
             menu.items,
             existingPricing.taxContext.orderTaxRegime === 'ecom_9_5'
               ? 'ecom_9_5'
               : 'regular',
+            atCapture,
           );
           for (const item of newItems) {
             const info =
@@ -3803,6 +4293,7 @@ export class OrderService {
         );
         return { ...written, moved, previousStatus: existing.status };
       },
+      offline,
     );
 
     emitCatalogStockState(this.eventEmitter, businessId, result.stockStates);
@@ -4025,6 +4516,13 @@ export class OrderService {
     staffId: string,
     itemIds: string[],
     status: ItemStatus,
+    /**
+     * OFF-03a: a KDS bump replayed from a device. Item status never regresses
+     * (`max(server, command)`, offline-write-brief §4.6): a bump the server
+     * is already past, or on an order the server completed or cancelled, is a
+     * no-op answered `replayed`, never an error.
+     */
+    offline?: OfflineContext,
   ) {
     OrderService.assertItemStatusValue(status);
     if (!Array.isArray(itemIds) || itemIds.length === 0) {
@@ -4036,6 +4534,22 @@ export class OrderService {
       async (tx, existing) => {
         const modifiableStatuses = ['active', 'preparing', 'ready'];
         if (!modifiableStatuses.includes(existing.status)) {
+          if (
+            offline &&
+            ['serving', 'completed', 'cancelled'].includes(existing.status)
+          ) {
+            offline.noop = true;
+            return {
+              order: await tx.order.findFirst({
+                where: { id: orderId, restaurantId: businessId },
+                include: ORDER_TABLE_INCLUDE,
+              }),
+              derived: null,
+              previousStatus: existing.status,
+              updatedItemIds: [] as string[],
+              skippedItemIds: [] as string[],
+            };
+          }
           throw new BadRequestException(
             `Cannot modify items on an order with status '${existing.status}'`,
           );
@@ -4053,6 +4567,14 @@ export class OrderService {
           if (!item) continue;
           found += 1;
           if (item.status === status) continue; // already there: no-op
+          // Offline: never move a line backwards (the server's later state wins).
+          if (
+            offline &&
+            (OFFLINE_ITEM_STATUS_RANK[item.status] ?? 99) >=
+              (OFFLINE_ITEM_STATUS_RANK[status] ?? -1)
+          ) {
+            continue;
+          }
           // Not allowed (e.g. a cancelled or served item): skip it rather
           // than fail the whole KDS bump.
           if (
@@ -4076,6 +4598,19 @@ export class OrderService {
 
         if (found === 0) {
           throw new NotFoundException('No matching items found in order');
+        }
+        if (offline && updatedItemIds.length === 0) {
+          offline.noop = true;
+          return {
+            order: await tx.order.findFirst({
+              where: { id: orderId, restaurantId: businessId },
+              include: ORDER_TABLE_INCLUDE,
+            }),
+            derived: null,
+            previousStatus: existing.status,
+            updatedItemIds,
+            skippedItemIds,
+          };
         }
         if (updatedItemIds.length === 0 && skippedItemIds.length > 0) {
           throw new BadRequestException(
@@ -4107,14 +4642,17 @@ export class OrderService {
           skippedItemIds,
         };
       },
+      offline,
     );
 
-    this.orderGateway.emitItemStatusChanged(businessId, {
-      orderId,
-      itemId: result.updatedItemIds.join(','),
-      status,
-      order: result.order,
-    });
+    if (result.updatedItemIds.length > 0 || !offline) {
+      this.orderGateway.emitItemStatusChanged(businessId, {
+        orderId,
+        itemId: result.updatedItemIds.join(','),
+        status,
+        order: result.order,
+      });
+    }
     if (result.derived) {
       this.eventEmitter.emit(
         'order.status_changed',
@@ -4225,11 +4763,50 @@ export class OrderService {
     itemId: string,
     dto: CancelItemDto,
     actor?: OrderActor,
+    /**
+     * OFF-03a: a void replayed from a device. Voiding a line that is already
+     * cancelled is the same end state (`replayed`); a line served on the
+     * server meanwhile is refused; a void after the KOT needs the grant's
+     * `voidAfterKot` (MANAGER+) or a valid offline approval (§4.5).
+     */
+    offline?: OfflineContext,
   ) {
     const result = await this.withLockedOrder(
       businessId,
       orderId,
       async (tx, existing) => {
+        if (offline) {
+          const line = (existing.items as unknown as OrderItem[]).find(
+            (i) => i.id === itemId,
+          );
+          if (line?.status === 'cancelled') {
+            offline.noop = true;
+            return {
+              order: await tx.order.findFirst({
+                where: { id: orderId, restaurantId: businessId },
+                include: ORDER_TABLE_INCLUDE,
+              }),
+              state: { excess: 0 },
+              stockStates: [] as CatalogStockStateChange[],
+              orderCancelled: false,
+              derived: null,
+              previousStatus: existing.status,
+            };
+          }
+          if (
+            line &&
+            !offline.online &&
+            OrderService.lineSentToKitchen(existing, line) &&
+            !offline.grantStaff?.caps.voidAfterKot &&
+            !offline.approver?.caps.approveOffline
+          ) {
+            throw new ForbiddenException({
+              code: 'OFFLINE_ACTION_NOT_ALLOWED',
+              message:
+                'This line went to the kitchen. Voiding it offline needs a manager or a manager’s approval on the device.',
+            });
+          }
+        }
         const modifiableStatuses = ['active', 'preparing', 'ready'];
         if (!modifiableStatuses.includes(existing.status)) {
           throw new BadRequestException(
@@ -4381,15 +4958,18 @@ export class OrderService {
           previousStatus: existing.status,
         };
       },
+      offline,
     );
 
     emitCatalogStockState(this.eventEmitter, businessId, result.stockStates);
-    this.orderGateway.emitItemStatusChanged(businessId, {
-      orderId,
-      itemId,
-      status: 'cancelled',
-      order: result.order,
-    });
+    if (!offline?.noop) {
+      this.orderGateway.emitItemStatusChanged(businessId, {
+        orderId,
+        itemId,
+        status: 'cancelled',
+        order: result.order,
+      });
+    }
 
     if (result.orderCancelled || result.derived) {
       // Same event the normal status path emits (notifications, delivery).
@@ -4654,6 +5234,9 @@ export class OrderService {
         data: {
           status: 'cancelled',
           balanceDue: 0,
+          // OFF-03a (offline-write-brief §4.4): a round, KOT or payment a
+          // device captured offline for the source is redirected here.
+          mergedIntoOrderId: targetOrderId,
           timestamps: sourceTimestamps as unknown as object,
           auditTrail: sourceAudit as unknown as object[],
         },
@@ -4969,6 +5552,11 @@ export class OrderService {
     staffId: string,
     dto: ApplyDiscountDto,
     actor?: OrderActor,
+    /**
+     * OFF-03a: a discount replayed from a device. Offline, the grant's caps
+     * and a manager's device-PIN approval replace the approval token (§9).
+     */
+    offline?: OfflineContext,
   ) {
     const result = await this.withLockedOrder(
       businessId,
@@ -4999,12 +5587,24 @@ export class OrderService {
         const subtotal = roundMoney(
           activeItems.reduce((sum, item) => sum + item.totalPrice, 0),
         );
-        const needsApproval = OrderService.assertDiscountAllowed(
-          { type: dto.type, value: dto.value },
-          subtotal,
-          actor,
-          !!dto.managerApprovalToken,
-        );
+        const offlineApprovedBy =
+          offline && !offline.online
+            ? await this.applyOfflineDiscountPolicy(
+                businessId,
+                offline,
+                { type: dto.type, value: dto.value },
+                subtotal,
+              )
+            : null;
+        const needsApproval =
+          offline && !offline.online
+            ? false
+            : OrderService.assertDiscountAllowed(
+                { type: dto.type, value: dto.value },
+                subtotal,
+                actor,
+                !!dto.managerApprovalToken,
+              );
         // Used once, inside this order's transaction (BE-POS-03), against
         // the discount priced on the order's current items (BE-NAT-01 cap).
         const approval = needsApproval
@@ -5042,6 +5642,7 @@ export class OrderService {
           amount: pricing.discountAmount,
           reason: dto.reason,
           ...(approval && { approvedBy: approval.approverUserId }),
+          ...(offlineApprovedBy && { approvedBy: offlineApprovedBy }),
         });
 
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
@@ -5054,6 +5655,14 @@ export class OrderService {
             value: dto.value,
             amount: pricing.discountAmount,
             ...(approval && { approvedBy: approval.approverUserId }),
+            ...(offlineApprovedBy && {
+              approvedBy: offlineApprovedBy,
+              approval: 'offline_device_pin',
+            }),
+            ...(offline && {
+              source: offline.online ? 'online' : 'offline',
+              capturedAt: offline.capturedAt.toISOString(),
+            }),
             ...(afterPayment && { afterPayment: true }),
           },
         });
@@ -5064,6 +5673,7 @@ export class OrderService {
           auditTrail,
         });
       },
+      offline,
     );
 
     this.orderGateway.emitOrderUpdated(businessId, result.order);
@@ -5423,34 +6033,71 @@ export class OrderService {
    * retry) this is recorded and answered as a reprint, so two tills can't
    * both claim the first print.
    */
-  async printKot(businessId: string, orderId: string, staffId: string) {
-    return this.recordKotPrint(businessId, orderId, staffId, false);
+  async printKot(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+    offline?: OfflineContext,
+    kot?: OfflineKotPrint,
+  ) {
+    return this.recordKotPrint(
+      businessId,
+      orderId,
+      staffId,
+      false,
+      offline,
+      kot,
+    );
   }
 
   /** A KOT reprint, audited as `order.kot_reprinted`. */
-  async reprintKot(businessId: string, orderId: string, staffId: string) {
-    return this.recordKotPrint(businessId, orderId, staffId, true);
+  async reprintKot(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+    offline?: OfflineContext,
+    kot?: OfflineKotPrint,
+  ) {
+    return this.recordKotPrint(
+      businessId,
+      orderId,
+      staffId,
+      true,
+      offline,
+      kot,
+    );
   }
 
   /**
    * Audit a KOT print under the order row lock (the audit trail is JSON
    * read-modify-write) and return the server's KOT payload: the order's own
-   * non-cancelled lines, never the client cart.
+   * non-cancelled lines, never the client cart. The kitchen lines the ticket
+   * carried are stamped `kotPrintedAt` (OFF-03a), so a later void knows it
+   * went to the kitchen. Offline (a KOT the till printed locally, §3.2
+   * `order.kot`): the print time and the lines are the device's, and only
+   * those lines are stamped.
    */
   private async recordKotPrint(
     businessId: string,
     orderId: string,
     staffId: string,
     reprintRequested: boolean,
+    offline?: OfflineContext,
+    kot?: OfflineKotPrint,
   ) {
     const now = new Date().toISOString();
+    const printedAt =
+      offline && kot?.printedAt
+        ? kot.printedAt
+        : (offline?.capturedAt.toISOString() ?? now);
     const { order, isReprint } = await this.withLockedOrder(
       businessId,
       orderId,
       async (tx, existing) => {
+        const items = existing.items as unknown as OrderItem[];
         // Only ready-to-serve lines (a water bottle): there is no ticket to
         // print, so nothing is logged either.
-        if (!(existing.items as unknown as OrderItem[]).some(isKitchenLine)) {
+        if (!items.some(isKitchenLine)) {
           throw new BadRequestException(
             'Nothing on this order goes to the kitchen.',
           );
@@ -5463,25 +6110,51 @@ export class OrderService {
             e.action === 'order.kot_reprinted',
         );
         const reprint = reprintRequested || printedBefore;
+        const wanted = offline && kot?.lineIds ? new Set(kot.lineIds) : null;
+        const printedLines = items.filter(
+          (i) =>
+            isKitchenLine(i) &&
+            i.status !== 'cancelled' &&
+            (!wanted || wanted.has(i.id)),
+        );
+        let stamped = false;
+        for (const line of printedLines) {
+          const l = line as OrderItem & { kotPrintedAt?: string };
+          if (!l.kotPrintedAt) {
+            l.kotPrintedAt = printedAt;
+            stamped = true;
+          }
+        }
         auditTrail.push({
           action: reprint ? 'order.kot_reprinted' : 'order.kot_printed',
           performedBy: staffId,
-          performedAt: now,
-          details: {},
+          performedAt: offline ? printedAt : now,
+          details: {
+            lineIds: printedLines.map((i) => i.id),
+            ...(offline && {
+              source: offline.online ? 'online' : 'offline',
+              printedAt,
+            }),
+          },
         });
         await tx.order.updateMany({
           where: { id: orderId, restaurantId: businessId },
           data: {
+            ...(stamped && { items: items as unknown as object[] }),
             auditTrail: auditTrail as unknown as Prisma.InputJsonValue[],
           },
         });
         return { order: existing, isReprint: reprint };
       },
+      offline,
     );
 
     // BE-OO-26: with table PINs on, the KOT carries the session PIN so the
-    // server can hand it to the diners at the table (staff route only).
-    const tableQrPin = await this.tableQrPinForKot(businessId, order);
+    // server can hand it to the diners at the table (staff route only). A
+    // KOT replayed from a device was printed already: no PIN to hand out.
+    const tableQrPin = offline
+      ? null
+      : await this.tableQrPinForKot(businessId, order);
 
     return {
       message: isReprint ? 'KOT reprint logged' : 'KOT print logged',

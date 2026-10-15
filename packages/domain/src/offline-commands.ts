@@ -1,0 +1,449 @@
+/**
+ * Offline write commands (OFF-03a, offline-write-brief §3.2–§3.7).
+ *
+ * A device records **commands**, not state: each user action is one command,
+ * signed at capture with the device key over its canonical bytes, hash-
+ * chained per device, kept in the durable outbox and replayed later in `seq`
+ * order through `POST /business/:businessId/sync/commands` into the same
+ * service methods the online app uses. The server re-validates everything,
+ * deduplicates by command id and answers each command on its own.
+ *
+ * Shared by the API (verifying, applying), the devices and the hub, so all of
+ * them use the same shapes, limits and signed bytes. Pure: no Node `Buffer`,
+ * no DOM types, no hashing (callers hash the signing input with their own
+ * SHA-256: Node `crypto` on the server, WebCrypto on a device).
+ */
+
+import { canonicalJson } from './canonical';
+
+export const OFFLINE_COMMAND_VERSION = 1 as const;
+
+export const OFFLINE_COMMAND_KINDS = [
+  'order.create',
+  'order.addItems',
+  'order.kot',
+  'order.voidItem',
+  'order.discount',
+  'order.status',
+  'kds.itemStatus',
+  'payment.record',
+  'audit.event',
+] as const;
+export type OfflineCommandKind = (typeof OFFLINE_COMMAND_KINDS)[number];
+
+export function isOfflineCommandKind(v: unknown): v is OfflineCommandKind {
+  return (
+    typeof v === 'string' &&
+    (OFFLINE_COMMAND_KINDS as readonly string[]).includes(v)
+  );
+}
+
+/** `grantId` of a command captured while online (principle 4: one path). */
+export const OFFLINE_ONLINE_GRANT = 'online';
+
+export const OFFLINE_SYNC_LIMITS = {
+  /** Commands per batch (§3.6). */
+  maxCommands: 50,
+  /** Request body per batch, bytes (§3.6). */
+  maxBatchBytes: 1_000_000,
+  /** One command's canonical bytes. */
+  maxCommandBytes: 64 * 1024,
+  /** `dependsOn` entries per command. */
+  maxDependsOn: 32,
+  /**
+   * How far `capturedAt` may sit outside the grant's `[iat, exp]` before the
+   * server flags `clock_suspect` (§6.4), and the grace past `exp` (§3.6).
+   */
+  clockToleranceMs: 10 * 60_000,
+  /**
+   * A command captured online must reach the server within this long of its
+   * `capturedAt` (it was sent at once; anything older went through the
+   * offline path and needs a grant).
+   */
+  onlineMaxAgeMs: 15 * 60_000,
+  /** 5xx answers to one command, while others succeed, before it is `stuck` (§3.7). */
+  stuckAfterFailures: 3,
+} as const;
+
+/** Per-command answers (§3.6). */
+export const OFFLINE_OUTCOMES = [
+  'applied',
+  'replayed',
+  'applied_with_flags',
+  'rejected',
+  'deferred',
+  'retry',
+] as const;
+export type OfflineOutcome = (typeof OFFLINE_OUTCOMES)[number];
+
+/**
+ * Flags the server puts on an order (and in the command's result) for the
+ * manager review queue (§4.8). OFF-03a adds three, all for a sale that
+ * happened and is still recorded: `cash_over_offline_cap` (cash above the
+ * device's per-period cap), `overpaid_offline` (more cash than the server's
+ * bill: the excess is owed back) and `plan_limit_exceeded` (an offline sale
+ * past the plan's monthly bills).
+ */
+export const OFFLINE_FLAGS = [
+  'repriced',
+  'priced_from_offline_menu',
+  'oversold',
+  'sold_while_unavailable',
+  'item_deleted',
+  'table_unseatable',
+  'redirected_to_merged_order',
+  'discount_over_offline_cap',
+  'cash_over_offline_cap',
+  'overpaid_offline',
+  'plan_limit_exceeded',
+  'late_cash',
+  'upi_unverified',
+  'chain_broken',
+  'clock_suspect',
+] as const;
+export type OfflineFlag = (typeof OFFLINE_FLAGS)[number];
+
+/** Offline approval by a manager's own device PIN on the device (§9). */
+export interface OfflineApproval {
+  approverUserId: string;
+  method: 'device_pin';
+  /** ISO time the manager approved on the device. */
+  at: string;
+}
+
+/**
+ * Offline fields carried in `payload.offline` (§3.2). Validated only on the
+ * sync path; the plain HTTP routes never accept them.
+ */
+export interface OfflineCommandFields {
+  /** Client-minted UUIDv7 order id (`order.create`). */
+  orderId?: string;
+  /** Client-minted UUIDv7 line ids, one per submitted line (`order.create`, `order.addItems`). */
+  lineIds?: string[];
+  /** Client-minted UUIDv7 payment id (`payment.record`). */
+  paymentId?: string;
+  /** `A1-0042` (§7.1). */
+  localRef?: string;
+  /** `A12`, the kitchen call label (§7.1). */
+  callLabel?: string;
+  /** Per submitted line, the unit price (item + options) from `menuRevision` (§4.1). */
+  capturedUnitPrices?: number[];
+  /** The bill total the device showed (§4.1, till promotions re-price-and-flag). */
+  capturedTotal?: number;
+  stockOverrideReason?: 'offline';
+}
+
+export interface OfflineCommandClock {
+  /** Last server skew estimate, ms (server − device). */
+  skewMs: number;
+  /** The device clock high-water mark, ISO. */
+  highWater: string;
+}
+
+export interface OfflineCommand {
+  v: typeof OFFLINE_COMMAND_VERSION;
+  /** UUIDv7 minted at capture; the idempotency key. */
+  id: string;
+  businessId: string;
+  deviceId: string;
+  /** Per device, monotonic from 1, never reused. */
+  seq: number;
+  /** SHA-256 hex of the previous command's signing input on this device; '' for seq 1. */
+  prevHash: string;
+  /** Who tapped it (unlocked with their device PIN). */
+  actorUserId: string;
+  /** Device time, ISO. */
+  capturedAt: string;
+  clock: OfflineCommandClock;
+  /** The offline grant in force (`jti`), or `'online'`. */
+  grantId: string;
+  /** The menu revision the device priced from. */
+  menuRevision: number;
+  kind: OfflineCommandKind;
+  /** Command ids that must be applied first. */
+  dependsOn: string[];
+  /** The route's DTO plus `offline` fields. */
+  payload: Record<string, unknown>;
+  approval?: OfflineApproval;
+  /** Device-key signature over `offlineCommandSigningInput`, base64url. */
+  sig: string;
+}
+
+/**
+ * The exact text the device signs and the chain hashes: the canonical JSON
+ * of the command without `sig`. Hash = SHA-256 of its UTF-8 bytes, hex.
+ */
+export function offlineCommandSigningInput(
+  command: Omit<OfflineCommand, 'sig'> | OfflineCommand,
+): string {
+  const { sig: _sig, ...rest } = command as OfflineCommand;
+  return canonicalJson(rest);
+}
+
+/** Item status order for KDS replays (§4.6): never regress. */
+export const OFFLINE_ITEM_STATUS_RANK: Readonly<Record<string, number>> =
+  Object.freeze({
+    pending: 0,
+    preparing: 1,
+    ready: 2,
+    served: 3,
+  });
+
+/** Order statuses a command may move an order to, in order (§3.2 `order.status`, monotonic). */
+export const OFFLINE_ORDER_STATUS_RANK: Readonly<Record<string, number>> =
+  Object.freeze({
+    active: 0,
+    preparing: 1,
+    ready: 2,
+    serving: 3,
+    completed: 4,
+    cancelled: 5,
+  });
+
+/** Local-only facts sent as `audit.event` (§3.2, §13.5). */
+export const OFFLINE_AUDIT_EVENTS = [
+  'reprint',
+  'drawer_kick',
+  'discard',
+  'pin_lockout',
+] as const;
+export type OfflineAuditEvent = (typeof OFFLINE_AUDIT_EVENTS)[number];
+
+/**
+ * Tenders the sync path takes before OFF-06 (offline tenders, the
+ * `verification` column) and the CA's answer on W7: cash only. Card on a
+ * standalone terminal and unverified UPI are refused with
+ * `OFFLINE_TENDER_UNAVAILABLE` until then.
+ */
+export const OFFLINE_SYNC_TENDERS = ['cash'] as const;
+
+// ── Shape check ─────────────────────────────────────────────────────────
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HEX64_RE = /^[0-9a-f]{64}$/;
+const B64URL_RE = /^[A-Za-z0-9_-]+$/;
+
+export function isUuid(v: unknown): v is string {
+  return typeof v === 'string' && UUID_RE.test(v);
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+const isIso = (v: unknown): v is string =>
+  typeof v === 'string' && v.length <= 40 && !Number.isNaN(Date.parse(v));
+
+export type OfflineCommandShapeError =
+  | 'not_an_object'
+  | 'version'
+  | 'id'
+  | 'business'
+  | 'device'
+  | 'seq'
+  | 'prev_hash'
+  | 'actor'
+  | 'captured_at'
+  | 'clock'
+  | 'grant'
+  | 'menu_revision'
+  | 'kind'
+  | 'depends_on'
+  | 'payload'
+  | 'approval'
+  | 'signature';
+
+/**
+ * Check a command's envelope (not the payload, which the server validates
+ * against the route's DTO). Returns the first problem, or null.
+ */
+export function offlineCommandShapeError(
+  raw: unknown,
+): OfflineCommandShapeError | null {
+  if (!isObj(raw)) return 'not_an_object';
+  const c = raw;
+  if (c.v !== OFFLINE_COMMAND_VERSION) return 'version';
+  if (!isUuid(c.id)) return 'id';
+  if (
+    typeof c.businessId !== 'string' ||
+    c.businessId.length === 0 ||
+    c.businessId.length > 64
+  ) {
+    return 'business';
+  }
+  if (
+    typeof c.deviceId !== 'string' ||
+    c.deviceId.length === 0 ||
+    c.deviceId.length > 64
+  ) {
+    return 'device';
+  }
+  if (typeof c.seq !== 'number' || !Number.isSafeInteger(c.seq) || c.seq < 1)
+    return 'seq';
+  if (
+    typeof c.prevHash !== 'string' ||
+    (c.prevHash !== '' && !HEX64_RE.test(c.prevHash))
+  ) {
+    return 'prev_hash';
+  }
+  if (c.seq === 1 && c.prevHash !== '') return 'prev_hash';
+  if (
+    typeof c.actorUserId !== 'string' ||
+    c.actorUserId.length === 0 ||
+    c.actorUserId.length > 64
+  ) {
+    return 'actor';
+  }
+  if (!isIso(c.capturedAt)) return 'captured_at';
+  if (
+    !isObj(c.clock) ||
+    typeof c.clock.skewMs !== 'number' ||
+    !Number.isFinite(c.clock.skewMs) ||
+    !isIso(c.clock.highWater)
+  ) {
+    return 'clock';
+  }
+  if (
+    typeof c.grantId !== 'string' ||
+    c.grantId.length === 0 ||
+    c.grantId.length > 64
+  )
+    return 'grant';
+  if (
+    typeof c.menuRevision !== 'number' ||
+    !Number.isSafeInteger(c.menuRevision) ||
+    c.menuRevision < 0
+  ) {
+    return 'menu_revision';
+  }
+  if (!isOfflineCommandKind(c.kind)) return 'kind';
+  if (
+    !Array.isArray(c.dependsOn) ||
+    c.dependsOn.length > OFFLINE_SYNC_LIMITS.maxDependsOn ||
+    !c.dependsOn.every(isUuid) ||
+    c.dependsOn.includes(c.id)
+  ) {
+    return 'depends_on';
+  }
+  if (!isObj(c.payload)) return 'payload';
+  if (c.approval !== undefined) {
+    const a = c.approval;
+    if (
+      !isObj(a) ||
+      typeof a.approverUserId !== 'string' ||
+      a.approverUserId.length === 0 ||
+      a.approverUserId.length > 64 ||
+      a.method !== 'device_pin' ||
+      !isIso(a.at)
+    ) {
+      return 'approval';
+    }
+  }
+  if (
+    typeof c.sig !== 'string' ||
+    c.sig.length === 0 ||
+    c.sig.length > 200 ||
+    !B64URL_RE.test(c.sig)
+  ) {
+    return 'signature';
+  }
+  return null;
+}
+
+/**
+ * The `payload.offline` fields, shape-checked; null when present but
+ * malformed. Absent = `{}`.
+ */
+export function offlineFieldsOf(
+  payload: Record<string, unknown>,
+): OfflineCommandFields | null {
+  const raw = payload.offline;
+  if (raw === undefined) return {};
+  if (!isObj(raw)) return null;
+  const out: OfflineCommandFields = {};
+  const allowed = new Set([
+    'orderId',
+    'lineIds',
+    'paymentId',
+    'localRef',
+    'callLabel',
+    'capturedUnitPrices',
+    'capturedTotal',
+    'stockOverrideReason',
+  ]);
+  for (const key of Object.keys(raw)) if (!allowed.has(key)) return null;
+  if (raw.orderId !== undefined) {
+    if (!isUuid(raw.orderId)) return null;
+    out.orderId = raw.orderId.toLowerCase();
+  }
+  if (raw.paymentId !== undefined) {
+    if (!isUuid(raw.paymentId)) return null;
+    out.paymentId = raw.paymentId.toLowerCase();
+  }
+  if (raw.lineIds !== undefined) {
+    if (
+      !Array.isArray(raw.lineIds) ||
+      raw.lineIds.length > 200 ||
+      !raw.lineIds.every(isUuid)
+    )
+      return null;
+    const ids = (raw.lineIds as string[]).map((s) => s.toLowerCase());
+    if (new Set(ids).size !== ids.length) return null;
+    out.lineIds = ids;
+  }
+  if (raw.localRef !== undefined) {
+    if (
+      typeof raw.localRef !== 'string' ||
+      !/^[A-Z0-9]{1,4}-\d{1,6}$/.test(raw.localRef)
+    )
+      return null;
+    out.localRef = raw.localRef;
+  }
+  if (raw.callLabel !== undefined) {
+    if (
+      typeof raw.callLabel !== 'string' ||
+      !/^[A-Z]{1,2}\d{1,4}$/.test(raw.callLabel)
+    )
+      return null;
+    out.callLabel = raw.callLabel;
+  }
+  if (raw.capturedUnitPrices !== undefined) {
+    if (
+      !Array.isArray(raw.capturedUnitPrices) ||
+      raw.capturedUnitPrices.length > 200 ||
+      !raw.capturedUnitPrices.every(
+        (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0,
+      )
+    ) {
+      return null;
+    }
+    out.capturedUnitPrices = raw.capturedUnitPrices as number[];
+  }
+  if (raw.capturedTotal !== undefined) {
+    if (
+      typeof raw.capturedTotal !== 'number' ||
+      !Number.isFinite(raw.capturedTotal) ||
+      raw.capturedTotal < 0
+    ) {
+      return null;
+    }
+    out.capturedTotal = raw.capturedTotal;
+  }
+  if (raw.stockOverrideReason !== undefined) {
+    if (raw.stockOverrideReason !== 'offline') return null;
+    out.stockOverrideReason = 'offline';
+  }
+  return out;
+}
+
+/** The unit price a device captures for a line: item price + its options' prices. */
+export function capturedUnitPriceOf(line: {
+  basePrice: number;
+  modifierUnitPrice: number;
+}): number {
+  return Math.round((line.basePrice + line.modifierUnitPrice) * 100) / 100;
+}
+
+/** True when two money amounts agree to the paisa (§4.1 ε ₹0.01). */
+export function sameMoney(a: number, b: number): boolean {
+  return Math.abs(a - b) < 0.0051;
+}
