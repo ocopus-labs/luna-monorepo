@@ -206,7 +206,7 @@ async function runScenario(steps: Step[], failSeed: number): Promise<void> {
           input = {
             ...base,
             kind: 'order.voidItem',
-            payload: { orderId: o.id, itemId: o.lines[step.line % o.lines.length]!, reason: 'x' },
+            payload: { orderId: o.id, itemId: o.lines[step.line % o.lines.length]!, reason: 'wrong_item' },
           };
         break;
       }

@@ -1,10 +1,13 @@
 <script lang="ts">
   import { formatMoney, kitchenKnows, localOrderLabel, type PosKot } from '@ocopus/client-core';
   import {
+    ORDER_ITEM_CANCEL_REASONS,
+    ORDER_ITEM_CANCEL_REASON_LABELS,
     getRoleRank,
     USER_ROLES,
     type LocalOrder,
     type LocalOrderItem,
+    type OrderItemCancelReason,
   } from '@ocopus/domain/browser';
   import {
     Alert,
@@ -15,6 +18,7 @@
     Icon,
     Input,
     MoneyInput,
+    OptionGroup,
     SegmentedControl,
     toast,
   } from '@ocopus/ui';
@@ -121,23 +125,32 @@
 
   // ── Void ──────────────────────────────────────────────────────────────
   let voiding = $state<LocalOrderItem | null>(null);
-  let voidReason = $state('');
+  let voidReason = $state<OrderItemCancelReason>('customer_changed_mind');
+  let voidNote = $state('');
+  const voidLabel = $derived(
+    `${ORDER_ITEM_CANCEL_REASON_LABELS[voidReason] ?? voidReason}${voidNote.trim() ? `: ${voidNote.trim()}` : ''}`,
+  );
   const voidNeedsManager = $derived(!!voiding && kitchenKnows(voiding) && !caps?.voidAfterKot);
   const doVoid = () =>
     run('void the line', async () => {
       const line = voiding;
-      if (!current || !line || !voidReason.trim()) return;
+      if (!current || !line) return;
       const knew = kitchenKnows(line);
       await offlineOutbox.capture(
         {
           kind: 'order.voidItem',
-          payload: { orderId: current.id, itemId: line.id, reason: voidReason.trim() },
+          payload: {
+            orderId: current.id,
+            itemId: line.id,
+            reason: voidReason,
+            ...(voidNote.trim() ? { note: voidNote.trim() } : {}),
+          },
         },
         { orderPending: true },
       );
       const after = (await offlineOutbox.order(current.id))?.order ?? current;
       if (knew) {
-        const slip = await printVoidSlip(after, line.id, voidReason.trim(), ctx);
+        const slip = await printVoidSlip(after, line.id, voidLabel, ctx);
         if (slip.fallback) onFallback(slip.fallback);
         if (slip.problem) toast.error(slip.problem);
       }
@@ -146,7 +159,7 @@
         description: knew ? 'A VOID slip went to the kitchen.' : undefined,
       });
       voiding = null;
-      voidReason = '';
+      voidNote = '';
     });
 
   // ── Discount ──────────────────────────────────────────────────────────
@@ -256,7 +269,8 @@
                 disabled={!canSell || !!busy}
                 onclick={() => {
                   voiding = line;
-                  voidReason = '';
+                  voidReason = 'customer_changed_mind';
+                  voidNote = '';
                 }}>Void</Button
               >
             {/if}
@@ -305,9 +319,20 @@
             void doVoid();
           }}
         >
-          <Field.Root required>
-            <Field.Label>Why is {voiding.name} voided?</Field.Label>
-            <Input bind:value={voidReason} maxlength={120} placeholder="Guest changed their mind" />
+          <OptionGroup
+            mode="single"
+            aria-label={`Why is ${voiding.name} voided?`}
+            layout="grid"
+            options={ORDER_ITEM_CANCEL_REASONS.map((r) => ({
+              value: r,
+              label: ORDER_ITEM_CANCEL_REASON_LABELS[r] ?? r,
+            }))}
+            value={voidReason}
+            onChange={(v) => (voidReason = v as OrderItemCancelReason)}
+          />
+          <Field.Root>
+            <Field.Label>Note (optional)</Field.Label>
+            <Input bind:value={voidNote} maxlength={200} />
             {#if voidNeedsManager}
               <Field.Error
                 message="The kitchen already has it. A manager voids it, or it waits for the connection."
@@ -322,7 +347,7 @@
               type="submit"
               variant="destructive"
               size="touch"
-              disabled={!voidReason.trim() || voidNeedsManager || !!busy}
+              disabled={voidNeedsManager || !!busy}
               loading={busy === 'void the line'}>Void it</Button
             >
           </div>

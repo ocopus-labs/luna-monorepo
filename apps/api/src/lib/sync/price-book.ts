@@ -180,9 +180,11 @@ export async function recordMenuRevision(
   menuData: unknown,
 ): Promise<void> {
   const pricing = JSON.stringify(priceBookOf(menuData));
+  // UTC explicitly (OFF-04): the column has no time zone and Prisma reads it
+  // as UTC, while its DEFAULT CURRENT_TIMESTAMP is the session's local time.
   await tx.$executeRaw`
-    INSERT INTO "menu_revisions" ("restaurant_id", "revision", "pricing")
-    VALUES (${restaurantId}, ${revision}, ${pricing}::jsonb)
+    INSERT INTO "menu_revisions" ("restaurant_id", "revision", "published_at", "pricing")
+    VALUES (${restaurantId}, ${revision}, (now() AT TIME ZONE 'UTC'), ${pricing}::jsonb)
     ON CONFLICT ("restaurant_id", "revision") DO NOTHING
   `;
 }
