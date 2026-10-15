@@ -17676,7 +17676,7 @@ export interface components {
             value: string | null;
             variancePct: string;
             /** @enum {string} */
-            verdict: "within" | "short_open" | "short_closed" | "over";
+            verdict: "over" | "within" | "short_open" | "short_closed";
         };
         PushAlertDto: {
             /** @description The lock-screen text: never an amount, a name or an item (D-B7). */
@@ -19415,7 +19415,7 @@ export interface components {
             attempts?: number;
             /** @description From ERROR_CODES. */
             code?: string;
-            flags?: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+            flags?: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
             id: string;
             message?: string;
             /** @enum {string} */

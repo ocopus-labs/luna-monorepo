@@ -137,20 +137,23 @@ describe('PaymentService.createPayment — idempotency (Bug 2)', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('accepts a replay of a payment stored before fingerprints existed', async () => {
+  it('a key used by a payment from before fingerprints (or a deleted one) is still a plain 409, never read back', async () => {
     const { service, prisma } = makeMocks();
-    prisma.payment.findFirst.mockResolvedValue({
-      id: 'p-old',
-      orderId: 'o-1',
-      idempotencyHash: null,
-    });
-    prisma.order.findFirst.mockResolvedValue({
-      paymentStatus: 'paid',
-      balanceDue: 0,
-    });
-    await expect(
-      service.createPayment('r-1', 'staff-1', dto),
-    ).resolves.toMatchObject({ idempotentReplay: true });
+    for (const row of [
+      { id: 'p-old', orderId: 'o-1', idempotencyHash: null },
+      {
+        id: 'p-del',
+        orderId: 'o-1',
+        idempotencyHash: requestFingerprint(dto),
+        deletedAt: new Date(),
+      },
+    ]) {
+      prisma.payment.findFirst.mockResolvedValueOnce(row);
+      await expect(
+        service.createPayment('r-1', 'staff-1', dto),
+      ).rejects.toBeInstanceOf(ConflictException);
+    }
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('a lost race on the key replays the winner (P2002 then re-read)', async () => {

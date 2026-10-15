@@ -125,6 +125,7 @@ function captureSession(env: SyncEnv, r: ReturnType<typeof prng>): Captured[] {
     const orderId = testUuid();
     const lines: string[] = [];
     const deps: string[] = [];
+    const rounds: string[] = [];
     const n = r.int(1, 3);
     const items = Array.from({ length: n }, () => r.pick(MENU));
     const lineIds = items.map(() => testUuid());
@@ -166,6 +167,7 @@ function captureSession(env: SyncEnv, r: ReturnType<typeof prng>): Captured[] {
       );
       out.push({ cmd: round, orderKey: orderId });
       deps.push(round.id);
+      rounds.push(round.id);
       lines.push(lid);
     }
     if (r.chance(0.7)) {
@@ -216,11 +218,12 @@ function captureSession(env: SyncEnv, r: ReturnType<typeof prng>): Captured[] {
         'payment.record',
         {
           orderId,
-          amount: r.pick([5, 10, 15]),
+          amount: r.pick([5, 10, 15, 400]),
           method: 'cash',
           offline: { paymentId: testUuid() },
         },
-        { dependsOn: deps.slice() },
+        // Brief §3.2: a payment depends on the order's create and rounds.
+        { dependsOn: [create.id, ...rounds] },
       );
       out.push({ cmd: pay, orderKey: orderId });
     }
@@ -355,8 +358,21 @@ async function runIteration(i: number): Promise<void> {
       Math.max(0, o.pricing.total - held),
       2,
     );
-    if (o.status !== 'cancelled') {
-      expect(held).toBeLessThanOrEqual(o.pricing.total + 0.005);
+    // More cash than the bill only ever lands flagged (the excess is owed
+    // back); an offline cash tender is never refused for the balance.
+    if (
+      held > o.pricing.total + 0.005 ||
+      (o.status === 'cancelled' && held > 0)
+    ) {
+      // Either the cash itself overpaid (flagged), or a later void or
+      // discount brought the bill under what was held (a refund owed, audited
+      // by the re-price as online).
+      const refundDue = (o.auditTrail as Array<{ action: string }>).some(
+        (e) => e.action === 'order.refund_required',
+      );
+      expect(
+        refundDue || (o.offlineFlags as string[]).includes('overpaid_offline'),
+      ).toBe(true);
     }
 
     // KOT audit entries = applied KOT commands for this order.

@@ -92,7 +92,11 @@ function createOrder(
     'order.create',
     {
       orderType: 'takeaway',
-      items: items.map((i) => line(i.id, i.name, i.qty ?? 1)),
+      // basePrice as a till would send it (the online rules check it).
+      items: items.map((i) => ({
+        ...line(i.id, i.name, i.qty ?? 1),
+        basePrice: env.menu.items.find((m) => m.id === i.id)?.price ?? 0,
+      })),
       ...extra,
       offline: {
         orderId,
@@ -985,5 +989,227 @@ describe('signatures, chain and dependencies (§3.3, §3.5, §3.7)', () => {
     expect((await env.send([a.command])).results[0].outcome).toBe('applied');
     expect(env.side.syncFailures).toHaveLength(0);
     expect(env.db.orders).toHaveLength(2);
+  });
+});
+
+describe('money-path review follow-ups: a sale that happened is never lost', () => {
+  async function paidSetup(env: SyncEnv) {
+    const c = createOrder(env, [{ id: 'm-dosa', name: 'Dosa' }]);
+    await env.send([c.command]);
+    return c;
+  }
+
+  it('cash above the server’s bill (re-priced down) is recorded, pays the bill, and the excess is flagged', async () => {
+    const env = createSyncEnv();
+    const { orderId } = await paidSetup(env);
+    const total = order(env, orderId)!.pricing.total; // 84
+    const pay = env.cmd('payment.record', {
+      orderId,
+      amount: total + 16,
+      method: 'cash',
+      offline: { paymentId: testUuid() },
+    });
+    const res = await env.send([pay]);
+    expect(res.results[0]).toMatchObject({
+      outcome: 'applied_with_flags',
+      flags: ['overpaid_offline'],
+      server: { paymentStatus: 'paid', balanceDue: 0 },
+    });
+    expect(env.db.payments).toHaveLength(1);
+    expect(Number(env.db.payments[0].amount)).toBe(total + 16);
+  });
+
+  it('a second till’s cash for an order already paid is still recorded (flagged), the order untouched', async () => {
+    const env = createSyncEnv();
+    const { orderId } = await paidSetup(env);
+    const total = order(env, orderId)!.pricing.total;
+    const first = env.cmd('payment.record', {
+      orderId,
+      amount: total,
+      method: 'cash',
+      offline: { paymentId: testUuid() },
+    });
+    const second = env.cmd('payment.record', {
+      orderId,
+      amount: total,
+      method: 'cash',
+      offline: { paymentId: testUuid() },
+    });
+    const res = await env.send([first, second]);
+    expect(res.results.map((r) => r.outcome)).toEqual([
+      'applied',
+      'applied_with_flags',
+    ]);
+    expect(res.results[1].flags).toEqual(['overpaid_offline']);
+    expect(env.db.payments).toHaveLength(2);
+    expect(order(env, orderId)).toMatchObject({
+      paymentStatus: 'paid',
+      balanceDue: 0,
+    });
+  });
+
+  it('an offline sale past the plan’s monthly bills is counted and flagged, not refused', async () => {
+    const env = createSyncEnv();
+    const { consumeOrderQuota } = jest.requireMock(
+      'src/lib/billing/order-quota',
+    ) as { consumeOrderQuota: jest.Mock };
+    consumeOrderQuota.mockResolvedValueOnce({
+      used: 301,
+      limit: 300,
+      over: true,
+    });
+    const { command } = createOrder(env, [{ id: 'm-tea', name: 'Tea' }]);
+    const res = await env.send([command]);
+    expect(res.results[0]).toMatchObject({
+      outcome: 'applied_with_flags',
+      flags: ['plan_limit_exceeded'],
+    });
+    expect(consumeOrderQuota).toHaveBeenLastCalledWith(expect.anything(), BIZ, {
+      allowOver: true,
+    });
+  });
+
+  it('a card attempt in flight on the order defers the offline cash (never a stored rejection)', async () => {
+    const env = createSyncEnv();
+    const { orderId } = await paidSetup(env);
+    env.db.gatewayAttempts.push({
+      id: 'ga-1',
+      restaurantId: BIZ,
+      orderId,
+      state: 'armed',
+      armedAt: new Date(),
+      startedAt: new Date(),
+    });
+    const pay = env.cmd('payment.record', {
+      orderId,
+      amount: 10,
+      method: 'cash',
+      offline: { paymentId: testUuid() },
+    });
+    const res = await env.send([pay]);
+    expect(res.results[0]).toMatchObject({
+      outcome: 'deferred',
+      code: 'GATEWAY_ATTEMPT_PENDING',
+    });
+    expect(
+      env.side.syncCommands.find((s) => s.commandId === pay.id),
+    ).toBeUndefined();
+    env.db.gatewayAttempts.length = 0;
+    expect((await env.send([pay])).results[0].outcome).toBe('applied');
+  });
+
+  it('cash taken before the open drawer session started (or with none open) is flagged late_cash', async () => {
+    const env = createSyncEnv({
+      drawers: [
+        { id: 'd-2', restaurantId: BIZ, status: 'open', openedAt: new Date() },
+      ],
+    });
+    const { orderId } = await paidSetup(env);
+    const pay = env.cmd(
+      'payment.record',
+      {
+        orderId,
+        amount: 10,
+        method: 'cash',
+        offline: { paymentId: testUuid() },
+      },
+      { capturedAt: new Date(Date.now() - 3600_000) },
+    );
+    expect((await env.send([pay])).results[0].flags).toEqual(['late_cash']);
+
+    const none = createSyncEnv({ drawers: [] });
+    const c2 = await paidSetup(none);
+    const pay2 = none.cmd('payment.record', {
+      orderId: c2.orderId,
+      amount: 10,
+      method: 'cash',
+      offline: { paymentId: testUuid() },
+    });
+    expect((await none.send([pay2])).results[0].flags).toEqual(['late_cash']);
+  });
+
+  it('tax: the rate in force at capture applies when it changed since; a suspect clock can’t pick an old rate', async () => {
+    const env = createSyncEnv();
+    const issued = env.grant.claims.iat * 1000;
+    env.side.taxHistory.push(
+      {
+        id: 1,
+        restaurantId: BIZ,
+        version: 1,
+        effectiveAt: new Date(issued - 30 * 86_400_000),
+        settings: { taxRate: 18, tax: { enabled: false } },
+      },
+      {
+        id: 2,
+        restaurantId: BIZ,
+        version: 2,
+        effectiveAt: new Date(Date.now() - 60_000),
+        settings: { taxRate: 5, tax: { enabled: false } },
+      },
+    );
+    // Captured inside the grant, before the change: 18 %.
+    const inGrant = createOrder(
+      env,
+      [{ id: 'm-dosa', name: 'Dosa' }],
+      {},
+      {
+        capturedAt: new Date(Date.now() - 30 * 60_000),
+      },
+    );
+    // Claims a capture long before the grant (clock set back): current 5 %.
+    const suspect = createOrder(
+      env,
+      [{ id: 'm-dosa', name: 'Dosa' }],
+      {},
+      {
+        capturedAt: new Date(issued - 5 * 86_400_000),
+      },
+    );
+    const res = await env.send([inGrant.command, suspect.command]);
+    expect(res.results[1].flags).toContain('clock_suspect');
+    expect(order(env, inGrant.orderId)!.pricing.total).toBeCloseTo(94.4, 2);
+    expect(order(env, suspect.orderId)!.pricing.total).toBeCloseTo(84, 2);
+  });
+
+  it('a command captured online gets the online rules: an 86’d item is refused as POST /orders refuses it', async () => {
+    const env = createSyncEnv();
+    env.menu.items.find((i) => i.id === 'm-tea')!.isAvailable = false;
+    const { command } = createOrder(
+      env,
+      [{ id: 'm-tea', name: 'Tea' }],
+      {},
+      {
+        grantId: 'online',
+      },
+    );
+    const res = await env.send([command]);
+    expect(res.results[0]).toMatchObject({
+      outcome: 'rejected',
+      code: 'ORDER_ITEM_INVALID',
+    });
+  });
+
+  it('a void on an order merged meanwhile is redirected to the target (its line kept its id)', async () => {
+    const env = createSyncEnv();
+    const source = createOrder(env, [{ id: 'm-tea', name: 'Tea' }]);
+    const target = createOrder(env, [{ id: 'm-dosa', name: 'Dosa' }]);
+    await env.send([source.command, target.command]);
+    const moved = order(env, source.orderId)!.items[0];
+    order(env, target.orderId)!.items.push(moved);
+    Object.assign(order(env, source.orderId)!, {
+      status: 'cancelled',
+      mergedIntoOrderId: target.orderId,
+    });
+    const v = env.cmd('order.voidItem', {
+      orderId: source.orderId,
+      itemId: source.lineIds[0],
+      reason: 'customer_changed_mind',
+    });
+    const res = await env.send([v]);
+    expect(res.results[0]).toMatchObject({
+      outcome: 'applied_with_flags',
+      flags: ['redirected_to_merged_order'],
+      refs: { orderId: target.orderId },
+    });
   });
 });

@@ -261,7 +261,7 @@ export class SyncAuditPayloadDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(200)
+  @MaxLength(60)
   reason?: string;
 
   @IsOptional()

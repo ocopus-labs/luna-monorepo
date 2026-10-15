@@ -36,8 +36,16 @@ export const ONLINE_ORDER_LIMIT_MESSAGE =
 export async function consumeOrderQuota(
   tx: OrderQuotaTx,
   restaurantId: string,
-  opts: { now?: Date; channel?: 'staff' | 'online' } = {},
-): Promise<{ used: number; limit: number }> {
+  opts: {
+    now?: Date;
+    channel?: 'staff' | 'online';
+    /**
+     * OFF-03a: a sale a till already made offline is counted even past the
+     * limit (never refused: it happened); `over` says it went past.
+     */
+    allowOver?: boolean;
+  } = {},
+): Promise<{ used: number; limit: number; over?: boolean }> {
   const now = opts.now ?? new Date();
   const entitlement = await resolveEntitlement(tx, restaurantId, now);
   const limit = entitlement.limits.ordersPerMonth;
@@ -89,6 +97,13 @@ export async function consumeOrderQuota(
   });
   const used = row?.ordersCount ?? 0;
 
+  if (updated.count === 0 && opts.allowOver) {
+    await tx.usageRecord.updateMany({
+      where: { restaurantId, periodStart: start },
+      data: { ordersCount: { increment: 1 } },
+    });
+    return { used: used + 1, limit, over: true };
+  }
   if (updated.count === 0) {
     // Online and QR callers are the public: no plan or usage details.
     if (opts.channel === 'online') {

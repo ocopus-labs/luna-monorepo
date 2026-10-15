@@ -78,8 +78,11 @@ export type OfflineOutcome = (typeof OFFLINE_OUTCOMES)[number];
 
 /**
  * Flags the server puts on an order (and in the command's result) for the
- * manager review queue (§4.8). `cash_over_offline_cap` is OFF-03a's: cash
- * above the device's per-period cap is still recorded (the guest paid).
+ * manager review queue (§4.8). OFF-03a adds three, all for a sale that
+ * happened and is still recorded: `cash_over_offline_cap` (cash above the
+ * device's per-period cap), `overpaid_offline` (more cash than the server's
+ * bill: the excess is owed back) and `plan_limit_exceeded` (an offline sale
+ * past the plan's monthly bills).
  */
 export const OFFLINE_FLAGS = [
   'repriced',
@@ -91,6 +94,8 @@ export const OFFLINE_FLAGS = [
   'redirected_to_merged_order',
   'discount_over_offline_cap',
   'cash_over_offline_cap',
+  'overpaid_offline',
+  'plan_limit_exceeded',
   'late_cash',
   'upi_unverified',
   'chain_broken',

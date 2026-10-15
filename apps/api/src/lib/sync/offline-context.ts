@@ -263,10 +263,16 @@ export function createOfflineContext(init: OfflineContextInit): OfflineContext {
             capturedAt: ctx.capturedAt.toISOString(),
             outcome,
             ...(flags.length > 0 && { flags }),
-            ...(ctx.approval && {
+            // Only an approver the server verified (in the grant, MANAGER+,
+            // active at capture); a claim it refused is kept apart.
+            ...(ctx.approver && {
               approval: 'offline_device_pin',
-              approvedBy: ctx.approval.approverUserId,
+              approvedBy: ctx.approver.userId,
             }),
+            ...(ctx.approval &&
+              !ctx.approver && {
+                approvalRefused: true,
+              }),
             ...(Object.keys(ctx.notes).length > 0 && { notes: ctx.notes }),
           } as Prisma.InputJsonValue,
         },

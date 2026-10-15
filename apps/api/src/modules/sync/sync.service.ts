@@ -85,11 +85,28 @@ const ALLOWED_AFTER_EXPIRY = new Set([
   'audit.event',
 ]);
 
-/** Kinds redirected to the order a merge folded theirs into (§4.4). */
+/**
+ * Kinds redirected to the order a merge folded theirs into (§4.4). Lines keep
+ * their ids through a merge, so a void or a KDS bump still names its line.
+ */
 const REDIRECTED_ON_MERGE = new Set([
   'order.addItems',
   'order.kot',
   'payment.record',
+  'order.voidItem',
+  'order.discount',
+  'kds.itemStatus',
+]);
+
+/**
+ * Business refusals that clear by themselves: answered `deferred` (sent
+ * again later), never stored as a rejection.
+ */
+const TRANSIENT_CODES = new Set([
+  // A card/online charge in flight on the order (BE-POS-06): it resolves.
+  'GATEWAY_ATTEMPT_PENDING',
+  // A concurrent edit moved the order under a priced redemption.
+  'ORDER_CHANGED',
 ]);
 
 export interface SyncRequestContext {
@@ -135,6 +152,18 @@ function stripTags(value: unknown): unknown {
   return value;
 }
 
+/**
+ * A short staff note for an audit row with anything that looks like a phone
+ * number or an email taken out: audit details are never redacted at a
+ * customer's erasure, so guest contact details must not land there.
+ */
+export function scrubFreeText(text: string): string {
+  return text
+    .replace(/\S+@\S+/g, '[email]')
+    .replace(/\+?\d[\d\s().-]{5,}\d/g, '[number]')
+    .slice(0, 60);
+}
+
 function validationMessage(errors: ValidationError[], prefix = ''): string {
   const out: string[] = [];
   for (const e of errors) {
@@ -174,14 +203,15 @@ export class SyncService {
     member: { role?: string | null } | undefined,
     reqCtx: SyncRequestContext = {},
   ): Promise<SyncCommandsResponseDto> {
-    const commands = SyncService.assertBatch(body);
+    // The device first: an unsigned caller never gets the batch parsed.
     const key = await this.assertDevice(businessId, session, device);
+    const commands = SyncService.assertBatch(body);
     const results: SyncCommandResultDto[] = [];
     for (const raw of commands) {
       results.push(
         await this.processOne(
           businessId,
-          device!,
+          device,
           key,
           raw,
           session,
@@ -209,12 +239,13 @@ export class SyncService {
     ) {
       throw invalid();
     }
-    let size = 0;
-    try {
-      size = JSON.stringify(commands).length;
-    } catch {
-      throw invalid();
-    }
+    const size = (() => {
+      try {
+        return JSON.stringify(commands).length;
+      } catch {
+        return Number.POSITIVE_INFINITY;
+      }
+    })();
     if (size > OFFLINE_SYNC_LIMITS.maxBatchBytes) throw invalid();
     return commands;
   }
@@ -462,10 +493,17 @@ export class SyncService {
             : {};
         const code =
           typeof obj.code === 'string' ? obj.code : 'OFFLINE_COMMAND_REJECTED';
+        if (TRANSIENT_CODES.has(code)) {
+          return { id: cmd.id, outcome: 'deferred', code };
+        }
         const rawMessage =
           obj.message ?? (typeof body === 'string' ? body : error.message);
         const message = (
-          Array.isArray(rawMessage) ? rawMessage.join('; ') : String(rawMessage)
+          Array.isArray(rawMessage)
+            ? rawMessage.map((m) => String(m)).join('; ')
+            : typeof rawMessage === 'string'
+              ? rawMessage
+              : error.message
         ).slice(0, 300);
         rejection = new SyncRejection({ code: code, message: message });
       }
@@ -789,7 +827,7 @@ export class SyncService {
     let approver: Authority['approver'];
     if (cmd.approval) {
       const entry = claims.staff.find(
-        (s) => s.uid === cmd.approval!.approverUserId,
+        (s) => s.uid === cmd.approval.approverUserId,
       );
       if (
         entry?.caps.approveOffline &&
@@ -821,9 +859,11 @@ export class SyncService {
   ): Promise<boolean> {
     const row = await this.prisma.businessUser.findFirst({
       where: { restaurantId: businessId, userId },
-      select: { status: true, deactivatedAt: true },
+      select: { status: true, deactivatedAt: true, joinedAt: true },
     });
     if (!row) return false;
+    // A member re-invited after a removal: not a member before they rejoined.
+    if (row.joinedAt && row.joinedAt.getTime() > at.getTime()) return false;
     if (row.status === 'active') return true;
     return !!row.deactivatedAt && row.deactivatedAt.getTime() > at.getTime();
   }
@@ -834,7 +874,8 @@ export class SyncService {
     cls: ClassConstructor<T>,
     payload: Record<string, unknown>,
   ): Promise<T> {
-    const { offline: _offline, ...rest } = payload;
+    const rest: Record<string, unknown> = { ...payload };
+    delete rest.offline;
     const instance = plainToInstance(cls, stripTags(rest) as object);
     const errors = await validate(instance, {
       whitelist: true,
@@ -967,7 +1008,7 @@ export class SyncService {
         SyncService.assertCapturedPrices(fields, dto.items.length);
         await this.orders.addItemsToOrder(
           businessId,
-          orderId!,
+          orderId,
           staffId,
           { items: dto.items },
           actor,
@@ -986,9 +1027,9 @@ export class SyncService {
           }),
         };
         if (dto.reprint) {
-          await this.orders.reprintKot(businessId, orderId!, staffId, ctx, kot);
+          await this.orders.reprintKot(businessId, orderId, staffId, ctx, kot);
         } else {
-          await this.orders.printKot(businessId, orderId!, staffId, ctx, kot);
+          await this.orders.printKot(businessId, orderId, staffId, ctx, kot);
         }
         break;
       }
@@ -999,7 +1040,7 @@ export class SyncService {
         );
         await this.orders.cancelItem(
           businessId,
-          dto.orderId,
+          orderId ?? dto.orderId,
           staffId,
           dto.itemId,
           { reason: dto.reason, ...(dto.note && { note: dto.note }) },
@@ -1015,7 +1056,7 @@ export class SyncService {
         );
         await this.orders.applyDiscount(
           businessId,
-          dto.orderId,
+          orderId ?? dto.orderId,
           staffId,
           {
             type: dto.type,
@@ -1050,7 +1091,7 @@ export class SyncService {
         );
         await this.orders.bulkUpdateItemStatuses(
           businessId,
-          dto.orderId,
+          orderId ?? dto.orderId,
           staffId,
           dto.itemIds,
           dto.status,
@@ -1088,7 +1129,7 @@ export class SyncService {
           businessId,
           staffId,
           {
-            orderId: orderId!,
+            orderId: orderId,
             amount: dto.amount,
             method: dto.method as never,
             idempotencyKey: cmd.id,
@@ -1216,7 +1257,7 @@ export class SyncService {
             source: 'offline',
             deviceId: ctx.deviceId,
             capturedAt: ctx.capturedAt.toISOString(),
-            ...(dto.reason && { reason: dto.reason }),
+            ...(dto.reason && { reason: scrubFreeText(dto.reason) }),
             ...(dto.count !== undefined && { count: dto.count }),
           },
         },

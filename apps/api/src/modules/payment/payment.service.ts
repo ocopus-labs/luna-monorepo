@@ -404,7 +404,11 @@ export class PaymentService {
     if (!preview) {
       throw new NotFoundException('Order not found');
     }
-    PaymentService.assertPayable(preview, dto.amount);
+    // OFF-03a: cash a till took offline is real money in the drawer: it is
+    // always recorded (never refused for the balance), see
+    // offlineCashPayability. Every other payment is checked as before.
+    const offlineCash = !!offline && !offline.online && dto.method === 'cash';
+    if (!offlineCash) PaymentService.assertPayable(preview, dto.amount);
 
     PaymentService.assertManualMethod(dto.method);
 
@@ -431,11 +435,31 @@ export class PaymentService {
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
         const order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
-        const balanceDue = PaymentService.assertPayable(order, dto.amount);
+        let balanceDue: number;
+        let applied = dto.amount;
+        let touchOrder = true;
+        if (offlineCash) {
+          const p = PaymentService.offlineCashPayability(order, dto.amount);
+          balanceDue = p.balanceDue;
+          applied = p.applied;
+          touchOrder = p.touchOrder;
+          if (p.excess > 0.005) {
+            // More cash than the server's bill (re-priced, paid twice by two
+            // tills, voided meanwhile): the excess is owed back, flagged.
+            offline!.flags.add('overpaid_offline');
+            offline!.notes.overpaid = {
+              amount: dto.amount,
+              applied,
+              excess: p.excess,
+            };
+          }
+        } else {
+          balanceDue = PaymentService.assertPayable(order, dto.amount);
+        }
         // A gateway charge that may have taken money guards the order
         // (BE-POS-06): don't let a second payment land on top of it.
         await assertNoArmedGatewayAttempt(tx, businessId, dto.orderId);
-        const newBalance = roundMoney(balanceDue - dto.amount);
+        const newBalance = roundMoney(balanceDue - applied);
         const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
         const taxDetails = PaymentService.taxDetailsFor(order.pricing);
 
@@ -479,7 +503,7 @@ export class PaymentService {
         // Invoice number when the order becomes fully paid (tax enabled),
         // inside this transaction.
         const invoiceNumber =
-          newPaymentStatus === 'paid'
+          touchOrder && newPaymentStatus === 'paid'
             ? await this.assignInvoiceNumber(tx, businessId, order)
             : undefined;
 
@@ -500,16 +524,20 @@ export class PaymentService {
           },
         });
 
-        // Single atomic order update (balance + status + audit trail)
+        // Single atomic order update (balance + status + audit trail). An
+        // offline cash payment on an order already settled or cancelled
+        // leaves its state alone (the excess is flagged for a refund).
         await tx.order.updateMany({
           where: { id: dto.orderId, restaurantId: businessId },
-          data: {
-            balanceDue: newBalance,
-            paymentStatus: newPaymentStatus,
-            auditTrail: existingAuditTrail as unknown as object[],
-            ...(invoiceNumber && { invoiceNumber }),
-            ...invoicedAtStamp(newPaymentStatus, order),
-          },
+          data: touchOrder
+            ? {
+                balanceDue: newBalance,
+                paymentStatus: newPaymentStatus,
+                auditTrail: existingAuditTrail as unknown as object[],
+                ...(invoiceNumber && { invoiceNumber }),
+                ...invoicedAtStamp(newPaymentStatus, order),
+              }
+            : { auditTrail: existingAuditTrail as unknown as object[] },
         });
         // The rollup (BE-ANA-10): this bill may have been invoiced now. Same
         // transaction, savepointed: never blocks the payment.
@@ -517,7 +545,7 @@ export class PaymentService {
 
         // A paid order can't also have an open "I paid" self-report, or an
         // unarmed gateway attempt left from a charge that never ran.
-        if (newPaymentStatus === 'paid') {
+        if (touchOrder && newPaymentStatus === 'paid') {
           await supersedePendingSelfReport(tx, businessId, dto.orderId);
           await clearGatewayAttempts(tx, businessId, dto.orderId);
         }
@@ -557,10 +585,28 @@ export class PaymentService {
               paymentId: payment.id,
               description: `Cash payment for order ${order.orderNumber}`,
               performedBy: staffId,
-              performedAt: new Date().toISOString(),
+              // Offline: when the cash was taken, not when it synced.
+              performedAt: (offline?.capturedAt ?? new Date()).toISOString(),
             },
             tx,
           );
+        }
+        // OFF-03a (brief §8.3, F7): the drawer it lands in is the one open
+        // now. Cash taken before that session opened (or with none open)
+        // belongs to an earlier count: flag it for the manager. Attaching it
+        // to the session open at capture is OFF-06.
+        if (offlineCash) {
+          const open = await tx.cashDrawerSession.findFirst({
+            where: { restaurantId: businessId, status: 'open' },
+            select: { openedAt: true },
+          });
+          if (
+            drawerRecorded === false ||
+            !open ||
+            open.openedAt.getTime() > offline!.capturedAt.getTime()
+          ) {
+            offline!.flags.add('late_cash');
+          }
         }
 
         // OFF-03a: cash taken offline counts against the device's cap for
@@ -650,6 +696,14 @@ export class PaymentService {
     payment: Payment & { idempotencyHash?: string | null },
     fingerprint: string,
   ) {
+    // A row from before fingerprints (no hash) or a deleted payment can't
+    // prove the retry is the same request: refuse as before (409), so an old
+    // key can't read back someone else's payment (its contact details).
+    if (!payment.idempotencyHash || payment.deletedAt) {
+      throw new ConflictException(
+        'Duplicate payment: this request has already been processed',
+      );
+    }
     assertSamePaymentRequest(payment.idempotencyHash, fingerprint);
     const order = await this.prisma.order.findFirst({
       where: { id: payment.orderId, restaurantId: businessId },
@@ -662,8 +716,7 @@ export class PaymentService {
       message: 'Payment processed successfully',
       payment,
       change: change > 0 ? change : undefined,
-      orderPaymentStatus: (order?.paymentStatus ?? 'paid') as
-        'paid' | 'partial',
+      orderPaymentStatus: order?.paymentStatus ?? 'paid',
       remainingBalance: Number(order?.balanceDue ?? 0),
       idempotentReplay: true as const,
     };
@@ -739,6 +792,45 @@ export class PaymentService {
    * Validate an order can take `amount` and return its current balance due.
    * Used both as a fast pre-check and, authoritatively, under the row lock.
    */
+  /**
+   * OFF-03a: how an offline cash payment lands. The cash is in the drawer, so
+   * it is always recorded: up to the balance it pays the bill; above it (or
+   * on an order already settled or cancelled) the excess is owed back and
+   * flagged. App orders still take no till money.
+   */
+  static offlineCashPayability(
+    order: {
+      paymentStatus: string;
+      status: string;
+      balanceDue: unknown;
+      orderSource?: string | null;
+    },
+    amount: number,
+  ): {
+    balanceDue: number;
+    applied: number;
+    excess: number;
+    touchOrder: boolean;
+  } {
+    if (order.orderSource === 'aggregator') {
+      PaymentService.assertPayable(order, amount);
+    }
+    if (
+      order.status === 'cancelled' ||
+      SETTLED_ORDER_STATUSES.includes(order.paymentStatus)
+    ) {
+      return { balanceDue: 0, applied: 0, excess: amount, touchOrder: false };
+    }
+    const balanceDue = Math.max(0, Number(order.balanceDue) || 0);
+    const applied = roundMoney(Math.min(amount, balanceDue));
+    return {
+      balanceDue,
+      applied,
+      excess: roundMoney(amount - applied),
+      touchOrder: true,
+    };
+  }
+
   private static assertPayable(
     order: {
       paymentStatus: string;

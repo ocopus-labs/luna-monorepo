@@ -517,7 +517,21 @@ export class OrderService {
     businessId: string,
     offline: OfflineContext | undefined,
   ): Promise<TaxInputsRow | null> {
-    if (!offline) return null;
+    // Captured online, or a capture time the server can't trust (outside
+    // the grant, in the future): the current settings. A device clock must
+    // never pick an older, lower rate.
+    if (!offline || offline.online || offline.flags.has('clock_suspect')) {
+      return null;
+    }
+    const tolerance = OFFLINE_SYNC_LIMITS.clockToleranceMs;
+    if (
+      !offline.grant ||
+      offline.capturedAt.getTime() <
+        offline.grant.issuedAt.getTime() - tolerance ||
+      offline.capturedAt.getTime() > Date.now() + tolerance
+    ) {
+      return null;
+    }
     const [inForce, later] = await Promise.all([
       this.prisma.taxSettingsHistory.findFirst({
         where: {
@@ -1866,6 +1880,9 @@ export class OrderService {
     validateAggregatorRequest(dto);
 
     const offline = options?.offline;
+    // Captured offline (not online through the same outbox): the commit-and-
+    // flag rules apply. A command captured online gets the online rules.
+    const lenient = !!offline && !offline.online;
     // OFF-03a: a client-minted order id (UUIDv7) is used as the primary key
     // on the sync path only. Taken already, here or by another business:
     // one generic answer, no hint whose (offline-write-brief §3.4).
@@ -1881,7 +1898,7 @@ export class OrderService {
     // modifier-group rules); nothing priced comes from the request. Offline:
     // from the verified price book revision the device cites, else today's
     // menu, flagged (offline-write-brief §4.1).
-    const { menu: menuForCategories, lines: priced } = offline
+    const { menu: menuForCategories, lines: priced } = lenient
       ? await this.priceLinesSync(businessId, dto.items, offline)
       : await this.priceLines(
           businessId,
@@ -1896,12 +1913,12 @@ export class OrderService {
       : await this.checkTillStock(
           businessId,
           priced,
-          offline
+          lenient
             ? dto.items.map((i) => ({ ...i, stockOverride: true }))
             : dto.items,
           menuForCategories.items,
         );
-    if (offline && overridden.size > 0) offline.flags.add('oversold');
+    if (lenient && overridden.size > 0) offline.flags.add('oversold');
 
     // Every id in the body must belong to this business (ORD-11, ORD-41): a
     // foreign tableId would otherwise be accepted by the FK, and completing
@@ -1916,7 +1933,7 @@ export class OrderService {
       // Offline: a table taken out of service during the outage can't be
       // seated; the order is kept without it and flagged (§4.3).
       if (
-        offline &&
+        lenient &&
         (table.status === TABLE_STATUSES.OUT_OF_SERVICE ||
           table.status === TABLE_STATUSES.MAINTENANCE)
       ) {
@@ -2741,7 +2758,12 @@ export class OrderService {
       // Count it against the plan, last in the transaction (BE-PA-08/20): the
       // limit is checked and the usage row incremented atomically, and a
       // rolled-back order un-counts itself.
-      await consumeOrderQuota(tx, businessId);
+      const quota = await consumeOrderQuota(tx, businessId, {
+        ...(p.offline && !p.offline.online && { allowOver: true }),
+      });
+      // OFF-03a: a sale a till made offline past the plan's monthly bills
+      // happened: it is counted and flagged, never refused.
+      if (quota?.over && p.offline) p.offline.flags.add('plan_limit_exceeded');
 
       // OFF-03a: the command is recorded with its effect, or not at all.
       if (p.offline) await p.offline.commit(tx, { orderId: created.id });
@@ -4111,18 +4133,19 @@ export class OrderService {
   ) {
     // Price the new lines from the menu, exactly as createOrder does
     // (offline: the verified price book revision, else today's menu).
-    const { menu, lines: priced } = offline
+    const lenient = !!offline && !offline.online;
+    const { menu, lines: priced } = lenient
       ? await this.priceLinesSync(businessId, dto.items, offline)
       : await this.priceLines(businessId, dto.items);
     const overridden = await this.checkTillStock(
       businessId,
       priced,
-      offline
+      lenient
         ? dto.items.map((i) => ({ ...i, stockOverride: true }))
         : dto.items,
       menu.items,
     );
-    if (offline && overridden.size > 0) offline.flags.add('oversold');
+    if (lenient && overridden.size > 0) offline.flags.add('oversold');
     const atCapture = await this.taxAtCapture(businessId, offline);
 
     const result = await this.withLockedOrder(

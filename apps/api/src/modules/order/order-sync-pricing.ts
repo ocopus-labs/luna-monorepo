@@ -111,7 +111,8 @@ function withoutOptionPrices(
 ): NonNullable<SubmittedLine['modifiers']> {
   const strip = <T extends { price?: number } | null | undefined>(o: T): T => {
     if (!o) return o;
-    const { price: _price, ...rest } = o as { price?: number };
+    const rest: { price?: number } = { ...(o as { price?: number }) };
+    delete rest.price;
     return rest as T;
   };
   return {
@@ -143,7 +144,7 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
   const bookMenu: PricingMenu | null =
     !citedIsCurrent && book?.verified
       ? {
-          items: book.pricing.items as PricingMenuItem[],
+          items: book.pricing.items,
           modifierGroups: book.pricing.modifierGroups,
         }
       : null;
@@ -321,7 +322,5 @@ export function taxInputsAtCapture(p: {
 }): TaxInputsRow | null {
   if (!p.changedSince || !p.inForce) return null;
   const s = p.inForce.settings;
-  return s && typeof s === 'object' && !Array.isArray(s)
-    ? (s as TaxInputsRow)
-    : null;
+  return s && typeof s === 'object' && !Array.isArray(s) ? s : null;
 }

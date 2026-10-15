@@ -24997,10 +24997,10 @@
           },
           "verdict": {
             "enum": [
+              "over",
               "within",
               "short_open",
-              "short_closed",
-              "over"
+              "short_closed"
             ],
             "type": "string"
           }
@@ -30871,6 +30871,8 @@
                 "redirected_to_merged_order",
                 "discount_over_offline_cap",
                 "cash_over_offline_cap",
+                "overpaid_offline",
+                "plan_limit_exceeded",
                 "late_cash",
                 "upi_unverified",
                 "chain_broken",

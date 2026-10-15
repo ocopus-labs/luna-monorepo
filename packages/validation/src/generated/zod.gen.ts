@@ -6318,10 +6318,10 @@ export const zPurchaseReceiptLineDto = z.object({
     value: z.string().nullable(),
     variancePct: z.string(),
     verdict: z.enum([
+        'over',
         'within',
         'short_open',
-        'short_closed',
-        'over'
+        'short_closed'
     ])
 });
 
@@ -8377,6 +8377,8 @@ export const zSyncCommandResultDto = z.object({
         'redirected_to_merged_order',
         'discount_over_offline_cap',
         'cash_over_offline_cap',
+        'overpaid_offline',
+        'plan_limit_exceeded',
         'late_cash',
         'upi_unverified',
         'chain_broken',

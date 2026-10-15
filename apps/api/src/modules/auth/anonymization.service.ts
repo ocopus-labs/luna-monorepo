@@ -139,6 +139,11 @@ export class AnonymizationService {
         where: { userId },
         data: { userId: `REDACTED-${idHash}` },
       });
+      // OFF-03a: the actor of synced offline commands (kept 30 days).
+      await tx.syncCommand.updateMany({
+        where: { actorUserId: userId },
+        data: { actorUserId: `REDACTED-${idHash}` },
+      });
 
       this.logger.log(`Anonymized user ${userId} (hash: ${idHash})`);
     });

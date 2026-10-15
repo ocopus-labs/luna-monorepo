@@ -199,12 +199,22 @@ export function createSyncEnv(
     menuItems?: MenuItem[];
     tables?: Row[];
     now?: Date;
+    /** Drawer sessions; default: one open since yesterday. */
+    drawers?: Row[];
   } = {},
 ): SyncEnv {
   const now = opts.now ?? new Date();
   const db = createFakeMoneyDb({
     orders: [],
     tables: opts.tables ?? [],
+    cashDrawerSessions: opts.drawers ?? [
+      {
+        id: 'drawer-1',
+        restaurantId: BIZ,
+        status: 'open',
+        openedAt: new Date(now.getTime() - 86_400_000),
+      },
+    ],
     restaurants: [
       {
         id: BIZ,
