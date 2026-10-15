@@ -1575,6 +1575,41 @@ describe('GST: POS orders use the tax regime and each item own rate', () => {
   });
 });
 
+describe('OFF-04: the offline pricing kit', () => {
+  it('carries the same tax inputs createOrder uses, with no customer', async () => {
+    const ctx = setup({ orders: [] });
+    const svc = ctx.service as any;
+    svc.taxService.getSettings.mockResolvedValue({
+      enabled: true,
+      regime: 'gst_india',
+      regionCode: '29',
+      defaultTaxRate: 18,
+    });
+    ctx.db.restaurants[0].settings = { taxRate: '5', serviceCharge: 10 };
+    const kit = await ctx.service.offlinePricingKit('r-1');
+    expect(kit).toMatchObject({
+      tax: { mode: 'regime', regime: 'gst_india', regionCode: '29' },
+      regimeDefaultRate: 18,
+      flatRate: 5,
+      serviceChargeRate: 10,
+      taxVersion: 0,
+    });
+  });
+
+  it('a business with tax off gets the flat context and no service charge', async () => {
+    const ctx = setup({ orders: [] });
+    ctx.db.restaurants[0].settings = {};
+    const kit = await ctx.service.offlinePricingKit('r-1');
+    expect(kit).toEqual({
+      tax: { mode: 'flat' },
+      regimeDefaultRate: 0,
+      flatRate: 0,
+      serviceChargeRate: null,
+      taxVersion: 0,
+    });
+  });
+});
+
 describe('BE-24: re-pricing keeps the delivery fee', () => {
   it('adding an item re-prices the food and keeps the fee once', async () => {
     const { service, order } = setup({

@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 742,
+  "routeCount": 745,
   "routes": [
     {
       "method": "GET",
@@ -14690,6 +14690,89 @@
           }
         }
       },
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/sync/pricing",
+      "routePath": "/business/:businessId/sync/pricing",
+      "controller": "SyncPricingController",
+      "handler": "pricing",
+      "file": "src/modules/sync/sync-pricing.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "pos"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/sync/reviews",
+      "routePath": "/business/:businessId/sync/reviews",
+      "controller": "SyncReviewController",
+      "handler": "list",
+      "file": "src/modules/sync/sync-review.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "pos"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/sync/reviews/:orderId/resolve",
+      "routePath": "/business/:businessId/sync/reviews/:orderId/resolve",
+      "controller": "SyncReviewController",
+      "handler": "resolve",
+      "file": "src/modules/sync/sync-review.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "pos"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
       "cacheTtlSeconds": null
     },
     {

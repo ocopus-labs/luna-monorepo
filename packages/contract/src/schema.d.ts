@@ -7729,6 +7729,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/sync/pricing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SyncPricingController_pricing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/sync/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SyncReviewController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/sync/reviews/{orderId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SyncReviewController_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/tables": {
         parameters: {
             query?: never;
@@ -16278,6 +16326,17 @@ export interface components {
             /** @description How many people can unlock this device offline. */
             staffCount: number;
         };
+        OfflinePricingKitDto: {
+            /** @description The business flat tax rate, percent. */
+            flatRate: number;
+            /** @description The regime's default rate, percent. */
+            regimeDefaultRate: number;
+            /** @description Service charge, percent of the subtotal; null = none. */
+            serviceChargeRate?: number | null;
+            tax: components["schemas"]["OfflineTaxContextDto"];
+            /** @description The tax settings version it was computed at. */
+            taxVersion: number;
+        };
         OfflineSettingsResponseDto: {
             approveMaxPct: number;
             approveMaxPerOrder: number;
@@ -16291,6 +16350,17 @@ export interface components {
             /** @description `settings.versions.offline`; send back as `expectedVersion`. */
             version: number;
             windowHours: number;
+        };
+        OfflineTaxContextDto: {
+            /**
+             * @description `regime`: per-line rates from the tax regime; `flat`: the business rate.
+             * @enum {string}
+             */
+            mode: "regime" | "flat";
+            placeOfSupply?: string;
+            /** @description Tax regime id (`in_gst`, …). */
+            regime?: string;
+            regionCode?: string;
         };
         OnDutyEntryDto: {
             businessUserId: string | null;
@@ -18449,6 +18519,16 @@ export interface components {
             staffId?: string;
             startTime: string;
         };
+        ResolveSyncReviewDto: {
+            /** @description The flags the manager looked at. Only flags the order carries count; a flag a later command adds re-opens the order. */
+            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+        };
+        ResolveSyncReviewResponseDto: {
+            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+            orderId: string;
+            reviewedAt: string;
+            reviewedFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+        };
         RestockPartDto: {
             /** @enum {string} */
             baseUnit: "g" | "ml" | "pc";
@@ -19449,6 +19529,62 @@ export interface components {
              */
             locationIds?: string[];
         };
+        SyncReviewDetailDto: {
+            /** @description Device capture time, ISO. */
+            capturedAt: string;
+            /** @description What the server did, in figures (`deviceTotal`/`serverTotal` for a re-price, `excess` for cash over the bill). Numbers only. */
+            figures?: {
+                [key: string]: number;
+            };
+            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+            /** @description Command kind (`order.create`, `payment.record`, …). */
+            kind: string;
+        };
+        SyncReviewDeviceDto: {
+            /** @description When a gap or an edited command was first seen on this device, ISO. */
+            chainBrokenAt?: string | null;
+            deviceId: string;
+            lastSeenAt?: string | null;
+            /** @description Last command the server verified. */
+            lastSeq?: number | null;
+            lastSyncAt?: string | null;
+            name: string;
+        };
+        SyncReviewItemDto: {
+            /** @description Who captured the order (display name). */
+            actorName?: string | null;
+            balanceDue: number;
+            /** @description `A12` */
+            callLabel?: string | null;
+            /** @description Supply time on the device, ISO. */
+            capturedAt?: string | null;
+            /** @description Order creation on the server, ISO. */
+            createdAt: string;
+            dailyNumber?: number | null;
+            details: components["schemas"]["SyncReviewDetailDto"][];
+            deviceId?: string | null;
+            deviceName?: string | null;
+            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+            /** @description `A1-0042` */
+            offlineRef?: string | null;
+            /** @description Flags not yet acknowledged (empty when resolved). */
+            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+            orderId: string;
+            orderNumber: string;
+            paymentStatus: string;
+            reviewedAt?: string | null;
+            reviewedByName?: string | null;
+            status: string;
+            /** @description The server's order total (major units). */
+            total: number;
+        };
+        SyncReviewListResponseDto: {
+            devices: components["schemas"]["SyncReviewDeviceDto"][];
+            items: components["schemas"]["SyncReviewItemDto"][];
+            /** @description Open items in the window (all of them, not just this page). */
+            open: number;
+            stuck: components["schemas"]["SyncStuckCommandDto"][];
+        };
         SyncStateCapabilitiesDto: {
             /** @description The caller's capability set version (`GET …/capabilities` ETag). */
             hash: string;
@@ -19508,6 +19644,14 @@ export interface components {
              *     (`<count>-<last updated ms>`). Opaque: compare for equality only.
              */
             version: string;
+        };
+        SyncStuckCommandDto: {
+            attempts: number;
+            commandId: string;
+            deviceId: string;
+            deviceName?: string | null;
+            kind: string;
+            lastAt: string;
         };
         TableCallsMuteResponseDto: {
             /** @description ISO time the mute ends; null when calls are on. */
@@ -34383,6 +34527,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncCommandsResponseDto"];
+                };
+            };
+        };
+    };
+    SyncPricingController_pricing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflinePricingKitDto"];
+                };
+            };
+        };
+    };
+    SyncReviewController_list: {
+        parameters: {
+            query?: {
+                /** @description `open` (default): a flag nobody acknowledged yet. `resolved`: every flag acknowledged. */
+                status?: "open" | "resolved";
+                /** @description How many days back (by order creation), 1–30. Default 30. */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncReviewListResponseDto"];
+                };
+            };
+        };
+    };
+    SyncReviewController_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveSyncReviewDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResolveSyncReviewResponseDto"];
                 };
             };
         };

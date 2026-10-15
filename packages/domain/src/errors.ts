@@ -2298,6 +2298,12 @@ export const ERROR_CODES = {
     description:
       'The server failed to apply the command (not a business rule). Retry with backoff; after 3 failures while others succeed it is reported `stuck`.',
   },
+  OFFLINE_REVIEW_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'devices',
+    description:
+      'Orders › Offline review (OFF-04): the order is not in this business, or the offline sync flagged nothing on it.',
+  },
   DEVICE_PIN_USER_LIMIT: {
     httpStatus: 409,
     area: 'devices',
