@@ -32,6 +32,22 @@ describe('receipt layout', () => {
     });
   });
 
+  it('a provisional bill says it is not a tax invoice and has no bill number (OFF-04)', () => {
+    const data = {
+      ...golden.full!.data,
+      receiptNumber: 'INV2627/000123',
+      provisional: { reference: 'A1-0042', revised: true },
+    };
+    const lines = receiptDocument(data, { formatTimestamp: pinned }).ops.flatMap((o) =>
+      o.op === 'line' ? [o.text] : [],
+    );
+    expect(lines).toContain('BILL - NOT A TAX INVOICE');
+    expect(lines).toContain('Ref: A1-0042');
+    expect(lines).toContain('REVISED');
+    expect(lines.join('\n')).not.toContain('INV2627');
+    expect(lines.some((l) => l.startsWith('Bill #'))).toBe(false);
+  });
+
   it('prints 32 columns on 58 mm', () => {
     const doc = receiptDocument(golden.full!.data, { paperWidth: 58, formatTimestamp: pinned });
     expect(doc.columns).toBe(32);

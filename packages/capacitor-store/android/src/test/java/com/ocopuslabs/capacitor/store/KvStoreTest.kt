@@ -130,6 +130,18 @@ class KvStoreTest {
     }
 
     @Test
+    fun `unsynced counts the outbox commands a wipe would lose (OFF-04)`() {
+        assertEquals(0L, store.unsynced())
+        val insert =
+            "INSERT INTO outbox (id, business_id, device_id, seq, kind, status, depends_on, canonical, hash, created_at, updated_at) VALUES (?, 'b', 'd', ?, 'order.create', ?, '[]', x'7b7d', 'h', 1, 1)"
+        db.execute(insert, listOf("c1", 1L, "pending"))
+        db.execute(insert, listOf("c2", 2L, "synced"))
+        db.execute(insert, listOf("c3", 3L, "needs_review"))
+        db.execute(insert, listOf("c4", 4L, "discarded"))
+        assertEquals(2L, store.unsynced())
+    }
+
+    @Test
     fun `put overwrites in place`() {
         put("ns", "k", "one")
         put("ns", "k", "two!")

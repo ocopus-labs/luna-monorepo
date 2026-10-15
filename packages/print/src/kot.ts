@@ -20,6 +20,11 @@ export interface KotData {
   /** AG-03: "SWIGGY #4521", so the bag matches the rider's phone. */
   header?: string | null;
   isReprint?: boolean;
+  /**
+   * `void`: a VOID slip for lines cancelled after the kitchen had them
+   * (OFF-04, offline-write-brief §4.5). Default: a kitchen order ticket.
+   */
+  kind?: 'kot' | 'void';
   /** The number the kitchen calls (daily number, or the order number). Printed large. */
   callNumber: string;
   /** The full order number, under the call number. */
@@ -50,7 +55,12 @@ export function kotDocument(data: KotData, options: LayoutOptions = {}): PrintDo
   doc.align('center');
   if (data.businessName) doc.line(data.businessName);
   if (data.header) doc.bold(true).rule('=').line(data.header).rule('=').bold(false);
-  doc.bold(true).line(data.isReprint ? 'KOT - REPRINT' : 'KOT');
+  if (data.kind === 'void') {
+    // OFF-04 (offline-write-brief §4.5): lines voided after the kitchen got them.
+    doc.bold(true).size(2).line('*** VOID ***').size(1).line('Stop: do not make');
+  } else {
+    doc.bold(true).line(data.isReprint ? 'KOT - REPRINT' : 'KOT');
+  }
   if (data.stationNames?.length) doc.line(data.stationNames.join(' / ').toUpperCase());
   doc.size(2).line(`Order ${data.callNumber}`).size(1).bold(false);
   if (data.orderNumber && data.orderNumber !== data.callNumber) doc.line(data.orderNumber);

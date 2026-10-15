@@ -75,6 +75,10 @@
     type ApplicableCoupon,
     type CartContextPatch,
     type TileDensitySetting,
+    formatMoney,
+    isKitchenItem,
+    localOrderLabel,
+    parsePricing,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { persisted } from '$lib/local/persisted';
@@ -82,6 +86,7 @@
   import {
     Alert,
     Button,
+    ConfirmDialog,
     Dialog,
     DropdownMenu,
     EmptyState,
@@ -144,6 +149,24 @@
   import TillNavSheet from './TillNavSheet.svelte';
   import CallsButton from '$lib/service-calls/CallsButton.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
+  import type { LocalOrder } from '@ocopus/domain/browser';
+  import { OfflineBlockedError, captureLines, offlineOutbox } from '$lib/offline/outbox.svelte';
+  import { reachability } from '$lib/offline/reachability.svelte';
+  import { offlineWrite } from '$lib/offline/write-gate.svelte';
+  import SyncIndicator from '$lib/offline/SyncIndicator.svelte';
+  import SyncSheet from '$lib/offline/SyncSheet.svelte';
+  import { IS_SPA } from '$lib/platform';
+  import OfflineCashPanel from './OfflineCashPanel.svelte';
+  import OfflineOrdersPanel from './OfflineOrdersPanel.svelte';
+  import OfflineOrderDialog from './OfflineOrderDialog.svelte';
+  import {
+    captureOrderFromCart,
+    captureRound,
+    discountWithinCaps,
+    printOfflineKot,
+    printProvisionalBill,
+    type TillContext,
+  } from './offline-till';
 
   /**
    * The till (PRD 03; docs/frontend/design/pos.md). Till mode: its own rail,
@@ -245,7 +268,7 @@
     ),
   );
 
-  type Panel = 'menu' | 'modifiers' | 'payment' | 'success' | 'tables' | 'orders';
+  type Panel = 'menu' | 'modifiers' | 'payment' | 'offline-pay' | 'success' | 'tables' | 'orders';
   let panel = $state<Panel>('menu');
 
   const tablesQuery = createQuery(() =>
@@ -334,7 +357,28 @@
     if (menu) markBoot('boot.pos_menu_visible_ms');
   });
   /** A cold offline start (READ-08): the till shows saved data, read only. */
-  const readOnly = $derived(offlineMode.readOnly);
+  const readOnlyStart = $derived(offlineMode.readOnly);
+
+  // ── Offline selling (OFF-04, offline-write-brief §2.2, §12) ───────────
+  // The apps on a shared till keep an outbox: when the server can't be
+  // reached (the Wi-Fi may still be up) and the person unlocked with their
+  // device PIN is in the grant (`canWriteOffline`), a sale is captured on
+  // this device and sent when the connection is back. Online, nothing
+  // changes: server quotes, customers, coupons, card and UPI.
+  const outboxOn = $derived(!!offlineOutbox.runtime);
+  const netOffline = $derived(IS_SPA && (!reachability.online || readOnlyStart));
+  const sellOffline = $derived(outboxOn && netOffline && offlineOutbox.canSell);
+  const offlineCaps = $derived(offlineWrite.gate?.ok ? offlineWrite.gate.caps : null);
+  /** Read only: a cold offline start, or offline without the right to sell. */
+  const readOnly = $derived(readOnlyStart && !sellOffline);
+  const tillCtx = $derived<TillContext>({
+    client,
+    businessId,
+    businessName: page.businessName,
+    timezone: page.timezone,
+    staffName: offlineWrite.gate?.ok ? offlineWrite.gate.staff.name : page.staffName,
+  });
+  let syncOpen = $state(false);
 
   const favorites = $derived(favoritesQuery.data ?? []);
   const table = $derived(
@@ -468,7 +512,7 @@
   const quoteQuery = createQuery(() => ({
     queryKey: posKeys.quote(businessId, settledKey),
     queryFn: ({ signal }) => quoteOrder(client, businessId, settledBody!, signal),
-    enabled: !!settledBody && !!sendable && !('blocked' in sendable),
+    enabled: !!settledBody && !!sendable && !('blocked' in sendable) && !sellOffline,
     staleTime: 15_000,
     retry: (count: number, error: unknown) =>
       count < 2 && (!(error instanceof ApiError) || error.status >= 500 || error.status === 0),
@@ -484,10 +528,42 @@
   });
   const quoteError = $derived(current && quoteQuery.isError ? quoteQuery.error : null);
   const quoteCode = $derived(quoteError instanceof ApiError ? (quoteError.code ?? null) : null);
+  // Offline the bill is this till's estimate (the shared pricing over the
+  // saved menu and pricing kit); the server prices it again at sync.
+  let offlineEstimate = $state.raw<{ key: string; order: LocalOrder | null } | null>(null);
+  $effect(() => {
+    if (!sellOffline || !menu || register.cart.lines.length === 0) return;
+    const cart = register.cart;
+    let items;
+    try {
+      items = captureLines(buildOrderItems(cart, menu));
+    } catch {
+      return;
+    }
+    const key = `${hash}|${cart.discount ? discountKey(cart.discount) : ''}`;
+    const d = cart.discount;
+    void offlineOutbox
+      .estimate({
+        orderType: cart.orderType,
+        items,
+        ...(d ? { discount: { type: d.type, value: Number(d.value) } } : {}),
+      })
+      .then((order) => (offlineEstimate = { key, order }));
+  });
   const quote = $derived.by((): QuoteView => {
     if (register.cart.lines.length === 0) return { status: 'empty' };
     if (sendable && 'blocked' in sendable) {
       return { status: 'blocked', message: 'Fix the lines marked above to see the total.' };
+    }
+    if (sellOffline) {
+      const est = offlineEstimate?.order;
+      return est
+        ? {
+            status: 'ready',
+            pricing: parsePricing(est.pricing, currency),
+            taxNote: "This till's estimate. The server confirms it when it syncs.",
+          }
+        : { status: 'updating', previous: lastPricing, taxNote: null };
     }
     if (quoteError) {
       const message =
@@ -722,12 +798,49 @@
         ? 'dine_in'
         : 'takeaway',
   );
+  /** What the cart has that the offline path can't take (§2.2). */
+  const offlineCartBlock = $derived.by((): string | null => {
+    if (!sellOffline) return null;
+    const c = register.cart;
+    if (c.customerId || c.couponCode || c.pointsToRedeem || c.app) {
+      return 'Customers, coupons, points and app orders need the connection. Remove them to sell offline.';
+    }
+    if (c.orderType !== 'dine_in' && c.orderType !== 'takeaway') {
+      return 'Only dine-in and takeaway orders work offline.';
+    }
+    const d = c.discount;
+    const subtotal = offlineEstimate?.order?.pricing.subtotal ?? 0;
+    if (
+      d &&
+      offlineCaps &&
+      !discountWithinCaps({ type: d.type, value: Number(d.value) }, subtotal, offlineCaps)
+    ) {
+      return `This discount is over your offline limit (${offlineCaps.discountPct}%). Larger ones need a manager online.`;
+    }
+    return null;
+  });
+  /** Offline on a till with an outbox, but nobody may sell right now. */
+  const offlineGateReason = $derived.by((): string | null => {
+    if (!outboxOn || !netOffline || sellOffline) return null;
+    const g = offlineWrite.gate;
+    if (g && !g.ok && g.reason === 'grant-expired') {
+      return 'Offline billing stopped. Connect to continue. Reprints and the kitchen still work.';
+    }
+    if (g && !g.ok && g.reason === 'clock-back') {
+      return 'The device clock changed. Connect to continue.';
+    }
+    return 'Unlock with your PIN to sell offline.';
+  });
   const blockedReason = $derived(
-    readOnly
-      ? 'Offline, read only. Orders and payments wait for the connection.'
-      : offlineLong
-        ? 'Offline. Sending and payments wait for the connection.'
-        : null,
+    offlineGateReason
+      ? offlineGateReason
+      : readOnly
+        ? 'Offline, read only. Orders and payments wait for the connection.'
+        : sellOffline
+          ? offlineCartBlock
+          : offlineLong
+            ? 'Offline. Sending and payments wait for the connection.'
+            : null,
   );
   const dineInNeedsTable = $derived(mode === 'dine_in' && !register.cart.tableId);
 
@@ -822,6 +935,17 @@
   }
 
   async function kitchenTicket(orderId: string, quiet = false, order?: PosOrder) {
+    if (outboxOn && (netOffline || ((await offlineOutbox.order(orderId))?.pendingCount ?? 0) > 0)) {
+      // Offline the till prints from what it holds (KOTs always print at the
+      // till offline, default 19); a reprint after the grant ended still works.
+      const local = (await offlineOutbox.order(orderId))?.order ?? (await adoptSaved(orderId));
+      if (!local) {
+        toast.error("That order isn't saved on this till");
+        return;
+      }
+      const fresh = local.items.some((i) => isKitchenItem(i) && !i.kotPrintedAt);
+      return void offlinePrintKot(local, { reprint: !fresh, quiet });
+    }
     if (!access.printKot) return;
     // Only ready-to-serve lines (a water bottle): nothing for the kitchen.
     if (order && !hasKitchenLines(order)) return;
@@ -864,6 +988,7 @@
   async function send() {
     if (!menu || !ready()) return;
     if (mode === 'round') return void sendRound();
+    if (sellOffline) return void offlineSend();
     if (dineInNeedsTable) {
       openPanel('tables');
       return;
@@ -896,6 +1021,11 @@
   async function sendRound() {
     const round = register.cart.appendTo;
     if (!menu || !round || creating) return;
+    // Offline, or an order this till still has unsent commands for: the
+    // round goes through the outbox, after them (§3.5).
+    if (sellOffline || (outboxOn && ((await offlineOutbox.order(round.orderId))?.pendingCount ?? 0) > 0)) {
+      return void offlineRoundSend();
+    }
     let items;
     try {
       items = buildOrderItems(register.cart, menu);
@@ -932,6 +1062,7 @@
       return;
     }
     if (!access.pay) return void send();
+    if (sellOffline) return void offlineCharge();
     quotedForPay = quote.status === 'ready' ? quote.pricing.totalMinor : null;
     const seatedId = register.cart.tableId;
     const order = await create(() => void charge());
@@ -955,7 +1086,17 @@
   }
 
   async function openPay(orderId: string) {
-    if (paying) return;
+    if (paying || payingLocal) return;
+    if (outboxOn) {
+      // Offline, or still unsent from this till: cash through the outbox.
+      const local = await offlineOutbox.order(orderId);
+      if (sellOffline || (local?.pendingCount ?? 0) > 0) {
+        const order = local?.order ?? (await adoptSaved(orderId));
+        if (order) return openOfflinePay(order, false);
+        toast.error("That order isn't saved on this till");
+        return;
+      }
+    }
     try {
       const fresh = await fetchPosOrder(client, businessId, orderId);
       if (fresh.balanceDueMinor <= 0n) {
@@ -1003,6 +1144,229 @@
     paidChange = null;
     payingFromCart = false;
     panel = 'menu';
+  }
+
+  // ── Offline flows (OFF-04) ────────────────────────────────────────────
+  /** The order being paid offline (this till's projection). */
+  let payingLocal = $state.raw<LocalOrder | null>(null);
+  let payingLocalFromCart = $state(false);
+  let recordingCash = $state(false);
+  /** The offline order open in the dialog, and whether this till made it. */
+  let offlineOpen = $state.raw<{ order: LocalOrder; mine: boolean } | null>(null);
+  /** "Another till may be changing this order" before a round on it (§4.4, default 11). */
+  let roundConfirm = $state.raw<LocalOrder | null>(null);
+  let roundConfirmOpen = $state(false);
+
+  function offlineMessage(e: unknown): string {
+    if (e instanceof OfflineBlockedError) return e.message;
+    return e instanceof Error ? e.message : String(e);
+  }
+
+  /** The open orders this device saved before the outage (raw server DTOs). */
+  const savedOpenOrders = $derived.by((): unknown[] => {
+    void openOrdersQuery.dataUpdatedAt;
+    const raw = queryClient.getQueryData(posKeys.openOrders(businessId)) as
+      | { orders?: unknown[] }
+      | unknown[]
+      | undefined;
+    return Array.isArray(raw) ? raw : Array.isArray(raw?.orders) ? raw.orders : [];
+  });
+
+  /** Put a saved server order into the outbox projection so it can be acted on. */
+  async function adoptSaved(orderId: string): Promise<LocalOrder | null> {
+    const raw = savedOpenOrders.find(
+      (o) => (o as { id?: unknown } | null)?.id === orderId,
+    );
+    return raw ? ((await offlineOutbox.adopt(raw))?.order ?? null) : null;
+  }
+
+  /** Print a KOT from this till's projection and record it; browser print for the rest. */
+  async function offlinePrintKot(
+    order: LocalOrder,
+    opts: { reprint?: boolean; quiet?: boolean } = {},
+  ) {
+    printingKot = true;
+    try {
+      const out = await printOfflineKot(order, tillCtx, { reprint: opts.reprint });
+      if (!out.printed) {
+        if (!opts.quiet) toast.info('Nothing new for the kitchen');
+        return;
+      }
+      kotPrinted = [...kotPrinted, order.id];
+      if (out.fallback) {
+        kot = out.fallback;
+        await tick();
+        printElement(kotElement);
+      }
+      if (out.problem) toast.error(out.problem);
+      else if (!opts.quiet) toast.success(opts.reprint ? 'KOT reprinted' : 'KOT sent to print');
+    } catch (e) {
+      toast.error("Couldn't print the kitchen ticket", { description: offlineMessage(e) });
+    } finally {
+      printingKot = false;
+    }
+  }
+
+  /** Dine-in offline: capture the order (seated on its table), print the KOT, clear. */
+  async function offlineSend() {
+    if (!menu || creating) return;
+    if (dineInNeedsTable) {
+      openPanel('tables');
+      return;
+    }
+    creating = true;
+    createError = null;
+    try {
+      const order = await captureOrderFromCart(
+        register.cart,
+        menu,
+        table ? { id: table.id, number: table.number } : null,
+      );
+      const forKitchen = order.items.some(isKitchenItem);
+      if (forKitchen) await offlinePrintKot(order, { quiet: true });
+      register.reset();
+      sheetOpen = false;
+      toast.success(
+        `Order ${localOrderLabel(order)} saved${table ? ` · ${table.name}` : ''}`,
+        {
+          description: forKitchen
+            ? 'Offline: the kitchen ticket is printing. It sends when the connection is back.'
+            : 'Offline: it sends when the connection is back.',
+          ...(access.pay && !leavesAfterSend
+            ? { action: { label: 'Take cash', onClick: () => openOfflinePay(order, false) } }
+            : {}),
+        },
+      );
+      focusSearch();
+    } catch (e) {
+      createError = offlineMessage(e);
+    } finally {
+      creating = false;
+    }
+  }
+
+  /** A round offline (or behind unsent commands): capture, print the new lines. */
+  async function offlineRoundSend() {
+    const round = register.cart.appendTo;
+    if (!menu || !round || creating) return;
+    creating = true;
+    createError = null;
+    try {
+      const view = await offlineOutbox.order(round.orderId);
+      if (!view && !(await adoptSaved(round.orderId))) {
+        createError = "That order isn't saved on this till. Add the items when the connection is back.";
+        return;
+      }
+      const order = await captureRound(round.orderId, register.cart, menu, true);
+      if (order.items.some((i) => isKitchenItem(i) && !i.kotPrintedAt)) {
+        await offlinePrintKot(order, { quiet: true });
+      }
+      register.reset();
+      sheetOpen = false;
+      toast.success(`Added to order ${localOrderLabel(order)}`, {
+        description: netOffline ? 'Offline: it sends when the connection is back.' : undefined,
+      });
+      focusSearch();
+    } catch (e) {
+      createError = offlineMessage(e);
+    } finally {
+      creating = false;
+    }
+  }
+
+  /** Takeaway offline: capture the order, print the KOT, take cash. */
+  async function offlineCharge() {
+    if (!menu || creating) return;
+    creating = true;
+    createError = null;
+    try {
+      const order = await captureOrderFromCart(register.cart, menu, null);
+      if (order.items.some(isKitchenItem)) await offlinePrintKot(order, { quiet: true });
+      sheetOpen = false;
+      openOfflinePay(order, true);
+    } catch (e) {
+      createError = offlineMessage(e);
+    } finally {
+      creating = false;
+    }
+  }
+
+  function openOfflinePay(order: LocalOrder, fromCart: boolean) {
+    if (order.balanceDue <= 0.004) {
+      toast.info(`Order ${localOrderLabel(order)} is already paid`);
+      if (fromCart) register.reset();
+      return;
+    }
+    offlineOpen = null;
+    payingLocal = order;
+    payingLocalFromCart = fromCart;
+    sheetOpen = false;
+    panel = 'offline-pay';
+  }
+
+  function closeOfflinePay() {
+    if (payingLocalFromCart) register.reset();
+    payingLocal = null;
+    payingLocalFromCart = false;
+    panel = 'menu';
+    focusSearch();
+  }
+
+  async function recordOfflineCash(amount: number, received: number) {
+    const order = payingLocal;
+    if (!order || recordingCash) return;
+    recordingCash = true;
+    try {
+      await offlineOutbox.capture(
+        {
+          kind: 'payment.record',
+          payload: { orderId: order.id, amount, method: 'cash', cashReceived: received },
+        },
+        { orderPending: true },
+      );
+      void cashTendered();
+      const change = Math.max(0, Math.round((received - amount) * 100) / 100);
+      const after = (await offlineOutbox.order(order.id))?.order ?? order;
+      closeOfflinePay();
+      toast.success(`Cash recorded · order ${localOrderLabel(after)}`, {
+        description:
+          change > 0
+            ? `Give ${formatMoney(change.toFixed(2), currency)} change.`
+            : 'It sends when the connection is back.',
+        action: {
+          label: 'Print bill',
+          onClick: () => void printBill(after),
+        },
+      });
+    } catch (e) {
+      toast.error("Couldn't record the cash", { description: offlineMessage(e) });
+    } finally {
+      recordingCash = false;
+    }
+  }
+
+  async function printBill(order: LocalOrder) {
+    const ok = await printProvisionalBill(order, tillCtx).catch(() => false);
+    if (ok) toast.success('Bill printed', { description: 'Marked "not a tax invoice".' });
+    else
+      toast.warning('No receipt printer on this device', {
+        description: 'The tax invoice is issued after sync.',
+      });
+  }
+
+  /** "Add items" on an offline order: confirm when another till may be on it (§4.4). */
+  function offlineRound(order: LocalOrder, mine: boolean) {
+    if (!mine) {
+      roundConfirm = order;
+      roundConfirmOpen = true;
+      return;
+    }
+    offlineOpen = null;
+    startRound({
+      id: order.id,
+      orderNumber: order.orderNumber ?? localOrderLabel(order),
+      tableNumber: order.tableNumber ?? null,
+    });
   }
 
   // ── Lines ─────────────────────────────────────────────────────────────
@@ -1151,6 +1515,7 @@
     if (panel === 'modifiers') return closePicker();
     if (panel === 'success') return startNext();
     if (panel === 'payment' && paying) return payLater(paying);
+    if (panel === 'offline-pay') return closeOfflinePay();
     panel = 'menu';
     focusSearch();
   }
@@ -1406,8 +1771,8 @@
   deferUpdatesWhile(() =>
     posDefersUpdate({
       cartLines: register.cart.lines.length,
-      paymentOpen: paying !== null || panel === 'payment',
-      syncing: false,
+      paymentOpen: paying !== null || panel === 'payment' || panel === 'offline-pay',
+      syncing: (offlineOutbox.status?.pending ?? 0) > 0,
     }),
   );
   const canFullscreen = useFullscreenAvailable();
@@ -1674,6 +2039,26 @@
         })}
       onClose={closePanel}
     />
+  {:else if panel === 'offline-pay' && payingLocal}
+    {#key payingLocal.id}
+      <OfflineCashPanel
+        order={payingLocal}
+        {currency}
+        cashAllowed={offlineCaps?.tenders.includes('cash') ?? false}
+        busy={recordingCash}
+        onRecord={(amount, received) => void recordOfflineCash(amount, received)}
+        onPrintBill={() => payingLocal && void printBill(payingLocal)}
+        onPayLater={closeOfflinePay}
+      />
+    {/key}
+  {:else if panel === 'orders' && outboxOn && netOffline}
+    <OfflineOrdersPanel
+      saved={savedOpenOrders}
+      {currency}
+      {now}
+      onOpen={(order, mine) => (offlineOpen = { order, mine })}
+      onClose={closePanel}
+    />
   {:else if panel === 'orders'}
     <OpenOrdersPanel
       orders={openOrdersQuery.data}
@@ -1809,7 +2194,14 @@
             variant="till"
           />
         {/if}
-        {#if desk.current || !online || saved.current}
+        {#if outboxOn}
+          <SyncIndicator
+            timeZone={page.timezone}
+            touch={coarse.current}
+            compact={!wide.current}
+            onOpen={() => (syncOpen = true)}
+          />
+        {:else if desk.current || !online || saved.current}
           {@const healthy = online && !saved.current}
           <span
             class={cn(
@@ -1836,8 +2228,27 @@
         <UserMenu {user} {roleLabel} compact={desk.current || !wide.current ? true : !xl.current} />
       </div>
     </header>
-    {#if readOnly}
+    {#if readOnlyStart}
       <OfflineBanner touch />
+    {:else if outboxOn && netOffline && sellOffline}
+      <div
+        class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-warning-soft px-5 py-2.5 text-sm text-warning-soft-foreground"
+        role="status"
+        data-offline-selling
+      >
+        <Icon name="wifi-off" size={16} class="shrink-0" />
+        <span class="min-w-0 flex-1"
+          ><span class="font-medium">Offline · selling on this till.</span> Orders, KOTs and cash are
+          saved here and sent when the connection is back. Card and UPI wait.</span
+        >
+      </div>
+    {:else if outboxOn && netOffline && offlineGateReason}
+      <div
+        class="shrink-0 border-b bg-warning-soft px-5 py-2.5 text-sm text-warning-soft-foreground"
+        role="status"
+      >
+        <Icon name="wifi-off" size={16} class="mr-1.5 inline" />{offlineGateReason}
+      </div>
     {:else if offlineLong}
       <div
         class="shrink-0 border-b bg-warning-soft px-5 py-2.5 text-sm text-warning-soft-foreground"
@@ -1870,7 +2281,26 @@
         {#if !wide.current}
           <div class="mb-3">{@render searchBox('w-full')}</div>
         {/if}
-        {#if menuQuery.isError && !menu}
+        {#if menuQuery.isError && !menu && (netOffline || !online)}
+          <!-- Offline with nothing saved (OFF-04): say what fixes it, not "can't reach". -->
+          <div data-menu-not-saved>
+          <EmptyState
+            align="start"
+            icon="wifi-off"
+            title="This device hasn't saved the menu yet"
+            description="Connect to the internet once and it will save automatically. After that the till opens without a connection."
+          >
+            {#snippet actions()}
+              <Button
+                variant="outline"
+                size="touch"
+                loading={menuQuery.isFetching}
+                onclick={() => menuQuery.refetch()}>Try again</Button
+              >
+            {/snippet}
+          </EmptyState>
+          </div>
+        {:else if menuQuery.isError && !menu}
           <ErrorState
             title="Couldn't load the menu"
             message={toPresentedError(menuQuery.error).message}
@@ -2162,6 +2592,41 @@
   />
 {/if}
 <KotTicket {kot} timezone={page.timezone} bind:ref={kotElement} />
+{#if outboxOn}
+  <SyncSheet
+    open={syncOpen}
+    timeZone={page.timezone}
+    role={page.role ?? null}
+    onOpenChange={(o) => (syncOpen = o)}
+  />
+  <OfflineOrderDialog
+    order={offlineOpen?.order ?? null}
+    mine={offlineOpen?.mine ?? false}
+    {currency}
+    ctx={tillCtx}
+    onRound={(o) => offlineRound(o, offlineOpen?.mine ?? false)}
+    onPay={(o) => openOfflinePay(o, false)}
+    onFallback={async (k) => {
+      kot = k;
+      await tick();
+      printElement(kotElement);
+    }}
+    onClose={() => (offlineOpen = null)}
+  />
+  <ConfirmDialog
+    bind:open={roundConfirmOpen}
+    title="Another till may be changing this order"
+    description="It was saved before the outage, so another till could be adding to it too. Add items here anyway?"
+    confirmLabel="Add items"
+    onCancel={() => (roundConfirm = null)}
+    onConfirm={() => {
+      const o = roundConfirm;
+      roundConfirm = null;
+      roundConfirmOpen = false;
+      if (o) offlineRound(o, true);
+    }}
+  />
+{/if}
 <ShortcutsDialog open={helpOpen} onOpenChange={(o) => (helpOpen = o)} />
 
 <Dialog.Root open={!!entryConfirm} onOpenChange={(o) => !o && (entryConfirm = null)}>

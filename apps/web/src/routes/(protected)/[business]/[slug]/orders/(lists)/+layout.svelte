@@ -1,5 +1,13 @@
 <script lang="ts">
-  import { ApiError, dateKey, fetchOrderByNumber, formatDateKey, timeZoneLabel } from '@ocopus/client-core';
+  import {
+    ApiError,
+    dateKey,
+    fetchOfflineReviews,
+    fetchOrderByNumber,
+    formatDateKey,
+    offlineReviewKeys,
+    timeZoneLabel,
+  } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { getFeatureLabel } from '@ocopus/domain/browser';
   import { ConnectionIndicator, Icon, Input, PageTabs, cn } from '@ocopus/ui';
@@ -42,6 +50,12 @@
 
   const active = createQuery(() => activeQuery(workspace));
   const approvals = createQuery(() => approvalsQuery(workspace, 0, 1));
+  const offlineOpen = createQuery(() => ({
+    queryKey: offlineReviewKeys.list(orders.businessId, 'open'),
+    queryFn: () => fetchOfflineReviews(client, orders.businessId, 'open'),
+    enabled: orders.access.offlineReview,
+    staleTime: 60_000,
+  }));
   const base = $derived(`${orders.tenant}/orders`);
   const path = $derived(page.url.pathname.replace(/\/+$/, ''));
   const tabs = $derived([
@@ -56,6 +70,18 @@
     },
     { href: `${base}/history`, label: 'History', current: path === `${base}/history` },
     { href: `${base}/completed`, label: 'Completed', current: path === `${base}/completed` },
+    // OFF-04: orders the tills took offline that need a manager's look.
+    ...(orders.access.offlineReview
+      ? [
+          {
+            href: `${base}/offline-review`,
+            label: 'Offline review',
+            count: offlineOpen.data?.open ?? null,
+            attention: true,
+            current: path === `${base}/offline-review`,
+          },
+        ]
+      : []),
   ]);
 
   const today = $derived(formatDateKey(dateKey(Date.now(), { timeZone: orders.timezone })));

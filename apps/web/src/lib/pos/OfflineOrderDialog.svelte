@@ -1,0 +1,458 @@
+<script lang="ts">
+  import { formatMoney, kitchenKnows, localOrderLabel, type PosKot } from '@ocopus/client-core';
+  import {
+    getRoleRank,
+    USER_ROLES,
+    type LocalOrder,
+    type LocalOrderItem,
+  } from '@ocopus/domain/browser';
+  import {
+    Alert,
+    Badge,
+    Button,
+    Dialog,
+    Field,
+    Icon,
+    Input,
+    MoneyInput,
+    SegmentedControl,
+    toast,
+  } from '@ocopus/ui';
+  import { OfflineBlockedError, offlineOutbox } from '$lib/offline/outbox.svelte';
+  import { offlineWrite } from '$lib/offline/write-gate.svelte';
+  import { ORDER_TYPE_LABELS } from './access';
+  import {
+    discountWithinCaps,
+    printOfflineKot,
+    printProvisionalBill,
+    printVoidSlip,
+    type TillContext,
+  } from './offline-till';
+
+  /**
+   * One order on an offline till (OFF-04, offline-write-brief §2.2, §4.4,
+   * §4.5): its lines and the bill this till estimates, and what can be done
+   * without the internet: add items, print the KOT (or reprint it), print
+   * the provisional bill, take cash, void a line (a VOID slip when the
+   * kitchen had it), a discount within the person's offline caps, complete
+   * or cancel. A drawer on tablets, a dialog on desktop. Every action is a
+   * command in the outbox; the server re-checks it at sync.
+   */
+  interface Props {
+    order: LocalOrder | null;
+    /** This till created it, or acted on it during the outage. */
+    mine: boolean;
+    currency: string;
+    ctx: TillContext;
+    onRound: (order: LocalOrder) => void;
+    onPay: (order: LocalOrder) => void;
+    /** Lines no device printer took: print them with the browser. */
+    onFallback: (kot: PosKot) => void;
+    onClose: () => void;
+  }
+  let { order, mine, currency, ctx, onRound, onPay, onFallback, onClose }: Props = $props();
+
+  let current = $state.raw<LocalOrder | null>(null);
+  let pending = $state(0);
+  $effect(() => {
+    current = order;
+    if (!order) return;
+    void offlineOutbox.version;
+    void offlineOutbox.order(order.id).then((v) => {
+      if (v && order && v.order.id === order.id) {
+        current = v.order;
+        pending = v.pendingCount;
+      }
+    });
+  });
+
+  const gate = $derived(offlineWrite.gate);
+  const canSell = $derived(gate?.ok === true);
+  const caps = $derived(gate?.ok ? gate.caps : null);
+  const isManager = $derived(
+    gate?.ok === true && getRoleRank(gate.staff.role) >= getRoleRank(USER_ROLES.MANAGER),
+  );
+  const active = $derived((current?.items ?? []).filter((i) => i.status !== 'cancelled'));
+  const sentToKitchen = $derived(active.some((i) => kitchenKnows(i)));
+  const paid = $derived((current?.amountPaid ?? 0) > 0);
+  const fmt = (n: number) => formatMoney(n.toFixed(2), currency);
+  let billPrinted = $state(false);
+  let busy = $state<string | null>(null);
+
+  async function run(label: string, fn: () => Promise<void>) {
+    busy = label;
+    try {
+      await fn();
+    } catch (e) {
+      toast.error(e instanceof OfflineBlockedError ? e.message : `Couldn't ${label}`, {
+        description: e instanceof OfflineBlockedError ? undefined : (e as Error)?.message,
+      });
+    } finally {
+      busy = null;
+    }
+  }
+
+  const kot = (reprint: boolean) =>
+    run(reprint ? 'reprint the KOT' : 'print the KOT', async () => {
+      if (!current) return;
+      const out = await printOfflineKot(current, ctx, { reprint, orderPending: true });
+      if (!out.printed) {
+        toast.info('Nothing new for the kitchen');
+        return;
+      }
+      if (out.fallback) onFallback(out.fallback);
+      if (out.problem) toast.error(out.problem);
+      else toast.success(reprint ? 'KOT reprinted' : 'KOT sent to the kitchen printer');
+    });
+
+  const bill = () =>
+    run('print the bill', async () => {
+      if (!current) return;
+      const ok = await printProvisionalBill(current, ctx, billPrinted);
+      if (!ok) {
+        toast.warning('No receipt printer on this device', {
+          description: 'Show the bill on screen; the tax invoice comes after sync.',
+        });
+        return;
+      }
+      billPrinted = true;
+      toast.success('Bill printed', { description: 'Marked "not a tax invoice".' });
+    });
+
+  // ── Void ──────────────────────────────────────────────────────────────
+  let voiding = $state<LocalOrderItem | null>(null);
+  let voidReason = $state('');
+  const voidNeedsManager = $derived(!!voiding && kitchenKnows(voiding) && !caps?.voidAfterKot);
+  const doVoid = () =>
+    run('void the line', async () => {
+      const line = voiding;
+      if (!current || !line || !voidReason.trim()) return;
+      const knew = kitchenKnows(line);
+      await offlineOutbox.capture(
+        {
+          kind: 'order.voidItem',
+          payload: { orderId: current.id, itemId: line.id, reason: voidReason.trim() },
+        },
+        { orderPending: true },
+      );
+      const after = (await offlineOutbox.order(current.id))?.order ?? current;
+      if (knew) {
+        const slip = await printVoidSlip(after, line.id, voidReason.trim(), ctx);
+        if (slip.fallback) onFallback(slip.fallback);
+        if (slip.problem) toast.error(slip.problem);
+      }
+      if (billPrinted) await printProvisionalBill(after, ctx, true).catch(() => false);
+      toast.success(`${line.name} voided`, {
+        description: knew ? 'A VOID slip went to the kitchen.' : undefined,
+      });
+      voiding = null;
+      voidReason = '';
+    });
+
+  // ── Discount ──────────────────────────────────────────────────────────
+  let discounting = $state(false);
+  let dType = $state<'percentage' | 'fixed'>('percentage');
+  let dValue = $state('');
+  let dReason = $state('');
+  const dNum = $derived(Number(dValue) || 0);
+  const dOk = $derived(
+    !!current &&
+      !!caps &&
+      dNum > 0 &&
+      discountWithinCaps({ type: dType, value: dNum }, current.pricing.subtotal, caps),
+  );
+  const doDiscount = () =>
+    run('apply the discount', async () => {
+      if (!current || !dOk) return;
+      await offlineOutbox.capture(
+        {
+          kind: 'order.discount',
+          payload: {
+            orderId: current.id,
+            type: dType,
+            value: dNum,
+            ...(dReason.trim() ? { reason: dReason.trim() } : {}),
+          },
+        },
+        { orderPending: true },
+      );
+      toast.success('Discount applied');
+      discounting = false;
+    });
+
+  // ── Complete / cancel ─────────────────────────────────────────────────
+  const settled = $derived(!!current && current.balanceDue <= 0.004);
+  const doComplete = () =>
+    run('complete the order', async () => {
+      if (!current) return;
+      await offlineOutbox.capture(
+        { kind: 'order.status', payload: { orderId: current.id, status: 'completed' } },
+        { orderPending: true },
+      );
+      toast.success(`Order ${localOrderLabel(current)} completed`);
+      onClose();
+    });
+  let cancelling = $state(false);
+  let cancelReason = $state('');
+  const cancelNeedsManager = $derived((sentToKitchen || paid) && !isManager);
+  const doCancel = () =>
+    run('cancel the order', async () => {
+      if (!current || !cancelReason.trim()) return;
+      await offlineOutbox.capture(
+        {
+          kind: 'order.status',
+          payload: { orderId: current.id, status: 'cancelled', reason: cancelReason.trim() },
+        },
+        { orderPending: true },
+      );
+      toast.success(`Order ${localOrderLabel(current)} cancelled`);
+      cancelling = false;
+      onClose();
+    });
+</script>
+
+<Dialog.Root open={!!order} onOpenChange={(o) => !o && onClose()}>
+  <Dialog.Content class="max-w-xl" data-offline-order-dialog>
+    {#if current}
+      <Dialog.Header>
+        <Dialog.Title>
+          Order {localOrderLabel(current)}
+          {#if pending > 0}<Badge tone="warning" class="ml-2 align-middle">Not sent</Badge>{/if}
+        </Dialog.Title>
+        <Dialog.Description>
+          {ORDER_TYPE_LABELS[current.orderType as keyof typeof ORDER_TYPE_LABELS] ??
+            current.orderType}{current.tableNumber ? ` · ${current.tableNumber}` : ''}{current.localRef
+            ? ` · Ref ${current.localRef}`
+            : ''}. Offline: the server confirms the bill when it syncs.
+        </Dialog.Description>
+      </Dialog.Header>
+
+      {#if !canSell}
+        <Alert tone="warning" role="none">
+          {offlineOutbox.afterExpiry
+            ? 'Offline billing stopped. You can reprint the KOT; everything else waits for the connection.'
+            : 'Unlock with your PIN to change this order offline.'}
+        </Alert>
+      {/if}
+
+      <ul class="divide-y border-y" aria-label="Lines">
+        {#each current.items as line (line.id)}
+          {@const cancelled = line.status === 'cancelled'}
+          <li class="flex items-center gap-3 py-2.5">
+            <span class="w-8 text-sm text-muted-foreground tabular-nums">{line.quantity}×</span>
+            <span
+              class="min-w-0 flex-1 truncate text-[0.9375rem] {cancelled
+                ? 'text-muted-foreground line-through'
+                : 'text-foreground'}">{line.name}</span
+            >
+            {#if line.kotPrintedAt && !cancelled}<Badge tone="neutral">KOT</Badge>{/if}
+            <span class="w-20 text-right text-sm text-foreground tabular-nums"
+              >{cancelled ? 'Void' : fmt(line.totalPrice)}</span
+            >
+            {#if !cancelled}
+              <Button
+                variant="destructive-ghost"
+                size="touch"
+                disabled={!canSell || !!busy}
+                onclick={() => {
+                  voiding = line;
+                  voidReason = '';
+                }}>Void</Button
+              >
+            {/if}
+          </li>
+        {/each}
+      </ul>
+
+      <dl class="flex flex-col gap-1 text-sm">
+        <div class="flex justify-between">
+          <dt class="text-muted-foreground">Subtotal</dt>
+          <dd class="tabular-nums">{fmt(current.pricing.subtotal)}</dd>
+        </div>
+        {#if current.pricing.discountAmount > 0}
+          <div class="flex justify-between">
+            <dt class="text-muted-foreground">Discount</dt>
+            <dd class="tabular-nums">−{fmt(current.pricing.discountAmount)}</dd>
+          </div>
+        {/if}
+        {#if current.pricing.taxAmount > 0}
+          <div class="flex justify-between">
+            <dt class="text-muted-foreground">Tax</dt>
+            <dd class="tabular-nums">{fmt(current.pricing.taxAmount)}</dd>
+          </div>
+        {/if}
+        <div class="flex justify-between text-base font-semibold">
+          <dt>Total</dt>
+          <dd class="tabular-nums">{fmt(current.pricing.total)}</dd>
+        </div>
+        {#if paid}
+          <div class="flex justify-between">
+            <dt class="text-muted-foreground">Paid in cash</dt>
+            <dd class="tabular-nums">{fmt(current.amountPaid)}</dd>
+          </div>
+        {/if}
+        <div class="flex justify-between font-medium">
+          <dt>Due</dt>
+          <dd class="tabular-nums" data-offline-order-due>{fmt(Math.max(0, current.balanceDue))}</dd>
+        </div>
+      </dl>
+
+      {#if voiding}
+        <form
+          class="flex flex-col gap-3 border-t pt-4"
+          onsubmit={(e) => {
+            e.preventDefault();
+            void doVoid();
+          }}
+        >
+          <Field.Root required>
+            <Field.Label>Why is {voiding.name} voided?</Field.Label>
+            <Input bind:value={voidReason} maxlength={120} placeholder="Guest changed their mind" />
+            {#if voidNeedsManager}
+              <Field.Error
+                message="The kitchen already has it. A manager voids it, or it waits for the connection."
+              />
+            {:else if kitchenKnows(voiding)}
+              <Field.Description>The kitchen already has it: a VOID slip prints.</Field.Description>
+            {/if}
+          </Field.Root>
+          <div class="flex justify-end gap-2">
+            <Button variant="outline" size="touch" onclick={() => (voiding = null)}>Keep</Button>
+            <Button
+              type="submit"
+              variant="destructive"
+              size="touch"
+              disabled={!voidReason.trim() || voidNeedsManager || !!busy}
+              loading={busy === 'void the line'}>Void it</Button
+            >
+          </div>
+        </form>
+      {:else if discounting}
+        <form
+          class="flex flex-col gap-3 border-t pt-4"
+          onsubmit={(e) => {
+            e.preventDefault();
+            void doDiscount();
+          }}
+        >
+          <SegmentedControl
+            aria-label="Discount type"
+            size="touch"
+            value={dType}
+            onValueChange={(v) => (dType = v === 'fixed' ? 'fixed' : 'percentage')}
+            options={[
+              { value: 'percentage', label: 'Percent' },
+              { value: 'fixed', label: 'Amount' },
+            ]}
+          />
+          <Field.Root required invalid={dNum > 0 && !dOk}>
+            <Field.Label>{dType === 'percentage' ? 'Percent off' : 'Amount off'}</Field.Label>
+            {#if dType === 'percentage'}
+              <Input bind:value={dValue} inputmode="decimal" />
+            {:else}
+              <MoneyInput bind:value={dValue} {currency} />
+            {/if}
+            {#if dNum > 0 && !dOk}
+              <Field.Error
+                message={`Over your offline limit (${caps?.discountPct ?? 20}%). Larger discounts need a manager online.`}
+              />
+            {:else}
+              <Field.Description>Up to {Math.min(20, caps?.discountPct ?? 20)}% offline.</Field.Description>
+            {/if}
+          </Field.Root>
+          <Field.Root>
+            <Field.Label>Reason</Field.Label>
+            <Input bind:value={dReason} maxlength={120} />
+          </Field.Root>
+          <div class="flex justify-end gap-2">
+            <Button variant="outline" size="touch" onclick={() => (discounting = false)}
+              >Cancel</Button
+            >
+            <Button type="submit" size="touch" disabled={!dOk || !!busy}>Apply</Button>
+          </div>
+        </form>
+      {:else if cancelling}
+        <form
+          class="flex flex-col gap-3 border-t pt-4"
+          onsubmit={(e) => {
+            e.preventDefault();
+            void doCancel();
+          }}
+        >
+          <Field.Root required>
+            <Field.Label>Why cancel the order?</Field.Label>
+            <Input bind:value={cancelReason} maxlength={120} />
+            {#if cancelNeedsManager}
+              <Field.Error
+                message="It went to the kitchen or has a payment: a manager cancels it."
+              />
+            {/if}
+          </Field.Root>
+          <div class="flex justify-end gap-2">
+            <Button variant="outline" size="touch" onclick={() => (cancelling = false)}
+              >Keep it</Button
+            >
+            <Button
+              type="submit"
+              variant="destructive"
+              size="touch"
+              disabled={!cancelReason.trim() || cancelNeedsManager || !!busy}>Cancel order</Button
+            >
+          </div>
+        </form>
+      {:else}
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <Button
+            size="touch"
+            variant="outline"
+            disabled={!canSell || !!busy || current.orderType !== 'dine_in'}
+            onclick={() => current && onRound(current)}><Icon name="plus" size={20} />Add items</Button
+          >
+          <Button size="touch" variant="outline" disabled={!!busy} onclick={() => kot(false)}
+            ><Icon name="printer" size={20} />KOT</Button
+          >
+          <Button size="touch" variant="outline" disabled={!!busy} onclick={() => kot(true)}
+            >Reprint KOT</Button
+          >
+          <Button size="touch" variant="outline" disabled={!!busy} onclick={bill}
+            ><Icon name="receipts" size={20} />Print bill</Button
+          >
+          <Button
+            size="touch"
+            variant="outline"
+            disabled={!canSell || !!busy}
+            onclick={() => (discounting = true)}>Discount</Button
+          >
+          <Button
+            size="touch"
+            variant="outline"
+            disabled={!canSell || !!busy}
+            onclick={() => {
+              cancelling = true;
+              cancelReason = '';
+            }}>Cancel order</Button
+          >
+        </div>
+        {#if !mine}
+          <p class="text-sm text-muted-foreground">
+            Saved before the outage. Another till may be changing this order too.
+          </p>
+        {/if}
+      {/if}
+
+      <Dialog.Footer>
+        {#if settled}
+          <Button size="touch" disabled={!canSell || !!busy} onclick={doComplete}
+            >Complete and free the table</Button
+          >
+        {:else}
+          <Button
+            size="touch"
+            disabled={!canSell || !!busy}
+            onclick={() => current && onPay(current)}><Icon name="cash" size={20} />Take cash</Button
+          >
+        {/if}
+      </Dialog.Footer>
+    {/if}
+  </Dialog.Content>
+</Dialog.Root>

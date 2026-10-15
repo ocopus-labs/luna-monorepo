@@ -13,11 +13,13 @@ import {
   webSessionTokenStore,
   type BearerTransport,
   type BearerTransportOptions,
+  type DeviceKeyStore,
 } from '@ocopus/client-core';
 import { publicEnv } from '$lib/env';
 import { markClientTooOld } from '$lib/native/client-update.svelte';
 import { IS_SPA } from '$lib/platform';
 import { guardOfflineWrite } from '$lib/offline/read-only.svelte';
+import { observeReachability } from '$lib/offline/reachability.svelte';
 
 /**
  * How this page reaches the API (TAURI-02).
@@ -65,6 +67,17 @@ export function usesBearer(): boolean {
 }
 
 let transport: BearerTransport | null | undefined;
+let keyStore: DeviceKeyStore | null = null;
+
+/**
+ * This device's signing key store (the same one the bearer transport signs
+ * requests with): the offline outbox signs each command with it at capture
+ * (OFF-03b/04, offline-write-brief §3.3). Null in cookie mode.
+ */
+export function deviceKeyStore(): DeviceKeyStore | null {
+  bearerTransport();
+  return keyStore;
+}
 
 /** An SPA in a plain browser: web storage and a WebCrypto key (TAURI-02). */
 function browserOptions(): BearerTransportOptions {
@@ -129,13 +142,14 @@ export function bearerTransport(): BearerTransport | null {
     return transport;
   }
   const runtime = detectRuntime();
-  const t = createBearerTransport(
+  const options =
     runtime === 'capacitor-android'
       ? androidOptions()
       : runtime === 'tauri'
         ? desktopOptions()
-        : browserOptions(),
-  );
+        : browserOptions();
+  keyStore = options.keys;
+  const t = createBearerTransport(options);
   // Staff sockets authenticate with the same session (token + signature).
   setSocketAuthProvider(async () => {
     const auth = await t.socketAuth();
@@ -152,9 +166,13 @@ export function bearerTransport(): BearerTransport | null {
  */
 export function apiFetch(base?: typeof fetch): typeof fetch | undefined {
   const t = bearerTransport();
-  const inner = base ?? ((input, init) => fetch(input, init));
+  const raw = base ?? ((input, init) => fetch(input, init));
+  // The app builds watch whether the server answers (OFF-04): a till whose
+  // Wi-Fi is up but whose internet is down must still go offline.
+  const inner = IS_SPA && browser ? observeReachability(raw) : raw;
   // A cold offline start is read only (READ-08): writes never leave the
-  // page, whichever client sends them.
+  // page, whichever client sends them (except the outbox's own sync, which
+  // replays commands already captured and signed on this device).
   const guarded = IS_SPA ? guardOfflineWrite(inner) : inner;
   if (t) return t.wrap(guarded);
   return IS_SPA ? guarded : base;

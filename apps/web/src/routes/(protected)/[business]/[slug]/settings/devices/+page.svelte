@@ -28,6 +28,9 @@
   import SectionError from '$lib/settings/SectionError.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import { publicEnv } from '$lib/env';
+  import { IS_SPA } from '$lib/platform';
+  import { readShared } from '$lib/device/profile.svelte';
+  import { offlineOutbox } from '$lib/offline/outbox.svelte';
   import PairDeviceDialog from '$lib/settings/devices/PairDeviceDialog.svelte';
   import EditDeviceDialog from '$lib/settings/devices/EditDeviceDialog.svelte';
   import {
@@ -80,8 +83,18 @@
   let busy = $state(false);
   let removeError = $state<string | null>(null);
 
+  // OFF-04 (offline-write-brief §13.3): removing the till you're on while it
+  // still holds unsent sales loses them (the server no longer accepts its
+  // signature). Say how many, and make it an explicit choice.
+  const thisDeviceId = IS_SPA ? (readShared()?.deviceId ?? null) : null;
+  let loseUnsent = $state(false);
+  const unsentHere = $derived(
+    removing && removing.id === thisDeviceId ? offlineOutbox.unsent() : 0,
+  );
+
   function askRemove(d: DeviceRow) {
     removing = d;
+    loseUnsent = false;
     wipe = false;
     removeError = null;
     removeOpen = true;
@@ -344,8 +357,27 @@
   confirmLabel="Remove device"
   tone="destructive"
   {busy}
+  confirmDisabled={unsentHere > 0 && !loseUnsent}
   onConfirm={remove}
 >
+  {#if unsentHere > 0}
+    <Alert tone="warning" title="This till has sales it hasn't sent">
+      {unsentHere}
+      {unsentHere === 1 ? 'action is' : 'actions are'} still waiting to reach the server. Connect and
+      let them send first: once the till is removed, they can't.
+    </Alert>
+    <Field.Root orientation="horizontal" class="items-start">
+      <Checkbox bind:checked={loseUnsent} class="mt-0.5" />
+      <div class="flex flex-col gap-0.5">
+        <Field.Label>Remove it anyway and lose them</Field.Label>
+        <Field.Description>Recorded with your name.</Field.Description>
+      </div>
+    </Field.Root>
+  {:else}
+    <p class="text-sm text-muted-foreground">
+      If it was used offline, connect it first so its sales send.
+    </p>
+  {/if}
   <Field.Root orientation="horizontal" class="items-start">
     <Checkbox bind:checked={wipe} class="mt-0.5" />
     <div class="flex flex-col gap-0.5">

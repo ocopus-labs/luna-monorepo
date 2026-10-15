@@ -5,6 +5,7 @@
   import { onMount } from 'svelte';
   import { publicEnv } from '$lib/env';
   import { grantPeople } from '$lib/offline/write-gate.svelte';
+  import { offlineOutbox } from '$lib/offline/outbox.svelte';
   import { bearerTransport } from '$lib/session/transport';
   import Brand from '$lib/shell/Brand.svelte';
   import { appLock } from './app-lock.svelte';
@@ -136,6 +137,8 @@
       if (outcome.kind === 'locked-out') {
         now = Date.now();
         lockedUntil = outcome.until;
+        // Uploaded as an `audit.event` for the manager (OFF-04, §6.5).
+        offlineOutbox.noteLockout(chosen);
         return;
       }
       if (outcome.kind === 'needs-online') {

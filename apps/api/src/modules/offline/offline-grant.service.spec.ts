@@ -338,6 +338,37 @@ describe('OfflineGrantService.issue', () => {
     expect(c.staff.find((s) => s.uid === 'u-fo')?.role).toBe('franchise_owner');
   });
 
+  it('gives a device its code on its first grant (letters only, never C/D), once', async () => {
+    const { service, prisma } = setup({
+      device: { id: DEV, mode: 'counter', seriesCode: null, revokedAt: null, wipeRequestedAt: null },
+    });
+    prisma.device.findMany = jest.fn(async () => [{ seriesCode: 'A ' }, { seriesCode: 'B ' }]);
+    prisma.device.updateMany = jest.fn(async () => ({ count: 1 }));
+    const res = await service.issue(DEV, sharedDevice, sessionOf('u-owner'), NOW);
+    expect((await decode(service, res.grant)).deviceCode).toBe('E');
+    expect(prisma.device.findMany.mock.calls[0][0].where.restaurantId).toBe(BIZ);
+    expect(prisma.device.updateMany).toHaveBeenCalledWith({
+      where: { id: DEV, restaurantId: BIZ, seriesCode: null },
+      data: { seriesCode: 'E' },
+    });
+
+    // A lost race on the unique key takes the next free code.
+    const second = setup({
+      device: { id: DEV, mode: 'counter', seriesCode: null, revokedAt: null, wipeRequestedAt: null },
+    });
+    let taken = ['A'];
+    second.prisma.device.findMany = jest.fn(async () => taken.map((seriesCode) => ({ seriesCode })));
+    second.prisma.device.updateMany = jest
+      .fn()
+      .mockImplementationOnce(async () => {
+        taken = ['A', 'B'];
+        throw Object.assign(new Error('unique'), { code: 'P2002' });
+      })
+      .mockImplementationOnce(async () => ({ count: 1 }));
+    const res2 = await second.service.issue(DEV, sharedDevice, sessionOf('u-owner'), NOW);
+    expect((await decode(second.service, res2.grant)).deviceCode).toBe('E');
+  });
+
   it('applies the owner offline settings: window and caps', async () => {
     const { service } = setup({
       business: {

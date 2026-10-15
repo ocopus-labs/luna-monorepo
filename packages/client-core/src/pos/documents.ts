@@ -271,6 +271,13 @@ export interface PosKot {
   readonly staffName: string | null;
   readonly printedAt: string;
   readonly isReprint: boolean;
+  /**
+   * OFF-04: an order taken offline is called by its device label (`A12`)
+   * until the server numbers it; printed large instead of the call number.
+   */
+  readonly callLabel?: string | null;
+  /** OFF-04 (offline-write-brief §4.5): `void` prints a VOID slip. */
+  readonly kind?: 'kot' | 'void';
   readonly items: readonly {
     readonly name: string;
     readonly quantity: number;

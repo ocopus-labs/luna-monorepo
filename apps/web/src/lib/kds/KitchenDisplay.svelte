@@ -75,6 +75,12 @@
   import { markBoot } from '$lib/local/telemetry';
   import OfflineBanner from '$lib/offline/OfflineBanner.svelte';
   import { offlineMode } from '$lib/offline/read-only.svelte';
+  import { OfflineBlockedError, offlineOutbox } from '$lib/offline/outbox.svelte';
+  import { reachability } from '$lib/offline/reachability.svelte';
+  import { IS_SPA } from '$lib/platform';
+  import { printOfflineKot } from '$lib/pos/offline-till';
+  import SyncIndicator from '$lib/offline/SyncIndicator.svelte';
+  import SyncSheet from '$lib/offline/SyncSheet.svelte';
   import { classifyWrite } from '$lib/orders/errors';
   import {
     ageText,
@@ -302,6 +308,62 @@
     primed = true;
   });
 
+  // ── Offline (OFF-04, offline-write-brief §2.2, §4.6) ────────────────
+  // On a shared device in the app with an outbox, a bump while the server
+  // can't be reached is a `kds.itemStatus` command: forward only (pending <
+  // preparing < ready < served), sent when the connection is back. Still
+  // allowed after the offline grant ended (default 10).
+  let syncOpen = $state(false);
+  const kdsOffline = $derived(
+    IS_SPA && !!offlineOutbox.runtime && (!reachability.online || offlineMode.readOnly),
+  );
+  function savedBoard(): unknown[] {
+    const raw = queryClient.getQueryData([
+      'biz',
+      businessId,
+      'orders',
+      'kds',
+      stationId ?? 'all',
+    ]) as { orders?: unknown[] } | unknown[] | undefined;
+    return Array.isArray(raw) ? raw : Array.isArray(raw?.orders) ? raw.orders : [];
+  }
+  async function adoptTicket(orderId: string) {
+    const known = await offlineOutbox.order(orderId);
+    if (known) return known.order;
+    const raw = savedBoard().find((r) => (r as { id?: unknown } | null)?.id === orderId);
+    return raw ? ((await offlineOutbox.adopt(raw))?.order ?? null) : null;
+  }
+  /** True when the bump went through the outbox (or was refused offline). */
+  async function offlineBump(
+    o: OrderView,
+    ids: string[],
+    to: 'pending' | 'preparing' | 'ready' | 'served',
+  ): Promise<boolean> {
+    if (!offlineOutbox.runtime) return false;
+    const local = await offlineOutbox.order(o.id);
+    if (!kdsOffline && (local?.pendingCount ?? 0) === 0) return false;
+    if (to === 'pending') {
+      toast.warning('Moving a ticket back waits for the connection');
+      return true;
+    }
+    try {
+      if (!(await adoptTicket(o.id))) {
+        toast.warning("This ticket isn't saved on this device");
+        return true;
+      }
+      await offlineOutbox.capture(
+        { kind: 'kds.itemStatus', payload: { orderId: o.id, itemIds: ids, status: to } },
+        { orderPending: true },
+      );
+    } catch (e) {
+      toast.error(`Couldn't update ${shortNumber(o)}`, {
+        description: e instanceof OfflineBlockedError ? e.message : (e as Error)?.message,
+      });
+      return false;
+    }
+    return true;
+  }
+
   // ── Item actions ─────────────────────────────────────────────────────
   async function moveItem(
     o: OrderView,
@@ -314,6 +376,14 @@
     busy.add(key);
     const previous = overrides.get(key);
     overrides.set(key, to);
+    if (await offlineBump(o, [l.id], to)) {
+      if (to === 'pending') {
+        if (previous === undefined) overrides.delete(key);
+        else overrides.set(key, previous);
+      }
+      busy.delete(key);
+      return;
+    }
     try {
       await setItemStatus(client, businessId, o.id, l.id, to);
     } catch (e) {
@@ -339,6 +409,10 @@
     for (const key of keys) {
       busy.add(key);
       overrides.set(key, to);
+    }
+    if (await offlineBump(o, ids, to)) {
+      for (const key of keys) busy.delete(key);
+      return;
     }
     try {
       await setItemsStatus(client, businessId, o.id, ids, to);
@@ -374,6 +448,24 @@
       o.id,
       setTimeout(async () => {
         timers.delete(o.id);
+        if (kdsOffline && offlineOutbox.runtime) {
+          // Offline the kitchen marks it ready; the till completes it.
+          try {
+            if (await adoptTicket(o.id)) {
+              await offlineOutbox.capture(
+                { kind: 'order.status', payload: { orderId: o.id, status: 'ready' } },
+                { orderPending: true },
+              );
+            }
+          } catch (e) {
+            toast.error(`Couldn't complete ${shortNumber(o)}`, {
+              description: e instanceof OfflineBlockedError ? e.message : (e as Error)?.message,
+            });
+          } finally {
+            completing.delete(o.id);
+          }
+          return;
+        }
         try {
           await setOrderStatus(client, businessId, o.id, 'completed');
         } catch (e) {
@@ -601,6 +693,25 @@
   }
 
   async function kot(o: OrderView) {
+    if (kdsOffline) {
+      // Offline the reprint comes from this device's printers (default 19).
+      try {
+        const local = await adoptTicket(o.id);
+        if (!local) throw new Error("This ticket isn't saved on this device.");
+        const out = await printOfflineKot(
+          local,
+          { client, businessId, businessName, timezone, staffName: null },
+          { reprint: true },
+        );
+        if (out.problem) toast.error(out.problem);
+        else toast.success(`KOT for ${shortNumber(o)} reprinted here`);
+      } catch (e) {
+        toast.error("Couldn't reprint", {
+          description: e instanceof OfflineBlockedError ? e.message : (e as Error)?.message,
+        });
+      }
+      return;
+    }
     try {
       await reprintKot(client, businessId, o.id);
       toast.success(`KOT for ${shortNumber(o)} sent to the printer`);
@@ -625,6 +736,14 @@
 </script>
 
 <svelte:window onkeydown={onKey} onpointerdown={() => (keyboard = false)} />
+{#if offlineOutbox.runtime}
+  <SyncSheet
+    open={syncOpen}
+    timeZone={timezone}
+    role={null}
+    onOpenChange={(o) => (syncOpen = o)}
+  />
+{/if}
 
 <div class="flex h-dvh flex-col bg-background text-foreground" data-kds data-size={size}>
   <!-- Top bar (brief §9.1) -->
@@ -663,6 +782,9 @@
       />
     {/if}
     <span class="ml-auto flex items-center gap-1">
+      {#if offlineOutbox.runtime}
+        <SyncIndicator timeZone={timezone} touch compact onOpen={() => (syncOpen = true)} />
+      {/if}
       <ConnectionIndicator
         state={offlineMode.readOnly ? 'offline' : live.indicator}
         pollSeconds={10}

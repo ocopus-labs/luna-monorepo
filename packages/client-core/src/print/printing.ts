@@ -8,6 +8,7 @@ import {
   receiptDocument,
   type CreateCanvas,
   type PrintDocument,
+  type ReceiptData,
 } from '@ocopus/print';
 import type { KitchenStation } from '../orders/model';
 import type { PosKot, PosReceipt } from '../pos/documents';
@@ -62,6 +63,11 @@ export interface TillPrinter {
   ): Promise<KotPrintOutcome>;
   /** Null when there's no receipt printer (the caller falls back to the browser). */
   printReceipt(receipt: PosReceipt): Promise<PrintResult | null>;
+  /**
+   * A receipt laid out from data the device built (OFF-04: the provisional
+   * bill offline, "not a tax invoice"). Null = no receipt printer here.
+   */
+  printBill(data: ReceiptData): Promise<PrintResult | null>;
   /** Pulse the receipt printer's drawer; false when there's no receipt printer. */
   kickDrawer(): Promise<boolean>;
   /** A short test page on one printer. */
@@ -133,6 +139,16 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
       const printer = byId(config().receiptPrinterId);
       if (!printer) return null;
       const doc = receiptDocument(receiptDataFromPosReceipt(receipt), {
+        paperWidth: printer.paperWidth,
+        formatTimestamp: options.formatTimestamp,
+      });
+      return transport.write(printer.target, encode(printer, doc));
+    },
+
+    async printBill(data) {
+      const printer = byId(config().receiptPrinterId);
+      if (!printer) return null;
+      const doc = receiptDocument(data, {
         paperWidth: printer.paperWidth,
         formatTimestamp: options.formatTimestamp,
       });

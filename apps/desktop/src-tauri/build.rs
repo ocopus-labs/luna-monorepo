@@ -43,6 +43,7 @@ const COMMANDS: &[&str] = &[
     "store_run",
     "store_batch",
     "store_close",
+    "store_wipe",
 ];
 
 fn main() {

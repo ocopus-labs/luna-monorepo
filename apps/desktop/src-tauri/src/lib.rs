@@ -158,6 +158,14 @@ async fn store_batch(state: Shared<'_>, steps: Vec<store::Step>) -> CmdResult<()
     blocking(&state, move |s| s.store.batch(&steps)).await
 }
 
+/// Erase the local store (OFF-04, offline-write-brief §13.3). Refused with
+/// `STORE_UNSYNCED` while offline commands are unsent, unless the page passes
+/// `discardUnsynced` after a manager chose to lose them.
+#[tauri::command]
+async fn store_wipe(state: Shared<'_>, discard_unsynced: bool) -> CmdResult<()> {
+    blocking(&state, move |s| s.store.wipe(discard_unsynced)).await
+}
+
 #[tauri::command]
 async fn store_close(state: Shared<'_>) -> CmdResult<()> {
     blocking(&state, |s| {
@@ -707,6 +715,7 @@ pub fn run() {
             store_run,
             store_batch,
             store_close,
+            store_wipe,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Luna desktop app");

@@ -1,0 +1,256 @@
+import type { QueryClient, QueryKey } from '@tanstack/svelte-query';
+import {
+  fetchActiveOrdersRaw,
+  fetchFavorites,
+  fetchFloorAreasRaw,
+  fetchOpenOrdersRaw,
+  fetchPosMenuRaw,
+  fetchPosTablesRaw,
+  fetchStationsRaw,
+  fetchStockStates,
+  fetchTablesRaw,
+  floorKeys,
+  inventoryKeys,
+  ordersKeys,
+  posKeys,
+  tablesKeys,
+  type PolicyClient,
+} from '@ocopus/client-core';
+import { uiCapabilities, type UiCapabilitySet } from '@ocopus/domain/browser';
+import { persisted } from '$lib/local/persisted';
+import { readCache } from '$lib/local/store';
+import { IS_SPA } from '$lib/platform';
+
+/**
+ * "Make this device ready" (OFF-04 follow-up, read-layer-brief §3): in the
+ * app builds, every time a business opens online (and on reconnect, after
+ * the owner turns offline on, after an app update emptied the cache), save
+ * in the background every class-A family the offline till, KDS, tables and
+ * captain screens read, so a cold start without internet shows them even if
+ * nobody opened those screens online.
+ *
+ * Each family goes through the same `persisted()` path the screens use (the
+ * raw DTO, projected for the role: no guest data, no cost, no money totals
+ * for STAFF; the read cache's boot gate and buster apply). One at a time, at
+ * idle priority, only families the caller's capability set allows. The
+ * change feed then keeps them fresh as it already does.
+ */
+
+export interface FamilyDef {
+  readonly id: string;
+  /** A human name for the readiness line ("the menu"). */
+  readonly label: string;
+  /** Needed to call the device ready for offline selling. */
+  readonly required: boolean;
+  readonly queryKey: QueryKey;
+  readonly fetch: () => Promise<unknown>;
+}
+
+/** The families the offline screens read, for this caller. */
+export function offlineFamilies(
+  businessId: string,
+  capabilities: UiCapabilitySet,
+  client: PolicyClient,
+): FamilyDef[] {
+  const caps = uiCapabilities(capabilities);
+  const can = (id: Parameters<typeof caps.allowed>[0]) => caps.allowed(id);
+  const sell = can('pos.sell');
+  const kds = can('kds.view');
+  const tables = can('pos.tables.list') || can('tables.list');
+  const out: FamilyDef[] = [];
+  if (sell || kds || can('orders.list')) {
+    out.push({
+      id: 'menu',
+      label: 'the menu',
+      required: true,
+      queryKey: posKeys.menu(businessId),
+      fetch: () => fetchPosMenuRaw(client, businessId),
+    });
+  }
+  if (sell && can('pos.favorites')) {
+    out.push({
+      id: 'favorites',
+      label: 'favourites',
+      required: false,
+      queryKey: posKeys.favorites(businessId),
+      fetch: () => fetchFavorites(client, businessId),
+    });
+  }
+  if (tables) {
+    out.push({
+      id: 'pos-tables',
+      label: 'the tables',
+      required: sell,
+      queryKey: posKeys.tables(businessId),
+      fetch: () => fetchPosTablesRaw(client, businessId),
+    });
+  }
+  if (can('tables.list')) {
+    out.push({
+      id: 'tables',
+      label: 'the floor',
+      required: false,
+      queryKey: tablesKeys.list(businessId),
+      fetch: () => fetchTablesRaw(client, businessId),
+    });
+    out.push({
+      id: 'floor-areas',
+      label: 'the floor plan',
+      required: false,
+      queryKey: floorKeys.areas(businessId),
+      fetch: () => fetchFloorAreasRaw(client, businessId),
+    });
+  }
+  if (can('pos.openOrders')) {
+    out.push({
+      id: 'open-orders',
+      label: 'open orders',
+      required: sell,
+      queryKey: posKeys.openOrders(businessId),
+      fetch: () => fetchOpenOrdersRaw(client, businessId),
+    });
+  }
+  if (can('inventory.stockStates')) {
+    out.push({
+      id: 'stock',
+      label: 'stock',
+      required: false,
+      queryKey: inventoryKeys.stockStates(businessId),
+      fetch: () => fetchStockStates(client, businessId),
+    });
+  }
+  if (kds) {
+    out.push({
+      id: 'stations',
+      label: 'kitchen stations',
+      required: !sell,
+      queryKey: ordersKeys.stations(businessId),
+      fetch: () => fetchStationsRaw(client, businessId),
+    });
+    out.push({
+      id: 'kds',
+      label: 'the kitchen board',
+      required: !sell,
+      queryKey: ['biz', businessId, 'orders', 'kds', 'all'] as const,
+      fetch: () => fetchActiveOrdersRaw(client, businessId, { stationId: null, kitchen: true }),
+    });
+  }
+  return out;
+}
+
+export interface Readiness {
+  /** Every required family is saved on this device. */
+  readonly ready: boolean;
+  /** The oldest save among the required families (epoch ms), or null. */
+  readonly savedAt: number | null;
+  /** Required families not saved yet ("the menu"). */
+  readonly missing: readonly string[];
+  /** A save is running. */
+  readonly saving: boolean;
+}
+
+const idle = () =>
+  new Promise<void>((resolve) => {
+    const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: unknown) => number })
+      .requestIdleCallback;
+    if (ric) ric(() => resolve(), { timeout: 1_500 });
+    else setTimeout(resolve, 50);
+  });
+
+/** Don't run the whole set again within this window (several triggers at boot). */
+const MIN_GAP_MS = 60_000;
+
+class OfflineReadiness {
+  byBusiness = $state<Record<string, Readiness>>({});
+  #lastRun = new Map<string, number>();
+  #running = new Map<string, Promise<void>>();
+
+  get supported(): boolean {
+    return IS_SPA && !!readCache?.enabled;
+  }
+
+  /** Save every family the offline screens need (background, one at a time). */
+  prepare(
+    businessId: string,
+    families: readonly FamilyDef[],
+    queryClient: QueryClient,
+    opts: { force?: boolean } = {},
+  ): Promise<void> {
+    if (!this.supported) return Promise.resolve();
+    const running = this.#running.get(businessId);
+    if (running) return running;
+    const last = this.#lastRun.get(businessId) ?? 0;
+    if (!opts.force && Date.now() - last < MIN_GAP_MS) return this.inspect(businessId, families);
+    const run = (async () => {
+      this.#set(businessId, { saving: true });
+      for (const f of families) {
+        await idle();
+        // A family the screen already holds in memory is refreshed only when stale.
+        await queryClient
+          .prefetchQuery(
+            persisted({ queryKey: f.queryKey, queryFn: f.fetch, staleTime: 30_000 }, queryClient),
+          )
+          .catch(() => undefined);
+      }
+      this.#lastRun.set(businessId, Date.now());
+      await this.inspect(businessId, families);
+    })().finally(() => {
+      this.#running.delete(businessId);
+      this.#set(businessId, { saving: false });
+    });
+    this.#running.set(businessId, run);
+    return run;
+  }
+
+  /** What this device has saved for the business right now. */
+  async inspect(businessId: string, families: readonly FamilyDef[]): Promise<void> {
+    const cache = readCache;
+    if (!cache) return;
+    let oldest: number | null = null;
+    const missing: string[] = [];
+    for (const f of families.filter((x) => x.required)) {
+      const hit = await cache.read(businessId, JSON.stringify(f.queryKey)).catch(() => undefined);
+      if (!hit) missing.push(f.label);
+      else oldest = oldest === null ? hit.writtenAt : Math.min(oldest, hit.writtenAt);
+    }
+    this.#set(businessId, {
+      ready: missing.length === 0 && families.some((f) => f.required),
+      savedAt: missing.length === 0 ? oldest : null,
+      missing,
+    });
+  }
+
+  #set(businessId: string, patch: Partial<Readiness>): void {
+    const prev = this.byBusiness[businessId] ?? {
+      ready: false,
+      savedAt: null,
+      missing: [],
+      saving: false,
+    };
+    this.byBusiness = { ...this.byBusiness, [businessId]: { ...prev, ...patch } };
+  }
+}
+
+export const offlineReadiness = new OfflineReadiness();
+
+/** "Ready for offline · saved 14:02" / "Not ready — connect once to save the menu". */
+export function readinessText(r: Readiness | undefined, timeZone?: string): string {
+  if (!r) return 'Checking what this device saved…';
+  if (r.ready && r.savedAt) {
+    let at: string;
+    try {
+      at = new Intl.DateTimeFormat('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone,
+      }).format(r.savedAt);
+    } catch {
+      return 'Ready for offline';
+    }
+    return `Ready for offline · saved ${at}`;
+  }
+  if (r.saving) return 'Saving for offline…';
+  const what = r.missing.length ? r.missing.join(', ') : 'the menu';
+  return `Not ready — connect once to save ${what}`;
+}

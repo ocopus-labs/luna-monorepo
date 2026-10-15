@@ -57,6 +57,18 @@ export interface ReceiptData {
   timestamp: Date | string;
   /** Default 2 (INR). */
   fractionDigits?: number;
+  /**
+   * OFF-04 (offline-write-brief §7.3, §7.4): a provisional bill printed
+   * offline. It says "not a tax invoice", carries the device reference
+   * (`A1-0042`) instead of a bill number, and never an invoice number.
+   */
+  provisional?: {
+    reference: string;
+    /** Printed under the totals (default: where the tax invoice will be). */
+    note?: string;
+    /** Reprinted after a void or a change (§4.5). */
+    revised?: boolean;
+  };
 }
 
 export interface LayoutOptions {
@@ -86,7 +98,20 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
   if (data.businessPhone) doc.line(`Ph: ${data.businessPhone}`);
   if (data.gstin) doc.line(`GSTIN: ${data.gstin}`);
 
-  doc.rule('═').align('left').line(`Bill #: ${data.receiptNumber}`);
+  if (data.provisional) {
+    // OFF-04 (offline-write-brief §7.3 option A): never a tax invoice, never
+    // an invoice number; the cloud numbers the invoice at sync.
+    doc
+      .rule('═')
+      .bold(true)
+      .line('BILL - NOT A TAX INVOICE')
+      .bold(false)
+      .rule('═')
+      .align('left')
+      .line(`Ref: ${data.provisional.reference}`);
+  } else {
+    doc.rule('═').align('left').line(`Bill #: ${data.receiptNumber}`);
+  }
   // BE-ORD-11: the number the counter calls out.
   if (data.callNumber) doc.line(`Order: ${data.callNumber}`);
   if (data.appOrder) doc.bold(true).line(data.appOrder).bold(false);
@@ -121,6 +146,14 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
     doc.bold(true).pair('Balance due', money(data.balanceDue)).bold(false);
   }
 
+  if (data.provisional) {
+    doc.rule().align('center');
+    if (data.provisional.revised) doc.bold(true).line('REVISED').bold(false);
+    doc.line(
+      data.provisional.note ??
+        'Provisional bill. Your tax invoice will be ready at the counter once we are back online.',
+    );
+  }
   doc.rule().align('center').line('Thank you! Visit again.').rule('═').newline().newline().cut();
   return doc.build();
 }

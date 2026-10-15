@@ -45,6 +45,7 @@
     "allow-store-open",
     "allow-store-run",
     "allow-store-batch",
-    "allow-store-close"
+    "allow-store-close",
+    "allow-store-wipe"
   ]
 }

@@ -72,6 +72,8 @@ export interface PosPage {
   readonly currency: string;
   readonly timezone: string;
   readonly access: PosAccess;
+  /** The caller's business role (the offline sync sheet: managers discard). */
+  readonly role?: string | null;
 }
 
 export function posPage(data: {
@@ -93,6 +95,7 @@ export function posPage(data: {
     currency: b.currency,
     timezone: b.timezone,
     access: data.pos,
+    role: data.context.role ?? null,
   };
 }
 

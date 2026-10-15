@@ -5,6 +5,8 @@ import {
   detectRuntime,
   fetchStations,
   formatDateTime,
+  ordersKeys,
+  stationsSelect,
   readPrinterConfig,
   writePrinterConfig,
   type CreateCanvas,
@@ -15,6 +17,7 @@ import {
   type TillPrinter,
 } from '@ocopus/client-core';
 import { IS_SPA } from '$lib/platform';
+import { readCache } from '$lib/local/store';
 
 /**
  * Printing on this device (TAURI-05 / NAT-05). The web build never prints
@@ -116,9 +119,14 @@ class DevicePrinting {
   stations(client: PolicyClient, businessId: string, refresh = false): Promise<KitchenStation[]> {
     let p = refresh ? undefined : this.#stations.get(businessId);
     if (!p) {
-      p = fetchStations(client, businessId).catch(() => {
+      p = fetchStations(client, businessId).catch(async () => {
         this.#stations.delete(businessId);
-        return [];
+        // Offline (OFF-04): the stations this device saved, so KOTs still go
+        // to the right kitchen printer. The family is class A (no money, no PII).
+        const hit = await readCache
+          ?.read(businessId, JSON.stringify(ordersKeys.stations(businessId)))
+          .catch(() => undefined);
+        return hit ? stationsSelect(hit.value) : [];
       });
       this.#stations.set(businessId, p);
     }

@@ -10,6 +10,9 @@
   import { IS_SPA } from '$lib/platform';
   import { clearServiceWorkerRuntime } from '$lib/pwa/clear-runtime';
   import { forgetImageRefs, photoPrefetchEnabled, setPhotoPrefetch } from '$lib/pwa/offline-images';
+  import { posKeys } from '@ocopus/client-core';
+  import { readShared } from '$lib/device/profile.svelte';
+  import { offlineReadiness, readinessText, type FamilyDef } from '$lib/offline/readiness.svelte';
 
   /**
    * Account › This device › Saved data (read-layer-brief §4.9, D-R14): how
@@ -55,6 +58,24 @@
     }
   }
   onMount(() => void refresh());
+
+  // "Ready for offline" (OFF-04): whether the business this till is paired
+  // to has what the offline screens need saved, and since when. The tenant
+  // shell saves it in the background whenever the business opens online.
+  const shared = IS_SPA ? readShared() : null;
+  const sharedId = shared?.business.id ?? null;
+  const readiness = $derived(sharedId ? offlineReadiness.byBusiness[sharedId] : undefined);
+  onMount(() => {
+    if (!sharedId || offlineReadiness.byBusiness[sharedId]) return;
+    const menu: FamilyDef = {
+      id: 'menu',
+      label: 'the menu',
+      required: true,
+      queryKey: posKeys.menu(sharedId),
+      fetch: async () => null,
+    };
+    void offlineReadiness.inspect(sharedId, [menu]);
+  });
 
   function size(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
@@ -147,6 +168,24 @@
         </p>
       </div>
     </div>
+
+    {#if shared}
+      <div class="flex items-start gap-3" data-offline-readiness={readiness?.ready ? 'ready' : 'not-ready'}>
+        <Icon
+          name={readiness?.ready ? 'check-circle' : 'wifi-off'}
+          class="mt-0.5 shrink-0 {readiness?.ready ? 'text-success' : 'text-muted-foreground'}"
+        />
+        <div class="flex min-w-0 flex-col gap-0.5">
+          <p class="text-sm font-medium text-foreground">
+            {readinessText(readiness, undefined)}
+          </p>
+          <p class="text-sm text-pretty text-muted-foreground">
+            {shared.business.name}: the menu, tables and open orders this till needs without the
+            internet. It saves again every time the business opens online.
+          </p>
+        </div>
+      </div>
+    {/if}
 
     {#if rows.length > 0}
       <ul class="divide-y border-y">

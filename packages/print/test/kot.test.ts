@@ -57,6 +57,28 @@ describe('KOT layout', () => {
     expect(lines).toContain('Table PIN: 4821');
   });
 
+  it('prints a VOID slip for lines voided after the kitchen had them (OFF-04)', () => {
+    const lines = kotDocument(
+      {
+        ...KOT,
+        kind: 'void',
+        callNumber: 'A12',
+        orderNumber: 'A1-0042',
+        items: [{ quantity: 1, name: 'Butter Naan', note: 'Guest changed mind' }],
+      },
+      { formatTimestamp: pinned },
+    ).ops.flatMap((o) => (o.op === 'line' ? [o.text] : []));
+    expect(lines.slice(0, 5)).toEqual([
+      '*** VOID ***',
+      'Stop: do not make',
+      'GRILL',
+      'Order A12',
+      'A1-0042',
+    ]);
+    expect(lines).not.toContain('KOT');
+    expect(lines).toContain('1 x Butter Naan');
+  });
+
   // Golden bytes for the KOT (new in TAURI-05; the API never printed one).
   // A diff here changes what every kitchen printer prints: check it on paper.
   it('encodes to stable ESC/POS bytes (80 mm)', () => {

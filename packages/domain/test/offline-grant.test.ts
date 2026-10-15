@@ -9,6 +9,7 @@ import {
 import {
   DEFAULT_OFFLINE_SETTINGS,
   decodeOfflineGrant,
+  nextDeviceCode,
   offlineCapsFor,
   offlineGrantLimitsOf,
   offlineGrantSigningInput,
@@ -313,5 +314,16 @@ describe('verifyOfflineGrant', () => {
       expect(await verifyOfflineGrant(bad, [k.pub], { now })).toEqual({ ok: false, reason: 'malformed' });
     }
     expect(decodeOfflineGrant(token)?.claims.jti).toBe('g-1');
+  });
+});
+
+describe('nextDeviceCode (OFF-04, §7.1)', () => {
+  it('hands out letters, never C, D, H, I or O, then pairs', () => {
+    expect(nextDeviceCode([])).toBe('A');
+    expect(nextDeviceCode(['A ', 'b'])).toBe('E');
+    const singles = 'ABEFGJKLMNPQRSTUVWXYZ'.split('');
+    expect(nextDeviceCode(singles)).toBe('AA');
+    expect(nextDeviceCode([...singles, 'AA'])).toBe('AB');
+    for (const bad of ['C', 'D', 'H', 'I', 'O']) expect(singles).not.toContain(bad);
   });
 });
