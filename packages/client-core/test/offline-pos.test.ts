@@ -6,6 +6,7 @@ import {
   type OfflineGrantClaims,
 } from '@ocopus/domain/browser';
 import {
+  discountWithinCaps,
   isKitchenItem,
   kitchenKnows,
   localKot,
@@ -231,5 +232,27 @@ describe('syncIndicator (§12.2)', () => {
         gate: null,
       }).label,
     ).toBe('Sign in to send · 2 to send');
+  });
+});
+
+describe('discountWithinCaps (§2.2, §6.7)', () => {
+  const staff = { discountPct: 20, discountMaxAmount: 0 };
+  const manager = { discountPct: 50, discountMaxAmount: 2000 };
+  it('anyone up to 20 %; staff never above', () => {
+    expect(discountWithinCaps(null, 1000, staff)).toBe(true);
+    expect(discountWithinCaps({ type: 'percentage', value: 20 }, 1000, staff)).toBe(true);
+    expect(discountWithinCaps({ type: 'percentage', value: 21 }, 1000, staff)).toBe(false);
+    expect(discountWithinCaps({ type: 'fixed', value: 200 }, 1000, staff)).toBe(true);
+    expect(discountWithinCaps({ type: 'fixed', value: 201 }, 1000, staff)).toBe(false);
+  });
+  it('a manager above 20 % within the percent and amount caps', () => {
+    expect(discountWithinCaps({ type: 'percentage', value: 25 }, 1000, manager)).toBe(true);
+    expect(discountWithinCaps({ type: 'percentage', value: 51 }, 1000, manager)).toBe(false);
+    // 25 % of 10 000 is 2 500: over the 2 000 amount cap.
+    expect(discountWithinCaps({ type: 'percentage', value: 25 }, 10_000, manager)).toBe(false);
+    expect(discountWithinCaps({ type: 'fixed', value: 2001 }, 5000, manager)).toBe(false);
+  });
+  it('a fixed amount on an empty bill is never within a cap above 20 %', () => {
+    expect(discountWithinCaps({ type: 'fixed', value: 10 }, 0, staff)).toBe(false);
   });
 });

@@ -156,21 +156,5 @@ export async function printProvisionalBill(
   return (await till.printBill(data)) !== null;
 }
 
-/** Whether a discount fits this person's offline caps (§2.2: ≤ 20 % for STAFF). */
-export function discountWithinCaps(
-  discount: { type: 'percentage' | 'fixed'; value: number } | null,
-  subtotal: number,
-  caps: { discountPct: number; discountMaxAmount: number },
-): boolean {
-  if (!discount || discount.value <= 0) return true;
-  const pct =
-    discount.type === 'percentage'
-      ? discount.value
-      : subtotal > 0
-        ? (discount.value / subtotal) * 100
-        : 100;
-  const amount =
-    discount.type === 'percentage' ? (subtotal * discount.value) / 100 : discount.value;
-  if (pct <= Math.min(20, caps.discountPct) + 1e-9) return true;
-  return pct <= caps.discountPct + 1e-9 && amount <= caps.discountMaxAmount + 1e-9;
-}
+/** Offline discount caps (client-core, unit-tested there). */
+export { discountWithinCaps } from '@ocopus/client-core';

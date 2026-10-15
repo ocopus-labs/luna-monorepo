@@ -13,3 +13,4 @@ export * from './transport';
 export * from './runtime';
 export * from './documents';
 export * from './indicator';
+export * from './caps';
