@@ -93,12 +93,13 @@ class DrainJobTest {
     }
 
     @Test
-    fun `retries while the JS replayer holds the lock or the network is down`() {
+    fun `stands down while the JS replayer sends, retries while the network is down`() {
         capture(1)
         val lock = DrainLock()
         lock.tryAcquire("js:page", 60_000)
+        // The app is open and sending: not a failure, no backoff growth.
         val busy = DrainJob.execute(config, FakeCredentials(), access, failingHttp(), lock)
-        assertEquals(DrainJob.Next.RETRY, busy.next)
+        assertEquals(DrainJob.Next.DONE, busy.next)
         assertEquals(OutboxDrainer.Outcome.BUSY, busy.report!!.outcome)
         lock.release("js:page")
         val down = DrainJob.execute(config, FakeCredentials(), access, { _, _ -> SyncHttp { _, _ -> throw java.io.IOException("down") } }, lock)
@@ -181,6 +182,24 @@ class DrainJobTest {
         } finally {
             serving.join(5_000)
             server.close()
+        }
+    }
+
+    @Test
+    fun `a request that hangs is cut at the deadline (the lease never runs out under it)`() {
+        val server = ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
+        val hold = thread { runCatching { server.accept().use { Thread.sleep(5_000) } } }
+        try {
+            val client = HttpSyncClient(
+                "http://127.0.0.1:${server.localPort}", FakeCredentials(), "0.1.0",
+                connectTimeoutMs = 1_000, readTimeoutMs = 10_000, deadlineMs = 500,
+            )
+            val started = System.currentTimeMillis()
+            assertThrows(java.io.IOException::class.java) { client.send("biz_1", "{\"commands\":[]}") }
+            assertTrue(System.currentTimeMillis() - started < 3_000)
+        } finally {
+            server.close()
+            hold.join(6_000)
         }
     }
 

@@ -82,9 +82,11 @@ Kotlin: `packages/capacitor-device` (`Kiosk.kt`, `KioskReceivers.kt`); rules and
 
 ## Offline sales in the background (NAT-12)
 
-- The till's outbox (OFF-03b/OFF-04) lives in the same SQLCipher store. While the app is open the JS replayer sends it; when the app is backgrounded or killed, `OutboxDrainWorker` (WorkManager, needs a network, Doze-friendly, exponential backoff from 30 s) sends what's left. It is scheduled when the app pauses with unsent commands and 60 s after every capture.
+- The till's outbox (OFF-03b/OFF-04) lives in the same SQLCipher store. While the app is open the JS replayer sends it; when the app is backgrounded or killed, `OutboxDrainWorker` (WorkManager, needs a network, Doze-friendly, linear backoff of 30 s per attempt) sends what's left. It is scheduled when the app pauses with unsent commands and 60 s after every capture.
 - The worker is a Kotlin twin of the JS replayer (`OutboxDrainer`, same named statements and outcome rules). It sends the stored bytes the device key signed at capture and only signs the request (bearer token + device signature, from `@ocopus/capacitor-device` `DeviceCredentials`). `LunaApplication` wires the two plugins.
 - Both take one lease lock (`drainLock`), so a command is never in flight from both; the server dedupes by command id anyway.
+- The worker sends only to the API origin pinned in the APK: `capacitor.config.ts` copies the SPA's `PUBLIC_API_BASE` (from `apps/web/build-spa/_app/env.js`) into `plugins.OcopusStore.apiBase` at `cap sync`. Rebuild the SPA before syncing when the API changes.
+- The store never deletes itself on a transient error any more (it holds unsent sales): a Keystore hiccup answers `STORE_UNAVAILABLE`; a file that can never be read is renamed `local.db.unreadable`.
 - When the app comes back it rebuilds the local orders the worker touched (`takeBackgroundDrainReport`). A force-stop from Android settings cancels the job; the next app start sends.
 - Logs: `adb logcat -s OcopusDrain` shows each run's outcome and counts (never a payload).
 - `GOOGLE_SERVICES_JSON=off` builds with push off even when the local Firebase file exists; with `-- --app-id-suffix=.nat12` the test build installs beside the real app.

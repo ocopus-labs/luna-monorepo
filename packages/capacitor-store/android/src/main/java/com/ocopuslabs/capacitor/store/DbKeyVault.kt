@@ -2,10 +2,12 @@ package com.ocopuslabs.capacitor.store
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
 import java.security.SecureRandom
 import java.util.Base64
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -19,31 +21,46 @@ import javax.crypto.spec.GCMParameterSpec
  * data from device transfer, so neither leaves the device.
  *
  * If the Keystore key is gone or invalidated (restored onto another device,
- * some OEM lock-screen resets) the old database can't be opened: `get`
- * returns null and the caller deletes it and starts fresh (it is a
- * disposable read cache, A1).
+ * some OEM lock-screen resets) the old database can't be opened: [load]
+ * says [KeyLoad.Gone] and the caller sets the file aside. Any other failure
+ * (the Keystore not ready at boot, busy) is transient: [load] throws
+ * [StoreUnavailableException] and nothing is touched, because the file may
+ * hold unsent offline sales (NAT-12).
  */
-internal class DbKeyVault(context: Context) {
+internal class DbKeyVault(context: Context) : KeySource {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     @Synchronized
-    fun get(): ByteArray? {
-        val ct = prefs.getString(KEY_CT, null) ?: return null
-        val iv = prefs.getString(KEY_IV, null) ?: return null
+    override fun load(): KeyLoad {
+        val ct = prefs.getString(KEY_CT, null)
+        val iv = prefs.getString(KEY_IV, null)
+        if (ct == null || iv == null) return KeyLoad.Absent
+        val key = try {
+            keyStore().getKey(ALIAS, null) as? SecretKey
+        } catch (e: Exception) {
+            throw StoreUnavailableException("The Keystore isn't available.", e)
+        } ?: return KeyLoad.Gone
         return try {
-            val key = keyStore().getKey(ALIAS, null) as? SecretKey ?: return null
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, decode(iv)))
             cipher.updateAAD(AAD)
-            cipher.doFinal(decode(ct))
+            KeyLoad.Found(cipher.doFinal(decode(ct)))
+        } catch (e: KeyPermanentlyInvalidatedException) {
+            KeyLoad.Gone
+        } catch (e: AEADBadTagException) {
+            // Not this key's ciphertext (a key regenerated under the alias).
+            KeyLoad.Gone
+        } catch (e: IllegalArgumentException) {
+            // The saved bytes aren't base64: they can't be unwrapped, ever.
+            KeyLoad.Gone
         } catch (e: Exception) {
-            null
+            throw StoreUnavailableException("The Keystore isn't available.", e)
         }
     }
 
     /** A fresh random database key, wrapped and saved. */
     @Synchronized
-    fun create(): ByteArray {
+    override fun create(): ByteArray {
         val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, wrappingKey())

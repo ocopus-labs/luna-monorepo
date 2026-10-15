@@ -35,14 +35,19 @@ fun interface SyncHttp {
  * from the same rows:
  * - seq order; never skip a command the server hasn't seen; hold back only
  *   seen commands that are stuck or wait on a parent not in this batch;
- * - ≤ 50 commands and ≤ 1 MB a batch; one at a time after `OFFLINE_BATCH_INVALID`;
+ * - ≤ 50 commands and ≤ 1 MB a batch; one at a time after `OFFLINE_BATCH_INVALID`,
+ *   or after a 5xx / 413 on a batch of several (once per run: a poison command
+ *   at the head can't hold the others back for the whole run);
  * - applied / applied_with_flags / replayed → `synced` (with the same stored
  *   result JSON: known refs, server figures and flags only); deferred → pending;
  *   retry → pending or `stuck` when the server says so; rejected →
  *   `needs_review`, or `failed` for a device bug;
- * - 401 / an ineligible session / 403 `DEVICE_REVOKED` / 426 stop the drain
+ * - 401 / any 403 (`DEVICE_REVOKED` → [Outcome.REVOKED]) / 426 stop the drain
  *   (the app handles them when it opens); a network error, 5xx, 429 or a
  *   batch with no progress ends it with [Outcome.RETRY] (WorkManager backs off).
+ * - The lease is renewed right before the request and before recording, and
+ *   [HttpSyncClient] caps a whole request well under it, so a slow link can't
+ *   let the JS replayer take over mid-request.
  *
  * What it leaves to the app: the local order projection (`orders_local`) is
  * rebuilt by the JS outbox for the [Report.orderIds] it touched, poison
@@ -54,7 +59,7 @@ class OutboxDrainer(
     private val lock: DrainLock,
     private val owner: String = "worker",
     private val now: () -> Long = System::currentTimeMillis,
-    private val lockTtlMs: Long = 120_000L,
+    private val lockTtlMs: Long = 180_000L,
 ) {
     enum class Outcome {
         /** Nothing left to send. */
@@ -106,6 +111,7 @@ class OutboxDrainer(
         val orderIds = LinkedHashSet<String>()
         var cursor: String? = null
         var single = false
+        var shrunkForServer = false
     }
 
     /** Send batches until nothing is left, the server stops us, or [maxBatches] went out. */
@@ -129,17 +135,21 @@ class OutboxDrainer(
             val batch = nextBatch(businessId, deviceId, if (run.single) 1 else MAX_COMMANDS)
             if (batch.isEmpty()) return Outcome.DRAINED
             val body = batch.joinToString(",", prefix = "{\"commands\":[", postfix = "]}") { it.canonical }
+            lock.tryAcquire(owner, lockTtlMs) // renew: the request starts now
             val answer = try {
                 http.send(businessId, body)
             } catch (e: IOException) {
                 return Outcome.RETRY
             }
+            lock.tryAcquire(owner, lockTtlMs) // renew before recording
             val parsed = parse(answer.body)
             val code = (parsed?.opt("code") as? String)?.takeIf { it.isNotEmpty() }
             when {
                 answer.status == 401 -> return Outcome.UNAUTHORIZED
                 answer.status == 403 && code == "DEVICE_REVOKED" -> return Outcome.REVOKED
-                answer.status == 403 && code == "OFFLINE_SYNC_DEVICE_INELIGIBLE" -> return Outcome.UNAUTHORIZED
+                // Any other refusal (an ineligible session, a member removed,
+                // the feature off): retrying in the background won't change it.
+                answer.status == 403 -> return Outcome.UNAUTHORIZED
                 answer.status == 426 -> return Outcome.CLIENT_TOO_OLD
                 answer.status == 400 && code == "OFFLINE_BATCH_INVALID" -> {
                     if (batch.size > 1) {
@@ -159,13 +169,20 @@ class OutboxDrainer(
                     run.single = false
                     return null
                 }
+                (answer.status >= 500 || answer.status == 413) && batch.size > 1 && !run.shrunkForServer -> {
+                    // Maybe one command breaks the request: try them one at a time.
+                    run.single = true
+                    run.shrunkForServer = true
+                    return null
+                }
                 answer.status != 200 && answer.status != 201 -> return Outcome.RETRY
             }
             (parsed?.opt("cursor") as? String)?.takeIf { it.isNotEmpty() }?.let { run.cursor = it }
             val results = parsed?.optJSONArray("results") ?: JSONArray()
             val progress = record(batch, results, businessId, deviceId, run)
             if (!progress) return Outcome.RETRY
-            run.single = false
+            // After a server-failure shrink, stay at one command for the rest of this run.
+            if (!run.shrunkForServer) run.single = false
             return null
         } finally {
             lock.release(owner)
@@ -219,7 +236,7 @@ class OutboxDrainer(
                 "deferred" -> steps += mark(row, businessId, deviceId, "pending", code ?: "DEPENDENCY_PENDING", null, true, row.failures, null, answeredAt)
                 "retry" -> {
                     val failures = if (res.opt("attempts") is Number) res.getLong("attempts") else row.failures + 1
-                    val stuck = res.optBoolean("stuck", false)
+                    val stuck = res.opt("stuck") == true
                     steps += mark(row, businessId, deviceId, if (stuck) "stuck" else "pending", code ?: "OFFLINE_COMMAND_FAILED", null, true, failures, null, answeredAt)
                 }
                 "rejected" -> {

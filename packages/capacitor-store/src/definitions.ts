@@ -10,7 +10,7 @@
  *   the 256-bit database key is random, wrapped by an AES-GCM key inside the
  *   Android Keystore and kept only as ciphertext in app-private preferences
  *   (backup is off for the app). A lost Keystore key (restore onto another
- *   device) drops the database: the read cache is disposable, and the
+ *   device) sets the database aside (renamed, never deleted): the read cache is disposable, and the
  *   offline outbox in it (v2, OFF-03b) can't be read without that key anyway
  *   (the server shows the device's `seq` gap).
  * - v2 of the allow-list adds the outbox tables (`outbox`, `device_seq`,
@@ -64,26 +64,28 @@ export interface OcopusStorePlugin {
   /** Release it (a no-op unless `owner` still holds it). */
   drainUnlock(options: { owner: string }): Promise<void>;
   /**
-   * Tell the background drain whose outbox this is and where the API is
-   * (`PUBLIC_API_BASE`: https, or http to localhost in a debug build). The
-   * token and device key stay native (`@ocopus/capacitor-device`). After
-   * this, leaving the app or a capture schedules a network-constrained
-   * WorkManager job that sends what the WebView didn't.
+   * Tell the background drain whose outbox this is. It sends only to the API
+   * origin pinned in the APK (`plugins.OcopusStore.apiBase`, written at
+   * `cap sync` from the SPA's `PUBLIC_API_BASE`); `apiBase`, when given, must
+   * equal it (`STORE_BAD_CALL` otherwise; `STORE_UNAVAILABLE` when the build
+   * pins none). The token and device key stay native
+   * (`@ocopus/capacitor-device`). After this, leaving the app or a capture
+   * schedules a network-constrained WorkManager job that sends what the
+   * WebView didn't.
    */
   configureBackgroundDrain(options: {
-    apiBase: string;
+    apiBase?: string;
     businessId: string;
     deviceId: string;
-    /** `x-ocopus-client` version; defaults to the app's versionName. */
-    clientVersion?: string;
   }): Promise<void>;
-  /** Forget the config and cancel a scheduled drain. A wipe does this too. */
+  /** Forget the config and the report and cancel a scheduled drain. A wipe does this too. */
   clearBackgroundDrain(): Promise<void>;
   /** Schedule a drain now (it waits for a network); a no-op with nothing to send. */
   scheduleBackgroundDrain(options?: { delayMs?: number }): Promise<void>;
   /**
-   * What background drains did since the app last asked, then reset: the
-   * app rebuilds the local projection of `orderIds`. Null when none ran.
+   * What background drains did for the configured business and device
+   * since the app last asked, then reset: the app rebuilds the local
+   * projection of `orderIds`. Null when none ran.
    */
   takeBackgroundDrainReport(): Promise<{ report: BackgroundDrainReport | null }>;
 }

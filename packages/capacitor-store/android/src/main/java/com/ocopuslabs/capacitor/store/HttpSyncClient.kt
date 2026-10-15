@@ -4,6 +4,10 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * What the background drain needs from the device identity (NAT-12). The app
@@ -38,6 +42,8 @@ class HttpSyncClient(
     private val now: () -> Long = System::currentTimeMillis,
     private val connectTimeoutMs: Int = 20_000,
     private val readTimeoutMs: Int = 60_000,
+    /** The whole request (connect + body + answer), well under the drain lease. */
+    private val deadlineMs: Long = 90_000,
 ) : SyncHttp {
     private val base: String = normaliseBase(apiBase)
 
@@ -49,7 +55,30 @@ class HttpSyncClient(
         val token = credentials.sessionToken() ?: throw NoCredentialsException()
         val deviceId = credentials.deviceId() ?: throw NoCredentialsException()
         val headers = requestHeaders(deviceId, token, "POST", path) ?: throw NoCredentialsException()
-        val conn = (URL(base + path).openConnection() as HttpURLConnection).apply {
+        var conn: HttpURLConnection? = null
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val future = executor.submit<SyncAnswer> {
+                val c = URL(base + path).openConnection() as HttpURLConnection
+                conn = c
+                exchange(c, headers, body)
+            }
+            return try {
+                future.get(deadlineMs, TimeUnit.MILLISECONDS)
+            } catch (e: TimeoutException) {
+                conn?.disconnect()
+                future.cancel(true)
+                throw IOException("The sync request took too long.", e)
+            } catch (e: ExecutionException) {
+                throw (e.cause as? IOException) ?: IOException("The sync request failed.", e.cause)
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    private fun exchange(conn: HttpURLConnection, headers: Map<String, String>, body: String): SyncAnswer {
+        conn.apply {
             requestMethod = "POST"
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs

@@ -22,6 +22,7 @@ class OcopusStorePlugin : Plugin() {
     private fun fail(call: PluginCall, e: Exception) {
         val (code, message) = when {
             e is BadCallException -> "STORE_BAD_CALL" to (e.message ?: "Bad call")
+            e is StoreUnavailableException -> "STORE_UNAVAILABLE" to "The local store isn't available right now."
             (e.message ?: "").contains("full", ignoreCase = true) -> "STORE_FULL" to "The device storage is full."
             else -> "STORE_FAILED" to "The local store failed."
         }
@@ -98,6 +99,12 @@ class OcopusStorePlugin : Plugin() {
     fun wipe(call: PluginCall) {
         val discard = call.getBoolean("discardUnsynced", false) ?: false
         val unsynced = LocalStore.wipe(context, discard)
+        if (unsynced == LocalStore.UNKNOWN) {
+            return call.reject(
+                "The local store can't be read right now, so it may hold unsent offline actions.",
+                "STORE_UNSYNCED",
+            )
+        }
         if (unsynced > 0) {
             return call.reject("$unsynced offline actions haven't been sent yet.", "STORE_UNSYNCED")
         }
@@ -128,14 +135,31 @@ class OcopusStorePlugin : Plugin() {
 
     // ── Background drain (NAT-12, §11) ──────────────────────────────────
 
+    /**
+     * The API origin pinned in this APK (`plugins.OcopusStore.apiBase` in the
+     * Capacitor config, written at `cap sync` from the SPA's
+     * `PUBLIC_API_BASE`). The background drain only ever sends there: script
+     * in the WebView can't point the device's session at another host.
+     */
+    private fun pinnedApiBase(): String? = try {
+        config.getString("apiBase")?.let(HttpSyncClient::normaliseBase)
+    } catch (e: Exception) {
+        null
+    }
+
     @PluginMethod
     fun configureBackgroundDrain(call: PluginCall) {
-        val apiBase = call.getString("apiBase") ?: ""
+        val pinned = pinnedApiBase()
+            ?: return call.reject("This build has no API origin for the background drain.", "STORE_UNAVAILABLE")
+        val asked = call.getString("apiBase")
+        if (asked != null && runCatching { HttpSyncClient.normaliseBase(asked) }.getOrNull() != pinned) {
+            return call.reject("The background drain only sends to this build's API.", "STORE_BAD_CALL")
+        }
         val businessId = call.getString("businessId") ?: ""
         val deviceId = call.getString("deviceId") ?: ""
-        val version = call.getString("clientVersion") ?: appVersion()
+        val version = appVersion()
         try {
-            BackgroundDrain.configure(context, BackgroundDrain.Config(apiBase, businessId, deviceId, version))
+            BackgroundDrain.configure(context, BackgroundDrain.Config(pinned, businessId, deviceId, version))
             call.resolve()
         } catch (e: IllegalArgumentException) {
             call.reject(e.message ?: "Bad background drain config", "STORE_BAD_CALL")
@@ -151,7 +175,8 @@ class OcopusStorePlugin : Plugin() {
     /** What the background drain did since the app last asked (then reset). */
     @PluginMethod
     fun takeBackgroundDrainReport(call: PluginCall) {
-        val report = BackgroundDrain.take(context)
+        val cfg = BackgroundDrain.config(context)
+        val report = cfg?.let { BackgroundDrain.take(context, it.businessId, it.deviceId) }
         call.resolve(JSObject().put("report", report?.let { JSObject.fromJSONObject(it) } ?: JSObject.NULL))
     }
 
@@ -171,15 +196,23 @@ class OcopusStorePlugin : Plugin() {
         }
     }
 
-    /** Leaving the foreground: the JS replayer may stop any moment now. */
+    /**
+     * Leaving the foreground: the JS replayer may stop any moment now. These
+     * run on the main thread, so the store read and the enqueue go to a
+     * background thread.
+     */
     override fun handleOnPause() {
         super.handleOnPause()
-        scheduleDrain(0L)
+        scheduleInBackground()
     }
 
     override fun handleOnStop() {
         super.handleOnStop()
-        scheduleDrain(0L)
+        scheduleInBackground()
+    }
+
+    private fun scheduleInBackground() {
+        lifecycleExecutor.execute { scheduleDrain(0L) }
     }
 
     private fun appVersion(): String = try {
@@ -187,6 +220,8 @@ class OcopusStorePlugin : Plugin() {
     } catch (e: Exception) {
         "0.0.0"
     }
+
+    private val lifecycleExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     companion object {
         private const val CAPTURE_DRAIN_DELAY_MS = 60_000L

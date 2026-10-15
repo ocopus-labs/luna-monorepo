@@ -1,4 +1,6 @@
 import type { CapacitorConfig } from '@capacitor/cli';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { readIdentity } from './scripts/identity.cjs';
 
 /**
@@ -18,6 +20,23 @@ import { readIdentity } from './scripts/identity.cjs';
  *   once published).
  */
 const identity = readIdentity();
+
+/**
+ * The API origin the SPA was built with (`PUBLIC_API_BASE`, baked into
+ * `build-spa/_app/env.js`), pinned for the native background outbox drain
+ * (NAT-12, `@ocopus/capacitor-store`). The plugin only sends the outbox and
+ * its bearer session there; the WebView can't point it anywhere else. Read
+ * at `cap sync` time, so it always matches the SPA in the same APK.
+ */
+function spaApiBase(): string | undefined {
+  // The CLI evaluates this file as CommonJS from apps/mobile.
+  const here = typeof __dirname === 'string' ? __dirname : process.cwd();
+  const file = join(here, '..', 'web', 'build-spa', '_app', 'env.js');
+  if (!existsSync(file)) return undefined;
+  const m = /PUBLIC_API_BASE:\s*"([^"]*)"/.exec(readFileSync(file, 'utf8'));
+  return m?.[1] || undefined;
+}
+const apiBase = spaApiBase();
 
 const config: CapacitorConfig = {
   appId: identity.appId,
@@ -48,6 +67,8 @@ const config: CapacitorConfig = {
       // shows one for a foreground FCM message).
       presentationOptions: [],
     },
+    // NAT-12: the only origin the background drain sends to (see spaApiBase).
+    ...(apiBase && { OcopusStore: { apiBase } }),
   },
 };
 

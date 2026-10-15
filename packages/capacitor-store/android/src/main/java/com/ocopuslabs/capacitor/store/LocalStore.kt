@@ -25,30 +25,43 @@ object LocalStore {
             context.assets.open(StatementRegistry.ASSET).bufferedReader().use { it.readText() },
         ).also { registry = it }
 
+    /**
+     * Open, key and migrate (see [StoreOpener]: a transient failure throws
+     * [StoreUnavailableException] and touches nothing; only a file that can
+     * never be read again is set aside, renamed, never deleted).
+     */
     private fun openLocked(context: Context): KvStore {
         store?.let { return it }
         val app = context.applicationContext
-        val vault = DbKeyVault(app)
         val file = dbFile(app)
         file.parentFile?.mkdirs()
-        var key = vault.get()
-        if (key == null) {
-            // No key, or the Keystore lost it: the old file can't be read.
-            deleteFiles(file)
-            key = vault.create()
-        }
-        val opened = try {
-            SqlCipherDb.open(file, key)
-        } catch (e: Exception) {
-            // A file from another key or a corrupt one: start fresh (A1).
-            deleteFiles(file)
-            SqlCipherDb.open(file, key)
-        }
+        val opened = StoreOpener.open(
+            keys = DbKeyVault(app),
+            fileExists = { file.exists() },
+            setAside = { setAside(file) },
+            openDb = { key -> SqlCipherDb.open(file, key) },
+        )
         val kv = KvStore(registry(app), opened)
-        kv.migrate()
+        try {
+            kv.migrate()
+        } catch (e: Exception) {
+            opened.close()
+            throw StoreUnavailableException("The local store couldn't be upgraded.", e)
+        }
         db = opened
         store = kv
         return kv
+    }
+
+    /** Keep an unreadable file (and its WAL) as `local.db.unreadable` for recovery by hand. */
+    private fun setAside(file: File) {
+        for (suffix in listOf("", "-wal", "-shm", "-journal")) {
+            val from = File(file.path + suffix)
+            if (!from.exists()) continue
+            val to = File(file.path + ".unreadable" + suffix)
+            to.delete()
+            if (!from.renameTo(to)) from.delete()
+        }
     }
 
     /** Run [block] with the open store (opened, keyed and migrated on first use), under the store's monitor. */
@@ -64,16 +77,18 @@ object LocalStore {
 
     /**
      * Delete the database and its key. Refuses (returns the count) while
-     * offline commands are unsent unless [discardUnsynced]; 0 means wiped.
+     * offline commands are unsent unless [discardUnsynced]; 0 means wiped. A
+     * store that can't be read right now refuses too ([UNKNOWN]): it may hold
+     * unsent sales.
      */
     fun wipe(context: Context, discardUnsynced: Boolean): Long {
         synchronized(lock) {
             val unsynced = try {
                 openLocked(context).unsynced()
             } catch (e: Exception) {
-                0L
+                UNKNOWN
             }
-            if (unsynced > 0 && !discardUnsynced) return unsynced
+            if (unsynced != 0L && !discardUnsynced) return unsynced
             db?.close()
             db = null
             store = null
@@ -85,5 +100,9 @@ object LocalStore {
 
     private fun deleteFiles(file: File) {
         for (suffix in listOf("", "-wal", "-shm", "-journal")) File(file.path + suffix).delete()
+        for (suffix in listOf("", "-wal", "-shm", "-journal")) File(file.path + ".unreadable" + suffix).delete()
     }
+
+    /** [wipe]: the store couldn't be read to count unsent commands. */
+    const val UNKNOWN = -1L
 }

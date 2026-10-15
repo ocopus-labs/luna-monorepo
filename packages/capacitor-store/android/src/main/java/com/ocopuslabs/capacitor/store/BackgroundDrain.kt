@@ -16,14 +16,19 @@ import java.util.concurrent.TimeUnit
  * offline-write-brief §11).
  *
  * - **Config**: the app's runtime for a shared device says which business and
- *   device the outbox belongs to and where the API is
- *   (`configureBackgroundDrain`); cleared on stop, sign-out or unpair.
- *   App-private preferences, no secrets (the token and key stay with
+ *   device the outbox belongs to (`configureBackgroundDrain`); the API origin
+ *   is the one pinned in the APK's Capacitor config (the SPA's
+ *   `PUBLIC_API_BASE`), never one the WebView names. Cleared by a wipe; after
+ *   sign-out (no token) or unpair (another device id) the worker sends
+ *   nothing. App-private preferences, no secrets (the token and key stay with
  *   `@ocopus/capacitor-device`).
- * - **Schedule**: one unique one-shot WorkManager job, network-constrained,
- *   exponential backoff from 30 s, `KEEP` (a scheduled drain is never pushed
- *   back by another schedule). Doze and App Standby defer it; WorkManager
- *   runs it in a maintenance window or when the app opens.
+ * - **Schedule**: one unique one-shot WorkManager job, network-constrained
+ *   (Android's validated internet, so a restaurant Wi-Fi whose uplink is
+ *   down doesn't burn attempts), linear backoff of 30 s per attempt (an API
+ *   outage of an hour leaves a wait of minutes, not the half hour an
+ *   exponential one would), `KEEP` (a scheduled drain is never pushed back
+ *   by another schedule). Doze and App Standby defer it; WorkManager runs it
+ *   in a maintenance window or when the app opens.
  * - **Report**: what the last background run did and which orders it
  *   touched, for the app to rebuild their local projection when it opens.
  */
@@ -68,9 +73,9 @@ object BackgroundDrain {
         null
     }
 
-    /** Forget the config and cancel a scheduled drain (stop, sign-out, unpair). */
+    /** Forget the config and the report and cancel a scheduled drain (a wipe). */
     fun clear(context: Context) {
-        prefs(context).edit().remove(KEY_CONFIG).commit()
+        prefs(context).edit().remove(KEY_CONFIG).remove(KEY_REPORT).commit()
         try {
             WorkManager.getInstance(context.applicationContext).cancelUniqueWork(WORK_NAME)
         } catch (e: Exception) {
@@ -86,7 +91,7 @@ object BackgroundDrain {
         if (config(context) == null) return
         val request = OneTimeWorkRequestBuilder<OutboxDrainWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
             .setInitialDelay(delayMs.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
             .build()
         WorkManager.getInstance(context.applicationContext)
@@ -94,11 +99,13 @@ object BackgroundDrain {
     }
 
     /** Merge a run into the stored report (order ids accumulate until the app takes them). */
-    fun record(context: Context, report: OutboxDrainer.Report, at: Long) {
+    fun record(context: Context, config: Config, report: OutboxDrainer.Report, at: Long) {
         val p = prefs(context)
         synchronized(this) {
             val prev = try {
-                JSONObject(p.getString(KEY_REPORT, null) ?: "{}")
+                JSONObject(p.getString(KEY_REPORT, null) ?: "{}").takeIf {
+                    it.optString("businessId") == config.businessId && it.optString("deviceId") == config.deviceId
+                } ?: JSONObject()
             } catch (e: Exception) {
                 JSONObject()
             }
@@ -106,6 +113,8 @@ object BackgroundDrain {
             prev.optJSONArray("orderIds")?.let { a -> for (i in 0 until a.length()) ids += a.optString(i) }
             ids += report.orderIds
             val out = JSONObject()
+                .put("businessId", config.businessId)
+                .put("deviceId", config.deviceId)
                 .put("lastRunAt", at)
                 .put("outcome", report.outcome.name.lowercase())
                 .put("synced", prev.optInt("synced", 0) + report.synced)
@@ -115,17 +124,25 @@ object BackgroundDrain {
         }
     }
 
-    /** The report since the app last took it, then reset (null when nothing ran). */
-    fun take(context: Context): JSONObject? {
+    /**
+     * The report since the app last took it, then reset (null when nothing
+     * ran). Only for this business and device: another pairing's report is
+     * dropped.
+     */
+    fun take(context: Context, businessId: String, deviceId: String): JSONObject? {
         val p = prefs(context)
         synchronized(this) {
             val raw = p.getString(KEY_REPORT, null) ?: return null
             p.edit().remove(KEY_REPORT).commit()
-            return try {
+            val o = try {
                 JSONObject(raw)
             } catch (e: Exception) {
-                null
+                return null
             }
+            if (o.optString("businessId") != businessId || o.optString("deviceId") != deviceId) return null
+            o.remove("businessId")
+            o.remove("deviceId")
+            return o
         }
     }
 }

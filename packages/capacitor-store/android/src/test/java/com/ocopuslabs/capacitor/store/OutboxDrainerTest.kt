@@ -263,6 +263,8 @@ class OutboxDrainerTest {
             SyncAnswer(401, "{}") to OutboxDrainer.Outcome.UNAUTHORIZED,
             SyncAnswer(403, "{\"code\":\"DEVICE_REVOKED\"}") to OutboxDrainer.Outcome.REVOKED,
             SyncAnswer(403, "{\"code\":\"OFFLINE_SYNC_DEVICE_INELIGIBLE\"}") to OutboxDrainer.Outcome.UNAUTHORIZED,
+            SyncAnswer(403, "{\"code\":\"FEATURE_DISABLED\"}") to OutboxDrainer.Outcome.UNAUTHORIZED,
+            SyncAnswer(403, null) to OutboxDrainer.Outcome.UNAUTHORIZED,
             SyncAnswer(426, "{\"code\":\"CLIENT_TOO_OLD\"}") to OutboxDrainer.Outcome.CLIENT_TOO_OLD,
             SyncAnswer(429, "{\"code\":\"RATE_LIMITED\"}") to OutboxDrainer.Outcome.RETRY,
             SyncAnswer(503, null) to OutboxDrainer.Outcome.RETRY,
@@ -285,6 +287,53 @@ class OutboxDrainerTest {
         assertEquals("failed", status("c2"))
         assertEquals("OFFLINE_BATCH_INVALID", row("c2")[11])
         assertEquals("synced", status("c3"))
+    }
+
+    @Test
+    fun `a 5xx on a batch of several retries them one at a time in the same run`() {
+        for (s in 1L..4L) capture(s)
+        // A proxy that fails big requests: one at a time goes through.
+        server.intercept = { ids -> if (ids.size > 1) SyncAnswer(502, null) else null }
+        val report = drainer().drain(biz, dev)
+        assertEquals(OutboxDrainer.Outcome.DRAINED, report.outcome)
+        assertEquals(listOf(4, 1, 1, 1, 1), server.requests.map { it.size })
+        assertTrue((1..4).all { status("c$it") == "synced" })
+        // A poison command at the head still can't be skipped (the chain): the run ends, the app marks it stuck.
+        capture(5)
+        capture(6)
+        server.intercept = { ids -> if ("c5" in ids) SyncAnswer(500, null) else null }
+        server.requests.clear()
+        assertEquals(OutboxDrainer.Outcome.RETRY, drainer().drain(biz, dev).outcome)
+        assertEquals(listOf(listOf("c5", "c6"), listOf("c5")), server.requests.toList())
+        assertEquals("pending", status("c6"))
+    }
+
+    @Test
+    fun `stuck is taken only from a real boolean`() {
+        capture(1)
+        server.outcomeFor = { JSONObject().put("outcome", "retry").put("stuck", "true") }
+        drainer().drain(biz, dev)
+        assertEquals("pending", status("c1"))
+    }
+
+    @Test
+    fun `the lease is renewed around the request`() {
+        capture(1)
+        val lock = DrainLock { clock }
+        val slow = SyncHttp { b, body ->
+            clock += 170_000 // a slow link: most of the lease spent in flight
+            server.http().send(b, body)
+        }
+        val d = OutboxDrainer(access, slow, lock, "worker", now = { clock })
+        // Mid-request, the JS side can't take the lock.
+        val during = SyncHttp { b, body ->
+            clock += 100_000
+            assertEquals(false, lock.tryAcquire("js:page", 60_000))
+            server.http().send(b, body)
+        }
+        assertEquals(OutboxDrainer.Outcome.DRAINED, d.drain(biz, dev).outcome)
+        capture(2)
+        assertEquals(OutboxDrainer.Outcome.DRAINED, OutboxDrainer(access, during, lock, "worker", now = { clock }).drain(biz, dev).outcome)
     }
 
     @Test

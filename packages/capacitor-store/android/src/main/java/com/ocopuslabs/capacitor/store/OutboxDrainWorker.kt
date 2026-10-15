@@ -45,10 +45,11 @@ object DrainJob {
             OutboxDrainer.Outcome.UNAUTHORIZED,
             OutboxDrainer.Outcome.REVOKED,
             OutboxDrainer.Outcome.CLIENT_TOO_OLD,
-            -> Next.DONE
-            OutboxDrainer.Outcome.RETRY,
+            // The JS replayer holds the lock: the app is open and sending. Not
+            // a failure (no backoff growth); leaving the app schedules again.
             OutboxDrainer.Outcome.BUSY,
-            -> Next.RETRY
+            -> Next.DONE
+            OutboxDrainer.Outcome.RETRY -> Next.RETRY
         }
         return Outcome(next, report)
     }
@@ -68,10 +69,11 @@ object DrainJob {
  * ([HttpSyncClient], credentials from `@ocopus/capacitor-device` through
  * [BackgroundDrain.credentials]).
  *
- * Drained, or stopped by the server (401, revoked, 426) or signed out →
- * success (a retry wouldn't fix it; the app takes over when it opens);
- * network, 5xx, 429, no progress, the JS holding the lock → retry with
- * WorkManager's exponential backoff. Logs carry counts and the outcome only.
+ * Drained, stopped by the server (401, 403, revoked, 426), signed out, or
+ * the JS replayer sending (it holds the lock) → success (the app takes over
+ * when it opens; leaving it schedules again); network, 5xx, 429, no
+ * progress → retry with
+ * WorkManager's linear backoff. Logs carry counts and the outcome only.
  */
 class OutboxDrainWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
@@ -86,8 +88,9 @@ class OutboxDrainWorker(context: Context, params: WorkerParameters) : Worker(con
             lock = DrainLock.shared,
             isStopped = { isStopped },
         )
-        outcome.report?.let { report ->
-            BackgroundDrain.record(ctx, report, System.currentTimeMillis())
+        val config = BackgroundDrain.config(ctx)
+        if (config != null) outcome.report?.let { report ->
+            BackgroundDrain.record(ctx, config, report, System.currentTimeMillis())
             Log.i(TAG, "drain ${report.outcome.name.lowercase()}: ${report.synced} synced, ${report.rejected} to review")
         }
         return if (outcome.next == DrainJob.Next.RETRY) Result.retry() else Result.success()
