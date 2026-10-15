@@ -201,6 +201,11 @@ export function createSyncEnv(
     now?: Date;
     /** Drawer sessions; default: one open since yesterday. */
     drawers?: Row[];
+    /**
+     * Register this device key instead of the env's own Ed25519 one (the
+     * client outbox fuzz signs with a WebCrypto P-256 key, as the apps do).
+     */
+    deviceKey?: { publicKey: string; keyAlgorithm: 'p256' | 'ed25519' };
   } = {},
 ): SyncEnv {
   const now = opts.now ?? new Date();
@@ -292,8 +297,8 @@ export function createSyncEnv(
         restaurantId: BIZ,
         kind: 'shared',
         mode: 'counter',
-        publicKey: spki,
-        keyAlgorithm: 'ed25519',
+        publicKey: opts.deviceKey?.publicKey ?? spki,
+        keyAlgorithm: opts.deviceKey?.keyAlgorithm ?? 'ed25519',
         revokedAt: null,
       },
     ],

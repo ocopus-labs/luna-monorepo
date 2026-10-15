@@ -11,9 +11,15 @@
 //! cache, never arbitrary SQL. Values cross as JSON scalars: TEXT a string,
 //! INT a number, BLOB base64.
 //!
-//! Everything in it today is a disposable read cache (A1): a key that no
-//! longer opens the file (a different Windows user, a credential wiped by an
-//! admin) drops the file and starts fresh.
+//! v2 of the allow-list (OFF-03b, offline-write-brief §3.9) adds the offline
+//! outbox tables (`outbox`, `device_seq`, `orders_local`, `local_refs`) beside
+//! the read cache; migrations are append-only, applied by `user_version`, so
+//! an upgrade keeps the cached rows. The outbox is the one durable thing here:
+//! the TS side writes a capture (command + seq bump + projection) in one
+//! `batch`, i.e. one SQLite transaction. A key that no longer opens the file
+//! (a different Windows user, a credential wiped by an admin) still drops the
+//! file and starts fresh: the commands in it can't be read without that key
+//! anyway, and the server shows the device's `seq` gap (§13.3).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -527,7 +533,7 @@ mod tests {
     #[test]
     fn the_allow_list_parses_and_every_statement_prepares() {
         let registry = Registry::load();
-        assert_eq!(registry.version, 1);
+        assert_eq!(registry.version, 2);
         let conn = Connection::open_in_memory().unwrap();
         let kv = KvStore::new(conn).unwrap();
         for (id, st) in &registry.statements {
@@ -537,5 +543,77 @@ mod tests {
             let placeholders = st.sql.matches('?').count();
             assert_eq!(placeholders, st.params.len(), "{id}");
         }
+    }
+
+    /// The shared statement suite (`local-store/conformance.json`, OFF-03b):
+    /// the same steps client-core's TS test and the Kotlin test replay, with
+    /// the same expected rows, so the three stores behave identically.
+    const CONFORMANCE_JSON: &str =
+        include_str!("../../../../packages/client-core/local-store/conformance.json");
+
+    #[test]
+    fn replays_the_shared_statement_suite() {
+        let suite: Value = serde_json::from_str(CONFORMANCE_JSON).unwrap();
+        let cases = suite["cases"].as_array().unwrap();
+        assert!(!cases.is_empty());
+        for case in cases {
+            let name = case["name"].as_str().unwrap();
+            let mut kv = KvStore::new(Connection::open_in_memory().unwrap()).unwrap();
+            for (i, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+                let expect_error = step["error"].as_bool().unwrap_or(false);
+                if let Some(batch) = step.get("batch") {
+                    let steps: Vec<Step> = serde_json::from_value(batch.clone()).unwrap();
+                    let res = kv.batch(&steps);
+                    assert_eq!(res.is_err(), expect_error, "{name} step {i}");
+                    continue;
+                }
+                let id = step["run"].as_str().unwrap();
+                let params = step["params"].as_array().cloned().unwrap_or_default();
+                let res = kv.run(id, &params);
+                if expect_error {
+                    assert!(res.is_err(), "{name} step {i}: expected a refusal");
+                } else {
+                    let rows = res.unwrap_or_else(|e| panic!("{name} step {i}: {}", e.code));
+                    let want: Vec<Vec<Value>> =
+                        serde_json::from_value(step["rows"].clone()).unwrap();
+                    assert_eq!(rows, want, "{name} step {i}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn upgrades_a_v1_store_to_v2_and_keeps_its_rows() {
+        let path = temp_db("v2");
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let key = [7u8; 32];
+        {
+            // A v1 install: only the kv table, user_version 1, one cached entry.
+            let conn = open_keyed(&path, &key).unwrap();
+            let registry = Registry::load();
+            conn.execute_batch(&registry.migrations[0]).unwrap();
+            conn.pragma_update(None, "user_version", 1i64).unwrap();
+            conn.execute(
+                "INSERT INTO kv VALUES ('ns', 'k', 1, 'b', 1, 2, 'json', 1, x'78', NULL)",
+                [],
+            )
+            .unwrap();
+        }
+        let conn = open_keyed(&path, &key).unwrap();
+        let kv = KvStore::new(conn).unwrap();
+        assert_eq!(
+            kv.run("kv.keys", &[json!("ns")]).unwrap(),
+            vec![vec![json!("k")]]
+        );
+        assert!(kv.run("outbox.counts", &[json!("b1"), json!("d1")]).unwrap().is_empty());
+        let version: i64 = kv
+            .conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version as usize, Registry::load().migrations.len());
+        drop(kv);
+        remove_files(&path);
     }
 }

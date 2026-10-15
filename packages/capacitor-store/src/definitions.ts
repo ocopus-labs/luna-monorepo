@@ -10,7 +10,13 @@
  *   the 256-bit database key is random, wrapped by an AES-GCM key inside the
  *   Android Keystore and kept only as ciphertext in app-private preferences
  *   (backup is off for the app). A lost Keystore key (restore onto another
- *   device) drops the database: it is a disposable read cache today.
+ *   device) drops the database: the read cache is disposable, and the
+ *   offline outbox in it (v2, OFF-03b) can't be read without that key anyway
+ *   (the server shows the device's `seq` gap).
+ * - v2 of the allow-list adds the outbox tables (`outbox`, `device_seq`,
+ *   `orders_local`, `local_refs`); migrations are append-only by
+ *   `PRAGMA user_version`, so an upgrade keeps the cached rows. A capture is
+ *   one `batch` (one SQLite transaction).
  * - Only the named statements in client-core's `local-store/statements.json`
  *   run (a copy ships in this plugin's assets; a test keeps them identical).
  *   Unknown ids, a wrong parameter count or type reject with `STORE_BAD_CALL`.

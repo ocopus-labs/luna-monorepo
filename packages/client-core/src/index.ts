@@ -233,3 +233,4 @@ export * from './offline/pin';
 export * from './offline/gate';
 export * from './offline/grant';
 export * from './offline/settings';
+export * from './outbox';

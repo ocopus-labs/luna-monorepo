@@ -1,8 +1,14 @@
 {
-  "$comment": "The native store's named-statement allow-list (read-layer-brief §4.7, native-apps-brief §4.4, OFF-01). The only SQL the Tauri (ocopus-store, Rust) and Capacitor (@ocopus/capacitor-store, Kotlin) stores run: both compile this file in and reject any other id. The webview sends an id and typed parameters, never SQL. Param/column types: text, int, blob (base64 over the bridge). Placeholders are positional (?1..?n). Edit here only; client-core/test/native-store.test.ts runs the TS conformance suite against this exact SQL.",
-  "version": 1,
+  "$comment": "The native store's named-statement allow-list (read-layer-brief §4.7, native-apps-brief §4.4, OFF-01; v2 adds the offline outbox tables, offline-write-brief §3.9, OFF-03b). The only SQL the Tauri (ocopus-store, Rust) and Capacitor (@ocopus/capacitor-store, Kotlin) stores run: both compile this file in and reject any other id. The webview sends an id and typed parameters, never SQL. Param/column types: text, int, blob (base64 over the bridge). Placeholders are positional (?1..?n), each used once. Migrations are applied in order by PRAGMA user_version, one statement per entry, append-only. Edit here only; client-core/test/native-store.test.ts runs the TS conformance suite against this exact SQL, and local-store/conformance.json is the shared suite the Rust and Kotlin tests replay too.",
+  "version": 2,
   "migrations": [
-    "CREATE TABLE IF NOT EXISTS kv (ns TEXT NOT NULL, key TEXT NOT NULL, schema INTEGER NOT NULL, buster TEXT NOT NULL, written_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, codec TEXT NOT NULL, bytes INTEGER NOT NULL, payload BLOB NOT NULL, meta TEXT, PRIMARY KEY (ns, key)) WITHOUT ROWID"
+    "CREATE TABLE IF NOT EXISTS kv (ns TEXT NOT NULL, key TEXT NOT NULL, schema INTEGER NOT NULL, buster TEXT NOT NULL, written_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, codec TEXT NOT NULL, bytes INTEGER NOT NULL, payload BLOB NOT NULL, meta TEXT, PRIMARY KEY (ns, key)) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS outbox (id TEXT NOT NULL PRIMARY KEY, business_id TEXT NOT NULL, device_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, order_id TEXT, status TEXT NOT NULL, depends_on TEXT NOT NULL, canonical BLOB NOT NULL, hash TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, last_code TEXT, result TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, synced_at INTEGER, UNIQUE (device_id, seq))",
+    "CREATE INDEX IF NOT EXISTS outbox_by_status ON outbox (business_id, device_id, status, seq)",
+    "CREATE INDEX IF NOT EXISTS outbox_by_order ON outbox (business_id, device_id, order_id, seq)",
+    "CREATE TABLE IF NOT EXISTS device_seq (device_id TEXT NOT NULL PRIMARY KEY, seq INTEGER NOT NULL, last_hash TEXT NOT NULL) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS orders_local (business_id TEXT NOT NULL, order_id TEXT NOT NULL, status TEXT NOT NULL, server BLOB, local BLOB NOT NULL, pending_count INTEGER NOT NULL, closed_at INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (business_id, order_id)) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS local_refs (business_id TEXT NOT NULL, day TEXT NOT NULL, next_ref INTEGER NOT NULL, next_call INTEGER NOT NULL, PRIMARY KEY (business_id, day)) WITHOUT ROWID"
   ],
   "statements": {
     "kv.get": {
@@ -33,6 +39,157 @@
     "kv.clear_ns": {
       "sql": "DELETE FROM kv WHERE ns = ?1",
       "params": ["text"],
+      "columns": []
+    },
+    "seq.get": {
+      "sql": "SELECT seq, last_hash FROM device_seq WHERE device_id = ?1",
+      "params": ["text"],
+      "columns": ["int", "text"]
+    },
+    "seq.advance": {
+      "sql": "INSERT INTO device_seq (device_id, seq, last_hash) VALUES (?1, ?2, ?3) ON CONFLICT (device_id) DO UPDATE SET seq = excluded.seq, last_hash = excluded.last_hash WHERE excluded.seq > device_seq.seq",
+      "params": ["text", "int", "text"],
+      "columns": []
+    },
+    "outbox.enqueue": {
+      "sql": "INSERT INTO outbox (id, business_id, device_id, seq, kind, order_id, status, depends_on, canonical, hash, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7, ?8, ?9, ?10, ?11)",
+      "params": [
+        "text",
+        "text",
+        "text",
+        "int",
+        "text",
+        "text",
+        "text",
+        "blob",
+        "text",
+        "int",
+        "int"
+      ],
+      "columns": []
+    },
+    "outbox.get": {
+      "sql": "SELECT id, seq, kind, order_id, status, depends_on, canonical, hash, attempts, failures, seen, last_code, created_at, result FROM outbox WHERE id = ?1 AND business_id = ?2 AND device_id = ?3",
+      "params": ["text", "text", "text"],
+      "columns": [
+        "text",
+        "int",
+        "text",
+        "text",
+        "text",
+        "text",
+        "blob",
+        "text",
+        "int",
+        "int",
+        "int",
+        "text",
+        "int",
+        "text"
+      ]
+    },
+    "outbox.unfinished": {
+      "sql": "SELECT id, seq, kind, order_id, status, depends_on, canonical, hash, attempts, failures, seen, last_code, created_at FROM outbox WHERE business_id = ?1 AND device_id = ?2 AND status IN ('pending', 'stuck') ORDER BY seq LIMIT ?3",
+      "params": ["text", "text", "int"],
+      "columns": [
+        "text",
+        "int",
+        "text",
+        "text",
+        "text",
+        "text",
+        "blob",
+        "text",
+        "int",
+        "int",
+        "int",
+        "text",
+        "int"
+      ]
+    },
+    "outbox.for_order": {
+      "sql": "SELECT id, seq, kind, order_id, status, depends_on, canonical, hash, attempts, failures, seen, last_code, created_at, result FROM outbox WHERE business_id = ?1 AND device_id = ?2 AND order_id = ?3 ORDER BY seq",
+      "params": ["text", "text", "text"],
+      "columns": [
+        "text",
+        "int",
+        "text",
+        "text",
+        "text",
+        "text",
+        "blob",
+        "text",
+        "int",
+        "int",
+        "int",
+        "text",
+        "int",
+        "text"
+      ]
+    },
+    "outbox.mark": {
+      "sql": "UPDATE outbox SET status = ?2, last_code = ?3, result = ?4, seen = MAX(seen, ?5), attempts = attempts + 1, failures = ?6, synced_at = ?7, updated_at = ?8 WHERE id = ?1 AND business_id = ?9 AND device_id = ?10 AND status NOT IN ('synced', 'discarded')",
+      "params": ["text", "text", "text", "text", "int", "int", "int", "int", "text", "text"],
+      "columns": []
+    },
+    "outbox.set_status": {
+      "sql": "UPDATE outbox SET status = ?3, updated_at = ?4, synced_at = ?5 WHERE id = ?1 AND status = ?2 AND business_id = ?6 AND device_id = ?7",
+      "params": ["text", "text", "text", "int", "int", "text", "text"],
+      "columns": []
+    },
+    "outbox.counts": {
+      "sql": "SELECT status, COUNT(*), COALESCE(MIN(created_at), 0) FROM outbox WHERE business_id = ?1 AND device_id = ?2 GROUP BY status ORDER BY status",
+      "params": ["text", "text"],
+      "columns": ["text", "int", "int"]
+    },
+    "outbox.list_review": {
+      "sql": "SELECT id, seq, kind, order_id, status, last_code, result, created_at FROM outbox WHERE business_id = ?1 AND device_id = ?2 AND status IN ('needs_review', 'failed', 'stuck') ORDER BY seq",
+      "params": ["text", "text"],
+      "columns": ["text", "int", "text", "text", "text", "text", "text", "int"]
+    },
+    "outbox.purge": {
+      "sql": "DELETE FROM outbox WHERE status IN ('synced', 'discarded') AND synced_at IS NOT NULL AND synced_at < ?1",
+      "params": ["int"],
+      "columns": []
+    },
+    "orders_local.put": {
+      "sql": "INSERT INTO orders_local (business_id, order_id, status, server, local, pending_count, closed_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (business_id, order_id) DO UPDATE SET status = excluded.status, server = excluded.server, local = excluded.local, pending_count = excluded.pending_count, closed_at = excluded.closed_at, updated_at = excluded.updated_at",
+      "params": ["text", "text", "text", "blob", "blob", "int", "int", "int"],
+      "columns": []
+    },
+    "orders_local.get": {
+      "sql": "SELECT status, server, local, pending_count, closed_at, updated_at FROM orders_local WHERE business_id = ?1 AND order_id = ?2",
+      "params": ["text", "text"],
+      "columns": ["text", "blob", "blob", "int", "int", "int"]
+    },
+    "orders_local.list_open": {
+      "sql": "SELECT order_id, status, server, local, pending_count, closed_at, updated_at FROM orders_local WHERE business_id = ?1 AND (closed_at IS NULL OR pending_count > 0) ORDER BY updated_at",
+      "params": ["text"],
+      "columns": ["text", "text", "blob", "blob", "int", "int", "int"]
+    },
+    "orders_local.purge": {
+      "sql": "DELETE FROM orders_local WHERE pending_count = 0 AND closed_at IS NOT NULL AND closed_at < ?1",
+      "params": ["int"],
+      "columns": []
+    },
+    "refs.get": {
+      "sql": "SELECT next_ref, next_call FROM local_refs WHERE business_id = ?1 AND day = ?2",
+      "params": ["text", "text"],
+      "columns": ["int", "int"]
+    },
+    "refs.put": {
+      "sql": "INSERT INTO local_refs (business_id, day, next_ref, next_call) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (business_id, day) DO UPDATE SET next_ref = MAX(local_refs.next_ref, excluded.next_ref), next_call = MAX(local_refs.next_call, excluded.next_call)",
+      "params": ["text", "text", "int", "int"],
+      "columns": []
+    },
+    "refs.purge": {
+      "sql": "DELETE FROM local_refs WHERE day < ?1",
+      "params": ["text"],
+      "columns": []
+    },
+    "orders_local.del": {
+      "sql": "DELETE FROM orders_local WHERE business_id = ?1 AND order_id = ?2",
+      "params": ["text", "text"],
       "columns": []
     }
   }

@@ -1,0 +1,21 @@
+{
+  // The two specs that drive the client outbox (`@ocopus/client-core` source,
+  // a browser-targeted package: DOM/WebCrypto types, an `exports` subpath)
+  // against the API (OFF-03b). They can't join the API's own program
+  // (no DOM lib, rootDir = apps/api), so they are checked here, as part of
+  // `pnpm --filter api typecheck`, with the API's own resolution plus a path
+  // for the one subpath node10 can't follow.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "rootDir": "../..",
+    "noEmit": true,
+    "incremental": false,
+    "paths": {
+      "src/*": ["./src/*"],
+      "@ocopus/domain/browser": ["../../packages/domain/dist/browser.d.cts"]
+    }
+  },
+  "include": ["src/modules/sync/sync-outbox-fuzz.spec.ts", "test/offline-outbox.e2e-spec.ts"],
+  "exclude": []
+}

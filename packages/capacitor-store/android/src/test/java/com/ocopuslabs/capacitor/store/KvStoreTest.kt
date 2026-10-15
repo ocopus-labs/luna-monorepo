@@ -8,6 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.sql.Connection
 import java.sql.DriverManager
@@ -190,5 +192,72 @@ class KvStoreTest {
         store.migrate()
         store.migrate()
         assertEquals(registry.migrations.size, db.userVersion())
+    }
+
+    // ── v2: the offline outbox tables (OFF-03b) ─────────────────────────
+
+    private fun list(a: JSONArray?): List<Any?> =
+        if (a == null) emptyList() else List(a.length()) { i -> a.opt(i).let { if (it == JSONObject.NULL) null else it } }
+
+    /** JSON numbers come back as Int, the store's INTs as Long: compare as Long. */
+    private fun norm(v: Any?): Any? = when (v) {
+        null, JSONObject.NULL -> null
+        is Number -> v.toLong()
+        else -> v
+    }
+
+    @Test
+    fun `replays the shared statement suite`() {
+        // The same steps and rows client-core's TS test and the Rust store replay.
+        val file = File("../../client-core/local-store/conformance.json")
+        if (!file.exists()) return // built outside the monorepo
+        val cases = JSONObject(file.readText()).getJSONArray("cases")
+        assertTrue(cases.length() > 0)
+        for (c in 0 until cases.length()) {
+            val case = cases.getJSONObject(c)
+            val name = case.getString("name")
+            val caseDb = JdbcDb()
+            val kv = KvStore(registry, caseDb)
+            kv.migrate()
+            val steps = case.getJSONArray("steps")
+            for (i in 0 until steps.length()) {
+                val step = steps.getJSONObject(i)
+                val where = "$name step $i"
+                val expectError = step.optBoolean("error", false)
+                if (step.has("batch")) {
+                    val b = step.getJSONArray("batch")
+                    val parsed = List(b.length()) { k ->
+                        val s = b.getJSONObject(k)
+                        s.getString("id") to list(s.optJSONArray("params"))
+                    }
+                    assertEquals(where, !expectError, runCatching { kv.batch(parsed) }.isSuccess)
+                    continue
+                }
+                val res = runCatching { kv.run(step.getString("run"), list(step.optJSONArray("params"))) }
+                if (expectError) {
+                    assertTrue(where, res.isFailure)
+                    continue
+                }
+                val rows = step.getJSONArray("rows")
+                val want = List(rows.length()) { r -> list(rows.getJSONArray(r)).map(::norm) }
+                assertEquals(where, want, res.getOrThrow().map { row -> row.map(::norm) })
+            }
+            caseDb.close()
+        }
+    }
+
+    @Test
+    fun `a v1 store upgrades to v2 and keeps its rows`() {
+        val v1 = JdbcDb()
+        v1.execute(registry.migrations[0], emptyList())
+        v1.setUserVersion(1)
+        v1.execute("INSERT INTO kv VALUES ('ns', 'k', 1, 'b', 1, 2, 'json', 1, x'78', NULL)", emptyList())
+        val kv = KvStore(registry, v1)
+        kv.migrate()
+        assertEquals(registry.migrations.size, v1.userVersion())
+        assertEquals(listOf(listOf("k")), kv.run("kv.keys", listOf("ns")))
+        assertTrue(kv.run("outbox.counts", listOf("b1", "d1")).isEmpty())
+        assertEquals(2, registry.version)
+        v1.close()
     }
 }
