@@ -141,8 +141,12 @@
               {pending === 0 ? 'Nothing waiting' : `${pending} waiting to send`}
             </p>
             <p class="text-sm text-muted-foreground">
-              {#if pending > 0 && oldest}Oldest from {oldest}.
-              {/if}{lastSent ? `Last sent at ${lastSent}.` : 'Nothing sent yet today.'}
+              {[
+                pending > 0 && oldest ? `Oldest from ${oldest}.` : '',
+                lastSent ? `Last sent at ${lastSent}.` : 'Nothing sent yet today.',
+              ]
+                .filter(Boolean)
+                .join(' ')}
             </p>
           </div>
           <Button

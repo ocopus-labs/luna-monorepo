@@ -59,6 +59,14 @@ async function enterPin(page: Page, pin: string) {
 }
 
 const ticket = (page: Page) => page.getByRole('complementary', { name: 'Order' });
+/** Commands waiting in this device's outbox (the indicator's own count). */
+const pending = async (page: Page) =>
+  Number((await page.locator('[data-sync-indicator]').getAttribute('data-sync-pending')) ?? 0);
+/** One more action captured: the outbox count went up. */
+async function captured(page: Page, before: number): Promise<number> {
+  await expect.poll(() => pending(page), { timeout: 15_000 }).toBeGreaterThan(before);
+  return pending(page);
+}
 const tile = (page: Page, name: string) =>
   page.locator('[data-tile-button]').filter({ hasText: name }).filter({ visible: true }).first();
 
@@ -172,14 +180,14 @@ test.describe('OFF-04: the offline till @spa', () => {
       await ticket(page)
         .getByRole('button', { name: /^Send to kitchen/ })
         .click();
-      await expect(page.getByText(/^Order \S+ saved · Table T2$/)).toBeVisible();
+      // The order and its KOT are in the outbox; the ticket is clear; the KOT
+      // went to the browser print (no device printer in a plain browser).
+      let count = await captured(page, 0);
+      expect(count).toBeGreaterThanOrEqual(2);
+      await expect(ticket(page).getByText('Tap an item or scan to start')).toBeVisible();
       await expect
         .poll(() => page.evaluate(() => (window as unknown as { __prints: number }).__prints))
         .toBe(1);
-      await expect(page.locator('[data-sync-indicator]')).toHaveAttribute(
-        'data-sync-pending',
-        /^[1-9]/,
-      );
 
       // A takeaway paid in cash.
       await ticket(page)
@@ -196,7 +204,8 @@ test.describe('OFF-04: the offline till @spa', () => {
       await expectNoA11yViolations(page);
       await shoot(page, 'offline-cash');
       await cash.getByRole('button', { name: /^Record .* cash$/ }).click();
-      await expect(page.getByText(/^Cash recorded · order /)).toBeVisible();
+      count = await captured(page, count);
+      await expect(cash).toHaveCount(0);
 
       // The offline till, and its sync sheet.
       await expectNoA11yViolations(page);
@@ -216,6 +225,7 @@ test.describe('OFF-04: the offline till @spa', () => {
       await expect(page.locator('[data-device-lock]')).toBeVisible({ timeout: 20_000 });
       await enterPin(page, PIN);
       await expect(tile(page, 'Paneer tikka')).toBeVisible({ timeout: 20_000 });
+      await expect.poll(() => pending(page), { timeout: 20_000 }).toBe(count);
 
       // Open orders: the dine-in order, not sent yet. A round, a void, a
       // discount, cash, completion.
@@ -234,7 +244,7 @@ test.describe('OFF-04: the offline till @spa', () => {
       await ticket(page)
         .getByRole('button', { name: /^Send round/ })
         .click();
-      await expect(page.getByText(/^Added to order /)).toBeVisible();
+      count = await captured(page, count);
 
       await page.keyboard.press('F6');
       await open
@@ -249,11 +259,11 @@ test.describe('OFF-04: the offline till @spa', () => {
         .getByRole('button', { name: 'Void' })
         .click();
       await dialog.getByRole('button', { name: 'Void it' }).click();
-      await expect(page.getByText('Masala chai voided')).toBeVisible();
+      count = await captured(page, count);
       await dialog.getByRole('button', { name: 'Discount' }).click();
       await dialog.getByLabel('Percent off').fill('10');
       await dialog.getByRole('button', { name: 'Apply' }).click();
-      await expect(page.getByText('Discount applied')).toBeVisible();
+      count = await captured(page, count);
       await expectNoA11yViolations(page);
       await shoot(page, 'offline-order');
       await dialog.getByRole('button', { name: /Take cash/ }).click();
@@ -261,7 +271,7 @@ test.describe('OFF-04: the offline till @spa', () => {
         .locator('[data-offline-cash]')
         .getByRole('button', { name: /^Record .* cash$/ })
         .click();
-      await expect(page.getByText(/^Cash recorded · order /)).toBeVisible();
+      count = await captured(page, count);
       await page.keyboard.press('F6');
       await open
         .locator('li')
@@ -269,7 +279,8 @@ test.describe('OFF-04: the offline till @spa', () => {
         .getByRole('button', { name: 'Open' })
         .click();
       await dialog.getByRole('button', { name: 'Complete and free the table' }).click();
-      await expect(page.getByText(/completed$/)).toBeVisible();
+      count = await captured(page, count);
+      await expect(dialog).toHaveCount(0);
 
       // ── 3. The connection comes back ─────────────────────────────────────
       await internet(context, true);

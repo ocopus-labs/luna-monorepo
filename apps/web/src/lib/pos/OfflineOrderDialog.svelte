@@ -140,7 +140,8 @@
     run('void the line', async () => {
       const line = voiding;
       if (!current || !line) return;
-      const knew = kitchenKnows(line);
+      // A VOID slip only for a line the kitchen makes and already had (§4.5).
+      const knew = kitchenKnows(line) && line.readyToServe !== true;
       await offlineOutbox.capture(
         {
           kind: 'order.voidItem',

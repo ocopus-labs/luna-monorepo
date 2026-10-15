@@ -151,7 +151,7 @@
       : 'border-warning/40 bg-warning-soft text-warning-soft-foreground'}"
   >
     <Icon name={notice.tone === 'destructive' ? 'time' : 'wifi-off'} size={16} class="shrink-0" />
-    <p class="min-w-0 flex-1">
+    <p class="min-w-0 flex-1 basis-[18rem]">
       <span class="font-medium">{notice.title}</span>
       {notice.body}
       {#if someoneElse}
