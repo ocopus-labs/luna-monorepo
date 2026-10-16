@@ -19,6 +19,33 @@ describe('extractBusinessId', () => {
     expect(extractBusinessId('/api/business/biz%20a/menu')).toBe('biz a');
   });
 
+  it('ignores a business segment in the query string or fragment', () => {
+    expect(
+      extractBusinessId('/api/v1/account/devices?x=/business/other/'),
+    ).toBeUndefined();
+    expect(
+      extractBusinessId('/api/v1/business/mine/orders?x=/business/other'),
+    ).toBe('mine');
+    expect(
+      extractBusinessId('/api/v1/account#/business/other'),
+    ).toBeUndefined();
+  });
+
+  it('decodes escaped unreserved characters as the router does', () => {
+    // Fastify routes `/api/v1/%62usiness/B/orders` to business/:businessId.
+    expect(extractBusinessId('/api/v1/%62usiness/B/orders')).toBe('B');
+    expect(extractBusinessId('/api/v1/%62usiness/B/orders?x=/business/A')).toBe(
+      'B',
+    );
+    expect(extractBusinessId('/api/v1/business/%42iz/orders')).toBe('Biz');
+  });
+
+  it('reads the path of an absolute-form target', () => {
+    expect(
+      extractBusinessId('http://api.example/api/v1/business/biz-2/menu'),
+    ).toBe('biz-2');
+  });
+
   it('returns undefined for non-tenant paths', () => {
     expect(extractBusinessId('/api/admin/restaurants')).toBeUndefined();
     expect(extractBusinessId('/api/auth/session')).toBeUndefined();
