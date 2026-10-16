@@ -4,6 +4,7 @@
     callNumber,
     formatDateTime,
     formatPoints,
+    receiptInvoiceDates,
     type PosReceipt,
   } from '@ocopus/client-core';
   import { Img } from '@ocopus/ui';
@@ -27,6 +28,7 @@
     code === 'aggregator'
       ? 'Paid to the app'
       : (TENDER_LABELS[code as keyof typeof TENDER_LABELS] ?? code);
+  const invoiceDates = $derived(receiptInvoiceDates(receipt, timezone));
   const payments = $derived(
     receipt.payments.filter((p) => p.status === 'completed' || p.status === 'partially_refunded'),
   );
@@ -69,6 +71,14 @@
     <p class="text-xs text-muted-foreground">
       {formatDateTime(receipt.createdAt, { timeZone: timezone })}
     </p>
+    {#if invoiceDates}
+      <!-- OFF-05a: a sale taken offline is invoiced at sync; its capture day is the date of supply. -->
+      <p class="text-xs text-muted-foreground" data-invoice-dates>
+        Invoice date {invoiceDates.invoiceDate}{invoiceDates.supplyDate
+          ? ` · Date of supply ${invoiceDates.supplyDate}`
+          : ''}
+      </p>
+    {/if}
   </header>
   <ul class="flex flex-col gap-2 border-y border-dashed py-3">
     {#each receipt.lines as line, i (i)}

@@ -114,7 +114,7 @@ beforeAll(async () => {
     CREATE TABLE restaurants (id text PRIMARY KEY, timezone text NOT NULL DEFAULT 'UTC');
     CREATE TABLE orders (
       id text PRIMARY KEY, restaurant_id text NOT NULL, order_number text NOT NULL,
-      invoice_number text, invoiced_at timestamp(3), created_at timestamp(3) NOT NULL,
+      invoice_number text, invoiced_at timestamp(3), supplied_at timestamp(3), created_at timestamp(3) NOT NULL,
       deleted_at timestamp(3), currency text NOT NULL DEFAULT 'INR', status text NOT NULL,
       payment_status text NOT NULL, order_source text NOT NULL DEFAULT 'pos', order_type text,
       staff_id text, customer_id text, customer_info jsonb NOT NULL DEFAULT '{}',

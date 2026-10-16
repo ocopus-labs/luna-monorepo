@@ -1600,7 +1600,9 @@ describe('OFF-04: the offline pricing kit', () => {
     const ctx = setup({ orders: [] });
     const svc = ctx.service as any;
     svc.taxService.getSettings.mockRejectedValue(new Error('db down'));
-    await expect(ctx.service.offlinePricingKit('r-1')).rejects.toThrow('db down');
+    await expect(ctx.service.offlinePricingKit('r-1')).rejects.toThrow(
+      'db down',
+    );
   });
 
   it('a business with tax off gets the flat context and no service charge', async () => {
@@ -1613,6 +1615,10 @@ describe('OFF-04: the offline pricing kit', () => {
       flatRate: 0,
       serviceChargeRate: null,
       taxVersion: 0,
+      // OFF-05a: the tracking prefix, from the first FRONTEND_URL origin.
+      trackingBase: process.env.FRONTEND_URL
+        ? expect.stringMatching(/\/order\/track\/$/)
+        : null,
     });
   });
 });

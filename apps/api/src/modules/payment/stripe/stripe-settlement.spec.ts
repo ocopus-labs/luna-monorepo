@@ -173,7 +173,7 @@ describe('Stripe webhook settlement (ORD-04 / CUS-05)', () => {
       status: 'completed',
     });
     expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
-    expect(order().invoiceNumber).toMatch(/^INV\//);
+    expect(order().invoiceNumber).toMatch(/^INV\d{4}\//);
     expect(db.lockLog).toEqual(['orders']);
     expect(db.webhookEvents[0]).toMatchObject({
       eventId: 'stripe:r-1:evt_1',

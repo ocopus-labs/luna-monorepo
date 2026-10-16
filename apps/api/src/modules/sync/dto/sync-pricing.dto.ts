@@ -34,4 +34,11 @@ export class OfflinePricingKitDto {
   serviceChargeRate: number | null;
   @ApiProperty({ description: 'The tax settings version it was computed at.' })
   taxVersion: number;
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description:
+      'OFF-05a: the public tracking URL prefix; the provisional bill prints it with the tracking token of the order. Null when no public origin is configured.',
+  })
+  trackingBase: string | null;
 }

@@ -25,6 +25,7 @@ import { OrderService } from 'src/modules/order/order.service';
 import { PaymentService } from 'src/modules/payment/payment.service';
 import { SyncService } from 'src/modules/sync/sync.service';
 import { priceBookOf } from 'src/lib/sync/price-book';
+import { assignInvoiceNumberInTx } from 'src/modules/tax/utils/invoice-number';
 import { createFakeMoneyDb, type FakeMoneyDb } from './fake-money-db';
 
 type Row = Record<string, any>;
@@ -211,6 +212,12 @@ export function createSyncEnv(
      * Ed25519 key (NAT-12: a P-256 key in the Android Keystore's formats).
      */
     signer?: (input: string) => string;
+    /**
+     * OFF-05a: GST invoicing on (prefix INV, FY from April, Asia/Kolkata):
+     * the payment that settles an order takes a number from the real
+     * allocator (`assignInvoiceNumberInTx`) in its own transaction.
+     */
+    invoicing?: boolean;
   } = {},
 ): SyncEnv {
   const now = opts.now ?? new Date();
@@ -229,7 +236,16 @@ export function createSyncEnv(
       {
         id: BIZ,
         currency: 'INR',
-        settings: { taxRate: '5' },
+        settings: {
+          taxRate: '5',
+          ...(opts.invoicing && {
+            tax: {
+              enabled: true,
+              invoicePrefix: 'INV',
+              financialYearStart: 4,
+            },
+          }),
+        },
         enabledFeatures: ['tables'],
         timezone: 'Asia/Kolkata',
         type: 'restaurant',
@@ -435,6 +451,12 @@ export function createSyncEnv(
     const id = data.id ?? `o-srv-${++orderSeq}`;
     if (db.orders.some((o) => o.id === id)) throw unique('(id)');
     if (
+      data.trackingToken &&
+      db.orders.some((o) => o.trackingToken === data.trackingToken)
+    ) {
+      throw unique('(tracking_token)');
+    }
+    if (
       data.idempotencyKey &&
       db.orders.some(
         (o) =>
@@ -460,6 +482,13 @@ export function createSyncEnv(
     if (where.id)
       return Promise.resolve(
         clone(db.orders.find((o) => o.id === where.id) ?? null),
+      );
+    if (where.trackingToken)
+      return Promise.resolve(
+        clone(
+          db.orders.find((o) => o.trackingToken === where.trackingToken) ??
+            null,
+        ),
       );
     const k = where.restaurantId_idempotencyKey;
     return Promise.resolve(
@@ -674,7 +703,12 @@ export function createSyncEnv(
   );
   const payments = new PaymentService(
     client,
-    {} as never,
+    (opts.invoicing
+      ? {
+          generateInvoiceNumberInTx: (tx: never, businessId: string) =>
+            assignInvoiceNumberInTx(tx, businessId),
+        }
+      : {}) as never,
     { recordTransaction: jest.fn().mockResolvedValue(true) } as never,
   );
   const sync = new SyncService(client, orders, payments);

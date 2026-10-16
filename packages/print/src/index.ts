@@ -24,7 +24,9 @@ export {
 export {
   defaultTimestamp,
   encodeReceipt,
+  receiptDate,
   receiptDocument,
+  receiptInvoiceDates,
   type LayoutOptions,
   type ReceiptData,
 } from './receipt';

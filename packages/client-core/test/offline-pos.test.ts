@@ -1,3 +1,4 @@
+import { tillTrackingToken } from '@ocopus/domain/browser';
 import { describe, expect, it } from 'vitest';
 import {
   applyCommand,
@@ -13,6 +14,8 @@ import {
   localOrderLabel,
   offlineReducerContext,
   provisionalBillData,
+  provisionalBillNote,
+  tillTrackingUrl,
   syncIndicator,
   unsentKitchenLineIds,
   type OfflineWriteGate,
@@ -104,7 +107,10 @@ describe('offline documents', () => {
     expect(kitchenKnows(printed.items[0]!)).toBe(true);
     expect(kitchenKnows(o.items[0]!)).toBe(false);
     const slip = localKot(
-      { ...printed, items: printed.items.map((i) => (i.id === 'l-1' ? { ...i, status: 'cancelled' } : i)) },
+      {
+        ...printed,
+        items: printed.items.map((i) => (i.id === 'l-1' ? { ...i, status: 'cancelled' } : i)),
+      },
       { printedAt: NOW, kind: 'void', lineIds: ['l-1'], voidReason: 'Guest left' },
     )!;
     expect(slip.kind).toBe('void');
@@ -117,7 +123,11 @@ describe('offline documents', () => {
   it('the provisional bill is not a tax invoice, shows the reference and the estimate', () => {
     const o = order();
     const bill = provisionalBillData(o, { businessName: 'Cafe', printedAt: NOW, revised: true });
-    expect(bill.provisional).toEqual({ reference: 'A-0042', revised: true });
+    expect(bill.provisional).toEqual({
+      reference: 'A-0042',
+      revised: true,
+      note: 'Not a tax invoice. Your tax invoice will be available at the counter.',
+    });
     expect(bill.receiptNumber).toBe('A-0042');
     expect(bill).not.toHaveProperty('gstin');
     expect(bill.items.map((i) => [i.name, i.quantity, i.lineTotal])).toEqual([
@@ -130,8 +140,31 @@ describe('offline documents', () => {
     expect(bill.balanceDue).toBe(o.pricing.total);
   });
 
+  it('OFF-05a: the bill says where the tax invoice will be (the business-bound tracking link)', async () => {
+    const o = { ...order(), trackingToken: '7f1c2a9e-4b1d-4c3e-9a2b-1c2d3e4f5a6b' };
+    const base = 'https://app.example.in/order/track/';
+    const url = await tillTrackingUrl('biz-1', o, base);
+    // The server stores exactly this token at sync (tillTrackingToken).
+    expect(url).toBe(`${base}${await tillTrackingToken('biz-1', o.trackingToken)}`);
+    expect(url).not.toContain(o.trackingToken);
+    expect(await tillTrackingUrl('biz-2', o, base)).not.toBe(url);
+    expect(
+      provisionalBillData(o, { businessName: 'Cafe', printedAt: NOW, trackingUrl: url }).provisional
+        ?.note,
+    ).toBe(`Not a tax invoice. Your tax invoice will be available at ${url} or at the counter.`);
+    // No token, no prefix, or a non-https prefix: the counter only.
+    expect(await tillTrackingUrl('biz-1', order(), base)).toBeNull();
+    expect(await tillTrackingUrl('biz-1', o, null)).toBeNull();
+    expect(await tillTrackingUrl('biz-1', o, 'http://localhost:5173/order/track/')).toBeNull();
+    expect(provisionalBillNote(null)).toBe(
+      'Not a tax invoice. Your tax invoice will be available at the counter.',
+    );
+  });
+
   it('labels: call label, then the server daily number, then the reference', () => {
-    expect(localOrderLabel({ callLabel: 'A12', dailyNumber: 7, orderNumber: 'ORD-1', localRef: 'A-1' })).toBe('A12');
+    expect(
+      localOrderLabel({ callLabel: 'A12', dailyNumber: 7, orderNumber: 'ORD-1', localRef: 'A-1' }),
+    ).toBe('A12');
     expect(localOrderLabel({ dailyNumber: 7, orderNumber: 'ORD-1', localRef: 'A-1' })).toBe('7');
     expect(localOrderLabel({ dailyNumber: null, orderNumber: null, localRef: 'A-1' })).toBe('A-1');
   });
@@ -212,8 +245,11 @@ describe('syncIndicator (§12.2)', () => {
     expect(expired).toMatchObject({ state: 'offline-stopped', tone: 'destructive', attention: 2 });
     expect(expired.label).toBe('Offline billing stopped');
     expect(
-      syncIndicator({ online: false, status: null, gate: { ok: false, reason: 'unsupported', claims: null, expiresAt: null } })
-        .state,
+      syncIndicator({
+        online: false,
+        status: null,
+        gate: { ok: false, reason: 'unsupported', claims: null, expiresAt: null },
+      }).state,
     ).toBe('offline-read-only');
   });
 

@@ -16336,6 +16336,8 @@ export interface components {
             tax: components["schemas"]["OfflineTaxContextDto"];
             /** @description The tax settings version it was computed at. */
             taxVersion: number;
+            /** @description OFF-05a: the public tracking URL prefix; the provisional bill prints it with the tracking token of the order. Null when no public origin is configured. */
+            trackingBase?: string | null;
         };
         OfflineSettingsResponseDto: {
             approveMaxPct: number;
@@ -16859,11 +16861,23 @@ export interface components {
              *     so the restaurant's series never numbers it.
              */
             invoiceNumber: string | null;
+            /**
+             * Format: date-time
+             * @description D10: the tax invoice date; null until the order is fully paid.
+             */
+            invoicedAt?: string | null;
             orderNumber: string;
             orderType: string;
             paymentStatus: string;
             staffName: string | null;
             status: string;
+            /**
+             * Format: date-time
+             * @description OFF-05a: the time of supply when earlier than the invoice date (money a
+             *     device took offline, invoiced at sync); null otherwise. Printed as
+             *     "Date of supply" when its day differs from the invoice date.
+             */
+            suppliedAt?: string | null;
             tableNumber: string | null;
             /** @enum {string} */
             taxRegime?: "regular" | "ecom_9_5";

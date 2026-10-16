@@ -15,6 +15,8 @@ import { validateRegistrationNumber } from './tax-validators';
  * `[start, end)`; an order not stamped yet falls back to its creation.
  */
 export interface ReturnInvoice extends InvoiceForReturn {
+  /** OFF-05a: the time of supply when earlier than the invoice date. */
+  suppliedAt: Date | null;
   status: string;
   paymentStatus: string;
   /**
@@ -30,8 +32,11 @@ const nameOf = (info: unknown): string | null => {
 };
 
 /**
- * The invoices of a period (D10, BE-FIN-20): orders whose invoice date falls
- * in `[start, end)`, whatever their payment status is now. An invoice stays
+ * The invoices of a period (D10, BE-FIN-20): orders whose tax point falls in
+ * `[start, end)`, whatever their payment status is now. The tax point is the
+ * invoice date, or for a sale taken offline and invoiced at sync the earlier
+ * time of supply (`suppliedAt`, OFF-05a: CGST s.13(2)(a), the payment came
+ * first), so the tax lands in the period the guest paid in. An invoice stays
  * in the period it was issued in even if the order is later reopened
  * (an item added after payment makes it `partial` again); rows never stamped
  * (none after the backfill) fall back to settled orders created in the window.
@@ -47,7 +52,8 @@ export function invoiceWindowWhere(
     deletedAt: null,
     currency,
     OR: [
-      { invoicedAt: window },
+      { suppliedAt: window },
+      { suppliedAt: null, invoicedAt: window },
       {
         invoicedAt: null,
         paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] },
@@ -84,6 +90,7 @@ export async function loadReturnInvoices(
       orderNumber: true,
       invoiceNumber: true,
       invoicedAt: true,
+      suppliedAt: true,
       createdAt: true,
       customerId: true,
       customerInfo: true,
@@ -101,6 +108,7 @@ export async function loadReturnInvoices(
     orderNumber: o.orderNumber,
     invoiceNumber: o.invoiceNumber,
     invoicedAt: o.invoicedAt ?? o.createdAt,
+    suppliedAt: o.suppliedAt ?? null,
     customerId: o.customerId,
     customerName: nameOf(o.customerInfo),
     pricing: o.pricing,

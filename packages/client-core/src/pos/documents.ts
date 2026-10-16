@@ -132,6 +132,10 @@ export interface PosReceipt {
   readonly orderNumber: string;
   readonly dailyNumber: number | null;
   readonly invoiceNumber: string | null;
+  /** The tax invoice date (ISO); null until invoiced. */
+  readonly invoicedAt: string | null;
+  /** OFF-05a: the time of supply when earlier than the invoice (taken offline); else null. */
+  readonly suppliedAt: string | null;
   readonly orderType: string;
   readonly tableNumber: string | null;
   readonly staffName: string | null;
@@ -182,6 +186,8 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
     orderNumber: r.order.orderNumber,
     dailyNumber: dailyOf(r.order.dailyNumber),
     invoiceNumber: r.order.invoiceNumber ?? null,
+    invoicedAt: r.order.invoicedAt ?? null,
+    suppliedAt: r.order.suppliedAt ?? null,
     orderType: r.order.orderType,
     tableNumber: r.order.tableNumber ?? null,
     staffName: r.order.staffName ?? null,

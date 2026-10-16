@@ -51,3 +51,6 @@ export {
   type CreateCanvas,
   type PaperWidth,
 } from '@ocopus/print';
+
+/** OFF-05a: a tax invoice's invoice date and date of supply (business zone). */
+export { receiptInvoiceDates } from '@ocopus/print';

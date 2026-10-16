@@ -69,6 +69,15 @@ export interface OrderReceipt {
     orderNumber: string;
     dailyNumber: number | null;
     invoiceNumber: string | null;
+    /** D10: the tax invoice date (when it became fully paid); null before. */
+    invoicedAt: Date | string | null;
+    /**
+     * OFF-05a (offline-write-brief §7.4a): the time of supply when it is
+     * earlier than the invoice (money a device took offline; the books
+     * bucket by it), else null. Receipts print it as "Date of supply"
+     * whenever its day differs from the invoice date.
+     */
+    suppliedAt: Date | string | null;
     orderType: string;
     status: string;
     paymentStatus: string;
@@ -127,6 +136,8 @@ interface ReceiptOrderRow {
   orderNumber: string;
   dailyNumber?: number | null;
   invoiceNumber: string | null;
+  invoicedAt?: Date | string | null;
+  suppliedAt?: Date | string | null;
   orderType: string;
   status: string;
   paymentStatus: string;
@@ -248,6 +259,8 @@ export function buildOrderReceipt(
       orderNumber: order.orderNumber,
       dailyNumber: order.dailyNumber ?? null,
       invoiceNumber: order.invoiceNumber,
+      invoicedAt: order.invoicedAt ?? null,
+      suppliedAt: order.suppliedAt ?? null,
       orderType: order.orderType,
       status: order.status,
       paymentStatus: order.paymentStatus,

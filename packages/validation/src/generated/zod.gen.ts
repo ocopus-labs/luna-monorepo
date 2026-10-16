@@ -4964,7 +4964,8 @@ export const zOfflinePricingKitDto = z.object({
     regimeDefaultRate: z.number(),
     serviceChargeRate: z.number().nullish(),
     tax: zOfflineTaxContextDto,
-    taxVersion: z.number()
+    taxVersion: z.number(),
+    trackingBase: z.string().nullish()
 });
 
 export const zOnDutyEntryDto = z.object({
@@ -5297,11 +5298,13 @@ export const zOrderReceiptOrderDto = z.object({
     externalOrderId: z.string().nullish(),
     id: z.string(),
     invoiceNumber: z.string().nullable(),
+    invoicedAt: z.iso.datetime().nullish(),
     orderNumber: z.string(),
     orderType: z.string(),
     paymentStatus: z.string(),
     staffName: z.string().nullable(),
     status: z.string(),
+    suppliedAt: z.iso.datetime().nullish(),
     tableNumber: z.string().nullable(),
     taxRegime: z.enum(['regular', 'ecom_9_5']).optional()
 });

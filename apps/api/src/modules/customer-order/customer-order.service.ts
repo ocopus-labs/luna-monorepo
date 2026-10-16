@@ -1,3 +1,4 @@
+import { validateRegistrationNumber } from 'src/modules/tax/utils/tax-validators';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitOrderAwaitingApproval } from 'src/lib/events/push.events';
 import { emitSettingsChanged } from 'src/lib/events/settings.events';
@@ -1039,6 +1040,8 @@ export class CustomerOrderService {
         settings: true,
         status: true,
         timezone: true,
+        address: true,
+        businessInfo: true,
       },
     });
     // Suspended / deleted businesses answer every public feed with their
@@ -1079,6 +1082,10 @@ export class CustomerOrderService {
     const settings = (business.settings ?? {}) as Record<string, unknown>;
     const isReady = order.status === 'ready' || order.status === 'serving';
     const isQr = order.orderSource === 'customer_qr';
+    // OFF-05a: a till's order (a provisional bill taken offline prints this
+    // link) is paid at the counter: the page shows its status and, once
+    // synced, its tax invoice; no online payment, report or cancel.
+    const isTill = order.orderSource === 'pos';
     const upiSettings = settings.upi as {
       enabled?: unknown;
       vpa?: unknown;
@@ -1145,6 +1152,7 @@ export class CustomerOrderService {
         // BE-QR-03: a table-QR order pays at the end, so only once the
         // restaurant accepted it (nothing to pay on an order it may reject).
         canPayOnline:
+          !isTill &&
           this.dodoService.isOrderPaymentConfigured() &&
           unpaid &&
           !terminal &&
@@ -1164,7 +1172,16 @@ export class CustomerOrderService {
           balanceDue > 0,
         // Online orders only: QR guests pay staff at the end (BE-QR-03).
         canSelfReport:
-          !isQr && unpaid && !terminal && !awaiting && balanceDue > 0,
+          !isQr &&
+          !isTill &&
+          unpaid &&
+          !terminal &&
+          !awaiting &&
+          balanceDue > 0,
+        // OFF-05a (offline-write-brief §7.4): the tax invoice once issued.
+        // A sale taken offline is invoiced at sync; its capture day is the
+        // date of supply. Only what a printed tax invoice carries anyway.
+        invoice: CustomerOrderService.publicInvoice(order, business),
         // BE-OO-06: an unpaid gateway order the sweep cancelled, and when an
         // open one will be if nothing happens (never for QR, BE-QR-05).
         expired: order.status === 'cancelled' && !!timestamps.expiredAt,
@@ -1201,6 +1218,72 @@ export class CustomerOrderService {
         // "It's on the screen by the counter too" (brief §5.1.2).
         hasPublicBoard: resolveDisplaySettings(settings).publicBoard,
       },
+    };
+  }
+
+  /**
+   * The tax invoice block of the public tracker (OFF-05a): number, invoice
+   * date, the time of supply when earlier (money taken offline), and the
+   * seller details a printed tax invoice shows (legal name, GSTIN, address).
+   * Null until the order is invoiced, and for an app order under s.9(5) (the
+   * operator invoices it). Shown for any invoiced order with a link.
+   */
+  static publicInvoice(
+    order: {
+      invoiceNumber: string | null;
+      invoicedAt: Date | null;
+      suppliedAt: Date | null;
+      taxRegime?: string | null;
+    },
+    business: { address?: unknown; businessInfo?: unknown; settings?: unknown },
+  ): {
+    number: string;
+    invoicedAt: string;
+    suppliedAt: string | null;
+    legalName: string | null;
+    gstin: string | null;
+    address: string | null;
+  } | null {
+    // An app order (s.9(5)) never takes a number from this series.
+    if (
+      !order.invoiceNumber ||
+      !order.invoicedAt ||
+      order.taxRegime === 'ecom_9_5'
+    )
+      return null;
+    const str = (v: unknown) =>
+      typeof v === 'string' && v.trim() ? v.trim() : null;
+    // The registration the invoice was issued under (Settings › Tax), else
+    // the older business-info field the receipt also falls back to.
+    const tax = ((business.settings ?? {}) as { tax?: Record<string, unknown> })
+      .tax;
+    const info = (business.businessInfo ?? null) as {
+      gstin?: unknown;
+      taxId?: unknown;
+    } | null;
+    // Only a value that is a GSTIN: a sole proprietor's `taxId` may be a
+    // personal PAN, which must not reach a public page.
+    const asGstin = (v: unknown) => {
+      const s = str(v)?.toUpperCase() ?? null;
+      return s && validateRegistrationNumber('gst_india', s).valid ? s : null;
+    };
+    const gstin =
+      asGstin(tax?.registrationNumber) ??
+      asGstin(info?.gstin) ??
+      asGstin(info?.taxId);
+    const a = (business.address ?? null) as Record<string, unknown> | null;
+    const address = a
+      ? [a.street, a.city, a.state, a.zip ?? a.postalCode]
+          .filter((v): v is string => typeof v === 'string' && !!v.trim())
+          .join(', ') || null
+      : null;
+    return {
+      number: order.invoiceNumber,
+      invoicedAt: order.invoicedAt.toISOString(),
+      suppliedAt: order.suppliedAt?.toISOString() ?? null,
+      legalName: str(tax?.legalName),
+      gstin,
+      address,
     };
   }
 
@@ -1256,7 +1339,9 @@ export class CustomerOrderService {
     // BE-QR-03: a table-QR order is paid at the end; staff record that
     // payment, so the guest's "I've paid" claim isn't offered there. Reports
     // already open on QR orders stay confirmable by staff.
-    if (order.orderSource === 'customer_qr') {
+    // OFF-05a: a till order's link (printed on a provisional bill) is for
+    // the invoice; it's paid at the counter.
+    if (order.orderSource === 'customer_qr' || order.orderSource === 'pos') {
       throw new ConflictException({
         code: 'SELF_REPORT_NOT_AVAILABLE',
         message:
@@ -1440,6 +1525,14 @@ export class CustomerOrderService {
       if (order.status === 'cancelled') {
         throw new BadRequestException('This order was cancelled');
       }
+      // OFF-05a: a till order's link is for its invoice; it's paid at the
+      // counter (a till may hold offline cash for it not synced yet).
+      if (order.orderSource === 'pos') {
+        throw new ConflictException({
+          code: 'SELF_REPORT_NOT_AVAILABLE',
+          message: 'Pay at the counter. The restaurant marks your bill paid.',
+        });
+      }
       assertQrOrderPayable(order);
       qrAmount = Math.round(Number(order.balanceDue) * 100) / 100;
       if (!(qrAmount > 0)) {
@@ -1486,6 +1579,9 @@ export class CustomerOrderService {
     if (order.status === 'cancelled') {
       throw new BadRequestException('This order was cancelled');
     }
+    // OFF-05a: a till order's link is for its invoice; it's paid at the
+    // counter (a till may hold offline cash for it not synced yet).
+    if (order.orderSource === 'pos') return null;
     assertQrOrderPayable(order);
 
     const customerInfo = order.customerInfo as Record<string, string>;

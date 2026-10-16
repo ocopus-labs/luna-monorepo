@@ -147,16 +147,16 @@ describe('invoice and credit-note numbers follow the resolved FY start', () => {
       settings: { tax: { enabled: true, invoicePrefix: 'INV' } },
     });
     await expect(assignInvoiceNumberInTx(tx as any, 'r-1')).resolves.toBe(
-      'INV/2026-27/0001',
+      'INV2627/000001',
     );
     await expect(previewInvoiceNumber(tx as any, 'r-1')).resolves.toMatchObject(
       {
         financialYear: '2026-27',
-        nextInvoiceNumber: 'INV/2026-27/0002',
+        nextInvoiceNumber: 'INV2627/000002',
       },
     );
     const note = await assignCreditNoteNumberInTx(tx as any, 'r-1', {
-      invoiceNumber: 'INV/2026-27/0001',
+      invoiceNumber: 'INV2627/000001',
       creditNoteAmount: 10,
       at: new Date('2026-10-12T06:00:00Z'),
     } as any);
@@ -174,7 +174,7 @@ describe('invoice and credit-note numbers follow the resolved FY start', () => {
       settings: { tax: { enabled: true, invoicePrefix: 'INV' } },
     });
     await expect(assignInvoiceNumberInTx(tx as any, 'r-1')).resolves.toBe(
-      'INV/2026/0001',
+      'INV2026/000001',
     );
   });
 
@@ -190,8 +190,8 @@ describe('invoice and credit-note numbers follow the resolved FY start', () => {
     const before: string[] = [];
     for (let i = 0; i < 42; i++)
       before.push((await assignInvoiceNumberInTx(tx as any, 'r-1'))!);
-    expect(before[0]).toBe('INV/2026/0001');
-    expect(before[41]).toBe('INV/2026/0042');
+    expect(before[0]).toBe('INV2026/000001');
+    expect(before[41]).toBe('INV2026/000042');
 
     // The backfill (or the owner) sets April.
     tx.row = {
@@ -203,7 +203,7 @@ describe('invoice and credit-note numbers follow the resolved FY start', () => {
     const after: string[] = [];
     for (let i = 0; i < 42; i++)
       after.push((await assignInvoiceNumberInTx(tx as any, 'r-1'))!);
-    expect(after[0]).toBe('INV/2026-27/0001');
+    expect(after[0]).toBe('INV2627/000001');
     expect(after.filter((n) => before.includes(n))).toEqual([]);
     // The calendar counter is left exactly where it was.
     expect(tx.counters.get('2026')).toBe(42);
@@ -217,7 +217,7 @@ describe('invoice and credit-note numbers follow the resolved FY start', () => {
       },
     };
     await expect(assignInvoiceNumberInTx(tx as any, 'r-1')).resolves.toBe(
-      'INV/2026/0043',
+      'INV2026/000043',
     );
   });
 });

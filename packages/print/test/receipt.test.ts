@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { encodeReceipt, receiptDocument, type ReceiptData } from '../src';
+import { encodeReceipt, receiptDocument, receiptInvoiceDates, type ReceiptData } from '../src';
 
 /**
  * `receipt-golden.json` was captured from the API's PrintService *before*
@@ -46,6 +46,50 @@ describe('receipt layout', () => {
     expect(lines).toContain('REVISED');
     expect(lines.join('\n')).not.toContain('INV2627');
     expect(lines.some((l) => l.startsWith('Bill #'))).toBe(false);
+  });
+
+  it('a provisional bill says where the tax invoice will be (OFF-05a)', () => {
+    const lines = (note?: string) =>
+      receiptDocument(
+        { ...golden.full!.data, provisional: { reference: 'A-0042', ...(note && { note }) } },
+        { formatTimestamp: pinned },
+      ).ops.flatMap((o) => (o.op === 'line' ? [o.text] : []));
+    expect(lines()).toContain('Not a tax invoice. Your tax invoice will be available at the counter.');
+    const url = 'Not a tax invoice. Your tax invoice will be available at https://x.in/order/track/t or at the counter.';
+    expect(lines(url)).toContain(url);
+  });
+
+  it('a synced invoice prints its invoice date and, when it differs, the date of supply (OFF-05a)', () => {
+    const at = (invoiceDates?: ReceiptData['invoiceDates']) =>
+      receiptDocument(
+        { ...golden.full!.data, receiptNumber: 'INV2627/000123', ...(invoiceDates && { invoiceDates }) },
+        { formatTimestamp: pinned },
+      ).ops.flatMap((o) => (o.op === 'line' ? [o.text] : []));
+    const both = at({ invoiceDate: '01/04/2027', supplyDate: '31/03/2027' });
+    expect(both).toContain('Bill #: INV2627/000123');
+    expect(both).toContain('Invoice date: 01/04/2027');
+    expect(both).toContain('Date of supply: 31/03/2027');
+    const same = at({ invoiceDate: '01/04/2027' });
+    expect(same.some((l) => l.startsWith('Date of supply'))).toBe(false);
+    // Without dates the layout is the pre-move receipt (golden tests above).
+    expect(at().some((l) => l.startsWith('Invoice date'))).toBe(false);
+  });
+
+  it('receiptInvoiceDates reads the days in the business zone (FY boundary)', () => {
+    // Captured 23:30 IST on 31 March, synced 00:10 IST on 1 April.
+    const order = {
+      invoiceNumber: 'INV2728/000001',
+      invoicedAt: '2027-03-31T18:40:00Z',
+      suppliedAt: '2027-03-31T18:00:00Z',
+    };
+    expect(receiptInvoiceDates(order, 'Asia/Kolkata')).toEqual({
+      invoiceDate: '01/04/2027',
+      supplyDate: '31/03/2027',
+    });
+    // Same day in UTC: no date of supply line.
+    expect(receiptInvoiceDates(order, 'UTC')).toEqual({ invoiceDate: '31/03/2027' });
+    expect(receiptInvoiceDates({ ...order, invoiceNumber: null }, 'Asia/Kolkata')).toBeUndefined();
+    expect(receiptInvoiceDates({ ...order, suppliedAt: null }, 'Asia/Kolkata')).toEqual({ invoiceDate: '01/04/2027' });
   });
 
   it('prints 32 columns on 58 mm', () => {

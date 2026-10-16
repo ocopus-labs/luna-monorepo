@@ -68,13 +68,13 @@ describe('regimes offered at launch', () => {
 describe('invoiceExample (SET-FR-26)', () => {
   it('April start gives the Indian FY label in the business zone', () => {
     expect(invoiceExample('INV', 4, 'Asia/Kolkata', new Date('2026-10-06T10:00:00Z'))).toBe(
-      'INV/2026-27/0001',
+      'INV2627/000001',
     );
   });
 
   it('before April the FY is the previous one', () => {
     expect(invoiceExample('INV', 4, 'Asia/Kolkata', new Date('2027-02-01T10:00:00Z'))).toBe(
-      'INV/2026-27/0001',
+      'INV2627/000001',
     );
   });
 
@@ -84,13 +84,13 @@ describe('invoiceExample (SET-FR-26)', () => {
       'A2728/000001',
     );
     expect(invoiceExample('A', 4, 'Asia/Kolkata', new Date('2027-03-31T18:00:00Z'))).toBe(
-      'A/2026-27/0001',
+      'A2627/000001',
     );
   });
 
   it('a January start is a calendar-year label', () => {
     expect(invoiceExample('INV', 1, 'Asia/Kolkata', new Date('2026-10-06T10:00:00Z'))).toBe(
-      'INV/2026/0001',
+      'INV2026/000001',
     );
   });
 });
@@ -98,12 +98,12 @@ describe('invoiceExample (SET-FR-26)', () => {
 describe('invoiceNumberPreview (OFF-00)', () => {
   const oct = new Date('2026-10-06T10:00:00Z');
 
-  it('a short prefix keeps the current shape this year and says when it changes', () => {
+  it('D9: compact from launch, so no change is announced for next year', () => {
     expect(invoiceNumberPreview('INV', 4, 'Asia/Kolkata', oct)).toEqual({
       financialYear: '2026-27',
-      thisYear: 'INV/2026-27/0001',
-      format: 'legacy',
-      nextYear: 'INV2728/000001',
+      thisYear: 'INV2627/000001',
+      format: 'compact',
+      nextYear: null,
       nextFinancialYear: '2027-28',
       derivedPrefix: null,
     });
@@ -272,8 +272,14 @@ describe('settings parsers', () => {
   });
 
   it('tax view keeps the FY month the API sent, January included', () => {
-    expect(parseTaxSettingsView({ settings: { regime: 'gst_india', financialYearStart: 1 } }).financialYearStart).toBe(1);
-    expect(parseTaxSettingsView({ settings: { regime: 'vat_uk', financialYearStart: 4 } }).financialYearStart).toBe(4);
+    expect(
+      parseTaxSettingsView({ settings: { regime: 'gst_india', financialYearStart: 1 } })
+        .financialYearStart,
+    ).toBe(1);
+    expect(
+      parseTaxSettingsView({ settings: { regime: 'vat_uk', financialYearStart: 4 } })
+        .financialYearStart,
+    ).toBe(4);
     // No month and not GST: the calendar year, like the API elsewhere.
     expect(parseTaxSettingsView({ settings: { regime: 'vat_uk' } }).financialYearStart).toBe(1);
   });

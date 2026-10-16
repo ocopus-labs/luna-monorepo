@@ -16,14 +16,17 @@
  *   notes put a letter (`C`, `D`) in front of the sequence, so a note can never
  *   equal an invoice of the same year: `INV2627/C000012`.
  *
- * Transition (pending CA confirmation, see `invoiceNumberFor`): numbers
- * already issued never change. A financial year that starts before 1 April
- * 2027 keeps the legacy shape for every number that still fits 16 characters
- * and switches to compact for the ones that don't. A year starting on or
- * after 1 April 2027 is compact throughout. One counter per business per FY
- * feeds both shapes, so a sequence value is never issued twice in a year, and
- * the two shapes can't produce the same string (legacy has two or more `/`,
- * compact exactly one).
+ * Transition (D9, decided 2026-10-16, offline-write-brief §18.2a item 7):
+ * we are pre-launch with no production invoices, so **every number is
+ * compact from launch** (`COMPACT_INVOICE_FORMAT_FROM = null`). Rule 46(b)
+ * allows one or several series as long as each stays unique within the FY.
+ * The legacy shape is kept only for a cut-over date passed explicitly (an
+ * existing tenant would switch at the next FY start): a FY starting before
+ * that date keeps the legacy shape for every number that still fits 16
+ * characters. Numbers already issued never change. One counter per business
+ * per FY feeds both shapes, so a sequence value is never issued twice in a
+ * year, and the two shapes can't produce the same string (legacy has two or
+ * more `/`, compact exactly one).
  *
  * Pure and dependency-free: the API allocates with it and the web settings
  * page previews with it, so they can't disagree.
@@ -49,11 +52,18 @@ export const DEFAULT_INVOICE_PREFIX = 'INV';
 /** Compact sequence width: 999 999 numbers per series per FY at full prefix. */
 export const COMPACT_SEQUENCE_WIDTH = 6;
 
+/** A month (1-based) from which every FY is compact. */
+export interface InvoiceFormatCutover {
+  readonly year: number;
+  readonly month: number;
+}
+
 /**
- * Financial years that start on or after this month (1 April 2027, in the
- * business time zone) use the compact shape for every number. **CA to confirm.**
+ * Financial years that start on or after this month (in the business time
+ * zone) use the compact shape for every number; `null` = every FY is compact.
+ * D9 (offline-write-brief §18.2a item 7): compact from launch.
  */
-export const COMPACT_INVOICE_FORMAT_FROM = { year: 2027, month: 4 } as const;
+export const COMPACT_INVOICE_FORMAT_FROM: InvoiceFormatCutover | null = null;
 
 export type GstDocumentSeries = 'invoice' | 'credit_note' | 'debit_note';
 export type InvoiceNumberFormat = 'legacy' | 'compact';
@@ -141,14 +151,19 @@ function financialYearFirstYear(financialYear: string): number {
 }
 
 /**
- * Whether every number of this FY is compact: the FY starts on or after
- * `COMPACT_INVOICE_FORMAT_FROM`. A calendar-year (January) FY 2027 starts
- * before it, so it switches with FY 2028.
+ * Whether every number of this FY is compact: always with no cut-over (the
+ * default, D9), else when the FY starts on or after `cut`. With a cut of
+ * April 2027, a calendar-year (January) FY 2027 starts before it, so it
+ * switches with FY 2028.
  */
-export function compactFormatRequired(financialYear: string, financialYearStart: number): boolean {
+export function compactFormatRequired(
+  financialYear: string,
+  financialYearStart: number,
+  cut: InvoiceFormatCutover | null = COMPACT_INVOICE_FORMAT_FROM,
+): boolean {
   const start = /^\d{4}$/.test(financialYear) ? 1 : clampMonth(financialYearStart);
   const first = financialYearFirstYear(financialYear);
-  const cut = COMPACT_INVOICE_FORMAT_FROM;
+  if (!cut) return true;
   return first * 12 + (start - 1) >= cut.year * 12 + (cut.month - 1);
 }
 
@@ -195,6 +210,8 @@ export interface InvoiceNumberInput {
   /** The value the FY counter just returned (1-based). */
   readonly sequence: number;
   readonly series?: GstDocumentSeries;
+  /** Legacy-shape cut-over; default `COMPACT_INVOICE_FORMAT_FROM` (none: compact). */
+  readonly compactFrom?: InvoiceFormatCutover | null;
 }
 
 export interface InvoiceNumberResult {
@@ -203,16 +220,17 @@ export interface InvoiceNumberResult {
 }
 
 /**
- * The number to print for `sequence`, applying the transition rule: legacy
- * while the FY starts before 1 April 2027 and the legacy string is a valid
- * Rule 46 number (≤ 16, allowed characters); compact otherwise. Notes have no
+ * The number to print for `sequence`: compact (D9). With an explicit
+ * `compactFrom` cut-over, legacy while the FY starts before it and the legacy
+ * string is a valid Rule 46 number (≤ 16, allowed characters). Notes have no
  * legacy series, so they are always compact. Always returns a compliant
  * number or throws.
  */
 export function invoiceNumberFor(input: InvoiceNumberInput): InvoiceNumberResult {
   const series = input.series ?? 'invoice';
   const prefix = input.prefix || DEFAULT_INVOICE_PREFIX;
-  if (series === 'invoice' && !compactFormatRequired(input.financialYear, input.financialYearStart)) {
+  const cut = input.compactFrom === undefined ? COMPACT_INVOICE_FORMAT_FROM : input.compactFrom;
+  if (series === 'invoice' && !compactFormatRequired(input.financialYear, input.financialYearStart, cut)) {
     const legacy = legacyInvoiceNumber(prefix, input.financialYear, input.sequence);
     if (isCompliantInvoiceNumber(legacy)) return { number: legacy, format: 'legacy' };
   }

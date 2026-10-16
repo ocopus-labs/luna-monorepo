@@ -28,6 +28,22 @@ export function uuidv7(
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
+/**
+ * A random UUID (v4, 122 random bits, WebCrypto): the guest tracking token an
+ * offline order carries (OFF-05a). No time part, unlike the ids above, so it
+ * says nothing about when the bill was taken.
+ */
+export function uuidv4(
+  random: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array = (b) =>
+    globalThis.crypto.getRandomValues(b),
+): string {
+  const b = random(new Uint8Array(16));
+  b[6] = (b[6]! & 0x0f) | 0x40; // version 4
+  b[8] = (b[8]! & 0x3f) | 0x80; // variant 10
+  const h = hex(b);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 /** SHA-256 hex of a string's UTF-8 bytes (the chain hash, §3.3). */
 export async function commandHash(
   text: string,

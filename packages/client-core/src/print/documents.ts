@@ -1,4 +1,4 @@
-import type { KotData, ReceiptData } from '@ocopus/print';
+import { receiptInvoiceDates, type KotData, type ReceiptData } from '@ocopus/print';
 import { currencyMinorDigits, fromMinorUnits } from '../format/money';
 import type { PosKot, PosReceipt } from '../pos/documents';
 import { callNumber } from '../pos/till';
@@ -49,7 +49,7 @@ function major(minor: bigint, currency: string): number {
   return Number(fromMinorUnits(minor, currency));
 }
 
-export function receiptDataFromPosReceipt(r: PosReceipt): ReceiptData {
+export function receiptDataFromPosReceipt(r: PosReceipt, timeZone = 'Asia/Kolkata'): ReceiptData {
   const c = r.currency;
   const m = (v: bigint) => major(v, c);
   const settled = r.payments.filter((p) => p.status !== 'failed' && p.status !== 'cancelled');
@@ -70,6 +70,12 @@ export function receiptDataFromPosReceipt(r: PosReceipt): ReceiptData {
     ...(r.business.phone && { businessPhone: r.business.phone }),
     ...(r.business.gstin && { gstin: r.business.gstin }),
     receiptNumber: r.invoiceNumber || r.orderNumber,
+    // OFF-05a: the invoice date, and the date of supply when a sale taken
+    // offline was invoiced on another day (at sync).
+    ...(() => {
+      const invoiceDates = receiptInvoiceDates(r, timeZone);
+      return invoiceDates ? { invoiceDates } : {};
+    })(),
     ...(r.dailyNumber !== null && { callNumber: r.dailyNumber }),
     ...(r.appOrder && { appOrder: r.appOrder.toUpperCase() }),
     ...(r.tableNumber && { tableName: r.tableNumber }),

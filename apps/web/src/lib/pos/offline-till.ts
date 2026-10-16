@@ -2,6 +2,7 @@ import {
   buildOrderItems,
   localKot,
   provisionalBillData,
+  tillTrackingUrl,
   unsentKitchenLineIds,
   type PolicyClient,
   type PosCart,
@@ -152,6 +153,10 @@ export async function printProvisionalBill(
     staffName: ctx.staffName,
     printedAt: new Date().toISOString(),
     revised,
+    // OFF-05a: where the guest finds the tax invoice once this syncs.
+    trackingUrl: await tillTrackingUrl(ctx.businessId, order, offlineOutbox.trackingBase).catch(
+      () => null,
+    ),
   });
   return (await till.printBill(data)) !== null;
 }

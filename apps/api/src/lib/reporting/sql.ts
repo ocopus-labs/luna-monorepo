@@ -76,13 +76,20 @@ export const ORDER_TAXABLE_SQL = Prisma.sql`(CASE
     ELSE GREATEST(0, ${jsonNumeric(Prisma.sql`o.pricing->'subtotal'`)} - ${ORDER_DISCOUNT_SQL} + ${ORDER_SERVICE_CHARGE_SQL})
   END)`;
 
-/** When an invoice was issued (D10); unstamped legacy rows fall back to creation. */
-export const INVOICE_TIME_SQL = Prisma.sql`COALESCE(o.invoiced_at, o.created_at)`;
+/**
+ * The tax point of an invoice: when it was issued (D10), or the earlier time
+ * of supply of a sale taken offline and invoiced at sync (OFF-05a,
+ * `supplied_at`, CGST s.13(2)(a)); unstamped legacy rows fall back to
+ * creation. Sales and GST periods both bucket by it.
+ */
+export const INVOICE_TIME_SQL = Prisma.sql`COALESCE(o.supplied_at, o.invoiced_at, o.created_at)`;
 
 /**
  * The invoices of a window, exactly `invoiceWindowWhere()` minus the
- * currency (callers filter or count it): orders not deleted whose invoice
- * date falls in `[start, end)`, or settled orders never stamped created in it.
+ * currency (callers filter or count it): orders not deleted whose tax point
+ * (`INVOICE_TIME_SQL`: the time of supply of an offline sale, else the
+ * invoice date) falls in `[start, end)`, or settled orders never stamped
+ * created in it.
  */
 export function invoiceWindowSql(
   scope: RestaurantScope,
@@ -91,7 +98,9 @@ export function invoiceWindowSql(
   return Prisma.sql`${inScope(Prisma.sql`o.restaurant_id`, scope)}
     AND o.deleted_at IS NULL
     AND (
-      (o.invoiced_at >= ${w.start} AND o.invoiced_at < ${w.end})
+      (o.supplied_at >= ${w.start} AND o.supplied_at < ${w.end})
+      OR (o.supplied_at IS NULL
+          AND o.invoiced_at >= ${w.start} AND o.invoiced_at < ${w.end})
       OR (o.invoiced_at IS NULL
           AND o.payment_status IN (${Prisma.join([...INVOICED_PAYMENT_STATUSES])})
           AND o.created_at >= ${w.start} AND o.created_at < ${w.end})

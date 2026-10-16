@@ -75,6 +75,7 @@ import {
   closedSelfReportIdempotencyKey,
   deriveOrderPaymentState,
   invoicedAtStamp,
+  supplyTimeStamp,
   GatewayCredentialsMissingException,
   gatewayErrorMessage,
   isDefinitiveGatewayRejection,
@@ -467,7 +468,15 @@ export class PaymentService {
           data: {
             ...(offline && {
               ...(offline.fields.paymentId && { id: offline.fields.paymentId }),
-              clientCapturedAt: offline.capturedAt,
+              // OFF-05a: the capture time dates the supply (tax period) only
+              // when the money was taken offline and the device clock is
+              // trusted (inside the grant window: no `clock_suspect`). A
+              // command captured online, or with a suspect clock, keeps its
+              // capture time in `sync_commands` and the audit row only.
+              ...(!offline.online &&
+                !offline.flags.has('clock_suspect') && {
+                  clientCapturedAt: offline.capturedAt,
+                }),
             }),
             idempotencyHash: fingerprint,
             paymentNumber,
@@ -527,6 +536,16 @@ export class PaymentService {
         // Single atomic order update (balance + status + audit trail). An
         // offline cash payment on an order already settled or cancelled
         // leaves its state alone (the excess is flagged for a refund).
+        // OFF-05a: an order invoiced now whose money a device took offline
+        // earlier keeps that capture as its time of supply (tax period).
+        const invoiced = touchOrder
+          ? invoicedAtStamp(newPaymentStatus, order)
+          : {};
+        const supplied = await supplyTimeStamp(
+          tx,
+          { id: dto.orderId, restaurantId: businessId },
+          invoiced,
+        );
         await tx.order.updateMany({
           where: { id: dto.orderId, restaurantId: businessId },
           data: touchOrder
@@ -535,7 +554,8 @@ export class PaymentService {
                 paymentStatus: newPaymentStatus,
                 auditTrail: existingAuditTrail as unknown as object[],
                 ...(invoiceNumber && { invoiceNumber }),
-                ...invoicedAtStamp(newPaymentStatus, order),
+                ...invoiced,
+                ...supplied,
               }
             : { auditTrail: existingAuditTrail as unknown as object[] },
         });
@@ -1055,6 +1075,7 @@ export class PaymentService {
             ...(invoiceNumber && { invoiceNumber }),
           },
         });
+        const invoiced = invoicedAtStamp(newPaymentStatus, order);
         await tx.order.updateMany({
           where: { id: dto.orderId, restaurantId: businessId },
           data: {
@@ -1062,7 +1083,13 @@ export class PaymentService {
             paymentStatus: newPaymentStatus,
             auditTrail: existingAuditTrail as unknown as object[],
             ...(invoiceNumber && { invoiceNumber }),
-            ...invoicedAtStamp(newPaymentStatus, order),
+            ...invoiced,
+            // OFF-05a: an earlier offline payment dates the supply.
+            ...(await supplyTimeStamp(
+              tx,
+              { id: dto.orderId, restaurantId: businessId },
+              invoiced,
+            )),
           },
         });
         // The rollup (BE-ANA-10): this bill may have been invoiced now. Same
@@ -2333,6 +2360,7 @@ export class PaymentService {
         },
       });
 
+      const invoiced = invoicedAtStamp(newPaymentStatus, order);
       await tx.order.updateMany({
         where: { id: order.id, restaurantId: businessId },
         data: {
@@ -2340,7 +2368,13 @@ export class PaymentService {
           paymentStatus: newPaymentStatus,
           auditTrail: auditTrail as unknown as object[],
           ...(invoiceNumber && { invoiceNumber }),
-          ...invoicedAtStamp(newPaymentStatus, order),
+          ...invoiced,
+          // OFF-05a: an earlier offline payment dates the supply.
+          ...(await supplyTimeStamp(
+            tx,
+            { id: order.id, restaurantId: businessId },
+            invoiced,
+          )),
         },
       });
       // The rollup (BE-ANA-10): this bill may have been invoiced now. Same

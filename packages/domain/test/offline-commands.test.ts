@@ -8,6 +8,7 @@ import {
   offlineCommandShapeError,
   offlineCommandSigningInput,
   offlineFieldsOf,
+  tillTrackingToken,
   priceOrder,
   priceSubmittedLines,
   sameMoney,
@@ -93,6 +94,8 @@ describe('offline command envelope (offline-write-brief §3.2)', () => {
   });
 });
 
+const V4 = '0f8e2b1c-6d3a-4f5e-9b7c-2a1d4e6f8a0b';
+
 describe('offlineFieldsOf', () => {
   it('reads and lower-cases client ids', () => {
     expect(
@@ -102,6 +105,7 @@ describe('offlineFieldsOf', () => {
           lineIds: [UUID2],
           localRef: 'A1-0042',
           callLabel: 'A12',
+          trackingToken: V4.toUpperCase(),
           capturedUnitPrices: [10, 20.5],
           capturedTotal: 30.5,
           stockOverrideReason: 'offline',
@@ -112,6 +116,7 @@ describe('offlineFieldsOf', () => {
       lineIds: [UUID2],
       localRef: 'A1-0042',
       callLabel: 'A12',
+      trackingToken: V4,
       capturedUnitPrices: [10, 20.5],
       capturedTotal: 30.5,
       stockOverrideReason: 'offline',
@@ -123,6 +128,9 @@ describe('offlineFieldsOf', () => {
     { orderId: 'x' },
     { lineIds: [UUID, UUID] },
     { localRef: 'nope' },
+    { trackingToken: 'guessable' },
+    { trackingToken: UUID2 }, // a v7: time-ordered, not random
+    { trackingToken: '00000000-0000-0000-0000-000000000000' },
     { capturedUnitPrices: [-1] },
     { unknownField: 1 },
   ])('refuses %o', (offline) => {
@@ -197,5 +205,15 @@ describe('pricing moved from the API (OFF-03a)', () => {
         allowUnavailable: true,
       }),
     ).toHaveLength(1);
+  });
+});
+
+describe('tillTrackingToken (OFF-05a)', () => {
+  it('binds the device token to the business, shaped as a v8 UUID, deterministic', async () => {
+    const a = await tillTrackingToken('biz-1', V4);
+    expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(await tillTrackingToken('biz-1', V4.toUpperCase())).toBe(a);
+    expect(await tillTrackingToken('biz-2', V4)).not.toBe(a);
+    expect(a).not.toBe(V4);
   });
 });
