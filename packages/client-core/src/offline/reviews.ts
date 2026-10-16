@@ -77,8 +77,8 @@ export const OFFLINE_FLAG_TEXT: Readonly<Record<OfflineFlag, { title: string; ac
     action: 'Check who gave it and why.',
   },
   cash_over_offline_cap: {
-    title: 'Cash over the offline limit',
-    action: 'Count the drawer for this till.',
+    title: 'Over the offline limit',
+    action: 'More cash, card and UPI than this till may take offline. Check who took it.',
   },
   overpaid_offline: {
     title: 'More cash than the bill',
@@ -92,7 +92,22 @@ export const OFFLINE_FLAG_TEXT: Readonly<Record<OfflineFlag, { title: string; ac
     title: 'Cash outside a drawer session',
     action: 'Add it to the next drawer count.',
   },
-  upi_unverified: { title: 'UPI not verified', action: 'Confirm the UPI payment arrived.' },
+  upi_unverified: {
+    title: 'UPI not verified',
+    action: 'Check it arrived in Payments › UPI to verify.',
+  },
+  upi_over_offline_cap: {
+    title: 'UPI over the offline limit',
+    action: 'One UPI payment above the offline limit. Check it arrived.',
+  },
+  upi_disputed: {
+    title: 'UPI not received',
+    action: 'The balance is due again. Collect it from the guest.',
+  },
+  offline_price_adjustment: {
+    title: 'Price difference written off',
+    action: 'The guest paid the till’s bill; the server’s higher price was written off.',
+  },
   chain_broken: {
     title: 'Till records out of order',
     action: 'Commands on this till were missing or edited. Check the device.',
@@ -102,3 +117,56 @@ export const OFFLINE_FLAG_TEXT: Readonly<Record<OfflineFlag, { title: string; ac
     action: 'Check the device date and time; the current tax rates were used.',
   },
 };
+
+// ── Payments › UPI to verify (OFF-06, brief §8.2, BE-OFF-11) ─────────────
+
+export type UpiVerificationList = Schema<'UpiVerificationListResponseDto'>;
+export type UpiVerificationItem = Schema<'UpiVerificationItemDto'>;
+export type UpiVerificationResult = Schema<'UpiVerificationResultDto'>;
+
+export const upiVerificationKeys = {
+  all: (businessId: string) => ['biz', businessId, 'upi-to-verify'] as const,
+  list: (businessId: string, status: 'unverified' | 'verified' | 'disputed') =>
+    ['biz', businessId, 'upi-to-verify', status] as const,
+};
+
+/** UPI a till recorded offline (MANAGER+). Never persisted on the device. */
+export async function fetchUpiToVerify(
+  client: PolicyClient,
+  businessId: string,
+  status: 'unverified' | 'verified' | 'disputed' = 'unverified',
+): Promise<UpiVerificationList> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/payments/upi-to-verify', {
+      params: { path: { businessId }, query: { status } },
+    }),
+  );
+}
+
+/** The UPI arrived: `verified`. */
+export async function confirmUpiPayment(
+  client: PolicyClient,
+  businessId: string,
+  paymentId: string,
+): Promise<UpiVerificationResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/payments/upi-to-verify/{paymentId}/confirm', {
+      params: { path: { businessId, paymentId } },
+    }),
+  );
+}
+
+/** The UPI never arrived: `disputed`; the order's balance is due again. */
+export async function disputeUpiPayment(
+  client: PolicyClient,
+  businessId: string,
+  paymentId: string,
+  note?: string,
+): Promise<UpiVerificationResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/payments/upi-to-verify/{paymentId}/dispute', {
+      params: { path: { businessId, paymentId } },
+      body: note ? { note } : {},
+    }),
+  );
+}

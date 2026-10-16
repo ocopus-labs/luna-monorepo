@@ -40,6 +40,8 @@ export function drawerTotals(session: DrawerSessionLike): DrawerTotalsDto {
 
   let sales = 0;
   let salesCount = 0;
+  let late = 0;
+  let lateCount = 0;
   let adjustments = 0;
   let adjustmentsCount = 0;
   let inTotal = 0;
@@ -52,6 +54,10 @@ export function drawerTotals(session: DrawerSessionLike): DrawerTotalsDto {
     } else {
       sales += m;
       salesCount += 1;
+    }
+    if (e.late) {
+      late += m;
+      lateCount += 1;
     }
   }
 
@@ -88,6 +94,8 @@ export function drawerTotals(session: DrawerSessionLike): DrawerTotalsDto {
     cashOutCount: cashOut.length,
     cashOutTotal: fromMinor(outTotal),
     expectedAmount: fromMinor(opening + inTotal - outTotal),
+    lateCashCount: lateCount,
+    lateCashTotal: fromMinor(late),
   };
 }
 
@@ -134,6 +142,7 @@ export function drawerMovements(
       paymentId: e.paymentId ?? null,
       performedBy: by,
       performedAt: String(e.performedAt ?? ''),
+      ...(e.late && { late: true }),
     };
   };
   return [

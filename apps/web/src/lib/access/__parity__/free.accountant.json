@@ -290,7 +290,9 @@
     "ownShift": false,
     "reason": null,
     "exportCsv": true,
-    "refund": false
+    "refund": false,
+    "upiVerify": false,
+    "upiDecide": false
   },
   "drawer": {
     "read": true,

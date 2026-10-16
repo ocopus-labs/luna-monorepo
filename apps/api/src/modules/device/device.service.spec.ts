@@ -495,3 +495,30 @@ describe('a shared device setting its own mode (NAT-04)', () => {
     expect(prisma.auditLog.create).not.toHaveBeenCalled();
   });
 });
+
+describe('heartbeat (OFF-06: unsent outbox count)', () => {
+  it('stores the outbox count with its time; a heartbeat without it leaves it alone', async () => {
+    const { prisma, service } = setup();
+    const now = new Date('2026-10-16T04:30:00Z');
+    const device = {
+      id: 'dev-1',
+      restaurantId: 'r-1',
+      kind: 'shared',
+    } as never;
+    await service.heartbeat(device, '1.4.0', 3, now);
+    expect(prisma.device.update).toHaveBeenLastCalledWith({
+      where: { id: 'dev-1' },
+      data: {
+        lastSeenAt: now,
+        appVersion: '1.4.0',
+        outboxPending: 3,
+        outboxPendingAt: now,
+      },
+    });
+    await service.heartbeat(device, undefined, undefined, now);
+    expect(prisma.device.update).toHaveBeenLastCalledWith({
+      where: { id: 'dev-1' },
+      data: { lastSeenAt: now },
+    });
+  });
+});

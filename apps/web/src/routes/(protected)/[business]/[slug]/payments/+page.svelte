@@ -338,6 +338,12 @@
             }}
             onCustom={setPeriod}
           />
+          {#if access.upiVerify}
+            <!-- OFF-06: UPI the tills took offline, to check against the bank. -->
+            <Button href={`${p.tenant}/payments/upi`} variant="outline" data-upi-link
+              ><Icon name="qr" size={16} />UPI to verify</Button
+            >
+          {/if}
           {#if access.exportCsv}
             <Button href={exportHref} download variant="outline" class="max-sm:hidden"
               ><Icon name="download" size={16} />Export</Button

@@ -8,6 +8,13 @@ export interface CashTransaction {
   description?: string;
   /** True for the cash part of a split payment. */
   split?: boolean;
+  /**
+   * OFF-06 (brief §8.3): cash a till took offline that synced after the
+   * session it belongs to (open when the cash was taken) had closed. In the
+   * session's totals; the session's expected amount and variance were
+   * recomputed when it arrived.
+   */
+  late?: boolean;
   performedBy: string;
   performedAt: string;
 }

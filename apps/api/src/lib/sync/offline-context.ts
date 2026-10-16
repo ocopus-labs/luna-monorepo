@@ -56,6 +56,23 @@ export interface OfflineContext {
   noop: boolean;
   /** A per-device, per-grant cap this command counts against. */
   cap?: { bucket: OfflineCapBucket; amount: number };
+  /**
+   * OFF-06: what the till typed for an offline card or UPI payment, already
+   * checked (`offlineTenderDetailsError`): the card's last 4 and approval
+   * code, a UPI reference. Never more card data.
+   */
+  tender?: { cardLast4?: string; approvalCode?: string; upiReference?: string };
+  /**
+   * OFF-06 (§4.1 fallback): run inside the payment's transaction, after the
+   * order is locked and before the payment is applied (the write-off of a
+   * bill re-priced up that the device saw paid in full).
+   */
+  beforePayment?: (tx: Prisma.TransactionClient) => Promise<void>;
+  /**
+   * OFF-06 (§4.1): per submitted line, the price-book unit price the device
+   * charged when the server charges more (`priceLinesForSync.underCharged`).
+   */
+  underCharged?: Map<number, number>;
   /** Set once committed: what was stored and is answered. */
   result?: OfflineCommandResult;
   commit(
@@ -64,6 +81,10 @@ export interface OfflineContext {
   ): Promise<OfflineCommandResult>;
 }
 
+/**
+ * `cash` is the offline takings bucket: cash + card terminal + UPI (OFF-06,
+ * brief §8.1 `cashPerPeriod`); the name predates card and UPI offline.
+ */
 export type OfflineCapBucket = 'cash' | 'discount_above_staff';
 
 /** What a finished command answers (stored in `sync_commands.result`). */

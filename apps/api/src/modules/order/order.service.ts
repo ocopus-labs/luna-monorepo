@@ -501,6 +501,7 @@ export class OrderService {
     if (priced.repriced.length > 0) {
       offline.notes.repriced = priced.repriced;
     }
+    offline.underCharged = priced.underCharged;
     return {
       menu: {
         ...current,
@@ -1200,6 +1201,149 @@ export class OrderService {
       discountAmount: discountAmountOn(discount, subtotal),
       ...(orderId && { orderId }),
     });
+  }
+
+  /**
+   * OFF-06 (§4.1 fallback): a line the server charges more for than the
+   * device captured offline keeps the captured unit price, which bounds a
+   * later write-off. Only for a command captured offline.
+   */
+  static underChargedStamp(
+    offline: OfflineContext | undefined,
+    lineIndex: number,
+    line: { basePrice: number; modifierUnitPrice?: number },
+  ): { offlineCapturedUnitPrice?: number } {
+    if (!offline || offline.online) return {};
+    // Only a price the server's own price book holds for the cited revision
+    // (priceLinesForSync.underCharged): never the device's figure alone.
+    const known = offline.underCharged?.get(lineIndex);
+    if (known === undefined) return {};
+    const charged = roundMoney(line.basePrice + (line.modifierUnitPrice ?? 0));
+    return known < charged - 0.005
+      ? { offlineCapturedUnitPrice: roundMoney(known) }
+      : {};
+  }
+
+  /**
+   * OFF-06, the §4.1 fallback (`offline_price_adjustment`): a bill the
+   * server re-priced up after the guest paid it in full at the device's
+   * figure is never charged to the guest. Runs **inside the payment's
+   * transaction** (the order already locked by it), so the write-off and the
+   * payment commit or roll back together, and a retried payment finds the
+   * stamps cleared and never writes off twice. Writes off at most `wanted`
+   * (tax-inclusive, what the payment would leave due), and never more than
+   * the re-price itself: Σ (charged − captured unit price) × quantity over
+   * the lines still on the bill, plus their tax. Applied as a fixed discount
+   * added to the order's own, re-priced through the shared engine (tax
+   * stays right), audited, flagged on the payment's command. Returns the
+   * tax-inclusive amount written off.
+   */
+  async applyOfflinePriceAdjustmentTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    orderId: string,
+    staffId: string,
+    wanted: number,
+    offline: OfflineContext,
+  ): Promise<number> {
+    if (!(wanted > 0.005) || offline.online) return 0;
+    const existing = await tx.order.findFirst({
+      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+    });
+    if (!existing) return 0;
+    const pricing = existing.pricing as unknown as OrderPricing;
+    // Never rewrite an issued invoice, a coupon, points or a percentage
+    // discount (it must keep scaling with the bill): the flag stays for the
+    // manager instead.
+    if (
+      existing.status === 'cancelled' ||
+      existing.invoiceNumber ||
+      pricing.coupon ||
+      pricing.loyaltyRedemption ||
+      (pricing.discountType === 'percentage' &&
+        Number(pricing.discountValue) > 0)
+    ) {
+      return 0;
+    }
+    const items = existing.items as unknown as OrderItem[];
+    const active = items.filter((i) => i.status !== 'cancelled');
+    let gap = 0;
+    for (const i of active) {
+      if (i.offlineCapturedUnitPrice === undefined) continue;
+      const unit = i.quantity > 0 ? Number(i.totalPrice) / i.quantity : 0;
+      gap += Math.max(0, unit - i.offlineCapturedUnitPrice) * i.quantity;
+    }
+    gap = roundMoney(gap);
+    if (gap <= 0.005) return 0;
+    const balance = Math.max(0, Number(existing.balanceDue) || 0);
+    const due = Math.min(wanted, balance);
+    if (due <= 0.005) return 0;
+    // The pre-tax discount, in paise, found by bisection against the shared
+    // engine itself (service charge on the discounted subtotal, per-line tax
+    // rounding): the largest that lowers the total by no more than `due`,
+    // never above the re-price gap.
+    const before = Number(pricing.total) || 0;
+    const baseDiscount = Number(pricing.discountAmount ?? 0);
+    const priced = (paise: number) =>
+      this.repriceFrom(
+        {
+          ...pricing,
+          discountType: 'fixed',
+          discountValue: roundMoney(baseDiscount + paise / 100),
+        },
+        active,
+      );
+    const dropOf = (paise: number) =>
+      roundMoney(before - (Number(priced(paise).total) || 0));
+    let lo = 0;
+    let hi = Math.round(gap * 100);
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (dropOf(mid) <= due + 0.0001) lo = mid;
+      else hi = mid - 1;
+    }
+    if (lo <= 0) return 0;
+    const discount = lo / 100;
+    const next = priced(lo);
+    const amount = roundMoney(before - (Number(next.total) || 0));
+    if (amount <= 0.005) return 0;
+    const discountsApplied =
+      (existing.discountsApplied as unknown as OrderDiscount[]) || [];
+    discountsApplied.push({
+      id: uuidv4(),
+      type: 'fixed',
+      value: discount,
+      amount: discount,
+      reason: 'offline_price_adjustment',
+    });
+    const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+    auditTrail.push({
+      action: 'order.offline_price_adjustment',
+      performedBy: staffId,
+      performedAt: new Date().toISOString(),
+      details: {
+        writtenOff: amount,
+        preTax: discount,
+        repriceGap: gap,
+        capturedAt: offline.capturedAt.toISOString(),
+        deviceId: offline.deviceId,
+      },
+    });
+    await this.writeRepricedOrder(tx, existing, staffId, {
+      pricing: next,
+      discountsApplied,
+      auditTrail,
+      items: items.map((i) => {
+        if (i.offlineCapturedUnitPrice === undefined) return i;
+        const { offlineCapturedUnitPrice: _cleared, ...rest } = i;
+        return rest as OrderItem;
+      }),
+    });
+    if (amount > 0) {
+      offline.flags.add('offline_price_adjustment');
+      offline.notes.priceAdjustment = amount;
+    }
+    return amount;
   }
 
   /** OFF-03a: a client-minted id already taken (deliberately generic). */
@@ -2042,6 +2186,7 @@ export class OrderService {
         ...(readyToServe && { readyToServe: true }),
         categoryId,
         ...(overridden.has(lineIndex) && { stockOverride: true }),
+        ...OrderService.underChargedStamp(offline, lineIndex, line),
       };
     });
 
@@ -4264,6 +4409,7 @@ export class OrderService {
             ...(readyToServe && { readyToServe: true }),
             categoryId: line.menuItem.categoryId,
             ...(overridden.has(lineIndex) && { stockOverride: true }),
+            ...OrderService.underChargedStamp(offline, lineIndex, line),
           };
         });
         // New lines are rated under the order's own tax context (legacy

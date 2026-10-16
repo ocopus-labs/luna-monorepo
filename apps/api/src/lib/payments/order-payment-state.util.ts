@@ -44,6 +44,12 @@ export interface PaymentLike {
   refunds?: unknown;
   settlementInfo?: unknown;
   deletedAt?: Date | string | null;
+  /**
+   * OFF-06 (brief §8.2): `disputed` = a UPI payment a manager marked not
+   * received. It holds nothing towards the order (the balance is a
+   * receivable again); `unverified` still counts.
+   */
+  verification?: string | null;
 }
 
 interface RefundEntryLike {
@@ -84,6 +90,7 @@ export function paymentBreakdown(payment: PaymentLike): PaymentBreakdown {
     !(RECEIVED_PAYMENT_STATUSES as readonly string[]).includes(payment.status)
   )
     return zero;
+  if (payment.verification === 'disputed') return zero;
 
   const amount = Number(payment.amount);
   const info = (payment.settlementInfo ?? null) as Record<
@@ -174,6 +181,17 @@ export function deriveOrderPaymentState(
     else if (refunded > MONEY_EPSILON) paymentStatus = 'partially_refunded';
     else paymentStatus = 'paid';
   } else if (grossPaid > MONEY_EPSILON) {
+    paymentStatus = 'partial';
+  } else if (
+    // OFF-06 (§8.2): a UPI payment marked not received leaves a receivable
+    // on a bill that was settled: `partial`, never back to "not paid yet".
+    payments.some(
+      (p) =>
+        !p.deletedAt &&
+        p.verification === 'disputed' &&
+        (RECEIVED_PAYMENT_STATUSES as readonly string[]).includes(p.status),
+    )
+  ) {
     paymentStatus = 'partial';
   } else {
     paymentStatus = 'pending';
@@ -317,12 +335,14 @@ export function supplyTimeFrom(
     status: string;
     clientCapturedAt?: Date | null;
     deletedAt?: Date | null;
+    verification?: string | null;
   }>,
   invoicedAt: Date,
 ): Date | null {
   let earliest: Date | null = null;
   for (const p of payments) {
     if (p.deletedAt || !p.clientCapturedAt) continue;
+    if (p.verification === 'disputed') continue;
     if (!(RECEIVED_PAYMENT_STATUSES as readonly string[]).includes(p.status))
       continue;
     if (!earliest || p.clientCapturedAt.getTime() < earliest.getTime()) {

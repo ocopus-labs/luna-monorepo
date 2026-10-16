@@ -2998,7 +2998,8 @@ export const zDesktopUpdateDto = z.object({
 });
 
 export const zDeviceHeartbeatDto = z.object({
-    appVersion: z.string().regex(/^[0-9A-Za-z.+-]{1,32}$/).optional()
+    appVersion: z.string().regex(/^[0-9A-Za-z.+-]{1,32}$/).optional(),
+    outboxPending: z.number().gte(0).lte(100000).optional()
 });
 
 export const zDeviceHeartbeatResponseDto = z.object({
@@ -3109,6 +3110,19 @@ export const zDisplaySettingsDto = z.object({
     readyWindowMinutes: z.int().gte(1).lte(30).optional()
 });
 
+export const zDisputeUpiPaymentDto = z.object({
+    note: z.string().max(200).optional()
+});
+
+export const zDrawerDeviceWarningDto = z.object({
+    code: z.string().nullable(),
+    id: z.string(),
+    lastSeenAt: z.string().nullable(),
+    name: z.string(),
+    outboxPending: z.number().nullable(),
+    reason: z.enum(['unsynced', 'silent'])
+});
+
 export const zDrawerTotalsDto = z.object({
     adjustmentsCount: z.number(),
     adjustmentsTotal: z.number(),
@@ -3117,6 +3131,8 @@ export const zDrawerTotalsDto = z.object({
     cashOutCount: z.number(),
     cashOutTotal: z.number(),
     expectedAmount: z.number(),
+    lateCashCount: z.number(),
+    lateCashTotal: z.number(),
     openingAmount: z.number(),
     payoutsCount: z.number(),
     payoutsTotal: z.number(),
@@ -3149,6 +3165,7 @@ export const zDrawerMovementDto = z.object({
         'payout',
         'adjustment'
     ]),
+    late: z.boolean().optional(),
     orderId: z.string().nullable(),
     orderNumber: z.string().nullable(),
     paymentId: z.string().nullable(),
@@ -3179,6 +3196,7 @@ export const zCurrentDrawerResponseDto = z.object({
     asOf: z.string(),
     blind: z.boolean(),
     currency: z.string(),
+    devices: z.array(zDrawerDeviceWarningDto),
     lastClosed: zDrawerLastCloseDto.nullable(),
     session: zDrawerSessionDetailDto.nullable(),
     varianceNoteThreshold: z.number()
@@ -7269,7 +7287,10 @@ export const zResolveSyncReviewDto = z.object({
         'late_cash',
         'upi_unverified',
         'chain_broken',
-        'clock_suspect'
+        'clock_suspect',
+        'upi_over_offline_cap',
+        'upi_disputed',
+        'offline_price_adjustment'
     ])).min(1)
 });
 
@@ -7289,7 +7310,10 @@ export const zResolveSyncReviewResponseDto = z.object({
         'late_cash',
         'upi_unverified',
         'chain_broken',
-        'clock_suspect'
+        'clock_suspect',
+        'upi_over_offline_cap',
+        'upi_disputed',
+        'offline_price_adjustment'
     ])),
     orderId: z.string(),
     reviewedAt: z.string(),
@@ -7308,7 +7332,10 @@ export const zResolveSyncReviewResponseDto = z.object({
         'late_cash',
         'upi_unverified',
         'chain_broken',
-        'clock_suspect'
+        'clock_suspect',
+        'upi_over_offline_cap',
+        'upi_disputed',
+        'offline_price_adjustment'
     ]))
 });
 
@@ -8459,7 +8486,10 @@ export const zSyncCommandResultDto = z.object({
         'late_cash',
         'upi_unverified',
         'chain_broken',
-        'clock_suspect'
+        'clock_suspect',
+        'upi_over_offline_cap',
+        'upi_disputed',
+        'offline_price_adjustment'
     ])).optional(),
     id: z.string(),
     message: z.string().optional(),
@@ -8507,7 +8537,10 @@ export const zSyncReviewDetailDto = z.object({
         'late_cash',
         'upi_unverified',
         'chain_broken',
-        'clock_suspect'
+        'clock_suspect',
+        'upi_over_offline_cap',
+        'upi_disputed',
+        'offline_price_adjustment'
     ])),
     kind: z.string()
 });
@@ -8546,7 +8579,10 @@ export const zSyncReviewItemDto = z.object({
         'late_cash',
         'upi_unverified',
         'chain_broken',
-        'clock_suspect'
+        'clock_suspect',
+        'upi_over_offline_cap',
+        'upi_disputed',
+        'offline_price_adjustment'
     ])),
     offlineRef: z.string().nullish(),
     openFlags: z.array(z.enum([
@@ -8564,7 +8600,10 @@ export const zSyncReviewItemDto = z.object({
         'late_cash',
         'upi_unverified',
         'chain_broken',
-        'clock_suspect'
+        'clock_suspect',
+        'upi_over_offline_cap',
+        'upi_disputed',
+        'offline_price_adjustment'
     ])),
     orderId: z.string(),
     orderNumber: z.string(),
@@ -10010,6 +10049,41 @@ export const zUpiSettingsViewDto = z.object({
 
 export const zUpiSettingsResponseDto = z.object({
     settings: zUpiSettingsViewDto
+});
+
+export const zUpiVerificationItemDto = z.object({
+    amount: z.number(),
+    capturedAt: z.string().nullable(),
+    currency: z.string(),
+    deviceName: z.string().nullable(),
+    offlineRef: z.string().nullable(),
+    orderId: z.string(),
+    orderNumber: z.string(),
+    paymentId: z.string(),
+    recordedAt: z.string(),
+    upiReference: z.string().nullable(),
+    verification: z.enum([
+        'unverified',
+        'verified',
+        'disputed'
+    ])
+});
+
+export const zUpiVerificationListResponseDto = z.object({
+    items: z.array(zUpiVerificationItemDto),
+    openCount: z.number()
+});
+
+export const zUpiVerificationResultDto = z.object({
+    balanceDue: z.number(),
+    orderId: z.string(),
+    paymentId: z.string(),
+    paymentStatus: z.string(),
+    verification: z.enum([
+        'unverified',
+        'verified',
+        'disputed'
+    ])
 });
 
 export const zUploadImageDto = z.object({
@@ -14342,6 +14416,36 @@ export const zPaymentControllerGetPaymentSummaryQuery = z.object({
 });
 
 export const zPaymentControllerGetPaymentSummaryResponse = zPaymentSummaryResponseDto;
+
+export const zPaymentControllerListUpiToVerifyPath = z.object({
+    businessId: z.string()
+});
+
+export const zPaymentControllerListUpiToVerifyQuery = z.object({
+    status: z.enum([
+        'verified',
+        'disputed',
+        'unverified'
+    ]).optional()
+});
+
+export const zPaymentControllerListUpiToVerifyResponse = zUpiVerificationListResponseDto;
+
+export const zPaymentControllerConfirmUpiPaymentPath = z.object({
+    businessId: z.string(),
+    paymentId: z.string()
+});
+
+export const zPaymentControllerConfirmUpiPaymentResponse = zUpiVerificationResultDto;
+
+export const zPaymentControllerDisputeUpiPaymentBody = zDisputeUpiPaymentDto;
+
+export const zPaymentControllerDisputeUpiPaymentPath = z.object({
+    businessId: z.string(),
+    paymentId: z.string()
+});
+
+export const zPaymentControllerDisputeUpiPaymentResponse = zUpiVerificationResultDto;
 
 export const zPaymentControllerSoftDeletePaymentPath = z.object({
     businessId: z.string(),

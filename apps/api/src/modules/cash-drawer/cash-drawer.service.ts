@@ -17,6 +17,7 @@ import { OpenDrawerDto, CloseDrawerDto, NoSaleDto } from './dto';
 import type {
   CurrentDrawerResponseDto,
   DrawerHistoryResponseDto,
+  DrawerDeviceWarningDto,
   DrawerSessionDetailDto,
   DrawerSessionDto,
   DrawerSessionResponseDto,
@@ -39,6 +40,8 @@ const USER_SELECT = { select: { id: true, name: true } } as const;
 
 /** The open session for a business, row-locked until the transaction ends. */
 const LOCK_OPEN_SESSION_SQL = `SELECT "id" FROM "cash_drawer_sessions" WHERE "restaurant_id" = $1 AND "status" = 'open' ORDER BY "opened_at" DESC LIMIT 1 FOR UPDATE`;
+/** OFF-06: one session by id (a closed one receiving late cash), tenant-scoped. */
+const LOCK_SESSION_BY_ID_SQL = `SELECT "id" FROM "cash_drawer_sessions" WHERE "id" = $1 AND "restaurant_id" = $2 FOR UPDATE`;
 
 type SessionRow = Prisma.CashDrawerSessionGetPayload<{
   include: { openedBy: typeof USER_SELECT; closedBy: typeof USER_SELECT };
@@ -289,6 +292,10 @@ export class CashDrawerService {
       currency,
       varianceNoteThreshold: drawerVarianceNoteThreshold(currency),
       asOf: new Date().toISOString(),
+      // OFF-06: tills that may hold offline sales (the close screen warns).
+      devices: session
+        ? await this.devicesHoldingSales(restaurantId, session.openedAt)
+        : [],
     };
   }
 
@@ -511,6 +518,152 @@ export class CashDrawerService {
       },
     });
     return true;
+  }
+
+  /**
+   * OFF-06 (brief §8.3, BE-OFF-10): cash a till took offline, recorded when
+   * it syncs, in the session that was open when it was taken (`at`, the
+   * device's capture time). In the caller's transaction.
+   *
+   * - That session is still open: appended as usual, under the open-session
+   *   lock (`open`).
+   * - It has closed since: appended to it as late cash (`late: true`) under
+   *   that session's row lock, its expected amount and variance recomputed
+   *   from the count already recorded, and an audit row (`late`).
+   * - No session was open then: in no drawer (`none`); the caller warns
+   *   `CASH_NOT_IN_DRAWER` and flags it for the manager.
+   */
+  async recordOfflineCash(
+    restaurantId: string,
+    transaction: CashTransaction,
+    at: Date,
+    tx: DrawerTx & Pick<Prisma.TransactionClient, 'auditLog'>,
+  ): Promise<{ outcome: 'open' | 'late' | 'none'; sessionId?: string }> {
+    const session = await tx.cashDrawerSession.findFirst({
+      where: {
+        restaurantId,
+        openedAt: { lte: at },
+        OR: [{ status: 'open' }, { closedAt: { gt: at } }],
+      },
+      orderBy: { openedAt: 'desc' },
+      select: { id: true, status: true },
+    });
+    if (!session) return { outcome: 'none' };
+    // Lock the chosen session by id (the same lock close takes on the open
+    // one) and re-read it: a close that landed meanwhile makes it late cash.
+    const locked = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+      LOCK_SESSION_BY_ID_SQL,
+      session.id,
+      restaurantId,
+    );
+    if (!locked?.[0]?.id) return { outcome: 'none' };
+    const row = await tx.cashDrawerSession.findFirst({
+      where: { id: session.id, restaurantId },
+    });
+    if (!row) return { outcome: 'none' };
+    if (row.status === 'open') {
+      await tx.cashDrawerSession.update({
+        where: { id: row.id, restaurantId },
+        data: {
+          cashIn: { push: transaction as unknown as Prisma.InputJsonValue },
+        },
+      });
+      return { outcome: 'open', sessionId: row.id };
+    }
+    const entry = { ...transaction, late: true } satisfies CashTransaction;
+    const cashIn = [
+      ...((Array.isArray(row.cashIn) ? row.cashIn : []) as unknown[]),
+      entry,
+    ];
+    const totals = drawerTotals({ ...row, cashIn });
+    const actual = row.actualAmount === null ? null : toMinor(row.actualAmount);
+    const difference =
+      actual === null
+        ? null
+        : fromMinor(actual - toMinor(totals.expectedAmount));
+    await tx.cashDrawerSession.update({
+      where: { id: row.id, restaurantId },
+      data: {
+        cashIn: { push: entry as unknown as Prisma.InputJsonValue },
+        expectedAmount: totals.expectedAmount,
+        ...(difference !== null && { difference }),
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        restaurantId,
+        userId: transaction.performedBy,
+        action: 'LATE_CASH',
+        resource: 'cash_drawer',
+        resourceId: row.id,
+        details: {
+          amount: transaction.amount,
+          paymentId: transaction.paymentId ?? null,
+          capturedAt: at.toISOString(),
+          expectedAmount: totals.expectedAmount,
+          ...(difference !== null && { difference }),
+        },
+      },
+    });
+    return { outcome: 'late', sessionId: row.id };
+  }
+
+  /**
+   * OFF-06 (brief §8.3): the shared tills that may still hold offline sales
+   * for the close screen: unsent commands at their last heartbeat, or not
+   * seen for 10 minutes since `since` (the session's opening). Names and
+   * counts only.
+   */
+  async devicesHoldingSales(
+    restaurantId: string,
+    since: Date,
+    now: Date = new Date(),
+  ): Promise<DrawerDeviceWarningDto[]> {
+    // A warning, never a reason to fail the drawer read.
+    let devices: Array<{
+      id: string;
+      name: string;
+      seriesCode: string | null;
+      lastSeenAt: Date | null;
+      outboxPending: number | null;
+      outboxPendingAt: Date | null;
+    }> = [];
+    try {
+      devices = await this.prisma.device.findMany({
+        where: { restaurantId, kind: 'shared', revokedAt: null },
+        select: {
+          id: true,
+          name: true,
+          seriesCode: true,
+          lastSeenAt: true,
+          outboxPending: true,
+          outboxPendingAt: true,
+        },
+        orderBy: { name: 'asc' },
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Could not read devices for the drawer warning (${restaurantId}): ${(error as Error)?.message}`,
+      );
+    }
+    const silentAfter = now.getTime() - 10 * 60_000;
+    const out: DrawerDeviceWarningDto[] = [];
+    for (const d of devices) {
+      const unsynced = (d.outboxPending ?? 0) > 0;
+      const seen = d.lastSeenAt?.getTime() ?? null;
+      const silent =
+        seen !== null && seen >= since.getTime() && seen < silentAfter;
+      if (!unsynced && !silent) continue;
+      out.push({
+        id: d.id,
+        name: d.name,
+        code: d.seriesCode?.trim() || null,
+        outboxPending: d.outboxPending ?? null,
+        lastSeenAt: d.lastSeenAt?.toISOString() ?? null,
+        reason: unsynced ? 'unsynced' : 'silent',
+      });
+    }
+    return out;
   }
 
   /**

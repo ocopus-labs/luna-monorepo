@@ -15,6 +15,8 @@ export type PaymentListResponse = Schema<'PaymentListResponseDto'>;
 export type PaymentListRow = Schema<'PaymentListRowDto'>;
 export type PaymentStatusCounts = Schema<'PaymentStatusCountsDto'>;
 export type DrawerCurrent = Schema<'CurrentDrawerResponseDto'>;
+/** OFF-06: a till that may still hold offline sales (the close screen). */
+export type DrawerDeviceWarning = Schema<'DrawerDeviceWarningDto'>;
 export type DrawerSession = Schema<'DrawerSessionDto'>;
 export type DrawerSessionDetail = Schema<'DrawerSessionDetailDto'>;
 export type DrawerMovement = Schema<'DrawerMovementDto'>;

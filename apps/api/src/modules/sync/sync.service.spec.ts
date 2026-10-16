@@ -673,20 +673,30 @@ describe('rounds, KOT, voids, discounts, status, KDS, payments (§3.2, §4.4–�
     );
   });
 
-  it('payment.record: card and UPI aren’t taken offline yet (OFFLINE_TENDER_UNAVAILABLE)', async () => {
+  it('payment.record: OFF-06 takes card (with last 4 + approval code) and UPI offline; other methods stay refused', async () => {
     const { env, orderId } = await seeded();
-    for (const method of ['card', 'upi']) {
-      const pay = env.cmd('payment.record', {
-        orderId,
-        amount: 10,
-        method,
-        offline: { paymentId: testUuid() },
-      });
-      expect((await env.send([pay])).results[0]).toMatchObject({
-        outcome: 'rejected',
-        code: 'OFFLINE_TENDER_UNAVAILABLE',
-      });
-    }
+    // A card with no terminal details: refused (never stored).
+    const bare = env.cmd('payment.record', {
+      orderId,
+      amount: 10,
+      method: 'card',
+      offline: { paymentId: testUuid() },
+    });
+    expect((await env.send([bare])).results[0]).toMatchObject({
+      outcome: 'rejected',
+      code: 'OFFLINE_COMMAND_INVALID',
+    });
+    // A wallet or a gateway is never an offline tender.
+    const wallet = env.cmd('payment.record', {
+      orderId,
+      amount: 10,
+      method: 'wallet',
+      offline: { paymentId: testUuid() },
+    });
+    expect((await env.send([wallet])).results[0]).toMatchObject({
+      outcome: 'rejected',
+      code: 'OFFLINE_TENDER_UNAVAILABLE',
+    });
     expect(env.db.payments).toHaveLength(0);
   });
 

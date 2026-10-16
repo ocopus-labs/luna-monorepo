@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 745,
+  "routeCount": 748,
   "routes": [
     {
       "method": "GET",
@@ -12739,6 +12739,102 @@
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/payments/upi-to-verify",
+      "routePath": "/business/:businessId/payments/upi-to-verify",
+      "controller": "PaymentController",
+      "handler": "listUpiToVerify",
+      "file": "src/modules/payment/payment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/payments/upi-to-verify/:paymentId/confirm",
+      "routePath": "/business/:businessId/payments/upi-to-verify/:paymentId/confirm",
+      "controller": "PaymentController",
+      "handler": "confirmUpiPayment",
+      "file": "src/modules/payment/payment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 3
+        },
+        "medium": {
+          "ttl": 10000,
+          "limit": 20
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/payments/upi-to-verify/:paymentId/dispute",
+      "routePath": "/business/:businessId/payments/upi-to-verify/:paymentId/dispute",
+      "controller": "PaymentController",
+      "handler": "disputeUpiPayment",
+      "file": "src/modules/payment/payment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 3
+        },
+        "medium": {
+          "ttl": 10000,
+          "limit": 20
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },

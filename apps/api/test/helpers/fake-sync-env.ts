@@ -709,7 +709,34 @@ export function createSyncEnv(
             assignInvoiceNumberInTx(tx, businessId),
         }
       : {}) as never,
-    { recordTransaction: jest.fn().mockResolvedValue(true) } as never,
+    {
+      recordTransaction: jest.fn().mockResolvedValue(true),
+      // OFF-06: the session open when the cash was taken (an in-memory
+      // twin of CashDrawerService.recordOfflineCash over the fake sessions).
+      recordOfflineCash: jest.fn(async (_b: string, txn: Row, at: Date) => {
+        const s = [...db.cashDrawerSessions]
+          .filter(
+            (d: Row) =>
+              d.restaurantId === BIZ &&
+              new Date(d.openedAt).getTime() <= at.getTime() &&
+              (d.status === 'open' ||
+                (d.closedAt && new Date(d.closedAt).getTime() > at.getTime())),
+          )
+          .sort(
+            (a: Row, b: Row) =>
+              new Date(b.openedAt).getTime() - new Date(a.openedAt).getTime(),
+          )[0];
+        if (!s) return { outcome: 'none' };
+        s.cashIn = [
+          ...(s.cashIn ?? []),
+          s.status === 'open' ? txn : { ...txn, late: true },
+        ];
+        return {
+          outcome: s.status === 'open' ? 'open' : 'late',
+          sessionId: s.id,
+        };
+      }),
+    } as never,
   );
   const sync = new SyncService(client, orders, payments);
 

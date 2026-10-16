@@ -370,6 +370,8 @@ export class AccountingService {
         currency,
         status: { in: [...RECEIVED_PAYMENT_STATUSES] },
         createdAt: window,
+        // OFF-06: a UPI payment marked not received took no money.
+        OR: [{ verification: null }, { verification: { not: 'disputed' } }],
       },
       select: {
         paymentNumber: true,

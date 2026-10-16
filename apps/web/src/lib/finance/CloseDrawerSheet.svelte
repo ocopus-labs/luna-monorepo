@@ -4,6 +4,7 @@
     closeDrawer,
     toMinorUnits,
     toPresentedError,
+    type DrawerDeviceWarning,
     type DrawerSessionDetail,
     type PolicyClient,
   } from '@ocopus/client-core';
@@ -47,6 +48,12 @@
     client: PolicyClient;
     onClosed: (session: DrawerSessionDetail) => void;
     onConflict: () => void;
+    /**
+     * OFF-06 (offline-write-brief §8.3): tills that may still hold offline
+     * sales (unsent commands, or not seen lately). Names and counts only.
+     */
+    devices?: DrawerDeviceWarning[];
+    timezone?: string;
   }
   let {
     open = $bindable(false),
@@ -57,7 +64,23 @@
     client,
     onClosed,
     onConflict,
+    devices = [],
+    timezone = 'Asia/Kolkata',
   }: Props = $props();
+
+  const seen = (iso: string | null) => {
+    if (!iso) return '';
+    try {
+      return new Intl.DateTimeFormat('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: timezone,
+      }).format(Date.parse(iso));
+    } catch {
+      return '';
+    }
+  };
 
   const set = $derived(denominationsFor(currency));
   const rows = $derived(
@@ -194,6 +217,25 @@
 
     {#if step === 'count'}
       <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        {#if devices.length > 0}
+          <div data-drawer-devices>
+            <Alert tone="warning" role="none" title="Some tills may hold offline sales">
+              <ul class="mt-1 flex flex-col gap-0.5">
+                {#each devices as d (d.id)}
+                  <li>
+                    {d.name}{d.code ? ` (${d.code})` : ''}: {d.reason === 'unsynced'
+                      ? `${d.outboxPending ?? 0} not sent yet`
+                      : `last seen ${seen(d.lastSeenAt)}`}
+                  </li>
+                {/each}
+              </ul>
+              <p class="mt-1">
+                Their cash joins this count when they sync. Cash that arrives after you close is
+                added to this session as late cash.
+              </p>
+            </Alert>
+          </div>
+        {/if}
         {#if set}
           <SegmentedControl
             value={mode}

@@ -100,6 +100,12 @@ export const OFFLINE_FLAGS = [
   'upi_unverified',
   'chain_broken',
   'clock_suspect',
+  // OFF-06 (§8): a UPI payment above the per-transaction cap, a UPI payment
+  // a manager marked not received (the balance is a receivable again), and
+  // the §4.1 write-off of a re-priced bill the guest paid in full.
+  'upi_over_offline_cap',
+  'upi_disputed',
+  'offline_price_adjustment',
 ] as const;
 export type OfflineFlag = (typeof OFFLINE_FLAGS)[number];
 
@@ -137,6 +143,12 @@ export interface OfflineCommandFields {
   capturedUnitPrices?: number[];
   /** The bill total the device showed (§4.1, till promotions re-price-and-flag). */
   capturedTotal?: number;
+  /**
+   * OFF-06 (`payment.record`): on the device this payment paid the bill in
+   * full. A server bill re-priced up since is written off up to the
+   * re-price (`offline_price_adjustment`, §4.1), never charged to the guest.
+   */
+  settles?: true;
   stockOverrideReason?: 'offline';
 }
 
@@ -217,12 +229,79 @@ export const OFFLINE_AUDIT_EVENTS = [
 export type OfflineAuditEvent = (typeof OFFLINE_AUDIT_EVENTS)[number];
 
 /**
- * Tenders the sync path takes before OFF-06 (offline tenders, the
- * `verification` column) and the CA's answer on W7: cash only. Card on a
- * standalone terminal and unverified UPI are refused with
- * `OFFLINE_TENDER_UNAVAILABLE` until then.
+ * Payment methods a till may record offline (OFF-06, brief §8.1): cash, a
+ * card on a standalone terminal (`verification: manual`, last 4 + approval
+ * code), UPI on a static QR or soundbox (`verification: unverified`).
+ * Integrated terminals, gateways, dynamic UPI, loyalty, coupons and gift
+ * cards are online only.
  */
-export const OFFLINE_SYNC_TENDERS = ['cash'] as const;
+export const OFFLINE_SYNC_TENDERS = ['cash', 'card', 'upi'] as const;
+export type OfflineSyncTender = (typeof OFFLINE_SYNC_TENDERS)[number];
+
+/** The grant tender (`OfflineCaps.tenders`) each offline method needs. */
+export const OFFLINE_TENDER_OF_METHOD: Readonly<
+  Record<OfflineSyncTender, 'cash' | 'card_terminal' | 'upi_unverified'>
+> = { cash: 'cash', card: 'card_terminal', upi: 'upi_unverified' };
+
+/** `payments.verification` (OFF-06, brief §8.2). Null for every other payment. */
+export const PAYMENT_VERIFICATIONS = ['manual', 'unverified', 'verified', 'disputed'] as const;
+export type PaymentVerification = (typeof PAYMENT_VERIFICATIONS)[number];
+
+/** Card details kept for an offline terminal payment: the last 4 and the approval code, never more. */
+export const CARD_LAST4_PATTERN = /^\d{4}$/;
+export const CARD_APPROVAL_CODE_PATTERN = /^[A-Za-z0-9]{4,12}$/;
+/** A UPI reference typed at the till: the 12-digit UTR or its last 4. */
+export const UPI_REFERENCE_PATTERN = /^(\d{4}|\d{12})$/;
+
+/**
+ * The offline tender rules a device checks before capture and the server
+ * re-checks at replay (OFF-06, brief §8.1): the grant must list the tender,
+ * a card needs its last 4 and approval code, a UPI reference must look like
+ * one. Returns a reason, or null when the details are fine.
+ */
+export function offlineTenderDetailsError(p: {
+  method: string;
+  cardLast4?: string;
+  approvalCode?: string;
+  upiReference?: string;
+}): string | null {
+  if (!(OFFLINE_SYNC_TENDERS as readonly string[]).includes(p.method)) {
+    return 'Only cash, a card on the terminal, or UPI can be recorded offline.';
+  }
+  if (p.method === 'card') {
+    if (!p.cardLast4 || !CARD_LAST4_PATTERN.test(p.cardLast4)) return 'Type the last 4 digits of the card.';
+    if (!p.approvalCode || !CARD_APPROVAL_CODE_PATTERN.test(p.approvalCode)) {
+      return 'Type the approval code from the terminal slip.';
+    }
+  } else if (p.cardLast4 !== undefined || p.approvalCode !== undefined) {
+    return 'Card details belong to a card payment.';
+  }
+  if (p.upiReference !== undefined) {
+    if (p.method !== 'upi') return 'A UPI reference belongs to a UPI payment.';
+    if (!UPI_REFERENCE_PATTERN.test(p.upiReference)) return 'Type the 12-digit UTR or its last 4 digits.';
+  }
+  return null;
+}
+
+/**
+ * Where an offline payment stands against the grant's caps (brief §8.1,
+ * D13): `periodLeft` of `limits.cashPerPeriod` (cash + card + UPI per
+ * device per offline period) and, for UPI, `limits.upiPerTxn` per payment.
+ * Over a cap a MANAGER on the device may take it (their grant lists
+ * `approveOffline`); otherwise it needs an offline approval (OFF-07).
+ */
+export function offlineTenderCapCheck(p: {
+  method: string;
+  amount: number;
+  usedThisPeriod: number;
+  limits: { cashPerPeriod: number; upiPerTxn: number };
+}): { overPeriod: boolean; overUpiTxn: boolean } {
+  const eps = 0.005;
+  return {
+    overPeriod: p.usedThisPeriod + p.amount > p.limits.cashPerPeriod + eps,
+    overUpiTxn: p.method === 'upi' && p.amount > p.limits.upiPerTxn + eps,
+  };
+}
 
 // ── Shape check ─────────────────────────────────────────────────────────
 
@@ -409,6 +488,7 @@ export function offlineFieldsOf(
     'capturedUnitPrices',
     'capturedTotal',
     'stockOverrideReason',
+    'settles',
   ]);
   for (const key of Object.keys(raw)) if (!allowed.has(key)) return null;
   if (raw.orderId !== undefined) {
@@ -472,6 +552,10 @@ export function offlineFieldsOf(
       return null;
     }
     out.capturedTotal = raw.capturedTotal;
+  }
+  if (raw.settles !== undefined) {
+    if (raw.settles !== true) return null;
+    out.settles = true;
   }
   if (raw.stockOverrideReason !== undefined) {
     if (raw.stockOverrideReason !== 'offline') return null;

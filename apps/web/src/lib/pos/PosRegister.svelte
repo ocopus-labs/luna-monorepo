@@ -78,6 +78,7 @@
     formatMoney,
     isKitchenItem,
     localOrderLabel,
+    offlineTakingsTotal,
     parsePricing,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
@@ -156,7 +157,10 @@
   import SyncIndicator from '$lib/offline/SyncIndicator.svelte';
   import SyncSheet from '$lib/offline/SyncSheet.svelte';
   import { IS_SPA } from '$lib/platform';
-  import OfflineCashPanel from './OfflineCashPanel.svelte';
+  import OfflineCashPanel, {
+    type OfflinePaymentInput,
+    type OfflineTender,
+  } from './OfflineCashPanel.svelte';
   import OfflineOrdersPanel from './OfflineOrdersPanel.svelte';
   import OfflineOrderDialog from './OfflineOrderDialog.svelte';
   import {
@@ -1305,6 +1309,7 @@
     payingLocal = order;
     payingLocalFromCart = fromCart;
     sheetOpen = false;
+    offlineOutbox.refreshTakings();
     panel = 'offline-pay';
   }
 
@@ -1316,23 +1321,52 @@
     focusSearch();
   }
 
-  async function recordOfflineCash(amount: number, received: number) {
+  /**
+   * One part of an offline payment (OFF-06, §8.1): cash, a card on the
+   * terminal or UPI on the QR, each its own command. The panel stays open
+   * while this till's estimate still shows a balance (a split).
+   */
+  async function recordOfflinePayment(p: OfflinePaymentInput) {
     const order = payingLocal;
     if (!order || recordingCash) return;
     recordingCash = true;
+    const label = p.method === 'cash' ? 'Cash' : p.method === 'card' ? 'Card' : 'UPI';
     try {
       await offlineOutbox.capture(
         {
           kind: 'payment.record',
-          payload: { orderId: order.id, amount, method: 'cash', cashReceived: received },
+          payload: {
+            orderId: order.id,
+            amount: p.amount,
+            method: p.method,
+            ...(p.method === 'cash' && p.received !== undefined && { cashReceived: p.received }),
+            ...(p.cardLast4 && { cardLast4: p.cardLast4 }),
+            ...(p.approvalCode && { approvalCode: p.approvalCode }),
+            ...(p.upiReference && { upiReference: p.upiReference }),
+            // §4.1: this part pays the till's bill in full.
+            ...(p.amount >= Math.round(order.balanceDue * 100) / 100 - 0.005 && {
+              settles: true,
+            }),
+          },
         },
         { orderPending: true },
       );
-      void cashTendered();
-      const change = Math.max(0, Math.round((received - amount) * 100) / 100);
+      if (p.method === 'cash') void cashTendered();
+      const change =
+        p.method === 'cash' && p.received !== undefined
+          ? Math.max(0, Math.round((p.received - p.amount) * 100) / 100)
+          : 0;
       const after = (await offlineOutbox.order(order.id))?.order ?? order;
+      if (after.balanceDue > 0.005) {
+        // A split: take the rest another way.
+        payingLocal = after;
+        toast.success(
+          `${label} recorded · ${formatMoney(after.balanceDue.toFixed(2), currency)} left`,
+        );
+        return;
+      }
       closeOfflinePay();
-      toast.success(`Cash recorded · order ${localOrderLabel(after)}`, {
+      toast.success(`${label} recorded · order ${localOrderLabel(after)}`, {
         description:
           change > 0
             ? `Give ${formatMoney(change.toFixed(2), currency)} change.`
@@ -1343,11 +1377,26 @@
         },
       });
     } catch (e) {
-      toast.error("Couldn't record the cash", { description: offlineMessage(e) });
+      toast.error(`Couldn't record the ${label.toLowerCase()} payment`, {
+        description: offlineMessage(e),
+      });
     } finally {
       recordingCash = false;
     }
   }
+
+  /** The tenders this person's grant allows offline, as payment methods. */
+  const offlineTenders = $derived<OfflineTender[]>(
+    (
+      [
+        ['cash', 'cash'],
+        ['card', 'card_terminal'],
+        ['upi', 'upi_unverified'],
+      ] as const
+    )
+      .filter(([, grant]) => offlineCaps?.tenders.includes(grant))
+      .map(([method]) => method),
+  );
 
   async function printBill(order: LocalOrder) {
     const ok = await printProvisionalBill(order, tillCtx).catch(() => false);
@@ -2048,9 +2097,14 @@
       <OfflineCashPanel
         order={payingLocal}
         {currency}
-        cashAllowed={offlineCaps?.tenders.includes('cash') ?? false}
+        tenders={offlineTenders}
+        manager={offlineCaps?.approveOffline ?? false}
+        limits={offlineOutbox.claims?.limits ?? null}
+        usedThisPeriod={offlineTakingsTotal(
+          offlineOutbox.takings ?? { grantId: '', cash: 0, card: 0, upi: 0 },
+        )}
         busy={recordingCash}
-        onRecord={(amount, received) => void recordOfflineCash(amount, received)}
+        onRecord={(p) => void recordOfflinePayment(p)}
         onPrintBill={() => payingLocal && void printBill(payingLocal)}
         onPayLater={closeOfflinePay}
       />
@@ -2242,8 +2296,8 @@
       >
         <Icon name="wifi-off" size={16} class="shrink-0" />
         <span class="min-w-0 flex-1"
-          ><span class="font-medium">Offline · selling on this till.</span> Orders, KOTs and cash are
-          saved here and sent when the connection is back. Card and UPI wait.</span
+          ><span class="font-medium">Offline · selling on this till.</span> Orders, KOTs and payments
+          (cash, card on the terminal, UPI on the QR) are saved here and sent when the connection is back.</span
         >
       </div>
     {:else if outboxOn && netOffline && offlineGateReason}

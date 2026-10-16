@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { syncIndicator, type OutboxReviewRow } from '@ocopus/client-core';
+  import {
+    formatMoney,
+    offlineTakingsTotal,
+    syncIndicator,
+    type OutboxReviewRow,
+  } from '@ocopus/client-core';
   import { getRoleRank, USER_ROLES } from '@ocopus/domain/browser';
   import { Button, ConfirmDialog, Icon, Sheet, StatusBadge, toast } from '@ocopus/ui';
   import { offlineOutbox } from './outbox.svelte';
@@ -11,7 +16,9 @@
    * still has to send, what the server refused or couldn't save, and the
    * manager's way out (discard, audited). Every staff member sees their own
    * device's queue; discarding is a manager's call, because the command may
-   * be a sale that was printed or paid. No money totals here.
+   * be a sale that was printed or paid. No money totals for staff: the
+   * till's offline takings (OFF-06, §8.3) show only to a MANAGER+ unlocked
+   * offline (the role in the signed grant).
    */
   interface Props {
     open: boolean;
@@ -48,6 +55,18 @@
     reachability.online ? role : offlineWrite.gate?.ok ? offlineWrite.gate.staff.role : null,
   );
   const canDiscard = $derived(!!actingRole && getRoleRank(actingRole) >= MANAGER_RANK);
+  // OFF-06: this till's offline takings, MANAGER+ in the grant only.
+  const takings = $derived.by(() => {
+    const gate = offlineWrite.gate;
+    if (!gate?.ok || getRoleRank(gate.staff.role) < MANAGER_RANK) return null;
+    // The person using the till now must be a manager too (online, the
+    // signed-in role; offline, the unlocked one).
+    if (!actingRole || getRoleRank(actingRole) < MANAGER_RANK) return null;
+    const t = offlineOutbox.takings;
+    return t && t.grantId === gate.grantId && offlineTakingsTotal(t) > 0 ? t : null;
+  });
+  // The grant's caps are rupees: offline selling is for INR businesses (§6.7).
+  const money = (n: number) => formatMoney(n.toFixed(2), 'INR');
 
   const KIND: Record<string, string> = {
     'order.create': 'New order',
@@ -57,7 +76,7 @@
     'order.discount': 'Discount',
     'order.status': 'Order status',
     'kds.itemStatus': 'Kitchen update',
-    'payment.record': 'Cash payment',
+    'payment.record': 'Payment',
     'audit.event': 'Note for the manager',
   };
   function reason(r: OutboxReviewRow): string {
@@ -159,6 +178,16 @@
             }}>Send now</Button
           >
         </section>
+        {#if takings}
+          <section class="px-5 py-4" aria-label="Offline takings" data-offline-takings>
+            <p class="text-sm font-medium text-foreground">
+              Taken offline on this till: {money(offlineTakingsTotal(takings))}
+            </p>
+            <p class="text-sm text-muted-foreground tabular-nums">
+              Cash {money(takings.cash)} · Card {money(takings.card)} · UPI {money(takings.upi)}
+            </p>
+          </section>
+        {/if}
         <section aria-labelledby="sync-attention" class="px-5 py-4">
           <h3 id="sync-attention" class="text-sm font-medium text-foreground">Needs attention</h3>
           {#if rows.length === 0}

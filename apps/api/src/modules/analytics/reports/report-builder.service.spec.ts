@@ -110,7 +110,7 @@ beforeAll(async () => {
     CREATE TABLE payments (id text PRIMARY KEY, restaurant_id text NOT NULL, order_id text NOT NULL,
       method text NOT NULL DEFAULT 'cash', amount numeric(10,2) NOT NULL DEFAULT 0,
       status text NOT NULL DEFAULT 'completed', deleted_at timestamp(3),
-      settlement_info jsonb, refunds jsonb[] NOT NULL DEFAULT '{}');
+      settlement_info jsonb, refunds jsonb[] NOT NULL DEFAULT '{}', verification text);
     CREATE TABLE refunds (id text PRIMARY KEY, restaurant_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
     CREATE TABLE menu_items (id text PRIMARY KEY, restaurant_id text NOT NULL, categories jsonb NOT NULL,

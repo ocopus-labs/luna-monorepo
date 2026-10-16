@@ -28,6 +28,12 @@ import {
 } from './dto/payment-response.dto';
 import { PaymentService } from './payment.service';
 import {
+  DisputeUpiPaymentDto,
+  UpiVerificationListResponseDto,
+  UpiVerificationQueryDto,
+  UpiVerificationResultDto,
+} from './dto/upi-verification.dto';
+import {
   CreatePaymentDto,
   CreateSplitPaymentDto,
   ProcessRefundDto,
@@ -286,6 +292,82 @@ export class PaymentController {
   }
 
   /** Every member (the order page needs it); contact details for MANAGER+ / ACCOUNTANT only. */
+  /**
+   * Payments › UPI to verify (OFF-06, BE-OFF-11): UPI a till recorded
+   * offline, to check against the bank or soundbox. MANAGER+.
+   */
+  @Get('upi-to-verify')
+  @ApiOkResponse({ type: UpiVerificationListResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async listUpiToVerify(
+    @Param('businessId') businessId: string,
+    @Query() query: UpiVerificationQueryDto,
+  ) {
+    return this.paymentService.listUpiToVerify(businessId, query.status);
+  }
+
+  /** The UPI arrived (OFF-06): `unverified` → `verified`. MANAGER+. */
+  @Post('upi-to-verify/:paymentId/confirm')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: UpiVerificationResultDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  @Throttle({
+    short: { ttl: 2000, limit: 3 },
+    medium: { ttl: 10000, limit: 20 },
+  })
+  async confirmUpiPayment(
+    @Param('businessId') businessId: string,
+    @Param('paymentId') paymentId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.paymentService.confirmUpiPayment(
+      businessId,
+      paymentId,
+      session.user.id,
+    );
+  }
+
+  /**
+   * The UPI never arrived (OFF-06): `unverified` → `disputed`; the order's
+   * balance is a receivable again (never a cancelled invoice). MANAGER+.
+   */
+  @Post('upi-to-verify/:paymentId/dispute')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: UpiVerificationResultDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  @Throttle({
+    short: { ttl: 2000, limit: 3 },
+    medium: { ttl: 10000, limit: 20 },
+  })
+  async disputeUpiPayment(
+    @Param('businessId') businessId: string,
+    @Param('paymentId') paymentId: string,
+    @Body() dto: DisputeUpiPaymentDto,
+    @Session() session: UserSession,
+  ) {
+    return this.paymentService.disputeUpiPayment(
+      businessId,
+      paymentId,
+      session.user.id,
+      dto.note,
+    );
+  }
+
   @Get('order/:orderId')
   async getPaymentsByOrder(
     @Param('businessId') businessId: string,

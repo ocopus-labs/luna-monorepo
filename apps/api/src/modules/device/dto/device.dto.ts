@@ -2,12 +2,15 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsInt,
   IsIn,
   IsNumberString,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from 'class-validator';
 import {
@@ -124,6 +127,16 @@ export class DeviceHeartbeatDto {
   @IsString()
   @Matches(/^[0-9A-Za-z.+-]{1,32}$/)
   appVersion?: string;
+
+  /**
+   * OFF-06 (offline-write-brief §8.3): commands waiting in this device's
+   * outbox. The drawer close screen lists tills that may hold offline sales.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  outboxPending?: number;
 }
 
 // ── Responses ──────────────────────────────────────────────────────────────

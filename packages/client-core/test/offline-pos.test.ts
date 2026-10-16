@@ -15,6 +15,9 @@ import {
   offlineReducerContext,
   provisionalBillData,
   provisionalBillNote,
+  addOfflineTaking,
+  offlineTakingsFor,
+  offlineTakingsTotal,
   tillTrackingUrl,
   syncIndicator,
   unsentKitchenLineIds,
@@ -290,5 +293,25 @@ describe('discountWithinCaps (§2.2, §6.7)', () => {
   });
   it('a fixed amount on an empty bill is never within a cap above 20 %', () => {
     expect(discountWithinCaps({ type: 'fixed', value: 10 }, 0, staff)).toBe(false);
+  });
+});
+
+describe('offline takings (OFF-06, §8.1)', () => {
+  it('are per grant and per tender; another grant starts at zero', () => {
+    let t = offlineTakingsFor(null, 'g1');
+    t = addOfflineTaking(t, 'cash', 100.1);
+    t = addOfflineTaking(t, 'card', 50);
+    t = addOfflineTaking(t, 'upi', 20.2);
+    t = addOfflineTaking(t, 'wallet', 999);
+    expect(t).toEqual({ grantId: 'g1', cash: 100.1, card: 50, upi: 20.2 });
+    expect(offlineTakingsTotal(t)).toBe(170.3);
+    expect(offlineTakingsFor(t, 'g1')).toEqual(t);
+    expect(offlineTakingsFor(t, 'g2')).toEqual({ grantId: 'g2', cash: 0, card: 0, upi: 0 });
+    expect(offlineTakingsFor({ grantId: 'g1', cash: -5, card: 'x' }, 'g1')).toEqual({
+      grantId: 'g1',
+      cash: 0,
+      card: 0,
+      upi: 0,
+    });
   });
 });

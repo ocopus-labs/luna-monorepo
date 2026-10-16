@@ -69,6 +69,14 @@ export interface SyncPricingResult {
   menu: SyncMenu;
   flags: Set<OfflineFlag>;
   repriced: SyncRepricedLine[];
+  /**
+   * OFF-06 (§4.1 fallback): per line index, the unit price the server's own
+   * price book holds for the cited revision when the device's captured price
+   * equals it and the server charges more now. The only bound a later
+   * write-off may use (never the device's figure alone): a price the device
+   * claims that isn't in the book gets no write-off, only the flag.
+   */
+  underCharged: Map<number, number>;
 }
 
 const UNAVAILABLE_REASONS = new Set([
@@ -148,6 +156,16 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
           modifierGroups: book.pricing.modifierGroups,
         }
       : null;
+  // The cited revision's row, verified or not (published too late or too
+  // early for the grant): what the server knows that revision charged.
+  const bookAny: PricingMenu | null =
+    !citedIsCurrent && book
+      ? {
+          items: book.pricing.items,
+          modifierGroups: book.pricing.modifierGroups,
+        }
+      : null;
+  const underCharged = new Map<number, number>();
 
   const lines = input.lines.map((submitted, lineIndex) => {
     // The server chooses the price source; the device's basePrice and option
@@ -250,6 +268,19 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
     if (inCurrent && unavailableNow(current, line)) {
       flags.add('sold_while_unavailable');
     }
+    // §4.1 fallback bound: the device charged the cited revision's own price
+    // (the server's record of it), and the server charges more now.
+    if (captured !== undefined && bookAny) {
+      const known = tryPrice(bookAny, line);
+      const charged = capturedUnitPriceOf(chosen);
+      if (
+        'line' in known &&
+        sameMoney(captured, capturedUnitPriceOf(known.line)) &&
+        captured < charged - 0.005
+      ) {
+        underCharged.set(lineIndex, captured);
+      }
+    }
     return chosen;
   });
 
@@ -271,7 +302,7 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
       ),
     ],
   };
-  return { lines, menu, flags, repriced };
+  return { lines, menu, flags, repriced, underCharged };
 }
 
 /**

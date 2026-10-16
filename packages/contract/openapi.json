@@ -11679,6 +11679,13 @@
           "currency": {
             "type": "string"
           },
+          "devices": {
+            "description": "OFF-06 (brief §8.3): shared tills that may hold offline sales not synced\nyet (they reported unsent commands, or haven't been seen for a while\nsince this session opened). Names and counts only, no money.",
+            "items": {
+              "$ref": "#/components/schemas/DrawerDeviceWarningDto"
+            },
+            "type": "array"
+          },
           "lastClosed": {
             "allOf": [
               {
@@ -11709,7 +11716,8 @@
           "lastClosed",
           "currency",
           "varianceNoteThreshold",
-          "asOf"
+          "asOf",
+          "devices"
         ],
         "type": "object"
       },
@@ -13161,6 +13169,12 @@
           "appVersion": {
             "pattern": "^[0-9A-Za-z.+-]{1,32}$",
             "type": "string"
+          },
+          "outboxPending": {
+            "description": "OFF-06 (offline-write-brief §8.3): commands waiting in this device's\noutbox. The drawer close screen lists tills that may hold offline sales.",
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "number"
           }
         },
         "type": "object"
@@ -13450,6 +13464,58 @@
         },
         "type": "object"
       },
+      "DisputeUpiPaymentDto": {
+        "properties": {
+          "note": {
+            "description": "Why: what the bank statement or soundbox showed. Optional, ≤ 200.",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DrawerDeviceWarningDto": {
+        "properties": {
+          "code": {
+            "description": "The till's device code (`A`), when it has one.",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "description": "ISO, null when never seen.",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outboxPending": {
+            "description": "Unsent commands at its last heartbeat (null: never reported).",
+            "nullable": true,
+            "type": "number"
+          },
+          "reason": {
+            "description": "`unsynced`: reported unsent commands; `silent`: not seen recently.",
+            "enum": [
+              "unsynced",
+              "silent"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "code",
+          "outboxPending",
+          "lastSeenAt",
+          "reason"
+        ],
+        "type": "object"
+      },
       "DrawerHistoryResponseDto": {
         "properties": {
           "sessions": {
@@ -13526,6 +13592,10 @@
               "adjustment"
             ],
             "type": "string"
+          },
+          "late": {
+            "description": "OFF-06: offline cash that synced after the session closed.",
+            "type": "boolean"
           },
           "orderId": {
             "nullable": true,
@@ -13820,6 +13890,13 @@
             "description": "opening + cash in − cash out.",
             "type": "number"
           },
+          "lateCashCount": {
+            "description": "OFF-06: offline cash that arrived after this session closed (already in\nthe sales and expected amount): \"₹X offline cash arrived after close\".",
+            "type": "number"
+          },
+          "lateCashTotal": {
+            "type": "number"
+          },
           "openingAmount": {
             "type": "number"
           },
@@ -13859,7 +13936,9 @@
           "cashInTotal",
           "cashOutCount",
           "cashOutTotal",
-          "expectedAmount"
+          "expectedAmount",
+          "lateCashCount",
+          "lateCashTotal"
         ],
         "type": "object"
       },
@@ -27631,7 +27710,10 @@
                 "late_cash",
                 "upi_unverified",
                 "chain_broken",
-                "clock_suspect"
+                "clock_suspect",
+                "upi_over_offline_cap",
+                "upi_disputed",
+                "offline_price_adjustment"
               ],
               "type": "string"
             },
@@ -27663,7 +27745,10 @@
                 "late_cash",
                 "upi_unverified",
                 "chain_broken",
-                "clock_suspect"
+                "clock_suspect",
+                "upi_over_offline_cap",
+                "upi_disputed",
+                "offline_price_adjustment"
               ],
               "type": "string"
             },
@@ -27692,7 +27777,10 @@
                 "late_cash",
                 "upi_unverified",
                 "chain_broken",
-                "clock_suspect"
+                "clock_suspect",
+                "upi_over_offline_cap",
+                "upi_disputed",
+                "offline_price_adjustment"
               ],
               "type": "string"
             },
@@ -31046,7 +31134,10 @@
                 "late_cash",
                 "upi_unverified",
                 "chain_broken",
-                "clock_suspect"
+                "clock_suspect",
+                "upi_over_offline_cap",
+                "upi_disputed",
+                "offline_price_adjustment"
               ],
               "type": "string"
             },
@@ -31187,7 +31278,10 @@
                 "late_cash",
                 "upi_unverified",
                 "chain_broken",
-                "clock_suspect"
+                "clock_suspect",
+                "upi_over_offline_cap",
+                "upi_disputed",
+                "offline_price_adjustment"
               ],
               "type": "string"
             },
@@ -31297,7 +31391,10 @@
                 "late_cash",
                 "upi_unverified",
                 "chain_broken",
-                "clock_suspect"
+                "clock_suspect",
+                "upi_over_offline_cap",
+                "upi_disputed",
+                "offline_price_adjustment"
               ],
               "type": "string"
             },
@@ -31326,7 +31423,10 @@
                 "late_cash",
                 "upi_unverified",
                 "chain_broken",
-                "clock_suspect"
+                "clock_suspect",
+                "upi_over_offline_cap",
+                "upi_disputed",
+                "offline_price_adjustment"
               ],
               "type": "string"
             },
@@ -35835,6 +35935,123 @@
           "vpa",
           "merchantName",
           "version"
+        ],
+        "type": "object"
+      },
+      "UpiVerificationItemDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "capturedAt": {
+            "description": "ISO, when the till took it (device time); null if unknown.",
+            "nullable": true,
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "deviceName": {
+            "description": "The till that took it (its name), when known.",
+            "nullable": true,
+            "type": "string"
+          },
+          "offlineRef": {
+            "description": "The till's reference (`A-0042`) printed on the provisional bill.",
+            "nullable": true,
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "description": "ISO, when it synced.",
+            "type": "string"
+          },
+          "upiReference": {
+            "description": "The 12-digit UTR or its last 4, when the cashier typed it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "verification": {
+            "enum": [
+              "unverified",
+              "verified",
+              "disputed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "verification",
+          "paymentId",
+          "orderId",
+          "orderNumber",
+          "offlineRef",
+          "amount",
+          "currency",
+          "capturedAt",
+          "recordedAt",
+          "upiReference",
+          "deviceName"
+        ],
+        "type": "object"
+      },
+      "UpiVerificationListResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UpiVerificationItemDto"
+            },
+            "type": "array"
+          },
+          "openCount": {
+            "description": "Unverified UPI payments open now (the tab's count).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "openCount"
+        ],
+        "type": "object"
+      },
+      "UpiVerificationResultDto": {
+        "properties": {
+          "balanceDue": {
+            "description": "The order's balance and status after the decision.",
+            "type": "number"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "verification": {
+            "enum": [
+              "unverified",
+              "verified",
+              "disputed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "verification",
+          "paymentId",
+          "orderId",
+          "balanceDue",
+          "paymentStatus"
         ],
         "type": "object"
       },
@@ -56938,7 +57155,6 @@
             "description": ""
           }
         },
-        "summary": "Every member (the order page needs it); contact details for MANAGER+ / ACCOUNTANT only.",
         "tags": [
           "Payment"
         ]
@@ -57221,6 +57437,138 @@
           }
         },
         "summary": "Cash-basis summary for a labelled period (BE-FIN-10, D2). MANAGER+ and\nACCOUNTANT only (BE-FIN-04). Uncached: the page refetches it after a\nrefund and must see it.",
+        "tags": [
+          "Payment"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/payments/upi-to-verify": {
+      "get": {
+        "operationId": "PaymentController_listUpiToVerify",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "verified",
+                "disputed",
+                "unverified"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpiVerificationListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Every member (the order page needs it); contact details for MANAGER+ / ACCOUNTANT only.",
+        "tags": [
+          "Payment"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/payments/upi-to-verify/{paymentId}/confirm": {
+      "post": {
+        "operationId": "PaymentController_confirmUpiPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "paymentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpiVerificationResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The UPI arrived (OFF-06): `unverified` → `verified`. MANAGER+.",
+        "tags": [
+          "Payment"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/payments/upi-to-verify/{paymentId}/dispute": {
+      "post": {
+        "operationId": "PaymentController_disputeUpiPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "paymentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeUpiPaymentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpiVerificationResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The UPI never arrived (OFF-06): `unverified` → `disputed`; the order's\nbalance is a receivable again (never a cancelled invoice). MANAGER+.",
         "tags": [
           "Payment"
         ]

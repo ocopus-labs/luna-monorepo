@@ -173,6 +173,22 @@ export async function setSharedMode(mode: DeviceMode): Promise<void> {
   applySelf(await setOwnDeviceMode(deviceClient(), shared.deviceId, mode));
 }
 
+/**
+ * OFF-06 (offline-write-brief §8.3): tell the API how many commands wait in
+ * this till's outbox, so the drawer close screen can say "Till A may hold
+ * offline sales". Best effort: a failure is retried with the next change.
+ */
+export async function reportOutboxPending(count: number): Promise<boolean> {
+  const shared = deviceProfile.shared;
+  if (!shared || !bearerTransport()) return false;
+  try {
+    applySelf(await deviceHeartbeat(deviceClient(), shared.deviceId, undefined, count));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 let beat: Promise<void> | null = null;
 
 /**

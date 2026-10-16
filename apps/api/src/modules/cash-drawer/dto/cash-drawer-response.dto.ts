@@ -30,6 +30,12 @@ export class DrawerTotalsDto {
   cashOutTotal: number;
   /** opening + cash in − cash out. */
   expectedAmount: number;
+  /**
+   * OFF-06: offline cash that arrived after this session closed (already in
+   * the sales and expected amount): "₹X offline cash arrived after close".
+   */
+  lateCashCount: number;
+  lateCashTotal: number;
 }
 
 export class DrawerMovementDto {
@@ -43,6 +49,8 @@ export class DrawerMovementDto {
   paymentId: string | null;
   performedBy: DrawerUserDto | null;
   performedAt: string;
+  /** OFF-06: offline cash that synced after the session closed. */
+  late?: boolean;
 }
 
 export class DrawerSessionDto {
@@ -95,6 +103,25 @@ export class CurrentDrawerResponseDto {
   varianceNoteThreshold: number;
   /** When these figures were computed (ISO). */
   asOf: string;
+  /**
+   * OFF-06 (brief §8.3): shared tills that may hold offline sales not synced
+   * yet (they reported unsent commands, or haven't been seen for a while
+   * since this session opened). Names and counts only, no money.
+   */
+  devices: DrawerDeviceWarningDto[];
+}
+
+export class DrawerDeviceWarningDto {
+  id: string;
+  name: string;
+  /** The till's device code (`A`), when it has one. */
+  code: string | null;
+  /** Unsent commands at its last heartbeat (null: never reported). */
+  outboxPending: number | null;
+  /** ISO, null when never seen. */
+  lastSeenAt: string | null;
+  /** `unsynced`: reported unsent commands; `silent`: not seen recently. */
+  reason: 'unsynced' | 'silent';
 }
 
 export class DrawerSessionResponseDto {

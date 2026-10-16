@@ -536,11 +536,20 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
   async heartbeat(
     device: RequestDevice,
     appVersion: string | undefined,
+    outboxPending?: number,
     now: Date = new Date(),
   ): Promise<DeviceHeartbeatResponseDto> {
     const row = await this.prisma.device.update({
       where: { id: device.id },
-      data: { lastSeenAt: now, ...(appVersion ? { appVersion } : {}) },
+      data: {
+        lastSeenAt: now,
+        ...(appVersion ? { appVersion } : {}),
+        // OFF-06: unsent outbox commands, for the drawer close warning.
+        ...(outboxPending !== undefined && {
+          outboxPending,
+          outboxPendingAt: now,
+        }),
+      },
     });
     return {
       id: row.id,

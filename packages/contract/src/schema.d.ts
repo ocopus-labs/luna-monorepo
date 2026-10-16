@@ -6668,7 +6668,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every member (the order page needs it); contact details for MANAGER+ / ACCOUNTANT only. */
         get: operations["PaymentController_getPaymentsByOrder"];
         put?: never;
         post?: never;
@@ -6782,6 +6781,60 @@ export interface paths {
         get: operations["PaymentController_getPaymentSummary"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/payments/upi-to-verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every member (the order page needs it); contact details for MANAGER+ / ACCOUNTANT only. */
+        get: operations["PaymentController_listUpiToVerify"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/payments/upi-to-verify/{paymentId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The UPI arrived (OFF-06): `unverified` → `verified`. MANAGER+. */
+        post: operations["PaymentController_confirmUpiPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/payments/upi-to-verify/{paymentId}/dispute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The UPI never arrived (OFF-06): `unverified` → `disputed`; the order's
+         *     balance is a receivable again (never a cancelled invoice). MANAGER+.
+         */
+        post: operations["PaymentController_disputeUpiPayment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13862,6 +13915,12 @@ export interface components {
             /** @description The caller counts blind (no expected amount, difference or totals). */
             blind: boolean;
             currency: string;
+            /**
+             * @description OFF-06 (brief §8.3): shared tills that may hold offline sales not synced
+             *     yet (they reported unsent commands, or haven't been seen for a while
+             *     since this session opened). Names and counts only, no money.
+             */
+            devices: components["schemas"]["DrawerDeviceWarningDto"][];
             /** @description The most recent closed session, shown on the "Drawer closed" state. */
             lastClosed: components["schemas"]["DrawerLastCloseDto"] | null;
             session: components["schemas"]["DrawerSessionDetailDto"] | null;
@@ -14272,6 +14331,11 @@ export interface components {
         };
         DeviceHeartbeatDto: {
             appVersion?: string;
+            /**
+             * @description OFF-06 (offline-write-brief §8.3): commands waiting in this device's
+             *     outbox. The drawer close screen lists tills that may hold offline sales.
+             */
+            outboxPending?: number;
         };
         DeviceHeartbeatResponseDto: {
             /** @description The paired business (shared devices); null for personal. */
@@ -14354,6 +14418,25 @@ export interface components {
             /** @description Minutes a ready order stays on the public board (D4; default 5). */
             readyWindowMinutes?: number;
         };
+        DisputeUpiPaymentDto: {
+            /** @description Why: what the bank statement or soundbox showed. Optional, ≤ 200. */
+            note?: string;
+        };
+        DrawerDeviceWarningDto: {
+            /** @description The till's device code (`A`), when it has one. */
+            code: string | null;
+            id: string;
+            /** @description ISO, null when never seen. */
+            lastSeenAt: string | null;
+            name: string;
+            /** @description Unsent commands at its last heartbeat (null: never reported). */
+            outboxPending: number | null;
+            /**
+             * @description `unsynced`: reported unsent commands; `silent`: not seen recently.
+             * @enum {string}
+             */
+            reason: "unsynced" | "silent";
+        };
         DrawerHistoryResponseDto: {
             sessions: components["schemas"]["DrawerSessionDto"][];
             total: number;
@@ -14374,6 +14457,8 @@ export interface components {
             id: string;
             /** @enum {string} */
             kind: "refund" | "sale" | "split_sale" | "payout" | "adjustment";
+            /** @description OFF-06: offline cash that synced after the session closed. */
+            late?: boolean;
             orderId: string | null;
             orderNumber: string | null;
             paymentId: string | null;
@@ -14456,6 +14541,12 @@ export interface components {
             cashOutTotal: number;
             /** @description opening + cash in − cash out. */
             expectedAmount: number;
+            /**
+             * @description OFF-06: offline cash that arrived after this session closed (already in
+             *     the sales and expected amount): "₹X offline cash arrived after close".
+             */
+            lateCashCount: number;
+            lateCashTotal: number;
             openingAmount: number;
             /** @description Cash paid out of the drawer (not offered in the web app yet). */
             payoutsCount: number;
@@ -18535,13 +18626,13 @@ export interface components {
         };
         ResolveSyncReviewDto: {
             /** @description The flags the manager looked at. Only flags the order carries count; a flag a later command adds re-opens the order. */
-            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
         };
         ResolveSyncReviewResponseDto: {
-            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
             orderId: string;
             reviewedAt: string;
-            reviewedFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+            reviewedFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
         };
         RestockPartDto: {
             /** @enum {string} */
@@ -19509,7 +19600,7 @@ export interface components {
             attempts?: number;
             /** @description From ERROR_CODES. */
             code?: string;
-            flags?: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+            flags?: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
             id: string;
             message?: string;
             /** @enum {string} */
@@ -19550,7 +19641,7 @@ export interface components {
             figures?: {
                 [key: string]: number;
             };
-            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
             /** @description Command kind (`order.create`, `payment.record`, …). */
             kind: string;
         };
@@ -19578,11 +19669,11 @@ export interface components {
             details: components["schemas"]["SyncReviewDetailDto"][];
             deviceId?: string | null;
             deviceName?: string | null;
-            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
             /** @description `A1-0042` */
             offlineRef?: string | null;
             /** @description Flags not yet acknowledged (empty when resolved). */
-            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect")[];
+            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
             orderId: string;
             orderNumber: string;
             paymentStatus: string;
@@ -21009,6 +21100,39 @@ export interface components {
             version: number;
             /** @description UPI id (`merchant@bank`); empty when not set. */
             vpa: string;
+        };
+        UpiVerificationItemDto: {
+            amount: number;
+            /** @description ISO, when the till took it (device time); null if unknown. */
+            capturedAt: string | null;
+            currency: string;
+            /** @description The till that took it (its name), when known. */
+            deviceName: string | null;
+            /** @description The till's reference (`A-0042`) printed on the provisional bill. */
+            offlineRef: string | null;
+            orderId: string;
+            orderNumber: string;
+            paymentId: string;
+            /** @description ISO, when it synced. */
+            recordedAt: string;
+            /** @description The 12-digit UTR or its last 4, when the cashier typed it. */
+            upiReference: string | null;
+            /** @enum {string} */
+            verification: "unverified" | "verified" | "disputed";
+        };
+        UpiVerificationListResponseDto: {
+            items: components["schemas"]["UpiVerificationItemDto"][];
+            /** @description Unverified UPI payments open now (the tab's count). */
+            openCount: number;
+        };
+        UpiVerificationResultDto: {
+            /** @description The order's balance and status after the decision. */
+            balanceDue: number;
+            orderId: string;
+            paymentId: string;
+            paymentStatus: string;
+            /** @enum {string} */
+            verification: "unverified" | "verified" | "disputed";
         };
         UploadImageDto: {
             /**
@@ -32754,6 +32878,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentSummaryResponseDto"];
+                };
+            };
+        };
+    };
+    PaymentController_listUpiToVerify: {
+        parameters: {
+            query?: {
+                status?: "verified" | "disputed" | "unverified";
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpiVerificationListResponseDto"];
+                };
+            };
+        };
+    };
+    PaymentController_confirmUpiPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                paymentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpiVerificationResultDto"];
+                };
+            };
+        };
+    };
+    PaymentController_disputeUpiPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                paymentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisputeUpiPaymentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpiVerificationResultDto"];
                 };
             };
         };

@@ -266,7 +266,7 @@ test.describe('OFF-04: the offline till @spa', () => {
       count = await captured(page, count);
       await expectNoA11yViolations(page);
       await shoot(page, 'offline-order');
-      await dialog.getByRole('button', { name: /Take cash/ }).click();
+      await dialog.getByRole('button', { name: /Take payment/ }).click();
       await page
         .locator('[data-offline-cash]')
         .getByRole('button', { name: /^Record .* cash$/ })
