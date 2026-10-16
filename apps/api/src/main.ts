@@ -1,6 +1,9 @@
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { IncomingMessage, ServerResponse } from 'http';
 import { Logger, ValidationPipe, type LogLevel } from '@nestjs/common';
+import cors from 'cors';
 import { AppModule } from './app.module';
 import dotenv from 'dotenv';
 import * as bodyParser from 'body-parser';
@@ -31,6 +34,28 @@ import { assertPiiKeysConsistent } from './lib/crypto/pii-keys';
 import { assertAiProviderEnv } from './lib/ai/ai-provider-mode';
 import { smsSenderBootWarning } from './lib/sms/sms-boot-check';
 import { configureKeepAlive } from './lib/common/utils/http-server.util';
+import {
+  appendVary,
+  compileTrustProxy,
+  resolveHttpPlatform,
+  resolveTrustProxy,
+} from './lib/http';
+
+/** The Express-style middleware signature both platforms run (`app.use`). */
+type Middleware = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  next: (err?: unknown) => void,
+) => void;
+/**
+ * `app.use` as both NestExpressApplication and NestFastifyApplication take
+ * it: one handler per call, because @fastify/middie ignores any after the
+ * first (Express would run them all).
+ */
+interface UsesMiddleware {
+  use(path: string, fn: Middleware): unknown;
+  use(fn: Middleware): unknown;
+}
 
 dotenv.config();
 
@@ -133,18 +158,10 @@ validateEnv();
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  // Disable body parser for Better Auth
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    bodyParser: false,
-    logger: resolveLogLevels(process.env.LOG_LEVELS),
-  });
-
-  // Run onModuleDestroy / onApplicationShutdown on SIGTERM/SIGINT (every
-  // rolling deploy): closes BullMQ workers (waiting for active jobs instead of
-  // leaving them stalled to re-run elsewhere), the scheduler, Prisma, Redis
-  // clients and the HTTP server. Give the container a stop grace period of at
-  // least 30 s so in-flight jobs can finish (INF-09).
-  app.enableShutdownHooks();
+  // HTTP_PLATFORM=express (default) | fastify. Same middleware, same order,
+  // same routes on both; see lib/http/fastify-platform.ts for the bridge.
+  const platform = resolveHttpPlatform();
+  const logLevels = resolveLogLevels(process.env.LOG_LEVELS);
 
   // Trust the reverse proxy so req.ip is the real client rather than the
   // proxy's own address. Anything keyed on req.ip (the throttler, audit logs,
@@ -158,20 +175,58 @@ async function bootstrap() {
   // address that proxy saw, and anything a client prepends to
   // X-Forwarded-For beyond that one hop is ignored. Outside production the
   // default is "loopback". Raise the hop count only if there really are more
-  // proxies that each append to X-Forwarded-For (INF-05).
+  // proxies that each append to X-Forwarded-For (INF-05). Fastify's
+  // `trustProxy` takes the same values with the same meaning.
   const trustProxy = resolveTrustProxy(process.env.TRUST_PROXY);
-  app.set('trust proxy', trustProxy);
+
+  // Disable body parser for Better Auth
+  let app: NestExpressApplication | NestFastifyApplication;
+  let fastifyPlatform: typeof import('./lib/http/fastify-platform') | undefined;
+  if (platform === 'fastify') {
+    fastifyPlatform = await import('./lib/http/fastify-platform');
+    const fastifyApp = await NestFactory.create<NestFastifyApplication>(
+      AppModule,
+      fastifyPlatform.createFastifyAdapter(trustProxy),
+      { bodyParser: false, logger: logLevels },
+    );
+    fastifyPlatform.installFastifyCompat(
+      fastifyApp.getHttpAdapter().getInstance(),
+    );
+    // Socket.IO handshakes never pass through Fastify either: give them the
+    // predicate Fastify compiles for request.ip from the same setting.
+    setSocketTrustProxy(compileTrustProxy(trustProxy));
+    app = fastifyApp;
+  } else {
+    const expressApp = await NestFactory.create<NestExpressApplication>(
+      AppModule,
+      { bodyParser: false, logger: logLevels },
+    );
+    expressApp.set('trust proxy', trustProxy);
+    // Socket.IO handshakes never pass through Express, so they get no req.ip.
+    // Give the socket path Express's compiled predicate, so a socket's client
+    // IP (the WebSocket throttle key) follows the same TRUST_PROXY rules.
+    setSocketTrustProxy(
+      expressApp
+        .getHttpAdapter()
+        .getInstance()
+        .get('trust proxy fn') as TrustProxyFn,
+    );
+    app = expressApp;
+  }
+  logger.log(`HTTP platform = ${platform}`);
   logger.log(`trust proxy = ${JSON.stringify(trustProxy)}`);
-  // Socket.IO handshakes never pass through Express, so they get no req.ip.
-  // Give the socket path Express's compiled predicate, so a socket's client
-  // IP (the WebSocket throttle key) follows the same TRUST_PROXY rules.
-  setSocketTrustProxy(
-    app.getHttpAdapter().getInstance().get('trust proxy fn') as TrustProxyFn,
-  );
+  const http = app as unknown as UsesMiddleware;
+
+  // Run onModuleDestroy / onApplicationShutdown on SIGTERM/SIGINT (every
+  // rolling deploy): closes BullMQ workers (waiting for active jobs instead of
+  // leaving them stalled to re-run elsewhere), the scheduler, Prisma, Redis
+  // clients and the HTTP server. Give the container a stop grace period of at
+  // least 30 s so in-flight jobs can finish (INF-09).
+  app.enableShutdownHooks();
 
   // Pass the resolved client IP to Better Auth (whose limiter reads only
   // headers) in a header a client cannot set. Runs before both auth handlers.
-  app.use(clientIpHeaderMiddleware);
+  http.use(clientIpHeaderMiddleware);
 
   // Socket.IO fan-out across instances (INF-11). Without Redis, the default
   // in-process adapter is used (single instance only).
@@ -193,104 +248,127 @@ async function bootstrap() {
   // Every response varies by Origin (the delegate sends no CORS headers for
   // an absent or unknown origin), so a shared cache never serves one
   // origin's answer to another.
-  app.use((_req: unknown, res: { vary: (field: string) => void }, next: () => void) => {
-    res.vary('Origin');
+  http.use((_req, res, next) => {
+    appendVary(res, 'Origin');
     next();
   });
-  app.enableCors(corsOptionsDelegate);
+  if (platform === 'fastify') {
+    // The `cors` middleware Nest's Express adapter installs for
+    // enableCors(), run the same way, so headers are byte-for-byte the same.
+    http.use(cors(corsOptionsDelegate) as Middleware);
+  } else {
+    app.enableCors(corsOptionsDelegate);
+  }
 
   // Registered devices (TAURI-03): verify a device-signed request before
   // Better Auth or any route sees it, and strip forged internal stamps from
   // every request. Browser requests carry no device headers and pass as is.
-  app.use(createDeviceAuthMiddleware(app.get(DeviceService)));
+  http.use(
+    createDeviceAuthMiddleware(app.get(DeviceService)) as unknown as Middleware,
+  );
 
-  // Mount Better Auth handler directly at Express level
+  // Mount Better Auth handler directly at the HTTP platform level
   // NestJS middleware forRoutes('/api/auth') doesn't match sub-paths in path-to-regexp v8+
   const betterAuthService = app.get(BetterAuthService);
-  const authHandler = toNodeHandler(betterAuthService.instance as any);
+  const authHandler = toNodeHandler(
+    betterAuthService.instance as any,
+  ) as unknown as Middleware;
   // A support (impersonation) session can't change sign-in settings (D16):
   // Better Auth sits outside the Nest guards, so it's refused here.
-  app.use(
-    '/api/auth',
-    createImpersonationAuthMiddleware(betterAuthService.api as any),
-  );
-  app.use('/api/auth', authHandler);
+  const impersonationGuard = createImpersonationAuthMiddleware(
+    betterAuthService.api as any,
+  ) as unknown as Middleware;
 
-  // Mount the customer Better Auth handler on Express at /api/customer-auth.
-  // The middleware must run first: it rejects untrusted origins (Better Auth's
-  // own check does not cover the OTP send route) and establishes the async
-  // context carrying the client IP into the sendOTP callback.
-  const customerAuthHandler = toNodeHandler(app.get(CUSTOMER_AUTH_INSTANCE));
-  app.use('/api/customer-auth', createCustomerAuthRequestMiddleware());
-  app.use('/api/customer-auth', customerAuthHandler);
+  // The customer Better Auth handler at /api/customer-auth. The middleware
+  // must run first: it rejects untrusted origins (Better Auth's own check does
+  // not cover the OTP send route) and establishes the async context carrying
+  // the client IP into the sendOTP callback.
+  const customerAuthHandler = toNodeHandler(
+    app.get(CUSTOMER_AUTH_INSTANCE),
+  ) as unknown as Middleware;
+  const customerAuthGuard =
+    createCustomerAuthRequestMiddleware() as unknown as Middleware;
+
+  if (fastifyPlatform) {
+    // Not middie's path mounts: they strip the prefix from req.url, and
+    // Better Auth routes on the full URL.
+    http.use(
+      fastifyPlatform.mountAt('/api/auth', impersonationGuard, authHandler),
+    );
+    http.use(
+      fastifyPlatform.mountAt(
+        '/api/customer-auth',
+        customerAuthGuard,
+        customerAuthHandler,
+      ),
+    );
+  } else {
+    http.use('/api/auth', impersonationGuard);
+    http.use('/api/auth', authHandler);
+    http.use('/api/customer-auth', customerAuthGuard);
+    http.use('/api/customer-auth', customerAuthHandler);
+  }
 
   // Apply raw body capture for webhook routes BEFORE any other middleware.
   // This must be done first to capture the raw body for signature verification.
-  // Express mounts middleware as a path prefix, so these entries cover both
-  // the platform-level routes (e.g. /webhook/stripe) and the per-business
+  // Both platforms mount middleware as a path prefix, so these entries cover
+  // both the platform-level routes (e.g. /webhook/stripe) and the per-business
   // variants (e.g. /webhook/stripe/<businessId>).
   const captureRawBody = bodyParser.json({
     verify: (req: any, _res, buf) => {
       req.rawBody = buf.toString('utf8');
     },
-  });
+  }) as Middleware;
 
-  app.use('/webhook/dodo', captureRawBody);
-  app.use('/webhook/razorpay', captureRawBody);
-  app.use('/webhook/stripe', captureRawBody);
+  http.use('/webhook/dodo', captureRawBody);
+  http.use('/webhook/razorpay', captureRawBody);
+  http.use('/webhook/stripe', captureRawBody);
   // Platform billing on Razorpay (BE-RZP-08): its own route, a 1 MB cap.
   // `type: '*/*'` so a wrong content type still reaches the signature check
   // (and fails it) instead of skipping the capture.
-  app.use(
+  const rawBodyOnly: Middleware = (req, _res, next) => {
+    const r = req as IncomingMessage & { body?: unknown; rawBody?: string };
+    if (Buffer.isBuffer(r.body)) {
+      r.rawBody = r.body.toString('utf8');
+      r.body = {};
+    }
+    next();
+  };
+  // One handler per use() call: @fastify/middie takes a single function per
+  // path and silently ignores the rest.
+  http.use(
     '/webhook/rzp-billing',
-    bodyParser.raw({ type: '*/*', limit: '1mb' }),
-    (
-      req: { body?: unknown; rawBody?: string },
-      _res: unknown,
-      next: () => void,
-    ) => {
-      if (Buffer.isBuffer(req.body)) {
-        req.rawBody = req.body.toString('utf8');
-        req.body = {};
-      }
-      next();
-    },
+    bodyParser.raw({ type: '*/*', limit: '1mb' }) as Middleware,
   );
+  http.use('/webhook/rzp-billing', rawBodyOnly);
 
   // Meta WhatsApp webhook (WA-04): the raw body for X-Hub-Signature-256,
   // 1 MB cap, any content type (a wrong one still fails the signature).
-  app.use(
+  http.use(
     '/webhook/whatsapp',
-    bodyParser.raw({ type: '*/*', limit: '1mb' }),
-    (
-      req: { body?: unknown; rawBody?: string },
-      _res: unknown,
-      next: () => void,
-    ) => {
-      if (Buffer.isBuffer(req.body)) {
-        req.rawBody = req.body.toString('utf8');
-        req.body = {};
-      }
-      next();
-    },
+    bodyParser.raw({ type: '*/*', limit: '1mb' }) as Middleware,
   );
+  http.use('/webhook/whatsapp', rawBodyOnly);
 
   // Apply JSON body parser for MCP endpoint
-  app.use('/api/mcp', bodyParser.json());
+  http.use('/api/mcp', bodyParser.json() as Middleware);
 
   // General JSON body parser for all other API routes (5MB limit for base64 image uploads)
-  app.use('/api', bodyParser.json({ limit: '5mb' }));
-  app.use('/api', bodyParser.urlencoded({ extended: true, limit: '5mb' }));
+  http.use('/api', bodyParser.json({ limit: '5mb' }) as Middleware);
+  http.use(
+    '/api',
+    bodyParser.urlencoded({ extended: true, limit: '5mb' }) as Middleware,
+  );
 
   // Parse cookies for impersonation and other cookie-based features
-  app.use(cookieParser());
+  http.use(cookieParser() as Middleware);
 
   // Gzip/deflate compression for all responses except streams. Server-sent
   // events (the assistant's streamed reply) must not go through zlib: nothing
   // flushes it, so chunks would be buffered and arrive in bursts or at the end
   // (INF-18). The filter runs when headers are written, so the SSE handler's
   // Content-Type is visible here.
-  app.use(
+  http.use(
     compression({
       threshold: 1024, // Only compress responses > 1KB
       filter: (req, res) => {
@@ -301,7 +379,7 @@ async function bootstrap() {
         if (req.headers.accept?.includes('text/event-stream')) return false;
         return compression.filter(req, res);
       },
-    }),
+    }) as Middleware,
   );
 
   // Global exception filter — sanitizes error responses and logs
@@ -323,15 +401,45 @@ async function bootstrap() {
   // (see lib/common/utils/global-prefix.ts).
   app.setGlobalPrefix(GLOBAL_PREFIX, GLOBAL_PREFIX_OPTIONS);
 
+  if (fastifyPlatform) {
+    // Modules register their middleware and parsers here (the Better Auth
+    // module installs its own on Fastify); the body-parser hand-off has to
+    // be the last word on parsing, before the server starts.
+    await app.init();
+    fastifyPlatform.installPassthroughBodyParsers(
+      (app as NestFastifyApplication).getHttpAdapter().getInstance(),
+    );
+  }
+
   // Idle keep-alive must outlast the reverse proxy's pooled-connection
   // timeout (Node's 5 s default causes 502s behind Traefik/ALB and a
   // reconnect per request for clients that pause between calls).
   configureKeepAlive(app.getHttpServer());
 
   const port = process.env.PORT ?? 3000;
-  await app.listen(port);
+  if (fastifyPlatform) {
+    // Fastify binds to localhost unless told otherwise; Express (Node's
+    // default) binds every interface, which a container needs.
+    await listenOnAllInterfaces(app as NestFastifyApplication, port);
+  } else {
+    await app.listen(port);
+  }
   logger.log(`Server is running on port ${port}`);
 }
+
+/** `::` (dual-stack, Node's own default) or, without IPv6, `0.0.0.0`. */
+async function listenOnAllInterfaces(
+  app: NestFastifyApplication,
+  port: string | number,
+): Promise<void> {
+  try {
+    await app.listen(port, '::');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EAFNOSUPPORT') throw err;
+    await app.listen(port, '0.0.0.0');
+  }
+}
+
 const LOG_LEVELS: readonly LogLevel[] = [
   'fatal',
   'error',
@@ -359,16 +467,6 @@ function resolveLogLevels(raw: string | undefined): LogLevel[] {
   return process.env.NODE_ENV === 'production'
     ? ['fatal', 'error', 'warn', 'log']
     : [...LOG_LEVELS];
-}
-
-/** Parses TRUST_PROXY into the value Express's `trust proxy` setting expects. */
-function resolveTrustProxy(raw: string | undefined): boolean | number | string {
-  const value = raw?.trim();
-  if (!value) return process.env.NODE_ENV === 'production' ? 1 : 'loopback';
-  if (value === 'true') return true;
-  if (value === 'false') return false;
-  if (/^\d+$/.test(value)) return Number(value);
-  return value;
 }
 
 bootstrap();

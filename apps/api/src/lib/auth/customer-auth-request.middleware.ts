@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { frontendOrigins, resolveClientIp } from '../common/utils';
 import { runWithCustomerOtpContext } from './customer-otp-context';
+import { sendJson } from '../http/node-response';
 
 /**
  * Guards the Better Auth customer handler, which is mounted directly on Express
@@ -43,9 +44,10 @@ export function createCustomerAuthRequestMiddleware() {
           { event: 'customer.auth_origin_rejected', origin, path: req.path },
           'Rejected customer auth request from untrusted origin',
         );
-        res
-          .status(403)
-          .json({ message: 'Invalid origin', code: 'INVALID_ORIGIN' });
+        sendJson(res, 403, {
+          message: 'Invalid origin',
+          code: 'INVALID_ORIGIN',
+        });
         return;
       }
     }

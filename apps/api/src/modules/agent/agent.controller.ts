@@ -59,6 +59,7 @@ import {
 } from './agent-session.service';
 import { resolveToolApprovalSecret } from './tool-approval-secret';
 import { AgentFeedbackService } from './agent-feedback.service';
+import { toNodeResponse } from 'src/lib/http';
 import {
   AgentChatDto,
   AgentConsentDto,
@@ -562,6 +563,9 @@ export class AgentController {
     // client could hand back a fabricated tool result; it is refused outright.
     const userParts = dto.message ? checkUserMessage(dto.message) : undefined;
 
+    // The UI message stream writes to the Node response (a hijacked Fastify
+    // reply under HTTP_PLATFORM=fastify; the Express response as is).
+    const nodeRes = toNodeResponse(res);
     try {
       await this.chat.stream(
         {
@@ -588,17 +592,17 @@ export class AgentController {
             featureGraceExpiresAt: graceExpiryOf(membership),
           },
         },
-        res,
+        nodeRes,
       );
     } catch (err) {
-      if (res.headersSent) {
+      if (nodeRes.headersSent) {
         // The stream already started; the client sees the truncation. Logging
         // is all that's left — writing a JSON error now would corrupt it.
         // Name only: the message can quote the prompt (customer data).
         this.logger.error(
           `Chat stream failed mid-flight: ${err instanceof Error ? err.name : 'error'}`,
         );
-        res.end();
+        nodeRes.end();
         return;
       }
       throw err;

@@ -8,6 +8,7 @@ import {
 } from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
 import type { IncomingHttpHeaders } from 'http';
+import { sendJson } from '../http/node-response';
 import {
   DEVICE_ENROLL_ID,
   DEVICE_HEADERS,
@@ -399,7 +400,7 @@ function refuse(
   result: Exclude<DeviceVerification, { ok: true }>,
 ) {
   const revoked = result.code === 'DEVICE_REVOKED';
-  res.status(401).json({
+  sendJson(res, 401, {
     statusCode: 401,
     message: [
       revoked
@@ -453,7 +454,7 @@ export function createDeviceAuthMiddleware(resolver: DeviceAuthResolver) {
       })
       .catch(() => {
         // Fail closed: a signed request is never let through unchecked.
-        res.status(503).json({
+        sendJson(res, 503, {
           statusCode: 503,
           message: ["Couldn't check the device. Try again in a moment."],
           error: 'Service Unavailable',

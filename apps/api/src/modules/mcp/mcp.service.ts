@@ -11,6 +11,7 @@ import { FixedWindowRateLimiter } from './rate-limiter';
 import { registerAllTools } from './tools';
 import { registerAllResources } from './resources';
 import { PRODUCT_NAME } from 'src/lib/branding/brand';
+import { toNodeHttp } from 'src/lib/http';
 
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 /**
@@ -110,7 +111,8 @@ export class McpService implements OnModuleDestroy {
         return;
       }
       this.sessions.touch(entry);
-      await entry.transport.handleRequest(req, res, body);
+      const node = toNodeHttp(req, res);
+      await entry.transport.handleRequest(node.req, node.res, body);
       return;
     }
 
@@ -143,7 +145,8 @@ export class McpService implements OnModuleDestroy {
 
       const server = this.createServer(apiKeyContext);
       await server.connect(transport);
-      await transport.handleRequest(req, res, body);
+      const node = toNodeHttp(req, res);
+      await transport.handleRequest(node.req, node.res, body);
       return;
     }
 
@@ -167,7 +170,8 @@ export class McpService implements OnModuleDestroy {
       return;
     }
     this.sessions.touch(entry);
-    await entry.transport.handleRequest(req, res);
+    const node = toNodeHttp(req, res);
+    await entry.transport.handleRequest(node.req, node.res);
   }
 
   async handleDeleteRequest(
