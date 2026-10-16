@@ -358,6 +358,7 @@ run('§12.5 outage drill (pos_test, real API)', () => {
         '/api/v1/devices/{deviceId}/offline-grant',
         {
           params: { path: { deviceId } },
+          body: {},
         },
       );
       expect(g.response.status).toBeLessThan(300);

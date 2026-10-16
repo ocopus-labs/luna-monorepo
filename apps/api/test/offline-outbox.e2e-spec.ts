@@ -237,7 +237,7 @@ run('offline outbox → real sync endpoint (pos_test)', () => {
     expect(pin.response.status).toBeLessThan(300);
     const grantRes = await device.api.POST(
       '/api/v1/devices/{deviceId}/offline-grant',
-      { params: { path: { deviceId } } },
+      { params: { path: { deviceId } }, body: {} },
     );
     expect(grantRes.response.status).toBeLessThan(300);
     const grantId = (grantRes.data as Json).grantId as string;
