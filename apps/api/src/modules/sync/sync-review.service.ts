@@ -178,8 +178,24 @@ export class SyncReviewService {
           })
         : [],
       this.prisma.device.findMany({
-        where: { restaurantId: businessId, kind: 'shared' },
-        select: { id: true, name: true, lastSeenAt: true, revokedAt: true },
+        where: {
+          OR: [
+            { restaurantId: businessId, kind: 'shared' },
+            // OFF-04b: an owner's or manager's own device that was granted
+            // offline selling here (its grants are scoped to this business).
+            {
+              kind: 'personal',
+              offlineGrants: { some: { restaurantId: businessId } },
+            },
+          ],
+        },
+        select: {
+          id: true,
+          name: true,
+          kind: true,
+          lastSeenAt: true,
+          revokedAt: true,
+        },
       }),
       this.prisma.deviceSyncState.findMany({
         where: { restaurantId: businessId },
@@ -277,13 +293,23 @@ export class SyncReviewService {
       items,
       open: openCount,
       devices: devices
-        .filter((d) => !d.revokedAt || stateOf.has(d.id))
+        // A personal device is listed only once it synced here (OFF-04b).
+        .filter(
+          (d) =>
+            (!d.revokedAt || stateOf.has(d.id)) &&
+            (d.kind !== 'personal' || stateOf.has(d.id)),
+        )
         .map((d) => {
           const s = stateOf.get(d.id);
           return {
             deviceId: d.id,
             name: d.name,
-            lastSeenAt: d.lastSeenAt?.toISOString() ?? null,
+            // A personal device's last use is account-wide (other
+            // businesses too): this business sees only its own last sync.
+            lastSeenAt:
+              d.kind === 'personal'
+                ? null
+                : (d.lastSeenAt?.toISOString() ?? null),
             lastSeq: s?.lastSeq ?? null,
             chainBrokenAt: s?.chainBrokenAt?.toISOString() ?? null,
             lastSyncAt: s?.updatedAt?.toISOString() ?? null,

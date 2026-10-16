@@ -3,6 +3,8 @@ import {
   OutboxCaptureError,
   STORAGE_KEYS,
   addOfflineTaking,
+  analyticsKeys,
+  financeKeys,
   offlineTakingsFor,
   type OfflineTakings,
   browserStorage,
@@ -47,6 +49,7 @@ import { localAdapter } from '$lib/local/store';
 import { persisted } from '$lib/local/persisted';
 import { IS_SPA } from '$lib/platform';
 import { apiFetch, deviceKeyStore } from '$lib/session/transport';
+import { offlineDevice } from './device.svelte';
 import { pinBridgeRuntime } from './pin-bridge';
 import { reachability } from './reachability.svelte';
 import { offlineWrite } from './write-gate.svelte';
@@ -115,6 +118,7 @@ class OfflineOutbox {
   #reportedPending: number | null = null;
   #reportTimer: ReturnType<typeof setTimeout> | null = null;
   #businessId: string | null = null;
+  #role: string | null = null;
   #sessionUserId: string | null = null;
   #queryClient: QueryClient | null = null;
   #unsub: (() => void) | null = null;
@@ -127,11 +131,13 @@ class OfflineOutbox {
     return this.#businessId;
   }
 
-  /** This shell can keep an outbox (the apps, shared device, paired here). */
-  supported(businessId: string): boolean {
+  /**
+   * This shell can keep an outbox: the apps, on a shared device paired here,
+   * or (OFF-04b) the signed-in owner's or manager's own device.
+   */
+  supported(businessId: string, role: string | null = this.#role): boolean {
     if (!IS_SPA || pinBridgeRuntime() === null) return false;
-    const shared = readShared();
-    return !!shared && shared.business.id === businessId;
+    return offlineDevice.for(businessId, role) !== null;
   }
 
   /** The server can't be reached right now. */
@@ -154,22 +160,150 @@ class OfflineOutbox {
     return offlineWrite.gate?.claims ?? null;
   }
 
-  async start(businessId: string, sessionUserId: string, queryClient: QueryClient): Promise<void> {
+  async start(
+    businessId: string,
+    sessionUserId: string,
+    queryClient: QueryClient,
+    role: string | null = null,
+  ): Promise<void> {
     this.#sessionUserId = sessionUserId;
     this.#queryClient = queryClient;
-    if (this.#businessId === businessId && (this.runtime || this.#starting))
+    const roleChanged = this.#role !== role;
+    this.#role = role;
+    if (this.#businessId === businessId && (this.runtime || this.#starting) && !roleChanged)
       return this.#starting ?? undefined;
     this.stop();
-    if (!this.supported(businessId)) return;
+    await offlineDevice.load();
+    const capture = this.supported(businessId, role) ? offlineDevice.for(businessId, role) : null;
+    // OFF-04b: a personal device that may no longer capture here (the person
+    // was demoted) still sends what it took: a drain-only outbox.
+    const drain =
+      !capture && this.#personalDrainId() && (readUnsent()[businessId] ?? 0) > 0
+        ? { deviceId: this.#personalDrainId()!, kind: 'personal' as const }
+        : null;
+    // And other businesses' unsent sales on this phone keep sending.
+    void this.#drainOthers(businessId);
+    const device = capture ?? drain;
+    if (!device) return;
     this.#businessId = businessId;
-    this.#starting = this.#build(businessId).finally(() => (this.#starting = null));
+    this.drainOnly = !capture;
+    this.#starting = this.#build(businessId, device).finally(() => (this.#starting = null));
     return this.#starting;
   }
 
-  async #build(businessId: string): Promise<void> {
-    const shared = readShared();
+  /**
+   * True when the outbox only sends what is already on the device: no new
+   * captures (the person may no longer sell offline here).
+   */
+  drainOnly = $state(false);
+
+  /** May screens capture into the outbox (not drain-only)? */
+  get capturing(): boolean {
+    return !!this.runtime && !this.drainOnly;
+  }
+
+  /** This install's personal device id, in the app builds (never a shared till). */
+  #personalDrainId(): string | null {
+    if (!IS_SPA || pinBridgeRuntime() === null || readShared()) return null;
+    return offlineDevice.personalId;
+  }
+
+  #drainers = new Map<string, { runtime: OutboxRuntime; unsub: () => void }>();
+
+  /**
+   * Personal devices (OFF-04b): every other business with unsent commands
+   * here gets a drain-only outbox, so its sales send while another business
+   * is open. Each goes when it has nothing left.
+   */
+  async #drainOthers(openBusinessId: string): Promise<void> {
+    const deviceId = this.#personalDrainId();
+    if (!deviceId) return;
+    for (const [bid, count] of Object.entries(readUnsent())) {
+      if (bid === openBusinessId || count <= 0 || this.#drainers.has(bid)) continue;
+      const runtime = await this.#makeRuntime(bid, deviceId, { drain: true }).catch(() => null);
+      if (!runtime) continue;
+      if (this.#businessId === bid || this.#drainers.has(bid)) {
+        runtime.dispose();
+        continue;
+      }
+      // The store starts at zero before it has counted anything: skip it.
+      const initial = runtime.status.get();
+      const unsub = runtime.status.subscribe((s) => {
+        if (s === initial) return;
+        const left = s.pending + s.needsReview + s.failed;
+        writeUnsent(bid, left);
+        if (left === 0 && s.pending === 0) {
+          const d = this.#drainers.get(bid);
+          this.#drainers.delete(bid);
+          queueMicrotask(() => {
+            d?.unsub();
+            d?.runtime.dispose();
+          });
+        }
+      });
+      this.#drainers.set(bid, { runtime, unsub });
+      runtime.replayer.setOnline(reachability.online);
+      void runtime.replayer.kick();
+    }
+  }
+
+  async #makeRuntime(
+    businessId: string,
+    deviceId: string,
+    opts: { drain: boolean },
+  ): Promise<OutboxRuntime | null> {
     const keys = deviceKeyStore();
-    if (!shared || !keys) return;
+    if (!keys) return null;
+    const [bridge, deviceKey, android] = await Promise.all([
+      outboxBridge(),
+      keys.load().catch(() => null),
+      pinBridgeRuntime() === 'capacitor-android'
+        ? import('$lib/native/capacitor-store').catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    if (!bridge || !deviceKey) return null;
+    await bridge.open();
+    const client = createStaffClient({ baseUrl: publicEnv().PUBLIC_API_BASE, fetch: apiFetch() });
+    return createOutboxRuntime({
+      bridge,
+      businessId,
+      deviceId,
+      deviceKey,
+      transport: createSyncTransport(client),
+      context: () =>
+        opts.drain
+          ? Promise.reject(
+              new OutboxCaptureError(
+                'OUTBOX_ITEM_NOT_ON_MENU',
+                'This device only sends what it already took here.',
+              ),
+            )
+          : this.#context(businessId),
+      clock: {
+        now: () => {
+          const c = appLock.clock;
+          return c ? Math.max(Date.now(), c.highWater) + c.skewMs : Date.now();
+        },
+        status: () => {
+          const c = appLock.clock;
+          return {
+            skewMs: c?.skewMs ?? 0,
+            highWater: new Date(c?.highWater ?? Date.now()).toISOString(),
+          };
+        },
+      },
+      refs: () => null,
+      capsFor: () => null,
+      replayer: {
+        ...(android && { lock: android.drainLock() }),
+      },
+    });
+  }
+
+  async #build(businessId: string, device: { deviceId: string }): Promise<void> {
+    const keys = deviceKeyStore();
+    if (!keys) return;
+    const shared = device;
     const [bridge, deviceKey, android] = await Promise.all([
       outboxBridge(),
       keys.load().catch(() => null),
@@ -222,8 +356,13 @@ class OfflineOutbox {
       return;
     }
     this.runtime = runtime;
+    const initial = runtime.status.get();
     this.#unsub = runtime.status.subscribe((s) => {
       this.status = s;
+      // OFF-04b: remembered per business, so another business (or a later
+      // role) keeps draining what this device still holds. Not from the
+      // store's starting zeros (nothing counted yet).
+      if (s !== initial) writeUnsent(businessId, s.pending + s.needsReview + s.failed);
       this.#schedulePendingReport();
     });
     this.refreshTakings();
@@ -236,6 +375,7 @@ class OfflineOutbox {
 
   /** Online: keep the pricing kit fresh beside the grant (§3.8). */
   async refreshPricing(businessId: string): Promise<void> {
+    await offlineDevice.load();
     if (!this.supported(businessId)) return;
     const store = await localAdapter();
     if (!store) return;
@@ -277,6 +417,10 @@ class OfflineOutbox {
   setOnline(online: boolean): void {
     this.runtime?.replayer.setOnline(online);
     if (online) void this.runtime?.replayer.kick();
+    for (const { runtime } of this.#drainers.values()) {
+      runtime.replayer.setOnline(online);
+      if (online) void runtime.replayer.kick();
+    }
   }
 
   /**
@@ -325,6 +469,12 @@ class OfflineOutbox {
     this.runtime = null;
     this.status = null;
     this.#businessId = null;
+    this.drainOnly = false;
+    for (const { runtime, unsub } of this.#drainers.values()) {
+      unsub();
+      runtime.dispose();
+    }
+    this.#drainers.clear();
   }
 
   async #context(businessId: string): Promise<ReducerContext> {
@@ -372,6 +522,11 @@ class OfflineOutbox {
       void qc.invalidateQueries({ queryKey: tablesKeys.list(id) });
       void qc.invalidateQueries({ queryKey: ordersKeys.all(id) });
       void qc.invalidateQueries({ queryKey: inventoryKeys.stockStates(id) });
+      // OFF-04b: the saved figures the device added its unsent sales onto
+      // are replaced by the server's, which now hold them (no double count).
+      void qc.invalidateQueries({ queryKey: ['biz', id, 'owner'] });
+      void qc.invalidateQueries({ queryKey: analyticsKeys.all(id) });
+      void qc.invalidateQueries({ queryKey: financeKeys.payments(id) });
     }, 500);
   }
 
@@ -575,6 +730,26 @@ class OfflineOutbox {
     if (left.length) writeStored(browserStorage(), STORAGE_KEYS.offlinePinLockouts, left);
     else removeStored(browserStorage(), STORAGE_KEYS.offlinePinLockouts);
   }
+}
+
+/** OFF-04b: unsent commands per business on this device (`offline-unsent`). */
+function readUnsent(): Record<string, number> {
+  const v = readStored<unknown>(browserStorage(), STORAGE_KEYS.offlineUnsent);
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, n] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof n === 'number' && Number.isFinite(n) && n > 0) out[k] = n;
+  }
+  return out;
+}
+
+function writeUnsent(businessId: string, count: number): void {
+  const all = readUnsent();
+  if ((all[businessId] ?? 0) === count) return;
+  if (count > 0) all[businessId] = count;
+  else delete all[businessId];
+  if (Object.keys(all).length) writeStored(browserStorage(), STORAGE_KEYS.offlineUnsent, all);
+  else removeStored(browserStorage(), STORAGE_KEYS.offlineUnsent);
 }
 
 /** Lockouts waiting to upload (the storage registry's `offline-pin-lockouts`). */

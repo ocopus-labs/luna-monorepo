@@ -7,6 +7,8 @@ import {
   IsInt,
   IsNumber,
   IsOptional,
+  IsString,
+  Length,
   Max,
   Min,
 } from 'class-validator';
@@ -92,6 +94,18 @@ export class OfflineSettingsResponseDto {
 }
 
 // ── Grant ──────────────────────────────────────────────────────────────────
+
+/**
+ * `POST /devices/:deviceId/offline-grant` body. A shared device sends none
+ * (its business is its pairing). A personal device of an owner or manager
+ * (OFF-04b) names the business it wants to sell offline for.
+ */
+export class OfflineGrantRequestDto {
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  businessId?: string;
+}
 
 /** `POST /devices/:deviceId/offline-grant`. */
 export class OfflineGrantResponseDto {

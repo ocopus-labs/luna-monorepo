@@ -1,5 +1,18 @@
 import type { QueryClient, QueryKey } from '@tanstack/svelte-query';
 import {
+  analyticsKeys,
+  dateKey,
+  fetchHome,
+  fetchOverview,
+  fetchOwnerAlerts,
+  fetchOwnerToday,
+  fetchPaymentList,
+  fetchPaymentSummary,
+  fetchPendingApprovals,
+  financeKeys,
+  isManagerRole,
+  ownerKeys,
+  type PaymentListFilters,
   fetchActiveOrdersRaw,
   fetchFavorites,
   fetchFloorAreasRaw,
@@ -58,11 +71,110 @@ export interface FamilyDef {
   readonly fetch: () => Promise<unknown>;
 }
 
+/** The default payments list on Payments for a period (same key the page builds). */
+export function paymentsListFilters(day: string, pageSize = 20): PaymentListFilters {
+  return {
+    from: day,
+    to: day,
+    status: undefined,
+    method: undefined,
+    limit: pageSize,
+    offset: 0,
+  };
+}
+
+/** Today in the business time zone (`YYYY-MM-DD`). */
+export function businessToday(timeZone: string | null | undefined, now = Date.now()): string {
+  return dateKey(now, { timeZone: timeZone || 'Asia/Kolkata' });
+}
+
+/**
+ * OFF-04b (read-layer-brief §3.4): on an owner's or manager's device, the
+ * business figures the dashboard and Owner home show, so a cold start offline
+ * draws them from the device. MANAGER+ only (never STAFF, never ACCOUNTANT),
+ * each only when the caller's capability set allows the route; the persister
+ * re-checks the role before it writes or shows anything.
+ */
+export function managerFamilies(
+  businessId: string,
+  capabilities: UiCapabilitySet,
+  client: PolicyClient,
+  opts: { role: string | null | undefined; timeZone: string | null | undefined },
+): FamilyDef[] {
+  if (!isManagerRole(opts.role)) return [];
+  const caps = uiCapabilities(capabilities);
+  const can = (id: Parameters<typeof caps.allowed>[0]) => caps.allowed(id);
+  const today = businessToday(opts.timeZone);
+  const out: FamilyDef[] = [];
+  if (can('owner.today')) {
+    out.push({
+      id: 'owner-today',
+      label: 'today’s figures',
+      required: true,
+      queryKey: ownerKeys.today(businessId),
+      fetch: () => fetchOwnerToday(client, businessId),
+    });
+  }
+  if (can('owner.approvals')) {
+    out.push({
+      id: 'owner-approvals',
+      label: 'approvals',
+      required: false,
+      queryKey: ownerKeys.approvals(businessId),
+      fetch: () => fetchPendingApprovals(client, businessId),
+    });
+  }
+  if (can('owner.alerts')) {
+    out.push({
+      id: 'owner-alerts',
+      label: 'alerts',
+      required: false,
+      queryKey: ownerKeys.alerts(businessId),
+      fetch: () => fetchOwnerAlerts(client, businessId),
+    });
+  }
+  out.push({
+    id: 'home',
+    label: 'the dashboard',
+    required: true,
+    queryKey: analyticsKeys.home(businessId, today, today),
+    fetch: () => fetchHome(client, businessId, today, today),
+  });
+  if (can('home.money')) {
+    out.push({
+      id: 'overview',
+      label: 'sales today',
+      required: false,
+      queryKey: analyticsKeys.overview(businessId, today, today),
+      fetch: () => fetchOverview(client, businessId, today, today),
+    });
+  }
+  if (can('payments.summary')) {
+    out.push({
+      id: 'payments-summary',
+      label: 'payments',
+      required: false,
+      queryKey: financeKeys.paymentSummary(businessId, today, today),
+      fetch: () => fetchPaymentSummary(client, businessId, today, today),
+    });
+    const filters = paymentsListFilters(today);
+    out.push({
+      id: 'payments',
+      label: 'payments',
+      required: false,
+      queryKey: financeKeys.paymentList(businessId, filters),
+      fetch: () => fetchPaymentList(client, businessId, filters),
+    });
+  }
+  return out;
+}
+
 /** The families the offline screens read, for this caller. */
 export function offlineFamilies(
   businessId: string,
   capabilities: UiCapabilitySet,
   client: PolicyClient,
+  opts: { role?: string | null; timeZone?: string | null; personal?: boolean } = {},
 ): FamilyDef[] {
   const caps = uiCapabilities(capabilities);
   const can = (id: Parameters<typeof caps.allowed>[0]) => caps.allowed(id);
@@ -146,6 +258,17 @@ export function offlineFamilies(
       queryKey: ['biz', businessId, 'orders', 'kds', 'all'] as const,
       fetch: () => fetchActiveOrdersRaw(client, businessId, { stationId: null, kitchen: true }),
     });
+  }
+  // OFF-04b: an owner's or manager's own device also keeps the business
+  // figures. A shared till doesn't (many people use it; its readiness is
+  // the till's families only).
+  if (opts.personal) {
+    out.push(
+      ...managerFamilies(businessId, capabilities, client, {
+        role: opts.role,
+        timeZone: opts.timeZone,
+      }),
+    );
   }
   return out;
 }

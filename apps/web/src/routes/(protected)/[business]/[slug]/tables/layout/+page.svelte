@@ -7,6 +7,7 @@
     fetchOrder,
     findFreePosition,
     legacyLayouts,
+    localSeats,
     fetchFloorAreasRaw,
     floorAreasSelect,
     floorKeys,
@@ -33,6 +34,8 @@
   } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
   import { persisted } from '$lib/local/persisted';
+  import { useLocalFigures } from '$lib/offline/local-figures.svelte';
+  import { offlineState } from '$lib/offline/status.svelte';
   import { nextTableNumber } from '@ocopus/domain/browser';
   import {
     Button,
@@ -132,11 +135,35 @@
   const areaNames = $derived(
     new Map((areas.data?.layouts ?? []).map((l) => [l.area.id, l.area.name])),
   );
+  // OFF-04b: a table this device seated (an order not sent yet) shows taken.
+  const local = useLocalFigures(
+    () => w.page.businessId,
+    () => w.page.timezone,
+  );
+  const seats = $derived(localSeats(local.views));
+  const offline = $derived(offlineState.active);
   const all = $derived(
     (tables.data ?? []).map((x) => {
       const id = areas.data?.areaOf.get(x.id);
       const name = id ? areaNames.get(id) : null;
-      return name ? { ...x, section: name } : x;
+      const seat = x.status === 'available' ? seats.get(x.id) : undefined;
+      const seated = seat
+        ? {
+            ...x,
+            status: 'occupied',
+            session: {
+              orderId: seat.orderId,
+              orderNumber: seat.label,
+              startedAt: seat.startedAt,
+              guests: null,
+              source: 'order',
+              reservationId: null,
+              totalMinor: seat.totalMinor,
+              itemCount: seat.itemCount,
+            },
+          }
+        : x;
+      return name ? { ...seated, section: name } : seated;
     }),
   );
   const sections = $derived(
@@ -898,9 +925,14 @@
         {/if}
         {#if tables.isError}
           <p
-            class="absolute bottom-3 left-3 rounded-full bg-card px-3 py-1.5 text-[0.8125rem] text-warning-soft-foreground shadow-sm"
+            class="absolute bottom-3 left-3 rounded-full bg-card px-3 py-1.5 text-[0.8125rem] shadow-sm {offline
+              ? 'text-muted-foreground'
+              : 'text-warning-soft-foreground'}"
+            data-saved-label={offline ? '' : undefined}
           >
-            Not updated since the last load. Retrying.
+            {offline
+              ? 'Saved on this device. Tables taken here offline show as taken.'
+              : 'Not updated since the last load. Retrying.'}
           </p>
         {/if}
       {:else}

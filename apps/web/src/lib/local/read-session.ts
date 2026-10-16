@@ -1,7 +1,8 @@
 import {
   adoptPersisted,
+  isPersistablePolicy,
   namespaceActionForError,
-  readClassOf,
+  readPolicyOf,
   resetReadFreshness,
 } from '@ocopus/client-core';
 import type { QueryClient } from '@tanstack/svelte-query';
@@ -46,7 +47,8 @@ export function watchReadCache(queryClient: QueryClient): void {
     const key = event.query.queryKey;
     if (key[0] !== 'biz' || typeof key[1] !== 'string') return;
     const action = namespaceActionForError(event.action.error);
-    if (action !== 'wipe' || readClassOf(key) !== 'A') return;
+    // Class A, and (OFF-04b) the owner figures a manager's device keeps.
+    if (action !== 'wipe' || !isPersistablePolicy(readPolicyOf(key))) return;
     const userId = cache.currentUser;
     if (!userId) return;
     void wipeBusinessLocal(userId, key[1], true);

@@ -130,13 +130,20 @@ describe('SyncReviewService', () => {
     for (const m of [
       prisma.syncCommand.findMany,
       prisma.auditLog.findMany,
-      prisma.device.findMany,
       prisma.deviceSyncState.findMany,
       prisma.syncCommandFailure.findMany,
       prisma.businessUser.findMany,
     ]) {
       expect(m.mock.calls[0]![0].where.restaurantId).toBe(BIZ);
     }
+    // Devices: this business's shared devices, and (OFF-04b) personal
+    // devices only through a grant issued for this business.
+    expect(prisma.device.findMany.mock.calls[0]![0].where).toEqual({
+      OR: [
+        { restaurantId: BIZ, kind: 'shared' },
+        { kind: 'personal', offlineGrants: { some: { restaurantId: BIZ } } },
+      ],
+    });
 
     expect(res.open).toBe(1);
     expect(res.items).toHaveLength(1);

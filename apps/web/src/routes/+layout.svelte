@@ -3,7 +3,8 @@
   import '../app.css';
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
-  import { createQueryClient, detectRuntime } from '@ocopus/client-core';
+  import { createQueryClient, detectRuntime, shouldRetryQuery } from '@ocopus/client-core';
+  import { reachability } from '$lib/offline/reachability.svelte';
   import { QueryClientProvider } from '@ocopus/client-core/svelte';
   import { Toaster } from '@ocopus/ui';
   import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain/browser';
@@ -50,8 +51,21 @@
     if (IS_SPA) return installApiDownloads();
   });
 
+  // The app builds (OFF-04b): reads always run, so with the API unreachable
+  // a screen settles at once on its saved copy or the calm "not saved on
+  // this device yet" state, instead of a skeleton paused on
+  // `navigator.onLine` or three backed-off retries.
   const queryClient = createQueryClient({
-    defaultOptions: { queries: { enabled: browser } },
+    defaultOptions: {
+      queries: {
+        enabled: browser,
+        ...(IS_SPA && {
+          networkMode: 'always' as const,
+          retry: (failureCount: number, error: unknown) =>
+            reachability.online && shouldRetryQuery(failureCount, error),
+        }),
+      },
+    },
   });
 </script>
 

@@ -269,22 +269,48 @@ export class SyncService {
       new ForbiddenException({
         code: 'OFFLINE_SYNC_DEVICE_INELIGIBLE',
         message:
-          'Offline sales sync only from a shared device paired to this business, signed in on that device.',
+          'Offline sales sync only from a shared device paired to this business, or the owner’s own device, signed in on that device.',
       });
     if (
       !device ||
-      device.kind !== 'shared' ||
-      device.restaurantId !== businessId ||
       session.session?.deviceId !== device.id ||
       session.session?.impersonatedBy
     ) {
       throw refuse();
     }
+    // A shared device uploads for its own business (any session on it); a
+    // personal device (OFF-04b) only for its owner's session, in a business
+    // the guards already checked they belong to. Each command is still
+    // checked against the grant it cites (issued to this device for this
+    // business) and its own actor.
+    const shared =
+      device.kind === 'shared' && device.restaurantId === businessId;
+    const personal =
+      device.kind === 'personal' &&
+      !!device.userId &&
+      device.userId === session.user.id;
+    if (!shared && !personal) throw refuse();
     const row = await this.prisma.device.findFirst({
-      where: { id: device.id, restaurantId: businessId, kind: 'shared' },
+      where: shared
+        ? { id: device.id, restaurantId: businessId, kind: 'shared' }
+        : { id: device.id, kind: 'personal', userId: session.user.id },
       select: { publicKey: true, keyAlgorithm: true, revokedAt: true },
     });
     if (!row || row.revokedAt) throw refuse();
+    if (personal) {
+      // Only a device that was granted offline selling here, for this
+      // person, uploads (a STAFF member's phone never was). A manager since
+      // demoted still drains what they took: replay checks the role at capture.
+      const granted = await this.prisma.offlineGrant.findFirst({
+        where: {
+          deviceId: device.id,
+          restaurantId: businessId,
+          issuedTo: session.user.id,
+        },
+        select: { id: true },
+      });
+      if (!granted) throw refuse();
+    }
     const key = parseDevicePublicKey(row.keyAlgorithm, row.publicKey);
     if (!key) throw refuse();
     return { key, algorithm: row.keyAlgorithm as DeviceKeyAlgorithm };
@@ -385,7 +411,12 @@ export class SyncService {
     const flags: OfflineFlag[] = [];
     try {
       // 3. The device's chain (tamper evidence; never blocks a sale).
-      const chainBroken = await this.checkChain(businessId, cmd, hash);
+      const chainBroken = await this.checkChain(
+        businessId,
+        cmd,
+        hash,
+        device.kind === 'personal',
+      );
       if (chainBroken) flags.push('chain_broken');
 
       // 4. Dependencies.
@@ -397,6 +428,7 @@ export class SyncService {
         cmd,
         session,
         member,
+        device.kind === 'personal',
       );
       flags.push(...authority.flags);
 
@@ -622,15 +654,26 @@ export class SyncService {
 
   // ── Chain, dependencies, authority ────────────────────────────────────
 
-  /** True when this command breaks the device's chain (§3.3). */
+  /**
+   * True when this command breaks the device's chain (§3.3). A shared device
+   * sells for one business, so its chain is that business's. A personal
+   * device (OFF-04b) keeps one sequence across every business it sells for,
+   * so its chain is checked device-wide: the neighbours may be commands of
+   * another business of the same device (only their seq and hashes are read,
+   * never returned).
+   */
   private async checkChain(
     businessId: string,
     cmd: OfflineCommand,
     hash: string,
+    deviceWide = false,
   ): Promise<boolean> {
+    const scope = deviceWide
+      ? { deviceId: cmd.deviceId }
+      : { restaurantId: businessId, deviceId: cmd.deviceId };
     // Another command already holds this seq: a device never reuses one.
     const sameSeq = await this.prisma.syncCommand.findFirst({
-      where: { restaurantId: businessId, deviceId: cmd.deviceId, seq: cmd.seq },
+      where: { ...scope, seq: cmd.seq },
       select: { commandId: true },
     });
     if (sameSeq && sameSeq.commandId !== cmd.id) {
@@ -640,6 +683,7 @@ export class SyncService {
         seq: cmd.seq,
         hash,
         broken: true,
+        deviceWide,
       });
       throw new SyncRejection({
         code: 'OFFLINE_SEQ_REPLAYED',
@@ -648,26 +692,18 @@ export class SyncService {
       });
     }
     const state = await this.prisma.deviceSyncState.findFirst({
-      where: { deviceId: cmd.deviceId, restaurantId: businessId },
+      where: scope,
       select: { lastSeq: true, lastHash: true },
     });
     let neighbours = {};
     if (state && cmd.seq <= state.lastSeq) {
       const [prev, next] = await Promise.all([
         this.prisma.syncCommand.findFirst({
-          where: {
-            restaurantId: businessId,
-            deviceId: cmd.deviceId,
-            seq: cmd.seq - 1,
-          },
+          where: { ...scope, seq: cmd.seq - 1 },
           select: { hash: true },
         }),
         this.prisma.syncCommand.findFirst({
-          where: {
-            restaurantId: businessId,
-            deviceId: cmd.deviceId,
-            seq: cmd.seq + 1,
-          },
+          where: { ...scope, seq: cmd.seq + 1 },
           select: { prevHash: true },
         }),
       ]);
@@ -685,6 +721,7 @@ export class SyncService {
         seq: cmd.seq,
         hash,
         broken: verdict.broken,
+        deviceWide,
       });
     }
     return verdict.broken;
@@ -725,6 +762,7 @@ export class SyncService {
     cmd: OfflineCommand,
     session: UserSession,
     member: { role?: string | null } | undefined,
+    personalDevice = false,
   ): Promise<Authority> {
     const capturedAt = new Date(cmd.capturedAt);
     const now = Date.now();
@@ -755,6 +793,18 @@ export class SyncService {
         throw new SyncRejection({
           code: 'OFFLINE_ACTOR_NOT_MEMBER',
           message: 'Your role can’t sell at the till.',
+        });
+      }
+      // OFF-04b: on a personal device only owners and managers keep an
+      // outbox (the same rule as their offline grant).
+      if (
+        personalDevice &&
+        getRoleRank(role) < getRoleRank(USER_ROLES.MANAGER)
+      ) {
+        throw new SyncRejection({
+          code: 'OFFLINE_ACTION_NOT_ALLOWED',
+          message:
+            'On your own device, only owners and managers can sell this way.',
         });
       }
       return {

@@ -3,6 +3,7 @@
   import { defineMeta } from '@storybook/addon-svelte-csf';
   import EmptyState from './EmptyState.svelte';
   import ErrorState from '../error-state/ErrorState.svelte';
+  import OfflineScope from '../error-state/OfflineScope.svelte';
   import Button from '../button/Button.svelte';
 
   const { Story } = defineMeta({ title: 'Feedback/Empty and error states', tags: ['autodocs'] });
@@ -39,5 +40,16 @@
       message="Can't reach the server. Check your connection and try again."
       onRetry={() => {}}
     />
+  {/snippet}
+</Story>
+
+<Story name="Offline, not saved on this device yet">
+  {#snippet template()}
+    <OfflineScope>
+      <ErrorState
+        message="Can't reach the server. Check your connection and try again."
+        onRetry={() => {}}
+      />
+    </OfflineScope>
   {/snippet}
 </Story>

@@ -3,11 +3,12 @@
   import {
     fetchOutletsToday,
     formatMoney,
-    reportKeys,
+    ownerKeys,
     type OutletToday,
     type PolicyClient,
   } from '@ocopus/client-core';
-  import { createQuery } from '@ocopus/client-core/svelte';
+  import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
+  import { persisted } from '$lib/local/persisted';
   import { Button, Icon, Skeleton } from '@ocopus/ui';
   import { tenantBase } from '$lib/tenant/paths';
 
@@ -28,13 +29,21 @@
   }
   let { client, currentBusinessId, outletCount }: Props = $props();
 
-  const outlets = createQuery(() => ({
-    queryKey: reportKeys.outletsToday(),
-    queryFn: () => fetchOutletsToday(client),
-    enabled: browser && outletCount >= 2,
-    refetchInterval: 120_000,
-    refetchOnWindowFocus: true,
-  }));
+  // OFF-04b: saved under the business on screen, on an owner's or manager's
+  // device only (`persistFor: 'manager'`), so offline it shows the last copy.
+  const queryClient = useQueryClient();
+  const outlets = createQuery(() =>
+    persisted(
+      {
+        queryKey: ownerKeys.outletsToday(currentBusinessId),
+        queryFn: () => fetchOutletsToday(client),
+        enabled: browser && outletCount >= 2,
+        refetchInterval: 120_000,
+        refetchOnWindowFocus: true,
+      },
+      queryClient,
+    ),
+  );
   const others = $derived(
     (outlets.data?.outlets ?? []).filter((o) => o.businessId !== currentBusinessId),
   );

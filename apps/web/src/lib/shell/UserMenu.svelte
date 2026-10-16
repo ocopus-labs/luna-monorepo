@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Avatar, Button, ConfirmDialog, DropdownMenu, Icon, cn, toast } from '@ocopus/ui';
   import { offlineOutbox } from '$lib/offline/outbox.svelte';
+  import { deviceProfile } from '$lib/device/profile.svelte';
   import { cloudImage } from '$lib/media/image';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { goto } from '$app/navigation';
@@ -127,7 +128,9 @@
 <ConfirmDialog
   bind:open={unsentOpen}
   title="Sales on this till haven't been sent"
-  description={`${unsent} ${unsent === 1 ? 'action is' : 'actions are'} still waiting to reach the server. They stay on this till and send when someone signs in here again. Sign out anyway?`}
+  description={deviceProfile.shared
+    ? `${unsent} ${unsent === 1 ? 'action is' : 'actions are'} still waiting to reach the server. They stay on this till and send when someone signs in here again. Sign out anyway?`
+    : `${unsent} ${unsent === 1 ? 'action is' : 'actions are'} still waiting to reach the server. They stay on this device and send when you sign in here again. Sign out anyway?`}
   confirmLabel="Sign out"
   tone="destructive"
   busy={signingOut}

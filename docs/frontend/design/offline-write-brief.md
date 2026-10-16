@@ -93,7 +93,8 @@ Sources are in §20, cited as `[n]`.
 |---|---|---|
 | Tauri desktop (Windows), **shared** device | Yes | Durable SQLCipher store (read-layer A2) |
 | Capacitor Android, **shared** device (counter, captain, kitchen) | Yes (NAT-12) | Same store, same code |
-| Personal phone (owner, a captain's own phone) | No | No grant on personal devices (native brief §4.3) |
+| Personal phone or tablet of an **owner or manager** (MANAGER+ in that business), in the apps | **Yes (OFF-04b)** | User decision 2026-10-16 (§18.4): a grant listing only that person, same caps, signing, chain, replay and review as a shared device |
+| Personal phone of a **STAFF** member (a captain's own phone) | No | Read-only offline, no grant (native brief §4.3) |
 | Web, PWA | **No** | A2: durable unsynced data never lives in the browser. The PWA stays read-only offline (READ-08). **Changes D7.** **default — confirm** |
 | Impersonation, super admin, ACCOUNTANT | No | Tauri §2.4 |
 
@@ -559,6 +560,17 @@ interface OfflineCaps {
 - **Settings › Offline** (owners write, managers read) and **This device › Your PIN** (`/device/offline-pin`, the apps only).
 - **Not built here:** `member:changed` clearing a removed person's PIN locally (the next grant drops them, and the gate requires grant membership), the hub, the outbox.
 
+### 6.9 As built (OFF-04b, 2026-10-16): owners' and managers' own devices
+
+- **Grant.** `POST /devices/:deviceId/offline-grant` takes `{ businessId }` from a **personal** device (a shared device sends `{}`; its business is its pairing). Issued only when: the request is signed by that device and the device is registered to the caller (`device.userId`), the session was made on it (no support session), the app build header `x-ocopus-client` names a native channel (`desktop`/`android`/`ios`; defence in depth beside the client gate, the browser and the PWA never ask), the caller's **fresh** membership in that business is MANAGER+ (`isPersonalOfflineRole`), the business is usable and has offline on. The grant lists only that person with their role's caps, `deviceCode: null` (codes are per business; a personal device serves several), `device.mode: 'counter'`, the same window, limits, signing and stored claims. STAFF get `OFFLINE_ROLE_INELIGIBLE`; a demotion takes effect on the next grant.
+- **No device PIN registration** for personal devices: the person is in the grant by being the device's owner; the PIN is their own device PIN (OFF-02c), set online in This device › Your PIN, and the gate still needs it unlocked.
+- **Franchise-only access** (no member row in the business) gets no personal grant: replay checks membership against the member row, so every offline sale would be rejected at sync.
+- **Replay.** `POST …/sync/commands` accepts a personal device only for its owner's session (`device.userId === session.user.id`), in a business the guards already checked, and only if a grant was ever issued to that person for that device and business (a STAFF member's phone never was; a manager demoted since still drains what they took, because replay checks the role at capture). Online-captured commands (`grantId: 'online'`) from a personal device need MANAGER+. Every command is still checked against the grant it cites (issued to this device for this business), its actor in that grant, caps, tenders, expiry and review, exactly as for a till.
+- **Chain.** A personal device keeps one sequence across the businesses it sells for, so its chain is checked device-wide (`checkChain(…, deviceWide)`, `recordChainVerdict({ deviceWide })`: the `device_sync_state` row follows the device and records the business it last synced for; neighbours may be another business's commands of the same device, read for seq and hashes only). No false `chain_broken` when an owner sells for two outlets. Offline review lists a personal device once it has synced for the business, without its account-wide `lastSeenAt`.
+- **Client.** `$lib/offline/device.svelte.ts` picks the device that may sell offline: the shared pairing, else the person's own registered device when their role here is MANAGER+. The write gate (`canWriteOffline({ personal })`), the outbox, the pricing kit and readiness use it. A personal device's grant is cleared for a business where the person's known role isn't MANAGER+ (an unknown role leaves it; other businesses' grants stay). Readiness adds the business figures (read-layer-brief §3.4) on personal devices only; a shared till's readiness is unchanged.
+- **Unsent sales** stay in the device store through sign-out (as on a till); the sign-out warning says they send when *you* sign in here again. Another person signing in on the same phone can't upload them (the uploader rule). Each business's unsent count is remembered on the device (`offline-unsent`): a demoted manager's phone keeps a **drain-only** outbox (no new captures, `offlineOutbox.capturing` false), and while business B is open, business A's unsent sales keep sending through a drain-only runtime of their own.
+- **Not built:** the drawer-close warning lists shared tills only (personal devices don't report `outboxPending`); the Android background drain (NAT-12) is configured for the open business only (other businesses drain while the app is open); orders from a personal device carry no local reference or call label (`#7F3A`, the end of the order id, until the server numbers them).
+
 ---
 
 ## 7. Numbering and GST (Q5)
@@ -801,6 +813,17 @@ Everything not in §2.2 stays disabled with the existing offline reason. The rea
 | Needs review > 0 | badge on the indicator; tap opens the sync sheet |
 
 Order rows and tickets show `localRef` and a "Not sent" mark until synced, then the server number.
+
+**OFF-04b (2026-10-16): one calm offline state.** "Offline" is `offlineState.active` (`$lib/offline/status.svelte.ts`): the app builds started cold without the API (READ-08) or lost it while open (`reachability`, never `navigator.onLine`). The shell shows **one** banner, "Offline · showing what this device saved at 10:42 · 4 to send", then one sentence on selling (who can sell until when, or why not; red only when offline billing actually stopped). Below it no section shows an error: `ErrorState` reads the shell's `setOfflineView` and becomes the neutral "Not saved on this device yet — connect once to save it" (no Retry; the banner has Try again); `SectionView` with saved data renders it under "Saved 10:42"; a refresh that fails keeps saved rows on screen (POS tables, open orders, the orders overview). In the app builds queries run with `networkMode: 'always'` and don't retry while the API is unreachable, so a screen settles at once instead of a skeleton paused on `navigator.onLine`. Writes that can't work offline keep their existing offline reason.
+
+### 12.6 Live local figures offline (OFF-04b)
+
+Commands captured offline are reflected at once wherever saved server figures are shown, through `localDayFigures` (client-core `offline/local-overlay.ts`, pure and unit-tested) over the outbox's local orders, re-read on every capture and sync answer (`useLocalFigures`):
+
+- **Counted:** an order whose create hasn't synced (no server number) counts as a new order; money counts as the amount recorded on the device minus what the server is known to hold for that order (its last full copy, or the figures it answered the last synced command with); a bill counts as settled only when the device settled it and the server hasn't seen it settled. An order with nothing unsent adds nothing.
+- **Where:** Owner home "today" (orders, open, bills, net sales, average, sales by hour), the dashboard (`home`: counts, the hour bars and "Waiting to send" recent rows, no money; `overview`: net, gross, bills, average, money taken; MANAGER+ only), the orders overview ("On this device"), the floor and the till's table picker (a table seated here shows taken). Only onto a snapshot of the same business day.
+- **No double counting:** after sync the outbox invalidates the owner, analytics and payments families with the till's; the server's figures (which now hold the order) replace the saved ones, and the order has nothing unsent left.
+- **Staff:** the overlay adds money only to `overview` and Owner home, which STAFF never request (server-enforced); their dashboard counts move, their money figures don't exist.
 
 ### 12.3 Sync sheet (every staff member, own device)
 
@@ -1057,6 +1080,13 @@ Sources: [Rule 46 (CBIC)](https://taxinformation.cbic.gov.in/content/html/tax_re
 ### 18.3 Legal — confirm
 
 1. Staff notice covers device PINs and offline order data on outlet devices (extends D21, D-R18).
+
+### 18.4 User decisions (2026-10-16, OFF-04b)
+
+Both reverse earlier decisions of this brief, after the owner's own tablet showed error stacks offline and couldn't sell (it was signed in as a personal device, so the gate said `not-shared`, and only class-A families were saved).
+
+1. **Owner and manager personal devices can sell offline** (reverses §2.1 "no grant on personal devices"). A MANAGER+ member's own device in the app builds (Capacitor/Tauri, never the browser or the PWA) gets an offline grant like a shared device, listing only that person, with the same caps, signing, chain, replay and review. The device PIN is that person's own device PIN, set online. STAFF personal devices stay read-only offline. Unsent sales are protected through unpair/sign-out exactly as on shared devices. As built: §6.9.
+2. **Owner and manager devices may persist class-B business figures** (reverses read-layer-brief §3 "money is never persisted"), encrypted at rest in the same device store, for the dashboard and Owner home: today's sales and orders, hourly buckets, the approvals list, alerts, outlets today, the payments list and summary. MANAGER+ roles only, never a STAFF device; the projection runs before persist (the payments list drops the guest's name and payment references); Owner home stays behind the owner lock offline. As built: read-layer-brief §3.4.
 
 ---
 

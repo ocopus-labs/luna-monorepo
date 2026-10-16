@@ -15,6 +15,8 @@
     fetchOnboarding,
     fetchOverview,
     formatMoney,
+    overlayHome,
+    overlayOverview,
     formatMoneyCompact,
     formatTime,
     hourLabel,
@@ -27,10 +29,15 @@
     visibleSteps,
     weekdayOf,
   } from '@ocopus/client-core';
-  import { createQuery } from '@ocopus/client-core/svelte';
+  import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
+  import { persisted } from '$lib/local/persisted';
+  import StateNotice from '$lib/section/StateNotice.svelte';
+  import { useLocalFigures } from '$lib/offline/local-figures.svelte';
+  import { offlineState } from '$lib/offline/status.svelte';
   import { FEATURE_REGISTRY } from '@ocopus/domain/browser';
   import {
     Alert,
+    OFFLINE_NOT_SAVED,
     Button,
     ConnectionIndicator,
     FigureStrip,
@@ -103,24 +110,45 @@
     },
   });
 
-  const home = createQuery(() => ({
-    queryKey: analyticsKeys.home(businessId, period.from, period.to),
-    queryFn: () => fetchHome(client, businessId, period.from, period.to),
-    enabled: browser && !!business,
-    refetchInterval: isToday ? live.poll(30_000) : false,
-    refetchOnWindowFocus: true,
-  }));
-  const firstDay = $derived(home.isSuccess && home.data.firstOrderAt === null);
-  const hasOrders = $derived(home.isSuccess && home.data.firstOrderAt !== null);
+  // OFF-04b: an owner's or manager's device keeps these (encrypted,
+  // `persistFor: 'manager'`; never for STAFF), so offline the dashboard
+  // draws from the device, with this device's unsent orders added on top.
+  const queryClient = useQueryClient();
+  const home = createQuery(() =>
+    persisted(
+      {
+        queryKey: analyticsKeys.home(businessId, period.from, period.to),
+        queryFn: () => fetchHome(client, businessId, period.from, period.to),
+        enabled: browser && !!business,
+        refetchInterval: isToday ? live.poll(30_000) : false,
+        refetchOnWindowFocus: true,
+      },
+      queryClient,
+    ),
+  );
+  const local = useLocalFigures(
+    () => businessId,
+    () => tz,
+  );
+  const offline = $derived(offlineState.active);
+  const firstDay = $derived(
+    !!home.data && home.data.firstOrderAt === null && local.current.orders.length === 0,
+  );
+  const hasOrders = $derived(!!home.data && home.data.firstOrderAt !== null);
 
-  const overview = createQuery(() => ({
-    queryKey: analyticsKeys.overview(businessId, period.from, period.to),
-    queryFn: () => fetchOverview(client, businessId, period.from, period.to),
-    // No money requests before the first order (an04) or for STAFF (an02).
-    enabled: browser && !!business && money && hasOrders,
-    refetchInterval: isToday && live.down ? live.poll(60_000) : false,
-    refetchOnWindowFocus: true,
-  }));
+  const overview = createQuery(() =>
+    persisted(
+      {
+        queryKey: analyticsKeys.overview(businessId, period.from, period.to),
+        queryFn: () => fetchOverview(client, businessId, period.from, period.to),
+        // No money requests before the first order (an04) or for STAFF (an02).
+        enabled: browser && !!business && money && hasOrders,
+        refetchInterval: isToday && live.down ? live.poll(60_000) : false,
+        refetchOnWindowFocus: true,
+      },
+      queryClient,
+    ),
+  );
 
   // ── Setup checklist (ANL-FR-42): stays until done, then disappears ────
   const onboarding = createQuery(() => ({
@@ -161,9 +189,16 @@
     return FEATURE_REGISTRY.find((f) => f.slug === slug)?.labels.default ?? null;
   });
 
-  // ── Figures (server values only) ─────────────────────────────────────
-  const o = $derived(overview.data);
-  const h = $derived(home.data);
+  // ── Figures (server values; offline, plus this device's unsent orders) ──
+  // Money is added only to `overview`, which STAFF never request (an02).
+  const o = $derived(
+    overview.data && money ? overlayOverview(overview.data, local.current, today) : overview.data,
+  );
+  const h = $derived(home.data ? overlayHome(home.data, local.current, today) : undefined);
+  const notSent = $derived(isToday ? local.current.orders.length : 0);
+  const savedAt = $derived(
+    offline && home.data ? formatTime(home.data.asOf, { timeZone: tz }) : null,
+  );
   const cmp = $derived(o?.comparison ?? h?.hours.comparison);
   const cmpWords = $derived(cmp ? comparisonLabel(cmp) : '');
   const m = (v: number) => formatMoney(v, cur);
@@ -365,7 +400,7 @@
         </div>
       </div>
     </section>
-  {:else if onboarding.isError}
+  {:else if onboarding.isError && !offline}
     <p class="text-sm text-muted-foreground">
       Couldn’t check your setup.
       <Button
@@ -383,13 +418,18 @@
     <div class="flex items-center justify-between gap-3">
       <h2 id="now-title-{variant}" class="text-base font-semibold tracking-tight">Now</h2>
       <ConnectionIndicator
-        state={live.indicator}
+        state={offline ? 'offline' : live.indicator}
         pollSeconds={30}
         updated={asOf ? `Updated ${asOf}` : null}
+        saved={savedAt ? `Offline · saved ${savedAt}` : null}
         compact
       />
     </div>
-    {#if home.isError && !h}
+    {#if home.isError && !h && offline}
+      <p class="py-3 text-sm text-muted-foreground">
+        {OFFLINE_NOT_SAVED.title}. {OFFLINE_NOT_SAVED.message}
+      </p>
+    {:else if home.isError && !h}
       <p class="py-3 text-sm text-muted-foreground">
         Couldn’t load what’s happening now.
         <Button
@@ -502,6 +542,13 @@
         />
         <Skeleton class="h-56 w-full rounded-xl" />
       </div>
+    {:else if home.isError && !h && offline}
+      <!-- OFF-04b: offline with nothing saved for this view: calm, not an error. -->
+      <StateNotice
+        icon="wifi-off"
+        title={OFFLINE_NOT_SAVED.title}
+        body={OFFLINE_NOT_SAVED.message}
+      />
     {:else if home.isError && !h}
       <Alert tone="destructive" title="Couldn’t load your home" role="alert">
         Check your connection and try again.
@@ -558,13 +605,15 @@
             {#if money}
               <FigureStrip
                 label="Sales, {rangeLabel}"
-                caption={asOf && o
-                  ? `${isToday ? 'as of' : rangeLabel + ' · as of'} ${asOf}`
-                  : null}
+                caption={savedAt
+                  ? `saved ${savedAt}`
+                  : asOf && o
+                    ? `${isToday ? 'as of' : rangeLabel + ' · as of'} ${asOf}`
+                    : null}
                 lead={leadMoney}
                 figures={moneyFigures}
-                loading={overview.isPending}
-                onRetry={overview.isError ? () => void overview.refetch() : null}
+                loading={overview.isPending && !offline}
+                onRetry={overview.isError && !offline ? () => void overview.refetch() : null}
               >
                 {#snippet delta()}
                   {#if netDelta}
@@ -582,6 +631,13 @@
                   {/if}
                 {/snippet}
               </FigureStrip>
+              {#if notSent > 0}
+                <p class="text-xs text-muted-foreground" data-home-not-sent>
+                  Includes {notSent}
+                  {notSent === 1 ? 'order' : 'orders'} on this device not sent yet. The server’s figures
+                  replace them once they sync.
+                </p>
+              {/if}
               {#if o && o.excluded.count > 0}
                 <p class="text-xs text-muted-foreground">
                   {o.excluded.count}
@@ -674,7 +730,9 @@
                   <div class="flex flex-col gap-3">
                     {#each [0, 1, 2] as i (i)}<Skeleton class="h-9 w-full" />{/each}
                   </div>
-                {:else if overview.isError}
+                {:else if overview.isError && !o && offline}
+                  <p class="py-4 text-sm text-muted-foreground">{OFFLINE_NOT_SAVED.title}.</p>
+                {:else if overview.isError && !o}
                   <p class="py-4 text-sm text-muted-foreground">
                     Couldn’t load categories.
                     <Button
@@ -720,6 +778,21 @@
                   {@const st = orderStatus(r.status)}
                   {@const src = sourceLabel(r)}
                   <li class={i >= 5 ? 'hidden sm:block' : undefined}>
+                    {#if 'notSent' in r}
+                      <!-- OFF-04b: taken on this device, not sent yet (no server page). -->
+                      <div class="flex min-h-12 items-center gap-3 py-2.5" data-recent-not-sent>
+                        <span class="w-14 shrink-0 truncate text-sm font-medium tabular-nums">
+                          {r.orderNumber}
+                        </span>
+                        <span class="flex min-w-0 flex-1 flex-col">
+                          <span class="truncate text-sm">{placeLabel(r)}</span>
+                          <span class="truncate text-xs text-muted-foreground">
+                            {formatTime(r.createdAt, { timeZone: tz })} · On this device
+                          </span>
+                        </span>
+                        <StatusBadge tone="warning" label="Waiting to send" />
+                      </div>
+                    {:else}
                     <a
                       href="{base}/orders/{r.id}"
                       class="flex min-h-12 items-center gap-3 py-2.5 outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
@@ -744,6 +817,7 @@
                         </span>
                       {/if}
                     </a>
+                    {/if}
                   </li>
                 {/each}
               </ul>

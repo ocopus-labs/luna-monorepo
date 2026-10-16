@@ -106,7 +106,8 @@
   </header>
 
   <div class="min-h-0 flex-1 overflow-y-auto">
-    {#if error}
+    <!-- A failed refresh keeps the saved orders on screen (OFF-04b). -->
+    {#if error && !orders}
       <div class="p-6">
         <ErrorState
           level={3}

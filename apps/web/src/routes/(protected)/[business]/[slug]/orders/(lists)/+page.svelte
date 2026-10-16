@@ -12,6 +12,9 @@
   import { goto } from '$app/navigation';
   import { canDecidePendingOrder } from '@ocopus/domain/browser';
   import ApprovalRow from '$lib/orders/ApprovalRow.svelte';
+  import LocalOrdersSection from '$lib/orders/LocalOrdersSection.svelte';
+  import { useLocalFigures } from '$lib/offline/local-figures.svelte';
+  import { offlineState } from '$lib/offline/status.svelte';
   import OpenOrderRow from '$lib/orders/OpenOrderRow.svelte';
   import { activeQuery, approvalsQuery, getWorkspace, openOrders, refreshLive } from '$lib/orders/workspace';
   import { money } from '$lib/pos/money';
@@ -53,6 +56,14 @@
   const active = createQuery(() => activeQuery(w));
   const approvals = createQuery(() => approvalsQuery(w, 0, 5));
 
+  // OFF-04b: orders this device holds that the server hasn't got yet, live.
+  const local = useLocalFigures(
+    () => o.businessId,
+    () => o.timezone,
+  );
+  const offline = $derived(offlineState.active);
+  const retry = (fn: () => unknown) => (offline ? undefined : () => void fn());
+
   const open = $derived(openOrders(active.data).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)));
   const inKitchen = $derived(open.filter((x) => x.status === 'active' || x.status === 'preparing').length);
 
@@ -84,25 +95,25 @@
         id: 'orders',
         label: 'Orders today',
         loading: todaySummary.isPending,
-        value: todaySummary.isError || !t ? null : String(t.count),
+        value: todaySummary.isError || !t ? null : String(t.count + local.current.newOrders),
         delta: countDelta(t, y),
-        onRetry: () => void todaySummary.refetch(),
+        onRetry: retry(() => todaySummary.refetch()),
       },
       {
         id: 'kitchen',
         label: 'In the kitchen',
         loading: active.isPending,
-        value: active.isError ? null : String(inKitchen),
-        onRetry: () => void active.refetch(),
+        value: active.isError && !active.data ? null : String(inKitchen),
+        onRetry: retry(() => active.refetch()),
       },
       {
         id: 'approval',
         label: 'Waiting approval',
         loading: approvals.isPending,
-        value: approvals.isError ? null : String(approvals.data?.total ?? 0),
+        value: approvals.isError && !approvals.data ? null : String(approvals.data?.total ?? 0),
         href: (approvals.data?.total ?? 0) > 0 ? `${o.tenant}/orders/pending-approval` : null,
         hrefLabel: 'Review',
-        onRetry: () => void approvals.refetch(),
+        onRetry: retry(() => approvals.refetch()),
       },
     ];
     // Revenue renders only when the server sends it (BE-ORD-09: STAFF never
@@ -115,7 +126,7 @@
         loading: todaySummary.isPending,
         value: todaySummary.isError || !t || t.netMinor === null ? null : money(t.netMinor, o.currency),
         delta: moneyDelta(t, y),
-        onRetry: () => void todaySummary.refetch(),
+        onRetry: retry(() => todaySummary.refetch()),
       });
     }
     return list;
@@ -129,6 +140,8 @@
 
 <div class="flex flex-col gap-10">
   <StatStrip {stats} />
+
+  <LocalOrdersSection views={local.views} timeZone={o.timezone} />
 
   <div class="grid gap-10 xl:grid-cols-[minmax(0,1fr)_22.5rem]">
     <section aria-labelledby="live-queue" class="flex min-w-0 flex-col">
@@ -151,7 +164,7 @@
             </div>
           {/each}
         </div>
-      {:else if active.isError}
+      {:else if active.isError && !active.data}
         <ErrorState
           level={3}
           title="Couldn't load open orders"
@@ -197,7 +210,7 @@
             >View all<Icon name="chevron-right" class="size-4" /></a
           >
         </div>
-        {#if approvals.isError}
+        {#if approvals.isError && !approvals.data}
           <ErrorState
             level={3}
             title="Couldn't load approvals"

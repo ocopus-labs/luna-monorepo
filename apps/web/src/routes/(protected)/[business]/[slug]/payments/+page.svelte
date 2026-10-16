@@ -16,7 +16,8 @@
     type PaymentListFilters,
     type PaymentSummary,
   } from '@ocopus/client-core';
-  import { createQuery } from '@ocopus/client-core/svelte';
+  import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
+  import { persisted } from '$lib/local/persisted';
   import {
     ORDER_PAYMENT_METHODS,
     PAYMENT_STATUSES,
@@ -105,19 +106,33 @@
         },
   );
 
-  const summary = createQuery(() => ({
-    queryKey: financeKeys.paymentSummary(p?.businessId ?? '', period.from, period.to),
-    queryFn: () => fetchPaymentSummary(client, p!.businessId, period.from, period.to),
-    enabled: !!p && full,
-    refetchOnWindowFocus: true,
-  }));
-  const list = createQuery(() => ({
-    queryKey: financeKeys.paymentList(p?.businessId ?? '', filters),
-    queryFn: () => fetchPaymentList(client, p!.businessId, filters),
-    enabled: !!p && (full || own),
-    placeholderData: (prev: Awaited<ReturnType<typeof fetchPaymentList>> | undefined) => prev,
-    refetchOnWindowFocus: true,
-  }));
+  // OFF-04b: kept on an owner's or manager's device (encrypted, the guest's
+  // name and payment references dropped); never on a STAFF device, whose
+  // "Your shift" list stays in memory.
+  const queryClient = useQueryClient();
+  const summary = createQuery(() =>
+    persisted(
+      {
+        queryKey: financeKeys.paymentSummary(p?.businessId ?? '', period.from, period.to),
+        queryFn: () => fetchPaymentSummary(client, p!.businessId, period.from, period.to),
+        enabled: !!p && full,
+        refetchOnWindowFocus: true,
+      },
+      queryClient,
+    ),
+  );
+  const list = createQuery(() =>
+    persisted(
+      {
+        queryKey: financeKeys.paymentList(p?.businessId ?? '', filters),
+        queryFn: () => fetchPaymentList(client, p!.businessId, filters),
+        enabled: !!p && (full || own),
+        placeholderData: (prev: Awaited<ReturnType<typeof fetchPaymentList>> | undefined) => prev,
+        refetchOnWindowFocus: true,
+      },
+      queryClient,
+    ),
+  );
 
   function setParams(next: Record<string, string | null>, resetPage = true) {
     const url = new URL(page.url);

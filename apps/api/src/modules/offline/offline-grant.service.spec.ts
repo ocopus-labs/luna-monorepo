@@ -340,13 +340,29 @@ describe('OfflineGrantService.issue', () => {
 
   it('gives a device its code on its first grant (letters only, never C/D), once', async () => {
     const { service, prisma } = setup({
-      device: { id: DEV, mode: 'counter', seriesCode: null, revokedAt: null, wipeRequestedAt: null },
+      device: {
+        id: DEV,
+        mode: 'counter',
+        seriesCode: null,
+        revokedAt: null,
+        wipeRequestedAt: null,
+      },
     });
-    prisma.device.findMany = jest.fn(async () => [{ seriesCode: 'A ' }, { seriesCode: 'B ' }]);
+    prisma.device.findMany = jest.fn(async () => [
+      { seriesCode: 'A ' },
+      { seriesCode: 'B ' },
+    ]);
     prisma.device.updateMany = jest.fn(async () => ({ count: 1 }));
-    const res = await service.issue(DEV, sharedDevice, sessionOf('u-owner'), NOW);
+    const res = await service.issue(
+      DEV,
+      sharedDevice,
+      sessionOf('u-owner'),
+      NOW,
+    );
     expect((await decode(service, res.grant)).deviceCode).toBe('E');
-    expect(prisma.device.findMany.mock.calls[0][0].where.restaurantId).toBe(BIZ);
+    expect(prisma.device.findMany.mock.calls[0][0].where.restaurantId).toBe(
+      BIZ,
+    );
     expect(prisma.device.updateMany).toHaveBeenCalledWith({
       where: { id: DEV, restaurantId: BIZ, seriesCode: null },
       data: { seriesCode: 'E' },
@@ -354,10 +370,18 @@ describe('OfflineGrantService.issue', () => {
 
     // A lost race on the unique key takes the next free code.
     const second = setup({
-      device: { id: DEV, mode: 'counter', seriesCode: null, revokedAt: null, wipeRequestedAt: null },
+      device: {
+        id: DEV,
+        mode: 'counter',
+        seriesCode: null,
+        revokedAt: null,
+        wipeRequestedAt: null,
+      },
     });
     let taken = ['A'];
-    second.prisma.device.findMany = jest.fn(async () => taken.map((seriesCode) => ({ seriesCode })));
+    second.prisma.device.findMany = jest.fn(async () =>
+      taken.map((seriesCode) => ({ seriesCode })),
+    );
     second.prisma.device.updateMany = jest
       .fn()
       .mockImplementationOnce(async () => {
@@ -365,7 +389,12 @@ describe('OfflineGrantService.issue', () => {
         throw Object.assign(new Error('unique'), { code: 'P2002' });
       })
       .mockImplementationOnce(async () => ({ count: 1 }));
-    const res2 = await second.service.issue(DEV, sharedDevice, sessionOf('u-owner'), NOW);
+    const res2 = await second.service.issue(
+      DEV,
+      sharedDevice,
+      sessionOf('u-owner'),
+      NOW,
+    );
     expect((await decode(second.service, res2.grant)).deviceCode).toBe('E');
   });
 
@@ -440,7 +469,7 @@ describe('OfflineGrantService.issue', () => {
     expect(c.staff[0].caps.tenders).toEqual(['cash', 'card_terminal']);
   });
 
-  it('refuses a personal device', async () => {
+  it('refuses a personal device that names no business (or is in a browser)', async () => {
     const { service, prisma } = setup();
     const personal: RequestDevice = {
       id: DEV,
@@ -451,6 +480,13 @@ describe('OfflineGrantService.issue', () => {
     };
     await expect(
       service.issue(DEV, personal, sessionOf('u-owner'), NOW),
+    ).rejects.toMatchObject({
+      response: { code: 'OFFLINE_GRANT_DEVICE_INELIGIBLE' },
+    });
+    await expect(
+      service.issue(DEV, personal, sessionOf('u-owner'), NOW, {
+        client: 'android/1.0.0',
+      }),
     ).rejects.toMatchObject({
       response: { code: 'OFFLINE_GRANT_DEVICE_INELIGIBLE' },
     });
@@ -607,6 +643,216 @@ describe('OfflineGrantService.issue', () => {
       now: NOW.getTime(),
     });
     expect(r).toEqual({ ok: false, reason: 'bad_signature' });
+  });
+});
+
+describe('OfflineGrantService.issue on a personal device (OFF-04b)', () => {
+  const personalOf = (userId: string): RequestDevice => ({
+    id: DEV,
+    restaurantId: null,
+    userId,
+    kind: 'personal',
+    mode: null,
+  });
+  const app = { businessId: BIZ, client: 'android/0.4.0' };
+  const personalRow = {
+    id: DEV,
+    revokedAt: null,
+    wipeRequestedAt: null,
+  };
+
+  it('a MANAGER+ member’s own device in the app gets a grant listing only them, with role caps and no device code', async () => {
+    for (const userId of ['u-owner', 'u-mgr']) {
+      const { service, prisma } = setup({ device: personalRow });
+      const res = await service.issue(
+        DEV,
+        personalOf(userId),
+        sessionOf(userId),
+        NOW,
+        app,
+      );
+      expect(res.staffCount).toBe(1);
+      const c = await decode(service, res.grant);
+      expect(c.sub).toBe(DEV);
+      expect(c.bid).toBe(BIZ);
+      expect(c.deviceCode).toBeNull();
+      expect(c.device).toEqual({ mode: 'counter' });
+      expect(c.staff.map((s) => s.uid)).toEqual([userId]);
+      expect(c.staff[0].caps).toMatchObject({
+        orders: true,
+        voidAfterKot: true,
+        approveOffline: true,
+      });
+      // Same window and limits as a shared device (72 h default).
+      expect(c.exp - c.iat).toBe(72 * 3600);
+      expect(c.limits).toMatchObject({ cashPerPeriod: 50_000 });
+      // The device row is looked up as this user's personal device.
+      expect(prisma.device.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: DEV, kind: 'personal', userId },
+        }),
+      );
+      expect(prisma.offlineGrant.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          id: res.grantId,
+          restaurantId: BIZ,
+          deviceId: DEV,
+          issuedTo: userId,
+        }),
+      });
+    }
+  });
+
+  it('a STAFF member’s own device gets nothing (read-only offline)', async () => {
+    const { service, prisma } = setup({ device: personalRow });
+    await expect(
+      service.issue(DEV, personalOf('u-staff'), sessionOf('u-staff'), NOW, app),
+    ).rejects.toMatchObject({
+      response: { code: 'OFFLINE_ROLE_INELIGIBLE' },
+    });
+    expect(prisma.offlineGrant.create).not.toHaveBeenCalled();
+  });
+
+  it('the browser / PWA gets nothing: no native app header, no grant', async () => {
+    const { service, prisma } = setup({ device: personalRow });
+    for (const client of [null, undefined, '', 'web/1.0', 'Mozilla/5.0']) {
+      await expect(
+        service.issue(DEV, personalOf('u-owner'), sessionOf('u-owner'), NOW, {
+          businessId: BIZ,
+          client,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'OFFLINE_GRANT_DEVICE_INELIGIBLE' },
+      });
+    }
+    expect(prisma.offlineGrant.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses someone else’s device, a session made elsewhere, a support session', async () => {
+    const { service, prisma } = setup({ device: personalRow });
+    // Signed by u-owner's device, but the session is u-mgr's.
+    await expect(
+      service.issue(DEV, personalOf('u-owner'), sessionOf('u-mgr'), NOW, app),
+    ).rejects.toMatchObject({
+      response: { code: 'OFFLINE_GRANT_DEVICE_INELIGIBLE' },
+    });
+    await expect(
+      service.issue(
+        DEV,
+        personalOf('u-owner'),
+        sessionOf('u-owner', { deviceId: 'another-device' }),
+        NOW,
+        app,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'DEVICE_SIGN_IN_FORBIDDEN' },
+    });
+    await expect(
+      service.issue(
+        DEV,
+        personalOf('u-owner'),
+        sessionOf('u-owner', { impersonatedBy: 'admin' }),
+        NOW,
+        app,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'OFFLINE_ROLE_INELIGIBLE' },
+    });
+    expect(prisma.offlineGrant.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a business the caller doesn’t belong to, one with offline off, a suspended one, a revoked device', async () => {
+    await expect(
+      setup({ device: personalRow }).service.issue(
+        DEV,
+        personalOf('u-owner'),
+        sessionOf('u-owner'),
+        NOW,
+        { ...app, businessId: 'biz-other' },
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'BUSINESS_ACCESS_DENIED' },
+    });
+    await expect(
+      setup({
+        device: personalRow,
+        business: {
+          status: 'active',
+          timezone: 'Asia/Kolkata',
+          currency: 'INR',
+          settings: { offline: { enabled: false } },
+          address: {},
+        },
+      }).service.issue(
+        DEV,
+        personalOf('u-owner'),
+        sessionOf('u-owner'),
+        NOW,
+        app,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'OFFLINE_GRANT_DISABLED' } });
+    await expect(
+      setup({
+        device: personalRow,
+        business: { status: 'suspended' },
+      }).service.issue(
+        DEV,
+        personalOf('u-owner'),
+        sessionOf('u-owner'),
+        NOW,
+        app,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'BUSINESS_SUSPENDED' } });
+    await expect(
+      setup({
+        device: { ...personalRow, revokedAt: new Date() },
+      }).service.issue(
+        DEV,
+        personalOf('u-owner'),
+        sessionOf('u-owner'),
+        NOW,
+        app,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'DEVICE_REVOKED' } });
+    await expect(
+      setup({ device: null }).service.issue(
+        DEV,
+        personalOf('u-owner'),
+        sessionOf('u-owner'),
+        NOW,
+        app,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'DEVICE_NOT_FOUND' } });
+  });
+
+  it('a franchise owner without a member row here gets none (replay would reject every sale)', async () => {
+    const { service, prisma } = setup({
+      device: personalRow,
+      members: [],
+      franchise: {
+        id: 'fr-1',
+        status: 'active',
+        users: [{ userId: 'u-fr', role: 'franchise_owner', name: 'Fran' }],
+      },
+    });
+    await expect(
+      service.issue(DEV, personalOf('u-fr'), sessionOf('u-fr'), NOW, app),
+    ).rejects.toMatchObject({
+      response: { code: 'OFFLINE_ROLE_INELIGIBLE' },
+    });
+    expect(prisma.offlineGrant.create).not.toHaveBeenCalled();
+  });
+
+  it('a manager demoted to staff gets no fresh grant', async () => {
+    const { service } = setup({
+      device: personalRow,
+      members: [{ userId: 'u-mgr', role: 'staff', name: 'Meera' }],
+    });
+    await expect(
+      service.issue(DEV, personalOf('u-mgr'), sessionOf('u-mgr'), NOW, app),
+    ).rejects.toMatchObject({
+      response: { code: 'OFFLINE_ROLE_INELIGIBLE' },
+    });
   });
 });
 

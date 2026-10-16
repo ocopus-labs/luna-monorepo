@@ -110,6 +110,13 @@ export { default as Alert } from './alert/Alert.svelte';
 export { default as Spinner } from './spinner/Spinner.svelte';
 export { default as EmptyState } from './empty-state/EmptyState.svelte';
 export { default as ErrorState } from './error-state/ErrorState.svelte';
+export { default as OfflineScope } from './error-state/OfflineScope.svelte';
+export {
+  OFFLINE_NOT_SAVED,
+  getOfflineView,
+  setOfflineView,
+  type OfflineView,
+} from './error-state/offline-context';
 export { default as Toaster } from './toast/Toaster.svelte';
 export {
   toast,

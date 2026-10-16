@@ -4,6 +4,7 @@
   import {
     ApiError,
     CartNotSendableError,
+    localSeats,
     addItemsToOrder,
     browserStorage,
     buildOrderItems,
@@ -138,6 +139,7 @@
   import InstallHint from '$lib/pwa/InstallHint.svelte';
   import OfflineBanner from '$lib/offline/OfflineBanner.svelte';
   import { offlineMode } from '$lib/offline/read-only.svelte';
+  import { useLocalFigures } from '$lib/offline/local-figures.svelte';
   import { markBoot } from '$lib/local/telemetry';
   import { useFullscreenAvailable } from '$lib/pwa/fullscreen.svelte';
   import { deferUpdatesWhile } from '$lib/pwa/update-guard.svelte';
@@ -369,7 +371,7 @@
   // device PIN is in the grant (`canWriteOffline`), a sale is captured on
   // this device and sent when the connection is back. Online, nothing
   // changes: server quotes, customers, coupons, card and UPI.
-  const outboxOn = $derived(!!offlineOutbox.runtime);
+  const outboxOn = $derived(offlineOutbox.capturing);
   const netOffline = $derived(IS_SPA && (!reachability.online || readOnlyStart));
   const sellOffline = $derived(outboxOn && netOffline && offlineOutbox.canSell);
   const offlineCaps = $derived(offlineWrite.gate?.ok ? offlineWrite.gate.caps : null);
@@ -748,22 +750,42 @@
    * until the server's list agrees.
    */
   let seatedHere = $state.raw<Record<string, PosOrder>>({});
+  // OFF-04b: a table this device seated offline (an order not sent yet).
+  const localOrders = useLocalFigures(
+    () => businessId,
+    () => page.timezone,
+  );
+  const offlineSeats = $derived(localSeats(localOrders.views));
   const tablesView = $derived(
-    tablesQuery.data?.map((t) =>
-      seatedHere[t.id] && t.status === 'available'
+    tablesQuery.data?.map((t) => {
+      if (seatedHere[t.id] && t.status === 'available') {
+        return {
+          ...t,
+          status: 'occupied',
+          session: {
+            orderId: seatedHere[t.id]!.id,
+            orderNumber: seatedHere[t.id]!.orderNumber,
+            startedAt: seatedHere[t.id]!.createdAt || null,
+            totalMinor: seatedHere[t.id]!.pricing.totalMinor,
+            itemCount: seatedHere[t.id]!.lines.length,
+          },
+        };
+      }
+      const seat = t.status === 'available' ? offlineSeats.get(t.id) : undefined;
+      return seat
         ? {
             ...t,
             status: 'occupied',
             session: {
-              orderId: seatedHere[t.id]!.id,
-              orderNumber: seatedHere[t.id]!.orderNumber,
-              startedAt: seatedHere[t.id]!.createdAt || null,
-              totalMinor: seatedHere[t.id]!.pricing.totalMinor,
-              itemCount: seatedHere[t.id]!.lines.length,
+              orderId: seat.orderId,
+              orderNumber: seat.label,
+              startedAt: seat.startedAt,
+              totalMinor: seat.totalMinor,
+              itemCount: seat.itemCount,
             },
           }
-        : t,
-    ),
+        : t;
+    }),
   );
   /** The order being paid came from the ticket (so success clears the ticket). */
   let payingFromCart = $state(false);

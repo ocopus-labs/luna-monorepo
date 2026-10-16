@@ -15,6 +15,7 @@
   import { page } from '$app/state';
   import { ordersPage } from '$lib/orders/access';
   import { useOrdersLive } from '$lib/orders/live.svelte';
+  import { offlineState } from '$lib/offline/status.svelte';
   import KitchenEntry from '$lib/orders/KitchenEntry.svelte';
   import InstallHint from '$lib/pwa/InstallHint.svelte';
   import {
@@ -47,6 +48,8 @@
     () => orders?.businessId ?? null,
     () => orders && refreshLive(queryClient, orders.businessId),
   );
+  // OFF-04b: offline is one state; the socket's own word doesn't override it.
+  const indicator = $derived(offlineState.active ? 'offline' : live.indicator);
   const workspace = {
     get page() {
       return orders;
@@ -140,7 +143,7 @@
             {today} · {timeZoneLabel(orders.timezone)}
           </p>
         </div>
-        <ConnectionIndicator state={live.indicator} pollSeconds={15} class="mt-1 sm:hidden" />
+        <ConnectionIndicator state={indicator} pollSeconds={15} class="mt-1 sm:hidden" />
       </div>
       <div class="flex w-full flex-wrap items-start gap-2 sm:w-auto">
         {#if orders.access.kitchen}
@@ -152,7 +155,7 @@
             />
           </span>
         {/if}
-        <ConnectionIndicator state={live.indicator} pollSeconds={15} class="mt-2 max-sm:hidden" />
+        <ConnectionIndicator state={indicator} pollSeconds={15} class="mt-2 max-sm:hidden" />
         <form
           class="flex flex-1 flex-col gap-1 sm:flex-none"
           onsubmit={jump}

@@ -250,7 +250,8 @@ test('READ-08: the app opens with no network to the POS menu and the KDS board, 
     await page.goto(`${host.business.base}/pos`);
     const banner = page.locator('[data-offline-banner]').first();
     await expect(banner).toBeVisible({ timeout: 15_000 });
-    await expect(banner).toContainText('Offline · read only');
+    await expect(banner).toContainText('Offline · showing what this device saved');
+    await expect(banner).toContainText('wait for the connection');
     await expect(tile(page, 'Paneer tikka')).toBeVisible({ timeout: 10_000 });
     await tile(page, 'Masala chai').click().catch(() => undefined);
     const order = page.getByRole('complementary', { name: 'Order' });

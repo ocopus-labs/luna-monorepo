@@ -59,13 +59,19 @@ export async function fetchGrantKeys(client: PolicyClient): Promise<OfflineGrant
   return parseGrantKeys(res.keys);
 }
 
+/**
+ * `businessId` only for a personal device (OFF-04b): a shared device's
+ * business is its pairing, so its body is empty.
+ */
 export async function requestOfflineGrant(
   client: PolicyClient,
   deviceId: string,
+  businessId?: string,
 ): Promise<OfflineGrantResponse> {
   return unwrap(
     client.api.POST('/api/v1/devices/{deviceId}/offline-grant', {
       params: { path: { deviceId } },
+      body: businessId ? { businessId } : {},
     }),
   );
 }
@@ -192,6 +198,8 @@ export interface RefreshGrantOptions {
   readonly store: StorageAdapter;
   readonly deviceId: string;
   readonly businessId: string;
+  /** OFF-04b: this is the person's own device; the request names the business. */
+  readonly personal?: boolean;
   readonly pinnedKeys?: readonly OfflineGrantPublicKey[];
   /** Device clock. */
   readonly now?: () => number;
@@ -215,7 +223,11 @@ export async function refreshOfflineGrant(opts: RefreshGrantOptions): Promise<Gr
   let res: OfflineGrantResponse;
   const sentAt = now();
   try {
-    res = await requestOfflineGrant(opts.client, opts.deviceId);
+    res = await requestOfflineGrant(
+      opts.client,
+      opts.deviceId,
+      opts.personal ? opts.businessId : undefined,
+    );
   } catch (error) {
     if (error instanceof ApiError && error.status < 500) {
       const code = error.code ?? `HTTP_${error.status}`;

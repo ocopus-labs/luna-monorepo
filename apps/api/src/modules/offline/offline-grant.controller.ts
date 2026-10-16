@@ -1,5 +1,7 @@
 import { ApiOkResponse } from '@nestjs/swagger';
+import { CLIENT_HEADER } from '@ocopus/domain';
 import {
+  Body,
   Controller,
   Delete,
   Get,
@@ -23,6 +25,7 @@ import {
   DevicePinUserRemovedResponseDto,
   DevicePinUserResponseDto,
   OfflineGrantKeysResponseDto,
+  OfflineGrantRequestDto,
   OfflineGrantResponseDto,
 } from './dto';
 
@@ -60,10 +63,14 @@ export class OfflineGrantController {
 
   /**
    * A fresh signed grant for this device (sliding: the app asks on every
-   * online start and hourly). 403 `OFFLINE_GRANT_DEVICE_INELIGIBLE` on a
-   * personal device, 401 `DEVICE_REVOKED` on a removed one, 403
-   * `BUSINESS_SUSPENDED`, `OFFLINE_GRANT_DISABLED`, `OFFLINE_ROLE_INELIGIBLE`;
-   * 503 `OFFLINE_GRANT_UNAVAILABLE` without a signing key.
+   * online start and hourly). A shared device sends no body. A personal
+   * device (OFF-04b) of an owner or manager, in a native app build, names
+   * the business (`{ businessId }`); its grant lists only that person.
+   * 403 `OFFLINE_GRANT_DEVICE_INELIGIBLE` (someone else's device, a browser,
+   * no business named), 401 `DEVICE_REVOKED` on a removed one, 403
+   * `BUSINESS_ACCESS_DENIED`, `BUSINESS_SUSPENDED`, `OFFLINE_GRANT_DISABLED`,
+   * `OFFLINE_ROLE_INELIGIBLE` (STAFF on their own device); 503
+   * `OFFLINE_GRANT_UNAVAILABLE` without a signing key.
    */
   @Post(':deviceId/offline-grant')
   @HttpCode(HttpStatus.OK)
@@ -74,8 +81,19 @@ export class OfflineGrantController {
     @Param('deviceId') deviceId: string,
     @Session() session: UserSession,
     @Req() req: Request,
+    @Body() body: OfflineGrantRequestDto,
   ): Promise<OfflineGrantResponseDto> {
-    return this.grants.issue(deviceId, requestDevice(req), session);
+    const client = req.headers[CLIENT_HEADER];
+    return this.grants.issue(
+      deviceId,
+      requestDevice(req),
+      session,
+      new Date(),
+      {
+        businessId: body?.businessId ?? null,
+        client: typeof client === 'string' ? client : null,
+      },
+    );
   }
 
   /** "I set a device PIN here" (the PIN never leaves the device). */

@@ -4,7 +4,11 @@ import { ORDER_PII_FIELDS } from '@ocopus/domain';
 import { createMemoryAdapter } from '../src/local/memory';
 import { readJsonEntry, type Namespace } from '../src/local/store';
 import { ReadCache } from '../src/read/cache';
+import spec from '@ocopus/contract/openapi.json';
 import {
+  PAYMENT_ROW_KEPT,
+  PAYMENT_ROW_NULLED,
+  SKIP_PERSIST,
   adoptPersisted,
   persistentQuery,
   projectForPersist,
@@ -89,6 +93,149 @@ async function persistedValue(
   }
   return undefined;
 }
+
+describe('persistentQuery: OFF-04b owner figures (class B, MANAGER+ only)', () => {
+  const todayKey = ['biz', 'b1', 'owner', 'today'] as const;
+  const today = { orders: 7, netSales: { value: 4200 }, asOf: '2026-10-16T10:42:00.000Z' };
+
+  async function withRole(role: string) {
+    const store = createMemoryAdapter();
+    const cache = new ReadCache({ store, buster: 'v1' });
+    await cache.setUser('u1');
+    cache.openGate('b1', role);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return { store, cache, queryClient };
+  }
+
+  it('a manager’s device keeps today’s figures and shows them from the device next time', async () => {
+    const { store, cache, queryClient } = await withRole('manager');
+    await queryClient.fetchQuery(
+      persistentQuery({ queryKey: todayKey, queryFn: async () => today }, { cache, queryClient }),
+    );
+    expect(await persistedValue(store, todayKey)).toEqual(today);
+
+    // A cold start: a new client, the network down; the saved copy shows.
+    const qc2 = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const value = await qc2.fetchQuery(
+      persistentQuery(
+        {
+          queryKey: todayKey,
+          queryFn: async () => {
+            throw new TypeError('offline');
+          },
+        },
+        { cache, queryClient: qc2 },
+      ),
+    );
+    expect(value).toEqual(today);
+    expect(readFreshness(todayKey)?.source).toBe('persisted');
+  });
+
+  it('a STAFF or ACCOUNTANT device never writes them, and never reads a copy left behind', async () => {
+    for (const role of ['staff', 'accountant']) {
+      const { store, cache, queryClient } = await withRole(role);
+      await queryClient.fetchQuery(
+        persistentQuery({ queryKey: todayKey, queryFn: async () => today }, { cache, queryClient }),
+      );
+      await tick(30);
+      expect(await store.get(rcNs, JSON.stringify(todayKey))).toBeUndefined();
+    }
+    // A copy written while the namespace was a manager's is not shown to staff.
+    const { cache: mgrCache, queryClient: mgrQc, store } = await withRole('manager');
+    await mgrQc.fetchQuery(
+      persistentQuery(
+        { queryKey: todayKey, queryFn: async () => today },
+        { cache: mgrCache, queryClient: mgrQc },
+      ),
+    );
+    expect(await persistedValue(store, todayKey)).toEqual(today);
+    mgrCache.closeGate('b1');
+    mgrCache.openGate('b1', 'staff');
+    const qc2 = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await expect(
+      qc2.fetchQuery(
+        persistentQuery(
+          {
+            queryKey: todayKey,
+            queryFn: async () => {
+              throw new TypeError('offline');
+            },
+          },
+          { cache: mgrCache, queryClient: qc2 },
+        ),
+      ),
+    ).rejects.toThrow('offline');
+  });
+
+  it('the payments list is projected: no guest name or gateway references', () => {
+    const projected = projectForPersist('paymentNoPii', {
+      total: 1,
+      payments: [
+        {
+          id: 'p1',
+          amount: 525,
+          customerName: 'Asha Rao',
+          gatewayPaymentId: 'pay_123',
+          transactionReference: '4111',
+          method: 'card',
+        },
+      ],
+    }, 'manager') as { payments: Record<string, unknown>[] };
+    expect(projected.payments[0]).toMatchObject({
+      id: 'p1',
+      amount: 525,
+      method: 'card',
+      customerName: null,
+      gatewayPaymentId: null,
+      transactionReference: null,
+    });
+    expect(JSON.stringify(projected)).not.toMatch(/Asha|pay_123|4111/);
+  });
+
+  it('every payment row field in the API contract is reviewed: kept or nulled (a new one fails here)', () => {
+    const row = (
+      spec as unknown as {
+        components: { schemas: Record<string, { properties: Record<string, unknown> }> };
+      }
+    ).components.schemas.PaymentListRowDto;
+    const reviewed = new Set<string>([...PAYMENT_ROW_KEPT, ...PAYMENT_ROW_NULLED]);
+    expect(Object.keys(row.properties).filter((k) => !reviewed.has(k))).toEqual([]);
+  });
+
+  it('an unknown field or shape is never written (fail closed)', () => {
+    const projected = projectForPersist(
+      'paymentNoPii',
+      { payments: [{ id: 'p1', amount: 5, payerVpa: 'asha@upi' }] },
+      'manager',
+    ) as { payments: Record<string, unknown>[] };
+    expect(projected.payments[0]).not.toHaveProperty('payerVpa');
+    expect(projectForPersist('paymentNoPii', { rows: [] }, 'manager')).toBe(SKIP_PERSIST);
+    expect(projectForPersist('paymentNoPii', null, 'manager')).toBe(SKIP_PERSIST);
+  });
+
+  it('outlets today keeps names and order counts, never money', () => {
+    const projected = projectForPersist(
+      'outletsNoMoney',
+      {
+        asOf: 'x',
+        total: { netSales: 900, currency: 'INR' },
+        outlets: [
+          { businessId: 'b2', name: 'Other', orders: 3, netSales: 900, bills: 4, money: true },
+        ],
+      },
+      'manager',
+    ) as { total: unknown; outlets: Record<string, unknown>[] };
+    expect(projected.total).toBeNull();
+    expect(projected.outlets[0]).toMatchObject({
+      businessId: 'b2',
+      name: 'Other',
+      orders: 3,
+      netSales: null,
+      bills: null,
+      money: false,
+    });
+  });
+});
 
 describe('persistentQuery', () => {
   it('refuses a key that is not class A (deny-by-default)', async () => {

@@ -8,7 +8,12 @@ import {
 import type { UiCapabilitySet } from '@ocopus/domain/browser';
 import type { BusinessContext } from '../business/context';
 import { toPersistedCapabilities, toPersistedContext } from './offline';
-import { assertPersistable, type ReadPolicy, type ReadProjection } from '../query/classes';
+import {
+  assertPersistable,
+  mayPersistFor,
+  type ReadPolicy,
+  type ReadProjection,
+} from '../query/classes';
 import type { ReadCache } from './cache';
 
 /**
@@ -104,9 +109,106 @@ export function projectForPersist(
       return raw && typeof raw === 'object' ? toPersistedContext(raw as BusinessContext) : raw;
     case 'capabilitySet':
       return raw && typeof raw === 'object' ? toPersistedCapabilities(raw as UiCapabilitySet) : raw;
+    case 'paymentNoPii':
+      return toPersistedPayments(raw);
+    case 'outletsNoMoney':
+      return toPersistedOutlets(raw);
     default:
       return raw;
   }
+}
+
+/**
+ * Returned by a projection that doesn't recognise the shape it was given:
+ * nothing is written (fail closed, OFF-04b).
+ */
+export const SKIP_PERSIST: unique symbol = Symbol('skip-persist');
+
+/**
+ * Payment row fields an owner's device may keep (OFF-04b): an allowlist, so
+ * a field added to the DTO later (a payer VPA, a phone) is dropped until it
+ * is reviewed here. The guest's name and gateway/transaction references are
+ * written as null (the screen's columns stay in place).
+ */
+export const PAYMENT_ROW_KEPT = [
+  'id',
+  'orderId',
+  'orderNumber',
+  'paymentNumber',
+  'amount',
+  'currency',
+  'method',
+  'status',
+  'selfReport',
+  'gateway',
+  'processedBy',
+  'processedAt',
+  'createdAt',
+  'refundableAmount',
+  'refundedAmount',
+  'pendingRefundAmount',
+] as const;
+export const PAYMENT_ROW_NULLED = ['customerName', 'gatewayPaymentId', 'transactionReference'] as const;
+const PAYMENT_LIST_KEPT = ['counts', 'currency', 'scope', 'total', 'window'] as const;
+
+function pick(source: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of keys) if (k in source) out[k] = source[k];
+  return out;
+}
+
+/** `GET …/payments` for an owner's device: allowlisted fields only; anything else isn't written. */
+export function toPersistedPayments(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return SKIP_PERSIST;
+  const record = raw as Record<string, unknown>;
+  if (!Array.isArray(record.payments)) return SKIP_PERSIST;
+  const rows: Record<string, unknown>[] = [];
+  for (const row of record.payments as unknown[]) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return SKIP_PERSIST;
+    const out = pick(row as Record<string, unknown>, PAYMENT_ROW_KEPT);
+    for (const f of PAYMENT_ROW_NULLED) out[f] = null;
+    rows.push(out);
+  }
+  return { ...pick(record, PAYMENT_LIST_KEPT), payments: rows };
+}
+
+/**
+ * The account's outlets today on an owner's device (OFF-04b): names, open
+ * state and order counts only. The copy is saved under the business on
+ * screen, so a removal or demotion in another outlet wouldn't wipe it; it
+ * therefore keeps no money at all (net sales, bills and the total go).
+ */
+export function toPersistedOutlets(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return SKIP_PERSIST;
+  const record = raw as Record<string, unknown>;
+  if (!Array.isArray(record.outlets)) return SKIP_PERSIST;
+  return {
+    asOf: record.asOf,
+    total: null,
+    outlets: (record.outlets as unknown[]).flatMap((row) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return [];
+      const r = row as Record<string, unknown>;
+      return [
+        {
+          ...pick(r, [
+            'businessId',
+            'name',
+            'slug',
+            'type',
+            'timeZone',
+            'date',
+            'isOpenNow',
+            'orders',
+            'role',
+            'currency',
+          ]),
+          money: false,
+          netSales: null,
+          bills: null,
+        },
+      ];
+    }),
+  };
 }
 
 /** The server revision a persisted value came from (§11 seam 3), when it carries one. */
@@ -135,7 +237,7 @@ export interface PersistedQueryOptions {
 export function persistentQuery<TRaw, TDef extends PersistableQuery<TRaw>>(
   def: TDef,
   opts: PersistedQueryOptions,
-): TDef & { gcTime: number; networkMode: 'offlineFirst'; meta: { readClass: 'A' } } {
+): TDef & { gcTime: number; networkMode: 'offlineFirst'; meta: { readClass: ReadPolicy['class'] } } {
   const policy: ReadPolicy = assertPersistable(def.queryKey);
   const { cache, queryClient } = opts;
   const base = {
@@ -146,7 +248,7 @@ export function persistentQuery<TRaw, TDef extends PersistableQuery<TRaw>>(
     ...def,
     gcTime: CLASS_A_GC_MS,
     networkMode: 'offlineFirst' as const,
-    meta: { readClass: 'A' as const },
+    meta: { readClass: policy.class },
   };
   const businessId = def.queryKey[1];
   if (!cache || typeof businessId !== 'string') return base;
@@ -156,7 +258,10 @@ export function persistentQuery<TRaw, TDef extends PersistableQuery<TRaw>>(
   const queryFn = async (ctx: QueryFunctionContext): Promise<TRaw> => {
     const inMemory = queryClient.getQueryState(ctx.queryKey)?.data !== undefined;
     if (!inMemory && cache.enabled) {
-      const hit = await cache.read<TRaw>(businessId, key);
+      let hit = await cache.read<TRaw>(businessId, key);
+      // OFF-04b: owner figures are shown from the device only for a MANAGER+
+      // namespace (the gate has opened, so the reconciled role is known).
+      if (hit && !mayPersistFor(policy, cache.roleFor(businessId))) hit = undefined;
       if (hit && queryClient.getQueryState(ctx.queryKey)?.data === undefined) {
         setFreshness(ctx.queryKey, {
           source: 'persisted',
@@ -174,16 +279,21 @@ export function persistentQuery<TRaw, TDef extends PersistableQuery<TRaw>>(
     }
     const raw = await def.queryFn(ctx);
     setFreshness(ctx.queryKey, { source: 'server', at: cache.now() });
-    if (maxAge > 0 && cache.enabled) {
-      const role = cache.roleFor(businessId);
+    const projected =
+      maxAge > 0 && cache.enabled
+        ? projectForPersist(policy.projection, raw, cache.roleFor(businessId))
+        : SKIP_PERSIST;
+    if (projected !== SKIP_PERSIST) {
       const rev = revisionOf(raw);
       void cache
         .write(
           businessId,
           key,
-          projectForPersist(policy.projection, raw, role),
+          projected,
           maxAge,
           rev !== undefined ? { revision: rev } : undefined,
+          // OFF-04b: a `persistFor` family is written only for a MANAGER+ namespace.
+          policy.class === 'A' ? undefined : (r) => mayPersistFor(policy, r),
         )
         .catch(() => false);
     }
@@ -213,10 +323,13 @@ export async function adoptPersisted(
   const query = queryClient.getQueryCache().find({ queryKey, exact: true });
   if (!query || !query.isActive()) return false;
   const policy = assertPersistable(queryKey);
+  if (!mayPersistFor(policy, cache.roleFor(businessId))) return false;
   if (
     policy.projection === 'orderNoPii' ||
     policy.projection === 'tableNoGuests' ||
-    policy.projection === 'floorNoSecrets'
+    policy.projection === 'floorNoSecrets' ||
+    policy.projection === 'paymentNoPii' ||
+    policy.projection === 'outletsNoMoney'
   ) {
     // The stored copy is stripped (no guest name): keep this tab's fuller
     // copy and let its next socket event or focus refetch it.

@@ -422,6 +422,10 @@ export function createSyncEnv(
     }
     if (text.includes('"device_sync_state"')) {
       const [deviceId, restaurantId, seq, hash, broken] = vals;
+      // OFF-04b: the personal-device upsert has no per-business guard.
+      const deviceWide = !text.includes(
+        'WHERE "device_sync_state"."restaurant_id"',
+      );
       const row = side.deviceSyncState.find((r) => r.deviceId === deviceId);
       if (!row) {
         side.deviceSyncState.push({
@@ -431,10 +435,11 @@ export function createSyncEnv(
           lastHash: hash,
           chainBrokenAt: broken ? new Date() : null,
         });
-      } else if (row.restaurantId === restaurantId) {
+      } else if (deviceWide || row.restaurantId === restaurantId) {
         if (seq > row.lastSeq) {
           row.lastSeq = seq;
           row.lastHash = hash;
+          if (deviceWide) row.restaurantId = restaurantId;
         }
         if (broken && !row.chainBrokenAt) row.chainBrokenAt = new Date();
       }
