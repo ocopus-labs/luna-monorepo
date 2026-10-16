@@ -10,6 +10,8 @@
 
 mod device_key;
 mod error;
+mod hub;
+mod hub_commands;
 mod print;
 mod secrets;
 mod session;
@@ -54,8 +56,12 @@ const DEEP_LINK_EVENT: &str = "ocopus://deep-link";
 
 struct AppState {
     session: Session,
-    keys: DeviceKeys,
-    store: store::Store,
+    keys: Arc<DeviceKeys>,
+    store: Arc<store::Store>,
+    /// LAN-01: the outlet hub, when this PC is it and it was started.
+    hub: tokio::sync::Mutex<Option<hub::RunningHub>>,
+    /// LAN-01: this till's or KDS's link to the outlet hub.
+    hub_client: Mutex<Option<hub_commands::ClientHandle>>,
     kiosk_active: AtomicBool,
     keep_awake: AtomicBool,
     settings: Mutex<DesktopSettings>,
@@ -144,12 +150,23 @@ async fn store_open(state: Shared<'_>) -> CmdResult<()> {
     blocking(&state, |s| s.store.open()).await
 }
 
+/// The hub's tables (`hub.*`, LAN-01) are the Rust hub's alone: the page can
+/// neither read the cached trust list nor plant replica rows that the hub
+/// would then serve to every till on the LAN.
+fn page_statement(id: &str) -> CmdResult<()> {
+    if id.starts_with("hub.") {
+        return Err(CmdError::new("STORE_BAD_CALL", "Unknown statement."));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn store_run(
     state: Shared<'_>,
     id: String,
     params: Vec<serde_json::Value>,
 ) -> CmdResult<RowsReply> {
+    page_statement(&id)?;
     blocking(&state, move |s| {
         Ok(RowsReply {
             rows: s.store.run(&id, &params)?,
@@ -160,6 +177,9 @@ async fn store_run(
 
 #[tauri::command]
 async fn store_batch(state: Shared<'_>, steps: Vec<store::Step>) -> CmdResult<()> {
+    for step in &steps {
+        page_statement(&step.id)?;
+    }
     blocking(&state, move |s| s.store.batch(&steps)).await
 }
 
@@ -284,6 +304,65 @@ async fn session_user_set(state: Shared<'_>, user_id: String) -> CmdResult<PinSt
 #[tauri::command]
 async fn offline_clock(state: Shared<'_>, server_ms: Option<i64>) -> CmdResult<ClockStatus> {
     blocking(&state, move |s| s.session.clock(server_ms)).await
+}
+
+// ── LAN hub (LAN-01, offline-write-brief §10) ───────────────────────────
+
+/// Start serving as the outlet hub (refused unless this PC is the
+/// business's designated hub in `devices/keys`).
+#[tauri::command]
+async fn hub_serve_start(
+    app: AppHandle,
+    state: Shared<'_>,
+    business_id: String,
+) -> CmdResult<hub::HubStatus> {
+    hub_commands::serve_start(app, Arc::clone(&state), business_id).await
+}
+
+#[tauri::command]
+async fn hub_serve_stop(state: Shared<'_>) -> CmdResult<()> {
+    hub_commands::serve_stop(Arc::clone(&state)).await
+}
+
+#[tauri::command]
+async fn hub_serve_status(state: Shared<'_>) -> CmdResult<Option<hub::HubStatus>> {
+    Ok(hub_commands::serve_status(Arc::clone(&state)).await)
+}
+
+/// Find and follow the outlet hub (a no-op when there is none).
+#[tauri::command]
+async fn hub_client_start(
+    app: AppHandle,
+    state: Shared<'_>,
+    business_id: String,
+) -> CmdResult<hub_commands::ClientStatus> {
+    hub_commands::client_start(app, Arc::clone(&state), business_id).await
+}
+
+#[tauri::command]
+fn hub_client_stop(state: Shared<'_>) {
+    hub_commands::client_stop(&state);
+}
+
+#[tauri::command]
+fn hub_client_status(state: Shared<'_>) -> hub_commands::ClientStatus {
+    hub_commands::client_status(&state)
+}
+
+/// Hand an outbox batch (`{ commands }`) to the hub; the cloud's answer back.
+#[tauri::command]
+async fn hub_client_send(state: Shared<'_>, body: String) -> CmdResult<hub_commands::SendReply> {
+    hub_commands::client_send(Arc::clone(&state), body).await
+}
+
+/// The hub address a person typed (`192.168.1.20`), or none.
+#[tauri::command]
+fn hub_client_set_address(
+    state: Shared<'_>,
+    business_id: String,
+    address: Option<String>,
+) -> CmdResult<()> {
+    hub_commands::client_set_address(&state, &business_id, address)
 }
 
 // ── App facts ────────────────────────────────────────────────────────────
@@ -636,17 +715,19 @@ pub fn run() {
                 .unwrap_or_default();
             let state = Arc::new(AppState {
                 session: Session::new(Box::new(secrets::KeyringStore::new(secrets::SERVICE))),
-                keys: DeviceKeys::new(DEVICE_KEY_NAME, PREFER_TPM),
+                keys: Arc::new(DeviceKeys::new(DEVICE_KEY_NAME, PREFER_TPM)),
                 // The local store (OFF-01): SQLCipher in the local app data
                 // folder, its key beside the session token in Credential Manager.
-                store: store::Store::new(
+                store: Arc::new(store::Store::new(
                     handle
                         .path()
                         .app_local_data_dir()
                         .ok()
                         .map(|d| d.join("ocopus-store").join("local.db")),
                     Box::new(secrets::KeyringStore::new(secrets::SERVICE)),
-                ),
+                )),
+                hub: tokio::sync::Mutex::new(None),
+                hub_client: Mutex::new(None),
                 kiosk_active: AtomicBool::new(false),
                 keep_awake: AtomicBool::new(false),
                 settings: Mutex::new(settings),
@@ -733,6 +814,14 @@ pub fn run() {
             store_batch,
             store_close,
             store_wipe,
+            hub_serve_start,
+            hub_serve_stop,
+            hub_serve_status,
+            hub_client_start,
+            hub_client_stop,
+            hub_client_status,
+            hub_client_send,
+            hub_client_set_address,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Luna desktop app");

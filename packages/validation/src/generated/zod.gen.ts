@@ -2997,11 +2997,6 @@ export const zDesktopUpdateDto = z.object({
     version: z.string()
 });
 
-export const zDeviceHeartbeatDto = z.object({
-    appVersion: z.string().regex(/^[0-9A-Za-z.+-]{1,32}$/).optional(),
-    outboxPending: z.number().gte(0).lte(100000).optional()
-});
-
 export const zDeviceHeartbeatResponseDto = z.object({
     businessId: z.string().nullable(),
     id: z.string(),
@@ -3013,6 +3008,42 @@ export const zDeviceHeartbeatResponseDto = z.object({
     ]),
     name: z.string(),
     serverTime: z.string()
+});
+
+export const zDeviceHubStatusDto = z.object({
+    clients: z.number(),
+    mdns: z.boolean(),
+    relayed: z.number(),
+    replicaAt: z.string().nullable(),
+    reportedAt: z.string(),
+    running: z.boolean()
+});
+
+export const zDeviceKeyDto = z.object({
+    id: z.string(),
+    isHub: z.boolean(),
+    keyAlgorithm: z.enum(['ed25519', 'p256']),
+    mode: z.enum([
+        'counter',
+        'captain',
+        'kitchen'
+    ]),
+    name: z.string(),
+    platform: z.enum([
+        'windows',
+        'macos',
+        'linux',
+        'android',
+        'ios'
+    ]),
+    publicKey: z.string(),
+    revoked: z.boolean()
+});
+
+export const zDeviceKeysResponseDto = z.object({
+    devices: z.array(zDeviceKeyDto),
+    fetchedAt: z.string(),
+    hubDeviceId: z.string().nullable()
 });
 
 export const zDevicePersonDto = z.object({
@@ -3041,7 +3072,9 @@ export const zDeviceDto = z.object({
     activeSessions: z.number(),
     appVersion: z.string().nullable(),
     createdAt: z.string(),
+    hubStatus: zDeviceHubStatusDto.nullable(),
     id: z.string(),
+    isHub: z.boolean(),
     kind: z.enum(['shared', 'personal']),
     lastSeenAt: z.string().nullable(),
     mode: z.enum([
@@ -4019,6 +4052,20 @@ export const zHomeResponseDto = z.object({
     recentOrders: z.array(zHomeRecentOrderDto),
     topItems: z.array(zHomeTopItemDto),
     topItemsTotalQuantity: z.number()
+});
+
+export const zHubStatusReportDto = z.object({
+    clients: z.number().gte(0).lte(1000),
+    mdns: z.boolean(),
+    relayed: z.number().gte(0).lte(2000000000),
+    replicaAt: z.string().nullish(),
+    running: z.boolean()
+});
+
+export const zDeviceHeartbeatDto = z.object({
+    appVersion: z.string().regex(/^[0-9A-Za-z.+-]{1,32}$/).optional(),
+    hub: zHubStatusReportDto.optional(),
+    outboxPending: z.number().gte(0).lte(100000).optional()
 });
 
 export const zImpersonationStateDto = z.object({
@@ -8515,16 +8562,23 @@ export const zSyncCommandResultDto = z.object({
 });
 
 export const zSyncCommandsDto = z.object({
-    commands: z.array(z.record(z.string(), z.unknown())).min(1)
-});
-
-export const zSyncCommandsResponseDto = z.object({
-    cursor: z.string(),
-    results: z.array(zSyncCommandResultDto)
+    commands: z.array(z.record(z.string(), z.unknown())).min(1),
+    via: z.string().max(64).optional()
 });
 
 export const zSyncMenuDto = z.object({
     locationIds: z.array(z.uuid()).optional()
+});
+
+export const zSyncReceiptDto = z.object({
+    kid: z.string(),
+    sig: z.string()
+});
+
+export const zSyncCommandsResponseDto = z.object({
+    cursor: z.string(),
+    receipt: zSyncReceiptDto.optional(),
+    results: z.array(zSyncCommandResultDto)
 });
 
 export const zSyncReviewDetailDto = z.object({
@@ -12387,6 +12441,12 @@ export const zDeviceControllerListPath = z.object({
 
 export const zDeviceControllerListResponse = zDeviceListResponseDto;
 
+export const zDeviceControllerKeysPath = z.object({
+    businessId: z.string()
+});
+
+export const zDeviceControllerKeysResponse = zDeviceKeysResponseDto;
+
 export const zDeviceControllerCreatePairingCodeBody = zCreatePairingCodeDto;
 
 export const zDeviceControllerCreatePairingCodePath = z.object({
@@ -12421,6 +12481,20 @@ export const zDeviceControllerUpdatePath = z.object({
 });
 
 export const zDeviceControllerUpdateResponse = zDeviceDto;
+
+export const zDeviceControllerClearHubPath = z.object({
+    businessId: z.string(),
+    deviceId: z.string()
+});
+
+export const zDeviceControllerClearHubResponse = zDeviceDto;
+
+export const zDeviceControllerDesignateHubPath = z.object({
+    businessId: z.string(),
+    deviceId: z.string()
+});
+
+export const zDeviceControllerDesignateHubResponse = zDeviceDto;
 
 export const zExpenseControllerFindAllPath = z.object({
     businessId: z.string()
@@ -14500,6 +14574,7 @@ export const zChangeFeedControllerChangesPath = z.object({
 
 export const zChangeFeedControllerChangesQuery = z.object({
     limit: z.number().gte(1).lte(500).optional().default(500),
+    view: z.enum(['staff']).optional(),
     since: z.string().max(64).optional()
 });
 

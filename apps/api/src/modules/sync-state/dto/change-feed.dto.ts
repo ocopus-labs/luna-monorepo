@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -41,6 +42,17 @@ export class ChangeFeedQueryDto {
   @Min(1)
   @Max(CHANGE_FEED_PAGE_LIMIT)
   limit?: number;
+
+  /**
+   * LAN-01: `staff` projects every row as a STAFF member would see it,
+   * whatever the caller's role. The outlet hub reads the feed this way, so
+   * the replica it serves to every till on the LAN never carries more than
+   * STAFF may see (it only ever narrows).
+   */
+  @ApiPropertyOptional({ enum: ['staff'] })
+  @IsOptional()
+  @IsIn(['staff'])
+  view?: 'staff';
 }
 
 export class ChangeFeedEntryDto {

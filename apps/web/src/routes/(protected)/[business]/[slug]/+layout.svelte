@@ -12,6 +12,7 @@
   import { postImageRefs } from '$lib/pwa/offline-images';
   import { rememberOfflineSession, rememberShell } from '$lib/offline/session';
   import { offlineWrite } from '$lib/offline/write-gate.svelte';
+  import { hubLink } from '$lib/hub/hub.svelte';
   import { offlineOutbox } from '$lib/offline/outbox.svelte';
   import { offlineFamilies, offlineReadiness } from '$lib/offline/readiness.svelte';
   import { probeApi } from '$lib/offline/probe';
@@ -169,6 +170,13 @@
     void offlineOutbox.refreshPricing(data.context.business.id);
   });
   $effect(() => () => offlineOutbox.stop());
+  // The outlet LAN hub (LAN-01): on a shared Windows till or kitchen PC,
+  // follow the hub (or serve, on the hub PC). A no-op with no hub designated.
+  $effect(() => {
+    if (!IS_SPA || data.outcome !== 'ok') return;
+    void hubLink.start(data.context.business.id);
+  });
+  $effect(() => () => hubLink.stop());
   let wasOnline = true;
   $effect(() => {
     if (!IS_SPA || data.outcome !== 'ok') return;

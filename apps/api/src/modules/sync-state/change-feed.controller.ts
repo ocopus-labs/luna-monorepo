@@ -43,6 +43,8 @@ export class ChangeFeedController {
     @Query() query: ChangeFeedQueryDto,
     @CurrentBusinessUser() member: RequestBusinessUser,
   ): Promise<ChangeFeedResponseDto> {
-    return this.feed.read(businessId, member.role, query.since, query.limit);
+    // `view=staff` (the LAN hub) only ever narrows the projection.
+    const role = query.view === 'staff' ? USER_ROLES.STAFF : member.role;
+    return this.feed.read(businessId, role, query.since, query.limit);
   }
 }

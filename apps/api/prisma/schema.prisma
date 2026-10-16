@@ -2242,8 +2242,16 @@ model Device {
   appVersion      String?   @map("app_version")
   /// Per-device invoice series (phase 4, §3.7); assigned later, never reused.
   seriesCode      String?   @map("series_code") @db.Char(2)
-  /// The outlet's LAN hub (phase 5, BE-LAN-01).
+  /// The outlet's LAN hub (phase 5, BE-LAN-01). At most one live hub per
+  /// business (partial unique index `devices_one_hub_per_business`, SQL only).
   isHub           Boolean   @default(false) @map("is_hub")
+  /// LAN-01: who made it the hub, and when (null when it isn't one).
+  hubDesignatedAt DateTime? @map("hub_designated_at")
+  hubDesignatedBy String?   @map("hub_designated_by")
+  /// LAN-01: what the hub reported with its last heartbeat
+  /// (`{ running, clients, replicaAt, mdns }`; no PII), and when.
+  hubStatus       Json?     @map("hub_status")
+  hubStatusAt     DateTime? @map("hub_status_at")
   lastSeenAt      DateTime? @map("last_seen_at")
   /// OFF-06 (offline-write-brief §8.3): unsent outbox commands the device
   /// reported with its last heartbeat, and when. The drawer close screen
@@ -2338,6 +2346,8 @@ model SyncCommand {
   result       Json?
   capturedAt   DateTime @map("captured_at")
   appliedAt    DateTime @default(now()) @map("applied_at")
+  /// LAN-01: the hub that relayed it (`via`); null when sent directly.
+  viaDeviceId  String?  @map("via_device_id")
 
   @@id([restaurantId, commandId])
   @@index([deviceId, seq])

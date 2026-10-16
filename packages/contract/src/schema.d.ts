@@ -3681,6 +3681,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/devices/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * LAN-01 (offline-write-brief §10.3): the outlet trust list. Every shared
+         *     device of the business (active, and removed in the last 30 days) with its
+         *     registered public key, revoked flag and hub flag: the hub checks every LAN
+         *     request against it and the tills pin the hub's key from it. Public keys
+         *     only, so anyone who works the till may read it (STAFF+, no accountants).
+         */
+        get: operations["DeviceController_keys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/devices/pair": {
         parameters: {
             query?: never;
@@ -3737,6 +3760,29 @@ export interface paths {
         head?: never;
         /** Rename, or change what it opens as. */
         patch: operations["DeviceController_update"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/devices/{deviceId}/hub": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * LAN-01 (offline-write-brief §10.1, BE-LAN-01): make this device the
+         *     outlet's LAN hub. Manual, one hub per business: designating another
+         *     device moves the role. Only an active shared Windows device (the hub
+         *     runs in the Windows app); a wired PC is the manager's call. Audited.
+         */
+        post: operations["DeviceController_designateHub"];
+        /** LAN-01: stop this device being the hub (revocable). Audited. */
+        delete: operations["DeviceController_clearHub"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/business/{businessId}/expenses": {
@@ -14310,7 +14356,11 @@ export interface components {
             appVersion: string | null;
             /** @description ISO time it was paired. */
             createdAt: string;
+            /** @description LAN-01: what the hub last reported (only on the hub; null otherwise or before its first report). */
+            hubStatus: components["schemas"]["DeviceHubStatusDto"] | null;
             id: string;
+            /** @description LAN-01: this device is the outlet's LAN hub. */
+            isHub: boolean;
             /** @enum {string} */
             kind: "shared" | "personal";
             /** @description ISO time of the last heartbeat or sign-in; null if never. */
@@ -14335,6 +14385,8 @@ export interface components {
         };
         DeviceHeartbeatDto: {
             appVersion?: string;
+            /** @description LAN-01: the designated hub's status (ignored from any other device). */
+            hub?: components["schemas"]["HubStatusReportDto"];
             /**
              * @description OFF-06 (offline-write-brief §8.3): commands waiting in this device's
              *     outbox. The drawer close screen lists tills that may hold offline sales.
@@ -14352,6 +14404,42 @@ export interface components {
             name: string;
             /** @description Server time (ISO) so the app can track its clock skew. */
             serverTime: string;
+        };
+        DeviceHubStatusDto: {
+            /** @description LAN devices connected to it. */
+            clients: number;
+            /** @description Its mDNS advertisement is up. */
+            mdns: boolean;
+            /** @description Commands relayed since it started. */
+            relayed: number;
+            /** @description ISO time its replica last caught up with the change feed; null if never. */
+            replicaAt: string | null;
+            /** @description ISO time of the report. */
+            reportedAt: string;
+            /** @description The hub server is running on the device. */
+            running: boolean;
+        };
+        DeviceKeyDto: {
+            id: string;
+            isHub: boolean;
+            /** @enum {string} */
+            keyAlgorithm: "ed25519" | "p256";
+            /** @enum {string|null} */
+            mode: "counter" | "captain" | "kitchen" | null;
+            name: string;
+            /** @enum {string} */
+            platform: "windows" | "macos" | "linux" | "android" | "ios";
+            /** @description base64 SPKI DER, as registered. */
+            publicKey: string;
+            /** @description Removed: the hub refuses it, and a till stops trusting it as the hub. */
+            revoked: boolean;
+        };
+        DeviceKeysResponseDto: {
+            devices: components["schemas"]["DeviceKeyDto"][];
+            /** @description Server time (ISO) the list was read at. */
+            fetchedAt: string;
+            /** @description The designated hub's device id; null when there is none. */
+            hubDeviceId: string | null;
         };
         DeviceListResponseDto: {
             /** @description Active devices / the cap (50). */
@@ -15323,6 +15411,13 @@ export interface components {
         HomeTradingHoursDto: {
             first: number;
             last: number;
+        };
+        HubStatusReportDto: {
+            clients: number;
+            mdns: boolean;
+            relayed: number;
+            replicaAt?: string | null;
+            running: boolean;
         };
         ImpersonationStateDto: {
             active: boolean;
@@ -19627,10 +19722,14 @@ export interface components {
             commands: {
                 [key: string]: unknown;
             }[];
+            /** @description LAN-01 (offline-write-brief §10.4): the relaying hub’s device id, sent by the designated outlet hub forwarding its tills’ commands. Each command keeps its own capture signature and is checked against its own (shared, active) device; the uploader must be this hub. Absent when a device sends its own commands. */
+            via?: string;
         };
         SyncCommandsResponseDto: {
             /** @description The change-feed cursor after this batch (`GET …/pos/changes?since=`), so the device’s own writes don’t echo as refetches. */
             cursor: string;
+            /** @description LAN-01: on a batch relayed by the outlet hub (`via`), the cloud’s Ed25519 signature (the offline grant key) over this business, the hub and `results` (`syncReceiptSigningInput` in @ocopus/domain). The till accepts the hub’s answer only when it verifies; otherwise it sends the batch directly. Absent when sent directly or when no grant key is configured. */
+            receipt?: components["schemas"]["SyncReceiptDto"];
             results: components["schemas"]["SyncCommandResultDto"][];
         };
         SyncMenuDto: {
@@ -19640,6 +19739,12 @@ export interface components {
              *     business outside the franchise can never be reached.
              */
             locationIds?: string[];
+        };
+        SyncReceiptDto: {
+            /** @description The offline grant key id that signed it. */
+            kid: string;
+            /** @description base64url Ed25519 signature. */
+            sig: string;
         };
         SyncReviewDetailDto: {
             /** @description Device capture time, ISO. */
@@ -27336,6 +27441,27 @@ export interface operations {
             };
         };
     };
+    DeviceController_keys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceKeysResponseDto"];
+                };
+            };
+        };
+    };
     DeviceController_createPairingCode: {
         parameters: {
             query?: never;
@@ -27422,6 +27548,50 @@ export interface operations {
                 "application/json": components["schemas"]["UpdateDeviceDto"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceDto"];
+                };
+            };
+        };
+    };
+    DeviceController_designateHub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceDto"];
+                };
+            };
+        };
+    };
+    DeviceController_clearHub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {
@@ -33076,6 +33246,13 @@ export interface operations {
             query?: {
                 /** @description Rows per page, 1–500 (default 500). */
                 limit?: number;
+                /**
+                 * @description LAN-01: `staff` projects every row as a STAFF member would see it,
+                 *     whatever the caller's role. The outlet hub reads the feed this way, so
+                 *     the replica it serves to every till on the LAN never carries more than
+                 *     STAFF may see (it only ever narrows).
+                 */
+                view?: "staff";
                 /**
                  * @description Where to continue: the `cursor` of the previous page, or
                  *     `sync-state.changes.cursor` after a full refetch. Required; a missing or

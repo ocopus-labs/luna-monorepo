@@ -91,7 +91,8 @@ describe('native adapter specifics', () => {
   });
 
   it('every statement is plain parameterised SQL over the store tables', () => {
-    const tables = /\b(kv|outbox|device_seq|orders_local|local_refs)\b/;
+    const tables =
+      /\b(kv|outbox|device_seq|orders_local|local_refs|hub_replica|hub_meta|hub_outbox|hub_link)\b/;
     for (const [id, def] of Object.entries(STORE_STATEMENTS)) {
       expect(def.sql, id).toMatch(tables);
       expect(def.sql, id).not.toMatch(/\b(ATTACH|PRAGMA|DROP|ALTER|CREATE)\b/i);
@@ -167,7 +168,17 @@ describe('shared statement suite (local-store/conformance.json)', () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all()
       .map((r) => (r as { name: string }).name);
-    expect(tables).toEqual(['device_seq', 'kv', 'local_refs', 'orders_local', 'outbox']);
+    expect(tables).toEqual([
+      'device_seq',
+      'hub_link',
+      'hub_meta',
+      'hub_outbox',
+      'hub_replica',
+      'kv',
+      'local_refs',
+      'orders_local',
+      'outbox',
+    ]);
     expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(
       STORE_MIGRATIONS.length,
     );

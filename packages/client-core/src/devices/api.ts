@@ -86,6 +86,56 @@ export async function revokeDevice(
   );
 }
 
+// ── LAN hub (LAN-01, offline-write-brief §10) ─────────────────────────────
+
+export type DeviceKeys = Schema<'DeviceKeysResponseDto'>;
+
+/**
+ * Make a shared Windows device the outlet hub (MANAGER+). One hub per
+ * business: designating another device moves the role. 409
+ * `HUB_DEVICE_INELIGIBLE` for a phone or a removed device.
+ */
+export async function designateHub(
+  client: PolicyClient,
+  businessId: string,
+  deviceId: string,
+): Promise<DeviceRow> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/devices/{deviceId}/hub', {
+      params: { path: { businessId, deviceId } },
+    }),
+  );
+}
+
+/** Stop a device being the hub (MANAGER+). */
+export async function clearHub(
+  client: PolicyClient,
+  businessId: string,
+  deviceId: string,
+): Promise<DeviceRow> {
+  return unwrap(
+    client.api.DELETE('/api/v1/business/{businessId}/devices/{deviceId}/hub', {
+      params: { path: { businessId, deviceId } },
+    }),
+  );
+}
+
+/**
+ * The outlet trust list (STAFF+): shared devices with their public keys and
+ * the hub flag. The apps' native code fetches it itself for the hub; the
+ * page reads it to know whether a hub exists.
+ */
+export async function fetchDeviceKeys(
+  client: PolicyClient,
+  businessId: string,
+): Promise<DeviceKeys> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/devices/keys', {
+      params: { path: { businessId } },
+    }),
+  );
+}
+
 /**
  * The caller's own phones (native-apps-brief §4.3, NAT-03): the app enrols a
  * personal device on sign-in; it belongs to the user, not to a business, so

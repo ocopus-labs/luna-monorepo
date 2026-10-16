@@ -54,6 +54,15 @@ export class SyncCommandsDto {
   @ArrayMaxSize(OFFLINE_SYNC_LIMITS.maxCommands)
   @IsObject({ each: true })
   commands: Record<string, unknown>[];
+
+  @ApiPropertyOptional({
+    description:
+      'LAN-01 (offline-write-brief §10.4): the relaying hub’s device id, sent by the designated outlet hub forwarding its tills’ commands. Each command keeps its own capture signature and is checked against its own (shared, active) device; the uploader must be this hub. Absent when a device sends its own commands.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  via?: string;
 }
 
 export class SyncCommandRefsDto {
@@ -100,6 +109,13 @@ export class SyncCommandResultDto {
   @ApiPropertyOptional() stuck?: boolean;
 }
 
+export class SyncReceiptDto {
+  @ApiProperty({ description: 'The offline grant key id that signed it.' })
+  kid: string;
+  @ApiProperty({ description: 'base64url Ed25519 signature.' })
+  sig: string;
+}
+
 export class SyncCommandsResponseDto {
   @ApiProperty({ type: [SyncCommandResultDto] })
   results: SyncCommandResultDto[];
@@ -109,6 +125,13 @@ export class SyncCommandsResponseDto {
       'The change-feed cursor after this batch (`GET …/pos/changes?since=`), so the device’s own writes don’t echo as refetches.',
   })
   cursor: string;
+
+  @ApiPropertyOptional({
+    type: SyncReceiptDto,
+    description:
+      'LAN-01: on a batch relayed by the outlet hub (`via`), the cloud’s Ed25519 signature (the offline grant key) over this business, the hub and `results` (`syncReceiptSigningInput` in @ocopus/domain). The till accepts the hub’s answer only when it verifies; otherwise it sends the batch directly. Absent when sent directly or when no grant key is configured.',
+  })
+  receipt?: SyncReceiptDto;
 }
 
 // ── Payloads, validated per command kind ─────────────────────────────────

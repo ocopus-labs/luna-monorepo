@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { createHash, randomInt } from 'crypto';
-import type { Device, Prisma } from '@prisma/client';
+import { Prisma, type Device } from '@prisma/client';
 import {
   DEVICE_LIMITS,
   PAIRING_CODE_ALPHABET,
@@ -21,6 +21,7 @@ import {
   formatPairingCode,
   normalizePairingCode,
   pairingLink,
+  type DeviceKeyAlgorithm,
   type DeviceKind,
   type DeviceMode,
   type DevicePlatform,
@@ -44,7 +45,10 @@ import type {
   CreatePairingCodeDto,
   DeviceDto,
   DeviceHeartbeatResponseDto,
+  DeviceHubStatusDto,
+  DeviceKeysResponseDto,
   DeviceListResponseDto,
+  HubStatusReportDto,
   PairingCodeResponseDto,
   PairingCodeStatusResponseDto,
   PersonalDeviceListResponseDto,
@@ -476,6 +480,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
                 wipe,
                 sessionsEnded,
                 alreadyRevoked: !!before.revokedAt,
+                ...(before.isHub && { wasHub: true }),
               },
               ipAddress: ctx.ipAddress ?? undefined,
               userAgent: ctx.userAgent ?? undefined,
@@ -503,6 +508,8 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       data.revokedBy = userId;
     }
     if (wipe && !before.wipeRequestedAt) data.wipeRequestedAt = now;
+    // LAN-01: a removed device stops being the hub at once.
+    if (before.isHub) Object.assign(data, HUB_CLEARED);
     const device =
       Object.keys(data).length > 0
         ? await tx.device.update({ where: { id: before.id }, data })
@@ -538,7 +545,31 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
     appVersion: string | undefined,
     outboxPending?: number,
     now: Date = new Date(),
+    hub?: HubStatusReportDto,
   ): Promise<DeviceHeartbeatResponseDto> {
+    // LAN-01: only the live hub's own report is kept (scoped to its row and
+    // business; any other device's `hub` field is ignored).
+    if (hub && device.kind === 'shared' && device.restaurantId) {
+      await this.prisma.device.updateMany({
+        where: {
+          id: device.id,
+          restaurantId: device.restaurantId,
+          kind: 'shared',
+          isHub: true,
+          revokedAt: null,
+        },
+        data: {
+          hubStatus: {
+            running: hub.running,
+            clients: hub.clients,
+            replicaAt: hub.replicaAt ?? null,
+            mdns: hub.mdns,
+            relayed: hub.relayed,
+          },
+          hubStatusAt: now,
+        },
+      });
+    }
     const row = await this.prisma.device.update({
       where: { id: device.id },
       data: {
@@ -621,6 +652,200 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       businessId: row.restaurantId,
       serverTime: now.toISOString(),
     };
+  }
+
+  // ── LAN hub (LAN-01, offline-write-brief §10) ──────────────────────────
+
+  /**
+   * The outlet trust list: this business's shared devices (active, and
+   * revoked in the last 30 days so the hub refuses them by name) with their
+   * registered public keys and the hub flag. Public keys only.
+   */
+  async keys(
+    businessId: string,
+    now: Date = new Date(),
+  ): Promise<DeviceKeysResponseDto> {
+    const since = new Date(
+      now.getTime() - DEVICE_LIMITS.revokedListedDays * DAY_MS,
+    );
+    const rows = await this.prisma.device.findMany({
+      where: {
+        restaurantId: businessId,
+        kind: 'shared',
+        OR: [{ revokedAt: null }, { revokedAt: { gte: since } }],
+      },
+      select: {
+        id: true,
+        name: true,
+        mode: true,
+        platform: true,
+        publicKey: true,
+        keyAlgorithm: true,
+        isHub: true,
+        revokedAt: true,
+      },
+      // Active devices first (at most 50), so a cap never hides one.
+      orderBy: [
+        { revokedAt: { sort: 'asc', nulls: 'first' } },
+        { createdAt: 'asc' },
+      ],
+      take: 200,
+    });
+    const devices = rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      mode: (r.mode as DeviceMode | null) ?? null,
+      platform: r.platform as DevicePlatform,
+      publicKey: r.publicKey,
+      keyAlgorithm: r.keyAlgorithm as DeviceKeyAlgorithm,
+      isHub: r.isHub && !r.revokedAt,
+      revoked: !!r.revokedAt,
+    }));
+    return {
+      devices,
+      hubDeviceId: devices.find((d) => d.isHub)?.id ?? null,
+      fetchedAt: now.toISOString(),
+    };
+  }
+
+  /**
+   * Make a shared Windows device the outlet hub (manual, single hub, D17).
+   * Designating another device moves the role: the previous hub is cleared
+   * in the same transaction. Idempotent on the current hub. A concurrent
+   * designation loses on `devices_one_hub_per_business` and gets a 409.
+   */
+  async designateHub(
+    businessId: string,
+    deviceId: string,
+    userId: string,
+    ctx: DeviceAuditContext = {},
+    now: Date = new Date(),
+  ): Promise<DeviceDto> {
+    let device: Device;
+    try {
+      device = await this.prisma.$transaction(async (tx) => {
+        const target = await tx.device.findFirst({
+          where: { id: deviceId, restaurantId: businessId, kind: 'shared' },
+        });
+        if (!target) throw DEVICE_NOT_FOUND();
+        if (target.revokedAt || target.platform !== 'windows') {
+          throw new ConflictException({
+            code: 'HUB_DEVICE_INELIGIBLE',
+            message:
+              'Only an active Windows till or kitchen PC of this business can be the hub.',
+          });
+        }
+        if (target.isHub) return target;
+        const previous = await tx.device.findFirst({
+          where: {
+            restaurantId: businessId,
+            kind: 'shared',
+            isHub: true,
+            NOT: { id: target.id },
+          },
+          select: { id: true },
+        });
+        if (previous) {
+          await tx.device.updateMany({
+            where: { id: previous.id, restaurantId: businessId },
+            data: HUB_CLEARED,
+          });
+        }
+        const written = await tx.device.updateMany({
+          where: {
+            id: target.id,
+            restaurantId: businessId,
+            kind: 'shared',
+            revokedAt: null,
+          },
+          data: {
+            isHub: true,
+            hubDesignatedAt: now,
+            hubDesignatedBy: userId,
+            hubStatus: Prisma.DbNull,
+            hubStatusAt: null,
+          },
+        });
+        if (written.count !== 1) throw DEVICE_NOT_FOUND();
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId,
+            action: 'device.hub_designated',
+            resource: 'device',
+            resourceId: target.id,
+            details: {
+              name: target.name,
+              platform: target.platform,
+              previousHubId: previous?.id ?? null,
+            },
+            ipAddress: ctx.ipAddress ?? undefined,
+            userAgent: ctx.userAgent ?? undefined,
+          },
+        });
+        return {
+          ...target,
+          isHub: true,
+          hubDesignatedAt: now,
+          hubDesignatedBy: userId,
+          hubStatus: null,
+          hubStatusAt: null,
+        };
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) {
+        throw new ConflictException({
+          code: 'HUB_DESIGNATION_CONFLICT',
+          message:
+            'Another device was made the hub at the same moment. Reload and try again.',
+        });
+      }
+      throw err;
+    }
+    const [out] = await this.present([device], now);
+    return out;
+  }
+
+  /** Stop a device being the hub. Idempotent; audited when it changed. */
+  async clearHub(
+    businessId: string,
+    deviceId: string,
+    userId: string,
+    ctx: DeviceAuditContext = {},
+  ): Promise<DeviceDto> {
+    const device = await this.prisma.$transaction(async (tx) => {
+      const target = await tx.device.findFirst({
+        where: { id: deviceId, restaurantId: businessId, kind: 'shared' },
+      });
+      if (!target) throw DEVICE_NOT_FOUND();
+      if (!target.isHub) return target;
+      await tx.device.updateMany({
+        where: { id: target.id, restaurantId: businessId },
+        data: HUB_CLEARED,
+      });
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId,
+          action: 'device.hub_cleared',
+          resource: 'device',
+          resourceId: target.id,
+          details: { name: target.name },
+          ipAddress: ctx.ipAddress ?? undefined,
+          userAgent: ctx.userAgent ?? undefined,
+        },
+      });
+      return {
+        ...target,
+        isHub: false,
+        hubDesignatedAt: null,
+        hubDesignatedBy: null,
+        hubStatus: null,
+        hubStatusAt: null,
+      };
+    });
+    const [out] = await this.present([device]);
+    return out;
   }
 
   // ── Personal devices (their owner) ─────────────────────────────────────
@@ -742,6 +967,8 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
         revokedBy: person(r.revokedBy),
         wipeRequested: !!r.wipeRequestedAt,
         activeSessions: r.revokedAt ? 0 : mine.length,
+        isHub: r.isHub && !r.revokedAt,
+        hubStatus: r.isHub && !r.revokedAt ? hubStatusOf(r) : null,
         signedIn:
           latest && !r.revokedAt
             ? {
@@ -753,6 +980,28 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       };
     });
   }
+}
+
+/** The hub columns cleared (no longer the hub). */
+const HUB_CLEARED = {
+  isHub: false,
+  hubDesignatedAt: null,
+  hubDesignatedBy: null,
+  hubStatus: Prisma.DbNull,
+  hubStatusAt: null,
+};
+
+function hubStatusOf(row: Device): DeviceHubStatusDto | null {
+  const raw = row.hubStatus as Record<string, unknown> | null;
+  if (!raw || typeof raw !== 'object' || !row.hubStatusAt) return null;
+  return {
+    running: raw.running === true,
+    clients: typeof raw.clients === 'number' ? raw.clients : 0,
+    replicaAt: typeof raw.replicaAt === 'string' ? raw.replicaAt : null,
+    mdns: raw.mdns === true,
+    relayed: typeof raw.relayed === 'number' ? raw.relayed : 0,
+    reportedAt: row.hubStatusAt.toISOString(),
+  };
 }
 
 function defaultSharedName(mode: string): string {

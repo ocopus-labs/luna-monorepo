@@ -39,6 +39,8 @@ import {
  *   node -e "const c=require('crypto');const k=c.generateKeyPairSync('ed25519');console.log('OFFLINE_GRANT_SIGNING_KEY=<kid>:'+k.privateKey.export({type:'pkcs8',format:'der'}).toString('base64'));console.log('public: <kid>:'+k.publicKey.export({type:'spki',format:'der'}).toString('base64'))"
  */
 export const OFFLINE_GRANT_SIGNING_KEY_ENV = 'OFFLINE_GRANT_SIGNING_KEY';
+/** DI token for the signing keyring (OfflineModule provides it; LAN-01's sync receipts use it too). */
+export const OFFLINE_GRANT_KEYRING = Symbol('OFFLINE_GRANT_KEYRING');
 export const OFFLINE_GRANT_VERIFY_KEYS_ENV = 'OFFLINE_GRANT_VERIFY_KEYS';
 
 export interface OfflineGrantSigningKey {

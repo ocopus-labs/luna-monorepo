@@ -45,6 +45,14 @@ const COMMANDS: &[&str] = &[
     "store_batch",
     "store_close",
     "store_wipe",
+    "hub_serve_start",
+    "hub_serve_stop",
+    "hub_serve_status",
+    "hub_client_start",
+    "hub_client_stop",
+    "hub_client_status",
+    "hub_client_send",
+    "hub_client_set_address",
 ];
 
 fn main() {

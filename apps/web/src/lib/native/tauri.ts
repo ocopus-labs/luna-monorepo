@@ -17,6 +17,7 @@ import {
 } from '@ocopus/client-core';
 import { goto } from '$app/navigation';
 import { kioskState, startKiosk, type KioskBridge } from '$lib/device/kiosk.svelte';
+import type { HubBridge, HubClientStatus, HubEvent, HubServeStatus } from '$lib/hub/types';
 import { resolveDeepLink } from './shell';
 
 /**
@@ -209,6 +210,31 @@ export function kioskBridge(): KioskBridge {
     },
     // Windows has no per-app settings screen to send anyone to.
     openSettings: async () => {},
+  };
+}
+
+// ── LAN hub (LAN-01) ────────────────────────────────────────────────────
+
+/**
+ * The outlet LAN hub (offline-write-brief §10). The hub server, its TLS key
+ * (the CNG device key), the pinned-key client and the LAN sockets are all in
+ * Rust; the page starts and stops them, reads status and hands an outbox
+ * batch to the hub. Only the apps have this: the browser never talks to the hub.
+ */
+export function hubBridge(): HubBridge {
+  return {
+    serveStart: (businessId) => invoke<HubServeStatus>('hub_serve_start', { businessId }),
+    serveStop: () => invoke<void>('hub_serve_stop'),
+    serveStatus: () => invoke<HubServeStatus | null>('hub_serve_status'),
+    clientStart: (businessId) => invoke<HubClientStatus>('hub_client_start', { businessId }),
+    clientStop: () => invoke<void>('hub_client_stop'),
+    clientStatus: () => invoke<HubClientStatus>('hub_client_status'),
+    send: (body) => invoke<{ status: number; body: string }>('hub_client_send', { body }),
+    setAddress: (businessId, address) =>
+      invoke<void>('hub_client_set_address', { businessId, address }),
+    onEvent: (handler) => listen<HubEvent>('ocopus://hub-event', (event) => handler(event.payload)),
+    onStatus: (handler) =>
+      listen<HubClientStatus>('ocopus://hub-status', (event) => handler(event.payload)),
   };
 }
 

@@ -1,5 +1,7 @@
 <script lang="ts">
   import {
+    clearHub,
+    designateHub,
     devicesKeys,
     fetchDevices,
     formatDate,
@@ -10,6 +12,7 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import {
     Alert,
+    Badge,
     Button,
     Checkbox,
     ConfirmDialog,
@@ -18,6 +21,7 @@
     Field,
     Icon,
     IconButton,
+    Input,
     Skeleton,
     StatusBadge,
     Table,
@@ -31,11 +35,14 @@
   import { IS_SPA } from '$lib/platform';
   import { readShared } from '$lib/device/profile.svelte';
   import { offlineOutbox } from '$lib/offline/outbox.svelte';
+  import { hubLink } from '$lib/hub/hub.svelte';
   import PairDeviceDialog from '$lib/settings/devices/PairDeviceDialog.svelte';
   import EditDeviceDialog from '$lib/settings/devices/EditDeviceDialog.svelte';
   import {
+    canBeHub,
     deviceIcon,
     deviceSummary,
+    hubStatusText,
     revokedText,
     seenText,
     signedInText,
@@ -99,6 +106,93 @@
     removeError = null;
     removeOpen = true;
   }
+
+  // ── LAN hub (LAN-01, offline-write-brief §10) ───────────────────────────
+  const hub = $derived(active.find((d) => d.isHub) ?? null);
+  let hubTarget = $state<DeviceRow | null>(null);
+  let hubOpen = $state(false);
+  let hubClearing = $state(false);
+  let hubBusy = $state(false);
+  let hubError = $state<string | null>(null);
+
+  function askHub(d: DeviceRow, clearing: boolean) {
+    hubTarget = d;
+    hubClearing = clearing;
+    hubError = null;
+    hubOpen = true;
+  }
+
+  async function saveHub() {
+    if (!hubTarget) return;
+    hubBusy = true;
+    hubError = null;
+    try {
+      if (hubClearing) await clearHub(ws.client, ws.businessId, hubTarget.id);
+      else await designateHub(ws.client, ws.businessId, hubTarget.id);
+      hubOpen = false;
+      toast.success(
+        hubClearing ? `${hubTarget.name} is no longer the hub` : `${hubTarget.name} is now the hub`,
+      );
+      await refresh();
+      // The tills and the hub PC itself pick the change up (this PC too).
+      void hubLink.refresh();
+    } catch (error) {
+      hubError = toPresentedError(error).message;
+    } finally {
+      hubBusy = false;
+    }
+  }
+
+  // This till's own link to the hub (the Windows app only).
+  const link = $derived(hubLink.client);
+  const serving = $derived(hubLink.serving);
+  let typedAddress = $state('');
+  // Show the address this till already uses when a person typed it.
+  $effect(() => {
+    if (link?.source === 'typed' && link.address && !typedAddress) typedAddress = link.address;
+  });
+  let addressError = $state<string | null>(null);
+  let addressSaving = $state(false);
+
+  async function saveAddress() {
+    addressSaving = true;
+    addressError = null;
+    try {
+      await hubLink.setAddress(typedAddress.trim() || null);
+      toast.success(typedAddress.trim() ? 'Hub address saved' : 'Hub address cleared');
+    } catch (error) {
+      const e = error as { message?: string };
+      addressError = e?.message || 'That address can’t be used.';
+    } finally {
+      addressSaving = false;
+    }
+  }
+
+  const linkText = $derived.by(() => {
+    if (!link || link.state === 'none') return null;
+    if (link.state === 'self') {
+      if (serving?.running) {
+        const where = serving.addresses.length ? ` at ${serving.addresses.join(', ')}` : '';
+        const n = serving.clients;
+        return `This PC is the hub${where}. ${n === 0 ? 'No devices' : n === 1 ? '1 device' : `${n} devices`} connected.`;
+      }
+      return hubLink.serveError === 'HUB_PORT_BUSY'
+        ? 'This PC is the hub, but port 47800 is in use, so it can’t start.'
+        : hubLink.serveError === 'HUB_NO_NETWORK'
+          ? 'This PC is the hub, but it isn’t on the shop’s network.'
+          : 'This PC is the hub. Starting…';
+    }
+    if (link.state === 'connected') {
+      const how =
+        link.source === 'mdns'
+          ? 'found on the network'
+          : link.source === 'typed'
+            ? 'at the address you typed'
+            : 'at its last address';
+      return `This device is connected to the hub (${link.address}, ${how}).`;
+    }
+    return 'This device is looking for the hub on the shop’s network.';
+  });
 
   async function remove() {
     if (!removing) return;
@@ -212,7 +306,10 @@
                       <Icon name={deviceIcon(d)} size={20} />
                     </span>
                     <div class="flex min-w-0 flex-col gap-0.5">
-                      <span class="truncate font-medium text-foreground">{d.name}</span>
+                      <span class="flex min-w-0 items-center gap-2">
+                        <span class="truncate font-medium text-foreground">{d.name}</span>
+                        {#if d.isHub}<Badge tone="info">Hub</Badge>{/if}
+                      </span>
                       <span class="truncate text-xs text-muted-foreground">{deviceSummary(d)}</span>
                     </div>
                   </div>
@@ -249,7 +346,10 @@
               <Icon name={deviceIcon(d)} size={20} />
             </span>
             <div class="flex min-w-0 flex-1 flex-col gap-1">
-              <span class="truncate text-sm font-medium text-foreground">{d.name}</span>
+              <span class="flex min-w-0 items-center gap-2">
+                <span class="truncate text-sm font-medium text-foreground">{d.name}</span>
+                {#if d.isHub}<Badge tone="info">Hub</Badge>{/if}
+              </span>
               <span class="truncate text-xs text-muted-foreground">{deviceSummary(d)}</span>
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
                 <StatusBadge tone={seen.tone} label={seen.text} />
@@ -294,6 +394,66 @@
     </details>
   </SettingsBlock>
 
+  <SettingsBlock
+    id="lan-hub"
+    title="Kitchen hub"
+    description="A Windows PC in the shop that stays on, wired to the router. Tills and kitchen screens in the app send and receive orders through it over the shop’s network. Browsers don’t use it."
+  >
+    <div class="flex flex-col divide-y border-y" data-testid="hub-section">
+      <div class="flex flex-col gap-1 py-4">
+        {#if hub}
+          {@const status = hubStatusText(hub, now)}
+          <span class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-medium text-foreground">{hub.name}</span>
+            <StatusBadge tone={status.tone} label={status.text} />
+          </span>
+          <span class="text-xs text-muted-foreground">
+            {canManage ? 'Change it from a device’s actions menu.' : 'A manager can change it.'}
+          </span>
+        {:else}
+          <span class="text-sm text-foreground">No hub</span>
+          <span class="text-xs text-muted-foreground">
+            {canManage
+              ? 'Make a wired Windows till or kitchen PC the hub from its actions menu. Without one, every device talks to the cloud directly, as now.'
+              : 'Every device talks to the cloud directly.'}
+          </span>
+        {/if}
+      </div>
+      {#if linkText}
+        <div class="flex flex-col gap-3 py-4" data-testid="hub-link">
+          <p class="text-sm text-foreground">{linkText}</p>
+          {#if link && link.state !== 'self'}
+            <Field.Root>
+              <Field.Label>Hub address</Field.Label>
+              <Field.Description>
+                Only if this device can’t find the hub by itself: the hub PC’s local address, like
+                192.168.1.20.
+              </Field.Description>
+              <form
+                class="flex max-w-md gap-2"
+                onsubmit={(e) => {
+                  e.preventDefault();
+                  void saveAddress();
+                }}
+              >
+                <Input
+                  bind:value={typedAddress}
+                  placeholder="192.168.1.20"
+                  inputmode="url"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck={false}
+                />
+                <Button type="submit" variant="outline" loading={addressSaving}>Save</Button>
+              </form>
+              <Field.Error message={addressError} />
+            </Field.Root>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  </SettingsBlock>
+
   {#if removed.length}
     <SettingsBlock
       id="removed-devices"
@@ -331,6 +491,15 @@
       <DropdownMenu.Item onSelect={() => (editing = d)}
         ><Icon name="edit" size={16} />Edit</DropdownMenu.Item
       >
+      {#if d.isHub}
+        <DropdownMenu.Item onSelect={() => askHub(d, true)}
+          ><Icon name="close" size={16} />Stop using as the hub</DropdownMenu.Item
+        >
+      {:else if canBeHub(d)}
+        <DropdownMenu.Item onSelect={() => askHub(d, false)}
+          ><Icon name="printer-network" size={16} />Make this the hub</DropdownMenu.Item
+        >
+      {/if}
       <DropdownMenu.Separator />
       <DropdownMenu.Item onSelect={() => askRemove(d)} class="text-destructive"
         ><Icon name="trash" size={16} />Remove</DropdownMenu.Item
@@ -349,6 +518,26 @@
     void refresh();
   }}
 />
+
+<ConfirmDialog
+  bind:open={hubOpen}
+  title={hubTarget
+    ? hubClearing
+      ? `Stop using ${hubTarget.name} as the hub?`
+      : `Make ${hubTarget.name} the hub?`
+    : 'Kitchen hub'}
+  description={hubClearing
+    ? 'Tills and kitchen screens go back to talking to the cloud directly.'
+    : 'Use a PC that stays on and is plugged into the router with a cable. Tills and kitchen screens on the shop’s network connect to it.'}
+  confirmLabel={hubClearing ? 'Stop using as the hub' : 'Make this the hub'}
+  busy={hubBusy}
+  onConfirm={saveHub}
+>
+  {#if !hubClearing && hub && hubTarget && hub.id !== hubTarget.id}
+    <p class="text-sm text-muted-foreground">{hub.name} stops being the hub.</p>
+  {/if}
+  {#if hubError}<Alert tone="destructive">{hubError}</Alert>{/if}
+</ConfirmDialog>
 
 <ConfirmDialog
   bind:open={removeOpen}

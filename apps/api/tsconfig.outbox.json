@@ -20,7 +20,8 @@
     "src/modules/sync/sync-outbox-fuzz.spec.ts",
     "test/offline-outbox.e2e-spec.ts",
     "test/offline-drill.e2e-spec.ts",
-    "test/android-drain.e2e-spec.ts"
+    "test/android-drain.e2e-spec.ts",
+    "test/lan-hub.e2e-spec.ts"
   ],
   "exclude": []
 }

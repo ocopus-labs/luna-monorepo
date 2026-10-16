@@ -44,3 +44,7 @@ ALTER TABLE "orders" DROP CONSTRAINT "orders_accepted_by_id_fkey";
 ALTER TABLE "push_subscription_businesses" DROP CONSTRAINT "push_subscription_businesses_restaurant_id_fkey";
 
 ALTER TABLE "push_subscriptions" DROP CONSTRAINT "push_subscriptions_user_id_fkey";
+
+-- At most one live LAN hub per business (lan_hub, LAN-01). Prisma has no
+-- syntax for a partial unique index.
+DROP INDEX "devices_one_hub_per_business";

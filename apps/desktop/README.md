@@ -36,7 +36,7 @@ The API must list the app's origin: `NATIVE_APP_ORIGINS=https://tauri.localhost`
 
 | Piece | Where |
 |---|---|
-| Commands (session token, device id/key/signing, device PIN, printing, save dialog, browser sign-in, deep links, autostart, kiosk, updates) | `src-tauri/src/lib.rs`; logic in `session.rs`, `device_key.rs`, `secrets.rs`, `print/`, `shell.rs` |
+| Commands (session token, device id/key/signing, device PIN, printing, save dialog, browser sign-in, deep links, autostart, kiosk, updates, LAN hub) | `src-tauri/src/lib.rs`; logic in `session.rs`, `device_key.rs`, `secrets.rs`, `print/`, `shell.rs`, `hub/` + `hub_commands.rs` |
 | Which window may call what | `src-tauri/build.rs` (app manifest: each command is a permission) and `src-tauri/capabilities/main.json` (window `main` only) |
 | CSP, windows, bundle targets, plugins | `src-tauri/tauri.conf.json` (+ the env overrides above) |
 | The web side | `apps/web/src/lib/native/tauri.ts` (lazy chunk), `$lib/session/transport.ts` (`desktopOptions`), `$lib/device/app-lock.svelte.ts` + `DeviceLock.svelte` + `DesktopSettings.svelte`, `$lib/files/save.ts`, `$lib/auth/native-google.ts`, `$lib/print/device-printing.svelte.ts` |
@@ -55,6 +55,10 @@ The API must list the app's origin: `NATIVE_APP_ORIGINS=https://tauri.localhost`
 - **Browser sign-in.** `open_auth_url` opens only the compiled-in API origin. The callback is `ocopus://auth/callback`; `ocopus://` links are filtered in Rust (scheme, length) and again in `resolveDeepLink` (`pair`, `invite`, `auth/callback` only).
 - **Save dialog.** `save_file` sanitises the name (no path, no reserved names), caps at 50 MB, and writes only where the person picked.
 - **Local store (`ocopus-store`, OFF-01).** `src/store.rs`: one SQLCipher database (`<local app data>/ocopus-store/local.db`) with a random raw 256-bit key in Credential Manager (`store-key`). The page calls `store_open` / `store_run { id, params }` / `store_batch { steps }` / `store_close` with ids from the named-statement allow-list `packages/client-core/local-store/statements.json` (compiled in with `include_str!`); there is no generic SQL command, and ill-typed parameters are refused (`STORE_BAD_CALL`). It holds the device read cache (warm boot of the till and KDS; read-layer-brief §4.7) and nothing that can't be downloaded again: a key that no longer opens the file starts a fresh store.
+
+## Outlet LAN hub (LAN-01)
+
+`src-tauri/src/hub/` (offline-write-brief §10.8). On the PC a manager made the hub in Settings › Devices, `hub_serve_start` runs an axum HTTPS + WebSocket server on port **47800** of every private IPv4 interface (TLS 1.3, the CNG device key as the TLS key and self-signed certificate), advertises `_luna-hub._tcp.local.` (mDNS), follows the cloud's `/orders` socket and relays order/KDS events to LAN clients, forwards tills' outbox batches to the cloud at once with `via`, and keeps the outlet replica (`hub_replica`) warm from `pos/changes?view=staff`. On every other shared till or kitchen PC, `hub_client_start` finds the hub (mDNS, last address, typed address), pins its registered key from `GET …/devices/keys` and follows its WebSocket (`ocopus://hub-event`); the outbox goes through `hub_client_send` first. Every LAN request carries the device's TAURI-03 signature; the hub refuses devices that aren't active in the business's trust list. The page can't run the store's `hub.*` statements. Tests: `cargo test hub` (loopback only, a fake cloud); the real-API run is `apps/api/test/lan-hub.e2e-spec.ts`. Windows asks once to allow the hub through the firewall on a private network (installer rules are not added yet).
 
 ## Kiosk, autostart, single instance
 
