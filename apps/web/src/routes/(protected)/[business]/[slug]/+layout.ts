@@ -37,8 +37,9 @@ export const load: LayoutLoad = async (event) => {
   // segment), never for what this layout loads: untracked, so moving
   // between pages of one business doesn't re-run the context, capability
   // and business-list reads (a tablet waited 2-10 s per tap on them). The
-  // type segment is `params.business`, which still re-runs it.
-  const url = event.untrack(() => event.url);
+  // type segment is `params.business`, which still re-runs it. A copy:
+  // the tracked URL itself would still register the read when used later.
+  const url = event.untrack(() => new URL(event.url.href));
   event.depends(`app:business-context:${params.slug}`);
   const api = loadApi(event);
 

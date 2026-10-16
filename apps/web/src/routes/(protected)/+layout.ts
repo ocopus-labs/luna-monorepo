@@ -36,8 +36,9 @@ export const load: LayoutLoad = async (event) => {
   event.depends('app:session');
   // Read untracked: the URL only shapes redirects (returnTo, the consent
   // skip), so a client navigation doesn't re-run the session, consent,
-  // profile and maintenance reads on every page change.
-  const url = event.untrack(() => event.url);
+  // profile and maintenance reads on every page change. A copy, because
+  // reading the tracked URL later would still count as a dependency.
+  const url = event.untrack(() => new URL(event.url.href));
   const api = loadApi(event);
   let session: StaffSession | null;
   try {
