@@ -20,6 +20,7 @@
     "allow-device-pin-set",
     "allow-device-pin-clear",
     "allow-device-pin-unlock",
+    "allow-device-pin-verify",
     "allow-app-lock",
     "allow-session-user-set",
     "allow-offline-clock",

@@ -241,7 +241,8 @@ export const PUSH_EVENTS: Readonly<Record<PushEventKey, PushEventInfo>> = {
   device_attention: {
     id: 'E9',
     label: 'Devices needing attention',
-    description: 'A till with unsynced sales, a printer offline or an app too old to run.',
+    description:
+      'A till with unsynced sales or an offline discount outside its limits, a printer offline, or an app too old to run.',
     roles: MANAGERS_UP,
     defaultOn: true,
     feature: null,
@@ -249,8 +250,9 @@ export const PUSH_EVENTS: Readonly<Record<PushEventKey, PushEventInfo>> = {
     ttlSeconds: 3_600,
     urgency: 'normal',
     timeSensitive: false,
-    // Skeleton (NAT-02): the producers are NAT-12 (outbox) and NAT-05 (printers).
-    produced: false,
+    // First producer: OFF-07 (offline discounts or approvals outside the
+    // device limits). NAT-12 (outbox) and NAT-05 (printers) add more.
+    produced: true,
   },
 };
 

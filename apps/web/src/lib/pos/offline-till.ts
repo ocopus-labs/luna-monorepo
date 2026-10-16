@@ -9,7 +9,7 @@ import {
   type PosKot,
   type PosMenu,
 } from '@ocopus/client-core';
-import type { LocalOrder } from '@ocopus/domain/browser';
+import type { LocalOrder, OfflineApproval } from '@ocopus/domain/browser';
 import { captureLines, offlineOutbox } from '$lib/offline/outbox.svelte';
 import { devicePrinting } from '$lib/print/device-printing.svelte';
 import { printKotOnDevice } from '$lib/print/till';
@@ -41,27 +41,36 @@ export async function captureOrderFromCart(
   cart: PosCart,
   menu: PosMenu,
   table: { id: string; number: string } | null,
+  /**
+   * OFF-07: a manager's device-PIN approval of the discount, and the amount
+   * above 20 % it gives (counted against the grant's per-period limit).
+   */
+  discount: { approval?: OfflineApproval | null; aboveStaff?: number } = {},
 ): Promise<LocalOrder> {
   const items = captureLines(buildOrderItems(cart, menu));
   const d = cart.discount;
-  const result = await offlineOutbox.capture({
-    kind: 'order.create',
-    payload: {
-      orderType: cart.orderType,
-      ...(table ? { tableId: table.id, tableNumber: table.number } : {}),
-      items,
-      ...(d
-        ? {
-            discount: {
-              type: d.type,
-              value: Number(d.value),
-              ...(d.reason ? { reason: d.reason } : {}),
-            },
-          }
-        : {}),
-      ...(cart.priority && cart.priority !== 'normal' ? { priority: cart.priority } : {}),
+  const result = await offlineOutbox.capture(
+    {
+      ...(d && discount.approval ? { approval: discount.approval } : {}),
+      kind: 'order.create',
+      payload: {
+        orderType: cart.orderType,
+        ...(table ? { tableId: table.id, tableNumber: table.number } : {}),
+        items,
+        ...(d
+          ? {
+              discount: {
+                type: d.type,
+                value: Number(d.value),
+                ...(d.reason ? { reason: d.reason } : {}),
+              },
+            }
+          : {}),
+        ...(cart.priority && cart.priority !== 'normal' ? { priority: cart.priority } : {}),
+      },
     },
-  });
+    d && discount.aboveStaff ? { discountAboveStaff: discount.aboveStaff } : {},
+  );
   if (!result.order) throw new Error('The order could not be saved on this device.');
   return result.order;
 }

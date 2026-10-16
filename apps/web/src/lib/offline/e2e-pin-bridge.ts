@@ -1,9 +1,11 @@
 import type {
+  OfflineApproverResult,
   OfflineClockStatus,
   OfflinePinBridge,
   OfflinePinStatus,
   OfflineUnlockResult,
 } from '@ocopus/client-core';
+import { STORAGE_KEYS, browserStorage, readStored } from '@ocopus/client-core';
 import {
   OFFLINE_PIN_LOCK_MS,
   OFFLINE_PIN_MAX_ATTEMPTS,
@@ -102,8 +104,25 @@ function tick(s: State): OfflineClockStatus {
   return { ...s.clock, now: offlineClockNow(s.clock, now) };
 }
 
+/**
+ * The native shells clear the session user (and their PIN unless kept) when
+ * the session token is cleared on sign-out. The double has no token of its
+ * own, so it watches the SPA's web token: gone = signed out.
+ */
+function signedOutSince(s: State): void {
+  if (!s.sessionUser) return;
+  if (readStored<string>(browserStorage(), STORAGE_KEYS.nativeSessionToken)) return;
+  const r = s.pins[s.sessionUser];
+  if (r && !r.keep) delete s.pins[s.sessionUser];
+  s.sessionUser = null;
+  active = null;
+  locked = false;
+  save(s);
+}
+
 function status(): OfflinePinStatus {
   const s = load();
+  signedOutSince(s);
   const clock = tick(s);
   const steady = Math.max(Date.now(), s.clock?.highWater ?? 0);
   if (locked === null) locked = !!(s.sessionUser && s.pins[s.sessionUser]);
@@ -127,6 +146,60 @@ function status(): OfflinePinStatus {
     users,
     clock,
   };
+}
+
+/** The PIN check `unlock` and `verifyApprover` share (counts failures, as natively). */
+async function checkPin(userId: string, pin: string): Promise<OfflineUnlockResult> {
+  const s = load();
+  const r = s.pins[userId];
+  if (!r) fail('NO_PIN', 'No PIN for that person here.');
+  tick(s);
+  const steady = Math.max(Date.now(), s.clock?.highWater ?? 0);
+  const skew = s.clock?.skewMs ?? 0;
+  if ((r.lockouts ?? 0) >= MAX_LOCKOUTS) {
+    return { unlocked: false, remaining: 0, lockedUntil: null, needsOnline: true };
+  }
+  if (r.lockedUntil && r.lockedUntil > steady) {
+    return { unlocked: false, remaining: 0, lockedUntil: r.lockedUntil + skew, needsOnline: false };
+  }
+  if (r.lockedUntil) {
+    r.lockedUntil = null;
+    r.failures = 0;
+  }
+  if (/^\d{6}$/.test(pin) && (await sha(pin)) === r.hash) {
+    r.failures = 0;
+    r.lockouts = 0;
+    save(s);
+    return {
+      unlocked: true,
+      remaining: OFFLINE_PIN_MAX_ATTEMPTS,
+      lockedUntil: null,
+      needsOnline: false,
+    };
+  }
+  r.failures += 1;
+  let result: OfflineUnlockResult;
+  if (r.failures >= OFFLINE_PIN_MAX_ATTEMPTS) {
+    r.failures = 0;
+    r.lockouts = (r.lockouts ?? 0) + 1;
+    const needsOnline = r.lockouts >= MAX_LOCKOUTS;
+    r.lockedUntil = needsOnline ? null : steady + OFFLINE_PIN_LOCK_MS;
+    result = {
+      unlocked: false,
+      remaining: 0,
+      lockedUntil: r.lockedUntil === null ? null : r.lockedUntil + skew,
+      needsOnline,
+    };
+  } else {
+    result = {
+      unlocked: false,
+      remaining: OFFLINE_PIN_MAX_ATTEMPTS - r.failures,
+      lockedUntil: null,
+      needsOnline: false,
+    };
+  }
+  save(s);
+  return result;
 }
 
 export function e2ePinBridge(): OfflinePinBridge {
@@ -179,64 +252,24 @@ export function e2ePinBridge(): OfflinePinBridge {
       return status();
     },
     async unlock(userId, pin): Promise<OfflineUnlockResult> {
-      const s = load();
-      const r = s.pins[userId];
-      if (!r) fail('NO_PIN', 'No PIN for that person here.');
-      tick(s);
-      const steady = Math.max(Date.now(), s.clock?.highWater ?? 0);
-      const skew = s.clock?.skewMs ?? 0;
-      if ((r.lockouts ?? 0) >= MAX_LOCKOUTS) {
-        return { unlocked: false, remaining: 0, lockedUntil: null, needsOnline: true };
-      }
-      if (r.lockedUntil && r.lockedUntil > steady) {
-        return {
-          unlocked: false,
-          remaining: 0,
-          lockedUntil: r.lockedUntil + skew,
-          needsOnline: false,
-        };
-      }
-      if (r.lockedUntil) {
-        r.lockedUntil = null;
-        r.failures = 0;
-      }
-      if (/^\d{6}$/.test(pin) && (await sha(pin)) === r.hash) {
-        r.failures = 0;
-        r.lockouts = 0;
-        save(s);
+      const result = await checkPin(userId, pin);
+      if (result.unlocked) {
         active = userId;
         locked = false;
         keepProc();
-        return {
-          unlocked: true,
-          remaining: OFFLINE_PIN_MAX_ATTEMPTS,
-          lockedUntil: null,
-          needsOnline: false,
-        };
       }
-      r.failures += 1;
-      let result: OfflineUnlockResult;
-      if (r.failures >= OFFLINE_PIN_MAX_ATTEMPTS) {
-        r.failures = 0;
-        r.lockouts = (r.lockouts ?? 0) + 1;
-        const needsOnline = r.lockouts >= MAX_LOCKOUTS;
-        r.lockedUntil = needsOnline ? null : steady + OFFLINE_PIN_LOCK_MS;
-        result = {
-          unlocked: false,
-          remaining: 0,
-          lockedUntil: r.lockedUntil === null ? null : r.lockedUntil + skew,
-          needsOnline,
-        };
-      } else {
-        result = {
-          unlocked: false,
-          remaining: OFFLINE_PIN_MAX_ATTEMPTS - r.failures,
-          lockedUntil: null,
-          needsOnline: false,
-        };
-      }
-      save(s);
       return result;
+    },
+    async verifyApprover(userId, pin): Promise<OfflineApproverResult> {
+      // OFF-07: the manager's PIN, without unlocking as them (natively too).
+      if (status().locked) fail('LOCKED', 'Unlock the app first.');
+      const r = await checkPin(userId, pin);
+      return {
+        verified: r.unlocked,
+        remaining: r.remaining,
+        lockedUntil: r.lockedUntil,
+        needsOnline: r.needsOnline,
+      };
     },
     async lock() {
       const s = load();

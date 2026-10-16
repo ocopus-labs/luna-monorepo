@@ -74,7 +74,12 @@ export const OFFLINE_FLAG_TEXT: Readonly<Record<OfflineFlag, { title: string; ac
   },
   discount_over_offline_cap: {
     title: 'Discount over the offline limit',
-    action: 'Check who gave it and why.',
+    action: 'Check who gave or approved it and why.',
+  },
+  offline_approval_refused: {
+    title: 'Approval not accepted',
+    action:
+      'The till named an approver who wasn’t a manager in its offline grant. It was applied anyway; check the device and who did it.',
   },
   cash_over_offline_cap: {
     title: 'Over the offline limit',

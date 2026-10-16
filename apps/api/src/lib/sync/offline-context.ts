@@ -48,6 +48,13 @@ export interface OfflineContext {
    * approval: the actor's own caps apply.
    */
   approver?: { userId: string; caps: OfflineCaps };
+  /**
+   * OFF-07: `approval` named someone in the grant who may approve but who was
+   * no longer a manager (or member) at capture: an honest device that had not
+   * heard yet. A void after the KOT or a cancel the device already made then
+   * stands, flagged; any other refused approval leaves those refused.
+   */
+  approvalStale?: boolean;
   /** Flags for the review queue, added by the service as it applies. */
   flags: Set<OfflineFlag>;
   /** Details for the audit row (both figures of a re-price, …). */
@@ -124,6 +131,7 @@ export interface OfflineContextInit {
   fields: OfflineCommandFields;
   approval?: OfflineApproval;
   approver?: { userId: string; caps: OfflineCaps };
+  approvalStale?: boolean;
   /** Flags the sync layer already knows (chain_broken, clock_suspect). */
   flags?: OfflineFlag[];
 }
@@ -183,6 +191,7 @@ export function createOfflineContext(init: OfflineContextInit): OfflineContext {
     fields: init.fields,
     ...(init.approval && { approval: init.approval }),
     ...(init.approver && { approver: init.approver }),
+    ...(init.approvalStale && { approvalStale: true }),
     flags: new Set(init.flags ?? []),
     notes: {},
     noop: false,

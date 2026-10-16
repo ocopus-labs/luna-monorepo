@@ -57,7 +57,9 @@
     onRecord: (payment: OfflinePaymentInput) => void;
     onPrintBill: () => void;
     onPayLater: () => void;
-    /** OFF-07: ask a manager to approve on this device. */
+    /** OFF-07: a manager approved the next payment over a cap on this device. */
+    approved?: boolean;
+    /** OFF-07: ask a manager to approve on this device (their device PIN). */
     onRequestApproval?: () => void;
   }
   let {
@@ -72,6 +74,7 @@
     onPrintBill,
     onPayLater,
     onRequestApproval,
+    approved = false,
   }: Props = $props();
 
   const LABEL: Record<OfflineTender, string> = { cash: 'Cash', card: 'Card', upi: 'UPI' };
@@ -125,7 +128,7 @@
       : { overPeriod: false, overUpiTxn: false },
   );
   const overCap = $derived(caps.overPeriod || caps.overUpiTxn);
-  const blockedByCap = $derived(overCap && !manager);
+  const blockedByCap = $derived(overCap && !manager && !approved);
 
   const detailsOk = $derived(
     method === 'card'
@@ -278,6 +281,13 @@
                 >Ask a manager</Button
               >
             {/if}
+          </Alert>
+        </div>
+      {:else if overCap && approved && !manager}
+        <div data-offline-cap-approved>
+          <Alert tone="success" role="none" title="Approved by a manager">
+            Over this till's offline limit, approved with a manager's PIN. It's noted for the
+            review.
           </Alert>
         </div>
       {:else if overCap && manager && limits}

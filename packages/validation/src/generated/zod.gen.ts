@@ -7294,7 +7294,8 @@ export const zResolveSyncReviewDto = z.object({
         'clock_suspect',
         'upi_over_offline_cap',
         'upi_disputed',
-        'offline_price_adjustment'
+        'offline_price_adjustment',
+        'offline_approval_refused'
     ])).min(1)
 });
 
@@ -7317,7 +7318,8 @@ export const zResolveSyncReviewResponseDto = z.object({
         'clock_suspect',
         'upi_over_offline_cap',
         'upi_disputed',
-        'offline_price_adjustment'
+        'offline_price_adjustment',
+        'offline_approval_refused'
     ])),
     orderId: z.string(),
     reviewedAt: z.string(),
@@ -7339,7 +7341,8 @@ export const zResolveSyncReviewResponseDto = z.object({
         'clock_suspect',
         'upi_over_offline_cap',
         'upi_disputed',
-        'offline_price_adjustment'
+        'offline_price_adjustment',
+        'offline_approval_refused'
     ]))
 });
 
@@ -8493,7 +8496,8 @@ export const zSyncCommandResultDto = z.object({
         'clock_suspect',
         'upi_over_offline_cap',
         'upi_disputed',
-        'offline_price_adjustment'
+        'offline_price_adjustment',
+        'offline_approval_refused'
     ])).optional(),
     id: z.string(),
     message: z.string().optional(),
@@ -8544,7 +8548,8 @@ export const zSyncReviewDetailDto = z.object({
         'clock_suspect',
         'upi_over_offline_cap',
         'upi_disputed',
-        'offline_price_adjustment'
+        'offline_price_adjustment',
+        'offline_approval_refused'
     ])),
     kind: z.string()
 });
@@ -8586,7 +8591,8 @@ export const zSyncReviewItemDto = z.object({
         'clock_suspect',
         'upi_over_offline_cap',
         'upi_disputed',
-        'offline_price_adjustment'
+        'offline_price_adjustment',
+        'offline_approval_refused'
     ])),
     offlineRef: z.string().nullish(),
     openFlags: z.array(z.enum([
@@ -8607,7 +8613,8 @@ export const zSyncReviewItemDto = z.object({
         'clock_suspect',
         'upi_over_offline_cap',
         'upi_disputed',
-        'offline_price_adjustment'
+        'offline_price_adjustment',
+        'offline_approval_refused'
     ])),
     orderId: z.string(),
     orderNumber: z.string(),

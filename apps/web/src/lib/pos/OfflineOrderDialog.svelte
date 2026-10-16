@@ -4,8 +4,11 @@
     ORDER_ITEM_CANCEL_REASONS,
     ORDER_ITEM_CANCEL_REASON_LABELS,
     getRoleRank,
+    offlineDiscountVerdict,
+    OFFLINE_APPROVAL_REFUSED_MESSAGE,
     USER_ROLES,
     type LocalOrder,
+    type OfflineApproval,
     type LocalOrderItem,
     type OrderItemCancelReason,
   } from '@ocopus/domain/browser';
@@ -22,11 +25,11 @@
     SegmentedControl,
     toast,
   } from '@ocopus/ui';
+  import ManagerApprovalSheet from '$lib/offline/ManagerApprovalSheet.svelte';
   import { OfflineBlockedError, offlineOutbox } from '$lib/offline/outbox.svelte';
   import { offlineWrite } from '$lib/offline/write-gate.svelte';
   import { ORDER_TYPE_LABELS } from './access';
   import {
-    discountWithinCaps,
     printOfflineKot,
     printProvisionalBill,
     printVoidSlip,
@@ -136,7 +139,7 @@
     `${ORDER_ITEM_CANCEL_REASON_LABELS[voidReason] ?? voidReason}${voidNote.trim() ? `: ${voidNote.trim()}` : ''}`,
   );
   const voidNeedsManager = $derived(!!voiding && kitchenKnows(voiding) && !caps?.voidAfterKot);
-  const doVoid = () =>
+  const doVoid = (approval?: OfflineApproval) =>
     run('void the line', async () => {
       const line = voiding;
       if (!current || !line) return;
@@ -151,6 +154,7 @@
             reason: voidReason,
             ...(voidNote.trim() ? { note: voidNote.trim() } : {}),
           },
+          ...(approval ? { approval } : {}),
         },
         { orderPending: true },
       );
@@ -176,15 +180,35 @@
   const dNum = $derived(Number(dValue) || 0);
   /** Up to 20 % for anyone; a manager's own offline cap above it (grant caps). */
   const discountCap = $derived(caps?.discountPct ?? 20);
-  const dOk = $derived(
-    !!current &&
-      !!caps &&
-      dNum > 0 &&
-      discountWithinCaps({ type: dType, value: dNum }, current.pricing.subtotal, caps),
+  /** Discounts above 20 % this device gave under the grant (re-read on every capture). */
+  const usedPeriod = $derived.by(() => {
+    void offlineOutbox.version;
+    return offlineOutbox.approvedDiscountsUsed(gate?.ok ? gate.grantId : null);
+  });
+  /**
+   * OFF-07 (§9): the actor's own caps, else a manager's approval within the
+   * grant's approval limits (50 %, ₹2 000 per order, ₹10 000 per period by
+   * default). Beyond those nothing on the device can approve it.
+   */
+  const dVerdict = $derived(
+    current && caps && dNum > 0
+      ? offlineDiscountVerdict({
+          discount: { type: dType, value: dNum },
+          subtotal: current.pricing.subtotal,
+          actorCaps: caps,
+          limits: offlineOutbox.claims?.limits,
+          usedThisPeriod: usedPeriod,
+        })
+      : null,
   );
-  const doDiscount = () =>
+  const dOk = $derived(!!dVerdict && dVerdict.ownOk);
+  const dNeedsApproval = $derived(
+    !!dVerdict && dVerdict.needsApproval && dVerdict.beyondApproval === null,
+  );
+  const dRefused = $derived(!!dVerdict && dVerdict.needsApproval && !dNeedsApproval);
+  const doDiscount = (approval?: OfflineApproval) =>
     run('apply the discount', async () => {
-      if (!current || !dOk) return;
+      if (!current || !dVerdict || (!dOk && !approval)) return;
       await offlineOutbox.capture(
         {
           kind: 'order.discount',
@@ -194,12 +218,35 @@
             value: dNum,
             ...(dReason.trim() ? { reason: dReason.trim() } : {}),
           },
+          ...(approval ? { approval } : {}),
         },
-        { orderPending: true },
+        {
+          orderPending: true,
+          ...(dVerdict.aboveStaff && { discountAboveStaff: dVerdict.amount }),
+        },
       );
-      toast.success('Discount applied');
+      toast.success(approval ? 'Discount approved and applied' : 'Discount applied');
       discounting = false;
     });
+
+  // ── Manager approval on this device (OFF-07, §9) ──────────────────────
+  let asking = $state<null | 'discount' | 'void' | 'cancel'>(null);
+  const askSummary = $derived(
+    !current
+      ? ''
+      : asking === 'discount'
+        ? `A ${dType === 'percentage' ? `${dNum}%` : fmt(dNum)} discount on order ${localOrderLabel(current)}.`
+        : asking === 'void'
+          ? `Void ${voiding?.name ?? 'a line'} the kitchen already has.`
+          : `Cancel order ${localOrderLabel(current)}.`,
+  );
+  function approved(approval: OfflineApproval) {
+    const what = asking;
+    asking = null;
+    if (what === 'discount') void doDiscount(approval);
+    else if (what === 'void') void doVoid(approval);
+    else if (what === 'cancel') void doCancel(approval);
+  }
 
   // ── Complete / cancel ─────────────────────────────────────────────────
   const settled = $derived(!!current && current.balanceDue <= 0.004);
@@ -216,13 +263,15 @@
   let cancelling = $state(false);
   let cancelReason = $state('');
   const cancelNeedsManager = $derived((sentToKitchen || paid) && !isManager);
-  const doCancel = () =>
+  const doCancel = (approval?: OfflineApproval) =>
     run('cancel the order', async () => {
       if (!current || !cancelReason.trim()) return;
+      if (cancelNeedsManager && !approval) return;
       await offlineOutbox.capture(
         {
           kind: 'order.status',
           payload: { orderId: current.id, status: 'cancelled', reason: cancelReason.trim() },
+          ...(approval ? { approval } : {}),
         },
         { orderPending: true },
       );
@@ -346,22 +395,34 @@
             <Field.Label>Note (optional)</Field.Label>
             <Input bind:value={voidNote} maxlength={200} class="h-12 text-base" />
             {#if voidNeedsManager}
-              <Field.Error
-                message="The kitchen already has it. A manager voids it, or it waits for the connection."
-              />
+              <Field.Description
+                >The kitchen already has it. A manager approves with their PIN on this till, and a
+                VOID slip prints.</Field.Description
+              >
             {:else if kitchenKnows(voiding)}
               <Field.Description>The kitchen already has it: a VOID slip prints.</Field.Description>
             {/if}
           </Field.Root>
           <div class="flex justify-end gap-2">
             <Button variant="outline" size="touch" onclick={() => (voiding = null)}>Keep</Button>
-            <Button
-              type="submit"
-              variant="destructive"
-              size="touch"
-              disabled={voidNeedsManager || !!busy}
-              loading={busy === 'void the line'}>Void it</Button
-            >
+            {#if voidNeedsManager}
+              <Button
+                variant="destructive"
+                size="touch"
+                disabled={!!busy}
+                loading={busy === 'void the line'}
+                data-ask-manager="void"
+                onclick={() => (asking = 'void')}>Ask a manager</Button
+              >
+            {:else}
+              <Button
+                type="submit"
+                variant="destructive"
+                size="touch"
+                disabled={!!busy}
+                loading={busy === 'void the line'}>Void it</Button
+              >
+            {/if}
           </div>
         </form>
       {:else if discounting}
@@ -382,17 +443,22 @@
               { value: 'fixed', label: 'Amount' },
             ]}
           />
-          <Field.Root required invalid={dNum > 0 && !dOk}>
+          <Field.Root required invalid={dRefused}>
             <Field.Label>{dType === 'percentage' ? 'Percent off' : 'Amount off'}</Field.Label>
             {#if dType === 'percentage'}
               <Input bind:value={dValue} inputmode="decimal" class="h-12 text-base" />
             {:else}
               <MoneyInput bind:value={dValue} {currency} class="h-12 text-base" />
             {/if}
-            {#if dNum > 0 && !dOk}
+            {#if dRefused}
               <Field.Error
-                message={`Over your offline limit (${discountCap}%). Larger discounts need a manager online.`}
+                message={`${OFFLINE_APPROVAL_REFUSED_MESSAGE}: this is over what can be approved on the till.`}
               />
+            {:else if dNeedsApproval}
+              <Field.Description
+                >Over your offline limit ({discountCap}%). A manager approves it with their PIN on
+                this till.</Field.Description
+              >
             {:else}
               <Field.Description>Up to {discountCap}% offline.</Field.Description>
             {/if}
@@ -405,7 +471,16 @@
             <Button variant="outline" size="touch" onclick={() => (discounting = false)}
               >Cancel</Button
             >
-            <Button type="submit" size="touch" disabled={!dOk || !!busy}>Apply</Button>
+            {#if dNeedsApproval}
+              <Button
+                size="touch"
+                disabled={!!busy}
+                data-ask-manager="discount"
+                onclick={() => (asking = 'discount')}>Ask a manager</Button
+              >
+            {:else}
+              <Button type="submit" size="touch" disabled={!dOk || !!busy}>Apply</Button>
+            {/if}
           </div>
         </form>
       {:else if cancelling}
@@ -420,21 +495,32 @@
             <Field.Label>Why cancel the order?</Field.Label>
             <Input bind:value={cancelReason} maxlength={120} class="h-12 text-base" />
             {#if cancelNeedsManager}
-              <Field.Error
-                message="It went to the kitchen or has a payment: a manager cancels it."
-              />
+              <Field.Description
+                >It went to the kitchen or has a payment: a manager approves with their PIN on this
+                till.</Field.Description
+              >
             {/if}
           </Field.Root>
           <div class="flex justify-end gap-2">
             <Button variant="outline" size="touch" onclick={() => (cancelling = false)}
               >Keep it</Button
             >
-            <Button
-              type="submit"
-              variant="destructive"
-              size="touch"
-              disabled={!cancelReason.trim() || cancelNeedsManager || !!busy}>Cancel order</Button
-            >
+            {#if cancelNeedsManager}
+              <Button
+                variant="destructive"
+                size="touch"
+                disabled={!cancelReason.trim() || !!busy}
+                data-ask-manager="cancel"
+                onclick={() => (asking = 'cancel')}>Ask a manager</Button
+              >
+            {:else}
+              <Button
+                type="submit"
+                variant="destructive"
+                size="touch"
+                disabled={!cancelReason.trim() || !!busy}>Cancel order</Button
+              >
+            {/if}
           </div>
         </form>
       {:else}
@@ -500,3 +586,10 @@
     {/if}
   </Dialog.Content>
 </Dialog.Root>
+
+<ManagerApprovalSheet
+  open={asking !== null}
+  summary={askSummary}
+  onApproved={approved}
+  onClose={() => (asking = null)}
+/>

@@ -136,6 +136,8 @@ export interface SyncEnv {
   sync: SyncService;
   orders: OrderService;
   payments: PaymentService;
+  /** OFF-07: what the sync path emitted (owner alerts, E9). */
+  events: { emit: jest.Mock };
   menu: {
     items: MenuItem[];
     categories: Row[];
@@ -743,7 +745,9 @@ export function createSyncEnv(
       }),
     } as never,
   );
-  const sync = new SyncService(client, orders, payments);
+  // OFF-07: the in-process events the sync path emits (owner alerts).
+  const events = { emit: jest.fn() };
+  const sync = new SyncService(client, orders, payments, events as never);
 
   // ── Commands ──────────────────────────────────────────────────────────
   const seqState = { seq: 0, prevHash: '' };
@@ -815,6 +819,7 @@ export function createSyncEnv(
     sync,
     orders,
     payments,
+    events,
     menu,
     publishMenu,
     outOfStock,

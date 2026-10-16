@@ -57,7 +57,11 @@ export interface PushContext {
   businessDay?: string;
   /** E9. */
   deviceName?: string;
-  deviceIssue?: 'outbox_needs_review' | 'printer_offline' | 'app_too_old';
+  deviceIssue?:
+    | 'outbox_needs_review'
+    | 'printer_offline'
+    | 'app_too_old'
+    | 'offline_over_limit';
 }
 
 export interface PushContent {
@@ -119,6 +123,8 @@ const DEVICE_BODIES: Record<NonNullable<PushContext['deviceIssue']>, string> = {
   outbox_needs_review: 'has sales that need review before they sync.',
   printer_offline: 'lost its printer more than 5 minutes ago.',
   app_too_old: 'runs an app version that is too old to keep working.',
+  offline_over_limit:
+    'synced an offline discount or approval outside its limits. Check Offline review.',
 };
 
 interface Copy {
@@ -256,7 +262,12 @@ function copyFor(ctx: PushContext): Copy {
         body: `${ctx.deviceName ? clip(ctx.deviceName, 40) : 'A device'} ${DEVICE_BODIES[ctx.deviceIssue ?? 'outbox_needs_review']}`,
         tag: `device:${b.id}`,
         topicSeed: `device:${b.id}`,
-        path: bizPath(b, 'settings/devices'),
+        path: bizPath(
+          b,
+          ctx.deviceIssue === 'offline_over_limit'
+            ? 'orders/offline-review'
+            : 'settings/devices',
+        ),
       };
   }
 }

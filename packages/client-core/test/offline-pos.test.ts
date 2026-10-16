@@ -17,6 +17,8 @@ import {
   provisionalBillNote,
   addOfflineTaking,
   offlineTakingsFor,
+  offlineApprovedDiscountsFor,
+  addOfflineApprovedDiscount,
   offlineTakingsTotal,
   tillTrackingUrl,
   syncIndicator,
@@ -321,5 +323,19 @@ describe('offline takings (OFF-06, §8.1)', () => {
       card: 0,
       upi: 0,
     });
+  });
+});
+
+describe('approved discounts per offline period (OFF-07, §9)', () => {
+  it('adds up per grant and starts again with a new grant', () => {
+    let t = offlineApprovedDiscountsFor(null, 'g1');
+    expect(t).toEqual({ grantId: 'g1', amount: 0 });
+    t = addOfflineApprovedDiscount(t, 1200);
+    t = addOfflineApprovedDiscount(t, 600.105);
+    t = addOfflineApprovedDiscount(t, -50);
+    expect(t.amount).toBe(1800.11);
+    expect(offlineApprovedDiscountsFor(t, 'g1')).toEqual(t);
+    expect(offlineApprovedDiscountsFor(t, 'g2')).toEqual({ grantId: 'g2', amount: 0 });
+    expect(offlineApprovedDiscountsFor({ grantId: 'g1', amount: 'x' }, 'g1').amount).toBe(0);
   });
 });

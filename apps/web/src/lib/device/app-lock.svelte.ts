@@ -103,6 +103,23 @@ class AppLock {
     return { kind: 'wrong', remaining: result.remaining };
   }
 
+  /**
+   * OFF-07 (offline-write-brief §9): a manager's own device PIN, checked
+   * natively, to approve someone else's action. The app stays unlocked as
+   * the person using it. Wrong tries count toward that manager's 15-minute
+   * lock exactly as at the lock screen.
+   */
+  async verifyApprover(userId: string, pin: string): Promise<UnlockOutcome> {
+    const bridge = await loadPinBridge();
+    if (!bridge) throw new Error('No device PINs in this app');
+    const result = await bridge.verifyApprover(userId, pin);
+    await this.refresh();
+    if (result.verified) return { kind: 'unlocked' };
+    if (result.needsOnline) return { kind: 'needs-online' };
+    if (result.lockedUntil) return { kind: 'locked-out', until: result.lockedUntil };
+    return { kind: 'wrong', remaining: result.remaining };
+  }
+
   /** A clock tick, or a server contact (`serverMs` = the server's clock now). */
   async tickClock(serverMs?: number): Promise<OfflineClockStatus | null> {
     const bridge = await loadPinBridge();

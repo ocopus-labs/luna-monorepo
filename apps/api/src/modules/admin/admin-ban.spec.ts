@@ -226,7 +226,13 @@ describe('ownership transfer resets permission lists (M2)', () => {
     const [[demote]] = tx.businessUser.updateMany.mock.calls as [
       [{ data: { role: string; permissions: string[] } }],
     ];
-    expect(demote.data).toEqual({ role: 'manager', permissions: [] });
+    expect(demote.data).toEqual({
+      role: 'manager',
+      permissions: [],
+      // OFF-07: offline replay reads when the role changed.
+      roleChangedAt: expect.any(Date),
+      previousRole: 'restaurant_owner',
+    });
     expect(tx.platformAuditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         action: 'admin.business.transfer_ownership',

@@ -335,6 +335,10 @@ class OutboxDrainer(
             "upi_unverified",
             "chain_broken",
             "clock_suspect",
+            "upi_over_offline_cap",
+            "upi_disputed",
+            "offline_price_adjustment",
+            "offline_approval_refused",
         )
 
         private val REF_KEYS = listOf("orderId", "orderNumber", "dailyNumber", "paymentId", "invoiceNumber")

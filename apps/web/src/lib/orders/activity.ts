@@ -42,14 +42,28 @@ export function describeActivity(
     (typeof d.itemName === 'string' ? d.itemName : 'an item');
   const a = e.action.replace(/^order\./, '');
   const reason = typeof d.reason === 'string' ? d.reason : null;
+  // The server names the approver (`approvedByName`, BE-ORD-04); an approval
+  // given with a manager's PIN on an offline till says so (OFF-07).
+  const approvedBy = (): string | null => {
+    if (typeof d.approvedBy !== 'string' && typeof d.discountApprovedBy !== 'string') return null;
+    const who = typeof d.approvedByName === 'string' ? d.approvedByName : 'a manager';
+    return d.approval === 'offline_device_pin'
+      ? `Approved by ${who} with their PIN on the till (offline)`
+      : `Approved by ${who}`;
+  };
 
-  if (a === 'create')
+  const withApprover = (first: string | null): string | null =>
+    [first, approvedBy()].filter(Boolean).join(' · ') || null;
+
+  if (a === 'create') {
+    const approved = approvedBy();
     return {
       actor,
       text: by === 'customer' ? 'placed the order by QR' : 'created the order',
-      detail: null,
+      detail: approved ? `Discount ${lower(approved)}` : null,
       money: false,
     };
+  }
   if (a.startsWith('auto_status_')) {
     return {
       actor: null,
@@ -62,7 +76,7 @@ export function describeActivity(
     const to = a.slice('status_'.length);
     if (to === 'active') return { actor, text: 'accepted the order', detail: null, money: false };
     if (to === 'cancelled')
-      return { actor, text: 'cancelled the order', detail: reason, money: false };
+      return { actor, text: 'cancelled the order', detail: withApprover(reason), money: false };
     return {
       actor,
       text: `marked the order ${lower(orderStatus(to).label)}`,
@@ -82,7 +96,7 @@ export function describeActivity(
         money: false,
       };
     case 'cancelled':
-      return { actor, text: 'cancelled the order', detail: reason, money: false };
+      return { actor, text: 'cancelled the order', detail: withApprover(reason), money: false };
     case 'item_status_updated':
       return {
         actor,
@@ -114,7 +128,7 @@ export function describeActivity(
       return {
         actor,
         text: `cancelled ${item(d.itemId)}`,
-        detail: reason ? (ORDER_ITEM_CANCEL_REASON_LABELS[reason] ?? reason) : null,
+        detail: withApprover(reason ? (ORDER_ITEM_CANCEL_REASON_LABELS[reason] ?? reason) : null),
         money: false,
       };
     case 'discount_applied':
@@ -122,7 +136,7 @@ export function describeActivity(
       return {
         actor,
         text: 'applied a discount',
-        detail: typeof d.approvedBy === 'string' ? `Approved by ${d.approvedBy}` : null,
+        detail: approvedBy(),
         money: true,
       };
     case 'payment_received':

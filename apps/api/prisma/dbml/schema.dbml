@@ -191,6 +191,12 @@ requires `active`) and is reused if the person is invited back.']
 being active (suspended or removed); cleared on reactivation. Offline
 replay accepts a command whose actor was active at `capturedAt`, i.e.
 still active, or deactivated after the capture.']
+  roleChangedAt DateTime [note: 'OFF-07 (offline-write-brief §9): when `role` last changed. Offline
+replay accepts a manager\'s device-PIN approval only from someone who was
+MANAGER+ at `capturedAt`: the role then is `role` when the capture came
+after this change, else `previousRole`. NULL = never changed since this
+column was added (the role now is the role then).']
+  previousRole String [note: 'OFF-07: the role before the last change (with `roleChangedAt`).']
   commissionType String [note: 'This member\'s default commission: `percentage` or `flat`, or NULL for
 none. A per-service rate on the catalog row overrides it -- the usual
 salon arrangement is one rate per stylist with exceptions for particular

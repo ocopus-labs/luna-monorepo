@@ -337,6 +337,30 @@ internal class OfflineVault(
 
     @Synchronized
     fun unlock(userId: String, pin: String): UnlockResult {
+        val result = checkPin(userId, pin)
+        if (result.unlocked) {
+            active = userId
+            locked = false
+        }
+        return result
+    }
+
+    /**
+     * OFF-07 (offline-write-brief §9): a manager's own PIN to approve someone
+     * else's action on this device, without unlocking the app as them (the
+     * person using it stays who they are). The same record, the same 5 wrong
+     * → 15 min lock on the high-water clock and the same second-lockout rule
+     * as [unlock], so approving is no extra way to guess. Refused while the
+     * app is locked: an approval happens inside someone's unlocked session.
+     */
+    @Synchronized
+    fun verifyApprover(userId: String, pin: String): UnlockResult {
+        if (locked) throw VaultException("LOCKED", "Unlock the app first.")
+        return checkPin(userId, pin)
+    }
+
+    /** The PIN check shared by [unlock] and [verifyApprover]; counts failures. */
+    private fun checkPin(userId: String, pin: String): UnlockResult {
         if (!validUserId(userId)) throw VaultException("INVALID_INPUT", "That isn't a user id.")
         var r = pin(userId) ?: throw VaultException("NO_PIN", "There's no PIN for that person here.")
         clock(null)
@@ -350,8 +374,6 @@ internal class OfflineVault(
         val ok = validPin(pin) && hasher.verify(pin, r.hash)
         if (ok) {
             savePin(userId, r.copy(failures = 0, lockedUntil = null, lockouts = 0))
-            active = userId
-            locked = false
             return UnlockResult(true, MAX_PIN_ATTEMPTS, null)
         }
         val failures = r.failures + 1

@@ -610,7 +610,7 @@ export class PushDispatchService implements OnModuleDestroy {
         return { ctx: { ...base, businessDay: job.businessDay }, order: null };
       case 'device_attention': {
         if (!job.deviceId) return null;
-        const d = await this.prisma.device.findFirst({
+        let d = await this.prisma.device.findFirst({
           where: {
             id: job.deviceId,
             restaurantId: business.id,
@@ -618,6 +618,27 @@ export class PushDispatchService implements OnModuleDestroy {
           },
           select: { name: true },
         });
+        // OFF-07: an owner's or manager's own device (no business on the row)
+        // that synced offline sales for this business (OFF-04b). Its name is
+        // the person's own (often an OS hostname) and lock screens are
+        // public, so the push says "A manager's own device" instead.
+        if (!d && job.deviceIssue === 'offline_over_limit') {
+          const synced = await this.prisma.syncCommand.findFirst({
+            where: { restaurantId: business.id, deviceId: job.deviceId },
+            select: { deviceId: true },
+          });
+          const own = synced
+            ? await this.prisma.device.findFirst({
+                where: {
+                  id: job.deviceId,
+                  restaurantId: null,
+                  revokedAt: null,
+                },
+                select: { id: true },
+              })
+            : null;
+          d = own ? { name: 'A manager’s own device' } : null;
+        }
         if (!d) return null;
         return {
           ctx: {

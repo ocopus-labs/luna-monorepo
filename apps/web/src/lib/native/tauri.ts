@@ -12,6 +12,7 @@ import {
   type OfflineClockStatus,
   type OfflinePinBridge,
   type OfflinePinStatus,
+  type OfflineApproverResult,
   type OfflineUnlockResult,
 } from '@ocopus/client-core';
 import { goto } from '$app/navigation';
@@ -160,6 +161,9 @@ export function pinBridge(): OfflinePinBridge {
       invoke<OfflinePinStatus>('device_pin_set', { userId, pin, keep }),
     clearPin: (userId) => invoke<OfflinePinStatus>('device_pin_clear', { userId }),
     unlock: (userId, pin) => invoke<OfflineUnlockResult>('device_pin_unlock', { userId, pin }),
+    // OFF-07: a manager's PIN for an approval; the app stays unlocked as before.
+    verifyApprover: (userId, pin) =>
+      invoke<OfflineApproverResult>('device_pin_verify', { userId, pin }),
     lock: () => invoke<OfflinePinStatus>('app_lock'),
     clock: (serverMs) =>
       invoke<OfflineClockStatus>('offline_clock', {

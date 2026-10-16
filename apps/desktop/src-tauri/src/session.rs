@@ -145,6 +145,18 @@ pub struct UnlockResult {
     pub needs_online: bool,
 }
 
+/// A manager's PIN check for an approval (OFF-07). The PIN never comes back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApproverResult {
+    pub verified: bool,
+    pub remaining: u8,
+    /// Server-clock ms while that PIN is locked.
+    pub locked_until: Option<i64>,
+    /// Locked until that person signs in online with their password.
+    pub needs_online: bool,
+}
+
 type Clock = Box<dyn Fn() -> i64 + Send + Sync>;
 
 pub struct Session {
@@ -647,6 +659,36 @@ impl Session {
     }
 
     pub fn unlock(&self, user_id: &str, pin: &str) -> CmdResult<UnlockResult> {
+        let result = self.check_pin(user_id, pin)?;
+        if result.unlocked {
+            *self.active.lock().unwrap() = Some(user_id.to_owned());
+            self.locked.store(false, Ordering::SeqCst);
+        }
+        Ok(result)
+    }
+
+    /// OFF-07 (offline-write-brief §9): a manager's own PIN to approve
+    /// someone else's action on this device, without unlocking the app as
+    /// them (the person using it stays who they are). The same record, the
+    /// same 5 wrong → 15 min lock on the high-water clock and the same
+    /// second-lockout rule as `unlock`, so approving is no extra way to
+    /// guess. Refused while the app is locked: an approval happens inside
+    /// someone's unlocked session.
+    pub fn verify_approver(&self, user_id: &str, pin: &str) -> CmdResult<ApproverResult> {
+        if self.is_locked() {
+            return Err(locked_err());
+        }
+        let r = self.check_pin(user_id, pin)?;
+        Ok(ApproverResult {
+            verified: r.unlocked,
+            remaining: r.remaining,
+            locked_until: r.locked_until,
+            needs_online: r.needs_online,
+        })
+    }
+
+    /// The PIN check shared by `unlock` and `verify_approver`; counts failures.
+    fn check_pin(&self, user_id: &str, pin: &str) -> CmdResult<UnlockResult> {
         if !valid_user_id(user_id) {
             return Err(CmdError::invalid("That isn't a user id."));
         }
@@ -692,8 +734,6 @@ impl Session {
             record.locked_until = None;
             record.lockouts = 0;
             self.save_pin(user_id, &record)?;
-            *self.active.lock().unwrap() = Some(user_id.to_owned());
-            self.locked.store(false, Ordering::SeqCst);
             return Ok(UnlockResult {
                 unlocked: true,
                 remaining: MAX_PIN_ATTEMPTS,
@@ -925,6 +965,78 @@ mod tests {
         assert_eq!(s.token().unwrap_err().code, "OTHER_USER");
         // Ravi may remove his own.
         s.clear_pin(RAVI).unwrap();
+    }
+
+    /// Ravi (a manager) kept his PIN here; Asha is signed in and unlocked.
+    fn manager_and_cashier(r: &Rig) -> Session {
+        let s = r.session(Box::new(MemoryStore::default()));
+        s.set_token(TOKEN).unwrap();
+        s.set_session_user(RAVI).unwrap();
+        s.set_pin(RAVI, "730264", true).unwrap();
+        s.clear_token().unwrap();
+        s.set_token("zyxwvutsrqponmlkjihgfedcba543210").unwrap();
+        s.set_session_user(ASHA).unwrap();
+        s.set_pin(ASHA, "482915", false).unwrap();
+        s.lock().unwrap();
+        assert!(s.unlock(ASHA, "482915").unwrap().unlocked);
+        s
+    }
+
+    #[test]
+    fn a_manager_approves_with_their_pin_without_taking_over_the_session() {
+        let r = rig();
+        let s = manager_and_cashier(&r);
+        assert_eq!(s.verify_approver(RAVI, "000000").unwrap().remaining, 4);
+        let ok = s.verify_approver(RAVI, "730264").unwrap();
+        assert!(ok.verified);
+        // Asha is still the one using the app, and still gets her token.
+        assert_eq!(s.active_user().as_deref(), Some(ASHA));
+        assert!(!s.is_locked());
+        assert!(s.token().unwrap().is_some());
+        // A right PIN resets the manager's wrong tries.
+        let status = s.pin_status().unwrap();
+        let ravi = status.users.iter().find(|u| u.user_id == RAVI).unwrap();
+        assert_eq!(ravi.remaining, MAX_PIN_ATTEMPTS);
+        assert_eq!(
+            s.verify_approver("user_nobody", "730264").unwrap_err().code,
+            "NO_PIN"
+        );
+        assert_eq!(
+            s.verify_approver("a,b", "730264").unwrap_err().code,
+            "INVALID_INPUT"
+        );
+    }
+
+    #[test]
+    fn five_wrong_approval_pins_lock_that_managers_pin_for_15_minutes() {
+        let r = rig();
+        let s = manager_and_cashier(&r);
+        for _ in 0..MAX_PIN_ATTEMPTS - 1 {
+            assert!(!s.verify_approver(RAVI, "000000").unwrap().verified);
+        }
+        let last = s.verify_approver(RAVI, "000000").unwrap();
+        assert_eq!(last.locked_until, Some(T0 + PIN_LOCK_MS));
+        // Locked for approvals and for unlocking alike, even with the right PIN.
+        assert!(!s.verify_approver(RAVI, "730264").unwrap().verified);
+        // Asha keeps working.
+        assert_eq!(s.active_user().as_deref(), Some(ASHA));
+        assert!(s.token().unwrap().is_some());
+        // Winding the clock back doesn't shorten it (the high-water mark).
+        r.set(T0 - 10 * H);
+        assert!(!s.verify_approver(RAVI, "730264").unwrap().verified);
+        r.set(T0 + PIN_LOCK_MS + 1);
+        assert!(s.verify_approver(RAVI, "730264").unwrap().verified);
+    }
+
+    #[test]
+    fn approvals_are_refused_while_the_app_is_locked() {
+        let r = rig();
+        let s = manager_and_cashier(&r);
+        s.lock().unwrap();
+        assert_eq!(
+            s.verify_approver(RAVI, "730264").unwrap_err().code,
+            "LOCKED"
+        );
     }
 
     #[test]

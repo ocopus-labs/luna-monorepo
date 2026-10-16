@@ -222,6 +222,19 @@ export const STORAGE_KEYS = {
     clearOn: 'never',
   },
   /**
+   * OFF-07 (offline-write-brief §9): discounts above 20 % this device gave
+   * or a manager approved offline under its current grant (`{ grantId,
+   * amount }`), for the per-period limit before capture. A total only, never
+   * shown to anyone; replaced when the grant changes.
+   */
+  offlineApprovedDiscounts: {
+    name: 'offline-approved-discounts',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
+  /**
    * What this personal phone opens as and the business it last opened
    * (NAT-04), tagged with the user who chose it so someone else signing in
    * starts fresh. Opaque ids and a mode only; survives sign-out.
@@ -678,7 +691,14 @@ export function clearUserStorage(areas: StorageAreas): void {
  */
 export function adoptUser(areas: StorageAreas, userId: string): void {
   const last = readStored<string>(areas, STORAGE_KEYS.lastUser);
-  if (last && last !== userId) clearUserStorage(areas);
+  if (last && last !== userId) {
+    // The new person's own SPA bearer token (just issued by this sign-in)
+    // stays: only what the previous person left is removed. Without this a
+    // second person could never sign in on an SPA till after a sign-out.
+    const token = readStored<string>(areas, STORAGE_KEYS.nativeSessionToken);
+    clearUserStorage(areas);
+    if (token) writeStored(areas, STORAGE_KEYS.nativeSessionToken, token);
+  }
   writeStored(areas, STORAGE_KEYS.lastUser, userId);
 }
 

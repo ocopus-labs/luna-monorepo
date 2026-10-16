@@ -55,6 +55,14 @@ export interface OfflineUnlockResult {
   readonly needsOnline: boolean;
 }
 
+/** A manager's PIN check for an approval (OFF-07). The PIN never comes back. */
+export interface OfflineApproverResult {
+  readonly verified: boolean;
+  readonly remaining: number;
+  readonly lockedUntil: number | null;
+  readonly needsOnline: boolean;
+}
+
 export interface OfflinePinBridge {
   status(): Promise<OfflinePinStatus>;
   /** Who the session token belongs to (call after reading the session online). */
@@ -63,6 +71,14 @@ export interface OfflinePinBridge {
   setPin(userId: string, pin: string, keep: boolean): Promise<OfflinePinStatus>;
   clearPin(userId: string): Promise<OfflinePinStatus>;
   unlock(userId: string, pin: string): Promise<OfflineUnlockResult>;
+  /**
+   * OFF-07 (offline-write-brief §9): check a manager's own device PIN on
+   * this device to approve someone else's action, without unlocking the app
+   * as them (whoever is using it stays the actor). Same Argon2id record and
+   * the same 5 wrong → 15 min lock (on the high-water clock) as `unlock`;
+   * refused (`LOCKED`) while the app itself is locked.
+   */
+  verifyApprover(userId: string, pin: string): Promise<OfflineApproverResult>;
   /** Lock now; a no-op without a PIN on the device or a session. */
   lock(): Promise<OfflinePinStatus>;
   /** A tick, or a server contact when `serverMs` is the server's clock now. */

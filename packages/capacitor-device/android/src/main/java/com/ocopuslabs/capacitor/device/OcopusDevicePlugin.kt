@@ -187,6 +187,17 @@ class OcopusDevicePlugin : Plugin() {
             .put("needsOnline", r.needsOnline)
     }
 
+    /** OFF-07: a manager's PIN for an approval; the app stays unlocked as before. */
+    @PluginMethod
+    fun offlineVerifyApprover(call: PluginCall) = offlineCall(call) {
+        val r = offline.verifyApprover(call.getString("userId") ?: "", call.getString("pin") ?: "")
+        JSObject()
+            .put("verified", r.unlocked)
+            .put("remaining", r.remaining)
+            .put("lockedUntil", r.lockedUntil ?: JSObject.NULL)
+            .put("needsOnline", r.needsOnline)
+    }
+
     @PluginMethod
     fun offlineLock(call: PluginCall) = offlineCall(call) { js(offline.lock(hasToken())) }
 

@@ -71,6 +71,7 @@ export function pinBridge(): OfflinePinBridge {
     setPin: (userId, pin, keep) => OcopusDevice.offlinePinSet({ userId, pin, keep }),
     clearPin: (userId) => OcopusDevice.offlinePinClear({ userId }),
     unlock: (userId, pin) => OcopusDevice.offlineUnlock({ userId, pin }),
+    verifyApprover: (userId, pin) => OcopusDevice.offlineVerifyApprover({ userId, pin }),
     lock: () => OcopusDevice.offlineLock(),
     clock: (serverMs) =>
       OcopusDevice.offlineClock(serverMs === undefined ? {} : { serverMs: Math.round(serverMs) }),

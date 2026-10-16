@@ -27723,7 +27723,8 @@
                 "clock_suspect",
                 "upi_over_offline_cap",
                 "upi_disputed",
-                "offline_price_adjustment"
+                "offline_price_adjustment",
+                "offline_approval_refused"
               ],
               "type": "string"
             },
@@ -27758,7 +27759,8 @@
                 "clock_suspect",
                 "upi_over_offline_cap",
                 "upi_disputed",
-                "offline_price_adjustment"
+                "offline_price_adjustment",
+                "offline_approval_refused"
               ],
               "type": "string"
             },
@@ -27790,7 +27792,8 @@
                 "clock_suspect",
                 "upi_over_offline_cap",
                 "upi_disputed",
-                "offline_price_adjustment"
+                "offline_price_adjustment",
+                "offline_approval_refused"
               ],
               "type": "string"
             },
@@ -31147,7 +31150,8 @@
                 "clock_suspect",
                 "upi_over_offline_cap",
                 "upi_disputed",
-                "offline_price_adjustment"
+                "offline_price_adjustment",
+                "offline_approval_refused"
               ],
               "type": "string"
             },
@@ -31291,7 +31295,8 @@
                 "clock_suspect",
                 "upi_over_offline_cap",
                 "upi_disputed",
-                "offline_price_adjustment"
+                "offline_price_adjustment",
+                "offline_approval_refused"
               ],
               "type": "string"
             },
@@ -31404,7 +31409,8 @@
                 "clock_suspect",
                 "upi_over_offline_cap",
                 "upi_disputed",
-                "offline_price_adjustment"
+                "offline_price_adjustment",
+                "offline_approval_refused"
               ],
               "type": "string"
             },
@@ -31436,7 +31442,8 @@
                 "clock_suspect",
                 "upi_over_offline_cap",
                 "upi_disputed",
-                "offline_price_adjustment"
+                "offline_price_adjustment",
+                "offline_approval_refused"
               ],
               "type": "string"
             },

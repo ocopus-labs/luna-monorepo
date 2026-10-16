@@ -119,6 +119,9 @@ export const DEVICE_ATTENTION_ISSUES = [
   'outbox_needs_review',
   'printer_offline',
   'app_too_old',
+  // OFF-07 (offline-write-brief §9): an offline discount past the device's
+  // limits, or an approval the server refused, synced (applied and flagged).
+  'offline_over_limit',
 ] as const;
 export type DeviceAttentionIssue = (typeof DEVICE_ATTENTION_ISSUES)[number];
 

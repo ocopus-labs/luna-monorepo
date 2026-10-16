@@ -5,6 +5,7 @@ import {
   HttpException,
   Injectable,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { plainToInstance, type ClassConstructor } from 'class-transformer';
 import { validate, type ValidationError } from 'class-validator';
@@ -13,6 +14,7 @@ import {
   OFFLINE_SYNC_LIMITS,
   OFFLINE_SYNC_TENDERS,
   OFFLINE_TENDER_OF_METHOD,
+  isOfflineApprover,
   isOfflineGrantRole,
   offlineTenderDetailsError,
   offlineCommandShapeError,
@@ -26,7 +28,12 @@ import {
   type OfflineSyncTender,
   type DeviceKeyAlgorithm,
 } from '@ocopus/domain';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
+  DeviceAttentionEvent,
+  emitDeviceAttention,
+} from 'src/lib/events/push.events';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
 import { OrderService } from 'src/modules/order/order.service';
 import { PaymentService } from 'src/modules/payment/payment.service';
@@ -135,6 +142,8 @@ interface Authority {
   grantStaff?: OfflineGrantStaff;
   grant?: { claims: OfflineGrantClaims; issuedAt: Date; expiresAt: Date };
   approver?: { userId: string; caps: OfflineGrantStaff['caps'] };
+  /** OFF-07: the named approver was in the grant but not a manager at capture. */
+  approvalStale?: boolean;
   flags: OfflineFlag[];
 }
 
@@ -197,6 +206,7 @@ export class SyncService {
     private readonly prisma: PrismaService,
     private readonly orders: OrderService,
     private readonly payments: PaymentService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   async syncCommands(
@@ -450,9 +460,34 @@ export class SyncService {
         reqCtx,
       );
       await this.clearFailures(businessId, cmd.id);
+      this.alertOwnerOnLimits(businessId, cmd.deviceId, result);
       return result;
     } catch (error) {
       return this.answerError(businessId, cmd, hash, error);
+    }
+  }
+
+  /**
+   * OFF-07 (§9): a discount past the device's offline limits, or an approval
+   * the server refused, is applied (the bill was paid) and the owner is told
+   * (E9 `device_attention`, no amounts). After the commit; a failed push
+   * never fails the command. Not for a replay of a command already applied.
+   */
+  private alertOwnerOnLimits(
+    businessId: string,
+    deviceId: string,
+    result: SyncCommandResultDto,
+  ): void {
+    if (result.outcome !== 'applied_with_flags') return;
+    const flags = (result.flags ?? []) as readonly string[];
+    if (
+      flags.includes('discount_over_offline_cap') ||
+      flags.includes('offline_approval_refused')
+    ) {
+      emitDeviceAttention(
+        this.events,
+        new DeviceAttentionEvent(businessId, deviceId, 'offline_over_limit'),
+      );
     }
   }
 
@@ -878,17 +913,36 @@ export class SyncService {
       });
     }
 
+    // OFF-07 (§9): a manager's device-PIN approval counts only when the
+    // approver is in the grant this command cites with `approveOffline`, is
+    // MANAGER+ there, and was an active MANAGER+ member at `capturedAt`.
+    // Anything else is refused: the action still applies under the actor's
+    // own caps (the bill was paid) and the owner gets a flag and an alert.
     let approver: Authority['approver'];
+    let approvalStale = false;
     if (cmd.approval) {
-      const entry = claims.staff.find(
-        (s) => s.uid === cmd.approval.approverUserId,
-      );
-      if (
-        entry?.caps.approveOffline &&
-        getRoleRank(entry.role) >= getRoleRank(USER_ROLES.MANAGER) &&
-        (await this.activeAt(businessId, entry.uid, capturedAt))
-      ) {
+      const entry =
+        cmd.approval.approverUserId === cmd.actorUserId
+          ? undefined // nobody approves their own action (the device never offers it)
+          : claims.staff.find((s) => s.uid === cmd.approval.approverUserId);
+      if (!isOfflineApprover(entry)) {
+        // Not someone this grant lets approve: only a tampered device sends it.
+        flags.push('offline_approval_refused');
+      } else if (!(await this.managerAt(businessId, entry.uid, capturedAt))) {
+        // In the grant as an approver, but no longer a manager (or member)
+        // when it was captured: an honest device that hadn't heard yet.
+        flags.push('offline_approval_refused');
+        approvalStale = true;
+      } else {
         approver = { userId: entry.uid, caps: entry.caps };
+      }
+      // The approval belongs to the capture: far apart = a suspect clock.
+      if (
+        Math.abs(Date.parse(cmd.approval.at) - capturedAt.getTime()) >
+          tolerance &&
+        !flags.includes('clock_suspect')
+      ) {
+        flags.push('clock_suspect');
       }
     }
     return {
@@ -901,8 +955,39 @@ export class SyncService {
       grantStaff,
       grant: { claims, issuedAt: new Date(iat), expiresAt: grantRow.expiresAt },
       ...(approver && { approver }),
+      ...(approvalStale && { approvalStale }),
       flags,
     };
+  }
+
+  /**
+   * OFF-07 (§9): a MANAGER+ member at `at`. Active then (as {@link activeAt})
+   * and MANAGER+ then: MANAGER+ now and not promoted after `at`, or demoted
+   * only after `at` (`business_users.role_changed_at`). The grant's role is
+   * checked by the caller (it was the role when the grant was issued).
+   */
+  private async managerAt(
+    businessId: string,
+    userId: string,
+    at: Date,
+  ): Promise<boolean> {
+    if (!(await this.activeAt(businessId, userId, at))) return false;
+    const row = await this.prisma.businessUser.findFirst({
+      where: { restaurantId: businessId, userId },
+      select: { role: true, roleChangedAt: true, previousRole: true },
+    });
+    if (!row) return false;
+    // The role then: the current one when the last change came before the
+    // capture (or never happened), else the one before that change. Only
+    // the last change is kept, so a second change after the capture is
+    // judged by the role in between (conservative: a demotion before the
+    // capture is never hidden by a later promotion).
+    const changedAfter =
+      !!row.roleChangedAt && row.roleChangedAt.getTime() > at.getTime();
+    const roleThen = changedAfter ? row.previousRole : row.role;
+    return (
+      !!roleThen && getRoleRank(roleThen) >= getRoleRank(USER_ROLES.MANAGER)
+    );
   }
 
   /** An active member at `at`: active now, or deactivated after it. */
@@ -1002,6 +1087,7 @@ export class SyncService {
       fields,
       ...(cmd.approval && { approval: cmd.approval }),
       ...(authority.approver && { approver: authority.approver }),
+      ...(authority.approvalStale && { approvalStale: true }),
       flags,
     });
     const actor = {
