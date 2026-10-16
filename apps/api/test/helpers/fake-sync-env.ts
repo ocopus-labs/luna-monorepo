@@ -128,6 +128,8 @@ export interface SideTables {
   devices: Row[];
   menuRevisions: Row[];
   taxHistory: Row[];
+  /** LAN-01: Better Auth sessions (device + user), for relayed online commands. */
+  sessions: Row[];
 }
 
 export interface SyncEnv {
@@ -163,6 +165,8 @@ export interface SyncEnv {
       role?: string;
       device?: Row | null;
       deviceSession?: string;
+      /** LAN-01: the batch's `via` (the relaying hub's device id). */
+      via?: string;
     },
   ): ReturnType<SyncService['syncCommands']>;
   /** Device seq state (to fork chains in tests). */
@@ -220,6 +224,8 @@ export function createSyncEnv(
      * allocator (`assignInvoiceNumberInTx`) in its own transaction.
      */
     invoicing?: boolean;
+    /** LAN-01: the offline grant keyring (signs relayed batches' receipts). */
+    keyring?: unknown;
   } = {},
 ): SyncEnv {
   const now = opts.now ?? new Date();
@@ -327,6 +333,7 @@ export function createSyncEnv(
     ],
     menuRevisions: [],
     taxHistory: [],
+    sessions: [],
   };
 
   // ── Menu and price book ───────────────────────────────────────────────
@@ -550,6 +557,12 @@ export function createSyncEnv(
         clone(side.devices.find((r) => matchWhere(r, where)) ?? null),
       ),
   };
+  client.session = {
+    findFirst: ({ where }: { where: Row }) =>
+      Promise.resolve(
+        clone(side.sessions.find((r) => matchWhere(r, where)) ?? null),
+      ),
+  };
   client.offlineGrant = {
     findFirst: ({ where }: { where: Row }) =>
       Promise.resolve(
@@ -747,7 +760,13 @@ export function createSyncEnv(
   );
   // OFF-07: the in-process events the sync path emits (owner alerts).
   const events = { emit: jest.fn() };
-  const sync = new SyncService(client, orders, payments, events as never);
+  const sync = new SyncService(
+    client,
+    orders,
+    payments,
+    events as never,
+    opts.keyring as never,
+  );
 
   // ── Commands ──────────────────────────────────────────────────────────
   const seqState = { seq: 0, prevHash: '' };
@@ -803,7 +822,7 @@ export function createSyncEnv(
         : as.device;
     return sync.syncCommands(
       BIZ,
-      { commands },
+      { commands, ...(as.via !== undefined && { via: as.via }) },
       {
         user: { id: userId, name: USERS[userId]?.name ?? 'X' },
         session: { deviceId: as.deviceSession ?? DEVICE },

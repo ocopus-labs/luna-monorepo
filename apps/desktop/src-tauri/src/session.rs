@@ -422,6 +422,17 @@ impl Session {
         self.store.get(SESSION_TOKEN)
     }
 
+    /// The token for native background work that never reaches the page:
+    /// the LAN hub's cloud calls (LAN-01). Not gated by the app lock or the
+    /// offline user (like the Android background drain's credentials,
+    /// NAT-12): the hub forwards commands each device already captured and
+    /// signed (each checked against its own actor), reads the change feed
+    /// as STAFF (`view=staff`) and reports its own status. It must keep
+    /// running while the hub PC sits locked between shifts.
+    pub fn token_background(&self) -> CmdResult<Option<String>> {
+        self.store.get(SESSION_TOKEN)
+    }
+
     pub fn set_token(&self, token: &str) -> CmdResult<()> {
         if !valid_token(token) {
             return Err(CmdError::invalid("That isn't a session token."));

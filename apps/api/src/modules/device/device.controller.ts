@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -16,12 +17,18 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
-import { BusinessRoles, Session, type UserSession } from 'src/lib/common';
+import {
+  BusinessRoles,
+  RequireBusinessFeature,
+  Session,
+  type UserSession,
+} from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { DeviceService, type DeviceAuditContext } from './device.service';
 import {
   CreatePairingCodeDto,
   DeviceDto,
+  DeviceKeysResponseDto,
   DeviceListResponseDto,
   PairingCodeResponseDto,
   PairingCodeStatusResponseDto,
@@ -62,6 +69,23 @@ export class DeviceController {
   @ApiOkResponse({ type: DeviceListResponseDto })
   list(@Param('businessId') businessId: string) {
     return this.devices.list(businessId);
+  }
+
+  /**
+   * LAN-01 (offline-write-brief §10.3): the outlet trust list. Every shared
+   * device of the business (active, and removed in the last 30 days) with its
+   * registered public key, revoked flag and hub flag: the hub checks every LAN
+   * request against it and the tills pin the hub's key from it. Public keys
+   * only, so anyone who works the till may read it (STAFF+, no accountants).
+   */
+  @Get('keys')
+  // Only POS uses the hub (sync/commands and pos/changes are gated the same).
+  @RequireBusinessFeature('pos')
+  @Header('Cache-Control', 'private, no-store')
+  @BusinessRoles(...MANAGERS, USER_ROLES.STAFF)
+  @ApiOkResponse({ type: DeviceKeysResponseDto })
+  keys(@Param('businessId') businessId: string) {
+    return this.devices.keys(businessId);
   }
 
   /**
@@ -137,6 +161,53 @@ export class DeviceController {
       deviceId,
       session.user.id,
       query.wipe === true,
+      auditContext(req),
+    );
+  }
+
+  /**
+   * LAN-01 (offline-write-brief §10.1, BE-LAN-01): make this device the
+   * outlet's LAN hub. Manual, one hub per business: designating another
+   * device moves the role. Only an active shared Windows device (the hub
+   * runs in the Windows app); a wired PC is the manager's call. Audited.
+   */
+  @Post(':deviceId/hub')
+  // Only POS uses the hub (sync/commands and pos/changes are gated the same).
+  @RequireBusinessFeature('pos')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: DeviceDto })
+  designateHub(
+    @Param('businessId') businessId: string,
+    @Param('deviceId') deviceId: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.devices.designateHub(
+      businessId,
+      deviceId,
+      session.user.id,
+      auditContext(req),
+    );
+  }
+
+  /** LAN-01: stop this device being the hub (revocable). Audited. */
+  @Delete(':deviceId/hub')
+  // Only POS uses the hub (sync/commands and pos/changes are gated the same).
+  @RequireBusinessFeature('pos')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: DeviceDto })
+  clearHub(
+    @Param('businessId') businessId: string,
+    @Param('deviceId') deviceId: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.devices.clearHub(
+      businessId,
+      deviceId,
+      session.user.id,
       auditContext(req),
     );
   }

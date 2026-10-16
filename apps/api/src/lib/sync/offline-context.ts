@@ -24,6 +24,8 @@ export interface OfflineContext {
   commandId: string;
   kind: OfflineCommandKind;
   deviceId: string;
+  /** LAN-01: the hub that relayed it (`via`); absent when sent directly. */
+  viaDeviceId?: string;
   seq: number;
   /** SHA-256 hex of the command's signing input. */
   hash: string;
@@ -118,6 +120,7 @@ export interface OfflineContextInit {
   commandId: string;
   kind: OfflineCommandKind;
   deviceId: string;
+  viaDeviceId?: string;
   seq: number;
   hash: string;
   prevHash: string;
@@ -178,6 +181,7 @@ export function createOfflineContext(init: OfflineContextInit): OfflineContext {
     commandId: init.commandId,
     kind: init.kind,
     deviceId: init.deviceId,
+    ...(init.viaDeviceId && { viaDeviceId: init.viaDeviceId }),
     seq: init.seq,
     hash: init.hash,
     prevHash: init.prevHash,
@@ -274,6 +278,7 @@ export function createOfflineContext(init: OfflineContextInit): OfflineContext {
           }),
           result: result as unknown as Prisma.InputJsonValue,
           capturedAt: ctx.capturedAt,
+          ...(ctx.viaDeviceId && { viaDeviceId: ctx.viaDeviceId }),
         },
       });
       await tx.auditLog.create({
@@ -288,6 +293,7 @@ export function createOfflineContext(init: OfflineContextInit): OfflineContext {
             kind: ctx.kind,
             commandId: ctx.commandId,
             deviceId: ctx.deviceId,
+            ...(ctx.viaDeviceId && { via: ctx.viaDeviceId }),
             seq: ctx.seq,
             grantId: ctx.grantId,
             capturedAt: ctx.capturedAt.toISOString(),

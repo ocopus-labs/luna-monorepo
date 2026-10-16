@@ -90,6 +90,11 @@ impl DeviceKeys {
             "Only Windows is supported.",
         ))
     }
+    pub fn sign_bytes(&self, _payload: &[u8]) -> CmdResult<Vec<u8>> {
+        Err(crate::error::CmdError::keystore(
+            "Only Windows is supported.",
+        ))
+    }
 }
 
 #[cfg(windows)]
@@ -390,6 +395,13 @@ mod cng {
 
         /// base64url `r||s` over SHA-256(`payload`).
         pub fn sign(&self, payload: &str) -> CmdResult<String> {
+            Ok(URL_SAFE_NO_PAD.encode(self.sign_bytes(payload.as_bytes())?))
+        }
+
+        /// Raw `r||s` (64 bytes) over SHA-256(`payload`): request payloads,
+        /// and the LAN hub's TLS 1.3 handshake (LAN-01), where the device
+        /// key is the hub's certificate key.
+        pub fn sign_bytes(&self, payload: &[u8]) -> CmdResult<Vec<u8>> {
             if payload.is_empty() || payload.len() > MAX_SIGN_PAYLOAD {
                 return Err(CmdError::invalid("Nothing to sign, or too much."));
             }
@@ -400,7 +412,7 @@ mod cng {
             let key = open
                 .as_ref()
                 .ok_or_else(|| CmdError::new("NO_DEVICE_KEY", "This device has no key yet."))?;
-            let digest = Sha256::digest(payload.as_bytes());
+            let digest = Sha256::digest(payload);
             let mut size = 0u32;
             unsafe {
                 NCryptSignHash(
@@ -429,7 +441,7 @@ mod cng {
             if sig.len() != 64 {
                 return Err(keystore_error("sign with"));
             }
-            Ok(URL_SAFE_NO_PAD.encode(sig))
+            Ok(sig)
         }
     }
 

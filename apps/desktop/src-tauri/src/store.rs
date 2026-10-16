@@ -20,6 +20,13 @@
 //! (a different Windows user, a credential wiped by an admin) still drops the
 //! file and starts fresh: the commands in it can't be read without that key
 //! anyway, and the server shows the device's `seq` gap (§13.3).
+//!
+//! v3 (LAN-01, offline-write-brief §10) adds the hub's tables: the outlet
+//! replica (`hub_replica`, `hub_meta`), the hub's durable outbox
+//! (`hub_outbox`) and the hub link (`hub_link`: the cached trust list and the
+//! hub addresses a till uses). Only the Rust hub code (`hub::replica`) uses
+//! them; they are in the shared allow-list so the conformance suite covers
+//! them like every other statement.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -154,9 +161,11 @@ impl KvStore {
     }
 
     fn unsynced(&self) -> CmdResult<i64> {
+        // The device's own unsent commands, plus (LAN-01) commands a hub
+        // holds for its tills: in flight now, queued in authority (LAN-02).
         self.conn
             .query_row(
-                "SELECT count(*) FROM outbox WHERE status IN ('pending','stuck','needs_review','failed')",
+                "SELECT (SELECT count(*) FROM outbox WHERE status IN ('pending','stuck','needs_review','failed')) + (SELECT count(*) FROM hub_outbox WHERE status IN ('forwarding','queued'))",
                 [],
                 |r| r.get::<_, i64>(0),
             )
@@ -470,7 +479,10 @@ mod tests {
         assert_eq!(err.code, "STORE_UNSYNCED");
         // Nothing was deleted: the command and the cache are still there.
         assert_eq!(store.unsynced().unwrap(), 1);
-        assert_eq!(store.run("kv.keys", &[json!("u/a/b/1/@rc")]).unwrap().len(), 1);
+        assert_eq!(
+            store.run("kv.keys", &[json!("u/a/b/1/@rc")]).unwrap().len(),
+            1
+        );
         // A manager's explicit choice: the file and its key go.
         store.wipe(true).unwrap();
         assert!(!path.exists());
@@ -599,7 +611,7 @@ mod tests {
     #[test]
     fn the_allow_list_parses_and_every_statement_prepares() {
         let registry = Registry::load();
-        assert_eq!(registry.version, 2);
+        assert_eq!(registry.version, 3);
         let conn = Connection::open_in_memory().unwrap();
         let kv = KvStore::new(conn).unwrap();
         for (id, st) in &registry.statements {
@@ -673,7 +685,10 @@ mod tests {
             kv.run("kv.keys", &[json!("ns")]).unwrap(),
             vec![vec![json!("k")]]
         );
-        assert!(kv.run("outbox.counts", &[json!("b1"), json!("d1")]).unwrap().is_empty());
+        assert!(kv
+            .run("outbox.counts", &[json!("b1"), json!("d1")])
+            .unwrap()
+            .is_empty());
         let version: i64 = kv
             .conn
             .pragma_query_value(None, "user_version", |r| r.get(0))

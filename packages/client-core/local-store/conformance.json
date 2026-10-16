@@ -721,6 +721,226 @@
           "rows": []
         }
       ]
+    },
+    {
+      "name": "hub replica keeps the newest version per entity, in hub_seq order",
+      "steps": [
+        {
+          "run": "hub.meta_get",
+          "params": ["b1"],
+          "rows": []
+        },
+        {
+          "batch": [
+            {
+              "id": "hub.replica_put",
+              "params": ["b1", "order", "o1", "upsert", 10, "eyJpZCI6Im8xIn0=", 1, 100]
+            },
+            {
+              "id": "hub.replica_put",
+              "params": ["b1", "menu", "m", "upsert", 3, null, 2, 100]
+            },
+            {
+              "id": "hub.meta_put",
+              "params": ["b1", "c1", 2, 100]
+            }
+          ]
+        },
+        {
+          "run": "hub.meta_get",
+          "params": ["b1"],
+          "rows": [["c1", 2, 100]]
+        },
+        {
+          "run": "hub.replica_put",
+          "params": ["b1", "order", "o1", "upsert", 9, "eyJpZCI6Im8yIn0=", 3, 110],
+          "rows": []
+        },
+        {
+          "run": "hub.replica_since",
+          "params": ["b1", 0, 10],
+          "rows": [
+            ["order", "o1", "upsert", 10, "eyJpZCI6Im8xIn0=", 1],
+            ["menu", "m", "upsert", 3, null, 2]
+          ]
+        },
+        {
+          "run": "hub.replica_put",
+          "params": ["b1", "order", "o1", "delete", 11, null, 4, 120],
+          "rows": []
+        },
+        {
+          "run": "hub.replica_state",
+          "params": ["b1"],
+          "rows": [["menu", "m", 3, null, 2]]
+        },
+        {
+          "run": "hub.replica_since",
+          "params": ["b1", 2, 10],
+          "rows": [["order", "o1", "delete", 11, null, 4]]
+        },
+        {
+          "run": "hub.meta_put",
+          "params": ["b1", "c2", 1, 130],
+          "rows": []
+        },
+        {
+          "run": "hub.meta_get",
+          "params": ["b1"],
+          "rows": [["c2", 2, 130]]
+        },
+        {
+          "run": "hub.meta_reset",
+          "params": ["b1"],
+          "rows": []
+        },
+        {
+          "run": "hub.replica_clear",
+          "params": ["b1"],
+          "rows": []
+        },
+        {
+          "run": "hub.meta_get",
+          "params": ["b1"],
+          "rows": [[null, 2, 130]]
+        },
+        {
+          "run": "hub.replica_state",
+          "params": ["b1"],
+          "rows": []
+        },
+        {
+          "run": "hub.replica_state",
+          "params": ["b2"],
+          "rows": []
+        }
+      ]
+    },
+    {
+      "name": "hub outbox records once, marks and counts per business",
+      "steps": [
+        {
+          "batch": [
+            {
+              "id": "hub.outbox_put",
+              "params": ["c1", "b1", "d1", 1, "forwarding", "eyJpZCI6Im8xIn0=", 10, 10]
+            },
+            {
+              "id": "hub.outbox_put",
+              "params": ["c2", "b1", "d1", 2, "forwarding", "eyJpZCI6Im8yIn0=", 11, 11]
+            },
+            {
+              "id": "hub.outbox_put",
+              "params": ["c1", "b1", "d1", 1, "forwarding", "eyJpZCI6Im8yIn0=", 12, 12]
+            },
+            {
+              "id": "hub.outbox_put",
+              "params": ["c9", "b2", "d9", 1, "forwarding", "eyJpZCI6Im8xIn0=", 13, 13]
+            }
+          ]
+        },
+        {
+          "run": "hub.outbox_counts",
+          "params": ["b1"],
+          "rows": [["forwarding", 2]]
+        },
+        {
+          "run": "hub.outbox_next",
+          "params": ["b1", "forwarding", 10],
+          "rows": [
+            ["c1", "d1", 1, "eyJpZCI6Im8xIn0="],
+            ["c2", "d1", 2, "eyJpZCI6Im8yIn0="]
+          ]
+        },
+        {
+          "run": "hub.outbox_mark",
+          "params": ["c1", "b1", "forwarded", null, 20],
+          "rows": []
+        },
+        {
+          "run": "hub.outbox_mark",
+          "params": ["c9", "b1", "forwarded", null, 20],
+          "rows": []
+        },
+        {
+          "run": "hub.outbox_mark",
+          "params": ["c2", "b1", "released", "HUB_CLOUD_UNREACHABLE", 21],
+          "rows": []
+        },
+        {
+          "run": "hub.outbox_counts",
+          "params": ["b1"],
+          "rows": [
+            ["forwarded", 1],
+            ["released", 1]
+          ]
+        },
+        {
+          "run": "hub.outbox_counts",
+          "params": ["b2"],
+          "rows": [["forwarding", 1]]
+        },
+        {
+          "run": "hub.outbox_purge",
+          "params": [21],
+          "rows": []
+        },
+        {
+          "run": "hub.outbox_counts",
+          "params": ["b1"],
+          "rows": [["released", 1]]
+        },
+        {
+          "run": "hub.outbox_put",
+          "params": ["c3", "b1", "d1", 3, "forwarding", null, 30, 30],
+          "error": true
+        }
+      ]
+    },
+    {
+      "name": "hub link keeps trust and addresses apart",
+      "steps": [
+        {
+          "run": "hub.link_get",
+          "params": ["b1"],
+          "rows": []
+        },
+        {
+          "run": "hub.link_put_last",
+          "params": ["b1", "192.168.1.20:47800", 5],
+          "rows": []
+        },
+        {
+          "run": "hub.link_put_trust",
+          "params": ["b1", "eyJpZCI6Im8xIn0=", 6, 6],
+          "rows": []
+        },
+        {
+          "run": "hub.link_put_typed",
+          "params": ["b1", "192.168.1.21", 7],
+          "rows": []
+        },
+        {
+          "run": "hub.link_get",
+          "params": ["b1"],
+          "rows": [["eyJpZCI6Im8xIn0=", 6, "192.168.1.20:47800", "192.168.1.21"]]
+        },
+        {
+          "run": "hub.link_put_typed",
+          "params": ["b1", null, 8],
+          "rows": []
+        },
+        {
+          "run": "hub.link_get",
+          "params": ["b1"],
+          "rows": [["eyJpZCI6Im8xIn0=", 6, "192.168.1.20:47800", null]]
+        },
+        {
+          "run": "hub.link_get",
+          "params": ["b2"],
+          "rows": []
+        }
+      ]
     }
   ]
 }

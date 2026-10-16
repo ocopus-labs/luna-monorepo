@@ -2211,6 +2211,25 @@ export const ERROR_CODES = {
     description:
       'Only a shared device paired to this business, signed in on that device, can upload offline commands (not a personal phone, a browser or a support session).',
   },
+  // ── LAN hub (LAN-01, offline-write-brief §10) ─────────────────────────
+  HUB_DEVICE_INELIGIBLE: {
+    httpStatus: 409,
+    area: 'devices',
+    description:
+      'Only an active shared Windows device of this business can be the outlet hub (not a phone, a personal device or a removed one).',
+  },
+  HUB_DESIGNATION_CONFLICT: {
+    httpStatus: 409,
+    area: 'devices',
+    description:
+      'Another hub was designated for this business at the same moment. Reload Settings › Devices and try again.',
+  },
+  HUB_NOT_DESIGNATED: {
+    httpStatus: 403,
+    area: 'devices',
+    description:
+      'A sync batch said it came `via` a hub, but the uploading device is not this business’s designated hub (or `via` names another device). Nothing in the batch was applied.',
+  },
   OFFLINE_BATCH_INVALID: {
     httpStatus: 400,
     area: 'devices',

@@ -15,6 +15,7 @@ import {
   writeStored,
   createOutboxRuntime,
   createStaffClient,
+  createHubFirstTransport,
   createSyncTransport,
   fetchOfflinePricingKit,
   fetchPosMenuRaw,
@@ -33,6 +34,7 @@ import {
   type OutboxRuntime,
   type OutboxStatusSnapshot,
 } from '@ocopus/client-core';
+import { hubLink } from '$lib/hub/hub.svelte';
 import {
   OFFLINE_COMMAND_VERSION,
   OFFLINE_ONLINE_GRANT,
@@ -322,7 +324,12 @@ class OfflineOutbox {
       businessId,
       deviceId: shared.deviceId,
       deviceKey,
-      transport: createSyncTransport(client),
+      // LAN-01: through the outlet hub when this till has one, else direct.
+      transport: createHubFirstTransport(
+        hubLink,
+        createSyncTransport(client),
+        hubLink.checkReceipt,
+      ),
       context: () => this.#context(businessId),
       clock: {
         now: () => {

@@ -1,9 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsInt,
   IsIn,
+  IsISO8601,
   IsNumberString,
   IsOptional,
   IsString,
@@ -12,6 +13,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import {
   DEVICE_KEY_ALGORITHMS,
@@ -122,11 +124,42 @@ export class RevokeDeviceQueryDto {
   wipe?: boolean;
 }
 
+/** LAN-01: the hub's own status, sent with its heartbeat. */
+export class HubStatusReportDto {
+  @IsBoolean()
+  running: boolean;
+
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  clients: number;
+
+  @IsOptional()
+  @IsISO8601()
+  replicaAt?: string | null;
+
+  @IsBoolean()
+  mdns: boolean;
+
+  @IsInt()
+  @Min(0)
+  @Max(2_000_000_000)
+  relayed: number;
+}
+
 export class DeviceHeartbeatDto {
   @IsOptional()
   @IsString()
   @Matches(/^[0-9A-Za-z.+-]{1,32}$/)
   appVersion?: string;
+
+  /**
+   * LAN-01: the designated hub's status (ignored from any other device).
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => HubStatusReportDto)
+  hub?: HubStatusReportDto;
 
   /**
    * OFF-06 (offline-write-brief §8.3): commands waiting in this device's
@@ -145,6 +178,22 @@ export class DevicePersonDto {
   id: string;
   /** Display name; null for a user without one. */
   name: string | null;
+}
+
+/** LAN-01: what the hub reported with its last heartbeat (no PII). */
+export class DeviceHubStatusDto {
+  /** The hub server is running on the device. */
+  running: boolean;
+  /** LAN devices connected to it. */
+  clients: number;
+  /** ISO time its replica last caught up with the change feed; null if never. */
+  replicaAt: string | null;
+  /** Its mDNS advertisement is up. */
+  mdns: boolean;
+  /** Commands relayed since it started. */
+  relayed: number;
+  /** ISO time of the report. */
+  reportedAt: string;
 }
 
 export class DeviceSignedInDto {
@@ -180,6 +229,10 @@ export class DeviceDto {
   activeSessions: number;
   /** The most recently active person signed in on it, if any. */
   signedIn: DeviceSignedInDto | null;
+  /** LAN-01: this device is the outlet's LAN hub. */
+  isHub: boolean;
+  /** LAN-01: what the hub last reported (only on the hub; null otherwise or before its first report). */
+  hubStatus: DeviceHubStatusDto | null;
 }
 
 export class DeviceListResponseDto {
@@ -244,4 +297,41 @@ export class DeviceHeartbeatResponseDto {
 export class PersonalDeviceListResponseDto {
   devices: DeviceDto[];
   limit: number;
+}
+
+// ── LAN hub (LAN-01) ──────────────────────────────────────────────────────
+
+/**
+ * One shared device in the outlet trust list: its registered public key, and
+ * whether it is revoked or the hub. Public keys only; nothing secret.
+ */
+export class DeviceKeyDto {
+  id: string;
+  name: string;
+  @ApiProperty({ enum: DEVICE_MODES, nullable: true, type: String })
+  mode: DeviceMode | null;
+  @ApiProperty({ enum: DEVICE_PLATFORMS })
+  platform: DevicePlatform;
+  /** base64 SPKI DER, as registered. */
+  publicKey: string;
+  @ApiProperty({ enum: DEVICE_KEY_ALGORITHMS })
+  keyAlgorithm: DeviceKeyAlgorithm;
+  isHub: boolean;
+  /** Removed: the hub refuses it, and a till stops trusting it as the hub. */
+  revoked: boolean;
+}
+
+/**
+ * `GET /business/:businessId/devices/keys` (LAN-01, offline-write-brief
+ * §10.3): the outlet's shared devices with their keys, for the hub's trust
+ * check and the tills' pinned hub key.
+ */
+export class DeviceKeysResponseDto {
+  @ApiProperty({ type: [DeviceKeyDto] })
+  devices: DeviceKeyDto[];
+  /** The designated hub's device id; null when there is none. */
+  @ApiProperty({ nullable: true, type: String })
+  hubDeviceId: string | null;
+  /** Server time (ISO) the list was read at. */
+  fetchedAt: string;
 }

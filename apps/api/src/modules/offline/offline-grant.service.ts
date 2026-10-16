@@ -49,7 +49,8 @@ import type {
 } from './dto';
 
 /** DI token for the signing keyring (env-loaded; tests inject their own). */
-export const OFFLINE_GRANT_KEYRING = Symbol('OFFLINE_GRANT_KEYRING');
+export { OFFLINE_GRANT_KEYRING } from 'src/lib/auth/offline-grant-keys';
+import { OFFLINE_GRANT_KEYRING } from 'src/lib/auth/offline-grant-keys';
 
 /**
  * What the grant request says about itself beyond the device signature

@@ -47,6 +47,14 @@
     "allow-store-run",
     "allow-store-batch",
     "allow-store-close",
-    "allow-store-wipe"
+    "allow-store-wipe",
+    "allow-hub-serve-start",
+    "allow-hub-serve-stop",
+    "allow-hub-serve-status",
+    "allow-hub-client-start",
+    "allow-hub-client-stop",
+    "allow-hub-client-status",
+    "allow-hub-client-send",
+    "allow-hub-client-set-address"
   ]
 }

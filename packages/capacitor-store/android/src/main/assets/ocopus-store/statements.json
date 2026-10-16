@@ -1,6 +1,6 @@
 {
-  "$comment": "The native store's named-statement allow-list (read-layer-brief §4.7, native-apps-brief §4.4, OFF-01; v2 adds the offline outbox tables, offline-write-brief §3.9, OFF-03b). The only SQL the Tauri (ocopus-store, Rust) and Capacitor (@ocopus/capacitor-store, Kotlin) stores run: both compile this file in and reject any other id. The webview sends an id and typed parameters, never SQL. Param/column types: text, int, blob (base64 over the bridge). Placeholders are positional (?1..?n), each used once. Migrations are applied in order by PRAGMA user_version, one statement per entry, append-only. Edit here only; client-core/test/native-store.test.ts runs the TS conformance suite against this exact SQL, and local-store/conformance.json is the shared suite the Rust and Kotlin tests replay too.",
-  "version": 2,
+  "$comment": "The native store's named-statement allow-list (read-layer-brief §4.7, native-apps-brief §4.4, OFF-01; v2 adds the offline outbox tables, offline-write-brief §3.9, OFF-03b; v3 the LAN hub replica, outbox and link, §10, LAN-01). The only SQL the Tauri (ocopus-store, Rust) and Capacitor (@ocopus/capacitor-store, Kotlin) stores run: both compile this file in and reject any other id. The webview sends an id and typed parameters, never SQL. Param/column types: text, int, blob (base64 over the bridge). Placeholders are positional (?1..?n), each used once. Migrations are applied in order by PRAGMA user_version, one statement per entry, append-only. Edit here only; client-core/test/native-store.test.ts runs the TS conformance suite against this exact SQL, and local-store/conformance.json is the shared suite the Rust and Kotlin tests replay too.",
+  "version": 3,
   "migrations": [
     "CREATE TABLE IF NOT EXISTS kv (ns TEXT NOT NULL, key TEXT NOT NULL, schema INTEGER NOT NULL, buster TEXT NOT NULL, written_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, codec TEXT NOT NULL, bytes INTEGER NOT NULL, payload BLOB NOT NULL, meta TEXT, PRIMARY KEY (ns, key)) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS outbox (id TEXT NOT NULL PRIMARY KEY, business_id TEXT NOT NULL, device_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, order_id TEXT, status TEXT NOT NULL, depends_on TEXT NOT NULL, canonical BLOB NOT NULL, hash TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, last_code TEXT, result TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, synced_at INTEGER, UNIQUE (device_id, seq))",
@@ -8,7 +8,13 @@
     "CREATE INDEX IF NOT EXISTS outbox_by_order ON outbox (business_id, device_id, order_id, seq)",
     "CREATE TABLE IF NOT EXISTS device_seq (device_id TEXT NOT NULL PRIMARY KEY, seq INTEGER NOT NULL, last_hash TEXT NOT NULL) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS orders_local (business_id TEXT NOT NULL, order_id TEXT NOT NULL, status TEXT NOT NULL, server BLOB, local BLOB NOT NULL, pending_count INTEGER NOT NULL, closed_at INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (business_id, order_id)) WITHOUT ROWID",
-    "CREATE TABLE IF NOT EXISTS local_refs (business_id TEXT NOT NULL, day TEXT NOT NULL, next_ref INTEGER NOT NULL, next_call INTEGER NOT NULL, PRIMARY KEY (business_id, day)) WITHOUT ROWID"
+    "CREATE TABLE IF NOT EXISTS local_refs (business_id TEXT NOT NULL, day TEXT NOT NULL, next_ref INTEGER NOT NULL, next_call INTEGER NOT NULL, PRIMARY KEY (business_id, day)) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS hub_replica (business_id TEXT NOT NULL, entity TEXT NOT NULL, entity_id TEXT NOT NULL, op TEXT NOT NULL, version INTEGER NOT NULL, data BLOB, hub_seq INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (business_id, entity, entity_id)) WITHOUT ROWID",
+    "CREATE INDEX IF NOT EXISTS hub_replica_by_seq ON hub_replica (business_id, hub_seq)",
+    "CREATE TABLE IF NOT EXISTS hub_meta (business_id TEXT NOT NULL PRIMARY KEY, cursor TEXT, hub_seq INTEGER NOT NULL, warmed_at INTEGER) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS hub_outbox (command_id TEXT NOT NULL PRIMARY KEY, business_id TEXT NOT NULL, device_id TEXT NOT NULL, seq INTEGER NOT NULL, status TEXT NOT NULL, canonical BLOB NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, last_code TEXT, received_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS hub_outbox_by_status ON hub_outbox (business_id, status, received_at)",
+    "CREATE TABLE IF NOT EXISTS hub_link (business_id TEXT NOT NULL PRIMARY KEY, trust BLOB, trust_at INTEGER, last_address TEXT, typed_address TEXT, updated_at INTEGER NOT NULL) WITHOUT ROWID"
   ],
   "statements": {
     "kv.get": {
@@ -190,6 +196,86 @@
     "orders_local.del": {
       "sql": "DELETE FROM orders_local WHERE business_id = ?1 AND order_id = ?2",
       "params": ["text", "text"],
+      "columns": []
+    },
+    "hub.replica_put": {
+      "sql": "INSERT INTO hub_replica (business_id, entity, entity_id, op, version, data, hub_seq, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (business_id, entity, entity_id) DO UPDATE SET op = excluded.op, version = excluded.version, data = excluded.data, hub_seq = excluded.hub_seq, updated_at = excluded.updated_at WHERE excluded.version >= hub_replica.version",
+      "params": ["text", "text", "text", "text", "int", "blob", "int", "int"],
+      "columns": []
+    },
+    "hub.replica_state": {
+      "sql": "SELECT entity, entity_id, version, data, hub_seq FROM hub_replica WHERE business_id = ?1 AND op = 'upsert' ORDER BY hub_seq",
+      "params": ["text"],
+      "columns": ["text", "text", "int", "blob", "int"]
+    },
+    "hub.replica_since": {
+      "sql": "SELECT entity, entity_id, op, version, data, hub_seq FROM hub_replica WHERE business_id = ?1 AND hub_seq > ?2 ORDER BY hub_seq LIMIT ?3",
+      "params": ["text", "int", "int"],
+      "columns": ["text", "text", "text", "int", "blob", "int"]
+    },
+    "hub.replica_clear": {
+      "sql": "DELETE FROM hub_replica WHERE business_id = ?1",
+      "params": ["text"],
+      "columns": []
+    },
+    "hub.meta_get": {
+      "sql": "SELECT cursor, hub_seq, warmed_at FROM hub_meta WHERE business_id = ?1",
+      "params": ["text"],
+      "columns": ["text", "int", "int"]
+    },
+    "hub.meta_put": {
+      "sql": "INSERT INTO hub_meta (business_id, cursor, hub_seq, warmed_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (business_id) DO UPDATE SET cursor = excluded.cursor, hub_seq = MAX(hub_meta.hub_seq, excluded.hub_seq), warmed_at = excluded.warmed_at",
+      "params": ["text", "text", "int", "int"],
+      "columns": []
+    },
+    "hub.meta_reset": {
+      "sql": "UPDATE hub_meta SET cursor = NULL WHERE business_id = ?1",
+      "params": ["text"],
+      "columns": []
+    },
+    "hub.outbox_put": {
+      "sql": "INSERT INTO hub_outbox (command_id, business_id, device_id, seq, status, canonical, received_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (command_id) DO NOTHING",
+      "params": ["text", "text", "text", "int", "text", "blob", "int", "int"],
+      "columns": []
+    },
+    "hub.outbox_mark": {
+      "sql": "UPDATE hub_outbox SET status = ?3, last_code = ?4, attempts = attempts + 1, updated_at = ?5 WHERE command_id = ?1 AND business_id = ?2",
+      "params": ["text", "text", "text", "text", "int"],
+      "columns": []
+    },
+    "hub.outbox_next": {
+      "sql": "SELECT command_id, device_id, seq, canonical FROM hub_outbox WHERE business_id = ?1 AND status = ?2 ORDER BY received_at, rowid LIMIT ?3",
+      "params": ["text", "text", "int"],
+      "columns": ["text", "text", "int", "blob"]
+    },
+    "hub.outbox_counts": {
+      "sql": "SELECT status, COUNT(*) FROM hub_outbox WHERE business_id = ?1 GROUP BY status ORDER BY status",
+      "params": ["text"],
+      "columns": ["text", "int"]
+    },
+    "hub.outbox_purge": {
+      "sql": "DELETE FROM hub_outbox WHERE status IN ('forwarded', 'released') AND updated_at < ?1",
+      "params": ["int"],
+      "columns": []
+    },
+    "hub.link_get": {
+      "sql": "SELECT trust, trust_at, last_address, typed_address FROM hub_link WHERE business_id = ?1",
+      "params": ["text"],
+      "columns": ["blob", "int", "text", "text"]
+    },
+    "hub.link_put_trust": {
+      "sql": "INSERT INTO hub_link (business_id, trust, trust_at, updated_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (business_id) DO UPDATE SET trust = excluded.trust, trust_at = excluded.trust_at, updated_at = excluded.updated_at",
+      "params": ["text", "blob", "int", "int"],
+      "columns": []
+    },
+    "hub.link_put_last": {
+      "sql": "INSERT INTO hub_link (business_id, last_address, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (business_id) DO UPDATE SET last_address = excluded.last_address, updated_at = excluded.updated_at",
+      "params": ["text", "text", "int"],
+      "columns": []
+    },
+    "hub.link_put_typed": {
+      "sql": "INSERT INTO hub_link (business_id, typed_address, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (business_id) DO UPDATE SET typed_address = excluded.typed_address, updated_at = excluded.updated_at",
+      "params": ["text", "text", "int"],
       "columns": []
     }
   }

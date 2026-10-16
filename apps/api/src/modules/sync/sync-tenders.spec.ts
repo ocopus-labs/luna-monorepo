@@ -139,7 +139,17 @@ describe('OFF-06 — offline tenders (offline-write-brief §8.1, §8.2)', () => 
       cardLast4: '4242',
       approvalCode: 'A1B2C3',
     });
-    expect(JSON.stringify(p)).not.toMatch(/\d{12,19}/);
+    // No card number anywhere. Random ids and hashes (UUIDs, the SHA-256
+    // idempotency hash, the payment number) can hold a long digit run by
+    // chance, so they are taken out before the scan.
+    const scanned = JSON.stringify(p)
+      .replace(
+        /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+        '<uuid>',
+      )
+      .replace(/[0-9a-f]{64}/g, '<hash>')
+      .replace(/PAY-[0-9a-z]+/g, '<number>');
+    expect(scanned).not.toMatch(/\d{12,19}/);
   });
 
   it('a card without the last 4 or the approval code, or with a full card number, is refused (nothing stored)', async () => {

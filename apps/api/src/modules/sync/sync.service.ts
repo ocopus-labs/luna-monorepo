@@ -1,8 +1,9 @@
-import { createHash, type KeyObject } from 'crypto';
+import { createHash, sign as signBytes, type KeyObject } from 'crypto';
 import {
   BadRequestException,
   ForbiddenException,
   HttpException,
+  Inject,
   Injectable,
   Logger,
   Optional,
@@ -20,6 +21,7 @@ import {
   offlineCommandShapeError,
   offlineCommandSigningInput,
   offlineFieldsOf,
+  syncReceiptSigningInput,
   type OfflineCommand,
   type OfflineCommandFields,
   type OfflineFlag,
@@ -53,6 +55,10 @@ import {
   type OfflineCommandResult,
 } from 'src/lib/sync/offline-context';
 import { chainVerdict, recordChainVerdict } from './sync-chain';
+import {
+  OFFLINE_GRANT_KEYRING,
+  type OfflineGrantKeyring,
+} from 'src/lib/auth/offline-grant-keys';
 import {
   SyncAddItemsPayloadDto,
   SyncAuditPayloadDto,
@@ -128,6 +134,26 @@ export interface SyncRequestContext {
 interface DeviceKey {
   key: KeyObject;
   algorithm: DeviceKeyAlgorithm;
+}
+
+/**
+ * Who sent the batch. Directly: the capturing device itself (its key checks
+ * every command). Through the hub (LAN-01 `via`): the designated hub, and
+ * each command is checked with its own capturing device's key, looked up
+ * once per batch among this business's active shared devices.
+ */
+interface Uploader {
+  device: RequestDevice;
+  key: DeviceKey;
+  via: string | null;
+  relayedKeys: Map<string, DeviceKey | null>;
+}
+
+/** The device that captured (and signed) one command. */
+interface CaptureDevice {
+  key: DeviceKey;
+  personal: boolean;
+  relayed: boolean;
 }
 
 interface Actor {
@@ -207,6 +233,9 @@ export class SyncService {
     private readonly orders: OrderService,
     private readonly payments: PaymentService,
     @Optional() private readonly events?: EventEmitter2,
+    @Optional()
+    @Inject(OFFLINE_GRANT_KEYRING)
+    private readonly keyring?: OfflineGrantKeyring,
   ) {}
 
   async syncCommands(
@@ -219,14 +248,21 @@ export class SyncService {
   ): Promise<SyncCommandsResponseDto> {
     // The device first: an unsigned caller never gets the batch parsed.
     const key = await this.assertDevice(businessId, session, device);
+    const via = SyncService.viaOf(body);
+    if (via !== null) await this.assertHub(businessId, device, via);
     const commands = SyncService.assertBatch(body);
+    const uploader: Uploader = {
+      device: device as RequestDevice,
+      key,
+      via,
+      relayedKeys: new Map(),
+    };
     const results: SyncCommandResultDto[] = [];
     for (const raw of commands) {
       results.push(
         await this.processOne(
           businessId,
-          device,
-          key,
+          uploader,
           raw,
           session,
           member,
@@ -234,10 +270,112 @@ export class SyncService {
         ),
       );
     }
-    return { results, cursor: await headCursor(this.prisma) };
+    const cursor = await headCursor(this.prisma);
+    const receipt =
+      via !== null ? this.receiptFor(businessId, via, results) : null;
+    return { results, cursor, ...(receipt && { receipt }) };
+  }
+
+  /**
+   * LAN-01: the cloud's signature over a relayed batch's answer, so the till
+   * can tell the hub really forwarded it (`verifySyncReceipt` in
+   * @ocopus/domain). Signed with the offline grant key the devices already
+   * pin. None without a configured key: the till then sends directly.
+   */
+  private receiptFor(
+    businessId: string,
+    via: string,
+    results: SyncCommandResultDto[],
+  ): { kid: string; sig: string } | null {
+    const signing = this.keyring?.signing;
+    if (!signing) return null;
+    // Exactly what goes on the wire (undefined members dropped).
+    const wire = JSON.parse(JSON.stringify(results)) as unknown[];
+    const input = syncReceiptSigningInput({ businessId, via, results: wire });
+    const sig = signBytes(null, Buffer.from(input, 'utf8'), signing.privateKey);
+    return { kid: signing.kid, sig: sig.toString('base64url') };
   }
 
   // ── Batch-level checks ────────────────────────────────────────────────
+
+  /** The batch's `via` (LAN-01): a hub device id, or null when absent. */
+  static viaOf(body: unknown): string | null {
+    const via = (body as { via?: unknown } | null)?.via;
+    if (via === undefined || via === null) return null;
+    if (typeof via !== 'string' || via.length === 0 || via.length > 64) {
+      throw new BadRequestException({
+        code: 'OFFLINE_BATCH_INVALID',
+        message: '`via` must be the relaying hub’s device id.',
+      });
+    }
+    return via;
+  }
+
+  /**
+   * LAN-01: a relayed batch comes from the business's designated hub, and
+   * `via` names it. The uploader was already checked as a shared device of
+   * this business (`assertDevice`); this adds that it is the live hub.
+   */
+  private async assertHub(
+    businessId: string,
+    device: RequestDevice | null,
+    via: string,
+  ): Promise<void> {
+    const refuse = () =>
+      new ForbiddenException({
+        code: 'HUB_NOT_DESIGNATED',
+        message:
+          'Only this business’s designated hub can relay other devices’ commands.',
+      });
+    if (!device || device.id !== via || device.kind !== 'shared') {
+      throw refuse();
+    }
+    const hub = await this.prisma.device.findFirst({
+      where: {
+        id: via,
+        restaurantId: businessId,
+        kind: 'shared',
+        isHub: true,
+        revokedAt: null,
+      },
+      select: { id: true },
+    });
+    if (!hub) throw refuse();
+  }
+
+  /**
+   * The capturing device of a relayed command: an active shared device of
+   * this business (never a personal device: they don't join the hub).
+   * Looked up once per batch; null = unknown, revoked or another business's.
+   */
+  private async relayedKey(
+    businessId: string,
+    deviceId: string,
+    uploader: Uploader,
+  ): Promise<DeviceKey | null> {
+    if (deviceId === uploader.device.id) return uploader.key;
+    if (uploader.relayedKeys.has(deviceId)) {
+      return uploader.relayedKeys.get(deviceId) ?? null;
+    }
+    const row = await this.prisma.device.findFirst({
+      where: {
+        id: deviceId,
+        restaurantId: businessId,
+        kind: 'shared',
+        revokedAt: null,
+      },
+      select: { publicKey: true, keyAlgorithm: true },
+    });
+    const parsed = row
+      ? parseDevicePublicKey(row.keyAlgorithm, row.publicKey)
+      : null;
+    const key: DeviceKey | null =
+      row && parsed
+        ? { key: parsed, algorithm: row.keyAlgorithm as DeviceKeyAlgorithm }
+        : null;
+    uploader.relayedKeys.set(deviceId, key);
+    return key;
+  }
 
   static assertBatch(body: unknown): unknown[] {
     const commands = (body as { commands?: unknown } | null)?.commands;
@@ -330,8 +468,7 @@ export class SyncService {
 
   private async processOne(
     businessId: string,
-    device: RequestDevice,
-    deviceKey: DeviceKey,
+    uploader: Uploader,
     raw: unknown,
     session: UserSession,
     member: { role?: string | null } | undefined,
@@ -354,7 +491,11 @@ export class SyncService {
       };
     }
     const cmd = raw as OfflineCommand;
-    if (cmd.businessId !== businessId || cmd.deviceId !== device.id) {
+    const device = uploader.device;
+    if (
+      cmd.businessId !== businessId ||
+      (uploader.via === null && cmd.deviceId !== device.id)
+    ) {
       return {
         id: cmd.id,
         outcome: 'rejected',
@@ -363,6 +504,32 @@ export class SyncService {
           'The command was not captured on this device for this business.',
       };
     }
+    // Relayed by the hub: checked with its own capturing device's key.
+    let capture: CaptureDevice;
+    if (uploader.via === null) {
+      capture = {
+        key: uploader.key,
+        personal: device.kind === 'personal',
+        relayed: false,
+      };
+    } else {
+      const key = await this.relayedKey(businessId, cmd.deviceId, uploader);
+      if (!key) {
+        return {
+          id: cmd.id,
+          outcome: 'rejected',
+          code: 'OFFLINE_SIGNATURE_INVALID',
+          message:
+            'The command was not captured on an active device of this business.',
+        };
+      }
+      capture = {
+        key,
+        personal: false,
+        relayed: cmd.deviceId !== device.id,
+      };
+    }
+    const deviceKey = capture.key;
     let signingInput: string;
     try {
       signingInput = offlineCommandSigningInput(cmd);
@@ -425,7 +592,7 @@ export class SyncService {
         businessId,
         cmd,
         hash,
-        device.kind === 'personal',
+        capture.personal,
       );
       if (chainBroken) flags.push('chain_broken');
 
@@ -438,7 +605,8 @@ export class SyncService {
         cmd,
         session,
         member,
-        device.kind === 'personal',
+        capture.personal,
+        capture.relayed,
       );
       flags.push(...authority.flags);
 
@@ -458,12 +626,13 @@ export class SyncService {
         authority,
         flags,
         reqCtx,
+        uploader.via,
       );
       await this.clearFailures(businessId, cmd.id);
       this.alertOwnerOnLimits(businessId, cmd.deviceId, result);
       return result;
     } catch (error) {
-      return this.answerError(businessId, cmd, hash, error);
+      return this.answerError(businessId, cmd, hash, error, uploader.via);
     }
   }
 
@@ -534,6 +703,7 @@ export class SyncService {
     cmd: OfflineCommand,
     hash: string,
     error: unknown,
+    via: string | null = null,
   ): Promise<SyncCommandResultDto> {
     if (error instanceof SyncDeferral) {
       return { id: cmd.id, outcome: 'deferred', code: error.code };
@@ -588,7 +758,7 @@ export class SyncService {
           message: rejection.message,
         };
       }
-      return this.storeRejection(businessId, cmd, hash, rejection);
+      return this.storeRejection(businessId, cmd, hash, rejection, via);
     }
     // A server failure: retry later; count it so a poison command shows stuck.
     this.logger.error(
@@ -611,6 +781,7 @@ export class SyncService {
     cmd: OfflineCommand,
     hash: string,
     rejection: SyncRejection,
+    via: string | null = null,
   ): Promise<SyncCommandResultDto> {
     try {
       await this.prisma.syncCommand.create({
@@ -628,6 +799,7 @@ export class SyncService {
           code: rejection.code,
           result: { code: rejection.code, message: rejection.message },
           capturedAt: new Date(cmd.capturedAt),
+          ...(via && { viaDeviceId: via }),
         },
       });
     } catch (error) {
@@ -798,12 +970,17 @@ export class SyncService {
     session: UserSession,
     member: { role?: string | null } | undefined,
     personalDevice = false,
+    relayed = false,
   ): Promise<Authority> {
     const capturedAt = new Date(cmd.capturedAt);
     const now = Date.now();
     const tolerance = OFFLINE_SYNC_LIMITS.clockToleranceMs;
     const flags: OfflineFlag[] = [];
     if (capturedAt.getTime() > now + tolerance) flags.push('clock_suspect');
+
+    if (cmd.grantId === OFFLINE_ONLINE_GRANT && relayed) {
+      return this.relayedOnlineAuthority(businessId, cmd, capturedAt, flags);
+    }
 
     if (cmd.grantId === OFFLINE_ONLINE_GRANT) {
       if (cmd.actorUserId !== session.user.id) {
@@ -961,6 +1138,73 @@ export class SyncService {
   }
 
   /**
+   * LAN-01: a command captured online on another till and relayed by the
+   * hub. The session in this request is the hub's, so "the person signed
+   * in" is checked on the capturing device instead: the actor must hold a
+   * live, non-support session on that device and be an active member whose
+   * current role may sell at the till. The command must be fresh, as online.
+   */
+  private async relayedOnlineAuthority(
+    businessId: string,
+    cmd: OfflineCommand,
+    capturedAt: Date,
+    flags: OfflineFlag[],
+  ): Promise<Authority> {
+    const now = Date.now();
+    if (
+      capturedAt.getTime() < now - OFFLINE_SYNC_LIMITS.onlineMaxAgeMs ||
+      capturedAt.getTime() > now + OFFLINE_SYNC_LIMITS.clockToleranceMs
+    ) {
+      throw new SyncRejection({
+        code: 'OFFLINE_GRANT_EXPIRED',
+        message:
+          'A command captured online arrived too late; capture it again.',
+      });
+    }
+    const notSignedIn = () =>
+      new SyncRejection({
+        code: 'OFFLINE_ACTOR_NOT_MEMBER',
+        message:
+          'A command captured online must come from the person signed in on that till.',
+      });
+    // Sessions are found through a device already scoped to this business.
+    const signedIn = await this.prisma.session.findFirst({
+      where: {
+        deviceId: cmd.deviceId,
+        userId: cmd.actorUserId,
+        impersonatedBy: null,
+        expiresAt: { gt: new Date(now) },
+      },
+      select: { id: true },
+    });
+    if (!signedIn) throw notSignedIn();
+    const row = await this.prisma.businessUser.findFirst({
+      where: {
+        restaurantId: businessId,
+        userId: cmd.actorUserId,
+        status: 'active',
+      },
+      select: { role: true, user: { select: { name: true } } },
+    });
+    const role = row?.role ?? '';
+    if (!row || !isOfflineGrantRole(role)) {
+      throw new SyncRejection({
+        code: 'OFFLINE_ACTOR_NOT_MEMBER',
+        message: 'Your role can’t sell at the till.',
+      });
+    }
+    return {
+      actor: {
+        userId: cmd.actorUserId,
+        name: row.user?.name || 'Staff',
+        role,
+      },
+      online: true,
+      flags,
+    };
+  }
+
+  /**
    * OFF-07 (§9): a MANAGER+ member at `at`. Active then (as {@link activeAt})
    * and MANAGER+ then: MANAGER+ now and not promoted after `at`, or demoted
    * only after `at` (`business_users.role_changed_at`). The grant's role is
@@ -1057,6 +1301,7 @@ export class SyncService {
     authority: Authority,
     preFlags: OfflineFlag[],
     reqCtx: SyncRequestContext,
+    via: string | null = null,
   ): Promise<SyncCommandResultDto> {
     const offline = !authority.online;
     const flags = [...preFlags];
@@ -1074,6 +1319,7 @@ export class SyncService {
       commandId: cmd.id,
       kind: cmd.kind,
       deviceId: cmd.deviceId,
+      ...(via && { viaDeviceId: via }),
       seq: cmd.seq,
       hash,
       prevHash: cmd.prevHash,

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { DeviceRow } from '@ocopus/client-core';
-import { deviceIcon, deviceSummary, revokedText, seenText, signedInText } from './present';
+import {
+  canBeHub,
+  deviceIcon,
+  deviceSummary,
+  hubStatusText,
+  revokedText,
+  seenText,
+  signedInText,
+} from './present';
 
 const NOW = Date.parse('2026-10-13T10:00:00Z');
 const row = (over: Partial<DeviceRow> = {}): DeviceRow =>
@@ -19,6 +27,8 @@ const row = (over: Partial<DeviceRow> = {}): DeviceRow =>
     wipeRequested: false,
     activeSessions: 0,
     signedIn: null,
+    isHub: false,
+    hubStatus: null,
     ...over,
   }) as DeviceRow;
 
@@ -67,5 +77,39 @@ describe('devices presentation', () => {
         NOW,
       ),
     ).toBe('Removed 2 days ago by Ravi · data erase requested');
+  });
+
+  it('offers the hub role only to active shared Windows devices (LAN-01)', () => {
+    expect(canBeHub(row())).toBe(true);
+    expect(canBeHub(row({ platform: 'android' }))).toBe(false);
+    expect(canBeHub(row({ revokedAt: '2026-10-12T00:00:00Z' }))).toBe(false);
+    expect(canBeHub(row({ kind: 'personal' }))).toBe(false);
+  });
+
+  it('describes the hub from its last report', () => {
+    const report = (over: Record<string, unknown> = {}) =>
+      row({
+        isHub: true,
+        hubStatus: {
+          running: true,
+          clients: 3,
+          replicaAt: null,
+          mdns: true,
+          relayed: 9,
+          reportedAt: new Date(NOW - 30_000).toISOString(),
+          ...over,
+        },
+      });
+    expect(hubStatusText(report(), NOW)).toEqual({
+      text: 'Running · 3 devices connected',
+      tone: 'success',
+    });
+    expect(hubStatusText(report({ clients: 1 }), NOW).text).toBe('Running · 1 device connected');
+    expect(hubStatusText(report({ clients: 0 }), NOW).text).toBe('Running · no devices connected');
+    expect(hubStatusText(report({ running: false }), NOW).text).toBe('Stopped');
+    expect(
+      hubStatusText(report({ reportedAt: new Date(NOW - 3 * 3_600_000).toISOString() }), NOW),
+    ).toEqual({ text: 'Last report 3 h ago', tone: 'warning' });
+    expect(hubStatusText(row({ isHub: true }), NOW).tone).toBe('warning');
   });
 });

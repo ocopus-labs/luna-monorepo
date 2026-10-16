@@ -41,6 +41,7 @@ import { OfflineSettingsService } from './offline-settings.service';
     OfflineSettingsService,
     OfflineGrantRetentionService,
   ],
-  exports: [OfflineGrantService, OfflineSettingsService],
+  // LAN-01: the sync endpoint signs relayed batches' receipts with this key.
+  exports: [OfflineGrantService, OfflineSettingsService, OFFLINE_GRANT_KEYRING],
 })
 export class OfflineModule {}

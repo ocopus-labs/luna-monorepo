@@ -1800,7 +1800,13 @@ Table devices {
   keyAlgorithm String [not null, note: '`ed25519` | `p256`.']
   appVersion String
   seriesCode String [note: 'Per-device invoice series (phase 4, §3.7); assigned later, never reused.']
-  isHub Boolean [not null, default: false, note: 'The outlet\'s LAN hub (phase 5, BE-LAN-01).']
+  isHub Boolean [not null, default: false, note: 'The outlet\'s LAN hub (phase 5, BE-LAN-01). At most one live hub per
+business (partial unique index `devices_one_hub_per_business`, SQL only).']
+  hubDesignatedAt DateTime [note: 'LAN-01: who made it the hub, and when (null when it isn\'t one).']
+  hubDesignatedBy String
+  hubStatus Json [note: 'LAN-01: what the hub reported with its last heartbeat
+(`{ running, clients, replicaAt, mdns }`; no PII), and when.']
+  hubStatusAt DateTime
   lastSeenAt DateTime
   outboxPending Int [note: 'OFF-06 (offline-write-brief §8.3): unsent outbox commands the device
 reported with its last heartbeat, and when. The drawer close screen
@@ -1880,6 +1886,7 @@ Table sync_commands {
   result Json [note: '`{ refs, server, flags }` as answered (no payload, no customer data).']
   capturedAt DateTime [not null]
   appliedAt DateTime [default: `now()`, not null]
+  viaDeviceId String [note: 'LAN-01: the hub that relayed it (`via`); null when sent directly.']
 
   indexes {
     (restaurantId, commandId) [pk]

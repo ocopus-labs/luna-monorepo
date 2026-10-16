@@ -59,6 +59,39 @@ export function signedInText(d: DeviceRow): string {
   return d.activeSessions > 1 ? `${who} and ${d.activeSessions - 1} more` : who;
 }
 
+// ── LAN hub (LAN-01) ──────────────────────────────────────────────────────
+
+/** Only an active shared Windows device can be the outlet hub (it runs in the Windows app). */
+export function canBeHub(d: Pick<DeviceRow, 'platform' | 'revokedAt' | 'kind'>): boolean {
+  return d.kind === 'shared' && d.platform === 'windows' && !d.revokedAt;
+}
+
+/** A hub report older than this is stale: the hub PC is off or lost the cloud. */
+const HUB_REPORT_FRESH_MS = 3 * 60_000;
+
+export interface HubText {
+  readonly text: string;
+  readonly tone: 'success' | 'warning';
+}
+
+/** "Running · 3 devices connected" / "Last report 2 hours ago", from the hub's heartbeat. */
+export function hubStatusText(d: Pick<DeviceRow, 'hubStatus'>, now: number = Date.now()): HubText {
+  const s = d.hubStatus;
+  if (!s) return { text: 'Waiting for the hub PC to start', tone: 'warning' };
+  if (now - Date.parse(s.reportedAt) > HUB_REPORT_FRESH_MS) {
+    return {
+      text: `Last report ${relativeSeen(s.reportedAt, now).toLowerCase()}`,
+      tone: 'warning',
+    };
+  }
+  if (!s.running) return { text: 'Stopped', tone: 'warning' };
+  const clients =
+    s.clients === 0
+      ? 'no devices connected'
+      : `${s.clients} ${s.clients === 1 ? 'device' : 'devices'} connected`;
+  return { text: `Running · ${clients}`, tone: 'success' };
+}
+
 /** "Removed 2 days ago by Asha · erase requested" */
 export function revokedText(d: DeviceRow, now: number = Date.now()): string {
   const when = relativeSeen(d.revokedAt, now).toLowerCase();

@@ -47,6 +47,8 @@ export * from './offline-approval';
 export * from './offline-reducer';
 export * from './pricing';
 export * from './offline-clock';
+export * from './hub';
+export * from './sync-receipt';
 export * from './media';
 export * from './client-telemetry';
 export * from './nav-capabilities';
