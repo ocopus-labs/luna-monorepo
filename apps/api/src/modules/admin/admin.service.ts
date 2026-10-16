@@ -2784,7 +2784,12 @@ export class AdminService {
           where: { userId: previousOwnerId, restaurantId: businessId },
           // Owner permissions must not survive the demotion; [] is the
           // manager role defaults.
-          data: { role: 'manager', permissions: [] },
+          data: {
+            role: 'manager',
+            permissions: [],
+            roleChangedAt: new Date(),
+            previousRole: 'restaurant_owner',
+          },
         });
       }
 

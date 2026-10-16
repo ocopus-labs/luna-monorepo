@@ -450,6 +450,11 @@ export class TeamService {
         await this.assertNotLastActiveOwner(restaurantId, existing, 'demote');
       }
       updateData.role = dto.role;
+      // OFF-07: offline replay reads this to judge a manager's approval.
+      if (dto.role !== existing.role) {
+        updateData.roleChangedAt = new Date();
+        updateData.previousRole = existing.role;
+      }
       // A new role starts from its defaults unless a set came with it.
       if (!dto.permissions) {
         updateData.permissions = getRolePermissions(dto.role);
@@ -545,6 +550,10 @@ export class TeamService {
         data: {
           role: dto.role,
           permissions: getRolePermissions(dto.role),
+          ...(dto.role !== existing.role && {
+            roleChangedAt: new Date(),
+            previousRole: existing.role,
+          }),
         },
         include: MEMBER_INCLUDE,
       });

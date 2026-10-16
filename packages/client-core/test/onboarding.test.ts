@@ -228,6 +228,16 @@ describe('storage registry (FND-FR-75, ONB-FR-25)', () => {
     expect(readStored(a, STORAGE_KEYS.onboardingDraft, 'u1')).toBeNull();
   });
 
+  it("keeps the new person's own SPA bearer token on an identity switch (OFF-07 finding)", () => {
+    const a = areas();
+    adoptUser(a, 'u1');
+    // u1 signed out; u2's sign-in just stored their token, then adopts.
+    writeStored(a, STORAGE_KEYS.nativeSessionToken, 'tok-u2');
+    adoptUser(a, 'u2');
+    expect(readStored(a, STORAGE_KEYS.nativeSessionToken)).toBe('tok-u2');
+    expect(readStored(a, STORAGE_KEYS.lastUser)).toBe('u2');
+  });
+
   it('keeps only known plan slugs, for 7 days, once (AUTH-FR-10)', () => {
     const a = areas();
     rememberPlanIntent(a, 'bogus', ['free', 'pro']);

@@ -311,7 +311,7 @@
   <SettingsBlock
     id="offline-approvals"
     title="Manager approvals offline"
-    description="Staff can give up to {STAFF_PCT}% off on their own. Above that, a manager on the device approves with their PIN, within these limits."
+    description="Staff can give up to {STAFF_PCT}% off on their own. Above that, a manager approves on the till with their own device PIN, within these limits. The same approval covers voiding a line the kitchen already has, cancelling such an order, and a payment over the till’s offline limit. Anything beyond these limits waits for the connection."
   >
     {#if !form.loaded || !form.draft}
       <FormSkeleton rows={3} />

@@ -18633,13 +18633,13 @@ export interface components {
         };
         ResolveSyncReviewDto: {
             /** @description The flags the manager looked at. Only flags the order carries count; a flag a later command adds re-opens the order. */
-            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
+            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
         };
         ResolveSyncReviewResponseDto: {
-            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
+            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
             orderId: string;
             reviewedAt: string;
-            reviewedFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
+            reviewedFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
         };
         RestockPartDto: {
             /** @enum {string} */
@@ -19607,7 +19607,7 @@ export interface components {
             attempts?: number;
             /** @description From ERROR_CODES. */
             code?: string;
-            flags?: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
+            flags?: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
             id: string;
             message?: string;
             /** @enum {string} */
@@ -19648,7 +19648,7 @@ export interface components {
             figures?: {
                 [key: string]: number;
             };
-            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
+            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
             /** @description Command kind (`order.create`, `payment.record`, …). */
             kind: string;
         };
@@ -19676,11 +19676,11 @@ export interface components {
             details: components["schemas"]["SyncReviewDetailDto"][];
             deviceId?: string | null;
             deviceName?: string | null;
-            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
+            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
             /** @description `A1-0042` */
             offlineRef?: string | null;
             /** @description Flags not yet acknowledged (empty when resolved). */
-            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment")[];
+            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
             orderId: string;
             orderNumber: string;
             paymentStatus: string;

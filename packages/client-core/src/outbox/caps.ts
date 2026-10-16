@@ -65,3 +65,34 @@ export function addOfflineTaking(
 export function offlineTakingsTotal(t: OfflineTakings): number {
   return money2(t.cash + t.card + t.upi);
 }
+
+/**
+ * Discounts above 20 % this device gave or a manager approved under one
+ * grant (OFF-07, offline-write-brief §9): the per-period limit
+ * (`limits.approvePerPeriod`) is checked against it before capture. The
+ * server counts the same from its own records at replay
+ * (`discount_above_staff`) and flags what is over. Device-local, a total
+ * only, never shown.
+ */
+export interface OfflineApprovedDiscounts {
+  readonly grantId: string;
+  readonly amount: number;
+}
+
+/** The stored total for `grantId`; another grant's (or nothing) starts at zero. */
+export function offlineApprovedDiscountsFor(
+  stored: unknown,
+  grantId: string,
+): OfflineApprovedDiscounts {
+  const v = stored && typeof stored === 'object' ? (stored as Record<string, unknown>) : null;
+  if (!v || v.grantId !== grantId) return { grantId, amount: 0 };
+  return { grantId, amount: finiteOr0(v.amount) };
+}
+
+/** After one more discount above 20 % (its amount). */
+export function addOfflineApprovedDiscount(
+  t: OfflineApprovedDiscounts,
+  amount: number,
+): OfflineApprovedDiscounts {
+  return amount > 0 ? { ...t, amount: money2(t.amount + amount) } : t;
+}

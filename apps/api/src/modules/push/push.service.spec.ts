@@ -352,7 +352,8 @@ describe('PushService business prefs', () => {
     const owner = PushService.offeredEvents(USER_ROLES.RESTAURANT_OWNER, []);
     expect(owner).not.toContain('qr_waiting');
     expect(owner).not.toContain('count_variance');
-    expect(owner).not.toContain('device_attention');
+    // OFF-07 produces E9 now (offline discounts outside the device limits).
+    expect(owner).toContain('device_attention');
     expect(owner).toContain('daily_summary');
     // BE-NAT-01 (NAT-08) produces E8 now.
     expect(owner).toContain('approval_request');

@@ -152,12 +152,18 @@
   import TillNavSheet from './TillNavSheet.svelte';
   import CallsButton from '$lib/service-calls/CallsButton.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
-  import type { LocalOrder } from '@ocopus/domain/browser';
+  import {
+    OFFLINE_APPROVAL_REFUSED_MESSAGE,
+    offlineDiscountVerdict,
+    type LocalOrder,
+    type OfflineApproval,
+  } from '@ocopus/domain/browser';
   import { OfflineBlockedError, captureLines, offlineOutbox } from '$lib/offline/outbox.svelte';
   import { reachability } from '$lib/offline/reachability.svelte';
   import { offlineWrite } from '$lib/offline/write-gate.svelte';
   import SyncIndicator from '$lib/offline/SyncIndicator.svelte';
   import SyncSheet from '$lib/offline/SyncSheet.svelte';
+  import ManagerApprovalSheet from '$lib/offline/ManagerApprovalSheet.svelte';
   import { IS_SPA } from '$lib/platform';
   import OfflineCashPanel, {
     type OfflinePaymentInput,
@@ -168,7 +174,6 @@
   import {
     captureOrderFromCart,
     captureRound,
-    discountWithinCaps,
     printOfflineKot,
     printProvisionalBill,
     type TillContext,
@@ -841,17 +846,80 @@
     if (c.orderType !== 'dine_in' && c.orderType !== 'takeaway') {
       return 'Only dine-in and takeaway orders work offline.';
     }
-    const d = c.discount;
-    const subtotal = offlineEstimate?.order?.pricing.subtotal ?? 0;
-    if (
-      d &&
-      offlineCaps &&
-      !discountWithinCaps({ type: d.type, value: Number(d.value) }, subtotal, offlineCaps)
-    ) {
-      return `This discount is over your offline limit (${offlineCaps.discountPct}%). Larger ones need a manager online.`;
+    const v = cartDiscountVerdict;
+    if (v?.needsApproval) {
+      if (v.beyondApproval !== null) {
+        return `${OFFLINE_APPROVAL_REFUSED_MESSAGE}: this discount is over what can be approved on the till.`;
+      }
+      if (!cartApproval) {
+        return 'This discount is over your offline limit. A manager approves it with their PIN on this till.';
+      }
     }
     return null;
   });
+
+  // ── Manager approvals offline (OFF-07, offline-write-brief §9) ────────
+  /** Discounts above 20 % this device gave under its grant (re-read on capture). */
+  const approvedUsed = $derived.by(() => {
+    void offlineOutbox.version;
+    return offlineOutbox.approvedDiscountsUsed(
+      offlineWrite.gate?.ok ? offlineWrite.gate.grantId : null,
+    );
+  });
+  /** The cart's discount judged against this person's caps and the grant's limits. */
+  const cartDiscountVerdict = $derived.by(() => {
+    const d = register.cart.discount;
+    if (!sellOffline || !d || !offlineCaps || !(Number(d.value) > 0)) return null;
+    return offlineDiscountVerdict({
+      discount: { type: d.type, value: Number(d.value) },
+      subtotal: offlineEstimate?.order?.pricing.subtotal ?? 0,
+      actorCaps: offlineCaps,
+      limits: offlineOutbox.claims?.limits,
+      usedThisPeriod: approvedUsed,
+    });
+  });
+  /** A manager's device-PIN approval for exactly this cart discount. */
+  let offlineApproval = $state.raw<{ key: string; approval: OfflineApproval } | null>(null);
+  const cartApproval = $derived(
+    offlineApproval &&
+      register.cart.discount &&
+      offlineApproval.key === discountKey(register.cart.discount)
+      ? offlineApproval.approval
+      : null,
+  );
+  /** What the approval sheet is for: the cart's discount or a payment over a cap. */
+  let approvalFor = $state<null | 'discount' | 'tender'>(null);
+  /** A manager's approval for the next payment over a cap on the order being paid. */
+  let tenderApproval = $state.raw<{ orderId: string; approval: OfflineApproval } | null>(null);
+  const approvalSummary = $derived(
+    approvalFor === 'tender'
+      ? 'A payment over this till’s offline limit.'
+      : register.cart.discount
+        ? `A ${
+            register.cart.discount.type === 'percentage'
+              ? `${Number(register.cart.discount.value)}%`
+              : formatMoney(Number(register.cart.discount.value).toFixed(2), currency)
+          } discount on this order.`
+        : '',
+  );
+  /** What the cart's order.create carries for its discount (OFF-07). */
+  function cartDiscountCapture(): { approval?: OfflineApproval; aboveStaff?: number } {
+    const v = cartDiscountVerdict;
+    if (!v?.aboveStaff) return {};
+    return {
+      ...(v.needsApproval && cartApproval ? { approval: cartApproval } : {}),
+      aboveStaff: v.amount,
+    };
+  }
+
+  function offlineApproved(approval: OfflineApproval) {
+    if (approvalFor === 'discount' && register.cart.discount) {
+      offlineApproval = { key: discountKey(register.cart.discount), approval };
+    } else if (approvalFor === 'tender' && payingLocal) {
+      tenderApproval = { orderId: payingLocal.id, approval };
+    }
+    approvalFor = null;
+  }
   /** Offline on a till with an outbox, but nobody may sell right now. */
   const offlineGateReason = $derived.by((): string | null => {
     if (!outboxOn || !netOffline || sellOffline) return null;
@@ -1253,7 +1321,9 @@
         register.cart,
         menu,
         table ? { id: table.id, number: table.number } : null,
+        cartDiscountCapture(),
       );
+      offlineApproval = null; // used once (OFF-07)
       const forKitchen = order.items.some(isKitchenItem);
       if (forKitchen) await offlinePrintKot(order, { quiet: true });
       register.reset();
@@ -1310,7 +1380,8 @@
     creating = true;
     createError = null;
     try {
-      const order = await captureOrderFromCart(register.cart, menu, null);
+      const order = await captureOrderFromCart(register.cart, menu, null, cartDiscountCapture());
+      offlineApproval = null; // used once (OFF-07)
       if (order.items.some(isKitchenItem)) await offlinePrintKot(order, { quiet: true });
       sheetOpen = false;
       openOfflinePay(order, true);
@@ -1339,6 +1410,7 @@
     if (payingLocalFromCart) register.reset();
     payingLocal = null;
     payingLocalFromCart = false;
+    tenderApproval = null;
     panel = 'menu';
     focusSearch();
   }
@@ -1370,9 +1442,12 @@
               settles: true,
             }),
           },
+          // OFF-07: a manager approved this payment over a cap on the device.
+          ...(tenderApproval?.orderId === order.id ? { approval: tenderApproval.approval } : {}),
         },
         { orderPending: true },
       );
+      tenderApproval = null; // used once
       if (p.method === 'cash') void cashTendered();
       const change =
         p.method === 'cash' && p.received !== undefined
@@ -1760,10 +1835,27 @@
   }
 
   // ── Notices (one at a time, brief §6) ─────────────────────────────────
-  type NoticeKind = 'lock' | 'manager' | 'menu' | 'price' | 'error' | 'table' | 'approved' | null;
+  type NoticeKind =
+    | 'lock'
+    | 'manager'
+    | 'offline-approval'
+    | 'offline-approved'
+    | 'offline-refused'
+    | 'menu'
+    | 'price'
+    | 'error'
+    | 'table'
+    | 'approved'
+    | null;
   const noticeKind = $derived.by((): NoticeKind => {
     if (register.locked && createError) return 'lock';
     if (quoteCode === 'DISCOUNT_REQUIRES_MANAGER') return 'manager';
+    if (cartDiscountVerdict?.needsApproval && cartDiscountVerdict.beyondApproval === null) {
+      return cartApproval ? 'offline-approved' : 'offline-approval';
+    }
+    if (cartDiscountVerdict?.needsApproval) {
+      return 'offline-refused';
+    }
     if (register.notices.length > 0) return 'menu';
     if (priceNotice) return 'price';
     if (createError) return 'error';
@@ -1938,6 +2030,63 @@
         >
       </div>
     </div>
+  {:else if noticeKind === 'offline-approval'}
+    <div class="flex flex-col gap-2" role="alert" data-offline-approval-notice>
+      <p class="text-sm text-foreground">
+        This discount is over your offline limit. A manager approves it with their PIN on this till.
+      </p>
+      <div class="grid auto-cols-fr grid-flow-col gap-2">
+        <Button
+          size="touch"
+          class="px-2"
+          data-ask-manager="cart"
+          onclick={() => (approvalFor = 'discount')}>Ask a manager</Button
+        >
+        <Button
+          variant="outline"
+          size="touch"
+          class="px-2"
+          onclick={() =>
+            register.setDiscount({ type: 'percentage', value: String(STAFF_MAX_DISCOUNT_PERCENT) })}
+          >Set to {STAFF_MAX_DISCOUNT_PERCENT}%</Button
+        >
+        <Button
+          variant="outline"
+          size="touch"
+          class="px-2"
+          onclick={() => register.setDiscount(null)}>Remove</Button
+        >
+      </div>
+    </div>
+  {:else if noticeKind === 'offline-refused'}
+    <div class="flex flex-col gap-2" role="alert" data-offline-refused-notice>
+      <p class="text-sm text-foreground">
+        {OFFLINE_APPROVAL_REFUSED_MESSAGE}: this discount is over what a manager can approve on the
+        till. Lower it, or give it once the connection is back.
+      </p>
+      <div class="grid auto-cols-fr grid-flow-col gap-2">
+        <Button
+          variant="outline"
+          size="touch"
+          class="px-2"
+          onclick={() =>
+            register.setDiscount({ type: 'percentage', value: String(STAFF_MAX_DISCOUNT_PERCENT) })}
+          >Set to {STAFF_MAX_DISCOUNT_PERCENT}%</Button
+        >
+        <Button
+          variant="outline"
+          size="touch"
+          class="px-2"
+          onclick={() => register.setDiscount(null)}>Remove</Button
+        >
+      </div>
+    </div>
+  {:else if noticeKind === 'offline-approved'}
+    <p class="flex items-center gap-1.5 text-sm text-muted-foreground" data-offline-approved>
+      <Icon name="check-circle" size={16} class="text-success" />Discount approved by {offlineOutbox.claims?.staff.find(
+        (s) => s.uid === cartApproval?.approverUserId,
+      )?.name ?? 'a manager'} on this till
+    </p>
   {:else if noticeKind === 'menu'}
     <Alert tone="info" title="The menu changed" role="status">
       <ul class="flex flex-col gap-0.5">
@@ -2126,6 +2275,8 @@
           offlineOutbox.takings ?? { grantId: '', cash: 0, card: 0, upi: 0 },
         )}
         busy={recordingCash}
+        approved={tenderApproval?.orderId === payingLocal.id}
+        onRequestApproval={() => (approvalFor = 'tender')}
         onRecord={(p) => void recordOfflinePayment(p)}
         onPrintBill={() => payingLocal && void printBill(payingLocal)}
         onPayLater={closeOfflinePay}
@@ -2673,6 +2824,12 @@
 {/if}
 <KotTicket {kot} timezone={page.timezone} bind:ref={kotElement} />
 {#if outboxOn}
+  <ManagerApprovalSheet
+    open={approvalFor !== null}
+    summary={approvalSummary}
+    onApproved={offlineApproved}
+    onClose={() => (approvalFor = null)}
+  />
   <SyncSheet
     open={syncOpen}
     timeZone={page.timezone}

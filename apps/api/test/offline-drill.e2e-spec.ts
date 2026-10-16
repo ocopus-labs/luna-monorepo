@@ -59,6 +59,7 @@ import { createSyncTransport } from '../../../packages/client-core/src/outbox/tr
 import { nodeBridge } from '../../../packages/client-core/test/node-bridge';
 import {
   decodeOfflineGrant,
+  offlineApprovalOf,
   type ReducerContext,
 } from '@ocopus/domain/browser';
 
@@ -391,6 +392,47 @@ run('§12.5 outage drill (pos_test, real API)', () => {
       select: { id: true },
     });
 
+    // OFF-07: a STAFF cashier with a device PIN on both tills (test-only
+    // rows on pos_test: the user, the membership and the PIN registrations
+    // the PIN screen would make), so 5 of the 20 discounts are a cashier's,
+    // above their 20 %, approved by the owner's device PIN.
+    const cashier = await prisma.user.create({
+      data: {
+        email: `qa.e2e+off07-drill-staff-${Date.now()}@example.test`,
+        emailVerified: true,
+        name: 'Drill Cashier',
+      },
+      select: { id: true },
+    });
+    await prisma.businessUser.create({
+      data: {
+        restaurantId: businessId,
+        userId: cashier.id,
+        role: 'staff',
+        status: 'active',
+      },
+    });
+    for (const d of [A, B]) {
+      await prisma.devicePinUser.create({
+        data: {
+          deviceId: d.deviceId,
+          userId: cashier.id,
+          restaurantId: businessId,
+        },
+      });
+      const g = await d.client.api.POST(
+        '/api/v1/devices/{deviceId}/offline-grant',
+        { params: { path: { deviceId: d.deviceId } }, body: {} },
+      );
+      expect(g.response.status).toBeLessThan(300);
+      d.grantId = (g.data as Json).grantId as string;
+      const staffIn = decodeOfflineGrant((g.data as Json).grant as string)!
+        .claims.staff;
+      expect(staffIn.map((s) => s.uid).sort()).toEqual(
+        [me.id, cashier.id].sort(),
+      );
+    }
+
     // The menu and pricing kit each till caches before the outage.
     const menuRes = await A.client.api.GET(
       '/api/v1/business/{businessId}/menu',
@@ -456,11 +498,12 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     const cap = async (
       d: Device,
       input: Omit<CaptureInput, 'actorUserId' | 'grantId'>,
+      actorUserId: string = me.id,
     ) => {
       try {
         const res = await d.outbox.capture({
           ...input,
-          actorUserId: me.id,
+          actorUserId,
           grantId: d.grantId,
         } as CaptureInput);
         d.captured.push({
@@ -527,6 +570,7 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     let voidsBefore = 0;
     let discounts = 0;
     let bigDiscounts = 0;
+    const approvedOrders: string[] = [];
     const ordersBy: { device: Device; orderId: string; tableId?: string }[] =
       [];
     const online = {
@@ -688,20 +732,31 @@ run('§12.5 outage drill (pos_test, real API)', () => {
           }
         }
       }
-      // 20 discounts: 15 within the staff 20 %, 5 at 25 % (the manager's own caps).
+      // 20 discounts: 15 within the staff 20 %, 5 at 25 % given by the
+      // cashier (STAFF) and approved with the owner's device PIN (OFF-07).
       if (discounts < 20 && i % 7 === 3) {
         const big = bigDiscounts < 5 && i % 2 === 1;
-        await cap(d, {
-          kind: 'order.discount',
-          payload: {
-            orderId,
-            type: 'percentage',
-            value: big ? 25 : 10,
-            reason: 'Regular guest',
+        const res = await cap(
+          d,
+          {
+            kind: 'order.discount',
+            payload: {
+              orderId,
+              type: 'percentage',
+              value: big ? 25 : 10,
+              reason: 'Regular guest',
+            },
+            ...(big && {
+              approval: offlineApprovalOf(me.id, Date.now()),
+            }),
           },
-        });
+          big ? cashier.id : me.id,
+        );
         discounts += 1;
-        if (big) bigDiscounts += 1;
+        if (big) {
+          bigDiscounts += 1;
+          if (res?.orderId) approvedOrders.push(res.orderId);
+        }
       }
       // Cash on 4 in 5 orders, then the order is completed (the table frees).
       if (i % 5 !== 4) {
@@ -970,6 +1025,26 @@ run('§12.5 outage drill (pos_test, real API)', () => {
         expect((o.offlineFlags ?? []).includes('overpaid_offline')).toBe(false);
       }
     }
+
+    // ── OFF-07: the 5 approved discounts carry the approver ────────────
+    expect(approvedOrders).toHaveLength(5);
+    const approved = await prisma.order.findMany({
+      where: { id: { in: approvedOrders }, restaurantId: businessId },
+      select: { discountsApplied: true, offlineFlags: true },
+    });
+    expect(approved).toHaveLength(5);
+    for (const o of approved) {
+      const ds = o.discountsApplied as unknown as {
+        value: number;
+        approvedBy?: string;
+      }[];
+      expect(ds.find((x) => x.value === 25)?.approvedBy).toBe(me.id);
+      expect(o.offlineFlags).not.toContain('offline_approval_refused');
+      expect(o.offlineFlags).not.toContain('discount_over_offline_cap');
+    }
+    trace(
+      `approvals: ${approved.length} discounts approved offline by device PIN`,
+    );
 
     // ── Every flag in the manager review ───────────────────────────────
     const review = await owner<Json>('GET', `${base}/sync/reviews?status=open`);

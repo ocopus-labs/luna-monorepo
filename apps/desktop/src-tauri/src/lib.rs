@@ -31,7 +31,7 @@ use tauri_plugin_updater::UpdaterExt as _;
 
 use device_key::{DeviceKeys, KeyInfo};
 use error::{CmdError, CmdResult};
-use session::{ClockStatus, PinStatus, Session, UnlockResult};
+use session::{ApproverResult, ClockStatus, PinStatus, Session, UnlockResult};
 use shell::{DesktopSettings, KioskStatus, LockPreference};
 
 /// The device key's name in CNG (per Windows user). A test build (the Tauri
@@ -256,6 +256,17 @@ async fn device_pin_unlock(
     pin: String,
 ) -> CmdResult<UnlockResult> {
     blocking(&state, move |s| s.session.unlock(&user_id, &pin)).await
+}
+
+/// OFF-07: a manager's own PIN to approve someone else's action, without
+/// unlocking the app as them.
+#[tauri::command]
+async fn device_pin_verify(
+    state: Shared<'_>,
+    user_id: String,
+    pin: String,
+) -> CmdResult<ApproverResult> {
+    blocking(&state, move |s| s.session.verify_approver(&user_id, &pin)).await
 }
 
 #[tauri::command]
@@ -694,6 +705,7 @@ pub fn run() {
             device_pin_set,
             device_pin_clear,
             device_pin_unlock,
+            device_pin_verify,
             app_lock,
             session_user_set,
             offline_clock,

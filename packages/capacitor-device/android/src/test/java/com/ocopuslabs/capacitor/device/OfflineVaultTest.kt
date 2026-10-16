@@ -184,6 +184,62 @@ class OfflineVaultTest {
         v.checkTokenRelease()
     }
 
+    /** Ravi (a manager) kept his PIN here; Asha signed in and unlocked. */
+    private fun managerAndCashier(storage: MemoryStorage = MemoryStorage()): OfflineVault {
+        val v = signedIn(RAVI, storage)
+        v.setPin(RAVI, "730264", true, true)
+        v.onSignOut()
+        v.onTokenSet(true)
+        v.setSessionUser(ASHA, true)
+        v.setPin(ASHA, "482915", false, true)
+        v.lock(true)
+        assertTrue(v.unlock(ASHA, "482915").unlocked)
+        return v
+    }
+
+    @Test
+    fun aManagerApprovesWithTheirPinWithoutTakingOverTheSession() {
+        val v = managerAndCashier()
+        assertEquals(4, v.verifyApprover(RAVI, "000000").remaining)
+        val ok = v.verifyApprover(RAVI, "730264")
+        assertTrue(ok.unlocked)
+        // Asha is still the one using the app, and still gets her token.
+        assertEquals(ASHA, v.status().getString("activeUser"))
+        assertFalse(v.isLocked)
+        v.checkTokenRelease()
+        // A right PIN resets the manager's wrong tries.
+        assertEquals(OfflineVault.MAX_PIN_ATTEMPTS, v.status().getJSONArray("users").let { users ->
+            (0 until users.length()).map { users.getJSONObject(it) }.first { it.getString("userId") == RAVI }.getInt("remaining")
+        })
+        assertEquals("NO_PIN", code { v.verifyApprover("user_nobody", "730264") })
+        assertEquals("INVALID_INPUT", code { v.verifyApprover("a,b", "730264") })
+    }
+
+    @Test
+    fun fiveWrongApprovalPinsLockThatManagersPinFor15Minutes() {
+        val v = managerAndCashier()
+        repeat(4) { assertFalse(v.verifyApprover(RAVI, "000000").unlocked) }
+        val last = v.verifyApprover(RAVI, "000000")
+        assertEquals(T0 + OfflineVault.PIN_LOCK_MS, last.lockedUntil)
+        // Locked for approvals and for unlocking alike, even with the right PIN.
+        assertFalse(v.verifyApprover(RAVI, "730264").unlocked)
+        // Asha keeps working.
+        assertEquals(ASHA, v.status().getString("activeUser"))
+        v.checkTokenRelease()
+        // Winding the clock back doesn't shorten it (the high-water mark).
+        clock = T0 - 10 * H
+        assertFalse(v.verifyApprover(RAVI, "730264").unlocked)
+        clock = T0 + OfflineVault.PIN_LOCK_MS + 1
+        assertTrue(v.verifyApprover(RAVI, "730264").unlocked)
+    }
+
+    @Test
+    fun approvalsAreRefusedWhileTheAppIsLocked() {
+        val v = managerAndCashier()
+        v.lock(true)
+        assertEquals("LOCKED", code { v.verifyApprover(RAVI, "730264") })
+    }
+
     @Test
     fun signOutRemovesThePinUnlessKept() {
         val storage = MemoryStorage()

@@ -30,6 +30,8 @@ import {
   OFFLINE_ORDER_STATUS_RANK,
   OFFLINE_SYNC_LIMITS,
   TABLE_STATUSES,
+  offlineDiscountFigures,
+  offlineDiscountVerdict,
   sameMoney,
   settingsVersionOf,
   tillTrackingToken,
@@ -1374,44 +1376,41 @@ export class OrderService {
     OrderService.assertDiscountAllowed(discount, subtotal, {
       role: USER_ROLES.RESTAURANT_OWNER,
     });
-    const amount = roundMoney(discountAmountOn(discount, subtotal));
-    const percent =
-      discount.type === 'percentage'
-        ? Number(discount.value)
-        : subtotal > 0
-          ? (amount / subtotal) * 100
-          : 0;
-    if (percent <= STAFF_MAX_DISCOUNT_PERCENT + 0.001) return null;
+    const figures = offlineDiscountFigures(discount, subtotal);
+    if (figures.percent <= STAFF_MAX_DISCOUNT_PERCENT + 0.001) return null;
 
     const approver = offline.approver ?? null;
-    const caps = approver?.caps ?? offline.grantStaff?.caps;
-    const limits = offline.grant?.claims.limits;
     const used = await offlineCapUsed(
       this.prisma,
       businessId,
       offline,
       'discount_above_staff',
     );
-    const pctMax = approver ? caps?.approveMaxPct : caps?.discountPct;
-    const amountMax = approver
-      ? caps?.approveMaxAmount
-      : caps?.discountMaxAmount;
-    const within =
-      !!caps &&
-      !!limits &&
-      percent <= (pctMax ?? 0) + 0.001 &&
-      amount <= (amountMax ?? 0) + 0.005 &&
-      used + amount <= limits.approvePerPeriod + 0.005;
-    if (!within) {
+    // OFF-07: the same verdict the device reached before capture (shared in
+    // `@ocopus/domain`): the actor's own caps, or else a valid approver's,
+    // and the device's period total.
+    const verdict = offlineDiscountVerdict({
+      discount,
+      subtotal,
+      actorCaps: offline.grantStaff?.caps,
+      approverCaps: approver?.caps ?? null,
+      limits: offline.grant?.claims.limits,
+      usedThisPeriod: used,
+    });
+    const amount = roundMoney(verdict.amount);
+    if (!verdict.within) {
       offline.flags.add('discount_over_offline_cap');
       offline.notes.discountOverCap = {
-        percent: Math.round(percent * 100) / 100,
+        percent: Math.round(verdict.percent * 100) / 100,
         amount,
         usedThisPeriod: used,
+        ...(approver && { approvedBy: approver.userId }),
       };
     }
     offline.cap = { bucket: 'discount_above_staff', amount };
-    return approver?.userId ?? null;
+    // Credited only when the approval was needed (the actor's own caps
+    // didn't cover it).
+    return approver && !verdict.ownOk ? approver.userId : null;
   }
 
   private static assertItemStatusValue(status: unknown): void {
@@ -3193,10 +3192,17 @@ export class OrderService {
     const entries = (order.auditTrail ?? []) as unknown as Array<
       Record<string, unknown>
     >;
+    // The approver of a discount or void (online PIN, remote approval or an
+    // offline device PIN) is named too (OFF-07), never shown as a raw id.
+    const approverOf = (e: Record<string, unknown> | undefined) => {
+      const d = e?.details as Record<string, unknown> | undefined;
+      const v = d?.approvedBy ?? d?.discountApprovedBy;
+      return typeof v === 'string' ? v : undefined;
+    };
     const ids = [
       ...new Set(
         entries
-          .map((e) => e?.performedBy)
+          .flatMap((e) => [e?.performedBy, approverOf(e)])
           .filter(
             (v): v is string =>
               typeof v === 'string' && !(v.toLowerCase() in NON_USER_ACTORS),
@@ -3213,8 +3219,15 @@ export class OrderService {
     const auditTrail = entries.map((e) => {
       const by = typeof e?.performedBy === 'string' ? e.performedBy : '';
       const fixed = NON_USER_ACTORS[by.toLowerCase()];
+      const approver = approverOf(e);
       return {
         ...e,
+        ...(approver && {
+          details: {
+            ...(e.details as Record<string, unknown>),
+            approvedByName: names.get(approver) || null,
+          },
+        }),
         performedByName: fixed ?? (names.get(by) || null),
       };
     });
@@ -3810,11 +3823,27 @@ export class OrderService {
                 OrderService.lineSentToKitchen(existing, i),
               ))
           ) {
-            throw new ForbiddenException({
-              code: 'OFFLINE_ACTION_NOT_ALLOWED',
-              message:
-                'This order went to the kitchen or has a payment. Cancelling it offline needs a manager.',
-            });
+            // OFF-07 (§9): the approver was in the grant but no longer a
+            // manager at capture (an honest device that had not heard;
+            // flagged `offline_approval_refused`). The till already cancelled
+            // it and told the kitchen, so the cancel stands; the usual rules
+            // below (a refund first when money is held) still apply. Any
+            // other refused approval stays refused.
+            if (offline.approval && offline.approvalStale) {
+              offline.notes.cancelApprovalRefused = true;
+            } else {
+              throw new ForbiddenException({
+                code: 'OFFLINE_ACTION_NOT_ALLOWED',
+                message:
+                  'This order went to the kitchen or has a payment. Cancelling it offline needs a manager.',
+              });
+            }
+          } else if (
+            dto.status === 'cancelled' &&
+            !offline.online &&
+            offline.approver
+          ) {
+            offline.notes.cancelApprovedBy = offline.approver.userId;
           }
         }
         if (opts?.decision && existing.status !== 'pending_approval') {
@@ -3981,7 +4010,16 @@ export class OrderService {
           action: `order.status_${dto.status}`,
           performedBy: performer,
           performedAt: now,
-          details: { reason: dto.reason, previousStatus: existing.status },
+          details: {
+            reason: dto.reason,
+            previousStatus: existing.status,
+            // OFF-07: a manager's device-PIN approval the server accepted.
+            ...(dto.status === 'cancelled' &&
+              offline?.notes.cancelApprovedBy !== undefined && {
+                approvedBy: offline.notes.cancelApprovedBy,
+                approval: 'offline_device_pin',
+              }),
+          },
         });
 
         // Auto-advance item statuses when order is completed or cancelled
@@ -5015,11 +5053,30 @@ export class OrderService {
             !offline.grantStaff?.caps.voidAfterKot &&
             !offline.approver?.caps.approveOffline
           ) {
-            throw new ForbiddenException({
-              code: 'OFFLINE_ACTION_NOT_ALLOWED',
-              message:
-                'This line went to the kitchen. Voiding it offline needs a manager or a manager’s approval on the device.',
-            });
+            // OFF-07 (§9): the approver was in the grant but no longer a
+            // manager at capture (an honest device that had not heard). The
+            // VOID slip went to the kitchen and the till's bill already left
+            // the line out, so the void stands, flagged for the owner
+            // (`offline_approval_refused`). An approver who isn't an approver
+            // in the grant (only a tampered device sends that) stays refused.
+            if (offline.approval && offline.approvalStale) {
+              offline.notes.voidAfterKotApprovalRefused = true;
+            } else {
+              throw new ForbiddenException({
+                code: 'OFFLINE_ACTION_NOT_ALLOWED',
+                message:
+                  'This line went to the kitchen. Voiding it offline needs a manager or a manager’s approval on the device.',
+              });
+            }
+          }
+          // A valid approval of a void after the KOT is recorded with it.
+          if (
+            line &&
+            !offline.online &&
+            offline.approver &&
+            OrderService.lineSentToKitchen(existing, line)
+          ) {
+            offline.notes.voidApprovedBy = offline.approver.userId;
           }
         }
         const modifiableStatuses = ['active', 'preparing', 'ready'];
@@ -5084,6 +5141,11 @@ export class OrderService {
             reason: dto.reason,
             note: dto.note,
             ...(afterPayment && { afterPayment: true }),
+            // OFF-07: a manager's device-PIN approval the server accepted.
+            ...(offline?.notes.voidApprovedBy !== undefined && {
+              approvedBy: offline.notes.voidApprovedBy,
+              approval: 'offline_device_pin',
+            }),
           },
         });
 

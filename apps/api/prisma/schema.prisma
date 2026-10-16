@@ -231,6 +231,14 @@ model BusinessUser {
   /// replay accepts a command whose actor was active at `capturedAt`, i.e.
   /// still active, or deactivated after the capture.
   deactivatedAt DateTime? @map("deactivated_at")
+  /// OFF-07 (offline-write-brief §9): when `role` last changed. Offline
+  /// replay accepts a manager's device-PIN approval only from someone who was
+  /// MANAGER+ at `capturedAt`: the role then is `role` when the capture came
+  /// after this change, else `previousRole`. NULL = never changed since this
+  /// column was added (the role now is the role then).
+  roleChangedAt DateTime? @map("role_changed_at")
+  /// OFF-07: the role before the last change (with `roleChangedAt`).
+  previousRole  String?   @map("previous_role")
 
   /// This member's default commission: `percentage` or `flat`, or NULL for
   /// none. A per-service rate on the catalog row overrides it -- the usual

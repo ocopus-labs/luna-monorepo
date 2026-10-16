@@ -106,6 +106,10 @@ export const OFFLINE_FLAGS = [
   'upi_over_offline_cap',
   'upi_disputed',
   'offline_price_adjustment',
+  // OFF-07 (§9): the command named an approver the server could not accept
+  // (not a manager at capture, not in the cited grant, or not allowed to
+  // approve). The action is still applied; the owner is alerted.
+  'offline_approval_refused',
 ] as const;
 export type OfflineFlag = (typeof OFFLINE_FLAGS)[number];
 

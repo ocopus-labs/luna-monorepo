@@ -17,6 +17,7 @@ const COMMANDS: &[&str] = &[
     "device_pin_set",
     "device_pin_clear",
     "device_pin_unlock",
+    "device_pin_verify",
     "app_lock",
     "session_user_set",
     "offline_clock",

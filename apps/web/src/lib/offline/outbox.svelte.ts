@@ -2,7 +2,9 @@ import type { QueryClient } from '@tanstack/svelte-query';
 import {
   OutboxCaptureError,
   STORAGE_KEYS,
+  addOfflineApprovedDiscount,
   addOfflineTaking,
+  offlineApprovedDiscountsFor,
   analyticsKeys,
   financeKeys,
   offlineTakingsFor,
@@ -563,18 +565,56 @@ class OfflineOutbox {
   /** Record one action; the replayer sends it as soon as the server answers. */
   async capture(
     input: OfflineCapture,
-    opts: { orderPending?: boolean } = {},
+    opts: {
+      orderPending?: boolean;
+      /**
+       * OFF-07: the amount of a discount above 20 % this command gives (own
+       * caps or approved), counted against the grant's per-period limit.
+       */
+      discountAboveStaff?: number;
+    } = {},
   ): Promise<CaptureResult> {
     const runtime = this.runtime;
     if (!runtime) throw new OfflineBlockedError('This device can’t work offline.');
     const who = this.authority(input.kind, opts.orderPending);
-    const result = await runtime.capture({ ...input, ...who } as CaptureInput);
-    if (input.kind === 'payment.record' && who.grantId !== OFFLINE_ONLINE_GRANT) {
-      const paid = input.payload as { method: string; amount: number };
-      this.#addTaking(who.grantId, paid.method, paid.amount);
+    // An approval only ever rides on an offline capture (§9): online, the
+    // online rules (a server-verified PIN or a remote approval) apply.
+    const approval = who.grantId !== OFFLINE_ONLINE_GRANT ? input.approval : undefined;
+    const command = { ...input, ...who } as CaptureInput & { approval?: unknown };
+    if (!approval) delete command.approval;
+    const result = await runtime.capture(command as CaptureInput);
+    if (who.grantId !== OFFLINE_ONLINE_GRANT) {
+      if (input.kind === 'payment.record') {
+        const paid = input.payload as { method: string; amount: number };
+        this.#addTaking(who.grantId, paid.method, paid.amount);
+      }
+      if (opts.discountAboveStaff && opts.discountAboveStaff > 0) {
+        this.#addApprovedDiscount(who.grantId, opts.discountAboveStaff);
+      }
     }
     this.version += 1;
     return result;
+  }
+
+  /** OFF-07: discounts above 20 % this device gave under `grantId` (0 for another grant). */
+  approvedDiscountsUsed(grantId: string | null | undefined): number {
+    if (!grantId) return 0;
+    return offlineApprovedDiscountsFor(
+      readStored<unknown>(browserStorage(), STORAGE_KEYS.offlineApprovedDiscounts),
+      grantId,
+    ).amount;
+  }
+
+  #addApprovedDiscount(grantId: string, amount: number): void {
+    const before = offlineApprovedDiscountsFor(
+      readStored<unknown>(browserStorage(), STORAGE_KEYS.offlineApprovedDiscounts),
+      grantId,
+    );
+    writeStored(
+      browserStorage(),
+      STORAGE_KEYS.offlineApprovedDiscounts,
+      addOfflineApprovedDiscount(before, amount),
+    );
   }
 
   /** OFF-06: re-read this grant's takings (a new grant starts at zero). */

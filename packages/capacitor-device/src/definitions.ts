@@ -207,6 +207,14 @@ export interface OfflineUnlockResult {
   needsOnline: boolean;
 }
 
+/** A manager's PIN check for an approval (OFF-07). */
+export interface OfflineApproverResult {
+  verified: boolean;
+  remaining: number;
+  lockedUntil: number | null;
+  needsOnline: boolean;
+}
+
 export type KioskSettingsScreen = 'battery' | 'overlay' | 'security' | 'app';
 
 export interface OcopusDevicePlugin {
@@ -236,6 +244,12 @@ export interface OcopusDevicePlugin {
   offlinePinSet(options: { userId: string; pin: string; keep: boolean }): Promise<OfflinePinStatus>;
   offlinePinClear(options: { userId: string }): Promise<OfflinePinStatus>;
   offlineUnlock(options: { userId: string; pin: string }): Promise<OfflineUnlockResult>;
+  /**
+   * OFF-07: a manager's own PIN to approve someone else's action, without
+   * unlocking the app as them. Same record and lockout as `offlineUnlock`;
+   * rejects `LOCKED` while the app is locked.
+   */
+  offlineVerifyApprover(options: { userId: string; pin: string }): Promise<OfflineApproverResult>;
   /** Lock now (needs a PIN on the device and a session). */
   offlineLock(): Promise<OfflinePinStatus>;
   /** A tick, or a server contact when `serverMs` is the server's clock. */
