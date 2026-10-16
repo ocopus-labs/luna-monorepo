@@ -49,7 +49,12 @@
             class="font-medium text-primary underline-offset-4 hover:underline"
             href="https://github.com/mielsense/evilcharts-sv">EvilCharts SV</a
           >
-          by miel, a port of EvilCharts by Gurbinder, drawn with LayerChart, all under the MIT licence.
+          by miel, a port of EvilCharts by Gurbinder, under the MIT licence, sets their look; they are
+          drawn with
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://echarts.apache.org">Apache ECharts</a
+          >, under the Apache License 2.0.
         </dd>
       </div>
     </dl>

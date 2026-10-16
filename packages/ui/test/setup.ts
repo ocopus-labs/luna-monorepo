@@ -26,6 +26,9 @@ if (!document.elementFromPoint) document.elementFromPoint = () => null;
 // Bits UI Select releases implicit pointer capture on pointerdown.
 if (!Element.prototype.hasPointerCapture) Element.prototype.hasPointerCapture = () => false;
 if (!Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = () => {};
+// jsdom has no canvas (it logs "not implemented"): charts then render only
+// their sized box, as on the server (charts/engine/EChart.svelte).
+HTMLCanvasElement.prototype.getContext = (() => null) as never;
 
 // Bits UI locks body scrolling and pointer events while a modal overlay is
 // open and releases the lock asynchronously; reset it so one test's dialog

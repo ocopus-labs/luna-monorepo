@@ -16,22 +16,27 @@
 </script>
 
 <script lang="ts">
-  import {
-    EvilAreaChart,
-    type ChartConfig,
-  } from './evilcharts/charts/layerchart-area-chart/index.js';
   import { chartToneVar, type ChartTone } from './tones';
   import { cn } from '../utils';
-  import { afterPaint } from './after-paint.svelte';
-  import Skeleton from '../skeleton/Skeleton.svelte';
+  import EChart from './engine/EChart.svelte';
+  import {
+    categoryAxis,
+    gridBase,
+    motion,
+    tooltipBase,
+    tooltipHtml,
+    valueAxis,
+    type ChartTheme,
+  } from './engine/theme';
 
   /**
    * A daily (or hourly) series as a line with a soft area and an optional
-   * comparison ghost (analytics-brief §5.2), on the vendored EvilCharts SV
-   * area chart. The ghost is the same tone, hatched with a dashed stroke,
-   * never a second colour. `pendingTail` draws the last segment dashed: the
-   * latest bucket (today) is still open. The tooltip states every value; a
-   * visually hidden table carries them for assistive tech.
+   * comparison ghost (analytics-brief §5.2), drawn by ECharts in the
+   * EvilCharts style. The ghost is the same tone, hatched with a dashed
+   * stroke, never a second colour. `pendingTail` draws the last segment
+   * dashed over a dotted fill: the latest bucket (today) is still open. The
+   * tooltip states every value; a visually hidden table carries them for
+   * assistive tech.
    */
   interface Props {
     /** Accessible name ("Net sales by day, last 14 days"). */
@@ -59,33 +64,125 @@
     class: className,
   }: Props = $props();
 
-  const paint = afterPaint();
-
   const colour = $derived(chartToneVar(tone));
   const hasGhost = $derived(!!ghostLabel && data.some((d) => d.ghost !== undefined));
   const tail = $derived(pendingTail && data.length > 1);
 
-  const config = $derived<ChartConfig>({
-    ...(hasGhost ? { ghost: { label: ghostLabel ?? '', colors: { light: [colour] } } } : {}),
-    value: { label: valueLabel, colors: { light: [colour] } },
-    ...(tail ? { pending: { label: `${valueLabel}, so far`, colors: { light: [colour] } } } : {}),
-  });
-  const rows = $derived(
-    data.map((d, i) => {
-      const last = i === data.length - 1;
-      return {
-        label: d.label,
-        value: tail && last ? null : d.value,
-        ...(tail ? { pending: i >= data.length - 2 ? d.value : null } : {}),
-        ...(hasGhost ? { ghost: d.ghost ?? null } : {}),
-        _d: d.display,
-      };
-    }),
-  );
-  const formatValue = (_v: unknown, key: string, row: Record<string, unknown>) => {
-    const d = row._d as TrendDatum['display'] | undefined;
-    return (key === 'ghost' ? d?.ghost : d?.value) ?? '';
-  };
+  function option(t: ChartTheme) {
+    const c = t.color(colour);
+    const rows = data.map((d) => ({
+      label: d.label,
+      title: d.longLabel ?? d.label,
+      value: d.value,
+      ghost: d.ghost ?? null,
+      display: { ...d.display },
+    }));
+    const last = rows.length - 1;
+    const open = tail;
+    const ghost = hasGhost;
+    const line = {
+      type: 'line',
+      smooth: 0.3,
+      smoothMonotone: 'x',
+      showSymbol: false,
+      symbol: 'circle',
+      symbolSize: 7,
+      connectNulls: false,
+      itemStyle: { color: c, borderColor: t.background, borderWidth: 2 },
+      emphasis: { disabled: true },
+    };
+    const fade = {
+      type: 'linear',
+      x: 0,
+      y: 0,
+      x2: 0,
+      y2: 1,
+      colorStops: [
+        { offset: 0, color: t.alpha(c, 0.1) },
+        { offset: 1, color: t.alpha(c, 0) },
+      ],
+    };
+    return {
+      ...motion(t, 1),
+      textStyle: { fontFamily: t.font },
+      grid: gridBase(),
+      xAxis: {
+        ...categoryAxis(
+          t,
+          rows.map((d) => d.label),
+        ),
+        boundaryGap: false,
+        axisPointer: { type: 'line', lineStyle: { color: t.border, width: 1 } },
+      },
+      yAxis: valueAxis(t, formatTick),
+      tooltip: {
+        ...tooltipBase(t),
+        formatter: (items: unknown) => {
+          const i = (items as { dataIndex: number }[])[0]?.dataIndex ?? -1;
+          const d = rows[i];
+          if (!d) return '';
+          const out = [
+            {
+              label: valueLabel,
+              value: `${d.display.value}${open && i === last ? ', so far' : ''}`,
+              swatch: c,
+            },
+          ];
+          if (ghost && d.display.ghost)
+            out.push({
+              label: ghostLabel ?? '',
+              value: d.display.ghost,
+              swatch: c,
+              hatched: true,
+              dashed: true,
+            } as (typeof out)[number]);
+          return tooltipHtml(d.title, out);
+        },
+      },
+      series: [
+        ...(ghost
+          ? [
+              {
+                ...line,
+                name: ghostLabel ?? '',
+                data: rows.map((d) => d.ghost),
+                lineStyle: { color: c, width: 1.25, type: [4, 4], opacity: 0.7 },
+                areaStyle: {
+                  color: t.hatch(c, {
+                    base: 0.04,
+                    stripe: 0.2,
+                    period: 20,
+                    width: 10,
+                    angle: Math.PI / 9,
+                  }),
+                },
+                z: 1,
+              },
+            ]
+          : []),
+        {
+          ...line,
+          name: valueLabel,
+          data: rows.map((d, i) => (open && i === last ? null : d.value)),
+          lineStyle: { color: c, width: 1.75 },
+          areaStyle: { color: fade },
+          z: 3,
+        },
+        ...(open
+          ? [
+              {
+                ...line,
+                name: `${valueLabel}, so far`,
+                data: rows.map((d, i) => (i >= last - 1 ? d.value : null)),
+                lineStyle: { color: c, width: 1.75, type: [4, 3] },
+                areaStyle: { color: t.dots(c) },
+                z: 2,
+              },
+            ]
+          : []),
+      ],
+    };
+  }
 
   // Keyboard read-out (the tooltip for keyboard users): the chart is one tab
   // stop; ←/→ (Home/End) step through the points and the value is shown
@@ -139,43 +236,7 @@
     }}
   >
     <div aria-hidden="true">
-      {#if paint.ready}
-        <EvilAreaChart
-          {config}
-          data={rows}
-          xDataKey="label"
-          curveType="monotone"
-          animationType="left-to-right"
-          class="aspect-auto h-56 w-full"
-          initialDimension={{ width: 640, height: 224 }}
-        >
-          <EvilAreaChart.Grid />
-          <EvilAreaChart.XAxis dataKey="label" minTickGap={18} />
-          <EvilAreaChart.YAxis
-            tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
-          />
-          <EvilAreaChart.Tooltip valueFormatter={formatValue} />
-          {#if hasGhost}
-            <EvilAreaChart.Area dataKey="ghost" variant="hatched" strokeVariant="dashed" />
-          {/if}
-          <EvilAreaChart.Area
-            dataKey="value"
-            variant="gradient"
-            strokeVariant="solid"
-            strokeWidth={1.5}
-          />
-          {#if tail}
-            <EvilAreaChart.Area
-              dataKey="pending"
-              variant="dotted"
-              strokeVariant="dashed"
-              strokeWidth={1.5}
-            />
-          {/if}
-        </EvilAreaChart>
-      {:else}
-        <Skeleton class="h-56 w-full" />
-      {/if}
+      <EChart {option} class="h-56 w-full" />
     </div>
   </div>
   <!-- Always mounted, so the first value is announced; hidden until focused. -->

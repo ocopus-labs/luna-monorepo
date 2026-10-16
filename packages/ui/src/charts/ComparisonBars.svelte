@@ -18,20 +18,24 @@
 </script>
 
 <script lang="ts">
-  import {
-    EvilBarChart,
-    type ChartConfig,
-  } from './evilcharts/charts/layerchart-bar-chart/index.js';
   import { chartToneVar, type ChartTone } from './tones';
   import { cn } from '../utils';
-  import { afterPaint } from './after-paint.svelte';
-  import Skeleton from '../skeleton/Skeleton.svelte';
+  import EChart from './engine/EChart.svelte';
+  import {
+    categoryAxis,
+    gridBase,
+    motion,
+    tooltipBase,
+    tooltipHtml,
+    valueAxis,
+    type ChartTheme,
+  } from './engine/theme';
 
   /**
    * Category bars with a ghost bar beside each (analytics-brief §5.2,
    * Square sales trends): today vs the same weekday last week, per hour. The
    * ghost is the same tone, hatched (R16), never a second colour; grouped,
-   * not stacked. The tooltip states both values; a visually hidden table
+   * not stacked. The still-open hour is hatched with a solid edge. The tooltip states both values; a visually hidden table
    * carries every value, the current hour said "so far".
    */
   interface Props {
@@ -59,20 +63,65 @@
     class: className,
   }: Props = $props();
 
-  const paint = afterPaint();
-
   const colour = $derived(chartToneVar(tone));
-  const config = $derived<ChartConfig>({
-    ghost: { label: ghostLabel, colors: { light: [colour] } },
-    value: { label: valueLabel, colors: { light: [colour] } },
-  });
-  const rows = $derived(
-    data.map((d) => ({ label: d.label, ghost: d.ghost, value: d.value, _d: d.display })),
-  );
-  const formatValue = (_v: unknown, key: string, row: Record<string, unknown>) => {
-    const d = row._d as ComparisonDatum['display'] | undefined;
-    return (key === 'ghost' ? d?.ghost : d?.value) ?? '';
-  };
+
+  function option(t: ChartTheme) {
+    const c = t.color(colour);
+    const ghostFill = t.hatch(c);
+    const openFill = t.hatch(c, { base: 0.45, period: 4 });
+    const rows = data.map((d) => ({ ...d, display: { ...d.display } }));
+    const ghostName = ghostLabel;
+    const valueName = valueLabel;
+    return {
+      ...motion(t, rows.length),
+      textStyle: { fontFamily: t.font },
+      grid: gridBase(),
+      xAxis: categoryAxis(
+        t,
+        rows.map((d) => d.label),
+      ),
+      yAxis: valueAxis(t, formatTick),
+      tooltip: {
+        ...tooltipBase(t),
+        axisPointer: { type: 'shadow', z: 0, shadowStyle: { color: t.alpha(t.muted, 0.12) } },
+        formatter: (items: unknown) => {
+          const i = (items as { dataIndex: number }[])[0]?.dataIndex ?? -1;
+          const d = rows[i];
+          if (!d) return '';
+          return tooltipHtml(d.longLabel ?? d.label, [
+            {
+              label: valueName,
+              value: `${d.display.value}${d.pending ? ', so far' : ''}`,
+              swatch: c,
+            },
+            { label: ghostName, value: d.display.ghost, swatch: c, hatched: true },
+          ]);
+        },
+      },
+      series: [
+        {
+          type: 'bar',
+          name: ghostName,
+          data: rows.map((d) => d.ghost),
+          barGap: '12%',
+          barCategoryGap: '20%',
+          itemStyle: { color: ghostFill, borderRadius: 3 },
+          emphasis: { disabled: true },
+        },
+        {
+          type: 'bar',
+          name: valueName,
+          data: rows.map((d) =>
+            d.pending
+              ? { value: d.value, itemStyle: { color: openFill, borderColor: c, borderWidth: 1 } }
+              : d.value,
+          ),
+          itemStyle: { color: c, borderRadius: 3 },
+          emphasis: { disabled: true },
+        },
+      ],
+    };
+  }
 
   // Keyboard read-out (the tooltip for keyboard users): one tab stop; ←/→
   // (Home/End) step through the bars and both values are shown and announced.
@@ -123,29 +172,7 @@
     }}
   >
     <div aria-hidden="true">
-      {#if paint.ready}
-        <EvilBarChart
-          {config}
-          data={rows}
-          xDataKey="label"
-          barRadius={3}
-          barGap={2}
-          animationType="left-to-right"
-          class="aspect-auto h-56 w-full"
-          initialDimension={{ width: 640, height: 224 }}
-        >
-          <EvilBarChart.Grid />
-          <EvilBarChart.XAxis dataKey="label" minTickGap={14} />
-          <EvilBarChart.YAxis
-            tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
-          />
-          <EvilBarChart.Tooltip valueFormatter={formatValue} />
-          <EvilBarChart.Bar dataKey="ghost" variant="hatched" />
-          <EvilBarChart.Bar dataKey="value" />
-        </EvilBarChart>
-      {:else}
-        <Skeleton class="h-56 w-full" />
-      {/if}
+      <EChart {option} class="h-56 w-full" />
     </div>
   </div>
   <!-- Always mounted, so the first value is announced; hidden until focused. -->

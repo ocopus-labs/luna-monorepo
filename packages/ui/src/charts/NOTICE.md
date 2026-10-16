@@ -1,12 +1,45 @@
-# EvilCharts SV attribution and licence notice
+# Chart engine and style notices
+
+Our charts (`BarChart`, `ComparisonBars`, `TrendChart`) are drawn by
+**Apache ECharts** through one host, `engine/EChart.svelte`, in the visual
+language of **EvilCharts SV**. `Sparkline`, `StackedBar`, `BarList` and
+`Heatmap` are plain markup in the same style, with no engine.
+
+## Apache ECharts
+
+https://echarts.apache.org, npm `echarts` ^6.1 (and its renderer `zrender`,
+BSD-3-Clause), an unmodified dependency of `@ocopus/ui`.
+
+Copyright 2017-2025 The Apache Software Foundation.
+
+Licensed under the Apache License, Version 2.0:
+http://www.apache.org/licenses/LICENSE-2.0. The package carries its own
+`LICENSE` and `NOTICE` files, which apply to it unchanged.
+
+How we use it: `engine/runtime.ts` registers only the bar and line charts,
+the grid, the axis tooltip and the canvas renderer (`echarts/core`
+tree-shaking), and `EChart.svelte` imports that module dynamically, so the
+engine is a separate chunk that only routes drawing a chart download.
+
+## EvilCharts SV (style)
 
 EvilCharts SV is a Svelte 5 port of EvilCharts:
 https://github.com/legions-developer/evilcharts.
 
 The Svelte port was created by miel: https://github.com/mielsense.
 
-The optional ordered-dither renderer is an independent implementation inspired by Dither Kit:
-https://github.com/Boring-Software-Inc/dither-kit. No Dither Kit source is redistributed.
+Its registry items (`layerchart-bar-chart`, `layerchart-area-chart` and their
+dependencies, LayerChart provider) were vendored here as `evilcharts/` from
+2026-10-09 (retrieved from `https://charts.miel.my/r/<item>.json`) until
+2026-10-16, when ECharts replaced them as the engine: on a budget Android
+tablet one LayerChart bar chart cost 2-3 s of main thread. No EvilCharts
+source ships now. What is derived from it, in `engine/theme.ts` and the chart
+components, is the visual language: series in `chart-*` / status tokens, the
+ghost and pending series hatched in their own tone (5 px stripes at −45° on a
+30 % fill for bars; the area chart's faint 20° bands), 3-4 px bar radius, the
+dashed `border`-at-50 % value grid, axes with no rule or tick marks and
+`text-xs` muted labels, the line's 10 %-to-transparent area fade, and the
+tooltip card (label, swatch rows, monospace values).
 
 Copyright (c) 2026 Gurbinder
 Copyright (c) 2026 miel and EvilCharts Svelte contributors
@@ -26,37 +59,11 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FO
 DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
 OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
----
+## Our rules
 
-## Vendored source
-
-`evilcharts/` holds the EvilCharts SV registry items, installed as source the
-way the shadcn-svelte CLI would (`https://charts.miel.my/r/<item>.json`),
-retrieved 2026-10-09: `layerchart-bar-chart` and its registry dependencies
-`layerchart-chart`, `layerchart-tooltip`, `layerchart-legend`,
-`layerchart-brush`, `layerchart-background`, `layerchart-dither` and
-`evilcharts-notice` (kept as `evilcharts/UPSTREAM-NOTICE.md`). The registry
-does not publish a commit; the retrieval date pins it. npm dependencies:
-`layerchart` ^2.6, `@humanspeak/svelte-motion` ^0.9.4, `d3-shape` ^3.2.
-
-`layerchart-area-chart` and its extra registry dependency `layerchart-dot`
-were added from the same registry on 2026-10-10 for `TrendChart`
-(analytics-brief §5.2); they add the npm dependency `d3-scale` ^4.0.
-
-Our edits (keep this list current when re-vendoring):
-
-- Import paths: `$lib/components/evilcharts/…` → relative paths, `$lib/utils.js`
-  → `src/utils`.
-- Strict index access (`noUncheckedIndexedAccess` in `apps/web`): null-safe
-  reads in `ui/layerchart-chart/ticks.ts`, `ui/layerchart-chart/colors.ts`,
-  `ui/layerchart-dither/bayer.ts` and `ui/layerchart-dither/paint.ts`. No
-  behaviour change.
-- Tooltip value formatting: `TooltipSlot.valueFormatter` in
-  `ui/layerchart-chart/chart-slots.svelte.ts`, a `valueFormatter` prop on the
-  bar and area `tooltip.svelte`, applied in their `tooltip-render.svelte`, so
-  a tooltip shows the caller's preformatted server value ("₹1,250.00"), never
-  a raw float.
-
-Our wrappers (`BarChart`, `BarList`, `StackedBar`, `ComparisonBars`,
-`TrendChart`, `Sparkline`) feed it `var(--chart-n)` /
-status tokens only, never hex, and give every chart a text equivalent.
+Every chart is fed `var(--chart-n)` / status tokens only, never hex (the
+engine resolves them from computed CSS, and again when the theme changes),
+draws inside an `aria-hidden` box, and has a text equivalent (a visually
+hidden table or list) plus, for the trend and comparison charts, a keyboard
+read-out. Tooltips show the caller's preformatted values, never raw floats.
+Animation is a 400 ms grow-in, off under `prefers-reduced-motion`.

@@ -35,7 +35,7 @@
   /**
    * A horizontal bar list (finance-brief §5.3, D13: spend by category): one
    * divided row per item, label left, value and share right, a thin bar in
-   * the item's chart token under it, in the EvilCharts SV bar look (rounded
+   * the item's chart token under it, in the EvilCharts bar look (rounded
    * ends, muted track). It is a list first: every value is in text, the
    * bars are decoration. Items come sorted from the server; nothing is
    * summed here except the share, which is display geometry against the
