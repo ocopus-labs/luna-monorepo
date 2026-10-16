@@ -24,6 +24,8 @@
   } from './evilcharts/charts/layerchart-bar-chart/index.js';
   import { chartToneVar, type ChartTone } from './tones';
   import { cn } from '../utils';
+  import { afterPaint } from './after-paint.svelte';
+  import Skeleton from '../skeleton/Skeleton.svelte';
 
   /**
    * Category bars with a ghost bar beside each (analytics-brief §5.2,
@@ -56,6 +58,8 @@
     categoryLabel = 'Period',
     class: className,
   }: Props = $props();
+
+  const paint = afterPaint();
 
   const colour = $derived(chartToneVar(tone));
   const config = $derived<ChartConfig>({
@@ -119,25 +123,29 @@
     }}
   >
     <div aria-hidden="true">
-      <EvilBarChart
-        {config}
-        data={rows}
-        xDataKey="label"
-        barRadius={3}
-        barGap={2}
-        animationType="left-to-right"
-        class="aspect-auto h-56 w-full"
-        initialDimension={{ width: 640, height: 224 }}
-      >
-        <EvilBarChart.Grid />
-        <EvilBarChart.XAxis dataKey="label" minTickGap={14} />
-        <EvilBarChart.YAxis
-          tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
-        />
-        <EvilBarChart.Tooltip valueFormatter={formatValue} />
-        <EvilBarChart.Bar dataKey="ghost" variant="hatched" />
-        <EvilBarChart.Bar dataKey="value" />
-      </EvilBarChart>
+      {#if paint.ready}
+        <EvilBarChart
+          {config}
+          data={rows}
+          xDataKey="label"
+          barRadius={3}
+          barGap={2}
+          animationType="left-to-right"
+          class="aspect-auto h-56 w-full"
+          initialDimension={{ width: 640, height: 224 }}
+        >
+          <EvilBarChart.Grid />
+          <EvilBarChart.XAxis dataKey="label" minTickGap={14} />
+          <EvilBarChart.YAxis
+            tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
+          />
+          <EvilBarChart.Tooltip valueFormatter={formatValue} />
+          <EvilBarChart.Bar dataKey="ghost" variant="hatched" />
+          <EvilBarChart.Bar dataKey="value" />
+        </EvilBarChart>
+      {:else}
+        <Skeleton class="h-56 w-full" />
+      {/if}
     </div>
   </div>
   <!-- Always mounted, so the first value is announced; hidden until focused. -->

@@ -26,6 +26,8 @@
 
 <script lang="ts">
   import { cn } from '../utils';
+  import { afterPaint } from './after-paint.svelte';
+  import Skeleton from '../skeleton/Skeleton.svelte';
   import {
     EvilBarChart,
     type ChartConfig,
@@ -54,6 +56,8 @@
 
   let { label, data, series, stacked = false, formatTick, class: className }: Props = $props();
 
+  const paint = afterPaint();
+
   const config = $derived<ChartConfig>(
     Object.fromEntries(
       series.map((s) => [s.key, { label: s.label, colors: { light: [chartToneVar(s.tone)] } }]),
@@ -69,25 +73,29 @@
 
 <figure class={cn('flex flex-col gap-2', className)}>
   <div aria-hidden="true">
-    <EvilBarChart
-      {config}
-      data={rows}
-      stackType={stacked ? 'stacked' : 'default'}
-      xDataKey="label"
-      barRadius={4}
-      animationType="left-to-right"
-      class="aspect-auto h-56 w-full"
-      initialDimension={{ width: 640, height: 224 }}
-    >
-      <EvilBarChart.Grid />
-      <EvilBarChart.XAxis dataKey="label" />
-      <EvilBarChart.YAxis
-        tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
-      />
-      {#each series as s (s.key)}
-        <EvilBarChart.Bar dataKey={s.key} variant={s.pending ? 'hatched' : 'default'} />
-      {/each}
-    </EvilBarChart>
+    {#if paint.ready}
+      <EvilBarChart
+        {config}
+        data={rows}
+        stackType={stacked ? 'stacked' : 'default'}
+        xDataKey="label"
+        barRadius={4}
+        animationType="left-to-right"
+        class="aspect-auto h-56 w-full"
+        initialDimension={{ width: 640, height: 224 }}
+      >
+        <EvilBarChart.Grid />
+        <EvilBarChart.XAxis dataKey="label" />
+        <EvilBarChart.YAxis
+          tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
+        />
+        {#each series as s (s.key)}
+          <EvilBarChart.Bar dataKey={s.key} variant={s.pending ? 'hatched' : 'default'} />
+        {/each}
+      </EvilBarChart>
+    {:else}
+      <Skeleton class="h-56 w-full" />
+    {/if}
   </div>
   {#if series.length > 1}
     <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
