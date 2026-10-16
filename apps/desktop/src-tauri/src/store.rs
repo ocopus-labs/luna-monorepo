@@ -611,7 +611,7 @@ mod tests {
     #[test]
     fn the_allow_list_parses_and_every_statement_prepares() {
         let registry = Registry::load();
-        assert_eq!(registry.version, 3);
+        assert_eq!(registry.version, 4);
         let conn = Connection::open_in_memory().unwrap();
         let kv = KvStore::new(conn).unwrap();
         for (id, st) in &registry.statements {

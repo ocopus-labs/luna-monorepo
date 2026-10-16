@@ -1,5 +1,5 @@
 import { unwrap, type Schema } from '@ocopus/contract';
-import type { ReducerContext, TaxContext } from '@ocopus/domain/browser';
+import { reducerContextFrom, type ReducerContext } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 import { jsonEntry, readJsonEntry, type Namespace, type StorageAdapter } from '../local/store';
 
@@ -67,51 +67,10 @@ export async function clearStoredPricingKits(store: StorageAdapter): Promise<voi
   for (const k of keys) await store.delete(OFFLINE_PRICING_NS, k).catch(() => undefined);
 }
 
-const finite = (v: unknown, fallback = 0): number =>
-  typeof v === 'number' && Number.isFinite(v) ? v : fallback;
-
-/** A flat context: what a business with tax off prices with. */
-const FLAT: TaxContext = { mode: 'flat' };
-
-/**
- * The reducer's context from the cached raw menu (`GET …/menu`, as the read
- * cache keeps it) and the kit. No kit yet (a device that never reached
- * `…/sync/pricing`) prices with no tax: the estimate is lower than the bill,
- * never trusted, and the server's figure replaces it at sync.
- */
 export function offlineReducerContext(
   menuRaw: unknown,
   kit: OfflinePricingKit | null,
 ): ReducerContext | null {
-  if (!menuRaw || typeof menuRaw !== 'object') return null;
-  const m = menuRaw as Record<string, unknown>;
-  if (!Array.isArray(m.items)) return null;
-  const tax: TaxContext = kit?.tax
-    ? {
-        mode: kit.tax.mode === 'regime' ? 'regime' : 'flat',
-        ...(kit.tax.regime && { regime: kit.tax.regime as TaxContext['regime'] }),
-        ...(kit.tax.regionCode && { regionCode: kit.tax.regionCode }),
-        ...(kit.tax.placeOfSupply && { placeOfSupply: kit.tax.placeOfSupply }),
-      }
-    : FLAT;
-  return {
-    menu: {
-      revision: finite(m.revision),
-      items: m.items as ReducerContext['menu']['items'],
-      modifierGroups: (Array.isArray(m.modifierGroups)
-        ? m.modifierGroups
-        : null) as ReducerContext['menu']['modifierGroups'],
-      categories: (Array.isArray(m.categories)
-        ? m.categories
-        : []) as ReducerContext['menu']['categories'],
-    },
-    tax,
-    taxDefaults: {
-      regimeDefaultRate: finite(kit?.regimeDefaultRate),
-      flatRate: finite(kit?.flatRate),
-    },
-    ...(kit && typeof kit.serviceChargeRate === 'number'
-      ? { serviceChargeRate: kit.serviceChargeRate }
-      : {}),
-  };
+  // One definition with the hub (LAN-02): @ocopus/domain `reducerContextFrom`.
+  return reducerContextFrom(menuRaw, kit);
 }

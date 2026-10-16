@@ -1,4 +1,10 @@
-import { OFFLINE_FLAGS, OFFLINE_SYNC_LIMITS, type OfflineFlag } from '@ocopus/domain/browser';
+import {
+  HUB_HELD_CODE,
+  OFFLINE_FLAGS,
+  OFFLINE_SYNC_LIMITS,
+  isHubHeldAnswer,
+  type OfflineFlag,
+} from '@ocopus/domain/browser';
 import type { BridgeStep } from '../local/native-sql';
 import type { Outbox, StoredResult } from './outbox';
 import { outboxSteps, type OutboxRow, type OutboxStatus, type OutboxStore } from './store';
@@ -69,6 +75,11 @@ export interface OutboxStatusSnapshot {
   readonly lastSyncAt: number | null;
   /** Server change-feed cursor from the last batch (echo suppression, §5.5). */
   readonly cursor: string | null;
+  /**
+   * LAN-02: of `pending`, how many the outlet hub holds for the cloud (it
+   * was authority when they were sent). Counted on the last pass.
+   */
+  readonly held?: number;
 }
 
 export interface Readable<T> {
@@ -126,6 +137,13 @@ export interface ReplayerOptions {
   readonly maxBatch?: number;
   /** Taken around every pass when another sender shares the outbox (Android, NAT-12). */
   readonly lock?: ReplayerLock;
+  /**
+   * LAN-02: true while the outlet hub is authority (or draining) and this
+   * device is connected to it: commands it already holds (`HUB_HELD`) are
+   * not sent again. False (the hub handed back, or it was lost): they are
+   * sent like any other, and come back `replayed` once the hub drained them.
+   */
+  readonly holdHeld?: () => boolean;
 }
 
 export interface Replayer {
@@ -239,6 +257,7 @@ export function createReplayer(opts: ReplayerOptions): Replayer {
   let lastSyncAt: number | null = null;
   let cursor: string | null = null;
   let stuckWindow = true; // a fresh start retries stuck commands once
+  let heldCount = 0;
   let stuckTimer: unknown = null;
   const armStuckRetry = () => {
     stuckTimer = setTimer(() => {
@@ -276,6 +295,7 @@ export function createReplayer(opts: ReplayerOptions): Replayer {
       oldestPendingAt: oldest.length ? Math.min(...oldest) : null,
       lastSyncAt,
       cursor,
+      held: heldCount,
     });
   }
 
@@ -309,7 +329,11 @@ export function createReplayer(opts: ReplayerOptions): Replayer {
     const batch: OutboxRow[] = [];
     const inBatch = new Set<string>();
     let bytes = BATCH_OVERHEAD;
+    const holdHeld = opts.holdHeld?.() === true;
+    heldCount = rows.filter((r) => r.lastCode === HUB_HELD_CODE).length;
     for (const row of rows) {
+      // LAN-02: already with the hub while it is authority.
+      if (holdHeld && row.lastCode === HUB_HELD_CODE) continue;
       const hold =
         row.seen &&
         ((row.status === 'stuck' && !stuckWindow) ||
@@ -541,6 +565,29 @@ export function createReplayer(opts: ReplayerOptions): Replayer {
     if (res.status === 426) {
       setState({ kind: 'paused', reason: 'client_too_old' });
       return false;
+    }
+    if (res.status === 202 && isHubHeldAnswer(res.body, batch.map((r) => r.id))) {
+      // LAN-02: the outlet hub is authority and holds them in its durable
+      // outbox. Still pending here (not on the cloud): never synced, never
+      // dropped; not sent again while the hub stays authority.
+      const at = now();
+      await db.batch(
+        batch.map((row) =>
+          outboxSteps.mark(row.id, scope, {
+            status: row.status === 'stuck' ? 'pending' : row.status,
+            code: HUB_HELD_CODE,
+            result: null,
+            seen: row.seen,
+            failures: row.failures,
+            syncedAt: null,
+            now: at,
+          }),
+        ),
+      );
+      failedBatches = 0;
+      backoffStep = 0;
+      setState({ kind: 'idle' });
+      return true;
     }
     if (res.status === 400 && code === 'OFFLINE_BATCH_INVALID') {
       if (batch.length > 1) {

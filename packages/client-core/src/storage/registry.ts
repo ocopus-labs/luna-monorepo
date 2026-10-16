@@ -299,6 +299,18 @@ export const STORAGE_KEYS = {
     pii: false,
     clearOn: 'never',
   },
+  /**
+   * LAN-02 (offline-write-brief §10.7): `true` = this till doesn't print KOTs
+   * while offline with the outlet hub healthy (the kitchen screens get them
+   * through the hub). Unset = print (the default). Ignored with the hub lost.
+   */
+  hubSkipTillKot: {
+    name: 'hub-skip-till-kot',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Kitchen display sound on this device (ORD-FR-58): `true` = muted. */
   kdsMuted: { name: 'kds-muted', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
   /** Kitchen display theme: `dark` (default, decision 2026-10-07) or `light`. */

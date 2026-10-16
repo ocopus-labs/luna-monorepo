@@ -187,6 +187,21 @@ impl TrustList {
             .is_some_and(|e| !e.device.revoked && e.key.is_some())
     }
 
+    /// LAN-02: a command's capture signature (`sig` over the command's
+    /// signing input) with its device's registered key, for an active device.
+    pub fn verify_payload(&self, device_id: &str, payload: &[u8], sig_b64url: &str) -> bool {
+        let Some(entry) = self.entries.get(device_id) else {
+            return false;
+        };
+        if entry.device.revoked || sig_b64url.is_empty() || sig_b64url.len() > 200 {
+            return false;
+        }
+        entry
+            .key
+            .as_ref()
+            .is_some_and(|k| verify(k, payload, sig_b64url))
+    }
+
     /// Check one signed LAN request. `path` is the request path without the
     /// query string. Returns the caller's device id.
     pub fn verify_request(

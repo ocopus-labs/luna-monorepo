@@ -13,6 +13,10 @@ export type SyncIndicatorState =
   | 'offline-read-only'
   | 'offline-expiring'
   | 'offline-stopped'
+  /** LAN-02: offline, the outlet hub is authority and this device reaches it. */
+  | 'offline-hub'
+  /** LAN-02: offline, a hub is designated but this device can't reach it. */
+  | 'offline-hub-lost'
   | 'paused'
   | 'stopped';
 
@@ -37,6 +41,12 @@ export interface SyncIndicatorInput {
   readonly gate: OfflineWriteGate | null;
   /** The grant's (business) time zone for "until Thu 14:00". */
   readonly timeZone?: string;
+  /**
+   * LAN-02 (§10.5, §12.2): `authority` when the outlet hub is authority and
+   * this device is connected to it; `lost` when a hub is designated but this
+   * device can't reach it (running on its own); null without a hub.
+   */
+  readonly hub?: 'authority' | 'lost' | null;
 }
 
 function at(ms: number | null, tz: string | undefined, withDay: boolean): string | null {
@@ -121,6 +131,16 @@ export function syncIndicator(input: SyncIndicatorInput): SyncIndicator {
         detail: 'Offline billing is stopped. Connect to the internet to continue.',
       };
     }
+    if (input.hub === 'authority') {
+      // A kitchen screen without a grant still bumps through the hub.
+      return {
+        ...base,
+        state: 'offline-hub',
+        tone: 'info',
+        label: 'Offline — kitchen connected',
+        detail: pending > 0 ? `${pending} waiting for the internet.` : null,
+      };
+    }
     return {
       ...base,
       state: 'offline-read-only',
@@ -130,6 +150,34 @@ export function syncIndicator(input: SyncIndicatorInput): SyncIndicator {
     };
   }
   const until = at(gate.expiresAt, input.timeZone ?? gate.claims.tz, true);
+  const connectBefore = gate.expiringSoon
+    ? at(gate.expiresAt, input.timeZone ?? gate.claims.tz, false)
+    : null;
+  if (input.hub === 'authority') {
+    // §12.2: the kitchen keeps getting every order through the hub.
+    const waiting = pending > 0 ? `${pending} waiting for the internet.` : null;
+    const expiring = gate.expiringSoon
+      ? connectBefore
+        ? `Connect before ${connectBefore} to keep billing.`
+        : 'Connect soon to keep billing.'
+      : null;
+    return {
+      ...base,
+      state: 'offline-hub',
+      tone: gate.expiringSoon ? 'warning' : 'info',
+      label: 'Offline — kitchen connected',
+      detail: [waiting, expiring].filter(Boolean).join(' ') || null,
+    };
+  }
+  if (input.hub === 'lost') {
+    return {
+      ...base,
+      state: 'offline-hub-lost',
+      tone: 'warning',
+      label: `Kitchen link lost${toSend}`,
+      detail: 'KOTs print at the till. Sales are kept on this device.',
+    };
+  }
   if (gate.expiringSoon) {
     const time = at(gate.expiresAt, input.timeZone ?? gate.claims.tz, false);
     return {

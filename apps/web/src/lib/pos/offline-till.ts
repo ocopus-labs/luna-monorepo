@@ -11,6 +11,7 @@ import {
 } from '@ocopus/client-core';
 import type { LocalOrder, OfflineApproval } from '@ocopus/domain/browser';
 import { captureLines, offlineOutbox } from '$lib/offline/outbox.svelte';
+import { printKotAtTill } from '$lib/hub/kot-policy';
 import { devicePrinting } from '$lib/print/device-printing.svelte';
 import { printKotOnDevice } from '$lib/print/till';
 
@@ -100,7 +101,7 @@ export async function printOfflineKot(
   order: LocalOrder,
   ctx: TillContext,
   opts: { reprint?: boolean; orderPending?: boolean } = {},
-): Promise<PrintOutcome & { printed: boolean }> {
+): Promise<PrintOutcome & { printed: boolean; atTill?: boolean }> {
   const printedAt = new Date().toISOString();
   const lineIds = opts.reprint
     ? order.items
@@ -126,8 +127,13 @@ export async function printOfflineKot(
     },
     { orderPending: opts.orderPending ?? true },
   );
+  // LAN-02 (§10.7): the kitchen screens get it through the hub; this device
+  // chose not to print too while the hub is healthy. A reprint always prints.
+  if (!opts.reprint && !printKotAtTill()) {
+    return { fallback: null, problem: null, printed: true, atTill: false };
+  }
   const out = await printKotOnDevice(kot, ctx);
-  return { fallback: out.fallback, problem: out.problem, printed: true };
+  return { fallback: out.fallback, problem: out.problem, printed: true, atTill: true };
 }
 
 /** The VOID slip for a line the kitchen already had (§4.5). */

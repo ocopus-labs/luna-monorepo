@@ -23,14 +23,35 @@
 //    hands it the batch, the hub relays it with `via`, and the order's
 //    `order:created` comes back to the KDS through the hub.
 // 4. The till then sends the same batch directly: `replayed`, one order.
-import { execFileSync } from 'node:child_process';
+//
+// LAN-02 (the second block, the §12.5 drill slice): two tills and a KDS in
+// Node (the client-core outbox and replayer, hub-first transport over the
+// hub's pinned TLS, signed LAN requests) and the REAL Rust hub as its own
+// process, its cloud behind a TCP proxy that cuts the internet. Online
+// orders; cut; the hub takes over after 40 s; orders, rounds, the same void
+// from both tills, a transfer, a merge, KDS bumps and a cash payment, all
+// held by the hub, with outlet call labels; the hub is killed mid-outage;
+// a till runs on its own; the internet comes back (the tills drain directly);
+// the hub restarts on its store and drains what it held. 0 lost, 0
+// duplicates, the ledger and the kitchen states as captured.
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import {
+  X509Certificate,
   createECDH,
   createPrivateKey,
   createPublicKey,
   sign as nodeSign,
 } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { request as httpsRequest } from 'node:https';
+import { createServer, connect as netConnect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -46,9 +67,18 @@ import {
 } from '../../../packages/client-core/src/native/stores';
 import { createOutbox } from '../../../packages/client-core/src/outbox/outbox';
 import { createOutboxStore } from '../../../packages/client-core/src/outbox/store';
-import { createSyncTransport } from '../../../packages/client-core/src/outbox/transport';
+import {
+  createHubFirstTransport,
+  createSyncTransport,
+} from '../../../packages/client-core/src/outbox/transport';
+import { createReplayer } from '../../../packages/client-core/src/outbox/replayer';
 import { nodeBridge } from '../../../packages/client-core/test/node-bridge';
-import { verifySyncReceipt, type OfflineGrantPublicKey } from '@ocopus/domain';
+import {
+  DEVICE_HEADERS,
+  deviceSigningPayload,
+  verifySyncReceipt,
+  type OfflineGrantPublicKey,
+} from '@ocopus/domain';
 
 const API = process.env.LAN_E2E_API;
 const ORIGIN = process.env.LAN_E2E_ORIGIN ?? 'http://localhost:5917';
@@ -501,3 +531,860 @@ run(
     );
   },
 );
+
+// ── LAN-02: the drill slice ───────────────────────────────────────────────
+
+/** Seeds for the LAN-02 devices (the hub's must match `it_real::HUB_SEED`). */
+const L2_TILL_A = 41;
+const L2_TILL_B = 42;
+const L2_KDS = 43;
+const L2_HUB_PORT = Number(process.env.LAN_E2E_HUB_PORT ?? 47811);
+
+/** The internet between the hub (and the tills) and the cloud, cuttable. */
+function cuttableProxy(target: URL): Promise<{
+  origin: string;
+  cut(): void;
+  restore(): void;
+  close(): Promise<void>;
+}> {
+  let cut = false;
+  const open = new Set<Socket>();
+  const server = createServer((inbound) => {
+    if (cut) {
+      inbound.destroy();
+      return;
+    }
+    const out = netConnect(Number(target.port), target.hostname);
+    open.add(inbound);
+    open.add(out);
+    const drop = () => {
+      inbound.destroy();
+      out.destroy();
+      open.delete(inbound);
+      open.delete(out);
+    };
+    inbound.on('error', drop).on('close', drop);
+    out.on('error', drop).on('close', drop);
+    inbound.pipe(out).pipe(inbound);
+  });
+  return new Promise((ok) =>
+    server.listen(0, '127.0.0.1', () => {
+      const port = (server.address() as { port: number }).port;
+      ok({
+        origin: `http://127.0.0.1:${port}`,
+        cut() {
+          cut = true;
+          for (const sock of open) sock.destroy();
+          open.clear();
+        },
+        restore() {
+          cut = false;
+        },
+        close: () =>
+          new Promise<void>((done) => {
+            for (const sock of open) sock.destroy();
+            server.close(() => done());
+          }),
+      });
+    }),
+  );
+}
+
+/** A signed LAN request to the hub over TLS, pinned to its registered key. */
+function hubRequest(
+  hubSpki: Buffer,
+  key: DeviceKey,
+  deviceId: string,
+  method: string,
+  path: string,
+  body?: string,
+  query = '',
+): Promise<{ status: number; body: string }> {
+  return (async () => {
+    const ts = String(Date.now());
+    const sig = await key.sign(
+      deviceSigningPayload({ deviceId, timestamp: ts, method, path }),
+    );
+    return new Promise<{ status: number; body: string }>((ok, fail) => {
+      const req = httpsRequest(
+        {
+          host: '127.0.0.1',
+          port: L2_HUB_PORT,
+          method,
+          path: query ? `${path}?${query}` : path,
+          rejectUnauthorized: false,
+          minVersion: 'TLSv1.3',
+          agent: false,
+          headers: {
+            [DEVICE_HEADERS.id]: deviceId,
+            [DEVICE_HEADERS.timestamp]: ts,
+            [DEVICE_HEADERS.signature]: sig,
+            ...(body !== undefined && { 'content-type': 'application/json' }),
+          },
+          timeout: 20_000,
+        },
+        (res) => {
+          let text = '';
+          res.setEncoding('utf8');
+          res.on('data', (c: string) => (text += c));
+          res.on('end', () => ok({ status: res.statusCode ?? 0, body: text }));
+        },
+      );
+      req.on('socket', (sock) => {
+        sock.once('secureConnect', () => {
+          // The pin: the certificate must carry the hub's registered key.
+          const cert = (
+            sock as unknown as { getPeerX509Certificate(): X509Certificate }
+          ).getPeerX509Certificate();
+          const spki = cert.publicKey.export({ type: 'spki', format: 'der' });
+          if (!Buffer.from(spki).equals(hubSpki)) {
+            req.destroy(new Error('HUB_UNTRUSTED'));
+          }
+        });
+      });
+      req.on('error', fail);
+      req.on('timeout', () => req.destroy(new Error('timeout')));
+      if (body !== undefined) req.write(body);
+      req.end();
+    });
+  })();
+}
+
+/** The desktop crate's unit-test binary (built once; the hub runs from it). */
+function hubTestBinary(crate: string, env: NodeJS.ProcessEnv): string {
+  const out = execFileSync(
+    'cargo',
+    ['test', '--lib', '--no-run', '--message-format=json'],
+    { cwd: crate, env, timeout: 20 * 60_000, maxBuffer: 256 * 1024 * 1024 },
+  ).toString('utf8');
+  for (const line of out.split('\n').reverse()) {
+    if (!line.includes('"executable"')) continue;
+    const msg = JSON.parse(line) as {
+      executable?: string | null;
+      target?: { name?: string };
+      profile?: { test?: boolean };
+    };
+    if (
+      msg.executable &&
+      msg.profile?.test &&
+      msg.target?.name === 'luna_desktop_lib'
+    ) {
+      return msg.executable;
+    }
+  }
+  throw new Error('No desktop test binary');
+}
+
+run('LAN-02: hub authority and failover drill (pos_test)', () => {
+  let prisma: PrismaClient;
+  let dir: string;
+  let proxy: Awaited<ReturnType<typeof cuttableProxy>> | null = null;
+  let hubProc: ChildProcess | null = null;
+  /** Replayers keep an hourly stuck-retry timer: disposed after the run. */
+  const disposers: Array<() => void> = [];
+
+  beforeAll(() => {
+    prisma = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: DB_URL }),
+    });
+    dir = mkdtempSync(join(tmpdir(), 'lan02-e2e-'));
+  });
+  afterAll(async () => {
+    for (const d of disposers) d();
+    hubProc?.kill();
+    await proxy?.close();
+    await prisma?.$disconnect();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it(
+    'the kitchen keeps receiving with the internet down: 0 lost, 0 duplicates',
+    async () => {
+      const [{ db }] = await prisma.$queryRawUnsafe<{ db: string }[]>(
+        'select current_database() as db',
+      );
+      expect(db).toBe('pos_test');
+
+      // ── Owner, restaurant, menu, tables ─────────────────────────────────
+      const email = `qa.e2e+lan02-${Date.now()}@example.test`;
+      expect(
+        (
+          await authPost('/sign-up/email', {
+            name: 'QA Lan02',
+            email,
+            password: PASSWORD,
+          })
+        ).ok,
+      ).toBe(true);
+      await authPost('/email-otp/send-verification-otp', {
+        email,
+        type: 'email-verification',
+      });
+      let otp = '';
+      for (let i = 0; i < 20 && !otp; i++) {
+        const rows = await prisma.$queryRawUnsafe<{ value: string }[]>(
+          'select value from verification where identifier = $1 order by "createdAt" desc limit 1',
+          `email-verification-otp-${email}`,
+        );
+        otp = rows[0]?.value.split(':')[0] ?? '';
+        if (!otp) await new Promise((r) => setTimeout(r, 250));
+      }
+      expect(
+        (await authPost('/email-otp/verify-email', { email, otp })).ok,
+      ).toBe(true);
+      const signIn = await authPost('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      });
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ');
+      const owner = async <T = Json>(
+        method: string,
+        path: string,
+        body?: unknown,
+      ): Promise<T> => {
+        const once = () =>
+          fetch(`${API}${path}`, {
+            method,
+            headers: {
+              origin: ORIGIN,
+              cookie,
+              ...(body !== undefined && { 'content-type': 'application/json' }),
+            },
+            ...(body !== undefined && { body: JSON.stringify(body) }),
+          });
+        let r = await once();
+        // The per-address limits (one test machine plays a whole outlet).
+        for (let i = 0; i < 6 && r.status === 429; i++) {
+          const wait = /in (\d+)s/.exec(await r.text())?.[1];
+          await new Promise((res) =>
+            setTimeout(res, Math.min(65, Number(wait ?? 3) + 1) * 1000),
+          );
+          r = await once();
+        }
+        if (!r.ok)
+          throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
+        return (await r.json()) as T;
+      };
+      await owner('POST', '/api/v1/users/consent', {
+        consents: [
+          { type: 'essential', granted: true },
+          { type: 'data_processing', granted: true },
+          { type: 'analytics', granted: false },
+          { type: 'marketing', granted: false },
+        ],
+        version: '1.0',
+      });
+      const created = await owner('POST', '/api/v1/business', {
+        name: 'QA LAN-02 Drill',
+        type: 'restaurant',
+        address: { country: 'IN', city: 'Bengaluru', state: 'KA' },
+        contact: { phone: '+919800000000' },
+        settings: { timezone: 'Asia/Kolkata', currency: 'INR' },
+      });
+      const businessId: string = (created.business ?? created).id;
+      const base = `/api/v1/business/${businessId}`;
+      const idOf = (r: Json, k: string) => (r[k] ?? r.data ?? r).id as string;
+      const cat = idOf(
+        await owner('POST', `${base}/menu/categories`, {
+          name: 'Mains',
+          requiresKitchen: true,
+        }),
+        'category',
+      );
+      for (const [name, price] of [
+        ['Masala dosa', 120],
+        ['Filter coffee', 40],
+        ['Idli', 60],
+      ] as const) {
+        await owner('POST', `${base}/menu/items`, {
+          name,
+          price,
+          categoryId: cat,
+        });
+      }
+      const tableIds: string[] = [];
+      for (const n of ['T1', 'T2', 'T3']) {
+        const t = await owner('POST', `${base}/tables`, {
+          tableNumber: n,
+          displayName: n,
+          capacity: 4,
+          position: { x: 10 * tableIds.length, y: 10 },
+        });
+        tableIds.push(idOf(t, 'table'));
+      }
+      const me = await prisma.user.findFirstOrThrow({
+        where: { email },
+        select: { id: true },
+      });
+
+      // ── The internet the hub and the tills share, cuttable ──────────────
+      proxy = await cuttableProxy(new URL(API!));
+      let internetDown = false;
+
+      // ── Devices: the hub PC, two tills, a kitchen screen ────────────────
+      const withOrigin: typeof fetch = (input, init) => {
+        const req = new Request(input as RequestInfo, init);
+        const headers = new Headers(req.headers);
+        headers.set('origin', ORIGIN);
+        return fetch(new Request(req, { headers }));
+      };
+      const pairDevice = async (seed: number, name: string, mode: string) => {
+        const tokens = memorySessionTokenStore();
+        const transport = createBearerTransport({
+          tokens,
+          keys: fixedKeys(seedKey(seed)),
+          deviceIds: memoryDeviceIdStore(),
+          platform: 'windows',
+          deviceName: name,
+        });
+        const wrapped = transport.wrap(withOrigin);
+        // The tills reach the cloud through the same cuttable internet.
+        const client = createStaffClient({
+          baseUrl: API!,
+          fetch: (r) => {
+            if (internetDown)
+              return Promise.reject(new TypeError('fetch failed'));
+            return wrapped(r);
+          },
+        });
+        const { code } = await owner<{ code: string }>(
+          'POST',
+          `${base}/devices/pair`,
+          {
+            mode,
+            name,
+          },
+        );
+        const proof = await transport.pairingProof(code);
+        // Registration is throttled per address (2/s): pace it.
+        let reg = await client.api.POST('/api/v1/devices/register', {
+          body: { ...proof!, platform: 'windows', name },
+        });
+        for (let i = 0; i < 6 && reg.response.status === 429; i++) {
+          await new Promise((r) => setTimeout(r, 2_000));
+          reg = await client.api.POST('/api/v1/devices/register', {
+            body: { ...proof!, platform: 'windows', name },
+          });
+        }
+        expect(reg.response.status).toBeLessThan(300);
+        const deviceId: string =
+          (reg.data as Json).device?.id ?? (reg.data as Json).id;
+        await transport.adoptPairedDevice(deviceId);
+        const devSignIn = await wrapped(
+          new Request(`${API}/api/auth/sign-in/email`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ email, password: PASSWORD }),
+          }),
+        );
+        expect(devSignIn.ok).toBe(true);
+        return { deviceId, client, tokens, key: seedKey(seed) };
+      };
+      const hub = await pairDevice(HUB_SEED, 'Hub PC', 'counter');
+      const tillA = await pairDevice(L2_TILL_A, 'Counter A', 'counter');
+      const tillB = await pairDevice(L2_TILL_B, 'Counter B', 'counter');
+      const kds = await pairDevice(L2_KDS, 'Kitchen', 'kitchen');
+      expect(
+        (await owner<Json>('POST', `${base}/devices/${hub.deviceId}/hub`))
+          .isHub,
+      ).toBe(true);
+      const hubSpki = Buffer.from(seedKey(HUB_SEED).publicKey, 'base64');
+      const grantKeys = (
+        (await (await fetch(`${API}/api/v1/devices/grant-keys`)).json()) as {
+          keys: OfflineGrantPublicKey[];
+        }
+      ).keys;
+
+      // Menu as the tills saved it.
+      const menuRes = await tillA.client.api.GET(
+        '/api/v1/business/{businessId}/menu',
+        {
+          params: { path: { businessId } },
+        },
+      );
+      const menu = menuRes.data as Json;
+      const items = (menu.items ?? []) as Json[];
+      const item = (name: string) =>
+        items.find((i) => i.name === name)!.id as string;
+      const ctx = () => ({
+        menu: {
+          revision: Number(menu.revision ?? 0),
+          items: items as never,
+          categories: menu.categories,
+          modifierGroups: menu.modifierGroups,
+        },
+        tax: { mode: 'flat' as const },
+        taxDefaults: { regimeDefaultRate: 0, flatRate: 0 },
+      });
+
+      // ── The hub, as its own process ─────────────────────────────────────
+      const crate = resolve(__dirname, '../../desktop/src-tauri');
+      const placeholder = join(crate, 'target', 'placeholder-dist');
+      mkdirSync(placeholder, { recursive: true });
+      if (!existsSync(join(placeholder, 'index.html'))) {
+        writeFileSync(
+          join(placeholder, 'index.html'),
+          '<!doctype html><title>test</title>',
+        );
+      }
+      const cargoEnv = {
+        ...process.env,
+        TAURI_CONFIG: JSON.stringify({
+          build: { frontendDist: placeholder.replaceAll('\\', '/') },
+        }),
+      };
+      const exe = hubTestBinary(crate, cargoEnv);
+      const statusFile = join(dir, 'hub-status.json');
+      const storeDir = join(dir, 'hub-store');
+      const hubToken = (await hub.tokens.get()) ?? '';
+      const startHub = () => {
+        hubProc = spawn(
+          exe,
+          [
+            'hub::it_real::lan02_hub_process',
+            '--ignored',
+            '--exact',
+            '--nocapture',
+          ],
+          {
+            cwd: crate,
+            stdio: 'ignore',
+            env: {
+              ...process.env,
+              LAN_E2E_API: proxy!.origin,
+              LAN_E2E_BUSINESS: businessId,
+              LAN_E2E_HUB_ID: hub.deviceId,
+              LAN_E2E_HUB_TOKEN: hubToken,
+              LAN_E2E_STORE_DIR: storeDir,
+              LAN_E2E_STATUS_FILE: statusFile,
+              LAN_E2E_PORT: String(L2_HUB_PORT),
+              LAN_E2E_STOP_FILE: join(dir, 'stop'),
+            },
+          },
+        );
+      };
+      const hubStatus = (): Json | null => {
+        try {
+          return JSON.parse(readFileSync(statusFile, 'utf8')) as Json;
+        } catch {
+          return null;
+        }
+      };
+      const until = async (
+        what: string,
+        ok: () => boolean | Promise<boolean>,
+        ms: number,
+      ) => {
+        const end = Date.now() + ms;
+        while (Date.now() < end) {
+          if (await ok()) return;
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        throw new Error(`timed out waiting for ${what}`);
+      };
+      let hubUp = false;
+      startHub();
+      await until(
+        'the hub to start',
+        () => hubStatus()?.cloudDownSince === null,
+        120_000,
+      );
+      hubUp = true;
+      const authority = () =>
+        hubUp ? (hubStatus()?.authority as string | undefined) : undefined;
+      const hubAuthority = () =>
+        authority() === 'hub' || authority() === 'draining';
+
+      // ── Tills: the client-core outbox + replayer, hub first ─────────────
+      const day = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+      }).format(Date.now());
+      const makeTill = async (
+        dev: Awaited<ReturnType<typeof pairDevice>>,
+        code: string,
+      ) => {
+        const pin = await dev.client.api.PUT(
+          '/api/v1/devices/{deviceId}/pin-users/me',
+          {
+            params: { path: { deviceId: dev.deviceId } },
+          },
+        );
+        expect(pin.response.status).toBeLessThan(300);
+        const g = await dev.client.api.POST(
+          '/api/v1/devices/{deviceId}/offline-grant',
+          {
+            params: { path: { deviceId: dev.deviceId } },
+            body: {},
+          },
+        );
+        expect(g.response.status).toBeLessThan(300);
+        const grantId = (g.data as Json).grantId as string;
+        const shared: { db: DatabaseSync | null } = { db: null };
+        const store = createOutboxStore(
+          nodeBridge(':memory:', shared),
+          dev.deviceId,
+        );
+        const lan = (method: string, path: string, body?: string, query = '') =>
+          hubRequest(hubSpki, dev.key, dev.deviceId, method, path, body, query);
+        const outbox = createOutbox({
+          store,
+          businessId,
+          deviceId: dev.deviceId,
+          deviceKey: dev.key,
+          context: ctx,
+          refs: () => ({ deviceCode: code, day }),
+          hubCallLabel: async (d) => {
+            if (!hubAuthority()) return null;
+            const r = await lan(
+              'POST',
+              '/hub/v1/labels',
+              JSON.stringify({ day: d }),
+            );
+            return r.status === 200
+              ? ((JSON.parse(r.body) as Json).callLabel as string)
+              : null;
+          },
+        });
+        const transport = createHubFirstTransport(
+          {
+            sender: () =>
+              hubUp
+                ? (body: string) => lan('POST', '/hub/v1/commands', body)
+                : null,
+          },
+          createSyncTransport(dev.client),
+          (bid, answer, ids) =>
+            verifySyncReceipt(answer, grantKeys, {
+              businessId: bid,
+              via: hub.deviceId,
+              commandIds: ids,
+            }),
+        );
+        const replayer = createReplayer({
+          store,
+          outbox,
+          transport,
+          holdHeld: () => hubUp && hubAuthority(),
+        });
+        disposers.push(() => replayer.dispose());
+        /** Fold the hub's replica into this device's projection (what hubReplica does). */
+        const adoptFromHub = async () => {
+          const r = await lan('GET', '/hub/v1/state');
+          expect(r.status).toBe(200);
+          for (const row of (JSON.parse(r.body) as Json).rows as Json[]) {
+            if (row.entity === 'order' && row.data)
+              await outbox.applyServerOrder(row.data);
+          }
+        };
+        const drain = async () => {
+          replayer.setOnline(!internetDown || (hubUp && hubAuthority()));
+          await replayer.drain();
+        };
+        return {
+          dev,
+          grantId,
+          store,
+          outbox,
+          replayer,
+          drain,
+          adoptFromHub,
+          lan,
+        };
+      };
+      const a = await makeTill(tillA, 'A');
+      const b = await makeTill(tillB, 'B');
+      const k = await makeTill(kds, 'K');
+      const all = [a, b, k];
+      const sell = (t: typeof a, input: Record<string, unknown>) =>
+        t.outbox.capture({
+          ...input,
+          actorUserId: me.id,
+          grantId: t.grantId,
+        } as never);
+
+      // ── 1. Online: an order relayed through the hub ─────────────────────
+      const online = await sell(a, {
+        kind: 'order.create',
+        payload: {
+          orderType: 'takeaway',
+          items: [{ menuItemId: item('Idli'), quantity: 1 }],
+        },
+      });
+      await a.drain();
+      expect((await a.store.unfinished(businessId, 10)).length).toBe(0);
+
+      // ── 2. Cut the internet: the hub takes over after 40 s ──────────────
+      const cutAt = Date.now();
+      proxy.cut();
+      internetDown = true;
+      await until(
+        'the hub to take over',
+        () => hubStatus()?.authority === 'hub',
+        90_000,
+      );
+      const tookOver = Date.now() - cutAt;
+      expect(tookOver).toBeGreaterThanOrEqual(40_000 - 1_000);
+
+      // ── 3. Service under the hub ────────────────────────────────────────
+      const x = await sell(a, {
+        kind: 'order.create',
+        payload: {
+          orderType: 'dine_in',
+          tableId: tableIds[0],
+          tableNumber: 'T1',
+          items: [
+            { menuItemId: item('Masala dosa'), quantity: 2 },
+            { menuItemId: item('Filter coffee'), quantity: 1 },
+          ],
+        },
+      });
+      const y = await sell(b, {
+        kind: 'order.create',
+        payload: {
+          orderType: 'dine_in',
+          tableId: tableIds[1],
+          tableNumber: 'T2',
+          items: [{ menuItemId: item('Idli'), quantity: 2 }],
+        },
+      });
+      await a.drain();
+      await b.drain();
+      for (const t of all) await t.adoptFromHub();
+      // Till B adds a round to till A's order; both tills void the same line.
+      await sell(b, {
+        kind: 'order.addItems',
+        payload: {
+          orderId: x.orderId!,
+          items: [{ menuItemId: item('Filter coffee'), quantity: 2 }],
+        },
+      });
+      await b.drain();
+      const voidLine = x.lineIds[1]!;
+      await sell(a, {
+        kind: 'order.voidItem',
+        payload: {
+          orderId: x.orderId!,
+          itemId: voidLine,
+          reason: 'customer_changed_mind',
+        },
+      });
+      await sell(b, {
+        kind: 'order.voidItem',
+        payload: {
+          orderId: x.orderId!,
+          itemId: voidLine,
+          reason: 'customer_changed_mind',
+        },
+      });
+      await a.drain();
+      await b.drain();
+      // The kitchen bumps the dosa through the hub.
+      await k.adoptFromHub();
+      await sell(k, {
+        kind: 'kds.itemStatus',
+        payload: {
+          orderId: x.orderId!,
+          itemIds: [x.lineIds[0]!],
+          status: 'preparing',
+        },
+      });
+      await sell(k, {
+        kind: 'kds.itemStatus',
+        payload: {
+          orderId: x.orderId!,
+          itemIds: [x.lineIds[0]!],
+          status: 'ready',
+        },
+      });
+      await k.drain();
+      // Till B moves its order to T3; till A (a manager) merges it into X; cash on X.
+      await sell(b, {
+        kind: 'order.transfer',
+        payload: {
+          orderId: y.orderId!,
+          targetTableId: tableIds[2],
+          targetTableNumber: 'T3',
+          hub: hub.deviceId,
+        },
+      });
+      await b.drain();
+      await a.adoptFromHub();
+      await sell(a, {
+        kind: 'order.merge',
+        payload: {
+          orderId: x.orderId!,
+          sourceOrderId: y.orderId!,
+          hub: hub.deviceId,
+        },
+      });
+      await sell(a, {
+        kind: 'payment.record',
+        payload: {
+          orderId: x.orderId!,
+          amount: 100,
+          method: 'cash',
+          cashReceived: 100,
+        },
+      });
+      await a.drain();
+
+      // Everything was held, nothing reached the cloud yet.
+      const held = async (t: typeof a) =>
+        (await t.store.unfinished(businessId, 100)).filter(
+          (r) => r.lastCode === 'HUB_HELD',
+        );
+      expect((await held(a)).length).toBe(4);
+      expect((await held(b)).length).toBe(4);
+      expect((await held(k)).length).toBe(2);
+      await until(
+        'the hub to count what it holds',
+        () => hubStatus()?.queued === 10,
+        5_000,
+      );
+      // Outlet call labels from the hub.
+      const callLabel = (r: { canonical: string }) =>
+        ((JSON.parse(r.canonical) as Json).payload.offline as Json).callLabel;
+      const creates = [
+        ...(await a.store.unfinished(businessId, 100)),
+        ...(await b.store.unfinished(businessId, 100)),
+      ]
+        .filter((r) => r.kind === 'order.create')
+        .map(callLabel)
+        .sort();
+      expect(creates).toEqual(['H1', 'H2']);
+
+      // The kitchen sees every order from the hub: X with both tills' lines,
+      // the void once, the bump, the merge; Y cancelled into X.
+      const state = JSON.parse(
+        (await k.lan('GET', '/hub/v1/state')).body,
+      ) as Json;
+      const rows = (state.rows as Json[]).filter((r) => r.entity === 'order');
+      const hubX = rows.find((r) => r.entityId === x.orderId)!.data as Json;
+      const hubY = rows.find((r) => r.entityId === y.orderId)!.data as Json;
+      expect((hubX.items as Json[]).map((i) => i.status)).toEqual([
+        'ready',
+        'cancelled',
+        'pending',
+        'pending',
+      ]);
+      expect(hubY.status).toBe('cancelled');
+      expect(hubY.mergedIntoOrderId).toBe(x.orderId);
+
+      // ── 4. The hub dies mid-outage; till A runs on its own ──────────────
+      hubProc!.kill();
+      hubUp = false;
+      await new Promise((r) => setTimeout(r, 500));
+      const z = await sell(a, {
+        kind: 'order.create',
+        payload: {
+          orderType: 'takeaway',
+          items: [{ menuItemId: item('Idli'), quantity: 1 }],
+        },
+      });
+      const zLabel = callLabel(
+        (await a.store.unfinished(businessId, 100)).at(-1)!,
+      );
+      expect(zLabel).toMatch(/^A\d+$/);
+      await a.drain();
+      expect(
+        await prisma.syncCommand.count({ where: { restaurantId: businessId } }),
+      ).toBe(1); // only the online order
+
+      // ── 5. The internet is back: the tills drain directly ───────────────
+      proxy.restore();
+      internetDown = false;
+      for (let round = 0; round < 10; round++) {
+        for (const t of all) await t.drain();
+        const left = (
+          await Promise.all(all.map((t) => t.store.unfinished(businessId, 100)))
+        ).flat();
+        if (left.length === 0) break;
+        await new Promise((r) => setTimeout(r, 1_000));
+      }
+      for (const t of all)
+        expect(await t.store.unfinished(businessId, 100)).toEqual([]);
+      for (const t of all) expect(await t.outbox.review()).toEqual([]);
+
+      // ── 6. The hub comes back on its store and drains what it held ──────
+      startHub();
+      await until(
+        'the hub to drain and hand back',
+        () => hubStatus()?.authority === 'cloud' && hubStatus()?.queued === 0,
+        120_000,
+      );
+      hubUp = true;
+
+      // ── 0 lost, 0 duplicates, the ledger and the kitchen ────────────────
+      const captured = 1 + 4 + 4 + 2 + 1; // online, A, B, KDS, autonomy
+      const synced = await prisma.syncCommand.findMany({
+        where: { restaurantId: businessId },
+        select: { commandId: true, outcome: true },
+      });
+      expect(synced.length).toBe(captured);
+      expect(new Set(synced.map((s) => s.commandId)).size).toBe(captured);
+      expect(synced.filter((s) => s.outcome === 'rejected')).toEqual([]);
+      const orders = await prisma.order.findMany({
+        where: { restaurantId: businessId },
+        select: {
+          id: true,
+          status: true,
+          tableId: true,
+          items: true,
+          mergedIntoOrderId: true,
+          callLabel: true,
+        },
+      });
+      expect(orders.map((o) => o.id).sort()).toEqual(
+        [online.orderId, x.orderId, y.orderId, z.orderId].sort(),
+      );
+      const sx = orders.find((o) => o.id === x.orderId)!;
+      const sy = orders.find((o) => o.id === y.orderId)!;
+      expect(sx.callLabel).toBe('H1');
+      expect(sy).toMatchObject({
+        status: 'cancelled',
+        mergedIntoOrderId: x.orderId,
+      });
+      const lines = sx.items as unknown as Json[];
+      expect(lines.map((l) => [l.id, l.status])).toEqual([
+        [x.lineIds[0], 'ready'],
+        [voidLine, 'cancelled'],
+        [expect.any(String), expect.any(String)],
+        [y.lineIds[0], expect.any(String)],
+      ]);
+      // Y moved to T3 before it was merged (the audit trail says so).
+      const ytrail = await prisma.order.findFirstOrThrow({
+        where: { id: y.orderId! },
+        select: { auditTrail: true },
+      });
+      expect(
+        (ytrail.auditTrail as unknown as Json[]).some(
+          (e) => e.action === 'order.transferred',
+        ),
+      ).toBe(true);
+      expect(
+        await prisma.payment.count({
+          where: { restaurantId: businessId, orderId: x.orderId! },
+        }),
+      ).toBe(1);
+      writeFileSync(join(dir, 'stop'), '');
+      await until(
+        'the hub to stop',
+        () => hubProc!.exitCode !== null,
+        15_000,
+      ).catch(() => hubProc!.kill());
+      hubProc = null;
+      // For the report.
+      console.log(
+        JSON.stringify({
+          tookOverMs: tookOver,
+          captured,
+          orders: orders.length,
+        }),
+      );
+    },
+    25 * 60_000,
+  );
+});

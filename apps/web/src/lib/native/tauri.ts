@@ -232,6 +232,9 @@ export function hubBridge(): HubBridge {
     send: (body) => invoke<{ status: number; body: string }>('hub_client_send', { body }),
     setAddress: (businessId, address) =>
       invoke<void>('hub_client_set_address', { businessId, address }),
+    label: (day) => invoke<string | null>('hub_client_label', { day }),
+    read: (since) =>
+      invoke<{ status: number; body: string }>('hub_client_read', { since: since ?? null }),
     onEvent: (handler) => listen<HubEvent>('ocopus://hub-event', (event) => handler(event.payload)),
     onStatus: (handler) =>
       listen<HubClientStatus>('ocopus://hub-status', (event) => handler(event.payload)),

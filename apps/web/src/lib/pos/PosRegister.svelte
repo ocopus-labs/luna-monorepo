@@ -1299,7 +1299,14 @@
         printElement(kotElement);
       }
       if (out.problem) toast.error(out.problem);
-      else if (!opts.quiet) toast.success(opts.reprint ? 'KOT reprinted' : 'KOT sent to print');
+      else if (!opts.quiet)
+        toast.success(
+          opts.reprint
+            ? 'KOT reprinted'
+            : out.atTill === false
+              ? 'Sent to the kitchen screens'
+              : 'KOT sent to print',
+        );
     } catch (e) {
       toast.error("Couldn't print the kitchen ticket", { description: offlineMessage(e) });
     } finally {

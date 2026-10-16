@@ -92,7 +92,7 @@ describe('native adapter specifics', () => {
 
   it('every statement is plain parameterised SQL over the store tables', () => {
     const tables =
-      /\b(kv|outbox|device_seq|orders_local|local_refs|hub_replica|hub_meta|hub_outbox|hub_link)\b/;
+      /\b(kv|outbox|device_seq|orders_local|local_refs|hub_replica|hub_meta|hub_outbox|hub_link|hub_state|hub_labels)\b/;
     for (const [id, def] of Object.entries(STORE_STATEMENTS)) {
       expect(def.sql, id).toMatch(tables);
       expect(def.sql, id).not.toMatch(/\b(ATTACH|PRAGMA|DROP|ALTER|CREATE)\b/i);
@@ -170,10 +170,12 @@ describe('shared statement suite (local-store/conformance.json)', () => {
       .map((r) => (r as { name: string }).name);
     expect(tables).toEqual([
       'device_seq',
+      'hub_labels',
       'hub_link',
       'hub_meta',
       'hub_outbox',
       'hub_replica',
+      'hub_state',
       'kv',
       'local_refs',
       'orders_local',

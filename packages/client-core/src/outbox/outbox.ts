@@ -170,7 +170,16 @@ export type CapturePayload =
         reason?: string;
         count?: number;
       };
-    };
+    }
+  /**
+   * LAN-02: only while the outlet hub is authority (one writer sees every
+   * order). `hub` = the hub's device id; moved into `offline.hub`.
+   */
+  | {
+      kind: 'order.transfer';
+      payload: { orderId: string; targetTableId: string; targetTableNumber?: string; hub: string };
+    }
+  | { kind: 'order.merge'; payload: { orderId: string; sourceOrderId: string; hub: string } };
 
 export type CaptureInput = CapturePayload & {
   /** Who tapped it (the person unlocked with their device PIN, or signed in). */
@@ -313,6 +322,8 @@ const KEYS: Record<OfflineCommandKind, readonly string[]> = {
     'settles',
   ],
   'audit.event': ['event', 'orderId', 'reason', 'count'],
+  'order.transfer': ['orderId', 'targetTableId', 'targetTableNumber', 'hub'],
+  'order.merge': ['orderId', 'sourceOrderId', 'hub'],
 };
 const LINE_KEYS = ['menuItemId', 'quantity', 'modifiers'];
 const DISCOUNT_KEYS = ['type', 'value', 'reason'];
@@ -542,6 +553,27 @@ function checkPayload(input: CaptureInput): void {
       }
       text(input.payload.reason, 60, 'the reason');
       break;
+    case 'order.transfer':
+    case 'order.merge': {
+      const p = input.payload as Record<string, unknown>;
+      if (typeof p.hub !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(p.hub)) {
+        throw new OutboxCaptureError(
+          'OUTBOX_UNSUPPORTED',
+          'Moving or merging orders offline needs the kitchen hub.',
+        );
+      }
+      if (input.kind === 'order.transfer') {
+        if (typeof p.targetTableId !== 'string' || !p.targetTableId || p.targetTableId.length > 64)
+          invalid('Bad targetTableId.');
+        text(p.targetTableNumber, TEXT_LIMITS.short, 'the table number');
+      } else {
+        if (typeof p.sourceOrderId !== 'string' || !p.sourceOrderId || p.sourceOrderId.length > 64)
+          invalid('Bad sourceOrderId.');
+        if (p.sourceOrderId.toLowerCase() === String(p.orderId).toLowerCase())
+          invalid('An order can’t be merged into itself.');
+      }
+      break;
+    }
     default:
       break;
   }
@@ -581,6 +613,12 @@ export interface OutboxOptions {
   ) => { orders: boolean; tenders: readonly string[] } | null;
   readonly newId?: (now: number) => string;
   readonly subtle?: SubtleCrypto;
+  /**
+   * LAN-02: while the outlet hub is authority, the outlet-wide call label it
+   * hands out (`H12`) for an offline create; null (no hub, not authority,
+   * no answer in time) keeps the device's own label.
+   */
+  readonly hubCallLabel?: (day: string) => Promise<string | null>;
 }
 
 export interface Outbox {
@@ -660,6 +698,8 @@ export function createOutbox(opts: OutboxOptions): Outbox {
     if (rows.length === 0) return [];
     const creators = rows.filter((r) => r.kind === 'order.create' || r.kind === 'order.addItems');
     const createRow = rows.find((r) => r.kind === 'order.create');
+    // LAN-02: money and status on an order wait for the merges into it.
+    const merges = rows.filter((r) => r.kind === 'order.merge').map((r) => r.id);
     const lineOwner = (lineId: string) =>
       creators.find((r) => commandLineIds(rowCommand(r)).includes(lower(lineId)))?.id;
     let deps: string[];
@@ -671,12 +711,16 @@ export function createOutbox(opts: OutboxOptions): Outbox {
         deps = creators.map((r) => r.id);
         break;
       case 'order.discount':
+        deps = [...(createRow ? [createRow.id] : []), ...merges];
+        break;
       case 'audit.event':
         deps = createRow ? [createRow.id] : [];
         break;
       case 'order.kot':
-      case 'payment.record':
         deps = creators.map((r) => r.id);
+        break;
+      case 'payment.record':
+        deps = [...creators.map((r) => r.id), ...merges];
         break;
       case 'order.voidItem': {
         const owner = lineOwner(String(payload.itemId ?? ''));
@@ -690,6 +734,11 @@ export function createOutbox(opts: OutboxOptions): Outbox {
       }
       case 'order.status':
         deps = rows.map((r) => r.id);
+        break;
+      case 'order.transfer':
+      case 'order.merge':
+        // The order's create and rounds (a merge adds the source's, below).
+        deps = creators.map((r) => r.id);
         break;
       default:
         deps = [];
@@ -906,6 +955,14 @@ export function createOutbox(opts: OutboxOptions): Outbox {
               outboxSteps.putRefs(businessId, r.day, next.nextRef + 1, next.nextCall + 1),
             ];
           }
+          // LAN-02: under the hub, one outlet-wide label sequence (`H12`).
+          if (r && opts.hubCallLabel) {
+            const hub = await Promise.race([
+              opts.hubCallLabel(r.day).catch(() => null),
+              new Promise<null>((res) => setTimeout(() => res(null), 1_500)),
+            ]);
+            if (typeof hub === 'string' && /^H\d{1,4}$/.test(hub)) offline.callLabel = hub;
+          }
         }
       } else if (input.kind === 'order.addItems') {
         orderId = lower(input.payload.orderId);
@@ -926,10 +983,70 @@ export function createOutbox(opts: OutboxOptions): Outbox {
         orderId = lower(input.payload.orderId);
       }
       if (orderId && input.kind !== 'order.create') payload.orderId = orderId;
+      // LAN-02: the hub that is authority rides in `offline.hub`.
+      if (input.kind === 'order.transfer' || input.kind === 'order.merge') {
+        offline.hub = String(payload.hub);
+        delete payload.hub;
+      }
+      let sourceId: string | null = null;
+      if (input.kind === 'order.merge') {
+        sourceId = lower(input.payload.sourceOrderId);
+        payload.sourceOrderId = sourceId;
+      }
 
       const { rec, view } = orderId ? await readView(orderId) : { rec: null, view: null };
       const rows = orderId && input.kind !== 'order.create' ? await unsyncedFor(orderId) : [];
-      const dependsOn = dependenciesFor(input.kind, payload, rows);
+      let dependsOn = dependenciesFor(input.kind, payload, rows);
+      // LAN-02: an order another till made (seen on the hub's replica) names
+      // the commands that made it and its lines (`origin`). Citing them means
+      // that if the hub is lost and the tills reach the cloud on their own,
+      // the server waits for the order instead of refusing this command.
+      const origin = view?.order.origin;
+      if (origin && input.kind !== 'order.create') {
+        const ownCreate = rows.some((r) => r.kind === 'order.create');
+        const extra: string[] = [];
+        if (input.kind === 'order.voidItem') {
+          const by = origin.lines[lower(String(payload.itemId ?? ''))];
+          if (by) extra.push(by);
+        } else if (input.kind === 'kds.itemStatus') {
+          const ids = Array.isArray(payload.itemIds) ? (payload.itemIds as string[]) : [];
+          for (const l of ids) {
+            const by = origin.lines[lower(l)];
+            if (by) extra.push(by);
+          }
+        } else if (origin.create && !ownCreate) {
+          extra.push(origin.create);
+        }
+        // A merge another till made into this order: money and status wait for it.
+        if (
+          input.kind === 'payment.record' ||
+          input.kind === 'order.discount' ||
+          input.kind === 'order.status'
+        ) {
+          extra.push(...(origin.merges ?? []));
+        }
+        const own = new Set(rows.map((r) => r.id));
+        const added = extra.filter((d) => d !== id && !own.has(d) && !dependsOn.includes(d));
+        if (added.length) {
+          dependsOn = [...dependsOn, ...new Set(added)].slice(-OFFLINE_SYNC_LIMITS.maxDependsOn);
+        }
+      }
+      const source = sourceId ? await readView(sourceId) : { rec: null, view: null };
+      if (source.view?.order.origin?.create && !dependsOn.includes(source.view.order.origin.create)) {
+        dependsOn = [...dependsOn, source.view.order.origin.create].slice(
+          -OFFLINE_SYNC_LIMITS.maxDependsOn,
+        );
+      }
+      if (sourceId) {
+        // The source's unsent create and rounds go first too.
+        const srcRows = await unsyncedFor(sourceId);
+        const srcDeps = srcRows
+          .filter((r) => r.kind === 'order.create' || r.kind === 'order.addItems')
+          .map((r) => r.id);
+        dependsOn = [...new Set([...dependsOn, ...srcDeps])].slice(
+          -OFFLINE_SYNC_LIMITS.maxDependsOn,
+        );
+      }
 
       // The bill the device showed (§4.1: till promotions are re-priced and
       // flagged by the server when it differs). Computed, never trusted.
@@ -994,8 +1111,25 @@ export function createOutbox(opts: OutboxOptions): Outbox {
       ];
       let order: LocalOrder | null = null;
       if (orderId) {
-        const base = view ? { [orderId]: view.order } : {};
-        order = applyCommand(base, command, ctx)[orderId] ?? null;
+        const base: Record<string, LocalOrder> = view ? { [orderId]: view.order } : {};
+        if (sourceId && source.view) base[sourceId] = source.view.order;
+        const after = applyCommand(base, command, ctx);
+        order = after[orderId] ?? null;
+        // A merge also cancels the source on this device.
+        const merged = sourceId ? after[sourceId] : undefined;
+        if (sourceId && merged && source.view && merged !== source.view.order) {
+          steps.push(
+            projectionStep(
+              sourceId,
+              merged,
+              source.view.summary ?? { flags: [] },
+              source.rec?.server ?? null,
+              source.view.pendingCount,
+              source.rec?.closedAt ?? null,
+              now,
+            ),
+          );
+        }
         if (order) {
           const pendingCount = (view?.pendingCount ?? 0) + 1;
           steps.push(

@@ -5285,82 +5285,121 @@ export class OrderService {
     orderId: string,
     staffId: string,
     dto: TransferOrderDto,
+    /**
+     * LAN-02: a transfer a till captured while the outlet hub was authority
+     * (offline-write-brief §10.4). Applied under the order's lock, with its
+     * `sync_commands` row in the same transaction; a replay of a transfer
+     * already in effect (the order is on that table) is a no-op.
+     */
+    offline?: OfflineContext,
   ) {
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
-      include: ORDER_TABLE_INCLUDE,
-    });
-
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
-
-    if (order.status === 'completed' || order.status === 'cancelled') {
-      throw new BadRequestException(`Cannot transfer a ${order.status} order`);
-    }
-    assertAppOrderEditable(order);
-
-    if (!order.tableId) {
-      throw new BadRequestException('Order is not assigned to a table');
-    }
-
-    if (order.tableId === dto.targetTableId) {
-      throw new BadRequestException('Order is already on this table');
-    }
-
-    const targetTable = await this.tableService.findByIdOrFail(
+    const moved = await this.withLockedOrder(
       businessId,
-      dto.targetTableId,
+      orderId,
+      async (tx, order) => {
+        if (order.status === 'completed' || order.status === 'cancelled') {
+          throw new BadRequestException(
+            `Cannot transfer a ${order.status} order`,
+          );
+        }
+        assertAppOrderEditable(order);
+
+        if (!order.tableId) {
+          throw new BadRequestException('Order is not assigned to a table');
+        }
+
+        if (order.tableId === dto.targetTableId) {
+          if (offline) {
+            offline.noop = true;
+            return null;
+          }
+          throw new BadRequestException('Order is already on this table');
+        }
+
+        const targetTable = await this.tableService.findByIdOrFail(
+          businessId,
+          dto.targetTableId,
+        );
+
+        if (
+          targetTable.status !== 'available' &&
+          targetTable.status !== 'reserved'
+        ) {
+          throw new BadRequestException(
+            `Target table is ${targetTable.status}, must be available or reserved`,
+          );
+        }
+
+        const sourceTableId = order.tableId;
+        const now = new Date().toISOString();
+        const auditTrail = order.auditTrail as unknown as OrderAuditEntry[];
+
+        auditTrail.push({
+          action: 'order.transferred',
+          performedBy: staffId,
+          performedAt: now,
+          details: {
+            fromTableId: sourceTableId,
+            fromTableNumber: order.tableNumber,
+            toTableId: dto.targetTableId,
+            toTableNumber: targetTable.tableNumber,
+            ...(offline && {
+              source: offline.online ? 'online' : 'offline',
+              capturedAt: offline.capturedAt.toISOString(),
+            }),
+          },
+        });
+
+        const updated = await tx.order.update({
+          where: { id: orderId },
+          data: {
+            tableId: dto.targetTableId,
+            tableNumber: targetTable.tableNumber,
+            auditTrail: auditTrail as unknown as object[],
+          },
+          include: ORDER_TABLE_INCLUDE,
+        });
+        return { updated, sourceTableId, order };
+      },
+      offline,
     );
 
-    if (
-      targetTable.status !== 'available' &&
-      targetTable.status !== 'reserved'
-    ) {
-      throw new BadRequestException(
-        `Target table is ${targetTable.status}, must be available or reserved`,
-      );
+    if (!moved) {
+      const order = await this.prisma.order.findFirst({
+        where: { id: orderId, restaurantId: businessId, deletedAt: null },
+        include: ORDER_TABLE_INCLUDE,
+      });
+      return { message: 'Order transferred', order };
     }
-
-    const sourceTableId = order.tableId;
-    const now = new Date().toISOString();
-    const auditTrail = order.auditTrail as unknown as OrderAuditEntry[];
-
-    auditTrail.push({
-      action: 'order.transferred',
-      performedBy: staffId,
-      performedAt: now,
-      details: {
-        fromTableId: sourceTableId,
-        fromTableNumber: order.tableNumber,
-        toTableId: dto.targetTableId,
-        toTableNumber: targetTable.tableNumber,
-      },
-    });
-
-    const updated = await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        tableId: dto.targetTableId,
-        tableNumber: targetTable.tableNumber,
-        auditTrail: auditTrail as unknown as object[],
-      },
-      include: ORDER_TABLE_INCLUDE,
-    });
+    const { updated, sourceTableId, order } = moved;
 
     // End source table session, start target table session
-    await this.tableService.endSession(businessId, sourceTableId, staffId);
-    await this.tableService.startSession(
-      businessId,
-      dto.targetTableId,
-      {
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        customerCount: (order.customerInfo as any)?.guestCount || 1,
-      },
-      staffId,
-      order.staffName || 'Staff',
-    );
+    const sessions = async () => {
+      await this.tableService.endSession(businessId, sourceTableId, staffId);
+      await this.tableService.startSession(
+        businessId,
+        dto.targetTableId,
+        {
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          customerCount: (order.customerInfo as any)?.guestCount || 1,
+        },
+        staffId,
+        order.staffName || 'Staff',
+      );
+    };
+    if (offline) {
+      // LAN-02: the move (and its sync_commands row) already committed; the
+      // device gets that answer. A table session that fails here is logged
+      // for the floor to fix, never turned into a refusal of a done move.
+      await sessions().catch((err) =>
+        this.logger.warn(
+          `Transfer ${order.id}: table sessions not updated (${String(err)})`,
+        ),
+      );
+    } else {
+      await sessions();
+    }
 
     this.orderGateway.emitOrderUpdated(businessId, updated);
 
@@ -5372,6 +5411,14 @@ export class OrderService {
     targetOrderId: string,
     staffId: string,
     dto: MergeOrderDto,
+    /**
+     * LAN-02: a merge a till captured while the outlet hub was authority
+     * (offline-write-brief §10.4). Same checks as online (both open, the
+     * source unpaid); its `sync_commands` row commits with the merge. A
+     * replay of a merge already in effect (the source was cancelled into this
+     * target) is a no-op.
+     */
+    offline?: OfflineContext,
   ) {
     if (targetOrderId === dto.sourceOrderId) {
       throw new BadRequestException('Cannot merge an order with itself');
@@ -5401,6 +5448,31 @@ export class OrderService {
       ]);
       if (!targetOrder) throw new NotFoundException('Target order not found');
       if (!sourceOrder) throw new NotFoundException('Source order not found');
+
+      if (
+        offline &&
+        sourceOrder.status === 'cancelled' &&
+        sourceOrder.mergedIntoOrderId
+      ) {
+        // Already merged into this target (online, by another copy, or into
+        // an order since merged into this one): the same end state.
+        let into: string | null = sourceOrder.mergedIntoOrderId;
+        for (let hop = 0; hop < 5 && into && into !== targetOrderId; hop++) {
+          const next: {
+            status: string;
+            mergedIntoOrderId: string | null;
+          } | null = await tx.order.findFirst({
+            where: { id: into, restaurantId: businessId },
+            select: { status: true, mergedIntoOrderId: true },
+          });
+          into = next?.status === 'cancelled' ? next.mergedIntoOrderId : null;
+        }
+        if (into === targetOrderId) {
+          offline.noop = true;
+          await offline.commit(tx, { orderId: targetOrderId });
+          return null;
+        }
+      }
 
       for (const o of [targetOrder, sourceOrder]) {
         assertAppOrderEditable(o);
@@ -5531,9 +5603,14 @@ export class OrderService {
             sourceOrderId: sourceOrder.id,
             sourceOrderNumber: sourceOrder.orderNumber,
             targetOrderNumber: targetOrder.orderNumber,
+            ...(offline && {
+              source: offline.online ? 'online' : 'offline',
+              capturedAt: offline.capturedAt.toISOString(),
+            }),
           } as object,
         },
       });
+      if (offline) await offline.commit(tx, { orderId: targetOrderId });
 
       return {
         updated: written.order,
@@ -5543,6 +5620,13 @@ export class OrderService {
           : null,
       };
     });
+
+    if (!result) {
+      const order = await this.prisma.order.findFirst({
+        where: { id: targetOrderId, restaurantId: businessId, deletedAt: null },
+      });
+      return { message: 'Orders merged', order };
+    }
 
     // End source table session
     if (result.sourceOrder.tableId) {

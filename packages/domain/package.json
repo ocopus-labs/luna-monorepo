@@ -40,7 +40,8 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "hub-runtime:build": "node scripts/build-hub-runtime.mjs"
   },
   "devDependencies": {
     "@ocopus/config": "workspace:*",

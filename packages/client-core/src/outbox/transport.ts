@@ -1,3 +1,4 @@
+import { isHubHeldAnswer } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 import type { SyncHttpResponse, SyncTransport } from './replayer';
 
@@ -54,6 +55,11 @@ function commandIdsOf(body: string): string[] | null {
 
 /**
  * Through the outlet hub first, else directly (offline-write-brief §10.4).
+ *
+ * LAN-02: while the hub is authority it answers 202 with every command
+ * `held` (`isHubHeldAnswer`); that answer is passed to the replayer as is
+ * (it marks the commands held, never synced).
+ *
  * The hub forwards the stored bytes to the cloud at once inside a `via`
  * envelope and answers with the cloud's own answer, which the replayer reads
  * exactly as a direct one, but only once `checkReceipt` confirms the cloud
@@ -79,6 +85,13 @@ export function createHubFirstTransport(
           if (res.status === 200) {
             const answer = JSON.parse(res.body) as unknown;
             if (await checkReceipt(businessId, answer, ids)) return { status: 200, body: answer };
+          }
+          // LAN-02: the hub is authority and holds the batch (no cloud
+          // receipt: the cloud hasn't seen it). The replayer keeps every
+          // command and marks it held; it still reaches the cloud later.
+          if (res.status === 202) {
+            const answer = JSON.parse(res.body) as unknown;
+            if (isHubHeldAnswer(answer, ids)) return { status: 202, body: answer };
           }
         } catch {
           // The LAN path failed: the direct call below.

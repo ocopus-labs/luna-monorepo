@@ -299,6 +299,231 @@ pub fn outbox_next(
         .collect())
 }
 
+// ── Authority (LAN-02) ──────────────────────────────────────────────────
+
+/// One replica row (`hub.replica_get`).
+pub fn replica_get(
+    store: &dyn HubStore,
+    business_id: &str,
+    entity: &str,
+    entity_id: &str,
+) -> CmdResult<Option<ReplicaRow>> {
+    let rows = store.run(
+        "hub.replica_get",
+        &[json!(business_id), json!(entity), json!(entity_id)],
+    )?;
+    Ok(rows.first().map(|r| ReplicaRow {
+        entity: entity.to_owned(),
+        entity_id: entity_id.to_owned(),
+        op: text(&r[0]).unwrap_or_default(),
+        version: int(&r[1]),
+        data: unblob(&r[2]).and_then(|b| serde_json::from_slice(&b).ok()),
+        hub_seq: int(&r[3]),
+    }))
+}
+
+/// A command the hub already has: `(status, last code)`.
+pub fn outbox_get(
+    store: &dyn HubStore,
+    business_id: &str,
+    command_id: &str,
+) -> CmdResult<Option<(String, Option<String>)>> {
+    let rows = store.run("hub.outbox_get", &[json!(command_id), json!(business_id)])?;
+    Ok(rows
+        .first()
+        .map(|r| (text(&r[0]).unwrap_or_default(), text(&r[2]))))
+}
+
+/// How many commands the hub holds for the cloud (`queued`).
+pub fn queued_count(store: &dyn HubStore, business_id: &str) -> CmdResult<i64> {
+    Ok(outbox_counts(store, business_id)?
+        .into_iter()
+        .filter(|(s, _)| s == "queued")
+        .map(|(_, n)| n)
+        .sum())
+}
+
+/// A value the hub keeps for a business (`hub_state`: the menu, the kit).
+pub fn state_get(store: &dyn HubStore, business_id: &str, key: &str) -> CmdResult<Option<Vec<u8>>> {
+    let rows = store.run("hub.state_get", &[json!(business_id), json!(key)])?;
+    Ok(rows.first().and_then(|r| unblob(&r[0])))
+}
+
+pub fn state_put(
+    store: &dyn HubStore,
+    business_id: &str,
+    key: &str,
+    value: &[u8],
+    now: i64,
+) -> CmdResult<()> {
+    store
+        .run(
+            "hub.state_put",
+            &[json!(business_id), json!(key), blob(value), json!(now)],
+        )
+        .map(|_| ())
+}
+
+/// The next outlet call label number for `day` (the caller serialises).
+pub fn label_take(store: &dyn HubStore, business_id: &str, day: &str, now: i64) -> CmdResult<i64> {
+    let last = store
+        .run("hub.label_get", &[json!(business_id), json!(day)])?
+        .first()
+        .map_or(0, |r| int(&r[0]));
+    let next = last + 1;
+    store.run(
+        "hub.label_put",
+        &[json!(business_id), json!(day), json!(next), json!(now)],
+    )?;
+    Ok(next)
+}
+
+/// Forget this business's label counters not touched since `before` (old days).
+pub fn label_purge(store: &dyn HubStore, business_id: &str, before: i64) -> CmdResult<()> {
+    store
+        .run("hub.label_purge", &[json!(business_id), json!(before)])
+        .map(|_| ())
+}
+
+/// What one held command writes, in one transaction: the command (queued,
+/// or a `released`/`forwarding` row taken back), the orders it changed (each
+/// version one past the copy it replaced, so the cloud's own copies, whose
+/// versions are epoch milliseconds, win once it drains), and the hub seq.
+pub struct HeldWrite<'a> {
+    pub command: OutboxCommand<'a>,
+    /// The command already had a row (`released` online, or in flight).
+    pub existed: bool,
+    /// `(order id, data, previous version)` per changed order.
+    pub orders: Vec<(String, Value, Option<i64>)>,
+}
+
+/// Write a held command and its orders; returns the new hub seq.
+pub fn hold(
+    store: &dyn HubStore,
+    business_id: &str,
+    w: &HeldWrite<'_>,
+    now: i64,
+) -> CmdResult<i64> {
+    let meta = meta(store, business_id)?;
+    let mut seq = meta.as_ref().map_or(0, |m| m.hub_seq);
+    let mut steps = Vec::with_capacity(w.orders.len() + 2);
+    if w.existed {
+        steps.push(step(
+            "hub.outbox_mark",
+            vec![
+                json!(w.command.id),
+                json!(business_id),
+                json!("queued"),
+                Value::Null,
+                json!(now),
+            ],
+        ));
+    } else {
+        steps.push(step(
+            "hub.outbox_put",
+            vec![
+                json!(w.command.id),
+                json!(business_id),
+                json!(w.command.device_id),
+                json!(w.command.seq),
+                json!("queued"),
+                blob(w.command.canonical),
+                json!(now),
+                json!(now),
+            ],
+        ));
+    }
+    for (id, data, prev) in &w.orders {
+        seq += 1;
+        let bytes = serde_json::to_vec(data).map_err(|_| CmdError::invalid("bad order data"))?;
+        steps.push(step(
+            "hub.replica_put",
+            vec![
+                json!(business_id),
+                json!("order"),
+                json!(id),
+                json!("upsert"),
+                json!(prev.map_or(1, |v| v + 1)),
+                blob(&bytes),
+                json!(seq),
+                json!(now),
+            ],
+        ));
+    }
+    if !w.orders.is_empty() {
+        steps.push(step(
+            "hub.meta_put",
+            vec![
+                json!(business_id),
+                meta.as_ref()
+                    .and_then(|m| m.cursor.clone())
+                    .map_or(Value::Null, |c| json!(c)),
+                json!(seq),
+                meta.as_ref()
+                    .and_then(|m| m.warmed_at)
+                    .map_or(json!(now), |w| json!(w)),
+            ],
+        ));
+    }
+    store.batch(&steps)?;
+    Ok(seq)
+}
+
+/// Versions below this were written by the hub (1, 2, …); the cloud's are
+/// epoch milliseconds.
+const HUB_VERSION_CEILING: i64 = 1_000_000_000_000;
+
+/// After a drain and a catch-up: mark deleted every order row still carrying
+/// a hub-made version (the cloud never took its create), so LAN clients drop
+/// it. Returns the new hub seq when anything changed.
+pub fn drop_unconfirmed_orders(
+    store: &dyn HubStore,
+    business_id: &str,
+    now: i64,
+) -> CmdResult<Option<i64>> {
+    let stale: Vec<ReplicaRow> = state(store, business_id)?
+        .into_iter()
+        .filter(|r| r.entity == "order" && r.version < HUB_VERSION_CEILING)
+        .collect();
+    if stale.is_empty() {
+        return Ok(None);
+    }
+    let meta = meta(store, business_id)?;
+    let mut seq = meta.as_ref().map_or(0, |m| m.hub_seq);
+    let mut steps = Vec::with_capacity(stale.len() + 1);
+    for r in &stale {
+        seq += 1;
+        steps.push(step(
+            "hub.replica_put",
+            vec![
+                json!(business_id),
+                json!("order"),
+                json!(r.entity_id),
+                json!("delete"),
+                json!(r.version + 1),
+                Value::Null,
+                json!(seq),
+                json!(now),
+            ],
+        ));
+    }
+    steps.push(step(
+        "hub.meta_put",
+        vec![
+            json!(business_id),
+            meta.as_ref()
+                .and_then(|m| m.cursor.clone())
+                .map_or(Value::Null, |c| json!(c)),
+            json!(seq),
+            meta.as_ref()
+                .and_then(|m| m.warmed_at)
+                .map_or(json!(now), |w| json!(w)),
+        ],
+    ));
+    store.batch(&steps)?;
+    Ok(Some(seq))
+}
+
 // ── Link (trust cache, addresses) ───────────────────────────────────────
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

@@ -1,6 +1,6 @@
 {
-  "$comment": "The native store's named-statement allow-list (read-layer-brief §4.7, native-apps-brief §4.4, OFF-01; v2 adds the offline outbox tables, offline-write-brief §3.9, OFF-03b; v3 the LAN hub replica, outbox and link, §10, LAN-01). The only SQL the Tauri (ocopus-store, Rust) and Capacitor (@ocopus/capacitor-store, Kotlin) stores run: both compile this file in and reject any other id. The webview sends an id and typed parameters, never SQL. Param/column types: text, int, blob (base64 over the bridge). Placeholders are positional (?1..?n), each used once. Migrations are applied in order by PRAGMA user_version, one statement per entry, append-only. Edit here only; client-core/test/native-store.test.ts runs the TS conformance suite against this exact SQL, and local-store/conformance.json is the shared suite the Rust and Kotlin tests replay too.",
-  "version": 3,
+  "$comment": "The native store's named-statement allow-list (read-layer-brief §4.7, native-apps-brief §4.4, OFF-01; v2 adds the offline outbox tables, offline-write-brief §3.9, OFF-03b; v3 the LAN hub replica, outbox and link, §10, LAN-01; v4 the hub's authority state and outlet call labels, §10.5, LAN-02). The only SQL the Tauri (ocopus-store, Rust) and Capacitor (@ocopus/capacitor-store, Kotlin) stores run: both compile this file in and reject any other id. The webview sends an id and typed parameters, never SQL. Param/column types: text, int, blob (base64 over the bridge). Placeholders are positional (?1..?n), each used once. Migrations are applied in order by PRAGMA user_version, one statement per entry, append-only. Edit here only; client-core/test/native-store.test.ts runs the TS conformance suite against this exact SQL, and local-store/conformance.json is the shared suite the Rust and Kotlin tests replay too.",
+  "version": 4,
   "migrations": [
     "CREATE TABLE IF NOT EXISTS kv (ns TEXT NOT NULL, key TEXT NOT NULL, schema INTEGER NOT NULL, buster TEXT NOT NULL, written_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, codec TEXT NOT NULL, bytes INTEGER NOT NULL, payload BLOB NOT NULL, meta TEXT, PRIMARY KEY (ns, key)) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS outbox (id TEXT NOT NULL PRIMARY KEY, business_id TEXT NOT NULL, device_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, order_id TEXT, status TEXT NOT NULL, depends_on TEXT NOT NULL, canonical BLOB NOT NULL, hash TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, last_code TEXT, result TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, synced_at INTEGER, UNIQUE (device_id, seq))",
@@ -14,7 +14,9 @@
     "CREATE TABLE IF NOT EXISTS hub_meta (business_id TEXT NOT NULL PRIMARY KEY, cursor TEXT, hub_seq INTEGER NOT NULL, warmed_at INTEGER) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS hub_outbox (command_id TEXT NOT NULL PRIMARY KEY, business_id TEXT NOT NULL, device_id TEXT NOT NULL, seq INTEGER NOT NULL, status TEXT NOT NULL, canonical BLOB NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, last_code TEXT, received_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
     "CREATE INDEX IF NOT EXISTS hub_outbox_by_status ON hub_outbox (business_id, status, received_at)",
-    "CREATE TABLE IF NOT EXISTS hub_link (business_id TEXT NOT NULL PRIMARY KEY, trust BLOB, trust_at INTEGER, last_address TEXT, typed_address TEXT, updated_at INTEGER NOT NULL) WITHOUT ROWID"
+    "CREATE TABLE IF NOT EXISTS hub_link (business_id TEXT NOT NULL PRIMARY KEY, trust BLOB, trust_at INTEGER, last_address TEXT, typed_address TEXT, updated_at INTEGER NOT NULL) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS hub_state (business_id TEXT NOT NULL, key TEXT NOT NULL, value BLOB, updated_at INTEGER NOT NULL, PRIMARY KEY (business_id, key)) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS hub_labels (business_id TEXT NOT NULL, day TEXT NOT NULL, last INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (business_id, day)) WITHOUT ROWID"
   ],
   "statements": {
     "kv.get": {
@@ -277,6 +279,41 @@
       "sql": "INSERT INTO hub_link (business_id, typed_address, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (business_id) DO UPDATE SET typed_address = excluded.typed_address, updated_at = excluded.updated_at",
       "params": ["text", "text", "int"],
       "columns": []
+    },
+    "hub.state_get": {
+      "sql": "SELECT value, updated_at FROM hub_state WHERE business_id = ?1 AND key = ?2",
+      "params": ["text", "text"],
+      "columns": ["blob", "int"]
+    },
+    "hub.state_put": {
+      "sql": "INSERT INTO hub_state (business_id, key, value, updated_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (business_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+      "params": ["text", "text", "blob", "int"],
+      "columns": []
+    },
+    "hub.label_get": {
+      "sql": "SELECT last FROM hub_labels WHERE business_id = ?1 AND day = ?2",
+      "params": ["text", "text"],
+      "columns": ["int"]
+    },
+    "hub.label_put": {
+      "sql": "INSERT INTO hub_labels (business_id, day, last, updated_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (business_id, day) DO UPDATE SET last = MAX(hub_labels.last, excluded.last), updated_at = excluded.updated_at",
+      "params": ["text", "text", "int", "int"],
+      "columns": []
+    },
+    "hub.label_purge": {
+      "sql": "DELETE FROM hub_labels WHERE business_id = ?1 AND updated_at < ?2",
+      "params": ["text", "int"],
+      "columns": []
+    },
+    "hub.outbox_get": {
+      "sql": "SELECT status, attempts, last_code FROM hub_outbox WHERE command_id = ?1 AND business_id = ?2",
+      "params": ["text", "text"],
+      "columns": ["text", "int", "text"]
+    },
+    "hub.replica_get": {
+      "sql": "SELECT op, version, data, hub_seq FROM hub_replica WHERE business_id = ?1 AND entity = ?2 AND entity_id = ?3",
+      "params": ["text", "text", "text"],
+      "columns": ["text", "int", "blob", "int"]
     }
   }
 }

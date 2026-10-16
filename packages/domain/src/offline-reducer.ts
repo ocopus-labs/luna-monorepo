@@ -129,6 +129,31 @@ export interface LocalOrder {
   localCommands: string[];
   /** Where the base of this row came from. */
   source: 'local' | 'server';
+  /** LAN-02: a merge under the hub folded this order into that one (it is cancelled). */
+  mergedIntoOrderId?: string;
+  /**
+   * LAN-02: which offline command created the order and added each line
+   * (command ids). The hub serves it with every order it applied, so a till
+   * acting on another till's order cites those commands in `dependsOn`: if
+   * the hub is lost and the tills reach the cloud on their own, the server
+   * defers the command until the order (or the line) exists instead of
+   * refusing it. Absent for orders the cloud made.
+   */
+  origin?: LocalOrderOrigin;
+}
+
+/** {@link LocalOrder.origin}. */
+export interface LocalOrderOrigin {
+  /** The `order.create` command. */
+  create?: string;
+  /** Line id → the command that added it (create or round). */
+  lines: Record<string, string>;
+  /**
+   * `order.merge` commands that folded another order into this one: money
+   * and status taken on the merged order wait for them at the server, so a
+   * payment never lands on the target before the source's lines do.
+   */
+  merges?: string[];
 }
 
 /** Everything the reducer needs to price like the server does. */
@@ -158,6 +183,8 @@ export const ORDER_SCOPED_KINDS: readonly OfflineCommandKind[] = [
   'order.status',
   'kds.itemStatus',
   'payment.record',
+  'order.transfer',
+  'order.merge',
 ];
 
 /** The order a command is about, or null (an `audit.event` without one). */
@@ -337,6 +364,10 @@ function createOrder(cmd: OfflineCommand, ctx: ReducerContext): LocalOrder | nul
     offlineFlags: [],
     localCommands: [],
     source: 'local',
+    origin: {
+      create: cmd.id,
+      lines: Object.fromEntries(items.filter((i) => i.id).map((i) => [i.id, cmd.id])),
+    },
   };
   return reprice(base, ctx);
 }
@@ -350,7 +381,25 @@ function addItems(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): 
   const fresh = priceLocalLines(p.items as SubmittedLine[], offline.lineIds ?? [], ctx).filter(
     (i) => i.id && !known.has(i.id),
   );
-  return reprice({ ...order, items: [...order.items, ...fresh] }, ctx);
+  return reprice(
+    { ...order, items: [...order.items, ...fresh], origin: withLines(order.origin, fresh, cmd.id) },
+    ctx,
+  );
+}
+
+/** Record which command added these lines (LAN-02 `origin`). */
+export function withLines(
+  origin: LocalOrderOrigin | undefined,
+  lines: ReadonlyArray<{ id: string }>,
+  commandId: string,
+): LocalOrderOrigin {
+  const next: LocalOrderOrigin = {
+    ...(origin?.create && { create: origin.create }),
+    lines: { ...origin?.lines },
+    ...(origin?.merges?.length && { merges: [...origin.merges] }),
+  };
+  for (const l of lines) if (l.id) next.lines[l.id] = commandId;
+  return next;
 }
 
 function kot(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
@@ -445,6 +494,57 @@ function payment(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
   });
 }
 
+
+/**
+ * LAN-02: move an order to another table (only under the hub, §10.4). The
+ * server re-checks the table at replay; here only open orders move.
+ */
+function transfer(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
+  if (isClosed(order.status)) return order;
+  const p = cmd.payload as Payload;
+  const tableId = str(p.targetTableId);
+  if (!tableId || tableId === order.tableId) return order;
+  return { ...order, tableId, tableNumber: str(p.targetTableNumber) ?? null };
+}
+
+/**
+ * LAN-02: fold `sourceOrderId` into this order (only under the hub). As the
+ * server's `mergeOrders`: both open, the source unpaid, every source line
+ * moves (ids kept), the target re-prices, the source is cancelled and points
+ * at the target. Anything else is a no-op (the server refuses it at replay).
+ */
+function merge(
+  state: OfflineOrdersState,
+  target: LocalOrder,
+  cmd: OfflineCommand,
+  ctx: ReducerContext,
+): OfflineOrdersState | null {
+  const sourceId = str((cmd.payload as Payload).sourceOrderId)?.toLowerCase();
+  const source = sourceId ? state[sourceId] : undefined;
+  if (!source || source.id === target.id) return null;
+  if (isClosed(target.status) || isClosed(source.status)) return null;
+  if (source.amountPaid > 0.0051 || source.paymentIds.length > 0) return null;
+  const known = new Set(target.items.map((i) => i.id));
+  const moved = source.items.filter((i) => !known.has(i.id));
+  const origin: LocalOrderOrigin = {
+    ...(target.origin?.create && { create: target.origin.create }),
+    lines: { ...source.origin?.lines, ...target.origin?.lines },
+    merges: [...(target.origin?.merges ?? []), cmd.id].slice(-16),
+  };
+  const merged = reprice({ ...target, items: [...target.items, ...moved], origin }, ctx);
+  const cancelled: LocalOrder = {
+    ...source,
+    status: 'cancelled',
+    balanceDue: 0,
+    mergedIntoOrderId: target.id,
+    updatedAt: cmd.capturedAt > source.updatedAt ? cmd.capturedAt : source.updatedAt,
+    localCommands: source.localCommands.includes(cmd.id)
+      ? source.localCommands
+      : [...source.localCommands, cmd.id],
+  };
+  return { ...state, [source.id]: cancelled, [target.id]: merged };
+}
+
 /**
  * Apply one command to the projection. Unknown orders (a command on an order
  * this device never saw) and kinds without a local effect leave the state as
@@ -461,6 +561,7 @@ export function applyCommand(
   // The same command twice (a rebase over a row that already folded it): no-op.
   if (state[orderId]?.localCommands.includes(command.id)) return state;
   let next: LocalOrder | null;
+  let base: OfflineOrdersState = state;
   try {
     if (command.kind === 'order.create') {
       if (state[orderId]) return state; // the same create twice: no-op
@@ -490,6 +591,15 @@ export function applyCommand(
         case 'payment.record':
           next = payment(order, command);
           break;
+        case 'order.transfer':
+          next = transfer(order, command);
+          break;
+        case 'order.merge': {
+          const after = merge(state, order, command, ctx);
+          if (after) base = after;
+          next = after ? after[orderId]! : order;
+          break;
+        }
         default:
           next = order;
       }
@@ -507,7 +617,7 @@ export function applyCommand(
       ? next.localCommands
       : [...next.localCommands, command.id],
   };
-  return { ...state, [orderId]: stamped };
+  return { ...base, [orderId]: stamped };
 }
 
 /** Fold commands, in order, onto a state. */
@@ -655,7 +765,34 @@ export function localOrderFromServer(raw: unknown): LocalOrder | null {
     offlineFlags: Array.isArray(o.offlineFlags) ? (o.offlineFlags as OfflineFlag[]) : [],
     localCommands: [],
     source: 'server',
+    ...(str(o.mergedIntoOrderId) && { mergedIntoOrderId: str(o.mergedIntoOrderId)!.toLowerCase() }),
+    ...(pickOrigin(o.origin) && { origin: pickOrigin(o.origin)! }),
   };
+}
+
+const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A server or hub copy's `origin`: command ids only (UUIDs), at most 400 lines. */
+function pickOrigin(v: unknown): LocalOrderOrigin | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const create = typeof o.create === 'string' && UUID_LIKE.test(o.create) ? o.create.toLowerCase() : undefined;
+  const lines: Record<string, string> = {};
+  if (o.lines && typeof o.lines === 'object' && !Array.isArray(o.lines)) {
+    for (const [line, cmd] of Object.entries(o.lines as Record<string, unknown>).slice(0, 400)) {
+      if (UUID_LIKE.test(line) && typeof cmd === 'string' && UUID_LIKE.test(cmd)) {
+        lines[line.toLowerCase()] = cmd.toLowerCase();
+      }
+    }
+  }
+  const merges = Array.isArray(o.merges)
+    ? o.merges
+        .filter((m): m is string => typeof m === 'string' && UUID_LIKE.test(m))
+        .map((m) => m.toLowerCase())
+        .slice(-16)
+    : [];
+  if (!create && Object.keys(lines).length === 0 && merges.length === 0) return null;
+  return { ...(create && { create }), lines, ...(merges.length && { merges }) };
 }
 
 /**

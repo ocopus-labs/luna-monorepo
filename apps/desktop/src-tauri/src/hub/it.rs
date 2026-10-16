@@ -29,11 +29,11 @@ use super::{Bind, HubOptions, RunningHub};
 use crate::error::CmdResult;
 use crate::store::Store;
 
-const BIZ: &str = "biz-0000-1111";
-const TOKEN: &str = "test-bearer-token-0123456789";
+pub(super) const BIZ: &str = "biz-0000-1111";
+pub(super) const TOKEN: &str = "test-bearer-token-0123456789";
 
-struct TestAuth {
-    signer: Arc<dyn HubSigner>,
+pub(super) struct TestAuth {
+    pub(super) signer: Arc<dyn HubSigner>,
 }
 
 impl CloudAuth for TestAuth {
@@ -48,7 +48,7 @@ impl CloudAuth for TestAuth {
     }
 }
 
-fn trusted(s: &TestSigner, mode: &str, hub: bool, revoked: bool) -> TrustedDevice {
+pub(super) fn trusted(s: &TestSigner, mode: &str, hub: bool, revoked: bool) -> TrustedDevice {
     TrustedDevice {
         id: s.device_id().into(),
         name: s.device_id().into(),
@@ -64,30 +64,34 @@ fn trusted(s: &TestSigner, mode: &str, hub: bool, revoked: bool) -> TrustedDevic
 // ── The fake cloud ──────────────────────────────────────────────────────
 
 #[derive(Default)]
-struct CloudLog {
+pub(super) struct CloudLog {
     /// Raw bodies of every `POST …/sync/commands`.
-    sync_bodies: Vec<String>,
-    applied: HashSet<String>,
-    heartbeats: Vec<Value>,
+    pub(super) sync_bodies: Vec<String>,
+    pub(super) applied: HashSet<String>,
+    /// LAN-02: every command id in the order the cloud first applied it.
+    pub(super) applied_order: Vec<String>,
+    pub(super) heartbeats: Vec<Value>,
     /// `view` query of every change-feed read.
-    feed_views: Vec<String>,
-    socket_auth_ok: bool,
+    pub(super) feed_views: Vec<String>,
+    pub(super) socket_auth_ok: bool,
 }
 
-struct FakeCloud {
+pub(super) struct FakeCloud {
     keys: Mutex<KeysResponse>,
     /// All changes; the cursor is the index after the last one returned.
-    changes: Mutex<Vec<Value>>,
+    pub(super) changes: Mutex<Vec<Value>>,
     /// Cursors below this answer 410.
     min_cursor: Mutex<usize>,
     page: usize,
-    log: Mutex<CloudLog>,
+    pub(super) log: Mutex<CloudLog>,
     events: broadcast::Sender<String>,
     hub_trust: TrustList,
-    refuse_sync: AtomicBool,
+    pub(super) refuse_sync: AtomicBool,
+    /// LAN-02: commands the cloud answers `deferred` (a dependency not yet there).
+    pub(super) defer: Mutex<HashSet<String>>,
 }
 
-type Cloud = Arc<FakeCloud>;
+pub(super) type Cloud = Arc<FakeCloud>;
 
 fn signed_by_hub(cloud: &FakeCloud, headers: &HeaderMap, method: &str, path: &str) -> bool {
     let h = |n: &str| headers.get(n).and_then(|v| v.to_str().ok());
@@ -181,7 +185,11 @@ async fn sync_commands(
         .iter()
         .map(|cmd| {
             let id = cmd["id"].as_str().unwrap().to_owned();
+            if c.defer.lock().unwrap().contains(&id) {
+                return json!({ "id": id, "outcome": "deferred", "code": "DEPENDENCY_PENDING" });
+            }
             let outcome = if log.applied.insert(id.clone()) {
+                log.applied_order.push(id.clone());
                 "applied"
             } else {
                 "replayed"
@@ -254,7 +262,37 @@ async fn socket(State(c): State<Cloud>, upgrade: WebSocketUpgrade) -> Response {
     })
 }
 
-async fn fake_cloud(
+/// LAN-02: the menu the hub prices with (the domain parity fixture's).
+const PARITY: &str =
+    include_str!("../../../../../packages/domain/test/fixtures/hub-runtime-parity.json");
+
+async fn menu_route(
+    State(c): State<Cloud>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    let path = format!("/api/v1/business/{id}/menu");
+    if !signed_by_hub(&c, &headers, "GET", &path) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let fixture: Value = serde_json::from_str(PARITY).unwrap();
+    Json(fixture["menu"].clone()).into_response()
+}
+
+async fn pricing_route(
+    State(c): State<Cloud>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    let path = format!("/api/v1/business/{id}/sync/pricing");
+    if !signed_by_hub(&c, &headers, "GET", &path) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let fixture: Value = serde_json::from_str(PARITY).unwrap();
+    Json(fixture["kit"].clone()).into_response()
+}
+
+pub(super) async fn fake_cloud(
     hub: &TestSigner,
     devices: Vec<TrustedDevice>,
 ) -> (Cloud, String, tokio::task::JoinHandle<()>) {
@@ -284,6 +322,7 @@ async fn fake_cloud(
         events,
         hub_trust,
         refuse_sync: AtomicBool::new(false),
+        defer: Mutex::new(HashSet::new()),
     });
     let app = Router::new()
         .route("/api/v1/business/{id}/devices/keys", get(keys_route))
@@ -291,6 +330,12 @@ async fn fake_cloud(
         .route("/api/v1/business/{id}/pos/changes", get(changes))
         .route("/api/v1/business/{id}/sync/commands", post(sync_commands))
         .route("/api/v1/devices/{id}/heartbeat", post(heartbeat))
+        .route("/api/v1/business/{id}/menu", get(menu_route))
+        .route("/api/v1/business/{id}/sync/pricing", get(pricing_route))
+        .route(
+            "/health/live",
+            get(|| async { Json(json!({ "status": "ok" })) }),
+        )
         .route("/socket.io/", get(socket))
         .with_state(Arc::clone(&cloud));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -365,6 +410,7 @@ async fn rig(name: &str, socket: bool, report: bool) -> Rig {
             mdns: false,
             report_status: report,
             cloud_socket: socket,
+            timing: Default::default(),
         },
     )
     .await
@@ -390,7 +436,7 @@ fn command(id: &str, device: &str, seq: i64) -> Value {
     })
 }
 
-async fn eventually(mut f: impl FnMut() -> bool) -> bool {
+pub(super) async fn eventually(mut f: impl FnMut() -> bool) -> bool {
     for _ in 0..100 {
         if f() {
             return true;
@@ -716,6 +762,7 @@ async fn only_the_designated_hub_starts() {
             mdns: false,
             report_status: false,
             cloud_socket: false,
+            timing: Default::default(),
         },
     )
     .await
@@ -742,6 +789,7 @@ async fn only_the_designated_hub_starts() {
             mdns: false,
             report_status: false,
             cloud_socket: false,
+            timing: Default::default(),
         },
     )
     .await

@@ -28,6 +28,10 @@ export const OFFLINE_COMMAND_KINDS = [
   'kds.itemStatus',
   'payment.record',
   'audit.event',
+  // LAN-02 (§10.4): only while the outlet hub is authority (one writer sees
+  // every order), each naming that hub in `payload.offline.hub`.
+  'order.transfer',
+  'order.merge',
 ] as const;
 export type OfflineCommandKind = (typeof OFFLINE_COMMAND_KINDS)[number];
 
@@ -154,6 +158,12 @@ export interface OfflineCommandFields {
    */
   settles?: true;
   stockOverrideReason?: 'offline';
+  /**
+   * LAN-02 (`order.transfer`, `order.merge`): the device id of the outlet hub
+   * that was authority when the till captured it. Transfers and merges are
+   * offline only under a hub (§2.2): one writer saw every order.
+   */
+  hub?: string;
 }
 
 export interface OfflineCommandClock {
@@ -493,6 +503,7 @@ export function offlineFieldsOf(
     'capturedTotal',
     'stockOverrideReason',
     'settles',
+    'hub',
   ]);
   for (const key of Object.keys(raw)) if (!allowed.has(key)) return null;
   if (raw.orderId !== undefined) {
@@ -564,6 +575,10 @@ export function offlineFieldsOf(
   if (raw.stockOverrideReason !== undefined) {
     if (raw.stockOverrideReason !== 'offline') return null;
     out.stockOverrideReason = 'offline';
+  }
+  if (raw.hub !== undefined) {
+    if (typeof raw.hub !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(raw.hub)) return null;
+    out.hub = raw.hub;
   }
   return out;
 }

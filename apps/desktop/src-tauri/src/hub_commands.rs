@@ -78,7 +78,14 @@ pub async fn serve_start(
     let mut guard = state.hub.lock().await;
     if let Some(running) = guard.as_ref() {
         if running.core.business_id == business_id && running.status().running {
-            return Ok(running.status());
+            let status = running.status();
+            let addr = running.addresses.first().copied();
+            let signer = running.core.signer.clone();
+            drop(guard);
+            if let Some(addr) = addr {
+                follow_local(&app, &state, &business_id, addr, signer);
+            }
+            return Ok(status);
         }
     }
     if let Some(old) = guard.take() {
@@ -92,17 +99,106 @@ pub async fn serve_start(
         cloud,
         store,
         HubOptions {
-            business_id,
+            business_id: business_id.clone(),
             bind: hub::Bind::Private(hub::HUB_PORT),
             mdns: true,
             report_status: true,
             cloud_socket: true,
+            timing: Default::default(),
         },
     )
     .await?;
     let status = running.status();
+    let addr = running.addresses.first().copied();
+    let signer = running.core.signer.clone();
     *guard = Some(running);
+    drop(guard);
+    // LAN-02: this PC's own screens use the hub it runs, like any till.
+    if let Some(addr) = addr {
+        follow_local(&app, &state, &business_id, addr, signer);
+    }
     Ok(status)
+}
+
+/// LAN-02: the hub PC's own till and kitchen screens follow the hub it runs
+/// (over one of its own private addresses, with its own pinned key), so
+/// while the hub is authority they send to it and read its replica too.
+fn follow_local(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    business_id: &str,
+    addr: SocketAddr,
+    signer: Arc<dyn HubSigner>,
+) {
+    {
+        let guard = state.hub_client.lock().unwrap();
+        if guard
+            .as_ref()
+            .is_some_and(|h| h.local && h.business_id == business_id)
+        {
+            return;
+        }
+    }
+    let me = signer.device_id().to_owned();
+    let (stop_tx, stop_rx) = watch::channel(false);
+    let status = Arc::new(Mutex::new(ClientStatus::idle(
+        "searching",
+        Some(me.clone()),
+    )));
+    let link: Arc<tokio::sync::RwLock<Option<HubLink>>> = Arc::new(tokio::sync::RwLock::new(None));
+    *state.hub_client.lock().unwrap() = Some(ClientHandle {
+        business_id: business_id.to_owned(),
+        link: Arc::clone(&link),
+        status: Arc::clone(&status),
+        stop: stop_tx,
+        local: true,
+    });
+    let app = app.clone();
+    let business_id = business_id.to_owned();
+    tauri::async_runtime::spawn(async move {
+        let mut stop = stop_rx;
+        loop {
+            if *stop.borrow() {
+                return;
+            }
+            let spki = signer.spki_der().to_vec();
+            if let Ok(hub_link) =
+                HubLink::connect(addr, &business_id, &me, &spki, Arc::clone(&signer)).await
+            {
+                *link.write().await = Some(hub_link.clone());
+                set_status(
+                    &app,
+                    &status,
+                    ClientStatus {
+                        state: "connected",
+                        hub_device_id: Some(me.clone()),
+                        address: Some(addr.to_string()),
+                        source: Some(Source::Local),
+                    },
+                );
+                let emitter = app.clone();
+                let on_event = move |text: String| {
+                    let payload: serde_json::Value =
+                        serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
+                    let _ = emitter.emit_to("main", HUB_EVENT, payload);
+                };
+                tokio::select! {
+                    _ = hub_link.subscribe(&on_event) => {}
+                    _ = stop.changed() => return,
+                }
+                *link.write().await = None;
+                set_status(
+                    &app,
+                    &status,
+                    ClientStatus::idle("searching", Some(me.clone())),
+                );
+            }
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+                _ = stop.changed() => return,
+            }
+        }
+    });
 }
 
 pub async fn serve_stop(state: Arc<AppState>) -> CmdResult<()> {
@@ -145,6 +241,8 @@ pub struct ClientHandle {
     link: Arc<tokio::sync::RwLock<Option<HubLink>>>,
     status: Arc<Mutex<ClientStatus>>,
     stop: watch::Sender<bool>,
+    /// LAN-02: the hub PC following its own hub.
+    local: bool,
 }
 
 impl Drop for ClientHandle {
@@ -211,7 +309,15 @@ pub async fn client_start(
         return Ok(ClientStatus::idle("none", None));
     };
     if hub_id == me {
-        *state.hub_client.lock().unwrap() = None;
+        // The hub PC: its screens follow the hub it runs (`follow_local`,
+        // started with the hub); keep that link if it's there.
+        let mut guard = state.hub_client.lock().unwrap();
+        if !guard
+            .as_ref()
+            .is_some_and(|h| h.local && h.business_id == business_id)
+        {
+            *guard = None;
+        }
         return Ok(ClientStatus::idle("self", Some(hub_id)));
     }
     let Some(spki) = trust.hub_spki() else {
@@ -232,6 +338,7 @@ pub async fn client_start(
         link: Arc::clone(&link),
         status: Arc::clone(&status),
         stop: stop_tx,
+        local: false,
     };
     let initial = status.lock().unwrap().clone();
     *state.hub_client.lock().unwrap() = Some(handle);
@@ -372,6 +479,50 @@ pub async fn client_send(state: Arc<AppState>, body: String) -> CmdResult<SendRe
     let current = link.read().await.clone();
     let hub_link = current.ok_or_else(|| CmdError::new("HUB_UNREACHABLE", "No hub connection."))?;
     let (status, bytes) = hub_link.send_commands(body.into_bytes()).await?;
+    Ok(SendReply {
+        status,
+        body: String::from_utf8_lossy(&bytes).into_owned(),
+    })
+}
+
+async fn current_link(state: &AppState) -> CmdResult<HubLink> {
+    let link = {
+        let guard = state.hub_client.lock().unwrap();
+        guard.as_ref().map(|h| Arc::clone(&h.link))
+    }
+    .ok_or_else(|| CmdError::new("HUB_UNREACHABLE", "No hub connection."))?;
+    let current = link.read().await.clone();
+    current.ok_or_else(|| CmdError::new("HUB_UNREACHABLE", "No hub connection."))
+}
+
+/// LAN-02: the next outlet call label from the hub (`H12`), or None when the
+/// hub isn't authority (the till then uses its own device label).
+pub async fn client_label(state: Arc<AppState>, day: String) -> CmdResult<Option<String>> {
+    let hub_link = current_link(&state).await?;
+    let (status, body) = hub_link.label(&day).await?;
+    if status != 200 {
+        return Ok(None);
+    }
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+    Ok(v["callLabel"]
+        .as_str()
+        .filter(|l| {
+            l.len() >= 2
+                && l.len() <= 5
+                && l.starts_with('H')
+                && l[1..].bytes().all(|b| b.is_ascii_digit())
+        })
+        .map(str::to_owned))
+}
+
+/// LAN-02: read the outlet replica (`since` = None: the whole state; else
+/// the rows changed after that hub seq). The hub's JSON answer, as text.
+pub async fn client_read(state: Arc<AppState>, since: Option<i64>) -> CmdResult<SendReply> {
+    let hub_link = current_link(&state).await?;
+    let (status, bytes) = match since {
+        None => hub_link.state().await?,
+        Some(s) => hub_link.changes(s.max(0)).await?,
+    };
     Ok(SendReply {
         status,
         body: String::from_utf8_lossy(&bytes).into_owned(),

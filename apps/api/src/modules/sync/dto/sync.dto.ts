@@ -315,3 +315,38 @@ export class SyncAuditPayloadDto {
   @Max(1_000_000)
   count?: number;
 }
+
+/**
+ * LAN-02 `order.transfer`: move an open order to another table. Offline only
+ * while the outlet hub was authority (`payload.offline.hub`, §10.4); the
+ * server re-checks the table at replay. `targetTableNumber` is what the till
+ * showed (display only: the server uses its own table row).
+ */
+export class SyncTransferPayloadDto {
+  @IsString()
+  @MaxLength(64)
+  orderId: string;
+
+  @IsString()
+  @MaxLength(64)
+  targetTableId: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  targetTableNumber?: string;
+}
+
+/**
+ * LAN-02 `order.merge`: fold `sourceOrderId` into `orderId` (the target).
+ * Offline only under the hub; MANAGER+ as online; the source must be unpaid.
+ */
+export class SyncMergePayloadDto {
+  @IsString()
+  @MaxLength(64)
+  orderId: string;
+
+  @IsString()
+  @MaxLength(64)
+  sourceOrderId: string;
+}

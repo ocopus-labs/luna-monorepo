@@ -55,6 +55,8 @@
     "allow-hub-client-stop",
     "allow-hub-client-status",
     "allow-hub-client-send",
-    "allow-hub-client-set-address"
+    "allow-hub-client-set-address",
+    "allow-hub-client-label",
+    "allow-hub-client-read"
   ]
 }
