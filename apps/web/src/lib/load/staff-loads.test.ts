@@ -29,6 +29,7 @@ function event(path: string, routes: Routes) {
     url: new URL(`http://app.test${path}`),
     fetch: fakeFetch(routes) as unknown as typeof fetch,
     depends: vi.fn(),
+    untrack: <T>(fn: () => T) => fn(),
     parent: async () => ({}),
     setHeaders: vi.fn(),
   } as never;

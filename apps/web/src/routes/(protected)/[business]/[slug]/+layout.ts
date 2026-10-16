@@ -32,7 +32,13 @@ import type { LayoutLoad } from './$types';
  * first request and in the browser (or the SPA) after that.
  */
 export const load: LayoutLoad = async (event) => {
-  const { params, url } = event;
+  const { params } = event;
+  // The URL is only read for redirects (returnTo, the canonical type
+  // segment), never for what this layout loads: untracked, so moving
+  // between pages of one business doesn't re-run the context, capability
+  // and business-list reads (a tablet waited 2-10 s per tap on them). The
+  // type segment is `params.business`, which still re-runs it.
+  const url = event.untrack(() => event.url);
   event.depends(`app:business-context:${params.slug}`);
   const api = loadApi(event);
 
