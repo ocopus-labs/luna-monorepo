@@ -34,6 +34,10 @@ const CONSENT_PATH = '/consent';
  */
 export const load: LayoutLoad = async (event) => {
   event.depends('app:session');
+  // Read untracked: the URL only shapes redirects (returnTo, the consent
+  // skip), so a client navigation doesn't re-run the session, consent,
+  // profile and maintenance reads on every page change.
+  const url = event.untrack(() => event.url);
   const api = loadApi(event);
   let session: StaffSession | null;
   try {
@@ -69,11 +73,11 @@ export const load: LayoutLoad = async (event) => {
   if (!session) {
     // The SPA's bearer token is stale (expired, revoked): drop it (TAURI-02).
     await bearerTransport()?.forgetSession();
-    redirect(303, loginUrl(returnToFromUrl(event.url)));
+    redirect(303, loginUrl(returnToFromUrl(url)));
   }
 
   const impersonatedBy = session.session.impersonatedBy ?? null;
-  const checkConsent = !impersonatedBy && event.url.pathname !== CONSENT_PATH;
+  const checkConsent = !impersonatedBy && url.pathname !== CONSENT_PATH;
   // Neither read blocks the shell: a failed consent read doesn't lock anyone
   // out (the next load asks again), and a failed profile read only hides the
   // pending-deletion banner until then.
@@ -87,9 +91,9 @@ export const load: LayoutLoad = async (event) => {
     impersonatedBy ? fetchImpersonationState(api.staff).catch(() => null) : null,
     ownAdmin ? null : fetchMaintenance(api.staff).catch(() => null),
   ]);
-  if (maintenance?.on) redirect(303, maintenanceUrl(returnToFromUrl(event.url)));
+  if (maintenance?.on) redirect(303, maintenanceUrl(returnToFromUrl(url)));
   if (effective && REQUIRED_CONSENTS.some((type) => effective[type] !== true)) {
-    redirect(303, `${CONSENT_PATH}?returnTo=${encodeURIComponent(returnToFromUrl(event.url))}`);
+    redirect(303, `${CONSENT_PATH}?returnTo=${encodeURIComponent(returnToFromUrl(url))}`);
   }
 
   const { user } = session;
