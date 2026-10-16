@@ -5,6 +5,8 @@
   import { appLock } from '$lib/device/app-lock.svelte';
   import { bearerTransport } from '$lib/session/transport';
   import { offlineMode } from './read-only.svelte';
+  import { reachability } from './reachability.svelte';
+  import { offlineState } from './status.svelte';
   import { offlineWrite } from './write-gate.svelte';
   import { offlineOutbox } from './outbox.svelte';
 
@@ -25,9 +27,7 @@
   let retrying = $state(false);
 
   const gate = $derived(offlineWrite.gate);
-  const tz = $derived(
-    gate?.ok ? gate.claims.tz : (gate?.claims?.tz ?? offlineMode.timeZone ?? undefined),
-  );
+  const tz = $derived(gate?.ok ? gate.claims.tz : (gate?.claims?.tz ?? offlineState.timeZone));
 
   function fmt(at: number | null, withDay = false): string | null {
     if (!at) return null;
@@ -44,8 +44,10 @@
     }
   }
 
-  const savedAt = $derived(fmt(offlineMode.savedAt));
+  const savedAt = $derived(fmt(offlineState.savedAt));
   const until = $derived(fmt(gate?.ok ? gate.expiresAt : (gate?.expiresAt ?? null), true));
+  // OFF-04b: what this device still has to send (orders, KOTs, payments).
+  const toSend = $derived(offlineOutbox.unsent());
   const sessionUser = $derived(appLock.status?.sessionUser ?? null);
   const activeUser = $derived(appLock.activeUser);
   const someoneElse = $derived(!!activeUser && !!sessionUser && activeUser !== sessionUser);
@@ -56,9 +58,16 @@
       (appLock.status?.users.length ?? 0) > 0,
   );
 
+  /**
+   * One calm line (OFF-04b): "Offline · showing what this device saved at
+   * 10:42 · 3 to send", then one sentence on whether this device can sell
+   * offline right now. Red only when offline billing actually stopped.
+   */
   const notice = $derived.by(
     (): { tone: 'warning' | 'destructive'; title: string; body: string } => {
-      const saved = `Showing what this device saved${savedAt ? ` at ${savedAt}` : ''}.`;
+      const title = `Offline · showing what this device saved${savedAt ? ` at ${savedAt}` : ''}${
+        toSend > 0 ? ` · ${toSend} to send` : ''
+      }.`;
       if (
         !gate ||
         (!gate.ok &&
@@ -66,49 +75,50 @@
       ) {
         return {
           tone: 'warning',
-          title: 'Offline · read only.',
-          body: `${saved} Orders, payments and changes wait for the connection.`,
+          title,
+          body: 'Orders, payments and changes wait for the connection.',
         };
       }
       if (gate.ok) {
         const soon = gate.expiringSoon && until ? ` Connect before ${until} to keep billing.` : '';
+        const who = until
+          ? `${gate.staff.name} can sell offline until ${until}.`
+          : `${gate.staff.name} can sell offline.`;
         return {
           tone: 'warning',
-          title: until
-            ? `Offline · ${gate.staff.name} unlocked until ${until}.`
-            : `Offline · ${gate.staff.name} unlocked.`,
+          title,
           body: offlineOutbox.runtime
-            ? `${saved} Orders, KOTs and payments (cash, card on the terminal, UPI on the QR) are kept on this till and sent when the connection is back.${soon}`
-            : `${saved} New orders and payments wait for the connection.${soon}`,
+            ? `${who} Orders, KOTs and payments (cash, card on the terminal, UPI on the QR) stay on this device and send when the connection is back.${soon}`
+            : `${who} New orders and payments wait for the connection.${soon}`,
         };
       }
       switch (gate.reason) {
         case 'clock-back':
           return {
             tone: 'destructive',
-            title: 'The device clock changed.',
-            body: 'Offline billing is stopped. Connect to the internet to continue.',
+            title,
+            body: 'The device clock changed, so offline billing is stopped. Connect to the internet to continue.',
           };
         case 'grant-expired':
           return {
             tone: 'destructive',
-            title: 'Offline billing stopped.',
-            body: `${saved} Connect to the internet to continue.`,
+            title,
+            body: 'Offline billing stopped. Connect to the internet to continue.',
           };
         case 'not-in-grant':
           return {
             tone: 'warning',
-            title: 'Offline · read only.',
-            body: `${saved} The person unlocked here can’t sell offline on this device.`,
+            title,
+            body: 'The person unlocked here can’t sell offline on this device.',
           };
         default:
           return {
             tone: 'warning',
-            title: 'Offline · read only.',
+            title,
             body:
               (appLock.status?.users.length ?? 0) > 0
-                ? `${saved} Unlock with your PIN to work offline${until ? ` until ${until}` : ''}.`
-                : `${saved} To work offline, set a device PIN in This device while online.`,
+                ? `Unlock with your PIN to sell offline${until ? ` until ${until}` : ''}.`
+                : 'To sell offline, set a device PIN in This device while online.',
           };
       }
     },
@@ -118,7 +128,9 @@
     retrying = true;
     try {
       await offlineWrite.evaluate().catch(() => undefined);
-      await invalidateAll();
+      // A drop while open: ask the server; a cold offline start reloads every load.
+      const back = await reachability.check();
+      if (back || offlineMode.readOnly) await invalidateAll();
     } finally {
       retrying = false;
     }
@@ -139,7 +151,7 @@
   }
 </script>
 
-{#if offlineMode.readOnly}
+{#if offlineState.active}
   <section
     aria-label="Offline"
     data-offline-banner

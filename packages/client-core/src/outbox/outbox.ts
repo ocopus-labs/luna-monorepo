@@ -218,6 +218,12 @@ export interface LocalOrderView {
   readonly summary: SyncedSummary;
   /** A full server copy has been applied (the row is no longer purely local). */
   readonly hasServerCopy: boolean;
+  /**
+   * OFF-04b: what the last full server copy held (money recorded, payment
+   * status), so a screen adding this device's unsent work onto saved server
+   * figures counts only what the server doesn't know yet. Null without one.
+   */
+  readonly serverCopy?: { readonly amountPaid: number; readonly paymentStatus: string } | null;
 }
 
 interface LocalWrapper {
@@ -262,11 +268,18 @@ export function rowCommand(row: { canonical: string }): OfflineCommand {
 function viewOf(rec: OrdersLocalRecord): LocalOrderView | null {
   const local = parseJson<LocalWrapper>(rec.local);
   if (!local?.order) return null;
+  const server = rec.server !== null ? parseJson<ServerWrapper>(rec.server) : null;
   return {
     order: local.order,
     pendingCount: rec.pendingCount,
     summary: local.summary ?? { flags: [] },
     hasServerCopy: rec.server !== null,
+    serverCopy: server?.order
+      ? {
+          amountPaid: Number(server.order.amountPaid) || 0,
+          paymentStatus: String(server.order.paymentStatus ?? ''),
+        }
+      : null,
   };
 }
 

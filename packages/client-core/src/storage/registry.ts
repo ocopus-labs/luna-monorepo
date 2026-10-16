@@ -184,6 +184,20 @@ export const STORAGE_KEYS = {
     maxAgeMs: 30 * 24 * 60 * 60 * 1000,
   },
   /**
+   * OFF-04b: how many outbox commands each business still has to send from
+   * this device (business ids and counts only), so an owner's phone keeps
+   * draining business A's offline sales while B is open, and a manager
+   * demoted since still sends what they took.
+   */
+  offlineUnsent: {
+    name: 'offline-unsent',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+    maxAgeMs: 30 * 24 * 60 * 60 * 1000,
+  },
+  /**
    * Device PIN lockouts not yet uploaded as `audit.event` (OFF-04, §6.5):
    * staff user ids only, at most 20; emptied as they upload.
    */

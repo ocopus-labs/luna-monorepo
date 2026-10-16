@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
+  CLIENT_CHANNELS,
   OFFLINE_GRANT_ISSUER,
   OFFLINE_GRANT_TYPE,
   OFFLINE_MAX_PIN_USERS_PER_DEVICE,
@@ -32,6 +33,7 @@ import {
   type OfflineGrantKeyring,
 } from 'src/lib/auth/offline-grant-keys';
 import { isBusinessBlocked, type UserSession } from 'src/lib/common';
+import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
 // From its file, not the barrel: specs stub 'src/lib/common'.
 import { isUniqueViolation } from 'src/lib/common/utils/idempotency.util';
 import {
@@ -48,6 +50,37 @@ import type {
 
 /** DI token for the signing keyring (env-loaded; tests inject their own). */
 export const OFFLINE_GRANT_KEYRING = Symbol('OFFLINE_GRANT_KEYRING');
+
+/**
+ * What the grant request says about itself beyond the device signature
+ * (OFF-04b): the business a personal device asks for, and the app build
+ * header (`x-ocopus-client`) its native shell sends.
+ */
+export interface OfflineGrantRequest {
+  businessId?: string | null;
+  client?: string | null;
+}
+
+/** OFF-04b: on their own device, only MANAGER and above sell offline. */
+export function isPersonalOfflineRole(
+  role: string | null | undefined,
+): boolean {
+  return (
+    isOfflineGrantRole(role) &&
+    getRoleRank(role) >= getRoleRank(USER_ROLES.MANAGER)
+  );
+}
+
+/**
+ * The app build header names a native shell (never a browser or the PWA).
+ * Defence in depth beside the client gate: a header is not proof, but every
+ * command is still signed by the device key and checked again at replay.
+ */
+export function isNativeClient(header: string | null | undefined): boolean {
+  if (typeof header !== 'string') return false;
+  const channel = header.split('/')[0]?.trim().toLowerCase() ?? '';
+  return (CLIENT_CHANNELS as readonly string[]).includes(channel);
+}
 
 /** Who did it, from where (audit rows). */
 export interface OfflineAuditContext {
@@ -97,7 +130,11 @@ export class OfflineGrantService {
     device: RequestDevice | null,
     session: UserSession,
     now: Date = new Date(),
+    request: OfflineGrantRequest = {},
   ): Promise<OfflineGrantResponseDto> {
+    if (device?.kind === 'personal') {
+      return this.issuePersonal(deviceId, device, session, now, request);
+    }
     const { restaurantId } = this.assertSharedDevice(deviceId, device, session);
     const signing = this.keyring.signing;
     if (!signing) {
@@ -155,8 +192,198 @@ export class OfflineGrantService {
       }),
       this.ensureDeviceCode(restaurantId, deviceId, row.seriesCode),
     ]);
-    const currency = business.currency || 'INR';
+    return this.sign(now, signing, session.user.id, {
+      deviceId,
+      restaurantId,
+      business,
+      settings,
+      staff,
+      menuRevision: menu?.revision ?? 0,
+      deviceCode,
+      mode: isDeviceMode(row.mode) ? row.mode : 'counter',
+    });
+  }
 
+  /**
+   * OFF-04b (offline-write-brief §2.1, user decision 2026-10-16): an owner's
+   * or manager's **own** device in the apps sells offline like a till. The
+   * device must be registered to the caller, signed by its key, with a
+   * session made on it, from a native shell (`x-ocopus-client`), and the
+   * caller must be MANAGER+ in the business they name, which has offline on.
+   * The grant lists only that person, with their role's caps; same window,
+   * limits, signing and replay checks as a shared device. No device code (a
+   * personal device can serve several businesses and codes are per business):
+   * its offline orders carry no local reference or call label.
+   */
+  private async issuePersonal(
+    deviceId: string,
+    device: RequestDevice,
+    session: UserSession,
+    now: Date,
+    request: OfflineGrantRequest,
+  ): Promise<OfflineGrantResponseDto> {
+    const userId = session.user.id;
+    const ineligible = (message: string) =>
+      new ForbiddenException({
+        code: 'OFFLINE_GRANT_DEVICE_INELIGIBLE',
+        message,
+      });
+    if (device.id !== deviceId) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'A device can only ask for itself.',
+      });
+    }
+    if (device.userId !== userId) {
+      throw ineligible('This device belongs to someone else.');
+    }
+    if (session.session?.impersonatedBy) {
+      throw new ForbiddenException({
+        code: 'OFFLINE_ROLE_INELIGIBLE',
+        message: 'A support session can’t work offline.',
+      });
+    }
+    if (session.session?.deviceId !== device.id) {
+      throw new ForbiddenException({
+        code: 'DEVICE_SIGN_IN_FORBIDDEN',
+        message: 'Sign in on this device first.',
+      });
+    }
+    if (!isNativeClient(request.client)) {
+      throw ineligible('Offline selling works only in the app.');
+    }
+    const restaurantId =
+      typeof request.businessId === 'string' ? request.businessId.trim() : '';
+    if (!restaurantId) {
+      throw ineligible('Say which business this device sells offline for.');
+    }
+    const signing = this.keyring.signing;
+    if (!signing) {
+      throw new HttpException(
+        {
+          code: 'OFFLINE_GRANT_UNAVAILABLE',
+          message:
+            'Offline mode is not available right now. Online use is unaffected.',
+        },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+
+    const row = await this.prisma.device.findFirst({
+      where: { id: deviceId, kind: 'personal', userId },
+      select: { id: true, revokedAt: true, wipeRequestedAt: true },
+    });
+    if (!row) throw DEVICE_NOT_FOUND();
+    if (row.revokedAt) throw DEVICE_REVOKED(!!row.wipeRequestedAt);
+    // Fresh (uncached) membership first: a stranger learns nothing about the
+    // business, and a demotion takes effect on the next grant.
+    const membership = await resolveBusinessMembership(
+      this.prisma,
+      userId,
+      restaurantId,
+    );
+    if (!membership) {
+      throw new ForbiddenException({
+        code: 'BUSINESS_ACCESS_DENIED',
+        message: 'You do not have access to this business',
+      });
+    }
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: {
+        status: true,
+        timezone: true,
+        currency: true,
+        settings: true,
+        address: true,
+      },
+    });
+    assertBusinessUsable(business?.status);
+    if (!isPersonalOfflineRole(membership.role)) {
+      throw new ForbiddenException({
+        code: 'OFFLINE_ROLE_INELIGIBLE',
+        message:
+          'On your own device, only owners and managers can sell offline.',
+      });
+    }
+    // Access through a franchise alone (no member row here): replay checks
+    // membership against the member row, so every offline sale would be
+    // rejected at sync. Refused up front instead of taking money that can't land.
+    if (membership.franchiseAccess && !membership.id) {
+      throw new ForbiddenException({
+        code: 'OFFLINE_ROLE_INELIGIBLE',
+        message:
+          'Offline selling needs you to be a member of this business, not only of its franchise.',
+      });
+    }
+    const settings = offlineSettingsOf(business.settings, business.currency);
+    if (!settings.enabled) {
+      throw new ForbiddenException({
+        code: 'OFFLINE_GRANT_DISABLED',
+        message: 'Offline selling is turned off for this business.',
+      });
+    }
+    const caps = offlineCapsFor(membership.role, settings);
+    if (!caps) {
+      throw new ForbiddenException({
+        code: 'OFFLINE_ROLE_INELIGIBLE',
+        message: 'Your role can’t work offline.',
+      });
+    }
+    const [user, menu] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true },
+      }),
+      this.prisma.menuItem.findFirst({
+        where: { restaurantId },
+        orderBy: { createdAt: 'asc' },
+        select: { revision: true },
+      }),
+    ]);
+    const staff: OfflineGrantStaff[] = [
+      {
+        uid: userId,
+        name: displayName(user?.name),
+        role: membership.role as OfflineGrantStaff['role'],
+        caps,
+      },
+    ];
+    return this.sign(now, signing, userId, {
+      deviceId,
+      restaurantId,
+      business,
+      settings,
+      staff,
+      menuRevision: menu?.revision ?? 0,
+      deviceCode: null,
+      mode: 'counter',
+    });
+  }
+
+  /** Sign the claims and record the grant (replay reads the stored claims). */
+  private async sign(
+    now: Date,
+    signing: NonNullable<OfflineGrantKeyring['signing']>,
+    issuedTo: string,
+    g: {
+      deviceId: string;
+      restaurantId: string;
+      business: {
+        timezone: string | null;
+        currency: string | null;
+        settings: unknown;
+        address: unknown;
+      };
+      settings: OfflineSettings;
+      staff: OfflineGrantStaff[];
+      menuRevision: number;
+      deviceCode: string | null;
+      mode: OfflineGrantClaims['device']['mode'];
+    },
+  ): Promise<OfflineGrantResponseDto> {
+    const { deviceId, restaurantId, business, settings, staff } = g;
+    const currency = business.currency || 'INR';
     const iat = Math.floor(now.getTime() / 1000);
     const exp = iat + settings.windowHours * 3600;
     const claims: OfflineGrantClaims = {
@@ -169,13 +396,13 @@ export class OfflineGrantService {
       nbf: iat,
       exp,
       srv: now.toISOString(),
-      deviceCode,
+      deviceCode: g.deviceCode,
       tz: business.timezone || 'UTC',
       fyStart: fyStartOf(business),
-      menuRevision: menu?.revision ?? 0,
+      menuRevision: g.menuRevision,
       taxVersion: settingsVersionOf(business.settings, 'tax'),
       staff,
-      device: { mode: isDeviceMode(row.mode) ? row.mode : 'counter' },
+      device: { mode: g.mode },
       limits: offlineGrantLimitsOf(settings, currency),
     };
     const grant = signOfflineGrant(claims, signing);
@@ -186,7 +413,7 @@ export class OfflineGrantService {
         id: claims.jti,
         restaurantId,
         deviceId,
-        issuedTo: session.user.id,
+        issuedTo,
         kid: signing.kid,
         issuedAt,
         expiresAt,
@@ -484,7 +711,8 @@ function displayName(name: string | null | undefined): string {
     .trim();
   // A profile name that is really an email address or a phone number would
   // put contact details on every device in the outlet: show the fallback.
-  if (!clean || clean.includes('@') || /\+?\d[\d\s()-]{6,}\d/.test(clean)) {
+  // Any separators (spaces, dots, slashes): seven digits or more is a number.
+  if (!clean || clean.includes('@') || clean.replace(/\D/g, '').length >= 7) {
     return 'Team member';
   }
   return clean.slice(0, NAME_MAX);

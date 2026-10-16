@@ -178,7 +178,7 @@ test.describe('the app: grant, PIN, offline unlock @spa', () => {
       const banner = page.locator('[data-offline-banner]').first();
       await expect(banner).toBeVisible({ timeout: 20_000 });
       await expect(banner).toHaveAttribute('data-offline-writable', 'true', { timeout: 15_000 });
-      await expect(banner).toContainText('unlocked until');
+      await expect(banner).toContainText('can sell offline until');
       await page.screenshot({ path: test.info().outputPath('pos-offline-writable.png') });
 
       // The clock set back two hours: writes blocked.

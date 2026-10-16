@@ -10,7 +10,7 @@
   import { IS_SPA } from '$lib/platform';
   import { clearServiceWorkerRuntime } from '$lib/pwa/clear-runtime';
   import { forgetImageRefs, photoPrefetchEnabled, setPhotoPrefetch } from '$lib/pwa/offline-images';
-  import { readShared } from '$lib/device/profile.svelte';
+  import { deviceProfile, readShared } from '$lib/device/profile.svelte';
   import { offlineReadiness, readinessText } from '$lib/offline/readiness.svelte';
 
   /**
@@ -62,7 +62,12 @@
   // to has what the offline screens need saved, and since when. The tenant
   // shell saves it in the background whenever the business opens online.
   const shared = IS_SPA ? readShared() : null;
-  const sharedId = shared?.business.id ?? null;
+  // OFF-04b: a personal device (an owner's or manager's own phone or tablet)
+  // gets the same line for the business it last opened.
+  const readyBusiness = $derived(
+    shared?.business ?? (IS_SPA ? (deviceProfile.personal?.lastBusiness ?? null) : null),
+  );
+  const sharedId = $derived(readyBusiness?.id ?? null);
   // What the business shell last found (it saves in the background whenever
   // the business opens online); this page sits outside the business shell.
   const readiness = $derived(
@@ -163,7 +168,7 @@
       </div>
     </div>
 
-    {#if shared}
+    {#if readyBusiness && (shared || readiness)}
       <div
         class="flex items-start gap-3"
         data-offline-readiness={readiness?.ready ? 'ready' : 'not-ready'}
@@ -177,8 +182,13 @@
             {readinessText(readiness, undefined)}
           </p>
           <p class="text-sm text-pretty text-muted-foreground">
-            {shared.business.name}: the menu, tables and open orders this till needs without the
-            internet. It saves again every time the business opens online.
+            {#if shared}
+              {shared.business.name}: the menu, tables and open orders this till needs without the
+              internet. It saves again every time the business opens online.
+            {:else}
+              {readyBusiness.name}: what this device shows without the internet (for owners and
+              managers, today’s figures too). It saves again every time the business opens online.
+            {/if}
           </p>
         </div>
       </div>

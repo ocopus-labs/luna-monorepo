@@ -8962,10 +8962,14 @@ export interface paths {
         put?: never;
         /**
          * A fresh signed grant for this device (sliding: the app asks on every
-         *     online start and hourly). 403 `OFFLINE_GRANT_DEVICE_INELIGIBLE` on a
-         *     personal device, 401 `DEVICE_REVOKED` on a removed one, 403
-         *     `BUSINESS_SUSPENDED`, `OFFLINE_GRANT_DISABLED`, `OFFLINE_ROLE_INELIGIBLE`;
-         *     503 `OFFLINE_GRANT_UNAVAILABLE` without a signing key.
+         *     online start and hourly). A shared device sends no body. A personal
+         *     device (OFF-04b) of an owner or manager, in a native app build, names
+         *     the business (`{ businessId }`); its grant lists only that person.
+         *     403 `OFFLINE_GRANT_DEVICE_INELIGIBLE` (someone else's device, a browser,
+         *     no business named), 401 `DEVICE_REVOKED` on a removed one, 403
+         *     `BUSINESS_ACCESS_DENIED`, `BUSINESS_SUSPENDED`, `OFFLINE_GRANT_DISABLED`,
+         *     `OFFLINE_ROLE_INELIGIBLE` (STAFF on their own device); 503
+         *     `OFFLINE_GRANT_UNAVAILABLE` without a signing key.
          */
         post: operations["OfflineGrantController_issue"];
         delete?: never;
@@ -16405,6 +16409,9 @@ export interface components {
             kty: "OKP";
             /** @description base64url raw 32-byte public key. */
             x: string;
+        };
+        OfflineGrantRequestDto: {
+            businessId?: string;
         };
         OfflineGrantResponseDto: {
             expiresAt: string;
@@ -36500,7 +36507,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineGrantRequestDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {

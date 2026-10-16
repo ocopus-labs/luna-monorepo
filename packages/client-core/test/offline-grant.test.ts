@@ -363,6 +363,52 @@ describe('canWriteOffline', () => {
     ).toMatchObject({ ok: false, reason: 'no-grant' });
   });
 
+  it('OFF-04b: an owner’s or manager’s own device in the app writes with its grant; the browser never does', async () => {
+    const grant = await verified();
+    const own = canWriteOffline({
+      native: true,
+      shared: false,
+      personal: true,
+      grant,
+      clock: clock(),
+      pins: pins(),
+    });
+    expect(own.ok).toBe(true);
+    // The same person's device in a browser / PWA: nothing.
+    expect(
+      canWriteOffline({
+        native: false,
+        shared: false,
+        personal: true,
+        grant,
+        clock: clock(),
+        pins: pins(),
+      }),
+    ).toMatchObject({ ok: false, reason: 'unsupported' });
+    // A STAFF personal device is never `personal` here: read-only.
+    expect(
+      canWriteOffline({
+        native: true,
+        shared: false,
+        personal: false,
+        grant,
+        clock: clock(),
+        pins: pins(),
+      }),
+    ).toMatchObject({ ok: false, reason: 'not-shared' });
+    // Still needs the grant and a PIN unlock, like a till.
+    expect(
+      canWriteOffline({
+        native: true,
+        shared: false,
+        personal: true,
+        grant: null,
+        clock: clock(),
+        pins: pins(),
+      }),
+    ).toMatchObject({ ok: false, reason: 'no-grant' });
+  });
+
   it('blocks writes once the clock went back, and past expiry', async () => {
     const grant = await verified();
     expect(

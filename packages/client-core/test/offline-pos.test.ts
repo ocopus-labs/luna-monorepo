@@ -170,6 +170,14 @@ describe('offline documents', () => {
     ).toBe('A12');
     expect(localOrderLabel({ dailyNumber: 7, orderNumber: 'ORD-1', localRef: 'A-1' })).toBe('7');
     expect(localOrderLabel({ dailyNumber: null, orderNumber: null, localRef: 'A-1' })).toBe('A-1');
+    // OFF-04b: a personal device has no code, so no local reference.
+    expect(
+      localOrderLabel({
+        id: '0199f0aa-1b2c-7d3e-8f40-5a6b7c8d7f3a',
+        dailyNumber: null,
+        orderNumber: null,
+      }),
+    ).toBe('#7F3A');
   });
 });
 

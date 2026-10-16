@@ -4943,6 +4943,10 @@ export const zOfflineGrantKeysResponseDto = z.object({
     keys: z.array(zOfflineGrantPublicKeyDto)
 });
 
+export const zOfflineGrantRequestDto = z.object({
+    businessId: z.string().min(1).max(64).optional()
+});
+
 export const zOfflineGrantResponseDto = z.object({
     expiresAt: z.string(),
     grant: z.string(),
@@ -15543,6 +15547,8 @@ export const zDevicePublicControllerSetOwnModePath = z.object({
 });
 
 export const zDevicePublicControllerSetOwnModeResponse = zDeviceHeartbeatResponseDto;
+
+export const zOfflineGrantControllerIssueBody = zOfflineGrantRequestDto;
 
 export const zOfflineGrantControllerIssuePath = z.object({
     deviceId: z.string()

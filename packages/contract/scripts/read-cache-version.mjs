@@ -26,6 +26,16 @@ export const CLASS_A_ROUTES = [
   '/api/v1/business/{businessId}/kitchen-stations',
   '/api/v1/business/{businessId}/floor-areas',
   '/api/v1/business/{businessId}/inventory/stock-states',
+  // OFF-04b: the business figures an owner's or manager's device keeps
+  // (`persistFor: 'manager'`): a shape change busts those copies too.
+  '/api/v1/business/{businessId}/owner-home/today',
+  '/api/v1/business/{businessId}/manager-approvals/pending',
+  '/api/v1/business/{businessId}/push/alerts',
+  '/api/v1/business/{businessId}/home',
+  '/api/v1/business/{businessId}/analytics/overview',
+  '/api/v1/business/{businessId}/payments',
+  '/api/v1/business/{businessId}/payments/summary',
+  '/api/v1/account/outlets/today',
 ];
 
 const schemas = spec.components?.schemas ?? {};

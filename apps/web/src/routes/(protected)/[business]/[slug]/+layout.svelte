@@ -16,6 +16,8 @@
   import { offlineFamilies, offlineReadiness } from '$lib/offline/readiness.svelte';
   import { probeApi } from '$lib/offline/probe';
   import { reachability } from '$lib/offline/reachability.svelte';
+  import { offlineState } from '$lib/offline/status.svelte';
+  import { setOfflineView } from '@ocopus/ui';
   import { browserStaffClient } from '$lib/session/staff';
   import { IS_SPA } from '$lib/platform';
   import { rememberWorkspaceAfterNavigation, seedRememberedWorkspace } from '$lib/pwa/remember';
@@ -28,6 +30,13 @@
   import type { LayoutProps } from './$types';
 
   let { data, children }: LayoutProps = $props();
+
+  // OFF-04b: one offline state for every section below (the banner says it
+  // once; a section without saved data is a calm notice, not an error).
+  setOfflineView(offlineState);
+  $effect.pre(() => {
+    offlineState.zone = data.outcome === 'ok' ? data.context.business.timezone : null;
+  });
 
   // Device modes (NAT-04, the app only): the mode puts its destinations
   // first in the bottom nav; nothing the role allows goes away. A shared
@@ -119,7 +128,8 @@
   // (grant, PIN unlock, clock) for the banner and the lock screen.
   $effect(() => {
     if (!IS_SPA || data.outcome !== 'ok') return;
-    offlineWrite.start(data.context.business.id, !data.offline);
+    // OFF-04b: on the person's own device, MANAGER+ sell offline too.
+    offlineWrite.start(data.context.business.id, !data.offline, data.context.role);
   });
   $effect(() => () => offlineWrite.stop());
 
@@ -131,20 +141,25 @@
     if (!IS_SPA || data.outcome !== 'ok') return;
     const businessId = data.context.business.id;
     const capabilities = data.capabilities;
+    const role = data.context.role;
+    const timeZone = data.context.business.timezone;
     const online = !data.offline;
     reachability.setProbe(probeApi);
-    void offlineOutbox.start(businessId, data.user.id, queryClient);
-    const families = offlineFamilies(businessId, capabilities, browserStaffClient());
-    const needsPricing = offlineOutbox.supported(businessId);
-    if (online) {
-      void offlineOutbox
-        .refreshPricing(businessId)
-        .finally(() =>
-          offlineReadiness.prepare(businessId, families, queryClient, { needsPricing }),
-        );
-    } else {
-      void offlineReadiness.inspect(businessId, families, { needsPricing });
-    }
+    void (async () => {
+      await offlineOutbox.start(businessId, data.user.id, queryClient, role);
+      const families = offlineFamilies(businessId, capabilities, browserStaffClient(), {
+        role,
+        timeZone,
+        personal: !deviceProfile.shared,
+      });
+      const needsPricing = offlineOutbox.supported(businessId, role);
+      if (online) {
+        await offlineOutbox.refreshPricing(businessId).catch(() => undefined);
+        await offlineReadiness.prepare(businessId, families, queryClient, { needsPricing });
+      } else {
+        await offlineReadiness.inspect(businessId, families, { needsPricing });
+      }
+    })();
   });
   // The pricing kit follows the grant (hourly while online, §6.4): a tax
   // change online reaches the till before it next goes offline.
@@ -161,8 +176,12 @@
     offlineOutbox.setOnline(online);
     if (online && !wasOnline) {
       const businessId = data.context.business.id;
-      const families = offlineFamilies(businessId, data.capabilities, browserStaffClient());
-      const needsPricing = offlineOutbox.supported(businessId);
+      const families = offlineFamilies(businessId, data.capabilities, browserStaffClient(), {
+        role: data.context.role,
+        timeZone: data.context.business.timezone,
+        personal: !deviceProfile.shared,
+      });
+      const needsPricing = offlineOutbox.supported(businessId, data.context.role);
       void offlineOutbox.refreshPricing(businessId).finally(() =>
         offlineReadiness.prepare(businessId, families, queryClient, {
           force: true,

@@ -350,6 +350,22 @@
           <Icon name="refresh" size={20} />Refresh now
         </Button>
       </SettingsSection>
+    {:else}
+      <!-- OFF-04b: an owner's or manager's own device sells offline too. -->
+      <SettingsSection
+        id="offline"
+        title="Working offline"
+        description="On your own device, owners and managers can keep selling while the internet is down, for as long as the owner allows. Staff see what the device saved, read only."
+      >
+        <div class="flex items-start gap-3">
+          <Icon name="wifi-off" class="mt-0.5 shrink-0 text-muted-foreground" />
+          <p class="text-sm text-pretty text-muted-foreground" data-offline-access="personal">
+            {mine
+              ? 'It turns on by itself when you open a business where you are an owner or manager and offline selling is on. Unlock with this PIN when the internet is down.'
+              : 'Set your PIN above first. Offline, you unlock with it.'}
+          </p>
+        </div>
+      </SettingsSection>
     {/if}
   {/if}
 </AccountShell>

@@ -15,6 +15,7 @@
     formatTime,
     hourLabel,
     ordersSocketManager,
+    overlayOwnerToday,
     ownerKeys,
     safeAlertPath,
     secondsUntil,
@@ -24,7 +25,7 @@
     type NativePushStatus,
     type PendingApproval,
   } from '@ocopus/client-core';
-  import { createQuery, useRoom } from '@ocopus/client-core/svelte';
+  import { createQuery, useQueryClient, useRoom } from '@ocopus/client-core/svelte';
   import {
     OWNER_RELOCK_MINUTES,
     REMOTE_APPROVAL_SOCKET_EVENT,
@@ -32,6 +33,7 @@
   } from '@ocopus/domain/browser';
   import {
     Alert,
+    OFFLINE_NOT_SAVED,
     Button,
     ConnectionIndicator,
     FigureStrip,
@@ -50,6 +52,9 @@
   import { alertsStatus, askForAlerts } from '$lib/device/alerts';
   import { ownerLock } from '$lib/device/owner-lock.svelte';
   import { publicEnv } from '$lib/env';
+  import { persisted } from '$lib/local/persisted';
+  import { useLocalFigures } from '$lib/offline/local-figures.svelte';
+  import { offlineState } from '$lib/offline/status.svelte';
   import ApprovalSheet from '$lib/owner/ApprovalSheet.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
@@ -100,14 +105,34 @@
     onLive: () => void today.refetch(),
     onMoney: () => void today.refetch(),
   });
-  const today = createQuery(() => ({
-    queryKey: ownerKeys.today(businessId),
-    queryFn: () => fetchOwnerToday(client, businessId),
-    enabled: browser && !!o?.today && !locked,
-    refetchInterval: live.down ? live.poll(60_000) : false,
-    refetchOnWindowFocus: true,
-  }));
-  const t = $derived(today.data);
+  // OFF-04b: on an owner's or manager's device the figures are kept
+  // (encrypted, `persistFor: 'manager'`), so offline they show from the
+  // device, with this device's unsent sales added on top.
+  const queryClient = useQueryClient();
+  const today = createQuery(() =>
+    persisted(
+      {
+        queryKey: ownerKeys.today(businessId),
+        queryFn: () => fetchOwnerToday(client, businessId),
+        enabled: browser && !!o?.today && !locked,
+        refetchInterval: live.down ? live.poll(60_000) : false,
+        refetchOnWindowFocus: true,
+      },
+      queryClient,
+    ),
+  );
+  const local = useLocalFigures(
+    () => businessId,
+    () => tz,
+  );
+  const t = $derived(
+    today.data ? overlayOwnerToday(today.data, local.current, todayKey) : undefined,
+  );
+  const notSent = $derived(local.current.orders.length);
+  const offline = $derived(offlineState.active);
+  const savedAt = $derived(
+    offline && today.data ? formatTime(today.data.asOf, { timeZone: tz }) : null,
+  );
   const m = (v: number) => formatMoney(v, t?.currency ?? cur);
   const cmpWords = $derived(t ? comparisonLabel(t.comparison) : '');
   const asOf = $derived(t ? formatTime(t.asOf, { timeZone: tz }) : null);
@@ -181,13 +206,18 @@
     () => (businessId ? { kind: 'business', id: businessId } : null),
     () => ({ [REMOTE_APPROVAL_SOCKET_EVENT]: () => void approvals.refetch() }),
   );
-  const approvals = createQuery(() => ({
-    queryKey: ownerKeys.approvals(businessId),
-    queryFn: () => fetchPendingApprovals(client, businessId),
-    enabled: browser && !!o?.approvals,
-    refetchInterval: approvalsRoom.state.live ? 30_000 : 10_000,
-    refetchOnWindowFocus: true,
-  }));
+  const approvals = createQuery(() =>
+    persisted(
+      {
+        queryKey: ownerKeys.approvals(businessId),
+        queryFn: () => fetchPendingApprovals(client, businessId),
+        enabled: browser && !!o?.approvals,
+        refetchInterval: approvalsRoom.state.live ? 30_000 : 10_000,
+        refetchOnWindowFocus: true,
+      },
+      queryClient,
+    ),
+  );
   let now = $state(Date.now());
   $effect(() => {
     const timer = setInterval(() => (now = Date.now()), 1000);
@@ -228,12 +258,17 @@
   });
 
   // ── Alerts ───────────────────────────────────────────────────────────
-  const alertsList = createQuery(() => ({
-    queryKey: ownerKeys.alerts(businessId),
-    queryFn: () => fetchOwnerAlerts(client, businessId),
-    enabled: browser && !!o?.alerts && !locked,
-    refetchOnWindowFocus: true,
-  }));
+  const alertsList = createQuery(() =>
+    persisted(
+      {
+        queryKey: ownerKeys.alerts(businessId),
+        queryFn: () => fetchOwnerAlerts(client, businessId),
+        enabled: browser && !!o?.alerts && !locked,
+        refetchOnWindowFocus: true,
+      },
+      queryClient,
+    ),
+  );
   const alertsState = $derived(toSectionState(alertsList, { isEmpty: (d) => d.length === 0 }));
   const alertIcon = (event: string) =>
     event === 'approval_request' || event === 'manager_approval' || event === 'qr_waiting'
@@ -342,9 +377,10 @@
       </div>
       {#if o.today}
         <ConnectionIndicator
-          state={live.indicator}
+          state={offline ? 'offline' : live.indicator}
           pollSeconds={60}
           updated={asOf ? `Updated ${asOf}` : null}
+          saved={savedAt ? `Offline · saved ${savedAt}` : null}
           compact
           class="shrink-0"
         />
@@ -354,7 +390,15 @@
     {#if o.today}
       <section aria-labelledby="today-title" class="flex flex-col gap-6" data-owner-today>
         <h2 id="today-title" class="sr-only">Today</h2>
-        {#if today.isError && !t}
+        {#if today.isError && !t && offline}
+          <!-- OFF-04b: offline with nothing saved: calm, not an error. -->
+          <StateNotice
+            level={3}
+            icon="wifi-off"
+            title={OFFLINE_NOT_SAVED.title}
+            body={OFFLINE_NOT_SAVED.message}
+          />
+        {:else if today.isError && !t}
           <p class="text-sm text-muted-foreground">
             Couldn’t load today’s figures.
             <Button
@@ -368,11 +412,11 @@
           <div class="flex flex-col gap-3">
             <FigureStrip
               label="Today"
-              caption={asOf ? `as of ${asOf}` : null}
+              caption={savedAt ? `saved ${savedAt}` : asOf ? `as of ${asOf}` : null}
               {lead}
               figures={t ? figures : figures.map((f) => ({ ...f, value: null }))}
               loading={today.isPending}
-              onRetry={today.isError ? () => void today.refetch() : null}
+              onRetry={today.isError && !offline ? () => void today.refetch() : null}
             >
               {#snippet delta()}
                 {#if netDelta}
@@ -385,6 +429,13 @@
                 {/if}
               {/snippet}
             </FigureStrip>
+            {#if t && notSent > 0}
+              <p class="text-xs text-muted-foreground" data-owner-not-sent>
+                Includes {notSent}
+                {notSent === 1 ? 'order' : 'orders'} on this device not sent yet. The server’s figures
+                replace them once they sync.
+              </p>
+            {/if}
             {#if t && t.excluded.count > 0}
               <p class="text-xs text-muted-foreground">
                 {t.excluded.count}
@@ -456,11 +507,16 @@
             </p>
           {/snippet}
           {#snippet data()}
+            {#if o.decide && offline}
+              <p class="text-xs text-muted-foreground">
+                You can approve or decline once the internet is back.
+              </p>
+            {/if}
             <ul class="flex flex-col divide-y border-y">
               {#each waiting as r (r.id)}
                 {@const left = secondsUntil(r.expiresAt, now)}
                 <li>
-                  {#if o.decide}
+                  {#if o.decide && !offline}
                     <Button
                       variant="ghost"
                       class="h-auto min-h-16 w-full justify-start gap-3 rounded-none px-0 py-3 text-left whitespace-normal hover:bg-transparent"

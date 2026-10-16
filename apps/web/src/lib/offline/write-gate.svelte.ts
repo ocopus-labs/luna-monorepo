@@ -18,6 +18,7 @@ import { readShared } from '$lib/device/profile.svelte';
 import { publicEnv } from '$lib/env';
 import { localAdapter } from '$lib/local/store';
 import { browserStaffClient } from '$lib/session/staff';
+import { offlineDevice } from './device.svelte';
 import { devicePinsAvailable } from './pin-bridge';
 
 /**
@@ -54,33 +55,48 @@ class OfflineWrite {
     return this.#businessId;
   }
 
+  /** The caller's role in the open business (OFF-04b: a personal device sells only for MANAGER+). */
+  #role: string | null = null;
+
   /** Re-verify the stored grant and read the native lock and clock. */
-  async evaluate(businessId = this.#businessId): Promise<OfflineWriteGate | null> {
+  async evaluate(
+    businessId = this.#businessId,
+    role: string | null = businessId === this.#businessId ? this.#role : null,
+  ): Promise<OfflineWriteGate | null> {
     if (!businessId) return null;
     const native = devicePinsAvailable();
     const shared = readShared();
     const pins = native ? await appLock.refresh().catch(() => null) : null;
     const store = await localAdapter();
-    // Unpaired (or never shared): no grant may stay on the device (§13.3).
-    if (store && !shared) {
+    await offlineDevice.load();
+    const device = offlineDevice.for(businessId, role);
+    if (store && !shared && !device && role !== null && offlineDevice.personalId) {
+      // A personal device whose person may not sell offline here (STAFF,
+      // demoted): no grant for this business may stay (§13.3). Only on a
+      // known role (an unknown one leaves it). Other businesses' grants on
+      // the same phone are theirs.
+      await clearStoredGrant(store, businessId).catch(() => undefined);
+    } else if (store && !shared && !offlineDevice.personalId) {
+      // Unpaired (or never shared, never enrolled): no grant may stay.
       await clearStoredGrant(store).catch(() => undefined);
       // The offline pricing kit goes with the grant (OFF-04).
       await clearStoredPricingKits(store).catch(() => undefined);
     }
-    const stored = store && shared ? await readStoredGrant(store, businessId) : null;
+    const stored = store && device ? await readStoredGrant(store, businessId) : null;
     const clock = pins?.clock ?? { highWater: Date.now(), skewMs: 0, back: false, now: Date.now() };
     const grant =
-      stored && shared
+      stored && device
         ? await verifyStoredGrant(stored, {
             now: clock.now,
-            deviceId: shared.deviceId,
+            deviceId: device.deviceId,
             businessId,
             pinnedKeys: publicEnv().PUBLIC_OFFLINE_GRANT_KEYS,
           })
         : null;
     const gate = canWriteOffline({
       native: native && !!pins,
-      shared: !!shared && shared.business.id === businessId,
+      shared: device?.kind === 'shared',
+      personal: device?.kind === 'personal',
       grant,
       clock,
       pins: pins ?? { activeUser: null, locked: false },
@@ -93,18 +109,22 @@ class OfflineWrite {
 
   /** Online: fetch, verify and keep this device's grant, then evaluate. */
   async refreshGrant(businessId = this.#businessId): Promise<GrantRefresh | null> {
-    const shared = readShared();
-    if (!businessId || !shared || shared.business.id !== businessId || !devicePinsAvailable()) {
-      return null;
-    }
+    if (!businessId || !devicePinsAvailable()) return null;
+    await offlineDevice.load();
+    const device = offlineDevice.for(
+      businessId,
+      businessId === this.#businessId ? this.#role : null,
+    );
+    if (!device) return null;
     const store = await localAdapter();
     if (!store) return null;
     this.#lastGrantFetch = Date.now();
     const result = await refreshOfflineGrant({
       client: browserStaffClient(),
       store,
-      deviceId: shared.deviceId,
+      deviceId: device.deviceId,
       businessId,
+      personal: device.kind === 'personal',
       pinnedKeys: publicEnv().PUBLIC_OFFLINE_GRANT_KEYS,
       onServerTime: (ms) => void appLock.tickClock(ms).catch(() => undefined),
     }).catch((): GrantRefresh => ({ kind: 'unreachable' }));
@@ -113,9 +133,15 @@ class OfflineWrite {
     return result;
   }
 
-  /** The open business changed (or the shell mounted). `online` = the server answered. */
-  start(businessId: string, online: boolean): void {
-    if (this.#businessId === businessId && this.#timers.length) {
+  /**
+   * The open business changed (or the shell mounted). `online` = the server
+   * answered; `role` = the caller's role there (a personal device sells
+   * offline only for MANAGER+, OFF-04b).
+   */
+  start(businessId: string, online: boolean, role: string | null = null): void {
+    const roleChanged = this.#role !== role;
+    this.#role = role;
+    if (this.#businessId === businessId && this.#timers.length && !roleChanged) {
       // Back online after an offline start: refresh the grant and the clock now.
       if (online && !this.#online) void this.refreshGrant(businessId);
       this.#online = online;

@@ -26,14 +26,22 @@ export function kitchenKnows(item: LocalOrderItem): boolean {
   return !!item.kotPrintedAt || (item.status !== 'pending' && item.status !== 'cancelled');
 }
 
-/** What the order is called on screens and tickets: server number, else the device's. */
+/**
+ * What the order is called on screens and tickets: server number, else the
+ * device's. A device without a code (OFF-04b: an owner's or manager's own
+ * device) has no local reference; its offline orders are called by the end
+ * of their id (`#7F3A`) until the server numbers them.
+ */
 export function localOrderLabel(
-  order: Pick<LocalOrder, 'orderNumber' | 'dailyNumber' | 'callLabel' | 'localRef'>,
+  order: Pick<LocalOrder, 'orderNumber' | 'dailyNumber' | 'callLabel' | 'localRef'> &
+    Partial<Pick<LocalOrder, 'id'>>,
 ): string {
   if (order.callLabel) return order.callLabel;
   if (order.dailyNumber != null) return String(order.dailyNumber);
   if (order.orderNumber) return order.orderNumber.split('-').pop() ?? order.orderNumber;
-  return order.localRef ?? '—';
+  if (order.localRef) return order.localRef;
+  const tail = order.id?.replace(/[^0-9a-z]/gi, '').slice(-4).toUpperCase();
+  return tail ? `#${tail}` : '—';
 }
 
 export interface LocalKotOptions {

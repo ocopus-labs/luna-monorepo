@@ -21,6 +21,8 @@
  * written.
  */
 
+import { USER_ROLES, getRoleRank } from '@ocopus/domain';
+
 export type ReadClass = 'A' | 'B' | 'C';
 export type ReadScope = 'business' | 'user+business';
 /** A projection the persister runs before writing (brief §4.3). */
@@ -30,14 +32,27 @@ export type ReadProjection =
   | 'tableNoGuests'
   | 'floorNoSecrets'
   | 'shellContext'
-  | 'capabilitySet';
+  | 'capabilitySet'
+  | 'paymentNoPii'
+  | 'outletsNoMoney';
+
+/**
+ * OFF-04b (read-layer-brief §3.4, user decision 2026-10-16): a class-B
+ * business-figures family that an owner's or manager's device may keep, in
+ * the same encrypted per-user store, so the dashboard and Owner home show
+ * saved figures offline. Only when the namespace was reconciled for a
+ * MANAGER+ role (never STAFF, never ACCOUNTANT); projection before persist
+ * as for class A; a demotion wipes the namespace (§9.2).
+ */
+export type PersistFor = 'manager';
 
 export interface ReadPolicy {
   readonly class: ReadClass;
-  /** Class A: entries older than this are deleted on read and never shown. */
+  /** Class A (and `persistFor`): entries older than this are deleted on read and never shown. */
   readonly maxAgeMs?: number;
   readonly scope?: ReadScope;
   readonly projection?: ReadProjection;
+  readonly persistFor?: PersistFor;
 }
 
 const M = 60_000;
@@ -96,6 +111,57 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
   [
     ['biz', '*', 'shell', 'capabilities'],
     { class: 'A', maxAgeMs: 72 * H, scope: 'business', projection: 'capabilitySet' },
+  ],
+
+  // ── Class B kept on an owner's / manager's device (OFF-04b, §3.4) ──
+  // Today's figures for the dashboard and Owner home, the approvals waiting
+  // and the owner's alerts: encrypted per user, MANAGER+ only, a day at most.
+  [
+    ['biz', '*', 'owner', 'today'],
+    { class: 'B', maxAgeMs: 24 * H, scope: 'user+business', persistFor: 'manager' },
+  ],
+  [
+    ['biz', '*', 'owner', 'approvals'],
+    { class: 'B', maxAgeMs: 24 * H, scope: 'user+business', persistFor: 'manager' },
+  ],
+  [
+    ['biz', '*', 'owner', 'alerts'],
+    { class: 'B', maxAgeMs: 24 * H, scope: 'user+business', persistFor: 'manager' },
+  ],
+  // The account's outlets today, saved under the business that showed it:
+  // without money (a demotion in another outlet wouldn't wipe this copy).
+  [
+    ['biz', '*', 'owner', 'outlets-today'],
+    {
+      class: 'B',
+      maxAgeMs: 24 * H,
+      scope: 'user+business',
+      persistFor: 'manager',
+      projection: 'outletsNoMoney',
+    },
+  ],
+  [
+    ['biz', '*', 'analytics', 'home', '*', '*'],
+    { class: 'B', maxAgeMs: 24 * H, scope: 'user+business', persistFor: 'manager' },
+  ],
+  [
+    ['biz', '*', 'analytics', 'overview', '*', '*'],
+    { class: 'B', maxAgeMs: 24 * H, scope: 'user+business', persistFor: 'manager' },
+  ],
+  // Payments: the guest's name and gateway/transaction references are dropped.
+  [
+    ['biz', '*', 'finance', 'payments', 'list', '*'],
+    {
+      class: 'B',
+      maxAgeMs: 24 * H,
+      scope: 'user+business',
+      persistFor: 'manager',
+      projection: 'paymentNoPii',
+    },
+  ],
+  [
+    ['biz', '*', 'finance', 'payments', 'summary', '*', '*'],
+    { class: 'B', maxAgeMs: 24 * H, scope: 'user+business', persistFor: 'manager' },
   ],
 
   // ── Class C: money, Customer PII, admin, transcripts (brief §3, §9.6) ──
@@ -159,19 +225,45 @@ export function readClassOf(queryKey: readonly unknown[]): ReadClass {
   return readPolicyOf(queryKey).class;
 }
 
+/** A row the persister may handle at all: class A, or an OFF-04b `persistFor` family. */
+export function isPersistablePolicy(policy: ReadPolicy): boolean {
+  return policy.class === 'A' || policy.persistFor === 'manager';
+}
+
 /**
- * Guard for the persister (READ-03): only class A may be written to a
- * device. Throws for anything else, so a mis-wired call fails loudly in
- * development and tests instead of quietly persisting money or PII.
+ * Guard for the persister (READ-03): only class A, and (OFF-04b) the
+ * `persistFor: 'manager'` families, may be written to a device. Throws for
+ * anything else, so a mis-wired call fails loudly in development and tests
+ * instead of quietly persisting money or PII. The role half of a
+ * `persistFor` row is checked on every read and write ({@link mayPersistFor}).
  */
 export function assertPersistable(queryKey: readonly unknown[]): ReadPolicy {
   const policy = readPolicyOf(queryKey);
-  if (policy.class !== 'A') {
+  if (!isPersistablePolicy(policy)) {
     throw new Error(
-      `Query key ${JSON.stringify(queryKey)} is class ${policy.class}; only class A may be persisted`,
+      `Query key ${JSON.stringify(queryKey)} is class ${policy.class}; only class A (and owner figures on a manager's device) may be persisted`,
     );
   }
   return policy;
+}
+
+/** MANAGER and above (owners, franchise owners); never STAFF or ACCOUNTANT. */
+export function isManagerRole(role: string | null | undefined): boolean {
+  return (
+    !!role &&
+    role !== USER_ROLES.ACCOUNTANT &&
+    getRoleRank(role) >= getRoleRank(USER_ROLES.MANAGER)
+  );
+}
+
+/**
+ * May this device keep (and show from the device) a family for this role?
+ * Class A: yes. `persistFor: 'manager'`: only for a MANAGER+ role. Anything
+ * else: no.
+ */
+export function mayPersistFor(policy: ReadPolicy, role: string | null | undefined): boolean {
+  if (policy.class === 'A') return true;
+  return policy.persistFor === 'manager' && isManagerRole(role);
 }
 
 /** Class C queries stay in memory at most this long after the screen lets go. */

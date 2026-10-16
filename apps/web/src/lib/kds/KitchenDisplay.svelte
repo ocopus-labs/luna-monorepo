@@ -77,6 +77,7 @@
   import { offlineMode } from '$lib/offline/read-only.svelte';
   import { OfflineBlockedError, offlineOutbox } from '$lib/offline/outbox.svelte';
   import { reachability } from '$lib/offline/reachability.svelte';
+  import { offlineState } from '$lib/offline/status.svelte';
   import { IS_SPA } from '$lib/platform';
   import { printOfflineKot } from '$lib/pos/offline-till';
   import SyncIndicator from '$lib/offline/SyncIndicator.svelte';
@@ -315,7 +316,7 @@
   // allowed after the offline grant ended (default 10).
   let syncOpen = $state(false);
   const kdsOffline = $derived(
-    IS_SPA && !!offlineOutbox.runtime && (!reachability.online || offlineMode.readOnly),
+    IS_SPA && offlineOutbox.capturing && (!reachability.online || offlineMode.readOnly),
   );
   function savedBoard(): unknown[] {
     const raw = queryClient.getQueryData([
@@ -755,7 +756,7 @@
           class="h-12"
         />
       </Field.Root>
-    {:else if stations.isError && !planRequired}
+    {:else if stations.isError && !planRequired && !offlineState.active}
       <span class="text-[0.8125rem] text-muted-foreground"
         >Stations: {toPresentedError(stations.error).message}</span
       >
@@ -944,7 +945,7 @@
             </div>
           {/each}
         </div>
-      {:else if tickets.isError}
+      {:else if tickets.isError && !tickets.data}
         <div class="p-8">
           <ErrorState
             title="Couldn't load tickets"

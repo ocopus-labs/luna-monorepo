@@ -297,6 +297,7 @@ run(
         '/api/v1/devices/{deviceId}/offline-grant',
         {
           params: { path: { deviceId } },
+          body: {},
         },
       );
       expect(grantRes.response.status).toBeLessThan(300);

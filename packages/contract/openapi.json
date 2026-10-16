@@ -20429,6 +20429,16 @@
         ],
         "type": "object"
       },
+      "OfflineGrantRequestDto": {
+        "properties": {
+          "businessId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "OfflineGrantResponseDto": {
         "properties": {
           "expiresAt": {
@@ -63442,6 +63452,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfflineGrantRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -63454,7 +63474,7 @@
             "description": ""
           }
         },
-        "summary": "A fresh signed grant for this device (sliding: the app asks on every\nonline start and hourly). 403 `OFFLINE_GRANT_DEVICE_INELIGIBLE` on a\npersonal device, 401 `DEVICE_REVOKED` on a removed one, 403\n`BUSINESS_SUSPENDED`, `OFFLINE_GRANT_DISABLED`, `OFFLINE_ROLE_INELIGIBLE`;\n503 `OFFLINE_GRANT_UNAVAILABLE` without a signing key.",
+        "summary": "A fresh signed grant for this device (sliding: the app asks on every\nonline start and hourly). A shared device sends no body. A personal\ndevice (OFF-04b) of an owner or manager, in a native app build, names\nthe business (`{ businessId }`); its grant lists only that person.\n403 `OFFLINE_GRANT_DEVICE_INELIGIBLE` (someone else's device, a browser,\nno business named), 401 `DEVICE_REVOKED` on a removed one, 403\n`BUSINESS_ACCESS_DENIED`, `BUSINESS_SUSPENDED`, `OFFLINE_GRANT_DISABLED`,\n`OFFLINE_ROLE_INELIGIBLE` (STAFF on their own device); 503\n`OFFLINE_GRANT_UNAVAILABLE` without a signing key.",
         "tags": [
           "OfflineGrant"
         ]

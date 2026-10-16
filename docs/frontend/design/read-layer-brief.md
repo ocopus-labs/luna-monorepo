@@ -195,6 +195,21 @@ Sources are listed in §17 and cited inline as `[n]`.
 
 **Totals for class A per user+business:** ≈ 0.4–1 MB raw JSON (menu-dominated), ≈ 0.5–1.3 MB stored with encryption overhead and metadata. This agrees with the Tauri brief's "snapshot under 1 MB" (§3.5).
 
+### 3.4 Class B kept on owners' and managers' devices (OFF-04b, user decision 2026-10-16)
+
+The user reversed "money is never persisted" for one case (offline-write-brief §18.4): an owner's or manager's device keeps today's business figures so the dashboard and Owner home show them offline. These families are **class B with `persistFor: 'manager'`** in `query/classes.ts`, not class A:
+
+| Family | Key | Projection | maxAge |
+|---|---|---|---|
+| Owner home today | `ownerKeys.today` | none (server aggregate) | 24 h |
+| Approvals waiting | `ownerKeys.approvals` | none (staff requester names) | 24 h |
+| The owner's alerts | `ownerKeys.alerts` | none | 24 h |
+| Outlets today | `ownerKeys.outletsToday` (the account rollup, saved under the business on screen) | `outletsNoMoney` (names, open state, order counts; no net sales, bills or total, since a demotion in another outlet wouldn't wipe this copy) | 24 h |
+| Dashboard home / overview | `analyticsKeys.home`, `.overview` (per date range) | none | 24 h |
+| Payments list / summary | `financeKeys.paymentList`, `.paymentSummary` | `paymentNoPii` (an allowlist of row fields; guest name, gateway id and transaction reference written as null; an unknown shape isn't written at all) | 24 h |
+
+Rules: `user+business` scope in the same encrypted store (AES-GCM per user on the web, SQLCipher in the apps); `persistentQuery` writes and shows them only when the namespace was reconciled for a MANAGER+ role (`mayPersistFor`, checked on every read, write and cross-tab adopt; never STAFF, never ACCOUNTANT); a demotion wipes the namespace (§9.2); a 403 on one wipes it like class A. `readiness.svelte.ts` saves them on MANAGER+ **personal** devices whenever the business opens online (a shared till doesn't), and "Ready for offline" needs today's figures and the dashboard there. A projection that doesn't recognise its input returns `SKIP_PERSIST` and nothing is written (fail closed). Owner home stays behind the owner lock. The read-cache schema hash (`read-cache-version.mjs`) now covers these routes too, so a shape change busts the copies. `test/read-classes.test.ts` pins the list.
+
 ---
 
 ## 4. Data cache design

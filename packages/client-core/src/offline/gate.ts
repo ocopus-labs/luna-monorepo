@@ -17,7 +17,8 @@ import type { OfflineClockStatus, OfflinePinStatus } from './pin';
  *
  * It needs all of:
  * - a native shell (W11: never the browser or the PWA) on a **shared**
- *   device (§2.1: no grant on personal devices);
+ *   device, or (OFF-04b, §2.1 as revised 2026-10-16) the personal device of
+ *   an owner or manager, whose grant lists only them;
  * - a grant for this device and business that verified against the pinned or
  *   published keys, checked again now with the clock high-water time, and
  *   not past `exp`;
@@ -33,7 +34,7 @@ import type { OfflineClockStatus, OfflinePinStatus } from './pin';
 export type OfflineWriteRefusal =
   /** A browser, the PWA or the SSR web: offline writes are app-only (W11). */
   | 'unsupported'
-  /** A personal device: no grant (§2.1). */
+  /** A personal device of a STAFF member (or not MANAGER+ here): no grant (§2.1). */
   | 'not-shared'
   /** No grant stored for this business. */
   | 'no-grant'
@@ -73,7 +74,14 @@ export type OfflineWriteGate =
 export interface OfflineWriteInput {
   /** Running in the desktop or Android app (not a browser, not the SSR web). */
   readonly native: boolean;
+  /** A shared device paired to this business. */
   readonly shared: boolean;
+  /**
+   * OFF-04b (user decision 2026-10-16): the signed-in person's own device,
+   * and their role in this business is MANAGER+. STAFF personal devices stay
+   * read-only offline (`not-shared`).
+   */
+  readonly personal?: boolean;
   /** `verifyStoredGrant(...)` for this device and business; null = none stored. */
   readonly grant: OfflineGrantVerification | null;
   /** The native clock status (the high-water mark). */
@@ -102,7 +110,7 @@ export function canWriteOffline(input: OfflineWriteInput): OfflineWriteGate {
     expiresAt: claims ? claims.exp * 1000 : null,
   });
   if (!input.native) return no('unsupported');
-  if (!input.shared) return no('not-shared');
+  if (!input.shared && !input.personal) return no('not-shared');
   if (!input.grant) return no('no-grant');
   if (!input.grant.ok) {
     return no(GRANT_INVALID.includes(input.grant.reason) ? 'grant-invalid' : 'grant-expired');

@@ -20,6 +20,11 @@ export const ownerKeys = {
   today: (businessId: string) => ['biz', businessId, 'owner', 'today'] as const,
   approvals: (businessId: string) => ['biz', businessId, 'owner', 'approvals'] as const,
   alerts: (businessId: string) => ['biz', businessId, 'owner', 'alerts'] as const,
+  /**
+   * OFF-04b: the account's outlets today (`reportKeys.outletsToday`), as the
+   * dashboard of this business shows and saves it on an owner's device.
+   */
+  outletsToday: (businessId: string) => ['biz', businessId, 'owner', 'outlets-today'] as const,
   request: (businessId: string, requestId: string) =>
     ['biz', businessId, 'approval-request', requestId] as const,
 } as const;

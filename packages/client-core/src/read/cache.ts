@@ -452,6 +452,11 @@ export class ReadCache {
     value: unknown,
     maxAgeMs: number,
     meta?: ReadEntryMeta,
+    /**
+     * OFF-04b: decided once the gate is open, on the role the namespace was
+     * reconciled for (owner figures persist only for MANAGER+).
+     */
+    allowRole?: (role: string | null) => boolean,
   ): Promise<boolean> {
     // A cold offline start only reads: nothing it shows came from the server
     // this session, so nothing may be written back as fresh (READ-08).
@@ -460,6 +465,7 @@ export class ReadCache {
     if (!(await this.waitGate(businessId)) || this.userId !== userId || !this.enabled) {
       return false;
     }
+    if (allowRole && !allowRole(this.roleFor(businessId))) return false;
     const ns = this.ns(businessId);
     let entry: StoredEntry | null;
     try {

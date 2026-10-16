@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/index';
-import { assertPersistable, readClassOf, readPolicyOf } from '../src/query/classes';
+import {
+  assertPersistable,
+  isManagerRole,
+  mayPersistFor,
+  readClassOf,
+  readPolicyOf,
+} from '../src/query/classes';
 
 /**
  * READ-00 deny-by-default (read-layer-brief §4.2, §4.8): walk every exported
@@ -55,6 +61,21 @@ const EXPECTED_A = [
   'inventoryKeys.stockStates',
   'shellKeys.context',
   'shellKeys.capabilities',
+].sort();
+
+/**
+ * OFF-04b (user decision 2026-10-16): business figures an owner's or
+ * manager's device may keep, encrypted, MANAGER+ only. Exactly these.
+ */
+const EXPECTED_MANAGER = [
+  'ownerKeys.today',
+  'ownerKeys.approvals',
+  'ownerKeys.alerts',
+  'ownerKeys.outletsToday',
+  'analyticsKeys.home',
+  'analyticsKeys.overview',
+  'financeKeys.paymentList',
+  'financeKeys.paymentSummary',
 ].sort();
 
 /** Families that must never persist, whatever the table says (brief §9.6). */
@@ -116,17 +137,55 @@ describe('read classes (READ-00)', () => {
       // A family's own `all` prefix key is a parent used for invalidation only.
       if (name.endsWith('.all')) continue;
       expect(readClassOf(key), name).not.toBe('A');
+      // Outside the OFF-04b manager list, every money family stays C.
+      if (!EXPECTED_MANAGER.includes(name)) {
+        expect(readPolicyOf(key).persistFor, name).toBeUndefined();
+      }
     }
   });
 
-  it('nothing outside the class-A list can be persisted', () => {
+  it('nothing outside the class-A list (and the OFF-04b manager list) can be persisted', () => {
     for (const [name, key] of keys) {
-      if (EXPECTED_A.includes(name)) {
+      if (EXPECTED_A.includes(name) || EXPECTED_MANAGER.includes(name)) {
         expect(() => assertPersistable(key), name).not.toThrow();
       } else {
         expect(() => assertPersistable(key), name).toThrow(/only class A/);
       }
     }
+  });
+
+  it('OFF-04b: owner figures are class B, persisted only for MANAGER+ roles', () => {
+    const managerFamilies = keys
+      .filter(([, k]) => readPolicyOf(k).persistFor === 'manager')
+      .map(([n]) => n);
+    expect([...new Set(managerFamilies)].sort()).toEqual(EXPECTED_MANAGER);
+    for (const [name, key] of keys) {
+      const p = readPolicyOf(key);
+      if (p.persistFor !== 'manager') continue;
+      expect(p.class, name).toBe('B');
+      expect(p.scope, name).toBe('user+business');
+      expect(p.maxAgeMs, name).toBeGreaterThan(0);
+      expect(p.maxAgeMs, name).toBeLessThanOrEqual(24 * 3_600_000);
+      for (const role of ['restaurant_owner', 'franchise_owner', 'manager']) {
+        expect(mayPersistFor(p, role), `${name} ${role}`).toBe(true);
+      }
+      for (const role of ['staff', 'accountant', '', null, undefined, 'viewer']) {
+        expect(mayPersistFor(p, role), `${name} ${String(role)}`).toBe(false);
+      }
+    }
+    // The payments list never keeps the guest's name or references.
+    expect(readPolicyOf(['biz', 'b', 'finance', 'payments', 'list', {}])).toMatchObject({
+      projection: 'paymentNoPii',
+    });
+    // Class A stays role-independent; plain B and C never persist.
+    expect(mayPersistFor(readPolicyOf(['biz', 'b', 'menu']), 'staff')).toBe(true);
+    expect(mayPersistFor(readPolicyOf(['biz', 'b', 'orders', 'stats', 'x']), 'manager')).toBe(
+      false,
+    );
+    expect(mayPersistFor(readPolicyOf(['biz', 'b', 'customers', 'x']), 'restaurant_owner')).toBe(
+      false,
+    );
+    expect(isManagerRole('accountant')).toBe(false);
   });
 
   it('unlisted keys default to memory-only B', () => {
