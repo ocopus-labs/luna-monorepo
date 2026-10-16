@@ -66,8 +66,10 @@ import {
   SyncDiscountPayloadDto,
   SyncItemStatusPayloadDto,
   SyncKotPayloadDto,
+  SyncMergePayloadDto,
   SyncOrderStatusPayloadDto,
   SyncPaymentPayloadDto,
+  SyncTransferPayloadDto,
   SyncVoidItemPayloadDto,
   type SyncCommandResultDto,
   type SyncCommandsResponseDto,
@@ -113,6 +115,17 @@ const REDIRECTED_ON_MERGE = new Set([
   'order.voidItem',
   'order.discount',
   'kds.itemStatus',
+  // LAN-02: merging into an order merged since folds into where it went.
+  'order.merge',
+]);
+
+/** Roles that may move an order to another table (the online route's). */
+const TRANSFER_ROLES: ReadonlySet<string> = new Set([
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+  USER_ROLES.STAFF,
 ]);
 
 /**
@@ -942,9 +955,17 @@ export class SyncService {
     if (cmd.dependsOn.length === 0) return;
     const rows = await this.prisma.syncCommand.findMany({
       where: { restaurantId: businessId, commandId: { in: cmd.dependsOn } },
-      select: { commandId: true, outcome: true },
+      select: { commandId: true, outcome: true, kind: true },
     });
-    if (rows.some((r) => r.outcome === 'rejected')) {
+    const rejected = rows.filter((r) => r.outcome === 'rejected');
+    // LAN-02: a payment waits for a merge into its order, but money taken is
+    // never refused because that merge was: it lands on its own order (which
+    // still exists), and the refused merge is in the device's review.
+    const onlyMergesRefused =
+      cmd.kind === 'payment.record' &&
+      rejected.length > 0 &&
+      rejected.every((r) => r.kind === 'order.merge');
+    if (rejected.length > 0 && !onlyMergesRefused) {
       throw new SyncRejection({
         code: 'DEPENDENCY_REJECTED',
         message: 'A command this one depends on was rejected.',
@@ -1594,6 +1615,52 @@ export class SyncService {
         await this.recordAuditEvent(businessId, dto, ctx);
         break;
       }
+      case 'order.transfer': {
+        const dto = await this.validatePayload(
+          SyncTransferPayloadDto,
+          cmd.payload,
+        );
+        if (offline) await this.assertCapturedUnderHub(businessId, cmd, fields);
+        // As the online route: anyone who sells at the till (no accountant).
+        if (!TRANSFER_ROLES.has(authority.actor.role)) {
+          throw new SyncRejection({
+            code: 'OFFLINE_ACTION_NOT_ALLOWED',
+            message: 'Your role can’t move orders.',
+          });
+        }
+        await this.orders.transferOrder(
+          businessId,
+          dto.orderId,
+          staffId,
+          { targetTableId: dto.targetTableId },
+          ctx,
+        );
+        break;
+      }
+      case 'order.merge': {
+        const dto = await this.validatePayload(
+          SyncMergePayloadDto,
+          cmd.payload,
+        );
+        if (offline) await this.assertCapturedUnderHub(businessId, cmd, fields);
+        // As the online route: a manager or above (the grant's role offline).
+        if (
+          getRoleRank(authority.actor.role) < getRoleRank(USER_ROLES.MANAGER)
+        ) {
+          throw new SyncRejection({
+            code: 'OFFLINE_ACTION_NOT_ALLOWED',
+            message: 'Merging orders needs a manager.',
+          });
+        }
+        await this.orders.mergeOrders(
+          businessId,
+          orderId ?? dto.orderId,
+          staffId,
+          { sourceOrderId: dto.sourceOrderId },
+          ctx,
+        );
+        break;
+      }
       default:
         throw new SyncRejection({
           code: 'OFFLINE_COMMAND_UNSUPPORTED',
@@ -1620,6 +1687,63 @@ export class SyncService {
       });
     }
     throw new Error('Offline command applied without a record');
+  }
+
+  /**
+   * LAN-02 (§2.2, §10.4): a transfer or merge captured offline needs the
+   * outlet hub: one writer saw every order. The command names the hub that
+   * was authority (`offline.hub`); it must be a Windows device paired as
+   * shared to this business, not removed before the capture, and **the**
+   * hub at the capture: the latest designation at or before `capturedAt`
+   * names it, and it wasn't cleared after that (the audit trail of
+   * `device.hub_designated` / `device.hub_cleared`). Without a hub a till
+   * can't see the other tills' orders, so the device never offers them;
+   * anything else is refused.
+   */
+  private async assertCapturedUnderHub(
+    businessId: string,
+    cmd: OfflineCommand,
+    fields: OfflineCommandFields,
+  ): Promise<void> {
+    const refuse = () =>
+      new SyncRejection({
+        code: 'OFFLINE_ACTION_NOT_ALLOWED',
+        message: 'Moving or merging orders offline needs the kitchen hub.',
+      });
+    if (!fields.hub) throw refuse();
+    const hub = await this.prisma.device.findFirst({
+      where: { id: fields.hub, restaurantId: businessId, kind: 'shared' },
+      select: { platform: true, revokedAt: true },
+    });
+    if (!hub || hub.platform !== 'windows') throw refuse();
+    const capturedAt = new Date(cmd.capturedAt);
+    if (hub.revokedAt && hub.revokedAt.getTime() < capturedAt.getTime()) {
+      throw refuse();
+    }
+    // The hub of this business at the capture (designating another PC moves
+    // the role, so the latest designation names the hub of the moment).
+    const designated = await this.prisma.auditLog.findFirst({
+      where: {
+        restaurantId: businessId,
+        action: 'device.hub_designated',
+        resource: 'device',
+        createdAt: { lte: capturedAt },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { resourceId: true, createdAt: true },
+    });
+    if (!designated || designated.resourceId !== fields.hub) throw refuse();
+    const cleared = await this.prisma.auditLog.findFirst({
+      where: {
+        restaurantId: businessId,
+        action: 'device.hub_cleared',
+        resource: 'device',
+        resourceId: fields.hub,
+        createdAt: { gt: designated.createdAt, lte: capturedAt },
+      },
+      select: { id: true },
+    });
+    if (cleared) throw refuse();
   }
 
   /** Customers, coupons, points, delivery and app orders are online only (§2.2). */

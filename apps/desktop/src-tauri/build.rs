@@ -53,6 +53,8 @@ const COMMANDS: &[&str] = &[
     "hub_client_status",
     "hub_client_send",
     "hub_client_set_address",
+    "hub_client_label",
+    "hub_client_read",
 ];
 
 fn main() {

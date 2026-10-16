@@ -35,6 +35,8 @@ pub enum Source {
     Mdns,
     Last,
     Typed,
+    /// LAN-02: the hub PC's own screens following the hub it runs.
+    Local,
 }
 
 /// `192.168.1.20` or `192.168.1.20:47800` → a private socket address.
@@ -144,14 +146,20 @@ impl HubLink {
             .await
     }
 
-    /// The outlet replica (LAN-02 reads it during an outage).
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// The outlet replica (LAN-02: tills read it while the hub is authority).
     pub async fn state(&self) -> CmdResult<(u16, Vec<u8>)> {
         self.request("GET", &format!("{API_PREFIX}/state"), "", None)
             .await
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// LAN-02: the next outlet call label (`H12`) for the business day.
+    pub async fn label(&self, day: &str) -> CmdResult<(u16, Vec<u8>)> {
+        let body = serde_json::to_vec(&serde_json::json!({ "day": day }))
+            .map_err(|_| CmdError::invalid("bad day"))?;
+        self.request("POST", &format!("{API_PREFIX}/labels"), "", Some(body))
+            .await
+    }
+
     pub async fn changes(&self, since: i64) -> CmdResult<(u16, Vec<u8>)> {
         self.request(
             "GET",

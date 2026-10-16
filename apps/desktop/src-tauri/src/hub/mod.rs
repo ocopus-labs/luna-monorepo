@@ -15,13 +15,21 @@
 //! Trust comes from the cloud registry (`devices/keys`): the hub accepts
 //! only signed requests from active devices of the business, and tills pin
 //! the hub's registered key (its TLS key is its CNG device key, `tls`).
-//! Authority and failover (the 40 s takeover, drain and handback) are
-//! LAN-02; the durable hub outbox they need is already here (`replica`).
+//!
+//! LAN-02 (`authority`): when the cloud has been unreachable from the hub
+//! for more than 40 s the hub becomes authority for new commands. It holds
+//! every till's commands in its durable outbox, applies them to the replica
+//! with the domain reducer (`reducer`, embedded QuickJS running
+//! `@ocopus/domain`'s hub runtime) in arrival order, hands out outlet call
+//! labels (`H12`) and fans the orders out; when the cloud is back it drains
+//! the outbox (50 at a time, with `via`) before handing authority back.
 
+pub mod authority;
 pub mod client;
 pub mod cloud;
 pub mod mdns;
 pub mod net;
+pub mod reducer;
 pub mod replica;
 pub mod server;
 pub mod signer;
@@ -31,6 +39,8 @@ pub mod trust;
 
 #[cfg(test)]
 mod it;
+#[cfg(test)]
+mod it_authority;
 #[cfg(test)]
 mod it_real;
 
@@ -46,7 +56,9 @@ use tokio::net::TcpListener;
 use tokio::sync::{broadcast, watch, Notify};
 use tokio::task::JoinHandle;
 
+use self::authority::{Mode, Timing};
 use self::cloud::{Changes, CloudClient};
+use self::reducer::HubReducer;
 use self::replica::HubStore;
 use self::signer::{now_ms, HubSigner};
 use self::trust::{KeysResponse, TrustList};
@@ -71,6 +83,8 @@ pub const RELAYED_EVENTS: &[&str] = &[
 const KEYS_REFRESH: Duration = Duration::from_secs(60);
 const STATUS_REPORT: Duration = Duration::from_secs(60);
 const REPLICA_POLL: Duration = Duration::from_secs(30);
+/// How often the hub refreshes the menu and pricing kit while online (LAN-02).
+const CONTEXT_REFRESH_MS: i64 = 5 * 60_000;
 /// How long forwarded/released relay records stay on the hub PC.
 const OUTBOX_KEEP_MS: i64 = 24 * 3_600_000;
 
@@ -98,6 +112,16 @@ pub struct HubCore {
     /// the first stored (never the same page twice).
     catching_up: tokio::sync::Mutex<()>,
     pub shutdown: watch::Receiver<bool>,
+    /// LAN-02: the domain reducer (embedded QuickJS).
+    pub reducer: Arc<HubReducer>,
+    /// LAN-02: who decides new commands, and how many the hub holds.
+    pub authority: Mutex<authority::State>,
+    pub timing: Timing,
+    /// LAN-02: held commands are applied one at a time, in arrival order.
+    pub apply_lock: tokio::sync::Mutex<()>,
+    /// LAN-02: one drain at a time.
+    pub drain_lock: tokio::sync::Mutex<()>,
+    pub drain_kick: Notify,
 }
 
 impl HubCore {
@@ -111,7 +135,15 @@ impl HubCore {
     }
 
     pub fn status(&self) -> HubStatus {
+        let (mode, queued, since) = {
+            let a = self.authority.lock().unwrap();
+            (a.mode, a.queued, a.since)
+        };
         HubStatus {
+            authority: mode.as_str(),
+            queued,
+            authority_since: since,
+            cloud_down_since: self.cloud.reach().down_since(),
             running: !*self.shutdown.borrow(),
             designated: self.designated.load(Ordering::SeqCst),
             clients: self.clients.load(Ordering::SeqCst),
@@ -129,6 +161,14 @@ impl HubCore {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct HubStatus {
+    /// LAN-02: `cloud` | `hub` | `draining`.
+    pub authority: &'static str,
+    /// LAN-02: commands held for the cloud.
+    pub queued: i64,
+    /// LAN-02: when the authority last changed (Unix ms).
+    pub authority_since: i64,
+    /// LAN-02: since when the cloud hasn't answered (Unix ms), if it doesn't.
+    pub cloud_down_since: Option<i64>,
     pub running: bool,
     pub designated: bool,
     pub clients: usize,
@@ -191,6 +231,8 @@ pub struct HubOptions {
     pub report_status: bool,
     /// Follow the cloud socket (off in tests that drive events directly).
     pub cloud_socket: bool,
+    /// LAN-02: the takeover, probe and drain timings.
+    pub timing: Timing,
 }
 
 /// A running hub. Dropping it without `stop` leaves the tasks to end when
@@ -331,6 +373,10 @@ pub async fn start(
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let (events, _) = broadcast::channel(512);
     let hub_seq = replica::meta(store.as_ref(), &opts.business_id)?.map_or(0, |m| m.hub_seq);
+    let reducer = Arc::new(HubReducer::new()?);
+    // Commands still held from before a restart: the hub stays authority
+    // until they reach the cloud (a restart never drops them).
+    let queued = replica::queued_count(store.as_ref(), &opts.business_id)?;
     let core = Arc::new(HubCore {
         business_id: opts.business_id.clone(),
         signer: Arc::clone(&signer),
@@ -349,7 +395,18 @@ pub async fn start(
         replica_kick: Notify::new(),
         catching_up: tokio::sync::Mutex::new(()),
         shutdown: shutdown_rx.clone(),
+        reducer,
+        authority: Mutex::new(authority::State {
+            mode: if queued > 0 { Mode::Hub } else { Mode::Cloud },
+            queued,
+            since: now_ms(),
+        }),
+        timing: opts.timing,
+        apply_lock: tokio::sync::Mutex::new(()),
+        drain_lock: tokio::sync::Mutex::new(()),
+        drain_kick: Notify::new(),
     });
+    authority::load_saved_context(&core);
 
     let app = server::router(Arc::clone(&core));
     let mut tasks = Vec::new();
@@ -386,19 +443,38 @@ pub async fn start(
         None
     };
 
+    // LAN-02: who is authority (probe), and the drain once the cloud is back.
+    tasks.push(tokio::spawn(authority::probe_loop(Arc::clone(&core))));
+    tasks.push(tokio::spawn(authority::drain_loop(Arc::clone(&core))));
+
     // The replica: on every kick (socket event, relayed batch) and every 30 s.
+    // While the hub is authority the replica is its own (the cloud can't be
+    // read anyway); it catches up again once the outbox has drained.
     {
         let core = Arc::clone(&core);
         let mut stop = shutdown_rx.clone();
         tasks.push(tokio::spawn(async move {
             let mut last_purge = 0i64;
+            let mut last_context = 0i64;
             loop {
-                let _ = catch_up(&core).await;
-                // Relayed commands' bytes go after a day (hourly sweep).
+                if core.mode() == Mode::Cloud {
+                    let _ = catch_up(&core).await;
+                    let now = now_ms();
+                    if now - last_context > CONTEXT_REFRESH_MS
+                        && authority::refresh_context(&core).await.is_ok()
+                    {
+                        last_context = now;
+                    }
+                }
+                // Relayed commands' bytes go after a day (hourly sweep); held
+                // ones never do. Old business days' label counters go too.
                 let now = now_ms();
                 if now - last_purge > 3_600_000 {
                     last_purge = now;
                     let _ = core.with_store(|s| replica::outbox_purge(s, now - OUTBOX_KEEP_MS));
+                    let _ = core.with_store(|s| {
+                        replica::label_purge(s, &core.business_id, now - 3 * 86_400_000)
+                    });
                 }
                 tokio::select! {
                     _ = core.replica_kick.notified() => {
@@ -469,6 +545,7 @@ pub async fn start(
                 let up = {
                     let core = Arc::clone(&core);
                     move || {
+                        core.cloud.reach().ok();
                         core.cloud_up.store(true, Ordering::SeqCst);
                         core.broadcast(json!({ "type": "link", "cloud": "up" }).to_string());
                         core.replica_kick.notify_one();

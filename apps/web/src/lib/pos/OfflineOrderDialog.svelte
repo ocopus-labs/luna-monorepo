@@ -25,6 +25,8 @@
     SegmentedControl,
     toast,
   } from '@ocopus/ui';
+  import { hubLink } from '$lib/hub/hub.svelte';
+  import { hubReplica } from '$lib/hub/replica.svelte';
   import ManagerApprovalSheet from '$lib/offline/ManagerApprovalSheet.svelte';
   import { OfflineBlockedError, offlineOutbox } from '$lib/offline/outbox.svelte';
   import { offlineWrite } from '$lib/offline/write-gate.svelte';
@@ -44,6 +46,10 @@
    * kitchen had it), a discount within the person's offline caps, complete
    * or cancel. A drawer on tablets, a dialog on desktop. Every action is a
    * command in the outbox; the server re-checks it at sync.
+   *
+   * LAN-02 (§10.4): while the outlet hub is authority it sees every till's
+   * orders, so moving the order to another table and merging another order
+   * into it (a manager) become possible offline; both go through the hub.
    */
   interface Props {
     order: LocalOrder | null;
@@ -114,7 +120,14 @@
       }
       if (out.fallback) onFallback(out.fallback);
       if (out.problem) toast.error(out.problem);
-      else toast.success(reprint ? 'KOT reprinted' : 'KOT sent to the kitchen printer');
+      else
+        toast.success(
+          reprint
+            ? 'KOT reprinted'
+            : out.atTill === false
+              ? 'Sent to the kitchen screens'
+              : 'KOT sent to the kitchen printer',
+        );
     });
 
   const bill = () =>
@@ -247,6 +260,86 @@
     else if (what === 'void') void doVoid(approval);
     else if (what === 'cancel') void doCancel(approval);
   }
+
+  // ── Move and merge under the hub (LAN-02) ─────────────────────────────
+  const underHub = $derived(hubLink.hubAuthority && !!hubLink.client?.hubDeviceId);
+  let moving = $state(false);
+  let moveTo = $state<string>('');
+  let merging = $state(false);
+  let mergeFrom = $state<string>('');
+  /** Free tables as the hub sees them (no open order on them, any till). */
+  const freeTables = $derived.by(() => {
+    void hubReplica.version;
+    if (!underHub || !current) return [];
+    return Object.values(hubReplica.tables)
+      .flatMap((t) => {
+        const id = typeof t.id === 'string' ? t.id : null;
+        if (!id || id === current?.tableId) return [];
+        const status = typeof t.status === 'string' ? t.status : 'available';
+        if (status !== 'available' && status !== 'reserved') return [];
+        if (hubReplica.tableTaken(id)) return [];
+        const name = String(t.tableNumber ?? t.displayName ?? t.name ?? '');
+        return [{ id, name }];
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  });
+  /** Open, unpaid orders that could fold into this one (as the server allows). */
+  let mergeSources = $state.raw<LocalOrder[]>([]);
+  $effect(() => {
+    void offlineOutbox.version;
+    void hubReplica.version;
+    if (!merging || !current) return;
+    const id = current.id;
+    void offlineOutbox.openOrders().then((list) => {
+      mergeSources = list
+        .map((v) => v.order)
+        .filter(
+          (o) =>
+            o.id !== id &&
+            o.status !== 'completed' &&
+            o.status !== 'cancelled' &&
+            o.amountPaid <= 0 &&
+            o.paymentIds.length === 0,
+        );
+    });
+  });
+  const doMove = () =>
+    run('move the order', async () => {
+      const hub = hubLink.client?.hubDeviceId;
+      const table = freeTables.find((t) => t.id === moveTo);
+      if (!current || !hub || !table) return;
+      await offlineOutbox.capture(
+        {
+          kind: 'order.transfer',
+          payload: {
+            orderId: current.id,
+            targetTableId: table.id,
+            targetTableNumber: table.name,
+            hub,
+          },
+        },
+        { orderPending: true },
+      );
+      toast.success(`Order ${localOrderLabel(current)} moved to ${table.name}`);
+      moving = false;
+    });
+  const doMerge = () =>
+    run('merge the orders', async () => {
+      const hub = hubLink.client?.hubDeviceId;
+      const source = mergeSources.find((o) => o.id === mergeFrom);
+      if (!current || !hub || !source || !isManager) return;
+      await offlineOutbox.capture(
+        {
+          kind: 'order.merge',
+          payload: { orderId: current.id, sourceOrderId: source.id, hub },
+        },
+        { orderPending: true },
+      );
+      toast.success(`Order ${localOrderLabel(source)} merged into this one`, {
+        description: 'The other order is cancelled and its table is free.',
+      });
+      merging = false;
+    });
 
   // ── Complete / cancel ─────────────────────────────────────────────────
   const settled = $derived(!!current && current.balanceDue <= 0.004);
@@ -483,6 +576,83 @@
             {/if}
           </div>
         </form>
+      {:else if moving}
+        <form
+          class="flex flex-col gap-3 border-t pt-4"
+          onsubmit={(e) => {
+            e.preventDefault();
+            void doMove();
+          }}
+          data-offline-move
+        >
+          <p id="offline-move-label" class="text-sm font-medium text-foreground">
+            Move to which table?
+          </p>
+          {#if freeTables.length === 0}
+            <p class="text-sm text-muted-foreground">No free tables right now.</p>
+          {:else}
+            <OptionGroup
+              mode="single"
+              aria-labelledby="offline-move-label"
+              layout="grid"
+              options={freeTables.map((t) => ({ value: t.id, label: t.name }))}
+              value={moveTo}
+              onChange={(v) => (moveTo = String(v))}
+            />
+          {/if}
+          <p class="text-sm text-muted-foreground">
+            Sent through the hub. It's checked again when the internet is back.
+          </p>
+          <div class="flex justify-end gap-2">
+            <Button variant="outline" size="touch" onclick={() => (moving = false)}>Back</Button>
+            <Button
+              type="submit"
+              size="touch"
+              disabled={!moveTo || !!busy}
+              loading={busy === 'move the order'}>Move</Button
+            >
+          </div>
+        </form>
+      {:else if merging}
+        <form
+          class="flex flex-col gap-3 border-t pt-4"
+          onsubmit={(e) => {
+            e.preventDefault();
+            void doMerge();
+          }}
+          data-offline-merge
+        >
+          <p id="offline-merge-label" class="text-sm font-medium text-foreground">
+            Merge which order into this one?
+          </p>
+          {#if mergeSources.length === 0}
+            <p class="text-sm text-muted-foreground">No other open, unpaid orders.</p>
+          {:else}
+            <OptionGroup
+              mode="single"
+              aria-labelledby="offline-merge-label"
+              options={mergeSources.map((o) => ({
+                value: o.id,
+                label: `${localOrderLabel(o)}${o.tableNumber ? ` · ${o.tableNumber}` : ''}`,
+              }))}
+              value={mergeFrom}
+              onChange={(v) => (mergeFrom = String(v))}
+            />
+          {/if}
+          <p class="text-sm text-muted-foreground">
+            Its items move to this order and the other order is cancelled. It's checked again when
+            the internet is back.
+          </p>
+          <div class="flex justify-end gap-2">
+            <Button variant="outline" size="touch" onclick={() => (merging = false)}>Back</Button>
+            <Button
+              type="submit"
+              size="touch"
+              disabled={!mergeFrom || !!busy}
+              loading={busy === 'merge the orders'}>Merge</Button
+            >
+          </div>
+        </form>
       {:else if cancelling}
         <form
           class="flex flex-col gap-3 border-t pt-4"
@@ -556,8 +726,32 @@
               cancelReason = '';
             }}>Cancel order</Button
           >
+          {#if underHub && current.orderType === 'dine_in'}
+            <Button
+              size="touch"
+              variant="outline"
+              disabled={!canSell || !!busy}
+              data-offline-move-start
+              onclick={() => {
+                moving = true;
+                moveTo = '';
+              }}>Move table</Button
+            >
+            {#if isManager}
+              <Button
+                size="touch"
+                variant="outline"
+                disabled={!canSell || !!busy}
+                data-offline-merge-start
+                onclick={() => {
+                  merging = true;
+                  mergeFrom = '';
+                }}>Merge order</Button
+              >
+            {/if}
+          {/if}
         </div>
-        {#if !mine}
+        {#if !mine && !underHub}
           <p class="text-sm text-muted-foreground">
             Saved before the outage. Another till may be changing this order too.
           </p>

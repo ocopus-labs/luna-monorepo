@@ -36,6 +36,37 @@ describe('createHubFirstTransport', () => {
     expect(res.body).toEqual({ results: [], cursor: 'direct' });
   });
 
+  it('LAN-02: a held answer from the hub (it is authority) goes to the replayer as is, not direct', async () => {
+    const d = direct();
+    const held = JSON.stringify({
+      hub: { authority: 'hub', hubDeviceId: 'h1', queued: 2 },
+      results: [
+        { id: 'c1', outcome: 'held' },
+        { id: 'c2', outcome: 'held' },
+      ],
+    });
+    const t = createHubFirstTransport(
+      { sender: () => async () => ({ status: 202, body: held }) },
+      d,
+      accept,
+    );
+    const res = await t.send('b1', body);
+    expect(res).toEqual({ status: 202, body: JSON.parse(held) });
+    expect(d.send).not.toHaveBeenCalled();
+    // One that doesn't cover every command sent is not trusted: direct.
+    const partial = JSON.stringify({
+      hub: { authority: 'hub', hubDeviceId: 'h1', queued: 1 },
+      results: [{ id: 'c1', outcome: 'held' }],
+    });
+    const t2 = createHubFirstTransport(
+      { sender: () => async () => ({ status: 202, body: partial }) },
+      d,
+      accept,
+    );
+    await t2.send('b1', body);
+    expect(d.send).toHaveBeenCalledWith('b1', body);
+  });
+
   it('goes direct with the same bytes when there is no hub', async () => {
     const d = direct();
     const t = createHubFirstTransport({ sender: () => null }, d, accept);

@@ -13,6 +13,7 @@
   import { rememberOfflineSession, rememberShell } from '$lib/offline/session';
   import { offlineWrite } from '$lib/offline/write-gate.svelte';
   import { hubLink } from '$lib/hub/hub.svelte';
+  import { hubReplica } from '$lib/hub/replica.svelte';
   import { offlineOutbox } from '$lib/offline/outbox.svelte';
   import { offlineFamilies, offlineReadiness } from '$lib/offline/readiness.svelte';
   import { probeApi } from '$lib/offline/probe';
@@ -175,8 +176,13 @@
   $effect(() => {
     if (!IS_SPA || data.outcome !== 'ok') return;
     void hubLink.start(data.context.business.id);
+    // LAN-02: while the hub is authority, reads come from its replica.
+    hubReplica.start(data.context.business.id);
   });
-  $effect(() => () => hubLink.stop());
+  $effect(() => () => {
+    hubReplica.stop();
+    hubLink.stop();
+  });
   let wasOnline = true;
   $effect(() => {
     if (!IS_SPA || data.outcome !== 'ok') return;

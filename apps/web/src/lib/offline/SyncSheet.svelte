@@ -7,6 +7,7 @@
   } from '@ocopus/client-core';
   import { getRoleRank, USER_ROLES } from '@ocopus/domain/browser';
   import { Button, ConfirmDialog, Icon, Sheet, StatusBadge, toast } from '@ocopus/ui';
+  import { hubLink } from '$lib/hub/hub.svelte';
   import { offlineOutbox } from './outbox.svelte';
   import { reachability } from './reachability.svelte';
   import { offlineWrite } from './write-gate.svelte';
@@ -31,8 +32,49 @@
 
   const status = $derived(offlineOutbox.status);
   const view = $derived(
-    syncIndicator({ online: reachability.online, status, gate: offlineWrite.gate, timeZone }),
+    syncIndicator({
+      online: reachability.online,
+      status,
+      gate: offlineWrite.gate,
+      timeZone,
+      hub: hubLink.indicator(!reachability.online),
+    }),
   );
+  /**
+   * LAN-02 (§12.2): the outlet hub's state, when this till has one. Held =
+   * commands the hub keeps for the internet (still counted as waiting here
+   * until the cloud has them).
+   */
+  const hubLine = $derived.by(() => {
+    if (!hubLink.designated) return null;
+    const held = status?.held ?? 0;
+    if (hubLink.lost) {
+      return {
+        title: 'Kitchen link lost',
+        detail: 'This till works on its own. KOTs print here.',
+        tone: 'warning' as const,
+      };
+    }
+    if (hubLink.authority === 'hub') {
+      return {
+        title: 'Kitchen connected',
+        detail: `The internet is down. Orders reach the kitchen through the shop's network.${held > 0 ? ` ${held} from this till will send when the internet is back.` : ''}`,
+        tone: 'info' as const,
+      };
+    }
+    if (hubLink.authority === 'draining') {
+      return {
+        title: 'Catching up',
+        detail: `The internet is back. Sending what was kept during the outage (${hubLink.queued} left).`,
+        tone: 'info' as const,
+      };
+    }
+    return {
+      title: 'Kitchen connected',
+      detail: hubLink.client?.address ? `Through the hub at ${hubLink.client.address}.` : null,
+      tone: 'success' as const,
+    };
+  });
   let rows = $state.raw<OutboxReviewRow[]>([]);
   $effect(() => {
     void offlineOutbox.version;
@@ -171,13 +213,21 @@
           <Button
             variant="outline"
             size="touch"
-            disabled={!reachability.online || pending === 0}
+            disabled={(!reachability.online && !hubLink.hubAuthority) || pending === 0}
             onclick={() => {
               offlineOutbox.runtime?.replayer.retryStuck();
               void offlineOutbox.runtime?.replayer.kick();
             }}>Send now</Button
           >
         </section>
+        {#if hubLine}
+          <section class="flex items-start gap-3 px-5 py-4" aria-label="Kitchen hub" data-hub-line>
+            <StatusBadge tone={hubLine.tone} label={hubLine.title} />
+            {#if hubLine.detail}
+              <p class="min-w-0 flex-1 text-sm text-muted-foreground">{hubLine.detail}</p>
+            {/if}
+          </section>
+        {/if}
         {#if takings}
           <section class="px-5 py-4" aria-label="Offline takings" data-offline-takings>
             <p class="text-sm font-medium text-foreground">

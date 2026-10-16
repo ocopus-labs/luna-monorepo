@@ -55,6 +55,11 @@ if-addrs = "0.13"
 p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
 ed25519-dalek = "2"
 reqwest = { version = "0.13", default-features = false, features = ["json", "query", "rustls-no-provider"] }
+# LAN-02: the hub applies tills' commands with the domain reducer itself
+# (@ocopus/domain `hub-runtime`, bundled to src/hub/hub-runtime.js), run in an
+# embedded QuickJS so the hub projects orders exactly as the tills and the
+# server do. No filesystem, network or module loader is exposed to it.
+rquickjs = { version = "0.14", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6", features = ["windows-native"] }

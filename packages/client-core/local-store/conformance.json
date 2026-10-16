@@ -941,6 +941,136 @@
           "rows": []
         }
       ]
+    },
+    {
+      "name": "hub authority state, outlet labels, one outbox row, one replica row (LAN-02)",
+      "steps": [
+        {
+          "run": "hub.state_get",
+          "params": ["b1", "authority"],
+          "rows": []
+        },
+        {
+          "run": "hub.state_put",
+          "params": ["b1", "authority", "eyJtIjoiaHViIn0=", 10],
+          "rows": []
+        },
+        {
+          "run": "hub.state_put",
+          "params": ["b1", "authority", "eyJtIjoiY2xvdWQifQ==", 11],
+          "rows": []
+        },
+        {
+          "run": "hub.state_get",
+          "params": ["b1", "authority"],
+          "rows": [["eyJtIjoiY2xvdWQifQ==", 11]]
+        },
+        {
+          "run": "hub.state_get",
+          "params": ["b2", "authority"],
+          "rows": []
+        },
+        {
+          "run": "hub.label_get",
+          "params": ["b1", "2026-10-17"],
+          "rows": []
+        },
+        {
+          "run": "hub.label_put",
+          "params": ["b1", "2026-10-17", 1, 20],
+          "rows": []
+        },
+        {
+          "run": "hub.label_put",
+          "params": ["b1", "2026-10-17", 2, 21],
+          "rows": []
+        },
+        {
+          "run": "hub.label_put",
+          "params": ["b1", "2026-10-17", 1, 22],
+          "rows": []
+        },
+        {
+          "run": "hub.label_get",
+          "params": ["b1", "2026-10-17"],
+          "rows": [[2]]
+        },
+        {
+          "run": "hub.label_get",
+          "params": ["b1", "2026-10-18"],
+          "rows": []
+        },
+        {
+          "run": "hub.label_purge",
+          "params": ["b2", 23],
+          "rows": []
+        },
+        {
+          "run": "hub.label_get",
+          "params": ["b1", "2026-10-17"],
+          "rows": [[2]]
+        },
+        {
+          "run": "hub.label_purge",
+          "params": ["b1", 22],
+          "rows": []
+        },
+        {
+          "run": "hub.label_get",
+          "params": ["b1", "2026-10-17"],
+          "rows": [[2]]
+        },
+        {
+          "run": "hub.label_purge",
+          "params": ["b1", 23],
+          "rows": []
+        },
+        {
+          "run": "hub.label_get",
+          "params": ["b1", "2026-10-17"],
+          "rows": []
+        },
+        {
+          "run": "hub.outbox_put",
+          "params": ["c1", "b1", "till-1", 1, "queued", "eyJ4IjoxfQ==", 30, 30],
+          "rows": []
+        },
+        {
+          "run": "hub.outbox_get",
+          "params": ["c1", "b1"],
+          "rows": [["queued", 0, null]]
+        },
+        {
+          "run": "hub.outbox_mark",
+          "params": ["c1", "b1", "forwarded", "APPLIED", 31],
+          "rows": []
+        },
+        {
+          "run": "hub.outbox_get",
+          "params": ["c1", "b1"],
+          "rows": [["forwarded", 1, "APPLIED"]]
+        },
+        {
+          "run": "hub.outbox_get",
+          "params": ["c1", "b2"],
+          "rows": []
+        },
+        {
+          "run": "hub.replica_put",
+          "params": ["b1", "order", "o1", "upsert", 5, "eyJpZCI6Im8xIn0=", 1, 40],
+          "rows": []
+        },
+        {
+          "run": "hub.replica_get",
+          "params": ["b1", "order", "o1"],
+          "rows": [["upsert", 5, "eyJpZCI6Im8xIn0=", 1]]
+        },
+        {
+          "run": "hub.replica_get",
+          "params": ["b2", "order", "o1"],
+          "rows": []
+        }
+      ]
     }
   ]
 }

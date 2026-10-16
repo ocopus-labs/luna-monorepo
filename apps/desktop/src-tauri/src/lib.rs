@@ -365,6 +365,21 @@ fn hub_client_set_address(
     hub_commands::client_set_address(&state, &business_id, address)
 }
 
+/// LAN-02: the next outlet call label (`H12`) while the hub is authority.
+#[tauri::command]
+async fn hub_client_label(state: Shared<'_>, day: String) -> CmdResult<Option<String>> {
+    hub_commands::client_label(Arc::clone(&state), day).await
+}
+
+/// LAN-02: the outlet replica (`since` = None) or its changes after `since`.
+#[tauri::command]
+async fn hub_client_read(
+    state: Shared<'_>,
+    since: Option<i64>,
+) -> CmdResult<hub_commands::SendReply> {
+    hub_commands::client_read(Arc::clone(&state), since).await
+}
+
 // ── App facts ────────────────────────────────────────────────────────────
 
 #[derive(Serialize)]
@@ -822,6 +837,8 @@ pub fn run() {
             hub_client_status,
             hub_client_send,
             hub_client_set_address,
+            hub_client_label,
+            hub_client_read,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Luna desktop app");

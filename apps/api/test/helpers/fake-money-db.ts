@@ -500,10 +500,25 @@ export function createFakeMoneyDb(seed: {
         db.auditLogs.push(data);
         return Promise.resolve(data);
       },
-      findFirst: ({ where }: { where: Where }) =>
-        Promise.resolve(
-          clone(db.auditLogs.find((a) => matches(a, where)) ?? null),
-        ),
+      findFirst: ({
+        where,
+        orderBy,
+      }: {
+        where: Where;
+        orderBy?: { createdAt?: 'asc' | 'desc' };
+      }) => {
+        const rows = db.auditLogs.filter((a) => matches(a, where));
+        if (orderBy?.createdAt) {
+          const dir = orderBy.createdAt === 'desc' ? -1 : 1;
+          rows.sort(
+            (x, y) =>
+              dir *
+              (new Date(x.createdAt ?? 0).getTime() -
+                new Date(y.createdAt ?? 0).getTime()),
+          );
+        }
+        return Promise.resolve(clone(rows[0] ?? null));
+      },
     },
     refund: {
       create: ({ data }: { data: Row }) => {

@@ -206,7 +206,7 @@ class KvStoreTest {
         assertEquals(registry.migrations.size, v1.userVersion())
         assertEquals(listOf(listOf("k")), kv.run("kv.keys", listOf("ns")))
         assertTrue(kv.run("outbox.counts", listOf("b1", "d1")).isEmpty())
-        assertEquals(2, registry.version)
+        assertEquals(4, registry.version)
         v1.close()
     }
 }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { syncIndicator } from '@ocopus/client-core';
   import { Button, Icon, cn } from '@ocopus/ui';
+  import { hubLink } from '$lib/hub/hub.svelte';
   import { offlineOutbox } from './outbox.svelte';
   import { reachability } from './reachability.svelte';
   import { offlineWrite } from './write-gate.svelte';
@@ -9,7 +10,9 @@
    * The till's connection indicator with the outbox in it (OFF-04,
    * offline-write-brief §12.2): "Online", "Sending 3…", "Offline · 4 to send
    * · until Thu 14:00", the grant running out, "Offline billing stopped", and
-   * a badge when something needs someone. Tapping it opens the sync sheet.
+   * a badge when something needs someone. LAN-02: "Offline — kitchen
+   * connected" while the outlet hub is authority, "Kitchen link lost" when a
+   * hub is designated but can't be reached. Tapping it opens the sync sheet.
    * `touch` gives the work surfaces their 48 px target.
    */
   interface Props {
@@ -27,6 +30,7 @@
       status: offlineOutbox.status,
       gate: offlineWrite.gate,
       timeZone,
+      hub: hubLink.indicator(!reachability.online),
     }),
   );
   const toneClass = $derived(

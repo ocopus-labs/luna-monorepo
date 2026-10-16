@@ -130,6 +130,7 @@ class OfflineOutbox {
   #invalidate: ReturnType<typeof setTimeout> | null = null;
   #android: typeof import('$lib/native/capacitor-store') | null = null;
   #onVisible: (() => void) | null = null;
+  #offHub: (() => void) | null = null;
 
   get businessId(): string | null {
     return this.#businessId;
@@ -353,11 +354,15 @@ class OfflineOutbox {
         const staff = claims ? offlineGrantStaffEntry(claims, actorUserId) : null;
         return staff ? { orders: staff.caps.orders, tenders: staff.caps.tenders } : null;
       },
+      // LAN-02: while the outlet hub is authority, its outlet-wide label (`H12`).
+      hubCallLabel: (day) => hubLink.label(businessId, day),
       replayer: {
         onSynced: () => this.#changed(true),
         onRejected: () => this.#changed(false),
         // One sender at a time with the Android background drain (§3.5 rule 5).
         ...(android && { lock: android.drainLock() }),
+        // LAN-02: what the hub holds isn't sent again while it is authority.
+        holdHeld: () => hubLink.holdsHeld,
       },
     });
     if (this.#businessId !== businessId) {
@@ -365,6 +370,9 @@ class OfflineOutbox {
       return;
     }
     this.runtime = runtime;
+    // LAN-02: the hub took over or handed back: send what can go now.
+    this.#offHub?.();
+    this.#offHub = hubLink.onChange(() => this.setOnline(reachability.online));
     const initial = runtime.status.get();
     this.#unsub = runtime.status.subscribe((s) => {
       this.status = s;
@@ -375,7 +383,7 @@ class OfflineOutbox {
       this.#schedulePendingReport();
     });
     this.refreshTakings();
-    runtime.replayer.setOnline(reachability.online);
+    runtime.replayer.setOnline(reachability.online || hubLink.hubAuthority);
     if (android) this.#startBackgroundDrain(android, businessId, shared.deviceId);
     void this.checkPricing(businessId);
     void this.#flushLockouts();
@@ -422,10 +430,15 @@ class OfflineOutbox {
         : null;
   }
 
-  /** The network came and went. */
+  /**
+   * The network came and went. LAN-02: with the outlet hub authority and
+   * reachable, the till sends to the hub even while the cloud can't be
+   * reached (it holds the commands and fans them out).
+   */
   setOnline(online: boolean): void {
-    this.runtime?.replayer.setOnline(online);
-    if (online) void this.runtime?.replayer.kick();
+    const sendable = online || hubLink.hubAuthority;
+    this.runtime?.replayer.setOnline(sendable);
+    if (sendable) void this.runtime?.replayer.kick();
     for (const { runtime } of this.#drainers.values()) {
       runtime.replayer.setOnline(online);
       if (online) void runtime.replayer.kick();
@@ -469,6 +482,8 @@ class OfflineOutbox {
   }
 
   stop(): void {
+    this.#offHub?.();
+    this.#offHub = null;
     if (this.#onVisible) document.removeEventListener('visibilitychange', this.#onVisible);
     this.#onVisible = null;
     this.#android = null;

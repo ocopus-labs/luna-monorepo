@@ -8,6 +8,11 @@
 //! | `GET /hub/v1/state` | the outlet replica |
 //! | `GET /hub/v1/changes?since=<hubSeq>` | replica rows changed since |
 //! | `GET /hub/v1/ws` | cloud order/KDS events, relayed |
+//! | `POST /hub/v1/labels` | LAN-02: the next outlet call label (`H12`), while the hub is authority |
+//!
+//! LAN-02: while the hub is authority (`authority`), `POST /commands` holds
+//! the batch (202, `outcome: held`) instead of forwarding it, and the WebSocket
+//! also carries `authority` and `hub` (orders the hub changed) events.
 //!
 //! Every route but `hello` needs the TAURI-03 device headers of an active
 //! device in the outlet trust list (`devices/keys`), signed for that method
@@ -29,6 +34,7 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
+use super::authority::{self, Incoming, Mode, Refused};
 use super::replica::{self, OutboxCommand};
 use super::signer::now_ms;
 use super::trust::{HEADER_DEVICE, HEADER_SIG, HEADER_TS};
@@ -82,6 +88,7 @@ pub fn router(core: Arc<HubCore>) -> Router {
         .route(&format!("{API_PREFIX}/state"), get(state))
         .route(&format!("{API_PREFIX}/changes"), get(changes))
         .route(&format!("{API_PREFIX}/ws"), get(ws))
+        .route(&format!("{API_PREFIX}/labels"), post(labels))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .with_state(core)
 }
@@ -90,9 +97,33 @@ async fn hello(State(core): State<Arc<HubCore>>) -> Response {
     Json(json!({
         "hubDeviceId": core.signer.device_id(),
         "businessId": core.business_id,
-        "version": 1,
+        "version": 2,
+        "authority": core.mode().as_str(),
+        "queued": core.queued(),
     }))
     .into_response()
+}
+
+#[derive(Deserialize)]
+struct LabelRequest {
+    day: String,
+}
+
+/// LAN-02: the next outlet-wide call label while the hub is authority.
+async fn labels(State(core): State<Arc<HubCore>>, headers: HeaderMap, body: Bytes) -> Response {
+    let path = format!("{API_PREFIX}/labels");
+    if let Err(r) = authorize(&core, &headers, &Method::POST, &path) {
+        return *r;
+    }
+    let Ok(req) = serde_json::from_slice::<LabelRequest>(&body) else {
+        return error(StatusCode::BAD_REQUEST, "INVALID_INPUT", "Send { day }.");
+    };
+    match authority::next_label(&core, &req.day).await {
+        Ok(label) => Json(json!({ "callLabel": label })).into_response(),
+        Err(e) if e.code == "HUB_NOT_AUTHORITY" => error(StatusCode::CONFLICT, e.code, &e.message),
+        Err(e) if e.code == "INVALID_INPUT" => error(StatusCode::BAD_REQUEST, e.code, &e.message),
+        Err(e) => error(StatusCode::SERVICE_UNAVAILABLE, e.code, &e.message),
+    }
 }
 
 #[derive(Deserialize)]
@@ -137,6 +168,29 @@ async fn commands(State(core): State<Arc<HubCore>>, headers: HeaderMap, body: By
             return invalid("A command isn't this device's.");
         }
         heads.push(head);
+    }
+
+    // LAN-02: the hub is authority: hold the batch (arrival order).
+    if core.tick() != Mode::Cloud {
+        let incoming: Vec<Incoming<'_>> = heads
+            .iter()
+            .zip(&batch.commands)
+            .map(|(h, raw)| Incoming {
+                id: &h.id,
+                device_id: &h.device_id,
+                seq: h.seq,
+                raw: raw.get(),
+            })
+            .collect();
+        return match authority::hold_batch(&core, &caller, &incoming).await {
+            Ok(answer) => (StatusCode::ACCEPTED, Json(answer)).into_response(),
+            Err(Refused::Invalid(m)) => invalid(m),
+            Err(Refused::Store) => error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "HUB_STORE_FAILED",
+                "The hub couldn't store the commands.",
+            ),
+        };
     }
     let now = now_ms();
     let records: Vec<OutboxCommand<'_>> = heads
@@ -198,6 +252,8 @@ async fn commands(State(core): State<Arc<HubCore>>, headers: HeaderMap, body: By
             let _ = core.with_store(|s| {
                 replica::outbox_mark(s, &core.business_id, &ids, "released", Some(e.code), done)
             });
+            // The cloud didn't answer: maybe the 40 s are up already.
+            core.tick();
             error(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "HUB_CLOUD_UNREACHABLE",
@@ -216,14 +272,21 @@ async fn state(State(core): State<Arc<HubCore>>, headers: HeaderMap) -> Response
         Ok((
             replica::meta(s, &core.business_id)?,
             replica::state(s, &core.business_id)?,
+            replica::state_get(s, &core.business_id, "menu")?,
         ))
     });
     match read {
-        Ok((meta, rows)) => Json(json!({
+        Ok((meta, rows, menu)) => Json(json!({
             "businessId": core.business_id,
             "hubSeq": meta.as_ref().map_or(0, |m| m.hub_seq),
             "warmedAt": meta.as_ref().and_then(|m| m.warmed_at),
             "rows": rows,
+            // LAN-02: the menu the hub prices with (STAFF projection), for a
+            // till that never saved one.
+            "menu": menu
+                .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                .unwrap_or(Value::Null),
+            "authority": core.mode().as_str(),
         }))
         .into_response(),
         Err(_) => error(
@@ -303,6 +366,14 @@ async fn relay(core: Arc<HubCore>, device: String, mut socket: WebSocket) {
     })
     .to_string();
     let mut ok = socket.send(Message::text(link)).await.is_ok();
+    // LAN-02: who is authority right now (then every change).
+    let auth = json!({
+        "type": "authority",
+        "authority": core.mode().as_str(),
+        "queued": core.queued(),
+    })
+    .to_string();
+    ok = ok && socket.send(Message::text(auth)).await.is_ok();
     let mut ping = tokio::time::interval(Duration::from_secs(20));
     while ok {
         tokio::select! {

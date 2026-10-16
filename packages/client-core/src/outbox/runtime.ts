@@ -45,6 +45,8 @@ export interface OutboxRuntimeOptions {
   readonly clock?: OutboxClock;
   readonly refs?: () => { deviceCode: string | null; day: string } | null;
   readonly capsFor?: OutboxOptions['capsFor'];
+  /** LAN-02: the hub's outlet-wide call label while it is authority. */
+  readonly hubCallLabel?: OutboxOptions['hubCallLabel'];
   readonly replayer?: Partial<Omit<ReplayerOptions, 'store' | 'outbox' | 'transport'>>;
 }
 
@@ -73,6 +75,7 @@ export function createOutboxRuntime(opts: OutboxRuntimeOptions): OutboxRuntime {
     ...(opts.clock && { clock: opts.clock }),
     ...(opts.refs && { refs: opts.refs }),
     ...(opts.capsFor && { capsFor: opts.capsFor }),
+    ...(opts.hubCallLabel && { hubCallLabel: opts.hubCallLabel }),
     onCaptured: () => void replayer?.kick(),
   });
   replayer = createReplayer({

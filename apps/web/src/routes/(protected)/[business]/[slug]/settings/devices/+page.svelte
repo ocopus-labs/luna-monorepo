@@ -24,6 +24,7 @@
     Input,
     Skeleton,
     StatusBadge,
+    Switch,
     Table,
     toast,
   } from '@ocopus/ui';
@@ -36,6 +37,7 @@
   import { readShared } from '$lib/device/profile.svelte';
   import { offlineOutbox } from '$lib/offline/outbox.svelte';
   import { hubLink } from '$lib/hub/hub.svelte';
+  import { printKotsWithHub, setPrintKotsWithHub } from '$lib/hub/kot-policy';
   import PairDeviceDialog from '$lib/settings/devices/PairDeviceDialog.svelte';
   import EditDeviceDialog from '$lib/settings/devices/EditDeviceDialog.svelte';
   import {
@@ -153,6 +155,12 @@
   });
   let addressError = $state<string | null>(null);
   let addressSaving = $state(false);
+  // LAN-02 (§10.7): KOTs at this till while offline with a healthy hub (default on).
+  let kotsWithHub = $state(printKotsWithHub());
+  function changeKotsWithHub(on: boolean) {
+    kotsWithHub = on;
+    setPrintKotsWithHub(on);
+  }
 
   async function saveAddress() {
     addressSaving = true;
@@ -174,7 +182,14 @@
       if (serving?.running) {
         const where = serving.addresses.length ? ` at ${serving.addresses.join(', ')}` : '';
         const n = serving.clients;
-        return `This PC is the hub${where}. ${n === 0 ? 'No devices' : n === 1 ? '1 device' : `${n} devices`} connected.`;
+        // LAN-02: who is in charge while the internet is down, and the drain.
+        const authority =
+          serving.authority === 'hub'
+            ? ` The internet is down, so every till sends orders through this PC${serving.queued ? `. ${serving.queued} ${serving.queued === 1 ? 'change' : 'changes'} will send when the internet is back` : ''}.`
+            : serving.authority === 'draining'
+              ? ` The internet is back. Sending what was kept during the outage (${serving.queued} left).`
+              : '';
+        return `This PC is the hub${where}. ${n === 0 ? 'No devices' : n === 1 ? '1 device' : `${n} devices`} connected.${authority}`;
       }
       return hubLink.serveError === 'HUB_PORT_BUSY'
         ? 'This PC is the hub, but port 47800 is in use, so it can’t start.'
@@ -189,7 +204,15 @@
           : link.source === 'typed'
             ? 'at the address you typed'
             : 'at its last address';
-      return `This device is connected to the hub (${link.address}, ${how}).`;
+      const authority =
+        hubLink.authority === 'hub'
+          ? ' The internet is down, so orders go through the hub.'
+          : hubLink.authority === 'draining'
+            ? ' The internet is back. The hub is sending what it kept.'
+            : '';
+      return link.source === 'local'
+        ? `This PC runs the hub and its screens use it.${authority}`
+        : `This device is connected to the hub (${link.address}, ${how}).${authority}`;
     }
     return 'This device is looking for the hub on the shop’s network.';
   });
@@ -422,7 +445,27 @@
       {#if linkText}
         <div class="flex flex-col gap-3 py-4" data-testid="hub-link">
           <p class="text-sm text-foreground">{linkText}</p>
-          {#if link && link.state !== 'self'}
+          {#if link && link.state !== 'none'}
+            <Field.Root
+              orientation="horizontal"
+              class="flex-nowrap items-start justify-between gap-6"
+              data-testid="hub-kot-at-till"
+            >
+              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <Field.Label>Also print kitchen tickets here when offline</Field.Label>
+                <Field.Description
+                  >When the internet is down, the kitchen screens still get every order through the
+                  hub. Turn this on to print a paper ticket at this till too. If the hub can’t be
+                  reached, tickets always print here.</Field.Description
+                >
+              </div>
+              <Switch
+                bind:checked={() => kotsWithHub, (v) => changeKotsWithHub(v)}
+                class="mt-0.5"
+              />
+            </Field.Root>
+          {/if}
+          {#if link && link.state !== 'self' && link.source !== 'local'}
             <Field.Root>
               <Field.Label>Hub address</Field.Label>
               <Field.Description>

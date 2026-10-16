@@ -51,6 +51,134 @@ impl CloudAuth for EnvAuth {
     }
 }
 
+/// The store key in a file beside the test store (so a hub process killed
+/// mid-outage reopens its own SQLCipher store). Tests only; the directory is
+/// the e2e's temp dir, deleted after the run.
+struct FileSecrets(std::path::PathBuf);
+
+impl crate::secrets::SecretStore for FileSecrets {
+    fn get(&self, name: &str) -> CmdResult<Option<String>> {
+        let all: serde_json::Map<String, Value> = std::fs::read(&self.0)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        Ok(all.get(name).and_then(|v| v.as_str()).map(str::to_owned))
+    }
+    fn set(&self, name: &str, value: &str) -> CmdResult<()> {
+        let mut all: serde_json::Map<String, Value> = std::fs::read(&self.0)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        all.insert(name.to_owned(), json!(value));
+        std::fs::write(&self.0, serde_json::to_vec(&all).unwrap())
+            .map_err(|_| crate::error::CmdError::keystore("test secrets"))
+    }
+    fn delete(&self, name: &str) -> CmdResult<()> {
+        let mut all: serde_json::Map<String, Value> = std::fs::read(&self.0)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        all.remove(name);
+        let _ = std::fs::write(&self.0, serde_json::to_vec(&all).unwrap());
+        Ok(())
+    }
+}
+
+/// LAN-02 end to end (driven by `apps/api/test/lan-hub.e2e-spec.ts`, the
+/// drill): the REAL hub as a long-running process on loopback, against the
+/// real API through the e2e's cuttable proxy. It runs until killed (the
+/// drill kills it mid-outage) or until `LAN_E2E_STOP_FILE` appears, and
+/// writes its status (authority, queued, cloud) to `LAN_E2E_STATUS_FILE`
+/// every 200 ms. Its store lives in `LAN_E2E_STORE_DIR`, so a restart keeps
+/// what it held.
+///
+/// - `LAN_E2E_API`: the cloud origin as the hub sees it (the proxy);
+/// - `LAN_E2E_BUSINESS`, `LAN_E2E_HUB_ID`, `LAN_E2E_HUB_TOKEN`;
+/// - `LAN_E2E_PORT`: the loopback port (the same across restarts);
+/// - `LAN_E2E_TAKEOVER_MS`: optional (default 40 000, the app's).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore]
+async fn lan02_hub_process() {
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let (Some(api), Some(business), Some(hub_id), Some(token), Some(dir), Some(status_file)) = (
+        env("LAN_E2E_API"),
+        env("LAN_E2E_BUSINESS"),
+        env("LAN_E2E_HUB_ID"),
+        env("LAN_E2E_HUB_TOKEN"),
+        env("LAN_E2E_STORE_DIR"),
+        env("LAN_E2E_STATUS_FILE"),
+    ) else {
+        eprintln!("lan02_hub_process: LAN_E2E_* not set; skipped");
+        return;
+    };
+    let port: u16 = env("LAN_E2E_PORT")
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(0);
+    let takeover = env("LAN_E2E_TAKEOVER_MS")
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(40_000u64);
+    let stop_file = env("LAN_E2E_STOP_FILE");
+    let dir = std::path::PathBuf::from(dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let store = Arc::new(crate::store::Store::new(
+        Some(dir.join("local.db")),
+        Box::new(FileSecrets(dir.join("secrets.json"))),
+    ));
+    let hub_signer = Arc::new(TestSigner::new(&hub_id, HUB_SEED));
+    let cloud = CloudClient::new(
+        &api,
+        Arc::new(EnvAuth {
+            signer: hub_signer.clone(),
+            token,
+        }),
+    )
+    .unwrap();
+    let hub = super::start(
+        hub_signer.clone(),
+        cloud,
+        store.clone() as Arc<dyn HubStore>,
+        HubOptions {
+            business_id: business.clone(),
+            bind: Bind::Loopback(port),
+            mdns: false,
+            report_status: false,
+            cloud_socket: true,
+            timing: super::authority::Timing {
+                takeover: Duration::from_millis(takeover),
+                probe: Duration::from_millis(500),
+                drain_backoff_max: Duration::from_secs(2),
+            },
+        },
+    )
+    .await
+    .expect("the designated hub starts");
+    loop {
+        let s = hub.status();
+        let _ = std::fs::write(
+            &status_file,
+            serde_json::to_vec(&json!({
+                "address": hub.addresses[0].to_string(),
+                "authority": s.authority,
+                "queued": s.queued,
+                "cloudDownSince": s.cloud_down_since,
+                "clients": s.clients,
+                "hubSeq": s.hub_seq,
+                "pid": std::process::id(),
+            }))
+            .unwrap(),
+        );
+        if stop_file
+            .as_deref()
+            .is_some_and(|f| std::path::Path::new(f).exists())
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    hub.stop().await;
+    store.close();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore]
 async fn real_api_end_to_end() {
@@ -100,6 +228,7 @@ async fn real_api_end_to_end() {
             mdns: false,
             report_status: true,
             cloud_socket: true,
+            timing: Default::default(),
         },
     )
     .await

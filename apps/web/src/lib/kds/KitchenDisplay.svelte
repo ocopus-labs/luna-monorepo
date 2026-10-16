@@ -74,6 +74,8 @@
   import { useSavedLabel } from '$lib/local/saved-label.svelte';
   import { markBoot } from '$lib/local/telemetry';
   import OfflineBanner from '$lib/offline/OfflineBanner.svelte';
+  import { hubLink } from '$lib/hub/hub.svelte';
+  import { hubReplica } from '$lib/hub/replica.svelte';
   import { offlineMode } from '$lib/offline/read-only.svelte';
   import { OfflineBlockedError, offlineOutbox } from '$lib/offline/outbox.svelte';
   import { reachability } from '$lib/offline/reachability.svelte';
@@ -207,6 +209,30 @@
     () => timezone,
   );
 
+  // LAN-02 (offline-write-brief §10.6): while the outlet hub is authority
+  // the board is the hub's replica (every till's orders, as the hub applied
+  // them in arrival order); bumps go through the hub as `kds.itemStatus`.
+  const hubBoard = $derived.by(() => {
+    void hubReplica.version;
+    if (!hubReplica.active) return null;
+    const cats = station && station.categoryIds.length > 0 ? new Set(station.categoryIds) : null;
+    const raw = hubReplica.openOrders().flatMap((o) => {
+      if (!cats) return [o];
+      const items = (Array.isArray(o.items) ? o.items : []).filter(
+        (i) =>
+          !!i &&
+          typeof i === 'object' &&
+          typeof (i as { categoryId?: unknown }).categoryId === 'string' &&
+          cats.has((i as { categoryId: string }).categoryId),
+      );
+      return items.length > 0 ? [{ ...o, items }] : [];
+    });
+    return kdsOrdersSelect(raw);
+  });
+  const board = $derived(hubBoard ?? tickets.data);
+  // §10.5: offline with a hub designated that this screen can't reach.
+  const kitchenLinkLost = $derived(IS_SPA && !reachability.online && hubLink.lost);
+
   // Optimistic item states, cleared once the server agrees (ORD-FR-51).
   const overrides = new SvelteMap<string, string>();
   const busy = new SvelteSet<string>();
@@ -219,7 +245,7 @@
   });
 
   const orders = $derived.by(() => {
-    const list = (tickets.data ?? []).filter(
+    const list = (board ?? []).filter(
       (o) => o.status !== 'pending_approval' && o.status !== 'serving',
     );
     // Ready-to-serve lines (bottled water) never reach the kitchen; the
@@ -243,7 +269,7 @@
       );
   });
   $effect(() => {
-    for (const o of tickets.data ?? []) {
+    for (const o of board ?? []) {
       for (const l of o.lines) {
         const key = k(o.id, l.id);
         if (overrides.get(key) === l.status && !busy.has(key)) overrides.delete(key);
@@ -278,7 +304,7 @@
   let primed = false;
   const fresh = new SvelteSet<string>();
   $effect(() => {
-    const data = tickets.data;
+    const data = board;
     if (!data) return;
     for (const o of data) {
       if (o.status === 'pending_approval') continue;
@@ -867,7 +893,16 @@
     />
   </div>
 
-  {#if offlineMode.readOnly}
+  {#if kitchenLinkLost}
+    <!-- LAN-02 (§10.5): the hub can't be reached while offline. -->
+    <p
+      class="flex items-center gap-2 border-b bg-warning-soft px-4 py-3 text-base font-medium text-warning-soft-foreground"
+      role="status"
+      data-kitchen-link-lost
+    >
+      <Icon name="wifi-off" size={20} />Kitchen link lost — KOTs print at the till
+    </p>
+  {:else if offlineMode.readOnly}
     <!-- A cold offline start (READ-08): saved tickets, nothing can change. -->
     <OfflineBanner touch />
   {:else if !access.act}
@@ -929,7 +964,7 @@
               >{/snippet}
           </EmptyState>
         </div>
-      {:else if tickets.isPending}
+      {:else if tickets.isPending && !hubBoard}
         <div class="kds-columns h-full p-4" aria-busy="true">
           <span class="sr-only">Loading tickets…</span>
           {#each [0, 1, 2, 3, 4, 5, 6, 7] as i (i)}
@@ -945,7 +980,7 @@
             </div>
           {/each}
         </div>
-      {:else if tickets.isError && !tickets.data}
+      {:else if tickets.isError && !board}
         <div class="p-8">
           <ErrorState
             title="Couldn't load tickets"
