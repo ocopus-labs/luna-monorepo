@@ -6,22 +6,22 @@ import {
 } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
+import { Pool } from 'pg';
 import {
   createImpersonationAuditExtension,
   createTenantExtension,
   tenantEnforcementEnabled,
 } from 'src/lib/tenant';
 import { createSessionCacheInvalidationExtension } from 'src/lib/auth/session-cache';
+import {
+  PoolProbe,
+  poolProbeOptions,
+  prismaQueryLogEnabled,
+  resolvePoolConfig,
+  resolvePoolMax,
+} from 'src/lib/db';
 
-/**
- * pg pool size per process (`DATABASE_POOL_MAX`, default 20). Keep
- * processes x pool below Postgres `max_connections`, leaving headroom for
- * migrations, psql and a deploy's old+new overlap, or put PgBouncer in front.
- */
-export function resolvePoolMax(raw = process.env.DATABASE_POOL_MAX): number {
-  const n = Number(raw);
-  return Number.isInteger(n) && n > 0 ? n : 20;
-}
+export { resolvePoolMax };
 
 @Injectable()
 export class PrismaService
@@ -29,36 +29,54 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   private readonly logger = new Logger(PrismaService.name);
+  private readonly pool: Pool;
+  private readonly probe: PoolProbe;
 
   constructor() {
     // Prisma 7 connects through a driver adapter (node-postgres), so the pool
-    // is pg's: the old `connection_limit=20&pool_timeout=30` URL parameters
-    // become `max` and `connectionTimeoutMillis` (which in pg also covers
-    // waiting for a free pooled connection).
-    const adapter = new PrismaPg({
-      connectionString: process.env.DATABASE_URL ?? '',
-      max: resolvePoolMax(),
-      connectionTimeoutMillis: 30_000,
-    });
+    // is pg's. We build it ourselves (same `pg` instance as the adapter) to
+    // set its timeouts and to read its counters in the pool probe; the
+    // adapter ends it on $disconnect (`disposeExternalPool`). Settings and
+    // their env overrides: src/lib/db/pg-pool.ts.
+    const poolConfig = resolvePoolConfig();
+    const pool = new Pool(poolConfig);
+    const adapter = new PrismaPg(pool, { disposeExternalPool: true });
+    const logQueries = prismaQueryLogEnabled();
 
     super({
       adapter,
-      log:
-        process.env.NODE_ENV === 'production'
-          ? ['error', 'warn']
+      log: [
+        ...(logQueries ? [{ emit: 'event' as const, level: 'query' as const }] : []),
+        ...(process.env.NODE_ENV === 'production'
+          ? [
+              { emit: 'stdout' as const, level: 'warn' as const },
+              { emit: 'stdout' as const, level: 'error' as const },
+            ]
           : [
-              { emit: 'event', level: 'query' },
-              { emit: 'stdout', level: 'info' },
-              { emit: 'stdout', level: 'warn' },
-              { emit: 'stdout', level: 'error' },
-            ],
+              { emit: 'stdout' as const, level: 'info' as const },
+              { emit: 'stdout' as const, level: 'warn' as const },
+              { emit: 'stdout' as const, level: 'error' as const },
+            ]),
+      ],
       transactionOptions: {
         maxWait: 5000,
         timeout: 15000,
       },
     });
 
-    if (process.env.NODE_ENV !== 'production') {
+    this.pool = pool;
+    this.probe = new PoolProbe(
+      pool,
+      this.logger,
+      poolProbeOptions(poolConfig.max ?? resolvePoolMax()),
+    );
+
+    // Statement + parameter logging only on explicit request: the parameters
+    // carry customer PII and formatting every query costs CPU.
+    if (logQueries) {
+      this.logger.warn(
+        'PRISMA_LOG_QUERIES is on: every SQL statement is logged WITH its parameters (PII). Debug use only.',
+      );
       (this as any).$on('query', (e: any) => {
         this.logger.debug(
           `Query: ${e.query} — Params: ${e.params} — Duration: ${e.duration}ms`,
@@ -89,10 +107,15 @@ export class PrismaService
 
   async onModuleInit() {
     await this.$connect();
-    this.logger.log(`Prisma connected (pg pool: max=${resolvePoolMax()})`);
+    this.probe.start();
+    const o = this.pool.options;
+    this.logger.log(
+      `Prisma connected (pg pool: max=${o.max} min=${o.min} idle=${o.idleTimeoutMillis}ms connectTimeout=${o.connectionTimeoutMillis}ms)`,
+    );
   }
 
   async onModuleDestroy() {
+    this.probe.stop();
     await this.$disconnect();
     this.logger.log('Prisma disconnected');
   }

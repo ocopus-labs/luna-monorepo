@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from '../prisma/prisma.module';
 import { MailModule } from '../mail/mail.module';
@@ -92,6 +92,11 @@ import {
         // Dodo rows only (`isDodoRow`): the Dodo-shaped fake in e2e, or with
         // BILLING_DODO_FAKE=1 next to real Razorpay, so nothing reaches Dodo
         // even for a legacy row or the reconcile read.
+        if (cfg.dodoFake && process.env.NODE_ENV === 'production') {
+          new Logger('Billing').warn(
+            'BILLING_ALLOW_FAKE: the fake billing gateway is serving NODE_ENV=production. Preview/load-test boxes only.',
+          );
+        }
         return cfg.dodoFake ? new FakeBillingGateway() : dodo;
       },
       inject: [DodoService],

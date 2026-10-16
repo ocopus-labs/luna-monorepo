@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
 import { TableService } from 'src/modules/table/table.service';
 import {
   startOfDayOffsetInTz,
@@ -47,11 +48,13 @@ export class OwnerHomeService {
       timeZone: ctx.timeZone,
     };
     type TableStats = Awaited<ReturnType<TableService['getTableStats']>>;
+    // At most DB_FANOUT_LIMIT reads at once (throughput-tuning §5).
+    const run = limitConcurrency(dbFanoutLimit());
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- typed for tsc; the lint program resolves TableService's return as any (same as home.service)
     const tableStats: Promise<TableStats | null> = ctx.enabledFeatures.includes(
       'tables',
     )
-      ? this.tables.getTableStats(restaurantId)
+      ? run(() => this.tables.getTableStats(restaurantId))
       : Promise.resolve(null);
     const [
       current,
@@ -64,23 +67,31 @@ export class OwnerHomeService {
       trading,
       tables,
     ] = await Promise.all([
-      salesFigures(this.prisma, { ...base, window: cmp.current }),
-      salesFigures(this.prisma, { ...base, window: cmp.previous }),
-      orderCounts(this.prisma, restaurantId, range),
-      liveOrders(this.prisma, restaurantId),
-      this.prisma.order.count({
-        where: {
-          restaurantId,
-          status: 'pending_approval',
-          deletedAt: null,
-        },
-      }),
-      placedOrdersByHour(this.prisma, { ...hourWindow, window: range }),
-      placedOrdersByHour(this.prisma, { ...hourWindow, window: cmp.ghost }),
-      tradingHours(this.prisma, restaurantId, ctx.timeZone, {
-        start: startOfDayOffsetInTz(now, -28, ctx.timeZone),
-        end: startOfDayOffsetInTz(now, 1, ctx.timeZone),
-      }),
+      run(() => salesFigures(this.prisma, { ...base, window: cmp.current })),
+      run(() => salesFigures(this.prisma, { ...base, window: cmp.previous })),
+      run(() => orderCounts(this.prisma, restaurantId, range)),
+      run(() => liveOrders(this.prisma, restaurantId)),
+      run(() =>
+        this.prisma.order.count({
+          where: {
+            restaurantId,
+            status: 'pending_approval',
+            deletedAt: null,
+          },
+        }),
+      ),
+      run(() =>
+        placedOrdersByHour(this.prisma, { ...hourWindow, window: range }),
+      ),
+      run(() =>
+        placedOrdersByHour(this.prisma, { ...hourWindow, window: cmp.ghost }),
+      ),
+      run(() =>
+        tradingHours(this.prisma, restaurantId, ctx.timeZone, {
+          start: startOfDayOffsetInTz(now, -28, ctx.timeZone),
+          end: startOfDayOffsetInTz(now, 1, ctx.timeZone),
+        }),
+      ),
       tableStats,
     ]);
 

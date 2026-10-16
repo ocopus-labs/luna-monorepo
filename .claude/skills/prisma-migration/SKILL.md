@@ -30,12 +30,12 @@ copy its shape rather than inventing syntax.
 **3. Regenerate types and apply** (from the repo root; `exec` runs in `apps/api`):
 ```bash
 pnpm --filter api db:generate      # prisma generate
-pnpm --filter api exec prisma db execute --file prisma/migrations/<dir>/migration.sql --schema prisma/schema.prisma
+pnpm --filter api exec prisma7 db execute --file prisma/migrations/<dir>/migration.sql --schema prisma/schema.prisma
 ```
 
 **4. Record it as applied** so the history stays consistent:
 ```bash
-pnpm --filter api exec prisma migrate resolve --applied <YYYYMMDDHHMMSS>_<snake_case_name>
+pnpm --filter api exec prisma7 migrate resolve --applied <YYYYMMDDHHMMSS>_<snake_case_name>
 ```
 
 ## Writing the SQL

@@ -47,13 +47,13 @@ COPY --from=prune /repo/out/full/ .
 RUN pnpm --filter "api^..." run build
 
 WORKDIR /repo/apps/api
-# prisma.config.ts reads DATABASE_URL through env(), which throws when unset.
+# prisma7.config.ts reads DATABASE_URL through env(), which throws when unset.
 # Generating the client never connects, so a placeholder is enough.
 ENV DATABASE_URL=postgresql://build:build@localhost:5432/build
 # .swcrc is part of out/full (D4): it carries the `src/*` path rewrite, without
 # which dist/ keeps 587 unresolvable `src/...` requires.
 RUN test -f .swcrc && \
-    pnpm exec prisma generate --generator client && \
+    pnpm exec prisma7 generate --generator client && \
     pnpm run build && \
     pnpm run build:seed && \
     test -f dist/main.js && test -f dist/prisma/seed.js && \
@@ -73,8 +73,8 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 WORKDIR /prod/api
 # The generated client lives next to @prisma/client, so it has to be generated
 # again inside the deployed node_modules.
-RUN cp -r /repo/apps/api/prisma /repo/apps/api/prisma.config.ts . && \
-    ./node_modules/.bin/prisma generate --generator client && \
+RUN cp -r /repo/apps/api/prisma /repo/apps/api/prisma7.config.ts . && \
+    ./node_modules/.bin/prisma7 generate --generator client && \
     sed -i 's/\r$//' /repo/apps/api/entrypoint.sh
 # Smoke test against the production dependency set: loading the module graph
 # fails here on any import that only resolved through dev dependencies or
@@ -96,7 +96,7 @@ COPY --from=build --chown=node:node /prod/api/dist ./dist
 # Schema, migrations and config for `prisma migrate deploy` at startup.
 COPY --from=build --chown=node:node /repo/apps/api/prisma/schema.prisma ./prisma/schema.prisma
 COPY --from=build --chown=node:node /repo/apps/api/prisma/migrations ./prisma/migrations
-COPY --from=build --chown=node:node /repo/apps/api/prisma.config.ts ./prisma.config.ts
+COPY --from=build --chown=node:node /repo/apps/api/prisma7.config.ts ./prisma7.config.ts
 COPY --from=build --chown=node:node --chmod=0755 /repo/apps/api/entrypoint.sh ./entrypoint.sh
 
 # Liveness only (outside the api/v1 prefix): no dependency checks, so a DB or

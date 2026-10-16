@@ -55,6 +55,33 @@ describe('billingConfig', () => {
     });
   });
 
+  it('BILLING_ALLOW_FAKE lets the fakes run under production (preview boxes), and only when set', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.BILLING_GATEWAY = 'razorpay';
+    process.env.BILLING_DODO_FAKE = '1';
+    process.env.BILLING_ALLOW_FAKE = '0';
+    expect(billingConfig()).toMatchObject({ dodoFake: false, fakeRefused: true });
+    process.env.BILLING_ALLOW_FAKE = '1';
+    expect(billingConfig()).toMatchObject({
+      gateway: 'razorpay',
+      dodoFake: true,
+      fakeRefused: false,
+    });
+    process.env.BILLING_GATEWAY = 'fake';
+    delete process.env.BILLING_DODO_FAKE;
+    expect(billingConfig()).toMatchObject({
+      gateway: 'fake',
+      dodoFake: true,
+      fakeRefused: false,
+    });
+    delete process.env.BILLING_ALLOW_FAKE;
+    expect(billingConfig()).toMatchObject({
+      gateway: 'razorpay',
+      dodoFake: false,
+      fakeRefused: true,
+    });
+  });
+
   it('Dodo rows use the real Dodo only when neither fake is asked for', () => {
     delete process.env.BILLING_DODO_FAKE;
     process.env.NODE_ENV = 'development';

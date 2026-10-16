@@ -30,7 +30,7 @@ const diff = execFileSync(
   'pnpm',
   [
     'exec',
-    'prisma',
+    'prisma7',
     'migrate',
     'diff',
     '--from-config-datasource',

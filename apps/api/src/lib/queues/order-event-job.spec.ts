@@ -63,10 +63,14 @@ describe('order-events job id (load-benchmark bug #2)', () => {
       }),
     );
 
-    const pollerQueue = { add: jest.fn(() => Promise.resolve({})) };
-    const tx = {
-      $queryRaw: jest.fn(() =>
-        Promise.resolve([
+    const pollerQueue = {
+      add: jest.fn(() => Promise.resolve({})),
+      addBulk: jest.fn(() => Promise.resolve([])),
+    };
+    const prisma = {
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValueOnce([
           {
             id: 'e1',
             type: 'order.created',
@@ -74,14 +78,9 @@ describe('order-events job id (load-benchmark bug #2)', () => {
             attempts: 0,
             created_at: new Date('2026-10-10T08:00:00.000Z'),
           },
-        ]),
-      ),
+        ])
+        .mockResolvedValue([]),
       outboxEvent: { updateMany: jest.fn(), update: jest.fn() },
-    };
-    const prisma = {
-      $transaction: jest.fn((fn: (t: typeof tx) => unknown) =>
-        Promise.resolve(fn(tx)),
-      ),
     };
     await new OutboxPollerService(
       prisma as never,
@@ -89,14 +88,18 @@ describe('order-events job id (load-benchmark bug #2)', () => {
     ).pollOutbox();
 
     const listenerCall = listenerQueue.add.mock.calls[0] as unknown[];
-    const pollerCall = pollerQueue.add.mock.calls[0] as unknown[];
+    const [pollerJob] = (
+      pollerQueue.addBulk.mock.calls[0] as unknown as [
+        Array<{ name: string; data: unknown; opts: unknown }>,
+      ]
+    )[0];
     expect(listenerCall[2]).toEqual({ jobId: 'order.created-o1' });
-    expect(pollerCall[2]).toEqual(listenerCall[2]);
+    expect(pollerJob.opts).toEqual(listenerCall[2]);
     // Same usage month whichever path delivers it.
     expect(listenerCall[1]).toMatchObject({
       occurredAt: '2026-10-10T08:00:00.000Z',
     });
-    expect(pollerCall[1]).toMatchObject({
+    expect(pollerJob.data).toMatchObject({
       occurredAt: '2026-10-10T08:00:00.000Z',
     });
   });

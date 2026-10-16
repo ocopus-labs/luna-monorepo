@@ -63,13 +63,13 @@ DBML schema is used as documentation.
 | `graphql` | 16 | 17 | Only present for `@thallesp/nestjs-better-auth`, whose peer range is `graphql@^16`. |
 | `@sveltejs/kit` / `@sveltejs/adapter-node` | 2.x / 5.x | 3.x / 6.x | Staying on SvelteKit 2 by decision for the web rebuild; adapter-node 6 targets Kit 3. |
 | `@tanstack/table-core` | 8.21 | 9.x | `packages/ui` wraps it in a small runes `createTable` (the shadcn-svelte data-table approach), which is built on the v8 `createTable`/options API. v9 replaces it with per-feature composition (`constructTable`, `tableFeatures`); moving is a rewrite of the helper, not a version bump. |
-| `prisma` | 7.10 | 8.0.0-rc | The `latest` tag on the CLI points at a release candidate; `@prisma/client` latest is 7.10. |
+| `prisma` (as `@prisma/prisma7`) | 7.10 | 8.0.0-rc | The `latest` tag on the CLI points at a release candidate. The CLI is installed as `@prisma/prisma7` (binary `prisma7`, config `prisma7.config.ts`), the official side-by-side alias, so a v8 install can never take over `prisma`. |
 
 ## Configuration that the upgrades required
 
 - **Prisma 7** connects through `@prisma/adapter-pg`. Pool size and wait
-  time are pg pool options in `PrismaService` (`max`, `connectionTimeoutMillis`),
-  not URL parameters. pg validates TLS certificates: a `DATABASE_URL` with
+  time are pg pool options (`src/lib/db/pg-pool.ts`, built into a `pg.Pool`
+  that `PrismaService` hands the adapter), not URL parameters. pg validates TLS certificates: a `DATABASE_URL` with
   `sslmode=require` against a self-signed certificate fails where Prisma 6
   connected. Prisma no longer loads `.env`; the seed scripts call
   `dotenv.config()`. The generator is still `prisma-client-js`; moving to
