@@ -36,6 +36,9 @@
   let chart: EChartsType | null = null;
   let theme = $state.raw<ChartTheme | null>(null);
   let drawn = $state(false);
+  // The engine chunk didn't load (offline before it was cached, a deploy in
+  // between) or there is no canvas: say so instead of shimmering forever.
+  let failed = $state(false);
 
   function canDraw(): boolean {
     try {
@@ -46,7 +49,10 @@
   }
 
   onMount(() => {
-    if (!canDraw()) return;
+    if (!canDraw()) {
+      failed = true;
+      return;
+    }
     let disposed = false;
     let frame = 0;
     const resize = new ResizeObserver(() => {
@@ -63,20 +69,30 @@
     const retheme = new MutationObserver(refresh);
     const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
-    void import('./runtime').then(({ initChart }) => {
-      if (disposed) return;
-      chart = initChart(host);
-      chart.on('rendered', () => {
-        if (!drawn) drawn = true;
+    // WCAG 1.4.13: Escape dismisses the hover tooltip.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') chart?.dispatchAction({ type: 'hideTip' });
+    };
+
+    void import('./runtime')
+      .then(({ initChart }) => {
+        if (disposed) return;
+        chart = initChart(host);
+        chart.on('rendered', () => {
+          if (!drawn) drawn = true;
+        });
+        resize.observe(host);
+        retheme.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ['class', 'data-palette', 'style'],
+        });
+        motion?.addEventListener?.('change', refresh);
+        document.addEventListener('keydown', onKey);
+        theme = createTheme(host);
+      })
+      .catch(() => {
+        if (!disposed) failed = true;
       });
-      resize.observe(host);
-      retheme.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ['class', 'data-palette', 'style'],
-      });
-      motion?.addEventListener?.('change', refresh);
-      theme = createTheme(host);
-    });
 
     return () => {
       disposed = true;
@@ -84,6 +100,7 @@
       resize.disconnect();
       retheme.disconnect();
       motion?.removeEventListener?.('change', refresh);
+      document.removeEventListener('keydown', onKey);
       chart?.dispose();
       chart = null;
     };
@@ -101,7 +118,11 @@
 
 <div class={cn('relative', className)} data-echart data-drawn={drawn || undefined}>
   <div bind:this={host} class="absolute inset-0"></div>
-  {#if placeholder && !drawn}
+  {#if failed}
+    <p class="absolute inset-0 grid place-items-center text-xs text-muted-foreground">
+      Chart unavailable
+    </p>
+  {:else if placeholder && !drawn}
     <Skeleton class="absolute inset-0" />
   {/if}
 </div>

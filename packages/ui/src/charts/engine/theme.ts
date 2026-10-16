@@ -206,7 +206,7 @@ export function tooltipHtml(title: string, rows: readonly TooltipRow[]): string 
       return `<div class="flex w-full items-center gap-2">${sw}<div class="flex flex-1 items-center justify-between gap-4 leading-none"><span class="text-muted-foreground">${esc(r.label)}</span><span class="font-mono font-medium text-foreground tabular-nums">${esc(r.value)}</span></div></div>`;
     })
     .join('');
-  return `<div class="grid min-w-32 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs text-foreground shadow-xl"><div class="font-medium">${esc(title)}</div><div class="grid gap-1.5">${items}</div></div>`;
+  return `<div class="grid min-w-32 items-start gap-1.5 rounded-lg border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-xl"><div class="font-medium">${esc(title)}</div><div class="grid gap-1.5">${items}</div></div>`;
 }
 
 /** Tooltip shell: ECharts' own box is cleared; the card above draws it. */
@@ -214,6 +214,8 @@ export function tooltipBase(t: ChartTheme) {
   return {
     trigger: 'axis' as const,
     confine: true,
+    // WCAG 1.4.13: the pointer can move onto the tooltip without it vanishing.
+    enterable: true,
     backgroundColor: 'transparent',
     borderWidth: 0,
     padding: 0,
