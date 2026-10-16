@@ -259,16 +259,21 @@ export async function recomputeOrderPaymentState(
     (order.pricing as { total?: unknown } | null)?.total ?? 0,
   );
   const state = deriveOrderPaymentState(total, payments);
+  // A row read in full says whether it was invoiced already.
+  const invoiced =
+    'invoicedAt' in order ? invoicedAtStamp(state.paymentStatus, order) : {};
+  // OFF-05a: an offline payment received before the invoice dates the supply.
+  const supplied = invoiced.invoicedAt
+    ? supplyTimeFrom(payments, invoiced.invoicedAt)
+    : null;
   await tx.order.updateMany({
     where: { id: order.id, restaurantId: order.restaurantId },
     data: {
       ...(extraData ? extraData(state) : {}),
       balanceDue: state.balanceDue,
       paymentStatus: state.paymentStatus,
-      // A row read in full says whether it was invoiced already.
-      ...('invoicedAt' in order
-        ? invoicedAtStamp(state.paymentStatus, order)
-        : {}),
+      ...invoiced,
+      ...(supplied && { suppliedAt: supplied }),
     },
   });
   // A partial read (no `invoicedAt`): stamp only an order never invoiced.
@@ -284,7 +289,11 @@ export async function recomputeOrderPaymentState(
         restaurantId: order.restaurantId,
         invoicedAt: null,
       },
-      data: { invoicedAt: new Date() },
+      data: (() => {
+        const invoicedAt = new Date();
+        const supplied = supplyTimeFrom(payments, invoicedAt);
+        return { invoicedAt, ...(supplied && { suppliedAt: supplied }) };
+      })(),
     });
   }
   // The rollup (BE-ANA-10): this order's sales days may have moved (an
@@ -292,6 +301,54 @@ export async function recomputeOrderPaymentState(
   // under a savepoint: it never fails the payment.
   await markOrderSalesDays(tx, order.restaurantId, [order.id]);
   return state;
+}
+
+/**
+ * OFF-05a (offline-write-brief §18.2a item 2): the time of supply of an order
+ * invoiced at `invoicedAt`, when it is earlier. CGST s.13(2)(a): the earlier
+ * of the invoice date and the date the payment was received. A payment a
+ * device took offline was received at its capture time (`clientCapturedAt`),
+ * so the earliest such received payment before the invoice dates the supply.
+ * Null when the supply is the invoice date (no offline payment, or none
+ * earlier): every online sale.
+ */
+export function supplyTimeFrom(
+  payments: ReadonlyArray<{
+    status: string;
+    clientCapturedAt?: Date | null;
+    deletedAt?: Date | null;
+  }>,
+  invoicedAt: Date,
+): Date | null {
+  let earliest: Date | null = null;
+  for (const p of payments) {
+    if (p.deletedAt || !p.clientCapturedAt) continue;
+    if (!(RECEIVED_PAYMENT_STATUSES as readonly string[]).includes(p.status))
+      continue;
+    if (!earliest || p.clientCapturedAt.getTime() < earliest.getTime()) {
+      earliest = p.clientCapturedAt;
+    }
+  }
+  return earliest && earliest.getTime() < invoicedAt.getTime()
+    ? earliest
+    : null;
+}
+
+/**
+ * Spread into the update that invoices an order (beside `invoicedAtStamp`):
+ * `{ suppliedAt }` when the time of supply is earlier than the invoice date
+ * (`supplyTimeFrom`), else nothing. Reads the order's live payments with
+ * `tx`, so the payment being recorded in the same transaction counts.
+ */
+export async function supplyTimeStamp(
+  tx: Pick<RecomputeClient, 'payment'>,
+  order: { id: string; restaurantId: string },
+  stamp: { invoicedAt?: Date },
+): Promise<{ suppliedAt?: Date }> {
+  if (!stamp.invoicedAt) return {};
+  const payments = await loadOrderPayments(tx, order);
+  const at = supplyTimeFrom(payments, stamp.invoicedAt);
+  return at ? { suppliedAt: at } : {};
 }
 
 /**

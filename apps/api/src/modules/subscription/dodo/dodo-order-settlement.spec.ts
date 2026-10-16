@@ -119,7 +119,7 @@ describe('Dodo order settlement', () => {
       }),
     });
     expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
-    expect(order().invoiceNumber).toMatch(/^INV\//);
+    expect(order().invoiceNumber).toMatch(/^INV\d{4}\//);
   });
 
   it('a partially paid order gets only its balance applied; the rest is flagged, not overpaid', async () => {

@@ -260,7 +260,7 @@ describe('8: invoice number on webhook settlement', () => {
       makeRes(),
     );
     expect(order()).toMatchObject({ paymentStatus: 'paid' });
-    expect(order().invoiceNumber).toMatch(/^INV\/\d{4}\/0001$/);
+    expect(order().invoiceNumber).toMatch(/^INV\d{4}\/000001$/);
     expect(db.invoiceCounters[0].lastNumber).toBe(1);
   });
 

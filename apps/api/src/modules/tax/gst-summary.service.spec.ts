@@ -212,16 +212,40 @@ describe('GST summary (BE-FIN-05/-06/-20)', () => {
       currency: 'INR',
       deletedAt: null,
     });
-    expect(where.OR[0].invoicedAt).toEqual({
+    const window = {
       gte: new Date('2026-09-30T18:30:00Z'),
       lt: new Date('2026-10-31T18:30:00Z'),
-    });
+    };
+    // OFF-05a: the time of supply of an offline sale, else the invoice date.
+    expect(where.OR[0]).toEqual({ suppliedAt: window });
+    expect(where.OR[1]).toEqual({ suppliedAt: null, invoicedAt: window });
     const rf = prisma.refund.findMany.mock.calls[0][0].where;
     expect(rf.restaurantId).toBe('r-1');
     expect(rf.payment).toMatchObject({
       restaurantId: 'r-1',
       order: { restaurantId: 'r-1' },
     });
+  });
+
+  it('OFF-05a: an offline sale is in the period it was paid in (time of supply), not the one it was invoiced in', async () => {
+    // Paid offline at 23:30 IST on 31 October, synced and invoiced at
+    // 00:10 IST on 1 November (CGST s.13(2)(a): payment came first).
+    const offline = order('off', {
+      invoiceNumber: 'INV2627/000042',
+      clientCapturedAt: new Date('2026-10-31T17:55:00Z'),
+      suppliedAt: new Date('2026-10-31T18:00:00Z'),
+      invoicedAt: new Date('2026-10-31T18:40:00Z'),
+    });
+    // Invoiced on 31 October 23:50 IST online: October, as always.
+    const online = order('on', {
+      invoicedAt: new Date('2026-10-31T18:20:00Z'),
+    });
+    const { tax } = setup({ orders: [offline, online] });
+    const oct = await tax.getGstSummary('r-1', '2026-10-01', '2026-10-31');
+    const nov = await tax.getGstSummary('r-1', '2026-11-01', '2026-11-30');
+    expect(oct.orderCount).toBe(2);
+    expect(nov.orderCount).toBe(0);
+    expect(oct.totalTaxCollected).toBeCloseTo(2 * PRICING.taxAmount, 2);
   });
 
   it('a business not on GST gets 409 GST_NOT_ENABLED', async () => {

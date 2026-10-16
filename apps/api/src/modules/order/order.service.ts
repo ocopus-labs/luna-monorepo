@@ -32,9 +32,11 @@ import {
   TABLE_STATUSES,
   sameMoney,
   settingsVersionOf,
+  tillTrackingToken,
 } from '@ocopus/domain';
 import { consumeOrderQuota } from 'src/lib/billing';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import { primaryFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
 import {
   itemSales,
   menuCategoryNames,
@@ -174,6 +176,7 @@ import {
   requestFingerprint,
 } from 'src/lib/common';
 import type { ReceiptData } from 'src/lib/common';
+import { receiptInvoiceDates } from '@ocopus/print';
 import type { MenuResponse } from 'src/modules/menu/interfaces';
 import {
   calculateCommissions,
@@ -1079,6 +1082,7 @@ export class OrderService {
     flatRate: number;
     serviceChargeRate: number | null;
     taxVersion: number;
+    trackingBase: string | null;
   }> {
     const outlet = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
@@ -1097,6 +1101,12 @@ export class OrderService {
       flatRate: rates.taxRate,
       serviceChargeRate: rates.serviceChargeRate ?? null,
       taxVersion: settingsVersionOf(outlet?.settings, 'tax'),
+      // OFF-05a: the provisional bill prints `<trackingBase><token>`, where
+      // the guest finds the tax invoice once the sale syncs. Null without a
+      // configured public origin (never a localhost link on paper).
+      trackingBase: process.env.FRONTEND_URL
+        ? `${primaryFrontendUrl()}/order/track/`
+        : null,
     };
   }
 
@@ -1933,6 +1943,20 @@ export class OrderService {
       });
       if (taken) throw OrderService.offlineIdConflict();
     }
+    // OFF-05a: the guest tracking token printed on the provisional bill,
+    // bound to this business (`tillTrackingToken`): another business's device
+    // copying a printed token derives a different value, so it can neither
+    // take nor block this one. Taken already = a replay or a real collision.
+    const trackingToken = offline?.fields.trackingToken
+      ? await tillTrackingToken(businessId, offline.fields.trackingToken)
+      : undefined;
+    if (trackingToken) {
+      const taken = await this.prisma.order.findUnique({
+        where: { trackingToken },
+        select: { id: true },
+      });
+      if (taken) throw OrderService.offlineIdConflict();
+    }
 
     // Price every line from the menu (prices, names, options, combos,
     // modifier-group rules); nothing priced comes from the request. Offline:
@@ -2295,6 +2319,7 @@ export class OrderService {
         tableSeat,
         seatTable: seatTable && !unseatable,
         ...(offline && { offline }),
+        ...(trackingToken && { trackingToken }),
         businessId,
         staffId,
         staffName,
@@ -2478,6 +2503,8 @@ export class OrderService {
     app?: AggregatorOrder;
     /** OFF-03a: an offline command, recorded in this transaction. */
     offline?: OfflineContext;
+    /** OFF-05a: the till order's tracking token (`tillTrackingToken`). */
+    trackingToken?: string;
   }) {
     const {
       businessId,
@@ -2517,6 +2544,8 @@ export class OrderService {
             ...(p.offline.fields.callLabel && {
               callLabel: p.offline.fields.callLabel,
             }),
+            // OFF-05a: where the guest finds the tax invoice after sync.
+            ...(p.trackingToken && { trackingToken: p.trackingToken }),
           }),
           orderNumber,
           dailyNumber: daily.dailyNumber,
@@ -6511,6 +6540,7 @@ export class OrderService {
             address: true,
             contact: true,
             businessInfo: true,
+            timezone: true,
           },
         },
       },
@@ -6554,6 +6584,19 @@ export class OrderService {
       businessPhone: contact?.phone,
       gstin: businessInfo?.gstin || businessInfo?.taxId,
       receiptNumber: order.invoiceNumber || order.orderNumber,
+      // OFF-05a: invoice date, and the date of supply of a sale a device took
+      // offline when the invoice was dated on another day (at sync).
+      ...(() => {
+        const invoiceDates = receiptInvoiceDates(
+          {
+            invoiceNumber: order.invoiceNumber,
+            invoicedAt: order.invoicedAt,
+            suppliedAt: order.suppliedAt,
+          },
+          order.restaurant.timezone || 'Asia/Kolkata',
+        );
+        return invoiceDates ? { invoiceDates } : {};
+      })(),
       callNumber: order.dailyNumber ?? undefined,
       ...(summary.order.channel && {
         appOrder: aggregatorOrderLabel(

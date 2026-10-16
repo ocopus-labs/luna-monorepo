@@ -299,7 +299,7 @@ export async function customerCounts(
       WHERE ${inScope(Prisma.sql`o.restaurant_id`, q.restaurantId)}
         AND o.deleted_at IS NULL
         AND ${survivor} IN (SELECT cid FROM seen)
-        AND (o.invoiced_at < ${q.window.start}
+        AND (COALESCE(o.supplied_at, o.invoiced_at) < ${q.window.start}
              OR (o.invoiced_at IS NULL
                  AND o.payment_status IN (${Prisma.join([...INVOICED_PAYMENT_STATUSES])})
                  AND o.created_at < ${q.window.start}))

@@ -90,6 +90,11 @@ export interface LocalOrder {
   localRef?: string;
   /** `A12`, what the guest hears. */
   callLabel?: string;
+  /**
+   * OFF-05a: the guest tracking token minted with an offline create; the
+   * provisional bill prints the tracking link with it.
+   */
+  trackingToken?: string;
   orderType: string;
   tableId?: string | null;
   tableNumber?: string | null;
@@ -303,6 +308,7 @@ function createOrder(cmd: OfflineCommand, ctx: ReducerContext): LocalOrder | nul
     dailyNumber: null,
     ...(offline.localRef && { localRef: offline.localRef }),
     ...(offline.callLabel && { callLabel: offline.callLabel }),
+    ...(offline.trackingToken && { trackingToken: offline.trackingToken }),
     orderType: str(p.orderType) ?? 'dine_in',
     tableId: str(p.tableId) ?? null,
     tableNumber: str(p.tableNumber) ?? null,

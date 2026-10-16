@@ -105,11 +105,25 @@ function parseGroups(item: Json): MenuOptionGroup[] {
   }
   const spice = parseChoices(own.spiceLevels);
   if (spice.length) {
-    groups.push({ id: 'spice', name: 'Spice level', slot: 'spiceLevel', min: 0, max: 1, options: spice });
+    groups.push({
+      id: 'spice',
+      name: 'Spice level',
+      slot: 'spiceLevel',
+      min: 0,
+      max: 1,
+      options: spice,
+    });
   }
   const addOns = parseChoices(own.addOns);
   if (addOns.length) {
-    groups.push({ id: 'addons', name: 'Add-ons', slot: 'addOns', min: 0, max: addOns.length, options: addOns });
+    groups.push({
+      id: 'addons',
+      name: 'Add-ons',
+      slot: 'addOns',
+      min: 0,
+      max: addOns.length,
+      options: addOns,
+    });
   }
   for (const g of arr(item.modifierGroups)) {
     const r = obj(g);
@@ -193,8 +207,16 @@ export interface StoreConfig {
   readonly requirePhoneVerification: boolean;
   readonly hasDeliveryZones: boolean;
   readonly gateways: {
-    readonly stripe: { readonly enabled: boolean; readonly publishableKey: string | null; readonly test: boolean };
-    readonly razorpay: { readonly enabled: boolean; readonly keyId: string | null; readonly test: boolean };
+    readonly stripe: {
+      readonly enabled: boolean;
+      readonly publishableKey: string | null;
+      readonly test: boolean;
+    };
+    readonly razorpay: {
+      readonly enabled: boolean;
+      readonly keyId: string | null;
+      readonly test: boolean;
+    };
     readonly dodo: { readonly enabled: boolean };
   };
 }
@@ -368,7 +390,11 @@ export type QuoteCoupon =
 
 export interface StoreQuote {
   readonly currency: string;
-  readonly lines: readonly { readonly index: number; readonly unitPrice: number; readonly totalPrice: number }[];
+  readonly lines: readonly {
+    readonly index: number;
+    readonly unitPrice: number;
+    readonly totalPrice: number;
+  }[];
   readonly pricing: QuotePricing;
   readonly coupon: QuoteCoupon | null;
   readonly delivery: {
@@ -464,6 +490,17 @@ export interface TrackedLine {
   readonly cancelled: boolean;
 }
 
+export interface TrackedInvoice {
+  readonly number: string;
+  /** ISO invoice date. */
+  readonly invoicedAt: string;
+  /** ISO time of supply when earlier than the invoice (taken offline), else null. */
+  readonly suppliedAt: string | null;
+  readonly legalName: string | null;
+  readonly gstin: string | null;
+  readonly address: string | null;
+}
+
 export interface TrackedOrder {
   readonly id: string;
   readonly orderNumber: string;
@@ -505,6 +542,11 @@ export interface TrackedOrder {
   readonly courier: { readonly name: string; readonly phone: string | null } | null;
   readonly pricing: QuotePricing;
   readonly lines: readonly TrackedLine[];
+  /**
+   * OFF-05a: the tax invoice once issued (a sale taken offline is invoiced
+   * when it syncs; its capture time is the date of supply). Null before.
+   */
+  readonly invoice: TrackedInvoice | null;
   readonly business: {
     readonly name: string;
     readonly slug: string;
@@ -576,6 +618,18 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
       ? { name: str(obj(o.courier).name, 'Your rider'), phone: strOrNull(obj(o.courier).phone) }
       : null,
     pricing: parseStorePricing(o.pricing),
+    invoice: (() => {
+      const v = o.invoice ? obj(o.invoice) : null;
+      if (!v || !str(v.number) || !str(v.invoicedAt)) return null;
+      return {
+        number: str(v.number),
+        invoicedAt: str(v.invoicedAt),
+        suppliedAt: strOrNull(v.suppliedAt),
+        legalName: strOrNull(v.legalName),
+        gstin: strOrNull(v.gstin),
+        address: strOrNull(v.address),
+      };
+    })(),
     lines: arr(o.items).map((i) => {
       const x = obj(i);
       return {
@@ -659,7 +713,9 @@ export function parseAddresses(raw: unknown): CustomerAddress[] {
 }
 
 /** One line of text for an address. */
-export function addressText(a: Pick<CustomerAddress, 'line1' | 'line2' | 'landmark' | 'city' | 'pincode'>): string {
+export function addressText(
+  a: Pick<CustomerAddress, 'line1' | 'line2' | 'landmark' | 'city' | 'pincode'>,
+): string {
   return [a.line1, a.line2, a.landmark, a.city, a.pincode].filter(Boolean).join(', ');
 }
 
@@ -678,7 +734,10 @@ export interface AccountOrder {
   readonly restaurant: { readonly name: string; readonly slug: string } | null;
 }
 
-export function parseAccountOrders(raw: unknown): { orders: AccountOrder[]; nextCursor: string | null } {
+export function parseAccountOrders(raw: unknown): {
+  orders: AccountOrder[];
+  nextCursor: string | null;
+} {
   const r = obj(raw);
   return {
     orders: arr(r.orders).map((x) => {

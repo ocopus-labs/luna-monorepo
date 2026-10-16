@@ -126,6 +126,13 @@ export interface OfflineCommandFields {
   localRef?: string;
   /** `A12`, the kitchen call label (§7.1). */
   callLabel?: string;
+  /**
+   * OFF-05a (§7.4): a random UUID (v4) minted at capture for `order.create`.
+   * At sync the order's guest tracking token becomes
+   * `tillTrackingToken(businessId, trackingToken)`, so the provisional bill
+   * can print where the tax invoice will be (`/order/track/<derived>`).
+   */
+  trackingToken?: string;
   /** Per submitted line, the unit price (item + options) from `menuRevision` (§4.1). */
   capturedUnitPrices?: number[];
   /** The bill total the device showed (§4.1, till promotions re-price-and-flag). */
@@ -226,6 +233,38 @@ const B64URL_RE = /^[A-Za-z0-9_-]+$/;
 
 export function isUuid(v: unknown): v is string {
   return typeof v === 'string' && UUID_RE.test(v);
+}
+
+const UUID_V4_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** A random (version 4, RFC variant) UUID: 122 random bits, nothing readable. */
+export function isUuidV4(v: unknown): v is string {
+  return typeof v === 'string' && UUID_V4_RE.test(v);
+}
+
+/**
+ * OFF-05a: the guest tracking token a till order is stored and looked up by,
+ * derived from the business and the random v4 token the device minted
+ * (`offline.trackingToken`): SHA-256(`luna-till-track-v1:<businessId>:<raw>`)
+ * shaped as a UUID (version 8). The server stores only this value, so a
+ * device of another business that copies a printed token gets a different
+ * stored token: it can neither claim nor block this business's link. The
+ * device computes the same value to print the link.
+ */
+export async function tillTrackingToken(businessId: string, rawToken: string): Promise<string> {
+  const g = globalThis as {
+    crypto?: { subtle?: { digest(alg: string, data: Uint8Array): Promise<ArrayBuffer> } };
+    TextEncoder?: new () => { encode(s: string): Uint8Array };
+  };
+  const subtle = g.crypto?.subtle;
+  if (!subtle || !g.TextEncoder) throw new Error('WebCrypto is not available');
+  const data = new g.TextEncoder().encode(`luna-till-track-v1:${businessId}:${rawToken.toLowerCase()}`);
+  const b = new Uint8Array(await subtle.digest('SHA-256', data)).slice(0, 16);
+  b[6] = (b[6]! & 0x0f) | 0x80; // version 8 (custom)
+  b[8] = (b[8]! & 0x3f) | 0x80; // variant 10
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -366,6 +405,7 @@ export function offlineFieldsOf(
     'paymentId',
     'localRef',
     'callLabel',
+    'trackingToken',
     'capturedUnitPrices',
     'capturedTotal',
     'stockOverrideReason',
@@ -405,6 +445,11 @@ export function offlineFieldsOf(
     )
       return null;
     out.callLabel = raw.callLabel;
+  }
+  if (raw.trackingToken !== undefined) {
+    // Random only (v4): a v7 or hand-picked value would make a guessable link.
+    if (!isUuidV4(raw.trackingToken)) return null;
+    out.trackingToken = raw.trackingToken.toLowerCase();
   }
   if (raw.capturedUnitPrices !== undefined) {
     if (

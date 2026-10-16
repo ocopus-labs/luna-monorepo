@@ -670,3 +670,82 @@ describe('place responses: discounts as an allowlist', () => {
     expect(publicOrderDiscounts(undefined)).toEqual([]);
   });
 });
+
+describe('OFF-05a: a till order’s link (printed on a provisional bill)', () => {
+  it('shows the tax invoice once synced: number, invoice date, the offline capture (date of supply), seller GSTIN', async () => {
+    const { service } = setup(
+      orderRow({
+        orderSource: 'pos',
+        paymentStatus: 'paid',
+        invoiceNumber: 'INV2728/000001',
+        invoicedAt: new Date('2027-03-31T18:40:00Z'),
+        suppliedAt: new Date('2027-03-31T18:00:00Z'),
+      }),
+      business({
+        businessInfo: { taxId: 'ABCDE1234F' },
+        settings: {
+          palette: 'graphite',
+          tax: {
+            registrationNumber: '29AAPFU0939F1ZR',
+            legalName: 'Chai Point LLP',
+          },
+        },
+        address: { street: '1 MG Road', city: 'Bengaluru' },
+      }),
+    );
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.invoice).toEqual({
+      number: 'INV2728/000001',
+      invoicedAt: '2027-03-31T18:40:00.000Z',
+      suppliedAt: '2027-03-31T18:00:00.000Z',
+      legalName: 'Chai Point LLP',
+      gstin: '29AAPFU0939F1ZR',
+      address: '1 MG Road, Bengaluru',
+    });
+  });
+
+  it('a PAN in the business info never reaches the public page (only a valid GSTIN)', async () => {
+    const { service } = setup(
+      orderRow({
+        orderSource: 'pos',
+        invoiceNumber: 'INV2728/000002',
+        invoicedAt: new Date('2027-04-01T06:00:00Z'),
+        suppliedAt: null,
+      }),
+      business({ businessInfo: { taxId: 'ABCDE1234F' } }),
+    );
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.invoice).toMatchObject({ gstin: null, suppliedAt: null });
+  });
+
+  it('no invoice before it is issued; never offers online payment, a payment report or cancel', async () => {
+    const { service } = setup(
+      orderRow({
+        orderSource: 'pos',
+        paymentStatus: 'pending',
+        balanceDue: 210,
+        invoiceNumber: null,
+        invoicedAt: null,
+      }),
+    );
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.invoice).toBeNull();
+    expect(order.canPayOnline).toBe(false);
+    expect(order.canSelfReport).toBe(false);
+    expect(order.canCancel).toBe(false);
+  });
+
+  it('the server refuses a payment report on a till order', async () => {
+    const { service } = setup(
+      orderRow({
+        orderSource: 'pos',
+        paymentStatus: 'pending',
+        balanceDue: 210,
+      }),
+    );
+    const err = await errorOf(
+      service.createCustomerPayment('tok', { amount: 210, method: 'upi' }),
+    );
+    expect(err.getStatus()).toBe(409);
+  });
+});

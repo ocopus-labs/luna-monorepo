@@ -132,6 +132,11 @@ export function markSql(
         WHERE o.restaurant_id = r.id AND o.id IN (${Prisma.join([...orderIds])})
           AND o.invoiced_at IS NOT NULL
         UNION
+        SELECT ((o.supplied_at AT TIME ZONE 'UTC') AT TIME ZONE r.timezone)::date
+        FROM orders o
+        WHERE o.restaurant_id = r.id AND o.id IN (${Prisma.join([...orderIds])})
+          AND o.supplied_at IS NOT NULL
+        UNION
         SELECT ((rf.refunded_at AT TIME ZONE 'UTC') AT TIME ZONE r.timezone)::date
         FROM refunds rf
         JOIN payments p ON p.id = rf.payment_id AND p.restaurant_id = r.id

@@ -159,14 +159,17 @@ describe('BE-FIN-07: the right pricing keys, the right rows', () => {
       currency: 'INR',
     });
     // Legacy rows without an invoice date: settled orders only.
-    expect(o.OR[1]).toMatchObject({
+    expect(o.OR[2]).toMatchObject({
       invoicedAt: null,
       paymentStatus: { in: ['paid', 'partially_refunded', 'refunded'] },
     });
-    expect(o.OR[0].invoicedAt).toEqual({
+    const window = {
       gte: new Date('2026-09-30T18:30:00Z'),
       lt: new Date('2026-10-31T18:30:00Z'),
-    });
+    };
+    // OFF-05a: an offline sale's time of supply, else the invoice date.
+    expect(o.OR[0]).toEqual({ suppliedAt: window });
+    expect(o.OR[1]).toEqual({ suppliedAt: null, invoicedAt: window });
     expect(prisma.payment.findMany.mock.calls[0][0].where).toMatchObject({
       restaurantId: 'r-1',
       status: { in: ['completed', 'partially_refunded', 'refunded'] },

@@ -605,7 +605,7 @@ describe('createPayment / createSplitPayment side effects inside the transaction
       idempotencyKey: 'k-1',
     });
 
-    expect(order().invoiceNumber).toMatch(/^INV\/\d{4}\/0001$/);
+    expect(order().invoiceNumber).toMatch(/^INV\d{4}\/000001$/);
     expect(db.invoiceCounters[0].lastNumber).toBe(1);
   });
 
@@ -723,7 +723,7 @@ describe('createPayment / createSplitPayment side effects inside the transaction
       expect.objectContaining({ type: 'payment', amount: 50 }),
     ]);
     expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
-    expect(order().invoiceNumber).toMatch(/^INV\//);
+    expect(order().invoiceNumber).toMatch(/^INV\d{4}\//);
     // D10: invoiced in the same transaction as the split that settled it.
     expect(order().invoicedAt).toBeInstanceOf(Date);
   });

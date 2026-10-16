@@ -239,10 +239,18 @@ class OfflineOutbox {
    */
   pricingProblem = $state<'missing' | 'stale' | null>(null);
 
+  /**
+   * OFF-05a: the public tracking prefix from the saved pricing kit; the
+   * provisional bill prints it with the order's tracking token. Null when the
+   * server has no public origin (the bill then says "at the counter").
+   */
+  trackingBase = $state<string | null>(null);
+
   async checkPricing(businessId = this.#businessId): Promise<void> {
     if (!businessId) return;
     const store = await localAdapter();
     const kit = store ? await readStoredPricingKit(store, businessId).catch(() => null) : null;
+    this.trackingBase = typeof kit?.trackingBase === 'string' ? kit.trackingBase : null;
     const claims = this.claims;
     this.pricingProblem = !kit
       ? 'missing'

@@ -7,7 +7,7 @@ import {
   supersedePendingSelfReport,
 } from './order-payment.util';
 import { clearGatewayAttempts } from './gateway-attempt.util';
-import { invoicedAtStamp } from './order-payment-state.util';
+import { invoicedAtStamp, supplyTimeStamp } from './order-payment-state.util';
 
 /**
  * Apply money a payment gateway has actually captured (Razorpay, Stripe, Dodo)
@@ -256,6 +256,7 @@ export async function settleGatewayPayment(
           },
         },
       ];
+      const invoiced = becamePaid ? invoicedAtStamp(paymentStatus, fresh) : {};
       await tx.order.updateMany({
         where: { id: fresh.id, restaurantId },
         data: {
@@ -263,7 +264,13 @@ export async function settleGatewayPayment(
           paymentStatus,
           auditTrail: auditTrail as Prisma.InputJsonValue[],
           ...(invoiceNumber && { invoiceNumber }),
-          ...(becamePaid ? invoicedAtStamp(paymentStatus, fresh) : {}),
+          ...invoiced,
+          // OFF-05a: an earlier offline payment dates the supply.
+          ...(await supplyTimeStamp(
+            tx,
+            { id: fresh.id, restaurantId },
+            invoiced,
+          )),
         },
       });
       // The rollup (BE-ANA-10): a settled gateway charge may invoice the bill

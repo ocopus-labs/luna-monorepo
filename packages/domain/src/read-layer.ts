@@ -127,7 +127,11 @@ export const memberRoom = (userId: string) => `user:${userId}`;
  * device store: customer contact data (BE-CUS-18) and the guest's
  * `trackingToken`, a bearer capability for the public track/cancel/pay
  * routes. `customerPhone` / `customerEmail` are not Order columns but
- * flattened shapes some callers emit.
+ * flattened shapes some callers emit. One exception (OFF-05a,
+ * offline-write-brief §7.4a): the raw token a till minted for its own
+ * offline `order.create` stays in that device's encrypted outbox and local
+ * order row (to print the provisional bill's link); a server copy never
+ * brings a token to a device.
  */
 export const ORDER_PII_FIELDS = [
   'customerInfo',

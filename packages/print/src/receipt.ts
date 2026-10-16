@@ -22,6 +22,13 @@ export interface ReceiptData {
   businessPhone?: string;
   gstin?: string;
   receiptNumber: string;
+  /**
+   * OFF-05a (offline-write-brief §7.4, §18.2a item 2): the tax invoice's
+   * dates, already formatted in the business time zone. `supplyDate` (the
+   * time of supply of money a device took offline) is given only when it
+   * falls on another day: the cloud dates the invoice at sync.
+   */
+  invoiceDates?: { invoiceDate: string; supplyDate?: string };
   /** BE-ORD-11 daily call number (printed as "Order: 27"). */
   callNumber?: number;
   /** AG-03: "SWIGGY #4521" for an app order, under the bill number. */
@@ -111,6 +118,10 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
       .line(`Ref: ${data.provisional.reference}`);
   } else {
     doc.rule('═').align('left').line(`Bill #: ${data.receiptNumber}`);
+    if (data.invoiceDates) {
+      doc.line(`Invoice date: ${data.invoiceDates.invoiceDate}`);
+      if (data.invoiceDates.supplyDate) doc.line(`Date of supply: ${data.invoiceDates.supplyDate}`);
+    }
   }
   // BE-ORD-11: the number the counter calls out.
   if (data.callNumber) doc.line(`Order: ${data.callNumber}`);
@@ -149,13 +160,42 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
   if (data.provisional) {
     doc.rule().align('center');
     if (data.provisional.revised) doc.bold(true).line('REVISED').bold(false);
-    doc.line(
-      data.provisional.note ??
-        'Provisional bill. Your tax invoice will be ready at the counter once we are back online.',
-    );
+    doc.line(data.provisional.note ?? 'Not a tax invoice. Your tax invoice will be available at the counter.');
   }
   doc.rule().align('center').line('Thank you! Visit again.').rule('═').newline().newline().cut();
   return doc.build();
+}
+
+/** `31/03/2027` for `at` in `timeZone` (the business zone). */
+export function receiptDate(at: Date | string, timeZone: string): string {
+  const d = at instanceof Date ? at : new Date(at);
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(d);
+}
+
+/**
+ * OFF-05a: the dates a tax invoice prints, in the business zone. Null until
+ * the order has an invoice number and date. `suppliedAt` is the order's time
+ * of supply when it is earlier than the invoice (money a device took
+ * offline, invoiced at sync: the tax period follows it); it is printed as
+ * the date of supply only when it falls on another day than the invoice.
+ */
+export function receiptInvoiceDates(
+  order: {
+    invoiceNumber?: string | null;
+    invoicedAt?: Date | string | null;
+    suppliedAt?: Date | string | null;
+  },
+  timeZone: string,
+): ReceiptData['invoiceDates'] | undefined {
+  if (!order.invoiceNumber || !order.invoicedAt) return undefined;
+  const invoiceDate = receiptDate(order.invoicedAt, timeZone);
+  const supplyDate = order.suppliedAt ? receiptDate(order.suppliedAt, timeZone) : undefined;
+  return supplyDate && supplyDate !== invoiceDate ? { invoiceDate, supplyDate } : { invoiceDate };
 }
 
 /** ESC/POS bytes for a receipt. */

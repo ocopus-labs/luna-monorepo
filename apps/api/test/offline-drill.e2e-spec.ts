@@ -85,11 +85,19 @@ function prng(seed: number) {
   };
 }
 
-async function authPost(path: string, body: unknown, headers: Record<string, string> = {}) {
+async function authPost(
+  path: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+) {
   for (let attempt = 0; ; attempt++) {
     const r = await fetch(`${API}/api/auth${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', origin: ORIGIN, ...headers },
+      headers: {
+        'content-type': 'application/json',
+        origin: ORIGIN,
+        ...headers,
+      },
       body: JSON.stringify(body),
     });
     if (r.status === 429 && attempt < 6) {
@@ -113,14 +121,21 @@ interface Device {
   restarts: number;
   kots: number;
   voidSlips: number;
-  captured: { id: string; kind: string; orderId: string | null; paymentId?: string }[];
+  captured: {
+    id: string;
+    kind: string;
+    orderId: string | null;
+    paymentId?: string;
+  }[];
   refused: number;
 }
 
 run('§12.5 outage drill (pos_test, real API)', () => {
   let prisma: PrismaClient;
   beforeAll(() => {
-    prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB_URL }) });
+    prisma = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: DB_URL }),
+    });
   });
   afterAll(async () => {
     await prisma?.$disconnect();
@@ -135,9 +150,22 @@ run('§12.5 outage drill (pos_test, real API)', () => {
 
     // ── Owner, business, menu, tables ────────────────────────────────
     const email = `qa.e2e+off04-drill-${Date.now()}@example.test`;
-    expect((await authPost('/sign-up/email', { name: 'QA Drill', email, password: PASSWORD })).ok).toBe(true);
     expect(
-      (await authPost('/email-otp/send-verification-otp', { email, type: 'email-verification' })).ok,
+      (
+        await authPost('/sign-up/email', {
+          name: 'QA Drill',
+          email,
+          password: PASSWORD,
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      (
+        await authPost('/email-otp/send-verification-otp', {
+          email,
+          type: 'email-verification',
+        })
+      ).ok,
     ).toBe(true);
     let otp = '';
     for (let i = 0; i < 20 && !otp; i++) {
@@ -148,13 +176,22 @@ run('§12.5 outage drill (pos_test, real API)', () => {
       otp = rows[0]?.value.split(':')[0] ?? '';
       if (!otp) await new Promise((res) => setTimeout(res, 250));
     }
-    expect((await authPost('/email-otp/verify-email', { email, otp })).ok).toBe(true);
-    const signIn = await authPost('/sign-in/email', { email, password: PASSWORD });
+    expect((await authPost('/email-otp/verify-email', { email, otp })).ok).toBe(
+      true,
+    );
+    const signIn = await authPost('/sign-in/email', {
+      email,
+      password: PASSWORD,
+    });
     const cookie = signIn.headers
       .getSetCookie()
       .map((c) => c.split(';')[0])
       .join('; ');
-    const owner = async <T = Json>(method: string, path: string, body?: unknown): Promise<T> => {
+    const owner = async <T = Json>(
+      method: string,
+      path: string,
+      body?: unknown,
+    ): Promise<T> => {
       const res = await fetch(`${API}${path}`, {
         method,
         headers: {
@@ -164,7 +201,8 @@ run('§12.5 outage drill (pos_test, real API)', () => {
         },
         ...(body !== undefined && { body: JSON.stringify(body) }),
       });
-      if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
+      if (!res.ok)
+        throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
       return (await res.json()) as T;
     };
     await owner('POST', '/api/v1/users/consent', {
@@ -185,13 +223,34 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     });
     const businessId: string = (created.business ?? created).id;
     const base = `/api/v1/business/${businessId}`;
+    // OFF-05a: GST-registered, so every settled order takes a tax invoice
+    // number at sync (compact series, D9) and offline sales carry their
+    // time of supply.
+    await owner('PUT', `${base}/tax/settings`, {
+      enabled: true,
+      regime: 'gst_india',
+      registrationNumber: '29AAPFU0939F1ZR',
+      legalName: 'QA Outage Drill LLP',
+      regionCode: '29',
+      regionName: 'Karnataka',
+      defaultTaxRate: 5,
+      invoicePrefix: 'DR',
+      financialYearStart: 4,
+      gstConfig: { placeOfSupply: '29', compositionScheme: false },
+    });
     const idOf = (x: Json, k: string) => (x[k] ?? x.data ?? x).id as string;
     const mains = idOf(
-      await owner('POST', `${base}/menu/categories`, { name: 'Mains', requiresKitchen: true }),
+      await owner('POST', `${base}/menu/categories`, {
+        name: 'Mains',
+        requiresKitchen: true,
+      }),
       'category',
     );
     const drinks = idOf(
-      await owner('POST', `${base}/menu/categories`, { name: 'Drinks', requiresKitchen: false }),
+      await owner('POST', `${base}/menu/categories`, {
+        name: 'Drinks',
+        requiresKitchen: false,
+      }),
       'category',
     );
     const menuSeed: [string, number, string][] = [
@@ -228,12 +287,24 @@ run('§12.5 outage drill (pos_test, real API)', () => {
       const it = byName(i % 2 ? 'Idli vada' : 'Masala dosa');
       const res = await owner<Json>('POST', `${base}/orders`, {
         orderType: i < 4 ? 'dine_in' : 'takeaway',
-        ...(i < 4 ? { tableId: tables[i]!.id, tableNumber: tables[i]!.number } : {}),
-        items: [{ menuItemId: it.id, name: it.name, quantity: 1, basePrice: it.price }],
+        ...(i < 4
+          ? { tableId: tables[i]!.id, tableNumber: tables[i]!.number }
+          : {}),
+        items: [
+          {
+            menuItemId: it.id,
+            name: it.name,
+            quantity: 1,
+            basePrice: it.price,
+          },
+        ],
       });
       onlineOrders.push((res.order ?? res).id);
     }
-    const preOutage = await owner<Json>('GET', `${base}/orders/${onlineOrders[0]}`);
+    const preOutage = await owner<Json>(
+      'GET',
+      `${base}/orders/${onlineOrders[0]}`,
+    );
     trace(`online: ${onlineOrders.length} orders`);
 
     // ── Pair two shared counters, owner signs in on each, PIN, grant ─
@@ -241,7 +312,13 @@ run('§12.5 outage drill (pos_test, real API)', () => {
       const tokens = memorySessionTokenStore();
       const keys = memoryDeviceKeyStore();
       const deviceIds = memoryDeviceIdStore();
-      const transport = createBearerTransport({ tokens, keys, deviceIds, platform: 'windows', deviceName: name });
+      const transport = createBearerTransport({
+        tokens,
+        keys,
+        deviceIds,
+        platform: 'windows',
+        deviceName: name,
+      });
       const withOrigin: typeof fetch = (input, init) => {
         const req = new Request(input as RequestInfo, init);
         const headers = new Headers(req.headers);
@@ -249,14 +326,22 @@ run('§12.5 outage drill (pos_test, real API)', () => {
         return fetch(new Request(req, { headers }));
       };
       const deviceFetch = transport.wrap(withOrigin);
-      const client = createStaffClient({ baseUrl: API!, fetch: (q) => deviceFetch(q) });
-      const { code } = await owner<{ code: string }>('POST', `${base}/devices/pair`, { mode: 'counter', name });
+      const client = createStaffClient({
+        baseUrl: API!,
+        fetch: (q) => deviceFetch(q),
+      });
+      const { code } = await owner<{ code: string }>(
+        'POST',
+        `${base}/devices/pair`,
+        { mode: 'counter', name },
+      );
       const proof = await transport.pairingProof(code);
       const reg = await client.api.POST('/api/v1/devices/register', {
         body: { ...proof!, platform: 'windows', name },
       });
       expect(reg.response.status).toBeLessThan(300);
-      const deviceId: string = (reg.data as Json).device?.id ?? (reg.data as Json).id;
+      const deviceId: string =
+        (reg.data as Json).device?.id ?? (reg.data as Json).id;
       await transport.adoptPairedDevice(deviceId);
       const s = await deviceFetch(
         new Request(`${API}/api/auth/sign-in/email`, {
@@ -266,10 +351,15 @@ run('§12.5 outage drill (pos_test, real API)', () => {
         }),
       );
       expect(s.ok).toBe(true);
-      await client.api.PUT('/api/v1/devices/{deviceId}/pin-users/me', { params: { path: { deviceId } } });
-      const g = await client.api.POST('/api/v1/devices/{deviceId}/offline-grant', {
+      await client.api.PUT('/api/v1/devices/{deviceId}/pin-users/me', {
         params: { path: { deviceId } },
       });
+      const g = await client.api.POST(
+        '/api/v1/devices/{deviceId}/offline-grant',
+        {
+          params: { path: { deviceId } },
+        },
+      );
       expect(g.response.status).toBeLessThan(300);
       const token = (g.data as Json).grant as string;
       const claims = decodeOfflineGrant(token)!.claims;
@@ -295,16 +385,25 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     expect(A.deviceCode).toBeTruthy();
     expect(B.deviceCode).toBeTruthy();
     expect(A.deviceCode).not.toBe(B.deviceCode);
-    const me = await prisma.user.findFirstOrThrow({ where: { email }, select: { id: true } });
+    const me = await prisma.user.findFirstOrThrow({
+      where: { email },
+      select: { id: true },
+    });
 
     // The menu and pricing kit each till caches before the outage.
-    const menuRes = await A.client.api.GET('/api/v1/business/{businessId}/menu', {
-      params: { path: { businessId } },
-    });
+    const menuRes = await A.client.api.GET(
+      '/api/v1/business/{businessId}/menu',
+      {
+        params: { path: { businessId } },
+      },
+    );
     const menu = menuRes.data as Json;
-    const kitRes = await A.client.api.GET('/api/v1/business/{businessId}/sync/pricing', {
-      params: { path: { businessId } },
-    });
+    const kitRes = await A.client.api.GET(
+      '/api/v1/business/{businessId}/sync/pricing',
+      {
+        params: { path: { businessId } },
+      },
+    );
     expect(kitRes.response.status).toBe(200);
     const kit = kitRes.data as Json;
     const ctx: ReducerContext = {
@@ -315,12 +414,21 @@ run('§12.5 outage drill (pos_test, real API)', () => {
         modifierGroups: menu.modifierGroups,
       },
       tax: kit.tax,
-      taxDefaults: { regimeDefaultRate: kit.regimeDefaultRate, flatRate: kit.flatRate },
-      ...(typeof kit.serviceChargeRate === 'number' ? { serviceChargeRate: kit.serviceChargeRate } : {}),
+      taxDefaults: {
+        regimeDefaultRate: kit.regimeDefaultRate,
+        flatRate: kit.flatRate,
+      },
+      ...(typeof kit.serviceChargeRate === 'number'
+        ? { serviceChargeRate: kit.serviceChargeRate }
+        : {}),
     };
     const items = menu.items as Json[];
-    const kitchenIds = items.filter((i) => i.categoryId === mains).map((i) => i.id as string);
-    const drinkIds = items.filter((i) => i.categoryId === drinks).map((i) => i.id as string);
+    const kitchenIds = items
+      .filter((i) => i.categoryId === mains)
+      .map((i) => i.id as string);
+    const drinkIds = items
+      .filter((i) => i.categoryId === drinks)
+      .map((i) => i.id as string);
     const item = (n: string) => items.find((i) => i.name === n)!.id as string;
 
     const boot = (d: Device) => {
@@ -344,9 +452,16 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     // The pre-outage order the till saved (a round is added to it offline).
     await A.outbox.applyServerOrder(preOutage.order ?? preOutage);
 
-    const cap = async (d: Device, input: Omit<CaptureInput, 'actorUserId' | 'grantId'>) => {
+    const cap = async (
+      d: Device,
+      input: Omit<CaptureInput, 'actorUserId' | 'grantId'>,
+    ) => {
       try {
-        const res = await d.outbox.capture({ ...input, actorUserId: me.id, grantId: d.grantId } as CaptureInput);
+        const res = await d.outbox.capture({
+          ...input,
+          actorUserId: me.id,
+          grantId: d.grantId,
+        } as CaptureInput);
         d.captured.push({
           id: res.commandId,
           kind: input.kind,
@@ -365,19 +480,27 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     const kot = async (d: Device, orderId: string) => {
       const view = await d.outbox.order(orderId);
       const lines = view!.order.items.filter(
-        (i) => i.status !== 'cancelled' && i.readyToServe !== true && !i.kotPrintedAt,
+        (i) =>
+          i.status !== 'cancelled' &&
+          i.readyToServe !== true &&
+          !i.kotPrintedAt,
       );
       if (!lines.length) return;
       await cap(d, {
         kind: 'order.kot',
-        payload: { orderId, printedAt: new Date().toISOString(), lineIds: lines.map((l) => l.id) },
+        payload: {
+          orderId,
+          printedAt: new Date().toISOString(),
+          lineIds: lines.map((l) => l.id),
+        },
       });
       d.kots += 1;
     };
     const lines = () => {
       const n = r.int(1, 3);
       return Array.from({ length: n }, (_, k) => ({
-        menuItemId: k === 0 ? r.pick(kitchenIds) : r.pick([...kitchenIds, ...drinkIds]),
+        menuItemId:
+          k === 0 ? r.pick(kitchenIds) : r.pick([...kitchenIds, ...drinkIds]),
         quantity: r.int(1, 2),
       }));
     };
@@ -387,8 +510,16 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     let voidsBefore = 0;
     let discounts = 0;
     let bigDiscounts = 0;
-    const ordersBy: { device: Device; orderId: string; tableId?: string }[] = [];
-    const online = { priceUp: false, priceDown: false, deleted: false, eightySixed: false, oos: false, merged: false };
+    const ordersBy: { device: Device; orderId: string; tableId?: string }[] =
+      [];
+    const online = {
+      priceUp: false,
+      priceDown: false,
+      deleted: false,
+      eightySixed: false,
+      oos: false,
+      merged: false,
+    };
     let clockBackRefusals = 0;
 
     for (let i = 0; i < 150; i++) {
@@ -396,11 +527,15 @@ run('§12.5 outage drill (pos_test, real API)', () => {
       const n = Math.floor(i / 2);
       // Online changes from a phone on 4G, between captures.
       if (i === 20 && !online.priceUp) {
-        await owner('PATCH', `${base}/menu/items/${item('Paneer tikka')}`, { price: 280 });
+        await owner('PATCH', `${base}/menu/items/${item('Paneer tikka')}`, {
+          price: 280,
+        });
         online.priceUp = true;
       }
       if (i === 40 && !online.priceDown) {
-        await owner('PATCH', `${base}/menu/items/${item('Veg biryani')}`, { price: 200 });
+        await owner('PATCH', `${base}/menu/items/${item('Veg biryani')}`, {
+          price: 200,
+        });
         online.priceDown = true;
       }
       if (i === 60 && !online.deleted) {
@@ -408,21 +543,34 @@ run('§12.5 outage drill (pos_test, real API)', () => {
         online.deleted = true;
       }
       if (i === 70 && !online.eightySixed) {
-        await owner('POST', `${base}/menu/items/${item('Butter naan')}/toggle-availability`);
-        await owner('POST', `${base}/menu/items/${item('Sweet lassi')}/toggle-availability`);
+        await owner(
+          'POST',
+          `${base}/menu/items/${item('Butter naan')}/toggle-availability`,
+        );
+        await owner(
+          'POST',
+          `${base}/menu/items/${item('Sweet lassi')}/toggle-availability`,
+        );
         online.eightySixed = true;
       }
       if (i === 80 && !online.oos) {
-        await owner('PATCH', `${base}/tables/${tables[9]!.id}/status`, { status: 'out_of_service' });
+        await owner('PATCH', `${base}/tables/${tables[9]!.id}/status`, {
+          status: 'out_of_service',
+        });
         online.oos = true;
       }
       if (i === 90 && !online.merged) {
-        await owner('POST', `${base}/orders/${onlineOrders[1]}/merge`, { sourceOrderId: onlineOrders[0] });
+        await owner('POST', `${base}/orders/${onlineOrders[1]}/merge`, {
+          sourceOrderId: onlineOrders[0],
+        });
         online.merged = true;
         // Device A, unaware, adds a round to the merged-away order.
         await cap(A, {
           kind: 'order.addItems',
-          payload: { orderId: onlineOrders[0]!, items: [{ menuItemId: item('Filter coffee'), quantity: 2 }] },
+          payload: {
+            orderId: onlineOrders[0]!,
+            items: [{ menuItemId: item('Filter coffee'), quantity: 2 }],
+          },
         });
       }
       // Kill and restart each till twice.
@@ -436,7 +584,11 @@ run('§12.5 outage drill (pos_test, real API)', () => {
       }
 
       const dineIn = i % 3 !== 0;
-      const table = dineIn ? (online.oos && i % 10 === 9 ? tables[9]! : tables[i % 9]!) : null;
+      const table = dineIn
+        ? online.oos && i % 10 === 9
+          ? tables[9]!
+          : tables[i % 9]!
+        : null;
       const create = await cap(d, {
         kind: 'order.create',
         payload: {
@@ -445,26 +597,45 @@ run('§12.5 outage drill (pos_test, real API)', () => {
           items: [
             ...lines(),
             // Items the cloud changes during the outage keep being sold.
-            ...(i >= 20 && i % 5 === 0 ? [{ menuItemId: item('Paneer tikka'), quantity: 1 }] : []),
-            ...(i >= 40 && i % 7 === 0 ? [{ menuItemId: item('Veg biryani'), quantity: 1 }] : []),
-            ...(i >= 60 && i % 11 === 0 ? [{ menuItemId: item('Gobi manchurian'), quantity: 1 }] : []),
-            ...(i >= 70 && i % 13 === 0 ? [{ menuItemId: item('Butter naan'), quantity: 2 }] : []),
+            ...(i >= 20 && i % 5 === 0
+              ? [{ menuItemId: item('Paneer tikka'), quantity: 1 }]
+              : []),
+            ...(i >= 40 && i % 7 === 0
+              ? [{ menuItemId: item('Veg biryani'), quantity: 1 }]
+              : []),
+            ...(i >= 60 && i % 11 === 0
+              ? [{ menuItemId: item('Gobi manchurian'), quantity: 1 }]
+              : []),
+            ...(i >= 70 && i % 13 === 0
+              ? [{ menuItemId: item('Butter naan'), quantity: 2 }]
+              : []),
           ],
         },
       });
       if (!create?.orderId) continue;
       const orderId = create.orderId;
-      ordersBy.push({ device: d, orderId, ...(table && { tableId: table.id }) });
+      ordersBy.push({
+        device: d,
+        orderId,
+        ...(table && { tableId: table.id }),
+      });
       await kot(d, orderId);
       // 2–3 rounds in all: 1–2 more after the create.
       const rounds = r.int(1, 2);
       for (let k = 0; k < rounds; k++) {
-        const round = await cap(d, { kind: 'order.addItems', payload: { orderId, items: lines() } });
+        const round = await cap(d, {
+          kind: 'order.addItems',
+          payload: { orderId, items: lines() },
+        });
         // A void before the kitchen saw it (30 of them).
         if (round && voidsBefore < 30 && k === 0 && i % 5 === 1) {
           await cap(d, {
             kind: 'order.voidItem',
-            payload: { orderId, itemId: round.lineIds[0]!, reason: 'customer_changed_mind' },
+            payload: {
+              orderId,
+              itemId: round.lineIds[0]!,
+              reason: 'customer_changed_mind',
+            },
           });
           voidsBefore += 1;
         }
@@ -473,11 +644,18 @@ run('§12.5 outage drill (pos_test, real API)', () => {
       // A void after the KOT (10 of them), with its VOID slip.
       if (voidsAfterKot < 10 && i % 15 === 7) {
         const view = await d.outbox.order(orderId);
-        const line = view!.order.items.find((l) => l.status !== 'cancelled' && l.kotPrintedAt);
+        const line = view!.order.items.find(
+          (l) => l.status !== 'cancelled' && l.kotPrintedAt,
+        );
         if (line) {
           const res = await cap(d, {
             kind: 'order.voidItem',
-            payload: { orderId, itemId: line.id, reason: 'wrong_item', note: 'Sent by mistake' },
+            payload: {
+              orderId,
+              itemId: line.id,
+              reason: 'wrong_item',
+              note: 'Sent by mistake',
+            },
           });
           if (res) {
             voidsAfterKot += 1;
@@ -490,7 +668,12 @@ run('§12.5 outage drill (pos_test, real API)', () => {
         const big = bigDiscounts < 5 && i % 2 === 1;
         await cap(d, {
           kind: 'order.discount',
-          payload: { orderId, type: 'percentage', value: big ? 25 : 10, reason: 'Regular guest' },
+          payload: {
+            orderId,
+            type: 'percentage',
+            value: big ? 25 : 10,
+            reason: 'Regular guest',
+          },
         });
         discounts += 1;
         if (big) bigDiscounts += 1;
@@ -502,9 +685,17 @@ run('§12.5 outage drill (pos_test, real API)', () => {
         if (due > 0) {
           await cap(d, {
             kind: 'payment.record',
-            payload: { orderId, amount: due, method: 'cash', cashReceived: Math.ceil(due / 100) * 100 },
+            payload: {
+              orderId,
+              amount: due,
+              method: 'cash',
+              cashReceived: Math.ceil(due / 100) * 100,
+            },
           });
-          await cap(d, { kind: 'order.status', payload: { orderId, status: 'completed' } });
+          await cap(d, {
+            kind: 'order.status',
+            payload: { orderId, status: 'completed' },
+          });
         }
       }
     }
@@ -534,7 +725,11 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     };
     const started = Date.now();
     const drain = async (d: Device) => {
-      const rep = createReplayer({ store: d.store, outbox: d.outbox, transport: recorded(d) });
+      const rep = createReplayer({
+        store: d.store,
+        outbox: d.outbox,
+        transport: recorded(d),
+      });
       for (let pass = 0; pass < 20; pass++) {
         await rep.drain();
         const left = await d.store.unfinished(businessId, 1000);
@@ -545,7 +740,9 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     await Promise.all([drain(A), drain(B)]);
     const drainMs = Date.now() - started;
     const total = A.captured.length + B.captured.length;
-    trace(`drain: ${total} commands in ${(drainMs / 1000).toFixed(1)} s, ${statuses.length} batches`);
+    trace(
+      `drain: ${total} commands in ${(drainMs / 1000).toFixed(1)} s, ${statuses.length} batches`,
+    );
     expect(statuses.filter((s) => s === 429)).toEqual([]);
     expect(drainMs).toBeLessThan(120_000);
 
@@ -553,27 +750,51 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     const all = [...A.captured, ...B.captured];
     const rows = await prisma.syncCommand.findMany({
       where: { restaurantId: businessId },
-      select: { commandId: true, outcome: true, code: true, kind: true, orderId: true },
+      select: {
+        commandId: true,
+        outcome: true,
+        code: true,
+        kind: true,
+        orderId: true,
+      },
     });
     const byId = new Map(rows.map((x) => [x.commandId, x]));
     const deviceState = async (d: Device) =>
       new Map(
-        (await Promise.all(d.captured.map(async (c) => [c.id, (await d.store.get(businessId, c.id))!.status] as const))),
+        await Promise.all(
+          d.captured.map(
+            async (c) =>
+              [c.id, (await d.store.get(businessId, c.id))!.status] as const,
+          ),
+        ),
       );
-    const states = new Map([...(await deviceState(A)), ...(await deviceState(B))]);
-    const notDone = [...states.entries()].filter(([, s]) => s !== 'synced' && s !== 'needs_review' && s !== 'failed');
+    const states = new Map([
+      ...(await deviceState(A)),
+      ...(await deviceState(B)),
+    ]);
+    const notDone = [...states.entries()].filter(
+      ([, s]) => s !== 'synced' && s !== 'needs_review' && s !== 'failed',
+    );
     expect(notDone).toEqual([]);
     for (const c of all) expect(byId.has(c.id)).toBe(true); // the server saw every one
     const rejected = rows.filter((x) => x.outcome === 'rejected');
-    trace(`rejected: ${rejected.length} ${JSON.stringify(rejected.map((x) => `${x.kind}:${x.code}`).slice(0, 10))}`);
+    trace(
+      `rejected: ${rejected.length} ${JSON.stringify(rejected.map((x) => `${x.kind}:${x.code}`).slice(0, 10))}`,
+    );
     // In review on the device = rejected on the server, and nothing else.
     const mismatched = all.filter(
-      (c) => (states.get(c.id) !== 'synced') !== (byId.get(c.id)?.outcome === 'rejected'),
+      (c) =>
+        (states.get(c.id) !== 'synced') !==
+        (byId.get(c.id)?.outcome === 'rejected'),
     );
     if (mismatched.length) {
       trace(
         `mismatch: ${JSON.stringify(
-          mismatched.map((c) => ({ kind: c.kind, device: states.get(c.id), server: byId.get(c.id) })),
+          mismatched.map((c) => ({
+            kind: c.kind,
+            device: states.get(c.id),
+            server: byId.get(c.id),
+          })),
         )}`,
       );
     }
@@ -582,24 +803,36 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     // ── 0 duplicates ───────────────────────────────────────────────────
     expect(rows.length).toBe(all.length);
     expect(new Set(rows.map((x) => x.commandId)).size).toBe(rows.length);
-    const orders = await prisma.order.findMany({ where: { restaurantId: businessId } });
-    const createdIds = all.filter((c) => c.kind === 'order.create').map((c) => c.orderId!);
-    const createdApplied = createdIds.filter((id) => orders.some((o) => o.id === id));
+    const orders = await prisma.order.findMany({
+      where: { restaurantId: businessId },
+    });
+    const createdIds = all
+      .filter((c) => c.kind === 'order.create')
+      .map((c) => c.orderId!);
+    const createdApplied = createdIds.filter((id) =>
+      orders.some((o) => o.id === id),
+    );
     expect(orders.length).toBe(onlineOrders.length + createdApplied.length);
     expect(createdApplied.length).toBe(
-      createdIds.length - rejected.filter((x) => x.kind === 'order.create').length,
+      createdIds.length -
+        rejected.filter((x) => x.kind === 'order.create').length,
     );
     // A merged-away order keeps its lines (ids unchanged) beside the target's copy.
     const lineIds = orders
       .filter((o) => !o.mergedIntoOrderId)
       .flatMap((o) => ((o.items as Json[]) ?? []).map((l) => l.id as string));
     expect(new Set(lineIds).size).toBe(lineIds.length);
-    const payments = await prisma.payment.findMany({ where: { restaurantId: businessId } });
+    const payments = await prisma.payment.findMany({
+      where: { restaurantId: businessId },
+    });
     const capturedPayments = all.filter((c) => c.kind === 'payment.record');
-    const appliedPayments = capturedPayments.filter((c) => byId.get(c.id)?.outcome !== 'rejected');
-    expect(payments.filter((p) => appliedPayments.some((c) => c.paymentId === p.id)).length).toBe(
-      appliedPayments.length,
+    const appliedPayments = capturedPayments.filter(
+      (c) => byId.get(c.id)?.outcome !== 'rejected',
     );
+    expect(
+      payments.filter((p) => appliedPayments.some((c) => c.paymentId === p.id))
+        .length,
+    ).toBe(appliedPayments.length);
     expect(new Set(payments.map((p) => p.id)).size).toBe(payments.length);
 
     // ── Kitchen: every kitchen line KOT-stamped; VOID slips ────────────
@@ -607,20 +840,39 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     for (const o of offlineOrders) {
       for (const l of (o.items as Json[]) ?? []) {
         // Ready-to-serve lines skip the kitchen; a line voided before its KOT never had one.
-        if (l.readyToServe === true || (l.status === 'cancelled' && !l.kotPrintedAt)) continue;
-        expect([l.id, l.name, l.status, !!l.kotPrintedAt]).toEqual([l.id, l.name, l.status, true]);
+        if (
+          l.readyToServe === true ||
+          (l.status === 'cancelled' && !l.kotPrintedAt)
+        )
+          continue;
+        expect([l.id, l.name, l.status, !!l.kotPrintedAt]).toEqual([
+          l.id,
+          l.name,
+          l.status,
+          true,
+        ]);
       }
     }
     expect(A.voidSlips + B.voidSlips).toBe(voidsAfterKot);
 
     // ── Price and menu changes answered as designed ────────────────────
-    const flagged = (f: string) => orders.filter((o) => (o.offlineFlags ?? []).includes(f));
+    const flagged = (f: string) =>
+      orders.filter((o) => (o.offlineFlags ?? []).includes(f));
     trace(
       `flags: ${JSON.stringify(
         Object.fromEntries(
-          ['priced_from_offline_menu', 'repriced', 'item_deleted', 'sold_while_unavailable', 'table_unseatable', 'redirected_to_merged_order', 'overpaid_offline', 'chain_broken', 'clock_suspect', 'late_cash'].map(
-            (f) => [f, flagged(f).length],
-          ),
+          [
+            'priced_from_offline_menu',
+            'repriced',
+            'item_deleted',
+            'sold_while_unavailable',
+            'table_unseatable',
+            'redirected_to_merged_order',
+            'overpaid_offline',
+            'chain_broken',
+            'clock_suspect',
+            'late_cash',
+          ].map((f) => [f, flagged(f).length]),
         ),
       )}`,
     );
@@ -639,18 +891,63 @@ run('§12.5 outage drill (pos_test, real API)', () => {
 
     // ── Every flag in the manager review ───────────────────────────────
     const review = await owner<Json>('GET', `${base}/sync/reviews?status=open`);
-    const reviewIds = new Set((review.items as Json[]).map((x) => x.orderId as string));
+    const reviewIds = new Set(
+      (review.items as Json[]).map((x) => x.orderId as string),
+    );
     const withFlags = orders.filter((o) => (o.offlineFlags ?? []).length > 0);
     expect(withFlags.length).toBeGreaterThan(0);
-    for (const o of withFlags) expect([o.id, reviewIds.has(o.id)]).toEqual([o.id, true]);
+    for (const o of withFlags)
+      expect([o.id, reviewIds.has(o.id)]).toEqual([o.id, true]);
     expect(review.open).toBe(withFlags.length);
-    const chains = await prisma.deviceSyncState.findMany({ where: { restaurantId: businessId } });
+    const chains = await prisma.deviceSyncState.findMany({
+      where: { restaurantId: businessId },
+    });
     expect(chains.every((c) => c.chainBrokenAt === null)).toBe(true);
+
+    // ── OFF-05a: invoiced at sync, supplied at capture ─────────────────
+    const settled = orders.filter((o) => o.invoicedAt !== null);
+    expect(settled.length).toBeGreaterThan(0);
+    const numbers = settled
+      .filter((o) => o.invoiceNumber !== null)
+      .map((o) => o.invoiceNumber);
+    expect(numbers.length).toBeGreaterThan(100);
+    for (const n of numbers) expect(n).toMatch(/^DR\d{4}\/\d{6}$/);
+    expect(new Set(numbers).size).toBe(numbers.length);
+    let suppliedEarlier = 0;
+    for (const o of settled) {
+      const captured = payments
+        .filter(
+          (p) =>
+            p.orderId === o.id &&
+            p.clientCapturedAt &&
+            p.status === 'completed',
+        )
+        .map((p) => p.clientCapturedAt!.getTime());
+      const first = captured.length ? Math.min(...captured) : null;
+      const expected =
+        first !== null && first < o.invoicedAt!.getTime() ? first : null;
+      expect([o.id, o.suppliedAt?.getTime() ?? null]).toEqual([o.id, expected]);
+      if (expected !== null) suppliedEarlier += 1;
+    }
+    expect(suppliedEarlier).toBeGreaterThan(100);
+    const offlineCreated = orders.filter((o) => o.offlineDeviceId);
+    expect(offlineCreated.every((o) => !!o.trackingToken)).toBe(true);
+    expect(new Set(offlineCreated.map((o) => o.trackingToken)).size).toBe(
+      offlineCreated.length,
+    );
+    // The GST summary for today buckets them by time of supply (all today).
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+    }).format(new Date());
+    const gst = await owner<Json>(
+      'GET',
+      `${base}/tax/gst-summary?from=${today}&to=${today}`,
+    );
+    expect(gst.summary.orderCount).toBe(settled.length);
     trace(
       `PASS: ${createdApplied.length} offline orders, ${rows.length} commands, 0 lost, 0 duplicates, ${withFlags.length} orders in review`,
     );
     A.shared.db?.close();
     B.shared.db?.close();
-
   }, 900_000);
 });

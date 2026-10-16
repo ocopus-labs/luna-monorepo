@@ -352,6 +352,7 @@ export class AccountingService {
         orderNumber: true,
         invoiceNumber: true,
         invoicedAt: true,
+        suppliedAt: true,
         createdAt: true,
         pricing: true,
         customerInfo: true,
@@ -442,7 +443,11 @@ export class AccountingService {
       return {
         orderNumber: o.orderNumber,
         invoiceNumber: o.invoiceNumber ?? '',
-        dateKey: formatDateOnlyInTz(o.invoicedAt ?? o.createdAt, tz),
+        // The tax point: an offline sale's time of supply (OFF-05a).
+        dateKey: formatDateOnlyInTz(
+          o.suppliedAt ?? o.invoicedAt ?? o.createdAt,
+          tz,
+        ),
         subtotal: money(subtotal),
         discount: money(discount),
         serviceCharge: money(serviceCharge),

@@ -476,6 +476,11 @@
             Saved before the outage. Another till may be changing this order too.
           </p>
         {/if}
+        <!-- OFF-05a (offline-write-brief §7.5): B2B needs the buyer's GSTIN, a customer read that never happens offline. -->
+        <p class="text-sm text-muted-foreground" data-offline-b2b-note>
+          The tax invoice and any B2B (GST) invoice are issued from the order page once this order
+          syncs.
+        </p>
       {/if}
 
       <Dialog.Footer>

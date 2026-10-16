@@ -40,6 +40,9 @@ function randomPrefix(next: () => number): string {
   return s;
 }
 
+/** The cut-over OFF-00 first proposed, kept to test the legacy path (D9 now: none). */
+const APRIL_2027 = { year: 2027, month: 4 } as const;
+
 /** Digit-count boundaries up to 999 999, plus the 7-digit headroom. */
 const BOUNDARY_SEQS = [1, 9, 10, 99, 100, 999, 1000, 9999, 10000, 99999, 100000, 999999];
 
@@ -74,14 +77,29 @@ describe('financial year (business time zone)', () => {
     expect(() => compactFinancialYear('26-27')).toThrow(RangeError);
   });
 
-  it('compact is required from FYs starting on or after 1 April 2027', () => {
-    expect(compactFormatRequired('2026-27', 4)).toBe(false);
-    expect(compactFormatRequired('2027-28', 4)).toBe(true);
-    expect(compactFormatRequired('2026-27', 7)).toBe(false);
-    expect(compactFormatRequired('2027-28', 2)).toBe(false); // starts Feb 2027
-    expect(compactFormatRequired('2027-28', 5)).toBe(true);
-    expect(compactFormatRequired('2027', 1)).toBe(false); // Jan–Dec 2027
-    expect(compactFormatRequired('2028', 1)).toBe(true);
+  it('D9: compact for every FY by default (compact from launch)', () => {
+    for (const { fy, start } of [
+      { fy: '2025-26', start: 4 },
+      { fy: '2026-27', start: 4 },
+      { fy: '2026', start: 1 },
+      { fy: '2027-28', start: 4 },
+    ]) {
+      expect(compactFormatRequired(fy, start)).toBe(true);
+    }
+    expect(invoiceNumberFor({ prefix: 'INV', financialYear: '2026-27', financialYearStart: 4, sequence: 1 })).toEqual({
+      number: 'INV2627/000001',
+      format: 'compact',
+    });
+  });
+
+  it('with a cut-over, compact is required from FYs starting on or after it', () => {
+    expect(compactFormatRequired('2026-27', 4, APRIL_2027)).toBe(false);
+    expect(compactFormatRequired('2027-28', 4, APRIL_2027)).toBe(true);
+    expect(compactFormatRequired('2026-27', 7, APRIL_2027)).toBe(false);
+    expect(compactFormatRequired('2027-28', 2, APRIL_2027)).toBe(false); // starts Feb 2027
+    expect(compactFormatRequired('2027-28', 5, APRIL_2027)).toBe(true);
+    expect(compactFormatRequired('2027', 1, APRIL_2027)).toBe(false); // Jan–Dec 2027
+    expect(compactFormatRequired('2028', 1, APRIL_2027)).toBe(true);
   });
 });
 
@@ -161,10 +179,10 @@ describe('every prefix ≤ 20 characters and sequence ≤ 999 999 gives a Rule 4
   });
 });
 
-describe('transition rule', () => {
+describe('transition rule (an explicit cut-over; the default has none)', () => {
   it('FY 2026-27 keeps the current shape while it fits, compact past it', () => {
     const at = (prefix: string, sequence: number) =>
-      invoiceNumberFor({ prefix, financialYear: '2026-27', financialYearStart: 4, sequence });
+      invoiceNumberFor({ prefix, financialYear: '2026-27', financialYearStart: 4, sequence, compactFrom: APRIL_2027 });
     expect(at('INV', 1)).toEqual({ number: 'INV/2026-27/0001', format: 'legacy' });
     expect(at('INV', 9999)).toEqual({ number: 'INV/2026-27/9999', format: 'legacy' });
     expect(at('INV', 10000)).toEqual({ number: 'INV2627/010000', format: 'compact' });
@@ -185,7 +203,7 @@ describe('transition rule', () => {
 
   it('from FY 2027-28 every number is compact', () => {
     expect(
-      invoiceNumberFor({ prefix: 'INV', financialYear: '2027-28', financialYearStart: 4, sequence: 1 }),
+      invoiceNumberFor({ prefix: 'INV', financialYear: '2027-28', financialYearStart: 4, sequence: 1, compactFrom: APRIL_2027 }),
     ).toEqual({ number: 'INV2728/000001', format: 'compact' });
   });
 
@@ -197,6 +215,7 @@ describe('transition rule', () => {
         financialYearStart: 4,
         sequence: 1,
         series: 'credit_note',
+        compactFrom: APRIL_2027,
       }).number,
     ).toBe('INV2627/C000001');
   });
@@ -207,7 +226,13 @@ describe('uniqueness within a financial year across the switch', () => {
     const seen = new Set<string>();
     let legacy = 0;
     for (let sequence = 1; sequence <= 999_999; sequence++) {
-      const r = invoiceNumberFor({ prefix: 'INV', financialYear: '2026-27', financialYearStart: 4, sequence });
+      const r = invoiceNumberFor({
+        prefix: 'INV',
+        financialYear: '2026-27',
+        financialYearStart: 4,
+        sequence,
+        compactFrom: APRIL_2027,
+      });
       if (r.format === 'legacy') legacy++;
       seen.add(r.number);
     }
@@ -222,7 +247,13 @@ describe('uniqueness within a financial year across the switch', () => {
     let prefix = 'INV';
     for (let sequence = 1; sequence <= 200_000; sequence++) {
       if (next() < 0.001) prefix = prefixes[Math.floor(next() * prefixes.length)]!;
-      const { number } = invoiceNumberFor({ prefix, financialYear: '2026-27', financialYearStart: 4, sequence });
+      const { number } = invoiceNumberFor({
+        prefix,
+        financialYear: '2026-27',
+        financialYearStart: 4,
+        sequence,
+        compactFrom: APRIL_2027,
+      });
       if (seen.has(number)) throw new Error(`reused ${number}`);
       seen.add(number);
     }
@@ -335,10 +366,10 @@ describe('switching the FY start from January to April (Indian default, 2026-10)
     // The first number after the switch restarts at 1 in its own series.
     expect(
       invoiceNumberFor({ prefix: 'INV', financialYear: '2026', financialYearStart: 1, sequence: 1 }).number,
-    ).toBe('INV/2026/0001');
+    ).toBe('INV2026/000001');
     expect(
       invoiceNumberFor({ prefix: 'INV', financialYear: '2026-27', financialYearStart: 4, sequence: 1 }).number,
-    ).toBe('INV/2026-27/0001');
+    ).toBe('INV2627/000001');
   });
 
   it('switching back (April → January) lands on the calendar counter again, which only counts up', () => {

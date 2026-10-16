@@ -107,6 +107,7 @@ class DevicePrinting {
       transport,
       config: () => this.config,
       formatTimestamp: (at) => formatDateTime(at, { timeZone: timezone }),
+      timeZone: timezone,
       createCanvas,
     });
   }

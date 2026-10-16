@@ -410,6 +410,16 @@ export class OrderReceiptOrderDto {
    * so the restaurant's series never numbers it.
    */
   invoiceNumber: string | null;
+  /** D10: the tax invoice date; null until the order is fully paid. */
+  @ApiProperty({ type: Date, nullable: true, required: false })
+  invoicedAt?: Date | null;
+  /**
+   * OFF-05a: the time of supply when earlier than the invoice date (money a
+   * device took offline, invoiced at sync); null otherwise. Printed as
+   * "Date of supply" when its day differs from the invoice date.
+   */
+  @ApiProperty({ type: Date, nullable: true, required: false })
+  suppliedAt?: Date | null;
   orderType: string;
   status: string;
   paymentStatus: string;

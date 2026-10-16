@@ -1,5 +1,5 @@
 import type { ReceiptData } from '@ocopus/print';
-import type { LocalOrder, LocalOrderItem } from '@ocopus/domain/browser';
+import { tillTrackingToken, type LocalOrder, type LocalOrderItem } from '@ocopus/domain/browser';
 import { orderOptionNames } from '../pos/model';
 import type { PosKot } from '../pos/documents';
 
@@ -27,7 +27,9 @@ export function kitchenKnows(item: LocalOrderItem): boolean {
 }
 
 /** What the order is called on screens and tickets: server number, else the device's. */
-export function localOrderLabel(order: Pick<LocalOrder, 'orderNumber' | 'dailyNumber' | 'callLabel' | 'localRef'>): string {
+export function localOrderLabel(
+  order: Pick<LocalOrder, 'orderNumber' | 'dailyNumber' | 'callLabel' | 'localRef'>,
+): string {
   if (order.callLabel) return order.callLabel;
   if (order.dailyNumber != null) return String(order.dailyNumber);
   if (order.orderNumber) return order.orderNumber.split('-').pop() ?? order.orderNumber;
@@ -94,13 +96,40 @@ export interface ProvisionalBillOptions {
   /** Reprinted after a change (§4.5). */
   readonly revised?: boolean;
   readonly fractionDigits?: number;
+  /**
+   * OFF-05a: where the guest finds the tax invoice, from
+   * {@link tillTrackingUrl} (null without a public prefix or a token).
+   */
+  readonly trackingUrl?: string | null;
 }
 
 /**
- * The provisional bill (§7.3 option A): the guest's own bill, marked "not a
- * tax invoice", with the device reference instead of a bill number. No
- * GSTIN is printed: it isn't a tax document.
+ * OFF-05a: the tracking link of a till order taken offline: the pricing
+ * kit's public prefix (`https://…/order/track/`, https only: never a local
+ * origin on paper) + `tillTrackingToken(businessId, order.trackingToken)`,
+ * the value the server stores at sync. Null when either is missing.
  */
+export async function tillTrackingUrl(
+  businessId: string,
+  order: Pick<LocalOrder, 'trackingToken'>,
+  trackingBase: string | null | undefined,
+): Promise<string | null> {
+  const base = trackingBase && /^https:\/\/[^\s]+\/$/.test(trackingBase) ? trackingBase : null;
+  if (!base || !order.trackingToken) return null;
+  return `${base}${await tillTrackingToken(businessId, order.trackingToken)}`;
+}
+
+/**
+ * OFF-05a (offline-write-brief §7.4): the line under a provisional bill's
+ * totals. "Not a tax invoice. Your tax invoice will be available at <tracking
+ * URL> or at the counter."
+ */
+export function provisionalBillNote(trackingUrl?: string | null): string {
+  return trackingUrl
+    ? `Not a tax invoice. Your tax invoice will be available at ${trackingUrl} or at the counter.`
+    : 'Not a tax invoice. Your tax invoice will be available at the counter.';
+}
+
 export function provisionalBillData(order: LocalOrder, opts: ProvisionalBillOptions): ReceiptData {
   const p = order.pricing;
   const items = order.items.filter(active);
@@ -149,6 +178,10 @@ export function provisionalBillData(order: LocalOrder, opts: ProvisionalBillOpti
     ...(order.balanceDue > 0 && { balanceDue: order.balanceDue }),
     timestamp: opts.printedAt,
     fractionDigits: opts.fractionDigits ?? 2,
-    provisional: { reference, ...(opts.revised && { revised: true }) },
+    provisional: {
+      reference,
+      note: provisionalBillNote(opts.trackingUrl),
+      ...(opts.revised && { revised: true }),
+    },
   };
 }

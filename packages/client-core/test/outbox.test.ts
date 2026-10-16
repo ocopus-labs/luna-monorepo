@@ -108,6 +108,12 @@ describe('capture', () => {
     expect(off.capturedUnitPrices).toEqual([20]);
     expect(off.localRef).toBe('AB-0001');
     expect(off.callLabel).toBe('AB1');
+    // OFF-05a: a random v4 tracking token (the provisional bill's link), on
+    // the projection too; never time-ordered like the v7 ids.
+    expect(off.trackingToken).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    expect((await outbox.order(r1.orderId!))!.order.trackingToken).toBe(off.trackingToken);
     expect(c1.payload.idempotencyKey).toBe(c1.id);
     expect(c1.payload.items).toEqual([
       { menuItemId: 'm-tea', name: 'Tea', quantity: 2, basePrice: 20 },

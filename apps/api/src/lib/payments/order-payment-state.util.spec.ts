@@ -5,6 +5,7 @@ import {
   netSettled,
   overpaymentPortionOfRefund,
   recomputeOrderPaymentState,
+  supplyTimeFrom,
 } from './order-payment-state.util';
 import { createFakeMoneyDb } from '../../../test/helpers/fake-money-db';
 
@@ -320,5 +321,53 @@ describe('recomputeOrderPaymentState marks the rollup (BE-ANA-10)', () => {
     expect(calls[2][0].text).toContain(
       'ROLLBACK TO SAVEPOINT sales_rollup_mark',
     );
+  });
+});
+
+describe('supplyTimeFrom (OFF-05a, CGST s.13(2)(a))', () => {
+  const invoicedAt = new Date('2026-11-01T06:00:00Z');
+  const at = (iso: string) => new Date(iso);
+
+  it('the earliest received offline payment before the invoice is the time of supply', () => {
+    expect(
+      supplyTimeFrom(
+        [
+          { status: 'completed', clientCapturedAt: at('2026-10-31T17:00:00Z') },
+          { status: 'completed', clientCapturedAt: at('2026-10-31T16:00:00Z') },
+          { status: 'completed', clientCapturedAt: null },
+        ],
+        invoicedAt,
+      )?.toISOString(),
+    ).toBe('2026-10-31T16:00:00.000Z');
+  });
+
+  it('online payments only, or none earlier than the invoice: the invoice date (null)', () => {
+    expect(
+      supplyTimeFrom(
+        [{ status: 'completed', clientCapturedAt: null }],
+        invoicedAt,
+      ),
+    ).toBeNull();
+    expect(
+      supplyTimeFrom(
+        [{ status: 'completed', clientCapturedAt: invoicedAt }],
+        invoicedAt,
+      ),
+    ).toBeNull();
+    expect(supplyTimeFrom([], invoicedAt)).toBeNull();
+  });
+
+  it('a failed, pending or deleted payment never dates the supply', () => {
+    const early = at('2026-10-20T10:00:00Z');
+    expect(
+      supplyTimeFrom(
+        [
+          { status: 'failed', clientCapturedAt: early },
+          { status: 'pending', clientCapturedAt: early },
+          { status: 'completed', clientCapturedAt: early, deletedAt: early },
+        ],
+        invoicedAt,
+      ),
+    ).toBeNull();
   });
 });

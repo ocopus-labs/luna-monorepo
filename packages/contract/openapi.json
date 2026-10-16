@@ -20408,6 +20408,11 @@
           "taxVersion": {
             "description": "The tax settings version it was computed at.",
             "type": "number"
+          },
+          "trackingBase": {
+            "description": "OFF-05a: the public tracking URL prefix; the provisional bill prints it with the tracking token of the order. Null when no public origin is configured.",
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
@@ -22078,6 +22083,12 @@
             "nullable": true,
             "type": "string"
           },
+          "invoicedAt": {
+            "description": "D10: the tax invoice date; null until the order is fully paid.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "orderNumber": {
             "type": "string"
           },
@@ -22092,6 +22103,12 @@
             "type": "string"
           },
           "status": {
+            "type": "string"
+          },
+          "suppliedAt": {
+            "description": "OFF-05a: the time of supply when earlier than the invoice date (money a\ndevice took offline, invoiced at sync); null otherwise. Printed as\n\"Date of supply\" when its day differs from the invoice date.",
+            "format": "date-time",
+            "nullable": true,
             "type": "string"
           },
           "tableNumber": {

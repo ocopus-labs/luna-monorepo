@@ -33,6 +33,8 @@ export interface TillPrinterOptions {
   readonly config: () => DevicePrinterConfig;
   /** Business-timezone date/time for tickets. */
   readonly formatTimestamp: (at: Date) => string;
+  /** The business time zone (invoice and supply dates on a receipt, OFF-05a). */
+  readonly timeZone?: string;
   /** Needed for raster printers (a browser canvas). */
   readonly createCanvas?: CreateCanvas;
 }
@@ -138,7 +140,7 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
     async printReceipt(receipt) {
       const printer = byId(config().receiptPrinterId);
       if (!printer) return null;
-      const doc = receiptDocument(receiptDataFromPosReceipt(receipt), {
+      const doc = receiptDocument(receiptDataFromPosReceipt(receipt, options.timeZone), {
         paperWidth: printer.paperWidth,
         formatTimestamp: options.formatTimestamp,
       });

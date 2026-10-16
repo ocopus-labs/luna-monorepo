@@ -1147,6 +1147,15 @@ model Order {
   /// D10 / BE-FIN-20: the moment the order became fully paid (when its
   /// invoice number is assigned), the GST invoice date. Null until then.
   invoicedAt              DateTime?              @map("invoiced_at")
+  /// OFF-05a (offline-write-brief §18.2a item 2): the time of supply when it
+  /// is earlier than the invoice date. A sale taken offline is invoiced at
+  /// sync, but the money was received at capture, so GST is due then (CGST
+  /// s.13(2)(a): the earlier of invoice and payment). Stamped with the
+  /// invoice = the earliest device capture time of the payments on the
+  /// order; null when the time of supply is the invoice date (every online
+  /// sale). Tax summaries and sales reports bucket by
+  /// `COALESCE(supplied_at, invoiced_at)`.
+  suppliedAt              DateTime?              @map("supplied_at")
   restaurantId            String                 @map("restaurant_id")
   customerId              String?                @map("customer_id")
   tableId                 String?                @map("table_id")
@@ -1279,6 +1288,7 @@ model Order {
   @@index([restaurantId, actualCompletionTime(sort: Desc)])
   @@index([restaurantId, qrDeviceHash])
   @@index([restaurantId, invoicedAt])
+  @@index([restaurantId, suppliedAt])
   @@index([restaurantId, offlineRef])
   @@map("orders")
 }

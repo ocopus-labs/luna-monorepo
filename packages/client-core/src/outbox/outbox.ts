@@ -27,7 +27,7 @@ import {
 } from '@ocopus/domain/browser';
 import type { BridgeStep } from '../local/native-sql';
 import type { DeviceKey } from '../native/stores';
-import { commandHash, uuidv7 } from './ids';
+import { commandHash, uuidv4, uuidv7 } from './ids';
 import {
   outboxSteps,
   type OrdersLocalRecord,
@@ -754,8 +754,13 @@ export function createOutbox(opts: OutboxOptions): Outbox {
       moneyUncertain = false;
     }
     if (moneyUncertain) summary.moneyUncertain = true;
+    // OFF-05a: the tracking token lives in the create command and on the
+    // row; a server copy that doesn't carry it keeps the device's.
+    const before = parseJson<LocalWrapper>(rec?.local ?? null)?.order;
+    const trackingToken = order.trackingToken ?? before?.trackingToken;
     const merged: LocalOrder = {
       ...order,
+      ...(trackingToken && { trackingToken }),
       orderNumber: order.orderNumber ?? summary.orderNumber ?? null,
       dailyNumber: order.dailyNumber ?? summary.dailyNumber ?? null,
       offlineFlags: [...new Set([...order.offlineFlags, ...summary.flags])],
@@ -838,6 +843,8 @@ export function createOutbox(opts: OutboxOptions): Outbox {
         offline.lineIds = lineIds;
         offline.capturedUnitPrices = capturedUnitPrices(priced);
         if (isOffline) {
+          // OFF-05a: where the guest finds the tax invoice once this syncs.
+          offline.trackingToken = uuidv4();
           const r = opts.refs?.();
           if (r?.deviceCode && /^[A-Z0-9]{1,4}$/.test(r.deviceCode)) {
             const next = await store.refs(businessId, r.day);
