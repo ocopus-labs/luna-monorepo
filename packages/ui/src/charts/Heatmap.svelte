@@ -24,7 +24,7 @@
    * A weekday × hour grid in one sequential tone (analytics-brief §5.2,
    * an11): `chart-n` at eight opacity steps, an explicit muted "none" cell,
    * labelled axes, and a five-step legend with numbers. Plain CSS grid, no
-   * LayerChart.
+   * chart engine.
    *
    * Keyboard: the grid is one tab stop; arrow keys move between cells,
    * Home/End to the start/end of the row, Ctrl+Home/End to the corners. The

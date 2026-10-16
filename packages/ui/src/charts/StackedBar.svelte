@@ -16,17 +16,15 @@
 
 <script lang="ts">
   import { cn } from '../utils';
-  import {
-    EvilBarChart,
-    type ChartConfig,
-  } from './evilcharts/charts/layerchart-bar-chart/index.js';
-  import { chartToneClass, chartToneVar } from './tones';
+  import { chartToneClass } from './tones';
 
   /**
-   * One full-width stacked bar (finance-brief §5.1, D13): the method mix, on
-   * the vendored EvilCharts SV bar chart (horizontal, stacked to 100 %;
-   * token colours, hatched pending segments), with the segment label under
-   * every segment of 8 % or more and a text equivalent for assistive tech.
+   * One full-width stacked bar (finance-brief §5.1, D13): the method mix, in
+   * the EvilCharts bar style (stacked to 100 %, rounded segments, token
+   * colours, hatched pending segments), with the segment label under every
+   * segment of 8 % or more and a text equivalent for assistive tech. Plain
+   * markup, no chart engine: one bar has no axes or tooltip, so it renders
+   * with the page (SSR included) at no main-thread cost.
    * The shares are display geometry against the server's `total`.
    * No pies, no donuts.
    */
@@ -68,39 +66,28 @@
     return out;
   });
   const pct = (n: number) => `${Math.round(n * 100)}%`;
-
-  // One category row; each segment is a series, stacked to the row's whole.
-  const config = $derived<ChartConfig>(
-    Object.fromEntries(
-      layout.map((s) => [s.id, { label: s.label, colors: { light: [chartToneVar(s.tone)] } }]),
-    ),
-  );
-  const rows = $derived([
-    {
-      row: label,
-      ...Object.fromEntries(layout.map((s) => [s.id, s.share])),
-    },
-  ]);
 </script>
 
 <figure class={cn('flex flex-col gap-2', className)} aria-label={label}>
-  <div aria-hidden="true" style:height={`${height}px`}>
-    <EvilBarChart
-      {config}
-      data={rows}
-      layout="horizontal"
-      stackType="percent"
-      xDataKey="row"
-      barRadius={radius}
-      animationType="left-to-right"
-      class="aspect-auto h-full w-full"
-      initialDimension={{ width: 640, height }}
-      chartProps={{ padding: { top: 0, right: 0, bottom: 0, left: 0 } }}
-    >
-      {#each layout as s (s.id)}
-        <EvilBarChart.Bar dataKey={s.id} variant={s.pending ? 'hatched' : 'default'} />
-      {/each}
-    </EvilBarChart>
+  <div aria-hidden="true" class="relative w-full" style:height={`${height}px`} data-stacked-bar>
+    {#each layout as s, i (s.id)}
+      <!-- A 3 px gap between segments, and the bar band at 80 % of the height, as EvilCharts draws it. -->
+      <span
+        class="absolute inset-y-[10%]"
+        style:left={`${s.left}%`}
+        style:width={`${s.share * 100}%`}
+        style:padding-right={i < layout.length - 1 ? '3px' : undefined}
+      >
+        <span
+          class={cn(
+            'block h-full w-full',
+            toneClass(s.tone),
+            s.pending ? 'bg-current/30 hatch' : 'bg-current',
+          )}
+          style:border-radius={`${radius}px`}
+        ></span>
+      </span>
+    {/each}
   </div>
   <div class="relative h-9" aria-hidden="true">
     {#each layout as s (s.id)}

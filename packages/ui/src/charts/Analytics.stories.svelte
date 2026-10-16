@@ -14,6 +14,14 @@
   const TODAY = [3, 6, 9, 18, 22, 11, 0];
   const LAST = [4, 5, 11, 15, 25, 19, 9];
 
+  // A whole trading day by hour, the owner dashboard's chart: lunch and
+  // dinner peaks, today open until 14:00.
+  const DAY = Array.from({ length: 24 }, (_, h) => h);
+  const curve = (h: number) =>
+    h < 8 ? 0 : Math.round((h >= 12 && h <= 14 ? 5200 : h >= 19 && h <= 22 ? 7400 : 1800) + h * 37);
+  const DAY_LAST = DAY.map((h) => curve(h));
+  const DAY_TODAY = DAY.map((h) => Math.round(curve(h) * (h % 3 === 0 ? 1.12 : 0.9)));
+
   // A lunch-and-dinner week: weekends busier, quiet afternoons.
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -86,6 +94,30 @@
   {/snippet}
 </Story>
 
+<Story name="ComparisonBars, a full day of sales">
+  {#snippet template()}
+    <ComparisonBars
+      label="Net sales by hour, today vs last Sat"
+      categoryLabel="Hour"
+      valueLabel="Today"
+      ghostLabel="Last Sat"
+      formatTick={(v) => (v >= 1000 ? `₹${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : `₹${v}`)}
+      data={DAY.map((h) => ({
+        id: `h-${h}`,
+        label: `${String(h).padStart(2, '0')}:00`,
+        longLabel: `${String(h).padStart(2, '0')}:00 to ${String(h + 1).padStart(2, '0')}:00`,
+        value: h > 14 ? 0 : (DAY_TODAY[h] ?? 0),
+        ghost: DAY_LAST[h] ?? 0,
+        pending: h === 14,
+        display: {
+          value: `₹${(h > 14 ? 0 : (DAY_TODAY[h] ?? 0)).toLocaleString('en-IN')}.00`,
+          ghost: `₹${(DAY_LAST[h] ?? 0).toLocaleString('en-IN')}.00`,
+        },
+      }))}
+    />
+  {/snippet}
+</Story>
+
 <Story name="TrendChart">
   {#snippet template()}
     <TrendChart
@@ -148,7 +180,7 @@
   {/snippet}
 </Story>
 
-<Story name="Heatmap, weekday × hour">
+<Story name="Heatmap, weekday × hour" exportName="HeatmapWeekdayByHour">
   {#snippet template()}
     <Heatmap
       label="Orders by weekday and hour, last 30 days"

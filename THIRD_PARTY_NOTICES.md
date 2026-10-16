@@ -22,10 +22,17 @@ Assets bundled into the apps that carry attribution requirements.
 - **License:** [SIL Open Font License 1.1](https://openfontlicense.org/), full text in `packages/brand/assets/fonts/OFL.txt`.
 - **Where we credit it:** this file and the in-app credits page (`/credits`).
 
-## EvilCharts SV (charts)
+## Apache ECharts (chart engine)
 
-- **What:** the bar-chart components vendored into `packages/ui/src/charts/evilcharts` (bar chart, chart container, tooltip, legend, brush, background, dither), the Svelte 5 port of [EvilCharts](https://github.com/legions-developer/evilcharts) by [miel](https://github.com/mielsense) ([evilcharts-sv](https://github.com/mielsense/evilcharts-sv)). Drawn with [LayerChart](https://github.com/techniq/layerchart) (MIT), an npm dependency of `@ocopus/ui`.
-- **License:** MIT. The full notice is `packages/ui/src/charts/NOTICE.md` (and the upstream copy `packages/ui/src/charts/evilcharts/UPSTREAM-NOTICE.md`).
+- **What:** [Apache ECharts](https://echarts.apache.org) 6 and its renderer [ZRender](https://github.com/ecomfe/zrender), the npm dependency `echarts` of `@ocopus/ui`. It draws the charts in `packages/ui/src/charts` (bar, trend and comparison charts) on canvas, tree-shaken to the bar and line charts, the grid, the tooltip and the canvas renderer (`packages/ui/src/charts/engine/runtime.ts`), and loaded as its own chunk only where a chart is drawn.
+- **Author:** The Apache Software Foundation.
+- **License:** [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The licence and `NOTICE` ship in the package (`node_modules/echarts/LICENSE`, `NOTICE`); ZRender is BSD-3-Clause. Neither is modified.
+- **Where we credit it:** this file, `packages/ui/src/charts/NOTICE.md`, `docs/DEPENDENCIES.md`, and the in-app credits page (`/credits`).
+
+## EvilCharts SV (chart style)
+
+- **What:** the look of our charts (token colours, the hatched ghost and pending series, rounded bars, dashed half-strength grid, rule-less axes, the tooltip card) is derived from the Svelte 5 port of [EvilCharts](https://github.com/legions-developer/evilcharts) by [miel](https://github.com/mielsense) ([evilcharts-sv](https://github.com/mielsense/evilcharts-sv)). Its components were vendored into `packages/ui/src/charts/evilcharts` from 2026-10-09 to 2026-10-16; they were replaced by the ECharts engine above and no EvilCharts source ships now. The style derived from it lives in `packages/ui/src/charts/engine/theme.ts`.
+- **License:** MIT. The full notice is `packages/ui/src/charts/NOTICE.md`.
 - **Where we credit it:** this file, `docs/DEPENDENCIES.md`, and the in-app credits page (`/credits`).
 
 ## Sunmi printer library (Android app)

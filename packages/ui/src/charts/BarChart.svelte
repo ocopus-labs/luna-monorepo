@@ -26,20 +26,24 @@
 
 <script lang="ts">
   import { cn } from '../utils';
-  import { afterPaint } from './after-paint.svelte';
-  import Skeleton from '../skeleton/Skeleton.svelte';
+  import EChart from './engine/EChart.svelte';
   import {
-    EvilBarChart,
-    type ChartConfig,
-  } from './evilcharts/charts/layerchart-bar-chart/index.js';
+    categoryAxis,
+    gridBase,
+    motion,
+    tooltipBase,
+    tooltipHtml,
+    valueAxis,
+    type ChartTheme,
+  } from './engine/theme';
   import { chartToneVar } from './tones';
 
   /**
-   * A category bar chart (finance-brief D13: the monthly trend) on the
-   * vendored EvilCharts SV bar chart (LayerChart provider, see NOTICE.md).
-   * Colours are `chart-*` / status tokens, pending series are hatched, bars
-   * grow in unless the OS asks for reduced motion. The chart is a picture of
-   * the table under it: a visually hidden table carries every value for
+   * A category bar chart (finance-brief D13: the monthly trend), drawn by
+   * ECharts in the EvilCharts style (see NOTICE.md). Colours are `chart-*` /
+   * status tokens, pending series are hatched in their own tone, bars grow
+   * in unless the OS asks for reduced motion. The chart is a picture of the
+   * table under it: a visually hidden table carries every value for
    * assistive tech, and no value is computed here.
    */
   interface Props {
@@ -56,46 +60,64 @@
 
   let { label, data, series, stacked = false, formatTick, class: className }: Props = $props();
 
-  const paint = afterPaint();
-
-  const config = $derived<ChartConfig>(
-    Object.fromEntries(
-      series.map((s) => [s.key, { label: s.label, colors: { light: [chartToneVar(s.tone)] } }]),
-    ),
-  );
-  const rows = $derived(
-    data.map((d) => ({
+  function option(t: ChartTheme) {
+    const rows = data.map((d) => ({
       label: d.label,
-      ...Object.fromEntries(series.map((s) => [s.key, d.values[s.key] ?? 0])),
-    })),
-  );
+      title: d.longLabel ?? d.label,
+      values: { ...d.values },
+      display: { ...d.display },
+    }));
+    const list = series.map((s) => {
+      const c = t.color(chartToneVar(s.tone));
+      return { ...s, c, fill: s.pending ? t.hatch(c) : c };
+    });
+    return {
+      ...motion(t, rows.length),
+      textStyle: { fontFamily: t.font },
+      grid: gridBase(),
+      xAxis: categoryAxis(
+        t,
+        rows.map((d) => d.label),
+      ),
+      yAxis: valueAxis(t, formatTick),
+      tooltip: {
+        ...tooltipBase(t),
+        axisPointer: { type: 'shadow', z: 0, shadowStyle: { color: t.alpha(t.muted, 0.12) } },
+        formatter: (items: unknown) => {
+          const i = (items as { dataIndex: number }[])[0]?.dataIndex ?? -1;
+          const d = rows[i];
+          if (!d) return '';
+          return tooltipHtml(
+            d.title,
+            list.map((s) => ({
+              label: s.label,
+              value: d.display[s.key] ?? '',
+              swatch: s.c,
+              hatched: s.pending,
+            })),
+          );
+        },
+      },
+      series: list.map((s) => ({
+        type: 'bar',
+        name: s.label,
+        data: rows.map((d) => d.values[s.key] ?? 0),
+        ...(stacked ? { stack: 'all' } : {}),
+        barGap: '12%',
+        barCategoryGap: '20%',
+        // Stacked segments sit apart by a hairline of the page colour, as in EvilCharts.
+        itemStyle: stacked
+          ? { color: s.fill, borderRadius: 4, borderColor: t.background, borderWidth: 1.5 }
+          : { color: s.fill, borderRadius: 4 },
+        emphasis: { disabled: true },
+      })),
+    };
+  }
 </script>
 
 <figure class={cn('flex flex-col gap-2', className)}>
   <div aria-hidden="true">
-    {#if paint.ready}
-      <EvilBarChart
-        {config}
-        data={rows}
-        stackType={stacked ? 'stacked' : 'default'}
-        xDataKey="label"
-        barRadius={4}
-        animationType="left-to-right"
-        class="aspect-auto h-56 w-full"
-        initialDimension={{ width: 640, height: 224 }}
-      >
-        <EvilBarChart.Grid />
-        <EvilBarChart.XAxis dataKey="label" />
-        <EvilBarChart.YAxis
-          tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
-        />
-        {#each series as s (s.key)}
-          <EvilBarChart.Bar dataKey={s.key} variant={s.pending ? 'hatched' : 'default'} />
-        {/each}
-      </EvilBarChart>
-    {:else}
-      <Skeleton class="h-56 w-full" />
-    {/if}
+    <EChart {option} class="h-56 w-full" />
   </div>
   {#if series.length > 1}
     <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">

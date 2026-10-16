@@ -23,8 +23,16 @@ const ROOT = fileURLToPath(
 );
 const WIDTHS = (process.env.WIDTHS?.split(',').map(Number) ?? [375, 768, 1024, 1280]) as number[];
 const THEMES = (process.env.THEMES?.split(',') ?? ['light', 'dark']) as ('light' | 'dark')[];
-const HEIGHT: Record<number, number> = { 375: 812, 768: 1024, 1024: 768, 1280: 800 };
-const ALL = [375, 768, 1024, 1280];
+// 820 (the budget tablet, portrait) and 1440 only when asked: WIDTHS=820,1440.
+const HEIGHT: Record<number, number> = {
+  375: 812,
+  768: 1024,
+  820: 1180,
+  1024: 768,
+  1280: 800,
+  1440: 900,
+};
+const ALL = [375, 768, 820, 1024, 1280, 1440];
 const MINE = /^an(09|1[0-2])/;
 
 type Who = 'owner' | 'staff' | 'minimal';
