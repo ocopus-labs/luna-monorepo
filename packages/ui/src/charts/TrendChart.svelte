@@ -22,6 +22,8 @@
   } from './evilcharts/charts/layerchart-area-chart/index.js';
   import { chartToneVar, type ChartTone } from './tones';
   import { cn } from '../utils';
+  import { afterPaint } from './after-paint.svelte';
+  import Skeleton from '../skeleton/Skeleton.svelte';
 
   /**
    * A daily (or hourly) series as a line with a soft area and an optional
@@ -56,6 +58,8 @@
     categoryLabel = 'Period',
     class: className,
   }: Props = $props();
+
+  const paint = afterPaint();
 
   const colour = $derived(chartToneVar(tone));
   const hasGhost = $derived(!!ghostLabel && data.some((d) => d.ghost !== undefined));
@@ -135,39 +139,43 @@
     }}
   >
     <div aria-hidden="true">
-      <EvilAreaChart
-        {config}
-        data={rows}
-        xDataKey="label"
-        curveType="monotone"
-        animationType="left-to-right"
-        class="aspect-auto h-56 w-full"
-        initialDimension={{ width: 640, height: 224 }}
-      >
-        <EvilAreaChart.Grid />
-        <EvilAreaChart.XAxis dataKey="label" minTickGap={18} />
-        <EvilAreaChart.YAxis
-          tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
-        />
-        <EvilAreaChart.Tooltip valueFormatter={formatValue} />
-        {#if hasGhost}
-          <EvilAreaChart.Area dataKey="ghost" variant="hatched" strokeVariant="dashed" />
-        {/if}
-        <EvilAreaChart.Area
-          dataKey="value"
-          variant="gradient"
-          strokeVariant="solid"
-          strokeWidth={1.5}
-        />
-        {#if tail}
+      {#if paint.ready}
+        <EvilAreaChart
+          {config}
+          data={rows}
+          xDataKey="label"
+          curveType="monotone"
+          animationType="left-to-right"
+          class="aspect-auto h-56 w-full"
+          initialDimension={{ width: 640, height: 224 }}
+        >
+          <EvilAreaChart.Grid />
+          <EvilAreaChart.XAxis dataKey="label" minTickGap={18} />
+          <EvilAreaChart.YAxis
+            tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
+          />
+          <EvilAreaChart.Tooltip valueFormatter={formatValue} />
+          {#if hasGhost}
+            <EvilAreaChart.Area dataKey="ghost" variant="hatched" strokeVariant="dashed" />
+          {/if}
           <EvilAreaChart.Area
-            dataKey="pending"
-            variant="dotted"
-            strokeVariant="dashed"
+            dataKey="value"
+            variant="gradient"
+            strokeVariant="solid"
             strokeWidth={1.5}
           />
-        {/if}
-      </EvilAreaChart>
+          {#if tail}
+            <EvilAreaChart.Area
+              dataKey="pending"
+              variant="dotted"
+              strokeVariant="dashed"
+              strokeWidth={1.5}
+            />
+          {/if}
+        </EvilAreaChart>
+      {:else}
+        <Skeleton class="h-56 w-full" />
+      {/if}
     </div>
   </div>
   <!-- Always mounted, so the first value is announced; hidden until focused. -->
