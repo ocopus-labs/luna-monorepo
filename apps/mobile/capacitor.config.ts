@@ -69,6 +69,9 @@ const config: CapacitorConfig = {
     },
     // NAT-12: the only origin the background drain sends to (see spaApiBase).
     ...(apiBase && { OcopusStore: { apiBase } }),
+    // NAT-13: the only origin the hub client reads the trust list
+    // (`devices/keys`: who the hub is, which key to pin) from.
+    ...(apiBase && { OcopusHub: { apiBase } }),
   },
 };
 

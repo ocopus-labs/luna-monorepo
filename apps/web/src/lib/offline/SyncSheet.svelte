@@ -41,7 +41,7 @@
     }),
   );
   /**
-   * LAN-02 (§12.2): the outlet hub's state, when this till has one. Held =
+   * LAN-02 (§12.2): the outlet hub's state, when this device has one. Held =
    * commands the hub keeps for the internet (still counted as waiting here
    * until the cloud has them).
    */
@@ -51,14 +51,15 @@
     if (hubLink.lost) {
       return {
         title: 'Kitchen link lost',
-        detail: 'This till works on its own. KOTs print here.',
+        detail:
+          'This device works on its own until the hub is back. Kitchen tickets print at the till.',
         tone: 'warning' as const,
       };
     }
     if (hubLink.authority === 'hub') {
       return {
         title: 'Kitchen connected',
-        detail: `The internet is down. Orders reach the kitchen through the shop's network.${held > 0 ? ` ${held} from this till will send when the internet is back.` : ''}`,
+        detail: `The internet is down. Orders reach the kitchen through the shop's network.${held > 0 ? ` ${held} from this device will send when the internet is back.` : ''}`,
         tone: 'info' as const,
       };
     }
