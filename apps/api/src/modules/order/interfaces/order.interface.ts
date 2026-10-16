@@ -71,6 +71,13 @@ export interface OrderItem {
    * printed offline). A void after it needs a manager offline (§4.5).
    */
   kotPrintedAt?: string;
+  /**
+   * OFF-06 (offline-write-brief §4.1 fallback): the unit price (item +
+   * options) a device captured offline for a line the server re-priced UP.
+   * Bounds the `offline_price_adjustment` write-off of a bill the guest paid
+   * in full at the device's figure; cleared once written off.
+   */
+  offlineCapturedUnitPrice?: number;
 }
 
 export interface OrderPricing {

@@ -9,6 +9,8 @@ import {
   offlineCommandSigningInput,
   offlineFieldsOf,
   tillTrackingToken,
+  offlineTenderCapCheck,
+  offlineTenderDetailsError,
   priceOrder,
   priceSubmittedLines,
   sameMoney,
@@ -215,5 +217,36 @@ describe('tillTrackingToken (OFF-05a)', () => {
     expect(await tillTrackingToken('biz-1', V4.toUpperCase())).toBe(a);
     expect(await tillTrackingToken('biz-2', V4)).not.toBe(a);
     expect(a).not.toBe(V4);
+  });
+});
+
+describe('offline tenders (OFF-06, §8.1)', () => {
+  it('a card needs its last 4 and the approval code; UPI may carry a UTR or its last 4; nothing else is a tender', () => {
+    expect(offlineTenderDetailsError({ method: 'cash' })).toBeNull();
+    expect(offlineTenderDetailsError({ method: 'card', cardLast4: '4242', approvalCode: 'AB12' })).toBeNull();
+    expect(offlineTenderDetailsError({ method: 'card', cardLast4: '4242' })).toMatch(/approval/);
+    expect(offlineTenderDetailsError({ method: 'card', approvalCode: 'AB12' })).toMatch(/last 4/);
+    expect(offlineTenderDetailsError({ method: 'card', cardLast4: '4242424242424242', approvalCode: 'AB12' })).toMatch(/last 4/);
+    expect(offlineTenderDetailsError({ method: 'upi' })).toBeNull();
+    expect(offlineTenderDetailsError({ method: 'upi', upiReference: '412345678901' })).toBeNull();
+    expect(offlineTenderDetailsError({ method: 'upi', upiReference: '1234' })).toBeNull();
+    expect(offlineTenderDetailsError({ method: 'upi', upiReference: '12345' })).toMatch(/UTR/);
+    expect(offlineTenderDetailsError({ method: 'cash', cardLast4: '4242' })).toMatch(/card/);
+    expect(offlineTenderDetailsError({ method: 'cash', upiReference: '1234' })).toMatch(/UPI/);
+    expect(offlineTenderDetailsError({ method: 'wallet' })).toMatch(/Only cash/);
+  });
+
+  it('caps: cash + card + UPI per offline period, and UPI per payment', () => {
+    const limits = { cashPerPeriod: 50_000, upiPerTxn: 10_000 };
+    expect(offlineTenderCapCheck({ method: 'cash', amount: 1000, usedThisPeriod: 49_000, limits })).toEqual({
+      overPeriod: false,
+      overUpiTxn: false,
+    });
+    expect(offlineTenderCapCheck({ method: 'card', amount: 1000.01, usedThisPeriod: 49_000, limits }).overPeriod).toBe(true);
+    expect(offlineTenderCapCheck({ method: 'upi', amount: 10_000.5, usedThisPeriod: 0, limits })).toEqual({
+      overPeriod: false,
+      overUpiTxn: true,
+    });
+    expect(offlineTenderCapCheck({ method: 'cash', amount: 10_001, usedThisPeriod: 0, limits }).overUpiTxn).toBe(false);
   });
 });

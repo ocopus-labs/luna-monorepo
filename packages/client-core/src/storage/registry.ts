@@ -195,6 +195,19 @@ export const STORAGE_KEYS = {
     clearOn: 'never',
   },
   /**
+   * OFF-06 (offline-write-brief §8.1, §8.3): money this shared till took
+   * offline under its current grant, per tender (`{ grantId, cash, card,
+   * upi }`), for the cap check before capture and the MANAGER-only "offline
+   * takings" line. Totals only; replaced when the grant changes.
+   */
+  offlineTakings: {
+    name: 'offline-takings',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
+  /**
    * What this personal phone opens as and the business it last opened
    * (NAT-04), tagged with the user who chose it so someone else signing in
    * starts fresh. Opaque ids and a mode only; survives sign-out.

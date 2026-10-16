@@ -446,6 +446,8 @@
       currency={cur}
       {blind}
       {client}
+      devices={current.data?.devices ?? []}
+      timezone={p.timezone}
       onClosed={(closed) => {
         notice = null;
         justClosed = closed;

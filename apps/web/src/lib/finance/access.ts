@@ -10,6 +10,9 @@ export interface PaymentsAccess {
   readonly reason: CapabilityReason | null;
   readonly exportCsv: boolean;
   readonly refund: boolean;
+  /** OFF-06: Payments › UPI to verify (MANAGER+). */
+  readonly upiVerify: boolean;
+  readonly upiDecide: boolean;
 }
 
 /** The cash drawer (finance-brief §3, §5.2). */

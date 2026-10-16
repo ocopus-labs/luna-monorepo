@@ -143,6 +143,7 @@ function allocationSql(): Prisma.Sql {
           AND p.restaurant_id = i.rid
           AND p.deleted_at IS NULL
           AND p.status IN (${Prisma.join([...RECEIVED_PAYMENT_STATUSES])})
+          AND p.verification IS DISTINCT FROM 'disputed'
       ) a
     ) pm ON TRUE`;
 }

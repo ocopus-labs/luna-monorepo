@@ -4,6 +4,7 @@ import {
   OFFLINE_ONLINE_GRANT,
   OFFLINE_SYNC_LIMITS,
   OFFLINE_SYNC_TENDERS,
+  OFFLINE_TENDER_OF_METHOD,
   ORDER_ITEM_CANCEL_REASONS,
   applyCommand,
   canonicalJson,
@@ -14,6 +15,7 @@ import {
   offlineCommandShapeError,
   offlineCommandSigningInput,
   offlineFieldsOf,
+  offlineTenderDetailsError,
   priceLocalLines,
   rebaseOrder,
   type LocalOrder,
@@ -22,6 +24,7 @@ import {
   type OfflineCommandFields,
   type OfflineCommandKind,
   type OfflineFlag,
+  type OfflineSyncTender,
   type ReducerContext,
   type SubmittedLine,
 } from '@ocopus/domain/browser';
@@ -67,7 +70,7 @@ export type CaptureErrorCode =
   | 'OUTBOX_UNSUPPORTED'
   /** A line the cached menu doesn't have (the device can't price it). */
   | 'OUTBOX_ITEM_NOT_ON_MENU'
-  /** Offline tenders before OFF-06: cash only. */
+  /** Not a tender this person may take offline (cash, card terminal, UPI: OFF-06). */
   | 'OUTBOX_TENDER_UNAVAILABLE'
   /** The command would exceed the per-command size limit. */
   | 'OUTBOX_TOO_LARGE'
@@ -142,9 +145,21 @@ export type CapturePayload =
       payload: {
         orderId: string;
         amount: number;
+        /** `cash`, `card` (standalone terminal) or `upi` (static QR) offline (OFF-06). */
         method: string;
         cashReceived?: number;
         tipAmount?: number;
+        /** A card on the terminal: the last 4 digits and the slip's approval code. */
+        cardLast4?: string;
+        approvalCode?: string;
+        /** UPI: the 12-digit UTR or its last 4, when typed. */
+        upiReference?: string;
+        /**
+         * The device's bill is paid in full by this payment: a server bill
+         * re-priced up since is written off up to the re-price (§4.1). Moved
+         * into `offline.settles`; never part of the route payload.
+         */
+        settles?: boolean;
       };
     }
   | {
@@ -273,7 +288,17 @@ const KEYS: Record<OfflineCommandKind, readonly string[]> = {
   'order.discount': ['orderId', 'type', 'value', 'reason', 'code'],
   'order.status': ['orderId', 'status', 'reason'],
   'kds.itemStatus': ['orderId', 'itemIds', 'status'],
-  'payment.record': ['orderId', 'amount', 'method', 'cashReceived', 'tipAmount'],
+  'payment.record': [
+    'orderId',
+    'amount',
+    'method',
+    'cashReceived',
+    'tipAmount',
+    'cardLast4',
+    'approvalCode',
+    'upiReference',
+    'settles',
+  ],
   'audit.event': ['event', 'orderId', 'reason', 'count'],
 };
 const LINE_KEYS = ['menuItemId', 'quantity', 'modifiers'];
@@ -478,14 +503,23 @@ function checkPayload(input: CaptureInput): void {
       if (p.method === 'cash' && p.cashReceived !== undefined && p.cashReceived < p.amount) {
         invalid('Cash received is less than the amount.');
       }
-      if (
-        input.grantId !== OFFLINE_ONLINE_GRANT &&
-        !(OFFLINE_SYNC_TENDERS as readonly string[]).includes(p.method)
+      if (p.settles !== undefined && typeof p.settles !== 'boolean') invalid('Bad settles.');
+      if (input.grantId !== OFFLINE_ONLINE_GRANT) {
+        if (!(OFFLINE_SYNC_TENDERS as readonly string[]).includes(p.method)) {
+          throw new OutboxCaptureError(
+            'OUTBOX_TENDER_UNAVAILABLE',
+            'Only cash, a card on the terminal, or UPI can be recorded offline.',
+          );
+        }
+        // Never card data beyond the last 4 (OFF-06, §8.1).
+        const detailsError = offlineTenderDetailsError(p);
+        if (detailsError) invalid(detailsError);
+      } else if (
+        p.cardLast4 !== undefined ||
+        p.approvalCode !== undefined ||
+        p.upiReference !== undefined
       ) {
-        throw new OutboxCaptureError(
-          'OUTBOX_TENDER_UNAVAILABLE',
-          'Only cash can be recorded offline for now.',
-        );
+        invalid('Terminal and UPI details are for offline payments.');
       }
       break;
     }
@@ -788,7 +822,11 @@ export function createOutbox(opts: OutboxOptions): Outbox {
           'This person may not take orders offline.',
         );
       }
-      if (input.kind === 'payment.record' && !caps.tenders.includes(input.payload.method)) {
+      const tender =
+        input.kind === 'payment.record'
+          ? OFFLINE_TENDER_OF_METHOD[input.payload.method as OfflineSyncTender]
+          : null;
+      if (input.kind === 'payment.record' && (!tender || !caps.tenders.includes(tender))) {
         throw new OutboxCaptureError(
           'OUTBOX_TENDER_UNAVAILABLE',
           'This tender is not allowed offline for this person.',
@@ -868,6 +906,9 @@ export function createOutbox(opts: OutboxOptions): Outbox {
         orderId = lower(input.payload.orderId);
         paymentId = lower(newId(now));
         offline.paymentId = paymentId;
+        // §4.1 fallback: the device's bill is paid in full by this payment.
+        if (payload.settles === true && isOffline) offline.settles = true;
+        delete payload.settles;
       } else if ('orderId' in input.payload && typeof input.payload.orderId === 'string') {
         orderId = lower(input.payload.orderId);
       }

@@ -204,7 +204,9 @@ export function buildOrderReceipt(
   const live = payments.filter(
     (p) =>
       !p.deletedAt &&
-      (RECEIVED_PAYMENT_STATUSES as readonly string[]).includes(p.status),
+      (RECEIVED_PAYMENT_STATUSES as readonly string[]).includes(p.status) &&
+      // OFF-06: a UPI payment marked not received is not on the bill.
+      p.verification !== 'disputed',
   );
   const state = deriveOrderPaymentState(Number(pricing.total) || 0, [...live]);
   const channel = isAggregatorChannel(order.channel) ? order.channel : null;

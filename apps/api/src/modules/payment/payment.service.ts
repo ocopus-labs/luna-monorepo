@@ -20,6 +20,9 @@ import {
   CreateSplitPaymentDto,
   ProcessRefundDto,
   UpdatePaymentStatusDto,
+  type UpiVerificationFilter,
+  type UpiVerificationListResponseDto,
+  type UpiVerificationResultDto,
 } from './dto';
 import type {
   PaymentMethod,
@@ -50,7 +53,9 @@ import {
 } from 'src/lib/common';
 import {
   FINANCE_EXPORT_MAX_ROWS,
+  OFFLINE_SYNC_TENDERS,
   RECEIVED_PAYMENT_STATUSES,
+  offlineTenderCapCheck,
   type PaymentRowStatus,
   type RefundStatus,
 } from '@ocopus/domain';
@@ -85,6 +90,7 @@ import {
   netSettled,
   overpaymentPortionOfRefund,
   recomputeOrderPaymentState,
+  refundedOn,
   roundMoney,
   selfReportIdempotencyKey,
   supersedePendingSelfReport,
@@ -405,11 +411,16 @@ export class PaymentService {
     if (!preview) {
       throw new NotFoundException('Order not found');
     }
-    // OFF-03a: cash a till took offline is real money in the drawer: it is
-    // always recorded (never refused for the balance), see
-    // offlineCashPayability. Every other payment is checked as before.
-    const offlineCash = !!offline && !offline.online && dto.method === 'cash';
-    if (!offlineCash) PaymentService.assertPayable(preview, dto.amount);
+    // OFF-03a/OFF-06: money a till took offline (cash in the drawer, a card
+    // on the terminal, UPI on the QR) was really taken: it is always
+    // recorded (never refused for the balance), see offlineCashPayability.
+    // Every other payment is checked as before.
+    const offlineMoney =
+      !!offline &&
+      !offline.online &&
+      (OFFLINE_SYNC_TENDERS as readonly string[]).includes(dto.method);
+    const offlineCash = offlineMoney && dto.method === 'cash';
+    if (!offlineMoney) PaymentService.assertPayable(preview, dto.amount);
 
     PaymentService.assertManualMethod(dto.method);
 
@@ -435,11 +446,17 @@ export class PaymentService {
     };
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
-        const order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
+        let order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
+        // OFF-06 (§4.1): the write-off of a re-priced bill commits with the
+        // payment (same transaction, order already locked); re-read after.
+        if (offline?.beforePayment) {
+          await offline.beforePayment(tx);
+          order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
+        }
         let balanceDue: number;
         let applied = dto.amount;
         let touchOrder = true;
-        if (offlineCash) {
+        if (offlineMoney) {
           const p = PaymentService.offlineCashPayability(order, dto.amount);
           balanceDue = p.balanceDue;
           applied = p.applied;
@@ -464,8 +481,21 @@ export class PaymentService {
         const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
         const taxDetails = PaymentService.taxDetailsFor(order.pricing);
 
+        // OFF-06 (§8.1, §8.2): a card on a standalone terminal is checked
+        // against the terminal's settlement (`manual`); UPI on a static QR
+        // counts toward the order until a manager confirms it (`unverified`).
+        const verification = offlineMoney
+          ? dto.method === 'card'
+            ? 'manual'
+            : dto.method === 'upi'
+              ? 'unverified'
+              : null
+          : null;
+        if (verification === 'unverified') offline!.flags.add('upi_unverified');
+        const tender = offlineMoney ? offline!.tender : undefined;
         const payment = await tx.payment.create({
           data: {
+            ...(verification && { verification }),
             ...(offline && {
               ...(offline.fields.paymentId && { id: offline.fields.paymentId }),
               // OFF-05a: the capture time dates the supply (tax period) only
@@ -503,7 +533,16 @@ export class PaymentService {
               amountPaid: dto.amount,
               change: change > 0 ? change : undefined,
               tipAmount: dto.tipAmount,
-              transactionReference: dto.transactionReference,
+              transactionReference:
+                dto.transactionReference ?? tender?.approvalCode,
+              // OFF-06: only the last 4 and the approval code, never more.
+              ...(tender?.cardLast4 && { cardLast4: tender.cardLast4 }),
+              ...(tender?.approvalCode && {
+                approvalCode: tender.approvalCode,
+              }),
+              ...(tender?.upiReference && {
+                upiReference: tender.upiReference,
+              }),
               ...(dto.idempotencyKey && { idempotencyKey: dto.idempotencyKey }),
             },
           },
@@ -593,7 +632,39 @@ export class PaymentService {
         // Cash goes into the open drawer in the same transaction (ORD-21).
         // BE-FIN-24: say when there was no drawer to put it in.
         let drawerRecorded: boolean | undefined;
-        if (dto.method === 'cash') {
+        if (offlineCash && !offline!.flags.has('clock_suspect')) {
+          // OFF-06 (brief §8.3, BE-OFF-10): cash taken offline goes to the
+          // session that was open when it was taken; a session closed since
+          // gets it as late cash (its expected amount and variance
+          // recomputed); none open then = in no drawer. Both are flagged.
+          // A suspect device clock can't choose a session (it could rewrite
+          // an old count): that cash goes to the session open now, flagged.
+          const landed = await this.cashDrawerService.recordOfflineCash(
+            businessId,
+            {
+              id: payment.id,
+              type: 'payment',
+              amount: dto.amount,
+              orderId: dto.orderId,
+              orderNumber: order.orderNumber,
+              paymentId: payment.id,
+              description: `Cash payment for order ${order.orderNumber}`,
+              performedBy: staffId,
+              performedAt: offline!.capturedAt.toISOString(),
+            },
+            offline!.capturedAt,
+            tx,
+          );
+          drawerRecorded = landed.outcome !== 'none';
+          if (landed.outcome !== 'open') {
+            offline!.flags.add('late_cash');
+            offline!.notes.lateCash = {
+              outcome: landed.outcome,
+              ...(landed.sessionId && { sessionId: landed.sessionId }),
+            };
+          }
+        } else if (dto.method === 'cash') {
+          if (offlineCash) offline!.flags.add('late_cash');
           drawerRecorded = await this.cashDrawerService.recordTransaction(
             businessId,
             {
@@ -605,41 +676,52 @@ export class PaymentService {
               paymentId: payment.id,
               description: `Cash payment for order ${order.orderNumber}`,
               performedBy: staffId,
-              // Offline: when the cash was taken, not when it synced.
               performedAt: (offline?.capturedAt ?? new Date()).toISOString(),
             },
             tx,
           );
         }
-        // OFF-03a (brief §8.3, F7): the drawer it lands in is the one open
-        // now. Cash taken before that session opened (or with none open)
-        // belongs to an earlier count: flag it for the manager. Attaching it
-        // to the session open at capture is OFF-06.
-        if (offlineCash) {
-          const open = await tx.cashDrawerSession.findFirst({
-            where: { restaurantId: businessId, status: 'open' },
-            select: { openedAt: true },
-          });
-          if (
-            drawerRecorded === false ||
-            !open ||
-            open.openedAt.getTime() > offline!.capturedAt.getTime()
-          ) {
-            offline!.flags.add('late_cash');
-          }
-        }
 
-        // OFF-03a: cash taken offline counts against the device's cap for
-        // this offline period (the grant in force). Above it the money is
-        // still recorded (the guest paid) and the manager sees a flag.
-        if (offline && !offline.online && dto.method === 'cash') {
-          const used = await offlineCapUsed(tx, businessId, offline, 'cash');
-          const cap = offline.grant?.claims.limits.cashPerPeriod ?? 0;
-          if (used + dto.amount > cap + 0.005) {
-            offline.flags.add('cash_over_offline_cap');
-            offline.notes.cashOverCap = { cap, usedThisPeriod: used };
+        // OFF-03a/OFF-06 (§8.1): money taken offline (cash + card + UPI)
+        // counts against the device's cap for this offline period (the grant
+        // in force), and a UPI payment against the per-payment cap. Above a
+        // cap the money is still recorded (the guest paid): a MANAGER on the
+        // device (their grant entry may approve) or a valid offline approval
+        // covers it; otherwise the manager sees a flag.
+        if (offlineMoney) {
+          const o = offline!;
+          const limits = o.grant?.claims.limits;
+          const used = await offlineCapUsed(tx, businessId, o, 'cash');
+          const caps = offlineTenderCapCheck({
+            method: dto.method,
+            amount: dto.amount,
+            usedThisPeriod: used,
+            limits: {
+              cashPerPeriod: limits?.cashPerPeriod ?? 0,
+              upiPerTxn: limits?.upiPerTxn ?? 0,
+            },
+          });
+          const authorisedBy = o.approver
+            ? o.approver.userId
+            : o.grantStaff?.caps.approveOffline
+              ? o.actor.userId
+              : null;
+          if (caps.overPeriod) {
+            o.notes.cashOverCap = {
+              cap: limits?.cashPerPeriod ?? 0,
+              usedThisPeriod: used,
+              ...(authorisedBy && { approvedBy: authorisedBy }),
+            };
+            if (!authorisedBy) o.flags.add('cash_over_offline_cap');
           }
-          offline.cap = { bucket: 'cash', amount: dto.amount };
+          if (caps.overUpiTxn) {
+            o.notes.upiOverCap = {
+              cap: limits?.upiPerTxn ?? 0,
+              ...(authorisedBy && { approvedBy: authorisedBy }),
+            };
+            if (!authorisedBy) o.flags.add('upi_over_offline_cap');
+          }
+          o.cap = { bucket: 'cash', amount: dto.amount };
         }
         if (offline) {
           await offline.commit(tx, {
@@ -694,6 +776,274 @@ export class PaymentService {
       }),
       ...(drawerWarning && { drawerWarning }),
     };
+  }
+
+  // ── Payments › UPI to verify (OFF-06, brief §8.2, BE-OFF-11) ─────────
+
+  /**
+   * UPI payments a till recorded offline, newest first (200): by default
+   * the unverified ones a manager still has to check against the bank or
+   * the soundbox. MANAGER+ (the rows carry amounts).
+   */
+  async listUpiToVerify(
+    businessId: string,
+    status: UpiVerificationFilter = 'unverified',
+  ): Promise<UpiVerificationListResponseDto> {
+    const [rows, openCount] = await Promise.all([
+      this.prisma.payment.findMany({
+        where: {
+          restaurantId: businessId,
+          deletedAt: null,
+          method: 'upi',
+          verification: status,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        select: {
+          id: true,
+          orderId: true,
+          orderNumber: true,
+          amount: true,
+          currency: true,
+          clientCapturedAt: true,
+          createdAt: true,
+          receipt: true,
+          verification: true,
+          order: {
+            select: { offlineRef: true, offlineDeviceId: true },
+          },
+        },
+      }),
+      this.prisma.payment.count({
+        where: {
+          restaurantId: businessId,
+          deletedAt: null,
+          method: 'upi',
+          verification: 'unverified',
+        },
+      }),
+    ]);
+    const deviceIds = [
+      ...new Set(
+        rows
+          .map((r) => r.order?.offlineDeviceId)
+          .filter((v): v is string => !!v),
+      ),
+    ];
+    const devices = deviceIds.length
+      ? await this.prisma.device.findMany({
+          where: { id: { in: deviceIds }, restaurantId: businessId },
+          select: { id: true, name: true },
+        })
+      : [];
+    const deviceName = new Map(devices.map((d) => [d.id, d.name]));
+    return {
+      openCount,
+      items: rows.map((r) => {
+        const receipt = (r.receipt ?? {}) as { upiReference?: unknown };
+        return {
+          paymentId: r.id,
+          orderId: r.orderId,
+          orderNumber: r.orderNumber,
+          offlineRef: r.order?.offlineRef ?? null,
+          amount: roundMoney(Number(r.amount) || 0),
+          currency: r.currency,
+          capturedAt: r.clientCapturedAt?.toISOString() ?? null,
+          recordedAt: r.createdAt.toISOString(),
+          upiReference:
+            typeof receipt.upiReference === 'string'
+              ? receipt.upiReference
+              : null,
+          verification: r.verification as UpiVerificationFilter,
+          deviceName: r.order?.offlineDeviceId
+            ? (deviceName.get(r.order.offlineDeviceId) ?? null)
+            : null,
+        };
+      }),
+    };
+  }
+
+  /**
+   * The UPI arrived: `unverified` → `verified`, audited. When no other
+   * unverified UPI is left on the order, its `upi_unverified` review flag is
+   * acknowledged with it. 409 `UPI_VERIFICATION_NOT_PENDING` when another
+   * manager decided first (or it was never an unverified UPI payment).
+   */
+  async confirmUpiPayment(
+    businessId: string,
+    paymentId: string,
+    userId: string,
+  ): Promise<UpiVerificationResultDto> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const payment = await tx.payment.findFirst({
+        where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+        select: { id: true, orderId: true, amount: true, verification: true },
+      });
+      if (!payment) throw new NotFoundException('Payment not found');
+      const order = await this.lockAndReadOrder(
+        tx,
+        payment.orderId,
+        businessId,
+      );
+      const moved = await tx.payment.updateMany({
+        where: {
+          id: paymentId,
+          restaurantId: businessId,
+          method: 'upi',
+          verification: 'unverified',
+        },
+        data: { verification: 'verified' },
+      });
+      if (moved.count === 0) throw PaymentService.upiNotPending();
+      const stillOpen = await tx.payment.count({
+        where: {
+          restaurantId: businessId,
+          orderId: payment.orderId,
+          deletedAt: null,
+          method: 'upi',
+          verification: 'unverified',
+        },
+      });
+      const flagged = order.offlineFlags ?? [];
+      const reviewed = order.offlineReviewedFlags ?? [];
+      if (
+        stillOpen === 0 &&
+        flagged.includes('upi_unverified') &&
+        !reviewed.includes('upi_unverified')
+      ) {
+        await tx.order.updateMany({
+          where: { id: order.id, restaurantId: businessId },
+          data: {
+            offlineReviewedFlags: [...reviewed, 'upi_unverified'],
+            offlineReviewedAt: new Date(),
+            offlineReviewedBy: userId,
+          },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId,
+          action: 'payment.upi_verified',
+          resource: 'payment',
+          resourceId: paymentId,
+          details: {
+            orderId: payment.orderId,
+            amount: Number(payment.amount),
+          },
+        },
+      });
+      return {
+        orderId: order.id,
+        balanceDue: roundMoney(Number(order.balanceDue) || 0),
+        paymentStatus: order.paymentStatus,
+      };
+    });
+    this.notifyOrderChanged(
+      businessId,
+      { orderId: result.orderId, paymentId },
+      'payment',
+    );
+    return { paymentId, verification: 'verified', ...result };
+  }
+
+  /**
+   * The UPI never arrived: `unverified` → `disputed`. The payment stops
+   * counting toward the order, so its balance is due again (a receivable,
+   * `paymentStatus: partial`) and the order is flagged `upi_disputed` for
+   * the review queue. The tax invoice stands: GST has no bad-debt relief
+   * and a credit note can't be issued for non-payment (§18.2a item 5).
+   */
+  async disputeUpiPayment(
+    businessId: string,
+    paymentId: string,
+    userId: string,
+    note?: string,
+  ): Promise<UpiVerificationResultDto> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const payment = await tx.payment.findFirst({
+        where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+        select: { id: true, orderId: true, amount: true, refunds: true },
+      });
+      if (!payment) throw new NotFoundException('Payment not found');
+      // Money already refunded from it was real: confirm it instead.
+      if (refundedOn(payment as never) > 0.005)
+        throw PaymentService.upiNotPending();
+      const order = await this.lockAndReadOrder(
+        tx,
+        payment.orderId,
+        businessId,
+      );
+      const moved = await tx.payment.updateMany({
+        where: {
+          id: paymentId,
+          restaurantId: businessId,
+          method: 'upi',
+          verification: 'unverified',
+        },
+        data: { verification: 'disputed' },
+      });
+      if (moved.count === 0) throw PaymentService.upiNotPending();
+      const flags = [
+        ...new Set([...(order.offlineFlags ?? []), 'upi_disputed']),
+      ].sort();
+      const auditTrail =
+        (order.auditTrail as unknown as Array<Record<string, unknown>>) || [];
+      // The note stays in the manager-only audit log, not on the order.
+      auditTrail.push({
+        action: 'order.upi_disputed',
+        performedBy: userId,
+        performedAt: new Date().toISOString(),
+        details: { paymentId, amount: Number(payment.amount) },
+      });
+      const state = await recomputeOrderPaymentState(
+        tx,
+        {
+          id: order.id,
+          restaurantId: businessId,
+          pricing: order.pricing,
+          invoicedAt: order.invoicedAt,
+        },
+        () => ({
+          offlineFlags: flags,
+          auditTrail: auditTrail as unknown as object[],
+        }),
+      );
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId,
+          action: 'payment.upi_disputed',
+          resource: 'payment',
+          resourceId: paymentId,
+          details: {
+            orderId: order.id,
+            amount: Number(payment.amount),
+            balanceDue: state.balanceDue,
+            ...(note?.trim() && { note: note.trim() }),
+          },
+        },
+      });
+      return {
+        orderId: order.id,
+        balanceDue: state.balanceDue,
+        paymentStatus: state.paymentStatus,
+      };
+    });
+    this.notifyOrderChanged(
+      businessId,
+      { orderId: result.orderId, paymentId },
+      'payment',
+    );
+    return { paymentId, verification: 'disputed', ...result };
+  }
+
+  private static upiNotPending(): ConflictException {
+    return new ConflictException({
+      code: 'UPI_VERIFICATION_NOT_PENDING',
+      message:
+        'This UPI payment was already checked by someone else. Refresh the list.',
+    });
   }
 
   /** OFF-03a: a client-minted payment id already taken (deliberately generic). */
@@ -1448,9 +1798,18 @@ export class PaymentService {
         gateway: true,
         gatewayType: true,
         gatewayPaymentId: true,
+        verification: true,
       },
     });
     if (!target) throw new NotFoundException('Payment not found');
+    // OFF-06: a UPI payment marked not received took no money to give back.
+    if (target.verification === 'disputed') {
+      throw new ConflictException({
+        code: 'REFUND_NOT_ALLOWED',
+        message:
+          'This UPI payment was marked not received, so there is nothing to refund.',
+      });
+    }
     PaymentService.assertRefundMethod(target.method, dto.refundMethod);
 
     // Idempotent retry (BE-ORD-06): a request whose key already recorded a
@@ -2951,6 +3310,8 @@ export class PaymentService {
             deletedAt: null,
             createdAt: window,
             ...inCurrency,
+            // OFF-06: a UPI payment marked not received took no money.
+            OR: [{ verification: null }, { verification: { not: 'disputed' } }],
           },
           _count: { _all: true },
           _sum: { amount: true },

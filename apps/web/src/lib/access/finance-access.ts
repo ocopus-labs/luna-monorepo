@@ -25,6 +25,9 @@ export function paymentsAccess(set: UiCapabilitySet): PaymentsAccess {
     reason: summary.allowed || list.allowed ? null : (summary.reason ?? list.reason),
     exportCsv: caps.allowed('payments.export'),
     refund: caps.allowed('payments.refund'),
+    upiVerify: caps.allowed('payments.upiVerify'),
+    upiDecide:
+      caps.allowed('payments.upiVerify.decide') && caps.allowed('payments.upiVerify.dispute'),
   };
 }
 

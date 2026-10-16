@@ -505,7 +505,23 @@ run('§12.5 outage drill (pos_test, real API)', () => {
       }));
     };
 
+    // OFF-06: the drawer is open with a ₹2,000 float when the internet goes.
+    const FLOAT = 2000;
+    await owner('POST', `${base}/cash-drawer/open`, { openingAmount: FLOAT });
+
     // ── 2–4. The outage ──────────────────────────────────────────────
+    // OFF-06 payments: 60 % cash, 25 % card on the terminal, 15 % UPI on the
+    // QR (by paid order; one in twenty of the cash ones split cash + card on
+    // the terminal, one command per part). Half-way the
+    // manager closes the drawer online (a phone on 4G), counting the cash
+    // actually in it (float + the offline cash taken so far), and opens a new
+    // one: the tills' earlier cash must land in the closed session as late
+    // cash with a zero variance, the later cash in the new one.
+    let paidOrders = 0;
+    let cashBeforeClose = 0;
+    let cashAfterClose = 0;
+    let drawerClosed = false;
+    const tenders = { cash: 0, card: 0, upi: 0, split: 0 };
     let voidsAfterKot = 0;
     let voidsBefore = 0;
     let discounts = 0;
@@ -572,6 +588,14 @@ run('§12.5 outage drill (pos_test, real API)', () => {
             items: [{ menuItemId: item('Filter coffee'), quantity: 2 }],
           },
         });
+      }
+      if (i === 100 && !drawerClosed) {
+        await owner('POST', `${base}/cash-drawer/close`, {
+          actualAmount: Math.round((FLOAT + cashBeforeClose) * 100) / 100,
+          notes: 'Offline outage: counted the till',
+        });
+        await owner('POST', `${base}/cash-drawer/open`, { openingAmount: 0 });
+        drawerClosed = true;
       }
       // Kill and restart each till twice.
       if (n === 25 || n === 55) restart(d);
@@ -683,15 +707,69 @@ run('§12.5 outage drill (pos_test, real API)', () => {
         const view = await d.outbox.order(orderId);
         const due = view!.order.balanceDue;
         if (due > 0) {
-          await cap(d, {
-            kind: 'payment.record',
-            payload: {
-              orderId,
-              amount: due,
-              method: 'cash',
-              cashReceived: Math.ceil(due / 100) * 100,
-            },
-          });
+          const slot = paidOrders % 20;
+          paidOrders += 1;
+          const cash = async (amount: number, settles: boolean) => {
+            const res = await cap(d, {
+              kind: 'payment.record',
+              payload: {
+                orderId,
+                amount,
+                method: 'cash',
+                cashReceived: Math.ceil(amount / 100) * 100,
+                ...(settles && { settles: true }),
+              },
+            });
+            if (res) {
+              if (drawerClosed) cashAfterClose += amount;
+              else cashBeforeClose += amount;
+            }
+          };
+          if (slot === 5) {
+            // A split: half in cash, the rest on the terminal.
+            const half = Math.round((due / 2) * 100) / 100;
+            await cash(half, false);
+            await cap(d, {
+              kind: 'payment.record',
+              payload: {
+                orderId,
+                amount: Math.round((due - half) * 100) / 100,
+                method: 'card',
+                cardLast4: String(1000 + i).slice(-4),
+                approvalCode: `AP${i}X`,
+                settles: true,
+              },
+            });
+            tenders.split += 1;
+          } else if (slot < 12) {
+            await cash(due, true);
+            tenders.cash += 1;
+          } else if (slot < 17) {
+            await cap(d, {
+              kind: 'payment.record',
+              payload: {
+                orderId,
+                amount: due,
+                method: 'card',
+                cardLast4: String(4000 + i).slice(-4),
+                approvalCode: `OK${i}A`,
+                settles: true,
+              },
+            });
+            tenders.card += 1;
+          } else {
+            await cap(d, {
+              kind: 'payment.record',
+              payload: {
+                orderId,
+                amount: due,
+                method: 'upi',
+                ...(i % 2 === 0 && { upiReference: String(400000000000 + i) }),
+                settles: true,
+              },
+            });
+            tenders.upi += 1;
+          }
           await cap(d, {
             kind: 'order.status',
             payload: { orderId, status: 'completed' },
@@ -699,6 +777,9 @@ run('§12.5 outage drill (pos_test, real API)', () => {
         }
       }
     }
+    trace(
+      `tenders: cash ${tenders.cash}, card ${tenders.card}, upi ${tenders.upi}, split ${tenders.split}; offline cash before the close ${cashBeforeClose.toFixed(2)}, after ${cashAfterClose.toFixed(2)}`,
+    );
     trace(
       `outage: A ${A.captured.length} cmds (${A.restarts} restarts), B ${B.captured.length} cmds (${B.restarts} restarts); voids ${voidsBefore}+${voidsAfterKot}, discounts ${discounts} (${bigDiscounts} big), refused ${A.refused + B.refused}, clock-back skips ${clockBackRefusals}`,
     );
@@ -903,6 +984,86 @@ run('§12.5 outage drill (pos_test, real API)', () => {
       where: { restaurantId: businessId },
     });
     expect(chains.every((c) => c.chainBrokenAt === null)).toBe(true);
+
+    // ── OFF-06: tenders, verification and the drawer's variances ──────
+    const offlinePayments = payments.filter((p) => p.clientCapturedAt);
+    const byMethod = (m: string) =>
+      offlinePayments.filter((p) => p.method === m);
+    expect(byMethod('card').length).toBe(tenders.card + tenders.split);
+    expect(byMethod('upi').length).toBe(tenders.upi);
+    expect(byMethod('card').every((p) => p.verification === 'manual')).toBe(
+      true,
+    );
+    expect(byMethod('upi').every((p) => p.verification === 'unverified')).toBe(
+      true,
+    );
+    expect(byMethod('cash').every((p) => p.verification === null)).toBe(true);
+    for (const p of byMethod('card')) {
+      const rc = p.receipt as Json;
+      expect(rc.cardLast4).toMatch(/^\d{4}$/);
+      expect(JSON.stringify(rc)).not.toMatch(/\d{12,19}/);
+    }
+    // The mix by paid order: 60 % cash (a split counts as cash), 25 % card
+    // on the terminal, 15 % UPI on the QR.
+    const paidCount = tenders.cash + tenders.card + tenders.upi + tenders.split;
+    expect(
+      Math.abs((tenders.cash + tenders.split) / paidCount - 0.6),
+    ).toBeLessThan(0.05);
+    expect(Math.abs(tenders.card / paidCount - 0.25)).toBeLessThan(0.05);
+    expect(Math.abs(tenders.upi / paidCount - 0.15)).toBeLessThan(0.05);
+    // The drawer: the closed session took the earlier offline cash as late
+    // cash and its variance is zero (the count included that cash); the new
+    // session holds exactly the cash taken after it opened.
+    const sessions = await prisma.cashDrawerSession.findMany({
+      where: { restaurantId: businessId },
+      orderBy: { openedAt: 'asc' },
+    });
+    expect(sessions).toHaveLength(2);
+    const sum = (entries: unknown, late?: boolean) =>
+      Math.round(
+        ((entries as Json[]) ?? [])
+          .filter((e) => (late === undefined ? true : !!e.late === late))
+          .reduce((s, e) => s + Number(e.amount), 0) * 100,
+      ) / 100;
+    const [closed, open] = sessions;
+    expect(closed!.status).toBe('closed');
+    expect(sum(closed!.cashIn, true)).toBeCloseTo(cashBeforeClose, 2);
+    expect(Number(closed!.expectedAmount)).toBeCloseTo(
+      FLOAT + cashBeforeClose,
+      2,
+    );
+    expect(Number(closed!.difference)).toBeCloseTo(0, 2);
+    expect(sum(open!.cashIn)).toBeCloseTo(cashAfterClose, 2);
+    // Every offline cash payment is in exactly one drawer.
+    const inDrawers = [
+      ...((closed!.cashIn as Json[]) ?? []),
+      ...((open!.cashIn as Json[]) ?? []),
+    ].map((e) => e.paymentId as string);
+    expect(new Set(inDrawers).size).toBe(inDrawers.length);
+    expect(byMethod('cash').every((p) => inDrawers.includes(p.id))).toBe(true);
+    // UPI to verify: one confirmed, one not received (a receivable again).
+    const upiList = await owner<Json>('GET', `${base}/payments/upi-to-verify`);
+    expect(upiList.openCount).toBe(tenders.upi);
+    const [first, second] = upiList.items as Json[];
+    await owner(
+      'POST',
+      `${base}/payments/upi-to-verify/${first!.paymentId}/confirm`,
+    );
+    const disputed = await owner<Json>(
+      'POST',
+      `${base}/payments/upi-to-verify/${second!.paymentId}/dispute`,
+      { note: 'Not on the statement' },
+    );
+    expect(disputed.paymentStatus).toBe('partial');
+    expect(disputed.balanceDue).toBeGreaterThan(0);
+    const afterDispute = await prisma.order.findFirstOrThrow({
+      where: { id: second!.orderId as string, restaurantId: businessId },
+    });
+    expect(afterDispute.offlineFlags).toContain('upi_disputed');
+    expect(afterDispute.invoiceNumber).toBeTruthy();
+    trace(
+      `drawer: closed session late cash ${sum(closed!.cashIn, true).toFixed(2)}, expected ${Number(closed!.expectedAmount).toFixed(2)}, difference ${Number(closed!.difference).toFixed(2)}; new session ${sum(open!.cashIn).toFixed(2)}`,
+    );
 
     // ── OFF-05a: invoiced at sync, supplied at capture ─────────────────
     const settled = orders.filter((o) => o.invoicedAt !== null);

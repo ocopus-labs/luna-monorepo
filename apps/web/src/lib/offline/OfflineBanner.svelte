@@ -78,7 +78,7 @@
             ? `Offline · ${gate.staff.name} unlocked until ${until}.`
             : `Offline · ${gate.staff.name} unlocked.`,
           body: offlineOutbox.runtime
-            ? `${saved} Orders, KOTs and cash are kept on this till and sent when the connection is back. Card and UPI wait.${soon}`
+            ? `${saved} Orders, KOTs and payments (cash, card on the terminal, UPI on the QR) are kept on this till and sent when the connection is back.${soon}`
             : `${saved} New orders and payments wait for the connection.${soon}`,
         };
       }

@@ -2267,7 +2267,19 @@ export const ERROR_CODES = {
     httpStatus: null,
     area: 'devices',
     description:
-      'This tender can’t be recorded through offline sync yet. Cash only until offline card and UPI ship (OFF-06), and only tenders in the person’s grant.',
+      'This tender can’t be recorded offline: only cash, a card on a standalone terminal (last 4 + approval code) and UPI on a static QR (OFF-06), and only tenders in the person’s grant.',
+  },
+  REFUND_NOT_ALLOWED: {
+    httpStatus: 409,
+    area: 'refunds',
+    description:
+      'OFF-06: this payment can’t be refunded, because it is a UPI payment a manager marked not received (no money arrived to give back).',
+  },
+  UPI_VERIFICATION_NOT_PENDING: {
+    httpStatus: 409,
+    area: 'payments',
+    description:
+      'Payments › UPI to verify (OFF-06, BE-OFF-11): this payment is not an unverified UPI payment any more (another manager confirmed or disputed it, or it was never one). Refresh the list.',
   },
   OFFLINE_COMMAND_UNSUPPORTED: {
     httpStatus: null,

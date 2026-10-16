@@ -12,16 +12,20 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
 import {
+  CARD_APPROVAL_CODE_PATTERN,
+  CARD_LAST4_PATTERN,
   OFFLINE_AUDIT_EVENTS,
   OFFLINE_FLAGS,
   OFFLINE_OUTCOMES,
   OFFLINE_SYNC_LIMITS,
+  UPI_REFERENCE_PATTERN,
   type OfflineAuditEvent,
   type OfflineFlag,
   type OfflineOutcome,
@@ -248,6 +252,24 @@ export class SyncPaymentPayloadDto {
   @IsString()
   @MaxLength(100)
   transactionReference?: string;
+
+  /** OFF-06: an offline card payment's last 4 digits (never more card data). */
+  @IsOptional()
+  @IsString()
+  @Matches(CARD_LAST4_PATTERN)
+  cardLast4?: string;
+
+  /** OFF-06: the approval code on the terminal slip. */
+  @IsOptional()
+  @IsString()
+  @Matches(CARD_APPROVAL_CODE_PATTERN)
+  approvalCode?: string;
+
+  /** OFF-06: a UPI payment's 12-digit UTR or its last 4, when typed. */
+  @IsOptional()
+  @IsString()
+  @Matches(UPI_REFERENCE_PATTERN)
+  upiReference?: string;
 }
 
 export class SyncAuditPayloadDto {

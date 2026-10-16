@@ -1173,6 +1173,11 @@ that first used `idempotencyKey`, so a retry replays the payment and a
 reused key with another body is a 409 `IDEMPOTENCY_KEY_REUSED`. Null on
 rows written before it existed (accepted as a replay).']
   clientCapturedAt DateTime [note: 'OFF-03a: the device\'s capture time of a payment synced from offline.']
+  verification String [note: 'OFF-06 (offline-write-brief §8.2): `manual` (a card on a standalone
+terminal, taken offline), `unverified` (UPI on a static QR, taken
+offline: counts toward the order until a manager decides), `verified`,
+`disputed` (marked not received: excluded from what the order holds, so
+the balance is a receivable again). Null for every other payment.']
   deletedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
@@ -1791,6 +1796,10 @@ Table devices {
   seriesCode String [note: 'Per-device invoice series (phase 4, §3.7); assigned later, never reused.']
   isHub Boolean [not null, default: false, note: 'The outlet\'s LAN hub (phase 5, BE-LAN-01).']
   lastSeenAt DateTime
+  outboxPending Int [note: 'OFF-06 (offline-write-brief §8.3): unsent outbox commands the device
+reported with its last heartbeat, and when. The drawer close screen
+lists tills that may hold offline sales.']
+  outboxPendingAt DateTime
   registeredBy String [not null, note: 'Who created the pairing code (shared) or the owner (personal).']
   revokedAt DateTime
   revokedBy String

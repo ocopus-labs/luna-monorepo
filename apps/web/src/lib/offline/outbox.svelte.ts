@@ -2,6 +2,9 @@ import type { QueryClient } from '@tanstack/svelte-query';
 import {
   OutboxCaptureError,
   STORAGE_KEYS,
+  addOfflineTaking,
+  offlineTakingsFor,
+  type OfflineTakings,
   browserStorage,
   readStored,
   removeStored,
@@ -37,6 +40,7 @@ import {
   type ReducerContext,
 } from '@ocopus/domain/browser';
 import { appLock } from '$lib/device/app-lock.svelte';
+import { reportOutboxPending } from '$lib/device/pairing';
 import { readShared } from '$lib/device/profile.svelte';
 import { publicEnv } from '$lib/env';
 import { localAdapter } from '$lib/local/store';
@@ -102,6 +106,14 @@ class OfflineOutbox {
   status = $state.raw<OutboxStatusSnapshot | null>(null);
   /** Bumped on every capture and sync answer: local views re-read. */
   version = $state(0);
+  /**
+   * OFF-06: money this till took offline under the grant in force, per
+   * tender. For the cap check before capture and the MANAGER-only line in
+   * the sync sheet; never shown to staff.
+   */
+  takings = $state.raw<OfflineTakings | null>(null);
+  #reportedPending: number | null = null;
+  #reportTimer: ReturnType<typeof setTimeout> | null = null;
   #businessId: string | null = null;
   #sessionUserId: string | null = null;
   #queryClient: QueryClient | null = null;
@@ -212,7 +224,9 @@ class OfflineOutbox {
     this.runtime = runtime;
     this.#unsub = runtime.status.subscribe((s) => {
       this.status = s;
+      this.#schedulePendingReport();
     });
+    this.refreshTakings();
     runtime.replayer.setOnline(reachability.online);
     if (android) this.#startBackgroundDrain(android, businessId, shared.deviceId);
     void this.checkPricing(businessId);
@@ -400,8 +414,47 @@ class OfflineOutbox {
     if (!runtime) throw new OfflineBlockedError('This device can’t work offline.');
     const who = this.authority(input.kind, opts.orderPending);
     const result = await runtime.capture({ ...input, ...who } as CaptureInput);
+    if (input.kind === 'payment.record' && who.grantId !== OFFLINE_ONLINE_GRANT) {
+      const paid = input.payload as { method: string; amount: number };
+      this.#addTaking(who.grantId, paid.method, paid.amount);
+    }
     this.version += 1;
     return result;
+  }
+
+  /** OFF-06: re-read this grant's takings (a new grant starts at zero). */
+  refreshTakings(): void {
+    const grantId = this.claims?.jti;
+    this.takings = grantId
+      ? offlineTakingsFor(
+          readStored<unknown>(browserStorage(), STORAGE_KEYS.offlineTakings),
+          grantId,
+        )
+      : null;
+  }
+
+  #addTaking(grantId: string, method: string, amount: number): void {
+    const before = offlineTakingsFor(
+      readStored<unknown>(browserStorage(), STORAGE_KEYS.offlineTakings),
+      grantId,
+    );
+    const next = addOfflineTaking(before, method, amount);
+    writeStored(browserStorage(), STORAGE_KEYS.offlineTakings, next);
+    this.takings = next;
+  }
+
+  /** OFF-06 (§8.3): report the unsent count with a heartbeat when it changes. */
+  #schedulePendingReport(): void {
+    const pending = this.unsent();
+    if (pending === this.#reportedPending || this.offline) return;
+    if (this.#reportTimer) clearTimeout(this.#reportTimer);
+    this.#reportTimer = setTimeout(() => {
+      this.#reportTimer = null;
+      const now = this.unsent();
+      void reportOutboxPending(now).then((ok) => {
+        if (ok) this.#reportedPending = now;
+      });
+    }, 3_000);
   }
 
   /**

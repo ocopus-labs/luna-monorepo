@@ -75,6 +75,15 @@
             rows={ledgerRows(s.totals, s.currency)}
             total={{ label: 'Expected in drawer', amount: money(s.expectedAmount, s.currency) }}
           />
+          {#if s.status === 'closed' && (s.totals.lateCashTotal ?? 0) > 0}
+            <!-- OFF-06 (brief §8.3): offline cash that synced after the close; the expected amount and difference include it. -->
+            <p class="text-sm text-muted-foreground" data-late-cash>
+              {money(s.totals.lateCashTotal, s.currency)} offline cash arrived after close ({s
+                .totals.lateCashCount}
+              {s.totals.lateCashCount === 1 ? 'payment' : 'payments'}). The expected amount and the
+              difference include it.
+            </p>
+          {/if}
         {/if}
         {#if s.status === 'closed'}
           <dl class="divide-y border-y text-[0.9375rem] tabular-nums">

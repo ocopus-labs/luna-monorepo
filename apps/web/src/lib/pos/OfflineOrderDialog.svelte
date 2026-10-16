@@ -493,7 +493,7 @@
             size="touch"
             disabled={!canSell || !!busy}
             onclick={() => current && onPay(current)}
-            ><Icon name="cash" size={20} />Take cash</Button
+            ><Icon name="cash" size={20} />Take payment</Button
           >
         {/if}
       </Dialog.Footer>

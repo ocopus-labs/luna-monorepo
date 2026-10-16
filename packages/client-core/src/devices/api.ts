@@ -131,11 +131,16 @@ export async function deviceHeartbeat(
   client: PolicyClient,
   deviceId: string,
   appVersion?: string,
+  /** OFF-06: unsent outbox commands (the drawer close screen warns about this till). */
+  outboxPending?: number,
 ): Promise<DeviceSelf> {
   return unwrap(
     client.api.POST('/api/v1/devices/{deviceId}/heartbeat', {
       params: { path: { deviceId } },
-      body: appVersion ? { appVersion } : {},
+      body: {
+        ...(appVersion ? { appVersion } : {}),
+        ...(outboxPending !== undefined ? { outboxPending } : {}),
+      },
     }),
   );
 }

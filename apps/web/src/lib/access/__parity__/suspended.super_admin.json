@@ -182,7 +182,9 @@
     "ownShift": false,
     "reason": "business_blocked",
     "exportCsv": false,
-    "refund": false
+    "refund": false,
+    "upiVerify": false,
+    "upiDecide": false
   },
   "drawer": {
     "read": false,

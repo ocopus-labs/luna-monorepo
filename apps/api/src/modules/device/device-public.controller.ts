@@ -85,7 +85,7 @@ export class DevicePublicController {
         message: 'A device can only report for itself.',
       });
     }
-    return this.devices.heartbeat(device, dto.appVersion);
+    return this.devices.heartbeat(device, dto.appVersion, dto.outboxPending);
   }
 
   /**

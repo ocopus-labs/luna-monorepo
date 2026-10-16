@@ -212,18 +212,43 @@ describe('capture', () => {
       code: 'OUTBOX_ITEM_NOT_ON_MENU',
     });
     const o = await outbox.capture(create());
+    // OFF-06: offline tenders are cash, card on a terminal and UPI only…
     await expect(
       outbox.capture({
         kind: 'payment.record',
-        payload: { orderId: o.orderId!, amount: 10, method: 'upi' },
+        payload: { orderId: o.orderId!, amount: 10, method: 'wallet' },
         actorUserId: ACTOR,
         grantId: GRANT,
       }),
-    ).rejects.toBeInstanceOf(OutboxCaptureError);
-    // Online, the same tender is the server's call.
+    ).rejects.toMatchObject({ code: 'OUTBOX_TENDER_UNAVAILABLE' });
+    // …a card needs its last 4 and approval code, never a full number…
+    for (const extra of [
+      {},
+      { cardLast4: '4242' },
+      { cardLast4: '4242424242424242', approvalCode: 'AB12' },
+    ]) {
+      await expect(
+        outbox.capture({
+          kind: 'payment.record',
+          payload: { orderId: o.orderId!, amount: 10, method: 'card', ...extra },
+          actorUserId: ACTOR,
+          grantId: GRANT,
+        }),
+      ).rejects.toMatchObject({ code: 'OUTBOX_PAYLOAD_INVALID' });
+    }
+    // …and a UPI reference must look like one.
+    await expect(
+      outbox.capture({
+        kind: 'payment.record',
+        payload: { orderId: o.orderId!, amount: 10, method: 'upi', upiReference: 'abc' },
+        actorUserId: ACTOR,
+        grantId: GRANT,
+      }),
+    ).rejects.toMatchObject({ code: 'OUTBOX_PAYLOAD_INVALID' });
+    // Online, another tender is the server's call (no terminal details).
     await outbox.capture({
       kind: 'payment.record',
-      payload: { orderId: o.orderId!, amount: 10, method: 'upi' },
+      payload: { orderId: o.orderId!, amount: 10, method: 'wallet' },
       actorUserId: ACTOR,
       grantId: 'online',
     });
@@ -232,6 +257,47 @@ describe('capture', () => {
       'payment.record',
     ]);
     expect(await store.seq(DEVICE)).toMatchObject({ seq: 2 });
+  });
+
+  it('OFF-06: card and UPI offline carry only the terminal details; settles moves into the signed offline fields', async () => {
+    const { store, outbox } = await setup();
+    const o = await outbox.capture(create());
+    await outbox.capture({
+      kind: 'payment.record',
+      payload: {
+        orderId: o.orderId!,
+        amount: 20,
+        method: 'card',
+        cardLast4: '4242',
+        approvalCode: 'AB12CD',
+      },
+      actorUserId: ACTOR,
+      grantId: GRANT,
+    });
+    await outbox.capture({
+      kind: 'payment.record',
+      payload: {
+        orderId: o.orderId!,
+        amount: 22,
+        method: 'upi',
+        upiReference: '1234',
+        settles: true,
+      },
+      actorUserId: ACTOR,
+      grantId: GRANT,
+    });
+    const rows = await store.unfinished(BIZ, 10);
+    const card = rowCommand(rows[1]!);
+    const upi = rowCommand(rows[2]!);
+    expect(card.payload).toMatchObject({
+      method: 'card',
+      cardLast4: '4242',
+      approvalCode: 'AB12CD',
+    });
+    expect(upi.payload).toMatchObject({ method: 'upi', upiReference: '1234' });
+    expect(upi.payload).not.toHaveProperty('settles');
+    expect((upi.payload.offline as Record<string, unknown>).settles).toBe(true);
+    expect((card.payload.offline as Record<string, unknown>).settles).toBeUndefined();
   });
 
   it('a crash in the middle of the capture transaction stores nothing and reuses no seq', async () => {

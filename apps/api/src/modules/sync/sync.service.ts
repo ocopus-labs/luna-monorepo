@@ -12,7 +12,9 @@ import {
   OFFLINE_ONLINE_GRANT,
   OFFLINE_SYNC_LIMITS,
   OFFLINE_SYNC_TENDERS,
+  OFFLINE_TENDER_OF_METHOD,
   isOfflineGrantRole,
+  offlineTenderDetailsError,
   offlineCommandShapeError,
   offlineCommandSigningInput,
   offlineFieldsOf,
@@ -21,9 +23,11 @@ import {
   type OfflineFlag,
   type OfflineGrantClaims,
   type OfflineGrantStaff,
+  type OfflineSyncTender,
   type DeviceKeyAlgorithm,
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { roundMoney } from 'src/lib/payments/order-payment.util';
 import { OrderService } from 'src/modules/order/order.service';
 import { PaymentService } from 'src/modules/payment/payment.service';
 import type { UserSession } from 'src/lib/common';
@@ -1105,17 +1109,36 @@ export class SyncService {
           cmd.payload,
         );
         if (offline) {
-          // Offline tenders before OFF-06 and the CA's answer: cash only, and
-          // only when the person's grant lists it (§8.1).
-          const tender = dto.method === 'cash' ? 'cash' : null;
-          if (
-            !tender ||
-            !(OFFLINE_SYNC_TENDERS as readonly string[]).includes(tender) ||
-            !authority.grantStaff?.caps.tenders.includes(tender)
-          ) {
+          // OFF-06 (§8.1): cash, a card on a standalone terminal (last 4 +
+          // approval code) or UPI on a static QR, and only a tender the
+          // person's grant lists. Never card data beyond the last 4.
+          const method = dto.method as OfflineSyncTender;
+          const tender = (OFFLINE_SYNC_TENDERS as readonly string[]).includes(
+            method,
+          )
+            ? OFFLINE_TENDER_OF_METHOD[method]
+            : null;
+          if (!tender || !authority.grantStaff?.caps.tenders.includes(tender)) {
             throw new SyncRejection({
               code: 'OFFLINE_TENDER_UNAVAILABLE',
-              message: 'Only cash can be recorded offline for now.',
+              message:
+                'Only cash, a card on the terminal, or UPI can be recorded offline, as this person’s offline access allows.',
+            });
+          }
+          // Free text never rides an offline payment: card and UPI have
+          // their own checked fields (never more than the card's last 4).
+          if (dto.transactionReference !== undefined) {
+            throw new SyncRejection({
+              code: 'OFFLINE_COMMAND_INVALID',
+              message:
+                'An offline payment carries the card’s last 4 and approval code, or a UPI reference, not free text.',
+            });
+          }
+          const detailsError = offlineTenderDetailsError(dto);
+          if (detailsError) {
+            throw new SyncRejection({
+              code: 'OFFLINE_COMMAND_INVALID',
+              message: detailsError,
             });
           }
           if (!fields.paymentId) {
@@ -1123,6 +1146,39 @@ export class SyncService {
               code: 'OFFLINE_COMMAND_INVALID',
               message: 'An offline payment needs its client-minted id.',
             });
+          }
+          ctx.tender = {
+            ...(dto.cardLast4 && { cardLast4: dto.cardLast4 }),
+            ...(dto.approvalCode && { approvalCode: dto.approvalCode }),
+            ...(dto.upiReference && { upiReference: dto.upiReference }),
+          };
+          // §4.1 fallback: the device saw the bill paid in full; a server
+          // bill re-priced up since is written off up to the re-price, in
+          // the payment's own transaction (commits or rolls back with it).
+          if (fields.settles) {
+            ctx.beforePayment = async (tx) => {
+              const current = await tx.order.findFirst({
+                where: {
+                  id: orderId,
+                  restaurantId: businessId,
+                  deletedAt: null,
+                },
+                select: { balanceDue: true, offlineFlags: true },
+              });
+              const left = roundMoney(
+                (Number(current?.balanceDue) || 0) - dto.amount,
+              );
+              if (current?.offlineFlags?.includes('repriced') && left > 0.005) {
+                await this.orders.applyOfflinePriceAdjustmentTx(
+                  tx,
+                  businessId,
+                  orderId,
+                  staffId,
+                  left,
+                  ctx,
+                );
+              }
+            };
           }
         }
         const res = await this.payments.createPayment(
