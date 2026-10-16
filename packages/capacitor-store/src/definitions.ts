@@ -92,7 +92,8 @@ export interface OcopusStorePlugin {
 
 export interface BackgroundDrainReport {
   lastRunAt: number;
-  outcome: 'drained' | 'retry' | 'busy' | 'unauthorized' | 'revoked' | 'client_too_old';
+  outcome:
+    'drained' | 'retry' | 'busy' | 'unauthorized' | 'revoked' | 'client_too_old' | 'hub_holds';
   synced: number;
   rejected: number;
   orderIds: string[];

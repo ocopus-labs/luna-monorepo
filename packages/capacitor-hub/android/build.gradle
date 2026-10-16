@@ -1,0 +1,70 @@
+// @ocopus/capacitor-hub (NAT-13): Android library module. Capacitor links it
+// into apps/mobile/android on `cap sync` (project ':ocopus-capacitor-hub');
+// it is only ever built inside that project, so the Android Gradle and Kotlin
+// plugin versions come from its root build.gradle.
+
+ext {
+    junitVersion = project.hasProperty('junitVersion') ? rootProject.ext.junitVersion : '4.13.2'
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+android {
+    namespace = "com.ocopuslabs.capacitor.hub"
+    compileSdk = project.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 36
+    defaultConfig {
+        minSdkVersion project.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 26
+        targetSdkVersion project.hasProperty('targetSdkVersion') ? rootProject.ext.targetSdkVersion : 36
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    lint {
+        abortOnError = false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    testOptions {
+        unitTests.returnDefaultValues = true
+        unitTests.all {
+            // The NAT-13 drill KDS (HubKdsDrillProcess, run by
+            // apps/api/test/lan-hub.e2e-spec.ts) reads its setup from this
+            // file; without it the test is skipped.
+            if (System.getenv('NAT13_DRILL_FILE') != null) {
+                environment 'NAT13_DRILL_FILE', System.getenv('NAT13_DRILL_FILE')
+                outputs.upToDateWhen { false }
+            }
+            testLogging { events "failed"; exceptionFormat "full" }
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    // HTTPS + WebSocket to the hub through our own pinned trust manager
+    // (Square, Apache-2.0). Android has no platform WebSocket client.
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
+    testImplementation "junit:junit:$junitVersion"
+    // A local TLS 1.3 + WebSocket hub double, and P-256 certificates for it.
+    testImplementation "com.squareup.okhttp3:mockwebserver:4.12.0"
+    testImplementation "com.squareup.okhttp3:okhttp-tls:4.12.0"
+    // org.json is a stub in android.jar.
+    testImplementation "org.json:json:20260814"
+}

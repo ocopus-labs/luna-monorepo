@@ -45,6 +45,22 @@ object BackgroundDrain {
     @Volatile
     var credentials: ((Context) -> DrainCredentials)? = null
 
+    /**
+     * NAT-13, set by the app module from `@ocopus/capacitor-hub`: true while
+     * the outlet hub is authority for [businessId] and this device is
+     * connected to it, so the drain leaves the outbox to the hub path.
+     */
+    @Volatile
+    var hubHold: ((businessId: String) -> Boolean)? = null
+
+    /**
+     * NAT-13, set by the app module: also forget what other plugins keep for
+     * this pairing when the drain is cleared (a wipe): the hub client's saved
+     * trust lists and hub addresses.
+     */
+    @Volatile
+    var onClear: ((Context) -> Unit)? = null
+
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun configure(context: Context, config: Config) {
@@ -77,6 +93,11 @@ object BackgroundDrain {
     fun clear(context: Context) {
         prefs(context).edit().remove(KEY_CONFIG).remove(KEY_REPORT).commit()
         try {
+            onClear?.invoke(context.applicationContext)
+        } catch (e: Exception) {
+            // Best effort: the drain's own state is already gone.
+        }
+        try {
             WorkManager.getInstance(context.applicationContext).cancelUniqueWork(WORK_NAME)
         } catch (e: Exception) {
             // WorkManager not initialised (tests): nothing scheduled.
@@ -87,7 +108,7 @@ object BackgroundDrain {
      * Schedule a drain when there is a config and something to send. Safe to
      * call often (`KEEP`). [delayMs] lets the foreground JS replayer go first.
      */
-    fun schedule(context: Context, delayMs: Long = 0L) {
+    fun schedule(context: Context, delayMs: Long = 0L, replace: Boolean = false) {
         if (config(context) == null) return
         val request = OneTimeWorkRequestBuilder<OutboxDrainWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -95,7 +116,9 @@ object BackgroundDrain {
             .setInitialDelay(delayMs.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
             .build()
         WorkManager.getInstance(context.applicationContext)
-            .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.KEEP, request)
+            // `replace` (NAT-13: the outlet hub stopped holding the outbox):
+            // a job waiting out a long backoff is replaced by one that runs now.
+            .enqueueUniqueWork(WORK_NAME, if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, request)
     }
 
     /** Merge a run into the stored report (order ids accumulate until the app takes them). */

@@ -22,6 +22,7 @@ object DrainJob {
         http: (BackgroundDrain.Config, DrainCredentials) -> SyncHttp,
         lock: DrainLock,
         isStopped: () -> Boolean = { false },
+        hubHolds: (businessId: String) -> Boolean = { false },
     ): Outcome {
         if (config == null || credentials == null) return Outcome(Next.DONE, null)
         // Signed out, or paired again as another device: nothing to send as.
@@ -34,7 +35,10 @@ object DrainJob {
             return Outcome(Next.RETRY, null)
         }
         if (unsent == 0L) return Outcome(Next.DONE, null)
-        val drainer = OutboxDrainer(store, http(config, credentials), lock, owner = WORKER_OWNER)
+        val drainer = OutboxDrainer(
+            store, http(config, credentials), lock, owner = WORKER_OWNER,
+            hubHolds = { hubHolds(config.businessId) },
+        )
         val report = try {
             drainer.drain(config.businessId, config.deviceId, maxBatches = 200, shouldStop = isStopped)
         } catch (e: Exception) {
@@ -49,7 +53,12 @@ object DrainJob {
             // a failure (no backoff growth); leaving the app schedules again.
             OutboxDrainer.Outcome.BUSY,
             -> Next.DONE
-            OutboxDrainer.Outcome.RETRY -> Next.RETRY
+            OutboxDrainer.Outcome.RETRY,
+            // NAT-13: the hub is authority and this device follows it. Look
+            // again later: if the app is killed meanwhile there is no hub link
+            // and the drain sends (held commands too; the server dedupes).
+            OutboxDrainer.Outcome.HUB_HOLDS,
+            -> Next.RETRY
         }
         return Outcome(next, report)
     }
@@ -72,7 +81,7 @@ object DrainJob {
  * Drained, stopped by the server (401, 403, revoked, 426), signed out, or
  * the JS replayer sending (it holds the lock) → success (the app takes over
  * when it opens; leaving it schedules again); network, 5xx, 429, no
- * progress → retry with
+ * progress, or the outlet hub holding the outbox (NAT-13) → retry with
  * WorkManager's linear backoff. Logs carry counts and the outcome only.
  */
 class OutboxDrainWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
@@ -87,6 +96,7 @@ class OutboxDrainWorker(context: Context, params: WorkerParameters) : Worker(con
             http = { config, credentials -> HttpSyncClient(config.apiBase, credentials, config.clientVersion) },
             lock = DrainLock.shared,
             isStopped = { isStopped },
+            hubHolds = { businessId -> BackgroundDrain.hubHold?.invoke(businessId) == true },
         )
         val config = BackgroundDrain.config(ctx)
         if (config != null) outcome.report?.let { report ->

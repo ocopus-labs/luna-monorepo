@@ -60,6 +60,15 @@ class OutboxDrainer(
     private val owner: String = "worker",
     private val now: () -> Long = System::currentTimeMillis,
     private val lockTtlMs: Long = 180_000L,
+    /**
+     * NAT-13: true while the outlet hub is authority (or draining) and this
+     * device is connected to it (`@ocopus/capacitor-hub`'s link state). The
+     * JS replayer then sends through the hub, which holds the commands and
+     * serialises the tills; a direct send from here would be a second path
+     * for the same commands (and would put new ones on the cloud ahead of
+     * the ones the hub holds). So the drain yields: [Outcome.HUB_HOLDS].
+     */
+    private val hubHolds: () -> Boolean = { false },
 ) {
     enum class Outcome {
         /** Nothing left to send. */
@@ -79,6 +88,9 @@ class OutboxDrainer(
 
         /** 426: the app needs an update. */
         CLIENT_TOO_OLD,
+
+        /** NAT-13: the outlet hub is authority and this device follows it; the hub path sends. */
+        HUB_HOLDS,
     }
 
     data class Report(
@@ -132,6 +144,9 @@ class OutboxDrainer(
     private fun pass(businessId: String, deviceId: String, run: Run): Outcome? {
         if (!lock.tryAcquire(owner, lockTtlMs)) return Outcome.BUSY
         try {
+            // Checked under the lock, right before reading the rows: the JS
+            // replayer marks what the hub took `HUB_HELD` under the same lock.
+            if (hubHolds()) return Outcome.HUB_HOLDS
             val batch = nextBatch(businessId, deviceId, if (run.single) 1 else MAX_COMMANDS)
             if (batch.isEmpty()) return Outcome.DRAINED
             val body = batch.joinToString(",", prefix = "{\"commands\":[", postfix = "]}") { it.canonical }

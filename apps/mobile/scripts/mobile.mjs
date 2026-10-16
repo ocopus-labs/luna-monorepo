@@ -7,7 +7,7 @@
  *          and link the Capacitor plugins.
  *   build  sync, then Gradle: a debug APK, plus with --release an unsigned
  *          release AAB (NAT-07 signs it). Copied to apps/mobile/dist/.
- *   test   the plugin's JVM unit tests (Gradle testDebugUnitTest).
+ *   test   the plugins' JVM unit tests (Gradle testDebugUnitTest).
  *
  * Flags: --release (build), --app-link-host=<host> (App Links host for this
  * build; also MOBILE_APP_LINK_HOST), --skip-sync (build/test on the last sync),
@@ -225,6 +225,7 @@ try {
       gradle(
         [
           ':ocopus-capacitor-device:testDebugUnitTest',
+          ':ocopus-capacitor-hub:testDebugUnitTest',
           ':ocopus-capacitor-print:testDebugUnitTest',
           ':ocopus-capacitor-store:testDebugUnitTest',
         ],

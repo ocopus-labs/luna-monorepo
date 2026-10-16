@@ -599,6 +599,7 @@ function hubRequest(
   path: string,
   body?: string,
   query = '',
+  port = L2_HUB_PORT,
 ): Promise<{ status: number; body: string }> {
   return (async () => {
     const ts = String(Date.now());
@@ -609,7 +610,7 @@ function hubRequest(
       const req = httpsRequest(
         {
           host: '127.0.0.1',
-          port: L2_HUB_PORT,
+          port,
           method,
           path: query ? `${path}?${query}` : path,
           rejectUnauthorized: false,
@@ -1386,5 +1387,769 @@ run('LAN-02: hub authority and failover drill (pos_test)', () => {
       );
     },
     25 * 60_000,
+  );
+});
+
+// ── NAT-13: an Android KDS through a hub outage ─────────────────────────
+//
+// The KDS is the Android plugin's Kotlin (`@ocopus/capacitor-hub`: the trust
+// list from the API, the pinned TLS, signed LAN requests, the
+// find-connect-follow loop and its link state) running as a JVM process
+// (`HubKdsDrillProcess`, Gradle `testDebugUnitTest` in apps/mobile/android;
+// needs `pnpm --filter mobile mobile:sync` once and a JDK 21: NAT13_JAVA_HOME
+// or Android Studio's JBR). This test plays its WebView: the client-core
+// outbox and replayer, hub first through the plugin's `send`, reading the
+// replica through its `read`. The till is Node over the hub's pinned TLS,
+// the hub the REAL Rust hub process, the cloud a REAL API on pos_test behind
+// a cuttable proxy. Run only this block with `-t NAT-13`.
+//
+// Online order (the KDS hears it through the hub's relay); the internet cut;
+// the hub takes over; an order under the hub reaches the KDS from the hub;
+// the KDS bumps it twice through the hub (held); the hub dies: the KDS's
+// link goes to `searching` ("Kitchen link lost — KOTs print at the till")
+// and stops holding; the internet back: the till and the KDS drain directly;
+// the hub restarts, drains what it held (replayed) and hands back; the KDS
+// reconnects and hears the next order. 0 lost, 0 duplicates.
+const N13_TILL = 61;
+const N13_KDS = 62;
+const N13_HUB_PORT = Number(process.env.NAT13_E2E_HUB_PORT ?? 47812);
+
+run('NAT-13: an Android KDS through a hub outage (pos_test)', () => {
+  let prisma: PrismaClient;
+  let dir: string;
+  let proxy: Awaited<ReturnType<typeof cuttableProxy>> | null = null;
+  let hubProc: ChildProcess | null = null;
+  let kdsProc: ChildProcess | null = null;
+  let kdsPort = 0;
+  const disposers: Array<() => void> = [];
+
+  beforeAll(() => {
+    prisma = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: DB_URL }),
+    });
+    dir = mkdtempSync(join(tmpdir(), 'nat13-e2e-'));
+  });
+  afterAll(async () => {
+    for (const d of disposers) d();
+    if (kdsPort) {
+      await fetch(`http://127.0.0.1:${kdsPort}/stop`, { method: 'POST' }).catch(
+        () => undefined,
+      );
+    }
+    await new Promise((r) => setTimeout(r, 2_000));
+    kdsProc?.kill();
+    hubProc?.kill();
+    await proxy?.close();
+    await prisma?.$disconnect();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it(
+    'the Android KDS keeps receiving through the hub, shows the link lost, 0 lost / 0 duplicates',
+    async () => {
+      const [{ db }] = await prisma.$queryRawUnsafe<{ db: string }[]>(
+        'select current_database() as db',
+      );
+      expect(db).toBe('pos_test');
+
+      // ── Owner, restaurant, menu ─────────────────────────────────────────
+      const email = `qa.e2e+nat13-${Date.now()}@example.test`;
+      expect(
+        (
+          await authPost('/sign-up/email', {
+            name: 'QA Nat13',
+            email,
+            password: PASSWORD,
+          })
+        ).ok,
+      ).toBe(true);
+      await authPost('/email-otp/send-verification-otp', {
+        email,
+        type: 'email-verification',
+      });
+      let otp = '';
+      for (let i = 0; i < 20 && !otp; i++) {
+        const rows = await prisma.$queryRawUnsafe<{ value: string }[]>(
+          'select value from verification where identifier = $1 order by "createdAt" desc limit 1',
+          `email-verification-otp-${email}`,
+        );
+        otp = rows[0]?.value.split(':')[0] ?? '';
+        if (!otp) await new Promise((r) => setTimeout(r, 250));
+      }
+      expect(
+        (await authPost('/email-otp/verify-email', { email, otp })).ok,
+      ).toBe(true);
+      const signIn = await authPost('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      });
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ');
+      const owner = async <T = Json>(
+        method: string,
+        path: string,
+        body?: unknown,
+      ): Promise<T> => {
+        const once = () =>
+          fetch(`${API}${path}`, {
+            method,
+            headers: {
+              origin: ORIGIN,
+              cookie,
+              ...(body !== undefined && { 'content-type': 'application/json' }),
+            },
+            ...(body !== undefined && { body: JSON.stringify(body) }),
+          });
+        let r = await once();
+        for (let i = 0; i < 6 && r.status === 429; i++) {
+          const wait = /in (\d+)s/.exec(await r.text())?.[1];
+          await new Promise((res) =>
+            setTimeout(res, Math.min(65, Number(wait ?? 3) + 1) * 1000),
+          );
+          r = await once();
+        }
+        if (!r.ok)
+          throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
+        return (await r.json()) as T;
+      };
+      await owner('POST', '/api/v1/users/consent', {
+        consents: [
+          { type: 'essential', granted: true },
+          { type: 'data_processing', granted: true },
+          { type: 'analytics', granted: false },
+          { type: 'marketing', granted: false },
+        ],
+        version: '1.0',
+      });
+      const created = await owner('POST', '/api/v1/business', {
+        name: 'QA NAT-13 Kitchen',
+        type: 'restaurant',
+        address: { country: 'IN', city: 'Bengaluru', state: 'KA' },
+        contact: { phone: '+919800000000' },
+        settings: { timezone: 'Asia/Kolkata', currency: 'INR' },
+      });
+      const businessId: string = (created.business ?? created).id;
+      const base = `/api/v1/business/${businessId}`;
+      const idOf = (r: Json, k: string) => (r[k] ?? r.data ?? r).id as string;
+      const cat = idOf(
+        await owner('POST', `${base}/menu/categories`, {
+          name: 'Mains',
+          requiresKitchen: true,
+        }),
+        'category',
+      );
+      for (const [name, price] of [
+        ['Masala dosa', 120],
+        ['Idli', 60],
+      ] as const) {
+        await owner('POST', `${base}/menu/items`, {
+          name,
+          price,
+          categoryId: cat,
+        });
+      }
+      const me = await prisma.user.findFirstOrThrow({
+        where: { email },
+        select: { id: true },
+      });
+
+      // ── The internet, cuttable ──────────────────────────────────────────
+      proxy = await cuttableProxy(new URL(API!));
+      let internetDown = false;
+      const withOrigin: typeof fetch = (input, init) => {
+        const req = new Request(input as RequestInfo, init);
+        const headers = new Headers(req.headers);
+        headers.set('origin', ORIGIN);
+        return fetch(new Request(req, { headers }));
+      };
+      const pairDevice = async (
+        seed: number,
+        name: string,
+        mode: string,
+        platform: 'windows' | 'android',
+      ) => {
+        const tokens = memorySessionTokenStore();
+        const transport = createBearerTransport({
+          tokens,
+          keys: fixedKeys(seedKey(seed)),
+          deviceIds: memoryDeviceIdStore(),
+          platform,
+          deviceName: name,
+        });
+        const wrapped = transport.wrap(withOrigin);
+        const client = createStaffClient({
+          baseUrl: API!,
+          fetch: (r) => {
+            if (internetDown)
+              return Promise.reject(new TypeError('fetch failed'));
+            return wrapped(r);
+          },
+        });
+        const { code } = await owner<{ code: string }>(
+          'POST',
+          `${base}/devices/pair`,
+          { mode, name },
+        );
+        const proof = await transport.pairingProof(code);
+        let reg = await client.api.POST('/api/v1/devices/register', {
+          body: { ...proof!, platform, name },
+        });
+        for (let i = 0; i < 6 && reg.response.status === 429; i++) {
+          await new Promise((r) => setTimeout(r, 2_000));
+          reg = await client.api.POST('/api/v1/devices/register', {
+            body: { ...proof!, platform, name },
+          });
+        }
+        expect(reg.response.status).toBeLessThan(300);
+        const deviceId: string =
+          (reg.data as Json).device?.id ?? (reg.data as Json).id;
+        await transport.adoptPairedDevice(deviceId);
+        const devSignIn = await wrapped(
+          new Request(`${API}/api/auth/sign-in/email`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ email, password: PASSWORD }),
+          }),
+        );
+        expect(devSignIn.ok).toBe(true);
+        return { deviceId, client, tokens, key: seedKey(seed) };
+      };
+      const hub = await pairDevice(HUB_SEED, 'Hub PC', 'counter', 'windows');
+      const till = await pairDevice(N13_TILL, 'Counter', 'counter', 'windows');
+      const kds = await pairDevice(
+        N13_KDS,
+        'Kitchen tablet',
+        'kitchen',
+        'android',
+      );
+      expect(
+        (await owner<Json>('POST', `${base}/devices/${hub.deviceId}/hub`))
+          .isHub,
+      ).toBe(true);
+      const hubSpki = Buffer.from(seedKey(HUB_SEED).publicKey, 'base64');
+      const grantKeys = (
+        (await (await fetch(`${API}/api/v1/devices/grant-keys`)).json()) as {
+          keys: OfflineGrantPublicKey[];
+        }
+      ).keys;
+      const menuRes = await till.client.api.GET(
+        '/api/v1/business/{businessId}/menu',
+        { params: { path: { businessId } } },
+      );
+      const menu = menuRes.data as Json;
+      const items = (menu.items ?? []) as Json[];
+      const item = (name: string) =>
+        items.find((i) => i.name === name)!.id as string;
+      const ctx = () => ({
+        menu: {
+          revision: Number(menu.revision ?? 0),
+          items: items as never,
+          categories: menu.categories,
+          modifierGroups: menu.modifierGroups,
+        },
+        tax: { mode: 'flat' as const },
+        taxDefaults: { regimeDefaultRate: 0, flatRate: 0 },
+      });
+
+      // ── The hub, as its own process ─────────────────────────────────────
+      const crate = resolve(__dirname, '../../desktop/src-tauri');
+      const placeholder = join(crate, 'target', 'placeholder-dist');
+      mkdirSync(placeholder, { recursive: true });
+      if (!existsSync(join(placeholder, 'index.html'))) {
+        writeFileSync(
+          join(placeholder, 'index.html'),
+          '<!doctype html><title>test</title>',
+        );
+      }
+      const exe = hubTestBinary(crate, {
+        ...process.env,
+        TAURI_CONFIG: JSON.stringify({
+          build: { frontendDist: placeholder.replaceAll('\\', '/') },
+        }),
+      });
+      const statusFile = join(dir, 'hub-status.json');
+      const storeDir = join(dir, 'hub-store');
+      const hubToken = (await hub.tokens.get()) ?? '';
+      const startHub = () => {
+        rmSync(statusFile, { force: true });
+        hubProc = spawn(
+          exe,
+          [
+            'hub::it_real::lan02_hub_process',
+            '--ignored',
+            '--exact',
+            '--nocapture',
+          ],
+          {
+            cwd: crate,
+            stdio: 'ignore',
+            env: {
+              ...process.env,
+              LAN_E2E_API: proxy!.origin,
+              LAN_E2E_BUSINESS: businessId,
+              LAN_E2E_HUB_ID: hub.deviceId,
+              LAN_E2E_HUB_TOKEN: hubToken,
+              LAN_E2E_STORE_DIR: storeDir,
+              LAN_E2E_STATUS_FILE: statusFile,
+              LAN_E2E_PORT: String(N13_HUB_PORT),
+              LAN_E2E_STOP_FILE: join(dir, 'stop'),
+            },
+          },
+        );
+      };
+      const hubStatus = (): Json | null => {
+        try {
+          return JSON.parse(readFileSync(statusFile, 'utf8')) as Json;
+        } catch {
+          return null;
+        }
+      };
+      const until = async (
+        what: string,
+        ok: () => boolean | Promise<boolean>,
+        ms: number,
+      ) => {
+        const end = Date.now() + ms;
+        while (Date.now() < end) {
+          if (await ok()) return;
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        throw new Error(`timed out waiting for ${what}`);
+      };
+      let hubUp = false;
+      startHub();
+      await until(
+        'the hub to start',
+        () => hubStatus()?.cloudDownSince === null,
+        120_000,
+      );
+      hubUp = true;
+      const hubAuthority = () =>
+        hubUp &&
+        (hubStatus()?.authority === 'hub' ||
+          hubStatus()?.authority === 'draining');
+
+      // ── The Android KDS: the plugin's Kotlin in a JVM ───────────────────
+      const controlFile = join(dir, 'kds-control.json');
+      const drillFile = join(dir, 'kds-drill.json');
+      writeFileSync(
+        drillFile,
+        JSON.stringify({
+          apiBase: proxy.origin,
+          token: (await kds.tokens.get()) ?? '',
+          businessId,
+          deviceId: kds.deviceId,
+          seed: N13_KDS,
+          hubAddress: `127.0.0.1:${N13_HUB_PORT}`,
+          controlFile,
+          maxMs: 25 * 60_000,
+        }),
+      );
+      const android = resolve(__dirname, '../../mobile/android');
+      const javaHome =
+        process.env.NAT13_JAVA_HOME ??
+        'C:\\Program Files\\Android\\Android Studio\\jbr';
+      kdsProc = spawn(
+        'cmd.exe',
+        [
+          '/d',
+          '/c',
+          join(android, 'gradlew.bat'),
+          ':ocopus-capacitor-hub:testDebugUnitTest',
+          '--tests',
+          'com.ocopuslabs.capacitor.hub.HubKdsDrillProcess',
+          '--no-daemon',
+          '--console=plain',
+        ],
+        {
+          cwd: android,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          env: {
+            ...process.env,
+            JAVA_HOME: javaHome,
+            NAT13_DRILL_FILE: drillFile,
+          },
+        },
+      );
+      let gradleOut = '';
+      kdsProc.stdout?.on('data', (c: Buffer) => (gradleOut += c.toString()));
+      kdsProc.stderr?.on('data', (c: Buffer) => (gradleOut += c.toString()));
+      let gradleExit: number | null = null;
+      kdsProc.on('exit', (code) => (gradleExit = code ?? -1));
+      await until(
+        'the Android KDS process to start',
+        () => {
+          if (gradleExit !== null && !existsSync(controlFile)) {
+            throw new Error(`Gradle exited (${gradleExit})`);
+          }
+          return existsSync(controlFile);
+        },
+        10 * 60_000,
+      ).catch((e: Error) => {
+        throw new Error(`${e.message}\n${gradleOut.slice(-4000)}`);
+      });
+      kdsPort = (JSON.parse(readFileSync(controlFile, 'utf8')) as Json)
+        .port as number;
+      const ctl = async (path: string, body?: string): Promise<Json> => {
+        const r = await fetch(`http://127.0.0.1:${kdsPort}${path}`, {
+          method: body === undefined ? 'GET' : 'POST',
+          ...(body !== undefined && { body }),
+        });
+        return { httpStatus: r.status, ...((await r.json()) as Json) };
+      };
+      const kdsStatus = () => ctl('/status');
+      const kdsEvents = async (): Promise<Json[]> =>
+        (
+          (await (
+            await fetch(`http://127.0.0.1:${kdsPort}/events?from=0`)
+          ).json()) as string[]
+        ).map((t) => JSON.parse(t) as Json);
+      await until(
+        'the KDS to connect to the hub (pinned TLS, signed)',
+        async () => (await kdsStatus()).state === 'connected',
+        60_000,
+      );
+
+      // ── The till (Node) and the KDS's page (Node, over the plugin) ──────
+      const day = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+      }).format(Date.now());
+      const makeOutbox = async (
+        dev: Awaited<ReturnType<typeof pairDevice>>,
+        code: string,
+        sender: () =>
+          ((body: string) => Promise<{ status: number; body: string }>) | null,
+        holdHeld: () => boolean | Promise<boolean>,
+        hubCallLabel?: (d: string) => Promise<string | null>,
+      ) => {
+        expect(
+          (
+            await dev.client.api.PUT(
+              '/api/v1/devices/{deviceId}/pin-users/me',
+              {
+                params: { path: { deviceId: dev.deviceId } },
+              },
+            )
+          ).response.status,
+        ).toBeLessThan(300);
+        const g = await dev.client.api.POST(
+          '/api/v1/devices/{deviceId}/offline-grant',
+          { params: { path: { deviceId: dev.deviceId } }, body: {} },
+        );
+        expect(g.response.status).toBeLessThan(300);
+        const grantId = (g.data as Json).grantId as string;
+        const shared: { db: DatabaseSync | null } = { db: null };
+        const store = createOutboxStore(
+          nodeBridge(':memory:', shared),
+          dev.deviceId,
+        );
+        const outbox = createOutbox({
+          store,
+          businessId,
+          deviceId: dev.deviceId,
+          deviceKey: dev.key,
+          context: ctx,
+          refs: () => ({ deviceCode: code, day }),
+          ...(hubCallLabel && { hubCallLabel }),
+        });
+        const transport = createHubFirstTransport(
+          { sender },
+          createSyncTransport(dev.client),
+          (bid, answer, ids) =>
+            verifySyncReceipt(answer, grantKeys, {
+              businessId: bid,
+              via: hub.deviceId,
+              commandIds: ids,
+            }),
+        );
+        let holding = false;
+        const replayer = createReplayer({
+          store,
+          outbox,
+          transport,
+          holdHeld: () => holding,
+        });
+        disposers.push(() => replayer.dispose());
+        const drain = async () => {
+          holding = await holdHeld();
+          replayer.setOnline(!internetDown || holding);
+          await replayer.drain();
+        };
+        const sell = (input: Record<string, unknown>) =>
+          outbox.capture({ ...input, actorUserId: me.id, grantId } as never);
+        return { store, outbox, drain, sell };
+      };
+      const lan = (method: string, path: string, body?: string) =>
+        hubRequest(
+          hubSpki,
+          till.key,
+          till.deviceId,
+          method,
+          path,
+          body,
+          '',
+          N13_HUB_PORT,
+        );
+      const t = await makeOutbox(
+        till,
+        'A',
+        () =>
+          hubUp
+            ? (body: string) => lan('POST', '/hub/v1/commands', body)
+            : null,
+        () => hubAuthority(),
+        async (d) => {
+          if (!hubAuthority()) return null;
+          const r = await lan(
+            'POST',
+            '/hub/v1/labels',
+            JSON.stringify({ day: d }),
+          );
+          return r.status === 200
+            ? ((JSON.parse(r.body) as Json).callLabel as string)
+            : null;
+        },
+      );
+      // The KDS page: the plugin's `send` (null when its link isn't
+      // connected, as `hubLink.sender`), its link state for `holdHeld`.
+      let kdsConnected = true;
+      const k = await makeOutbox(
+        kds,
+        'K',
+        () =>
+          kdsConnected
+            ? async (body: string) => {
+                const r = await ctl('/send', body);
+                if (r.httpStatus !== 200) throw new Error(String(r.code));
+                return { status: r.status as number, body: r.body as string };
+              }
+            : null,
+        async () => (await kdsStatus()).holdsHeld === true,
+      );
+      const refreshKds = async () => {
+        kdsConnected = (await kdsStatus()).state === 'connected';
+      };
+      const orderEvents = async (orderId: string) =>
+        (await kdsEvents()).filter((e) => {
+          if (e.type !== 'cloud' && e.type !== 'hub') return false;
+          if (!String(e.event).startsWith('order:')) return false;
+          const data = e.data as Json | undefined;
+          return (data?.id ?? data?.order?.id) === orderId;
+        });
+
+      // ── 1. Online: the KDS hears the order through the hub's relay ──────
+      const online = await t.sell({
+        kind: 'order.create',
+        payload: {
+          orderType: 'takeaway',
+          items: [{ menuItemId: item('Idli'), quantity: 1 }],
+        },
+      });
+      await t.drain();
+      expect((await t.store.unfinished(businessId, 10)).length).toBe(0);
+      await until(
+        'the KDS to hear the online order (cloud relay)',
+        async () =>
+          (await orderEvents(online.orderId!)).some((e) => e.type === 'cloud'),
+        30_000,
+      );
+
+      // ── 2. The internet goes: the hub takes over, the KDS follows ───────
+      const cutAt = Date.now();
+      proxy.cut();
+      internetDown = true;
+      await until(
+        'the hub to take over',
+        () => hubStatus()?.authority === 'hub',
+        90_000,
+      );
+      await until(
+        'the KDS to learn the hub is in charge',
+        async () => (await kdsStatus()).holdsHeld === true,
+        10_000,
+      );
+      const tookOver = Date.now() - cutAt;
+
+      // ── 3. An order under the hub reaches the KDS from the hub ──────────
+      const x = await t.sell({
+        kind: 'order.create',
+        payload: {
+          orderType: 'takeaway',
+          items: [
+            { menuItemId: item('Masala dosa'), quantity: 2 },
+            { menuItemId: item('Idli'), quantity: 1 },
+          ],
+        },
+      });
+      await t.drain();
+      await until(
+        'the KDS to hear the hub’s order',
+        async () =>
+          (await orderEvents(x.orderId!)).some(
+            (e) => e.type === 'hub' && e.event === 'order:created',
+          ),
+        15_000,
+      );
+      // The KDS page reads the replica through the plugin (hubReplica).
+      const replica = await ctl('/read');
+      expect(replica.status).toBe(200);
+      for (const row of (JSON.parse(replica.body as string) as Json)
+        .rows as Json[]) {
+        if (row.entity === 'order' && row.data)
+          await k.outbox.applyServerOrder(row.data);
+      }
+
+      // ── 4. KDS bumps through the hub (held) ─────────────────────────────
+      for (const status of ['preparing', 'ready']) {
+        await k.sell({
+          kind: 'kds.itemStatus',
+          payload: { orderId: x.orderId!, itemIds: [x.lineIds[0]!], status },
+        });
+      }
+      await refreshKds();
+      await k.drain();
+      const heldOn = async (o: typeof k) =>
+        (await o.store.unfinished(businessId, 100)).filter(
+          (r) => r.lastCode === 'HUB_HELD',
+        ).length;
+      expect(await heldOn(k)).toBe(2);
+      expect(await heldOn(t)).toBe(1);
+      await until(
+        'the hub to hold all three',
+        () => hubStatus()?.queued === 3,
+        5_000,
+      );
+      await until(
+        'the KDS to hear its bumps from the hub',
+        async () =>
+          (await orderEvents(x.orderId!)).filter(
+            (e) => e.type === 'hub' && e.event === 'order:updated',
+          ).length >= 2,
+        15_000,
+      );
+      const hubX = (
+        (JSON.parse((await ctl('/read')).body as string) as Json).rows as Json[]
+      ).find((r) => r.entityId === x.orderId)!.data as Json;
+      expect((hubX.items as Json[]).map((i) => i.status)).toEqual([
+        'ready',
+        'pending',
+      ]);
+      // Nothing reached the cloud yet but the online order.
+      expect(
+        await prisma.syncCommand.count({ where: { restaurantId: businessId } }),
+      ).toBe(1);
+
+      // ── 5. The hub dies: the KDS shows the link lost ────────────────────
+      const killedAt = Date.now();
+      hubProc!.kill();
+      hubUp = false;
+      await until(
+        'the KDS link to drop to searching ("Kitchen link lost")',
+        async () => (await kdsStatus()).state === 'searching',
+        60_000,
+      );
+      const lostAfter = Date.now() - killedAt;
+      expect((await kdsStatus()).holdsHeld).toBe(false);
+      await refreshKds();
+      expect(kdsConnected).toBe(false);
+      // The plugin's send has no link: the page fails over to the direct path.
+      expect((await ctl('/send', '{"commands":[]}')).httpStatus).toBe(503);
+
+      // ── 6. The internet is back: the till and the KDS drain directly ────
+      proxy.restore();
+      internetDown = false;
+      for (let round = 0; round < 10; round++) {
+        await t.drain();
+        await k.drain();
+        const left = [
+          ...(await t.store.unfinished(businessId, 100)),
+          ...(await k.store.unfinished(businessId, 100)),
+        ];
+        if (left.length === 0) break;
+        await new Promise((r) => setTimeout(r, 1_000));
+      }
+      expect(await t.store.unfinished(businessId, 100)).toEqual([]);
+      expect(await k.store.unfinished(businessId, 100)).toEqual([]);
+      expect(await k.outbox.review()).toEqual([]);
+
+      // ── 7. The hub returns on its store, drains, hands back; the KDS too ─
+      startHub();
+      await until(
+        'the hub to drain and hand back',
+        () => hubStatus()?.authority === 'cloud' && hubStatus()?.queued === 0,
+        120_000,
+      );
+      hubUp = true;
+      await until(
+        'the KDS to reconnect',
+        async () => (await kdsStatus()).state === 'connected',
+        90_000,
+      );
+      await refreshKds();
+      const after = await t.sell({
+        kind: 'order.create',
+        payload: {
+          orderType: 'takeaway',
+          items: [{ menuItemId: item('Idli'), quantity: 2 }],
+        },
+      });
+      await t.drain();
+      await until(
+        'the KDS to hear the next order through the hub again',
+        async () => (await orderEvents(after.orderId!)).length > 0,
+        30_000,
+      );
+
+      // ── 0 lost, 0 duplicates ────────────────────────────────────────────
+      const captured = 1 + 1 + 2 + 1; // online, X, two bumps, after
+      const synced = await prisma.syncCommand.findMany({
+        where: { restaurantId: businessId },
+        select: { commandId: true, outcome: true, viaDeviceId: true },
+      });
+      expect(synced.length).toBe(captured);
+      expect(new Set(synced.map((s) => s.commandId)).size).toBe(captured);
+      expect(synced.filter((s) => s.outcome === 'rejected')).toEqual([]);
+      const orders = await prisma.order.findMany({
+        where: { restaurantId: businessId },
+        select: { id: true, items: true, callLabel: true },
+      });
+      expect(orders.map((o) => o.id).sort()).toEqual(
+        [online.orderId, x.orderId, after.orderId].sort(),
+      );
+      const sx = orders.find((o) => o.id === x.orderId)!;
+      expect(sx.callLabel).toBe('H1');
+      expect(
+        (sx.items as unknown as Json[]).map((l) => [l.id, l.status]),
+      ).toEqual([
+        [x.lineIds[0], 'ready'],
+        [x.lineIds[1], expect.any(String)],
+      ]);
+      const timeline = (await kdsStatus()).statuses as string[];
+      const compact = timeline.filter((s, i) => s !== timeline[i - 1]);
+      expect(compact.join(' ')).toContain('connected searching');
+      expect(compact.at(-1)).toBe('connected');
+
+      writeFileSync(join(dir, 'stop'), '');
+      await until(
+        'the hub to stop',
+        () => hubProc!.exitCode !== null,
+        15_000,
+      ).catch(() => hubProc!.kill());
+      hubProc = null;
+      console.log(
+        JSON.stringify({
+          tookOverMs: tookOver,
+          kdsLinkLostAfterMs: lostAfter,
+          captured,
+          syncCommands: synced.length,
+          relayedVia: synced.filter((s) => s.viaDeviceId).length,
+          kdsEvents: (await kdsEvents()).length,
+          kdsTimeline: compact,
+        }),
+      );
+    },
+    30 * 60_000,
   );
 });

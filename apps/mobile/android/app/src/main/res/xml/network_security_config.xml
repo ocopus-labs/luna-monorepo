@@ -7,4 +7,15 @@
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <!-- NAT-13: the outlet LAN hub. @ocopus/capacitor-hub reaches it over
+         HTTPS only, as luna-hub.local resolved by the plugin to the address it
+         discovered (mDNS, the last address, a typed one), and trusts nothing
+         but the hub's registered public key from devices/keys (its own pinned
+         trust manager). Here the name gets no cleartext and no CA at all, not
+         even a system or user-installed one, so nothing in the app (the
+         WebView, a plain HTTP client) can reach "the hub" without that pin. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">luna-hub.local</domain>
+        <trust-anchors />
+    </domain-config>
 </network-security-config>

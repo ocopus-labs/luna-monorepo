@@ -10,16 +10,11 @@ import { localAdapter } from '$lib/local/store';
 import { IS_SPA } from '$lib/platform';
 import { readShared } from '$lib/device/profile.svelte';
 import { reachability } from '$lib/offline/reachability.svelte';
-import type {
-  HubAuthority,
-  HubBridge,
-  HubClientStatus,
-  HubEvent,
-  HubServeStatus,
-} from './types';
+import type { HubAuthority, HubBridge, HubClientStatus, HubEvent, HubServeStatus } from './types';
 
 /**
- * The outlet LAN hub in the Windows app (LAN-01/02, offline-write-brief §10).
+ * The outlet LAN hub in the Windows and Android apps (LAN-01/02, NAT-13,
+ * offline-write-brief §10).
  *
  * On a shared device paired to the open business:
  * - **the hub PC** (designated by a manager in Settings › Devices) serves:
@@ -40,9 +35,28 @@ import type {
  * ("Kitchen link lost"), and KOTs always print at the till.
  *
  * With no hub designated it does nothing: the app talks to the cloud as
- * before. Only the Windows app runs it (NAT-13 brings Android); the browser
- * build never talks to the hub.
+ * before. The Windows app runs it over its Tauri commands, the Android app
+ * (NAT-13) over `@ocopus/capacitor-hub` (the same `HubBridge`; Android is
+ * only ever a client); the browser build never talks to the hub. Only on a
+ * device paired as shared: the hub trusts only the outlet's shared devices
+ * (`devices/keys`) and the server never takes a relay from a personal one,
+ * so an OFF-04b personal device sends directly (and its background drain
+ * never yields to a hub).
  */
+/** Which app shell can follow a hub here (the browser never does). */
+export function hubRuntime(): 'tauri' | 'capacitor-android' | null {
+  const runtime = detectRuntime();
+  return runtime === 'tauri' || runtime === 'capacitor-android' ? runtime : null;
+}
+
+/** The shell's hub bridge, loaded only in that shell (plugin chunks stay out of the web build). */
+async function loadBridge(): Promise<HubBridge> {
+  if (hubRuntime() === 'capacitor-android') {
+    return (await import('$lib/native/capacitor-hub')).hubBridge();
+  }
+  return (await import('$lib/native/tauri')).hubBridge();
+}
+
 class HubLink implements HubSender {
   /** This till's link (`none` until started, or with no hub). */
   client = $state<HubClientStatus | null>(null);
@@ -65,9 +79,9 @@ class HubLink implements HubSender {
   #poll: ReturnType<typeof setInterval> | null = null;
   #drainTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** Only the Windows app, on a device paired as shared to this business. */
+  /** The Windows or Android app, on a device paired as shared to this business. */
   supported(businessId: string): boolean {
-    if (!IS_SPA || detectRuntime() !== 'tauri') return false;
+    if (!IS_SPA || hubRuntime() === null) return false;
     return readShared()?.business.id === businessId;
   }
 
@@ -115,8 +129,8 @@ class HubLink implements HubSender {
     if (this.#businessId === businessId && this.client) return;
     this.stop();
     this.#businessId = businessId;
-    const { hubBridge } = await import('$lib/native/tauri');
-    const bridge = hubBridge();
+    const bridge = await loadBridge();
+    if (this.#businessId !== businessId) return;
     this.#bridge = bridge;
     this.#unlisten.push(
       await bridge.onEvent((event) => {

@@ -145,7 +145,7 @@
     }
   }
 
-  // This till's own link to the hub (the Windows app only).
+  // This till's own link to the hub (the Windows and Android apps).
   const link = $derived(hubLink.client);
   const serving = $derived(hubLink.serving);
   let typedAddress = $state('');
@@ -191,11 +191,13 @@
               : '';
         return `This PC is the hub${where}. ${n === 0 ? 'No devices' : n === 1 ? '1 device' : `${n} devices`} connected.${authority}`;
       }
-      return hubLink.serveError === 'HUB_PORT_BUSY'
-        ? 'This PC is the hub, but port 47800 is in use, so it can’t start.'
-        : hubLink.serveError === 'HUB_NO_NETWORK'
-          ? 'This PC is the hub, but it isn’t on the shop’s network.'
-          : 'This PC is the hub. Starting…';
+      return hubLink.serveError === 'HUB_UNSUPPORTED'
+        ? 'This device can’t be the hub. Make a wired Windows PC the hub instead.'
+        : hubLink.serveError === 'HUB_PORT_BUSY'
+          ? 'This PC is the hub, but port 47800 is in use, so it can’t start.'
+          : hubLink.serveError === 'HUB_NO_NETWORK'
+            ? 'This PC is the hub, but it isn’t on the shop’s network.'
+            : 'This PC is the hub. Starting…';
     }
     if (link.state === 'connected') {
       const how =
@@ -455,8 +457,8 @@
                 <Field.Label>Also print kitchen tickets here when offline</Field.Label>
                 <Field.Description
                   >When the internet is down, the kitchen screens still get every order through the
-                  hub. Turn this on to print a paper ticket at this till too. If the hub can’t be
-                  reached, tickets always print here.</Field.Description
+                  hub. Turn this on to also print a paper ticket on this device’s printer. If the
+                  hub can’t be reached, tickets always print at the till.</Field.Description
                 >
               </div>
               <Switch
