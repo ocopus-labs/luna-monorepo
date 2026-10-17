@@ -34,6 +34,7 @@
   import AddressFields, { type AddressDraft } from '$lib/store/AddressFields.svelte';
   import BillRows from '$lib/store/BillRows.svelte';
   import CartLines from '$lib/store/CartLines.svelte';
+  import GuestNotice from '$lib/store/GuestNotice.svelte';
   import LocationPicker from '$lib/store/LocationPicker.svelte';
   import SignInSheet from '$lib/store/SignInSheet.svelte';
   import StoreHeader from '$lib/store/StoreHeader.svelte';
@@ -381,6 +382,12 @@
         cart.requestQuote(0);
         placeError = { title: 'Something just sold out', body: err.message };
         return;
+      case 'AGE_CONFIRMATION_REQUIRED':
+        // The account's notice + 18+ step (compliance PR-5); Place retries
+        // with the same key once it's done.
+        customer.noticeRequired = true;
+        customer.noticeOpen = true;
+        return;
       case 'PHONE_VERIFICATION_REQUIRED':
         placeError = { title: 'Online ordering is unavailable', body: 'Please contact the restaurant.' };
         return;
@@ -493,6 +500,7 @@
                 <Input bind:value={email} type="email" autocomplete="email" class="h-12 text-base" />
                 {#if errors.email}<Field.Error message={errors.email} />{/if}
               </Field.Root>
+              <GuestNotice restaurantName={config.business.name} {slug} surface="online" />
             </div>
           </section>
 

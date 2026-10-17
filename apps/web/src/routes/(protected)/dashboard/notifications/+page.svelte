@@ -76,6 +76,12 @@
       label: 'Weekly summary',
       description: 'A short summary of how your businesses did that week.',
     },
+    {
+      key: 'subprocessorNotices',
+      label: 'Sub-processor changes',
+      description:
+        'For business owners: 30 days’ notice before we add or change a service that handles your business’s data.',
+    },
   ];
 
   // The draft follows the server state: it resets whenever a load or a save

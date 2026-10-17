@@ -1,3 +1,4 @@
+import { CONSENT_POLICY_VERSION } from '@ocopus/domain/browser';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test, type Page } from '@playwright/test';
@@ -37,12 +38,11 @@ async function user(tag: string, opts: { business?: string; deletion?: boolean }
   const call = await api(u.email);
   await call('POST', '/api/v1/users/consent', {
     consents: [
-      { type: 'essential', granted: true },
-      { type: 'data_processing', granted: true },
+      { type: 'notice_ack', granted: true },
       { type: 'analytics', granted: true },
       { type: 'marketing', granted: false },
     ],
-    version: '1.0',
+    version: CONSENT_POLICY_VERSION,
   });
   if (opts.business) {
     await call('POST', '/api/v1/business', {

@@ -1,7 +1,15 @@
 ---
+import { CONSENT_POLICY_VERSION } from '@ocopus/domain';
 import Legal from '../components/Legal.astro';
 import * as doc from '../content/legal/privacy.md';
 const html = await doc.compiledContent();
 ---
 
-<Legal title={doc.frontmatter.title} lastUpdated={doc.frontmatter.lastUpdated} status={doc.frontmatter.status} html={html} og="privacy" />
+<Legal
+  title={doc.frontmatter.title}
+  lastUpdated={doc.frontmatter.lastUpdated}
+  version={CONSENT_POLICY_VERSION}
+  html={html}
+  og="privacy"
+  description="What personal data we keep, why, for how long, who else handles it, and your rights, under India's DPDP Act."
+/>

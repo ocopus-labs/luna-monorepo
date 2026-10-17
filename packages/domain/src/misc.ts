@@ -36,12 +36,19 @@ export const TAX_REGIMES = [
 ] as const;
 export type TaxRegime = (typeof TAX_REGIMES)[number];
 
-/** The consent categories the platform tracks (GDPR Art. 7 / ePrivacy). */
+/**
+ * The consent-record types the platform tracks. `notice_ack` is the staff
+ * privacy-notice acknowledgement (compliance PR-5, recorded with the notice
+ * version); `marketing` and `analytics` are the optional, withdrawable
+ * consents. `essential` and `data_processing` are kept for older records:
+ * account processing now rests on the contract, not on consent.
+ */
 export const CONSENT_TYPES = [
   'essential',
   'analytics',
   'marketing',
   'data_processing',
+  'notice_ack',
 ] as const;
 export type ConsentType = (typeof CONSENT_TYPES)[number];
 

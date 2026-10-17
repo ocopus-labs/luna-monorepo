@@ -12,6 +12,8 @@ import {
   SETTINGS_SECTIONS,
   financialYearStartFor,
   resolveDisplaySettings,
+  privacySettingsOf,
+  type BusinessPrivacySettings,
   type DisplaySettings,
   type BusinessGateway,
   type GatewayIssue,
@@ -81,6 +83,8 @@ export interface SettingsBusiness {
   readonly palette: string;
   /** The public order board (`settings.display`, BE-PUB-01): off, 5 min, by default. */
   readonly display: DisplaySettings;
+  /** Guest privacy contact and notice URL (`settings.privacy`, compliance PR-5). */
+  readonly privacy: BusinessPrivacySettings;
   readonly versions: Readonly<Record<SettingsSection, number>>;
 }
 
@@ -126,6 +130,7 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
     serviceCharge: typeof sc === 'number' && Number.isFinite(sc) ? sc : null,
     palette: str(s.palette, DEFAULT_BUSINESS_PALETTE),
     display: resolveDisplaySettings(s),
+    privacy: privacySettingsOf(s),
     versions: parseSectionVersions(s),
   };
 }

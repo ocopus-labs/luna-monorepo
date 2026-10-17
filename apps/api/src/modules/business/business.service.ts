@@ -625,6 +625,16 @@ export class BusinessService {
           ),
         };
       }
+      // `privacy` too: clearing the phone must not drop the email.
+      if (changes.privacy !== undefined) {
+        const before = (currentSettings as Record<string, unknown>).privacy;
+        merged.privacy = {
+          ...(before && typeof before === 'object' ? before : {}),
+          ...Object.fromEntries(
+            Object.entries(changes.privacy).filter(([, v]) => v !== undefined),
+          ),
+        };
+      }
       const updatedSettings = bumpSettingsVersions(merged, sections);
 
       // This endpoint can change currency/timezone without going through

@@ -23,6 +23,9 @@ const PAGES = {
   contact: '/contact',
   privacy: '/privacy',
   terms: '/terms',
+  dpa: '/dpa',
+  security: '/security',
+  subprocessors: '/subprocessors',
   credits: '/credits',
   '404': '/404',
   // Content templates (brief §3.1): one of each, plus the hubs.

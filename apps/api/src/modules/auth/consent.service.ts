@@ -1,10 +1,47 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  CONSENT_POLICY_VERSION,
+  NOTICE_ACK_CONSENT,
+  OPTIONAL_STAFF_CONSENTS,
+} from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CONSENT_TYPES, type ConsentType } from './dto/consent.dto';
 
-/** Current privacy-policy version consents are recorded against. */
-export const CURRENT_CONSENT_VERSION =
-  process.env.CONSENT_POLICY_VERSION || '1.0';
+/**
+ * Current privacy-notice version consents and acknowledgements are recorded
+ * against. It comes from `@ocopus/domain` only (no env override since
+ * compliance PR-5): the published notice, the web app and the API must agree,
+ * and an old `CONSENT_POLICY_VERSION=1.0` in someone's env would otherwise
+ * silently cancel a re-acknowledgement.
+ */
+export const CURRENT_CONSENT_VERSION = CONSENT_POLICY_VERSION;
+
+/** `GET /users/me/consents/notice`. */
+export interface NoticeStatus {
+  /** The notice version in force. */
+  currentVersion: string;
+  /** The latest version this user acknowledged, or null. */
+  acknowledgedVersion: string | null;
+  acknowledgedAt: string | null;
+  /** True until the current version is acknowledged: the app holds on /consent. */
+  required: boolean;
+  /** Effective state of the optional, withdrawable consents. */
+  optional: Record<(typeof OPTIONAL_STAFF_CONSENTS)[number], boolean>;
+}
+
+/** One business where the user acknowledged the assistant disclosure. */
+export interface AssistantConsentEntry {
+  businessId: string;
+  businessName: string;
+  version: string;
+  acknowledgedAt: string;
+}
 
 interface ConsentContext {
   ipAddress?: string;
@@ -38,9 +75,26 @@ export class ConsentService {
     context?: ConsentContext;
   }) {
     const version = params.version || CURRENT_CONSENT_VERSION;
-    const records = [];
     for (const c of params.consents) {
       this.assertValidType(c.type);
+      if (c.type !== NOTICE_ACK_CONSENT) continue;
+      // An acknowledgement is of a specific text: the one shown. A stale
+      // version means the notice changed under the screen; re-read it.
+      if (!params.userId || !c.granted) {
+        throw new BadRequestException(
+          'A notice acknowledgement needs a signed-in user and granted: true',
+        );
+      }
+      if (version !== CURRENT_CONSENT_VERSION) {
+        throw new ConflictException({
+          code: 'NOTICE_VERSION_STALE',
+          message:
+            'The privacy notice changed since it was shown. Read it again before acknowledging.',
+        });
+      }
+    }
+    const records = [];
+    for (const c of params.consents) {
       records.push(
         await this.prisma.consentRecord.create({
           data: {
@@ -93,6 +147,11 @@ export class ConsentService {
    */
   async revoke(userId: string, consentType: string, context?: ConsentContext) {
     this.assertValidType(consentType);
+    if (consentType === NOTICE_ACK_CONSENT || consentType === 'essential') {
+      throw new BadRequestException(
+        `'${consentType}' is not a consent that can be withdrawn`,
+      );
+    }
     const now = new Date();
     return this.prisma.$transaction(async (tx) => {
       await tx.consentRecord.updateMany({
@@ -112,6 +171,91 @@ export class ConsentService {
       });
       this.logger.log(`Revoked '${consentType}' consent for ${userId}`);
       return record;
+    });
+  }
+
+  /**
+   * Where the user stands with the privacy notice (compliance PR-5): the
+   * acknowledgement counts only for the current version, so bumping
+   * `CONSENT_POLICY_VERSION` asks everyone again.
+   */
+  async noticeStatus(userId: string): Promise<NoticeStatus> {
+    const [ack, effective] = await Promise.all([
+      this.prisma.consentRecord.findFirst({
+        where: { userId, consentType: NOTICE_ACK_CONSENT, granted: true },
+        orderBy: { createdAt: 'desc' },
+        select: { version: true, createdAt: true },
+      }),
+      this.getEffective(userId),
+    ]);
+    const optional = Object.fromEntries(
+      OPTIONAL_STAFF_CONSENTS.map((t) => [t, effective[t] === true]),
+    ) as NoticeStatus['optional'];
+    return {
+      currentVersion: CURRENT_CONSENT_VERSION,
+      acknowledgedVersion: ack?.version ?? null,
+      acknowledgedAt: ack?.createdAt.toISOString() ?? null,
+      required: ack?.version !== CURRENT_CONSENT_VERSION,
+      optional,
+    };
+  }
+
+  /**
+   * The businesses where this user acknowledged the assistant's data
+   * disclosure (the optional AI consent), newest first. Scoped to the user;
+   * names only of businesses they still belong to or once did.
+   */
+  async assistantConsents(userId: string): Promise<AssistantConsentEntry[]> {
+    const rows = await this.prisma.agentConsent.findMany({
+      where: { userId },
+      orderBy: { acknowledgedAt: 'desc' },
+      select: {
+        restaurantId: true,
+        version: true,
+        acknowledgedAt: true,
+        restaurant: { select: { name: true } },
+      },
+    });
+    return rows.map((r) => ({
+      businessId: r.restaurantId,
+      businessName: r.restaurant.name,
+      version: r.version,
+      acknowledgedAt: r.acknowledgedAt.toISOString(),
+    }));
+  }
+
+  /**
+   * Withdraw the assistant consent for one business. The next question asks
+   * again (the chat endpoint refuses with CONSENT_REQUIRED until then). The
+   * withdrawal is recorded in that business's append-only audit log.
+   */
+  async withdrawAssistantConsent(
+    userId: string,
+    businessId: string,
+    context?: ConsentContext,
+  ): Promise<{ withdrawn: number }> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.agentConsent.deleteMany({
+        where: { userId, restaurantId: businessId },
+      });
+      if (count === 0) {
+        throw new NotFoundException('No assistant consent for this business');
+      }
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId,
+          action: 'assistant.consent_withdrawn',
+          resource: 'agent_consent',
+          // No IP/UA: the business may be one the user has left, and the
+          // consent ledger is where request context belongs.
+          details: { withdrawn: count },
+        },
+      });
+      this.logger.log(
+        `Withdrew assistant consent for ${userId} in ${businessId}`,
+      );
+      return { withdrawn: count };
     });
   }
 }

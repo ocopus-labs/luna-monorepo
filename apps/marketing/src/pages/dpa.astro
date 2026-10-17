@@ -1,0 +1,13 @@
+---
+import Legal from '../components/Legal.astro';
+import * as doc from '../content/legal/dpa.md';
+const html = await doc.compiledContent();
+---
+
+<Legal
+  title={doc.frontmatter.title}
+  lastUpdated={doc.frontmatter.lastUpdated}
+  html={html}
+  og="dpa"
+  description="Our data processing terms for restaurants: how we process your guests' personal data as your processor."
+/>

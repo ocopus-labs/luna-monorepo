@@ -122,8 +122,11 @@ export async function signIn(page: Page, email: string, password = PASSWORD): Pr
 /** Accept the consent step if it shows (users created through the API have none). */
 export async function passConsent(page: Page): Promise<void> {
   if (new URL(page.url()).pathname === '/consent') {
-    await page.getByRole('button', { name: 'Agree and continue' }).click();
+    await page.getByRole('button', { name: 'I’ve read this, continue' }).click();
     await page.waitForURL((url) => url.pathname !== '/consent');
+    // The way back reloads everything (invalidateAll): let it land before
+    // the test navigates again, or its goto aborts that one.
+    await page.waitForLoadState('networkidle');
   }
 }
 

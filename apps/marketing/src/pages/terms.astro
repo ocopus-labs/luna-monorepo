@@ -4,4 +4,4 @@ import * as doc from '../content/legal/terms.md';
 const html = await doc.compiledContent();
 ---
 
-<Legal title={doc.frontmatter.title} lastUpdated={doc.frontmatter.lastUpdated} status={doc.frontmatter.status} html={html} og="terms" />
+<Legal title={doc.frontmatter.title} lastUpdated={doc.frontmatter.lastUpdated} html={html} og="terms" />

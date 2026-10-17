@@ -8901,6 +8901,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-auth/me/notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept the storefront notice and declare age (compliance PR-5, DPDP s.9).
+         *     Under 18: the account is refused. One that never declared 18+ (a new
+         *     sign-up) is erased at once: we may not hold it. One that declared 18+
+         *     before goes through the normal 30-day deletion, so a mistaken tap after
+         *     a notice update can still be cancelled. Either way the client signs out
+         *     on the 403, and a PII-free platform audit row records the refusal.
+         */
+        post: operations["CustomerMeController_acceptNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-auth/me/orders": {
         parameters: {
             query?: never;
@@ -9699,6 +9723,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/business/{slug}/privacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BusinessPrivacyController_guestNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/order/pay/{trackingToken}/checkout": {
         parameters: {
             query?: never;
@@ -10328,6 +10368,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/consents/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Businesses where the user agreed to the assistant's data disclosure. */
+        get: operations["AuthController_getAssistantConsents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/consents/assistant/{restaurantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw the assistant consent for one business (asked again next time).
+         *     The parameter is `restaurantId`, not `businessId`, on purpose: the
+         *     membership guard must not engage, so someone who has left the business
+         *     (or whose business is suspended) can still withdraw. The delete is
+         *     scoped to the caller's own rows.
+         */
+        delete: operations["AuthController_withdrawAssistantConsent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/consents/effective": {
         parameters: {
             query?: never;
@@ -10337,6 +10417,27 @@ export interface paths {
         };
         /** Get the current effective consent state per type (latest, non-revoked). */
         get: operations["AuthController_getEffectiveConsents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/consents/notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where the user stands with the privacy notice (compliance PR-5): the
+         *     version in force, the one they acknowledged, whether `/consent` must ask
+         *     again, and the optional consents.
+         */
+        get: operations["AuthController_getNoticeStatus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -12052,6 +12153,18 @@ export interface components {
             driverId: string;
             orderId: string;
         };
+        AssistantConsentEntryDto: {
+            acknowledgedAt: string;
+            businessId: string;
+            businessName: string;
+            version: string;
+        };
+        AssistantConsentListResponseDto: {
+            consents: components["schemas"]["AssistantConsentEntryDto"][];
+        };
+        AssistantConsentWithdrawResponseDto: {
+            withdrawn: number;
+        };
         AttachItemModifierGroupDto: {
             modifierGroupId: string;
             /** @description 0-based position; absent or past the end = append. */
@@ -13169,7 +13282,7 @@ export interface components {
         ConsentChoiceDto: {
             granted: boolean;
             /** @enum {string} */
-            type: "analytics" | "essential" | "marketing" | "data_processing";
+            type: "analytics" | "essential" | "marketing" | "data_processing" | "notice_ack";
         };
         ContactDto: {
             /** Format: email */
@@ -14838,6 +14951,38 @@ export interface components {
         EligibleRecipientMembersResponseDto: {
             members: components["schemas"]["EligibleRecipientMemberDto"][];
         };
+        EndCustomerNoticeDto: {
+            adult: boolean;
+            /** @description `END_CUSTOMER_NOTICE_VERSION` the screen showed. */
+            noticeVersion: string;
+        };
+        EndCustomerNoticeResponseDto: {
+            ageConfirmedAt: string;
+            noticeVersion: string;
+        };
+        EndCustomerProfileResponseDto: {
+            /**
+             * Format: date-time
+             * @description When the holder accepted the notice and declared 18+; null = not yet.
+             */
+            ageConfirmedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Set while an account deletion is pending.
+             */
+            deletionRequestedAt: string | null;
+            email: string | null;
+            id: string;
+            image: string | null;
+            name: string | null;
+            /** @description True until the current notice is accepted: checkout and loyalty ask first. */
+            noticeRequired: boolean;
+            noticeVersion: string | null;
+            phoneNumber: string | null;
+            phoneNumberVerified: boolean;
+        };
         EndTableSessionDto: {
             notes?: string;
         };
@@ -14861,6 +15006,7 @@ export interface components {
             display?: number;
             hours?: number;
             paymentMethods?: number;
+            privacy?: number;
             serviceCharge?: number;
         };
         ExpenseCategoryDeleteResponseDto: {
@@ -15390,6 +15536,29 @@ export interface components {
             balanceDue: number;
             currency: string;
             trackingToken: string;
+        };
+        GuestPrivacyBusinessDto: {
+            /** @description "City, State" when the address has them; null otherwise. */
+            locality: string | null;
+            name: string;
+            slug: string;
+        };
+        GuestPrivacyContactDto: {
+            email: string | null;
+            phone: string | null;
+        };
+        GuestPrivacyResponseDto: {
+            business: components["schemas"]["GuestPrivacyBusinessDto"];
+            contact: components["schemas"]["GuestPrivacyContactDto"];
+            /** @description The restaurant's own privacy notice (https), when it has one. */
+            noticeUrl: string | null;
+            /** @description `GUEST_NOTICE_VERSION`. */
+            noticeVersion: string;
+            /**
+             * @description Where this restaurant collects guest details through the service:
+             *     `qr`, `online`, `reservation`, `waitlist`, `loyalty`, `campaigns`.
+             */
+            uses: string[];
         };
         GuestServiceRequestDto: {
             /** @description ISO time someone tapped "On my way", else null. */
@@ -16617,6 +16786,16 @@ export interface components {
             /** @description The open drawer session at the time, if any. */
             sessionId: string | null;
         };
+        NoticeStatusResponseDto: {
+            acknowledgedAt: string | null;
+            /** @description The latest version this user acknowledged; null when never. */
+            acknowledgedVersion: string | null;
+            /** @description The privacy-notice version in force (`CONSENT_POLICY_VERSION`). */
+            currentVersion: string;
+            optional: components["schemas"]["OptionalConsentsDto"];
+            /** @description True until the current version is acknowledged. */
+            required: boolean;
+        };
         NotificationRecipientResponseDto: {
             recipient: components["schemas"]["NotificationRecipientViewDto"];
         };
@@ -16848,7 +17027,7 @@ export interface components {
             id: string;
             lines: components["schemas"]["RecipeLineDto"][];
             /** @enum {string} */
-            mode: "replace" | "scale" | "base" | "add";
+            mode: "replace" | "scale" | "add" | "base";
             needsReview: boolean;
             optionId: string | null;
             optionName: string;
@@ -16857,6 +17036,10 @@ export interface components {
             slot?: "size" | "spiceLevel" | "addOn";
             updatedAt: string;
             version: number;
+        };
+        OptionalConsentsDto: {
+            analytics: boolean;
+            marketing: boolean;
         };
         OrderAuditEntryDto: {
             action: string;
@@ -17937,6 +18120,14 @@ export interface components {
         PreviewSegmentDto: {
             rules: components["schemas"]["SegmentRulesDto"];
         };
+        PrivacySettingsDto: {
+            /** Format: email */
+            contactEmail?: string | null;
+            /** @description Digits with an optional leading +, spaces or dashes (7–20 chars). */
+            contactPhone?: string | null;
+            /** Format: uri */
+            noticeUrl?: string | null;
+        };
         ProcessRefundDto: {
             amount: number;
             /**
@@ -18371,7 +18562,7 @@ export interface components {
             id: string;
             lines: components["schemas"]["RecipeLineDto"][];
             /** @enum {string} */
-            mode: "replace" | "scale" | "base" | "add";
+            mode: "replace" | "scale" | "add" | "base";
             needsReview: boolean;
             optionId: string | null;
             scaleFactor: string | null;
@@ -20743,6 +20934,8 @@ export interface components {
             palette?: "luna" | "ledger" | "graphite" | "stone";
             /** @description POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one. */
             paymentMethods?: ("upi" | "card" | "cash" | "digital")[];
+            /** @description Guest privacy contact and notice URL (compliance PR-5). */
+            privacy?: components["schemas"]["PrivacySettingsDto"];
             /**
              * @description Service charge, percent of the discounted subtotal (0–100, two decimals;
              *     0 or null = none). Taxed like the food it is charged on (decision
@@ -21240,6 +21433,8 @@ export interface components {
             paymentAlerts?: boolean;
             pushNotifications?: boolean;
             securityAlerts?: boolean;
+            /** @description Owners: email 30 days before a sub-processor change (compliance PR-5). */
+            subprocessorNotices?: boolean;
             /** @enum {string} */
             timeFormat?: "12h" | "24h";
             /** @description IANA timezone, e.g. `Asia/Kolkata`. */
@@ -21654,6 +21849,8 @@ export interface components {
             /** @description Not used at launch (push is out of scope). */
             pushNotifications: boolean;
             securityAlerts: boolean;
+            /** @description Owners: email 30 days before a sub-processor change (default on). */
+            subprocessorNotices: boolean;
             /** @enum {string} */
             timeFormat: "12h" | "24h";
             /** @description IANA zone; default `Asia/Kolkata`. */
@@ -36770,7 +36967,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["EndCustomerProfileResponseDto"];
+                };
             };
         };
     };
@@ -36940,6 +37139,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    CustomerMeController_acceptNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndCustomerNoticeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndCustomerNoticeResponseDto"];
+                };
             };
         };
     };
@@ -38105,6 +38327,27 @@ export interface operations {
             };
         };
     };
+    BusinessPrivacyController_guestNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestPrivacyResponseDto"];
+                };
+            };
+        };
+    };
     CustomerOrderController_createPaymentCheckout: {
         parameters: {
             query?: never;
@@ -38982,6 +39225,46 @@ export interface operations {
             };
         };
     };
+    AuthController_getAssistantConsents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConsentListResponseDto"];
+                };
+            };
+        };
+    };
+    AuthController_withdrawAssistantConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConsentWithdrawResponseDto"];
+                };
+            };
+        };
+    };
     AuthController_getEffectiveConsents: {
         parameters: {
             query?: never;
@@ -38996,6 +39279,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AuthController_getNoticeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeStatusResponseDto"];
+                };
             };
         };
     };

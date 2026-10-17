@@ -3,6 +3,8 @@ import type { ConsentType } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 import { parseEffectiveConsent, parseFranchises } from '../onboarding/model';
 import {
+  parseAssistantConsents,
+  parseNoticeStatus,
   parseConsentHistory,
   parseDeletionStatus,
   parsePlanCatalog,
@@ -11,6 +13,8 @@ import {
   parseProfile,
   toEffectiveConsent,
   type AccountProfile,
+  type AssistantConsent,
+  type NoticeStatus,
   type ConsentRecord,
   type DeletionStatus,
   type EffectiveConsent,
@@ -160,6 +164,51 @@ export async function grantConsent(
 export async function revokeConsent(client: PolicyClient, type: ConsentType): Promise<void> {
   await unwrap(
     client.api.POST('/api/v1/users/consent/{type}/revoke', { params: { path: { type } } }),
+  );
+}
+
+// ── Privacy notice and optional consents (compliance PR-5) ──────────────
+
+export async function fetchNoticeStatus(client: PolicyClient): Promise<NoticeStatus> {
+  return parseNoticeStatus(await unwrap(client.api.GET('/api/v1/users/me/consents/notice')));
+}
+
+/**
+ * Acknowledge the notice version the screen showed, with the optional
+ * marketing choice. A notice that changed in between is a 409
+ * `NOTICE_VERSION_STALE`: re-read the status and show it again.
+ */
+export async function acknowledgeNotice(
+  client: PolicyClient,
+  input: { version: string; marketing: boolean },
+): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/users/consent', {
+      body: {
+        version: input.version,
+        consents: [
+          { type: 'notice_ack', granted: true },
+          { type: 'marketing', granted: input.marketing },
+        ],
+      },
+    }),
+  );
+}
+
+export async function fetchAssistantConsents(client: PolicyClient): Promise<AssistantConsent[]> {
+  return parseAssistantConsents(
+    await unwrap(client.api.GET('/api/v1/users/me/consents/assistant')),
+  );
+}
+
+export async function withdrawAssistantConsent(
+  client: PolicyClient,
+  businessId: string,
+): Promise<void> {
+  await unwrap(
+    client.api.DELETE('/api/v1/users/me/consents/assistant/{restaurantId}', {
+      params: { path: { restaurantId: businessId } },
+    }),
   );
 }
 

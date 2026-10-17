@@ -1,0 +1,13 @@
+---
+import Legal from '../components/Legal.astro';
+import * as doc from '../content/legal/security.md';
+const html = await doc.compiledContent();
+---
+
+<Legal
+  title={doc.frontmatter.title}
+  lastUpdated={doc.frontmatter.lastUpdated}
+  html={html}
+  og="security"
+  description="How we protect restaurant and guest data: encryption, access, devices, and what we do if a breach happens."
+/>

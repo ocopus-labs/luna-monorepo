@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
+import { isNoticeAccepted } from './customer-me.service';
 
 @Injectable()
 export class CheckoutAuthGuard implements CanActivate {
@@ -33,9 +34,9 @@ export class CheckoutAuthGuard implements CanActivate {
     if (!restaurant) throw new NotFoundException('Restaurant not found');
 
     const settings = (restaurant.settings ?? {}) as Record<string, unknown>;
-    const onlineOrdering = (settings?.ordering as
-      | Record<string, unknown>
-      | undefined)?.onlineOrdering as Record<string, unknown> | undefined;
+    const onlineOrdering = (
+      settings?.ordering as Record<string, unknown> | undefined
+    )?.onlineOrdering as Record<string, unknown> | undefined;
     const authEnabled = onlineOrdering?.authEnabled === true;
     // Opt-in, not opt-out: phone verification is off unless a business turns it
     // on. A Google sign-in already establishes identity, and forcing an OTP on
@@ -47,6 +48,22 @@ export class CheckoutAuthGuard implements CanActivate {
 
     await this.customerAuth.canActivate(context);
     const endCustomer = req.endCustomer;
+    // Compliance PR-5: a signed-in order links the account to this
+    // restaurant's guest record and its loyalty, so the holder must have
+    // accepted the notice and declared they are 18 or older first.
+    const holder = endCustomer?.id
+      ? await this.prisma.endCustomer.findUnique({
+          where: { id: endCustomer.id },
+          select: { ageConfirmedAt: true, noticeVersion: true },
+        })
+      : null;
+    if (!holder || !isNoticeAccepted(holder)) {
+      throw new ForbiddenException({
+        code: 'AGE_CONFIRMATION_REQUIRED',
+        message:
+          'Read the privacy notice and confirm you are 18 or older before placing an order.',
+      });
+    }
     if (requirePhoneVerification && !endCustomer?.phoneNumberVerified) {
       this.logger.log(
         {

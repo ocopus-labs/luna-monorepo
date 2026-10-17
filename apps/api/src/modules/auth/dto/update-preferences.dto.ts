@@ -51,6 +51,11 @@ export class UpdatePreferencesDto {
   @IsBoolean()
   pushNotifications?: boolean;
 
+  /** Owners: email 30 days before a sub-processor change (compliance PR-5). */
+  @IsOptional()
+  @IsBoolean()
+  subprocessorNotices?: boolean;
+
   /** BCP 47 language tag, e.g. `en-IN`. */
   @IsOptional()
   @IsString()

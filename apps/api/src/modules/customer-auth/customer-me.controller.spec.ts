@@ -17,6 +17,10 @@ import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
 const makeServiceMock = () => ({
   getProfile: jest.fn(),
   getLoyalty: jest.fn(),
+  assertNoticeAccepted: jest.fn().mockResolvedValue(undefined),
+  hasDeclaredAdult: jest.fn().mockResolvedValue(false),
+  recordUnderAgeRefusal: jest.fn().mockResolvedValue(undefined),
+  acceptNotice: jest.fn(),
   getOrders: jest.fn(),
   listSessions: jest.fn(),
   revokeSession: jest.fn(),
@@ -32,6 +36,7 @@ describe('CustomerMeController', () => {
   let anonymization: {
     requestDeletion: jest.Mock;
     cancelDeletion: jest.Mock;
+    anonymizeEndCustomer: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -40,6 +45,7 @@ describe('CustomerMeController', () => {
     anonymization = {
       requestDeletion: jest.fn(),
       cancelDeletion: jest.fn(),
+      anonymizeEndCustomer: jest.fn().mockResolvedValue(undefined),
     };
     const module = await Test.createTestingModule({
       controllers: [CustomerMeController],
@@ -166,6 +172,64 @@ describe('CustomerMeController', () => {
       const result = await controller.cancelDeletion({ id: 'ec-1' });
       expect(anonymization.cancelDeletion).toHaveBeenCalledWith('ec-1');
       expect(result).toEqual({ message: 'cancelled' });
+    });
+  });
+
+  describe('notice and age (compliance PR-5)', () => {
+    it('refuses loyalty until the notice is accepted', async () => {
+      service.assertNoticeAccepted.mockRejectedValueOnce(
+        Object.assign(new Error('no'), { status: 403 }),
+      );
+      await expect(controller.loyalty({ id: 'ec-1' })).rejects.toThrow('no');
+      expect(service.getLoyalty).not.toHaveBeenCalled();
+    });
+
+    it('records an adult acceptance', async () => {
+      service.acceptNotice.mockResolvedValue({
+        ageConfirmedAt: '2026-10-17T00:00:00.000Z',
+        noticeVersion: '2.0',
+      });
+      await expect(
+        controller.acceptNotice(
+          { id: 'ec-1' },
+          { noticeVersion: '2.0', adult: true },
+        ),
+      ).resolves.toEqual({
+        ageConfirmedAt: '2026-10-17T00:00:00.000Z',
+        noticeVersion: '2.0',
+      });
+      expect(anonymization.anonymizeEndCustomer).not.toHaveBeenCalled();
+    });
+
+    it('refuses an under-18 account: erases it at once and answers 403 UNDER_MINIMUM_AGE', async () => {
+      const err = await controller
+        .acceptNotice({ id: 'ec-1' }, { noticeVersion: '2.0', adult: false })
+        .catch((e: unknown) => e);
+      expect(anonymization.anonymizeEndCustomer).toHaveBeenCalledWith('ec-1');
+      expect(service.recordUnderAgeRefusal).toHaveBeenCalledWith(
+        'ec-1',
+        'erased',
+      );
+      expect(service.acceptNotice).not.toHaveBeenCalled();
+      expect((err as { getStatus(): number }).getStatus()).toBe(403);
+      expect((err as { getResponse(): unknown }).getResponse()).toEqual(
+        expect.objectContaining({ code: 'UNDER_MINIMUM_AGE' }),
+      );
+    });
+
+    it('an account that declared 18+ before gets the 30-day deletion, not instant erasure', async () => {
+      service.hasDeclaredAdult.mockResolvedValueOnce(true);
+      anonymization.requestDeletion.mockResolvedValueOnce({ message: 'ok' });
+      const err = await controller
+        .acceptNotice({ id: 'ec-1' }, { noticeVersion: '2.0', adult: false })
+        .catch((e: unknown) => e);
+      expect(anonymization.anonymizeEndCustomer).not.toHaveBeenCalled();
+      expect(anonymization.requestDeletion).toHaveBeenCalledWith('ec-1');
+      expect(service.recordUnderAgeRefusal).toHaveBeenCalledWith(
+        'ec-1',
+        'scheduled',
+      );
+      expect((err as { getStatus(): number }).getStatus()).toBe(403);
     });
   });
 });

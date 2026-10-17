@@ -1479,6 +1479,18 @@ export const ERROR_CODES = {
     area: 'customer',
     description: 'Checkout needs a verified phone (requirePhoneVerification).',
   },
+  AGE_CONFIRMATION_REQUIRED: {
+    httpStatus: 403,
+    area: 'customer',
+    description:
+      'The storefront account has not accepted the notice and confirmed the holder is 18 or older (compliance PR-5).',
+  },
+  UNDER_MINIMUM_AGE: {
+    httpStatus: 403,
+    area: 'customer',
+    description:
+      'The holder said they are under 18; storefront accounts are refused and the account is erased (DPDP s.9).',
+  },
   INVALID_ORIGIN: {
     httpStatus: 403,
     area: 'customer',
@@ -1621,6 +1633,12 @@ export const ERROR_CODES = {
     httpStatus: 400,
     area: 'assistant',
     description: 'Invalid usage date range.',
+  },
+  NOTICE_VERSION_STALE: {
+    httpStatus: 409,
+    area: 'account',
+    description:
+      'The privacy-notice version acknowledged is not the current one; re-read the notice status and acknowledge again.',
   },
   CONSENT_REQUIRED: {
     httpStatus: 403,

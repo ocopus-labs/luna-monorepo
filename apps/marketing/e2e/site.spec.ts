@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 // One of each template (brief §3.1), plus the fixed pages.
 const ROUTES = [
-  '/', '/pricing', '/contact', '/privacy', '/terms', '/credits', '/404',
+  '/', '/pricing', '/contact', '/privacy', '/terms', '/dpa', '/security', '/subprocessors', '/credits', '/404',
   '/features', '/features/pos-billing', '/features/qr-table-ordering', '/for', '/for/cafes',
   '/compare', '/compare/petpooja', '/guides', '/guides/gst-on-restaurant-bills', '/glossary', '/faq',
 ];

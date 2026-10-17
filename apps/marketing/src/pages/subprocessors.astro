@@ -1,0 +1,38 @@
+---
+import { SUBPROCESSOR_CHANGES, SUBPROCESSOR_NOTICE_DAYS } from '@ocopus/domain';
+import Legal from '../components/Legal.astro';
+import { SUBPROCESSOR_GROUPS, formatLegalDate, subprocessorTableHtml } from '../lib/legal';
+
+/**
+ * The sub-processor list (compliance PR-5), generated from `SUBPROCESSORS`
+ * in `@ocopus/domain`: the same constant the drift test checks against the
+ * API's provider env vars, so a new provider can't ship without a row here.
+ */
+const changes =
+  SUBPROCESSOR_CHANGES.length === 0
+    ? '<p>No changes are planned.</p>'
+    : `<ul>${SUBPROCESSOR_CHANGES.map(
+        (c) => `<li>From ${formatLegalDate(c.effectiveFrom)}: ${c.kind === 'add' ? 'adding' : c.kind === 'remove' ? 'removing' : 'changing'} ${c.subprocessor}. ${c.summary}</li>`,
+      ).join('')}</ul>`;
+
+const html = [
+  `<p>These are the services that handle personal data for {name}. Each handles it only for us, only to do its job, and under data processing terms. The list is generated from the same register our code is checked against, so a new service can't start receiving data without appearing here.</p>`,
+  `<p>"Switched off" means the code can use the service but it is turned off and receives nothing; it would only be turned on after this list and the <a href="/privacy">privacy notice</a> say so. Where data processing terms are "being signed", they are not on record yet.</p>`,
+  '<h2>Services we use</h2>',
+  subprocessorTableHtml(SUBPROCESSOR_GROUPS.ours),
+  '<h2>Services a restaurant connects itself</h2>',
+  `<p>A restaurant can take online payments through its own Razorpay or Stripe account. It contracts with them directly; we pass the payment request and receive the result.</p>`,
+  subprocessorTableHtml(SUBPROCESSOR_GROUPS.restaurants),
+  '<h2>Changes</h2>',
+  `<p>We tell restaurant owners at least ${SUBPROCESSOR_NOTICE_DAYS} days before a new service starts receiving their guests' data, by email. Owners get these notices unless they turn them off in Account › Notifications, and can object under our <a href="/dpa">data processing terms</a>.</p>`,
+  changes,
+].join('\n');
+---
+
+<Legal
+  title="Sub-processors"
+  lastUpdated="2026-10-17"
+  html={html}
+  og="subprocessors"
+  description="The services that handle personal data for us: what each does, what it receives, where, and whether it is in use."
+/>

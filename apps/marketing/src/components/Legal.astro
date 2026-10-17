@@ -1,26 +1,32 @@
 ---
 import Base from '../layouts/Base.astro';
 import { BRAND } from '../lib/config';
-import { brandText, formatLegalDate } from '../lib/legal';
+import { LEGAL_STATUS, brandText, formatLegalDate } from '../lib/legal';
 
 interface Props {
   title: string;
   lastUpdated: string | Date;
-  status?: string;
+  /** Version shown under the date (the privacy notice's `CONSENT_POLICY_VERSION`). */
+  version?: string;
   html: string;
   og: string;
+  description?: string;
 }
-const { title, lastUpdated, status, html, og } = Astro.props;
+const { title, lastUpdated, version, html, og, description } = Astro.props;
+const status = LEGAL_STATUS;
 ---
 
-<Base title={`${title} · ${BRAND.name}`} description={`${title} for ${BRAND.name}, restaurant software for India.`} og={og}>
+<Base title={`${title} · ${BRAND.name}`} description={description ?? `${title} for ${BRAND.name}, restaurant software for India.`} og={og}>
   <section aria-labelledby="legal-title">
     <div class="wrap py-14 md:py-20">
       <h1 id="legal-title" class="h1">{title}</h1>
-      <p class="mt-4 muted">Last updated {formatLegalDate(lastUpdated)}</p>
+      <p class="mt-4 muted">Last updated {formatLegalDate(lastUpdated)}{version && ` · Version ${version}`}</p>
       {
         status === 'draft' && (
-          <p class="notice mt-6 max-w-2xl">This is a draft waiting for legal review. It describes how the product works today.</p>
+          <p class="notice mt-6 max-w-2xl" data-legal-status="draft">
+            <strong>Draft — pending legal review.</strong> It describes how the product works today; text in [square brackets] is
+            still to be filled in.
+          </p>
         )
       }
       <div class="legal mt-8" set:html={brandText(html)} />

@@ -969,6 +969,11 @@ model EndCustomer {
   createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt             DateTime  @updatedAt @map("updated_at")
   deletionRequestedAt   DateTime? @map("deletion_requested_at")
+  /// Compliance PR-5: when the holder accepted the notice and declared they
+  /// are 18 or older. NULL = not yet; checkout and loyalty ask first.
+  ageConfirmedAt        DateTime? @map("age_confirmed_at")
+  /// `END_CUSTOMER_NOTICE_VERSION` accepted with that declaration.
+  noticeVersion         String?   @map("notice_version")
 
   sessions         EndCustomerSession[]
   accounts         EndCustomerAccount[]

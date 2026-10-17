@@ -32,6 +32,9 @@ export class EndCustomerDataExportService {
           emailVerified: true,
           phoneNumberVerified: true,
           marketingOptIn: true,
+          // The notice accepted and the 18+ declaration (compliance PR-5).
+          ageConfirmedAt: true,
+          noticeVersion: true,
           createdAt: true,
           updatedAt: true,
         },

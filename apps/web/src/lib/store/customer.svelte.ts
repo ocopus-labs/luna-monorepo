@@ -1,9 +1,11 @@
 import {
   ApiError,
+  acceptCustomerNotice,
   browserStorage,
   clearCustomerAttempts,
   createCustomerClient,
   customerSignOut,
+  fetchCustomerProfile,
   formatMoney,
   getCustomerSession,
   safeReturnTo,
@@ -12,6 +14,7 @@ import {
   type CustomerSessionUser,
   type PolicyClient,
 } from '@ocopus/client-core';
+import { END_CUSTOMER_NOTICE_VERSION } from '@ocopus/domain/browser';
 import { goToMaintenance } from '$lib/display/public-client';
 import { publicEnv } from '$lib/env';
 
@@ -30,6 +33,13 @@ class CustomerState {
   signInOpen = $state(false);
   /** Why it opened ("Your session ended"), shown in the sheet. */
   signInReason = $state('');
+  /**
+   * Compliance PR-5: the signed-in account hasn't accepted the notice and
+   * declared 18+ yet. Signed-in checkout and loyalty refuse until it has.
+   */
+  noticeRequired = $state(false);
+  /** The notice + age sheet is open. */
+  noticeOpen = $state(false);
 }
 
 export const customer = new CustomerState();
@@ -56,6 +66,72 @@ export function storeClient(): PolicyClient {
   return client;
 }
 
+/**
+ * Set by the sign-in sheet just before the Google round trip: the person
+ * ticked "I am 18 or older" against this notice version. Session storage, so
+ * it lives only for this tab's sign-in.
+ */
+const PENDING_NOTICE_KEY = 'ocopus:customer-notice-pending';
+const PENDING_NOTICE_TTL_MS = 10 * 60 * 1000;
+
+export function holdNoticeAcceptance(): void {
+  try {
+    sessionStorage.setItem(
+      PENDING_NOTICE_KEY,
+      JSON.stringify({ v: END_CUSTOMER_NOTICE_VERSION, at: Date.now() }),
+    );
+  } catch {
+    // Storage blocked: the notice sheet asks again after sign-in.
+  }
+}
+
+function takePendingNotice(): string | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_NOTICE_KEY);
+    sessionStorage.removeItem(PENDING_NOTICE_KEY);
+    if (!raw) return null;
+    const { v, at } = JSON.parse(raw) as { v?: unknown; at?: unknown };
+    // Only for the sign-in that just happened: a stale tick (another person
+    // later on a shared phone) doesn't count.
+    if (typeof v !== 'string' || typeof at !== 'number') return null;
+    return Date.now() - at < PENDING_NOTICE_TTL_MS ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Accept the notice as an adult; the account features open. */
+export async function acceptNotice(): Promise<void> {
+  await acceptCustomerNotice(storeClient(), {
+    noticeVersion: END_CUSTOMER_NOTICE_VERSION,
+    adult: true,
+  });
+  customer.noticeRequired = false;
+  customer.noticeOpen = false;
+}
+
+/**
+ * Under 18 (DPDP s.9): the API erases the account and answers 403
+ * UNDER_MINIMUM_AGE; then we sign out. Guest ordering stays open.
+ */
+export async function refuseUnderAge(): Promise<string> {
+  let message = '';
+  try {
+    await acceptCustomerNotice(storeClient(), {
+      noticeVersion: END_CUSTOMER_NOTICE_VERSION,
+      adult: false,
+    });
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.code !== 'UNDER_MINIMUM_AGE') throw err;
+    // The API says whether it was erased now or scheduled (a past adult declaration).
+    message = err.message;
+  }
+  // The sheet stays open to say the account was deleted; it closes itself.
+  customer.noticeRequired = false;
+  await signOutCustomer().catch(() => undefined);
+  return message;
+}
+
 export async function loadCustomer(): Promise<void> {
   try {
     customer.user = await getCustomerSession(publicEnv().PUBLIC_API_BASE);
@@ -63,6 +139,21 @@ export async function loadCustomer(): Promise<void> {
     customer.user = null;
   } finally {
     customer.resolved = true;
+  }
+  const pending = takePendingNotice();
+  if (!customer.user) return;
+  try {
+    const profile = await fetchCustomerProfile(storeClient());
+    if (!profile.noticeRequired) return;
+    // Ticked in the sign-in sheet against this very version: record it.
+    if (pending === END_CUSTOMER_NOTICE_VERSION) {
+      await acceptNotice();
+      return;
+    }
+    customer.noticeRequired = true;
+    customer.noticeOpen = true;
+  } catch {
+    // The server still enforces it; checkout reopens the sheet on a 403.
   }
 }
 

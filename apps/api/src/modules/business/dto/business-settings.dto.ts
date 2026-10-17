@@ -16,6 +16,8 @@ import {
   ArrayMinSize,
   ArrayMaxSize,
   ArrayUnique,
+  IsEmail,
+  MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
@@ -41,6 +43,35 @@ export class ExpectedSettingsVersionsDto {
   @IsOptional() @IsInt() @Min(0) serviceCharge?: number;
   @IsOptional() @IsInt() @Min(0) appearance?: number;
   @IsOptional() @IsInt() @Min(0) display?: number;
+  @IsOptional() @IsInt() @Min(0) privacy?: number;
+}
+
+/**
+ * The guest privacy contact and the restaurant's own notice (compliance
+ * PR-5). Merged key by key into `settings.privacy`; `null` clears a field.
+ * Shown publicly on the guest notice page, so only what the owner chooses
+ * to publish goes here.
+ */
+export class PrivacySettingsDto {
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsEmail()
+  @MaxLength(254)
+  contactEmail?: string | null;
+
+  /** Digits with an optional leading +, spaces or dashes (7–20 chars). */
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @Matches(/^\+?[0-9][0-9 -]{5,18}[0-9]$/, {
+    message: 'contactPhone must be a phone number',
+  })
+  contactPhone?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @MaxLength(500)
+  noticeUrl?: string | null;
 }
 
 /**
@@ -138,6 +169,12 @@ export class UpdateBusinessSettingsDto {
   @ValidateNested()
   @Type(() => DisplaySettingsDto)
   display?: DisplaySettingsDto;
+
+  /** Guest privacy contact and notice URL (compliance PR-5). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PrivacySettingsDto)
+  privacy?: PrivacySettingsDto;
 
   /** Optimistic concurrency per section this save touches (BE-SET-02). */
   @IsOptional()

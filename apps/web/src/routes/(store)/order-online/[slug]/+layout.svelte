@@ -4,6 +4,7 @@
   import { Alert } from '@ocopus/ui';
   import StoreUnavailable from '$lib/store/StoreUnavailable.svelte';
   import SignInSheet from '$lib/store/SignInSheet.svelte';
+  import AccountNoticeSheet from '$lib/store/AccountNoticeSheet.svelte';
   import { provideOnlineStore } from '$lib/store/context.svelte';
   import { fetchStoreConfig } from '@ocopus/client-core';
   import { customer, loadCustomer, storeClient } from '$lib/store/customer.svelte';
@@ -70,4 +71,5 @@
     businessName={store.config.business.name}
     googleAvailable={true}
   />
+  <AccountNoticeSheet />
 {/if}

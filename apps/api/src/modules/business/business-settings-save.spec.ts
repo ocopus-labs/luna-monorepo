@@ -324,3 +324,22 @@ describe('BusinessService.updateSettings: the order board (BE-PUB-01, D1/D4)', (
     }
   });
 });
+
+describe('BusinessService.updateSettings: guest privacy (compliance PR-5)', () => {
+  it('merges privacy key by key, so clearing the phone keeps the email', async () => {
+    const { service, tx } = makeMocks({
+      privacy: { contactEmail: 'a@b.test', contactPhone: '+91 98200 00000' },
+    });
+    await service.updateSettings(
+      'biz-1',
+      { privacy: { contactPhone: null } } as UpdateBusinessSettingsDto,
+      'u-1',
+    );
+    const settings = written(tx);
+    expect(settings.privacy).toEqual({
+      contactEmail: 'a@b.test',
+      contactPhone: null,
+    });
+    expect(settings.versions.privacy).toBe(1);
+  });
+});
