@@ -13,7 +13,10 @@ import { Cache } from 'cache-manager';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { BUSINESS_ROLES_KEY } from '../decorators/business-roles.decorator';
 import { PERMISSION_KEY } from '../decorators/require-permission.decorator';
-import { ALLOW_INACTIVE_BUSINESS_KEY } from '../decorators/allow-inactive-business.decorator';
+import {
+  ALLOW_CLOSING_BUSINESS_KEY,
+  ALLOW_INACTIVE_BUSINESS_KEY,
+} from '../decorators/allow-inactive-business.decorator';
 import { getEffectivePermissions } from 'src/lib/auth/roles.constants';
 import { requestDevice } from 'src/lib/auth/device-auth';
 import type { RequestBusinessUser } from '../types/business-user.type';
@@ -195,9 +198,9 @@ export class BusinessAccessGuard implements CanActivate {
     context: ExecutionContext,
     request: { businessUser?: RequestBusinessUser },
   ): void {
-    const status = (
-      request.businessUser?.restaurant as BusinessAccessState | undefined
-    )?.status;
+    const state = request.businessUser?.restaurant as
+      BusinessAccessState | undefined;
+    const status = state?.status;
     if (!isBusinessBlocked(status)) return;
 
     const allowed = this.reflector.getAllAndOverride<boolean>(
@@ -205,6 +208,16 @@ export class BusinessAccessGuard implements CanActivate {
       [context.getHandler(), context.getClass()],
     );
     if (allowed === true) return;
+
+    // Compliance PR-3: a closing business keeps its exports and the cancel
+    // route until the closing period ends.
+    if (status === 'deleted' && state?.closing === true) {
+      const closingOk = this.reflector.getAllAndOverride<boolean>(
+        ALLOW_CLOSING_BUSINESS_KEY,
+        [context.getHandler(), context.getClass()],
+      );
+      if (closingOk === true) return;
+    }
 
     if (status === 'suspended') {
       throw new ForbiddenException({

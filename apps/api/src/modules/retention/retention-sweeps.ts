@@ -1,0 +1,489 @@
+import { Prisma } from '@prisma/client';
+import { RETENTION, TEAM_MEMBER_REMOVED } from '@ocopus/domain';
+import {
+  CONTACT_ONLY_KEYS_SQL,
+  GUEST_COPY_KEYS_SQL,
+  invoiceTermCutoff,
+  statutoryInvoiceSql,
+  utcTimestamp,
+} from 'src/lib/retention';
+import type { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
+  daysBefore,
+  type SweepOptions,
+  type SweepResult,
+} from './retention.config';
+
+/**
+ * The table-level retention sweeps (compliance PR-3), one function per row of
+ * `RETENTION_POLICY` that a single statement can enforce. Each takes `now`
+ * (tests move it) and `SweepOptions`, works in batches of short statements
+ * (no long transaction holds a pool connection), is idempotent (a row it
+ * already handled no longer matches), and returns counts only.
+ *
+ * Raw SQL on purpose: the redactions must not bump `updated_at` (Prisma's
+ * `@updatedAt` is client-side), which time-window checks and the change feed
+ * read. Platform-wide by design: retention is a policy over every tenant's
+ * expired rows, never a tenant request, and each statement touches only rows
+ * past their term.
+ */
+
+type Db = Pick<PrismaService, '$executeRaw' | '$queryRaw'>;
+
+interface BatchOutcome {
+  due: number;
+  affected: number;
+  batches: number;
+  capped: boolean;
+}
+
+/** Count, then (unless a dry run) repeat `step` until it moves less than a batch. */
+export async function runBatched(
+  opts: SweepOptions,
+  count: () => Promise<number>,
+  step: (limit: number) => Promise<number>,
+): Promise<BatchOutcome> {
+  const due = await count();
+  if (opts.dryRun || due === 0) {
+    return { due, affected: 0, batches: 0, capped: false };
+  }
+  let affected = 0;
+  let batches = 0;
+  let last = 0;
+  while (batches < opts.maxBatches) {
+    last = await step(opts.batchSize);
+    batches++;
+    affected += last;
+    if (last < opts.batchSize) break;
+  }
+  return {
+    due,
+    affected,
+    batches,
+    capped: batches >= opts.maxBatches && last >= opts.batchSize,
+  };
+}
+
+async function countOf(db: Db, sql: Prisma.Sql): Promise<number> {
+  const rows = await db.$queryRaw<{ n: number }[]>(sql);
+  return Number(rows[0]?.n ?? 0);
+}
+
+const result = (
+  sweep: SweepResult['sweep'],
+  opts: SweepOptions,
+  o: BatchOutcome,
+  detail?: Record<string, number>,
+): SweepResult => ({
+  sweep,
+  dryRun: opts.dryRun,
+  ...o,
+  ...(detail && { detail }),
+});
+
+// ── Staff sessions: deleted 30 days after expiry ─────────────────────────
+
+export async function sweepStaffSessions(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  const cut = utcTimestamp(daysBefore(now, RETENTION.staffSessionDays));
+  const o = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "session" WHERE "expiresAt" < ${cut}`,
+      ),
+    (limit) => db.$executeRaw`
+      DELETE FROM "session" WHERE "id" IN (
+        SELECT "id" FROM "session" WHERE "expiresAt" < ${cut} LIMIT ${limit})`,
+  );
+  return result('staff-sessions', opts, o);
+}
+
+// ── Notification logs: deleted after 90 days ─────────────────────────────
+
+export async function sweepNotificationLogs(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  const cut = utcTimestamp(daysBefore(now, RETENTION.notificationLogDays));
+  const o = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "notification_logs" WHERE "created_at" < ${cut}`,
+      ),
+    (limit) => db.$executeRaw`
+      DELETE FROM "notification_logs" WHERE "id" IN (
+        SELECT "id" FROM "notification_logs" WHERE "created_at" < ${cut} LIMIT ${limit})`,
+  );
+  return result('notification-logs', opts, o);
+}
+
+// ── Receipt recipients: redacted after 90 days ───────────────────────────
+
+/** What a redacted receipt recipient reads (the column is NOT NULL). */
+export const REDACTED = 'REDACTED';
+
+export async function sweepReceiptRecipients(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  const cut = utcTimestamp(daysBefore(now, RETENTION.receiptRecipientDays));
+  const due = Prisma.sql`"created_at" < ${cut} AND "recipient" <> ${REDACTED}`;
+  const o = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "receipt_deliveries" WHERE ${due}`,
+      ),
+    (limit) => db.$executeRaw`
+      UPDATE "receipt_deliveries" SET "recipient" = ${REDACTED}
+      WHERE "id" IN (SELECT "id" FROM "receipt_deliveries" WHERE ${due} LIMIT ${limit})`,
+  );
+  return result('receipt-recipients', opts, o);
+}
+
+// ── Delivery contact: redacted 90 days after delivery ────────────────────
+
+export async function sweepDeliveryContacts(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  const cut = utcTimestamp(daysBefore(now, RETENTION.deliveryContactDays));
+  // A finished delivery (delivered, failed or cancelled), timed from the
+  // delivery or, when it never arrived, its last change.
+  const due = Prisma.sql`"status" IN ('delivered', 'failed', 'cancelled')
+    AND COALESCE("delivered_at", "updated_at") < ${cut}
+    AND ("customer_phone" <> ${REDACTED} OR "customer_address" <> ${REDACTED}
+         OR "customer_name" IS NOT NULL OR "latitude" IS NOT NULL
+         OR "longitude" IS NOT NULL OR "notes" IS NOT NULL)`;
+  const o = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "deliveries" WHERE ${due}`,
+      ),
+    (limit) => db.$executeRaw`
+      UPDATE "deliveries" SET "customer_phone" = ${REDACTED},
+        "customer_address" = ${REDACTED}, "customer_name" = NULL,
+        "latitude" = NULL, "longitude" = NULL, "notes" = NULL
+      WHERE "id" IN (SELECT "id" FROM "deliveries" WHERE ${due} LIMIT ${limit})`,
+  );
+  return result('delivery-contacts', opts, o);
+}
+
+// ── Reservation and waitlist contact: redacted 180 days after the date ──
+
+/** The name a booking keeps once its contact details are removed. */
+export const RETAINED_GUEST_NAME = 'Guest';
+
+export async function sweepBookingContacts(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  const cutDate = daysBefore(now, RETENTION.bookingContactDays);
+  const cut = utcTimestamp(cutDate);
+  // reservation_date is the outlet's YYYY-MM-DD; comparing to the UTC date
+  // is at most a day out on a 180-day term.
+  const day = cutDate.toISOString().slice(0, 10);
+  const shared = Prisma.sql`"customer_phone" IS NOT NULL OR "phone_index" IS NOT NULL
+    OR "notes" IS NOT NULL OR "customer_name" <> ${RETAINED_GUEST_NAME}`;
+  const resDue = Prisma.sql`"reservation_date" < ${day} AND (${shared}
+    OR "customer_email" IS NOT NULL OR "special_requests" IS NOT NULL)`;
+  const waitDue = Prisma.sql`COALESCE("seated_at", "joined_at") < ${cut} AND (${shared})`;
+
+  const res = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "reservations" WHERE ${resDue}`,
+      ),
+    (limit) => db.$executeRaw`
+      UPDATE "reservations" SET "customer_name" = ${RETAINED_GUEST_NAME},
+        "customer_phone" = NULL, "customer_email" = NULL, "phone_index" = NULL,
+        "notes" = NULL, "special_requests" = NULL
+      WHERE "id" IN (SELECT "id" FROM "reservations" WHERE ${resDue} LIMIT ${limit})`,
+  );
+  const wait = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "waitlist_entries" WHERE ${waitDue}`,
+      ),
+    (limit) => db.$executeRaw`
+      UPDATE "waitlist_entries" SET "customer_name" = ${RETAINED_GUEST_NAME},
+        "customer_phone" = NULL, "phone_index" = NULL, "notes" = NULL
+      WHERE "id" IN (SELECT "id" FROM "waitlist_entries" WHERE ${waitDue} LIMIT ${limit})`,
+  );
+  return result(
+    'booking-contacts',
+    opts,
+    {
+      due: res.due + wait.due,
+      affected: res.affected + wait.affected,
+      batches: res.batches + wait.batches,
+      capped: res.capped || wait.capped,
+    },
+    {
+      reservations: res.affected,
+      waitlist: wait.affected,
+      reservationsDue: res.due,
+      waitlistDue: wait.due,
+    },
+  );
+}
+
+// ── Guest contact copies on orders and payments: redacted after 3 years ─
+
+/**
+ * An order's (or payment's, through its order) guest copy older than
+ * `orderGuestContactDays` loses the phone, email and their indexes. It also
+ * loses the name, the address, the delivery address and (payments) the
+ * billing address, unless its invoice is statutory (`statutoryInvoiceSql`:
+ * ₹50,000+ B2C or a buyer GSTIN) and still inside the invoice term, in which
+ * case those stay until the term ends and the next run removes them.
+ * Delivery notes always go. Totals, items, tax lines and invoice numbers are
+ * never touched.
+ */
+export async function sweepOrderGuestContacts(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  const cut = utcTimestamp(daysBefore(now, RETENTION.orderGuestContactDays));
+  const statutory = statutoryInvoiceSql(invoiceTermCutoff(now), 'o');
+
+  const orderDue = Prisma.sql`o."created_at" < ${cut}
+    AND jsonb_typeof(o."customer_info") = 'object'
+    AND (o."customer_info" ?| ${CONTACT_ONLY_KEYS_SQL}
+         OR o."delivery_notes" IS NOT NULL
+         OR (NOT ${statutory} AND (o."customer_info" ?| ${GUEST_COPY_KEYS_SQL}
+                                   OR o."delivery_address" IS NOT NULL)))`;
+  const orders = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "orders" o WHERE ${orderDue}`,
+      ),
+    (limit) => db.$executeRaw`
+      WITH due AS (
+        SELECT o."id", ${statutory} AS keep FROM "orders" o WHERE ${orderDue} LIMIT ${limit})
+      UPDATE "orders" t SET
+        "customer_info" = CASE WHEN due.keep
+          THEN t."customer_info" - ${CONTACT_ONLY_KEYS_SQL}
+          ELSE t."customer_info" - ${GUEST_COPY_KEYS_SQL} END,
+        "delivery_address" = CASE WHEN due.keep THEN t."delivery_address" ELSE NULL END,
+        "delivery_notes" = NULL
+      FROM due WHERE t."id" = due."id"`,
+  );
+
+  const paymentDue = Prisma.sql`p."created_at" < ${cut}
+    AND jsonb_typeof(p."customer_info") = 'object'
+    AND (p."customer_info" ?| ${CONTACT_ONLY_KEYS_SQL}
+         OR (NOT ${statutory} AND (p."customer_info" ?| ${GUEST_COPY_KEYS_SQL}
+                                   OR p."billing_address" IS NOT NULL)))`;
+  const fromPayments = Prisma.sql`"payments" p JOIN "orders" o
+    ON o."id" = p."order_id" AND o."restaurant_id" = p."restaurant_id"`;
+  const payments = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM ${fromPayments} WHERE ${paymentDue}`,
+      ),
+    (limit) => db.$executeRaw`
+      WITH due AS (
+        SELECT p."id", ${statutory} AS keep FROM ${fromPayments} WHERE ${paymentDue} LIMIT ${limit})
+      UPDATE "payments" t SET
+        "customer_info" = CASE WHEN due.keep
+          THEN t."customer_info" - ${CONTACT_ONLY_KEYS_SQL}
+          ELSE t."customer_info" - ${GUEST_COPY_KEYS_SQL} END,
+        "billing_address" = CASE WHEN due.keep THEN t."billing_address" ELSE NULL END
+      FROM due WHERE t."id" = due."id"`,
+  );
+
+  return result(
+    'order-guest-contacts',
+    opts,
+    {
+      due: orders.due + payments.due,
+      affected: orders.affected + payments.affected,
+      batches: orders.batches + payments.batches,
+      capped: orders.capped || payments.capped,
+    },
+    {
+      orders: orders.affected,
+      payments: payments.affected,
+      ordersDue: orders.due,
+      paymentsDue: payments.due,
+    },
+  );
+}
+
+// ── Daily-summary recipients of departed members: 30 days after leaving ─
+
+export async function sweepDepartedRecipients(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  const cut = utcTimestamp(daysBefore(now, RETENTION.departedRecipientDays));
+  // Departed: no membership of that business other than a removed one, not
+  // its owner, and the last removal (or, with no row at all, the recipient's
+  // creation) is past the term.
+  const due = Prisma.sql`NOT EXISTS (
+      SELECT 1 FROM "business_users" bu
+      WHERE bu."restaurant_id" = nr."restaurant_id" AND bu."user_id" = nr."user_id"
+        AND bu."status" <> ${TEAM_MEMBER_REMOVED})
+    AND NOT EXISTS (
+      SELECT 1 FROM "restaurants" r
+      WHERE r."id" = nr."restaurant_id" AND r."owner_id" = nr."user_id")
+    AND COALESCE((
+      SELECT max(COALESCE(bu."removed_at", bu."deactivated_at", bu."updated_at"))
+      FROM "business_users" bu
+      WHERE bu."restaurant_id" = nr."restaurant_id" AND bu."user_id" = nr."user_id"
+    ), nr."created_at") < ${cut}`;
+  const o = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "notification_recipients" nr WHERE ${due}`,
+      ),
+    (limit) => db.$executeRaw`
+      DELETE FROM "notification_recipients" WHERE "id" IN (
+        SELECT nr."id" FROM "notification_recipients" nr WHERE ${due} LIMIT ${limit})`,
+  );
+  return result('departed-recipients', opts, o);
+}
+
+// ── Consent records: while the account exists, then 3 years ──────────────
+
+export async function sweepConsentRecords(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  const cut = utcTimestamp(daysBefore(now, RETENTION.consentProofYears * 365));
+  // A record of an erased account, 3 years after the erasure; a cookie
+  // consent with no account, 3 years after it was given.
+  const due = Prisma.sql`(c."user_id" IS NULL AND c."created_at" < ${cut})
+    OR EXISTS (SELECT 1 FROM "users" u WHERE u."id" = c."user_id"
+               AND u."anonymized_at" IS NOT NULL AND u."anonymized_at" < ${cut})`;
+  const records = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "consent_records" c WHERE ${due}`,
+      ),
+    (limit) => db.$executeRaw`
+      DELETE FROM "consent_records" WHERE "id" IN (
+        SELECT c."id" FROM "consent_records" c WHERE ${due} LIMIT ${limit})`,
+  );
+  // Assistant agreements of an erased account: erasure deletes them since
+  // compliance PR-3; this catches accounts erased before that.
+  const agentDue = Prisma.sql`EXISTS (SELECT 1 FROM "users" u WHERE u."id" = a."user_id"
+    AND u."anonymized_at" IS NOT NULL)`;
+  const agent = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "agent_consents" a WHERE ${agentDue}`,
+      ),
+    (limit) => db.$executeRaw`
+      DELETE FROM "agent_consents" WHERE "id" IN (
+        SELECT a."id" FROM "agent_consents" a WHERE ${agentDue} LIMIT ${limit})`,
+  );
+  return result(
+    'consent-records',
+    opts,
+    {
+      due: records.due + agent.due,
+      affected: records.affected + agent.affected,
+      batches: records.batches + agent.batches,
+      capped: records.capped || agent.capped,
+    },
+    { consentRecords: records.affected, agentConsents: agent.affected },
+  );
+}
+
+// ── Audit logs: kept ≥ 1 year, purged after 2 unless on legal hold ──────
+
+/**
+ * Deletes, per business, the sealed prefix of its audit chain older than
+ * `auditPurgeDays`, through `audit_chain_purge` (compliance PR-6): the only
+ * sanctioned delete. It removes whole sealed segments from the start of the
+ * chain and moves the chain head's anchor, so `audit_chain_verify` still
+ * passes on what remains; the append-only trigger refuses any row inside the
+ * one-year term, failing that business's purge rather than leaving a hole.
+ * A business with `legal_hold_until` in the future is skipped.
+ */
+export async function sweepAuditLogs(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  if (RETENTION.auditPurgeDays < RETENTION.auditMinDays) {
+    throw new Error('auditPurgeDays is inside the audit minimum term');
+  }
+  const cutDate = daysBefore(now, RETENTION.auditPurgeDays);
+  const cut = utcTimestamp(cutDate);
+  const nowTs = utcTimestamp(now);
+  const businesses = await db.$queryRaw<{ id: string; n: number }[]>`
+    SELECT a."restaurant_id" AS id, count(*)::int AS n
+    FROM "audit_logs" a JOIN "restaurants" r ON r."id" = a."restaurant_id"
+    WHERE a."created_at" < ${cut} AND a."chain_seq" IS NOT NULL
+      AND (r."legal_hold_until" IS NULL OR r."legal_hold_until" <= ${nowTs})
+    GROUP BY a."restaurant_id"
+    ORDER BY a."restaurant_id"
+    LIMIT ${opts.maxBatches}`;
+  const due = businesses.reduce((s, b) => s + Number(b.n), 0);
+  if (opts.dryRun || businesses.length === 0) {
+    return result(
+      'audit-logs',
+      opts,
+      { due, affected: 0, batches: 0, capped: false },
+      {
+        businesses: businesses.length,
+      },
+    );
+  }
+  let affected = 0;
+  let failed = 0;
+  for (const b of businesses) {
+    try {
+      const rows = await db.$queryRaw<{ n: number }[]>`
+        SELECT "audit_chain_purge"(${b.id}, ${cut}) AS n`;
+      affected += Number(rows[0]?.n ?? 0);
+    } catch {
+      failed++;
+    }
+  }
+  return result(
+    'audit-logs',
+    opts,
+    {
+      due,
+      affected,
+      batches: businesses.length,
+      capped: businesses.length >= opts.maxBatches,
+    },
+    { businesses: businesses.length, failed },
+  );
+}

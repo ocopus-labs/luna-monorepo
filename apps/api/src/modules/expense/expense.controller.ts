@@ -50,6 +50,7 @@ import {
   ExpenseCategoryDeleteResponseDto,
 } from './dto';
 import {
+  AllowClosingBusiness,
   BusinessRoles,
   generateCsv,
   RequireBusinessFeature,
@@ -286,6 +287,7 @@ export class ExpenseController {
    * column. ACCOUNTANT may download it (D3).
    */
   @Get('export')
+  @AllowClosingBusiness()
   @ApiProduces('text/csv')
   @ApiOkResponse({
     description: 'CSV of the matching expenses.',

@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 764,
+  "routeCount": 765,
   "routes": [
     {
       "method": "GET",
@@ -14164,6 +14164,31 @@
       "features": [
         "appointments"
       ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/restore",
+      "routePath": "/business/:businessId/restore",
+      "controller": "BusinessController",
+      "handler": "restore",
+      "file": "src/modules/business/business.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "super_admin"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,

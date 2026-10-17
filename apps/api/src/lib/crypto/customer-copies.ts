@@ -1,4 +1,8 @@
 import { Prisma } from '@prisma/client';
+import {
+  CONTACT_ONLY_KEYS_SQL,
+  statutoryInvoiceSql,
+} from 'src/lib/retention/statutory-invoice';
 import { ERASED_CUSTOMER_NAME, phoneIndexCandidates } from './customer-pii';
 import { decryptField, isCiphertextEnvelope } from './field-encryption';
 
@@ -58,6 +62,12 @@ export const ERASED_CUSTOMER_INFO = { name: ERASED_CUSTOMER_NAME } as const;
  * owner-account erasure (every guest copy of those deleted businesses).
  * Totals, GST fields and ids are untouched. Call it before the customers'
  * own phone and index are erased.
+ *
+ * `keepStatutory` (retention and tenant offboarding, compliance PR-3): an
+ * order whose invoice legally needs the recipient (`statutoryInvoiceSql`:
+ * ₹50,000+ B2C or a buyer GSTIN, inside the invoice term) keeps the name,
+ * the sealed address, the delivery address and the payment's billing
+ * address, and loses only the phone, email and their indexes.
  */
 export async function redactCustomerCopies(
   tx: Tx,
@@ -65,6 +75,7 @@ export async function redactCustomerCopies(
     | { restaurantId: string; customerIds: string[] }
     | { restaurantIds: string[] }
     | { endCustomerId: string },
+  opts: { keepStatutory?: { invoiceCutoff: Date } } = {},
 ): Promise<{
   orders: number;
   payments: number;
@@ -108,24 +119,63 @@ export async function redactCustomerCopies(
   });
   if (orderRows.length === 0)
     return { orders: 0, payments: 0, deliveries: 0, receipts: 0 };
-  const orderIds = orderRows.map((o) => o.id);
+  let orderIds = orderRows.map((o) => o.id);
   const restaurantIds = [...new Set(orderRows.map((o) => o.restaurantId))];
+  const allOrderIds = orderIds;
 
-  const orders = await tx.order.updateMany({
-    where: { id: { in: orderIds }, restaurantId: { in: restaurantIds } },
-    data: {
-      customerInfo: ERASED_CUSTOMER_INFO as object,
-      deliveryAddress: null,
-    },
-  });
-  const payments = await tx.payment.updateMany({
-    where: { orderId: { in: orderIds }, restaurantId: { in: restaurantIds } },
-    // The billing address is a sealed copy too (compliance PR-2).
-    data: {
-      customerInfo: ERASED_CUSTOMER_INFO as object,
-      billingAddress: Prisma.DbNull,
-    },
-  });
+  let kept = { orders: 0, payments: 0 };
+  if (opts.keepStatutory) {
+    const statutory = await tx.$queryRaw<{ id: string }[]>`
+      SELECT o."id" FROM "orders" o
+      WHERE o."id" IN (${Prisma.join(orderIds)})
+        AND o."restaurant_id" IN (${Prisma.join(restaurantIds)})
+        AND ${statutoryInvoiceSql(opts.keepStatutory.invoiceCutoff)}`;
+    if (statutory.length) {
+      const keepIds = statutory.map((r) => r.id);
+      const keepSet = new Set(keepIds);
+      orderIds = orderIds.filter((id) => !keepSet.has(id));
+      const o = await tx.$executeRaw`
+        UPDATE "orders" SET
+          "customer_info" = CASE WHEN jsonb_typeof("customer_info") = 'object'
+            THEN "customer_info" - ${CONTACT_ONLY_KEYS_SQL} ELSE '{}'::jsonb END,
+          "delivery_notes" = NULL
+        WHERE "id" IN (${Prisma.join(keepIds)})
+          AND "restaurant_id" IN (${Prisma.join(restaurantIds)})`;
+      const p = await tx.$executeRaw`
+        UPDATE "payments" SET
+          "customer_info" = CASE WHEN jsonb_typeof("customer_info") = 'object'
+            THEN "customer_info" - ${CONTACT_ONLY_KEYS_SQL} ELSE '{}'::jsonb END
+        WHERE "order_id" IN (${Prisma.join(keepIds)})
+          AND "restaurant_id" IN (${Prisma.join(restaurantIds)})`;
+      kept = { orders: o, payments: p };
+    }
+  }
+
+  const orders = orderIds.length
+    ? await tx.order.updateMany({
+        where: { id: { in: orderIds }, restaurantId: { in: restaurantIds } },
+        data: {
+          customerInfo: ERASED_CUSTOMER_INFO as object,
+          deliveryAddress: null,
+          ...(opts.keepStatutory && { deliveryNotes: null }),
+        },
+      })
+    : { count: 0 };
+  const payments = orderIds.length
+    ? await tx.payment.updateMany({
+        where: {
+          orderId: { in: orderIds },
+          restaurantId: { in: restaurantIds },
+        },
+        // The billing address is a sealed copy too (compliance PR-2).
+        data: {
+          customerInfo: ERASED_CUSTOMER_INFO as object,
+          billingAddress: Prisma.DbNull,
+        },
+      })
+    : { count: 0 };
+  // Deliveries and receipts are not invoice fields: always redacted.
+  orderIds = allOrderIds;
   const deliveries = await tx.delivery.updateMany({
     where: { orderId: { in: orderIds }, restaurantId: { in: restaurantIds } },
     data: {
@@ -139,8 +189,8 @@ export async function redactCustomerCopies(
     data: { recipient: 'REDACTED' },
   });
   return {
-    orders: orders.count,
-    payments: payments.count,
+    orders: orders.count + kept.orders,
+    payments: payments.count + kept.payments,
     deliveries: deliveries.count,
     receipts: receipts.count,
   };

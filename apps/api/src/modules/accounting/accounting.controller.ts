@@ -16,6 +16,7 @@ import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { AccountingService } from './accounting.service';
 import {
+  AllowClosingBusiness,
   BusinessRoles,
   Sanitize,
   clampPagination,
@@ -58,6 +59,7 @@ export class AccountingController {
   constructor(private readonly accountingService: AccountingService) {}
 
   @Post('export')
+  @AllowClosingBusiness()
   @BusinessRoles(...ACCOUNTING_ROLES)
   @ApiCreatedResponse({ type: CreateAccountingExportResponseDto })
   async createExport(
@@ -80,6 +82,7 @@ export class AccountingController {
   }
 
   @Get('exports')
+  @AllowClosingBusiness()
   @BusinessRoles(...ACCOUNTING_ROLES)
   @ApiOkResponse({ type: AccountingExportListResponseDto })
   async getExports(
@@ -97,6 +100,7 @@ export class AccountingController {
 
   /** The file, any number of times (BE-FIN-19); each download is audited. */
   @Get('exports/:id/download')
+  @AllowClosingBusiness()
   @BusinessRoles(...ACCOUNTING_ROLES)
   @ApiOkResponse({
     description: 'The export file (Tally XML, CSV, or QuickBooks IIF).',

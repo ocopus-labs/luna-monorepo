@@ -62,6 +62,7 @@ import {
   UsedInResponseDto,
 } from './dto';
 import {
+  AllowClosingBusiness,
   BusinessRoles,
   clampPagination,
   generateCsv,
@@ -169,6 +170,7 @@ export class InventoryController {
    * `EXPORT_TOO_LARGE` (narrow by category or status), never a silent cut.
    */
   @Get('export')
+  @AllowClosingBusiness()
   @ApiProduces('text/csv')
   @ApiOkResponse({ schema: { type: 'string' }, description: 'CSV' })
   @BusinessRoles(...MANAGERS, USER_ROLES.ACCOUNTANT)

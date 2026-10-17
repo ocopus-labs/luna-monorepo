@@ -44,6 +44,7 @@ import {
 } from './dto';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
+  AllowClosingBusiness,
   AllowInactiveBusiness,
   BusinessRoles,
   CurrentBusinessUser,
@@ -335,7 +336,9 @@ export class BusinessController {
   }
 
   /**
-   * Delete business (soft delete). Owners.
+   * Close a business. Owners. It is refused everywhere at once, the exports
+   * stay open for the closing period (compliance PR-3) and the owner can
+   * cancel until `closingPurgeAfter`; then guest data is erased.
    */
   @Delete(':businessId')
   @HttpCode(HttpStatus.OK)
@@ -344,10 +347,31 @@ export class BusinessController {
     @Param('businessId') id: string,
     @Session() session: UserSession,
   ) {
-    await this.businessService.delete(id, session.user.id);
+    const { closingPurgeAfter } = await this.businessService.delete(
+      id,
+      session.user.id,
+    );
     return {
-      message: 'Business deleted successfully',
+      message:
+        'Business closed. You can export its data or cancel until the closing date.',
+      closingPurgeAfter: closingPurgeAfter.toISOString(),
     };
+  }
+
+  /**
+   * Cancel the closure of a business inside its closing period (compliance
+   * PR-3). Owners, for a closure an owner started.
+   */
+  @Post(':businessId/restore')
+  @HttpCode(HttpStatus.OK)
+  @AllowClosingBusiness()
+  @BusinessRoles(...IDENTITY_ROLES)
+  async restore(
+    @Param('businessId') id: string,
+    @Session() session: UserSession,
+  ) {
+    await this.businessService.cancelClosing(id, session.user.id);
+    return { message: 'Business restored' };
   }
 
   /**

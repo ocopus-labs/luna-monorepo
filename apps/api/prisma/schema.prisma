@@ -42,6 +42,19 @@ model Restaurant {
   // never finished setup, which is what drives the resume banner.
   onboardingState         Json?                    @map("onboarding_state")
   onboardingCompletedAt   DateTime?                @map("onboarding_completed_at")
+  /// Compliance PR-3: a deleted business is "closing" until
+  /// `closingPurgeAfter` (owner can cancel, exports stay open); the
+  /// offboarding sweep then erases guest PII and stamps `piiErasedAt`.
+  closingRequestedAt      DateTime?                @map("closing_requested_at")
+  closingRequestedBy      String?                  @map("closing_requested_by")
+  /// owner | admin (CHECK in 20261129100000_retention_offboarding)
+  closingSource           String?                  @map("closing_source")
+  closingPurgeAfter       DateTime?                @map("closing_purge_after")
+  piiErasedAt             DateTime?                @map("pii_erased_at")
+  /// While in the future: no audit purge, no offboarding.
+  legalHoldUntil          DateTime?                @map("legal_hold_until")
+  /// When the owners were told inactive guests will be erased (48 h notice).
+  guestEraseNoticeAt      DateTime?                @map("guest_erase_notice_at")
   createdAt               DateTime                 @default(now()) @map("created_at")
   updatedAt               DateTime                 @updatedAt @map("updated_at")
   analyticsDailies        AnalyticsDaily[]
@@ -3731,7 +3744,6 @@ model DeviceToken {
   user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, token])
   @@unique([userId, tokenHash])
   @@index([restaurantId])
   @@index([userId])

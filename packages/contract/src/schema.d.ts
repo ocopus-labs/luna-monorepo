@@ -1743,7 +1743,11 @@ export interface paths {
         get: operations["BusinessController_getById"];
         put?: never;
         post?: never;
-        /** Delete business (soft delete). Owners. */
+        /**
+         * Close a business. Owners. It is refused everywhere at once, the exports
+         *     stay open for the closing period (compliance PR-3) and the owner can
+         *     cancel until `closingPurgeAfter`; then guest data is erased.
+         */
         delete: operations["BusinessController_delete"];
         options?: never;
         head?: never;
@@ -7509,6 +7513,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["ResourceController_update"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel the closure of a business inside its closing period (compliance
+         *     PR-3). Owners, for a closure an owner started.
+         */
+        post: operations["BusinessController_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/business/{businessId}/reviews": {
@@ -18125,6 +18149,13 @@ export interface components {
             contactEmail?: string | null;
             /** @description Digits with an optional leading +, spaces or dashes (7–20 chars). */
             contactPhone?: string | null;
+            /**
+             * @description Erase guests with no visit for this many years (compliance PR-3); `null`
+             *     turns it off (the default). The owner is emailed 48 hours before each
+             *     erase. Owners only, like the rest of this section.
+             * @enum {integer|null}
+             */
+            inactiveGuestEraseYears?: 1 | 2 | 3 | 5 | 7 | null;
             /** Format: uri */
             noticeUrl?: string | null;
         };
@@ -22997,7 +23028,7 @@ export interface operations {
             query?: {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "name" | "type" | "status" | "createdAt" | "updatedAt";
-                status?: "active" | "inactive" | "suspended" | "deleted";
+                status?: "active" | "inactive" | "deleted" | "suspended";
                 type?: "restaurant" | "cafe" | "bar" | "salon" | "gym" | "clinic" | "retail" | "other" | "food_truck" | "spa";
                 /** @description Live plan slug. */
                 plan?: string;
@@ -23060,7 +23091,7 @@ export interface operations {
             query?: {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "name" | "type" | "status" | "createdAt" | "updatedAt";
-                status?: "active" | "inactive" | "suspended" | "deleted";
+                status?: "active" | "inactive" | "deleted" | "suspended";
                 type?: "restaurant" | "cafe" | "bar" | "salon" | "gym" | "clinic" | "retail" | "other" | "food_truck" | "spa";
                 /** @description Live plan slug. */
                 plan?: string;
@@ -34848,6 +34879,25 @@ export interface operations {
                 "application/json": components["schemas"]["UpdateResourceDto"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BusinessController_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

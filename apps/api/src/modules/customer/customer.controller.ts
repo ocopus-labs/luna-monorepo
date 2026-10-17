@@ -50,6 +50,7 @@ import {
   RecordCustomerConsentResponseDto,
 } from './dto';
 import {
+  AllowClosingBusiness,
   BusinessRoles,
   CurrentBusinessUser,
   generateCsv,
@@ -201,6 +202,7 @@ export class CustomerController {
 
   /** Bulk CSV of the customer book: managers only, audited (BE-CUS-36). */
   @Get('export')
+  @AllowClosingBusiness()
   @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
   @Throttle({ medium: { ttl: 60_000, limit: 5 } })
   @ApiOkResponse({ schema: { type: 'string' }, description: 'CSV' })

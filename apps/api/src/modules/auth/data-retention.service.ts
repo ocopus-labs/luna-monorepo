@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { RETENTION } from '@ocopus/domain';
 import { CronLock } from 'src/lib/locks';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
@@ -48,14 +49,17 @@ export class DataRetentionService {
       );
     }
 
-    // 2. Purge webhook events older than 90 days
-    const webhookCutoff = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+    // 2. Purge webhook events past `RETENTION.webhookEventDays` (90; the
+    // `webhook-events` row of RETENTION_POLICY, compliance PR-3)
+    const webhookCutoff = new Date(
+      now.getTime() - RETENTION.webhookEventDays * 24 * 60 * 60 * 1000,
+    );
     const webhookResult = await this.prisma.webhookEvent.deleteMany({
       where: { createdAt: { lt: webhookCutoff } },
     });
     if (webhookResult.count > 0) {
       this.logger.log(
-        `Purged ${webhookResult.count} webhook events (>90 days)`,
+        `Purged ${webhookResult.count} webhook events (>${RETENTION.webhookEventDays} days)`,
       );
     }
 

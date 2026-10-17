@@ -80,6 +80,7 @@ const makeService = (opts: {
       update: jest.fn(({ data }: { data: Record<string, unknown> }) =>
         Promise.resolve({ ...business, ...data }),
       ),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     user: { findUnique: jest.fn().mockResolvedValue({ banned: false }) },
     franchise: {
@@ -161,6 +162,122 @@ describe('BusinessService.delete — every member loses access (IDT-03 / IDT-10)
     expect(store.has(accessCacheKeys.businessFeatures('b-1'))).toBe(false);
     expect(store.has(accessCacheKeys.membership('u-staff', 'b-1'))).toBe(false);
     expect(store.has(accessCacheKeys.userBusinesses('u-staff'))).toBe(false);
+  });
+});
+
+describe('BusinessService.delete — closing period (compliance PR-3)', () => {
+  const DAY = 86_400_000;
+
+  it('starts a 30-day closing period as the owner, and keeps the dates on a repeat', async () => {
+    const { service, prisma } = makeService({});
+    const now = new Date('2026-10-18T00:00:00Z');
+    const { closingPurgeAfter } = await service.delete('b-1', 'u-owner', now);
+    expect(closingPurgeAfter.getTime()).toBe(now.getTime() + 30 * DAY);
+    const [{ data }] = prisma.restaurant.update.mock.calls[0] as [
+      { data: Record<string, unknown> },
+    ];
+    expect(data).toEqual({
+      status: 'deleted',
+      closingRequestedAt: now,
+      closingRequestedBy: 'u-owner',
+      closingSource: 'owner',
+      closingPurgeAfter,
+    });
+
+    const again = makeService({
+      business: { status: 'deleted', closingPurgeAfter },
+    });
+    await expect(
+      again.service.delete('b-1', 'u-owner', new Date(now.getTime() + DAY)),
+    ).resolves.toEqual({ closingPurgeAfter });
+    expect(again.prisma.restaurant.update).not.toHaveBeenCalled();
+  });
+
+  it('cancels an owner closure inside the period and restores the business', async () => {
+    const now = new Date('2026-10-18T00:00:00Z');
+    const { service, prisma } = makeService({
+      business: {
+        status: 'deleted',
+        closingSource: 'owner',
+        closingPurgeAfter: new Date(now.getTime() + DAY),
+        piiErasedAt: null,
+      },
+    });
+    await service.cancelClosing('b-1', 'u-owner', now);
+    const [{ where, data }] = prisma.restaurant.updateMany.mock.calls[0] as [
+      { where: Record<string, unknown>; data: Record<string, unknown> },
+    ];
+    // Conditional on still closing, so it can't race the offboarding erase.
+    expect(where).toEqual({
+      id: 'b-1',
+      status: 'deleted',
+      piiErasedAt: null,
+      closingSource: 'owner',
+      closingPurgeAfter: { gt: now },
+    });
+    expect(data).toMatchObject({ status: 'active', closingPurgeAfter: null });
+  });
+
+  it('refuses when the erase won the race (the conditional update matches nothing)', async () => {
+    const now = new Date('2026-10-18T00:00:00Z');
+    const { service, prisma } = makeService({
+      business: {
+        status: 'deleted',
+        closingSource: 'owner',
+        closingPurgeAfter: new Date(now.getTime() + DAY),
+        piiErasedAt: null,
+      },
+    });
+    prisma.restaurant.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(
+      service.cancelClosing('b-1', 'u-owner', now),
+    ).rejects.toMatchObject({
+      response: { code: 'BUSINESS_CLOSING_ENDED' },
+    });
+  });
+
+  it.each([
+    [
+      'not closing',
+      { status: 'active', closingPurgeAfter: null },
+      'BUSINESS_NOT_CLOSING',
+    ],
+    [
+      'past the period',
+      {
+        status: 'deleted',
+        closingSource: 'owner',
+        closingPurgeAfter: new Date(0),
+      },
+      'BUSINESS_CLOSING_ENDED',
+    ],
+    [
+      'already erased',
+      {
+        status: 'deleted',
+        closingSource: 'owner',
+        closingPurgeAfter: new Date(Date.now() + 9e9),
+        piiErasedAt: new Date(),
+      },
+      'BUSINESS_CLOSING_ENDED',
+    ],
+    [
+      'closed by an admin',
+      {
+        status: 'deleted',
+        closingSource: 'admin',
+        closingPurgeAfter: new Date(Date.now() + 9e9),
+      },
+      'BUSINESS_CLOSED_BY_ADMIN',
+    ],
+  ])('refuses to cancel a business %s', async (_l, business, code) => {
+    const { service, prisma } = makeService({ business });
+    await expect(service.cancelClosing('b-1', 'u-owner')).rejects.toMatchObject(
+      {
+        response: { code },
+      },
+    );
+    expect(prisma.restaurant.updateMany).not.toHaveBeenCalled();
   });
 });
 

@@ -25208,6 +25208,18 @@
             "pattern": "^\\+?[0-9][0-9 -]{5,18}[0-9]$",
             "type": "string"
           },
+          "inactiveGuestEraseYears": {
+            "description": "Erase guests with no visit for this many years (compliance PR-3); `null`\nturns it off (the default). The owner is emailed 48 hours before each\nerase. Owners only, like the rest of this section.",
+            "enum": [
+              1,
+              2,
+              3,
+              5,
+              7
+            ],
+            "nullable": true,
+            "type": "integer"
+          },
           "noticeUrl": {
             "format": "uri",
             "maxLength": 500,
@@ -40089,8 +40101,8 @@
               "enum": [
                 "active",
                 "inactive",
-                "suspended",
-                "deleted"
+                "deleted",
+                "suspended"
               ],
               "type": "string"
             }
@@ -40277,8 +40289,8 @@
               "enum": [
                 "active",
                 "inactive",
-                "suspended",
-                "deleted"
+                "deleted",
+                "suspended"
               ],
               "type": "string"
             }
@@ -43530,7 +43542,7 @@
             "description": ""
           }
         },
-        "summary": "Delete business (soft delete). Owners.",
+        "summary": "Close a business. Owners. It is refused everywhere at once, the exports\nstay open for the closing period (compliance PR-3) and the owner can\ncancel until `closingPurgeAfter`; then guest data is erased.",
         "tags": [
           "Business"
         ]
@@ -61063,6 +61075,30 @@
         },
         "tags": [
           "Resource"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/restore": {
+      "post": {
+        "operationId": "BusinessController_restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Cancel the closure of a business inside its closing period (compliance\nPR-3). Owners, for a closure an owner started.",
+        "tags": [
+          "Business"
         ]
       }
     },
