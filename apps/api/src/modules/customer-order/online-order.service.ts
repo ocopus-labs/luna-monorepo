@@ -900,9 +900,10 @@ export class OnlineOrderService {
           orderSource: 'online',
           orderChannel: 'online',
           itemCount: orderItems.length,
-          customerName: dto.customerName,
+          // No guest name or address in the trail (compliance PR-1): the
+          // order's customer and delivery address hold them.
           paymentMethod: dto.paymentMethod,
-          ...(dto.deliveryAddress && { deliveryAddress: dto.deliveryAddress }),
+          ...(dto.deliveryAddress && { hasDeliveryAddress: true }),
           ...(couponResult && {
             couponCode: couponResult.coupon.code,
             discountAmount: couponResult.discountAmount,
@@ -1004,7 +1005,8 @@ export class OnlineOrderService {
               orderSource: 'online',
               orderChannel: 'online',
               orderType: dto.orderType,
-              customerName: dto.customerName,
+              // An id, never the guest's name (compliance PR-1).
+              customerId: customer.id,
               total: pricing.total,
             } as object,
           },

@@ -6,6 +6,24 @@ import {
 import { AgentRoleGuard } from './agent-role.guard';
 import { AgentRetentionService } from './agent-retention.service';
 
+// Compliance PR-1 kill switch (src/lib/ai/ai-tenant-gate.ts): these specs
+// exercise a business the server has enabled, with its providers disclosed.
+const gateEnvBefore = {
+  enable: process.env.AI_TENANT_ENABLE,
+  disclosed: process.env.AI_PROVIDERS_DISCLOSED,
+};
+beforeAll(() => {
+  process.env.AI_TENANT_ENABLE = 'all';
+  process.env.AI_PROVIDERS_DISCLOSED = 'groq,cerebras,openrouter,fake';
+});
+afterAll(() => {
+  if (gateEnvBefore.enable === undefined) delete process.env.AI_TENANT_ENABLE;
+  else process.env.AI_TENANT_ENABLE = gateEnvBefore.enable;
+  if (gateEnvBefore.disclosed === undefined)
+    delete process.env.AI_PROVIDERS_DISCLOSED;
+  else process.env.AI_PROVIDERS_DISCLOSED = gateEnvBefore.disclosed;
+});
+
 /** BE-AI-06 (settings, role switch), BE-AI-10 (provider opt-out), BE-AI-16. */
 
 function setup(settings: Record<string, unknown> = {}) {

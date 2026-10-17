@@ -14,6 +14,7 @@ import {
   CF_TOKEN_ENV,
   gatewayHeaders,
   isGatewayConfigured,
+  providerPrivacyBody,
   resolveApiKey,
   resolveBaseUrl,
   type AiProviderDefinition,
@@ -162,11 +163,17 @@ export class AiProviderService {
     const baseURL = resolveBaseUrl(slug);
     const apiKey = resolveApiKey(slug);
     if (!baseURL || !apiKey) return null;
+    const privacy = providerPrivacyBody(slug);
     return createOpenAICompatible({
       name: slug,
       baseURL,
       apiKey,
+      // Gateway logging off for every request (compliance PR-1).
       headers: gatewayHeaders(),
+      // Provider data-retention/training filters (OpenRouter), merged over
+      // whatever the SDK built so a caller can't drop them.
+      transformRequestBody: (body: Record<string, unknown>) =>
+        Object.keys(privacy).length ? { ...body, ...privacy } : body,
     });
   }
 

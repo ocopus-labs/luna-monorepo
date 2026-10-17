@@ -152,6 +152,13 @@ Table users {
   staffShifts staff_shifts [not null]
   teamInvitationsSent team_invitations [not null]
   deletionRequestedAt DateTime
+  anonymizedAt DateTime [note: 'Compliance PR-1: when the retention cron anonymised the account (the row
+stays as a tombstone: audit rows, orders and approvals keep pointing at
+it, and it no longer identifies anyone).']
+  deletionFailedAt DateTime [note: 'Compliance PR-1: the last erasure attempt failed (or an external step,
+the avatar delete, is still pending). A code only, never the message.
+Cleared when the erasure completes. Listed in the admin user detail.']
+  deletionFailure String
   consentRecords consent_records [not null]
   deviceTokens device_tokens [not null]
   agentSessions agent_sessions [not null]

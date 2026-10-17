@@ -348,6 +348,12 @@ export class AdminUserDetailDto {
   banExpires: Date | null;
   twoFactorEnabled: boolean | null;
   deletionRequestedAt: Date | null;
+  /** When the retention cron anonymised the account (compliance PR-1). */
+  anonymizedAt: Date | null;
+  /** The last erasure attempt failed or a step is pending, and when. */
+  deletionFailedAt: Date | null;
+  /** A stable code (`DB_P2003`, `AVATAR_DELETE_FAILED`, `ACCOUNT_OWNS_BUSINESSES`, …), never a message. */
+  deletionFailure: string | null;
   createdAt: Date;
   updatedAt: Date;
   authMethods: string[];

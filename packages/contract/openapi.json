@@ -3150,6 +3150,12 @@
           "_count": {
             "$ref": "#/components/schemas/AdminUserDetailCountsDto"
           },
+          "anonymizedAt": {
+            "description": "When the retention cron anonymised the account (compliance PR-1).",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "authMethods": {
             "items": {
               "type": "string"
@@ -3177,6 +3183,17 @@
           },
           "createdAt": {
             "format": "date-time",
+            "type": "string"
+          },
+          "deletionFailedAt": {
+            "description": "The last erasure attempt failed or a step is pending, and when.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "deletionFailure": {
+            "description": "A stable code (`DB_P2003`, `AVATAR_DELETE_FAILED`, `ACCOUNT_OWNS_BUSINESSES`, …), never a message.",
+            "nullable": true,
             "type": "string"
           },
           "deletionRequestedAt": {
@@ -3240,6 +3257,9 @@
           "banExpires",
           "twoFactorEnabled",
           "deletionRequestedAt",
+          "anonymizedAt",
+          "deletionFailedAt",
+          "deletionFailure",
           "createdAt",
           "updatedAt",
           "authMethods",
@@ -9323,8 +9343,8 @@
           },
           "target": {
             "enum": [
-              "staff",
               "all",
+              "staff",
               "business_owners",
               "specific_plan"
             ],
@@ -30618,10 +30638,10 @@
           },
           "kind": {
             "enum": [
+              "remove",
               "add",
               "waste",
-              "adjust",
-              "remove"
+              "adjust"
             ],
             "type": "string"
           },
@@ -30709,6 +30729,7 @@
           },
           "kind": {
             "enum": [
+              "remove",
               "add",
               "sale",
               "sale_reversal",
@@ -30716,7 +30737,6 @@
               "return_restock",
               "count_variance",
               "adjust",
-              "remove",
               "receive",
               "production_in",
               "production_out"
@@ -30811,10 +30831,10 @@
           },
           "type": {
             "enum": [
+              "remove",
               "add",
               "waste",
               "adjust",
-              "remove",
               "transfer"
             ],
             "type": "string"
@@ -33780,8 +33800,8 @@
           },
           "target": {
             "enum": [
-              "staff",
               "all",
+              "staff",
               "business_owners",
               "specific_plan"
             ],
@@ -37902,8 +37922,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "staff",
                 "all",
+                "staff",
                 "business_owners",
                 "specific_plan"
               ],
@@ -62164,9 +62184,9 @@
             "schema": {
               "enum": [
                 "expired",
+                "all",
                 "pending",
                 "cancelled",
-                "all",
                 "accepted"
               ],
               "type": "string"

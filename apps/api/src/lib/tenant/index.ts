@@ -16,3 +16,4 @@ export {
   createImpersonationAuditExtension,
   withImpersonator,
 } from './impersonation-audit-extension';
+export { createAuditRedactionExtension } from './audit-redaction-extension';

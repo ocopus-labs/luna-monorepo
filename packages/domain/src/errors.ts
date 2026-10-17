@@ -1557,6 +1557,12 @@ export const ERROR_CODES = {
     area: 'assistant',
     description: 'No AI provider is enabled (also a ready:false status field).',
   },
+  ASSISTANT_NOT_AVAILABLE: {
+    httpStatus: 503,
+    area: 'assistant',
+    description:
+      'The assistant is switched off for this business on the server (AI_TENANT_ENABLE kill switch, compliance PR-1) or no enabled provider is named in the privacy notice (AI_PROVIDERS_DISCLOSED); also a ready:false status field.',
+  },
   NO_APPROVAL_SECRET: {
     httpStatus: 503,
     area: 'assistant',

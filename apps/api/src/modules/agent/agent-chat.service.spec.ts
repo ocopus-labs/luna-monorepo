@@ -14,6 +14,24 @@ import {
   createFakeModel,
 } from 'src/modules/ai/testing/fake-provider';
 
+// Compliance PR-1 kill switch (src/lib/ai/ai-tenant-gate.ts): these specs
+// exercise a business the server has enabled, with its providers disclosed.
+const gateEnvBefore = {
+  enable: process.env.AI_TENANT_ENABLE,
+  disclosed: process.env.AI_PROVIDERS_DISCLOSED,
+};
+beforeAll(() => {
+  process.env.AI_TENANT_ENABLE = 'all';
+  process.env.AI_PROVIDERS_DISCLOSED = 'groq,cerebras,openrouter,fake';
+});
+afterAll(() => {
+  if (gateEnvBefore.enable === undefined) delete process.env.AI_TENANT_ENABLE;
+  else process.env.AI_TENANT_ENABLE = gateEnvBefore.enable;
+  if (gateEnvBefore.disclosed === undefined)
+    delete process.env.AI_PROVIDERS_DISCLOSED;
+  else process.env.AI_PROVIDERS_DISCLOSED = gateEnvBefore.disclosed;
+});
+
 /**
  * The chat path end to end with the scripted fake model (no provider call):
  * the real `streamText` loop, approval gate, signature check and

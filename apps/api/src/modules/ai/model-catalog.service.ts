@@ -156,6 +156,15 @@ export class ModelCatalogService {
     return { synced: usable.length, skipped: all.length - usable.length };
   }
 
+  /** `provider/model` of every enabled free-tier text model (compliance PR-1 boot warning). */
+  async enabledFreeModels(): Promise<string[]> {
+    const rows = await this.prisma.aiModel.findMany({
+      where: { enabled: true, isFree: true, modality: 'text' },
+      select: { providerSlug: true, modelId: true },
+    });
+    return rows.map((r) => `${r.providerSlug}/${r.modelId}`);
+  }
+
   async listModels(providerSlug?: string) {
     return this.prisma.aiModel.findMany({
       where: providerSlug ? { providerSlug } : undefined,

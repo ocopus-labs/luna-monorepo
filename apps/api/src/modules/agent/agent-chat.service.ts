@@ -26,6 +26,8 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { AiProviderService } from 'src/modules/ai/ai-provider.service';
 import { ModelCatalogService } from 'src/modules/ai/model-catalog.service';
 import { stripAssistantReasoning } from 'src/modules/ai/prompt-compat';
+import { createPiiFirewall } from 'src/lib/ai/pii-firewall';
+import { aiTenantEnabled } from 'src/lib/ai/ai-tenant-gate';
 import { AgentToolsService } from './agent-tools.service';
 import { AgentUsageService } from './agent-usage.service';
 import {
@@ -170,6 +172,8 @@ export class AgentChatService {
     // providers it goes to. Checked against the providers usable *now* for
     // this business (platform-enabled minus the owner's opt-outs, D19), so a
     // provider added since they agreed asks again (D18).
+    // Compliance PR-1 kill switch, before anything else is read.
+    if (!aiTenantEnabled(req.restaurantId)) throw assistantNotAvailable();
     const usable = await this.settings.usableProviders(req.restaurantId);
     if (!usable.length) throw noProvider();
     await this.consent.assertConsented(
@@ -920,7 +924,14 @@ export class AgentChatService {
       return {
         model: wrapLanguageModel({
           model: client(modelId),
-          middleware: PROMPT_COMPAT_MIDDLEWARE,
+          // The PII firewall first (compliance PR-1): contact details become
+          // placeholders before the prompt leaves for the provider, and come
+          // back resolved in the model's text and tool-call inputs. A fresh
+          // vault per request (this runs once per turn / title).
+          middleware: [
+            createPiiFirewall().middleware,
+            PROMPT_COMPAT_MIDDLEWARE,
+          ],
         }),
         providerSlug: def.slug,
         modelId,
@@ -992,6 +1003,14 @@ function noProvider(): ServiceUnavailableException {
     code: 'NO_PROVIDER',
     message:
       'No AI provider is enabled and configured. A platform administrator must enable one in Admin → AI Providers.',
+  });
+}
+
+function assistantNotAvailable(): ServiceUnavailableException {
+  return new ServiceUnavailableException({
+    code: 'ASSISTANT_NOT_AVAILABLE',
+    message:
+      'The assistant is not available for this business yet: it stays off until the AI services it uses are named in the privacy notice.',
   });
 }
 

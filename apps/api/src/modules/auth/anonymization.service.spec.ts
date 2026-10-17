@@ -27,12 +27,43 @@ const DAY = 24 * 60 * 60 * 1000;
 /** `expect.any(Date)` without leaking `any` into the object literals. */
 const ANY_DATE: unknown = expect.any(Date);
 
+/** A `{ count: 0 }` mock for every erasure step a test doesn't look at. */
+const counted = () => jest.fn().mockResolvedValue({ count: 0 });
+function erasureDefaults<T extends object>(tx: T) {
+  return {
+    verification: { deleteMany: counted() },
+    device: { updateMany: counted() },
+    pushSubscription: { deleteMany: counted() },
+    deviceToken: { deleteMany: counted() },
+    apiKey: { updateMany: counted() },
+    agentToolCall: { updateMany: counted() },
+    agentSession: { deleteMany: counted() },
+    agentFeedback: { deleteMany: counted() },
+    aiAllowanceLedger: { updateMany: counted() },
+    twoFactor: { deleteMany: counted() },
+    consentRecord: { updateMany: counted() },
+    order: { updateMany: counted(), findMany: jest.fn().mockResolvedValue([]) },
+    purchaseReceipt: { updateMany: counted() },
+    platformAuditLog: { create: jest.fn().mockResolvedValue({}) },
+    franchise: { findMany: jest.fn().mockResolvedValue([]) },
+    managerPin: { deleteMany: counted() },
+    businessUser: { updateMany: counted() },
+    franchiseUser: { updateMany: counted() },
+    notificationLog: { updateMany: counted() },
+    ...tx,
+    user: {
+      count: jest.fn().mockResolvedValue(0),
+      ...((tx as { user?: object }).user ?? {}),
+    },
+  };
+}
+
 function makePrisma(opts: {
   businesses?: { id: string; name: string; slug: string }[];
   franchises?: { id: string; name: string; slug: string }[];
   deletionRequestedAt?: Date | null;
 }) {
-  return {
+  const prisma = {
     restaurant: {
       findMany: jest.fn().mockResolvedValue(opts.businesses ?? []),
     },
@@ -42,10 +73,17 @@ function makePrisma(opts: {
     user: {
       findUnique: jest.fn().mockResolvedValue({
         deletionRequestedAt: opts.deletionRequestedAt ?? null,
+        email: 'u@x.test',
       }),
       update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       findMany: jest.fn().mockResolvedValue([]),
     },
+    platformAuditLog: { create: jest.fn().mockResolvedValue({}) },
+  };
+  return {
+    ...prisma,
+    $transaction: jest.fn((cb: (t: typeof prisma) => unknown) => cb(prisma)),
   };
 }
 
@@ -139,6 +177,16 @@ describe('AnonymizationService.requestDeletion', () => {
       where: { id: 'u-1' },
       data: { deletionRequestedAt: ANY_DATE },
     });
+    // Audited without PII (compliance PR-1).
+    const requestedRow: unknown = expect.objectContaining({
+      action: 'user.deletion_requested',
+      targetType: 'user',
+      targetId: 'u-1',
+      actorUserId: 'u-1',
+    });
+    expect(prisma.platformAuditLog.create).toHaveBeenCalledWith({
+      data: requestedRow,
+    });
     const requested = res.deletionRequestedAt;
     if (!requested) throw new Error('expected deletionRequestedAt');
     expect(requested.getTime()).toBeGreaterThanOrEqual(before);
@@ -174,9 +222,19 @@ describe('AnonymizationService.cancelDeletion', () => {
 
     const res = await service.cancelDeletion('u-1');
 
-    expect(prisma.user.update).toHaveBeenCalledWith({
-      where: { id: 'u-1' },
-      data: { deletionRequestedAt: null },
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({
+      where: { id: 'u-1', deletionRequestedAt: { not: null } },
+      data: {
+        deletionRequestedAt: null,
+        deletionFailedAt: null,
+        deletionFailure: null,
+      },
+    });
+    const cancelledRow: unknown = expect.objectContaining({
+      action: 'user.deletion_cancelled',
+    });
+    expect(prisma.platformAuditLog.create).toHaveBeenCalledWith({
+      data: cancelledRow,
     });
     expect(res).toEqual(
       expect.objectContaining({
@@ -217,6 +275,10 @@ describe('DataRetentionService — deletion sweep', () => {
     const anonymization = {
       findDeletionBlockers: jest.fn().mockResolvedValue(blockers),
       anonymizeUser: jest.fn().mockResolvedValue(undefined),
+      flagFailure: jest.fn().mockResolvedValue('DB_P2003'),
+      retryPendingAvatars: jest
+        .fn()
+        .mockResolvedValue({ retried: 0, pending: 0 }),
     };
     const service = new DataRetentionService(
       prisma as never,
@@ -235,6 +297,7 @@ describe('DataRetentionService — deletion sweep', () => {
 
     const where: unknown = expect.objectContaining({
       deletionRequestedAt: { lt: ANY_DATE },
+      anonymizedAt: null,
       NOT: { email: { endsWith: '@redacted.local' } },
     });
     expect(prisma.user.findMany).toHaveBeenCalledWith(
@@ -266,15 +329,54 @@ describe('DataRetentionService — deletion sweep', () => {
       franchises: [],
     });
 
-    await service.executeRetentionPolicies();
+    const res = await service.executeRetentionPolicies();
 
     expect(anonymization.anonymizeUser).not.toHaveBeenCalled();
+    // Flagged on the account, not only logged (compliance PR-1).
+    expect(anonymization.flagFailure).toHaveBeenCalledWith(
+      'u-1',
+      expect.objectContaining({ code: 'ACCOUNT_OWNS_BUSINESSES' }),
+    );
+    expect(res.erasure).toMatchObject({ due: 1, blocked: 1, anonymized: 0 });
+  });
+
+  it('a failed erasure is flagged on the account and counted, never only logged', async () => {
+    const { service, anonymization } = makeRetention({
+      businesses: [],
+      franchises: [],
+    });
+    const fk = new Prisma.PrismaClientKnownRequestError('fk', {
+      code: 'P2003',
+      clientVersion: 'test',
+    });
+    anonymization.anonymizeUser.mockRejectedValueOnce(fk);
+
+    const res = await service.executeRetentionPolicies();
+
+    expect(anonymization.flagFailure).toHaveBeenCalledWith('u-1', fk);
+    expect(res.erasure).toMatchObject({ due: 1, failed: 1, anonymized: 0 });
+  });
+
+  it('retries avatars still pending from an earlier run', async () => {
+    const { service, anonymization } = makeRetention({
+      businesses: [],
+      franchises: [],
+    });
+    anonymization.retryPendingAvatars.mockResolvedValueOnce({
+      retried: 2,
+      pending: 1,
+    });
+
+    const res = await service.executeRetentionPolicies();
+
+    expect(anonymization.retryPendingAvatars).toHaveBeenCalled();
+    expect(res.erasure.avatarsPending).toBe(1);
   });
 });
 
 describe('AnonymizationService.anonymizeUser — team invitations', () => {
   it('cancels pending invitations to the address and redacts the email', async () => {
-    const tx = {
+    const tx = erasureDefaults({
       user: {
         findUnique: jest
           .fn()
@@ -293,7 +395,7 @@ describe('AnonymizationService.anonymizeUser — team invitations', () => {
       account: { deleteMany: jest.fn() },
       auditLog: { updateMany: jest.fn() },
       syncCommand: { updateMany: jest.fn() },
-    };
+    });
     const prisma = {
       $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
     };
@@ -305,11 +407,11 @@ describe('AnonymizationService.anonymizeUser — team invitations', () => {
     expect(tx.notificationRecipient.deleteMany).toHaveBeenCalledWith({
       where: { userId: 'u-1' },
     });
-    // OFF-03a: synced offline commands they captured lose their user id.
-    expect(tx.syncCommand.updateMany).toHaveBeenCalledWith({
-      where: { actorUserId: 'u-1' },
-      data: { actorUserId: expect.stringMatching(/^REDACTED-/) },
-    });
+    // Audit rows and synced offline commands keep the id: it names the
+    // tombstone now. Rewriting audit_logs.user_id broke its foreign key and
+    // rolled every erasure back (compliance PR-1, staff-erasure.e2e-spec).
+    expect(tx.auditLog.updateMany).not.toHaveBeenCalled();
+    expect(tx.syncCommand.updateMany).not.toHaveBeenCalled();
 
     const calls = tx.teamInvitation.updateMany.mock.calls as unknown as [
       { where: Record<string, unknown>; data: Record<string, unknown> },
@@ -332,6 +434,113 @@ describe('AnonymizationService.anonymizeUser — team invitations', () => {
   });
 });
 
+describe('AnonymizationService.anonymizeUser — compliance PR-1', () => {
+  function tx(over: Record<string, unknown> = {}) {
+    return erasureDefaults({
+      user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'u-1',
+          email: 'a@x.test',
+          image: null,
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      notificationRecipient: { deleteMany: counted() },
+      teamInvitation: { updateMany: counted() },
+      restaurant: { findMany: jest.fn().mockResolvedValue([]) },
+      devicePinUser: { deleteMany: counted() },
+      $executeRaw: jest.fn().mockResolvedValue(0),
+      session: { deleteMany: counted() },
+      account: { deleteMany: counted() },
+      ...over,
+    });
+  }
+  const run = (t: ReturnType<typeof tx>, cloudinary?: unknown) =>
+    new AnonymizationService(
+      {
+        $transaction: jest.fn((cb: (x: unknown) => unknown) => cb(t)),
+        user: t.user,
+        platformAuditLog: t.platformAuditLog,
+      } as never,
+      cloudinary as never,
+    ).anonymizeUser('u-1');
+
+  it('re-checks ownership inside the transaction and erases nothing if it owns a business now', async () => {
+    const t = tx({
+      restaurant: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 'b-1', name: 'Acme', slug: 'acme' }]),
+      },
+    });
+    await expect(run(t)).rejects.toMatchObject({
+      code: 'ACCOUNT_OWNS_BUSINESSES',
+    });
+    expect(t.user.update).not.toHaveBeenCalled();
+    expect(t.$executeRaw).not.toHaveBeenCalled();
+  });
+
+  it('ends memberships, deletes manager PINs and erases the personal-data tables', async () => {
+    const t = tx();
+    await run(t);
+    const where = { where: { userId: 'u-1' } };
+    expect(t.managerPin.deleteMany).toHaveBeenCalledWith({
+      where: { businessUser: { userId: 'u-1' } },
+    });
+    expect(t.businessUser.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'u-1', status: { not: 'removed' } },
+      data: { status: 'removed', removedAt: ANY_DATE, deactivatedAt: ANY_DATE },
+    });
+    expect(t.twoFactor.deleteMany).toHaveBeenCalledWith(where);
+    expect(t.pushSubscription.deleteMany).toHaveBeenCalledWith(where);
+    expect(t.deviceToken.deleteMany).toHaveBeenCalledWith(where);
+    expect(t.agentSession.deleteMany).toHaveBeenCalledWith(where);
+    expect(t.notificationLog.updateMany).toHaveBeenCalledWith({
+      where: { recipientId: 'u-1', type: 'push' },
+      data: { recipient: '[erased]' },
+    });
+    expect(t.consentRecord.updateMany).toHaveBeenCalledWith({
+      ...where,
+      data: { ipAddress: null, userAgent: null },
+    });
+    expect(t.purchaseReceipt.updateMany).toHaveBeenCalledWith({
+      where: { receivedBy: 'u-1', receivedByName: { not: null } },
+      data: { receivedByName: 'Deleted User' },
+    });
+    // Orders are renamed by raw SQL only; the order rows' money is untouched.
+    expect(t.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('deletes our own avatar asset after commit, but not one another account uses', async () => {
+    const image =
+      'https://res.cloudinary.com/luna/image/upload/v1/avatars/u1.jpg';
+    const cloudinary = {
+      cloudName: () => 'luna',
+      isAvailable: () => true,
+      destroyImage: jest.fn().mockResolvedValue(undefined),
+    };
+    const own = tx();
+    own.user.findUnique.mockResolvedValue({
+      id: 'u-1',
+      email: 'a@x.test',
+      image,
+    });
+    await run(own, cloudinary);
+    expect(cloudinary.destroyImage).toHaveBeenCalledWith('avatars/u1');
+
+    cloudinary.destroyImage.mockClear();
+    const shared = tx();
+    shared.user.findUnique.mockResolvedValue({
+      id: 'u-1',
+      email: 'a@x.test',
+      image,
+    });
+    shared.user.count.mockResolvedValue(1);
+    await run(shared, cloudinary);
+    expect(cloudinary.destroyImage).not.toHaveBeenCalled();
+  });
+});
+
 describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', () => {
   /**
    * The old path wrote ONE `REDACTED-<hash>` phone into every customer row
@@ -342,7 +551,7 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
    * statement, not a mock's return value.
    */
   function makeTx(businessIds: string[]) {
-    return {
+    return erasureDefaults({
       user: {
         findUnique: jest
           .fn()
@@ -354,9 +563,13 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
       },
       teamInvitation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       restaurant: {
-        findMany: jest
-          .fn()
-          .mockResolvedValue(businessIds.map((id) => ({ id }))),
+        findMany: jest.fn((args: { where: { status?: unknown } }) =>
+          Promise.resolve(
+            args.where.status === 'deleted'
+              ? businessIds.map((id) => ({ id }))
+              : [],
+          ),
+        ),
       },
       customer: { updateMany: jest.fn() },
       order: {
@@ -377,7 +590,7 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
       account: { deleteMany: jest.fn() },
       auditLog: { updateMany: jest.fn() },
       syncCommand: { updateMany: jest.fn() },
-    };
+    });
   }
   const run = async (tx: ReturnType<typeof makeTx>) => {
     const prisma = {
@@ -442,12 +655,17 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
   it('owns no business: no customer erase at all', async () => {
     const tx = makeTx([]);
     await run(tx);
-    // Only the offline-grant name redaction runs as raw SQL; no customer erase.
+    // Only the staff-name redactions run as raw SQL (issued offline grants,
+    // an open table session); no customer erase.
     const texts = tx.$executeRaw.mock.calls.map((call: unknown[]) =>
       (call[0] as TemplateStringsArray).join('?'),
     );
-    expect(texts).toHaveLength(1);
+    expect(texts).toHaveLength(3);
     expect(texts[0]).toContain('"offline_grants"');
+    // Staff name on the orders they took, without bumping updated_at.
+    expect(texts[1]).toContain('UPDATE "orders" SET "staff_name"');
+    expect(texts[1]).not.toContain('updated_at');
+    expect(texts[2]).toContain('UPDATE "tables"');
     expect(tx.order.findMany).not.toHaveBeenCalled();
   });
 
