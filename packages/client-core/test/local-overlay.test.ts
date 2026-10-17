@@ -229,6 +229,12 @@ describe('localSeats', () => {
     expect([...seats.keys()]).toEqual(['t2']);
     expect(seats.get('t2')).toMatchObject({ orderId: 'a', label: 'A-0001', totalMinor: 21000n });
   });
+
+  it('a fully synced order no longer holds the table (closed online, local copy still open)', () => {
+    const synced = view({ id: 's', status: 'active', pendingCount: 0 });
+    (synced.order as { tableId?: string }).tableId = 't1';
+    expect(localSeats([synced]).size).toBe(0);
+  });
 });
 
 describe('overlays onto the saved server figures', () => {
