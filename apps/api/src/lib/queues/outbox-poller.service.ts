@@ -196,14 +196,31 @@ export class OutboxPollerService {
       }
     }
 
-    if (done.length > 0) {
-      await this.prisma.outboxEvent.updateMany({
-        where: { id: { in: done } },
-        data: { processed: true },
-      });
-    }
+    // Record failures first, each on its own, so a DB blip on one doesn't skip
+    // the rest. A row whose bookkeeping fails keeps its lease and comes back.
     for (const { event, err } of failures) {
-      await this.recordFailure(event, err);
+      try {
+        await this.recordFailure(event, err);
+      } catch (recordErr) {
+        this.logger.error(
+          `Could not record the failed attempt of outbox event ${event.id}; it retries after its lease: ${String(recordErr)}`,
+        );
+      }
+    }
+    if (done.length > 0) {
+      try {
+        await this.prisma.outboxEvent.updateMany({
+          where: { id: { in: done } },
+          data: { processed: true },
+        });
+      } catch (err) {
+        // Enqueued but not marked: the rows come due again after the lease
+        // and are enqueued again with the same job ids (at-least-once).
+        this.logger.error(
+          `Could not mark ${done.length} delivered outbox events processed; they are re-enqueued after the ${OUTBOX_LEASE_SECONDS} s lease: ${String(err)}`,
+        );
+        throw err;
+      }
     }
     return { done: done.length, failed: failures.length };
   }

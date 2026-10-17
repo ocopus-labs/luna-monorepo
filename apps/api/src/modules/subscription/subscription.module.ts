@@ -64,7 +64,7 @@ import {
         const cfg = billingConfig();
         if (cfg.fakeRefused) {
           throw new Error(
-            'BILLING_GATEWAY=fake is refused when NODE_ENV=production.',
+            'BILLING_GATEWAY=fake is refused when NODE_ENV=production (unless BILLING_ALLOW_FAKE=1 and no live billing key is configured).',
           );
         }
         if (cfg.gateway === 'fake') return new FakeRazorpayGateway();
@@ -86,7 +86,7 @@ import {
         // never fall back to the real Dodo while a test believes it's fake.
         if (cfg.fakeRefused) {
           throw new Error(
-            'BILLING_GATEWAY=fake is refused when NODE_ENV=production. Start the API with NODE_ENV=development for e2e.',
+            'BILLING_GATEWAY=fake / BILLING_DODO_FAKE is refused when NODE_ENV=production (unless BILLING_ALLOW_FAKE=1 and no live billing key is configured). Start the API with NODE_ENV=development for e2e.',
           );
         }
         // Dodo rows only (`isDodoRow`): the Dodo-shaped fake in e2e, or with

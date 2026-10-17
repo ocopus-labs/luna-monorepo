@@ -1,3 +1,5 @@
+import { AsyncResource } from 'node:async_hooks';
+
 /**
  * Runs at most `limit` of the scheduled tasks at once; the rest wait their
  * turn in order. A task's result (or rejection) is returned to its own caller
@@ -9,8 +11,12 @@
  *   const run = limitConcurrency(DB_FANOUT_LIMIT);
  *   const [a, b, c] = await Promise.all([run(() => qa()), run(() => qb()), run(() => qc())]);
  *
- * Make one limiter per request. Never schedule a task that itself waits on a
- * task of the same limiter: with every slot taken that would deadlock.
+ * Make one limiter per request and never keep it beyond the request. Each
+ * task runs in its caller's async context (bound at schedule time), so the
+ * tenant context (AsyncLocalStorage) of the request that scheduled it holds
+ * even when it starts from another task's completion. Never schedule a task
+ * that itself waits on a task of the same limiter: with every slot taken that
+ * would deadlock.
  */
 export function limitConcurrency(
   limit: number,
@@ -25,11 +31,12 @@ export function limitConcurrency(
   };
   return <T>(task: () => Promise<T> | T): Promise<T> =>
     new Promise<T>((resolve, reject) => {
+      const bound = AsyncResource.bind(task);
       const run = () => {
         active++;
         let p: Promise<T>;
         try {
-          p = Promise.resolve(task());
+          p = Promise.resolve(bound());
         } catch (err) {
           p = Promise.reject(err as Error);
         }

@@ -5,7 +5,7 @@
  * | Env | Default | Meaning |
  * |---|---|---|
  * | `BILLING_GATEWAY` | `razorpay` | Gateway for **new** checkouts: `razorpay`, `dodo`, or `fake` (e2e; a network-free Razorpay stand-in, refused in production). Existing rows always use their own gateway (`row.source`). |
- * | `BILLING_ALLOW_FAKE` | `false` | Lets `BILLING_GATEWAY=fake` / `BILLING_DODO_FAKE=1` run under `NODE_ENV=production` (a preview or load-test box that otherwise runs like production). Without it production refuses the fakes and stops the boot. Never set it where real money moves. |
+ * | `BILLING_ALLOW_FAKE` | `false` | Lets `BILLING_GATEWAY=fake` / `BILLING_DODO_FAKE=1` run under `NODE_ENV=production` (a preview or load-test box that otherwise runs like production). Without it production refuses the fakes and stops the boot. Ignored (fakes stay refused) when a live key is configured: `rzp_live_` billing key, or a Dodo key without `DODO_TEST_MODE=true`. In production the fake Razorpay webhook secret is never accepted; set `RZP_BILLING_WEBHOOK_SECRET`. |
  * | `RZP_BILLING_KEY_ID` / `RZP_BILLING_KEY_SECRET` | none | ocopus's own Razorpay account for platform billing. Never the tenants' `RAZORPAY_*`. Without them (and no explicit `BILLING_GATEWAY=razorpay`) nothing is on sale: plans say "Upgrades open soon". |
  * | `RZP_BILLING_WEBHOOK_SECRET` (+ `_PREVIOUS`) | none | HMAC secret(s) for `POST /webhook/rzp-billing`; the previous one is accepted during a rotation. |
  * | `RZP_BILLING_ALLOW_TEST_KEYS` | `false` | `rzp_test_` keys are used only with this set. `rzp_live_` keys are refused unless `NODE_ENV=production`. |
@@ -173,6 +173,18 @@ export function rzpBillingUsable(): boolean {
   );
 }
 
+/**
+ * A key that charges real cards is configured: a `rzp_live_` billing key, or
+ * a Dodo API key without `DODO_TEST_MODE=true`. `BILLING_ALLOW_FAKE` is
+ * refused next to either.
+ */
+export function liveBillingKeysConfigured(): boolean {
+  const rzpKey = (process.env.RZP_BILLING_KEY_ID ?? '').trim();
+  const dodoKey = (process.env.DODO_API_KEY ?? '').trim();
+  const dodoTest = (process.env.DODO_TEST_MODE ?? '').trim() === 'true';
+  return rzpKey.startsWith('rzp_live_') || (!!dodoKey && !dodoTest);
+}
+
 export function billingConfig(): BillingConfig {
   const asked = (process.env.BILLING_GATEWAY ?? '').toLowerCase();
   const wantsFake = asked === 'fake';
@@ -180,7 +192,13 @@ export function billingConfig(): BillingConfig {
   // The fakes are refused in production unless explicitly allowed, so a
   // preview box can run NODE_ENV=production (prod log levels, no dev-only
   // paths) and still never reach a real gateway.
-  const fakeAllowed = !isProduction || bool('BILLING_ALLOW_FAKE', false);
+  // Never next to a gateway that moves real money: with a live Razorpay key
+  // or a live-mode Dodo key configured, the flag is ignored and the fakes stay
+  // refused (a fake Dodo next to live Razorpay would turn legacy cancels and
+  // plan changes into no-ops while Dodo keeps charging).
+  const fakeAllowed =
+    !isProduction ||
+    (bool('BILLING_ALLOW_FAKE', false) && !liveBillingKeysConfigured());
   const fake = wantsFake && fakeAllowed;
   const wantsDodoFake = bool('BILLING_DODO_FAKE', false);
   // Razorpay by default; `dodo` only when asked for (phase E keeps Dodo

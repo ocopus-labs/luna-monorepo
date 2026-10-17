@@ -245,7 +245,14 @@ export function withSessionCache<
     // Join only a lookup that started in the same epoch: after a sign-out or
     // revoke, a new caller must not reuse an answer read before it.
     const pending = inFlight.get(key);
-    if (pending && pending.epoch === epoch) return pending.lookup;
+    if (pending && pending.epoch === epoch) {
+      // Copies, like a cache hit, so no two requests share one object.
+      return pending.lookup.then((r) =>
+        isCachedSession(r)
+          ? { ...r, session: { ...r.session }, user: { ...r.user } }
+          : r,
+      );
+    }
     const lookup = (async () => {
       const result = await getSession(ctx);
       if (isCachedSession(result)) cache.set(key, result, epoch);

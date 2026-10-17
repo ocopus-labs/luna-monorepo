@@ -15,8 +15,13 @@ export function rzpWebhookSecrets(): {
   previous: string | null;
 } {
   const cfg = billingConfig();
+  // The fake's well-known secret only outside production: a production box
+  // running the fake (BILLING_ALLOW_FAKE) must set its own secret, or anyone
+  // could forge "subscription activated" events with the constant above.
   const current =
     cfg.rzp.webhookSecret ??
-    (cfg.gateway === 'fake' ? FAKE_RZP_WEBHOOK_SECRET : null);
+    (cfg.gateway === 'fake' && process.env.NODE_ENV !== 'production'
+      ? FAKE_RZP_WEBHOOK_SECRET
+      : null);
   return { current, previous: cfg.rzp.webhookSecretPrevious };
 }

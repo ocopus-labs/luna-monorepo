@@ -108,6 +108,26 @@ describe('limitConcurrency', () => {
     await expect(d).resolves.toBe('d');
   });
 
+  it('a queued task runs in the async context of whoever scheduled it', async () => {
+    const { AsyncLocalStorage } = await import('node:async_hooks');
+    const als = new AsyncLocalStorage<string>();
+    const run = limitConcurrency(1);
+    let release!: () => void;
+    const first = als.run('A', () =>
+      run(
+        () =>
+          new Promise<string>((r) => {
+            const store = als.getStore();
+            release = () => r(store);
+          }),
+      ),
+    );
+    const second = als.run('B', () => run(() => als.getStore()));
+    release();
+    expect(await first).toBe('A');
+    expect(await second).toBe('B');
+  });
+
   it('DB_FANOUT_LIMIT defaults to 4', () => {
     expect(dbFanoutLimit({})).toBe(4);
     expect(dbFanoutLimit({ DB_FANOUT_LIMIT: '6' })).toBe(6);

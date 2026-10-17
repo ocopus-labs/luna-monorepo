@@ -93,6 +93,42 @@ describe('SyncStateService', () => {
     });
   });
 
+  it('reads the feed cursors before any version, so a racing edit is replayed, never skipped', async () => {
+    const { service, prisma } = makeService();
+    const order: string[] = [];
+    let cursorsDone = 0;
+    prisma.$queryRaw.mockImplementation((strings: string[]) => {
+      order.push('cursor');
+      return new Promise((r) =>
+        setImmediate(() => {
+          cursorsDone++;
+          r(
+            strings.join('?').includes('change_log_watermark')
+              ? [{ xid: '900', row_id: 77n }]
+              : [{ xmin: '4242' }],
+          );
+        }),
+      );
+    });
+    const versionRead = (name: string, value: unknown) =>
+      jest.fn(() => {
+        order.push(`${name}:${cursorsDone}`);
+        return Promise.resolve(value);
+      });
+    prisma.menuItem.findFirst = versionRead('menu', {
+      revision: 1,
+      menuVersion: '1',
+    });
+    prisma.floorArea.findMany = versionRead('floor', []);
+
+    await service.forMember('biz-1', member, now);
+
+    expect(order.slice(0, 2)).toEqual(['cursor', 'cursor']);
+    // Both cursor reads had finished before the version reads started.
+    expect(order).toContain('menu:2');
+    expect(order).toContain('floor:2');
+  });
+
   it('scopes every read by the business id and selects versions only', async () => {
     const { service, prisma, capabilities } = makeService();
     await service.forMember('biz-1', member, now);
