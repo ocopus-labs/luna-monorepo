@@ -21,6 +21,7 @@ export * from './floor-plan';
 export * from './payments';
 export * from './statuses';
 export * from './misc';
+export * from './legal';
 export * from './mcp-scopes';
 export * from './launch-config';
 export * from './errors';

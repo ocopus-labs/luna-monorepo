@@ -44,6 +44,8 @@ export const SETTINGS_SECTIONS = [
   'notifications',
   /** `settings.offline`: offline grant window and caps (`PUT …/offline/settings`, owners; OFF-02b). */
   'offline',
+  /** `settings.privacy`: the guest privacy contact and notice URL (compliance PR-5). */
+  'privacy',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
@@ -57,6 +59,7 @@ export const BUSINESS_SETTINGS_FIELD_SECTIONS = {
   serviceCharge: 'serviceCharge',
   palette: 'appearance',
   display: 'display',
+  privacy: 'privacy',
 } as const satisfies Record<string, SettingsSection>;
 export type BusinessSettingsField = keyof typeof BUSINESS_SETTINGS_FIELD_SECTIONS;
 
@@ -189,3 +192,31 @@ export function gatewayWebhookPath(
 
 /** Service charge bounds (Q65: percent only, 0–100, two decimals). */
 export const SERVICE_CHARGE_MAX = 100;
+
+// ── Guest privacy (compliance PR-5) ───────────────────────────────────────
+
+/**
+ * `settings.privacy`: who a guest contacts about their data at this
+ * restaurant (it is the guests' data fiduciary) and, optionally, its own
+ * privacy notice. Shown on the guest notice page Luna hosts per restaurant.
+ */
+export interface BusinessPrivacySettings {
+  readonly contactEmail: string | null;
+  readonly contactPhone: string | null;
+  /** The restaurant's own notice (https), linked from the hosted page. */
+  readonly noticeUrl: string | null;
+}
+
+/** Read `settings.privacy` leniently: anything malformed is null. */
+export function privacySettingsOf(settings: unknown): BusinessPrivacySettings {
+  const raw = (settings as { privacy?: unknown } | null | undefined)?.privacy;
+  const p = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const str = (v: unknown): string | null =>
+    typeof v === 'string' && v.trim() ? v.trim() : null;
+  const url = str(p.noticeUrl);
+  return {
+    contactEmail: str(p.contactEmail),
+    contactPhone: str(p.contactPhone),
+    noticeUrl: url && /^https:\/\//i.test(url) ? url : null,
+  };
+}

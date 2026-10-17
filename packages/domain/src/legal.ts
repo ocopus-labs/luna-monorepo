@@ -1,0 +1,437 @@
+/**
+ * Notices, consent versions and the sub-processor register (compliance PR-5).
+ *
+ * One source for what the published legal pages say and what the API and the
+ * apps record against them:
+ *
+ * - `CONSENT_POLICY_VERSION`: the privacy-notice version staff acknowledge on
+ *   `/consent` (`consent_records.consent_type = 'notice_ack'`). Bumping it
+ *   makes everyone re-acknowledge on their next visit.
+ * - `END_CUSTOMER_NOTICE_VERSION`: the notice a storefront customer accepts,
+ *   with the "I am 18 or older" declaration, before an account is used.
+ * - `GUEST_NOTICE_VERSION`: the per-restaurant guest notice Luna hosts.
+ * - `SUBPROCESSORS`: rendered as the marketing `/subprocessors` page and
+ *   checked against the API's `.env.example` provider families
+ *   (`test/legal.test.ts`), so a new provider can't ship undisclosed.
+ * - `INTERIM_RETENTION`: the retention table the privacy page shows until the
+ *   retention engine (compliance PR-3) replaces it with `RETENTION_POLICY`.
+ *
+ * Nothing here names the brand: copy that needs it is filled at render.
+ */
+
+/** Privacy-notice version staff acknowledge (was `'1.0'` before PR-5). */
+export const CONSENT_POLICY_VERSION = '2.0';
+
+/** When the current privacy notice took effect (YYYY-MM-DD, IST). */
+export const PRIVACY_NOTICE_DATE = '2026-10-17';
+
+/** The storefront-customer notice version recorded with the age declaration. */
+export const END_CUSTOMER_NOTICE_VERSION = '2.0';
+
+/** The per-restaurant guest notice version. */
+export const GUEST_NOTICE_VERSION = '1.0';
+
+/**
+ * The staff consent kinds that are optional and withdrawable. Account
+ * processing rests on the contract and legitimate use (DPDP s.7), not on
+ * consent, so only these are asked for as consent.
+ */
+export const OPTIONAL_STAFF_CONSENTS = ['marketing', 'analytics'] as const;
+
+/** The consent-record type a notice acknowledgement is stored under. */
+export const NOTICE_ACK_CONSENT = 'notice_ack' as const;
+
+/**
+ * Minimum age for a storefront account and loyalty enrolment (DPDP s.9: a
+ * child is anyone under 18, and we don't run a verifiable parental-consent
+ * flow, so under-18 accounts are refused).
+ */
+export const MINIMUM_ACCOUNT_AGE = 18;
+
+// ── Guest notice ──────────────────────────────────────────────────────────
+
+/** What a guest is giving their details for, per intake surface. */
+export type GuestIntakeSurface = 'qr' | 'online' | 'waitlist' | 'reservation';
+
+const GUEST_PURPOSE: Record<GuestIntakeSurface, string> = {
+  qr: 'this order',
+  online: 'this order',
+  waitlist: 'your place in the queue',
+  reservation: 'this booking',
+};
+
+/**
+ * The one-line notice under a guest contact field, e.g. "Spice Route uses your
+ * name and phone to manage this order." The links ("Privacy", "Contact") are
+ * added by the UI.
+ */
+export function guestNoticeLine(
+  restaurantName: string,
+  surface: GuestIntakeSurface,
+  audience: 'guest' | 'staff' = 'guest',
+): string {
+  const name = restaurantName.trim() || 'This restaurant';
+  if (audience === 'staff') {
+    const purpose = surface === 'waitlist' ? 'their place in the queue' : 'this booking';
+    return `${name} uses the guest’s name and phone to manage ${purpose}.`;
+  }
+  return `${name} uses your name and phone to manage ${GUEST_PURPOSE[surface]}.`;
+}
+
+/** Path of the guest notice page the web app hosts for a restaurant. */
+export function guestNoticePath(slug: string): string {
+  return `/privacy/${encodeURIComponent(slug)}`;
+}
+
+// ── Sub-processors ────────────────────────────────────────────────────────
+
+/**
+ * `active`: in use wherever its feature is on. `standby`: in the code but
+ * switched off by configuration (for the AI providers, not listed in
+ * `AI_PROVIDERS_DISCLOSED`). `legacy`: kept only for existing records.
+ */
+export type SubprocessorStatus = 'active' | 'standby' | 'legacy';
+
+/**
+ * `ours`: engaged by us for the service. `restaurant`: a service a restaurant
+ * connects with its own account (its contract, not ours); listed so guests
+ * and restaurants can see where data goes.
+ */
+export type SubprocessorEngagement = 'ours' | 'restaurant';
+
+export interface Subprocessor {
+  readonly id: string;
+  /** Display name; a `[bracketed]` value is a placeholder still to decide. */
+  readonly name: string;
+  readonly purpose: string;
+  /** Categories of personal data it receives. */
+  readonly data: readonly string[];
+  /** Where it processes the data. */
+  readonly region: string;
+  readonly status: SubprocessorStatus;
+  readonly engagement: SubprocessorEngagement;
+  /** When it is used, in one line ("Only when a business turns on …"). */
+  readonly when?: string;
+  /** Link to the signed or accepted DPA; null until one is on record. */
+  readonly dpaUrl: string | null;
+  /**
+   * The API `.env.example` variable prefixes that configure it. The drift
+   * test fails on a provider-looking variable no entry (and no entry in
+   * `NON_PROVIDER_ENV`) claims.
+   */
+  readonly envPrefixes: readonly string[];
+}
+
+export const SUBPROCESSORS: readonly Subprocessor[] = [
+  {
+    id: 'hosting',
+    name: '[Database and server host]',
+    purpose: 'Runs the application servers, the database, the cache and backups.',
+    data: ['Everything the service stores'],
+    region: '[Region: India (Mumbai) planned]',
+    status: 'active',
+    engagement: 'ours',
+    dpaUrl: null,
+    envPrefixes: ['DATABASE_URL', 'REDIS_URL'],
+  },
+  {
+    id: 'razorpay-billing',
+    name: 'Razorpay Software Private Limited',
+    purpose: 'Takes subscription payments for our plans.',
+    data: ['Billing contact name, email and phone', 'Billing address and GSTIN', 'Payment references'],
+    region: 'India',
+    status: 'active',
+    engagement: 'ours',
+    dpaUrl: null,
+    envPrefixes: ['RZP_', 'RAZORPAY_'],
+  },
+  {
+    id: 'dodo',
+    name: 'Dodo Payments',
+    purpose: 'Earlier subscription billing, kept for existing subscriptions.',
+    data: ['Account email', 'Plan and payment references'],
+    region: 'United States and global',
+    status: 'legacy',
+    engagement: 'ours',
+    dpaUrl: null,
+    envPrefixes: ['DODO_'],
+  },
+  {
+    id: 'resend',
+    name: 'Resend (Plus Five Five, Inc.)',
+    purpose: 'Sends account, receipt, invoice and campaign email.',
+    data: ['Recipient email address', 'Email content (receipts, invoices, sign-in codes)'],
+    region: 'United States',
+    status: 'active',
+    engagement: 'ours',
+    dpaUrl: null,
+    envPrefixes: ['RESEND_', 'MAIL_'],
+  },
+  {
+    id: 'whatsapp',
+    name: 'Meta Platforms (WhatsApp Business Platform)',
+    purpose: 'Sends the daily summary and receipts on WhatsApp.',
+    data: ['Recipient phone number', 'Message content'],
+    region: 'Global',
+    status: 'active',
+    engagement: 'ours',
+    when: 'Only to numbers that opted in.',
+    dpaUrl: null,
+    envPrefixes: ['WHATSAPP_'],
+  },
+  {
+    id: 'cloudinary',
+    name: 'Cloudinary Ltd.',
+    purpose: 'Stores and resizes menu photos, logos and profile photos.',
+    data: ['Images you upload (a profile photo can show a face)'],
+    region: 'Multi-region',
+    status: 'active',
+    engagement: 'ours',
+    dpaUrl: null,
+    envPrefixes: ['CLOUDINARY_'],
+  },
+  {
+    id: 'google-signin',
+    name: 'Google LLC (Sign in with Google)',
+    purpose: 'Lets storefront customers and staff sign in with a Google account.',
+    data: ['Name, email address and profile photo from the Google account'],
+    region: 'United States',
+    status: 'active',
+    engagement: 'ours',
+    dpaUrl: null,
+    envPrefixes: ['CUSTOMER_AUTH_GOOGLE_'],
+  },
+  {
+    id: 'google-fcm',
+    name: 'Google LLC (Firebase Cloud Messaging)',
+    purpose: 'Delivers push notifications to the Android app.',
+    data: ['Device push token', 'Notification content (no customer details)'],
+    region: 'United States',
+    status: 'active',
+    engagement: 'ours',
+    dpaUrl: null,
+    envPrefixes: ['FCM_'],
+  },
+  {
+    id: 'apple-apns',
+    name: 'Apple Inc. (Apple Push Notification service)',
+    purpose: 'Delivers push notifications to Apple devices.',
+    data: ['Device push token', 'Notification content (no customer details)'],
+    region: 'United States',
+    status: 'active',
+    engagement: 'ours',
+    dpaUrl: null,
+    envPrefixes: ['APNS_'],
+  },
+  {
+    id: 'web-push',
+    name: 'Browser push services (Google, Mozilla, Apple, Microsoft)',
+    purpose: 'Deliver web push notifications to the browser you turned them on in.',
+    data: ['Browser push endpoint', 'Encrypted notification content (no customer details)'],
+    region: 'Global',
+    status: 'active',
+    engagement: 'ours',
+    dpaUrl: null,
+    envPrefixes: ['VAPID_', 'PUSH_ENABLED'],
+  },
+  {
+    id: 'cloudflare-ai-gateway',
+    name: 'Cloudflare, Inc. (AI Gateway)',
+    purpose: 'Routes in-app assistant requests to the model provider. Request logging is off.',
+    data: ['Assistant questions and lookup results, with phone numbers, emails, addresses and tax ids replaced by placeholders'],
+    region: 'Global',
+    status: 'active',
+    engagement: 'ours',
+    when: 'Only when a business has the assistant turned on.',
+    dpaUrl: null,
+    envPrefixes: ['CF_AI_GATEWAY_', 'CF_AIG_'],
+  },
+  {
+    id: 'openrouter',
+    name: 'OpenRouter, Inc.',
+    purpose: 'Runs the in-app assistant’s language model, only with model hosts that neither keep nor train on requests.',
+    data: ['Assistant questions and lookup results, with phone numbers, emails, addresses and tax ids replaced by placeholders'],
+    region: 'United States',
+    status: 'active',
+    engagement: 'ours',
+    when: 'Only when a business has the assistant turned on.',
+    dpaUrl: null,
+    envPrefixes: ['OPENROUTER_'],
+  },
+  {
+    id: 'groq',
+    name: 'Groq, Inc.',
+    purpose: 'Assistant model provider supported by the code. Switched off: no data is sent to it.',
+    data: ['None while switched off'],
+    region: 'United States',
+    status: 'standby',
+    engagement: 'ours',
+    dpaUrl: null,
+    envPrefixes: ['GROQ_'],
+  },
+  {
+    id: 'cerebras',
+    name: 'Cerebras Systems Inc.',
+    purpose: 'Assistant model provider supported by the code. Switched off: no data is sent to it.',
+    data: ['None while switched off'],
+    region: 'United States',
+    status: 'standby',
+    engagement: 'ours',
+    dpaUrl: null,
+    envPrefixes: ['CEREBRAS_'],
+  },
+  {
+    id: 'twilio',
+    name: 'Twilio Inc.',
+    purpose: 'Text-message provider supported by the code. Not configured: no messages or numbers are sent to it.',
+    data: ['None while not configured'],
+    region: 'United States',
+    status: 'standby',
+    engagement: 'ours',
+    dpaUrl: null,
+    // Read through the config service (TWILIO_*), not listed in .env.example.
+    envPrefixes: [],
+  },
+  {
+    id: 'map-tiles',
+    name: 'OpenStreetMap Foundation (map tiles)',
+    purpose: 'Draws the map when a delivery location is picked or a delivery is tracked.',
+    data: ['IP address and the map area requested (no name or phone)'],
+    region: 'United Kingdom and global',
+    status: 'active',
+    engagement: 'ours',
+    dpaUrl: null,
+    envPrefixes: [],
+  },
+  {
+    id: 'plausible',
+    name: 'Plausible Insights OÜ',
+    purpose: 'Counts visits to this website, without cookies.',
+    data: ['Page views counted without cookies or stored IP addresses'],
+    region: 'European Union',
+    status: 'active',
+    engagement: 'ours',
+    dpaUrl: null,
+    envPrefixes: [],
+  },
+  {
+    id: 'restaurant-gateways',
+    name: 'Razorpay or Stripe, on the restaurant’s own account',
+    purpose: 'Take a guest’s online payment for the restaurant. The restaurant contracts with them directly.',
+    data: ['Payment references; card and UPI details stay with the provider'],
+    region: 'India (Razorpay), global (Stripe)',
+    status: 'active',
+    engagement: 'restaurant',
+    dpaUrl: null,
+    envPrefixes: [],
+  },
+];
+
+/**
+ * `.env.example` variables that configure our own behaviour, not a third
+ * party, matched by prefix. Anything not here and not claimed by an entry in
+ * `SUBPROCESSORS` fails the drift test.
+ */
+export const NON_PROVIDER_ENV: readonly string[] = [
+  'AGENT_',
+  'AI_PROVIDERS_DISCLOSED',
+  'AI_PROVIDER_FAKE',
+  'AI_TENANT_ENABLE',
+  'AI_TOOL_APPROVAL_SECRET',
+  'APP_NAME',
+  'AUTH_',
+  'BETTER_AUTH_',
+  'BILLING_',
+  'BLIND_INDEX_',
+  'BULLMQ_',
+  'CUSTOMER_AUTH_BASE_URL',
+  'CUSTOMER_AUTH_SECRET',
+  // Phone sign-in is off at launch; only the console SMS sender exists.
+  'CUSTOMER_PHONE_OTP',
+  'SMS_',
+  'DATABASE_POOL_',
+  'DESKTOP_UPDATE_',
+  'EMAIL_MARK_URL',
+  'FIELD_ENCRYPTION_',
+  'HTTP_',
+  'LOG_LEVELS',
+  'MARKETING_URL',
+  'NATIVE_',
+  'NODE_ENV',
+  'OFFLINE_GRANT_',
+  // Our own seller identity on platform invoices.
+  'PLATFORM_',
+  'PORT',
+  'SECURITY_CONTACT_EMAIL',
+  'SESSION_',
+  'SUPER_ADMIN_',
+  'SUPPORT_EMAIL',
+  'TENANT_ISOLATION_',
+  'TRUST_',
+];
+
+/** The entry (or `'config'`) that claims an env var, or null when none does. */
+export function envFamilyOf(name: string): string | null {
+  for (const s of SUBPROCESSORS) {
+    if (s.envPrefixes.some((p) => name.startsWith(p))) return s.id;
+  }
+  return NON_PROVIDER_ENV.some((p) => name.startsWith(p)) ? 'config' : null;
+}
+
+/**
+ * A planned sub-processor change, announced to subscribed owners at least 30
+ * days before `effectiveFrom` (DPA §6). Append-only: an entry is announced
+ * once (recorded as a `subprocessor.change_notice` platform audit row).
+ */
+export interface SubprocessorChange {
+  /** Stable id, e.g. `2026-11-add-msg91`. */
+  readonly id: string;
+  readonly kind: 'add' | 'remove' | 'change';
+  readonly subprocessor: string;
+  readonly summary: string;
+  /** YYYY-MM-DD; must be ≥ 30 days after the announcement. */
+  readonly effectiveFrom: string;
+}
+
+/** Notice period before a new sub-processor starts receiving data. */
+export const SUBPROCESSOR_NOTICE_DAYS = 30;
+
+export const SUBPROCESSOR_CHANGES: readonly SubprocessorChange[] = [];
+
+// ── Retention (interim, until compliance PR-3) ────────────────────────────
+
+export interface RetentionRow {
+  readonly data: string;
+  readonly rule: string;
+  /** Still waiting on legal confirmation. */
+  readonly pendingLegal?: boolean;
+}
+
+/**
+ * The proposed defaults from the compliance plan's PR-3 section, shown on the
+ * privacy page as an interim table. PR-3 replaces this with `RETENTION_POLICY`
+ * (the table the sweeps run from) and the page reads that instead.
+ */
+export const INTERIM_RETENTION: readonly RetentionRow[] = [
+  { data: 'Staff sign-in sessions (IP address, device)', rule: 'Deleted 30 days after the session expires' },
+  { data: 'Notification delivery logs', rule: '90 days' },
+  { data: 'Receipt recipients (email or phone a receipt was sent to)', rule: 'Removed after 90 days' },
+  { data: 'Delivery contact details', rule: 'Removed 90 days after delivery' },
+  { data: 'Reservation and waitlist contact details', rule: 'Removed 180 days after the booking or visit date' },
+  {
+    data: 'Guest contact details copied onto orders and payments',
+    rule: 'Removed after 3 years; invoice and GST fields kept 8 years',
+    pendingLegal: true,
+  },
+  {
+    data: 'A restaurant’s inactive guest records',
+    rule: 'Set by the restaurant (off unless it turns it on); erased with 48 hours’ notice to the owner',
+  },
+  { data: 'Daily-summary recipients of people who left a business', rule: 'Deleted 30 days after they leave' },
+  { data: 'Consent and notice records', rule: 'Kept while the account exists, then 3 years as proof' },
+  { data: 'Audit logs', rule: 'At least 1 year; deleted after 2 years unless needed for a legal claim' },
+  { data: 'Payment webhook records', rule: '90 days' },
+  { data: 'Assistant conversations', rule: '30 days after you delete them, or 180 days after the last message' },
+  { data: 'Platform (subscription) invoices', rule: '8 years, as tax law requires' },
+  { data: 'A deleted account', rule: 'Erased 30 days after the request (you can cancel until then)' },
+];
