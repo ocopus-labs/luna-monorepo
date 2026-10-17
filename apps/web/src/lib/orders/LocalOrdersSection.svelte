@@ -1,6 +1,5 @@
 <script lang="ts">
   import { formatTime, localOrderLabel, type LocalOrderView } from '@ocopus/client-core';
-  import { localOrderClosed } from '@ocopus/domain/browser';
   import { StatusBadge } from '@ocopus/ui';
   import { orderStatus, placeLabel } from './format';
 
@@ -23,7 +22,9 @@
   const rows = $derived(
     views
       .filter(
-        (v) => v.pendingCount > 0 || (v.order.source === 'local' && !localOrderClosed(v.order)),
+        // Only work the server doesn't have yet: a synced order closed online
+        // keeps an open local copy forever (its close never went through the outbox).
+        (v) => v.pendingCount > 0,
       )
       .toSorted((a, b) => b.order.createdAt.localeCompare(a.order.createdAt)),
   );

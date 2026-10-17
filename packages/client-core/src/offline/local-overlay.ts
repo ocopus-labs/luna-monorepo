@@ -184,14 +184,16 @@ export interface LocalSeat {
 
 /**
  * Tables with an open order on this device (OFF-04b): offline, the floor
- * and the till show them taken at once. Only open orders on a table; the
- * server's own status wins wherever it already shows the table taken.
+ * and the till show them taken at once. Only open orders on a table with
+ * work the server doesn't have yet: once every command is synced the
+ * server's table status is the truth (an order closed online, outside the
+ * outbox, never closes its local copy; it must not keep the table taken).
  */
 export function localSeats(views: readonly LocalOrderView[]): Map<string, LocalSeat> {
   const out = new Map<string, LocalSeat>();
   for (const v of views) {
     const o = v.order;
-    if (!o.tableId || CLOSED.has(o.status)) continue;
+    if (v.pendingCount <= 0 || !o.tableId || CLOSED.has(o.status)) continue;
     const total = Number(o.pricing?.total);
     out.set(o.tableId, {
       orderId: o.id,
