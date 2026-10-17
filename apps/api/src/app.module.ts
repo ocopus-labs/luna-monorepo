@@ -89,6 +89,8 @@ import { MediaModule } from './modules/media';
 import { CapabilitiesModule } from './modules/capabilities';
 import { SyncStateModule } from './modules/sync-state';
 import { TelemetryModule } from './modules/telemetry';
+import { AuditIntegrityModule } from './modules/audit-integrity';
+import { SecurityIncidentModule } from './modules/security-incident';
 
 @Module({
   imports: [
@@ -152,6 +154,8 @@ import { TelemetryModule } from './modules/telemetry';
     CapabilitiesModule,
     SyncStateModule,
     TelemetryModule,
+    AuditIntegrityModule,
+    SecurityIncidentModule,
     MenuModule,
     OrderModule,
     PaymentModule,

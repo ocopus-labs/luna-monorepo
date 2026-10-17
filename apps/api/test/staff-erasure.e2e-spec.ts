@@ -21,6 +21,7 @@ import {
 } from 'src/modules/auth/anonymization.service';
 import { DataRetentionService } from 'src/modules/auth/data-retention.service';
 import type { CloudinaryService } from 'src/lib/common/upload';
+import { deleteTestAuditRows } from './helpers/audit-maintenance';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -272,7 +273,7 @@ d('compliance PR-1 on pos_test', () => {
     await prisma.consentRecord.deleteMany({ where: { userId: { in: ids } } });
     await prisma.apiKey.deleteMany({ where: { restaurantId: businessId } });
     await prisma.twoFactor.deleteMany({ where: { userId: { in: ids } } });
-    await prisma.auditLog.deleteMany({ where: { restaurantId: businessId } });
+    await deleteTestAuditRows(prisma, [businessId]);
     await prisma.order.deleteMany({ where: { restaurantId: businessId } });
     await prisma.table.deleteMany({ where: { restaurantId: businessId } });
     await prisma.businessUser.deleteMany({

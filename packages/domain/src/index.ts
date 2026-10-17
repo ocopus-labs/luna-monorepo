@@ -52,6 +52,7 @@ export * from './hub-runtime';
 export * from './sync-receipt';
 export * from './media';
 export * from './client-telemetry';
+export * from './incidents';
 export * from './nav-capabilities';
 export * from './onboarding-capabilities';
 export * from './ui-capabilities';

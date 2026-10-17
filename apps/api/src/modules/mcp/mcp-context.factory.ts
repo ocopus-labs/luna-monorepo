@@ -143,11 +143,14 @@ export class McpContextFactory {
    * Writing the intent *first* gets the guarantee without that hazard. If this
    * throws, nothing has been changed yet and retrying is safe.
    *
-   * The row starts at `status: 'attempted'` and `completeIntent` moves it to
-   * `completed` or `failed`. A row left at `attempted` is therefore an explicit,
-   * queryable statement that a state-changing call started and its outcome was
-   * never observed — the process died, or the outcome write failed — rather
-   * than something an auditor has to infer from an absence.
+   * The row says `status: 'attempted'`; `completeIntent` appends an outcome
+   * row (`<action>.outcome`, `details.intentId` pointing back) with
+   * `completed` or `failed`. Audit rows are append-only at the database
+   * (compliance PR-6 hash chain), so the intent is never edited. An intent
+   * with no outcome row is an explicit, queryable statement that a
+   * state-changing call started and its outcome was never observed — the
+   * process died, or the outcome write failed — rather than something an
+   * auditor has to infer from an absence.
    *
    * This is still not the same as writing inside the service's own transaction.
    * Prisma has no ambient transaction context here, so that would mean either
@@ -186,12 +189,13 @@ export class McpContextFactory {
   }
 
   /**
-   * Close out an intent row with what actually happened.
+   * Record what actually happened to an intent, as a new row beside it.
    *
    * Best-effort by necessity — it runs after the tool has already changed the
    * data, so throwing here would report a failure for something that succeeded.
-   * That is exactly why the row exists in its `attempted` state first: the
-   * worst case is a row that overstates uncertainty, never one that is missing.
+   * That is exactly why the intent row exists first: the worst case is an
+   * intent without an outcome, which overstates uncertainty, never a call
+   * with no record at all.
    */
   async completeIntent(
     auditLogId: string,
@@ -202,27 +206,43 @@ export class McpContextFactory {
     },
   ): Promise<void> {
     try {
-      const existing = await this.prisma.auditLog.findUnique({
+      const intent = await this.prisma.auditLog.findUnique({
         where: { id: auditLogId },
-        select: { details: true },
+        select: {
+          restaurantId: true,
+          userId: true,
+          action: true,
+          resource: true,
+          resourceId: true,
+          details: true,
+        },
       });
+      if (!intent) throw new Error('intent row not found');
+      const details =
+        intent.details && typeof intent.details === 'object'
+          ? (intent.details as Record<string, unknown>)
+          : {};
 
-      await this.prisma.auditLog.update({
-        where: { id: auditLogId },
+      await this.prisma.auditLog.create({
         data: {
+          restaurantId: intent.restaurantId,
+          userId: intent.userId,
+          action: `${intent.action}.outcome`,
+          resource: intent.resource,
+          resourceId: intent.resourceId,
           details: {
-            ...(existing?.details && typeof existing.details === 'object'
-              ? (existing.details as Record<string, unknown>)
-              : {}),
+            intentId: auditLogId,
+            tool: (details.tool as string | undefined) ?? null,
+            source: (details.source as string | undefined) ?? null,
             status: outcome.status,
             durationMs: outcome.durationMs,
             ...(outcome.error ? { error: outcome.error } : {}),
-          } as never,
+          },
         },
       });
     } catch (err) {
       this.logger.error(
-        `Failed to close audit intent ${auditLogId}: ` +
+        `Failed to record the outcome of audit intent ${auditLogId}: ` +
           (err instanceof Error ? err.message : String(err)),
       );
     }
