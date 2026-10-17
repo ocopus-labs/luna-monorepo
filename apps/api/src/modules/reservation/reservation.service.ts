@@ -25,6 +25,7 @@ import {
   encryptField,
   decryptField,
   isEncryptionEnabled,
+  phoneIndexFor,
 } from 'src/lib/crypto';
 import { ORDER_TABLE_INCLUDE } from 'src/lib/tables/table-projection';
 
@@ -94,8 +95,10 @@ export class ReservationService {
    */
   private decrypt<T extends Record<string, any> | null>(reservation: T): T {
     if (!reservation) return reservation;
+    // The blind index never leaves the service (compliance PR-2).
+    const { phoneIndex: _idx, ...rest } = reservation as Record<string, any>;
     return {
-      ...reservation,
+      ...(rest as T),
       ...(reservation.customerPhone != null && {
         customerPhone: decryptField(reservation.customerPhone),
       }),
@@ -187,6 +190,8 @@ export class ReservationService {
         tableId: dto.tableId || null,
         customerName: dto.customerName,
         customerPhone: this.encContact(dto.customerPhone),
+        // Blind index beside the sealed phone (compliance PR-2).
+        phoneIndex: phoneIndexFor(dto.customerPhone),
         customerEmail: this.encContact(dto.customerEmail),
         partySize: dto.partySize,
         reservationDate: dto.reservationDate,
@@ -327,8 +332,10 @@ export class ReservationService {
       updateData.tableId = dto.tableId || null;
     }
     if (dto.customerName) updateData.customerName = dto.customerName;
-    if (dto.customerPhone !== undefined)
+    if (dto.customerPhone !== undefined) {
+      updateData.phoneIndex = phoneIndexFor(dto.customerPhone);
       updateData.customerPhone = this.encContact(dto.customerPhone);
+    }
     if (dto.customerEmail !== undefined)
       updateData.customerEmail = this.encContact(dto.customerEmail);
     if (dto.partySize !== undefined) updateData.partySize = dto.partySize;

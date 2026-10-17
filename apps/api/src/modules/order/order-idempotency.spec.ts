@@ -50,6 +50,8 @@ jest.mock('src/lib/events', () => ({
 }));
 
 import { ConflictException } from '@nestjs/common';
+import { randomBytes } from 'crypto';
+import { isCiphertextEnvelope, openContact, openText } from 'src/lib/crypto';
 import { OrderService } from './order.service';
 import { createFakeOrderStore } from '../../../test/helpers/fake-order-store';
 
@@ -273,6 +275,44 @@ describe('POS createOrder: a delivery order gets its pending delivery (BE-DLV-01
     await expect(create(service, deliveryCart())).rejects.toThrow('boom');
     expect(store.orders).toHaveLength(0);
     expect(store.sideEffects).toHaveLength(0);
+  });
+
+  it('with the keys on, the order and delivery copies are sealed and the money is identical (compliance PR-2)', async () => {
+    const plain = setup();
+    const { order: base } = await create(plain.service, deliveryCart());
+
+    const saved = {
+      FIELD_ENCRYPTION_KEY: process.env.FIELD_ENCRYPTION_KEY,
+      BLIND_INDEX_KEY: process.env.BLIND_INDEX_KEY,
+    };
+    process.env.FIELD_ENCRYPTION_KEY = randomBytes(32).toString('hex');
+    process.env.BLIND_INDEX_KEY = randomBytes(24).toString('hex');
+    try {
+      const { service, store } = setup();
+      const { order } = await create(service, deliveryCart());
+      const info = order.customerInfo as Record<string, unknown>;
+      expect(isCiphertextEnvelope(info.phone as string)).toBe(true);
+      expect(isCiphertextEnvelope(info.address as string)).toBe(true);
+      expect(info.name).toBe('Asha');
+      expect(info.phoneLast4).toBe('0001');
+      expect(openContact(info).address).toEqual({
+        street: '12 MG Road',
+        city: 'Pune',
+        postalCode: '411001',
+      });
+      const row = store.sideEffects.find((e) => e.table === 'delivery')!.data;
+      expect(openText(row.customerPhone)).toBe('+919800000001');
+      expect(openText(row.customerAddress)).toBe('12 MG Road, Pune, 411001');
+      // Totals, tax and what is due: exactly as with encryption off.
+      expect(order.pricing).toEqual(base.pricing);
+      expect(Number(order.balanceDue)).toBe(Number(base.balanceDue));
+      expect(order.invoiceNumber ?? null).toBe(base.invoiceNumber ?? null);
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
   });
 
   it('takeaway orders get no delivery row', async () => {

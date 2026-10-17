@@ -11,6 +11,7 @@ import {
   createPendingDelivery,
   formatDeliveryAddress,
 } from './delivery-record';
+import { openContact, openText, presentOrderContact } from 'src/lib/crypto';
 
 const VALID_TRANSITIONS: Record<string, string[]> = {
   pending: ['assigned'],
@@ -20,6 +21,25 @@ const VALID_TRANSITIONS: Record<string, string[]> = {
 };
 
 const TERMINAL_STATUSES = ['delivered', 'failed', 'cancelled'];
+
+/**
+ * A delivery as the board and the rider see it (compliance PR-2): the guest's
+ * phone and address decrypted, the included order's contact masked.
+ */
+function presentDelivery<T>(delivery: T): T {
+  if (!delivery || typeof delivery !== 'object') return delivery;
+  const d = delivery as Record<string, unknown>;
+  return {
+    ...d,
+    ...(typeof d.customerPhone === 'string' && {
+      customerPhone: openText(d.customerPhone),
+    }),
+    ...(typeof d.customerAddress === 'string' && {
+      customerAddress: openText(d.customerAddress),
+    }),
+    ...(d.order != null && { order: presentOrderContact(d.order) }),
+  } as T;
+}
 
 @Injectable()
 export class DeliveryService {
@@ -136,7 +156,9 @@ export class DeliveryService {
       let deliveryId: string;
       if (!existing) {
         // An order from before deliveries were created with the order.
-        const info = (order.customerInfo ?? {}) as {
+        // Sealed copies (compliance PR-2): open, then createPendingDelivery
+        // seals its own.
+        const info = openContact(order.customerInfo) as {
           name?: string;
           phone?: string;
           address?: Parameters<typeof formatDeliveryAddress>[0];
@@ -146,9 +168,10 @@ export class DeliveryService {
           restaurantId: businessId,
           orderId,
           customerName: info.name,
-          customerPhone: info.phone,
+          customerPhone: typeof info.phone === 'string' ? info.phone : null,
           customerAddress:
-            order.deliveryAddress || formatDeliveryAddress(info.address),
+            openText(order.deliveryAddress) ||
+            formatDeliveryAddress(info.address),
           deliveryFee: Number(pricing.deliveryFee ?? 0),
           notes: order.deliveryNotes,
         });
@@ -179,7 +202,7 @@ export class DeliveryService {
       `Delivery assigned: order=${orderId} driver=${driverId} delivery=${delivery?.id}`,
     );
 
-    return delivery;
+    return presentDelivery(delivery);
   }
 
   /**
@@ -269,11 +292,11 @@ export class DeliveryService {
 
     this.logger.log(`Delivery ${deliveryId} status updated to '${status}'`);
 
-    return updated;
+    return presentDelivery(updated);
   }
 
   async getActiveDeliveries(businessId: string) {
-    return this.prisma.delivery.findMany({
+    const rows = await this.prisma.delivery.findMany({
       where: {
         restaurantId: businessId,
         status: { notIn: TERMINAL_STATUSES },
@@ -285,6 +308,7 @@ export class DeliveryService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    return rows.map((d) => presentDelivery(d));
   }
 
   async trackDelivery(trackingToken: string) {
@@ -310,7 +334,7 @@ export class DeliveryService {
     return {
       id: delivery.id,
       status: delivery.status,
-      customerAddress: delivery.customerAddress,
+      customerAddress: openText(delivery.customerAddress),
       customerName: delivery.customerName,
       deliveryFee: delivery.deliveryFee,
       estimatedMinutes: delivery.estimatedMinutes,

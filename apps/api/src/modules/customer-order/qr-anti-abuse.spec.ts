@@ -38,6 +38,8 @@ jest.mock('src/modules/order/order.service', () => ({
   OrderService: class OrderService {},
 }));
 jest.mock('src/lib/crypto', () => ({
+  // The real guest-contact sealing (compliance PR-2).
+  ...jest.requireActual('src/lib/crypto/contact-seal'),
   buildEncryptedCustomerPii: () => ({ phone: 'enc' }),
   customerPhoneIndex: () => 'idx',
   // The real find-or-create (E.164 + index lookup, P2002 re-read): it only

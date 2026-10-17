@@ -3,6 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { OrderStatusChangedEvent } from 'src/lib/events/order.events';
 import { NotificationService } from './notification.service';
 import { primaryFrontendUrl, normalizePhone } from 'src/lib/common/utils';
+import { openContact } from 'src/lib/crypto';
 
 /**
  * Sends transactional SMS to online-ordering customers as their order moves
@@ -26,7 +27,8 @@ export class OrderNotificationListener {
       const order = event.order as OrderLike | undefined;
       if (!order || order.orderChannel !== 'online') return;
 
-      const info = (order.customerInfo ?? {}) as CustomerInfo;
+      // Sealed at rest (compliance PR-2): opened only to send.
+      const info = openContact(order.customerInfo) as CustomerInfo;
       const phone = toSendablePhone(info.phone);
       if (!phone) return;
 

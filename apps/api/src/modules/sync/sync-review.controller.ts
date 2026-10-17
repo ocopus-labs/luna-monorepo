@@ -12,7 +12,9 @@ import {
   Req,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
 } from '@nestjs/common';
+import { GuestContactInterceptor } from 'src/lib/common';
 import type { Request } from 'express';
 import {
   BusinessRoles,
@@ -35,6 +37,7 @@ import {
  * rule), and acknowledging is a manager's call. Feature `pos`, like the sync
  * endpoint that produces the flags.
  */
+@UseInterceptors(GuestContactInterceptor)
 @Controller('business/:businessId/sync/reviews')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class SyncReviewController {

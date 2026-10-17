@@ -29,6 +29,9 @@ import {
 } from '@nestjs/common';
 import { PaymentService } from './payment.service';
 import { requestFingerprint } from 'src/lib/common/utils/idempotency.util';
+import { randomBytes } from 'crypto';
+import { isCiphertextEnvelope } from 'src/lib/crypto/field-encryption';
+import { openContact, openJson } from 'src/lib/crypto/contact-seal';
 
 /**
  * Money-path regression tests. Focus: the idempotency guarantees added in the
@@ -203,6 +206,49 @@ describe('PaymentService.createPayment — idempotency (Bug 2)', () => {
     );
     // Non-cash payment must not touch the cash drawer.
     expect(cashDrawerService.recordTransaction).not.toHaveBeenCalled();
+  });
+
+  it('stores the guest contact and billing address sealed; amount and tax unchanged (compliance PR-2)', async () => {
+    const saved = {
+      FIELD_ENCRYPTION_KEY: process.env.FIELD_ENCRYPTION_KEY,
+      BLIND_INDEX_KEY: process.env.BLIND_INDEX_KEY,
+    };
+    process.env.FIELD_ENCRYPTION_KEY = randomBytes(32).toString('hex');
+    process.env.BLIND_INDEX_KEY = randomBytes(24).toString('hex');
+    try {
+      const plain = makeMocks();
+      plain.prisma.payment.findFirst.mockResolvedValue(null);
+      plain.prisma.order.findFirst.mockResolvedValue(anOrder());
+      await plain.service.createPayment('r-1', 'staff-1', dto);
+      const base = plain.tx.payment.create.mock.calls[0][0].data;
+
+      const { service, prisma, tx } = makeMocks();
+      prisma.payment.findFirst.mockResolvedValue(null);
+      prisma.order.findFirst.mockResolvedValue(anOrder());
+      const withContact = {
+        ...dto,
+        customerInfo: { name: 'Asha', phone: '+919876543210', email: 'a@b.co' },
+        billingAddress: { line1: '12 MG Road', city: 'Pune' },
+      };
+      await service.createPayment('r-1', 'staff-1', withContact as any);
+      const data = tx.payment.create.mock.calls[0][0].data;
+
+      expect(isCiphertextEnvelope(data.customerInfo.phone)).toBe(true);
+      expect(isCiphertextEnvelope(data.customerInfo.email)).toBe(true);
+      expect(data.customerInfo.name).toBe('Asha');
+      expect(isCiphertextEnvelope(data.billingAddress)).toBe(true);
+      expect(openJson(data.billingAddress)).toEqual(withContact.billingAddress);
+      expect(openContact(data.customerInfo).phone).toBe('+919876543210');
+      // The money fields are exactly those of the same payment without contact.
+      expect(data.amount).toBe(base.amount);
+      expect(data.taxDetails).toEqual(base.taxDetails);
+      expect(data.method).toBe(base.method);
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
   });
 
   it('rethrows non-idempotency transaction errors unchanged', async () => {

@@ -83,7 +83,15 @@ function makeMocks(
     payment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     delivery: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     receiptDelivery: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-    customer: { update: jest.fn().mockResolvedValue({}) },
+    customer: {
+      update: jest.fn().mockResolvedValue({}),
+      // The phone blind index the reservation/waitlist redaction matches on.
+      findMany: jest
+        .fn()
+        .mockResolvedValue([{ restaurantId: 'r-1', phoneIndex: 'idx-1' }]),
+    },
+    reservation: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
+    waitlistEntry: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
@@ -267,14 +275,43 @@ describe('CustomerDsrService', () => {
       );
 
       // Copies redacted for this customer's orders only.
+      // Linked orders, plus walk-in orders carrying the phone index (PR-2).
       expect(tx.order.findMany.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
-        customerId: { in: ['c-1'] },
+        OR: [
+          { restaurantId: 'r-1', customerId: { in: ['c-1'] } },
+          {
+            restaurantId: 'r-1',
+            OR: [{ customerInfo: { path: ['phoneIndex'], equals: 'idx-1' } }],
+          },
+        ],
       });
       expect(tx.order.updateMany.mock.calls[0][0].data).toEqual({
         customerInfo: { name: 'Erased customer' },
         deliveryAddress: null,
       });
+      // Reservations and waitlist entries (no customer id) by the phone
+      // blind index, in this business only (compliance PR-2).
+      expect(tx.reservation.updateMany).toHaveBeenCalledWith({
+        where: { restaurantId: 'r-1', phoneIndex: { in: ['idx-1'] } },
+        data: {
+          customerName: 'Erased customer',
+          customerPhone: null,
+          customerEmail: null,
+          phoneIndex: null,
+        },
+      });
+      expect(tx.waitlistEntry.updateMany).toHaveBeenCalledWith({
+        where: { restaurantId: 'r-1', phoneIndex: { in: ['idx-1'] } },
+        data: {
+          customerName: 'Erased customer',
+          customerPhone: null,
+          phoneIndex: null,
+        },
+      });
+      // The index is read before eraseCustomerPii nulls it.
+      expect(tx.customer.findMany.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.$executeRaw.mock.invocationCallOrder.at(-1)!,
+      );
 
       // The per-row crypto-erase, bounded to this business and customer.
       const [strings, ...values] = tx.$executeRaw.mock.calls[0] as [

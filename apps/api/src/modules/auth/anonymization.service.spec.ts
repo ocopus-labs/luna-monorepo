@@ -584,6 +584,8 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
       receiptDelivery: {
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
+      reservation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      waitlistEntry: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       $executeRaw: jest.fn().mockResolvedValue(6),
       devicePinUser: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       session: { deleteMany: jest.fn() },
@@ -634,11 +636,9 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
 
     await run(tx);
 
-    expect(tx.order.findMany.mock.calls[0][0]).toMatchObject({
-      where: {
-        restaurantId: { in: ['r-1', 'r-2'] },
-        customerId: { not: null },
-      },
+    // Every guest copy of those deleted businesses, walk-ins included (PR-2).
+    expect(tx.order.findMany.mock.calls[0][0].where).toEqual({
+      restaurantId: { in: ['r-1', 'r-2'] },
     });
     expect(tx.order.updateMany.mock.calls[0][0]).toMatchObject({
       where: { restaurantId: { in: ['r-1', 'r-2'] } },
@@ -650,6 +650,13 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
     expect(tx.order.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
       tx.$executeRaw.mock.invocationCallOrder[0],
     );
+    // Their reservations and waitlist entries go too (compliance PR-2).
+    expect(tx.reservation.updateMany.mock.calls[0][0].where).toEqual({
+      restaurantId: { in: ['r-1', 'r-2'] },
+    });
+    expect(tx.waitlistEntry.updateMany.mock.calls[0][0].where).toEqual({
+      restaurantId: { in: ['r-1', 'r-2'] },
+    });
   });
 
   it('owns no business: no customer erase at all', async () => {

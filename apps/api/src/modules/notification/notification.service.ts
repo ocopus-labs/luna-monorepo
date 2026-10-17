@@ -3,6 +3,13 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { maskPhone } from 'src/lib/common/utils/pii-mask';
+import { openText, sealText } from 'src/lib/crypto';
+import { createHash } from 'crypto';
+
+/** SHA-256 lookup key of a legacy device token (the token is ciphertext). */
+export function deviceTokenHash(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
 
 @Injectable()
 export class NotificationService {
@@ -61,13 +68,17 @@ export class NotificationService {
 
     const logs = [];
     for (const token of tokens) {
+      // Sealed at rest (compliance PR-2): opened only for the send job.
+      const raw = openText(token.token) ?? '';
+      if (!raw) continue;
       const log = await this.prisma.notificationLog.create({
         data: {
           restaurantId,
           recipientId: userId,
           type: 'push',
           channel: 'firebase',
-          recipient: token.token,
+          // Never the token: a short prefix of its hash identifies the device.
+          recipient: `device:${(token.tokenHash ?? deviceTokenHash(raw)).slice(0, 12)}`,
           subject: title,
           body,
           status: 'pending',
@@ -77,7 +88,7 @@ export class NotificationService {
       await this.pushQueue.add('send-push', {
         restaurantId,
         recipientId: userId,
-        token: token.token,
+        token: raw,
         title,
         body,
         data,
@@ -97,16 +108,38 @@ export class NotificationService {
     token: string,
     platform: string,
   ) {
-    return this.prisma.deviceToken.upsert({
-      where: { userId_token: { userId, token } },
-      create: { userId, restaurantId, token, platform },
-      update: { active: true, platform, restaurantId },
+    // The token is sealed; its SHA-256 is the lookup key (compliance PR-2).
+    // A row from before the backfill is matched by its plaintext once.
+    const tokenHash = deviceTokenHash(token);
+    await this.prisma.deviceToken.updateMany({
+      where: { userId, token, tokenHash: null },
+      data: { tokenHash, token: sealText(token, { untrusted: true }) ?? token },
     });
+    const row = await this.prisma.deviceToken.upsert({
+      where: { userId_tokenHash: { userId, tokenHash } },
+      create: {
+        userId,
+        restaurantId,
+        token: sealText(token, { untrusted: true }) ?? token,
+        tokenHash,
+        platform,
+      },
+      update: { active: true, platform, restaurantId },
+      select: {
+        id: true,
+        platform: true,
+        active: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+    return row;
   }
 
   async removeDevice(userId: string, token: string) {
+    const tokenHash = deviceTokenHash(token);
     return this.prisma.deviceToken.updateMany({
-      where: { userId, token },
+      where: { userId, OR: [{ tokenHash }, { token, tokenHash: null }] },
       data: { active: false },
     });
   }

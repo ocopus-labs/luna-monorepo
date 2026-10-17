@@ -93,7 +93,12 @@ import {
   phoneKey,
   requestFingerprint,
 } from 'src/lib/common';
-import { findOrCreateCustomerByPhone } from 'src/lib/crypto';
+import {
+  findOrCreateCustomerByPhone,
+  sealContact,
+  sealText,
+  openText,
+} from 'src/lib/crypto';
 import type { OrderingSettings, OnlineOrderingConfig } from './interfaces';
 import {
   DEFAULT_ORDERING_SETTINGS,
@@ -934,22 +939,29 @@ export class OnlineOrderService {
             orderSource: 'online',
             orderType: dto.orderType,
             orderChannel: 'online',
-            deliveryAddress: dto.deliveryAddress || null,
+            deliveryAddress: sealText(dto.deliveryAddress || null, {
+              untrusted: true,
+            }),
             deliveryNotes: dto.deliveryNotes || null,
             // The indexed column the track routes look up; the JSON copy
             // stays for older readers.
             trackingToken,
-            customerInfo: {
-              name: dto.customerName,
-              phone: dto.customerPhone,
-              email: dto.customerEmail || null,
-              trackingToken,
-              paymentMethod: dto.paymentMethod,
-              // The account that placed it: only that account sees the
-              // tracking token in its history (the per-restaurant Customer
-              // may be shared through an unverified phone).
-              endCustomerId: (endCustomer?.id as string | undefined) ?? null,
-            } as object,
+            // Phone and email sealed at rest (compliance PR-2); the
+            // JSON-path keys (trackingToken, paymentMethod) stay readable.
+            customerInfo: sealContact(
+              {
+                name: dto.customerName,
+                phone: dto.customerPhone,
+                email: dto.customerEmail || null,
+                trackingToken,
+                paymentMethod: dto.paymentMethod,
+                // The account that placed it: only that account sees the
+                // tracking token in its history (the per-restaurant Customer
+                // may be shared through an unverified phone).
+                endCustomerId: (endCustomer?.id as string | undefined) ?? null,
+              },
+              { untrusted: true },
+            ) as object,
             items: orderItems as unknown as object[],
             pricing: pricing as unknown as object,
             discountsApplied,
@@ -1053,7 +1065,7 @@ export class OnlineOrderService {
         discountsApplied: publicOrderDiscounts(order.discountsApplied),
         orderType: order.orderType,
         orderChannel: order.orderChannel,
-        deliveryAddress: order.deliveryAddress,
+        deliveryAddress: openText(order.deliveryAddress),
         deliveryNotes: order.deliveryNotes,
         createdAt: order.createdAt,
       },
@@ -1113,7 +1125,7 @@ export class OnlineOrderService {
         discountsApplied: publicOrderDiscounts(order.discountsApplied),
         orderType: order.orderType,
         orderChannel: order.orderChannel,
-        deliveryAddress: order.deliveryAddress,
+        deliveryAddress: openText(order.deliveryAddress),
         deliveryNotes: order.deliveryNotes,
         createdAt: order.createdAt,
       },

@@ -27,6 +27,28 @@ import {
   type TableUpdateReason,
 } from '@ocopus/domain';
 import { AuditLogService, businessToday } from 'src/lib/common';
+import { openText } from 'src/lib/crypto';
+
+/**
+ * A table's included reservations with the guest contact decrypted and the
+ * blind index dropped, as `ReservationService` returns them (PR-2). Never
+ * ciphertext or an index on the wire.
+ */
+function openTableReservations<T>(table: T): T {
+  const t = table as T & { reservations?: unknown };
+  if (!Array.isArray(t.reservations)) return table;
+  return {
+    ...t,
+    reservations: t.reservations.map((r: Record<string, unknown>) => {
+      const { phoneIndex: _idx, ...rest } = r;
+      return {
+        ...rest,
+        customerPhone: openText(r.customerPhone as string | null),
+        customerEmail: openText(r.customerEmail as string | null),
+      };
+    }),
+  };
+}
 import { emitFloorUpdated, emitTableUpdated } from 'src/lib/events';
 import {
   assertSeatLayout,
@@ -288,7 +310,7 @@ export class TableService {
     const withTotals = await this.attachLiveSessionTotals(restaurantId, tables);
     // BE-OO-26: no session PIN or device hashes past the service; the
     // controllers also apply the staff allow-list (`presentTable`).
-    return withTotals.map((t) => redactTableQr(t));
+    return withTotals.map((t) => redactTableQr(openTableReservations(t)));
   }
 
   async findById(restaurantId: string, id: string): Promise<Table | null> {
@@ -378,7 +400,7 @@ export class TableService {
     const withTotals = await this.attachLiveSessionTotals(restaurantId, tables);
     // BE-OO-26: no session PIN or device hashes past the service; the
     // controllers also apply the staff allow-list (`presentTable`).
-    return withTotals.map((t) => redactTableQr(t));
+    return withTotals.map((t) => redactTableQr(openTableReservations(t)));
   }
 
   async update(

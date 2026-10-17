@@ -12,6 +12,7 @@ import { Prisma } from '@prisma/client';
 import {
   eraseCustomerPii,
   redactCustomerCopies,
+  redactGuestBookings,
   withdrawAndZeroForErase,
 } from 'src/lib/crypto';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
@@ -242,6 +243,8 @@ export class AnonymizationService {
         // business had two customers (BE-CUS-13). The order/payment/delivery
         // copies of their contact details go too (BE-CUS-15).
         await redactCustomerCopies(tx, { restaurantIds: businessIds });
+        // Their reservations and waitlist entries too (compliance PR-2).
+        await redactGuestBookings(tx, { restaurantIds: businessIds });
         await withdrawAndZeroForErase(tx, { restaurantIds: businessIds });
         await eraseCustomerPii(tx, { restaurantIds: businessIds }, null);
       }

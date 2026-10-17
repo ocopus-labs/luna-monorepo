@@ -28,6 +28,7 @@ import {
 } from './lib/common/utils/global-prefix';
 import { RedisIoAdapter } from './lib/realtime/redis-io.adapter';
 import { assertPiiKeysConsistent } from './lib/crypto/pii-keys';
+import { assertKeyRotationConfig } from './lib/crypto/field-encryption';
 import { assertAiProviderEnv } from './lib/ai/ai-provider-mode';
 import { smsSenderBootWarning } from './lib/sms/sms-boot-check';
 import { configureKeepAlive } from './lib/common/utils/http-server.util';
@@ -99,6 +100,8 @@ function validateEnv() {
   // Both PII keys or neither, in every environment (BE-CUS-14): one without
   // the other silently breaks phone dedupe. Throws PII_KEYS_INCOMPLETE.
   assertPiiKeysConsistent(process.env);
+  // Malformed rotation settings fail boot, not the first decrypt (PR-2).
+  assertKeyRotationConfig();
 
   // The console SMS sender can't deliver OTPs and never logs them, so in
   // production customer phone sign-in is refused until a real provider is

@@ -11,6 +11,7 @@ import {
   decryptCustomerPii,
   eraseCustomerPii,
   redactCustomerCopies,
+  redactGuestBookings,
 } from 'src/lib/crypto';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
 import { CustomerConsentService } from './customer-consent.service';
@@ -253,6 +254,12 @@ export class CustomerDsrService {
           viewer,
         );
         const copies = await this.redactCopies(tx, businessId, [customerId]);
+        // Reservations and waitlist entries hold no customer id: matched by
+        // the phone blind index, before eraseCustomerPii nulls it (PR-2).
+        const bookings = await redactGuestBookings(tx, {
+          restaurantId: businessId,
+          customerIds: [customerId],
+        });
         // The keyed phone hash on coupon uses would still link the person,
         // and a manager's free-text adjust reason may name them.
         await tx.couponRedemption.updateMany({
@@ -288,6 +295,7 @@ export class CustomerDsrService {
           consentsWithdrawn: withdrawn,
           pointsZeroed,
           ...copies,
+          ...bookings,
         };
         await tx.auditLog.create({
           data: {

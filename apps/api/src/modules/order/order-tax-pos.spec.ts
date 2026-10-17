@@ -42,7 +42,11 @@ jest.mock('src/lib/events', () => ({
 }));
 
 import { Logger } from '@nestjs/common';
-import { encryptField, isEncryptionEnabled } from 'src/lib/crypto';
+import {
+  encryptField,
+  isCiphertextEnvelope,
+  isEncryptionEnabled,
+} from 'src/lib/crypto';
 import { calculateTaxForOrder } from 'src/modules/tax/utils/tax-calculator';
 import { DEFAULT_TAX_SETTINGS } from 'src/modules/tax/interfaces';
 import { OrderService, plainCustomerGstin } from './order.service';
@@ -134,7 +138,7 @@ describe('order place of supply from an encrypted GSTIN (BE-CUS-09)', () => {
     expect(isEncryptionEnabled()).toBe(true);
     const stored = encryptField(MAHARASHTRA_GSTIN);
     expect(stored).not.toContain(MAHARASHTRA_GSTIN);
-    expect(stored.split(':')).toHaveLength(3);
+    expect(isCiphertextEnvelope(stored)).toBe(true);
   });
 
   it('a Karnataka business + an encrypted Maharashtra GSTIN → IGST', async () => {

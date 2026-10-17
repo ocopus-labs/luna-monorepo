@@ -24,6 +24,21 @@ import { startTableSession } from 'src/lib/tables';
 import { assertBusinessPubliclyUsable, publicTimeZone } from 'src/lib/common';
 import { WaitlistGateway } from './waitlist.gateway';
 import { AddToWaitlistDto } from './dto';
+import { openText, phoneIndexFor, sealText } from 'src/lib/crypto';
+
+/**
+ * A waitlist entry as staff see it (HTTP and the staff-only socket): the
+ * phone decrypted, the blind index dropped (compliance PR-2).
+ */
+export function presentWaitlistEntry<
+  T extends { customerPhone?: string | null },
+>(entry: T): Omit<T, 'phoneIndex'> {
+  const { phoneIndex: _idx, ...rest } = entry as T & { phoneIndex?: unknown };
+  return { ...rest, customerPhone: openText(entry.customerPhone) } as Omit<
+    T,
+    'phoneIndex'
+  >;
+}
 
 /** 400 `WAITLIST_INVALID_TRANSITION`. */
 function invalidWaitlistTransition(from: string, to: string) {
@@ -103,7 +118,10 @@ export class WaitlistService {
       data: {
         restaurantId: businessId,
         customerName: dto.customerName,
-        customerPhone: dto.customerPhone,
+        // Sealed at rest with a blind index beside it, so a guest DSR can
+        // find the entry by phone (compliance PR-2).
+        customerPhone: sealText(dto.customerPhone, { untrusted: true }),
+        phoneIndex: phoneIndexFor(dto.customerPhone),
         partySize: dto.partySize,
         notes: dto.notes,
         position: nextPosition,
@@ -119,7 +137,7 @@ export class WaitlistService {
 
     await this.broadcast(businessId);
 
-    return entry;
+    return presentWaitlistEntry(entry);
   }
 
   /**
@@ -232,13 +250,14 @@ export class WaitlistService {
   }
 
   async getActiveQueue(businessId: string) {
-    return this.prisma.waitlistEntry.findMany({
+    const rows = await this.prisma.waitlistEntry.findMany({
       where: {
         restaurantId: businessId,
         status: { in: [...ACTIVE_WAITLIST_STATUSES] },
       },
       orderBy: { position: 'asc' },
     });
+    return rows.map(presentWaitlistEntry);
   }
 
   async estimateWaitTime(
@@ -416,7 +435,7 @@ export class WaitlistService {
       throw new NotFoundException('Waitlist entry not found');
     }
 
-    return entry;
+    return presentWaitlistEntry(entry);
   }
 
   private async getNextPosition(businessId: string): Promise<number> {

@@ -15,7 +15,9 @@ import {
   ValidationPipe,
   BadRequestException,
   ParseUUIDPipe,
+  UseInterceptors,
 } from '@nestjs/common';
+import { GuestContactInterceptor } from 'src/lib/common';
 import type { Request, Response } from 'express';
 import { ORDER_SOURCE_LABELS } from '@ocopus/domain';
 import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
@@ -111,6 +113,7 @@ const actorOf = (req: {
   userId: req?.user?.id,
 });
 
+@UseInterceptors(GuestContactInterceptor)
 @Controller('business/:businessId/orders')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()

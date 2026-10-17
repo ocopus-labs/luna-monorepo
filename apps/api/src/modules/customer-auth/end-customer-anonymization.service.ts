@@ -2,9 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
 import {
-  customerPhoneIndex,
+  blindIndexFilter,
+  phoneIndexCandidates,
   eraseCustomerPii,
   redactCustomerCopies,
+  redactGuestBookings,
   withdrawAndZeroForErase,
 } from '../../lib/crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -99,8 +101,12 @@ export class EndCustomerAnonymizationService {
           ec.phoneNumberVerified ? ec.phoneNumber : null,
         );
         await redactCustomerCopies(tx, { endCustomerId });
+        // Reservations and waitlist entries, by phone index, before
+        // eraseCustomerPii nulls it (compliance PR-2).
+        await redactGuestBookings(tx, { endCustomerId });
         for (const [restaurantId, ids] of walkInIds) {
           await redactCustomerCopies(tx, { restaurantId, customerIds: ids });
+          await redactGuestBookings(tx, { restaurantId, customerIds: ids });
           await withdrawAndZeroForErase(tx, { restaurantId, customerIds: ids });
           await eraseCustomerPii(tx, { restaurantId, customerIds: ids }, null);
         }
@@ -143,10 +149,10 @@ export class EndCustomerAnonymizationService {
     phone: string | null,
   ): Promise<Map<string, string[]>> {
     const out = new Map<string, string[]>();
-    const idx = phone ? customerPhoneIndex(phone) : '';
-    if (!idx) return out;
+    const candidates = phone ? phoneIndexCandidates(phone) : [];
+    if (candidates.length === 0) return out;
     const rows = await tx.customer.findMany({
-      where: { phoneIndex: idx, endCustomerId: null },
+      where: { phoneIndex: blindIndexFilter(candidates), endCustomerId: null },
       select: { id: true, restaurantId: true },
     });
     for (const r of rows) {

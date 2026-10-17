@@ -95,7 +95,7 @@ One person may hold several roles. The Incident Lead and the person doing contai
 ### 5.3 Contain and eradicate
 - Revoke what leaked: sessions, API keys, device registrations (Settings › Devices revoke), webhook secrets, gateway keys.
 - Rotate secrets: database password, `BETTER_AUTH_SECRET` (signs everyone out), provider API keys.
-- **Encryption keys** (`FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`): rotation needs the versioned envelope and re-encrypt job from compliance PR-2. **TODO (PR-2): `docs/compliance/key-rotation.md`.** Until it ships, a key leak means a flag-day re-encrypt under maintenance mode. Plan it with the tech lead and don't improvise.
+- **Encryption keys** (`FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`): follow [key-rotation.md](key-rotation.md) (old key in `FIELD_ENCRYPTION_KEYS`, `pnpm pii:rekey` until zero, then remove and destroy the old key). The API keeps serving throughout.
 - Close the hole: patch, firewall, revoke the public link, remove the bad deploy.
 - Turn on maintenance mode (Admin › Maintenance) if continuing to serve would keep leaking.
 

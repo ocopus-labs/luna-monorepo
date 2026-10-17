@@ -39,6 +39,8 @@ jest.mock('src/modules/coupon', () => ({
   CouponService: class CouponService {},
 }));
 jest.mock('src/lib/crypto', () => ({
+  // The real guest-contact sealing (compliance PR-2).
+  ...jest.requireActual('src/lib/crypto/contact-seal'),
   buildEncryptedCustomerPii: jest.fn(),
   customerPhoneIndex: jest.fn(),
 }));

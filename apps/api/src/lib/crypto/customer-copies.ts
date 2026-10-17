@@ -1,15 +1,63 @@
 import { Prisma } from '@prisma/client';
-import { ERASED_CUSTOMER_NAME } from './customer-pii';
+import { ERASED_CUSTOMER_NAME, phoneIndexCandidates } from './customer-pii';
+import { decryptField, isCiphertextEnvelope } from './field-encryption';
 
 type Tx = Prisma.TransactionClient;
+
+/**
+ * Every phone blind index the given customers' guest copies may carry, per
+ * business: the index stored on the customer plus, from the decrypted phone,
+ * the current and previous index versions (a copy written before or during a
+ * blind-index rotation). Read before `eraseCustomerPii` nulls them.
+ */
+async function phoneIndexesByBusiness(
+  tx: Pick<Tx, 'customer'>,
+  where: Prisma.CustomerWhereInput,
+): Promise<Map<string, string[]>> {
+  const rows = await tx.customer.findMany({
+    where,
+    select: { restaurantId: true, phone: true, phoneIndex: true },
+  });
+  const out = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const set = out.get(r.restaurantId) ?? new Set<string>();
+    if (r.phoneIndex) set.add(r.phoneIndex);
+    const plain = r.phone ? decryptField(r.phone) : '';
+    if (
+      plain &&
+      !isCiphertextEnvelope(plain) &&
+      !plain.startsWith('REDACTED')
+    ) {
+      for (const idx of phoneIndexCandidates(plain)) set.add(idx);
+    }
+    if (set.size) out.set(r.restaurantId, set);
+  }
+  return new Map([...out].map(([k, v]) => [k, [...v]]));
+}
+
+/** Orders of one business whose sealed contact carries one of these indexes. */
+function ordersByPhoneIndex(
+  restaurantId: string,
+  indexes: string[],
+): Prisma.OrderWhereInput {
+  return {
+    restaurantId,
+    OR: indexes.map((idx) => ({
+      customerInfo: { path: ['phoneIndex'], equals: idx },
+    })),
+  };
+}
 
 /** What `orders.customer_info` / `payments.customer_info` become on erase. */
 export const ERASED_CUSTOMER_INFO = { name: ERASED_CUSTOMER_NAME } as const;
 
 /**
  * Redact the order/payment/delivery/receipt copies of the given customers'
- * contact details. `restaurantIds` mode serves owner-account erasure (every
- * customer of those businesses). Totals, GST fields and ids are untouched.
+ * contact details: their linked orders, plus walk-in orders whose sealed copy
+ * carries their phone index (same business). `restaurantIds` mode serves
+ * owner-account erasure (every guest copy of those deleted businesses).
+ * Totals, GST fields and ids are untouched. Call it before the customers'
+ * own phone and index are erased.
  */
 export async function redactCustomerCopies(
   tx: Tx,
@@ -17,33 +65,74 @@ export async function redactCustomerCopies(
     | { restaurantId: string; customerIds: string[] }
     | { restaurantIds: string[] }
     | { endCustomerId: string },
-): Promise<{ orders: number; payments: number; deliveries: number; receipts: number }> {
+): Promise<{
+  orders: number;
+  payments: number;
+  deliveries: number;
+  receipts: number;
+}> {
   let orderWhere: Prisma.OrderWhereInput;
   if ('customerIds' in scope) {
-    if (scope.customerIds.length === 0) return { orders: 0, payments: 0, deliveries: 0, receipts: 0 };
-    orderWhere = { restaurantId: scope.restaurantId, customerId: { in: scope.customerIds } };
+    if (scope.customerIds.length === 0)
+      return { orders: 0, payments: 0, deliveries: 0, receipts: 0 };
+    orderWhere = {
+      restaurantId: scope.restaurantId,
+      customerId: { in: scope.customerIds },
+    };
   } else if ('restaurantIds' in scope) {
-    if (scope.restaurantIds.length === 0) return { orders: 0, payments: 0, deliveries: 0, receipts: 0 };
-    orderWhere = { restaurantId: { in: scope.restaurantIds }, customerId: { not: null } };
+    if (scope.restaurantIds.length === 0)
+      return { orders: 0, payments: 0, deliveries: 0, receipts: 0 };
+    // Every guest copy of those (deleted) businesses, linked or walk-in.
+    orderWhere = { restaurantId: { in: scope.restaurantIds } };
   } else {
     orderWhere = { customer: { endCustomerId: scope.endCustomerId } };
   }
-  const orderRows = await tx.order.findMany({ where: orderWhere, select: { id: true, restaurantId: true } });
-  if (orderRows.length === 0) return { orders: 0, payments: 0, deliveries: 0, receipts: 0 };
+  if (!('restaurantIds' in scope)) {
+    // Walk-in orders: the till typed the phone without linking the customer.
+    // Found by the sealed copy's blind index, in the same business only
+    // (compliance PR-2).
+    const byBusiness = await phoneIndexesByBusiness(
+      tx,
+      'customerIds' in scope
+        ? { restaurantId: scope.restaurantId, id: { in: scope.customerIds } }
+        : { endCustomerId: scope.endCustomerId },
+    );
+    const walkIns = [...byBusiness].map(([restaurantId, indexes]) =>
+      ordersByPhoneIndex(restaurantId, indexes),
+    );
+    if (walkIns.length) orderWhere = { OR: [orderWhere, ...walkIns] };
+  }
+  const orderRows = await tx.order.findMany({
+    where: orderWhere,
+    select: { id: true, restaurantId: true },
+  });
+  if (orderRows.length === 0)
+    return { orders: 0, payments: 0, deliveries: 0, receipts: 0 };
   const orderIds = orderRows.map((o) => o.id);
   const restaurantIds = [...new Set(orderRows.map((o) => o.restaurantId))];
 
   const orders = await tx.order.updateMany({
     where: { id: { in: orderIds }, restaurantId: { in: restaurantIds } },
-    data: { customerInfo: ERASED_CUSTOMER_INFO as object, deliveryAddress: null },
+    data: {
+      customerInfo: ERASED_CUSTOMER_INFO as object,
+      deliveryAddress: null,
+    },
   });
   const payments = await tx.payment.updateMany({
     where: { orderId: { in: orderIds }, restaurantId: { in: restaurantIds } },
-    data: { customerInfo: ERASED_CUSTOMER_INFO as object },
+    // The billing address is a sealed copy too (compliance PR-2).
+    data: {
+      customerInfo: ERASED_CUSTOMER_INFO as object,
+      billingAddress: Prisma.DbNull,
+    },
   });
   const deliveries = await tx.delivery.updateMany({
     where: { orderId: { in: orderIds }, restaurantId: { in: restaurantIds } },
-    data: { customerName: ERASED_CUSTOMER_NAME, customerPhone: 'REDACTED', customerAddress: 'REDACTED' },
+    data: {
+      customerName: ERASED_CUSTOMER_NAME,
+      customerPhone: 'REDACTED',
+      customerAddress: 'REDACTED',
+    },
   });
   const receipts = await tx.receiptDelivery.updateMany({
     where: { orderId: { in: orderIds }, restaurantId: { in: restaurantIds } },
@@ -58,6 +147,67 @@ export async function redactCustomerCopies(
 }
 
 /**
+ * Redact the reservation and waitlist rows of the given customers, found by
+ * the phone blind index they share with the customer record (compliance
+ * PR-2: those rows carry no `customer_id`), always within the customer's own
+ * business. Call it before the customers' own `phone_index` is nulled. The
+ * rows stay (covers, history) with the name replaced and contact and index
+ * nulled. `restaurantIds` mode (owner-account erasure of deleted businesses)
+ * redacts every booking of those businesses.
+ */
+export async function redactGuestBookings(
+  tx: Pick<Tx, 'customer' | 'reservation' | 'waitlistEntry'>,
+  scope:
+    | { restaurantId: string; customerIds: string[] }
+    | { restaurantIds: string[] }
+    | { endCustomerId: string },
+): Promise<{ reservations: number; waitlist: number }> {
+  const none = { reservations: 0, waitlist: 0 };
+  const erase = async (
+    where: Prisma.ReservationWhereInput & Prisma.WaitlistEntryWhereInput,
+  ) => {
+    const reservations = await tx.reservation.updateMany({
+      where,
+      data: {
+        customerName: ERASED_CUSTOMER_NAME,
+        customerPhone: null,
+        customerEmail: null,
+        phoneIndex: null,
+      },
+    });
+    const waitlist = await tx.waitlistEntry.updateMany({
+      where,
+      data: {
+        customerName: ERASED_CUSTOMER_NAME,
+        customerPhone: null,
+        phoneIndex: null,
+      },
+    });
+    return { reservations: reservations.count, waitlist: waitlist.count };
+  };
+
+  if ('restaurantIds' in scope) {
+    if (scope.restaurantIds.length === 0) return none;
+    return erase({ restaurantId: { in: scope.restaurantIds } });
+  }
+
+  if ('customerIds' in scope && scope.customerIds.length === 0) return none;
+  const byBusiness = await phoneIndexesByBusiness(
+    tx,
+    'endCustomerId' in scope
+      ? { endCustomerId: scope.endCustomerId }
+      : { restaurantId: scope.restaurantId, id: { in: scope.customerIds } },
+  );
+  const total = { ...none };
+  for (const [restaurantId, indexes] of byBusiness) {
+    const n = await erase({ restaurantId, phoneIndex: { in: indexes } });
+    total.reservations += n.reservations;
+    total.waitlist += n.waitlist;
+  }
+  return total;
+}
+
+/**
  * The non-PII side of erasure for bulk paths (owner-account and end-customer
  * erasure; BE-CUS-13, -30, brief §10): every `granted` consent goes to
  * `withdrawn` with an `erasure` event (the events stay as proof), and every
@@ -67,7 +217,10 @@ export async function redactCustomerCopies(
  */
 export async function withdrawAndZeroForErase(
   tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
-  scope: { restaurantIds: string[] } | { endCustomerId: string } | { restaurantId: string; customerIds: string[] },
+  scope:
+    | { restaurantIds: string[] }
+    | { endCustomerId: string }
+    | { restaurantId: string; customerIds: string[] },
 ): Promise<void> {
   let ids: Prisma.Sql;
   if ('customerIds' in scope) {

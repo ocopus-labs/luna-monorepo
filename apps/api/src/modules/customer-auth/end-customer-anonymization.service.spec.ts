@@ -179,7 +179,10 @@ describe('EndCustomerAnonymizationService', () => {
 
       await service.anonymizeEndCustomer('ec-1');
 
-      expect(tx.customer.findMany).not.toHaveBeenCalled();
+      // No walk-in search by phone index (the bookings redaction reads only
+      // the account's own linked profiles).
+      for (const [args] of tx.customer.findMany.mock.calls)
+        expect(args.where).toEqual({ endCustomerId: 'ec-1' });
       for (const q of statements(tx.$executeRaw))
         expect(q.values).not.toContain('c-walk');
     });
