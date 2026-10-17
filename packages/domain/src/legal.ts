@@ -13,8 +13,8 @@
  * - `SUBPROCESSORS`: rendered as the marketing `/subprocessors` page and
  *   checked against the API's `.env.example` provider families
  *   (`test/legal.test.ts`), so a new provider can't ship undisclosed.
- * - `INTERIM_RETENTION`: the retention table the privacy page shows until the
- *   retention engine (compliance PR-3) replaces it with `RETENTION_POLICY`.
+ * - The retention table the privacy page shows is `RETENTION_POLICY`
+ *   (`./retention.ts`, compliance PR-3), the same numbers the sweeps run on.
  *
  * Nothing here names the brand: copy that needs it is filled at render.
  */
@@ -362,6 +362,8 @@ export const NON_PROVIDER_ENV: readonly string[] = [
   // Our own seller identity on platform invoices.
   'PLATFORM_',
   'PORT',
+  // Our own retention sweeps (compliance PR-3).
+  'RETENTION_',
   'SECURITY_CONTACT_EMAIL',
   'SESSION_',
   'SUPER_ADMIN_',
@@ -397,41 +399,3 @@ export interface SubprocessorChange {
 export const SUBPROCESSOR_NOTICE_DAYS = 30;
 
 export const SUBPROCESSOR_CHANGES: readonly SubprocessorChange[] = [];
-
-// ── Retention (interim, until compliance PR-3) ────────────────────────────
-
-export interface RetentionRow {
-  readonly data: string;
-  readonly rule: string;
-  /** Still waiting on legal confirmation. */
-  readonly pendingLegal?: boolean;
-}
-
-/**
- * The proposed defaults from the compliance plan's PR-3 section, shown on the
- * privacy page as an interim table. PR-3 replaces this with `RETENTION_POLICY`
- * (the table the sweeps run from) and the page reads that instead.
- */
-export const INTERIM_RETENTION: readonly RetentionRow[] = [
-  { data: 'Staff sign-in sessions (IP address, device)', rule: 'Deleted 30 days after the session expires' },
-  { data: 'Notification delivery logs', rule: '90 days' },
-  { data: 'Receipt recipients (email or phone a receipt was sent to)', rule: 'Removed after 90 days' },
-  { data: 'Delivery contact details', rule: 'Removed 90 days after delivery' },
-  { data: 'Reservation and waitlist contact details', rule: 'Removed 180 days after the booking or visit date' },
-  {
-    data: 'Guest contact details copied onto orders and payments',
-    rule: 'Removed after 3 years; invoice and GST fields kept 8 years',
-    pendingLegal: true,
-  },
-  {
-    data: 'A restaurant’s inactive guest records',
-    rule: 'Set by the restaurant (off unless it turns it on); erased with 48 hours’ notice to the owner',
-  },
-  { data: 'Daily-summary recipients of people who left a business', rule: 'Deleted 30 days after they leave' },
-  { data: 'Consent and notice records', rule: 'Kept while the account exists, then 3 years as proof' },
-  { data: 'Audit logs', rule: 'At least 1 year; deleted after 2 years unless needed for a legal claim' },
-  { data: 'Payment webhook records', rule: '90 days' },
-  { data: 'Assistant conversations', rule: '30 days after you delete them, or 180 days after the last message' },
-  { data: 'Platform (subscription) invoices', rule: '8 years, as tax law requires' },
-  { data: 'A deleted account', rule: 'Erased 30 days after the request (you can cancel until then)' },
-];

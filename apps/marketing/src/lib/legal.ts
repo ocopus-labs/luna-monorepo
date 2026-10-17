@@ -1,6 +1,7 @@
 import {
   CONSENT_POLICY_VERSION,
-  INTERIM_RETENTION,
+  RETENTION,
+  RETENTION_POLICY,
   SUBPROCESSORS,
   SUBPROCESSOR_NOTICE_DAYS,
   type Subprocessor,
@@ -36,14 +37,14 @@ function table(head: readonly string[], rows: readonly (readonly string[])[], ca
 }
 
 /**
- * The retention table on the privacy page. Interim: generated from
- * `INTERIM_RETENTION` (the proposed defaults) until the retention engine
- * (compliance PR-3) ships `RETENTION_POLICY`, which replaces it here.
+ * The retention table on the privacy page, generated from `RETENTION_POLICY`
+ * in `@ocopus/domain`: the same numbers the API's retention sweeps delete by
+ * (compliance PR-3). `test/legal.test.ts` fails if a row goes missing.
  */
 export function retentionTableHtml(): string {
   return table(
     ['Data', 'How long'],
-    INTERIM_RETENTION.map((r) => [esc(r.data), `${esc(r.rule)}${r.pendingLegal ? ' (to be confirmed)' : ''}`]),
+    RETENTION_POLICY.map((r) => [esc(r.data), `${esc(r.rule)}${r.pendingLegal ? ' (to be confirmed)' : ''}`]),
     'How long we keep each kind of data',
   );
 }
@@ -88,7 +89,8 @@ export const SUBPROCESSOR_GROUPS = {
 /**
  * Fill the legal markdown's placeholders: brand (`{name}`, `{endorsed}`,
  * `{company}`), contacts (`{supportEmail}`, `{grievanceEmail}`,
- * `{securityEmail}`), the notice version, the notice period, and the
+ * `{securityEmail}`), the notice version, the notice period, the closing
+ * period and invoice term (`{closingDays}`, `{invoiceYears}`), and the
  * generated tables (`{retentionTable}`, `{subprocessorSummary}`). Anything in
  * `[Square brackets]` is a placeholder still to fill and is highlighted.
  */
@@ -103,7 +105,9 @@ export function brandText(html: string): string {
     .replaceAll('{grievanceEmail}', mail(CONFIG.grievanceEmail))
     .replaceAll('{securityEmail}', mail(CONFIG.securityEmail))
     .replaceAll('{noticeVersion}', CONSENT_POLICY_VERSION)
-    .replaceAll('{noticeDays}', String(SUBPROCESSOR_NOTICE_DAYS));
+    .replaceAll('{noticeDays}', String(SUBPROCESSOR_NOTICE_DAYS))
+    .replaceAll('{closingDays}', String(RETENTION.businessClosingDays))
+    .replaceAll('{invoiceYears}', String(RETENTION.invoiceFieldYears));
   return markPlaceholders(out);
 }
 

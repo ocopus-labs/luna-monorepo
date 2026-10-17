@@ -1,0 +1,238 @@
+/**
+ * The retention policy (compliance PR-3): how long each kind of data is kept,
+ * in one place.
+ *
+ * `RETENTION` holds the numbers. The API's retention sweeps read them
+ * (`apps/api/src/modules/retention`), and `RETENTION_POLICY` turns them into
+ * the rows the marketing privacy page renders, so the published table and
+ * what the code deletes can't drift (`apps/marketing/test/legal.test.ts`
+ * and `apps/api/src/modules/retention/retention-policy.spec.ts` fail if
+ * they do).
+ *
+ * Values marked `pendingLegal` are the compliance plan's proposed defaults,
+ * implemented as given and waiting on a lawyer's confirmation. Changing one
+ * is a one-line edit here; the page and the sweep follow.
+ */
+import { ASSISTANT_RETENTION } from './assistant';
+
+const YEAR_DAYS = 365;
+
+export const RETENTION = {
+  /** Staff sign-in sessions (IP, browser): deleted this long after expiry. */
+  staffSessionDays: 30,
+  /** `notification_logs` rows: deleted after this long. */
+  notificationLogDays: 90,
+  /** `receipt_deliveries.recipient` (the address a receipt went to): redacted after. */
+  receiptRecipientDays: 90,
+  /** `deliveries` contact (name, phone, address, map pin): redacted this long after delivery. */
+  deliveryContactDays: 90,
+  /** Reservation and waitlist contact: redacted this long after the booking or visit date. */
+  bookingContactDays: 180,
+  /** Guest contact copies on orders and payments: redacted after this long. [legal] */
+  orderGuestContactDays: 3 * YEAR_DAYS,
+  /**
+   * Invoice and GST fields (and, on the invoices that legally need them, the
+   * recipient's name and address): kept this many years. CGST Act s.36 keeps
+   * accounts 72 months from the annual-return due date, about 8 years. [legal]
+   */
+  invoiceFieldYears: 8,
+  /**
+   * A B2C invoice at or above this value (INR, order total) keeps the
+   * recipient's name and address for `invoiceFieldYears` (CGST Rule 46(f):
+   * unregistered recipient, taxable supply ≥ ₹50,000). [legal]
+   */
+  largeB2cInvoiceInr: 50_000,
+  /**
+   * Inactive guests (`customers` with no order, booking or edit for N years):
+   * off unless the restaurant turns it on (it is the guests' fiduciary).
+   * When on, the owners get `noticeHours` of notice before the erase (DPDP
+   * Rules 2025, Rule 8(2) pattern).
+   */
+  inactiveGuest: {
+    defaultYears: null as number | null,
+    allowedYears: [1, 2, 3, 5, 7] as const,
+    noticeHours: 48,
+    /** A notice older than this is stale (setting toggled): a new one is sent. */
+    noticeStaleDays: 7,
+  },
+  /** Daily-summary recipients of a member who left: deleted this long after they leave. */
+  departedRecipientDays: 30,
+  /** Consent and notice records: kept while the account exists, then this many years. */
+  consentProofYears: 3,
+  /** Audit logs: never deleted inside this term (DPDP Rules 2025, Rule 8(3)). */
+  auditMinDays: YEAR_DAYS,
+  /** Audit logs: purged after this long unless the business is under legal hold. */
+  auditPurgeDays: 2 * YEAR_DAYS,
+  /** Payment webhook records. */
+  webhookEventDays: 90,
+  /** A deleted business stays "closing" this long: export open, owner can cancel. [legal] */
+  businessClosingDays: 30,
+  /** Platform (subscription) invoices we issue. [legal] */
+  platformInvoiceYears: 8,
+  /** A staff account deletion request is carried out this long after it is made. */
+  accountDeletionDays: 30,
+} as const;
+
+/** The retention sweeps the API runs (`RetentionService`), by id. */
+export const RETENTION_SWEEPS = [
+  'staff-sessions',
+  'notification-logs',
+  'receipt-recipients',
+  'delivery-contacts',
+  'booking-contacts',
+  'order-guest-contacts',
+  'inactive-guests',
+  'departed-recipients',
+  'consent-records',
+  'audit-logs',
+  'business-offboarding',
+] as const;
+export type RetentionSweepId = (typeof RETENTION_SWEEPS)[number];
+
+/**
+ * Who enforces a row: one of the sweeps above, a job that predates them
+ * (named), or `none` for a term that can't come due yet (said in the row).
+ */
+export type RetentionEnforcer =
+  | { readonly kind: 'sweep'; readonly sweep: RetentionSweepId }
+  | { readonly kind: 'job'; readonly job: string }
+  | { readonly kind: 'none'; readonly why: string };
+
+export interface RetentionPolicyRow {
+  readonly id: string;
+  /** What the data is, as the privacy page says it. */
+  readonly data: string;
+  /** How long, generated from `RETENTION`. */
+  readonly rule: string;
+  /** A proposed value still waiting on legal confirmation. */
+  readonly pendingLegal?: boolean;
+  readonly enforcedBy: RetentionEnforcer;
+}
+
+/** "30 days", "1 year", "3 years", "48 hours". */
+export function retentionTerm(days: number): string {
+  if (days >= YEAR_DAYS && days % YEAR_DAYS === 0) {
+    const y = days / YEAR_DAYS;
+    return `${y} year${y === 1 ? '' : 's'}`;
+  }
+  return `${days} day${days === 1 ? '' : 's'}`;
+}
+
+const years = (n: number): string => retentionTerm(n * YEAR_DAYS);
+const R = RETENTION;
+const sweep = (s: RetentionSweepId): RetentionEnforcer => ({ kind: 'sweep', sweep: s });
+
+/**
+ * The table the privacy page renders, in order. Every row's `rule` is built
+ * from `RETENTION`, so editing a number edits the page.
+ */
+export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
+  {
+    id: 'staff-sessions',
+    data: 'Staff sign-in sessions (IP address, device)',
+    rule: `Deleted ${retentionTerm(R.staffSessionDays)} after the session expires`,
+    enforcedBy: sweep('staff-sessions'),
+  },
+  {
+    id: 'notification-logs',
+    data: 'Notification delivery logs',
+    rule: `Deleted after ${retentionTerm(R.notificationLogDays)}`,
+    enforcedBy: sweep('notification-logs'),
+  },
+  {
+    id: 'receipt-recipients',
+    data: 'Receipt recipients (email or phone a receipt was sent to)',
+    rule: `Removed after ${retentionTerm(R.receiptRecipientDays)}`,
+    enforcedBy: sweep('receipt-recipients'),
+  },
+  {
+    id: 'delivery-contacts',
+    data: 'Delivery contact details (name, phone, address, map pin)',
+    rule: `Removed ${retentionTerm(R.deliveryContactDays)} after delivery`,
+    enforcedBy: sweep('delivery-contacts'),
+  },
+  {
+    id: 'booking-contacts',
+    data: 'Reservation and waitlist contact details',
+    rule: `Removed ${retentionTerm(R.bookingContactDays)} after the booking or visit date`,
+    enforcedBy: sweep('booking-contacts'),
+  },
+  {
+    id: 'order-guest-contacts',
+    data: 'Guest contact details copied onto orders and payments',
+    rule:
+      `Removed after ${retentionTerm(R.orderGuestContactDays)}. Invoice and GST fields are kept ${years(R.invoiceFieldYears)}; ` +
+      `on an invoice of ₹${R.largeB2cInvoiceInr.toLocaleString('en-IN')} or more to an unregistered buyer, ` +
+      `so are the buyer’s name and address, as GST invoice rules require`,
+    pendingLegal: true,
+    enforcedBy: sweep('order-guest-contacts'),
+  },
+  {
+    id: 'inactive-guests',
+    data: 'A restaurant’s inactive guest records',
+    rule:
+      `Set by the restaurant (off unless it turns it on, after ${R.inactiveGuest.allowedYears.join(', ')} years without a visit); ` +
+      `erased with ${R.inactiveGuest.noticeHours} hours’ notice to the owner`,
+    enforcedBy: sweep('inactive-guests'),
+  },
+  {
+    id: 'departed-recipients',
+    data: 'Daily-summary recipients of people who left a business',
+    rule: `Deleted ${retentionTerm(R.departedRecipientDays)} after they leave`,
+    enforcedBy: sweep('departed-recipients'),
+  },
+  {
+    id: 'consent-records',
+    data: 'Consent and notice records',
+    rule: `Kept while the account exists, then ${years(R.consentProofYears)} as proof`,
+    enforcedBy: sweep('consent-records'),
+  },
+  {
+    id: 'audit-logs',
+    data: 'Audit logs',
+    rule: `At least ${retentionTerm(R.auditMinDays)}; deleted after ${retentionTerm(R.auditPurgeDays)} unless needed for a legal claim`,
+    enforcedBy: sweep('audit-logs'),
+  },
+  {
+    id: 'webhook-events',
+    data: 'Payment webhook records',
+    rule: `Deleted after ${retentionTerm(R.webhookEventDays)}`,
+    enforcedBy: { kind: 'job', job: 'auth:data-retention' },
+  },
+  {
+    id: 'assistant',
+    data: 'Assistant conversations',
+    rule: `${retentionTerm(ASSISTANT_RETENTION.deletedDays)} after you delete them, or ${retentionTerm(ASSISTANT_RETENTION.inactiveDays)} after the last message`,
+    enforcedBy: { kind: 'job', job: 'agent:retention' },
+  },
+  {
+    id: 'platform-invoices',
+    data: 'Platform (subscription) invoices',
+    rule: `${years(R.platformInvoiceYears)}, as tax law requires`,
+    pendingLegal: true,
+    enforcedBy: {
+      kind: 'none',
+      why: `the first invoices were issued in 2026; none reaches ${R.platformInvoiceYears} years before 2034`,
+    },
+  },
+  {
+    id: 'account-deletion',
+    data: 'A deleted account',
+    rule: `Erased ${retentionTerm(R.accountDeletionDays)} after the request (you can cancel until then)`,
+    enforcedBy: { kind: 'job', job: 'auth:data-retention' },
+  },
+  {
+    id: 'business-closing',
+    data: 'A closed business’s data',
+    rule:
+      `Exportable for ${retentionTerm(R.businessClosingDays)} after the business is closed (the owner can cancel until then); ` +
+      `then guests’ personal data and staff names are erased, and the remaining records are deleted after ${years(R.invoiceFieldYears)}`,
+    pendingLegal: true,
+    enforcedBy: sweep('business-offboarding'),
+  },
+];
+
+/** The rows whose values are still waiting on legal confirmation. */
+export const RETENTION_PENDING_LEGAL: readonly RetentionPolicyRow[] = RETENTION_POLICY.filter(
+  (r) => r.pendingLegal === true,
+);

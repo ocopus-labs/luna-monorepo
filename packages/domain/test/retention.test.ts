@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ASSISTANT_RETENTION,
+  RETENTION,
+  RETENTION_PENDING_LEGAL,
+  RETENTION_POLICY,
+  RETENTION_SWEEPS,
+  privacySettingsOf,
+  retentionTerm,
+} from '../src';
+
+describe('retention policy (compliance PR-3)', () => {
+  it('formats terms in days and whole years', () => {
+    expect(retentionTerm(1)).toBe('1 day');
+    expect(retentionTerm(90)).toBe('90 days');
+    expect(retentionTerm(365)).toBe('1 year');
+    expect(retentionTerm(1095)).toBe('3 years');
+    expect(retentionTerm(400)).toBe('400 days');
+  });
+
+  it('has unique ids and renderable rows', () => {
+    const ids = RETENTION_POLICY.map((r) => r.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const r of RETENTION_POLICY) {
+      expect(r.data.length, r.id).toBeGreaterThan(3);
+      expect(r.rule.length, r.id).toBeGreaterThan(3);
+    }
+  });
+
+  it('maps every sweep to exactly one row, and every sweep row to a known sweep', () => {
+    const swept = RETENTION_POLICY.flatMap((r) => (r.enforcedBy.kind === 'sweep' ? [r.enforcedBy.sweep] : []));
+    expect([...swept].sort()).toEqual([...RETENTION_SWEEPS].sort());
+  });
+
+  it('builds each rule from the numbers (editing a number edits the page)', () => {
+    const rule = (id: string) => RETENTION_POLICY.find((r) => r.id === id)!.rule;
+    expect(rule('staff-sessions')).toContain(retentionTerm(RETENTION.staffSessionDays));
+    expect(rule('notification-logs')).toContain(retentionTerm(RETENTION.notificationLogDays));
+    expect(rule('booking-contacts')).toContain(retentionTerm(RETENTION.bookingContactDays));
+    expect(rule('order-guest-contacts')).toContain('3 years');
+    expect(rule('order-guest-contacts')).toContain('8 years');
+    expect(rule('order-guest-contacts')).toContain('₹50,000');
+    expect(rule('audit-logs')).toContain('1 year');
+    expect(rule('audit-logs')).toContain('2 years');
+    expect(rule('inactive-guests')).toContain(`${RETENTION.inactiveGuest.noticeHours} hours`);
+    expect(rule('assistant')).toContain(`${ASSISTANT_RETENTION.inactiveDays} days`);
+  });
+
+  it('keeps audit logs at least the DPDP Rule 8(3) year and purges no earlier', () => {
+    expect(RETENTION.auditMinDays).toBeGreaterThanOrEqual(365);
+    expect(RETENTION.auditPurgeDays).toBeGreaterThanOrEqual(RETENTION.auditMinDays);
+  });
+
+  it('keeps invoice fields longer than guest contact copies', () => {
+    expect(RETENTION.invoiceFieldYears * 365).toBeGreaterThan(RETENTION.orderGuestContactDays);
+  });
+
+  it('flags the values that still need legal confirmation', () => {
+    expect(RETENTION_PENDING_LEGAL.map((r) => r.id).sort()).toEqual(
+      ['business-closing', 'order-guest-contacts', 'platform-invoices'].sort(),
+    );
+  });
+
+  it('defaults inactive-guest erasure to off and accepts only the allowed years', () => {
+    expect(RETENTION.inactiveGuest.defaultYears).toBeNull();
+    expect(privacySettingsOf({}).inactiveGuestEraseYears).toBeNull();
+    expect(privacySettingsOf({ privacy: { inactiveGuestEraseYears: 3 } }).inactiveGuestEraseYears).toBe(3);
+    expect(privacySettingsOf({ privacy: { inactiveGuestEraseYears: 4 } }).inactiveGuestEraseYears).toBeNull();
+    expect(privacySettingsOf({ privacy: { inactiveGuestEraseYears: '3' } }).inactiveGuestEraseYears).toBeNull();
+  });
+});
