@@ -58,7 +58,11 @@ import {
   isUniqueViolation,
   requestFingerprint,
 } from 'src/lib/common';
-import { findOrCreateCustomerByPhone } from 'src/lib/crypto';
+import {
+  findOrCreateCustomerByPhone,
+  openContact,
+  sealContact,
+} from 'src/lib/crypto';
 import {
   closedSelfReportIdempotencyKey,
   gatewayPaymentInFlight,
@@ -802,11 +806,15 @@ export class CustomerOrderService {
             // The indexed column the track routes look up; the JSON copy
             // stays for older readers.
             trackingToken,
-            customerInfo: {
-              name: dto.customerName,
-              phone: dto.customerPhone,
-              trackingToken,
-            } as object,
+            // Phone sealed at rest (compliance PR-2).
+            customerInfo: sealContact(
+              {
+                name: dto.customerName,
+                phone: dto.customerPhone,
+                trackingToken,
+              },
+              { untrusted: true },
+            ) as object,
             items: orderItems as unknown as object[],
             pricing: pricing as unknown as object,
             discountsApplied: [],
@@ -1587,7 +1595,10 @@ export class CustomerOrderService {
     if (order.orderSource === 'pos') return null;
     assertQrOrderPayable(order);
 
-    const customerInfo = order.customerInfo as Record<string, string>;
+    const customerInfo = openContact(order.customerInfo) as Record<
+      string,
+      string
+    >;
     // Charge what is still due — not the order total, which would overcharge
     // an order that is already partly paid.
     const amountDue = Math.round(Number(order.balanceDue) * 100) / 100;

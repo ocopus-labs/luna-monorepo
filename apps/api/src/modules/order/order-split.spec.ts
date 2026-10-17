@@ -49,6 +49,13 @@ jest.mock('src/lib/events', () => ({
 }));
 
 import { Logger } from '@nestjs/common';
+import { randomBytes } from 'crypto';
+import {
+  customerPhoneIndex,
+  isCiphertextEnvelope,
+  openContact,
+  sealContact,
+} from 'src/lib/crypto';
 import { OrderService } from './order.service';
 import { createFakeMoneyDb } from '../../../test/helpers/fake-money-db';
 
@@ -460,5 +467,48 @@ describe('split with redeemed points', () => {
     expect(created[0].pricing.total).toBe(400);
     expect(loyalty.releaseRedemptionTx).not.toHaveBeenCalled();
     expect(source().pricing.total + created[0].pricing.total).toBe(900);
+  });
+});
+
+describe('split copies the guest contact sealed (compliance PR-2)', () => {
+  const saved = {
+    FIELD_ENCRYPTION_KEY: process.env.FIELD_ENCRYPTION_KEY,
+    BLIND_INDEX_KEY: process.env.BLIND_INDEX_KEY,
+  };
+  beforeEach(() => {
+    process.env.FIELD_ENCRYPTION_KEY = randomBytes(32).toString('hex');
+    process.env.BLIND_INDEX_KEY = randomBytes(24).toString('hex');
+  });
+  afterEach(() => {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
+  it('a sealed source is copied as is; the money split is unchanged', async () => {
+    const info = sealContact({ name: 'Asha', phone: '+919876543210' });
+    const { split, created, source } = setup({
+      order: order({ total: 1000 }, { customerInfo: info }),
+    });
+    await split();
+    expect(created[0].customerInfo).toEqual(info);
+    expect(created[0].pricing).toMatchObject({ subtotal: 400, total: 400 });
+    expect(source().pricing).toMatchObject({ subtotal: 600, total: 600 });
+  });
+
+  it('a legacy plaintext source comes out sealed with a phone index', async () => {
+    const { split, created } = setup({
+      order: order(
+        { total: 1000 },
+        { customerInfo: { name: 'Asha', phone: '+919876543210' } },
+      ),
+    });
+    await split();
+    const copy = created[0].customerInfo;
+    expect(isCiphertextEnvelope(copy.phone)).toBe(true);
+    expect(copy.phoneIndex).toBe(customerPhoneIndex('+919876543210'));
+    expect(openContact(copy).phone).toBe('+919876543210');
+    expect(copy.name).toBe('Asha');
   });
 });

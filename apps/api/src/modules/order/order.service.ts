@@ -157,7 +157,13 @@ import {
 } from 'src/lib/sync/offline-context';
 import type { PriceBook } from 'src/lib/sync/price-book';
 import { asHttpOrderItemErrors } from './order-modifier-validation';
-import { decryptField } from 'src/lib/crypto';
+import {
+  decryptField,
+  openContact,
+  presentOrderContact,
+  presentOrdersContact,
+  sealContact,
+} from 'src/lib/crypto';
 // From its file, not the barrel: specs stub 'src/lib/common', which the
 // inventory controllers (re-exported by the barrel's module) decorate with.
 import {
@@ -2717,7 +2723,9 @@ export class OrderService {
             externalOrderId: p.app.externalOrderId,
             taxRegime: p.app.taxRegime,
           }),
-          customerInfo: (dto.customerInfo || {}) as object,
+          customerInfo: sealContact(dto.customerInfo, {
+            untrusted: true,
+          }) as object,
           items: orderItems as unknown as object[],
           pricing: pricing as unknown as object,
           discountsApplied: discountsApplied as unknown as object[],
@@ -3118,7 +3126,7 @@ export class OrderService {
       this.prisma.order.count({ where }),
     ]);
 
-    return { orders, total };
+    return { orders: presentOrdersContact(orders), total };
   }
 
   /**
@@ -3250,7 +3258,9 @@ export class OrderService {
       throw new NotFoundException('Order not found');
     }
 
-    return { order: await this.withAuditActorNames(order) };
+    return {
+      order: presentOrderContact(await this.withAuditActorNames(order)),
+    };
   }
 
   async getOrderByNumber(businessId: string, orderNumber: string) {
@@ -3269,7 +3279,9 @@ export class OrderService {
       throw new NotFoundException('Order not found');
     }
 
-    return { order: await this.withAuditActorNames(order) };
+    return {
+      order: presentOrderContact(await this.withAuditActorNames(order)),
+    };
   }
 
   /**
@@ -3283,7 +3295,7 @@ export class OrderService {
     opts?: { excludePendingApproval?: boolean },
   ) {
     const kitchenView = !!stationId || opts?.excludePendingApproval === true;
-    const orders = await this.prisma.order.findMany({
+    const rows = await this.prisma.order.findMany({
       where: {
         restaurantId: businessId,
         status: {
@@ -3301,6 +3313,8 @@ export class OrderService {
         },
       },
     });
+    // Contact masked before any branch (compliance PR-2).
+    const orders = presentOrdersContact(rows);
 
     if (stationId) {
       const station = await this.prisma.kitchenStation.findFirst({
@@ -4237,7 +4251,10 @@ export class OrderService {
         // may pause QR ordering on the table, in this transaction.
         let qrPaused = false;
         if (spamReject && existing.orderSource === 'customer_qr') {
-          const info = (existing.customerInfo ?? {}) as { phone?: unknown };
+          // Sealed at rest (compliance PR-2): the spam block hashes it.
+          const info = openContact(existing.customerInfo) as {
+            phone?: unknown;
+          };
           const qrTableId = existing.tableId;
           qrPaused = (
             await recordQrSpamReject(tx, {
@@ -5831,7 +5848,8 @@ export class OrderService {
             staffId,
             staffName,
             orderType: sourceOrder.orderType,
-            customerInfo: sourceOrder.customerInfo as object,
+            // Sealed copy (idempotent: a sealed source stays as it is).
+            customerInfo: sealContact(sourceOrder.customerInfo) as object,
             items: itemsToMove as unknown as object[],
             pricing: newPricing as unknown as object,
             discountsApplied: [],
@@ -6061,7 +6079,7 @@ export class OrderService {
       },
     });
 
-    return { orders };
+    return { orders: presentOrdersContact(orders) };
   }
 
   /** Reporting windows are bounded so a query can't scan unbounded history. */

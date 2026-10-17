@@ -13,7 +13,9 @@ import {
   ForbiddenException,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
 } from '@nestjs/common';
+import { GuestContactInterceptor } from 'src/lib/common';
 import type { Request, Response } from 'express';
 import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
 import { Session } from '@thallesp/nestjs-better-auth';
@@ -99,6 +101,7 @@ export const PAYMENT_WRITE_THROTTLE: ActorThrottleOptions = {
   },
 };
 
+@UseInterceptors(GuestContactInterceptor)
 @Controller('business/:businessId/payments')
 @UsePipes(new ValidationPipe({ transform: true }))
 export class PaymentController {

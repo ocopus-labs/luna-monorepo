@@ -17,11 +17,18 @@
  * The concurrency suites run on the race-exposing in-memory db
  * (test/helpers/fake-loyalty-db.ts); the admin and rule suites on plain mocks.
  */
-import { Logger } from '@nestjs/common';
-import { createHash, createHmac, hkdfSync, randomUUID } from 'crypto';
+import { Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  createHash,
+  createHmac,
+  hkdfSync,
+  randomBytes,
+  randomUUID,
+} from 'crypto';
 import { Prisma } from '@prisma/client';
 import { CouponService, couponCustomerKey } from './coupon.service';
 import { releaseCouponsForOrderTx } from './coupon-release';
+import { sealContact } from 'src/lib/crypto';
 import {
   createFakeLoyaltyDb,
   type FakeLoyaltyDb,
@@ -690,6 +697,8 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
     discountAmount?: number;
     channel?: 'pos' | 'qr' | 'online';
     audience?: 'public' | 'staff';
+    /** The order's contact copy as stored after PR-2 (or a given value). */
+    customerInfo?: Record<string, unknown>;
   }
 
   /**
@@ -714,7 +723,7 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
           orderType: opts.orderType ?? 'dine_in',
           status: 'active',
           pricing: { subtotal: opts.subtotal ?? 500 },
-          customerInfo: { phone },
+          customerInfo: opts.customerInfo ?? { phone },
         } as unknown as Prisma.OrderUncheckedCreateInput,
       });
       await service.recordRedemption(tx, {
@@ -842,6 +851,62 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
       discountAmount: 10,
     });
     expect(JSON.stringify(row)).not.toContain('9876543210');
+  });
+
+  describe('the order phone is sealed at rest (compliance PR-2)', () => {
+    const saved = {
+      FIELD_ENCRYPTION_KEY: process.env.FIELD_ENCRYPTION_KEY,
+      BLIND_INDEX_KEY: process.env.BLIND_INDEX_KEY,
+      NODE_ENV: process.env.NODE_ENV,
+    };
+    beforeEach(() => {
+      process.env.FIELD_ENCRYPTION_KEY = randomBytes(32).toString('hex');
+      process.env.BLIND_INDEX_KEY = randomBytes(24).toString('hex');
+    });
+    afterEach(() => {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    });
+
+    it('a sealed order phone keys the cap like the plaintext one', async () => {
+      const c = seedCoupon({ perCustomerLimit: 1 });
+      // A legacy plaintext order first, then a sealed one: two customer rows,
+      // one phone, so only the keyed phone hash can link them.
+      await checkout(c.id, { customerId: 'cust-1', phone: '+91 98765 43210' });
+      expect(db.tables.couponRedemption[0].customerKey).toBe(
+        couponCustomerKey('9876543210'),
+      );
+      await expect(
+        checkout(c.id, {
+          customerId: 'cust-2',
+          customerInfo: sealContact({ phone: '+91 98765 43210' }),
+        }),
+      ).rejects.toMatchObject(codeOf('COUPON_ALREADY_USED'));
+    });
+
+    it('a sealed phone first, then a plaintext one: still once per customer', async () => {
+      const c = seedCoupon({ perCustomerLimit: 1 });
+      await checkout(c.id, {
+        customerId: 'cust-3',
+        customerInfo: sealContact({ phone: '9876543210' }),
+      });
+      await expect(
+        checkout(c.id, { customerId: 'cust-4', phone: '+919876543210' }),
+      ).rejects.toMatchObject(codeOf('COUPON_ALREADY_USED'));
+    });
+
+    it('a sealed phone no key opens fails closed, never lifting the cap', async () => {
+      const c = seedCoupon({ perCustomerLimit: 1 });
+      const foreign = sealContact({ phone: '9876543210' });
+      process.env.FIELD_ENCRYPTION_KEY = randomBytes(32).toString('hex');
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      await expect(
+        checkout(c.id, { customerId: 'cust-5', customerInfo: foreign }),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(db.tables.couponRedemption).toHaveLength(0);
+    });
   });
 
   it('a signed-in online customer is limited by id even across phones', async () => {

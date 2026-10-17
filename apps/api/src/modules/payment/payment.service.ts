@@ -96,6 +96,7 @@ import {
   supersedePendingSelfReport,
 } from 'src/lib/payments';
 import type { Payment, Prisma, Refund } from '@prisma/client';
+import { sealContact, sealJson } from 'src/lib/crypto';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { randomUUID } from 'crypto';
 import {
@@ -520,8 +521,12 @@ export class PaymentService {
             amount: dto.amount,
             method: dto.method,
             status: 'completed',
-            customerInfo: (dto.customerInfo || {}) as object,
-            billingAddress: (dto.billingAddress as object) || null,
+            customerInfo: sealContact(dto.customerInfo, {
+              untrusted: true,
+            }) as object,
+            // A JSON string (the envelope) in the Json column (PR-2).
+            billingAddress:
+              sealJson(dto.billingAddress, { untrusted: true }) ?? undefined,
             taxDetails: taxDetails as object,
             idempotencyKey: dto.idempotencyKey,
             processedBy: staffId,
@@ -1358,7 +1363,9 @@ export class PaymentService {
               amount: p.amount,
               method: p.method,
               status: 'completed',
-              customerInfo: (dto.customerInfo || {}) as object,
+              customerInfo: sealContact(dto.customerInfo, {
+                untrusted: true,
+              }) as object,
               taxDetails: taxDetails as object,
               // Carry the idempotency key on the first row only; the unique
               // constraint on that row guards the whole split (retries roll back).

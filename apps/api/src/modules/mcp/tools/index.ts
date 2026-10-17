@@ -28,6 +28,7 @@ import { registerSubscriptionTools } from './subscription.tools';
 import { registerFranchiseTools } from './franchise.tools';
 import { registerStaffScheduleTools } from './staff-schedule.tools';
 import { registerNotificationTools } from './notification.tools';
+import { presentContactDeep } from 'src/lib/crypto';
 import { registerAnnouncementTools } from './announcement.tools';
 import { registerReviewTools } from './review.tools';
 import { registerQrTools } from './qr.tools';
@@ -95,6 +96,63 @@ const TOOL_GROUPS: readonly ToolGroup[] = [
   ['qr', registerQrTools],
   ['onboarding', registerOnboardingTools],
 ];
+
+/**
+ * A tool result with every order/payment `customerInfo` presented as staff
+ * screens see it (compliance PR-2): the sealed guest contact copies never
+ * reach a model or an MCP client as ciphertext or a blind index, and the
+ * phone, email and address go out masked, exactly as over HTTP
+ * (`GuestContactInterceptor`). Non-JSON text and other parts pass through.
+ */
+export function presentToolResultContact(result: unknown): unknown {
+  if (!result || typeof result !== 'object') return result;
+  const content = (result as { content?: unknown }).content;
+  if (!Array.isArray(content)) return result;
+  let touched = false;
+  const next = content.map((part: unknown) => {
+    const p = part as { type?: unknown; text?: unknown };
+    if (p?.type !== 'text' || typeof p.text !== 'string') return part;
+    if (!p.text.includes('"customerInfo"')) return part;
+    try {
+      const parsed = JSON.parse(p.text) as unknown;
+      touched = true;
+      return {
+        ...(part as object),
+        text: JSON.stringify(presentContactDeep(parsed), null, 2),
+      };
+    } catch {
+      return part;
+    }
+  });
+  return touched ? { ...(result as object), content: next } : result;
+}
+
+/** A view of `server` whose tool handlers' results pass `presentToolResultContact`. */
+function guestContactView(server: McpServer): McpServer {
+  return new Proxy(server, {
+    get(target, prop, receiver) {
+      if (prop === 'tool') {
+        return (name: string, ...rest: unknown[]) => {
+          const last = rest.length - 1;
+          const args = [...rest];
+          const handler = args[last];
+          if (typeof handler === 'function') {
+            args[last] = async (...a: unknown[]) =>
+              presentToolResultContact(
+                await (handler as (...x: unknown[]) => unknown)(...a),
+              );
+          }
+          return (target.tool as (...a: unknown[]) => unknown).call(
+            target,
+            name,
+            ...args,
+          );
+        };
+      }
+      return Reflect.get(target, prop, receiver) as unknown;
+    },
+  });
+}
 
 /**
  * A view of `server` that registers only read-only tools (`list-`, `get-`, …;
@@ -217,11 +275,12 @@ function mcpWritePolicyView(
  */
 export function registerAllTools(server: McpServer, ctx: McpContext): void {
   const readOnly = new Set(ctx.readOnlyScopes ?? []);
+  const sealed = guestContactView(server);
   for (const [scope, register] of TOOL_GROUPS) {
     // Fails closed: anything that isn't the in-app assistant (which has its
     // own approval gate) gets the MCP write policy.
     const base =
-      ctx.source === 'agent' ? server : mcpWritePolicyView(server, scope, ctx);
+      ctx.source === 'agent' ? sealed : mcpWritePolicyView(sealed, scope, ctx);
     register(readOnly.has(scope) ? readOnlyView(base) : base, ctx);
   }
 }

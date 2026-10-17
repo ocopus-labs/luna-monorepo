@@ -7,7 +7,9 @@ import {
   Param,
   Post,
   Req,
+  UseInterceptors,
 } from '@nestjs/common';
+import { GuestContactInterceptor } from 'src/lib/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import {
@@ -36,6 +38,7 @@ import { SyncCommandsDto, SyncCommandsResponseDto } from './dto';
  * session, or a revoked device's signature), 403 for a device that may not
  * upload, 400 for a malformed batch, 429 over the device budget.
  */
+@UseInterceptors(GuestContactInterceptor)
 @Controller('business/:businessId/sync')
 @SkipThrottle()
 export class SyncController {

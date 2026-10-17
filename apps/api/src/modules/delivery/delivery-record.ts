@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import type { Prisma } from '@prisma/client';
+import { sealText } from 'src/lib/crypto';
 
 /**
  * The delivery row a delivery order gets at creation (BE-DLV-01): one per
@@ -42,8 +43,11 @@ export function createPendingDelivery(
       orderId: input.orderId,
       status: 'pending',
       customerName: input.customerName?.trim() || null,
-      customerPhone: input.customerPhone?.trim() || '',
-      customerAddress: input.customerAddress,
+      // Guest contact is sealed at rest (compliance PR-2); readers openText.
+      customerPhone:
+        sealText(input.customerPhone?.trim() || '', { untrusted: true }) ?? '',
+      customerAddress:
+        sealText(input.customerAddress, { untrusted: true }) ?? '',
       deliveryFee: input.deliveryFee,
       zoneId: input.zoneId ?? null,
       estimatedMinutes: input.estimatedMinutes ?? null,

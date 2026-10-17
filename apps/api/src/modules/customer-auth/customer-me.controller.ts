@@ -11,7 +11,9 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  UseInterceptors,
 } from '@nestjs/common';
+import { GuestContactInterceptor } from 'src/lib/common';
 import { Throttle } from '@nestjs/throttler';
 import { AllowAnonymous } from '../../lib/common/decorators';
 import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
@@ -21,6 +23,7 @@ import { EndCustomerDataExportService } from './end-customer-data-export.service
 import { EndCustomerAnonymizationService } from './end-customer-anonymization.service';
 import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
 
+@UseInterceptors(GuestContactInterceptor)
 @Controller('customer-auth/me')
 // End customers never hold a staff session, so the global staff AuthGuard must
 // stand aside here or it 401s every request before CustomerAuthGuard runs.

@@ -11,7 +11,29 @@ import {
   PdfService,
   InvoicePdfData,
 } from 'src/lib/common/services/pdf.service';
-import { maskEmail } from 'src/lib/common/utils/pii-mask';
+import { maskEmail, maskPhone } from 'src/lib/common/utils/pii-mask';
+import { openContact, openText, sealText } from 'src/lib/crypto';
+
+/**
+ * A receipt delivery as staff see it: the recipient masked (it is sealed at
+ * rest, compliance PR-2), never the address or the ciphertext.
+ */
+function presentReceiptDelivery<
+  T extends { recipient: string; channel: string },
+>(row: T): T {
+  const plain = openText(row.recipient) ?? '';
+  const masked = plain.includes('@') ? maskEmail(plain) : maskPhone(plain);
+  return { ...row, recipient: masked };
+}
+
+/** `text` with the recipient and any email address in it masked. */
+export function scrubRecipient(text: string, recipient: string): string {
+  let out = recipient ? text.split(recipient).join(maskEmail(recipient)) : text;
+  out = out.replace(/[^\s<>()"',;:]+@[^\s<>()"',;:]+\.[A-Za-z]{2,}/g, (m) =>
+    maskEmail(m),
+  );
+  return out;
+}
 
 @Injectable()
 export class ReceiptDeliveryService {
@@ -80,10 +102,8 @@ export class ReceiptDeliveryService {
       typeof order.pricing === 'object' && order.pricing
         ? (order.pricing as Record<string, any>)
         : {};
-    const customerInfo =
-      typeof order.customerInfo === 'object' && order.customerInfo
-        ? (order.customerInfo as Record<string, any>)
-        : {};
+    // Sealed at rest (compliance PR-2): opened for the invoice only.
+    const customerInfo = openContact(order.customerInfo) as Record<string, any>;
 
     const latestPayment = order.payments[0] || null;
 
@@ -127,18 +147,19 @@ export class ReceiptDeliveryService {
       );
 
       // Record failure
-      return this.prisma.receiptDelivery.create({
+      const failed = await this.prisma.receiptDelivery.create({
         data: {
           restaurantId: businessId,
           orderId,
           paymentId: latestPayment?.id || null,
           channel,
-          recipient,
+          recipient: sealText(recipient, { untrusted: true }) ?? '',
           status: 'failed',
           error: `PDF generation failed: ${errorMsg}`,
           createdBy,
         },
       });
+      return presentReceiptDelivery(failed);
     }
 
     // Attempt delivery
@@ -149,8 +170,12 @@ export class ReceiptDeliveryService {
       await this.sendViaEmail(recipient, invoiceData, pdfBuffer);
     } catch (error) {
       deliveryStatus = 'failed';
-      deliveryError =
-        error instanceof Error ? error.message : 'Delivery failed';
+      // A provider error often quotes the address ("550 <a@b.co> rejected"):
+      // masked before it is stored or logged (compliance PR-2).
+      deliveryError = scrubRecipient(
+        error instanceof Error ? error.message : 'Delivery failed',
+        recipient,
+      );
       this.logger.error(
         `Receipt delivery failed (${channel}) for order ${orderId}: ${deliveryError}`,
       );
@@ -163,7 +188,7 @@ export class ReceiptDeliveryService {
         orderId,
         paymentId: latestPayment?.id || null,
         channel,
-        recipient,
+        recipient: sealText(recipient, { untrusted: true }) ?? '',
         status: deliveryStatus,
         error: deliveryError,
         sentAt: deliveryStatus === 'sent' ? new Date() : null,
@@ -171,7 +196,7 @@ export class ReceiptDeliveryService {
       },
     });
 
-    return delivery;
+    return presentReceiptDelivery(delivery);
   }
 
   /**
@@ -187,10 +212,11 @@ export class ReceiptDeliveryService {
       throw new NotFoundException('Order not found');
     }
 
-    return this.prisma.receiptDelivery.findMany({
+    const rows = await this.prisma.receiptDelivery.findMany({
       where: { restaurantId: businessId, orderId },
       orderBy: { createdAt: 'desc' },
     });
+    return rows.map((r) => presentReceiptDelivery(r));
   }
 
   /**

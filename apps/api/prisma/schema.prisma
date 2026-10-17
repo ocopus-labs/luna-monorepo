@@ -1770,6 +1770,9 @@ model Reservation {
   customerName       String    @map("customer_name")
   customerPhone      String?   @map("customer_phone")
   customerEmail      String?   @map("customer_email")
+  /// Compliance PR-2: blind index of the E.164 phone (phone/email are
+  /// field-encrypted), so a guest DSR and a phone lookup can find the row.
+  phoneIndex         String?   @map("phone_index")
   partySize          Int       @map("party_size")
   reservationDate    String    @map("reservation_date")
   reservationTime    String    @map("reservation_time")
@@ -1793,6 +1796,7 @@ model Reservation {
   @@index([restaurantId, reservationDate])
   @@index([restaurantId, status])
   @@index([restaurantId, reservationDate, status])
+  @@index([restaurantId, phoneIndex])
   @@index([tableId])
   @@index([status])
   @@index([createdAt(sort: Desc)])
@@ -3709,7 +3713,11 @@ model DeviceToken {
   id           String   @id @default(uuid())
   userId       String   @map("user_id")
   restaurantId String   @map("restaurant_id")
+  /// Legacy FCM token, field-encrypted (compliance PR-2); `tokenHash`
+  /// (SHA-256) is the lookup key. No client registers here any more
+  /// (PUSH-01′ moved push to `push_subscriptions`).
   token        String
+  tokenHash    String?  @map("token_hash")
   platform     String // web, android, ios
   active       Boolean  @default(true)
   createdAt    DateTime @default(now()) @map("created_at")
@@ -3719,6 +3727,7 @@ model DeviceToken {
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([userId, token])
+  @@unique([userId, tokenHash])
   @@index([restaurantId])
   @@index([userId])
   @@map("device_tokens")
@@ -4015,7 +4024,9 @@ model WaitlistEntry {
   id                   String    @id @default(uuid())
   restaurantId         String    @map("restaurant_id")
   customerName         String    @map("customer_name")
+  /// Field-encrypted (compliance PR-2); `phoneIndex` is its blind index.
   customerPhone        String?   @map("customer_phone")
+  phoneIndex           String?   @map("phone_index")
   partySize            Int       @map("party_size")
   status               String    @default("waiting")
   position             Int
@@ -4037,6 +4048,7 @@ model WaitlistEntry {
   @@index([tableId])
   @@index([trackingToken])
   @@index([restaurantId, position])
+  @@index([restaurantId, phoneIndex])
   @@map("waitlist_entries")
 }
 

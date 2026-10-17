@@ -12,7 +12,9 @@ import {
   Res,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
 } from '@nestjs/common';
+import { GuestContactInterceptor } from 'src/lib/common';
 import type { Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import {
@@ -39,6 +41,7 @@ import {
   OrderingSettingsResponseDto,
 } from './dto';
 
+@UseInterceptors(GuestContactInterceptor)
 @Controller()
 @UsePipes(new ValidationPipe({ transform: true }))
 export class CustomerOrderController {

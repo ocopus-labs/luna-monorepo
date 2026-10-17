@@ -1428,6 +1428,8 @@ Table reservations {
   customerName String [not null]
   customerPhone String
   customerEmail String
+  phoneIndex String [note: 'Compliance PR-2: blind index of the E.164 phone (phone/email are
+field-encrypted), so a guest DSR and a phone lookup can find the row.']
   partySize Int [not null]
   reservationDate String [not null]
   reservationTime String [not null]
@@ -2887,7 +2889,10 @@ Table device_tokens {
   id String [pk]
   userId String [not null]
   restaurantId String [not null]
-  token String [not null]
+  token String [not null, note: 'Legacy FCM token, field-encrypted (compliance PR-2); `tokenHash`
+(SHA-256) is the lookup key. No client registers here any more
+(PUSH-01′ moved push to `push_subscriptions`).']
+  tokenHash String
   platform String [not null]
   active Boolean [not null, default: true]
   createdAt DateTime [default: `now()`, not null]
@@ -2897,6 +2902,7 @@ Table device_tokens {
 
   indexes {
     (userId, token) [unique]
+    (userId, tokenHash) [unique]
   }
 }
 
@@ -3119,7 +3125,8 @@ Table waitlist_entries {
   id String [pk]
   restaurantId String [not null]
   customerName String [not null]
-  customerPhone String
+  customerPhone String [note: 'Field-encrypted (compliance PR-2); `phoneIndex` is its blind index.']
+  phoneIndex String
   partySize Int [not null]
   status String [not null, default: 'waiting']
   position Int [not null]

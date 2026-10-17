@@ -34,8 +34,38 @@ export {
 } from './field-encryption';
 export {
   redactCustomerCopies,
+  redactGuestBookings,
   withdrawAndZeroForErase,
   ERASED_CUSTOMER_INFO,
 } from './customer-copies';
 export { backfillCustomerPhoneIndex } from './customer-phone-backfill';
+export {
+  blindIndexCandidates,
+  blindIndexFilter,
+  isStaleBlindIndex,
+  needsRekey,
+  rekeyField,
+  currentKeyId,
+  keyringIds,
+} from './field-encryption';
+export { phoneIndexCandidates } from './customer-pii';
+export {
+  SEALED_CONTACT_KEYS,
+  sealContact,
+  openContact,
+  maskContact,
+  sealText,
+  openText,
+  sealJson,
+  openJson,
+  hasPlainContact,
+  isPlainText,
+  contactPhoneWhere,
+  phoneIndexWhere,
+  phoneIndexFor,
+  presentOrderContact,
+  presentOrdersContact,
+  presentContactDeep,
+} from './contact-seal';
 export type { PhoneBackfillReport } from './customer-phone-backfill';
+export type { SealOptions } from './contact-seal';

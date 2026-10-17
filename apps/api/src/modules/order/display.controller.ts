@@ -4,7 +4,9 @@ import {
   Param,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
 } from '@nestjs/common';
+import { GuestContactInterceptor } from 'src/lib/common';
 import { Throttle } from '@nestjs/throttler';
 import { Session } from '@thallesp/nestjs-better-auth';
 import {
@@ -25,6 +27,7 @@ export const BOARD_DEVICE_HEADER = 'x-board-device';
 /** Board limits count per client IP + slug + board device (see the route). */
 const perBoard = ipParamAndDeviceTracker('slug', BOARD_DEVICE_HEADER);
 
+@UseInterceptors(GuestContactInterceptor)
 @Controller('display')
 @UsePipes(new ValidationPipe({ transform: true }))
 export class DisplayController {

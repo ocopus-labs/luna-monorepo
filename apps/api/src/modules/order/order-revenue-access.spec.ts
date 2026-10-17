@@ -3,6 +3,9 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
   Session: () => () => undefined,
 }));
 jest.mock('src/lib/common', () => ({
+  GuestContactInterceptor: jest.requireActual(
+    'src/lib/common/interceptors/guest-contact.interceptor',
+  ).GuestContactInterceptor,
   BusinessRoles: () => () => undefined,
   RequireBusinessFeature: () => () => undefined,
   HttpCacheTTL: () => () => undefined,

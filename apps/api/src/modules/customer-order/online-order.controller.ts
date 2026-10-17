@@ -10,7 +10,9 @@ import {
   UseGuards,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
 } from '@nestjs/common';
+import { GuestContactInterceptor } from 'src/lib/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBody, ApiOkResponse } from '@nestjs/swagger';
 import { AllowAnonymous, Session, UserSession } from 'src/lib/common';
@@ -27,6 +29,7 @@ import {
 import { CheckoutAuthGuard, OptionalCustomerAuthGuard } from '../customer-auth';
 import { OnlineStripeIntentDto } from 'src/modules/payment';
 
+@UseInterceptors(GuestContactInterceptor)
 @Controller()
 @UsePipes(new ValidationPipe({ transform: true }))
 export class OnlineOrderController {

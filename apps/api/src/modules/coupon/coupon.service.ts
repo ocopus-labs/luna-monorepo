@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { createHash, createHmac } from 'crypto';
@@ -14,7 +15,12 @@ import type {
   CouponStatus,
 } from '@ocopus/domain';
 import { phoneKey, zonedWallClockToUtc } from 'src/lib/common';
-import { deriveSubkey, isEncryptionEnabled } from 'src/lib/crypto';
+import {
+  deriveSubkey,
+  isCiphertextEnvelope,
+  isEncryptionEnabled,
+  openContact,
+} from 'src/lib/crypto';
 import {
   couponDiscount,
   couponTermsOf,
@@ -791,14 +797,28 @@ export class CouponService {
       }
     }
 
+    const limit = perCustomerCap(coupon);
     let phone = input.customerPhone ?? null;
     if (!phone) {
-      const info = order.customerInfo as { phone?: unknown } | null;
+      // Sealed at rest (compliance PR-2).
+      const stored = (order.customerInfo as { phone?: unknown } | null)?.phone;
+      const info = openContact(order.customerInfo) as { phone?: unknown };
       phone = typeof info?.phone === 'string' ? info.phone : null;
+      // A sealed phone no configured key opens (a dropped key after a
+      // rotation) must not lift the per-customer cap: fail closed.
+      if (
+        limit != null &&
+        typeof stored === 'string' &&
+        isCiphertextEnvelope(stored) &&
+        (!phone || isCiphertextEnvelope(phone))
+      ) {
+        throw new ServiceUnavailableException(
+          'The coupon limit could not be checked right now. Try again.',
+        );
+      }
     }
     const customerKey = phone ? couponCustomerKey(phone) : null;
 
-    const limit = perCustomerCap(coupon);
     const who = identityFilter(input.endCustomerId, customerId, customerKey);
     if (limit != null && who.length > 0) {
       const used = await tx.couponRedemption.count({
