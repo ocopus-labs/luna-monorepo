@@ -58,7 +58,10 @@ export function poolProbeOptions(
 ): PoolProbeOptions {
   const num = (raw: string | undefined, def: number) => {
     const n = Number(raw);
-    return raw !== undefined && raw.trim() !== '' && Number.isFinite(n) && n >= 0
+    return raw !== undefined &&
+      raw.trim() !== '' &&
+      Number.isFinite(n) &&
+      n >= 0
       ? n
       : def;
   };

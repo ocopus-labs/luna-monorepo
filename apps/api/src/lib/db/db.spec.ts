@@ -58,7 +58,10 @@ describe('prismaQueryLogEnabled', () => {
     expect(prismaQueryLogEnabled({ PRISMA_LOG_QUERIES: 'yes' })).toBe(false);
     expect(prismaQueryLogEnabled({ PRISMA_LOG_QUERIES: '1' })).toBe(true);
     expect(
-      prismaQueryLogEnabled({ PRISMA_LOG_QUERIES: 'TRUE', NODE_ENV: 'production' }),
+      prismaQueryLogEnabled({
+        PRISMA_LOG_QUERIES: 'TRUE',
+        NODE_ENV: 'production',
+      }),
     ).toBe(true);
   });
 });
@@ -84,7 +87,7 @@ describe('limitConcurrency', () => {
     await tick();
     expect(active).toBe(2);
     while (releases.length) {
-      releases.shift()!();
+      releases.shift()();
       await tick();
     }
     expect(await all).toEqual([1, 2, 3, 4, 5]);
@@ -98,7 +101,7 @@ describe('limitConcurrency', () => {
     const c = run(() => {
       throw new Error('c threw');
     });
-    const d = run(async () => 'd');
+    const d = run(() => Promise.resolve('d'));
     await expect(a).rejects.toThrow('a failed');
     await expect(b).resolves.toBe('b');
     await expect(c).rejects.toThrow('c threw');
@@ -123,12 +126,20 @@ describe('PoolProbe', () => {
         (listeners[event] ??= []).push(l);
       }),
     };
-    const logger = { log: jest.fn(), warn: jest.fn() };
+    const logger = {
+      log: jest.fn<void, [string]>(),
+      warn: jest.fn<void, [string]>(),
+    };
     let now = 0;
     const probe = new PoolProbe(
       pool,
       logger,
-      { ...poolProbeOptions(20, {}), intervalMs: 60_000, eventLoopThresholdMs: 0, ...opts },
+      {
+        ...poolProbeOptions(20, {}),
+        intervalMs: 60_000,
+        eventLoopThresholdMs: 0,
+        ...opts,
+      },
       () => now,
     );
     probe.start();
@@ -147,7 +158,14 @@ describe('PoolProbe', () => {
     emit('connect');
     emit('remove');
     const s = probe.tick();
-    expect(s).toMatchObject({ total: 5, idle: 3, waiting: 0, max: 20, connects: 2, removes: 1 });
+    expect(s).toMatchObject({
+      total: 5,
+      idle: 3,
+      waiting: 0,
+      max: 20,
+      connects: 2,
+      removes: 1,
+    });
     expect(probe.tick().connects).toBe(0);
     expect(logger.warn).not.toHaveBeenCalled();
     expect(logger.log).not.toHaveBeenCalled();
@@ -162,7 +180,9 @@ describe('PoolProbe', () => {
     advance(5_000);
     probe.tick();
     expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.warn.mock.calls[0][0]).toMatch(/^pool degraded \{.*"waiting":25/);
+    expect(logger.warn.mock.calls[0][0]).toMatch(
+      /^pool degraded \{.*"waiting":25/,
+    );
     advance(5_000);
     probe.tick();
     expect(logger.warn).toHaveBeenCalledTimes(2);
@@ -181,6 +201,8 @@ describe('PoolProbe', () => {
     expect(logger.log.mock.calls[0][0]).toMatch(/^pool sample /);
     probe.stop();
     expect(poolProbeOptions(20, { DB_POOL_PROBE_MS: '0' }).intervalMs).toBe(0);
-    expect(poolProbeOptions(20, { DB_POOL_PROBE_LOG: 'all' }).logAll).toBe(true);
+    expect(poolProbeOptions(20, { DB_POOL_PROBE_LOG: 'all' }).logAll).toBe(
+      true,
+    );
   });
 });

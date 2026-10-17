@@ -53,30 +53,39 @@ function fakeOutbox(rows: Row[]) {
   }));
   const prisma = {
     $transaction: jest.fn(),
-    $queryRaw: jest.fn((strings: TemplateStringsArray, ...values: unknown[]) => {
-      const limit = values.find((v) => v === OUTBOX_BATCH_SIZE) as number;
-      const due = table
-        .filter(
-          (r) => !r.processed && !r.deadLetteredAt && r.nextAttemptAt <= clock,
-        )
-        .sort((a, b) => a.created_at!.getTime() - b.created_at!.getTime())
-        .slice(0, limit ?? OUTBOX_BATCH_SIZE);
-      for (const r of due) r.nextAttemptAt = clock + OUTBOX_LEASE_SECONDS * 1000;
-      // RETURNING has no order: hand them back shuffled.
-      return Promise.resolve(
-        [...due].reverse().map(({ id, type, payload, attempts, created_at }) => ({
-          id,
-          type,
-          payload,
-          attempts,
-          created_at,
-        })),
-      );
-    }),
+    $queryRaw: jest.fn(
+      (strings: TemplateStringsArray, ...values: unknown[]) => {
+        const limit = values.find((v) => v === OUTBOX_BATCH_SIZE) as number;
+        const due = table
+          .filter(
+            (r) =>
+              !r.processed && !r.deadLetteredAt && r.nextAttemptAt <= clock,
+          )
+          .sort((a, b) => a.created_at!.getTime() - b.created_at!.getTime())
+          .slice(0, limit ?? OUTBOX_BATCH_SIZE);
+        for (const r of due)
+          r.nextAttemptAt = clock + OUTBOX_LEASE_SECONDS * 1000;
+        // RETURNING has no order: hand them back shuffled.
+        return Promise.resolve(
+          [...due]
+            .reverse()
+            .map(({ id, type, payload, attempts, created_at }) => ({
+              id,
+              type,
+              payload,
+              attempts,
+              created_at,
+            })),
+        );
+      },
+    ),
     $executeRaw: jest.fn(() => Promise.resolve(0)),
     outboxEvent: {
       updateMany: jest.fn(
-        (args: { where: { id: { in: string[] } }; data: { processed: boolean } }) => {
+        (args: {
+          where: { id: { in: string[] } };
+          data: { processed: boolean };
+        }) => {
           let count = 0;
           for (const r of table) {
             if (args.where.id.in.includes(r.id)) {
@@ -134,9 +143,13 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
 
     const sql = claimSql(prisma);
     expect(sql).toMatch(/^\s*UPDATE "outbox_events"/);
-    expect(sql).toMatch(/SET "next_attempt_at" = \(now\(\) AT TIME ZONE 'UTC'\) \+/);
+    expect(sql).toMatch(
+      /SET "next_attempt_at" = \(now\(\) AT TIME ZONE 'UTC'\) \+/,
+    );
     expect(sql).toMatch(/FOR UPDATE SKIP LOCKED/);
-    expect(sql).toMatch(/RETURNING "id", "type", "payload", "attempts", "created_at"/);
+    expect(sql).toMatch(
+      /RETURNING "id", "type", "payload", "attempts", "created_at"/,
+    );
     expect(prisma.$queryRaw.mock.calls[0]).toContain(OUTBOX_LEASE_SECONDS);
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(prisma.outboxEvent.updateMany).not.toHaveBeenCalled();
@@ -156,8 +169,18 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
 
   it('enqueues the batch in one addBulk, oldest first, with BullMQ-safe job ids and the row time', async () => {
     const { service, prisma, queue, table } = fakeOutbox([
-      { id: 'e1', type: 'order.created', payload: { businessId: 'b1', orderId: 'o1' }, created_at: new Date('2026-07-14T10:00:00.000Z') },
-      { id: 'e2', type: 'order.completed', payload: { businessId: 'b1', orderId: 'o2' }, created_at: new Date('2026-07-14T10:00:05.000Z') },
+      {
+        id: 'e1',
+        type: 'order.created',
+        payload: { businessId: 'b1', orderId: 'o1' },
+        created_at: new Date('2026-07-14T10:00:00.000Z'),
+      },
+      {
+        id: 'e2',
+        type: 'order.completed',
+        payload: { businessId: 'b1', orderId: 'o2' },
+        created_at: new Date('2026-07-14T10:00:05.000Z'),
+      },
     ]);
 
     await service.pollOutbox();
@@ -166,12 +189,22 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
     expect(queue.addBulk).toHaveBeenCalledWith([
       {
         name: 'order.created',
-        data: { businessId: 'b1', orderId: 'o1', type: 'order.created', occurredAt: '2026-07-14T10:00:00.000Z' },
+        data: {
+          businessId: 'b1',
+          orderId: 'o1',
+          type: 'order.created',
+          occurredAt: '2026-07-14T10:00:00.000Z',
+        },
         opts: { jobId: 'order.created-o1' },
       },
       {
         name: 'order.completed',
-        data: { businessId: 'b1', orderId: 'o2', type: 'order.completed', occurredAt: '2026-07-14T10:00:05.000Z' },
+        data: {
+          businessId: 'b1',
+          orderId: 'o2',
+          type: 'order.completed',
+          occurredAt: '2026-07-14T10:00:05.000Z',
+        },
         opts: { jobId: 'order.completed-o2' },
       },
     ]);
@@ -201,7 +234,9 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
       { id: 'newer', type: 'order.created', payload: { orderId: 'n' } },
       { id: 'noid', type: 'order.created', payload: {} },
     ]);
-    queue.addBulk.mockRejectedValueOnce(new Error('Custom Id cannot contain :'));
+    queue.addBulk.mockRejectedValueOnce(
+      new Error('Custom Id cannot contain :'),
+    );
     queue.add.mockImplementation(((name: string, data: { orderId?: string }) =>
       data.orderId === 'p'
         ? Promise.reject(new Error('Custom Id cannot contain :'))
@@ -223,7 +258,9 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
     expect(poison.deadLetteredAt).toBeNull();
     // Out of the head of the queue until its backoff has passed (the backoff
     // replaces the lease).
-    expect(poison.nextAttemptAt).toBeGreaterThanOrEqual(Date.now() + outboxBackoffMs(1) - 1000);
+    expect(poison.nextAttemptAt).toBeGreaterThanOrEqual(
+      Date.now() + outboxBackoffMs(1) - 1000,
+    );
     expect(poison.nextAttemptAt).not.toBe(now() + OUTBOX_LEASE_SECONDS * 1000);
     expect(table.find((r) => r.id === 'newer')!.processed).toBe(true);
     expect(table.find((r) => r.id === 'noid')!.processed).toBe(true);
@@ -231,7 +268,12 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
 
   it('dead-letters a row on its last attempt so it is never claimed again', async () => {
     const { service, prisma, queue, table } = fakeOutbox([
-      { id: 'poison', type: 'order.created', payload: { orderId: 'p' }, attempts: OUTBOX_MAX_ATTEMPTS - 1 },
+      {
+        id: 'poison',
+        type: 'order.created',
+        payload: { orderId: 'p' },
+        attempts: OUTBOX_MAX_ATTEMPTS - 1,
+      },
     ]);
     jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     queue.addBulk.mockRejectedValue(new Error('boom'));
@@ -250,7 +292,9 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
     const { service, prisma, queue, table, advance } = fakeOutbox([
       { id: 'e1', type: 'order.created', payload: { orderId: 'o1' } },
     ]);
-    prisma.outboxEvent.updateMany.mockRejectedValueOnce(new Error('connection reset'));
+    prisma.outboxEvent.updateMany.mockRejectedValueOnce(
+      new Error('connection reset'),
+    );
 
     await expect(service.pollOutbox()).rejects.toThrow('connection reset');
     expect(table[0].processed).toBe(false);
@@ -264,7 +308,9 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
     advance(OUTBOX_LEASE_SECONDS * 1000);
     await service.pollOutbox();
     expect(queue.addBulk).toHaveBeenCalledTimes(2);
-    const [first, second] = queue.addBulk.mock.calls as unknown as Array<[Array<{ opts: unknown }>]>;
+    const [first, second] = queue.addBulk.mock.calls as unknown as Array<
+      [Array<{ opts: unknown }>]
+    >;
     expect(second[0][0].opts).toEqual(first[0][0].opts);
     expect(table[0].processed).toBe(true);
   });
@@ -283,7 +329,10 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
     // A second instance (no shared lock here) claims the expired lease.
     setCronLockForTests(null);
     setCronLockForTests(new DistributedLock(null));
-    const other = new OutboxPollerService((service as any).prisma, queue as any);
+    const other = new OutboxPollerService(
+      (service as any).prisma,
+      queue as any,
+    );
     await other.pollOutbox();
     releaseFirst();
     await first;
@@ -310,7 +359,11 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
   it('caps the batches per tick', async () => {
     const rows = Array.from(
       { length: OUTBOX_BATCH_SIZE * (OUTBOX_MAX_BATCHES_PER_TICK + 1) },
-      (_, i) => ({ id: `e${i}`, type: 'order.created', payload: { orderId: `o${i}` } }),
+      (_, i) => ({
+        id: `e${i}`,
+        type: 'order.created',
+        payload: { orderId: `o${i}` },
+      }),
     );
     const { service, queue, table } = fakeOutbox(rows);
 
@@ -355,7 +408,10 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
 
       expect(deleted).toBe(OUTBOX_PRUNE_BATCH * 2 + 12);
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(3);
-      const call = prisma.$executeRaw.mock.calls[0] as unknown as [string[], ...unknown[]];
+      const call = prisma.$executeRaw.mock.calls[0] as unknown as [
+        string[],
+        ...unknown[],
+      ];
       const sql = call[0].join('?');
       expect(sql).toMatch(/DELETE FROM "outbox_events"/);
       // Only processed rows: pending and dead-lettered rows are kept.

@@ -46,7 +46,9 @@ export class PrismaService
     super({
       adapter,
       log: [
-        ...(logQueries ? [{ emit: 'event' as const, level: 'query' as const }] : []),
+        ...(logQueries
+          ? [{ emit: 'event' as const, level: 'query' as const }]
+          : []),
         ...(process.env.NODE_ENV === 'production'
           ? [
               { emit: 'stdout' as const, level: 'warn' as const },

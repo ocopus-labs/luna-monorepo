@@ -169,13 +169,15 @@ export class OutboxPollerService {
   ): Promise<{ done: number; failed: number }> {
     const jobs = events.map((event) => ({ event, job: toJob(event) }));
     const queued = jobs.filter((j) => j.job !== null);
-    const done: string[] = jobs.filter((j) => j.job === null).map((j) => j.event.id);
+    const done: string[] = jobs
+      .filter((j) => j.job === null)
+      .map((j) => j.event.id);
     const failures: Array<{ event: OutboxRow; err: unknown }> = [];
 
     let bulkOk = false;
     if (queued.length > 0) {
       try {
-        await this.orderEventsQueue.addBulk(queued.map((j) => j.job!));
+        await this.orderEventsQueue.addBulk(queued.map((j) => j.job));
         bulkOk = true;
       } catch {
         // Fall through: find the row(s) that fail on their own.
@@ -186,7 +188,7 @@ export class OutboxPollerService {
     } else {
       for (const { event, job } of queued) {
         try {
-          await this.orderEventsQueue.add(job!.name, job!.data, job!.opts);
+          await this.orderEventsQueue.add(job.name, job.data, job.opts);
           done.push(event.id);
         } catch (err) {
           failures.push({ event, err });
@@ -255,7 +257,9 @@ function toJob(event: OutboxRow): OutboxJob | null {
       // order transaction).
       occurredAt: toIso(event.created_at),
     },
-    ...(orderId ? { opts: { jobId: orderEventJobId(event.type, orderId) } } : {}),
+    ...(orderId
+      ? { opts: { jobId: orderEventJobId(event.type, orderId) } }
+      : {}),
   };
 }
 

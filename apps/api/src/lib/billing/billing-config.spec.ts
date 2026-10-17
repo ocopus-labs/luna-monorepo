@@ -60,7 +60,10 @@ describe('billingConfig', () => {
     process.env.BILLING_GATEWAY = 'razorpay';
     process.env.BILLING_DODO_FAKE = '1';
     process.env.BILLING_ALLOW_FAKE = '0';
-    expect(billingConfig()).toMatchObject({ dodoFake: false, fakeRefused: true });
+    expect(billingConfig()).toMatchObject({
+      dodoFake: false,
+      fakeRefused: true,
+    });
     process.env.BILLING_ALLOW_FAKE = '1';
     expect(billingConfig()).toMatchObject({
       gateway: 'razorpay',

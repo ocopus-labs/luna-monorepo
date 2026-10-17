@@ -204,7 +204,10 @@ describe('withSessionCache', () => {
   it('single-flight never mixes cookies, and a failed lookup is not reused', async () => {
     const other = { headers: headers({ cookie: `${COOKIE}=other` }) };
     inner.mockRejectedValueOnce(new Error('db down'));
-    const [a, b] = await Promise.allSettled([getSession(req()), getSession(other)]);
+    const [a, b] = await Promise.allSettled([
+      getSession(req()),
+      getSession(other),
+    ]);
     expect(a.status).toBe('rejected');
     expect(b.status).toBe('fulfilled');
     expect(inner).toHaveBeenCalledTimes(2);
