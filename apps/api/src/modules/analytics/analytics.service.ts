@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { USER_ROLES } from '@ocopus/domain';
+import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { PaymentService } from 'src/modules/payment/payment.service';
 import { CashDrawerService } from 'src/modules/cash-drawer/cash-drawer.service';
@@ -139,6 +140,8 @@ export class AnalyticsService {
     const showProfit =
       PROFIT_ROLES.includes(role) && ctx.enabledFeatures.includes('expenses');
 
+    // At most DB_FANOUT_LIMIT reads at once (throughput-tuning §5).
+    const run = limitConcurrency(dbFanoutLimit());
     const [
       current,
       previous,
@@ -152,47 +155,59 @@ export class AnalyticsService {
       drawer,
       expenseSummary,
     ] = await Promise.all([
-      salesFigures(this.prisma, { ...base, window: range }),
-      salesFigures(this.prisma, { ...base, window: cmp.previous }),
-      salesByDay(this.prisma, {
-        ...base,
-        window: sparkRange,
-        timeZone: ctx.timeZone,
-        from: sparkRange.from,
-        to: sparkRange.to,
-      }),
-      placedOrdersByHour(this.prisma, {
-        restaurantId,
-        currency: ctx.currency,
-        timeZone: ctx.timeZone,
-        window: range,
-      }),
-      placedOrdersByHour(this.prisma, {
-        restaurantId,
-        currency: ctx.currency,
-        timeZone: ctx.timeZone,
-        window: cmp.ghost,
-      }),
-      itemSales(this.prisma, {
-        restaurantId,
-        currency: ctx.currency,
-        window: range,
-        limit: 5,
-      }),
-      categorySales(this.prisma, {
-        restaurantId,
-        currency: ctx.currency,
-        window: range,
-        limit: 5,
-      }),
-      this.payments.getPaymentSummary(restaurantId, {
-        from: range.from,
-        to: range.to,
-      }),
-      recentOrdersInRange(this.prisma, restaurantId, range),
-      this.drawers.getCurrentSession(restaurantId),
+      run(() => salesFigures(this.prisma, { ...base, window: range })),
+      run(() => salesFigures(this.prisma, { ...base, window: cmp.previous })),
+      run(() =>
+        salesByDay(this.prisma, {
+          ...base,
+          window: sparkRange,
+          timeZone: ctx.timeZone,
+          from: sparkRange.from,
+          to: sparkRange.to,
+        }),
+      ),
+      run(() =>
+        placedOrdersByHour(this.prisma, {
+          restaurantId,
+          currency: ctx.currency,
+          timeZone: ctx.timeZone,
+          window: range,
+        }),
+      ),
+      run(() =>
+        placedOrdersByHour(this.prisma, {
+          restaurantId,
+          currency: ctx.currency,
+          timeZone: ctx.timeZone,
+          window: cmp.ghost,
+        }),
+      ),
+      run(() =>
+        itemSales(this.prisma, {
+          restaurantId,
+          currency: ctx.currency,
+          window: range,
+          limit: 5,
+        }),
+      ),
+      run(() =>
+        categorySales(this.prisma, {
+          restaurantId,
+          currency: ctx.currency,
+          window: range,
+          limit: 5,
+        }),
+      ),
+      run(() =>
+        this.payments.getPaymentSummary(restaurantId, {
+          from: range.from,
+          to: range.to,
+        }),
+      ),
+      run(() => recentOrdersInRange(this.prisma, restaurantId, range)),
+      run(() => this.drawers.getCurrentSession(restaurantId)),
       showProfit
-        ? this.expenseTotals(restaurantId, range)
+        ? run(() => this.expenseTotals(restaurantId, range))
         : Promise.resolve(null),
     ]);
 

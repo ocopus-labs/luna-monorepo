@@ -18,7 +18,7 @@ The seeder marks users email-verified straight in `DATABASE_URL` and refuses to 
 ```bash
 # from apps/api, one-time
 createdb pos_bench
-DATABASE_URL=postgres://…/pos_bench pnpm exec prisma db push   # migrate deploy can't build a fresh DB yet (see the report)
+DATABASE_URL=postgres://…/pos_bench pnpm exec prisma7 db push   # migrate deploy can't build a fresh DB yet (see the report)
 pnpm turbo run build --filter=api...
 ```
 

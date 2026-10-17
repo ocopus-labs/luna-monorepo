@@ -51,7 +51,7 @@ node -e "console.log('BLIND_INDEX_KEY=' + require('crypto').randomBytes(32).toSt
 pnpm db:generate
 
 # Apply all migrations (34+ migrations)
-pnpm exec prisma migrate deploy
+pnpm exec prisma7 migrate deploy
 
 # Seed the database (creates super admin from env vars)
 pnpm seed
@@ -76,9 +76,9 @@ pnpm start:dev
 | `npm run test:e2e` | End-to-end tests |
 | `pnpm test:cov` | Test coverage report |
 | `pnpm seed` | Seed database with super admin |
-| `pnpm exec prisma migrate dev --name <name>` | Create a new migration |
-| `pnpm exec prisma migrate deploy` | Apply pending migrations (production) |
-| `pnpm exec prisma studio` | Open Prisma Studio GUI |
+| `pnpm exec prisma7 migrate dev --name <name>` | Create a new migration |
+| `pnpm exec prisma7 migrate deploy` | Apply pending migrations (production) |
+| `pnpm exec prisma7 studio` | Open Prisma Studio GUI |
 
 ## Environment Variables
 
@@ -478,16 +478,16 @@ Schema defined in `prisma/schema.prisma`. 50+ models:
 
 ```bash
 # Create a new migration
-npx prisma migrate dev --name <descriptive-name>
+pnpm exec prisma7 migrate dev --name <descriptive-name>
 
 # Apply pending migrations (production)
-npx prisma migrate deploy
+pnpm exec prisma7 migrate deploy
 
 # Regenerate Prisma client after schema change
-npx prisma generate
+pnpm exec prisma7 generate
 
 # Open GUI
-npx prisma studio
+pnpm exec prisma7 studio
 ```
 
 **Note on overrides**: the repo-root `pnpm-workspace.yaml` has `overrides` for `@nestjs/core` and `@nestjs/common` to prevent duplicate copies that break the `Reflector` DI injection when multiple `@nestjs/*` packages are installed. Do not remove these overrides.
@@ -538,7 +538,7 @@ The image builds from the repository root (`turbo prune api --docker`). See the 
 - [ ] Generate fresh `FIELD_ENCRYPTION_KEY` and `BLIND_INDEX_KEY` (64-char hex each)
 - [ ] Set `NODE_ENV=production`
 - [ ] Configure `FRONTEND_URL` for CORS
-- [ ] Run `pnpm exec prisma migrate deploy`
+- [ ] Run `pnpm exec prisma7 migrate deploy`
 - [ ] Run `pnpm seed` (first time only)
 - [ ] Set up Redis (BullMQ requires it for production)
 - [ ] Configure webhook URLs in Stripe/Razorpay/Dodo dashboards

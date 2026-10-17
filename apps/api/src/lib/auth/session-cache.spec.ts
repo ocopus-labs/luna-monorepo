@@ -189,6 +189,46 @@ describe('withSessionCache', () => {
     expect(victimInner).toHaveBeenCalledTimes(2);
   });
 
+  it('concurrent misses for one cookie share a single lookup (single-flight)', async () => {
+    let release!: (v: unknown) => void;
+    inner.mockImplementationOnce(() => new Promise((r) => (release = r)));
+    const calls = Array.from({ length: 12 }, () => getSession(req()));
+    await new Promise((r) => setImmediate(r));
+    expect(inner).toHaveBeenCalledTimes(1);
+    release(result);
+    const out = await Promise.all(calls);
+    expect(out.every((s) => s.user.id === 'u1')).toBe(true);
+    expect(inner).toHaveBeenCalledTimes(1);
+  });
+
+  it('single-flight never mixes cookies, and a failed lookup is not reused', async () => {
+    const other = { headers: headers({ cookie: `${COOKIE}=other` }) };
+    inner.mockRejectedValueOnce(new Error('db down'));
+    const [a, b] = await Promise.allSettled([
+      getSession(req()),
+      getSession(other),
+    ]);
+    expect(a.status).toBe('rejected');
+    expect(b.status).toBe('fulfilled');
+    expect(inner).toHaveBeenCalledTimes(2);
+    await getSession(req());
+    expect(inner).toHaveBeenCalledTimes(3);
+  });
+
+  it('a caller arriving after an invalidation does not join a lookup that started before it', async () => {
+    let release!: (v: unknown) => void;
+    inner.mockImplementationOnce(() => new Promise((r) => (release = r)));
+    const before = getSession(req());
+    await new Promise((r) => setImmediate(r));
+    cache.invalidate('u1');
+    inner.mockResolvedValueOnce(null); // signed out meanwhile
+    const after = await getSession(req());
+    expect(after).toBeNull();
+    release(result);
+    await before;
+    expect(inner).toHaveBeenCalledTimes(2);
+  });
+
   it('passes non-plain calls straight through', async () => {
     const ctx = { ...req(), query: { disableCookieCache: true } };
     await getSession(ctx);

@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # prisma.config.ts reads DATABASE_URL through env(), which throws when it
+      # prisma7.config.ts reads DATABASE_URL through env(), which throws when it
       # is unset, so `prisma generate` (turbo's db:generate) needs a value even
       # though nothing connects. Same placeholder as apps/api/Dockerfile.
       DATABASE_URL: postgresql://build:build@localhost:5432/build
@@ -153,7 +153,7 @@ jobs:
 
       - name: Deploy every migration to an empty database
         working-directory: apps/api
-        run: pnpm exec prisma migrate deploy
+        run: pnpm exec prisma7 migrate deploy
 
       - name: Migrated database matches schema.prisma
         run: pnpm --filter api db:check-drift

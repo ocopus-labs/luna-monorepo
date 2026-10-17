@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from '../prisma/prisma.module';
 import { MailModule } from '../mail/mail.module';
@@ -64,7 +64,7 @@ import {
         const cfg = billingConfig();
         if (cfg.fakeRefused) {
           throw new Error(
-            'BILLING_GATEWAY=fake is refused when NODE_ENV=production.',
+            'BILLING_GATEWAY=fake is refused when NODE_ENV=production (unless BILLING_ALLOW_FAKE=1 and no live billing key is configured).',
           );
         }
         if (cfg.gateway === 'fake') return new FakeRazorpayGateway();
@@ -86,12 +86,17 @@ import {
         // never fall back to the real Dodo while a test believes it's fake.
         if (cfg.fakeRefused) {
           throw new Error(
-            'BILLING_GATEWAY=fake is refused when NODE_ENV=production. Start the API with NODE_ENV=development for e2e.',
+            'BILLING_GATEWAY=fake / BILLING_DODO_FAKE is refused when NODE_ENV=production (unless BILLING_ALLOW_FAKE=1 and no live billing key is configured). Start the API with NODE_ENV=development for e2e.',
           );
         }
         // Dodo rows only (`isDodoRow`): the Dodo-shaped fake in e2e, or with
         // BILLING_DODO_FAKE=1 next to real Razorpay, so nothing reaches Dodo
         // even for a legacy row or the reconcile read.
+        if (cfg.dodoFake && process.env.NODE_ENV === 'production') {
+          new Logger('Billing').warn(
+            'BILLING_ALLOW_FAKE: the fake billing gateway is serving NODE_ENV=production. Preview/load-test boxes only.',
+          );
+        }
         return cfg.dodoFake ? new FakeBillingGateway() : dodo;
       },
       inject: [DodoService],

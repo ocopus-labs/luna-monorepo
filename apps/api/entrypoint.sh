@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 
-PRISMA=./node_modules/.bin/prisma
+PRISMA=./node_modules/.bin/prisma7
 
 echo "Running database migrations..."
 MAX_RETRIES=${MIGRATE_MAX_RETRIES:-30}

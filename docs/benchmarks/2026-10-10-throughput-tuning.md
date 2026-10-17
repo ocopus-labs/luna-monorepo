@@ -16,7 +16,7 @@
 
 - **1,000 req/s is not reachable on this machine**, and the API code is no longer what stops it. From 700 req/s up, the whole box is at 99–100 % CPU: six API processes ~410 %, Postgres ~320–370 %, k6 ~90 %, plus whatever else is running (another agent's `tsserver` used a full core throughout). The ceiling is ~800–820 req/s with the machine saturated.
 - On real hardware 1,000 req/s needs roughly **6 API cores + 4–6 Postgres cores** (sizing in §6).
-- One problem is **not** solved, and it is the most important open item: under the bursty **capacity** model (think times, QR guests, home dashboards), every process's pg pool locks up for tens of seconds while Postgres shows the connections idle and the event loops are healthy. Both the old and the new build do this on today's bench DB. See §5.
+- The pool lock-up under the bursty **capacity** model (think times, QR guests, home dashboards) was followed up on 2026-10-17 (§5.1). It is CPU saturation of the shared box amplified by interactive transactions holding connections across event-loop delays, not a leak. 3,000 users passes again on both builds.
 
 All numbers come from a shared 6-core/12-thread Windows box, with Postgres 18, Redis (Docker) and k6 on the same machine and other agents building and testing. Compare rows that ran back to back. Single runs vary by ±20 %.
 
@@ -135,7 +135,41 @@ Above 700 req/s the machine is out of CPU. Mid-run, the pg pools were healthy be
 - **Pool size:** with N processes, set `DATABASE_POOL_MAX` so that N × pool + headroom ≤ `max_connections` (100 here; 6 × 13 = 78).
 - **Postgres CPU per request is high on this Windows box:** ~2.5–3.2 ms. Postgres re-plans every Prisma statement (unnamed statements). Expect less on Linux.
 
-## 5. Open: pool lock-up under the capacity model (not fixed)
+## 5. Pool lock-up under the capacity model
+
+### 5.1 Follow-up, 2026-10-17 (perf PR 1, branch `perf/pool-stall`)
+
+**What it was:** not a leak and not a code-level lock-up. On today's `origin/dev` the pool only saturates when the machine runs out of CPU. When the box is saturated, the event loop's delay rises (p99 0.3–1.2 s). Every interactive transaction (`POST orders`, status changes, payments: 10–14 statements each, every one a separate event-loop turn) then holds its connection `idle in transaction` (ClientRead) across those delays. Four pools of 18 fill with ~50 such transactions, and callers queue behind them (600–870 waiters). The top `idle in transaction` statements in every saturated run were order, audit-log, plan-lookup and payment statements, not home queries. The 10-10 runs hit that point at 3,000 users. On this shared box it now arrives at ~4,000 (knee: host CPU 70–100 %) and becomes a full stall at 5,000 (host CPU 99–100 %, ~50 % of it from other work on the machine). That is why it looked bursty and environment-dependent. The 10-10 signature (idle loop, plain `idle` connections) did not reproduce on either build.
+
+What happened to each suspect (perf-plan §1.1), on `pos_bench` (1,452 restaurants, 402 k orders; 400 seeded with fixtures), 4 processes × pool 18, interleaved before/after runs:
+
+| Suspect | Verdict | Evidence |
+|---|---|---|
+| a. Home fan-out of 14 queries starves the pool | **Not the cause.** Capped anyway (`DB_FANOUT_LIMIT=4`), since it costs nothing | `GET home` on a warm pool is 16 ms p50, the same uncapped, capped at 4 and capped at 6; 20 concurrent homes take ~105 ms either way. Saturated runs' idle-in-tx statements are transaction bodies. At 5,000 users: capped p95 5.0 s vs uncapped 8.1 s (one run each, noisy). |
+| b. pg reaps idle connections after 10 s, so a burst reconnects | **Real, minor.** | Before: Postgres idle age capped at exactly 10 s, 113–185 new connections per run. After (`idleTimeoutMillis` 60 s, `min` 2): 53–90, all of them warm-up. Event-loop p99 is lower after (81–222 ms vs 300–570 ms at 3–4 k users); reconnect auth is a plausible share of that. |
+| c. Outbox poller holds a transaction across 50 `queue.add` calls | **Real, and worse than thought:** it couldn't keep up | The poller drained at most 10 rows/s cluster-wide, below the capacity model's order rate. `outbox_events` grew by ~2,000 unprocessed rows per 3-minute run (339,661 left over in `pos_bench` from earlier runs). After: claimed under a lease, `addBulk` outside any transaction, up to 2,000 rows a tick, a backlog of 0–100 after each run, and pruned to 7 days. |
+| d. pg-pool count drift | **Not seen** | Probe `total` never exceeded the pool max, and Postgres backends matched 4 × 18. |
+
+Before/after at the PR 1 acceptance level, same machine, each row a separate run, 3 min (1 min ramp + 2 min hold), errors 0 % in every run:
+
+| Users | Build | p95 (ms) per run | Max pool waiters | 30 s connect / tx-start timeouts |
+|---:|---|---|---:|---|
+| 3,000 | before | 33, 89, 48, 35, 35 | 0–11 | 0 / 0 |
+| 3,000 | after | 29, 150, 113, 49, 36 | 0–31 | 0 / 0 |
+| 4,000 | before | 325, 1,649, 378, 271 | 93–256 | 0 / 0 |
+| 4,000 | after | 202, 581, 839, 269 | 84–156 | 0 / 0 |
+| 5,000 | before | 10,750, 7,618 | 800–869 | 0 / 0 |
+| 5,000 | after | 10,590, 5,035 | 485–678 | 0 / 0 |
+
+- Run-to-run spread on this shared box (2–5× at the knee) is larger than the difference between builds. On the quiet runs the two builds match (3,000: 35 vs 36 ms; 4,000: 271 vs 269 ms). **3,000 users passes on both: p95 < 500 ms, no pool stall.**
+- API CPU per request at a fixed 150 req/s (`throughput.js`, 1 process): 3.55/3.71 ms before vs 3.56/3.73 ms after. No regression from Prisma 7.10.1, Better Auth 1.7.10 or the pool changes.
+- **The lever for the knee is fewer statements per transaction (PR 2) and less CPU per request**, not pool settings: each statement taken out of a transaction body gives back a slice of connection time per event-loop turn.
+
+What PR 1 changed: the pool settings and probe (`src/lib/db`, logs `pool degraded {json}`), the fan-out cap on home / owner-home / overview / sync-state, the outbox poller rewrite and prune, a partial index on `outbox_events`, session single-flight, Better Auth 1.7.10, and Prisma 7.10.1 under the `prisma7` CLI.
+
+Bench hygiene added: mark old `outbox_events` processed before a run (a backlog from an earlier Redis db makes the poller re-enqueue history). And use your own Redis db index (12 here).
+
+### 5.2 Original finding, 2026-10-10
 
 `capacity.js` fails at levels the original benchmark passed. On today's DB, 4 processes at 3,000 users give p95 12–22 s, ~190 req/s and 0.4–1 % errors. The original benchmark had p95 0.2 s at this level. The old and new builds behave the same (base: p95 17–19 s; final: 12–22 s), so this is not from this branch. Throughput runs at 4× the request rate do not show it.
 
@@ -157,7 +191,7 @@ Next steps for whoever picks this up:
 - log pool checkout and release stacks;
 - try a fresh DB at the original size. The order and table-session data from a day of runs may matter: QR flows read table sessions.
 
-**Until this is understood, don't plan capacity on the throughput numbers alone.**
+**Resolved in §5.1:** the lock-up is CPU saturation amplified by interactive transactions. Plan capacity with CPU headroom (≤ 65 % host), not on throughput numbers alone.
 
 ## 6. Bun A/B (measurement only)
 

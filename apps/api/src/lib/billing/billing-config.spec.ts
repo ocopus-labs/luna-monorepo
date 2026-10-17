@@ -1,4 +1,4 @@
-import { billingConfig } from './billing-config';
+import { billingConfig, liveBillingKeysConfigured } from './billing-config';
 
 describe('billingConfig', () => {
   const env = { ...process.env };
@@ -52,6 +52,68 @@ describe('billingConfig', () => {
       gateway: 'razorpay',
       dodoFake: false,
       fakeRefused: true,
+    });
+  });
+
+  it('BILLING_ALLOW_FAKE lets the fakes run under production (preview boxes), and only when set', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.BILLING_GATEWAY = 'razorpay';
+    process.env.BILLING_DODO_FAKE = '1';
+    process.env.BILLING_ALLOW_FAKE = '0';
+    expect(billingConfig()).toMatchObject({
+      dodoFake: false,
+      fakeRefused: true,
+    });
+    process.env.BILLING_ALLOW_FAKE = '1';
+    expect(billingConfig()).toMatchObject({
+      gateway: 'razorpay',
+      dodoFake: true,
+      fakeRefused: false,
+    });
+    process.env.BILLING_GATEWAY = 'fake';
+    delete process.env.BILLING_DODO_FAKE;
+    expect(billingConfig()).toMatchObject({
+      gateway: 'fake',
+      dodoFake: true,
+      fakeRefused: false,
+    });
+    delete process.env.BILLING_ALLOW_FAKE;
+    expect(billingConfig()).toMatchObject({
+      gateway: 'razorpay',
+      dodoFake: false,
+      fakeRefused: true,
+    });
+  });
+
+  it('BILLING_ALLOW_FAKE is ignored next to a key that moves real money', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.BILLING_ALLOW_FAKE = '1';
+    process.env.BILLING_GATEWAY = 'razorpay';
+    process.env.BILLING_DODO_FAKE = '1';
+    delete process.env.DODO_API_KEY;
+    process.env.RZP_BILLING_KEY_ID = 'rzp_live_abc';
+    expect(liveBillingKeysConfigured()).toBe(true);
+    expect(billingConfig()).toMatchObject({
+      dodoFake: false,
+      fakeRefused: true,
+    });
+    // Razorpay test keys are fine (the preview's setup)...
+    process.env.RZP_BILLING_KEY_ID = 'rzp_test_abc';
+    expect(billingConfig()).toMatchObject({
+      dodoFake: true,
+      fakeRefused: false,
+    });
+    // ...a live-mode Dodo key is not.
+    process.env.DODO_API_KEY = 'dodo-key';
+    process.env.DODO_TEST_MODE = 'false';
+    expect(billingConfig()).toMatchObject({
+      dodoFake: false,
+      fakeRefused: true,
+    });
+    process.env.DODO_TEST_MODE = 'true';
+    expect(billingConfig()).toMatchObject({
+      dodoFake: true,
+      fakeRefused: false,
     });
   });
 

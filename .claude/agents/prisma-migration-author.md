@@ -43,12 +43,12 @@ their API, or continue and flag that types are stale.
 
 **4. Apply to the local DB:**
 ```
-pnpm --filter api exec prisma db execute --file prisma/migrations/<dir>/migration.sql --schema prisma/schema.prisma
+pnpm --filter api exec prisma7 db execute --file prisma/migrations/<dir>/migration.sql --schema prisma/schema.prisma
 ```
 
 **5. Record it as applied** so the history stays consistent:
 ```
-pnpm --filter api exec prisma migrate resolve --applied <timestamp>_<snake_case_name>
+pnpm --filter api exec prisma7 migrate resolve --applied <timestamp>_<snake_case_name>
 ```
 
 ## Safety rules

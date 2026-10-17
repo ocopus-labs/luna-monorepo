@@ -1,4 +1,4 @@
-import { defineConfig, env } from 'prisma/config';
+import { defineConfig, env } from '@prisma/prisma7/config';
 import dotenv from 'dotenv';
 
 dotenv.config();

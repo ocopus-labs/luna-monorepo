@@ -48,3 +48,7 @@ ALTER TABLE "push_subscriptions" DROP CONSTRAINT "push_subscriptions_user_id_fke
 -- At most one live LAN hub per business (lan_hub, LAN-01). Prisma has no
 -- syntax for a partial unique index.
 DROP INDEX "devices_one_hub_per_business";
+
+-- Live outbox rows only, for the poller's claim (outbox_pending_index, perf
+-- PR 1). Prisma 7 has no syntax for a partial index.
+DROP INDEX "outbox_events_pending_idx";

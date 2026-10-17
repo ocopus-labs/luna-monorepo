@@ -216,6 +216,15 @@ export function withSessionCache<
   sessionCookieName: () => string | Promise<string>,
 ): T {
   let cookieName: string | undefined;
+  // Single-flight: concurrent misses for the same cookie (a screen firing a
+  // dozen calls just after the TTL lapsed) share one lookup instead of each
+  // running Better Auth's session + user queries. Keyed exactly like the
+  // cache, so only identical credentials ever share a result, and the entry
+  // is dropped as soon as the lookup settles.
+  const inFlight = new Map<
+    string,
+    { epoch: number; lookup: Promise<unknown> }
+  >();
   const wrapped = async (ctx: GetSessionCall): Promise<unknown> => {
     const plain =
       cache.enabled &&
@@ -233,9 +242,29 @@ export function withSessionCache<
     const hit = cache.get(key);
     if (hit) return hit;
     const epoch = cache.currentEpoch();
-    const result = await getSession(ctx);
-    if (isCachedSession(result)) cache.set(key, result, epoch);
-    return result;
+    // Join only a lookup that started in the same epoch: after a sign-out or
+    // revoke, a new caller must not reuse an answer read before it.
+    const pending = inFlight.get(key);
+    if (pending && pending.epoch === epoch) {
+      // Copies, like a cache hit, so no two requests share one object.
+      return pending.lookup.then((r) =>
+        isCachedSession(r)
+          ? { ...r, session: { ...r.session }, user: { ...r.user } }
+          : r,
+      );
+    }
+    const lookup = (async () => {
+      const result = await getSession(ctx);
+      if (isCachedSession(result)) cache.set(key, result, epoch);
+      return result;
+    })();
+    const entry = { epoch, lookup };
+    inFlight.set(key, entry);
+    try {
+      return await lookup;
+    } finally {
+      if (inFlight.get(key) === entry) inFlight.delete(key);
+    }
   };
   return wrapped as unknown as T;
 }

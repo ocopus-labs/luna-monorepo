@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { USER_ROLES } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
 import { TableService } from 'src/modules/table/table.service';
 import { CashDrawerService } from 'src/modules/cash-drawer/cash-drawer.service';
 import { ExpenseService } from 'src/modules/expense/expense.service';
@@ -107,6 +108,10 @@ export class HomeService {
       end: startOfDayOffsetInTz(now, 1, ctx.timeZone),
     };
 
+    // At most DB_FANOUT_LIMIT of these at once: 14 parallel reads per
+    // request let a dozen dashboards queue ~200 checkouts on one pool
+    // (throughput-tuning §5).
+    const run = limitConcurrency(dbFanoutLimit());
     const [
       counts,
       first,
@@ -123,47 +128,63 @@ export class HomeService {
       reservations,
       onDuty,
     ] = await Promise.all([
-      orderCounts(this.prisma, restaurantId, range),
-      firstOrderAt(this.prisma, restaurantId),
-      placedOrdersByHour(this.prisma, { ...hourWindow, window: range }),
-      placedOrdersByHour(this.prisma, { ...hourWindow, window: cmp.ghost }),
-      tradingHours(this.prisma, restaurantId, ctx.timeZone, tradingWindow),
-      itemSales(this.prisma, {
-        restaurantId,
-        currency: ctx.currency,
-        window: range,
-        limit: 5,
-      }),
-      recentOrdersInRange(this.prisma, restaurantId, range),
-      line('orders', () => liveOrders(this.prisma, restaurantId)),
+      run(() => orderCounts(this.prisma, restaurantId, range)),
+      run(() => firstOrderAt(this.prisma, restaurantId)),
+      run(() =>
+        placedOrdersByHour(this.prisma, { ...hourWindow, window: range }),
+      ),
+      run(() =>
+        placedOrdersByHour(this.prisma, { ...hourWindow, window: cmp.ghost }),
+      ),
+      run(() =>
+        tradingHours(this.prisma, restaurantId, ctx.timeZone, tradingWindow),
+      ),
+      run(() =>
+        itemSales(this.prisma, {
+          restaurantId,
+          currency: ctx.currency,
+          window: range,
+          limit: 5,
+        }),
+      ),
+      run(() => recentOrdersInRange(this.prisma, restaurantId, range)),
+      run(() => line('orders', () => liveOrders(this.prisma, restaurantId))),
       on('tables')
-        ? line('tables', () => this.tables.getTableStats(restaurantId))
+        ? run(() =>
+            line('tables', () => this.tables.getTableStats(restaurantId)),
+          )
         : null,
-      line('drawer', () => this.drawerLine(restaurantId)),
+      run(() => line('drawer', () => this.drawerLine(restaurantId))),
       on('expenses') && manager
-        ? line('approvals', async () => ({
-            pending: (
-              await this.expenses.findPending(restaurantId, { limit: 0 })
-            ).total,
-          }))
+        ? run(() =>
+            line('approvals', async () => ({
+              pending: (
+                await this.expenses.findPending(restaurantId, { limit: 0 })
+              ).total,
+            })),
+          )
         : null,
       on('inventory')
-        ? line('lowStock', () => this.lowStockLine(restaurantId))
+        ? run(() => line('lowStock', () => this.lowStockLine(restaurantId)))
         : null,
       on('reservations') && today
-        ? line('reservations', () =>
-            nextBooking(
-              this.prisma,
-              restaurantId,
-              formatDateOnlyInTz(now, ctx.timeZone),
-              formatTimeInTz(now, ctx.timeZone),
+        ? run(() =>
+            line('reservations', () =>
+              nextBooking(
+                this.prisma,
+                restaurantId,
+                formatDateOnlyInTz(now, ctx.timeZone),
+                formatTimeInTz(now, ctx.timeZone),
+              ),
             ),
           )
         : null,
       on('team') && manager
-        ? line('onDuty', async () => ({
-            count: (await this.clock.getActive(restaurantId)).count,
-          }))
+        ? run(() =>
+            line('onDuty', async () => ({
+              count: (await this.clock.getActive(restaurantId)).count,
+            })),
+          )
         : null,
     ]);
 
