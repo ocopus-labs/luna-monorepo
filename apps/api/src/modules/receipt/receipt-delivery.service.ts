@@ -12,6 +12,7 @@ import {
   InvoicePdfData,
 } from 'src/lib/common/services/pdf.service';
 import { maskEmail, maskPhone } from 'src/lib/common/utils/pii-mask';
+import { Prisma } from '@prisma/client';
 import { openContact, openText, sealText } from 'src/lib/crypto';
 
 /**
@@ -88,52 +89,8 @@ export class ReceiptDeliveryService {
       throw new NotFoundException('Order not found');
     }
 
-    // Build invoice PDF data
-    const restaurant = order.restaurant;
-    const address =
-      typeof restaurant.address === 'object' && restaurant.address
-        ? (restaurant.address as Record<string, any>)
-        : {};
-    const contact =
-      typeof restaurant.contact === 'object' && restaurant.contact
-        ? (restaurant.contact as Record<string, any>)
-        : {};
-    const pricing =
-      typeof order.pricing === 'object' && order.pricing
-        ? (order.pricing as Record<string, any>)
-        : {};
-    // Sealed at rest (compliance PR-2): opened for the invoice only.
-    const customerInfo = openContact(order.customerInfo) as Record<string, any>;
-
+    const invoiceData = buildInvoicePdfData(order);
     const latestPayment = order.payments[0] || null;
-
-    const invoiceData: InvoicePdfData = {
-      businessName: restaurant.name,
-      businessAddress: address.full || address.street || undefined,
-      businessPhone: contact.phone || undefined,
-      gstin:
-        (restaurant.businessInfo as Record<string, any>)?.gstin || undefined,
-      invoiceNumber: order.invoiceNumber || order.orderNumber,
-      date: order.createdAt,
-      customerName: customerInfo.name || undefined,
-      customerPhone: customerInfo.phone || undefined,
-      items: order.orderItems.map((item) => ({
-        name: item.name,
-        quantity: item.quantity,
-        rate: Number(item.unitPrice),
-        amount: Number(item.totalPrice),
-      })),
-      subtotal: pricing.subtotal ?? 0,
-      taxBreakdown: pricing.taxes || undefined,
-      discount: pricing.discount ?? undefined,
-      total: pricing.total ?? pricing.grandTotal ?? 0,
-      paymentMethod: latestPayment?.method || 'unpaid',
-      amountPaid: latestPayment ? Number(latestPayment.amount) : 0,
-      // AG-03: a 9(5) app order is a bill with the operator's GST line.
-      ...(order.taxRegime === 'ecom_9_5' && {
-        taxNote: section95BillLine(order.channel),
-      }),
-    };
 
     // Generate PDF
     let pdfBuffer: Buffer;
@@ -305,4 +262,62 @@ export class ReceiptDeliveryService {
       </div>
     `;
   }
+}
+
+/** The order, as loaded for an invoice: items, live payments, the business. */
+export type InvoiceOrder = Prisma.OrderGetPayload<{
+  include: { orderItems: true; payments: true; restaurant: true };
+}>;
+
+/**
+ * The invoice PDF data for an order (pure; exported so the tenant
+ * offboarding e2e can prove an offboarded order still renders, compliance
+ * PR-3). The guest copy is opened here only; an erased one reads
+ * "Erased customer" with no phone.
+ */
+export function buildInvoicePdfData(order: InvoiceOrder): InvoicePdfData {
+  const restaurant = order.restaurant;
+  const address =
+    typeof restaurant.address === 'object' && restaurant.address
+      ? (restaurant.address as Record<string, any>)
+      : {};
+  const contact =
+    typeof restaurant.contact === 'object' && restaurant.contact
+      ? (restaurant.contact as Record<string, any>)
+      : {};
+  const pricing =
+    typeof order.pricing === 'object' && order.pricing
+      ? (order.pricing as Record<string, any>)
+      : {};
+  // Sealed at rest (compliance PR-2): opened for the invoice only.
+  const customerInfo = openContact(order.customerInfo) as Record<string, any>;
+
+  const latestPayment = order.payments[0] || null;
+
+  return {
+    businessName: restaurant.name,
+    businessAddress: address.full || address.street || undefined,
+    businessPhone: contact.phone || undefined,
+    gstin: (restaurant.businessInfo as Record<string, any>)?.gstin || undefined,
+    invoiceNumber: order.invoiceNumber || order.orderNumber,
+    date: order.createdAt,
+    customerName: customerInfo.name || undefined,
+    customerPhone: customerInfo.phone || undefined,
+    items: order.orderItems.map((item) => ({
+      name: item.name,
+      quantity: item.quantity,
+      rate: Number(item.unitPrice),
+      amount: Number(item.totalPrice),
+    })),
+    subtotal: pricing.subtotal ?? 0,
+    taxBreakdown: pricing.taxes || undefined,
+    discount: pricing.discount ?? undefined,
+    total: pricing.total ?? pricing.grandTotal ?? 0,
+    paymentMethod: latestPayment?.method || 'unpaid',
+    amountPaid: latestPayment ? Number(latestPayment.amount) : 0,
+    // AG-03: a 9(5) app order is a bill with the operator's GST line.
+    ...(order.taxRegime === 'ecom_9_5' && {
+      taxNote: section95BillLine(order.channel),
+    }),
+  };
 }

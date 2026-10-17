@@ -16,6 +16,7 @@ import { ApiGoneResponse, ApiOkResponse, ApiProduces } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import {
+  AllowClosingBusiness,
   BusinessRoles,
   RequireBusinessFeature,
   UserSession,
@@ -247,6 +248,7 @@ export class AnalyticsController {
    * payload; first line names the period and timezone. Audited.
    */
   @Get('report/export')
+  @AllowClosingBusiness()
   @RequireBusinessFeature('full-analytics')
   @BusinessRoles(...REVENUE_ROLES)
   @ApiProduces('text/csv')

@@ -14,3 +14,17 @@ export const ALLOW_INACTIVE_BUSINESS_KEY = 'allow_inactive_business';
  */
 export const AllowInactiveBusiness = () =>
   SetMetadata(ALLOW_INACTIVE_BUSINESS_KEY, true);
+
+export const ALLOW_CLOSING_BUSINESS_KEY = 'allow_closing_business';
+
+/**
+ * Lets a business-scoped route run while the business is **closing**
+ * (compliance PR-3): deleted by its owner or an admin, inside the closing
+ * period (`RETENTION.businessClosingDays`), guest data not yet erased. Only
+ * for what the business needs before the data goes: the exports (each keeps
+ * its own role floor, the same as on a live business) and the owner's
+ * cancel. A suspended business, or one past its closing period, is still
+ * refused (`@AllowInactiveBusiness` is the broader opt-out).
+ */
+export const AllowClosingBusiness = () =>
+  SetMetadata(ALLOW_CLOSING_BUSINESS_KEY, true);

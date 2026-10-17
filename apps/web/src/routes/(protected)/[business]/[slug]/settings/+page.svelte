@@ -8,7 +8,12 @@
     toPresentedError,
     type SettingsBusiness,
   } from '@ocopus/client-core';
-  import { INDIAN_PINCODE_PATTERN, INDIAN_STATES, getBusinessTypeConfig } from '@ocopus/domain/browser';
+  import {
+    INDIAN_PINCODE_PATTERN,
+    INDIAN_STATES,
+    RETENTION,
+    getBusinessTypeConfig,
+  } from '@ocopus/domain/browser';
   import {
     Button,
     Combobox,
@@ -66,6 +71,8 @@
     contactEmail: string;
     contactPhone: string;
     noticeUrl: string;
+    /** Years without a visit before guests are erased; 'off' (the default) = never (compliance PR-3). */
+    inactiveYears: string;
   }
 
   const toIdentity = (b: SettingsBusiness): Identity => ({
@@ -80,11 +87,29 @@
     website: b.website,
   });
   const toDefaults = (b: SettingsBusiness): Defaults => ({ timezone: b.timezone, taxRate: b.taxRate });
+  const INACTIVE_OFF = 'off';
   const toPrivacy = (b: SettingsBusiness): Privacy => ({
     contactEmail: b.privacy.contactEmail ?? '',
     contactPhone: b.privacy.contactPhone ?? '',
     noticeUrl: b.privacy.noticeUrl ?? '',
+    inactiveYears: b.privacy.inactiveGuestEraseYears ? String(b.privacy.inactiveGuestEraseYears) : INACTIVE_OFF,
   });
+  const INACTIVE_NEVER = 'Never (keep guests until you erase them)';
+  const inactiveOptions = [
+    { value: INACTIVE_OFF, label: INACTIVE_NEVER },
+    ...RETENTION.inactiveGuest.allowedYears.map((y) => ({
+      value: String(y),
+      label: `After ${y} ${y === 1 ? 'year' : 'years'} without a visit`,
+    })),
+  ];
+  type InactiveYears = (typeof RETENTION.inactiveGuest.allowedYears)[number];
+  /** The API value for the draft: null = off, else one of the allowed years. */
+  const inactiveYearsOf = (v: string): InactiveYears | null =>
+    (RETENTION.inactiveGuest.allowedYears as readonly number[]).find((y) => String(y) === v) as
+      | InactiveYears
+      | undefined ?? null;
+  const inactiveLabel = (v: string) =>
+    inactiveOptions.find((o) => o.value === v)?.label ?? INACTIVE_NEVER;
 
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const RATE = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
@@ -194,6 +219,7 @@
             contactEmail: d.contactEmail.trim() || null,
             contactPhone: d.contactPhone.trim() || null,
             noticeUrl: d.noticeUrl.trim() || null,
+            inactiveGuestEraseYears: inactiveYearsOf(d.inactiveYears),
           },
           expectedVersions: { privacy: business.data?.versions.privacy ?? 0 },
         });
@@ -453,6 +479,7 @@
         <ReadOnlyRow label="Privacy email" value={privacy.draft.contactEmail || 'Not set'} />
         <ReadOnlyRow label="Privacy phone" value={privacy.draft.contactPhone || 'Not set'} />
         <ReadOnlyRow label="Your own notice" value={privacy.draft.noticeUrl || 'Not set'} />
+        <ReadOnlyRow label="Erase inactive guests" value={inactiveLabel(privacy.draft.inactiveYears)} />
       </div>
       <ReadOnlyNote text={OWNERS_ONLY} />
     {:else}
@@ -500,6 +527,15 @@
         />
         <Field.Description>If you have one, we link to it from the guest page.</Field.Description>
         <Field.Error message={pe.noticeUrl} />
+      </Field.Root>
+      <Field.Root>
+        <Field.Label>Erase inactive guests</Field.Label>
+        <Select options={inactiveOptions} bind:value={privacy.draft.inactiveYears} class="max-w-md" />
+        <Field.Description
+          >Guest records with no order or booking for this long are erased: name, phone, email and
+          address, on the record and on past orders. We email you {RETENTION.inactiveGuest.noticeHours}
+          hours before each erase. Invoices the law needs keep the buyer’s name and address.</Field.Description
+        >
       </Field.Root>
     {/if}
     {#if business.data}

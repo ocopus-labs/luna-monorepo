@@ -10,6 +10,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { RETENTION } from '@ocopus/domain';
 import { emitMemberChanged } from 'src/lib/events/member.events';
 import { withoutSecrets } from 'src/lib/common/utils/business-settings.util';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
@@ -581,14 +582,38 @@ export class AdminService {
     reason?: string,
   ): Promise<any> {
     const business = await this.prisma.$transaction(async (tx) => {
+      // FOR UPDATE: the offboarding erase holds this row lock, so a restore
+      // can't land on top of it.
+      await tx.$queryRaw`SELECT "id" FROM "restaurants" WHERE "id" = ${id} FOR UPDATE`;
       const previous = await tx.restaurant.findUnique({
         where: { id },
-        select: { status: true },
+        select: { status: true, piiErasedAt: true, closingPurgeAfter: true },
       });
       if (!previous) throw new NotFoundException('Business not found');
+      // Compliance PR-3: an offboarded business's guest data is gone; it
+      // can't come back. Leaving `deleted` ends the closing period; entering
+      // it starts one, as an admin closure.
+      if (previous.piiErasedAt && status !== 'deleted') {
+        throw new ConflictException({
+          code: 'BUSINESS_CLOSING_ENDED',
+          message:
+            'This business was offboarded and its guest data erased; it cannot be restored.',
+        });
+      }
+      const closing =
+        status === 'deleted'
+          ? previous.status === 'deleted' && previous.closingPurgeAfter
+            ? {}
+            : closingColumns(ctx.adminId, new Date())
+          : {
+              closingRequestedAt: null,
+              closingRequestedBy: null,
+              closingSource: null,
+              closingPurgeAfter: null,
+            };
       const business = await tx.restaurant.update({
         where: { id },
-        data: { status },
+        data: { status, ...closing },
       });
 
       await tx.auditLog.create({
@@ -694,7 +719,7 @@ export class AdminService {
   async adminDeleteBusiness(id: string, ctx: AdminContext): Promise<void> {
     const business = await this.prisma.restaurant.findUnique({
       where: { id },
-      select: { status: true },
+      select: { status: true, closingPurgeAfter: true },
     });
 
     if (!business) {
@@ -702,9 +727,16 @@ export class AdminService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      // Compliance PR-3: an admin closure starts the same closing period as
+      // an owner's (exports open), but only an admin can cancel it.
       await tx.restaurant.update({
         where: { id },
-        data: { status: 'deleted' },
+        data: {
+          status: 'deleted',
+          ...(business.status === 'deleted' && business.closingPurgeAfter
+            ? {}
+            : closingColumns(ctx.adminId, new Date())),
+        },
       });
       await tx.auditLog.create({
         data: {
@@ -3873,4 +3905,16 @@ export class AdminService {
       ]),
     );
   }
+}
+
+/** The closing-period columns an admin closure sets (compliance PR-3). */
+function closingColumns(adminId: string, now: Date) {
+  return {
+    closingRequestedAt: now,
+    closingRequestedBy: adminId,
+    closingSource: 'admin',
+    closingPurgeAfter: new Date(
+      now.getTime() + RETENTION.businessClosingDays * 86_400_000,
+    ),
+  };
 }

@@ -9,6 +9,8 @@
  * 409 `SETTINGS_CONFLICT` when someone else saved that section in between.
  */
 
+import { RETENTION } from './retention';
+
 export const SETTINGS_SECTIONS = [
   /** Name, description, address, contact (`PATCH /business/:businessId`). */
   'identity',
@@ -205,6 +207,12 @@ export interface BusinessPrivacySettings {
   readonly contactPhone: string | null;
   /** The restaurant's own notice (https), linked from the hosted page. */
   readonly noticeUrl: string | null;
+  /**
+   * Erase guests with no visit for this many years (compliance PR-3), one of
+   * `RETENTION.inactiveGuest.allowedYears`; null (the default) = off. The
+   * owners get 48 hours' notice before each erase.
+   */
+  readonly inactiveGuestEraseYears: number | null;
 }
 
 /** Read `settings.privacy` leniently: anything malformed is null. */
@@ -218,5 +226,10 @@ export function privacySettingsOf(settings: unknown): BusinessPrivacySettings {
     contactEmail: str(p.contactEmail),
     contactPhone: str(p.contactPhone),
     noticeUrl: url && /^https:\/\//i.test(url) ? url : null,
+    inactiveGuestEraseYears:
+      typeof p.inactiveGuestEraseYears === 'number' &&
+      (RETENTION.inactiveGuest.allowedYears as readonly number[]).includes(p.inactiveGuestEraseYears)
+        ? p.inactiveGuestEraseYears
+        : null,
   };
 }

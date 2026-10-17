@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import {
   CONSENT_POLICY_VERSION,
   CONSENT_TYPES,
-  INTERIM_RETENTION,
   NOTICE_ACK_CONSENT,
   OPTIONAL_STAFF_CONSENTS,
   SUBPROCESSORS,
@@ -103,15 +102,5 @@ describe('guest notice', () => {
 
   it('links to the hosted guest notice by slug', () => {
     expect(guestNoticePath('spice route')).toBe('/privacy/spice%20route');
-  });
-});
-
-describe('interim retention table', () => {
-  it('has rows the privacy page can render', () => {
-    expect(INTERIM_RETENTION.length).toBeGreaterThan(8);
-    for (const r of INTERIM_RETENTION) {
-      expect(r.data.length).toBeGreaterThan(3);
-      expect(r.rule.length).toBeGreaterThan(1);
-    }
   });
 });

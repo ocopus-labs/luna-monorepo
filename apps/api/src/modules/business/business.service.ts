@@ -7,6 +7,7 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  ConflictException,
   Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -57,6 +58,7 @@ import {
   INDIAN_PINCODE_PATTERN,
   businessTimeZoneFor,
   DEFAULT_FINANCIAL_YEAR_START,
+  RETENTION,
   defaultFinancialYearStart,
   resolveBusinessPalette,
   type BusinessSettingsField,
@@ -716,13 +718,41 @@ export class BusinessService {
     return business;
   }
 
-  async delete(id: string, userId: string): Promise<void> {
-    await this.findByIdOrFail(id);
+  /**
+   * Close a business (compliance PR-3). Sets `status = 'deleted'`, which every
+   * guard and list already refuses, and starts the closing period
+   * (`RETENTION.businessClosingDays`): until `closingPurgeAfter` the owner can
+   * export (`@AllowClosingBusiness` routes) and cancel (`cancelClosing`);
+   * after it the offboarding sweep erases guest PII and staff names. Calling
+   * it again while closing keeps the original dates.
+   */
+  async delete(
+    id: string,
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<{ closingPurgeAfter: Date }> {
+    const current = await this.findByIdOrFail(id);
+    const existing = current as unknown as {
+      status: string;
+      closingPurgeAfter: Date | null;
+      piiErasedAt: Date | null;
+    };
+    if (existing.status === 'deleted' && existing.closingPurgeAfter) {
+      return { closingPurgeAfter: existing.closingPurgeAfter };
+    }
+    const closingPurgeAfter = new Date(
+      now.getTime() + RETENTION.businessClosingDays * 86_400_000,
+    );
 
-    // Soft delete - just update status
     await this.prisma.restaurant.update({
       where: { id },
-      data: { status: 'deleted' },
+      data: {
+        status: 'deleted',
+        closingRequestedAt: now,
+        closingRequestedBy: userId,
+        closingSource: 'owner',
+        closingPurgeAfter,
+      },
     });
 
     await this.auditLogService.create(
@@ -731,13 +761,91 @@ export class BusinessService {
       'business.delete',
       'business',
       id,
-      {},
+      { closingDays: RETENTION.businessClosingDays },
     );
 
-    this.logger.log(`Business ${id} deleted by user ${userId}`);
+    this.logger.log(`Business ${id} closing, requested by user ${userId}`);
     // Every member's access entry, switcher list and context — not only the
     // caller's — plus the guard's status entry, so the next request from any
     // member is refused with BUSINESS_DELETED rather than served from cache.
+    await invalidateBusinessAccess(this.cacheManager, this.prisma, id);
+    await this.cacheManager.del(accessCacheKeys.userBusinesses(userId));
+    return { closingPurgeAfter };
+  }
+
+  /**
+   * Cancel a closure the owner started, inside the closing period
+   * (compliance PR-3). A closure an admin started is resolved by an admin;
+   * once guest data is erased nothing can be restored.
+   */
+  async cancelClosing(
+    id: string,
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<void> {
+    const row = await this.prisma.restaurant.findUnique({
+      where: { id },
+      select: {
+        status: true,
+        closingSource: true,
+        closingPurgeAfter: true,
+        piiErasedAt: true,
+      },
+    });
+    if (!row) throw new NotFoundException('Business not found');
+    if (row.status !== 'deleted' || !row.closingPurgeAfter) {
+      throw new ConflictException({
+        code: 'BUSINESS_NOT_CLOSING',
+        message: 'This business is not being closed.',
+      });
+    }
+    if (row.piiErasedAt || row.closingPurgeAfter.getTime() <= now.getTime()) {
+      throw new ConflictException({
+        code: 'BUSINESS_CLOSING_ENDED',
+        message:
+          'The closing period has ended and the business can no longer be restored.',
+      });
+    }
+    if (row.closingSource !== 'owner') {
+      throw new ForbiddenException({
+        code: 'BUSINESS_CLOSED_BY_ADMIN',
+        message:
+          'This business was closed by support. Contact support to restore it.',
+      });
+    }
+    // Conditional, so a restore can't land on top of an offboarding erase
+    // that started after the checks above (the sweep holds the row lock).
+    const restored = await this.prisma.restaurant.updateMany({
+      where: {
+        id,
+        status: 'deleted',
+        piiErasedAt: null,
+        closingSource: 'owner',
+        closingPurgeAfter: { gt: now },
+      },
+      data: {
+        status: 'active',
+        closingRequestedAt: null,
+        closingRequestedBy: null,
+        closingSource: null,
+        closingPurgeAfter: null,
+      },
+    });
+    if (restored.count === 0) {
+      throw new ConflictException({
+        code: 'BUSINESS_CLOSING_ENDED',
+        message:
+          'The closing period has ended and the business can no longer be restored.',
+      });
+    }
+    await this.auditLogService.create(
+      id,
+      userId,
+      'business.closing_cancelled',
+      'business',
+      id,
+      {},
+    );
     await invalidateBusinessAccess(this.cacheManager, this.prisma, id);
     await this.cacheManager.del(accessCacheKeys.userBusinesses(userId));
   }

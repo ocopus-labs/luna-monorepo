@@ -15,6 +15,8 @@ import {
   ValidationPipe,
   UseInterceptors,
 } from '@nestjs/common';
+// Direct path: route specs mock the 'src/lib/common' barrel.
+import { AllowClosingBusiness } from 'src/lib/common/decorators/allow-inactive-business.decorator';
 import { GuestContactInterceptor } from 'src/lib/common';
 import type { Request, Response } from 'express';
 import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
@@ -205,6 +207,7 @@ export class PaymentController {
    * download it (D3).
    */
   @Get('export')
+  @AllowClosingBusiness()
   @BusinessRoles(...PAYMENT_READ_ROLES)
   async exportPayments(
     @Param('businessId') businessId: string,

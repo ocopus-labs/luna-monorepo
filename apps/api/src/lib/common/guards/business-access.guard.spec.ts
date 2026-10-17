@@ -10,7 +10,10 @@ import {
   invalidateBusinessAccess,
   invalidateMemberAccess,
 } from '../utils/access-cache.util';
-import { ALLOW_INACTIVE_BUSINESS_KEY } from '../decorators/allow-inactive-business.decorator';
+import {
+  ALLOW_CLOSING_BUSINESS_KEY,
+  ALLOW_INACTIVE_BUSINESS_KEY,
+} from '../decorators/allow-inactive-business.decorator';
 import { BUSINESS_ROLES_KEY } from '../decorators/business-roles.decorator';
 import { PERMISSION_KEY } from '../decorators/require-permission.decorator';
 
@@ -422,6 +425,9 @@ const makeLiveGuard = (opts: {
   membership: Membership;
   status?: string;
   allowInactive?: boolean;
+  allowClosing?: boolean;
+  closingPurgeAfter?: Date | null;
+  piiErasedAt?: Date | null;
   franchiseIdOfBusiness?: string | null;
   franchiseUser?: { role: string; permissions: string[] } | null;
   inactiveDirectRow?: boolean;
@@ -481,6 +487,8 @@ const makeLiveGuard = (opts: {
           enabledFeatures: ['pos'],
           featureGraceExpiresAt: null,
           status: db.status,
+          closingPurgeAfter: opts.closingPurgeAfter ?? null,
+          piiErasedAt: opts.piiErasedAt ?? null,
         }),
       ),
       findMany: jest.fn().mockResolvedValue([]),
@@ -492,7 +500,11 @@ const makeLiveGuard = (opts: {
   };
   const reflector = {
     getAllAndOverride: jest.fn((key: string) =>
-      key === ALLOW_INACTIVE_BUSINESS_KEY ? opts.allowInactive : undefined,
+      key === ALLOW_INACTIVE_BUSINESS_KEY
+        ? opts.allowInactive
+        : key === ALLOW_CLOSING_BUSINESS_KEY
+          ? opts.allowClosing
+          : undefined,
     ),
   };
   const guard = new BusinessAccessGuard(
@@ -586,6 +598,69 @@ describe('BusinessAccessGuard — business status (IDT-03)', () => {
     });
 
     await expect(live.run()).resolves.toBeDefined();
+  });
+
+  describe('a closing business (compliance PR-3)', () => {
+    const owner = { id: 'bu-1', role: 'restaurant_owner', permissions: [] };
+    const future = () => new Date(Date.now() + 86_400_000);
+
+    it('lets an @AllowClosingBusiness route (exports, restore) through inside the closing period', async () => {
+      const live = makeLiveGuard({
+        membership: owner,
+        status: 'deleted',
+        closingPurgeAfter: future(),
+        allowClosing: true,
+      });
+      await expect(live.run()).resolves.toBeDefined();
+    });
+
+    it('refuses every other route of a closing business', async () => {
+      const live = makeLiveGuard({
+        membership: owner,
+        status: 'deleted',
+        closingPurgeAfter: future(),
+      });
+      await expect(live.run()).rejects.toMatchObject({
+        response: { code: 'BUSINESS_DELETED' },
+      });
+    });
+
+    it.each([
+      [
+        'past its closing period',
+        { closingPurgeAfter: new Date(Date.now() - 1000) },
+      ],
+      [
+        'already offboarded',
+        {
+          closingPurgeAfter: new Date(Date.now() + 86_400_000),
+          piiErasedAt: new Date(),
+        },
+      ],
+      ['deleted before PR-3 (no closing date)', { closingPurgeAfter: null }],
+    ])('refuses the export routes of a business %s', async (_label, extra) => {
+      const live = makeLiveGuard({
+        membership: owner,
+        status: 'deleted',
+        allowClosing: true,
+        ...extra,
+      });
+      await expect(live.run()).rejects.toMatchObject({
+        response: { code: 'BUSINESS_DELETED' },
+      });
+    });
+
+    it('does not open the export routes of a suspended business', async () => {
+      const live = makeLiveGuard({
+        membership: owner,
+        status: 'suspended',
+        closingPurgeAfter: future(),
+        allowClosing: true,
+      });
+      await expect(live.run()).rejects.toMatchObject({
+        response: { code: 'BUSINESS_SUSPENDED' },
+      });
+    });
   });
 
   it.each(['active', 'inactive'])('allows an %s business', async (status) => {

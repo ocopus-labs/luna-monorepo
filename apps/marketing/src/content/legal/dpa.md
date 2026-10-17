@@ -42,7 +42,7 @@ We tell you without undue delay, and aim to do so within 24 hours, after we beco
 
 ## 9. When you leave
 
-When your business closes its account, you have 30 days to export your data. After that we erase your guests' personal data, including every copy, except what the law requires us to keep (GST invoice fields for 8 years and the audit log for its term), which we keep only for that purpose. Backups age out on their normal cycle. *The automatic deletion is being built; until it ships we erase on request.* [Legal: confirm the closing period and backup cycle.]
+When your business closes its account, you have {closingDays} days to export your data, and you can cancel the closure until then. After that we automatically erase your guests' personal data, including every copy, and your staff's names on your records, except what the law requires us to keep: GST invoice fields for {invoiceYears} years (with the buyer's name and address on the invoices that legally need them) and the audit log for its term, which we keep only for that purpose and then delete. Backups age out on their normal cycle. [Legal: confirm the closing period and backup cycle.]
 
 ## 10. Audits
 

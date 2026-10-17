@@ -34,4 +34,6 @@ export { IsDateKey, isDateKey } from './is-date-key.decorator';
 export {
   AllowInactiveBusiness,
   ALLOW_INACTIVE_BUSINESS_KEY,
+  AllowClosingBusiness,
+  ALLOW_CLOSING_BUSINESS_KEY,
 } from './allow-inactive-business.decorator';

@@ -6397,6 +6397,13 @@ export const zPreviewCouponDto = z.object({
 export const zPrivacySettingsDto = z.object({
     contactEmail: z.email().max(254).nullish(),
     contactPhone: z.string().regex(/^\+?[0-9][0-9 -]{5,18}[0-9]$/).nullish(),
+    inactiveGuestEraseYears: z.union([
+        z.literal(1),
+        z.literal(2),
+        z.literal(3),
+        z.literal(5),
+        z.literal(7)
+    ]).optional(),
     noticeUrl: z.url().max(500).nullish()
 });
 
@@ -11093,8 +11100,8 @@ export const zAdminControllerListAllBusinessesQuery = z.object({
     status: z.enum([
         'active',
         'inactive',
-        'suspended',
-        'deleted'
+        'deleted',
+        'suspended'
     ]).optional(),
     type: z.enum([
         'restaurant',
@@ -11139,8 +11146,8 @@ export const zAdminControllerExportBusinessesQuery = z.object({
     status: z.enum([
         'active',
         'inactive',
-        'suspended',
-        'deleted'
+        'deleted',
+        'suspended'
     ]).optional(),
     type: z.enum([
         'restaurant',
@@ -15193,6 +15200,10 @@ export const zResourceControllerUpdateBody = zUpdateResourceDto;
 export const zResourceControllerUpdatePath = z.object({
     businessId: z.string(),
     id: z.string()
+});
+
+export const zBusinessControllerRestorePath = z.object({
+    businessId: z.string()
 });
 
 export const zReviewControllerAdminListPath = z.object({

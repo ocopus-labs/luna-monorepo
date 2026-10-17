@@ -17,6 +17,8 @@ import {
   ParseUUIDPipe,
   UseInterceptors,
 } from '@nestjs/common';
+// Direct path: route specs mock the 'src/lib/common' barrel.
+import { AllowClosingBusiness } from 'src/lib/common/decorators/allow-inactive-business.decorator';
 import { GuestContactInterceptor } from 'src/lib/common';
 import type { Request, Response } from 'express';
 import { ORDER_SOURCE_LABELS } from '@ocopus/domain';
@@ -333,6 +335,7 @@ export class OrderController {
    * cap); customer by name only. ACCOUNTANT may download it (D9). Audited.
    */
   @Get('export')
+  @AllowClosingBusiness()
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,

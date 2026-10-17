@@ -30,7 +30,11 @@ import {
   UpdateTaxSettingsDto,
   ValidateRegistrationDto,
 } from './dto';
-import { BusinessRoles, UserSession } from 'src/lib/common';
+import {
+  AllowClosingBusiness,
+  BusinessRoles,
+  UserSession,
+} from 'src/lib/common';
 import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
@@ -141,6 +145,7 @@ export class TaxController {
    * parsed range (BE-FIN-31); each export leaves an audit row (BE-FIN-30).
    */
   @Get('export')
+  @AllowClosingBusiness()
   @BusinessRoles(...TAX_REPORT_ROLES)
   @ApiExtraModels(TaxReportResponseDto)
   @ApiOkResponse({

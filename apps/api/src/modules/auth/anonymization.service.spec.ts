@@ -39,6 +39,7 @@ function erasureDefaults<T extends object>(tx: T) {
     agentToolCall: { updateMany: counted() },
     agentSession: { deleteMany: counted() },
     agentFeedback: { deleteMany: counted() },
+    agentConsent: { deleteMany: counted() },
     aiAllowanceLedger: { updateMany: counted() },
     twoFactor: { deleteMany: counted() },
     consentRecord: { updateMany: counted() },
@@ -495,6 +496,8 @@ describe('AnonymizationService.anonymizeUser — compliance PR-1', () => {
     expect(t.pushSubscription.deleteMany).toHaveBeenCalledWith(where);
     expect(t.deviceToken.deleteMany).toHaveBeenCalledWith(where);
     expect(t.agentSession.deleteMany).toHaveBeenCalledWith(where);
+    // Compliance PR-3: assistant agreements go with the account.
+    expect(t.agentConsent.deleteMany).toHaveBeenCalledWith(where);
     expect(t.notificationLog.updateMany).toHaveBeenCalledWith({
       where: { recipientId: 'u-1', type: 'push' },
       data: { recipient: '[erased]' },

@@ -26,6 +26,7 @@ import {
   MAX_READY_WINDOW_MINUTES,
   MIN_READY_WINDOW_MINUTES,
   PAYMENT_TENDERS,
+  RETENTION,
   type BusinessPalette,
   type PaymentTender,
 } from '@ocopus/domain';
@@ -72,6 +73,23 @@ export class PrivacySettingsDto {
   @IsUrl({ protocols: ['https'], require_protocol: true })
   @MaxLength(500)
   noticeUrl?: string | null;
+
+  /**
+   * Erase guests with no visit for this many years (compliance PR-3); `null`
+   * turns it off (the default). The owner is emailed 48 hours before each
+   * erase. Owners only, like the rest of this section.
+   */
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: 'integer',
+    enum: [...RETENTION.inactiveGuest.allowedYears],
+  })
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsInt()
+  @IsIn([...RETENTION.inactiveGuest.allowedYears])
+  inactiveGuestEraseYears?: number | null;
 }
 
 /**

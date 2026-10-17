@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { INTERIM_RETENTION, SUBPROCESSORS } from '@ocopus/domain';
+import { RETENTION_POLICY, SUBPROCESSORS } from '@ocopus/domain';
 import { LEGAL_STATUS, brandText, retentionTableHtml, subprocessorTableHtml } from '../src/lib/legal';
 
 /**
@@ -35,12 +35,30 @@ describe('legal pages', () => {
     expect(brandText('<p>[Grievance Officer name]</p>')).toContain('<span class="placeholder">[Grievance Officer name]</span>');
   });
 
-  it('renders the interim retention table and the sub-processor list in full', () => {
-    const retention = retentionTableHtml();
-    for (const r of INTERIM_RETENTION) expect(retention).toContain(r.data.replace(/&/g, '&amp;'));
+  it('renders the sub-processor list in full', () => {
     const subs = subprocessorTableHtml();
     for (const s of SUBPROCESSORS) expect(subs).toContain(s.name.replace(/&/g, '&amp;'));
     expect(subs).toContain('Switched off');
+  });
+
+  it('generates the privacy retention table from RETENTION_POLICY, row for row (drift check)', () => {
+    // The page's table is the policy the API's retention sweeps run on. A row
+    // added, removed, reordered or reworded on either side fails here.
+    const unesc = (v: string) =>
+      v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    const body = (retentionTableHtml().split('<tbody>')[1] ?? '').split('</tbody>')[0] ?? '';
+    const rows = [...body.matchAll(/<tr><td>(.*?)<\/td><td>(.*?)<\/td><\/tr>/g)].map((m) => [unesc(m[1] ?? ''), unesc(m[2] ?? '')]);
+    expect(rows).toEqual(
+      RETENTION_POLICY.map((r) => [r.data, `${r.rule}${r.pendingLegal ? ' (to be confirmed)' : ''}`]),
+    );
+    // The page only ever shows the generated table, never a hand-kept copy.
+    const privacy = doc('privacy');
+    expect(privacy.match(/\{retentionTable\}/g) ?? []).toHaveLength(1);
+    expect(privacy).not.toMatch(/interim/i);
+  });
+
+  it('no longer says the automatic deletion is being built', () => {
+    for (const name of ['privacy', 'dpa']) expect(doc(name), name).not.toMatch(/being built/i);
   });
 
   it('keeps the parts the notice needs (DPDP Rule 3) and both roles', () => {

@@ -338,6 +338,29 @@ export interface BusinessAccessState {
    * Optional only for entries a previous release wrote; those are misses.
    */
   tier?: FeatureTier;
+  /**
+   * Compliance PR-3: deleted, inside its closing period, guest data not yet
+   * erased. Routes marked `@AllowClosingBusiness()` (exports, cancel) run.
+   */
+  closing?: boolean;
+}
+
+/**
+ * Whether a deleted business is still inside its closing period. A business
+ * deleted before compliance PR-3 has no `closingPurgeAfter`: it isn't
+ * closing (nothing to cancel), the offboarding sweep handles it.
+ */
+export function isBusinessClosing(
+  row: {
+    status?: string | null;
+    closingPurgeAfter?: Date | string | null;
+    piiErasedAt?: Date | string | null;
+  },
+  now: Date = new Date(),
+): boolean {
+  if (row.status !== 'deleted' || row.piiErasedAt || !row.closingPurgeAfter)
+    return false;
+  return new Date(row.closingPurgeAfter).getTime() > now.getTime();
 }
 
 /** True for the statuses BusinessAccessGuard refuses (IDT-03). */
@@ -459,6 +482,8 @@ export async function loadBusinessAccessState(
       enabledFeatures: true,
       featureGraceExpiresAt: true,
       status: true,
+      closingPurgeAfter: true,
+      piiErasedAt: true,
     },
   });
   // L2: an id that matches no row is treated as deleted and NOT cached, so a
@@ -477,6 +502,7 @@ export async function loadBusinessAccessState(
     featureGraceExpiresAt: restaurant.featureGraceExpiresAt ?? null,
     status: restaurant.status ?? 'active',
     tier: entitlement.tier,
+    ...(isBusinessClosing(restaurant) && { closing: true }),
   };
   await cache.set(key, state, ACCESS_CACHE_TTL_MS);
   return state;

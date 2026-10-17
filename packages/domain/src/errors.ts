@@ -122,7 +122,23 @@ export const ERROR_CODES = {
   BUSINESS_DELETED: {
     httpStatus: 403,
     area: 'business',
-    description: 'The business is soft-deleted.',
+    description:
+      'The business is deleted (closing, or erased); only @AllowInactiveBusiness and, while closing, @AllowClosingBusiness routes respond.',
+  },
+  BUSINESS_NOT_CLOSING: {
+    httpStatus: 409,
+    area: 'business',
+    description: 'Restore was asked for a business that is not being closed (compliance PR-3).',
+  },
+  BUSINESS_CLOSING_ENDED: {
+    httpStatus: 409,
+    area: 'business',
+    description: 'The closing period has ended (guest data erased or due to be); the business cannot be restored.',
+  },
+  BUSINESS_CLOSED_BY_ADMIN: {
+    httpStatus: 403,
+    area: 'business',
+    description: 'An admin closed the business; only an admin can restore it.',
   },
   BUSINESS_ACCESS_DENIED: {
     httpStatus: 403,

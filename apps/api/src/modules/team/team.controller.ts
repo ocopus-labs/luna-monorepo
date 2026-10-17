@@ -49,6 +49,7 @@ import {
   OnDutyResponseDto,
 } from './dto';
 import {
+  AllowClosingBusiness,
   AllowGraceWrites,
   AllowInactiveBusiness,
   BusinessRoles,
@@ -130,6 +131,7 @@ export class TeamController {
   }
 
   @Get('export')
+  @AllowClosingBusiness()
   @ApiOkResponse({
     description: 'The team as CSV (name, email, role, status, joined).',
     content: { 'text/csv': { schema: { type: 'string' } } },

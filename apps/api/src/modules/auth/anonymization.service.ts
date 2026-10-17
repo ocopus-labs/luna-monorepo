@@ -16,7 +16,7 @@ import {
   withdrawAndZeroForErase,
 } from 'src/lib/crypto';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { TEAM_MEMBER_REMOVED } from '@ocopus/domain';
+import { RETENTION, TEAM_MEMBER_REMOVED } from '@ocopus/domain';
 import { writePlatformAudit } from 'src/lib/billing';
 import {
   CloudinaryService,
@@ -25,8 +25,8 @@ import {
 import { primaryFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
 import { TenantContext } from 'src/lib/tenant';
 
-/** Days between a deletion request and anonymisation. */
-export const DELETION_GRACE_PERIOD_DAYS = 30;
+/** Days between a deletion request and anonymisation (`RETENTION.accountDeletionDays`). */
+export const DELETION_GRACE_PERIOD_DAYS = RETENTION.accountDeletionDays;
 
 /** What a staff member's name becomes wherever a copy of it is kept. */
 export const DELETED_USER_NAME = 'Deleted User';
@@ -341,10 +341,16 @@ export class AnonymizationService {
       await tx.twoFactor.deleteMany({ where: { userId } });
 
       // 3i. The consent ledger stays as proof of consent, without the
-      // address and browser it was given from.
+      // address and browser it was given from, for
+      // `RETENTION.consentProofYears` (then the retention sweep deletes it).
       await tx.consentRecord.updateMany({
         where: { userId },
         data: { ipAddress: null, userAgent: null },
+      });
+      // Assistant agreements are per business and only enable a feature the
+      // erased account can't use any more (compliance PR-3, a PR-5 gap).
+      const agentConsents = await tx.agentConsent.deleteMany({
+        where: { userId },
       });
 
       // 3j. Staff-name copies: orders they took, stock they received, and a
@@ -390,6 +396,7 @@ export class AnonymizationService {
           pushAddresses: push.count + tokens.count,
           apiKeysRevoked: keys.count,
           assistantConversations: sessions.count,
+          assistantAgreements: agentConsents.count,
           ordersRenamed,
           avatarPending: !!avatarPublicId,
         },

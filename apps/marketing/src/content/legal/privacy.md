@@ -62,7 +62,7 @@ This site counts visits without cookies, fingerprinting or cross-site identifier
 
 ## How long we keep it
 
-The table shows how long each kind of data is kept. *Interim: these are the defaults being built into our automatic deletion; the published table will be generated from that once it ships.*
+The table shows how long each kind of data is kept. It is generated from the same settings our automatic deletion runs on, so it changes only when they do. Backups age out on their normal cycle.
 
 {retentionTable}
 
@@ -101,7 +101,7 @@ When you order at a table, order online, join a waitlist or book a table at a re
 
 Under every name and phone field you will see a line naming the restaurant and linking to a page about its use of your details, with its privacy contact. To see, correct or erase what a restaurant holds about you, or to stop its offers, **ask the restaurant**: its staff can export or erase your record. If you cannot reach it, write to {grievanceEmail} and we will pass your request on and help it answer.
 
-What we do for restaurants, as their processor: we encrypt guests' phone numbers, emails and addresses and every copy of them, mask them in staff screens, send no guest details in notifications or to the devices tills use offline, send campaign email only to guests who agreed (each with an unsubscribe link), and tell it about a breach without undue delay. When a restaurant leaves, we delete its guests' data after a closing period in which it can export it (automatic deletion is being built; until then we do it on request).
+What we do for restaurants, as their processor: we encrypt guests' phone numbers, emails and addresses and every copy of them, mask them in staff screens, send no guest details in notifications or to the devices tills use offline, send campaign email only to guests who agreed (each with an unsubscribe link), and tell it about a breach without undue delay. When a restaurant closes its account, it has {closingDays} days to export its data or change its mind; then we automatically erase its guests' personal data and every copy, keeping only what tax law requires on its invoices.
 
 ## Changes to this notice
 
