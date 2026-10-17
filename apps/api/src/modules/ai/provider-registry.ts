@@ -212,7 +212,47 @@ export function isGatewayConfigured(): boolean {
  */
 export function gatewayHeaders(): Record<string, string> {
   const token = process.env[CF_TOKEN_ENV];
-  return token ? { 'cf-aig-authorization': `Bearer ${token}` } : {};
+  return {
+    ...GATEWAY_PRIVACY_HEADERS,
+    ...(token ? { 'cf-aig-authorization': `Bearer ${token}` } : {}),
+  };
+}
+
+/**
+ * Sent on every gateway request (compliance PR-1). Cloudflare AI Gateway logs
+ * each request with its prompt and response by default; `cf-aig-collect-log:
+ * false` skips the log for this request whatever the gateway's setting, and
+ * `cf-aig-skip-cache` keeps a response from being served from (or relied on
+ * in) the gateway cache, which is off by default anyway.
+ * https://developers.cloudflare.com/ai-gateway/observability/logging/ and
+ * https://developers.cloudflare.com/ai-gateway/features/caching/
+ */
+export const GATEWAY_PRIVACY_HEADERS: Readonly<Record<string, string>> = {
+  'cf-aig-collect-log': 'false',
+  'cf-aig-skip-cache': 'true',
+};
+
+/**
+ * Provider-specific request body additions for data protection
+ * (compliance PR-1), applied by `AiProviderService.getClient`.
+ *
+ * - OpenRouter: route only to endpoints that neither store prompts
+ *   non-transiently nor train on them (`data_collection: "deny"`) and that
+ *   have a Zero Data Retention policy (`zdr: true`). Both filters apply to
+ *   fallbacks too, so fallbacks stay on; a request no compliant endpoint can
+ *   serve fails, and the chat service moves to the next provider.
+ *   https://openrouter.ai/docs/features/provider-routing
+ * - Groq and Cerebras take no per-request flag. Groq keeps no inference data
+ *   by default but may log for abuse monitoring up to 30 days unless Zero
+ *   Data Retention is switched on in the organisation's Data Controls
+ *   (https://console.groq.com/docs/your-data); Cerebras states it retains no
+ *   inputs or outputs. Both are account settings: see docs/DATA-COMPLIANCE-AUDIT.md.
+ */
+export function providerPrivacyBody(slug: string): Record<string, unknown> {
+  if (slug === 'openrouter') {
+    return { provider: { data_collection: 'deny', zdr: true } };
+  }
+  return {};
 }
 
 export function isGatewayAuthenticated(): boolean {

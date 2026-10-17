@@ -3,6 +3,27 @@
 **Date:** 2026-04-07
 **Overall Compliance Rating:** 4.5 / 10 — Legal pages exist, but enforcement infrastructure is largely absent.
 
+> **Re-audit 2026-10-17.** The current plan, with file:line evidence and the
+> DPDP/GDPR deadlines, is the compliance re-audit (`tmp-inv/compliance-plan.md`,
+> PR-1 to PR-6). The status of what PR-1 fixed is below; the rest of this
+> document is the April baseline, with items marked where they are done.
+
+## Compliance PR-1 "Stop the leaks" (2026-10-17)
+
+| Item | Status | Where |
+|---|---|---|
+| Prisma query parameters in logs | Done in perf PR #208 (`PRISMA_LOG_QUERIES` opt-in) | `src/lib/db`, `prisma.service.ts` |
+| Staff erasure rolled back for anyone with an audit row (`audit_logs.user_id = 'REDACTED-…'` broke its FK to `users`, Postgres 23503; the cron only logged it). **Reproduced on `pos_test`.** | Fixed: the `users` row stays as an anonymised tombstone and audit rows keep pointing at it (no audit row is rewritten; DPDP Rule 8(3) one-year logs kept, nothing identifying left). `test/staff-erasure.e2e-spec.ts` runs the cron on a real database | `auth/anonymization.service.ts` |
+| Erasure left 2FA secret, API keys, assistant transcripts, push addresses, consent IP/UA, personal devices, staff names on orders, Cloudinary avatar, Dodo customer id | Fixed: 2FA rows deleted; API keys revoked, last IP cleared; assistant conversations deleted (tool-call audit facts kept without payload); web push, FCM/APNs and legacy device tokens deleted; consent records keep the fact, lose IP/UA; personal devices revoked with a wipe request and renamed (owner link kept: `devices_owner_check`); `orders.staff_name`, purchase-receipt and open-table copies become "Deleted User"; the avatar asset is destroyed on Cloudinary after commit (retried daily, flagged until done); `dodo_customer_id`, preferences, verification tokens (incl. email OTPs) cleared; every business and franchise membership marked removed and manager PINs deleted (an erased manager's PIN can't approve); the legacy push log loses the device token. Kept as employment records: shifts, leave and clock entries (pointing at the tombstone). Erasure re-checks ownership inside its transaction and never touches a live business's guests | same |
+| Billing identity | Kept on purpose: subscription billing identity and platform invoices are the business's, kept 8 years (CGST s.36); an owner can't be erased while owning a business | same |
+| Erasure failures only logged | Fixed: `users.deletion_failed_at` / `deletion_failure` (a code, e.g. `DB_P2003`, `AVATAR_DELETE_FAILED`, `ACCOUNT_OWNS_BUSINESSES`), a `user.erasure_failed` platform audit row, an error summary per sweep; shown in the admin user detail | `auth/data-retention.service.ts`, admin user detail |
+| Deletion request not audited, no confirmation | Fixed: `user.deletion_requested` / `user.deletion_cancelled` / `user.anonymized` platform audit rows (no PII); a confirmation email with the date and a link to cancel | `auth/anonymization.service.ts` |
+| Guest names in tenant audit rows (QR and online order create wrote `customerName`) | Fixed: every tenant audit write is redacted by a Prisma extension (exact-key deny list, `TENANT_AUDIT_PII_KEYS`); QR/online creates store `customerId`; the order audit trail no longer copies the guest name or delivery address; migration `20261125100000_compliance_stop_leaks` scrubbed existing rows (dev DB: 17 audit rows, 16 order trails) | `lib/common/utils/audit-redaction.util.ts`, `lib/tenant/audit-redaction-extension.ts` |
+| Assistant sends contact data to US free-tier providers | Mitigated: a PII firewall replaces phones, emails, addresses and tax ids with placeholders before any prompt leaves (resolved back on our side, so tools still get real values); Cloudflare gateway logging off per request (`cf-aig-collect-log: false`); OpenRouter routed only to `data_collection: deny` + `zdr` endpoints; server kill switch `AI_TENANT_ENABLE` + `AI_PROVIDERS_DISCLOSED` (off by default); production boot warns on free-tier models. **Ops still needed:** Groq Zero Data Retention (org Data Controls), Cloudflare gateway log setting, OpenRouter account privacy settings, paid tiers with no-training terms, DPAs | `lib/ai/pii-firewall.ts`, `lib/ai/ai-tenant-gate.ts`, `modules/ai/provider-registry.ts` |
+| Privacy page provider list | Draft text names Cloudflare AI Gateway, Groq, Cerebras, OpenRouter (status stays `draft`; needs legal review before the kill switch is opened) | `apps/marketing/src/content/legal/privacy.md` |
+
+Not in PR-1 (later PRs of the plan): plaintext guest copies in orders/payments/deliveries (PR-2), retention engine and tenant offboarding (PR-3), DSR export completeness and the request ledger (PR-4), notices and trust pages (PR-5), breach runbook and audit-log hash chain (PR-6).
+
 ---
 
 ## Table of Contents
@@ -130,7 +151,7 @@ These are the compliance controls already in place — they form a foundation to
 | Control | Implementation | Status |
 |---------|---------------|--------|
 | Customer data | None: offline commands can't carry a customer, coupon, points or delivery address (refused `OFFLINE_COMMAND_UNSUPPORTED`); `sync_commands.result` holds refs, totals and flags only; no payload is stored | Good |
-| Staff identifiers | `sync_commands.actor_user_id` (operational, pseudonymous); `anonymizeUser` rewrites it to `REDACTED-<hash>`; the `sync.command_applied` audit row carries the verified approver id like other audit details | Good |
+| Staff identifiers | `sync_commands.actor_user_id` (operational, pseudonymous); after erasure it names the anonymised tombstone user (compliance PR-1; no longer rewritten); the `sync.command_applied` audit row carries the verified approver id like other audit details | Good |
 | Free text | `audit.event` reason ≤ 60 chars with phone/email-looking runs replaced (`scrubFreeText`); void/discount/status reasons follow the online routes (audit details are not redacted at a customer's erasure) | Acceptable |
 | Retention | `sync_commands` and `sync_command_failures` deleted after 30 days (`SyncRetentionService`); `device_sync_state` lives with the device | Good |
 | Export | The staff data export covers the matching `sync.command_applied` audit rows; `sync_commands` itself is not exported (same facts) | Acceptable |
@@ -220,12 +241,12 @@ export class AnonymizationService {
 ```
 
 **Acceptance criteria:**
-- [ ] User can request account deletion via API
-- [ ] PII is anonymized, not hard-deleted (preserves relational integrity)
-- [ ] Historical orders/payments retain structure but no PII
-- [ ] Deletion request logged in audit trail
-- [ ] Confirmation email sent before processing
-- [ ] 30-day grace period before irreversible anonymization
+- [x] User can request account deletion via API
+- [x] PII is anonymized, not hard-deleted (preserves relational integrity)
+- [x] Historical orders/payments retain structure but no PII (staff names: compliance PR-1; guest copies in orders/payments: PR-2)
+- [x] Deletion request logged in audit trail (platform audit, compliance PR-1)
+- [x] Confirmation email sent before processing (compliance PR-1)
+- [x] 30-day grace period before irreversible anonymization
 
 ---
 
@@ -598,9 +619,9 @@ await this.auditLogService.create(
 ```
 
 **Acceptance criteria:**
-- [ ] Audit log `details` field never contains raw PII
-- [ ] Existing audit logs with PII are migrated (encrypt or redact)
-- [ ] Audit service validates no PII patterns in details before writing
+- [x] Audit log `details` field never contains raw PII (compliance PR-1: contact keys redacted on every tenant write by a Prisma extension; free text is still the caller's job, e.g. `scrubFreeText`)
+- [x] Existing audit logs with PII are migrated (encrypt or redact) (migration `20261125100000_compliance_stop_leaks`)
+- [x] Audit service validates no PII patterns in details before writing (exact-key deny list, not value patterns)
 
 ---
 
@@ -978,7 +999,7 @@ EFFORT│                 │                   │ EFFORT
 
 **Goal:** Eliminate highest-risk compliance gaps before handling real customer data.
 
-- [ ] **Data erasure API** — anonymization endpoint for users and customers
+- [x] **Data erasure API** — anonymization endpoint for users and customers (staff erasure completed and verified on a real database in compliance PR-1)
 - [ ] **Field-level encryption** — encrypt `taxId`, `address`, `customerInfo`, `billingAddress`
 - [ ] **Data retention service** — scheduled cleanup for expired tokens, webhook events, old audit logs
 - [ ] **Migration script** — encrypt existing plaintext PII in database
@@ -989,7 +1010,7 @@ EFFORT│                 │                   │ EFFORT
 
 - [ ] **Data export API** — user-initiated data portability with background job
 - [ ] **Consent management** — cookie banner, consent records, revocation
-- [ ] **Audit log PII redaction** — remove raw PII from log details field
+- [x] **Audit log PII redaction** — remove raw PII from log details field (compliance PR-1)
 - [ ] **Gateway response sanitization** — strip card metadata before storage
 - [ ] **Sign DPAs** — with Razorpay, Dodo, Resend, Cloudinary
 

@@ -17,6 +17,7 @@ describe('assistant states by code (assistant brief §5.8, AI-FR-03)', () => {
     ['NO_PROVIDER', "The assistant can't reach its AI service right now"],
     ['PROVIDER_ERROR', "The assistant can't reach its AI service right now"],
     ['NO_APPROVAL_SECRET', "The assistant isn't set up yet"],
+    ['ASSISTANT_NOT_AVAILABLE', "The assistant isn't available here yet"],
     ['SESSION_NOT_FOUND', 'This conversation was deleted or belongs to someone else'],
     ['NETWORK', "Couldn't reach the server"],
     ['SOMETHING_NEW', 'Something went wrong'],

@@ -10,6 +10,7 @@ import {
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { AiProviderService } from 'src/modules/ai/ai-provider.service';
+import { aiTenantEnabled, gateProviders } from 'src/lib/ai/ai-tenant-gate';
 import type { AiProviderDefinition } from 'src/modules/ai/provider-registry';
 import {
   assertSettingsVersion,
@@ -77,11 +78,17 @@ export class AgentSettingsService {
    * ones minus the business's opt-outs (D19), in fallback order.
    */
   async usableProviders(restaurantId: string): Promise<AiProviderDefinition[]> {
+    // Compliance PR-1 kill switch: nothing for a business the server hasn't
+    // enabled, and never a provider the privacy notice doesn't name.
+    if (!aiTenantEnabled(restaurantId)) return [];
     const [usable, settings] = await Promise.all([
       this.providers.getUsableProviders(),
       this.get(restaurantId),
     ]);
-    return filterProviders(usable, settings.disabledProviders);
+    return filterProviders(
+      gateProviders(restaurantId, usable),
+      settings.disabledProviders,
+    );
   }
 
   /**
@@ -107,10 +114,11 @@ export class AgentSettingsService {
   async providerChoices(
     restaurantId: string,
   ): Promise<{ slug: string; label: string; enabled: boolean }[]> {
-    const [usable, settings] = await Promise.all([
+    const [platformUsable, settings] = await Promise.all([
       this.providers.getUsableProviders(),
       this.get(restaurantId),
     ]);
+    const usable = gateProviders(restaurantId, platformUsable);
     const off = new Set(settings.disabledProviders);
     return usable.map((p) => ({
       slug: p.slug,

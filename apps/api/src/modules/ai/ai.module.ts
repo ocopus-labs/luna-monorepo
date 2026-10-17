@@ -1,6 +1,10 @@
 import { Module, OnModuleInit, Logger } from '@nestjs/common';
 import { PrismaModule } from 'src/modules/prisma/prisma.module';
-import { assertAiProviderEnv, isFakeAiActive } from 'src/lib/ai';
+import {
+  AI_TENANT_ENABLE_ENV,
+  assertAiProviderEnv,
+  isFakeAiActive,
+} from 'src/lib/ai';
 import { AiProviderService } from './ai-provider.service';
 import { ModelCatalogService } from './model-catalog.service';
 import { AiAdminController } from './ai-admin.controller';
@@ -49,11 +53,28 @@ export class AiModule implements OnModuleInit {
     try {
       await this.providers.syncRegistry();
       await this.catalog.seedStaticModels();
+      await this.warnFreeTierInProduction();
     } catch (err) {
       // Never block boot on this — the POS must start even if AI config is
       // broken or the DB is mid-migration.
       this.logger.warn(
         `AI registry sync skipped: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  /**
+   * Compliance PR-1: free-tier model plans rarely carry no-training or
+   * no-retention terms. A production boot with one enabled, while the
+   * assistant is open to businesses, says so loudly.
+   */
+  private async warnFreeTierInProduction(): Promise<void> {
+    if (process.env.NODE_ENV !== 'production') return;
+    if (!(process.env[AI_TENANT_ENABLE_ENV] ?? '').trim()) return;
+    const free = await this.catalog.enabledFreeModels();
+    if (free.length) {
+      this.logger.warn(
+        `The assistant is enabled for businesses (${AI_TENANT_ENABLE_ENV}) with free-tier models enabled: ${free.join(', ')}. Free tiers may log or train on prompts; use paid plans with no-training and zero-retention terms.`,
       );
     }
   }

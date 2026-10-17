@@ -11362,6 +11362,11 @@ export interface components {
         };
         AdminUserDetailDto: {
             _count: components["schemas"]["AdminUserDetailCountsDto"];
+            /**
+             * Format: date-time
+             * @description When the retention cron anonymised the account (compliance PR-1).
+             */
+            anonymizedAt: string | null;
             authMethods: string[];
             /** Format: date-time */
             banExpires: string | null;
@@ -11370,6 +11375,13 @@ export interface components {
             businessUsers: components["schemas"]["AdminUserMembershipDto"][];
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description The last erasure attempt failed or a step is pending, and when.
+             */
+            deletionFailedAt: string | null;
+            /** @description A stable code (`DB_P2003`, `AVATAR_DELETE_FAILED`, `ACCOUNT_OWNS_BUSINESSES`, …), never a message. */
+            deletionFailure: string | null;
             /** Format: date-time */
             deletionRequestedAt: string | null;
             email: string;
@@ -13171,7 +13183,7 @@ export interface components {
             /** @description ISO date-time; empty/omitted = now. */
             publishAt?: string | null;
             /** @enum {string} */
-            target?: "staff" | "all" | "business_owners" | "specific_plan";
+            target?: "all" | "staff" | "business_owners" | "specific_plan";
             targetMeta?: components["schemas"]["AnnouncementTargetMetaDto"] | null;
             title: string;
             /** @enum {string} */
@@ -19484,7 +19496,7 @@ export interface components {
             /** @description A retry with the same key returns the first result and moves nothing. */
             idempotencyKey?: string;
             /** @enum {string} */
-            kind: "add" | "waste" | "adjust" | "remove";
+            kind: "remove" | "add" | "waste" | "adjust";
             note?: string;
             /**
              * @description add/waste/remove: how much (> 0). adjust: the new on-hand ("Set on hand
@@ -19511,7 +19523,7 @@ export interface components {
         StockMovementRowDto: {
             id: string;
             /** @enum {string} */
-            kind: "add" | "sale" | "sale_reversal" | "waste" | "return_restock" | "count_variance" | "adjust" | "remove" | "receive" | "production_in" | "production_out";
+            kind: "remove" | "add" | "sale" | "sale_reversal" | "waste" | "return_restock" | "count_variance" | "adjust" | "receive" | "production_in" | "production_out";
             /** @description Sale rows of one order collapse into one ("Order 1042 · 2 lines"). */
             lineCount: number;
             note: string | null;
@@ -19536,7 +19548,7 @@ export interface components {
             reasonCode?: string;
             reference?: string;
             /** @enum {string} */
-            type: "add" | "waste" | "adjust" | "remove" | "transfer";
+            type: "remove" | "add" | "waste" | "adjust" | "transfer";
         };
         StopImpersonationResponseDto: {
             /** @description False when the admin's own session couldn't be restored: sign in again. */
@@ -20394,7 +20406,7 @@ export interface components {
             /** @description ISO date-time; empty/omitted = now. */
             publishAt?: string | null;
             /** @enum {string} */
-            target?: "staff" | "all" | "business_owners" | "specific_plan";
+            target?: "all" | "staff" | "business_owners" | "specific_plan";
             targetMeta?: components["schemas"]["AnnouncementTargetMetaDto"] | null;
             title?: string;
             /** @enum {string} */
@@ -22023,7 +22035,7 @@ export interface operations {
             query?: {
                 sortBy?: "createdAt" | "expiresAt" | "publishAt";
                 type?: "info" | "warning" | "maintenance" | "critical";
-                target?: "staff" | "all" | "business_owners" | "specific_plan";
+                target?: "all" | "staff" | "business_owners" | "specific_plan";
                 state?: "off" | "expired" | "live" | "scheduled";
                 page?: number;
                 /**
@@ -35613,7 +35625,7 @@ export interface operations {
     TeamController_listInvitations: {
         parameters: {
             query?: {
-                status?: "expired" | "pending" | "cancelled" | "all" | "accepted";
+                status?: "expired" | "all" | "pending" | "cancelled" | "accepted";
             };
             header?: never;
             path: {

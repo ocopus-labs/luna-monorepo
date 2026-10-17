@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { writePlatformAudit, type PlatformAuditEntry } from 'src/lib/billing';
+import { redactAuditDetails } from 'src/lib/common/utils/audit-redaction.util';
 
 export interface AuditContext {
   ipAddress?: string;
@@ -84,7 +85,9 @@ export class AuditLogService {
         action,
         resource,
         resourceId,
-        details: details as object,
+        // The Prisma extension redacts too; done here as well so the rule
+        // holds for a client built without it (tests, scripts).
+        details: redactAuditDetails(details) as object,
         ipAddress: context?.ipAddress,
         userAgent: context?.userAgent,
       },

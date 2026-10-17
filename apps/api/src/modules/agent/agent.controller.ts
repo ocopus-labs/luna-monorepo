@@ -38,6 +38,7 @@ import {
   type FeatureTier,
 } from '@ocopus/domain';
 import { AiProviderService } from 'src/modules/ai/ai-provider.service';
+import { aiTenantEnabled, gateProviders } from 'src/lib/ai/ai-tenant-gate';
 import { PROVIDERS_BY_SLUG } from 'src/modules/ai/provider-registry';
 import { FAKE_PROVIDER_SLUG } from 'src/modules/ai/testing/fake-provider';
 import { graceReadOnlyScopes } from 'src/modules/mcp/scopes';
@@ -155,6 +156,21 @@ export class AgentController {
     @CurrentBusinessUser() membership: RequestBusinessUser,
   ) {
     const canManage = canManageOf(membership);
+    // Compliance PR-1 kill switch: switched off on the server for this
+    // business, or no enabled provider is named in the privacy notice.
+    if (
+      !aiTenantEnabled(businessId) ||
+      !gateProviders(businessId, await this.providers.getUsableProviders())
+        .length
+    ) {
+      return {
+        ready: false,
+        code: 'ASSISTANT_NOT_AVAILABLE',
+        message:
+          'The assistant is not available for this business yet: it stays off until the AI services it uses are named in the privacy notice.',
+        canManage,
+      };
+    }
     const usable = await this.settings.usableProviders(businessId);
     if (!usable.length) {
       return {

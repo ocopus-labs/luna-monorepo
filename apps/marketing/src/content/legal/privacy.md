@@ -1,6 +1,6 @@
 ---
 title: Privacy
-lastUpdated: 2026-10-11
+lastUpdated: 2026-10-17
 status: draft
 ---
 
@@ -27,7 +27,13 @@ This page explains what data {endorsed} keeps, why, and the rights you and your 
 
 ## AI providers
 
-Any feature that sends data to an AI provider will name the provider in this section before it is switched on.
+The in-app assistant is off until this section is final. When a business turns it on, the questions staff type and the results of the lookups it runs (menu, orders, sales, stock and customer records the person asking may already see) are sent to an AI model to write the answer. They go through these services, all in the United States:
+
+- **Cloudflare AI Gateway** (Cloudflare, Inc.), which routes each request to a model provider. We ask it not to log requests.
+- **Groq** (Groq, Inc.) and **Cerebras** (Cerebras Systems Inc.), which run the models.
+- **OpenRouter** (OpenRouter, Inc.), last in line or when picked in the assistant, and only with model hosts that do not keep or train on what they receive.
+
+Before anything leaves our servers, phone numbers and email addresses in what is typed, and the phone, email, address and tax id of every customer record, are replaced with placeholders; the assistant fills them back in on our side. Customer names can still be sent when they are part of the question or the answer. Conversations are kept for 30 days after you delete them, or 180 days after the last message, and are deleted when you delete your account. Each person is shown this list, and asked to agree, before their first question.
 
 ## Payments
 

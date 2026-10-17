@@ -108,6 +108,13 @@ export function stateForCode(code: string, ctx: StateContext): AssistantState {
         icon: 'unreachable',
         retry: true,
       };
+    case 'ASSISTANT_NOT_AVAILABLE':
+      return {
+        code,
+        title: "The assistant isn't available here yet",
+        body: 'It is switched off for this business while we finish the privacy notice for the AI services it uses.',
+        icon: 'maintenance',
+      };
     case 'NO_APPROVAL_SECRET':
       return {
         code,

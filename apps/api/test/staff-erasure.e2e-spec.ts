@@ -1,0 +1,479 @@
+// Compliance PR-1 "Stop the leaks", against a REAL database (pos_test).
+//
+// 1. Staff erasure end to end. The unit spec mocks Prisma, so it could not see
+//    that the old erasure wrote `REDACTED-<hash>` into `audit_logs.user_id`, a
+//    column with a foreign key to `users`: Postgres refused (23503) and the
+//    whole transaction rolled back for anyone with an audit row, while the
+//    cron only logged it. This drives a user with audit rows, an order, 2FA,
+//    an API key, an assistant conversation, push addresses, a consent record,
+//    a personal and a shared device and a Cloudinary avatar through the cron.
+// 2. Guest names never land in tenant audit rows (the Prisma extension).
+//
+// Opt-in, and it refuses any database but pos_test:
+//
+//   DATABASE_URL=<pos_test url> pnpm --filter api exec jest \
+//     --config ./test/jest-e2e.json test/staff-erasure.e2e-spec.ts
+import { randomUUID } from 'crypto';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
+  AnonymizationService,
+  DELETION_GRACE_PERIOD_DAYS,
+} from 'src/modules/auth/anonymization.service';
+import { DataRetentionService } from 'src/modules/auth/data-retention.service';
+import type { CloudinaryService } from 'src/lib/common/upload';
+
+const url = process.env.DATABASE_URL ?? '';
+const enabled = /\/pos_test(\?|$)/.test(url);
+const d = enabled ? describe : describe.skip;
+
+const DAY = 24 * 60 * 60 * 1000;
+
+d('compliance PR-1 on pos_test', () => {
+  let prisma: PrismaService;
+  const run = randomUUID().slice(0, 8);
+  const ownerId = randomUUID();
+  const staffId = randomUUID();
+  const otherId = randomUUID();
+  const businessId = randomUUID();
+  const personalDeviceId = randomUUID();
+  const sharedDeviceId = randomUUID();
+  const sessionId = randomUUID();
+  const messageId = randomUUID();
+  const orderId = randomUUID();
+  const tableId = randomUUID();
+  const avatarUrl = `https://res.cloudinary.com/luna-test/image/upload/v1700000000/avatars/staff-${run}.jpg`;
+
+  const destroyed: string[] = [];
+  let failDestroy = false;
+  const cloudinary = {
+    cloudName: () => 'luna-test',
+    isAvailable: () => true,
+    destroyImage: (publicId: string) => {
+      if (failDestroy) return Promise.reject(new Error('cloudinary down'));
+      destroyed.push(publicId);
+      return Promise.resolve();
+    },
+  } as unknown as CloudinaryService;
+
+  beforeAll(async () => {
+    prisma = new PrismaService();
+    await prisma.$connect();
+    const longAgo = new Date(
+      Date.now() - (DELETION_GRACE_PERIOD_DAYS + 1) * DAY,
+    );
+    await prisma.user.createMany({
+      data: [
+        { id: ownerId, email: `owner-${run}@example.test`, name: 'Owner' },
+        {
+          id: staffId,
+          email: `staff-${run}@example.test`,
+          name: 'Asha Staff',
+          image: avatarUrl,
+          twoFactorEnabled: true,
+          deletionRequestedAt: longAgo,
+        },
+        { id: otherId, email: `other-${run}@example.test`, name: 'Other' },
+      ],
+    });
+    await prisma.restaurant.create({
+      data: {
+        id: businessId,
+        name: `Erasure ${run}`,
+        slug: `erasure-${run}`,
+        ownerId,
+        address: {},
+        contact: {},
+        businessInfo: {},
+        settings: {},
+      },
+    });
+    const member = await prisma.businessUser.create({
+      data: { restaurantId: businessId, userId: staffId, role: 'manager' },
+    });
+    await prisma.managerPin.create({
+      data: {
+        restaurantId: businessId,
+        businessUserId: member.id,
+        pinHash: 'argon2-hash',
+      },
+    });
+    await prisma.notificationLog.create({
+      data: {
+        restaurantId: businessId,
+        recipientId: staffId,
+        type: 'push',
+        channel: 'firebase',
+        recipient: `legacy-${run}`,
+        body: 'Order ready',
+      },
+    });
+    await prisma.auditLog.create({
+      data: {
+        restaurantId: businessId,
+        userId: staffId,
+        action: 'order.create',
+        resource: 'order',
+        resourceId: orderId,
+        details: { orderNumber: `E-${run}` },
+      },
+    });
+    await prisma.order.create({
+      data: {
+        id: orderId,
+        orderNumber: `E-${run}`,
+        restaurantId: businessId,
+        staffId,
+        staffName: 'Asha Staff',
+        orderType: 'dine_in',
+        customerInfo: {},
+        items: [],
+        pricing: {},
+        timestamps: {},
+      },
+    });
+    await prisma.table.create({
+      data: {
+        id: tableId,
+        restaurantId: businessId,
+        tableNumber: `T-${run}`,
+        displayName: 'T1',
+        capacity: 2,
+        position: {},
+        settings: {},
+        currentSession: { staffId, staffName: 'Asha Staff' },
+      },
+    });
+    await prisma.twoFactor.create({
+      data: { userId: staffId, secret: 'totp-secret', backupCodes: 'codes' },
+    });
+    await prisma.apiKey.create({
+      data: {
+        name: 'Asha laptop',
+        keyPrefix: 'pos_k_abcdefgh',
+        keyHash: `hash-${run}`,
+        userId: staffId,
+        restaurantId: businessId,
+        lastUsedIp: '203.0.113.0/24',
+      },
+    });
+    await prisma.agentSession.create({
+      data: { id: sessionId, restaurantId: businessId, userId: staffId },
+    });
+    await prisma.agentMessage.create({
+      data: {
+        id: messageId,
+        sessionId,
+        role: 'user',
+        seq: 1,
+        parts: [{ type: 'text', text: 'find 9876543210' }],
+      },
+    });
+    await prisma.agentToolCall.create({
+      data: {
+        messageId,
+        sessionId,
+        restaurantId: businessId,
+        toolCallId: 'c1',
+        toolName: 'find-customer-by-phone',
+        state: 'output-available',
+        input: { phone: '[redacted]' },
+        output: { ok: true },
+      },
+    });
+    await prisma.consentRecord.create({
+      data: {
+        userId: staffId,
+        consentType: 'data_processing',
+        granted: true,
+        ipAddress: '198.51.100.7',
+        userAgent: 'Mozilla/5.0',
+      },
+    });
+    await prisma.device.create({
+      data: {
+        id: personalDeviceId,
+        userId: staffId,
+        kind: 'personal',
+        name: "Asha's Pixel",
+        platform: 'android',
+        publicKey: 'pk',
+        keyAlgorithm: 'p256',
+        registeredBy: staffId,
+      },
+    });
+    await prisma.device.create({
+      data: {
+        id: sharedDeviceId,
+        restaurantId: businessId,
+        kind: 'shared',
+        mode: 'counter',
+        name: 'Counter 1',
+        platform: 'windows',
+        publicKey: 'pk2',
+        keyAlgorithm: 'p256',
+        registeredBy: ownerId,
+      },
+    });
+    await prisma.devicePinUser.create({
+      data: {
+        deviceId: sharedDeviceId,
+        userId: staffId,
+        restaurantId: businessId,
+      },
+    });
+    await prisma.pushSubscription.create({
+      data: {
+        userId: staffId,
+        channel: 'fcm',
+        addressHash: `addr-${run}`,
+        tokenCiphertext: 'ct',
+        deviceId: personalDeviceId,
+        deviceLabel: 'Pixel',
+        platform: 'android',
+      },
+    });
+    await prisma.deviceToken.create({
+      data: {
+        userId: staffId,
+        restaurantId: businessId,
+        token: `legacy-${run}`,
+        platform: 'android',
+      },
+    });
+  });
+
+  afterAll(async () => {
+    if (!prisma) return;
+    const ids = [ownerId, staffId, otherId];
+    // platform_audit_logs is append-only (a trigger refuses deletes): the
+    // few PII-free rows this run wrote stay in pos_test.
+    await prisma.agentToolCall.deleteMany({
+      where: { restaurantId: businessId },
+    });
+    await prisma.agentSession.deleteMany({
+      where: { restaurantId: businessId },
+    });
+    await prisma.pushSubscription.deleteMany({
+      where: { userId: { in: ids } },
+    });
+    await prisma.deviceToken.deleteMany({
+      where: { restaurantId: businessId },
+    });
+    await prisma.notificationLog.deleteMany({
+      where: { restaurantId: businessId },
+    });
+    await prisma.managerPin.deleteMany({ where: { restaurantId: businessId } });
+    await prisma.devicePinUser.deleteMany({
+      where: { restaurantId: businessId },
+    });
+    await prisma.device.deleteMany({
+      where: { id: { in: [personalDeviceId, sharedDeviceId] } },
+    });
+    await prisma.consentRecord.deleteMany({ where: { userId: { in: ids } } });
+    await prisma.apiKey.deleteMany({ where: { restaurantId: businessId } });
+    await prisma.twoFactor.deleteMany({ where: { userId: { in: ids } } });
+    await prisma.auditLog.deleteMany({ where: { restaurantId: businessId } });
+    await prisma.order.deleteMany({ where: { restaurantId: businessId } });
+    await prisma.table.deleteMany({ where: { restaurantId: businessId } });
+    await prisma.businessUser.deleteMany({
+      where: { restaurantId: businessId },
+    });
+    await prisma.restaurant.deleteMany({ where: { id: businessId } });
+    await prisma.user.deleteMany({ where: { id: { in: ids } } });
+    await prisma.$disconnect();
+  });
+
+  it('the retention cron erases a user with audit rows end to end, and commits', async () => {
+    const anonymization = new AnonymizationService(prisma, cloudinary);
+    const retention = new DataRetentionService(prisma, anonymization);
+
+    const res = await retention.executeRetentionPolicies();
+    // Counts are global (other junk in pos_test may be due too); this
+    // user's own row is checked below.
+    expect(res.erasure.anonymized).toBeGreaterThanOrEqual(1);
+
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: staffId },
+    });
+    expect(user.name).toBe('Deleted User');
+    expect(user.email).toMatch(/^deleted-[0-9a-f]+@redacted\.local$/);
+    expect(user.image).toBeNull();
+    expect(user.twoFactorEnabled).toBe(false);
+    expect(user.anonymizedAt).toBeInstanceOf(Date);
+    expect(user.deletionFailure).toBeNull();
+
+    // Audit rows keep their action and now point at the tombstone.
+    const audit = await prisma.auditLog.findMany({
+      where: { restaurantId: businessId },
+    });
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ userId: staffId, action: 'order.create' });
+
+    expect(await prisma.twoFactor.count({ where: { userId: staffId } })).toBe(
+      0,
+    );
+    expect(
+      await prisma.pushSubscription.count({ where: { userId: staffId } }),
+    ).toBe(0);
+    expect(await prisma.deviceToken.count({ where: { userId: staffId } })).toBe(
+      0,
+    );
+    const key = await prisma.apiKey.findFirstOrThrow({
+      where: { restaurantId: businessId },
+    });
+    expect(key).toMatchObject({ isActive: false, lastUsedIp: null });
+    expect(key.revokedAt).toBeInstanceOf(Date);
+
+    expect(
+      await prisma.agentSession.count({ where: { userId: staffId } }),
+    ).toBe(0);
+    const call = await prisma.agentToolCall.findFirstOrThrow({
+      where: { restaurantId: businessId },
+    });
+    expect(call).toMatchObject({
+      toolName: 'find-customer-by-phone',
+      input: null,
+      output: null,
+      sessionId: null,
+    });
+
+    const consent = await prisma.consentRecord.findFirstOrThrow({
+      where: { userId: staffId },
+    });
+    expect(consent).toMatchObject({
+      granted: true,
+      ipAddress: null,
+      userAgent: null,
+    });
+
+    const personal = await prisma.device.findUniqueOrThrow({
+      where: { id: personalDeviceId },
+    });
+    // Still linked to the tombstone (devices_owner_check needs an owner).
+    expect(personal.userId).toBe(staffId);
+    expect(personal.name).toBe('Personal device');
+    expect(personal.revokedAt).toBeInstanceOf(Date);
+    const shared = await prisma.device.findUniqueOrThrow({
+      where: { id: sharedDeviceId },
+    });
+    expect(shared.revokedAt).toBeNull();
+    expect(
+      await prisma.devicePinUser.count({ where: { userId: staffId } }),
+    ).toBe(0);
+
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+    });
+    expect(order.staffName).toBe('Deleted User');
+    expect(order.staffId).toBe(staffId);
+    const table = await prisma.table.findUniqueOrThrow({
+      where: { id: tableId },
+    });
+    expect(table.currentSession).toMatchObject({ staffName: 'Deleted User' });
+
+    expect(destroyed).toEqual([`avatars/staff-${run}`]);
+
+    // The membership ends and the manager PIN can't approve any more.
+    const membership = await prisma.businessUser.findFirstOrThrow({
+      where: { restaurantId: businessId, userId: staffId },
+    });
+    expect(membership.status).toBe('removed');
+    expect(membership.deactivatedAt).toBeInstanceOf(Date);
+    expect(
+      await prisma.managerPin.count({ where: { restaurantId: businessId } }),
+    ).toBe(0);
+    // The legacy push log no longer holds the device token.
+    const log = await prisma.notificationLog.findFirstOrThrow({
+      where: { restaurantId: businessId, recipientId: staffId },
+    });
+    expect(log.recipient).toBe('[erased]');
+
+    const trail = await prisma.platformAuditLog.findMany({
+      where: { targetId: staffId },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(trail.map((t) => t.action)).toContain('user.anonymized');
+    // PII-free: no name or email in the platform row.
+    expect(JSON.stringify(trail)).not.toMatch(/Asha|example\.test/);
+  });
+
+  it('a failing avatar delete is flagged and retried, never only logged', async () => {
+    await prisma.user.update({
+      where: { id: otherId },
+      data: {
+        image: `https://res.cloudinary.com/luna-test/image/upload/v1/avatars/other-${run}.png`,
+        deletionRequestedAt: new Date(
+          Date.now() - (DELETION_GRACE_PERIOD_DAYS + 1) * DAY,
+        ),
+      },
+    });
+    const anonymization = new AnonymizationService(prisma, cloudinary);
+    const retention = new DataRetentionService(prisma, anonymization);
+
+    failDestroy = true;
+    const first = await retention.executeRetentionPolicies();
+    expect(first.erasure.avatarsPending).toBeGreaterThanOrEqual(1);
+    let other = await prisma.user.findUniqueOrThrow({ where: { id: otherId } });
+    expect(other.anonymizedAt).toBeInstanceOf(Date);
+    expect(other.deletionFailure).toBe('AVATAR_DELETE_FAILED');
+    expect(other.deletionFailedAt).toBeInstanceOf(Date);
+    const flagged = await prisma.platformAuditLog.count({
+      where: { targetId: otherId, action: 'user.erasure_failed' },
+    });
+    expect(flagged).toBe(1);
+
+    failDestroy = false;
+    await retention.executeRetentionPolicies();
+    other = await prisma.user.findUniqueOrThrow({ where: { id: otherId } });
+    expect(other.image).toBeNull();
+    expect(other.deletionFailure).toBeNull();
+    expect(destroyed).toContain(`avatars/other-${run}`);
+  });
+
+  it('guest names never land in tenant audit rows', async () => {
+    const id = randomUUID();
+    await prisma.auditLog.create({
+      data: {
+        id,
+        restaurantId: businessId,
+        userId: null,
+        action: 'order.create',
+        resource: 'order',
+        resourceId: null,
+        details: {
+          orderSource: 'customer_qr',
+          customerName: 'Priya Guest',
+          customerPhone: '+919876543210',
+          itemName: 'Masala Dosa',
+          nested: { email: 'priya@example.test', tableName: 'Patio' },
+        },
+      },
+    });
+    await prisma.$transaction(async (tx) => {
+      await tx.auditLog.createMany({
+        data: [
+          {
+            restaurantId: businessId,
+            action: 'order.create',
+            resource: 'order',
+            details: { customerName: 'In A Transaction' },
+          },
+        ],
+      });
+    });
+    const rows = await prisma.$queryRaw<{ details: unknown }[]>`
+      SELECT "details" FROM "audit_logs"
+      WHERE "restaurant_id" = ${businessId} AND "action" = 'order.create'
+        AND "user_id" IS NULL`;
+    const raw = JSON.stringify(rows);
+    expect(raw).not.toMatch(/Priya|9876543210|In A Transaction/);
+    const row = await prisma.auditLog.findUniqueOrThrow({ where: { id } });
+    expect(row.details).toEqual({
+      orderSource: 'customer_qr',
+      customerName: '[redacted]',
+      customerPhone: '[redacted]',
+      itemName: 'Masala Dosa',
+      nested: { email: '[redacted]', tableName: 'Patio' },
+    });
+  });
+});

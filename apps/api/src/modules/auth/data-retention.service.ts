@@ -5,7 +5,19 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   AnonymizationService,
   DELETION_GRACE_PERIOD_DAYS,
+  ErasureError,
 } from './anonymization.service';
+
+/** What the daily sweep did with due account deletions. */
+export interface ErasureSweepResult {
+  due: number;
+  anonymized: number;
+  /** Skipped: the account owns a business or franchise again. */
+  blocked: number;
+  failed: number;
+  /** Anonymised, but the avatar asset is not deleted yet. */
+  avatarsPending: number;
+}
 
 @Injectable()
 export class DataRetentionService {
@@ -84,34 +96,84 @@ export class DataRetentionService {
       where: {
         deletionRequestedAt: { lt: deletionCutoff },
         // Already anonymised on an earlier run.
+        anonymizedAt: null,
         NOT: { email: { endsWith: '@redacted.local' } },
       },
       select: { id: true },
     });
 
+    const erasure: ErasureSweepResult = {
+      due: pendingDeletions.length,
+      anonymized: 0,
+      blocked: 0,
+      failed: 0,
+      avatarsPending: 0,
+    };
     for (const user of pendingDeletions) {
       try {
         // The request was checked for owned businesses, but ownership can be
         // gained during the grace period (an ownership transfer, an admin
-        // action). Anonymising an owner would orphan the tenant, so wait.
+        // action). Anonymising an owner would orphan the tenant, so wait,
+        // and say so on the account (an admin must resolve it).
         const blockers = await this.anonymizationService.findDeletionBlockers(
           user.id,
         );
         if (blockers.businesses.length > 0 || blockers.franchises.length > 0) {
+          erasure.blocked++;
+          await this.anonymizationService.flagFailure(
+            user.id,
+            new ErasureError(
+              'ACCOUNT_OWNS_BUSINESSES',
+              'The account owns a business or franchise',
+            ),
+          );
           this.logger.warn(
             `Skipped anonymising user ${user.id}: owns ${blockers.businesses.length} business(es), ${blockers.franchises.length} franchise(s)`,
           );
           continue;
         }
         await this.anonymizationService.anonymizeUser(user.id);
+        erasure.anonymized++;
         this.logger.log(
           `Anonymized user ${user.id} (deletion grace period expired)`,
         );
       } catch (err) {
-        this.logger.error(`Failed to anonymize user ${user.id}: ${err}`);
+        // Never only a log line (compliance PR-1): the account carries the
+        // failure code (admin user detail) and a platform audit row. An
+        // avatar failure is flagged by the service itself; the account is
+        // anonymised and the cron retries the asset below.
+        const code =
+          err instanceof ErasureError && err.code.startsWith('AVATAR_')
+            ? err.code
+            : await this.anonymizationService.flagFailure(user.id, err);
+        if (code.startsWith('AVATAR_')) {
+          erasure.anonymized++;
+          erasure.avatarsPending++;
+        } else {
+          erasure.failed++;
+        }
+        this.logger.error(
+          `Failed to complete the erasure of user ${user.id}: ${code}`,
+        );
       }
     }
 
+    // Avatars still on Cloudinary from an earlier run (an outage, missing
+    // credentials) are retried every day until they are gone.
+    const avatars = await this.anonymizationService.retryPendingAvatars();
+    erasure.avatarsPending = avatars.pending;
+
+    if (
+      erasure.failed > 0 ||
+      erasure.blocked > 0 ||
+      erasure.avatarsPending > 0
+    ) {
+      this.logger.error(
+        `Account erasure incomplete: ${erasure.failed} failed, ${erasure.blocked} blocked by ownership, ${erasure.avatarsPending} avatar(s) pending of ${erasure.due} due. See users.deletion_failure and the platform audit log (user.erasure_failed).`,
+      );
+    }
+
     this.logger.log('Data retention sweep complete');
+    return { erasure };
   }
 }

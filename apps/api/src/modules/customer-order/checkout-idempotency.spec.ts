@@ -709,3 +709,40 @@ describe('push: order.awaiting_approval (NAT-02 review)', () => {
     });
   });
 });
+
+describe('guest contact details stay out of audit records (compliance PR-1)', () => {
+  it('QR order create: the audit row and the order trail carry the customer id, never the guest name', async () => {
+    const { store, qr } = world();
+    const placed = await qr.placeCustomerOrder('shop', qrBody());
+
+    const audits = store.sideEffects.filter((e) => e.table === 'auditLog');
+    expect(audits).toHaveLength(1);
+    const details = audits[0].data.details as Record<string, unknown>;
+    expect(details).not.toHaveProperty('customerName');
+    expect(typeof details.customerId).toBe('string');
+    expect(JSON.stringify(audits[0].data)).not.toContain('Asha');
+
+    const order = store.orders.find((o) => o.id === placed.order.id);
+    expect(JSON.stringify(order?.auditTrail)).not.toContain('Asha');
+  });
+
+  it('online delivery create: no guest name or address in the audit row or the trail', async () => {
+    const { store, online } = world();
+    const placed = await online.checkout('shop', {
+      ...(onlineBody() as object),
+      orderType: 'delivery',
+      deliveryAddress: '12 MG Road, Pune 411001',
+    } as never);
+
+    const audits = store.sideEffects.filter((e) => e.table === 'auditLog');
+    expect(audits).toHaveLength(1);
+    const details = audits[0].data.details as Record<string, unknown>;
+    expect(details).not.toHaveProperty('customerName');
+    expect(typeof details.customerId).toBe('string');
+
+    const order = store.orders.find((o) => o.id === placed.order.id);
+    const trail = JSON.stringify(order?.auditTrail);
+    expect(trail).not.toMatch(/Asha|MG Road/);
+    expect(trail).toContain('"hasDeliveryAddress":true');
+  });
+});

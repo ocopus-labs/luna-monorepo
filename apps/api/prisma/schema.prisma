@@ -181,6 +181,15 @@ model User {
   staffShifts            StaffShift[]
   teamInvitationsSent    TeamInvitation[]        @relation("TeamInvitationInviter")
   deletionRequestedAt    DateTime?               @map("deletion_requested_at")
+  /// Compliance PR-1: when the retention cron anonymised the account (the row
+  /// stays as a tombstone: audit rows, orders and approvals keep pointing at
+  /// it, and it no longer identifies anyone).
+  anonymizedAt           DateTime?               @map("anonymized_at")
+  /// Compliance PR-1: the last erasure attempt failed (or an external step,
+  /// the avatar delete, is still pending). A code only, never the message.
+  /// Cleared when the erasure completes. Listed in the admin user detail.
+  deletionFailedAt       DateTime?               @map("deletion_failed_at")
+  deletionFailure        String?                 @map("deletion_failure")
   consentRecords         ConsentRecord[]
   deviceTokens           DeviceToken[]
   agentSessions          AgentSession[]

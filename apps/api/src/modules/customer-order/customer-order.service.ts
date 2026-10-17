@@ -773,7 +773,8 @@ export class CustomerOrderService {
           orderType: 'dine_in',
           orderSource: 'customer_qr',
           itemCount: orderItems.length,
-          customerName: dto.customerName,
+          // The guest is the order's customer (customerId); their name is
+          // not copied into the trail (compliance PR-1).
         },
       },
     ];
@@ -833,7 +834,9 @@ export class CustomerOrderService {
             details: {
               orderNumber,
               orderSource: 'customer_qr',
-              customerName: dto.customerName,
+              // An id, never the guest's name: audit rows outlive customer
+              // erasure (compliance PR-1).
+              customerId: customer.id,
               tableNumber: dto.tableNumber,
               total: pricing.total,
             } as object,

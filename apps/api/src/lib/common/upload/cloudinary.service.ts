@@ -18,9 +18,11 @@ export interface UploadResult {
 export class CloudinaryService {
   private readonly logger = new Logger(CloudinaryService.name);
   private isConfigured = false;
+  private readonly configuredCloudName: string | null;
 
   constructor(private configService: ConfigService) {
     const cloudName = this.configService.get<string>('CLOUDINARY_CLOUD_NAME');
+    this.configuredCloudName = cloudName || null;
     const apiKey = this.configService.get<string>('CLOUDINARY_API_KEY');
     const apiSecret = this.configService.get<string>('CLOUDINARY_API_SECRET');
 
@@ -162,6 +164,35 @@ export class CloudinaryService {
       this.logger.log(`Deleted image: ${publicId}`);
     } catch (error) {
       this.logger.error('Error deleting from Cloudinary:', error);
+    }
+  }
+
+  /** The configured cloud, so callers can tell our asset URLs from others. */
+  cloudName(): string | null {
+    return this.configuredCloudName;
+  }
+
+  /** Whether uploads and deletes can reach Cloudinary at all. */
+  isAvailable(): boolean {
+    return this.isConfigured;
+  }
+
+  /**
+   * Delete one asset and say whether it worked: resolves when Cloudinary
+   * answers `ok` or `not found` (already gone), throws otherwise. Unlike
+   * `deleteImage`, which swallows errors, this is for callers that must know
+   * (account erasure, compliance PR-1).
+   */
+  async destroyImage(publicId: string): Promise<void> {
+    this.assertConfigured();
+    const res = (await cloudinary.uploader.destroy(publicId, {
+      resource_type: 'image',
+      invalidate: true,
+    })) as { result?: string } | undefined;
+    if (res?.result !== 'ok' && res?.result !== 'not found') {
+      throw new ServiceUnavailableException(
+        `Cloudinary did not delete the asset (${res?.result ?? 'no answer'}).`,
+      );
     }
   }
 }

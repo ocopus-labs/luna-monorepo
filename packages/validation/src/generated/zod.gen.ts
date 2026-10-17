@@ -724,12 +724,15 @@ export const zAdminUserMembershipDto = z.object({
 
 export const zAdminUserDetailDto = z.object({
     _count: zAdminUserDetailCountsDto,
+    anonymizedAt: z.iso.datetime().nullable(),
     authMethods: z.array(z.string()),
     banExpires: z.iso.datetime().nullable(),
     banReason: z.string().nullable(),
     banned: z.boolean().nullable(),
     businessUsers: z.array(zAdminUserMembershipDto),
     createdAt: z.iso.datetime(),
+    deletionFailedAt: z.iso.datetime().nullable(),
+    deletionFailure: z.string().nullable(),
     deletionRequestedAt: z.iso.datetime().nullable(),
     email: z.string(),
     emailVerified: z.boolean(),
@@ -2220,8 +2223,8 @@ export const zCreateAnnouncementDto = z.object({
     isPinned: z.boolean().optional(),
     publishAt: z.string().nullish(),
     target: z.enum([
-        'staff',
         'all',
+        'staff',
         'business_owners',
         'specific_plan'
     ]).optional(),
@@ -8290,10 +8293,10 @@ export const zStockCountResponseDto = z.object({
 export const zStockMovementDto = z.object({
     idempotencyKey: z.string().max(100).optional(),
     kind: z.enum([
+        'remove',
         'add',
         'waste',
-        'adjust',
-        'remove'
+        'adjust'
     ]),
     note: z.string().max(500).optional(),
     qty: z.number().gte(0).lte(100000000),
@@ -8305,6 +8308,7 @@ export const zStockMovementDto = z.object({
 export const zStockMovementRowDto = z.object({
     id: z.string(),
     kind: z.enum([
+        'remove',
         'add',
         'sale',
         'sale_reversal',
@@ -8312,7 +8316,6 @@ export const zStockMovementRowDto = z.object({
         'return_restock',
         'count_variance',
         'adjust',
-        'remove',
         'receive',
         'production_in',
         'production_out'
@@ -8350,10 +8353,10 @@ export const zStockTransactionDto = z.object({
     reasonCode: z.string().optional(),
     reference: z.string().max(200).optional(),
     type: z.enum([
+        'remove',
         'add',
         'waste',
         'adjust',
-        'remove',
         'transfer'
     ])
 });
@@ -9355,8 +9358,8 @@ export const zUpdateAnnouncementDto = z.object({
     isPinned: z.boolean().optional(),
     publishAt: z.string().nullish(),
     target: z.enum([
-        'staff',
         'all',
+        'staff',
         'business_owners',
         'specific_plan'
     ]).optional(),
@@ -10623,8 +10626,8 @@ export const zAdminAnnouncementControllerGetAllQuery = z.object({
         'critical'
     ]).optional(),
     target: z.enum([
-        'staff',
         'all',
+        'staff',
         'business_owners',
         'specific_plan'
     ]).optional(),
@@ -15349,9 +15352,9 @@ export const zTeamControllerListInvitationsPath = z.object({
 export const zTeamControllerListInvitationsQuery = z.object({
     status: z.enum([
         'expired',
+        'all',
         'pending',
         'cancelled',
-        'all',
         'accepted'
     ]).optional()
 });
