@@ -5,8 +5,8 @@
 
 > **Re-audit 2026-10-17.** The current plan, with file:line evidence and the
 > DPDP/GDPR deadlines, is the compliance re-audit (`tmp-inv/compliance-plan.md`,
-> PR-1 to PR-6). The status of what PR-1 fixed is below; the rest of this
-> document is the April baseline, with items marked where they are done.
+> PR-1 to PR-6). The status of what PR-1 and PR-6 fixed is below; the rest of
+> this document is the April baseline, with items marked where they are done.
 
 ## Compliance PR-1 "Stop the leaks" (2026-10-17)
 
@@ -22,7 +22,22 @@
 | Assistant sends contact data to US free-tier providers | Mitigated: a PII firewall replaces phones, emails, addresses and tax ids with placeholders before any prompt leaves (resolved back on our side, so tools still get real values); Cloudflare gateway logging off per request (`cf-aig-collect-log: false`); OpenRouter routed only to `data_collection: deny` + `zdr` endpoints; server kill switch `AI_TENANT_ENABLE` + `AI_PROVIDERS_DISCLOSED` (off by default); production boot warns on free-tier models. **Ops still needed:** Groq Zero Data Retention (org Data Controls), Cloudflare gateway log setting, OpenRouter account privacy settings, paid tiers with no-training terms, DPAs | `lib/ai/pii-firewall.ts`, `lib/ai/ai-tenant-gate.ts`, `modules/ai/provider-registry.ts` |
 | Privacy page provider list | Draft text names Cloudflare AI Gateway, Groq, Cerebras, OpenRouter (status stays `draft`; needs legal review before the kill switch is opened) | `apps/marketing/src/content/legal/privacy.md` |
 
-Not in PR-1 (later PRs of the plan): plaintext guest copies in orders/payments/deliveries (PR-2), retention engine and tenant offboarding (PR-3), DSR export completeness and the request ledger (PR-4), notices and trust pages (PR-5), breach runbook and audit-log hash chain (PR-6).
+## Compliance PR-6 "Breach log, runbook and audit-log integrity" (2026-10-17)
+
+| Item | Status | Where |
+|---|---|---|
+| No breach procedure (CERT-In 6 h already applies) | Done: runbook with severity triage, the clocks (CERT-In 6 h from detection; restaurants without undue delay, target 24 h; DPDP Board without delay + 72 h report and users without delay, from 13 May 2027; GDPR Art. 33(2)), roles, evidence preservation, containment, and templates for the CERT-In report (Incident Reporting Form fields), Board Rule 7(2)(a)/(b), the owners' notice and the user notice with the Rule 7(1)(a)-(e) fields. Sources cited | `docs/compliance/incident-runbook.md` |
+| No incident log | Done: `security_incidents` register with detected/aware/contained, CERT-In reported + reference, Board intimated/report, owners and users notified, scope (business ids, counts, data categories, never names), closure notes (required to close), drills. Deadline countdowns computed by `incidentClocks` (`@ocopus/domain`) on the API and shown on Admin › Incidents (super admin, 2FA; every change a platform audit row) | `modules/security-incident`, `apps/web/.../admin/incidents` |
+| No tenant-notification tooling | Done: "Notify owners" emails every owner of every affected business the processor notice (preview first, fresh 2FA code to send, mail service so `MAIL_DELIVERY=off` suppresses); one `security_incident_notices` row per owner with a user id and outcome, no address; retries skip owners already told; drills never send | same |
+| Audit log not tamper-evident | Done: per-business SHA-256 hash chain on `audit_logs` (and one on `platform_audit_logs`), sealed by SQL `audit_chain_seal()` every minute off the insert path; `audit_chain_verify()` names the first broken row (Admin › business › Audit and Admin › Audit log, "Verify integrity"); hourly PII-free chain-head anchors in the app log. Backfill sealed dev 573 audit + 266 platform rows, pos_test 30,347 + 43 | `modules/audit-integrity`, `docs/compliance/audit-log-integrity.md` |
+| Audit rows editable and cascade-deleted | Done: `audit_logs_guard` trigger refuses UPDATE (except sealing once), DELETE inside one year (Rule 8(3)) and TRUNCATE; `restaurant_id` FK `ON DELETE RESTRICT` (was CASCADE). MCP/assistant intents now append an outcome row instead of editing the intent. Erasure (PR-1 tombstone) never updates audit rows; `staff-erasure.e2e-spec` passes with the guard on | migration `20261126100000_breach_readiness` |
+| App DB role can rewrite the audit log | Script ready, **not applied** (no staging/prod yet): `luna_app` INSERT/SELECT only on the audit tables, seals via SECURITY DEFINER functions; `luna_retention` DELETE past the term | `docs/compliance/sql/audit-roles.sql` |
+| CERT-In NTP, 180-day logs, Point of Contact | Documented (ops/user to complete): NIC/NPL NTP sources, the log retention table (180 d hot, ≥1 y total, financial logs in India), the Annexure II PoC record to fill and send to info@cert-in.org.in | `docs/compliance/cert-in-hygiene.md` |
+| Tabletop drill | Done and repeatable: `test/incident-drill.e2e-spec.ts` (pos_test) walks a fake breach end to end; recorded in runbook §8 | same |
+
+Migration `20261126100000_breach_readiness` is on dev and pos_test only, **not staging/prod**.
+
+Not in PR-1/PR-6 (later PRs of the plan): plaintext guest copies in orders/payments/deliveries and key rotation (PR-2), retention engine and tenant offboarding (PR-3), DSR export completeness and the request ledger (PR-4), notices and trust pages (PR-5).
 
 ---
 
@@ -626,6 +641,8 @@ await this.auditLogService.create(
 ---
 
 ### 7. Audit Log Integrity — NOT TAMPER-PROOF
+
+> **Done in compliance PR-6 (2026-10-17):** hash chain, append-only guard, RESTRICT FK, verify in admin. See `docs/compliance/audit-log-integrity.md`.
 
 **Severity:** MEDIUM
 **SOC 2 Criteria:** CC7.2 — System monitoring

@@ -429,6 +429,40 @@ export interface paths {
         patch: operations["AdminAnnouncementController_togglePublish"];
         trace?: never;
     };
+    "/api/v1/admin/audit-chain/businesses/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify one business's audit-log hash chain */
+        post: operations["AuditIntegrityController_verifyBusiness"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit-chain/platform/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify the platform audit-log hash chain */
+        post: operations["AuditIntegrityController_verifyPlatform"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/audit-logs": {
         parameters: {
             query?: never;
@@ -1027,6 +1061,73 @@ export interface paths {
         get: operations["AdminController_getRevenueBreakdown"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/security-incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Breach register, newest first */
+        get: operations["SecurityIncidentController_list"];
+        put?: never;
+        post: operations["SecurityIncidentController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/security-incidents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SecurityIncidentController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["SecurityIncidentController_update"];
+        trace?: never;
+    };
+    "/api/v1/admin/security-incidents/{id}/tenant-notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Email every owner of every affected business */
+        post: operations["SecurityIncidentController_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/security-incidents/{id}/tenant-notice/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Render the owners' notice and count its recipients */
+        post: operations["SecurityIncidentController_preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11956,6 +12057,21 @@ export interface components {
             /** @description 0-based position; absent or past the end = append. */
             position?: number;
         };
+        AuditChainReportDto: {
+            /** @description `business:<id>` or `platform`. */
+            chain: string;
+            /** @description Sealed rows checked. */
+            checked: number;
+            /** @description The first row that doesn't fit the chain (null when intact). */
+            firstBrokenId: string | null;
+            lastSeq: number;
+            ok: boolean;
+            /** @description sequence_gap | prev_hash_mismatch | hash_mismatch | partial_seal | head_mismatch */
+            reason: string | null;
+            /** @description Rows written in the last minute or so, not sealed yet. */
+            unsealed: number;
+            verifiedAt: string;
+        };
         AutoReorderRuleDto: {
             displayUnit: string;
             enabled: boolean;
@@ -13818,6 +13934,27 @@ export interface components {
             /** @enum {string} */
             type?: "other" | "equipment" | "chair" | "room";
         };
+        CreateSecurityIncidentDto: {
+            affectedBusinessIds?: string[];
+            affectedGuestCount?: number | null;
+            affectedUserCount?: number | null;
+            /** @description Confirmed as an incident; the DPDP 72 hours run from here. */
+            awareAt: string;
+            category: string;
+            dataCategories?: string[];
+            /** @description First signal; CERT-In's 6 hours run from here. */
+            detectedAt: string;
+            /** @description A tabletop drill: same clocks, never emails anyone. */
+            drill?: boolean;
+            /** @enum {string} */
+            lunaRole: "none" | "processor" | "fiduciary" | "both";
+            occurredAt?: string | null;
+            personalData?: boolean;
+            /** @enum {string} */
+            severity: "sev1" | "sev2" | "sev3" | "sev4";
+            summary?: string | null;
+            title: string;
+        };
         CreateSegmentDto: {
             autoRefresh?: boolean;
             name: string;
@@ -15452,6 +15589,22 @@ export interface components {
         ImpersonationStatusResponseDto: {
             /** @description Null when the current session is not an impersonation session. */
             impersonation?: components["schemas"]["ImpersonationStateDto"] | null;
+        };
+        IncidentBusinessDto: {
+            id: string;
+            name: string | null;
+        };
+        IncidentClockDto: {
+            basis: string;
+            doneAt: string | null;
+            dueAt: string | null;
+            /** @description certIn | tenants | boardIntimation | boardReport | users */
+            key: string;
+            label: string;
+            note: string | null;
+            /** @description done | due | overdue | not_applicable */
+            state: string;
+            statutory: boolean;
         };
         IncompleteOnboardingBusinessDto: {
             id: string;
@@ -19082,6 +19235,97 @@ export interface components {
              */
             tableId?: string;
         };
+        SecurityIncidentDetailDto: {
+            affectedBusinesses: components["schemas"]["IncidentBusinessDto"][];
+            affectedGuestCount: number | null;
+            affectedUserCount: number | null;
+            /** Format: date-time */
+            awareAt: string;
+            /** Format: date-time */
+            boardIntimatedAt: string | null;
+            /** Format: date-time */
+            boardReportAt: string | null;
+            category: string;
+            certInReference: string | null;
+            /** Format: date-time */
+            certInReportedAt: string | null;
+            clocks: components["schemas"]["IncidentClockDto"][];
+            /** Format: date-time */
+            closedAt: string | null;
+            closureNotes: string | null;
+            /** Format: date-time */
+            containedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string | null;
+            dataCategories: string[];
+            /** Format: date-time */
+            detectedAt: string;
+            drill: boolean;
+            id: string;
+            lunaRole: string;
+            notices: components["schemas"]["SecurityIncidentNoticeDto"][];
+            /** Format: date-time */
+            occurredAt: string | null;
+            personalData: boolean;
+            reference: string;
+            severity: string;
+            status: string;
+            summary: string | null;
+            /** Format: date-time */
+            tenantsNotifiedAt: string | null;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            usersNotifiedAt: string | null;
+        };
+        SecurityIncidentListDto: {
+            /** Format: date-time */
+            asOf: string;
+            data: components["schemas"]["SecurityIncidentRowDto"][];
+            limit: number;
+            /** @description Open incidents platform-wide, whatever the filters. */
+            openCount: number;
+            page: number;
+            total: number;
+            totalPages: number;
+        };
+        SecurityIncidentNoticeDto: {
+            businessName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            error: string | null;
+            id: string;
+            restaurantId: string;
+            status: string;
+            /** @description The owner's user id; the address is never stored. */
+            userId: string | null;
+        };
+        SecurityIncidentResponseDto: {
+            incident: components["schemas"]["SecurityIncidentDetailDto"];
+        };
+        SecurityIncidentRowDto: {
+            affectedBusinessCount: number;
+            /** Format: date-time */
+            awareAt: string;
+            category: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            detectedAt: string;
+            drill: boolean;
+            id: string;
+            lunaRole: string;
+            /** @description The soonest clock still running, if any. */
+            nextClock: components["schemas"]["IncidentClockDto"] | null;
+            overdueClocks: number;
+            personalData: boolean;
+            reference: string;
+            severity: string;
+            status: string;
+            title: string;
+        };
         SeedMenuTemplateDto: {
             template: string;
         };
@@ -20187,6 +20431,30 @@ export interface components {
         TeamStatsResponseDto: {
             stats: components["schemas"]["TeamStatsDto"];
         };
+        TenantNoticeDto: {
+            /** @description What Luna has done and is doing (Rule 7(1)(c)-style). */
+            measures: string;
+            /** @description Steps the restaurant or its guests can take (Rule 7(1)(d)-style). */
+            recommendedSteps?: string;
+        };
+        TenantNoticePreviewDto: {
+            /** @description Owners already sent this incident's notice (skipped). */
+            alreadySent: number;
+            /** @description Businesses with at least one owner who can be emailed. */
+            businesses: number;
+            /** @description Owners the send would email (not yet sent for this incident). */
+            recipients: number;
+            subject: string;
+            text: string;
+        };
+        TenantNoticeResultDto: {
+            failed: number;
+            incident: components["schemas"]["SecurityIncidentDetailDto"];
+            noRecipient: number;
+            sent: number;
+            skipped: number;
+            suppressed: number;
+        };
         TenantSalesBucketDto: {
             /** @description M8 invoices. */
             bills: number;
@@ -21056,6 +21324,36 @@ export interface components {
             status?: "active" | "inactive";
             /** @enum {string} */
             type?: "other" | "equipment" | "chair" | "room";
+        };
+        UpdateSecurityIncidentDto: {
+            affectedBusinessIds?: string[];
+            affectedGuestCount?: number | null;
+            affectedUserCount?: number | null;
+            /** @description Confirmed as an incident; the DPDP 72 hours run from here. */
+            awareAt?: string;
+            boardIntimatedAt?: string | null;
+            boardReportAt?: string | null;
+            category?: string;
+            certInReference?: string | null;
+            certInReportedAt?: string | null;
+            closureNotes?: string | null;
+            containedAt?: string | null;
+            dataCategories?: string[];
+            /** @description First signal; CERT-In's 6 hours run from here. */
+            detectedAt?: string;
+            /** @enum {string} */
+            lunaRole?: "none" | "processor" | "fiduciary" | "both";
+            occurredAt?: string | null;
+            personalData?: boolean;
+            /** @enum {string} */
+            severity?: "sev1" | "sev2" | "sev3" | "sev4";
+            /** @enum {string} */
+            status?: "open" | "resolved" | "closed" | "contained";
+            summary?: string | null;
+            /** @description Normally set by the notice tool; settable when owners were told another way. */
+            tenantsNotifiedAt?: string | null;
+            title?: string;
+            usersNotifiedAt?: string | null;
         };
         UpdateSessionDto: {
             archived?: boolean;
@@ -22156,6 +22454,46 @@ export interface operations {
             };
         };
     };
+    AuditIntegrityController_verifyBusiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditChainReportDto"];
+                };
+            };
+        };
+    };
+    AuditIntegrityController_verifyPlatform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditChainReportDto"];
+                };
+            };
+        };
+    };
     AdminController_getAuditLogs: {
         parameters: {
             query: {
@@ -23191,6 +23529,164 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    SecurityIncidentController_list: {
+        parameters: {
+            query?: {
+                sortBy?: "createdAt" | "severity" | "detectedAt" | "awareAt";
+                status?: "open" | "resolved" | "closed" | "contained";
+                severity?: "sev1" | "sev2" | "sev3" | "sev4";
+                drill?: "true" | "false";
+                businessId?: string;
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentListDto"];
+                };
+            };
+        };
+    };
+    SecurityIncidentController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSecurityIncidentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentResponseDto"];
+                };
+            };
+        };
+    };
+    SecurityIncidentController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentResponseDto"];
+                };
+            };
+        };
+    };
+    SecurityIncidentController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSecurityIncidentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityIncidentResponseDto"];
+                };
+            };
+        };
+    };
+    SecurityIncidentController_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantNoticeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantNoticeResultDto"];
+                };
+            };
+        };
+    };
+    SecurityIncidentController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantNoticeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantNoticePreviewDto"];
+                };
             };
         };
     };

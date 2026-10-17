@@ -512,6 +512,12 @@ export const ERROR_CODES = {
     area: 'auth',
     description: 'The step-up 2FA or backup code was wrong or already used.',
   },
+  INCIDENT_INVALID: {
+    httpStatus: 400,
+    area: 'request',
+    description:
+      'A breach-register change was refused (compliance PR-6): confirmed before detected, an unknown business id, closing without closure notes, clearing a required time, or notifying owners with no affected business.',
+  },
   IMPERSONATION_READ_ONLY: {
     httpStatus: 403,
     area: 'access',

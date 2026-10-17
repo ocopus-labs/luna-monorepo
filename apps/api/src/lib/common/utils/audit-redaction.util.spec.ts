@@ -9,6 +9,7 @@ import {
   AUDIT_REDACTED,
   TENANT_AUDIT_PII_KEYS,
   redactAuditDetails,
+  scrubContactDetails,
 } from './audit-redaction.util';
 import { withImpersonator } from 'src/lib/tenant/impersonation-audit-extension';
 
@@ -144,5 +145,17 @@ describe('redactAuditDetails', () => {
     expect(arrays.length).toBeGreaterThanOrEqual(2);
     const expected = [...TENANT_AUDIT_PII_KEYS].sort();
     for (const keys of arrays) expect(keys).toEqual(expected);
+  });
+});
+
+describe('scrubContactDetails (compliance PR-6: append-only free text)', () => {
+  it('takes out emails and phone-like runs and caps the length', () => {
+    expect(
+      scrubContactDetails(
+        'Customer priya@example.com (+91 98765 43210) not found',
+      ),
+    ).toBe('Customer [email] ([number]) not found');
+    expect(scrubContactDetails('x'.repeat(300))).toHaveLength(200);
+    expect(scrubContactDetails('order 42 failed')).toBe('order 42 failed');
   });
 });

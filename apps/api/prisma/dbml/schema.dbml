@@ -1773,8 +1773,18 @@ Table audit_logs {
   ipAddress String
   userAgent String
   createdAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  chainSeq BigInt [note: 'Compliance PR-6 hash chain (docs/compliance/audit-log-integrity.md).
+Set only by the SQL sealer `audit_chain_seal()` shortly after commit;
+an insert\'s values are cleared by the `audit_logs_guard` trigger, which
+also refuses any other UPDATE and any DELETE inside the one-year term.']
+  prevHash String
+  hash String
+  restaurant restaurants [not null, note: 'RESTRICT (was CASCADE): a business with audit rows can\'t be hard-deleted.']
   user users
+
+  indexes {
+    (restaurantId, chainSeq) [unique]
+  }
 }
 
 Table session {
@@ -2438,6 +2448,10 @@ Table platform_audit_logs {
   ip String
   userAgent String
   createdAt DateTime [default: `now()`, not null]
+  chainSeq BigInt [unique, note: 'Compliance PR-6: one hash chain over the whole table, sealed by
+`platform_audit_chain_seal()`; same rules as `AuditLog.chainSeq`.']
+  prevHash String
+  hash String
 
   Note: 'Platform audit (§8): every admin mutation and admin read of tenant data.
 Append-only (no update or delete route); before/after are PII-free.'
@@ -3490,6 +3504,74 @@ Table sales_forecasts {
   }
 }
 
+Table audit_chain_heads {
+  chainKey String [pk]
+  lastSeq BigInt [not null, default: 0]
+  lastHash String [not null]
+  anchorSeq BigInt [not null, default: 0]
+  anchorHash String [not null]
+  updatedAt DateTime [default: `now()`, not null]
+
+  Note: 'Compliance PR-6: the head of each audit hash chain (\'business:<id>\' or
+\'platform\'). `last*` is the newest sealed row, `anchor*` the newest row
+the retention purge removed. Written only by the SQL sealer and the
+`audit_logs_guard` trigger.'
+}
+
+Table security_incidents {
+  id String [pk]
+  reference String [unique, not null, note: '`INC-YYYYMMDD-XXXX`, quoted in every notice.']
+  title String [not null]
+  severity String [not null, note: 'sev1 | sev2 | sev3 | sev4 (runbook §2)']
+  status String [not null, default: 'open', note: 'open | contained | resolved | closed']
+  category String [not null, note: 'CERT-In Annexure I category slug (`INCIDENT_CATEGORIES`, @ocopus/domain)']
+  lunaRole String [not null, note: 'Luna\'s role for the data involved: processor (restaurants\' guests),
+fiduciary (staff, owners, billing), both, or none (no personal data).']
+  personalData Boolean [not null, default: true]
+  summary String
+  occurredAt DateTime
+  detectedAt DateTime [not null, note: 'First signal (alert, report). CERT-In\'s 6 h runs from here.']
+  awareAt DateTime [not null, note: 'Confirmed as a breach ("becoming aware", DPDP Rule 7(2)(b) 72 h).']
+  containedAt DateTime
+  certInReportedAt DateTime
+  certInReference String
+  boardIntimatedAt DateTime
+  boardReportAt DateTime
+  tenantsNotifiedAt DateTime
+  usersNotifiedAt DateTime
+  affectedBusinessIds String[] [not null]
+  affectedUserCount Int
+  affectedGuestCount Int
+  dataCategories String[] [not null]
+  closedAt DateTime
+  closureNotes String
+  drill Boolean [not null, default: false, note: 'A tabletop drill: same screen and clocks, never emails anyone.']
+  createdBy String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  notices security_incident_notices [not null]
+
+  Note: 'Compliance PR-6 breach register (docs/compliance/incident-runbook.md).
+Super admin only. Free text (`title`, `summary`, `closureNotes`) must not
+name people: scope is counts, business ids and data categories.'
+}
+
+Table security_incident_notices {
+  id String [pk]
+  incidentId String [not null]
+  restaurantId String [not null]
+  userId String
+  kind String [not null, default: 'tenant_owner']
+  status String [not null, note: 'sent | suppressed (MAIL_DELIVERY=off or a drill) | failed | no_recipient']
+  error String [note: 'An error code, never the provider\'s message.']
+  sentBy String
+  createdAt DateTime [default: `now()`, not null]
+  incident security_incidents [not null]
+
+  Note: 'One breach notice to one owner of an affected business (PR-6 tenant
+notification tool). The recipient is a user id, never an address.'
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -3741,7 +3823,7 @@ Ref: expenses.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: expenses.recurringSourceId - expenses.id [delete: Set Null]
 
-Ref: audit_logs.restaurantId > restaurants.id [delete: Cascade]
+Ref: audit_logs.restaurantId > restaurants.id [delete: Restrict]
 
 Ref: audit_logs.userId > users.id
 
@@ -3956,3 +4038,5 @@ Ref: marketing_send_counters.restaurantId > restaurants.id [delete: Cascade]
 Ref: saved_reports.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: sales_forecasts.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: security_incident_notices.incidentId > security_incidents.id [delete: Restrict]

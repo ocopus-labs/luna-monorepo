@@ -15,6 +15,7 @@
     setAdminBusinessStatus,
     sourceLabel,
     transferAdminBusiness,
+    verifyBusinessAuditChain,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
@@ -34,6 +35,7 @@
   } from '@ocopus/ui';
   import { page } from '$app/state';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
+  import AuditChainCheck from '$lib/admin/AuditChainCheck.svelte';
   import ImpersonateDialog from '$lib/admin/ImpersonateDialog.svelte';
   import RevealDialog from '$lib/admin/RevealDialog.svelte';
   import Pager from '$lib/admin/Pager.svelte';
@@ -214,30 +216,30 @@
     {@const live = b.subscriptions.find((s) => s.id === b.liveSubscriptionId) ?? null}
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div class="flex min-w-0 items-center gap-4">
-      <BusinessMark name={b.name} logo={b.logo} size="xl" />
-      <div class="flex min-w-0 flex-col gap-2">
-        <h1
-          class="text-[1.75rem] leading-tight font-semibold tracking-[-0.03em] text-foreground sm:text-[2rem]"
-        >
-          {b.name}
-        </h1>
-        <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <span>{businessTypeLabel(b.type)}</span>
-          <span aria-hidden="true">·</span>
-          <StatusBadge tone={status.tone} label={status.label} />
-          {#if live}<Badge tone="outline">{live.plan.displayName}</Badge>{/if}
-          {#if b.owner}
+        <BusinessMark name={b.name} logo={b.logo} size="xl" />
+        <div class="flex min-w-0 flex-col gap-2">
+          <h1
+            class="text-[1.75rem] leading-tight font-semibold tracking-[-0.03em] text-foreground sm:text-[2rem]"
+          >
+            {b.name}
+          </h1>
+          <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <span>{businessTypeLabel(b.type)}</span>
             <span aria-hidden="true">·</span>
-            <span
-              >Owner <a
-                href="/admin/users/{b.owner.id}"
-                class="font-medium text-foreground hover:underline"
-                >{b.owner.name || b.owner.email}</a
-              ></span
-            >
-          {/if}
+            <StatusBadge tone={status.tone} label={status.label} />
+            {#if live}<Badge tone="outline">{live.plan.displayName}</Badge>{/if}
+            {#if b.owner}
+              <span aria-hidden="true">·</span>
+              <span
+                >Owner <a
+                  href="/admin/users/{b.owner.id}"
+                  class="font-medium text-foreground hover:underline"
+                  >{b.owner.name || b.owner.email}</a
+                ></span
+              >
+            {/if}
+          </div>
         </div>
-      </div>
       </div>
       <div class="flex flex-wrap gap-2">
         {#if b.owner}
@@ -535,6 +537,10 @@
         />
       {/if}
     {:else if tab === 'audit'}
+      <AuditChainCheck
+        subject="this business’s audit log"
+        run={() => verifyBusinessAuditChain(client, id)}
+      />
       <section aria-labelledby="platform-rows" class="flex flex-col gap-3">
         <h2 id="platform-rows" class="text-base font-semibold">Platform actions</h2>
         <ul class="flex flex-col divide-y border-y">

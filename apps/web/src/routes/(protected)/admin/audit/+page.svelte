@@ -7,6 +7,7 @@
     formatDateTime,
     type PlatformAuditQuery,
     type PlatformAuditRow,
+    verifyPlatformAuditChain,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import {
@@ -22,6 +23,7 @@
   } from '@ocopus/ui';
   import { SvelteSet } from 'svelte/reactivity';
   import PageHeader from '$lib/account/PageHeader.svelte';
+  import AuditChainCheck from '$lib/admin/AuditChainCheck.svelte';
   import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
   import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
@@ -156,6 +158,8 @@
       >
     {/snippet}
   </PageHeader>
+
+  <AuditChainCheck subject="the platform audit log" run={() => verifyPlatformAuditChain(client)} />
 
   <ListToolbar
     {list}

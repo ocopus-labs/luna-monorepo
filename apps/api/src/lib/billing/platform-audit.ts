@@ -28,7 +28,9 @@ export interface PlatformAuditEntry {
     | 'ai_model'
     | 'platform_invoice'
     // A personal device (TAURI-03): it belongs to a user, not a business.
-    | 'device';
+    | 'device'
+    // The breach register (compliance PR-6).
+    | 'security_incident';
   targetId?: string | null;
   restaurantId?: string | null;
   reason?: string | null;

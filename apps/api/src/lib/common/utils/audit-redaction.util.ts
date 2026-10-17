@@ -89,3 +89,17 @@ export function redactAuditDetails<T>(details: T): T {
   if (!Array.isArray(details) && !isPlainObject(details)) return details;
   return redactValue(details, 0) as T;
 }
+
+/**
+ * Free text bound for an append-only record (an audit outcome's error, a
+ * breach-register note) with anything that looks like an email or a phone
+ * number taken out, capped at `max` characters. Audit rows can't be edited
+ * or deleted for a year (compliance PR-6), so contact details must never get
+ * in. Same patterns as the offline audit's `scrubFreeText`.
+ */
+export function scrubContactDetails(text: string, max = 200): string {
+  return text
+    .replace(/\S+@\S+/g, '[email]')
+    .replace(/\+?\d[\d\s().-]{5,}\d/g, '[number]')
+    .slice(0, max);
+}

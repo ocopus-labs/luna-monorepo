@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 751,
+  "routeCount": 759,
   "routes": [
     {
       "method": "GET",
@@ -613,6 +613,52 @@
       "controller": "AdminAnnouncementController",
       "handler": "togglePublish",
       "file": "src/modules/announcement/announcement.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/audit-chain/businesses/:id/verify",
+      "routePath": "/admin/audit-chain/businesses/:id/verify",
+      "controller": "AuditIntegrityController",
+      "handler": "verifyBusiness",
+      "file": "src/modules/audit-integrity/audit-integrity.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/audit-chain/platform/verify",
+      "routePath": "/admin/audit-chain/platform/verify",
+      "controller": "AuditIntegrityController",
+      "handler": "verifyPlatform",
+      "file": "src/modules/audit-integrity/audit-integrity.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,
@@ -1564,6 +1610,149 @@
       "controller": "AdminController",
       "handler": "getRevenueBreakdown",
       "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/security-incidents",
+      "routePath": "/admin/security-incidents",
+      "controller": "SecurityIncidentController",
+      "handler": "list",
+      "file": "src/modules/security-incident/security-incident.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/security-incidents",
+      "routePath": "/admin/security-incidents",
+      "controller": "SecurityIncidentController",
+      "handler": "create",
+      "file": "src/modules/security-incident/security-incident.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/security-incidents/:id",
+      "routePath": "/admin/security-incidents/:id",
+      "controller": "SecurityIncidentController",
+      "handler": "get",
+      "file": "src/modules/security-incident/security-incident.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/security-incidents/:id",
+      "routePath": "/admin/security-incidents/:id",
+      "controller": "SecurityIncidentController",
+      "handler": "update",
+      "file": "src/modules/security-incident/security-incident.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/security-incidents/:id/tenant-notice",
+      "routePath": "/admin/security-incidents/:id/tenant-notice",
+      "controller": "SecurityIncidentController",
+      "handler": "send",
+      "file": "src/modules/security-incident/security-incident.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 3,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/security-incidents/:id/tenant-notice/preview",
+      "routePath": "/admin/security-incidents/:id/tenant-notice/preview",
+      "controller": "SecurityIncidentController",
+      "handler": "preview",
+      "file": "src/modules/security-incident/security-incident.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,

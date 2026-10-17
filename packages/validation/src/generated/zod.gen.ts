@@ -1148,6 +1148,17 @@ export const zAttachItemModifierGroupDto = z.object({
     position: z.number().gte(0).optional()
 });
 
+export const zAuditChainReportDto = z.object({
+    chain: z.string(),
+    checked: z.number(),
+    firstBrokenId: z.string().nullable(),
+    lastSeq: z.number(),
+    ok: z.boolean(),
+    reason: z.string().nullable(),
+    unsealed: z.number(),
+    verifiedAt: z.string()
+});
+
 export const zBanUserDto = z.object({
     expiresIn: z.number().gte(3600).optional(),
     reason: z.string().min(3).max(500)
@@ -2567,6 +2578,33 @@ export const zCreateResourceDto = z.object({
         'chair',
         'room'
     ]).optional()
+});
+
+export const zCreateSecurityIncidentDto = z.object({
+    affectedBusinessIds: z.array(z.string()).max(1000).optional(),
+    affectedGuestCount: z.number().gte(0).nullish(),
+    affectedUserCount: z.number().gte(0).nullish(),
+    awareAt: z.string(),
+    category: z.string(),
+    dataCategories: z.array(z.string()).max(20).optional(),
+    detectedAt: z.string(),
+    drill: z.boolean().optional(),
+    lunaRole: z.enum([
+        'none',
+        'processor',
+        'fiduciary',
+        'both'
+    ]),
+    occurredAt: z.string().nullish(),
+    personalData: z.boolean().optional(),
+    severity: z.enum([
+        'sev1',
+        'sev2',
+        'sev3',
+        'sev4'
+    ]),
+    summary: z.string().max(4000).nullish(),
+    title: z.string().min(3).max(140)
 });
 
 export const zCreateServiceRequestDto = z.object({
@@ -4093,6 +4131,22 @@ export const zBusinessContextResponseDto = z.object({
 
 export const zImpersonationStatusResponseDto = z.object({
     impersonation: zImpersonationStateDto.nullish()
+});
+
+export const zIncidentBusinessDto = z.object({
+    id: z.string(),
+    name: z.string().nullable()
+});
+
+export const zIncidentClockDto = z.object({
+    basis: z.string(),
+    doneAt: z.string().nullable(),
+    dueAt: z.string().nullable(),
+    key: z.string(),
+    label: z.string(),
+    note: z.string().nullable(),
+    state: z.string(),
+    statutory: z.boolean()
 });
 
 export const zInstantWindowDto = z.object({
@@ -7740,6 +7794,82 @@ export const zSeatWaitlistEntryDto = z.object({
     tableId: z.string().optional()
 });
 
+export const zSecurityIncidentNoticeDto = z.object({
+    businessName: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    error: z.string().nullable(),
+    id: z.string(),
+    restaurantId: z.string(),
+    status: z.string(),
+    userId: z.string().nullable()
+});
+
+export const zSecurityIncidentDetailDto = z.object({
+    affectedBusinesses: z.array(zIncidentBusinessDto),
+    affectedGuestCount: z.number().nullable(),
+    affectedUserCount: z.number().nullable(),
+    awareAt: z.iso.datetime(),
+    boardIntimatedAt: z.iso.datetime().nullable(),
+    boardReportAt: z.iso.datetime().nullable(),
+    category: z.string(),
+    certInReference: z.string().nullable(),
+    certInReportedAt: z.iso.datetime().nullable(),
+    clocks: z.array(zIncidentClockDto),
+    closedAt: z.iso.datetime().nullable(),
+    closureNotes: z.string().nullable(),
+    containedAt: z.iso.datetime().nullable(),
+    createdAt: z.iso.datetime(),
+    createdBy: z.string().nullable(),
+    dataCategories: z.array(z.string()),
+    detectedAt: z.iso.datetime(),
+    drill: z.boolean(),
+    id: z.string(),
+    lunaRole: z.string(),
+    notices: z.array(zSecurityIncidentNoticeDto),
+    occurredAt: z.iso.datetime().nullable(),
+    personalData: z.boolean(),
+    reference: z.string(),
+    severity: z.string(),
+    status: z.string(),
+    summary: z.string().nullable(),
+    tenantsNotifiedAt: z.iso.datetime().nullable(),
+    title: z.string(),
+    updatedAt: z.iso.datetime(),
+    usersNotifiedAt: z.iso.datetime().nullable()
+});
+
+export const zSecurityIncidentResponseDto = z.object({
+    incident: zSecurityIncidentDetailDto
+});
+
+export const zSecurityIncidentRowDto = z.object({
+    affectedBusinessCount: z.number(),
+    awareAt: z.iso.datetime(),
+    category: z.string(),
+    createdAt: z.iso.datetime(),
+    detectedAt: z.iso.datetime(),
+    drill: z.boolean(),
+    id: z.string(),
+    lunaRole: z.string(),
+    nextClock: zIncidentClockDto.nullable(),
+    overdueClocks: z.number(),
+    personalData: z.boolean(),
+    reference: z.string(),
+    severity: z.string(),
+    status: z.string(),
+    title: z.string()
+});
+
+export const zSecurityIncidentListDto = z.object({
+    asOf: z.iso.datetime(),
+    data: z.array(zSecurityIncidentRowDto),
+    limit: z.number(),
+    openCount: z.number(),
+    page: z.number(),
+    total: z.number(),
+    totalPages: z.number()
+});
+
 export const zSeedMenuTemplateDto = z.object({
     template: z.string()
 });
@@ -9044,6 +9174,28 @@ export const zTeamStatsResponseDto = z.object({
     stats: zTeamStatsDto
 });
 
+export const zTenantNoticeDto = z.object({
+    measures: z.string().min(10).max(2000),
+    recommendedSteps: z.string().max(2000).optional()
+});
+
+export const zTenantNoticePreviewDto = z.object({
+    alreadySent: z.number(),
+    businesses: z.number(),
+    recipients: z.number(),
+    subject: z.string(),
+    text: z.string()
+});
+
+export const zTenantNoticeResultDto = z.object({
+    failed: z.number(),
+    incident: zSecurityIncidentDetailDto,
+    noRecipient: z.number(),
+    sent: z.number(),
+    skipped: z.number(),
+    suppressed: z.number()
+});
+
 export const zTenantSalesBucketDto = z.object({
     bills: z.number(),
     businesses: z.number(),
@@ -9967,6 +10119,46 @@ export const zUpdateResourceDto = z.object({
     ]).optional()
 });
 
+export const zUpdateSecurityIncidentDto = z.object({
+    affectedBusinessIds: z.array(z.string()).max(1000).optional(),
+    affectedGuestCount: z.number().gte(0).nullish(),
+    affectedUserCount: z.number().gte(0).nullish(),
+    awareAt: z.string().optional(),
+    boardIntimatedAt: z.string().nullish(),
+    boardReportAt: z.string().nullish(),
+    category: z.string().optional(),
+    certInReference: z.string().max(120).nullish(),
+    certInReportedAt: z.string().nullish(),
+    closureNotes: z.string().max(4000).nullish(),
+    containedAt: z.string().nullish(),
+    dataCategories: z.array(z.string()).max(20).optional(),
+    detectedAt: z.string().optional(),
+    lunaRole: z.enum([
+        'none',
+        'processor',
+        'fiduciary',
+        'both'
+    ]).optional(),
+    occurredAt: z.string().nullish(),
+    personalData: z.boolean().optional(),
+    severity: z.enum([
+        'sev1',
+        'sev2',
+        'sev3',
+        'sev4'
+    ]).optional(),
+    status: z.enum([
+        'open',
+        'resolved',
+        'closed',
+        'contained'
+    ]).optional(),
+    summary: z.string().max(4000).nullish(),
+    tenantsNotifiedAt: z.string().nullish(),
+    title: z.string().min(3).max(140).optional(),
+    usersNotifiedAt: z.string().nullish()
+});
+
 export const zUpdateSessionDto = z.object({
     archived: z.boolean().optional(),
     pinned: z.boolean().optional(),
@@ -10670,6 +10862,14 @@ export const zAdminAnnouncementControllerTogglePublishPath = z.object({
 
 export const zAdminAnnouncementControllerTogglePublishResponse = zAnnouncementMutationDto;
 
+export const zAuditIntegrityControllerVerifyBusinessPath = z.object({
+    id: z.string()
+});
+
+export const zAuditIntegrityControllerVerifyBusinessResponse = zAuditChainReportDto;
+
+export const zAuditIntegrityControllerVerifyPlatformResponse = zAuditChainReportDto;
+
 export const zAdminControllerGetAuditLogsQuery = z.object({
     page: z.number(),
     limit: z.number(),
@@ -11055,6 +11255,72 @@ export const zAdminControllerCreatePlanVersionPath = z.object({
 });
 
 export const zAdminControllerCreatePlanVersionResponse = zAdminPlanMutationResponseDto;
+
+export const zSecurityIncidentControllerListQuery = z.object({
+    sortBy: z.enum([
+        'createdAt',
+        'severity',
+        'detectedAt',
+        'awareAt'
+    ]).optional(),
+    status: z.enum([
+        'open',
+        'resolved',
+        'closed',
+        'contained'
+    ]).optional(),
+    severity: z.enum([
+        'sev1',
+        'sev2',
+        'sev3',
+        'sev4'
+    ]).optional(),
+    drill: z.enum(['true', 'false']).optional(),
+    businessId: z.string().optional(),
+    page: z.number().gte(1).optional(),
+    asOf: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    search: z.string().optional(),
+    limit: z.number().gte(1).optional()
+});
+
+export const zSecurityIncidentControllerListResponse = zSecurityIncidentListDto;
+
+export const zSecurityIncidentControllerCreateBody = zCreateSecurityIncidentDto;
+
+export const zSecurityIncidentControllerCreateResponse = zSecurityIncidentResponseDto;
+
+export const zSecurityIncidentControllerGetPath = z.object({
+    id: z.string()
+});
+
+export const zSecurityIncidentControllerGetResponse = zSecurityIncidentResponseDto;
+
+export const zSecurityIncidentControllerUpdateBody = zUpdateSecurityIncidentDto;
+
+export const zSecurityIncidentControllerUpdatePath = z.object({
+    id: z.string()
+});
+
+export const zSecurityIncidentControllerUpdateResponse = zSecurityIncidentResponseDto;
+
+export const zSecurityIncidentControllerSendBody = zTenantNoticeDto;
+
+export const zSecurityIncidentControllerSendPath = z.object({
+    id: z.string()
+});
+
+export const zSecurityIncidentControllerSendResponse = zTenantNoticeResultDto;
+
+export const zSecurityIncidentControllerPreviewBody = zTenantNoticeDto;
+
+export const zSecurityIncidentControllerPreviewPath = z.object({
+    id: z.string()
+});
+
+export const zSecurityIncidentControllerPreviewResponse = zTenantNoticePreviewDto;
 
 export const zAdminControllerGetPlatformSettingsResponse = z.record(z.string(), z.unknown());
 
