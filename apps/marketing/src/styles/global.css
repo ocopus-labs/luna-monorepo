@@ -602,6 +602,40 @@
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
+  .legal h3 {
+    margin-top: 1.75rem;
+    font-size: 1.125rem;
+    font-weight: 500;
+  }
+  .legal ol {
+    margin-top: 0.875rem;
+    padding-left: 1.25rem;
+    list-style: decimal;
+  }
+  .legal-table-wrap {
+    margin-top: 1rem;
+    overflow-x: auto;
+  }
+  .legal table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+  }
+  .legal th,
+  .legal td {
+    padding: 0.625rem 0.75rem 0.625rem 0;
+    border-bottom: 1px solid var(--rule);
+    text-align: left;
+    vertical-align: top;
+  }
+  .legal thead th {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--fg-muted);
+  }
+  .legal .placeholder {
+    font-weight: 500;
+  }
 
   .sr-only-focusable:not(:focus) {
     position: absolute;

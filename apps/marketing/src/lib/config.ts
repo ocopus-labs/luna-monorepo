@@ -33,6 +33,14 @@ const Schema = z.object({
   PUBLIC_NOINDEX: flag,
   /** Let a production build ship without prices (it otherwise fails). */
   ALLOW_PRICELESS_BUILD: flag,
+  /**
+   * Legal pages (compliance PR-5): the Grievance Officer's address and the
+   * security contact. Unset: the support address (grievance) and the API's
+   * SECURITY_CONTACT_EMAIL, then support (security).
+   */
+  PUBLIC_GRIEVANCE_EMAIL: z.union([z.literal(''), z.email()]).optional(),
+  PUBLIC_SECURITY_EMAIL: z.union([z.literal(''), z.email()]).optional(),
+  SECURITY_CONTACT_EMAIL: z.union([z.literal(''), z.email()]).optional(),
 });
 
 export interface SiteConfig {
@@ -44,6 +52,10 @@ export interface SiteConfig {
   readonly analytics: { readonly domain: string; readonly host: string } | null;
   readonly noindex: boolean;
   readonly allowPricelessBuild: boolean;
+  /** Where privacy requests and grievances go (legal pages). */
+  readonly grievanceEmail: string;
+  /** Where security reports go (`/security`). */
+  readonly securityEmail: string;
 }
 
 const origin = (u: string | undefined): string | null => (u ? new URL(u).origin : null);
@@ -67,6 +79,8 @@ export function readConfig(env: Record<string, string | undefined> = process.env
       : null,
     noindex: e.PUBLIC_NOINDEX,
     allowPricelessBuild: e.ALLOW_PRICELESS_BUILD,
+    grievanceEmail: e.PUBLIC_GRIEVANCE_EMAIL || brand.supportEmail,
+    securityEmail: e.PUBLIC_SECURITY_EMAIL || e.SECURITY_CONTACT_EMAIL || brand.supportEmail,
   };
 }
 
