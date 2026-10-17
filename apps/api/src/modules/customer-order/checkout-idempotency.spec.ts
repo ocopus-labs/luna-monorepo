@@ -183,16 +183,7 @@ function world(
     undefined,
     events as never,
   );
-  return {
-    store,
-    insertOrder,
-    usage,
-    gateway,
-    online,
-    qr,
-    credentials,
-    events,
-  };
+  return { store, insertOrder, usage, gateway, online, qr, credentials, events };
 }
 
 const onlineBody = (quantity = 1) =>
@@ -617,9 +608,7 @@ describe('tracking token column (indexed guest lookup)', () => {
       expect.objectContaining({ orderId: placed.order.id }),
     );
     // Ids only: the push path never receives the cart, customer or total.
-    const payload = events.emit.mock.calls.find(
-      (c) => c[0] === 'order.awaiting_approval',
-    )?.[1];
+    const payload = events.emit.mock.calls.find((c) => c[0] === 'order.awaiting_approval')?.[1];
     expect(Object.keys(payload).sort()).toEqual(['businessId', 'orderId']);
   });
 
@@ -712,9 +701,7 @@ describe('push: order.awaiting_approval (NAT-02 review)', () => {
     events.emit.mockImplementation(() => {
       throw new Error('listener blew up');
     });
-    await expect(
-      qr.placeCustomerOrder('shop', qrBody()),
-    ).resolves.toMatchObject({
+    await expect(qr.placeCustomerOrder('shop', qrBody())).resolves.toMatchObject({
       order: expect.objectContaining({ status: 'pending_approval' }),
     });
     await expect(online.checkout('shop', onlineBody())).resolves.toMatchObject({
