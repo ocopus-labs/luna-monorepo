@@ -60,7 +60,11 @@ describe('incident clocks (compliance PR-6, runbook §3)', () => {
   });
 
   it('with no personal data only CERT-In runs', () => {
-    const c = incidentClocks({ ...base, lunaRole: 'none', personalData: false });
+    const c = incidentClocks({
+      ...base,
+      lunaRole: 'none',
+      personalData: false,
+    });
     expect(c.filter((x) => x.state !== 'not_applicable').map((x) => x.key)).toEqual(['certIn']);
   });
 

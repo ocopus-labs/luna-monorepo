@@ -5180,6 +5180,52 @@
         ],
         "type": "object"
       },
+      "AuditChainReportDto": {
+        "properties": {
+          "chain": {
+            "description": "`business:<id>` or `platform`.",
+            "type": "string"
+          },
+          "checked": {
+            "description": "Sealed rows checked.",
+            "type": "number"
+          },
+          "firstBrokenId": {
+            "description": "The first row that doesn't fit the chain (null when intact).",
+            "nullable": true,
+            "type": "string"
+          },
+          "lastSeq": {
+            "type": "number"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "sequence_gap | prev_hash_mismatch | hash_mismatch | partial_seal | head_mismatch",
+            "nullable": true,
+            "type": "string"
+          },
+          "unsealed": {
+            "description": "Rows written in the last minute or so, not sealed yet.",
+            "type": "number"
+          },
+          "verifiedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "chain",
+          "ok",
+          "checked",
+          "unsealed",
+          "lastSeq",
+          "firstBrokenId",
+          "reason",
+          "verifiedAt"
+        ],
+        "type": "object"
+      },
       "AutoReorderRuleDto": {
         "properties": {
           "displayUnit": {
@@ -11195,6 +11241,93 @@
         ],
         "type": "object"
       },
+      "CreateSecurityIncidentDto": {
+        "properties": {
+          "affectedBusinessIds": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "affectedGuestCount": {
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "affectedUserCount": {
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "awareAt": {
+            "description": "Confirmed as an incident; the DPDP 72 hours run from here.",
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "dataCategories": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "detectedAt": {
+            "description": "First signal; CERT-In's 6 hours run from here.",
+            "type": "string"
+          },
+          "drill": {
+            "description": "A tabletop drill: same clocks, never emails anyone.",
+            "type": "boolean"
+          },
+          "lunaRole": {
+            "enum": [
+              "none",
+              "processor",
+              "fiduciary",
+              "both"
+            ],
+            "type": "string"
+          },
+          "occurredAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "personalData": {
+            "type": "boolean"
+          },
+          "severity": {
+            "enum": [
+              "sev1",
+              "sev2",
+              "sev3",
+              "sev4"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 4000,
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 140,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "severity",
+          "category",
+          "lunaRole",
+          "detectedAt",
+          "awareAt"
+        ],
+        "type": "object"
+      },
       "CreateSegmentDto": {
         "properties": {
           "autoRefresh": {
@@ -16989,6 +17122,66 @@
             "type": "object"
           }
         },
+        "type": "object"
+      },
+      "IncidentBusinessDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "IncidentClockDto": {
+        "properties": {
+          "basis": {
+            "type": "string"
+          },
+          "doneAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "dueAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "key": {
+            "description": "certIn | tenants | boardIntimation | boardReport | users",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "description": "done | due | overdue | not_applicable",
+            "type": "string"
+          },
+          "statutory": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "basis",
+          "statutory",
+          "dueAt",
+          "doneAt",
+          "state",
+          "note"
+        ],
         "type": "object"
       },
       "IncompleteOnboardingBusinessDto": {
@@ -29165,6 +29358,343 @@
         },
         "type": "object"
       },
+      "SecurityIncidentDetailDto": {
+        "properties": {
+          "affectedBusinesses": {
+            "items": {
+              "$ref": "#/components/schemas/IncidentBusinessDto"
+            },
+            "type": "array"
+          },
+          "affectedGuestCount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "affectedUserCount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "awareAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "boardIntimatedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "boardReportAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "certInReference": {
+            "nullable": true,
+            "type": "string"
+          },
+          "certInReportedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "clocks": {
+            "items": {
+              "$ref": "#/components/schemas/IncidentClockDto"
+            },
+            "type": "array"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "closureNotes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "containedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "dataCategories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "detectedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "drill": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lunaRole": {
+            "type": "string"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityIncidentNoticeDto"
+            },
+            "type": "array"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "personalData": {
+            "type": "boolean"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "summary": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tenantsNotifiedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "usersNotifiedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "title",
+          "severity",
+          "status",
+          "category",
+          "lunaRole",
+          "personalData",
+          "drill",
+          "summary",
+          "occurredAt",
+          "detectedAt",
+          "awareAt",
+          "containedAt",
+          "certInReportedAt",
+          "certInReference",
+          "boardIntimatedAt",
+          "boardReportAt",
+          "tenantsNotifiedAt",
+          "usersNotifiedAt",
+          "affectedBusinesses",
+          "affectedUserCount",
+          "affectedGuestCount",
+          "dataCategories",
+          "closedAt",
+          "closureNotes",
+          "createdBy",
+          "createdAt",
+          "updatedAt",
+          "clocks",
+          "notices"
+        ],
+        "type": "object"
+      },
+      "SecurityIncidentListDto": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityIncidentRowDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "openCount": {
+            "description": "Open incidents platform-wide, whatever the filters.",
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "total",
+          "page",
+          "limit",
+          "totalPages",
+          "asOf",
+          "openCount"
+        ],
+        "type": "object"
+      },
+      "SecurityIncidentNoticeDto": {
+        "properties": {
+          "businessName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "restaurantId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "userId": {
+            "description": "The owner's user id; the address is never stored.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "restaurantId",
+          "businessName",
+          "userId",
+          "status",
+          "error",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "SecurityIncidentResponseDto": {
+        "properties": {
+          "incident": {
+            "$ref": "#/components/schemas/SecurityIncidentDetailDto"
+          }
+        },
+        "required": [
+          "incident"
+        ],
+        "type": "object"
+      },
+      "SecurityIncidentRowDto": {
+        "properties": {
+          "affectedBusinessCount": {
+            "type": "number"
+          },
+          "awareAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detectedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "drill": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lunaRole": {
+            "type": "string"
+          },
+          "nextClock": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IncidentClockDto"
+              }
+            ],
+            "description": "The soonest clock still running, if any.",
+            "nullable": true,
+            "type": "object"
+          },
+          "overdueClocks": {
+            "type": "number"
+          },
+          "personalData": {
+            "type": "boolean"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "title",
+          "severity",
+          "status",
+          "category",
+          "lunaRole",
+          "personalData",
+          "drill",
+          "detectedAt",
+          "awareAt",
+          "affectedBusinessCount",
+          "createdAt",
+          "nextClock",
+          "overdueClocks"
+        ],
+        "type": "object"
+      },
       "SeedMenuTemplateDto": {
         "properties": {
           "template": {
@@ -32945,6 +33475,86 @@
         ],
         "type": "object"
       },
+      "TenantNoticeDto": {
+        "properties": {
+          "measures": {
+            "description": "What Luna has done and is doing (Rule 7(1)(c)-style).",
+            "maxLength": 2000,
+            "minLength": 10,
+            "type": "string"
+          },
+          "recommendedSteps": {
+            "description": "Steps the restaurant or its guests can take (Rule 7(1)(d)-style).",
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "measures"
+        ],
+        "type": "object"
+      },
+      "TenantNoticePreviewDto": {
+        "properties": {
+          "alreadySent": {
+            "description": "Owners already sent this incident's notice (skipped).",
+            "type": "number"
+          },
+          "businesses": {
+            "description": "Businesses with at least one owner who can be emailed.",
+            "type": "number"
+          },
+          "recipients": {
+            "description": "Owners the send would email (not yet sent for this incident).",
+            "type": "number"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "text",
+          "businesses",
+          "recipients",
+          "alreadySent"
+        ],
+        "type": "object"
+      },
+      "TenantNoticeResultDto": {
+        "properties": {
+          "failed": {
+            "type": "number"
+          },
+          "incident": {
+            "$ref": "#/components/schemas/SecurityIncidentDetailDto"
+          },
+          "noRecipient": {
+            "type": "number"
+          },
+          "sent": {
+            "type": "number"
+          },
+          "skipped": {
+            "type": "number"
+          },
+          "suppressed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sent",
+          "suppressed",
+          "failed",
+          "skipped",
+          "noRecipient",
+          "incident"
+        ],
+        "type": "object"
+      },
       "TenantSalesBucketDto": {
         "properties": {
           "bills": {
@@ -35718,6 +36328,125 @@
         },
         "type": "object"
       },
+      "UpdateSecurityIncidentDto": {
+        "properties": {
+          "affectedBusinessIds": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "affectedGuestCount": {
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "affectedUserCount": {
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "awareAt": {
+            "description": "Confirmed as an incident; the DPDP 72 hours run from here.",
+            "type": "string"
+          },
+          "boardIntimatedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "boardReportAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "certInReference": {
+            "maxLength": 120,
+            "nullable": true,
+            "type": "string"
+          },
+          "certInReportedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "closureNotes": {
+            "maxLength": 4000,
+            "nullable": true,
+            "type": "string"
+          },
+          "containedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "dataCategories": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "detectedAt": {
+            "description": "First signal; CERT-In's 6 hours run from here.",
+            "type": "string"
+          },
+          "lunaRole": {
+            "enum": [
+              "none",
+              "processor",
+              "fiduciary",
+              "both"
+            ],
+            "type": "string"
+          },
+          "occurredAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "personalData": {
+            "type": "boolean"
+          },
+          "severity": {
+            "enum": [
+              "sev1",
+              "sev2",
+              "sev3",
+              "sev4"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "resolved",
+              "closed",
+              "contained"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 4000,
+            "nullable": true,
+            "type": "string"
+          },
+          "tenantsNotifiedAt": {
+            "description": "Normally set by the notice tool; settable when owners were told another way.",
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 140,
+            "minLength": 3,
+            "type": "string"
+          },
+          "usersNotifiedAt": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdateSessionDto": {
         "properties": {
           "archived": {
@@ -38150,6 +38879,59 @@
         ]
       }
     },
+    "/api/v1/admin/audit-chain/businesses/{id}/verify": {
+      "post": {
+        "operationId": "AuditIntegrityController_verifyBusiness",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditChainReportDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Verify one business's audit-log hash chain",
+        "tags": [
+          "AuditIntegrity"
+        ]
+      }
+    },
+    "/api/v1/admin/audit-chain/platform/verify": {
+      "post": {
+        "operationId": "AuditIntegrityController_verifyPlatform",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditChainReportDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Verify the platform audit-log hash chain",
+        "tags": [
+          "AuditIntegrity"
+        ]
+      }
+    },
     "/api/v1/admin/audit-logs": {
       "get": {
         "operationId": "AdminController_getAuditLogs",
@@ -40366,6 +41148,336 @@
         "summary": "Retired (410)",
         "tags": [
           "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/security-incidents": {
+      "get": {
+        "operationId": "SecurityIncidentController_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "schema": {
+              "enum": [
+                "createdAt",
+                "severity",
+                "detectedAt",
+                "awareAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "open",
+                "resolved",
+                "closed",
+                "contained"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "enum": [
+                "sev1",
+                "sev2",
+                "sev3",
+                "sev4"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "drill",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityIncidentListDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Breach register, newest first",
+        "tags": [
+          "SecurityIncident"
+        ]
+      },
+      "post": {
+        "operationId": "SecurityIncidentController_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSecurityIncidentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityIncidentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "SecurityIncident"
+        ]
+      }
+    },
+    "/api/v1/admin/security-incidents/{id}": {
+      "get": {
+        "operationId": "SecurityIncidentController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityIncidentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "SecurityIncident"
+        ]
+      },
+      "patch": {
+        "operationId": "SecurityIncidentController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSecurityIncidentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityIncidentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "SecurityIncident"
+        ]
+      }
+    },
+    "/api/v1/admin/security-incidents/{id}/tenant-notice": {
+      "post": {
+        "operationId": "SecurityIncidentController_send",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantNoticeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantNoticeResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Email every owner of every affected business",
+        "tags": [
+          "SecurityIncident"
+        ]
+      }
+    },
+    "/api/v1/admin/security-incidents/{id}/tenant-notice/preview": {
+      "post": {
+        "operationId": "SecurityIncidentController_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantNoticeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantNoticePreviewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Render the owners' notice and count its recipients",
+        "tags": [
+          "SecurityIncident"
         ]
       }
     },

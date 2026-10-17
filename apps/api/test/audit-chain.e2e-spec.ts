@@ -147,9 +147,9 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
     await expect(
       prisma.restaurant.delete({ where: { id: businessId } }),
     ).rejects.toThrow();
-    expect(
-      await prisma.restaurant.count({ where: { id: businessId } }),
-    ).toBe(1);
+    expect(await prisma.restaurant.count({ where: { id: businessId } })).toBe(
+      1,
+    );
     expect(
       await prisma.auditLog.count({ where: { restaurantId: businessId } }),
     ).toBe(10);
@@ -208,7 +208,7 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
         r.prev_hash,
         r.hash,
       );
-    await restore(snapshot.find((r) => r.id === rows[2].id)!);
+    await restore(snapshot.find((r) => r.id === rows[2].id) ?? {});
     expect((await chain.verifyBusiness(businessId)).ok).toBe(true);
 
     await asOwner(`DELETE FROM "audit_logs" WHERE "id" = $1`, rows[9].id);
@@ -218,7 +218,7 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
       firstBrokenId: rows[8].id,
       reason: 'head_mismatch',
     });
-    await restore(snapshot.find((r) => r.id === rows[9].id)!);
+    await restore(snapshot.find((r) => r.id === rows[9].id) ?? {});
     expect((await chain.verifyBusiness(businessId)).ok).toBe(true);
   });
 
@@ -245,7 +245,10 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
     expect((await chain.verifyBusiness(businessId)).ok).toBe(true);
 
     const aged = await prisma.auditLog.findMany({
-      where: { restaurantId: businessId, createdAt: { lt: new Date(Date.now() - YEAR) } },
+      where: {
+        restaurantId: businessId,
+        createdAt: { lt: new Date(Date.now() - YEAR) },
+      },
       select: { id: true },
     });
     expect(aged).toHaveLength(2);
@@ -263,6 +266,7 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
   });
 
   it('records an MCP intent outcome as a new row (the intent is never edited)', async () => {
+    /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call -- the factory's 40-service type isn't resolved in the e2e lint project */
     // Only the audit methods are exercised: build it without its 40 services.
     const factory = Object.assign(
       Object.create(McpContextFactory.prototype) as McpContextFactory,
@@ -286,6 +290,7 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
     const intent = await prisma.auditLog.findUniqueOrThrow({
       where: { id: intentId },
     });
+    /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call */
     expect((intent.details as Record<string, unknown>).status).toBe(
       'attempted',
     );
@@ -296,7 +301,7 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
       },
     });
     expect(outcome.details).toMatchObject({
-      intentId,
+      intentId: String(intentId),
       tool: 'orders.void',
       status: 'completed',
       durationMs: 12,

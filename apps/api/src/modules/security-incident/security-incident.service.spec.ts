@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return, @typescript-eslint/require-await -- hand-built Prisma and mail mocks are untyped */
 import { BadRequestException } from '@nestjs/common';
 import { SecurityIncidentService } from './security-incident.service';
 
@@ -44,12 +45,14 @@ function incident(over: Record<string, unknown> = {}) {
   };
 }
 
-function setup(opts: {
-  incident?: Record<string, unknown>;
-  sent?: Array<{ restaurantId: string; userId: string }>;
-  mailSuppressed?: boolean;
-  mailFails?: string[];
-} = {}) {
+function setup(
+  opts: {
+    incident?: Record<string, unknown>;
+    sent?: Array<{ restaurantId: string; userId: string }>;
+    mailSuppressed?: boolean;
+    mailFails?: string[];
+  } = {},
+) {
   const row = incident(opts.incident);
   const notices: any[] = [];
   const platformAudit: any[] = [];
@@ -109,14 +112,19 @@ function setup(opts: {
       return { success: true, suppressed: !!opts.mailSuppressed };
     }),
   };
-  const mailConfig: any = { supportEmail: 'support@example.in', appName: 'Luna' };
+  const mailConfig: any = {
+    supportEmail: 'support@example.in',
+    appName: 'Luna',
+  };
   const config: any = { get: jest.fn(() => 'security@example.in') };
   const service = new SecurityIncidentService(prisma, mail, mailConfig, config);
   return { service, prisma, tx, mail, notices, platformAudit };
 }
 
 const actor = { adminId: 'admin-1', ipAddress: '127.0.0.1', userAgent: 'jest' };
-const notice = { measures: 'We revoked the leaked credentials and rotated keys.' };
+const notice = {
+  measures: 'We revoked the leaked credentials and rotated keys.',
+};
 
 describe('SecurityIncidentService', () => {
   it('lists with clocks: the soonest running clock and how many are overdue', async () => {
@@ -209,7 +217,9 @@ describe('SecurityIncidentService', () => {
     const { service, mail, notices, tx, platformAudit } = setup();
     const res = await service.sendTenantNotice('inc-1', notice, actor);
     expect(mail.sendSecurityNotice).toHaveBeenCalledTimes(3);
-    const recipients = mail.sendSecurityNotice.mock.calls.map((c: any[]) => c[0]);
+    const recipients = mail.sendSecurityNotice.mock.calls.map(
+      (c: any[]) => c[0],
+    );
     expect(recipients.sort()).toEqual([
       'one@example.test',
       'three@example.test',
@@ -222,7 +232,9 @@ describe('SecurityIncidentService', () => {
     expect(res).toMatchObject({ sent: 3, failed: 0, skipped: 0 });
     expect(notices).toHaveLength(3);
     expect(JSON.stringify(notices)).not.toMatch(/@example\.test/);
-    expect(tx.securityIncident.update.mock.calls[0][0].data.tenantsNotifiedAt).toBeInstanceOf(Date);
+    expect(
+      tx.securityIncident.update.mock.calls[0][0].data.tenantsNotifiedAt,
+    ).toBeInstanceOf(Date);
     expect(platformAudit[0].after).toMatchObject({ sent: 3, drill: false });
   });
 
@@ -258,18 +270,24 @@ describe('SecurityIncidentService', () => {
     });
     const res = await service.sendTenantNotice('inc-1', notice, actor);
     expect(res.noRecipient).toBe(1);
-    expect(notices[0]).toMatchObject({ restaurantId: 'b3', status: 'no_recipient', userId: null });
+    expect(notices[0]).toMatchObject({
+      restaurantId: 'b3',
+      status: 'no_recipient',
+      userId: null,
+    });
   });
 
   it('refuses to notify with no affected businesses', async () => {
     const { service } = setup({ incident: { affectedBusinessIds: [] } });
-    await expect(service.sendTenantNotice('inc-1', notice, actor)).rejects.toThrow(
-      /affected businesses/,
-    );
+    await expect(
+      service.sendTenantNotice('inc-1', notice, actor),
+    ).rejects.toThrow(/affected businesses/);
   });
 
   it('previews the notice and counts recipients', async () => {
-    const { service, mail } = setup({ sent: [{ restaurantId: 'b2', userId: 'u2' }] });
+    const { service, mail } = setup({
+      sent: [{ restaurantId: 'b2', userId: 'u2' }],
+    });
     const p = await service.previewTenantNotice('inc-1', notice);
     expect(p).toMatchObject({ businesses: 2, recipients: 2, alreadySent: 1 });
     expect(p.text).toContain('What we have done');

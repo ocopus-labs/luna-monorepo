@@ -66,7 +66,9 @@ export class SecurityIncidentController {
   @Get()
   @ApiOperation({ summary: 'Breach register, newest first' })
   @ApiOkResponse({ type: SecurityIncidentListDto })
-  list(@Query() q: SecurityIncidentListQueryDto): Promise<SecurityIncidentListDto> {
+  list(
+    @Query() q: SecurityIncidentListQueryDto,
+  ): Promise<SecurityIncidentListDto> {
     return this.incidents.list(q);
   }
 
@@ -104,7 +106,9 @@ export class SecurityIncidentController {
 
   @Post(':id/tenant-notice/preview')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "Render the owners' notice and count its recipients" })
+  @ApiOperation({
+    summary: "Render the owners' notice and count its recipients",
+  })
   @ApiOkResponse({ type: TenantNoticePreviewDto })
   preview(
     @Param('id') id: string,

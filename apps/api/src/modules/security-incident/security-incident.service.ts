@@ -70,8 +70,7 @@ const TIMESTAMP_FIELDS = [
 type IncidentRow = SecurityIncident;
 
 const date = (v: string) => new Date(v);
-const isoOrNull = (d: Date | null | undefined) =>
-  d ? d.toISOString() : null;
+const isoOrNull = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
 /** Plain rendering of an instant for the notice (IST, as owners read it). */
 function ist(d: Date | null | undefined): string {
@@ -116,7 +115,9 @@ export class SecurityIncidentService {
           ...(q.status ? { status: q.status } : {}),
           ...(q.severity ? { severity: q.severity } : {}),
           ...(q.drill ? { drill: q.drill === 'true' } : {}),
-          ...(q.businessId ? { affectedBusinessIds: { has: q.businessId } } : {}),
+          ...(q.businessId
+            ? { affectedBusinessIds: { has: q.businessId } }
+            : {}),
           ...(created ? { createdAt: created } : {}),
           ...(search
             ? {
@@ -162,7 +163,10 @@ export class SecurityIncidentService {
     };
   }
 
-  async get(id: string, now: Date = new Date()): Promise<SecurityIncidentDetailDto> {
+  async get(
+    id: string,
+    now: Date = new Date(),
+  ): Promise<SecurityIncidentDetailDto> {
     const incident = await this.prisma.securityIncident.findUnique({
       where: { id },
       include: { notices: { orderBy: { createdAt: 'desc' }, take: 500 } },
@@ -253,7 +257,7 @@ export class SecurityIncidentService {
       value: Prisma.SecurityIncidentUpdateInput[K],
     ) => {
       data[key] = value;
-      changed.push(key as string);
+      changed.push(key);
     };
 
     if (dto.title !== undefined) set('title', dto.title);
@@ -280,7 +284,7 @@ export class SecurityIncidentService {
       if (v === undefined) continue;
       if (v === null && (f === 'detectedAt' || f === 'awareAt')) {
         throw new BadRequestException({
-          code: 'VALIDATION_ERROR',
+          code: 'INCIDENT_INVALID',
           message: `${f} can't be cleared`,
         });
       }
@@ -294,19 +298,26 @@ export class SecurityIncidentService {
     if (dto.status !== undefined && dto.status !== current.status) {
       set('status', dto.status);
       const notes =
-        dto.closureNotes !== undefined ? dto.closureNotes : current.closureNotes;
+        dto.closureNotes !== undefined
+          ? dto.closureNotes
+          : current.closureNotes;
       if (dto.status === 'closed') {
         if (!notes) {
           throw new BadRequestException({
-            code: 'VALIDATION_ERROR',
-            message: 'Add closure notes (root cause and follow-ups) to close an incident',
+            code: 'INCIDENT_INVALID',
+            message:
+              'Add closure notes (root cause and follow-ups) to close an incident',
           });
         }
         set('closedAt', new Date());
       } else if (current.status === 'closed') {
         set('closedAt', null);
       }
-      if (dto.status === 'contained' && !current.containedAt && dto.containedAt === undefined) {
+      if (
+        dto.status === 'contained' &&
+        !current.containedAt &&
+        dto.containedAt === undefined
+      ) {
         set('containedAt', new Date());
       }
     }
@@ -372,12 +383,18 @@ export class SecurityIncidentService {
     const incident = await this.load(id);
     if (incident.affectedBusinessIds.length === 0) {
       throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
+        code: 'INCIDENT_INVALID',
         message: 'Add the affected businesses before notifying their owners',
       });
     }
     const plan = await this.recipients(incident);
-    const counts = { sent: 0, suppressed: 0, failed: 0, skipped: 0, noRecipient: 0 };
+    const counts = {
+      sent: 0,
+      suppressed: 0,
+      failed: 0,
+      skipped: 0,
+      noRecipient: 0,
+    };
     const rows: Prisma.SecurityIncidentNoticeCreateManyInput[] = [];
 
     for (const r of plan) {
@@ -408,7 +425,11 @@ export class SecurityIncidentService {
         );
         if (res.suppressed) {
           counts.suppressed++;
-          rows.push({ ...base, status: 'suppressed', error: 'MAIL_DELIVERY_OFF' });
+          rows.push({
+            ...base,
+            status: 'suppressed',
+            error: 'MAIL_DELIVERY_OFF',
+          });
         } else {
           counts.sent++;
           rows.push({ ...base, status: 'sent' });
@@ -430,16 +451,26 @@ export class SecurityIncidentService {
       if (rows.length) {
         await tx.securityIncidentNotice.createMany({ data: rows });
       }
-      if ((counts.sent > 0 || counts.suppressed > 0) && !incident.tenantsNotifiedAt) {
+      if (
+        (counts.sent > 0 || counts.suppressed > 0) &&
+        !incident.tenantsNotifiedAt
+      ) {
         await tx.securityIncident.update({
           where: { id: incident.id },
           data: { tenantsNotifiedAt: new Date() },
         });
       }
-      await this.audit(tx, actor, 'security_incident.tenants_notified', incident.id, null, {
-        ...counts,
-        drill: incident.drill,
-      });
+      await this.audit(
+        tx,
+        actor,
+        'security_incident.tenants_notified',
+        incident.id,
+        null,
+        {
+          ...counts,
+          drill: incident.drill,
+        },
+      );
     });
 
     return { ...counts, incident: await this.get(incident.id) };
@@ -539,10 +570,7 @@ export class SecurityIncidentService {
   ) {
     const categories = incident.dataCategories.length
       ? incident.dataCategories
-          .map(
-            (c) =>
-              INCIDENT_DATA_CATEGORIES[c as IncidentDataCategory] ?? c,
-          )
+          .map((c) => INCIDENT_DATA_CATEGORIES[c as IncidentDataCategory] ?? c)
           .join('; ')
       : 'still being established';
     const kind =
@@ -653,7 +681,7 @@ export class SecurityIncidentService {
   private assertOrder(detectedAt: Date, awareAt: Date) {
     if (awareAt.getTime() < detectedAt.getTime()) {
       throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
+        code: 'INCIDENT_INVALID',
         message: 'Confirmed can’t be before detected',
       });
     }
@@ -670,7 +698,7 @@ export class SecurityIncidentService {
     if (found.length !== unique.length) {
       const known = new Set(found.map((f) => f.id));
       throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
+        code: 'INCIDENT_INVALID',
         message: `Unknown business ids: ${unique.filter((i) => !known.has(i)).join(', ')}`,
       });
     }

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/require-await -- hand-built Prisma and mail mocks are untyped */
 import { AuditChainService, SEAL_BATCH } from './audit-chain.service';
 
 /**
@@ -22,8 +23,12 @@ describe('AuditChainService', () => {
     const res = await new AuditChainService(prisma).sealPending();
     // b1: 1000 + 1000 + 7; b2: 3; platform: 0.
     expect(res).toEqual({ businesses: 2, rows: 2 * SEAL_BATCH + 10 });
-    expect(queries.filter((q) => q.includes(' audit_chain_seal('))).toHaveLength(4);
-    expect(queries.filter((q) => q.includes('platform_audit_chain_seal('))).toHaveLength(1);
+    expect(
+      queries.filter((q) => q.includes(' audit_chain_seal(')),
+    ).toHaveLength(4);
+    expect(
+      queries.filter((q) => q.includes('platform_audit_chain_seal(')),
+    ).toHaveLength(1);
   });
 
   it('reports the first broken row', async () => {
@@ -60,7 +65,15 @@ describe('AuditChainService', () => {
     const prisma: any = {
       $queryRaw: jest.fn(async (strings: TemplateStringsArray) =>
         strings.join('?').includes('verify')
-          ? [{ checked: 10, unsealed: 0, last_seq: 10, first_broken_id: null, broken_reason: null }]
+          ? [
+              {
+                checked: 10,
+                unsealed: 0,
+                last_seq: 10,
+                first_broken_id: null,
+                broken_reason: null,
+              },
+            ]
           : [{ n: 0 }],
       ),
     };
@@ -72,8 +85,16 @@ describe('AuditChainService', () => {
     const prisma: any = {
       auditChainHead: {
         findMany: jest.fn(async () => [
-          { chainKey: 'business:b1', lastSeq: BigInt(42), lastHash: 'ab'.repeat(32) },
-          { chainKey: 'platform', lastSeq: BigInt(7), lastHash: 'cd'.repeat(32) },
+          {
+            chainKey: 'business:b1',
+            lastSeq: BigInt(42),
+            lastHash: 'ab'.repeat(32),
+          },
+          {
+            chainKey: 'platform',
+            lastSeq: BigInt(7),
+            lastHash: 'cd'.repeat(32),
+          },
         ]),
       },
     };
@@ -85,7 +106,8 @@ describe('AuditChainService', () => {
     expect(log).toHaveBeenCalledWith(
       `audit chain anchor business:b1 seq=42 hash=${'ab'.repeat(32)}`,
     );
-    const since = prisma.auditChainHead.findMany.mock.calls[0][0].where.updatedAt.gte;
+    const since =
+      prisma.auditChainHead.findMany.mock.calls[0][0].where.updatedAt.gte;
     expect(since.toISOString()).toBe('2026-10-17T04:55:00.000Z');
   });
 });

@@ -186,7 +186,7 @@ export function incidentClocks(i: IncidentClockInput, now: Date = new Date()): I
   const dpdpNote = !i.personalData
     ? 'No personal data involved.'
     : !fiduciary
-      ? "Luna is the processor: the restaurant tells the Board and its guests; we give it the facts."
+      ? 'Luna is the processor: the restaurant tells the Board and its guests; we give it the facts.'
       : !dpdpInForce
         ? 'DPDP Rule 7 applies to breaches Luna becomes aware of from 13 May 2027.'
         : null;
@@ -237,7 +237,11 @@ export function incidentClocks(i: IncidentClockInput, now: Date = new Date()): I
       i.usersNotifiedAt,
       // Rule 7(1) isn't in force yet, but telling our own users promptly is
       // still owed (SPDI Rule 8, the privacy page), so only role gates it.
-      fiduciary ? null : i.personalData ? 'Only restaurant guest data: the restaurant tells its guests.' : 'No personal data involved.',
+      fiduciary
+        ? null
+        : i.personalData
+          ? 'Only restaurant guest data: the restaurant tells its guests.'
+          : 'No personal data involved.',
     ),
   ];
 }

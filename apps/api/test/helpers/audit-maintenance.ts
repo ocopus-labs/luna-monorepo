@@ -17,7 +17,9 @@ export async function deleteTestAuditRows(
   }
   await prisma.$transaction([
     prisma.$queryRaw`SELECT set_config('luna.audit_maintenance', 'on', true)`,
-    prisma.auditLog.deleteMany({ where: { restaurantId: { in: businessIds } } }),
+    prisma.auditLog.deleteMany({
+      where: { restaurantId: { in: businessIds } },
+    }),
     prisma.auditChainHead.deleteMany({
       where: { chainKey: { in: businessIds.map((id) => `business:${id}`) } },
     }),
