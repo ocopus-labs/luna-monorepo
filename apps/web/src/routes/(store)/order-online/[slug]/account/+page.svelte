@@ -85,6 +85,8 @@
   // The account gate (ONL-FR-24): signed out → the storefront with sign-in open.
   $effect(() => {
     if (!customer.resolved) return;
+    // Re-read once the notice + 18+ step is done: points need it (PR-5).
+    void customer.noticeRequired;
     if (!customer.user) {
       customer.signInOpen = true;
       void goto(storeHref, { replaceState: true });

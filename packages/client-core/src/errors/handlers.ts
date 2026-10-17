@@ -204,6 +204,18 @@ export const ERROR_HANDLERS = {
     message: "Online payment isn't set up for this business",
   },
   PHONE_VERIFICATION_REQUIRED: { kind: 'inline' },
+  AGE_CONFIRMATION_REQUIRED: {
+    kind: 'inline',
+    message: 'Confirm you are 18 or older to use your account',
+  },
+  UNDER_MINIMUM_AGE: {
+    kind: 'inline',
+    message: 'Accounts are for people aged 18 or older',
+  },
+  NOTICE_VERSION_STALE: {
+    kind: 'inline',
+    message: 'The privacy notice was just updated. Read it again, then continue',
+  },
   INVALID_ORIGIN: { kind: 'inline', message: "This store can't be reached from this address" },
   UNAUTHENTICATED: { kind: 'session-expired' },
   FORBIDDEN: { kind: 'forbidden' },

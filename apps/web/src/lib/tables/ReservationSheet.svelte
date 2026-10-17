@@ -22,6 +22,7 @@
     cn,
     toast,
   } from '@ocopus/ui';
+  import GuestNotice from '$lib/store/GuestNotice.svelte';
   import { isTableConflict, writeMessage } from './errors';
   import type { TablesWorkspace } from './workspace';
 
@@ -227,6 +228,12 @@
             onclick={() => (d.showEmail = true)}>Add email</Button
           >
         {/if}
+        <GuestNotice
+          restaurantName={w.page.businessName}
+          slug={w.page.slug}
+          surface="reservation"
+          audience="staff"
+        />
         <div class="grid grid-cols-2 gap-3">
           <Field.Root>
             <Field.Label>Date</Field.Label>

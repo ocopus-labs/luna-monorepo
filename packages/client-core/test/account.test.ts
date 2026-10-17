@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  parseAssistantConsents,
+  parseNoticeStatus,
   backupCodesFile,
   deletionBlockersFrom,
   describeUserAgent,
@@ -361,6 +363,7 @@ describe('preferences and consent (AUTH-FR-29, -33)', () => {
       analytics: false,
       marketing: false,
       data_processing: false,
+      notice_ack: false,
     });
     const history = parseConsentHistory({
       consents: [
@@ -448,5 +451,33 @@ describe('two-step verification (AUTH-FR-17, -19)', () => {
     });
     expect(file).toContain('AAAAA-BBBBB\nCCCCC-DDDDD');
     expect(file).toContain('Account: a@b.c');
+  });
+});
+
+describe('privacy notice (compliance PR-5)', () => {
+  it('holds on /consent unless the API says the notice is acknowledged', () => {
+    expect(parseNoticeStatus({}).required).toBe(true);
+    expect(
+      parseNoticeStatus({
+        currentVersion: '2.0',
+        acknowledgedVersion: '2.0',
+        acknowledgedAt: '2026-10-17T00:00:00.000Z',
+        required: false,
+        optional: { marketing: true },
+      }),
+    ).toEqual({
+      currentVersion: '2.0',
+      acknowledgedVersion: '2.0',
+      acknowledgedAt: '2026-10-17T00:00:00.000Z',
+      required: false,
+      optional: { marketing: true, analytics: false },
+    });
+  });
+
+  it('reads the assistant consents list defensively', () => {
+    expect(parseAssistantConsents({ consents: [{ businessId: 'b', businessName: 'Spice', version: '1', acknowledgedAt: '2026-10-01T00:00:00Z' }, 'junk'] })).toEqual([
+      { businessId: 'b', businessName: 'Spice', version: '1', acknowledgedAt: '2026-10-01T00:00:00.000Z' },
+    ]);
+    expect(parseAssistantConsents(null)).toEqual([]);
   });
 });

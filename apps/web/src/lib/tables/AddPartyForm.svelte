@@ -2,6 +2,7 @@
   import { addToWaitlist } from '@ocopus/client-core';
   import { TABLE_LIMITS } from '@ocopus/domain/browser';
   import { Button, Field, Input, OptionGroup, QuantityStepper, cn, toast } from '@ocopus/ui';
+  import GuestNotice from '$lib/store/GuestNotice.svelte';
   import { writeMessage } from './errors';
   import type { TablesWorkspace } from './workspace';
 
@@ -158,4 +159,11 @@
   {#if errors.form}<p role="alert" class="w-full text-[0.8125rem] text-destructive">
       {errors.form}
     </p>{/if}
+  <GuestNotice
+    restaurantName={w.page.businessName}
+    slug={w.page.slug}
+    surface="waitlist"
+    audience="staff"
+    class="w-full"
+  />
 </form>

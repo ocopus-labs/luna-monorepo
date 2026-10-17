@@ -130,7 +130,7 @@ async function signedInPage(
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 30_000 });
   if (new URL(page.url()).pathname === '/consent') {
-    await page.getByRole('button', { name: 'Agree and continue' }).click();
+    await page.getByRole('button', { name: 'I’ve read this, continue' }).click();
   }
   return page;
 }

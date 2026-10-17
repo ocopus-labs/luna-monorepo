@@ -192,6 +192,7 @@ export const NOTIFICATION_PREFERENCE_KEYS = [
   'securityAlerts',
   'weeklyDigest',
   'marketingEmails',
+  'subprocessorNotices',
 ] as const;
 export type NotificationPreferenceKey = (typeof NOTIFICATION_PREFERENCE_KEYS)[number];
 
@@ -221,6 +222,7 @@ const NOTIFICATION_DEFAULTS: NotificationPreferences = {
   securityAlerts: true,
   weeklyDigest: true,
   marketingEmails: false,
+  subprocessorNotices: true,
 };
 
 /** `GET`/`PATCH /users/me/preferences`: `{ preferences }`. */
@@ -283,6 +285,49 @@ export function toEffectiveConsent(map: Record<string, boolean>): EffectiveConse
     ConsentType,
     boolean
   >;
+}
+
+// ── Privacy notice (compliance PR-5) ───────────────────────────────────
+
+/** `GET /users/me/consents/notice`. */
+export interface NoticeStatus {
+  readonly currentVersion: string;
+  readonly acknowledgedVersion: string | null;
+  readonly acknowledgedAt: string | null;
+  /** True until the current version is acknowledged. */
+  readonly required: boolean;
+  readonly optional: { readonly marketing: boolean; readonly analytics: boolean };
+}
+
+export function parseNoticeStatus(raw: unknown): NoticeStatus {
+  const r = isRecord(raw) ? raw : {};
+  const o = isRecord(r.optional) ? r.optional : {};
+  return {
+    currentVersion: str(r.currentVersion),
+    acknowledgedVersion: strOrNull(r.acknowledgedVersion),
+    acknowledgedAt: isoOrNull(r.acknowledgedAt),
+    // Fail towards asking: anything but an explicit false holds on /consent.
+    required: r.required !== false,
+    optional: { marketing: bool(o.marketing), analytics: bool(o.analytics) },
+  };
+}
+
+/** One business where the assistant disclosure was acknowledged. */
+export interface AssistantConsent {
+  readonly businessId: string;
+  readonly businessName: string;
+  readonly version: string;
+  readonly acknowledgedAt: string;
+}
+
+export function parseAssistantConsents(raw: unknown): AssistantConsent[] {
+  const list = isRecord(raw) && Array.isArray(raw.consents) ? raw.consents : [];
+  return list.filter(isRecord).map((c) => ({
+    businessId: str(c.businessId),
+    businessName: str(c.businessName),
+    version: str(c.version),
+    acknowledgedAt: isoOrNull(c.acknowledgedAt) ?? '',
+  }));
 }
 
 // ── Subscription, plans and usage (BIL-FR-01, -13, -17) ────────────────

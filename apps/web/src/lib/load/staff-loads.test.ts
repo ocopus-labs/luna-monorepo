@@ -51,7 +51,13 @@ const user = {
   role: 'user',
 };
 const session = { user, session: { id: 's1', expiresAt: '2026-10-20T00:00:00Z' } };
-const consented = { essential: true, data_processing: true, marketing: false };
+const acknowledged = {
+  currentVersion: '2.0',
+  acknowledgedVersion: '2.0',
+  acknowledgedAt: '2026-10-17T00:00:00.000Z',
+  required: false,
+  optional: { marketing: false, analytics: false },
+};
 
 describe('(protected) layout load', () => {
   it('no session: /login with the way back', async () => {
@@ -72,12 +78,12 @@ describe('(protected) layout load', () => {
     expect(thrown).toMatchObject({ status: 503, body: { kind: 'unreachable' } });
   });
 
-  it('missing consent: held on /consent (AUTH-FR-30)', async () => {
+  it('notice not acknowledged at the current version: held on /consent (AUTH-FR-30, PR-5)', async () => {
     const { thrown } = await outcome(() =>
       protectedLoad(
         event('/dashboard', {
           '/get-session': session,
-          '/consents/effective': { effective: { ...consented, data_processing: false } },
+          '/consents/notice': { ...acknowledged, acknowledgedVersion: '1.0', required: true },
           '/maintenance': { on: false },
         }),
       ),
@@ -91,7 +97,7 @@ describe('(protected) layout load', () => {
       protectedLoad(
         event('/dashboard', {
           '/get-session': session,
-          '/consents/effective': { effective: consented },
+          '/consents/notice': acknowledged,
           '/maintenance': { on: false },
         }),
       ),

@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/svelte-query';
-import { CONSENT_TYPES } from '@ocopus/domain/browser';
+import { CONSENT_POLICY_VERSION } from '@ocopus/domain/browser';
 import {
   STORAGE_KEYS,
   adoptUser,
@@ -15,7 +15,7 @@ import {
   loginUrl,
   maintenanceUrl,
   readStored,
-  recordConsent,
+  acknowledgeNotice,
   removeStored,
   returnToFromUrl,
   stopImpersonation,
@@ -71,8 +71,11 @@ export interface PendingSignupConsent {
   marketing: boolean;
 }
 
-/** The consent policy version the API records when none is sent. */
-export const CONSENT_VERSION = '1.0';
+/**
+ * The privacy-notice version the API records against (compliance PR-5): the
+ * one constant in `@ocopus/domain`, so the app and the API agree.
+ */
+export const CONSENT_VERSION = CONSENT_POLICY_VERSION;
 
 /**
  * Everything that happens right after any successful sign-in, before the
@@ -90,16 +93,11 @@ export async function afterSignIn(user: { id: string }): Promise<void> {
   const pending = readStored<PendingSignupConsent>(areas, STORAGE_KEYS.pendingSignupConsent);
   if (!pending) return;
   try {
-    await recordConsent(browserStaffClient(), {
+    // The sign-up form showed the notice: record the acknowledgement of
+    // this version, plus the optional marketing choice (compliance PR-5).
+    await acknowledgeNotice(browserStaffClient(), {
       version: CONSENT_VERSION,
-      consents: [
-        { type: 'essential', granted: true },
-        { type: 'data_processing', granted: true },
-        { type: 'marketing', granted: pending.marketing },
-      ].filter((c) => (CONSENT_TYPES as readonly string[]).includes(c.type)) as {
-        type: 'essential' | 'data_processing' | 'marketing';
-        granted: boolean;
-      }[],
+      marketing: pending.marketing,
     });
     removeStored(areas, STORAGE_KEYS.pendingSignupConsent);
   } catch {

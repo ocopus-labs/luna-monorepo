@@ -663,6 +663,12 @@ export interface CustomerProfile {
   /** Last 4 digits only (ONL-FR-52). */
   readonly phoneLast4: string | null;
   readonly deletionRequestedAt: string | null;
+  /**
+   * Compliance PR-5: the notice and the 18+ declaration are still to accept;
+   * signed-in checkout and loyalty answer 403 AGE_CONFIRMATION_REQUIRED
+   * until they are.
+   */
+  readonly noticeRequired: boolean;
 }
 
 export function parseCustomerProfile(raw: unknown): CustomerProfile {
@@ -675,6 +681,31 @@ export function parseCustomerProfile(raw: unknown): CustomerProfile {
     image: strOrNull(r.image),
     phoneLast4: phone ? phone.replace(/\D/g, '').slice(-4) : null,
     deletionRequestedAt: strOrNull(r.deletionRequestedAt),
+    // Older API without the field: don't ask (the server still enforces).
+    noticeRequired: r.noticeRequired === true,
+  };
+}
+
+/** `GET /public/business/:slug/privacy`: the hosted guest notice (PR-5). */
+export interface GuestPrivacy {
+  readonly business: { readonly name: string; readonly slug: string; readonly locality: string | null };
+  readonly contact: { readonly email: string | null; readonly phone: string | null };
+  readonly noticeUrl: string | null;
+  readonly uses: readonly string[];
+  readonly noticeVersion: string;
+}
+
+export function parseGuestPrivacy(raw: unknown): GuestPrivacy {
+  const r = obj(raw);
+  const b = obj(r.business);
+  const c = obj(r.contact);
+  const url = strOrNull(r.noticeUrl);
+  return {
+    business: { name: str(b.name), slug: str(b.slug), locality: strOrNull(b.locality) },
+    contact: { email: strOrNull(c.email), phone: strOrNull(c.phone) },
+    noticeUrl: url && /^https:\/\//i.test(url) ? url : null,
+    uses: arr(r.uses).filter((u): u is string => typeof u === 'string'),
+    noticeVersion: str(r.noticeVersion),
   };
 }
 

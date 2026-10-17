@@ -15,6 +15,7 @@
     type WaitlistTracker,
   } from '@ocopus/client-core';
   import { publicTrackerClient } from '$lib/display/public-client';
+  import GuestNotice from '$lib/store/GuestNotice.svelte';
   import type { PageProps } from './$types';
 
   /**
@@ -303,6 +304,12 @@
               You can close this page.
             {/if}
           </p>
+          <GuestNotice
+            restaurantName={t.business.name}
+            slug={t.business.slug}
+            surface="waitlist"
+            class="pb-5"
+          />
         {:else}
           <div class="flex flex-col gap-3 py-5" aria-hidden="true">
             <Skeleton class="h-4 w-40" />

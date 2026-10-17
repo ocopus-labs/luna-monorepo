@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { Alert, Button, Icon, Sheet } from '@ocopus/ui';
+  import { MINIMUM_ACCOUNT_AGE } from '@ocopus/domain/browser';
+  import { Alert, Button, Checkbox, Field, Icon, Sheet } from '@ocopus/ui';
   import { page } from '$app/state';
-  import { signInWithGoogle } from './customer.svelte';
+  import { publicEnv } from '$lib/env';
+  import { holdNoticeAcceptance, signInWithGoogle } from './customer.svelte';
 
   /**
    * Customer sign-in in place (ONL-FR-16, -17, -20): Google only at launch
@@ -30,10 +32,16 @@
 
   let busy = $state(false);
   let error = $state<string | null>(null);
+  // Compliance PR-5: an account is for adults only (DPDP s.9); the box is
+  // ticked against the notice linked above it and recorded after sign-in.
+  let adult = $state(false);
+  const product = publicEnv().PUBLIC_APP_NAME;
 
   async function google() {
+    if (!adult) return;
     busy = true;
     error = null;
+    holdNoticeAcceptance();
     try {
       const path = page.url.pathname + page.url.search;
       await signInWithGoogle(path, `/order-online/${page.params.slug ?? ''}`);
@@ -70,11 +78,26 @@
       </Alert>
     {:else}
       {#if error}<Alert tone="destructive" class="mt-4">{error}</Alert>{/if}
+      <p class="mt-4 text-xs leading-5 text-muted-foreground">
+        Signing in creates a {product} account that keeps your name, email and orders across restaurants.
+        See the
+        <a
+          href="/privacy"
+          target="_blank"
+          rel="noopener"
+          class="font-medium text-foreground underline underline-offset-2 hover:text-primary"
+          >privacy notice<span class="sr-only"> (opens in a new tab)</span></a
+        >.
+      </p>
+      <Field.Root orientation="horizontal" class="mt-3" required>
+        <Checkbox bind:checked={adult} name="adult" />
+        <Field.Label class="font-normal">I am {MINIMUM_ACCOUNT_AGE} or older</Field.Label>
+      </Field.Root>
       <Button
         size="touch"
         variant="outline"
         class="mt-5 h-14 w-full gap-3 rounded-full text-base font-semibold"
-        disabled={busy}
+        disabled={busy || !adult}
         onclick={google}
       >
         <svg viewBox="0 0 24 24" class="size-5" aria-hidden="true">

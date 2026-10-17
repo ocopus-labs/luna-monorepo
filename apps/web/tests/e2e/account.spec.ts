@@ -1,3 +1,4 @@
+import { CONSENT_POLICY_VERSION } from '@ocopus/domain/browser';
 import { expect, test, type Page } from '@playwright/test';
 import {
   API_URL,
@@ -47,11 +48,10 @@ async function consentFor(email: string) {
   const { call } = await apiSession(email);
   await call('POST', '/api/v1/users/consent', {
     consents: [
-      { type: 'essential', granted: true },
-      { type: 'data_processing', granted: true },
+      { type: 'notice_ack', granted: true },
       { type: 'marketing', granted: false },
     ],
-    version: '1.0',
+    version: CONSENT_POLICY_VERSION,
   });
 }
 

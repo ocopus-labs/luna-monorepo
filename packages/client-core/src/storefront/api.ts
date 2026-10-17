@@ -5,6 +5,7 @@ import {
   parseAddresses,
   parseCustomerProfile,
   parseCustomerSessions,
+  parseGuestPrivacy,
   parseLoyalty,
   parsePlaced,
   parseStoreQuote,
@@ -16,6 +17,7 @@ import {
   type CustomerAddress,
   type CustomerProfile,
   type CustomerSession,
+  type GuestPrivacy,
   type LoyaltyBalance,
   type PlacedOrder,
   type StoreConfig,
@@ -243,6 +245,25 @@ export async function startDodoCheckout(
 
 export async function fetchCustomerProfile(c: PolicyClient): Promise<CustomerProfile> {
   return parseCustomerProfile(await unwrap(c.api.GET('/api/v1/customer-auth/me')));
+}
+
+/**
+ * Accept the storefront notice and declare age (compliance PR-5). `adult:
+ * false` refuses the account: the API erases it and answers 403
+ * UNDER_MINIMUM_AGE, after which the client signs out.
+ */
+export async function acceptCustomerNotice(
+  c: PolicyClient,
+  body: { noticeVersion: string; adult: boolean },
+): Promise<void> {
+  await unwrap(c.api.POST('/api/v1/customer-auth/me/notice', { body }));
+}
+
+/** The guest notice Luna hosts for a restaurant (public). */
+export async function fetchGuestPrivacy(c: PolicyClient, slug: string): Promise<GuestPrivacy> {
+  return parseGuestPrivacy(
+    await unwrap(c.api.GET('/api/v1/public/business/{slug}/privacy', { params: slugPath(slug) })),
+  );
 }
 
 export async function fetchAddresses(c: PolicyClient): Promise<CustomerAddress[]> {

@@ -15,6 +15,7 @@
   import { checkoutContactSchema } from '@ocopus/validation';
   import BillRows from '$lib/store/BillRows.svelte';
   import CartLines from '$lib/store/CartLines.svelte';
+  import GuestNotice from '$lib/store/GuestNotice.svelte';
   import StoreHeader from '$lib/store/StoreHeader.svelte';
   import { tableStore } from '$lib/store/context.svelte';
   import { afterRateLimit, money, storeClient } from '$lib/store/customer.svelte';
@@ -243,6 +244,7 @@
             </div>
             {#if errors.phone}<Field.Error message={errors.phone} />{/if}
           </Field.Root>
+          <GuestNotice restaurantName={info.business.name} {slug} surface="qr" />
           {#if askPin}
             <Field.Root invalid={!!errors.pin} required>
               <Field.Label>Table PIN</Field.Label>

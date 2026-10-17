@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import {
-  fetchEffectiveConsent,
   fetchImpersonationState,
+  fetchNoticeStatus,
   fetchMaintenance,
   fetchProfile,
   loginUrl,
@@ -17,8 +17,10 @@ import { appLock } from '$lib/device/app-lock.svelte';
 import { IS_SPA } from '$lib/platform';
 import type { LayoutLoad } from './$types';
 
-/** Consents every staff user needs for the current policy (PRD 01 AUTH-FR-30). */
-const REQUIRED_CONSENTS = ['essential', 'data_processing'] as const;
+/**
+ * Every staff user acknowledges the current privacy notice (compliance PR-5,
+ * PRD 01 AUTH-FR-30): an older acknowledgement asks again.
+ */
 const CONSENT_PATH = '/consent';
 
 /**
@@ -86,14 +88,14 @@ export const load: LayoutLoad = async (event) => {
   // including a support session, goes to /maintenance. Support sessions get
   // their banner state from the server's session row (pa19).
   const ownAdmin = session.user.role === 'super_admin' && !impersonatedBy;
-  const [effective, profile, impersonation, maintenance] = await Promise.all([
-    checkConsent ? fetchEffectiveConsent(api.staff).catch(() => null) : null,
+  const [notice, profile, impersonation, maintenance] = await Promise.all([
+    checkConsent ? fetchNoticeStatus(api.staff).catch(() => null) : null,
     fetchProfile(api.staff).catch(() => null),
     impersonatedBy ? fetchImpersonationState(api.staff).catch(() => null) : null,
     ownAdmin ? null : fetchMaintenance(api.staff).catch(() => null),
   ]);
   if (maintenance?.on) redirect(303, maintenanceUrl(returnToFromUrl(url)));
-  if (effective && REQUIRED_CONSENTS.some((type) => effective[type] !== true)) {
+  if (notice?.required) {
     redirect(303, `${CONSENT_PATH}?returnTo=${encodeURIComponent(returnToFromUrl(url))}`);
   }
 

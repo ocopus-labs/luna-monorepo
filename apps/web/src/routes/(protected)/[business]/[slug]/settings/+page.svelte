@@ -34,6 +34,7 @@
   import SaveBar from '$lib/settings/SaveBar.svelte';
   import SectionError from '$lib/settings/SectionError.svelte';
   import { publicEnv } from '$lib/env';
+  import { guestNoticeHref } from '$lib/store/guest-notice';
 
   /**
    * Settings › General (PRD 16 §5.2): identity and logo (owners), defaults
@@ -61,6 +62,11 @@
     timezone: string;
     taxRate: string;
   }
+  interface Privacy {
+    contactEmail: string;
+    contactPhone: string;
+    noticeUrl: string;
+  }
 
   const toIdentity = (b: SettingsBusiness): Identity => ({
     name: b.name,
@@ -74,6 +80,11 @@
     website: b.website,
   });
   const toDefaults = (b: SettingsBusiness): Defaults => ({ timezone: b.timezone, taxRate: b.taxRate });
+  const toPrivacy = (b: SettingsBusiness): Privacy => ({
+    contactEmail: b.privacy.contactEmail ?? '',
+    contactPhone: b.privacy.contactPhone ?? '',
+    noticeUrl: b.privacy.noticeUrl ?? '',
+  });
 
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const RATE = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
@@ -158,6 +169,41 @@
       refetch: () => business.refetch(),
     }),
   );
+
+  // Guest privacy (compliance PR-5): who guests contact about their data
+  // here. Owners only (the API answers ROLE_REQUIRED to a manager).
+  const privacy = forms.add(
+    new SectionForm<Privacy>({
+      label: 'Guest privacy',
+      seed: () => (business.data ? toPrivacy(business.data) : null),
+      editable: () => access.defaultsWrite && access.isOwner,
+      validate: (d) => {
+        const e: Record<string, string> = {};
+        if (d.contactEmail && !EMAIL.test(d.contactEmail.trim()))
+          e.contactEmail = 'Enter an email like privacy@example.com.';
+        // Same rule as the API (PrivacySettingsDto): digits, spaces, dashes, optional +.
+        if (d.contactPhone.trim() && !/^\+?[0-9][0-9 -]{5,18}[0-9]$/.test(d.contactPhone.trim()))
+          e.contactPhone = 'Use digits, spaces or dashes, like +91 98200 00000.';
+        if (d.noticeUrl && !/^https:\/\/\S+\.\S+/.test(d.noticeUrl.trim()))
+          e.noticeUrl = 'Enter the full address, starting with https://';
+        return e;
+      },
+      save: async (d) => {
+        const saved = await saveBusinessSettings(ws.client, ws.businessId, {
+          privacy: {
+            contactEmail: d.contactEmail.trim() || null,
+            contactPhone: d.contactPhone.trim() || null,
+            noticeUrl: d.noticeUrl.trim() || null,
+          },
+          expectedVersions: { privacy: business.data?.versions.privacy ?? 0 },
+        });
+        accept(saved);
+        return toPrivacy(saved);
+      },
+      refetch: () => business.refetch(),
+    }),
+  );
+  const pe = $derived(privacy.visibleErrors);
 
   const zones = timezoneOptions();
   const stateOptions = INDIAN_STATES.map((s) => ({ value: s.name, label: s.name }));
@@ -392,6 +438,83 @@
         flatRate={business.data?.taxRate}
         href={access.sections.tax.read ? `${ws.base}/tax` : null}
       />
+    {/if}
+  </SettingsBlock>
+
+  <SettingsBlock
+    id="guest-privacy"
+    title="Guest privacy"
+    description="Guests see a one-line notice under every name and phone field, linking to a privacy page we host for you. Tell them who to contact about their data."
+  >
+    {#if !privacy.loaded || !privacy.draft}
+      <FormSkeleton rows={3} />
+    {:else if !privacy.editable}
+      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+        <ReadOnlyRow label="Privacy email" value={privacy.draft.contactEmail || 'Not set'} />
+        <ReadOnlyRow label="Privacy phone" value={privacy.draft.contactPhone || 'Not set'} />
+        <ReadOnlyRow label="Your own notice" value={privacy.draft.noticeUrl || 'Not set'} />
+      </div>
+      <ReadOnlyNote text={OWNERS_ONLY} />
+    {:else}
+      <ConflictAlert form={privacy} />
+      <Field.Root invalid={!!pe.contactEmail}>
+        <Field.Label
+          >Privacy email <span class="font-normal text-muted-foreground">(recommended)</span
+          ></Field.Label
+        >
+        <Input
+          bind:value={privacy.draft.contactEmail}
+          type="email"
+          autocomplete="off"
+          class="max-w-md"
+        />
+        <Field.Description>Shown publicly on your guest privacy page.</Field.Description>
+        <Field.Error message={pe.contactEmail} />
+      </Field.Root>
+      <Field.Root invalid={!!pe.contactPhone}>
+        <Field.Label
+          >Privacy phone <span class="font-normal text-muted-foreground">(optional)</span
+          ></Field.Label
+        >
+        <Input
+          bind:value={privacy.draft.contactPhone}
+          type="tel"
+          inputmode="tel"
+          autocomplete="off"
+          class="max-w-xs"
+        />
+        <Field.Error message={pe.contactPhone} />
+      </Field.Root>
+      <Field.Root invalid={!!pe.noticeUrl}>
+        <Field.Label
+          >Your own privacy notice <span class="font-normal text-muted-foreground">(optional)</span
+          ></Field.Label
+        >
+        <Input
+          bind:value={privacy.draft.noticeUrl}
+          type="url"
+          inputmode="url"
+          autocomplete="off"
+          placeholder="https://"
+          class="max-w-xl"
+        />
+        <Field.Description>If you have one, we link to it from the guest page.</Field.Description>
+        <Field.Error message={pe.noticeUrl} />
+      </Field.Root>
+    {/if}
+    {#if business.data}
+      <div>
+        <Button
+          variant="outline"
+          size="sm"
+          href={guestNoticeHref(ws.slug)}
+          target="_blank"
+          rel="noopener"
+        >
+          <Icon name="arrow-up-right" size={16} /> View guest privacy page
+          <span class="sr-only">(opens in a new tab)</span>
+        </Button>
+      </div>
     {/if}
   </SettingsBlock>
 

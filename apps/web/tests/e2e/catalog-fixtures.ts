@@ -1,3 +1,4 @@
+import { CONSENT_POLICY_VERSION } from '@ocopus/domain/browser';
 import { API_URL, PASSWORD, createVerifiedUser, inviteToken } from './support';
 
 /**
@@ -52,12 +53,11 @@ export async function apiSession(email: string, password = PASSWORD): Promise<Ca
 export async function consent(call: Call): Promise<void> {
   await call('POST', '/api/v1/users/consent', {
     consents: [
-      { type: 'essential', granted: true },
-      { type: 'data_processing', granted: true },
+      { type: 'notice_ack', granted: true },
       { type: 'analytics', granted: true },
       { type: 'marketing', granted: false },
     ],
-    version: '1.0',
+    version: CONSENT_POLICY_VERSION,
   });
 }
 
