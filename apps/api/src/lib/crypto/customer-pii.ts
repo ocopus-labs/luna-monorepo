@@ -13,6 +13,8 @@ import {
   decryptField,
   decryptJsonField,
   blindIndex,
+  blindIndexCandidates,
+  blindIndexFilter,
   isEncryptionEnabled,
 } from './field-encryption';
 import { normalizePhone } from '../common/utils/phone.util';
@@ -194,9 +196,20 @@ export function customerPhoneIndex(phone: string): string {
 export function customerPhoneWhere(
   resolved: ResolvedCustomerPhone,
 ): Prisma.CustomerWhereInput {
-  return resolved.index
-    ? { phoneIndex: resolved.index }
-    : { phone: resolved.e164 };
+  if (!resolved.index) return { phone: resolved.e164 };
+  // During a blind-index rotation a row may still hold the previous
+  // version's index (compliance PR-2): try current, then previous.
+  return {
+    phoneIndex: blindIndexFilter(blindIndexCandidates(resolved.e164)),
+  };
+}
+
+/**
+ * Every phone blind index a stored row may hold for `phone` (current version
+ * first, then the previous one during a rotation); `[]` with no key.
+ */
+export function phoneIndexCandidates(phone: string): string[] {
+  return blindIndexCandidates(phoneIndexInput(phone));
 }
 
 /** The `where` fragment for an exact email lookup (see `customerPhoneWhere`). */
@@ -205,8 +218,10 @@ export function customerEmailWhere(
 ): Prisma.CustomerWhereInput | null {
   const v = normalizeCustomerEmail(email);
   if (!v) return null;
-  const idx = blindIndex(v);
-  return idx ? { emailIndex: idx } : { email: v };
+  const candidates = blindIndexCandidates(v);
+  return candidates.length
+    ? { emailIndex: blindIndexFilter(candidates) }
+    : { email: v };
 }
 
 /** Display name for an erased customer row; orders and invoices show it. */
