@@ -6,3 +6,4 @@ export {
 } from './business-settings.dto';
 export * from './business-response.dto';
 export * from './swap-features.dto';
+export * from './guest-privacy.dto';

@@ -5164,6 +5164,54 @@
         ],
         "type": "object"
       },
+      "AssistantConsentEntryDto": {
+        "properties": {
+          "acknowledgedAt": {
+            "type": "string"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "businessName",
+          "version",
+          "acknowledgedAt"
+        ],
+        "type": "object"
+      },
+      "AssistantConsentListResponseDto": {
+        "properties": {
+          "consents": {
+            "items": {
+              "$ref": "#/components/schemas/AssistantConsentEntryDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "consents"
+        ],
+        "type": "object"
+      },
+      "AssistantConsentWithdrawResponseDto": {
+        "properties": {
+          "withdrawn": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "withdrawn"
+        ],
+        "type": "object"
+      },
       "AttachItemModifierGroupDto": {
         "properties": {
           "modifierGroupId": {
@@ -8921,7 +8969,8 @@
               "analytics",
               "essential",
               "marketing",
-              "data_processing"
+              "data_processing",
+              "notice_ack"
             ],
             "type": "string"
           }
@@ -14375,6 +14424,102 @@
         ],
         "type": "object"
       },
+      "EndCustomerNoticeDto": {
+        "properties": {
+          "adult": {
+            "type": "boolean"
+          },
+          "noticeVersion": {
+            "description": "`END_CUSTOMER_NOTICE_VERSION` the screen showed.",
+            "maxLength": 20,
+            "type": "string"
+          }
+        },
+        "required": [
+          "noticeVersion",
+          "adult"
+        ],
+        "type": "object"
+      },
+      "EndCustomerNoticeResponseDto": {
+        "properties": {
+          "ageConfirmedAt": {
+            "type": "string"
+          },
+          "noticeVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ageConfirmedAt",
+          "noticeVersion"
+        ],
+        "type": "object"
+      },
+      "EndCustomerProfileResponseDto": {
+        "properties": {
+          "ageConfirmedAt": {
+            "description": "When the holder accepted the notice and declared 18+; null = not yet.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deletionRequestedAt": {
+            "description": "Set while an account deletion is pending.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "noticeRequired": {
+            "description": "True until the current notice is accepted: checkout and loyalty ask first.",
+            "type": "boolean"
+          },
+          "noticeVersion": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phoneNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phoneNumberVerified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "image",
+          "phoneNumber",
+          "phoneNumberVerified",
+          "createdAt",
+          "deletionRequestedAt",
+          "ageConfirmedAt",
+          "noticeVersion",
+          "noticeRequired"
+        ],
+        "type": "object"
+      },
       "EndTableSessionDto": {
         "properties": {
           "notes": {
@@ -14455,6 +14600,10 @@
             "type": "number"
           },
           "paymentMethods": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "privacy": {
             "minimum": 0,
             "type": "number"
           },
@@ -16356,6 +16505,78 @@
           "balanceDue",
           "currency",
           "trackingToken"
+        ],
+        "type": "object"
+      },
+      "GuestPrivacyBusinessDto": {
+        "properties": {
+          "locality": {
+            "description": "\"City, State\" when the address has them; null otherwise.",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "locality"
+        ],
+        "type": "object"
+      },
+      "GuestPrivacyContactDto": {
+        "properties": {
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "phone"
+        ],
+        "type": "object"
+      },
+      "GuestPrivacyResponseDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/GuestPrivacyBusinessDto"
+          },
+          "contact": {
+            "$ref": "#/components/schemas/GuestPrivacyContactDto"
+          },
+          "noticeUrl": {
+            "description": "The restaurant's own privacy notice (https), when it has one.",
+            "nullable": true,
+            "type": "string"
+          },
+          "noticeVersion": {
+            "description": "`GUEST_NOTICE_VERSION`.",
+            "type": "string"
+          },
+          "uses": {
+            "description": "Where this restaurant collects guest details through the service:\n`qr`, `online`, `reservation`, `waitlist`, `loyalty`, `campaigns`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "business",
+          "contact",
+          "noticeUrl",
+          "uses",
+          "noticeVersion"
         ],
         "type": "object"
       },
@@ -20637,6 +20858,38 @@
         ],
         "type": "object"
       },
+      "NoticeStatusResponseDto": {
+        "properties": {
+          "acknowledgedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "acknowledgedVersion": {
+            "description": "The latest version this user acknowledged; null when never.",
+            "nullable": true,
+            "type": "string"
+          },
+          "currentVersion": {
+            "description": "The privacy-notice version in force (`CONSENT_POLICY_VERSION`).",
+            "type": "string"
+          },
+          "optional": {
+            "$ref": "#/components/schemas/OptionalConsentsDto"
+          },
+          "required": {
+            "description": "True until the current version is acknowledged.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "currentVersion",
+          "acknowledgedVersion",
+          "acknowledgedAt",
+          "required",
+          "optional"
+        ],
+        "type": "object"
+      },
       "NotificationRecipientResponseDto": {
         "properties": {
           "recipient": {
@@ -21418,8 +21671,8 @@
             "enum": [
               "replace",
               "scale",
-              "base",
-              "add"
+              "add",
+              "base"
             ],
             "type": "string"
           },
@@ -21462,6 +21715,21 @@
           "updatedAt",
           "lines",
           "optionName"
+        ],
+        "type": "object"
+      },
+      "OptionalConsentsDto": {
+        "properties": {
+          "analytics": {
+            "type": "boolean"
+          },
+          "marketing": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "marketing",
+          "analytics"
         ],
         "type": "object"
       },
@@ -24926,6 +25194,29 @@
         ],
         "type": "object"
       },
+      "PrivacySettingsDto": {
+        "properties": {
+          "contactEmail": {
+            "format": "email",
+            "maxLength": 254,
+            "nullable": true,
+            "type": "string"
+          },
+          "contactPhone": {
+            "description": "Digits with an optional leading +, spaces or dashes (7–20 chars).",
+            "nullable": true,
+            "pattern": "^\\+?[0-9][0-9 -]{5,18}[0-9]$",
+            "type": "string"
+          },
+          "noticeUrl": {
+            "format": "uri",
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ProcessRefundDto": {
         "properties": {
           "amount": {
@@ -26314,8 +26605,8 @@
             "enum": [
               "replace",
               "scale",
-              "base",
-              "add"
+              "add",
+              "base"
             ],
             "type": "string"
           },
@@ -34627,6 +34918,14 @@
             "type": "array",
             "uniqueItems": true
           },
+          "privacy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PrivacySettingsDto"
+              }
+            ],
+            "description": "Guest privacy contact and notice URL (compliance PR-5)."
+          },
           "serviceCharge": {
             "description": "Service charge, percent of the discounted subtotal (0–100, two decimals;\n0 or null = none). Taxed like the food it is charged on (decision\n2026-10-05/06). Applies to staff (POS) orders and quotes; orders already\nplaced keep the rate they were priced with (BE-05).",
             "maximum": 100,
@@ -36123,6 +36422,10 @@
           "securityAlerts": {
             "type": "boolean"
           },
+          "subprocessorNotices": {
+            "description": "Owners: email 30 days before a sub-processor change (compliance PR-5).",
+            "type": "boolean"
+          },
           "timeFormat": {
             "enum": [
               "12h",
@@ -37273,6 +37576,10 @@
           "securityAlerts": {
             "type": "boolean"
           },
+          "subprocessorNotices": {
+            "description": "Owners: email 30 days before a sub-processor change (default on).",
+            "type": "boolean"
+          },
           "timeFormat": {
             "enum": [
               "12h",
@@ -37298,6 +37605,7 @@
           "weeklyDigest",
           "marketingEmails",
           "pushNotifications",
+          "subprocessorNotices",
           "language",
           "timezone",
           "defaultBusinessId"
@@ -64378,6 +64686,13 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndCustomerProfileResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -64545,6 +64860,38 @@
             "description": ""
           }
         },
+        "tags": [
+          "CustomerMe"
+        ]
+      }
+    },
+    "/api/v1/customer-auth/me/notice": {
+      "post": {
+        "operationId": "CustomerMeController_acceptNotice",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndCustomerNoticeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndCustomerNoticeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Accept the storefront notice and declare age (compliance PR-5, DPDP s.9).\nUnder 18: the account is refused. One that never declared 18+ (a new\nsign-up) is erased at once: we may not hold it. One that declared 18+\nbefore goes through the normal 30-day deletion, so a mistaken tap after\na notice update can still be cancelled. Either way the client signs out\non the 403, and a PII-free platform audit row records the refusal.",
         "tags": [
           "CustomerMe"
         ]
@@ -66167,6 +66514,36 @@
         ]
       }
     },
+    "/api/v1/public/business/{slug}/privacy": {
+      "get": {
+        "operationId": "BusinessPrivacyController_guestNotice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestPrivacyResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BusinessPrivacy"
+        ]
+      }
+    },
     "/api/v1/public/order/pay/{trackingToken}/checkout": {
       "post": {
         "operationId": "CustomerOrderController_createPaymentCheckout",
@@ -67284,6 +67661,59 @@
         ]
       }
     },
+    "/api/v1/users/me/consents/assistant": {
+      "get": {
+        "operationId": "AuthController_getAssistantConsents",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConsentListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Businesses where the user agreed to the assistant's data disclosure.",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/users/me/consents/assistant/{restaurantId}": {
+      "delete": {
+        "operationId": "AuthController_withdrawAssistantConsent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "restaurantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConsentWithdrawResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Withdraw the assistant consent for one business (asked again next time).\nThe parameter is `restaurantId`, not `businessId`, on purpose: the\nmembership guard must not engage, so someone who has left the business\n(or whose business is suspended) can still withdraw. The delete is\nscoped to the caller's own rows.",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/v1/users/me/consents/effective": {
       "get": {
         "operationId": "AuthController_getEffectiveConsents",
@@ -67294,6 +67724,28 @@
           }
         },
         "summary": "Get the current effective consent state per type (latest, non-revoked).",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/users/me/consents/notice": {
+      "get": {
+        "operationId": "AuthController_getNoticeStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeStatusResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Where the user stands with the privacy notice (compliance PR-5): the\nversion in force, the one they acknowledged, whether `/consent` must ask\nagain, and the optional consents.",
         "tags": [
           "Auth"
         ]

@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 759,
+  "routeCount": 764,
   "routes": [
     {
       "method": "GET",
@@ -16899,6 +16899,32 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/customer-auth/me/notice",
+      "routePath": "/customer-auth/me/notice",
+      "controller": "CustomerMeController",
+      "handler": "acceptNotice",
+      "file": "src/modules/customer-auth/customer-me.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 10
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/customer-auth/me/orders",
       "routePath": "/customer-auth/me/orders",
@@ -18332,6 +18358,36 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/public/business/:slug/privacy",
+      "routePath": "/public/business/:slug/privacy",
+      "controller": "BusinessPrivacyController",
+      "handler": "guestNotice",
+      "file": "src/modules/business/business-privacy.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 5
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 30
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/public/order/:slug",
       "routePath": "/public/order/:slug",
       "controller": "CustomerOrderController",
@@ -19348,10 +19404,73 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/users/me/consents/assistant",
+      "routePath": "/users/me/consents/assistant",
+      "controller": "AuthController",
+      "handler": "getAssistantConsents",
+      "file": "src/modules/auth/auth.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/users/me/consents/assistant/:restaurantId",
+      "routePath": "/users/me/consents/assistant/:restaurantId",
+      "controller": "AuthController",
+      "handler": "withdrawAssistantConsent",
+      "file": "src/modules/auth/auth.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/users/me/consents/effective",
       "routePath": "/users/me/consents/effective",
       "controller": "AuthController",
       "handler": "getEffectiveConsents",
+      "file": "src/modules/auth/auth.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/users/me/consents/notice",
+      "routePath": "/users/me/consents/notice",
+      "controller": "AuthController",
+      "handler": "getNoticeStatus",
       "file": "src/modules/auth/auth.controller.ts",
       "mounted": true,
       "public": false,

@@ -4,6 +4,7 @@ import {
   Post,
   Patch,
   Delete,
+  ForbiddenException,
   Param,
   Query,
   Body,
@@ -22,6 +23,12 @@ import { CustomerMeService } from './customer-me.service';
 import { EndCustomerDataExportService } from './end-customer-data-export.service';
 import { EndCustomerAnonymizationService } from './end-customer-anonymization.service';
 import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
+import {
+  EndCustomerNoticeDto,
+  EndCustomerNoticeResponseDto,
+  EndCustomerProfileResponseDto,
+} from './dto/notice.dto';
+import { ApiOkResponse } from '@nestjs/swagger';
 
 @UseInterceptors(GuestContactInterceptor)
 @Controller('customer-auth/me')
@@ -39,13 +46,55 @@ export class CustomerMeController {
   ) {}
 
   @Get()
-  async profile(@EndCustomer() ec: { id: string }) {
+  @ApiOkResponse({ type: EndCustomerProfileResponseDto })
+  async profile(
+    @EndCustomer() ec: { id: string },
+  ): Promise<EndCustomerProfileResponseDto> {
     return this.service.getProfile(ec.id);
   }
 
   @Get('loyalty')
   async loyalty(@EndCustomer() ec: { id: string }) {
+    // Loyalty enrolment follows the account: 18+ and the notice first.
+    await this.service.assertNoticeAccepted(ec.id);
     return { loyalty: await this.service.getLoyalty(ec.id) };
+  }
+
+  /**
+   * Accept the storefront notice and declare age (compliance PR-5, DPDP s.9).
+   * Under 18: the account is refused. One that never declared 18+ (a new
+   * sign-up) is erased at once: we may not hold it. One that declared 18+
+   * before goes through the normal 30-day deletion, so a mistaken tap after
+   * a notice update can still be cancelled. Either way the client signs out
+   * on the 403, and a PII-free platform audit row records the refusal.
+   */
+  @Post('notice')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ medium: { ttl: 60000, limit: 10 } })
+  @ApiOkResponse({ type: EndCustomerNoticeResponseDto })
+  async acceptNotice(
+    @EndCustomer() ec: { id: string },
+    @Body() dto: EndCustomerNoticeDto,
+  ): Promise<EndCustomerNoticeResponseDto> {
+    if (!dto.adult) {
+      const declaredBefore = await this.service.hasDeclaredAdult(ec.id);
+      if (declaredBefore) {
+        await this.anonymization.requestDeletion(ec.id);
+      } else {
+        await this.anonymization.anonymizeEndCustomer(ec.id);
+      }
+      await this.service.recordUnderAgeRefusal(
+        ec.id,
+        declaredBefore ? 'scheduled' : 'erased',
+      );
+      throw new ForbiddenException({
+        code: 'UNDER_MINIMUM_AGE',
+        message: declaredBefore
+          ? 'Accounts are for people aged 18 or older, so this account will be deleted in 30 days. Sign in and cancel from your account if this was a mistake.'
+          : 'Accounts are for people aged 18 or older, so this account has been deleted. You can still order as a guest where the restaurant allows it.',
+      });
+    }
+    return this.service.acceptNotice(ec.id, dto.noticeVersion);
   }
 
   @Get('orders')

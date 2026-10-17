@@ -13,6 +13,7 @@ jest.mock('./customer-auth.module', () => ({
   CustomerAuthModule: class {},
 }));
 
+import { END_CUSTOMER_NOTICE_VERSION } from '@ocopus/domain';
 import { CheckoutAuthGuard } from './checkout-auth.guard';
 
 // ---- stub helpers ----
@@ -29,11 +30,28 @@ function makeContext(
   } as unknown as ExecutionContext;
 }
 
-function makePrisma(restaurant: unknown) {
+const ACCEPTED = {
+  ageConfirmedAt: new Date('2026-10-17T00:00:00Z'),
+  noticeVersion: END_CUSTOMER_NOTICE_VERSION,
+};
+
+function makePrisma(restaurant: unknown, holder: unknown = ACCEPTED) {
   return {
     restaurant: {
       findUnique: jest.fn().mockResolvedValue(restaurant),
     },
+    endCustomer: {
+      findUnique: jest.fn().mockResolvedValue(holder),
+    },
+  };
+}
+
+function signedIn(endCustomer: Record<string, unknown>) {
+  return {
+    canActivate: jest.fn().mockImplementation((ctx: ExecutionContext) => {
+      ctx.switchToHttp().getRequest().endCustomer = endCustomer;
+      return Promise.resolve(true);
+    }),
   };
 }
 
@@ -184,5 +202,63 @@ describe('CheckoutAuthGuard', () => {
     await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  describe('notice and age declaration (compliance PR-5)', () => {
+    const settings = { ordering: { onlineOrdering: { authEnabled: true } } };
+    const ctxFor = () => makeContext({ slug: 'my-restaurant' });
+
+    it('refuses a signed-in checkout before the 18+ declaration', async () => {
+      const prisma = makePrisma(
+        { settings },
+        { ageConfirmedAt: null, noticeVersion: null },
+      );
+      const guard = new CheckoutAuthGuard(
+        prisma as any,
+        signedIn({ id: 'ec-1', phoneNumberVerified: true }) as any,
+      );
+      await expect(guard.canActivate(ctxFor())).rejects.toMatchObject({
+        response: { code: 'AGE_CONFIRMATION_REQUIRED' },
+      });
+      expect(prisma.endCustomer.findUnique).toHaveBeenCalledWith({
+        where: { id: 'ec-1' },
+        select: { ageConfirmedAt: true, noticeVersion: true },
+      });
+    });
+
+    it('asks again when the accepted notice version is old', async () => {
+      const prisma = makePrisma(
+        { settings },
+        { ageConfirmedAt: new Date(), noticeVersion: '0.9' },
+      );
+      const guard = new CheckoutAuthGuard(
+        prisma as any,
+        signedIn({ id: 'ec-1' }) as any,
+      );
+      await expect(guard.canActivate(ctxFor())).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+    });
+
+    it('lets an accepted adult through', async () => {
+      const guard = new CheckoutAuthGuard(
+        makePrisma({ settings }) as any,
+        signedIn({ id: 'ec-1' }) as any,
+      );
+      await expect(guard.canActivate(ctxFor())).resolves.toBe(true);
+    });
+
+    it('does not ask guests when the store has no sign-in', async () => {
+      const prisma = makePrisma(
+        { settings: { ordering: { onlineOrdering: { authEnabled: false } } } },
+        null,
+      );
+      const guard = new CheckoutAuthGuard(
+        prisma as any,
+        makeCustomerAuthGuard(true) as any,
+      );
+      await expect(guard.canActivate(ctxFor())).resolves.toBe(true);
+      expect(prisma.endCustomer.findUnique).not.toHaveBeenCalled();
+    });
   });
 });

@@ -52,6 +52,8 @@ export interface UserPreferences {
   weeklyDigest: boolean;
   marketingEmails: boolean;
   pushNotifications: boolean;
+  /** Owners: 30-day notice of a sub-processor change (DPA; compliance PR-5). */
+  subprocessorNotices: boolean;
   language: string;
   timezone: string;
   dateFormat: UserDateFormat;
@@ -67,6 +69,9 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   weeklyDigest: true,
   marketingEmails: false,
   pushNotifications: false,
+  // On by default: it is a contractual notice about where data goes, not
+  // marketing. Owners can turn it off in Notifications.
+  subprocessorNotices: true,
   ...DEFAULT_USER_DISPLAY_PREFERENCES,
 };
 
@@ -78,6 +83,7 @@ const BOOLEAN_PREFERENCES = [
   'weeklyDigest',
   'marketingEmails',
   'pushNotifications',
+  'subprocessorNotices',
 ] as const;
 
 /**

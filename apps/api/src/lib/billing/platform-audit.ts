@@ -30,7 +30,11 @@ export interface PlatformAuditEntry {
     // A personal device (TAURI-03): it belongs to a user, not a business.
     | 'device'
     // The breach register (compliance PR-6).
-    | 'security_incident';
+    | 'security_incident'
+    // A sub-processor change announced to owners (compliance PR-5).
+    | 'subprocessor'
+    // A storefront account refused for age (compliance PR-5).
+    | 'end_customer';
   targetId?: string | null;
   restaurantId?: string | null;
   reason?: string | null;

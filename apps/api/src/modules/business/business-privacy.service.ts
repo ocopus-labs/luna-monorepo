@@ -1,0 +1,60 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { GUEST_NOTICE_VERSION, privacySettingsOf } from '@ocopus/domain';
+import { PrismaService } from '../prisma/prisma.service';
+import { assertBusinessPubliclyUsable } from 'src/lib/common/utils/access-cache.util';
+import type { GuestPrivacyResponseDto } from './dto/guest-privacy.dto';
+
+const str = (v: unknown): string | null =>
+  typeof v === 'string' && v.trim() ? v.trim() : null;
+
+/**
+ * The per-restaurant guest notice (compliance PR-5). The restaurant is the
+ * fiduciary for its guests and Luna its processor; this page tells a guest
+ * what the restaurant collects through the service and whom to ask.
+ */
+@Injectable()
+export class BusinessPrivacyService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async guestNotice(slug: string): Promise<GuestPrivacyResponseDto> {
+    const r = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      select: {
+        name: true,
+        slug: true,
+        status: true,
+        address: true,
+        settings: true,
+        enabledFeatures: true,
+      },
+    });
+    assertBusinessPubliclyUsable(r?.status);
+    if (!r) throw new NotFoundException('Business not found');
+    const b = r;
+    const address = (b.address ?? {}) as Record<string, unknown>;
+    const locality =
+      [str(address.city), str(address.state)].filter(Boolean).join(', ') ||
+      null;
+    const settings = (b.settings ?? {}) as Record<string, unknown>;
+    const privacy = privacySettingsOf(settings);
+    const ordering = (settings.ordering ?? {}) as Record<string, unknown>;
+    const online = (ordering.onlineOrdering ?? {}) as Record<string, unknown>;
+    const features = new Set(b.enabledFeatures);
+
+    const uses: string[] = [];
+    if (features.has('qr-ordering')) uses.push('qr');
+    if (online.enabled === true) uses.push('online');
+    if (features.has('reservations')) uses.push('reservation');
+    if (features.has('tables')) uses.push('waitlist');
+    if (features.has('loyalty')) uses.push('loyalty');
+    if (features.has('campaigns')) uses.push('campaigns');
+
+    return {
+      business: { name: b.name, slug: b.slug, locality },
+      contact: { email: privacy.contactEmail, phone: privacy.contactPhone },
+      noticeUrl: privacy.noticeUrl,
+      uses,
+      noticeVersion: GUEST_NOTICE_VERSION,
+    };
+  }
+}

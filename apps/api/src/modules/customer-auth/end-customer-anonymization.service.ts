@@ -87,6 +87,8 @@ export class EndCustomerAnonymizationService {
             phoneNumberVerified: false,
             phoneNumberVerifiedAt: null,
             marketingOptIn: false,
+            ageConfirmedAt: null,
+            noticeVersion: null,
           },
         });
 

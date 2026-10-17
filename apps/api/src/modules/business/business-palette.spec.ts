@@ -141,3 +141,70 @@ describe('withPalette (list and context responses)', () => {
     });
   });
 });
+
+describe('guest privacy settings (compliance PR-5)', () => {
+  const makeController = (role: string) => {
+    const businessService = { updateSettings: jest.fn().mockResolvedValue({}) };
+    return {
+      controller: new BusinessController(businessService as never, {} as never),
+      businessService,
+      membership: { role } as never,
+    };
+  };
+  const session = { user: { id: 'u-1' } } as never;
+
+  it('accepts an email, phone and https notice URL, and null to clear', async () => {
+    expect(
+      await invalidProps(UpdateBusinessSettingsDto, {
+        privacy: {
+          contactEmail: 'privacy@spice.test',
+          contactPhone: '+91 98200 00000',
+          noticeUrl: 'https://spice.test/privacy',
+        },
+      }),
+    ).toEqual([]);
+    expect(
+      await invalidProps(UpdateBusinessSettingsDto, {
+        privacy: { contactEmail: null, contactPhone: null, noticeUrl: null },
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    [{ contactEmail: 'not-an-email' }],
+    [{ contactPhone: 'call me' }],
+    [{ noticeUrl: 'http://spice.test/privacy' }],
+    [{ noticeUrl: 'javascript:alert(1)' }],
+  ])('rejects %p', async (privacy) => {
+    expect(await invalidProps(UpdateBusinessSettingsDto, { privacy })).toEqual([
+      'privacy',
+    ]);
+  });
+
+  it('a manager changing it gets 403 ROLE_REQUIRED', async () => {
+    const { controller, businessService, membership } =
+      makeController('manager');
+    const err = await controller
+      .updateSettings(
+        'b-1',
+        { privacy: { contactEmail: 'x@y.test' } },
+        session,
+        membership,
+      )
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ForbiddenException);
+    expect(businessService.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('an owner can set it', async () => {
+    const { controller, businessService, membership } =
+      makeController('restaurant_owner');
+    await controller.updateSettings(
+      'b-1',
+      { privacy: { contactEmail: 'x@y.test' } },
+      session,
+      membership,
+    );
+    expect(businessService.updateSettings).toHaveBeenCalled();
+  });
+});

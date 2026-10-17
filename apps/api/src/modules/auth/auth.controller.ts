@@ -28,6 +28,9 @@ import { RecordConsentDto } from './dto/consent.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import {
   AccountOwnsBusinessesErrorDto,
+  AssistantConsentListResponseDto,
+  AssistantConsentWithdrawResponseDto,
+  NoticeStatusResponseDto,
   DataExportResponseDto,
   DeletionStatusResponseDto,
   UserPreferencesResponseDto,
@@ -153,6 +156,52 @@ export class AuthController {
   async getEffectiveConsents(@Session() session: UserSession) {
     const effective = await this.consentService.getEffective(session.user.id);
     return { effective };
+  }
+
+  /**
+   * Where the user stands with the privacy notice (compliance PR-5): the
+   * version in force, the one they acknowledged, whether `/consent` must ask
+   * again, and the optional consents.
+   */
+  @Get('me/consents/notice')
+  @ApiOkResponse({ type: NoticeStatusResponseDto })
+  async getNoticeStatus(
+    @Session() session: UserSession,
+  ): Promise<NoticeStatusResponseDto> {
+    return this.consentService.noticeStatus(session.user.id);
+  }
+
+  /** Businesses where the user agreed to the assistant's data disclosure. */
+  @Get('me/consents/assistant')
+  @ApiOkResponse({ type: AssistantConsentListResponseDto })
+  async getAssistantConsents(
+    @Session() session: UserSession,
+  ): Promise<AssistantConsentListResponseDto> {
+    return {
+      consents: await this.consentService.assistantConsents(session.user.id),
+    };
+  }
+
+  /**
+   * Withdraw the assistant consent for one business (asked again next time).
+   * The parameter is `restaurantId`, not `businessId`, on purpose: the
+   * membership guard must not engage, so someone who has left the business
+   * (or whose business is suspended) can still withdraw. The delete is
+   * scoped to the caller's own rows.
+   */
+  @Delete('me/consents/assistant/:restaurantId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: AssistantConsentWithdrawResponseDto })
+  async withdrawAssistantConsent(
+    @Session() session: UserSession,
+    @Param('restaurantId') restaurantId: string,
+    @Req() req: any,
+  ): Promise<AssistantConsentWithdrawResponseDto> {
+    return this.consentService.withdrawAssistantConsent(
+      session.user.id,
+      restaurantId,
+      { ipAddress: req.ip, userAgent: req.headers?.['user-agent'] },
+    );
   }
 
   /**

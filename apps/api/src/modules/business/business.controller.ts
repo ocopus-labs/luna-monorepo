@@ -292,6 +292,15 @@ export class BusinessController {
         details: { requiredRoles: PALETTE_ROLES },
       });
     }
+    // The guest privacy contact is published as the restaurant's (the guest
+    // data fiduciary's) contact, so it is the owner's to set (PR-5).
+    if (dto.privacy !== undefined && !PALETTE_ROLES.includes(membership.role)) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message: 'Only an owner can change the guest privacy contact.',
+        details: { requiredRoles: PALETTE_ROLES },
+      });
+    }
 
     const business = await this.businessService.updateSettings(
       id,

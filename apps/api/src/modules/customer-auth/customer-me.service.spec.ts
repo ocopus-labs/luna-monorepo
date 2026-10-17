@@ -1,5 +1,10 @@
 import { Test } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { END_CUSTOMER_NOTICE_VERSION } from '@ocopus/domain';
 import { CustomerMeService } from './customer-me.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -7,6 +12,7 @@ const makePrismaMock = () => {
   const prisma: any = {
     endCustomer: {
       findUnique: jest.fn(),
+      update: jest.fn(),
     },
     customer: {
       findMany: jest.fn(),
@@ -55,6 +61,52 @@ describe('CustomerMeService', () => {
     service = module.get(CustomerMeService);
   });
 
+  // --------------- notice + age (compliance PR-5) ---------------
+  describe('notice acceptance', () => {
+    it('records the declaration against the current notice version', async () => {
+      prisma.endCustomer.update.mockResolvedValue({ id: 'ec-1' });
+      await expect(
+        service.acceptNotice('ec-1', END_CUSTOMER_NOTICE_VERSION),
+      ).resolves.toEqual({
+        ageConfirmedAt: expect.any(String),
+        noticeVersion: END_CUSTOMER_NOTICE_VERSION,
+      });
+      expect(prisma.endCustomer.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'ec-1' },
+          data: {
+            ageConfirmedAt: expect.any(Date),
+            noticeVersion: END_CUSTOMER_NOTICE_VERSION,
+          },
+        }),
+      );
+    });
+
+    it('refuses a stale notice version without writing', async () => {
+      await expect(service.acceptNotice('ec-1', '0.1')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(prisma.endCustomer.update).not.toHaveBeenCalled();
+    });
+
+    it('gates account features until accepted', async () => {
+      prisma.endCustomer.findUnique.mockResolvedValue({
+        ageConfirmedAt: null,
+        noticeVersion: null,
+      });
+      await expect(service.assertNoticeAccepted('ec-1')).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      prisma.endCustomer.findUnique.mockResolvedValue({
+        ageConfirmedAt: new Date(),
+        noticeVersion: END_CUSTOMER_NOTICE_VERSION,
+      });
+      await expect(
+        service.assertNoticeAccepted('ec-1'),
+      ).resolves.toBeUndefined();
+    });
+  });
+
   // --------------- getProfile ---------------
   describe('getProfile', () => {
     it('returns profile fields', async () => {
@@ -69,7 +121,8 @@ describe('CustomerMeService', () => {
       };
       prisma.endCustomer.findUnique.mockResolvedValue(profile);
       const result = await service.getProfile('ec-1');
-      expect(result).toEqual(profile);
+      // No notice accepted yet: the client asks before account features.
+      expect(result).toEqual({ ...profile, noticeRequired: true });
       expect(prisma.endCustomer.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: 'ec-1' } }),
       );

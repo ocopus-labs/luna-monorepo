@@ -1,5 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { END_CUSTOMER_NOTICE_VERSION } from '@ocopus/domain';
 import { PrismaService } from '../prisma/prisma.service';
+import { writePlatformAudit } from 'src/lib/billing/platform-audit';
 import {
   resolveLineModifiers,
   type ModifierMenuGroup,
@@ -25,11 +33,27 @@ function trackingTokenFor(
   return order.trackingToken ?? null;
 }
 
+/**
+ * Accepted = declared 18+ against the current storefront notice. A later
+ * notice version asks again (the age declaration is re-confirmed with it).
+ */
+export function isNoticeAccepted(ec: {
+  ageConfirmedAt: Date | null;
+  noticeVersion: string | null;
+}): boolean {
+  return (
+    ec.ageConfirmedAt != null &&
+    ec.noticeVersion === END_CUSTOMER_NOTICE_VERSION
+  );
+}
+
 const MAX_ORDER_LIMIT = 50;
 const DEFAULT_ORDER_LIMIT = 20;
 
 @Injectable()
 export class CustomerMeService {
+  private readonly logger = new Logger(CustomerMeService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async getProfile(endCustomerId: string) {
@@ -45,10 +69,90 @@ export class CustomerMeService {
         createdAt: true,
         // The pending-deletion banner reads this (BE-12, ONL-FR-62).
         deletionRequestedAt: true,
+        // Compliance PR-5: null until the notice + 18+ declaration.
+        ageConfirmedAt: true,
+        noticeVersion: true,
       },
     });
     if (!ec) throw new NotFoundException('End-customer not found');
-    return ec;
+    return {
+      ...ec,
+      noticeRequired: !isNoticeAccepted(ec),
+    };
+  }
+
+  /**
+   * Refuse account features (signed-in checkout, loyalty) until the customer
+   * accepted the current notice and declared they are 18 or older.
+   */
+  async assertNoticeAccepted(endCustomerId: string): Promise<void> {
+    const ec = await this.prisma.endCustomer.findUnique({
+      where: { id: endCustomerId },
+      select: { ageConfirmedAt: true, noticeVersion: true },
+    });
+    if (!ec) throw new NotFoundException('End-customer not found');
+    if (!isNoticeAccepted(ec)) {
+      throw new ForbiddenException({
+        code: 'AGE_CONFIRMATION_REQUIRED',
+        message:
+          'Read the privacy notice and confirm you are 18 or older to use your account.',
+      });
+    }
+  }
+
+  /**
+   * Record the notice acceptance and the age declaration. A stale version is
+   * refused (accepting old text isn't accepting this one); `adult: false` is
+   * handled by the controller, which erases the account.
+   */
+  async acceptNotice(
+    endCustomerId: string,
+    noticeVersion: string,
+  ): Promise<{ ageConfirmedAt: string; noticeVersion: string }> {
+    if (noticeVersion !== END_CUSTOMER_NOTICE_VERSION) {
+      throw new ConflictException({
+        code: 'NOTICE_VERSION_STALE',
+        message:
+          'The privacy notice changed since it was shown. Read it again before accepting.',
+      });
+    }
+    const ageConfirmedAt = new Date();
+    await this.prisma.endCustomer.update({
+      where: { id: endCustomerId },
+      data: { ageConfirmedAt, noticeVersion },
+      select: { id: true },
+    });
+    this.logger.log(
+      { event: 'customer.notice_accepted', endCustomerId, noticeVersion },
+      'End customer accepted the notice',
+    );
+    return { ageConfirmedAt: ageConfirmedAt.toISOString(), noticeVersion };
+  }
+
+  /** Whether the holder declared 18+ at some point (any notice version). */
+  async hasDeclaredAdult(endCustomerId: string): Promise<boolean> {
+    const ec = await this.prisma.endCustomer.findUnique({
+      where: { id: endCustomerId },
+      select: { ageConfirmedAt: true },
+    });
+    return ec?.ageConfirmedAt != null;
+  }
+
+  /**
+   * Record an under-18 refusal (DPDP s.9) in the platform audit log: the
+   * end-customer id and what happened, nothing else.
+   */
+  async recordUnderAgeRefusal(
+    endCustomerId: string,
+    outcome: 'erased' | 'scheduled',
+  ): Promise<void> {
+    await writePlatformAudit(this.prisma, {
+      actorUserId: null,
+      action: 'end_customer.under_age_refused',
+      targetType: 'end_customer',
+      targetId: endCustomerId,
+      after: { outcome },
+    });
   }
 
   async getLoyalty(endCustomerId: string) {

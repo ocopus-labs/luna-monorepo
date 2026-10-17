@@ -77,6 +77,8 @@ export class UserPreferencesDto {
   marketingEmails: boolean;
   /** Not used at launch (push is out of scope). */
   pushNotifications: boolean;
+  /** Owners: email 30 days before a sub-processor change (default on). */
+  subprocessorNotices: boolean;
   /** BCP 47 tag; default `en-IN`. */
   language: string;
   /** IANA zone; default `Asia/Kolkata`. */
@@ -99,4 +101,40 @@ export class DataExportResponseDto {
   message: string;
   /** The export document; save it as JSON. */
   data: Record<string, unknown>;
+}
+
+/** Effective optional consents in `NoticeStatusResponseDto`. */
+export class OptionalConsentsDto {
+  marketing: boolean;
+  analytics: boolean;
+}
+
+/** `GET /users/me/consents/notice` (compliance PR-5). */
+export class NoticeStatusResponseDto {
+  /** The privacy-notice version in force (`CONSENT_POLICY_VERSION`). */
+  currentVersion: string;
+  /** The latest version this user acknowledged; null when never. */
+  acknowledgedVersion: string | null;
+  acknowledgedAt: string | null;
+  /** True until the current version is acknowledged. */
+  required: boolean;
+  optional: OptionalConsentsDto;
+}
+
+/** One business where the assistant disclosure was acknowledged. */
+export class AssistantConsentEntryDto {
+  businessId: string;
+  businessName: string;
+  version: string;
+  acknowledgedAt: string;
+}
+
+/** `GET /users/me/consents/assistant`. */
+export class AssistantConsentListResponseDto {
+  consents: AssistantConsentEntryDto[];
+}
+
+/** `DELETE /users/me/consents/assistant/:businessId`. */
+export class AssistantConsentWithdrawResponseDto {
+  withdrawn: number;
 }
