@@ -86,6 +86,7 @@
       <Field.Label>What we have done</Field.Label>
       <Textarea
         bind:value={measures}
+        oninput={() => (preview = null)}
         rows={3}
         maxlength={2000}
         placeholder="e.g. Closed the exposed bucket, rotated the database credentials, reviewed access logs."
@@ -96,6 +97,7 @@
       <Field.Label>What they and their guests can do</Field.Label>
       <Textarea
         bind:value={recommendedSteps}
+        oninput={() => (preview = null)}
         rows={2}
         maxlength={2000}
         placeholder="e.g. Watch for messages asking guests for payment details."
@@ -108,7 +110,7 @@
           >{preview ? 'Refresh preview' : 'Show preview'}</Button
         >
       </div>
-      {#if previewError}<p class="text-sm text-destructive">{previewError}</p>{/if}
+      {#if previewError}<p role="alert" class="text-sm text-destructive">{previewError}</p>{/if}
       {#if preview}
         <p class="text-sm text-muted-foreground">
           {preview.recipients}

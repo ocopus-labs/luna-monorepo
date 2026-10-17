@@ -1,6 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { scrubContactDetails } from 'src/lib/common/utils/audit-redaction.util';
 import { OrderService } from 'src/modules/order';
 import { MenuService } from 'src/modules/menu';
 import { TableService } from 'src/modules/table';
@@ -236,7 +237,10 @@ export class McpContextFactory {
             source: (details.source as string | undefined) ?? null,
             status: outcome.status,
             durationMs: outcome.durationMs,
-            ...(outcome.error ? { error: outcome.error } : {}),
+            // Append-only for a year: never a raw message with contact details.
+            ...(outcome.error
+              ? { error: scrubContactDetails(outcome.error) }
+              : {}),
           },
         },
       });

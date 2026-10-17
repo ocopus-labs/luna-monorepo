@@ -48,3 +48,11 @@ export function fromLocalInput(value: string): string | null {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
+
+/** A notice log row's outcome, as people read it. */
+export function noticeStatusLabel(status: string, error: string | null): string {
+  if (status === 'sent') return 'Sent';
+  if (status === 'suppressed') return error === 'DRILL' ? 'Drill, not sent' : 'Mail off, not sent';
+  if (status === 'no_recipient') return 'No reachable owner';
+  return `Failed (${error ?? 'error'})`;
+}

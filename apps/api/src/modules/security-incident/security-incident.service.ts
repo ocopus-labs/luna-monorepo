@@ -27,6 +27,7 @@ import {
   sortOrderBy,
 } from 'src/lib/admin-list';
 import { writePlatformAudit, type AuditRecord } from 'src/lib/billing';
+import { scrubContactDetails } from 'src/lib/common/utils/audit-redaction.util';
 import { MailConfigService, MailService } from 'src/modules/mail';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type {
@@ -70,6 +71,10 @@ const TIMESTAMP_FIELDS = [
 type IncidentRow = SecurityIncident;
 
 const date = (v: string) => new Date(v);
+/** Register free text: no emails or phone numbers (runbook §5.1). */
+const clean = (v: string) => scrubContactDetails(v, 4000);
+const cleanOrNull = (v: string | null | undefined) =>
+  v == null ? null : clean(v);
 const isoOrNull = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
 /** Plain rendering of an instant for the notice (IST, as owners read it). */
@@ -212,12 +217,12 @@ export class SecurityIncidentService {
         data: {
           id,
           reference: incidentReference(awareAt, id),
-          title: dto.title,
+          title: clean(dto.title),
           severity: dto.severity,
           category: dto.category,
           lunaRole: dto.lunaRole,
           personalData: dto.personalData ?? dto.lunaRole !== 'none',
-          summary: dto.summary ?? null,
+          summary: cleanOrNull(dto.summary),
           occurredAt: dto.occurredAt ? date(dto.occurredAt) : null,
           detectedAt,
           awareAt,
@@ -260,12 +265,12 @@ export class SecurityIncidentService {
       changed.push(key);
     };
 
-    if (dto.title !== undefined) set('title', dto.title);
+    if (dto.title !== undefined) set('title', clean(dto.title));
     if (dto.severity !== undefined) set('severity', dto.severity);
     if (dto.category !== undefined) set('category', dto.category);
     if (dto.lunaRole !== undefined) set('lunaRole', dto.lunaRole);
     if (dto.personalData !== undefined) set('personalData', dto.personalData);
-    if (dto.summary !== undefined) set('summary', dto.summary);
+    if (dto.summary !== undefined) set('summary', cleanOrNull(dto.summary));
     if (dto.certInReference !== undefined)
       set('certInReference', dto.certInReference);
     if (dto.affectedUserCount !== undefined)
@@ -321,7 +326,8 @@ export class SecurityIncidentService {
         set('containedAt', new Date());
       }
     }
-    if (dto.closureNotes !== undefined) set('closureNotes', dto.closureNotes);
+    if (dto.closureNotes !== undefined)
+      set('closureNotes', cleanOrNull(dto.closureNotes));
 
     if (changed.length === 0) return this.get(id);
 
@@ -517,7 +523,16 @@ export class SecurityIncidentService {
     const userIds = [...new Set([...ownerIds.values()].flatMap((s) => [...s]))];
     const users = userIds.length
       ? await this.prisma.user.findMany({
-          where: { id: { in: userIds }, anonymizedAt: null },
+          where: {
+            id: { in: userIds },
+            anonymizedAt: null,
+            // Erased (PR-1 tombstone) or admin-deleted accounts keep a
+            // placeholder address: they are nobody to tell.
+            NOT: [
+              { email: { endsWith: '@redacted.local' } },
+              { email: { endsWith: '@deleted.invalid' } },
+            ],
+          },
           select: { id: true, email: true },
         })
       : [];
@@ -585,9 +600,9 @@ export class SecurityIncidentService {
       `What happened: ${kind}.${incident.summary ? ` ${incident.summary}` : ''}`,
       `When: it began ${ist(incident.occurredAt)}, we detected it ${ist(incident.detectedAt)} and confirmed it ${ist(incident.awareAt)}.`,
       `Data involved: ${categories}.${incident.affectedGuestCount != null ? ` About ${incident.affectedGuestCount} guest records across the affected businesses.` : ''}`,
-      `What we have done: ${dto.measures}`,
+      `What we have done: ${clean(dto.measures)}`,
       ...(dto.recommendedSteps
-        ? [`What you and your guests can do: ${dto.recommendedSteps}`]
+        ? [`What you and your guests can do: ${clean(dto.recommendedSteps)}`]
         : []),
       `For your guests' data, ${businessName} is the data fiduciary and ${appName} is your data processor. Depending on what was affected, you may need to tell your guests and, once the DPDP Rules apply, the Data Protection Board. We will give you whatever facts you need for that and will keep you updated as we learn more.`,
       `Questions: reply to this email or write to ${contact}.`,

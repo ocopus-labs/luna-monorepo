@@ -252,11 +252,20 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
       select: { id: true },
     });
     expect(aged).toHaveLength(2);
-    // Plain DELETE, no maintenance flag: the guard allows rows past the term.
-    const purged = await prisma.auditLog.deleteMany({
-      where: { id: { in: aged.map((a) => a.id) } },
-    });
-    expect(purged.count).toBe(2);
+    // A purge cut-off inside the term fails whole (the guard refuses it).
+    await expect(
+      prisma.$queryRaw`SELECT audit_chain_purge(${businessId}, ${new Date()}::timestamp)`,
+    ).rejects.toThrow(/AUDIT_IN_TERM/);
+    // The retention purge: the chain prefix older than a year, no
+    // maintenance flag needed.
+    const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`
+      SELECT audit_chain_purge(${businessId}, ${new Date(Date.now() - YEAR)}::timestamp) AS n`;
+    expect(Number(n)).toBe(2);
+    expect(
+      await prisma.auditLog.count({
+        where: { id: { in: aged.map((a) => a.id) } },
+      }),
+    ).toBe(0);
     const head = await prisma.auditChainHead.findUniqueOrThrow({
       where: { chainKey: `business:${businessId}` },
     });
@@ -266,12 +275,14 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
   });
 
   it('records an MCP intent outcome as a new row (the intent is never edited)', async () => {
-    /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call -- the factory's 40-service type isn't resolved in the e2e lint project */
     // Only the audit methods are exercised: build it without its 40 services.
-    const factory = Object.assign(
-      Object.create(McpContextFactory.prototype) as McpContextFactory,
-      { prisma, logger: new Logger('McpContextFactory') },
-    );
+    const factory = Object.create(
+      McpContextFactory.prototype,
+    ) as McpContextFactory;
+    Object.assign(factory, {
+      prisma,
+      logger: new Logger('McpContextFactory'),
+    });
     const intentId = await factory.recordIntent({
       context: {
         businessId,
@@ -290,7 +301,6 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
     const intent = await prisma.auditLog.findUniqueOrThrow({
       where: { id: intentId },
     });
-    /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call */
     expect((intent.details as Record<string, unknown>).status).toBe(
       'attempted',
     );

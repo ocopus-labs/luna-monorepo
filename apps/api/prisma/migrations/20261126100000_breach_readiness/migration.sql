@@ -15,8 +15,11 @@
 --    row (chain columns, once), DELETE only of sealed rows older than one
 --    year (DPDP Rule 8(3) keeps logs a year), never TRUNCATE.
 --    `SET LOCAL luna.audit_maintenance = 'on'` lifts the guard for one
---    transaction (test cleanup, restore); production removes that power with
---    the role split in docs/compliance/sql/audit-roles.sql.
+--    transaction (test cleanup, restore), and only when the session's login
+--    role owns the table (who could disable the trigger anyway). With the
+--    role split in docs/compliance/sql/audit-roles.sql the API's login is not
+--    the owner, so it can't. Only the sealer (which sets
+--    `luna.audit_sealing` for its own transaction) may write chain columns.
 -- 4. audit_logs.restaurant_id ON DELETE RESTRICT (was CASCADE): a business
 --    can't be hard-deleted while it has audit rows.
 --
@@ -220,6 +223,7 @@ DECLARE
   n INTEGER := 0;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('audit_chain:' || v_key, 0));
+  PERFORM set_config('luna.audit_sealing', 'on', true);
   SELECT last_seq, last_hash INTO v_seq, v_hash
   FROM audit_chain_heads WHERE chain_key = v_key;
   IF NOT FOUND THEN
@@ -266,6 +270,7 @@ DECLARE
   n INTEGER := 0;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('audit_chain:' || v_key, 0));
+  PERFORM set_config('luna.audit_sealing', 'on', true);
   SELECT last_seq, last_hash INTO v_seq, v_hash
   FROM audit_chain_heads WHERE chain_key = v_key;
   IF NOT FOUND THEN
@@ -451,7 +456,11 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
   v_chain TEXT[] := ARRAY['chain_seq', 'prev_hash', 'hash'];
 BEGIN
-  IF current_setting('luna.audit_maintenance', true) = 'on' THEN
+  IF current_setting('luna.audit_maintenance', true) = 'on'
+     AND session_user::text = (
+       SELECT tableowner FROM pg_tables
+       WHERE schemaname = TG_TABLE_SCHEMA AND tablename = TG_TABLE_NAME
+     ) THEN
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
   END IF;
@@ -466,6 +475,7 @@ BEGIN
 
   IF TG_OP = 'UPDATE' THEN
     IF OLD.hash IS NULL
+       AND current_setting('luna.audit_sealing', true) = 'on'
        AND (to_jsonb(NEW) - v_chain) = (to_jsonb(OLD) - v_chain) THEN
       RETURN NEW;
     END IF;
@@ -494,7 +504,11 @@ CREATE TRIGGER "audit_logs_guard_row"
 CREATE OR REPLACE FUNCTION "audit_logs_no_truncate"() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF current_setting('luna.audit_maintenance', true) = 'on' THEN
+  IF current_setting('luna.audit_maintenance', true) = 'on'
+     AND session_user::text = (
+       SELECT tableowner FROM pg_tables
+       WHERE schemaname = TG_TABLE_SCHEMA AND tablename = TG_TABLE_NAME
+     ) THEN
     RETURN NULL;
   END IF;
   RAISE EXCEPTION 'AUDIT_APPEND_ONLY: audit_logs cannot be truncated' USING ERRCODE = 'P0001';
@@ -512,6 +526,7 @@ DECLARE
   v_chain TEXT[] := ARRAY['chain_seq', 'prev_hash', 'hash'];
 BEGIN
   IF TG_OP = 'UPDATE' AND OLD.hash IS NULL
+     AND current_setting('luna.audit_sealing', true) = 'on'
      AND (to_jsonb(NEW) - v_chain) = (to_jsonb(OLD) - v_chain) THEN
     RETURN NEW;
   END IF;
@@ -531,6 +546,42 @@ DROP TRIGGER IF EXISTS "platform_audit_logs_clear_chain" ON "platform_audit_logs
 CREATE TRIGGER "platform_audit_logs_clear_chain"
   BEFORE INSERT ON "platform_audit_logs"
   FOR EACH ROW EXECUTE FUNCTION "platform_audit_logs_clear_chain"();
+
+-- ── Retention purge ─────────────────────────────────────────────────────
+-- The one way to delete audit rows (compliance PR-3 calls it): the longest
+-- prefix of a business's chain that is entirely older than p_before, so the
+-- chain left behind still starts right after its anchor. The guard still
+-- refuses any row inside the one-year term, failing the whole purge.
+
+CREATE OR REPLACE FUNCTION "audit_chain_purge"(p_restaurant TEXT, p_before TIMESTAMP)
+RETURNS INTEGER
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE
+  v_upto BIGINT;
+  n INTEGER;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('audit_chain:business:' || p_restaurant, 0));
+  SELECT min(chain_seq) - 1 INTO v_upto FROM audit_logs
+  WHERE restaurant_id = p_restaurant AND chain_seq IS NOT NULL AND created_at >= p_before;
+  IF v_upto IS NULL THEN
+    SELECT max(chain_seq) INTO v_upto FROM audit_logs
+    WHERE restaurant_id = p_restaurant AND chain_seq IS NOT NULL;
+  END IF;
+  IF v_upto IS NULL OR v_upto < 1 THEN
+    RETURN 0;
+  END IF;
+  DELETE FROM audit_logs WHERE restaurant_id = p_restaurant AND chain_seq <= v_upto;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END $$;
+
+-- Only the owner (and, with the role split, the roles granted there) may
+-- run the definer functions.
+REVOKE EXECUTE ON FUNCTION "audit_chain_seal"(TEXT, INTEGER) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION "platform_audit_chain_seal"(INTEGER) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION "audit_chain_verify"(TEXT) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION "platform_audit_chain_verify"() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION "audit_chain_purge"(TEXT, TIMESTAMP) FROM PUBLIC;
 
 -- ── 4. No cascade from a business to its audit log ─────────────────────
 

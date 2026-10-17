@@ -54,11 +54,13 @@ GRANT EXECUTE ON FUNCTION platform_audit_chain_seal(integer) TO luna_app;
 GRANT EXECUTE ON FUNCTION audit_chain_verify(text) TO luna_app;
 GRANT EXECUTE ON FUNCTION platform_audit_chain_verify() TO luna_app;
 
--- ── Retention: delete audit rows past the term, nothing else ───────────
--- (The audit_logs_guard trigger still refuses unsealed rows and rows inside
--- the one-year term, and moves the chain anchor; it is SECURITY DEFINER so
--- luna_retention needs no grant on audit_chain_heads.)
-GRANT SELECT, DELETE ON "audit_logs" TO luna_retention;
+-- ── Retention: purge audit rows past the term, nothing else ────────────
+-- Only through audit_chain_purge(business, before): it deletes the chain
+-- prefix older than `before`, and the audit_logs_guard trigger still refuses
+-- any row inside the one-year term. No direct DELETE grant, so the purge
+-- can't punch holes in the middle of a chain.
+GRANT SELECT ON "audit_logs" TO luna_retention;
+GRANT EXECUTE ON FUNCTION audit_chain_purge(text, timestamp) TO luna_retention;
 
 -- ── Check ───────────────────────────────────────────────────────────────
 SELECT grantee, table_name, string_agg(privilege_type, ', ' ORDER BY privilege_type) AS privileges

@@ -58,8 +58,8 @@ function setup(
   const platformAudit: any[] = [];
   const tx = {
     securityIncident: {
-      create: jest.fn(async () => row),
-      update: jest.fn(async () => row),
+      create: jest.fn<Promise<typeof row>, [any]>(async () => row),
+      update: jest.fn<Promise<typeof row>, [any]>(async () => row),
     },
     securityIncidentNotice: {
       createMany: jest.fn(async ({ data }: any) => {
@@ -99,7 +99,7 @@ function setup(
       findMany: jest.fn(async () => [{ restaurantId: 'b1', userId: 'u3' }]),
     },
     user: {
-      findMany: jest.fn(async () => [
+      findMany: jest.fn<Promise<any[]>, [any]>(async () => [
         { id: 'u1', email: 'one@example.test' },
         { id: 'u2', email: 'two@example.test' },
         { id: 'u3', email: 'three@example.test' },
@@ -275,6 +275,36 @@ describe('SecurityIncidentService', () => {
       status: 'no_recipient',
       userId: null,
     });
+  });
+
+  it('strips emails and phone numbers from register free text and the notice', async () => {
+    const { service, tx, mail } = setup();
+    await service.update(
+      'inc-1',
+      { summary: 'Guest priya@example.com called from 9876543210' },
+      actor,
+    );
+    expect(tx.securityIncident.update.mock.calls[0][0].data.summary).toBe(
+      'Guest [email] called from [number]',
+    );
+    await service.sendTenantNotice(
+      'inc-1',
+      { measures: 'We called the owner on +91 98765 43210 and rotated keys.' },
+      actor,
+    );
+    const text = mail.sendSecurityNotice.mock.calls[0][1].paragraphs.join(' ');
+    expect(text).not.toMatch(/98765/);
+  });
+
+  it('never emails erased or admin-deleted accounts', async () => {
+    const { service, prisma } = setup();
+    await service.previewTenantNotice('inc-1', notice);
+    const where = prisma.user.findMany.mock.calls[0][0].where;
+    expect(where.anonymizedAt).toBeNull();
+    expect(where.NOT).toEqual([
+      { email: { endsWith: '@redacted.local' } },
+      { email: { endsWith: '@deleted.invalid' } },
+    ]);
   });
 
   it('refuses to notify with no affected businesses', async () => {

@@ -44,6 +44,7 @@
     CLOCK_STATE_LABELS,
     clockTone,
     fromLocalInput,
+    noticeStatusLabel,
     severityTone,
     statusTone,
     toLocalInput,
@@ -97,31 +98,44 @@
   let categories = $state<string[]>([]);
   let status = $state<IncidentStatus>('open');
   let closureNotes = $state('');
-  let loadedAt = $state<string | null>(null);
+  type Part = 'timeline' | 'scope' | 'status';
+  function sync(i: SecurityIncidentDetail, parts: readonly Part[]) {
+    if (parts.includes('timeline')) {
+      times = Object.fromEntries(
+        TIMELINE.map(([k]) => [k, toLocalInput(i[k] as unknown as string | null)]),
+      ) as Record<TimelineKey, string>;
+      certInReference = i.certInReference ?? '';
+    }
+    if (parts.includes('scope')) {
+      summary = i.summary ?? '';
+      businessIds = i.affectedBusinesses.map((b) => b.id).join('\n');
+      userCount = i.affectedUserCount == null ? '' : String(i.affectedUserCount);
+      guestCount = i.affectedGuestCount == null ? '' : String(i.affectedGuestCount);
+      categories = [...i.dataCategories];
+    }
+    if (parts.includes('status')) {
+      status = i.status as IncidentStatus;
+      closureNotes = i.closureNotes ?? '';
+    }
+  }
 
+  // Fill the drafts once per incident. After that a save refreshes only its
+  // own section (and the notice tool only the timeline), so unsaved edits in
+  // the other sections survive.
+  let loadedId = $state<string | null>(null);
   $effect(() => {
     const i = detail.data;
-    if (!i || i.updatedAt === loadedAt) return;
-    loadedAt = i.updatedAt as unknown as string;
-    times = Object.fromEntries(
-      TIMELINE.map(([k]) => [k, toLocalInput(i[k] as unknown as string | null)]),
-    ) as Record<TimelineKey, string>;
-    certInReference = i.certInReference ?? '';
-    summary = i.summary ?? '';
-    businessIds = i.affectedBusinesses.map((b) => b.id).join('\n');
-    userCount = i.affectedUserCount == null ? '' : String(i.affectedUserCount);
-    guestCount = i.affectedGuestCount == null ? '' : String(i.affectedGuestCount);
-    categories = [...i.dataCategories];
-    status = i.status as IncidentStatus;
-    closureNotes = i.closureNotes ?? '';
+    if (!i || i.id === loadedId) return;
+    loadedId = i.id;
+    sync(i, ['timeline', 'scope', 'status']);
   });
 
-  let saving = $state<string | null>(null);
-  async function save(part: string, body: UpdateSecurityIncidentBody) {
+  let saving = $state<Part | null>(null);
+  async function save(part: Part, body: UpdateSecurityIncidentBody) {
     saving = part;
     try {
       const next = await updateSecurityIncident(client, id, body);
-      applied(next);
+      applied(next, [part]);
       toast.success('Saved');
     } catch (failure) {
       toast.error('Couldn’t save', { description: toPresentedError(failure).message });
@@ -129,7 +143,8 @@
       saving = null;
     }
   }
-  function applied(next: SecurityIncidentDetail) {
+  function applied(next: SecurityIncidentDetail, parts: readonly Part[]) {
+    sync(next, parts);
     queryClient.setQueryData(incidentKeys.detail(id), next);
     void queryClient.invalidateQueries({ queryKey: ['admin', 'incidents', 'list'] });
   }
@@ -192,9 +207,37 @@
   >
 
   {#if section.current.status === 'loading'}
-    <div class="flex flex-col gap-4" aria-busy="true" aria-label="Loading the incident">
-      <Skeleton class="h-9 w-80" /><Skeleton class="h-4 w-56" />
-      <Skeleton class="h-48 w-full" /><Skeleton class="h-64 w-full" />
+    <div class="flex flex-col gap-10" aria-busy="true" aria-label="Loading the incident">
+      <div class="flex flex-col gap-3">
+        <Skeleton class="h-9 w-80 max-w-full" />
+        <div class="flex gap-2"><Skeleton class="h-6 w-36" /><Skeleton class="h-6 w-24" /></div>
+      </div>
+      <div class="flex flex-col gap-3">
+        <Skeleton class="h-5 w-28" />
+        <ul class="flex flex-col divide-y border-y">
+          {#each [0, 1, 2, 3, 4] as row (row)}
+            <li class="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_9rem_12rem] sm:items-center">
+              <span class="flex flex-col gap-1.5"
+                ><Skeleton class="h-4 w-48" /><Skeleton class="h-3 w-72 max-w-full" /></span
+              >
+              <Skeleton class="h-6 w-20" />
+              <Skeleton class="h-4 w-32" />
+            </li>
+          {/each}
+        </ul>
+      </div>
+      <div class="flex flex-col gap-3">
+        <Skeleton class="h-5 w-24" />
+        <ul class="flex flex-col divide-y border-y">
+          {#each [0, 1, 2, 3] as row (row)}
+            <li class="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_16rem_auto] sm:items-center">
+              <Skeleton class="h-4 w-40" /><Skeleton class="h-11 w-full" /><Skeleton
+                class="h-9 w-14"
+              />
+            </li>
+          {/each}
+        </ul>
+      </div>
     </div>
   {:else if section.current.status === 'error'}
     <ErrorState
@@ -225,8 +268,8 @@
     </div>
 
     <!-- Clocks -->
-    <section aria-labelledby="clocks" class="flex flex-col gap-3">
-      <h2 id="clocks" class="text-base font-semibold">Deadlines</h2>
+    <section aria-labelledby="incident-clocks" class="flex flex-col gap-3">
+      <h2 id="incident-clocks" class="text-base font-semibold">Deadlines</h2>
       <ul class="flex flex-col divide-y border-y">
         {#each i.clocks as c (c.key)}
           {@const distance =
@@ -263,9 +306,9 @@
     </section>
 
     <!-- Timeline -->
-    <section aria-labelledby="timeline" class="flex flex-col gap-4">
+    <section aria-labelledby="incident-timeline" class="flex flex-col gap-4">
       <div class="flex flex-col gap-1">
-        <h2 id="timeline" class="text-base font-semibold">Timeline</h2>
+        <h2 id="incident-timeline" class="text-base font-semibold">Timeline</h2>
         <p class="text-sm text-muted-foreground">
           Times in your time zone. Filling one in stops its clock.
         </p>
@@ -295,9 +338,9 @@
     </section>
 
     <!-- Scope -->
-    <section aria-labelledby="scope" class="flex flex-col gap-4">
+    <section aria-labelledby="incident-scope" class="flex flex-col gap-4">
       <div class="flex flex-col gap-1">
-        <h2 id="scope" class="text-base font-semibold">Scope</h2>
+        <h2 id="incident-scope" class="text-base font-semibold">Scope</h2>
         <p class="text-sm text-muted-foreground">
           Counts, business ids and data categories only; never names, phones or emails.
         </p>
@@ -359,10 +402,10 @@
     </section>
 
     <!-- Owner notices -->
-    <section aria-labelledby="notices" class="flex flex-col gap-4">
+    <section aria-labelledby="incident-notices" class="flex flex-col gap-4">
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div class="flex flex-col gap-1">
-          <h2 id="notices" class="text-base font-semibold">Owner notices</h2>
+          <h2 id="incident-notices" class="text-base font-semibold">Owner notices</h2>
           <p class="text-sm text-muted-foreground">
             Every owner of every affected business, one email each, each send logged.
           </p>
@@ -375,20 +418,14 @@
       </div>
       <ul class="flex flex-col divide-y border-y">
         {#each i.notices as n (n.id)}
-          <li class="grid grid-cols-[10rem_minmax(0,1fr)_auto] gap-3 py-2.5 text-sm">
-            <time class="text-muted-foreground tabular-nums">{formatDateTime(n.createdAt)}</time>
-            <span class="min-w-0 truncate">{n.businessName ?? n.restaurantId}</span>
-            <span class="text-muted-foreground"
-              >{n.status === 'sent'
-                ? 'Sent'
-                : n.status === 'suppressed'
-                  ? n.error === 'DRILL'
-                    ? 'Drill, not sent'
-                    : 'Mail off, not sent'
-                  : n.status === 'no_recipient'
-                    ? 'No reachable owner'
-                    : `Failed (${n.error ?? 'error'})`}</span
+          <li
+            class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2.5 text-sm sm:grid-cols-[10rem_minmax(0,1fr)_auto]"
+          >
+            <time class="col-span-2 text-muted-foreground tabular-nums sm:col-span-1"
+              >{formatDateTime(n.createdAt)}</time
             >
+            <span class="min-w-0 truncate">{n.businessName ?? n.restaurantId}</span>
+            <span class="text-muted-foreground">{noticeStatusLabel(n.status, n.error)}</span>
           </li>
         {:else}
           <li class="py-3 text-sm text-muted-foreground">No notices sent yet.</li>
@@ -397,10 +434,10 @@
     </section>
 
     <!-- Status -->
-    <section aria-labelledby="status" class="flex flex-col gap-4 pb-10">
-      <h2 id="status" class="text-base font-semibold">Status</h2>
+    <section aria-labelledby="incident-status" class="flex flex-col gap-4 pb-10">
+      <h2 id="incident-status" class="text-base font-semibold">Status</h2>
       <Field.Root class="max-w-60">
-        <Field.Label>Status</Field.Label>
+        <Field.Label>Current status</Field.Label>
         <Select
           options={statusOptions}
           value={status}
@@ -422,6 +459,11 @@
       </div>
     </section>
 
-    <TenantNoticeDialog bind:open={notifying} {client} incident={i} onDone={applied} />
+    <TenantNoticeDialog
+      bind:open={notifying}
+      {client}
+      incident={i}
+      onDone={(next) => applied(next, ['timeline'])}
+    />
   {/if}
 </div>

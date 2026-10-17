@@ -71,9 +71,17 @@ sha256( 'luna-audit-v1' | f(prev_hash) | f(chain_seq) | f(id) | f(restaurant_id)
 
 ### Retention purge (PR-3)
 
-- Deleting sealed rows older than a year is allowed. A row-level trigger moves `audit_chain_heads.anchor_*` to the newest purged row, and verification restarts there.
-- **Purge from the oldest end only**: delete by `created_at < now() - term`. Deleting an old row in the middle of a chain leaves a gap the verifier reports.
-- **Never UPDATE audit rows to redact them.** Delete the whole row past the term. The PR-1 leftover "audit IP/UA until PR-3" means deletion, not nulling.
+- The purge path is `SELECT audit_chain_purge(<business id>, <cut-off>)`. It deletes the longest prefix of that business's chain that is entirely older than the cut-off, so what remains still starts right after the anchor.
+- The guard refuses any row inside the one-year term, which fails the whole call (`AUDIT_IN_TERM`). A row-level trigger moves `audit_chain_heads.anchor_*` to the newest purged row, and verification restarts there.
+- A plain `DELETE` of sealed rows past the term is also accepted by the guard, for the owner. With the role split the retention role has no DELETE grant, only `EXECUTE` on the purge. Deleting an old row from the middle of a chain leaves a gap the verifier reports.
+- **Never UPDATE audit rows to redact them.** Delete whole rows past the term. The PR-1 leftover "audit IP/UA until PR-3" means deletion, not nulling.
+
+### What stays for the term (erasure exception)
+
+- `audit_logs.ip_address`, `user_agent`, `user_id` (pointing at the anonymised tombstone) and `details` (already redacted of contact keys by the PR-1 extension) can't be changed or deleted for one year.
+- The basis is DPDP Rules 2025 Rule 6(1)(e) and Rule 8(3) (logs kept a year) and CERT-In direction (iv). Name this exception in the privacy notice and DSR replies (PR-4/PR-5) **[legal]**.
+- Free text that enters an audit row must be scrubbed first. The MCP/assistant outcome `error` goes through `scrubContactDetails` (emails and phone-like runs removed, 200 characters).
+- `audit_logs.user_id` keeps its `ON DELETE SET NULL` FK. A hard delete of a user with audit rows therefore fails with `AUDIT_APPEND_ONLY`, which is what we want. No code hard-deletes users: PR-1 erasure and the admin delete both update in place.
 
 ## Database roles (staging/production, optional script)
 
@@ -83,11 +91,11 @@ sha256( 'luna-audit-v1' | f(prev_hash) | f(chain_seq) | f(id) | f(restaurant_id)
 |---|---|
 | owner (migrations, e.g. `luna_owner`) | Everything. Owns the tables, triggers and the `SECURITY DEFINER` functions. Used only by `migrate deploy` and break-glass. |
 | `luna_app` (the API's `DATABASE_URL`) | Normal DML on business tables. On `audit_logs` and `platform_audit_logs`: **INSERT and SELECT only**. No UPDATE, DELETE or TRUNCATE. It seals and verifies only through `audit_chain_seal` / `audit_chain_verify` (definer functions). |
-| `luna_retention` (the PR-3 purge job) | SELECT and DELETE on `audit_logs`. The guard still limits it to sealed rows past the term. |
+| `luna_retention` (the PR-3 purge job) | SELECT on `audit_logs` and EXECUTE on `audit_chain_purge`. No direct DELETE. The guard still limits the purge to sealed rows past the term. |
 
 With the split in place:
 - the app can't edit or delete audit rows even if SQL injection or a code bug tried;
-- `SET luna.audit_maintenance = 'on'` does nothing for it, because it has no UPDATE or DELETE privilege to unlock;
+- `SET luna.audit_maintenance = 'on'` does nothing for it: the guard honours it only when the session's login role owns the table, and the app has no UPDATE or DELETE privilege anyway. Only the sealer, which sets `luna.audit_sealing` inside its own definer function, may write chain columns. The definer functions are `REVOKE`d from `PUBLIC`;
 - only the owner can disable the triggers.
 
 **Not applied to the dev database `pos`**, where the app connects as the table owner. There the guard and the chain are the protection, and `luna.audit_maintenance` exists for test cleanup (`apps/api/test/helpers/audit-maintenance.ts`, `pos_test` only).

@@ -44,7 +44,7 @@
   <div class="flex min-w-0 flex-col gap-0.5 text-sm" aria-live="polite">
     {#if report?.ok}
       <span class="flex items-center gap-1.5 font-medium text-success-soft-foreground">
-        <Icon name="two-factor" size={16} /> Intact
+        <Icon name="permission" size={16} /> Intact
       </span>
       <span class="text-muted-foreground">
         {fmt.format(report.checked)}
@@ -71,7 +71,7 @@
     {/if}
   </div>
   <Button variant="outline" size="sm" loading={busy} onclick={check} class="shrink-0">
-    <Icon name="two-factor" size={16} />
+    <Icon name="permission" size={16} />
     {report ? 'Check again' : 'Verify integrity'}
   </Button>
 </div>

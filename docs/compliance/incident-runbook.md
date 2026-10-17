@@ -82,7 +82,7 @@ One person may hold several roles. The Incident Lead and the person doing contai
 - **Logs:** export the API, proxy and auth logs for the window from the log store (`cert-in-hygiene.md` §2). CERT-In may ask for them and they must exist for 180 days. Put a legal hold on that range so retention doesn't delete it.
 - **Hosts:** snapshot or image a compromised VM or container before stopping it. Keep a list of hashes of what you collected.
 - **People:** write down who did what, when, in the incident channel. The channel export becomes part of the record.
-- **Never** copy guest or staff personal data into the incident chat, tickets or the register. Use ids, counts and categories. The register's free text goes into owners' emails as written.
+- **Never** copy guest or staff personal data into the incident chat, tickets or the register. Use ids, counts and categories. The register strips anything that looks like an email or phone number from its free text, and the rest goes into owners' emails as written.
 
 ### 5.2 Assess
 - What data, whose (role, §3), how many people (counts), which businesses (ids), since when.
