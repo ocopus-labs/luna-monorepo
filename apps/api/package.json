@@ -35,6 +35,7 @@
     "@ai-sdk/mcp": "^2.0.67",
     "@ai-sdk/openai-compatible": "^3.0.63",
     "@dodopayments/better-auth": "^1.6.6",
+    "@fontsource/noto-sans-devanagari": "5.3.0",
     "@keyv/redis": "^5.1.6",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@nest-lab/throttler-storage-redis": "^1.2.0",
