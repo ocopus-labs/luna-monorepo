@@ -227,6 +227,14 @@ function canvasJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   });
 }
 
+/** This browser can't draw the stands (no canvas, or no oklch() colours). */
+export class StandsUnsupportedError extends Error {
+  constructor() {
+    super('stands-unsupported');
+    this.name = 'StandsUnsupportedError';
+  }
+}
+
 /** The stands for `tables` as one PDF. */
 export async function buildStandsPdf(
   tables: readonly StandTable[],
@@ -243,7 +251,12 @@ export async function buildStandsPdf(
   canvas.width = Math.round(mm(STAND_SIZE_MM.width + o.bleedMm * 2));
   canvas.height = Math.round(mm(STAND_SIZE_MM.height + o.bleedMm * 2));
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('This browser can’t draw the stands');
+  if (!ctx) throw new StandsUnsupportedError();
+  // The palette is oklch(); a browser that can't paint it would silently
+  // keep the last colour and print a wrong page. Refuse instead.
+  ctx.fillStyle = '#000000';
+  ctx.fillStyle = o.palette.accent;
+  if (ctx.fillStyle === '#000000') throw new StandsUnsupportedError();
   const pages: PdfImagePage[] = [];
   for (const table of tables) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);

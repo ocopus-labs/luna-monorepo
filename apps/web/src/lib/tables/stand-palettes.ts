@@ -3,7 +3,7 @@ import type { BusinessPalette } from '@ocopus/domain/browser';
 /**
  * The colours a printed table stand uses: always the business palette's
  * **light** values (paper is light whatever theme the manager's screen is
- * in), copied from `packages/ui/src/styles.css`. `stand-palettes.test.ts`
+ * in), copied from `packages/ui/src/styles.css`. `stand-pdf.test.ts`
  * fails when they drift from the stylesheet.
  *
  * ground = `--background`, ink = `--foreground`, accent = `--primary`,

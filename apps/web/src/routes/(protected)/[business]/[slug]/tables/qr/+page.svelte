@@ -13,7 +13,7 @@
   /**
    * Table QR codes (TBL-FR-15; brief §7): every table with its code, Create
    * missing (never changes an existing link), print sheets, links as CSV,
-   * and Rotate for one table behind a warning (Q57). Codes are drawn locally
+   * and Reset links for one table behind a warning (Q57). Codes are drawn locally
    * from the table's link, its permanent short link (PR D1). Download stands
    * makes the printable table stands as a PDF, drawn in the browser so Hindi
    * and Marathi names print correctly.
@@ -65,7 +65,7 @@
         description: 'Old links stop working. The printed code on the table keeps working.',
       });
     } catch (failure) {
-      toast.error("Couldn't rotate the code", { description: writeMessage(failure) });
+      toast.error("Couldn't reset the links", { description: writeMessage(failure) });
     } finally {
       rotating = false;
       refresh();
@@ -102,7 +102,12 @@
         description: bleedMm ? '105 × 154 mm with 3 mm bleed, one table per page.' : '105 × 154 mm, one table per page.',
       });
     } catch (failure) {
-      toast.error("Couldn't make the stands", { description: failure instanceof Error ? failure.message : 'Try again.' });
+      toast.error("Couldn't make the stands", {
+        description:
+          failure instanceof Error && failure.name === 'StandsUnsupportedError'
+            ? 'This browser can’t draw them. Update it, or use Print instead.'
+            : 'Try again. If it keeps failing, use Print instead.',
+      });
     } finally {
       standsBusy = false;
     }
