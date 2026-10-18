@@ -31,6 +31,8 @@ export interface PlatformAuditEntry {
     | 'device'
     // The breach register (compliance PR-6).
     | 'security_incident'
+    // A data-subject request in the ledger (compliance PR-4).
+    | 'privacy_request'
     // A sub-processor change announced to owners (compliance PR-5).
     | 'subprocessor'
     // A storefront account refused for age (compliance PR-5).

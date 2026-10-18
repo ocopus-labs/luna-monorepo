@@ -295,11 +295,13 @@ export async function eraseCustomer(
   businessId: string,
   customerId: string,
   confirmName: string,
+  /** The open privacy request this erase answers; the ledger closes it (compliance PR-4). */
+  requestId?: string,
 ): Promise<EraseResult> {
   return unwrap(
     client.api.POST('/api/v1/business/{businessId}/customers/{customerId}/erase', {
       params: { path: { businessId, customerId } },
-      body: { confirmName },
+      body: { confirmName, ...(requestId ? { requestId } : {}) },
     }),
   );
 }
@@ -313,10 +315,12 @@ export async function fetchCustomerDataExport(
   client: PolicyClient,
   businessId: string,
   customerId: string,
+  /** The open privacy request this export answers; the ledger closes it (compliance PR-4). */
+  requestId?: string,
 ): Promise<string> {
   const data = await unwrap(
     client.api.GET('/api/v1/business/{businessId}/customers/{customerId}/data-export', {
-      params: { path: { businessId, customerId } },
+      params: { path: { businessId, customerId }, ...(requestId ? { query: { requestId } } : {}) },
     }),
   );
   return JSON.stringify(data, null, 2);

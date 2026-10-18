@@ -73,6 +73,7 @@
         { href: '/admin/ai', label: 'AI providers', icon: 'assistant' },
         { href: '/admin/audit', label: 'Audit log', icon: 'history' },
         { href: '/admin/incidents', label: 'Incidents', icon: 'security' },
+        { href: '/admin/privacy-requests', label: 'Privacy requests', icon: 'privacy' },
         { href: '/admin/settings', label: 'Maintenance', icon: 'maintenance' },
       ],
     },

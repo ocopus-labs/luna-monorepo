@@ -8,8 +8,13 @@ export {
   statutoryInvoiceSql,
   utcTimestamp,
 } from './statutory-invoice';
-export { eraseGuestsForRetention } from './erase-guests';
+export {
+  eraseGuestsForRetention,
+  readStatutoryTaxIds,
+  restoreStatutoryTaxIds,
+} from './erase-guests';
 export type {
   RetentionEraseScope,
   RetentionEraseSummary,
+  StatutoryTaxId,
 } from './erase-guests';

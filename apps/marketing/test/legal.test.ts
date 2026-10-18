@@ -31,6 +31,10 @@ describe('legal pages', () => {
     expect(html.match(/\{[a-zA-Z]+\}/g) ?? []).toEqual([]);
   });
 
+  it('links the privacy request form in the web app (compliance PR-4)', () => {
+    expect(brandText('<p>Use our {requestForm}.</p>')).toMatch(/<a href="https?:\/\/[^"]+\/privacy\/request">request form<\/a>/);
+  });
+
   it('marks [bracketed] gaps so a draft shows what is still to fill', () => {
     expect(brandText('<p>[Grievance Officer name]</p>')).toContain('<span class="placeholder">[Grievance Officer name]</span>');
   });

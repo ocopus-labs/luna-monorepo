@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../../lib/tenant';
 import { decryptCustomerPii } from '../../lib/crypto';
+import { recordFulfilledDsr, truncateIp } from '../../lib/privacy';
 
 /**
  * GDPR data portability (Article 20) for end-customer accounts. Returns a single
@@ -125,20 +126,49 @@ export class EndCustomerDataExportService {
         take: 10000,
       });
 
-      this.logger.log(
-        `Generated data export for end-customer ${endCustomerId}`,
-      );
+      // Reviews they wrote of dishes (compliance PR-4).
+      const reviews = await this.prisma.menuItemReview.findMany({
+        where: { endCustomerId },
+        select: {
+          restaurantId: true,
+          menuItemId: true,
+          orderId: true,
+          rating: true,
+          comment: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10000,
+      });
+
+      // The ledger (compliance PR-4): answered on the spot.
+      const request = await recordFulfilledDsr(this.prisma, {
+        subjectKind: 'end_customer',
+        subjectId: endCustomerId,
+        kind: 'access',
+        channel: 'self_service',
+      });
+      this.logger.log(`Generated data export for an end-customer`);
 
       return {
         exportedAt: new Date().toISOString(),
+        requestReference: request.reference,
         profile: ec,
-        sessions: { count: sessions.length, records: sessions },
+        // The network only, never the full address (compliance PR-4).
+        sessions: {
+          count: sessions.length,
+          records: sessions.map((x) => ({
+            ...x,
+            ipAddress: truncateIp(x.ipAddress),
+          })),
+        },
         addresses: { count: addresses.length, records: addresses },
         businessProfiles: {
           count: profiles.length,
           records: profiles.map((p) => decryptCustomerPii(p)),
         },
         orders: { count: orders.length, records: orders },
+        reviews: { count: reviews.length, records: reviews },
         couponRedemptions: {
           count: couponUses.length,
           records: couponUses.map((r) => ({

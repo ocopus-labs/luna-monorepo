@@ -89,7 +89,7 @@ You can:
 - **Name someone** to exercise these rights for you if you die or cannot act.
 - **Complain.** Write to the Grievance Officer first. If you are not satisfied with our answer, you can complain to the Data Protection Board of India.
 
-Write to {grievanceEmail} for anything you can't do in the app.
+Use our {requestForm} or write to {grievanceEmail} for anything you can't do in the app. We check your email address, give you a reference and answer within 90 days (one month if you are in the EU or UK).
 
 ## Children
 
@@ -99,7 +99,7 @@ Write to {grievanceEmail} for anything you can't do in the app.
 
 When you order at a table, order online, join a waitlist or book a table at a restaurant that uses {name}, **that restaurant** decides what it collects and why, and is responsible for it. We store and process those details on its behalf, only on its instructions and under our data processing terms with it.
 
-Under every name and phone field you will see a line naming the restaurant and linking to a page about its use of your details, with its privacy contact. To see, correct or erase what a restaurant holds about you, or to stop its offers, **ask the restaurant**: its staff can export or erase your record. If you cannot reach it, write to {grievanceEmail} and we will pass your request on and help it answer.
+Under every name and phone field you will see a line naming the restaurant and linking to a page about its use of your details, with its privacy contact. To see, correct or erase what a restaurant holds about you, or to stop its offers, **ask the restaurant**: its staff can export or erase your record. If you cannot reach it, use our {requestForm} (name the restaurant) or write to {grievanceEmail}: we pass your request on, tell its owners the deadline and help it answer.
 
 What we do for restaurants, as their processor: we encrypt guests' phone numbers, emails and addresses and every copy of them, mask them in staff screens, send no guest details in notifications or to the devices tills use offline, send campaign email only to guests who agreed (each with an unsubscribe link), and tell it about a breach without undue delay. When a restaurant closes its account, it has {closingDays} days to export its data or change its mind; then we automatically erase its guests' personal data and every copy, keeping only what tax law requires on its invoices.
 

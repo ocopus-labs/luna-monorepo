@@ -10,6 +10,9 @@ export {
   MergeFieldChoicesDto,
   MergePreviewQueryDto,
 } from './merge-customers.dto';
-export { EraseCustomerDto } from './erase-customer.dto';
+export {
+  CustomerDataExportQueryDto,
+  EraseCustomerDto,
+} from './erase-customer.dto';
 export { PhoneLookupDto } from './phone-lookup.dto';
 export * from './customer-response.dto';

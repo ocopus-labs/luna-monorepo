@@ -471,6 +471,7 @@ export class AdminService {
         createdAt: true,
         updatedAt: true,
         featureGraceExpiresAt: true,
+        legalHoldUntil: true,
         // Members: role and status; emails masked (BE-PA-21).
         businessUsers: {
           select: {

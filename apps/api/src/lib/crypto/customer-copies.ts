@@ -39,6 +39,31 @@ async function phoneIndexesByBusiness(
   return new Map([...out].map(([k, v]) => [k, [...v]]));
 }
 
+/**
+ * Every phone blind index one guest's copies may carry in their business
+ * (compliance PR-4: the guest DSR export finds walk-in orders, reservations
+ * and waitlist entries by it, exactly as the erase does).
+ */
+export async function guestPhoneIndexes(
+  tx: Pick<Tx, 'customer'>,
+  restaurantId: string,
+  customerId: string,
+): Promise<string[]> {
+  const byBusiness = await phoneIndexesByBusiness(tx, {
+    restaurantId,
+    id: customerId,
+  });
+  return byBusiness.get(restaurantId) ?? [];
+}
+
+/** The order filter for a guest's walk-in copies (same business, by phone index). */
+export function guestWalkInOrders(
+  restaurantId: string,
+  indexes: string[],
+): Prisma.OrderWhereInput | null {
+  return indexes.length ? ordersByPhoneIndex(restaurantId, indexes) : null;
+}
+
 /** Orders of one business whose sealed contact carries one of these indexes. */
 function ordersByPhoneIndex(
   restaurantId: string,
@@ -81,6 +106,8 @@ export async function redactCustomerCopies(
   payments: number;
   deliveries: number;
   receipts: number;
+  /** Orders whose statutory invoice kept the recipient (`keepStatutory`). */
+  statutoryKept?: number;
 }> {
   let orderWhere: Prisma.OrderWhereInput;
   if ('customerIds' in scope) {
@@ -193,6 +220,7 @@ export async function redactCustomerCopies(
     payments: payments.count + kept.payments,
     deliveries: deliveries.count,
     receipts: receipts.count,
+    ...(opts.keepStatutory && { statutoryKept: kept.orders }),
   };
 }
 

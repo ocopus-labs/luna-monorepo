@@ -354,6 +354,9 @@ export const UI_CAPABILITIES = {
   'settings.apiKeys.read': op('api-keys'),
   'settings.apiKeys.write': op('api-keys', 'POST'),
   'settings.assistantUsage': op('agent/usage'),
+  /** Guests' privacy requests (compliance PR-4): owners and managers answer them. */
+  'settings.privacyRequests.read': op('privacy-requests'),
+  'settings.privacyRequests.write': op('privacy-requests/:id', 'PATCH'),
   'settings.billing.read': op('billing/subscription'),
   'settings.billing.write': op('billing/checkout', 'POST'),
   'settings.billing.invoices': op('billing/invoices'),

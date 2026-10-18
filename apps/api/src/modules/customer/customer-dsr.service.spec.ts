@@ -1,7 +1,12 @@
 import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CustomerDsrService, eraseKey, sameName } from './customer-dsr.service';
-import { encryptField, encryptJsonField } from 'src/lib/crypto';
+import {
+  encryptField,
+  encryptJsonField,
+  sealContact,
+  sealText,
+} from 'src/lib/crypto';
 
 /**
  * Per-business data-subject requests (customers-brief §10, BE-CUS-15).
@@ -18,6 +23,11 @@ const TEST_ENC_KEY = '0123456789abcdef'.repeat(4);
 const TEST_INDEX_KEY = 'test-blind-index-key-32-chars-min!!';
 const MANAGER = { userId: 'u-m', role: 'manager' };
 
+const sqlOf = (call: unknown[]): string => {
+  const [strings, ...values] = call as [TemplateStringsArray, ...unknown[]];
+  return Prisma.sql(strings, ...(values as Prisma.Sql[])).text;
+};
+
 const rejectionOf = (p: Promise<unknown>): Promise<HttpException> =>
   p.then(
     () => {
@@ -31,8 +41,16 @@ function makeMocks(
     customer?: Record<string, unknown> | null;
     points?: number;
     account?: boolean;
+    /** Order ids whose invoice legally keeps the recipient (CGST Rule 46). */
+    statutory?: string[];
+    /** Buyers whose GSTIN is kept. */
+    keepTaxIds?: { id: string; restaurant_id: string; tax_id: string }[];
+    /** An open ledger request (null: none). */
+    openRequest?: Record<string, unknown> | null;
   } = {},
 ) {
+  const sqlText = (args: unknown[]) =>
+    (args[0] as TemplateStringsArray).join('?');
   const customer =
     opts.customer === undefined
       ? {
@@ -51,8 +69,32 @@ function makeMocks(
           updatedAt: new Date('2026-02-01T00:00:00Z'),
         }
       : opts.customer;
+  const ledgerRow = {
+    id: 'dsr-1',
+    reference: 'DSR-20261018-0001',
+  };
+  const dataSubjectRequest = {
+    create: jest.fn().mockResolvedValue(ledgerRow),
+    updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    findFirst: jest
+      .fn()
+      .mockResolvedValue(
+        opts.openRequest === undefined
+          ? { id: 'dsr-open', reference: 'DSR-20261001-AAAA', status: 'open' }
+          : opts.openRequest,
+      ),
+  };
   const tx = {
-    $queryRaw: jest.fn().mockResolvedValue([]),
+    $queryRaw: jest.fn((...args: unknown[]) => {
+      const q = sqlText(args);
+      if (q.includes('c."tax_id"'))
+        return Promise.resolve(opts.keepTaxIds ?? []);
+      if (q.includes('SELECT o."id" FROM "orders"')) {
+        return Promise.resolve((opts.statutory ?? []).map((id) => ({ id })));
+      }
+      return Promise.resolve([]);
+    }),
+    dataSubjectRequest,
     $executeRaw: jest.fn().mockResolvedValue(1),
     loyaltyAccount: {
       findFirst: jest
@@ -92,10 +134,68 @@ function makeMocks(
     },
     reservation: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
     waitlistEntry: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-    auditLog: { create: jest.fn().mockResolvedValue({}) },
+    auditLog: { create: jest.fn().mockResolvedValue({ id: 'a-1' }) },
   };
   const prisma = {
-    customer: { findFirst: jest.fn().mockResolvedValue(customer) },
+    dataSubjectRequest,
+    customer: {
+      findFirst: jest.fn().mockResolvedValue(customer),
+      // The guest's phone blind index (walk-ins, bookings: compliance PR-4).
+      findMany: jest.fn().mockResolvedValue([
+        {
+          restaurantId: 'r-1',
+          phone: encryptField('+919876543210'),
+          phoneIndex: 'idx-1',
+        },
+      ]),
+    },
+    reservation: {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          id: 'res-1',
+          customerName: 'Asha Rao',
+          customerPhone: sealText('+919876543210'),
+          customerEmail: sealText('asha@x.in'),
+          partySize: 4,
+          reservationDate: '2026-10-20',
+          reservationTime: '20:00',
+          status: 'confirmed',
+          createdAt: new Date('2026-10-10T00:00:00Z'),
+        },
+      ]),
+    },
+    waitlistEntry: {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          id: 'w-1',
+          customerName: 'Asha Rao',
+          customerPhone: sealText('+919876543210'),
+          partySize: 2,
+          status: 'seated',
+          joinedAt: new Date('2026-10-11T19:00:00Z'),
+        },
+      ]),
+    },
+    delivery: {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          orderId: 'o-1',
+          status: 'delivered',
+          customerName: 'Asha Rao',
+          customerPhone: sealText('+919876543210'),
+          customerAddress: sealText('12 MG Road'),
+        },
+      ]),
+    },
+    receiptDelivery: {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          orderId: 'o-1',
+          channel: 'email',
+          recipient: sealText('asha@x.in'),
+        },
+      ]),
+    },
     campaignRecipient: {
       findMany: jest.fn().mockResolvedValue([
         {
@@ -141,6 +241,22 @@ function makeMocks(
           status: 'completed',
           paymentStatus: 'paid',
           pricing: { total: 512.5 },
+          customerId: 'c-1',
+          customerInfo: sealContact({
+            name: 'Asha Rao',
+            phone: '+919876543210',
+          }),
+          createdAt: new Date(),
+        },
+        {
+          id: 'o-2',
+          orderNumber: 'ORD-2',
+          orderType: 'takeaway',
+          status: 'completed',
+          paymentStatus: 'paid',
+          pricing: { total: 90 },
+          customerId: null,
+          customerInfo: sealContact({ name: 'Asha', phone: '+919876543210' }),
           createdAt: new Date(),
         },
       ]),
@@ -288,6 +404,7 @@ describe('CustomerDsrService', () => {
       expect(tx.order.updateMany.mock.calls[0][0].data).toEqual({
         customerInfo: { name: 'Erased customer' },
         deliveryAddress: null,
+        deliveryNotes: null,
       });
       // Reservations and waitlist entries (no customer id) by the phone
       // blind index, in this business only (compliance PR-2).
@@ -412,22 +529,32 @@ describe('CustomerDsrService', () => {
         tier: 'Silver',
         ledger: [{ type: 'earn', points: 420, balance: 420, orderId: 'o-1' }],
       });
-      expect(out.orders).toEqual([
+      expect(out.orders[0]).toEqual(
         expect.objectContaining({
           id: 'o-1',
           orderNumber: 'ORD-1',
           total: 512.5,
         }),
-      ]);
+      );
       expect(out).toHaveProperty('appointments');
       // No ciphertext envelope leaks into the export.
       expect(JSON.stringify(out)).not.toMatch(
         /[A-Za-z0-9+/]{22}==:[A-Za-z0-9+/]{22}==:/,
       );
-      // Every read is tenant-scoped.
-      expect(prisma.order.findMany.mock.calls[0][0].where).toMatchObject({
+      // Every read is tenant-scoped: linked orders, plus walk-in orders
+      // carrying the guest's phone index (compliance PR-4).
+      expect(prisma.order.findMany.mock.calls[0][0].where).toEqual({
         restaurantId: 'r-1',
-        customerId: 'c-1',
+        deletedAt: null,
+        OR: [
+          { customerId: 'c-1' },
+          {
+            restaurantId: 'r-1',
+            OR: expect.arrayContaining([
+              { customerInfo: { path: ['phoneIndex'], equals: 'idx-1' } },
+            ]),
+          },
+        ],
       });
       expect(prisma.loyaltyAccount.findFirst.mock.calls[0][0].where).toEqual({
         restaurantId: 'r-1',
@@ -454,9 +581,9 @@ describe('CustomerDsrService', () => {
     });
 
     it('writes a customer.data_export audit with no PII', async () => {
-      const { service, prisma } = makeMocks();
+      const { service, tx } = makeMocks();
       await service.exportData('r-1', 'c-1', MANAGER);
-      const audit = prisma.auditLog.create.mock.calls[0][0].data;
+      const audit = tx.auditLog.create.mock.calls[0][0].data;
       expect(audit).toMatchObject({
         action: 'customer.data_export',
         resourceId: 'c-1',
@@ -472,6 +599,212 @@ describe('CustomerDsrService', () => {
       });
       const err = await rejectionOf(service.exportData('r-1', 'c-1', MANAGER));
       expect(err.getResponse()).toMatchObject({ code: 'CUSTOMER_ERASED' });
+    });
+  });
+
+  describe('guest DSR v2 (compliance PR-4)', () => {
+    it('exports reservations, waitlist, walk-in orders, deliveries and receipts found by the phone index, opened', async () => {
+      const { service, prisma } = makeMocks();
+      const out = await service.exportData('r-1', 'c-1', MANAGER);
+
+      expect(prisma.reservation.findMany.mock.calls[0][0].where).toEqual({
+        restaurantId: 'r-1',
+        phoneIndex: { in: expect.arrayContaining(['idx-1']) },
+      });
+      expect(prisma.waitlistEntry.findMany.mock.calls[0][0].where).toEqual({
+        restaurantId: 'r-1',
+        phoneIndex: { in: expect.arrayContaining(['idx-1']) },
+      });
+      expect(prisma.delivery.findMany.mock.calls[0][0].where).toEqual({
+        restaurantId: 'r-1',
+        orderId: { in: ['o-1', 'o-2'] },
+      });
+      expect(out.reservations).toEqual([
+        expect.objectContaining({
+          id: 'res-1',
+          customerPhone: '+919876543210',
+          customerEmail: 'asha@x.in',
+        }),
+      ]);
+      expect(out.waitlist).toEqual([
+        expect.objectContaining({ id: 'w-1', customerPhone: '+919876543210' }),
+      ]);
+      expect(out.deliveries).toEqual([
+        expect.objectContaining({
+          customerPhone: '+919876543210',
+          customerAddress: '12 MG Road',
+        }),
+      ]);
+      expect(out.receipts).toEqual([
+        expect.objectContaining({ recipient: 'asha@x.in' }),
+      ]);
+      // The walk-in order is included and marked as not linked; its sealed
+      // contact copy is opened, without the blind index.
+      expect(out.orders.map((o) => [o.id, o.linked])).toEqual([
+        ['o-1', true],
+        ['o-2', false],
+      ]);
+      expect(out.orders[1].contact).toMatchObject({ phone: '+919876543210' });
+      expect(out.orders[1].contact).not.toHaveProperty('phoneIndex');
+      // No ciphertext envelope reaches the export.
+      expect(JSON.stringify(out)).not.toMatch(/"v1:[^"]+:[^"]+:[^"]+:/);
+    });
+
+    it('records the export in the ledger as answered on the spot, citing the audit row', async () => {
+      const { service, tx } = makeMocks();
+      const out = await service.exportData('r-1', 'c-1', MANAGER);
+      expect(tx.dataSubjectRequest.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          subjectKind: 'guest',
+          subjectId: 'c-1',
+          restaurantId: 'r-1',
+          kind: 'access',
+          channel: 'admin',
+          status: 'completed',
+          resolution: 'fulfilled',
+          handledBy: 'u-m',
+          auditRef: 'audit_logs:a-1',
+        }),
+      });
+      expect(out.requestReference).toBe('DSR-20261018-0001');
+      // The ledger row holds no PII.
+      const row = tx.dataSubjectRequest.create.mock.calls[0][0].data;
+      expect(JSON.stringify(row)).not.toMatch(/Asha|9876|asha@/i);
+    });
+
+    it('closes the open request it answers, scoped to the business', async () => {
+      const { service, prisma, tx } = makeMocks();
+      await service.exportData('r-1', 'c-1', MANAGER, {
+        requestId: 'dsr-open',
+      });
+      expect(
+        prisma.dataSubjectRequest.findFirst.mock.calls[0][0].where,
+      ).toEqual({
+        id: 'dsr-open',
+        restaurantId: 'r-1',
+        status: { in: ['open', 'in_progress'] },
+      });
+      expect(tx.dataSubjectRequest.create).not.toHaveBeenCalled();
+      const close = tx.dataSubjectRequest.updateMany.mock.calls.at(-1)![0];
+      expect(close.where).toMatchObject({
+        id: 'dsr-open',
+        restaurantId: 'r-1',
+      });
+      expect(close.data).toMatchObject({
+        status: 'completed',
+        resolution: 'fulfilled',
+        handledBy: 'u-m',
+        auditRef: 'audit_logs:a-1',
+      });
+    });
+
+    it("refuses another business's (or a closed) request id with 404 before reading anything", async () => {
+      const { service, prisma } = makeMocks({ openRequest: null });
+      const err = await rejectionOf(
+        service.exportData('r-1', 'c-1', MANAGER, { requestId: 'dsr-x' }),
+      );
+      expect(err.getStatus()).toBe(404);
+      expect(err.getResponse()).toMatchObject({
+        code: 'PRIVACY_REQUEST_NOT_FOUND',
+      });
+      expect(prisma.order.findMany).not.toHaveBeenCalled();
+      const erase = makeMocks({ openRequest: null });
+      const e2 = await rejectionOf(
+        erase.service.erase('r-1', 'c-1', 'Asha Rao', MANAGER, {
+          requestId: 'dsr-x',
+        }),
+      );
+      expect(e2.getStatus()).toBe(404);
+      expect(erase.prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('erase keeps the recipient on a CGST Rule 46 invoice and the buyer GSTIN, then reports a partial erase', async () => {
+      const keep = [
+        { id: 'c-1', restaurant_id: 'r-1', tax_id: 'v1:k:sealed-gstin' },
+      ];
+      const { service, tx } = makeMocks({
+        statutory: ['o-1'],
+        keepTaxIds: keep,
+      });
+
+      const res = await service.erase(
+        'r-1',
+        'c-1',
+        'Asha Rao',
+        MANAGER,
+        {},
+        new Date('2026-10-18T00:00:00Z'),
+      );
+
+      // The statutory check is the shared Rule 46 SQL, inside the 8-year term.
+      const statutory = tx.$queryRaw.mock.calls.find((c) =>
+        sqlOf(c).includes('SELECT o."id" FROM "orders"'),
+      )!;
+      expect(sqlOf(statutory)).toContain('"invoice_number" IS NOT NULL');
+      expect(sqlOf(statutory)).toContain(`"status" <> 'cancelled'`);
+      // That order keeps name and address: only the contact keys go.
+      const keptUpdate = tx.$executeRaw.mock.calls.find((c) =>
+        sqlOf(c).includes('UPDATE "orders" SET'),
+      )!;
+      expect(sqlOf(keptUpdate)).toContain('"customer_info" - ');
+      // …and is not in the full redaction.
+      expect(
+        tx.order.updateMany.mock.calls.some((c) => 'customerInfo' in c[0].data),
+      ).toBe(false);
+      // The GSTIN goes back after the crypto-erase nulled it.
+      const restore = tx.$executeRaw.mock.calls.findIndex((c) =>
+        sqlOf(c).includes('SET "tax_id" ='),
+      );
+      const erase = tx.$executeRaw.mock.calls.findIndex((c) =>
+        sqlOf(c).includes(`'REDACTED-' || md5("id")`),
+      );
+      expect(restore).toBeGreaterThan(erase);
+      expect(res).toMatchObject({ statutoryInvoicesKept: 1, gstinsKept: 1 });
+      expect(tx.dataSubjectRequest.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          kind: 'erasure',
+          resolution: 'partially_fulfilled',
+          auditRef: 'audit_logs:a-1',
+        }),
+      });
+    });
+
+    it('erase without a statutory invoice is a full erase, and clears the guest feedback', async () => {
+      const { service, tx } = makeMocks();
+      const res = await service.erase('r-1', 'c-1', 'Asha Rao', MANAGER);
+      expect(res).toMatchObject({ statutoryInvoicesKept: 0, gstinsKept: 0 });
+      // Linked orders and walk-in orders carrying the phone index.
+      const feedback = tx.order.updateMany.mock.calls.find(
+        (c) => c[0].data.feedback === Prisma.DbNull,
+      )![0];
+      expect(feedback.where).toMatchObject({
+        restaurantId: 'r-1',
+        OR: [
+          { customerId: 'c-1' },
+          expect.objectContaining({ restaurantId: 'r-1' }),
+        ],
+      });
+      expect(tx.dataSubjectRequest.create.mock.calls[0][0].data).toMatchObject({
+        kind: 'erasure',
+        resolution: 'fulfilled',
+      });
+    });
+
+    it('a request closed by someone else meanwhile undoes the export (404, transaction rolled back)', async () => {
+      const { service, tx } = makeMocks();
+      tx.dataSubjectRequest.updateMany.mockResolvedValue({ count: 0 });
+      const err = await rejectionOf(
+        service.exportData('r-1', 'c-1', MANAGER, { requestId: 'dsr-open' }),
+      );
+      expect(err.getStatus()).toBe(404);
+      // Rebinding the subject only ever touches an open request.
+      expect(
+        tx.dataSubjectRequest.updateMany.mock.calls[0][0].where,
+      ).toMatchObject({
+        id: 'dsr-open',
+        restaurantId: 'r-1',
+        status: { in: ['open', 'in_progress'] },
+      });
     });
   });
 });

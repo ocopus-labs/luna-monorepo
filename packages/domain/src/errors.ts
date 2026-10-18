@@ -534,6 +534,53 @@ export const ERROR_CODES = {
     description:
       'A breach-register change was refused (compliance PR-6): confirmed before detected, an unknown business id, closing without closure notes, clearing a required time, or notifying owners with no affected business.',
   },
+  PRIVACY_REQUEST_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'request',
+    description:
+      'No privacy request with that id (compliance PR-4), or none open for this business when a guest export or erase names one.',
+  },
+  PRIVACY_REQUEST_INVALID: {
+    httpStatus: 400,
+    area: 'request',
+    description:
+      'A privacy-request change was refused: an unknown status or resolution, closing without a resolution, or reopening a closed request.',
+  },
+  PRIVACY_REQUEST_LIMIT: {
+    httpStatus: 429,
+    area: 'rate-limit',
+    description: 'Too many privacy requests from this email address today; try again tomorrow or write to the grievance officer.',
+  },
+  PRIVACY_CODE_INVALID: {
+    httpStatus: 400,
+    area: 'request',
+    description: 'The email code for a privacy request is wrong. The body says how many tries are left.',
+  },
+  PRIVACY_CODE_EXPIRED: {
+    httpStatus: 410,
+    area: 'request',
+    description: 'The email code for a privacy request expired or ran out of tries; send the form again.',
+  },
+  DATA_EXPORT_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'account',
+    description: 'No data export with that id for the signed-in user, or the link token is wrong.',
+  },
+  DATA_EXPORT_EXPIRED: {
+    httpStatus: 410,
+    area: 'account',
+    description: 'The data export link expired and the file was deleted; request a new export.',
+  },
+  DATA_EXPORT_NOT_READY: {
+    httpStatus: 409,
+    area: 'account',
+    description: 'The data export is still being prepared (or failed); the body carries its status.',
+  },
+  LEGAL_HOLD_INVALID: {
+    httpStatus: 400,
+    area: 'request',
+    description: 'A legal hold must end in the future and within ten years, with a reason code.',
+  },
   IMPERSONATION_READ_ONLY: {
     httpStatus: 403,
     area: 'access',

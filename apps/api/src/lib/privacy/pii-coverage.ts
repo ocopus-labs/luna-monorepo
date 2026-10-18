@@ -1,0 +1,177 @@
+/**
+ * The "write, export, erase" triad, mechanically (compliance PR-4): every
+ * Prisma model that holds personal data (a person-identifying field or a key
+ * to a person) is listed here, in the export map, the erase map, or the
+ * allowlist with the reason it is in neither. `pii-coverage.spec.ts` parses
+ * `prisma/schema.prisma`, finds those models itself and fails when one is
+ * missing, when an entry names a model that no longer exists, or when the
+ * cited source file doesn't actually touch the model.
+ *
+ * Paths are relative to `apps/api/src`. `evidence` is the text that proves
+ * the file reads or writes the model; it defaults to the Prisma accessor
+ * (`.customerConsent.`). Use a raw-SQL table name or a relation key when the
+ * model is reached that way.
+ */
+
+export interface CoverageRef {
+  file: string;
+  evidence?: string;
+}
+
+/** Export paths: the three DSR exports. */
+const STAFF_EXPORT = 'modules/auth/data-export.service.ts';
+const GUEST_EXPORT = 'modules/customer/customer-dsr.service.ts';
+const END_CUSTOMER_EXPORT =
+  'modules/customer-auth/end-customer-data-export.service.ts';
+
+/** Erase paths: staff anonymisation, the guest erase (and its shared helpers), end-customer erasure, retention. */
+const STAFF_ERASE = 'modules/auth/anonymization.service.ts';
+const GUEST_ERASE = 'modules/customer/customer-dsr.service.ts';
+const GUEST_COPIES = 'lib/crypto/customer-copies.ts';
+const GUEST_PII = 'lib/crypto/customer-pii.ts';
+const CONSENTS = 'modules/customer/customer-consent.service.ts';
+const END_CUSTOMER_ERASE =
+  'modules/customer-auth/end-customer-anonymization.service.ts';
+const RETENTION = 'modules/retention/retention-sweeps.ts';
+
+const r = (file: string, evidence?: string): CoverageRef =>
+  evidence ? { file, evidence } : { file };
+
+export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
+  {
+    User: [r(STAFF_EXPORT)],
+    ConsentRecord: [r(STAFF_EXPORT)],
+    TeamInvitation: [r(STAFF_EXPORT)],
+    BusinessUser: [r(STAFF_EXPORT)],
+    FranchiseUser: [r(STAFF_EXPORT)],
+    Session: [r(STAFF_EXPORT)],
+    Device: [r(STAFF_EXPORT)],
+    PushSubscription: [r(STAFF_EXPORT)],
+    NotificationRecipient: [r(STAFF_EXPORT)],
+    DailySummaryDelivery: [r(STAFF_EXPORT, 'deliveries: {')],
+    AgentSession: [r(STAFF_EXPORT)],
+    AgentMessage: [r(STAFF_EXPORT, 'messages: {')],
+    AgentConsent: [r(STAFF_EXPORT)],
+    StaffShift: [r(STAFF_EXPORT)],
+    Shift: [r(STAFF_EXPORT)],
+    LeaveRequest: [r(STAFF_EXPORT)],
+    OvertimeLog: [r(STAFF_EXPORT)],
+    StaffCommission: [r(STAFF_EXPORT)],
+    StaffFavorite: [r(STAFF_EXPORT)],
+    ManagerApproval: [r(STAFF_EXPORT)],
+    ApiKey: [r(STAFF_EXPORT)],
+    Subscription: [r(STAFF_EXPORT)],
+    PlatformInvoice: [r(STAFF_EXPORT)],
+    PlatformAuditLog: [r(STAFF_EXPORT)],
+    AuditLog: [r(STAFF_EXPORT)],
+    Order: [r(STAFF_EXPORT), r(GUEST_EXPORT), r(END_CUSTOMER_EXPORT)],
+    Payment: [r(STAFF_EXPORT)],
+
+    Customer: [r(GUEST_EXPORT), r(END_CUSTOMER_EXPORT)],
+    CustomerConsent: [r(GUEST_EXPORT, 'this.consents.list'), r(CONSENTS)],
+    CustomerConsentEvent: [r(CONSENTS)],
+    LoyaltyAccount: [r(GUEST_EXPORT)],
+    CouponRedemption: [r(GUEST_EXPORT), r(END_CUSTOMER_EXPORT)],
+    CampaignRecipient: [r(GUEST_EXPORT)],
+    Appointment: [r(GUEST_EXPORT)],
+    Reservation: [r(GUEST_EXPORT)],
+    WaitlistEntry: [r(GUEST_EXPORT)],
+    Delivery: [r(GUEST_EXPORT)],
+    ReceiptDelivery: [r(GUEST_EXPORT)],
+
+    EndCustomer: [r(END_CUSTOMER_EXPORT)],
+    EndCustomerSession: [r(END_CUSTOMER_EXPORT)],
+    EndCustomerAddress: [r(END_CUSTOMER_EXPORT)],
+    MenuItemReview: [r(END_CUSTOMER_EXPORT)],
+  };
+
+export const DSR_ERASE_MAP: Readonly<Record<string, readonly CoverageRef[]>> = {
+  User: [r(STAFF_ERASE)],
+  ConsentRecord: [r(STAFF_ERASE), r(RETENTION, 'consent_records')],
+  TeamInvitation: [r(STAFF_ERASE)],
+  BusinessUser: [r(STAFF_ERASE)],
+  FranchiseUser: [r(STAFF_ERASE)],
+  ManagerPin: [r(STAFF_ERASE)],
+  Session: [r(STAFF_ERASE), r(RETENTION, 'FROM "session"')],
+  Account: [r(STAFF_ERASE)],
+  Verification: [r(STAFF_ERASE)],
+  TwoFactor: [r(STAFF_ERASE)],
+  Device: [r(STAFF_ERASE)],
+  DevicePinUser: [r(STAFF_ERASE)],
+  PushSubscription: [r(STAFF_ERASE)],
+  DeviceToken: [r(STAFF_ERASE)],
+  NotificationLog: [r(STAFF_ERASE), r(RETENTION, 'notification_logs')],
+  NotificationRecipient: [r(STAFF_ERASE)],
+  DailySummaryDelivery: [r(STAFF_ERASE, '.notificationRecipient.deleteMany')],
+  ApiKey: [r(STAFF_ERASE)],
+  AgentSession: [r(STAFF_ERASE)],
+  AgentMessage: [r(STAFF_ERASE, '.agentSession.deleteMany')],
+  AgentToolCall: [r(STAFF_ERASE)],
+  AgentFeedback: [r(STAFF_ERASE)],
+  AgentConsent: [r(STAFF_ERASE)],
+  AiAllowanceLedger: [r(STAFF_ERASE)],
+  DataExportJob: [r(STAFF_ERASE)],
+  AuditLog: [r(RETENTION, 'audit_logs')],
+  Order: [r(GUEST_COPIES), r(STAFF_ERASE, '"orders"')],
+  Payment: [r(GUEST_COPIES)],
+
+  Customer: [r(GUEST_PII, '"customers"'), r(END_CUSTOMER_ERASE)],
+  CustomerConsent: [r(CONSENTS), r(GUEST_COPIES, 'customer_consents')],
+  CustomerConsentEvent: [
+    r(CONSENTS),
+    r(GUEST_COPIES, 'customer_consent_events'),
+  ],
+  LoyaltyAccount: [r(GUEST_ERASE), r(GUEST_COPIES, 'loyalty_accounts')],
+  CouponRedemption: [r(GUEST_ERASE)],
+  CampaignRecipient: [r(GUEST_ERASE)],
+  Reservation: [r(GUEST_COPIES)],
+  WaitlistEntry: [r(GUEST_COPIES)],
+  Delivery: [r(GUEST_COPIES)],
+  ReceiptDelivery: [r(GUEST_COPIES), r(RETENTION, 'receipt_deliveries')],
+
+  EndCustomer: [r(END_CUSTOMER_ERASE)],
+  EndCustomerSession: [r(END_CUSTOMER_ERASE)],
+  EndCustomerAccount: [r(END_CUSTOMER_ERASE)],
+  EndCustomerAddress: [r(END_CUSTOMER_ERASE)],
+  EndCustomerVerification: [r(END_CUSTOMER_ERASE)],
+  MenuItemReview: [r(END_CUSTOMER_ERASE)],
+};
+
+/**
+ * Models with personal data deliberately in neither map. Each reason says
+ * why: not a data subject's record, ids and codes only, or kept by law and
+ * reached another way. Adding a model here is a review decision.
+ */
+export const PII_COVERAGE_ALLOWLIST: Readonly<Record<string, string>> = {
+  // The business's own address and contact data, not a person's; erased by
+  // tenant offboarding (compliance PR-3).
+  Restaurant: "the business's own address; offboarding handles it",
+  // A supplier's business contact, the restaurant's own records.
+  Supplier:
+    "a supplier's business contact, entered and deleted by the restaurant",
+  // A rider record the restaurant keeps as employer (name, phone); not a
+  // Luna account. The restaurant edits or deletes it in Delivery.
+  DeliveryDriver: "the restaurant's own rider record; edited or deleted there",
+  // The public request form's sealed contact details: the request itself,
+  // kept with the ledger row as proof of handling.
+  PrivacyRequestIntake:
+    'the request itself (sealed): unverified ones deleted after 48 h, details removed a year after closing (PrivacyRequestService.purgeIntakes)',
+  // The ledger: ids and codes only, no PII; kept as proof.
+  DataSubjectRequest: 'the DSR ledger itself; ids and codes only',
+  // Ids and amounts of a pending approval, expiring in minutes.
+  ManagerApprovalRequest:
+    'a pending approval (ids, amounts), expires in minutes',
+  // Signed offline sale commands: the business's sales record (ids only for
+  // the actor), kept for audit like the orders they made.
+  SyncCommand: "the business's signed sale commands; actor is an id only",
+  // That Luna sent an owner a sub-processor notice: ids and status.
+  NoticeDelivery: 'a sent-notice record (ids, status)',
+  // Which announcements a user dismissed: ids only.
+  AnnouncementDismissal: 'dismissed announcement ids',
+  // A short-lived admin step-up mark, deleted with its session.
+  PlatformStepUp: 'short-lived, deleted with the session',
+  // Assistant message counts per day (no content), for the allowance.
+  AgentUsageDaily: 'daily message counts, no content',
+  // That a breach notice went to an owner: user id and status only.
+  SecurityIncidentNotice: 'a sent breach-notice record (user id, status)',
+};

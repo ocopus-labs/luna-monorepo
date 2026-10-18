@@ -667,6 +667,11 @@
         "reason": "feature_disabled",
         "write": false
       },
+      "privacy-requests": {
+        "read": true,
+        "reason": null,
+        "write": true
+      },
       "billing": {
         "read": true,
         "reason": null,

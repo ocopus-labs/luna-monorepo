@@ -1030,6 +1030,12 @@
           "id": {
             "type": "string"
           },
+          "legalHoldUntil": {
+            "description": "While in the future: no audit purge and no offboarding (compliance PR-3/PR-4).",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "liveSubscriptionId": {
             "nullable": true,
             "type": "string"
@@ -1088,6 +1094,7 @@
           "createdAt",
           "updatedAt",
           "featureGraceExpiresAt",
+          "legalHoldUntil",
           "owner",
           "businessUsers",
           "subscriptions",
@@ -10412,6 +10419,65 @@
         ],
         "type": "object"
       },
+      "CreateLoggedPrivacyRequestDto": {
+        "properties": {
+          "businessId": {
+            "description": "The restaurant answering as fiduciary (a guest's request).",
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "email",
+              "admin",
+              "phone",
+              "self_service",
+              "web_form",
+              "in_person"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "access",
+              "correction",
+              "erasure",
+              "grievance",
+              "nomination"
+            ],
+            "type": "string"
+          },
+          "receivedAt": {
+            "description": "When it arrived; default now. The deadline runs from here.",
+            "type": "string"
+          },
+          "regime": {
+            "enum": [
+              "dpdp",
+              "gdpr"
+            ],
+            "type": "string"
+          },
+          "subjectId": {
+            "description": "users.id, end_customers.id or customers.id when known. Must contain a\nletter, so a phone number can't be typed in: the ledger holds ids only.",
+            "type": "string"
+          },
+          "subjectKind": {
+            "enum": [
+              "unknown",
+              "staff",
+              "end_customer",
+              "guest"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "subjectKind",
+          "kind",
+          "channel"
+        ],
+        "type": "object"
+      },
       "CreateMenuItemDto": {
         "properties": {
           "barcode": {
@@ -11055,6 +11121,55 @@
         "required": [
           "reason",
           "dodoProductId"
+        ],
+        "type": "object"
+      },
+      "CreatePrivacyRequestDto": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "maxLength": 254,
+            "type": "string"
+          },
+          "inEuOrUk": {
+            "description": "They are in the EU or UK: GDPR's one month applies instead of DPDP's 90 days.",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "access",
+              "correction",
+              "erasure",
+              "grievance",
+              "nomination"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "description": "What they want; sealed at rest, shown only to whoever handles it.",
+            "maxLength": 2000,
+            "minLength": 10,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "restaurant": {
+            "description": "The restaurant they mean, as they know it (name or the link's slug). Empty: Luna.",
+            "maxLength": 120,
+            "type": "string"
+          },
+          "website": {
+            "description": "Left empty by people; bots fill it (the request is dropped silently).",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "kind",
+          "message"
         ],
         "type": "object"
       },
@@ -12084,6 +12199,13 @@
             },
             "type": "array"
           },
+          "deliveries": {
+            "description": "Delivery contact copies of the guest's orders.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
           "exportedAt": {
             "type": "string"
           },
@@ -12108,18 +12230,49 @@
           "profile": {
             "additionalProperties": true,
             "type": "object"
+          },
+          "receipts": {
+            "description": "Where receipts were sent.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "requestReference": {
+            "description": "The ledger request this export closed or recorded (compliance PR-4).",
+            "nullable": true,
+            "type": "string"
+          },
+          "reservations": {
+            "description": "Reservations found by the guest's phone (compliance PR-4).",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "waitlist": {
+            "description": "Waitlist entries found by the guest's phone.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "required": [
           "exportedAt",
           "business",
+          "requestReference",
           "profile",
           "consent",
           "loyalty",
           "orders",
           "appointments",
           "couponRedemptions",
-          "marketingEmails"
+          "marketingEmails",
+          "reservations",
+          "waitlist",
+          "deliveries",
+          "receipts"
         ],
         "type": "object"
       },
@@ -13116,20 +13269,97 @@
         ],
         "type": "object"
       },
-      "DataExportResponseDto": {
+      "DataExportJobDto": {
         "properties": {
-          "data": {
-            "additionalProperties": true,
-            "description": "The export document; save it as JSON.",
-            "type": "object"
+          "completedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
           },
-          "message": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "downloadedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "error": {
+            "description": "An error code when `failed`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "expiresAt": {
+            "description": "When the emailed link stops working and the file is deleted.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "nullable": true,
+            "type": "number"
+          },
+          "status": {
+            "description": "queued | running | ready | failed | expired",
             "type": "string"
           }
         },
         "required": [
+          "id",
+          "status",
+          "createdAt",
+          "completedAt",
+          "expiresAt",
+          "downloadedAt",
+          "sizeBytes",
+          "error"
+        ],
+        "type": "object"
+      },
+      "DataExportResponseDto": {
+        "properties": {
+          "job": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DataExportJobDto"
+              }
+            ],
+            "description": "The export being prepared; the link to the ZIP is emailed when it is ready."
+          },
+          "message": {
+            "type": "string"
+          },
+          "reused": {
+            "description": "True when an export already being prepared was returned instead of a new one.",
+            "type": "boolean"
+          }
+        },
+        "required": [
           "message",
-          "data"
+          "job",
+          "reused"
+        ],
+        "type": "object"
+      },
+      "DataExportStatusResponseDto": {
+        "properties": {
+          "job": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DataExportJobDto"
+              }
+            ],
+            "description": "The newest export, or null when none was asked for.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "job"
         ],
         "type": "object"
       },
@@ -14535,6 +14765,11 @@
             "description": "The customer's name typed exactly (422 `ERASE_CONFIRMATION_MISMATCH`).",
             "maxLength": 255,
             "type": "string"
+          },
+          "requestId": {
+            "description": "The open privacy request this erase answers (compliance PR-4); closed by it.",
+            "format": "uuid",
+            "type": "string"
           }
         },
         "required": [
@@ -14556,6 +14791,10 @@
           "erased": {
             "type": "boolean"
           },
+          "gstinsKept": {
+            "description": "1 when the buyer's GSTIN stays for invoices inside their term.",
+            "type": "number"
+          },
           "orders": {
             "type": "number"
           },
@@ -14567,6 +14806,21 @@
           },
           "receipts": {
             "type": "number"
+          },
+          "requestReference": {
+            "description": "The ledger request this erase closed or recorded (compliance PR-4).",
+            "nullable": true,
+            "type": "string"
+          },
+          "reservations": {
+            "type": "number"
+          },
+          "statutoryInvoicesKept": {
+            "description": "Orders whose invoice kept the recipient's name and address (CGST Rule 46).",
+            "type": "number"
+          },
+          "waitlist": {
+            "type": "number"
           }
         },
         "required": [
@@ -14577,7 +14831,12 @@
           "orders",
           "payments",
           "deliveries",
-          "receipts"
+          "receipts",
+          "reservations",
+          "waitlist",
+          "statutoryInvoicesKept",
+          "gstinsKept",
+          "requestReference"
         ],
         "type": "object"
       },
@@ -18588,6 +18847,23 @@
         "required": [
           "message",
           "leaveRequest"
+        ],
+        "type": "object"
+      },
+      "LegalHoldResponseDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "legalHoldUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "legalHoldUntil"
         ],
         "type": "object"
       },
@@ -25194,6 +25470,371 @@
         ],
         "type": "object"
       },
+      "PrivacyRequestClockDto": {
+        "properties": {
+          "alertAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "daysRemaining": {
+            "nullable": true,
+            "type": "number"
+          },
+          "dueAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "description": "not_started | on_track | alert | overdue | closed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "dueAt",
+          "alertAt",
+          "daysRemaining"
+        ],
+        "type": "object"
+      },
+      "PrivacyRequestContactDto": {
+        "properties": {
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "message": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "restaurantHint": {
+            "description": "The restaurant they named, as typed.",
+            "nullable": true,
+            "type": "string"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "name",
+          "message",
+          "restaurantHint",
+          "verifiedAt"
+        ],
+        "type": "object"
+      },
+      "PrivacyRequestDetailDto": {
+        "properties": {
+          "alertSentAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "auditRef": {
+            "nullable": true,
+            "type": "string"
+          },
+          "businessName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "clock": {
+            "$ref": "#/components/schemas/PrivacyRequestClockDto"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "contact": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PrivacyRequestContactDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dueAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "handledBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "regime": {
+            "type": "string"
+          },
+          "resolution": {
+            "nullable": true,
+            "type": "string"
+          },
+          "restaurantId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subjectId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "subjectKind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "subjectKind",
+          "subjectId",
+          "restaurantId",
+          "businessName",
+          "kind",
+          "channel",
+          "regime",
+          "status",
+          "receivedAt",
+          "dueAt",
+          "closedAt",
+          "resolution",
+          "handledBy",
+          "alertSentAt",
+          "createdAt",
+          "clock",
+          "auditRef",
+          "contact"
+        ],
+        "type": "object"
+      },
+      "PrivacyRequestListDto": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PrivacyRequestRowDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "openCount": {
+            "description": "Open or in progress, whatever the filters.",
+            "type": "number"
+          },
+          "overdueCount": {
+            "description": "Past their deadline and still open, whatever the filters.",
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "total",
+          "page",
+          "limit",
+          "totalPages",
+          "asOf",
+          "openCount",
+          "overdueCount"
+        ],
+        "type": "object"
+      },
+      "PrivacyRequestResponseDto": {
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/PrivacyRequestDetailDto"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "type": "object"
+      },
+      "PrivacyRequestRowDto": {
+        "properties": {
+          "alertSentAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "businessName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "clock": {
+            "$ref": "#/components/schemas/PrivacyRequestClockDto"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dueAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "handledBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "regime": {
+            "type": "string"
+          },
+          "resolution": {
+            "nullable": true,
+            "type": "string"
+          },
+          "restaurantId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subjectId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "subjectKind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "subjectKind",
+          "subjectId",
+          "restaurantId",
+          "businessName",
+          "kind",
+          "channel",
+          "regime",
+          "status",
+          "receivedAt",
+          "dueAt",
+          "closedAt",
+          "resolution",
+          "handledBy",
+          "alertSentAt",
+          "createdAt",
+          "clock"
+        ],
+        "type": "object"
+      },
+      "PrivacyRequestSubmittedDto": {
+        "properties": {
+          "codeExpiresAt": {
+            "description": "When the code stops working.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "requestId": {
+            "description": "Pass to the verify call with the emailed code.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId",
+          "codeExpiresAt"
+        ],
+        "type": "object"
+      },
+      "PrivacyRequestVerifiedDto": {
+        "properties": {
+          "dueAt": {
+            "description": "The date we will answer by.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "reference": {
+            "description": "`DSR-YYYYMMDD-XXXX`: quote it when writing to us.",
+            "type": "string"
+          },
+          "restaurantName": {
+            "description": "The restaurant's name when it was routed there.",
+            "nullable": true,
+            "type": "string"
+          },
+          "routedTo": {
+            "description": "restaurant: passed to the restaurant that holds the data; luna: our grievance officer.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "dueAt",
+          "routedTo",
+          "restaurantName"
+        ],
+        "type": "object"
+      },
       "PrivacySettingsDto": {
         "properties": {
           "contactEmail": {
@@ -30333,6 +30974,30 @@
         },
         "required": [
           "status"
+        ],
+        "type": "object"
+      },
+      "SetLegalHoldDto": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "other",
+              "litigation",
+              "regulator",
+              "tax_audit",
+              "law_enforcement"
+            ],
+            "type": "string"
+          },
+          "until": {
+            "description": "ISO instant in the future (≤ 10 years); null clears the hold.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "until",
+          "reason"
         ],
         "type": "object"
       },
@@ -36456,6 +37121,46 @@
         },
         "type": "object"
       },
+      "UpdatePrivacyRequestDto": {
+        "properties": {
+          "assignToMe": {
+            "description": "Make the caller the handler.",
+            "type": "boolean"
+          },
+          "regime": {
+            "description": "Switch DPDP/GDPR while open; the deadline is recomputed from receipt.",
+            "enum": [
+              "dpdp",
+              "gdpr"
+            ],
+            "type": "string"
+          },
+          "resolution": {
+            "description": "Required when closing.",
+            "enum": [
+              "exempt",
+              "duplicate",
+              "withdrawn",
+              "fulfilled",
+              "partially_fulfilled",
+              "identity_not_verified",
+              "no_data",
+              "passed_to_restaurant"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "completed",
+              "in_progress",
+              "rejected",
+              "withdrawn"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdatePromotionDto": {
         "properties": {
           "active": {
@@ -38052,6 +38757,18 @@
         "type": "object"
       },
       "VerifyNotificationRecipientDto": {
+        "properties": {
+          "code": {
+            "pattern": "^\\d{6}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "VerifyPrivacyRequestDto": {
         "properties": {
           "code": {
             "pattern": "^\\d{6}$",
@@ -40606,6 +41323,47 @@
         ]
       }
     },
+    "/api/v1/admin/businesses/{id}/legal-hold": {
+      "put": {
+        "operationId": "AdminLegalHoldController_setLegalHold",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLegalHoldDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalHoldResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Set or clear a legal hold: no audit purge or offboarding until it ends",
+        "tags": [
+          "AdminLegalHold"
+        ]
+      }
+    },
     "/api/v1/admin/businesses/{id}/orders": {
       "get": {
         "operationId": "AdminController_getBusinessOrders",
@@ -41452,6 +42210,313 @@
         "summary": "A new version of a plan with subscribers (D22); step-up.",
         "tags": [
           "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/privacy-requests": {
+      "get": {
+        "operationId": "AdminPrivacyRequestController_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "schema": {
+              "enum": [
+                "createdAt",
+                "dueAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "open",
+                "completed",
+                "pending_verification",
+                "in_progress",
+                "rejected",
+                "withdrawn"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`active`: open or in progress (the default view of a queue).",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "closed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "access",
+                "correction",
+                "erasure",
+                "grievance",
+                "nomination"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subjectKind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "unknown",
+                "staff",
+                "end_customer",
+                "guest"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "enum": [
+                "email",
+                "admin",
+                "phone",
+                "self_service",
+                "web_form",
+                "in_person"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "regime",
+            "required": false,
+            "schema": {
+              "enum": [
+                "dpdp",
+                "gdpr"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only requests whose clock is in this state.",
+            "in": "query",
+            "name": "clock",
+            "required": false,
+            "schema": {
+              "enum": [
+                "alert",
+                "overdue",
+                "on_track"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestListDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Privacy requests, newest first, with their deadlines",
+        "tags": [
+          "AdminPrivacyRequest"
+        ]
+      },
+      "post": {
+        "operationId": "AdminPrivacyRequestController_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLoggedPrivacyRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Log a request that arrived by email, phone or in person",
+        "tags": [
+          "AdminPrivacyRequest"
+        ]
+      }
+    },
+    "/api/v1/admin/privacy-requests/{id}": {
+      "get": {
+        "operationId": "AdminPrivacyRequestController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "AdminPrivacyRequest"
+        ]
+      },
+      "patch": {
+        "operationId": "AdminPrivacyRequestController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePrivacyRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "AdminPrivacyRequest"
         ]
       }
     },
@@ -48758,6 +49823,16 @@
             "name": "customerId",
             "required": true,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The open privacy request this export answers (compliance PR-4); closed by it.",
+            "in": "query",
+            "name": "requestId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -59614,6 +60689,298 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/privacy-requests": {
+      "get": {
+        "operationId": "BusinessPrivacyRequestController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "schema": {
+              "enum": [
+                "createdAt",
+                "dueAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "open",
+                "completed",
+                "pending_verification",
+                "in_progress",
+                "rejected",
+                "withdrawn"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`active`: open or in progress (the default view of a queue).",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "closed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "access",
+                "correction",
+                "erasure",
+                "grievance",
+                "nomination"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subjectKind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "unknown",
+                "staff",
+                "end_customer",
+                "guest"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "enum": [
+                "email",
+                "admin",
+                "phone",
+                "self_service",
+                "web_form",
+                "in_person"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "regime",
+            "required": false,
+            "schema": {
+              "enum": [
+                "dpdp",
+                "gdpr"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only requests whose clock is in this state.",
+            "in": "query",
+            "name": "clock",
+            "required": false,
+            "schema": {
+              "enum": [
+                "alert",
+                "overdue",
+                "on_track"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestListDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BusinessPrivacyRequest"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/privacy-requests/{id}": {
+      "get": {
+        "operationId": "BusinessPrivacyRequestController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BusinessPrivacyRequest"
+        ]
+      },
+      "patch": {
+        "operationId": "BusinessPrivacyRequestController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePrivacyRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BusinessPrivacyRequest"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/purchase-orders": {
       "get": {
         "operationId": "PurchaseOrderController_findAll",
@@ -66550,6 +67917,79 @@
         ]
       }
     },
+    "/api/v1/privacy/requests": {
+      "post": {
+        "operationId": "PublicPrivacyRequestController_submit",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePrivacyRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestSubmittedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Send a privacy request; emails a code to confirm it",
+        "tags": [
+          "PublicPrivacyRequest"
+        ]
+      }
+    },
+    "/api/v1/privacy/requests/{id}/verify": {
+      "post": {
+        "operationId": "PublicPrivacyRequestController_verify",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyPrivacyRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestVerifiedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Confirm the emailed code; starts the clock and routes the request",
+        "tags": [
+          "PublicPrivacyRequest"
+        ]
+      }
+    },
     "/api/v1/public/business/{slug}/privacy": {
       "get": {
         "operationId": "BusinessPrivacyController_guestNotice",
@@ -67788,11 +69228,31 @@
       }
     },
     "/api/v1/users/me/export": {
+      "get": {
+        "operationId": "AuthController_exportStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportStatusResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The newest data export and its status.",
+        "tags": [
+          "Auth"
+        ]
+      },
       "post": {
         "operationId": "AuthController_exportData",
         "parameters": [],
         "responses": {
-          "201": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
@@ -67803,7 +69263,47 @@
             "description": ""
           }
         },
-        "summary": "Export all user data (GDPR Article 20 — Data Portability)",
+        "summary": "Ask for a copy of all account data (GDPR Art. 15/20, DPDP s.11;\ncompliance PR-4). 202: the ZIP is built in the background and a link\nthat works for 24 hours is emailed. Asking again while one is being\nprepared returns that one.",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/users/me/export/{id}/download": {
+      "get": {
+        "operationId": "AuthController_downloadExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "application/zip"
+          }
+        },
+        "summary": "Download the ZIP: only for the signed-in owner of the export, with the\ntoken from the emailed link, before it expires (404 / 410 / 409\n`DATA_EXPORT_*`). Audited.",
         "tags": [
           "Auth"
         ]

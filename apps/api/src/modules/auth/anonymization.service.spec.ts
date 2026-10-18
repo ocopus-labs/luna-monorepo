@@ -47,6 +47,8 @@ function erasureDefaults<T extends object>(tx: T) {
     purchaseReceipt: { updateMany: counted() },
     platformAuditLog: { create: jest.fn().mockResolvedValue({}) },
     franchise: { findMany: jest.fn().mockResolvedValue([]) },
+    dataExportJob: { deleteMany: counted() },
+    dataSubjectRequest: { updateMany: counted() },
     managerPin: { deleteMany: counted() },
     businessUser: { updateMany: counted() },
     franchiseUser: { updateMany: counted() },
@@ -81,6 +83,10 @@ function makePrisma(opts: {
       findMany: jest.fn().mockResolvedValue([]),
     },
     platformAuditLog: { create: jest.fn().mockResolvedValue({}) },
+    dataSubjectRequest: {
+      create: jest.fn().mockResolvedValue({ id: 'dsr-1' }),
+      updateMany: counted(),
+    },
   };
   return {
     ...prisma,
@@ -188,6 +194,18 @@ describe('AnonymizationService.requestDeletion', () => {
     expect(prisma.platformAuditLog.create).toHaveBeenCalledWith({
       data: requestedRow,
     });
+    // The ledger (compliance PR-4): a staff erasure request, in progress.
+    expect(prisma.dataSubjectRequest.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        subjectKind: 'staff',
+        subjectId: 'u-1',
+        kind: 'erasure',
+        channel: 'self_service',
+        status: 'in_progress',
+        receivedAt: ANY_DATE,
+        dueAt: ANY_DATE,
+      }),
+    });
     const requested = res.deletionRequestedAt;
     if (!requested) throw new Error('expected deletionRequestedAt');
     expect(requested.getTime()).toBeGreaterThanOrEqual(before);
@@ -236,6 +254,19 @@ describe('AnonymizationService.cancelDeletion', () => {
     });
     expect(prisma.platformAuditLog.create).toHaveBeenCalledWith({
       data: cancelledRow,
+    });
+    // The open erasure request is withdrawn in the ledger.
+    expect(prisma.dataSubjectRequest.updateMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        subjectKind: 'staff',
+        subjectId: 'u-1',
+        kind: 'erasure',
+        status: { in: ['open', 'in_progress'] },
+      }),
+      data: expect.objectContaining({
+        status: 'withdrawn',
+        resolution: 'withdrawn',
+      }),
     });
     expect(res).toEqual(
       expect.objectContaining({

@@ -60,11 +60,6 @@ export async function cancelAccountDeletion(client: PolicyClient): Promise<Delet
   );
 }
 
-/** `POST /users/me/export`: the export document, to be saved as JSON (AUTH-FR-28). */
-export async function exportAccountData(client: PolicyClient): Promise<unknown> {
-  return (await unwrap(client.api.POST('/api/v1/users/me/export'))).data;
-}
-
 /** The franchises the user belongs to, with `ownerId` for the deletion pre-check. */
 export async function fetchFranchiseOwnership(
   client: PolicyClient,

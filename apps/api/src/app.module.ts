@@ -91,6 +91,7 @@ import { SyncStateModule } from './modules/sync-state';
 import { TelemetryModule } from './modules/telemetry';
 import { AuditIntegrityModule } from './modules/audit-integrity';
 import { SecurityIncidentModule } from './modules/security-incident';
+import { PrivacyRequestModule } from './modules/privacy-request';
 import { RetentionModule } from './modules/retention';
 
 @Module({
@@ -157,6 +158,7 @@ import { RetentionModule } from './modules/retention';
     TelemetryModule,
     AuditIntegrityModule,
     SecurityIncidentModule,
+    PrivacyRequestModule,
     RetentionModule,
     MenuModule,
     OrderModule,
