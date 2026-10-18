@@ -64,3 +64,4 @@ run([vite, 'build'], () =>
   rmSync(join(root, 'src', '.spa-routes'), { recursive: true, force: true }),
 );
 run([join(root, 'scripts', 'check-client-bundle.mjs'), out]);
+run([join(root, 'scripts', 'bundle-report.mjs')]);
