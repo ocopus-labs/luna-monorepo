@@ -47,7 +47,7 @@ function withShortQrUrl<T>(source: T, presented: T): T {
   }
   return {
     ...presented,
-    qrCode: { ...(qr as object), url: shortTableUrl(shortCode) },
+    qrCode: { ...qr, url: shortTableUrl(shortCode) },
   };
 }
 

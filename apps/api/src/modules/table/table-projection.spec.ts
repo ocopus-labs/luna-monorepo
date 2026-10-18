@@ -301,7 +301,12 @@ describe('short links on table responses (PR D1)', () => {
   it.each(['staff', 'accountant'])(
     '%s never sees the short code or link',
     async (role) => {
-      const res = await withCode().findById('r-1', member(role), 't-1', session);
+      const res = await withCode().findById(
+        'r-1',
+        member(role),
+        't-1',
+        session,
+      );
       const json = JSON.stringify(res);
       expect(json).not.toContain('K7Q2M9XD');
       expect(json).not.toContain('qrCode');

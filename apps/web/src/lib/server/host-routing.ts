@@ -11,7 +11,9 @@ export interface HostRoutingConfig {
   readonly fetch?: typeof fetch;
 }
 
-type RoutingEvent = Pick<RequestEvent, 'url' | 'request' | 'route' | 'getClientAddress'>;
+type RoutingEvent = Pick<RequestEvent, 'url' | 'request' | 'getClientAddress'> & {
+  readonly route: { readonly id: string | null };
+};
 
 /**
  * Host routing (PR D1, domains-plan §3.3), the first thing `handle` does:

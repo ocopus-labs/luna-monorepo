@@ -146,7 +146,11 @@ describe('guestForwardHeaders: the guest address reaches the API, nothing else d
     const req = new Request('https://luna.menu/api/v1/maintenance', {
       headers: { 'x-forwarded-for': '6.6.6.6' },
     });
-    const h = guestForwardHeaders(req, { clientAddress: null, protocol: 'https:', host: 'luna.menu' });
+    const h = guestForwardHeaders(req, {
+      clientAddress: null,
+      protocol: 'https:',
+      host: 'luna.menu',
+    });
     expect(h.get('x-forwarded-for')).toBeNull();
   });
 });
@@ -154,12 +158,17 @@ describe('guestForwardHeaders: the guest address reaches the API, nothing else d
 describe('forwardGuestApi', () => {
   it('sends method, path, query and body to the API and passes redirects back unfollowed', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      expect(String(input)).toBe('http://api.internal:3000/api/customer-auth/callback/google?code=1');
+      expect(String(input)).toBe(
+        'http://api.internal:3000/api/customer-auth/callback/google?code=1',
+      );
       expect(init?.redirect).toBe('manual');
       expect(init?.method).toBe('GET');
       return new Response(null, {
         status: 302,
-        headers: { location: 'https://luna.menu/cafe-one', 'set-cookie': 'customer.session_token=z; Domain=.x.in; Path=/' },
+        headers: {
+          location: 'https://luna.menu/cafe-one',
+          'set-cookie': 'customer.session_token=z; Domain=.x.in; Path=/',
+        },
       });
     });
     const url = new URL('https://luna.menu/api/customer-auth/callback/google?code=1');
@@ -209,7 +218,11 @@ describe('routeByHost (hooks.server handle)', () => {
       const res = await routeByHost(event(href, id), 'guest', config);
       expect(res?.status).toBe(404);
     }
-    const api = await routeByHost(event('https://luna.menu/api/auth/get-session', null), 'guest', config);
+    const api = await routeByHost(
+      event('https://luna.menu/api/auth/get-session', null),
+      'guest',
+      config,
+    );
     expect(api?.status).toBe(404);
   });
 
@@ -237,16 +250,25 @@ describe('routeByHost (hooks.server handle)', () => {
   });
 
   it('app host: guest pages stay until GUEST_REDIRECT=on, then 301 to the short path', async () => {
-    const page = event('https://app.luna.com/order/cafe-one/T1?t=tok', '/(store)/order/[slug]/[table]');
+    const page = event(
+      'https://app.luna.com/order/cafe-one/T1?t=tok',
+      '/(store)/order/[slug]/[table]',
+    );
     expect(await routeByHost(page, 'app', config)).toBeNull();
     const on = { ...config, guestRedirect: true };
     const res = await routeByHost(page, 'app', on);
     expect(res?.status).toBe(301);
     expect(res?.headers.get('location')).toBe('https://luna.menu/cafe-one/T1?t=tok');
-    const short = await routeByHost(event('https://app.luna.com/t/K7Q2M9XD', '/(store)/t/[code]'), 'app', on);
+    const short = await routeByHost(
+      event('https://app.luna.com/t/K7Q2M9XD', '/(store)/t/[code]'),
+      'app',
+      on,
+    );
     expect(short?.headers.get('location')).toBe('https://luna.menu/t/K7Q2M9XD');
     // Staff pages and non-GET requests are never redirected.
-    expect(await routeByHost(event('https://app.luna.com/login', '/(auth)/login'), 'app', on)).toBeNull();
+    expect(
+      await routeByHost(event('https://app.luna.com/login', '/(auth)/login'), 'app', on),
+    ).toBeNull();
     expect(
       await routeByHost(
         event('https://app.luna.com/order/cafe-one/T1', '/(store)/order/[slug]/[table]', 'POST'),

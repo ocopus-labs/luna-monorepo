@@ -36,7 +36,9 @@
       />
     {:else}
       <ErrorState
-        title={data.state === 'busy' ? 'Too many scans just now' : 'We can’t open the menu right now'}
+        title={data.state === 'busy'
+          ? 'Too many scans just now'
+          : 'We can’t open the menu right now'}
         message={data.state === 'busy'
           ? 'Wait a few seconds and try again.'
           : 'Check your connection and try again.'}

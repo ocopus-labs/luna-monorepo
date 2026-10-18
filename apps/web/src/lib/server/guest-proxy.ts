@@ -46,9 +46,7 @@ export function guestApiAllowed(pathname: string): boolean {
 
 /** Customer cookies (`customer.*`, `__Secure-customer.*`) and the QR device id. */
 function isGuestCookie(name: string): boolean {
-  return (
-    name.startsWith('customer.') || name.startsWith('__Secure-customer.') || name === 'qr_did'
-  );
+  return name.startsWith('customer.') || name.startsWith('__Secure-customer.') || name === 'qr_did';
 }
 
 /** The `Cookie` header with only the guest cookies, or null. */

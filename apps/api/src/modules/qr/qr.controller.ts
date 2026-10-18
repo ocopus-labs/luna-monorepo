@@ -28,9 +28,7 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
 @Controller('business/:businessId/qr')
 @UsePipes(new ValidationPipe({ transform: true }))
 export class QrController {
-  constructor(
-    private readonly qrService: QrService,
-  ) {}
+  constructor(private readonly qrService: QrService) {}
 
   @Get('settings')
   @BusinessRoles(

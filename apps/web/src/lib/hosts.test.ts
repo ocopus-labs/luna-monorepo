@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax -- pins that API paths are never guest pages; nothing here calls the API */
 import { describe, expect, it } from 'vitest';
 import {
   fromGuestPath,
@@ -32,7 +33,10 @@ describe('resolveHost (PR D1)', () => {
   });
 
   it('two local hosts can stand in for the two domains', () => {
-    const local: HostConfig = { guestOrigin: 'http://127.0.0.1:5290', appOrigin: 'http://localhost:5290' };
+    const local: HostConfig = {
+      guestOrigin: 'http://127.0.0.1:5290',
+      appOrigin: 'http://localhost:5290',
+    };
     expect(resolveHost(u('http://127.0.0.1:5290/x'), local).kind).toBe('guest');
     expect(resolveHost(u('http://localhost:5290/x'), local).kind).toBe('app');
   });
@@ -114,7 +118,9 @@ describe('guestAwarePath and guestLink', () => {
     const path = '/order-online/cafe-one/checkout';
     expect(guestAwarePath(path, u('https://luna.menu/cafe-one'), GUEST)).toBe('/cafe-one/checkout');
     expect(guestAwarePath(path, u('https://app.luna.com/order-online/cafe-one'), GUEST)).toBe(path);
-    expect(guestAwarePath(path, u('http://localhost:5173/order-online/cafe-one'), SINGLE)).toBe(path);
+    expect(guestAwarePath(path, u('http://localhost:5173/order-online/cafe-one'), SINGLE)).toBe(
+      path,
+    );
   });
 
   it('absolute links: guest origin, else the app origin, else the page origin (unchanged)', () => {
@@ -122,7 +128,11 @@ describe('guestAwarePath and guestLink', () => {
       'https://luna.menu/cafe-one',
     );
     expect(
-      guestLink('/order-online/cafe-one', { guestOrigin: '', appOrigin: 'https://app.luna.com' }, 'x'),
+      guestLink(
+        '/order-online/cafe-one',
+        { guestOrigin: '', appOrigin: 'https://app.luna.com' },
+        'x',
+      ),
     ).toBe('https://app.luna.com/order-online/cafe-one');
     expect(guestLink('/order-online/cafe-one', SINGLE, 'http://localhost:5173')).toBe(
       'http://localhost:5173/order-online/cafe-one',
@@ -178,7 +188,11 @@ describe('guest env (PR D1)', () => {
   it('takes origins without a trailing slash and refuses paths or junk', async () => {
     const { validateEnv } = await import('./env-schema');
     const env = validateEnv(
-      { PUBLIC_GUEST_ORIGIN: 'https://luna.menu/', GUEST_REDIRECT: 'on', API_ORIGIN: 'http://api:3000' },
+      {
+        PUBLIC_GUEST_ORIGIN: 'https://luna.menu/',
+        GUEST_REDIRECT: 'on',
+        API_ORIGIN: 'http://api:3000',
+      },
       { production: true, dev: false },
     );
     expect(env.publicEnv.PUBLIC_GUEST_ORIGIN).toBe('https://luna.menu');
@@ -186,6 +200,8 @@ describe('guest env (PR D1)', () => {
     expect(() =>
       validateEnv({ PUBLIC_GUEST_ORIGIN: 'https://luna.menu/x' }, { production: false, dev: true }),
     ).toThrow();
-    expect(() => validateEnv({ GUEST_REDIRECT: 'yes' }, { production: false, dev: true })).toThrow();
+    expect(() =>
+      validateEnv({ GUEST_REDIRECT: 'yes' }, { production: false, dev: true }),
+    ).toThrow();
   });
 });

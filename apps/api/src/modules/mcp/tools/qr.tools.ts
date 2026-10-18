@@ -71,7 +71,7 @@ export function registerQrTools(server: McpServer, ctx: McpContext) {
   ) {
     server.tool(
       'generate-table-qr',
-      "Create the ordering QR code for a single table when it has none, and return its short link (<guest origin>/t/<code>) and image. An existing code is returned unchanged; printed codes keep working.",
+      'Create the ordering QR code for a single table when it has none, and return its short link (<guest origin>/t/<code>) and image. An existing code is returned unchanged; printed codes keep working.',
       {
         tableId: z.string().describe('The table UUID'),
       },

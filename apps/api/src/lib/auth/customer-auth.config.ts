@@ -30,8 +30,7 @@ export const createCustomerAuthConfig = (
     throw new Error('CUSTOMER_AUTH_SECRET environment variable is not set');
   }
 
-  const baseURL =
-    process.env.CUSTOMER_AUTH_BASE_URL || 'http://localhost:3000';
+  const baseURL = process.env.CUSTOMER_AUTH_BASE_URL || 'http://localhost:3000';
 
   return betterAuth({
     baseURL,
@@ -40,7 +39,9 @@ export const createCustomerAuthConfig = (
     // The guest origin (PR D1) runs the storefront: its pages call this
     // handler through the guest host's same-origin `/api` forward, so the
     // browser's Origin is the guest origin.
-    trustedOrigins: [...new Set([baseURL, ...frontendOrigins(), guestOrigin()])],
+    trustedOrigins: [
+      ...new Set([baseURL, ...frontendOrigins(), guestOrigin()]),
+    ],
 
     // See auth.config.ts: cast normalizes the Prisma adapter's nested
     // `@better-auth/core` type to the top-level one, avoiding a non-portable

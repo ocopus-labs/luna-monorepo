@@ -51,7 +51,14 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
   ctx.fill();
@@ -213,7 +220,10 @@ function canvasJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
 }
 
 /** The stands for `tables` as one PDF. */
-export async function buildStandsPdf(tables: readonly StandTable[], o: StandOptions): Promise<Blob> {
+export async function buildStandsPdf(
+  tables: readonly StandTable[],
+  o: StandOptions,
+): Promise<Blob> {
   const family = o.fontFamily;
   await Promise.all(
     [400, 500, 600, 700, 800].map((w) =>

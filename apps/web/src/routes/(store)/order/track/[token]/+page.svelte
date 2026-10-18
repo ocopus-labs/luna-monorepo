@@ -492,8 +492,10 @@
       >
         {#snippet actions()}
           {#if expired?.slug}
-            <Button variant="outline" class="rounded-full" href={storePath(`/order-online/${expired.slug}`)}
-              >Order again</Button
+            <Button
+              variant="outline"
+              class="rounded-full"
+              href={storePath(`/order-online/${expired.slug}`)}>Order again</Button
             >
           {/if}
         {/snippet}
@@ -998,8 +1000,10 @@
             <Button variant="link" class="h-11 px-0" href={menuHref}>Order more</Button>
           {/if}
           {#if order.isTerminal && order.business && !tableQr}
-            <Button variant="link" class="h-11 px-0" href={storePath(`/order-online/${order.business.slug}`)}
-              >Order again</Button
+            <Button
+              variant="link"
+              class="h-11 px-0"
+              href={storePath(`/order-online/${order.business.slug}`)}>Order again</Button
             >
           {/if}
           <Button variant="link" class="h-11 px-0 text-muted-foreground" onclick={refresh}
