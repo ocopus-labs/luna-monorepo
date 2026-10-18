@@ -155,6 +155,26 @@ app got wrong. The packages below are planned for phase P4/P6 and may not exist 
   review and the `ui-convention-enforcer` agent enforce this.
 - **Loading**: structure-mirroring `Skeleton`/`Shimmer` inside a `Section` boundary.
 
+### Guest pages (storefront customization)
+- The owner's settings are `settings.storefront` (versioned section; rules, limits and the
+  public projection in `packages/domain/src/storefront.ts`, accent maths in
+  `storefront-theme.ts`). API: `apps/api/src/modules/storefront` (Settings › Guest pages,
+  cover upload into `storefront-covers/<businessId>/`) and `src/lib/storefront` (the public
+  slice inside the online config, table info, tracker and privacy payloads; no extra query).
+- Owner text is plain text: the service runs `cleanGuestText` (bidi/control characters out,
+  length caps) and the guest pages render it as text nodes. Don't put `@Sanitize()` on that
+  controller (it ate "<12") and never render storefront text with `{@html}` or into CSS: the
+  theme reaches `<html>` only as numbers and enums (`$lib/store/guest-theme.ts`).
+- Guest rendering: `$lib/store/` (`StoreMenuView`, `StoreInfoSheet`, `StoreFooter`); the
+  settings screen and its same-origin preview frame: `$lib/settings/guest/` and
+  `settings/guest-pages/`. Strings: i18n areas `store` and `settings`.
+- Takedown: `POST /admin/businesses/:id/storefront/reset` (`AdminStorefrontController`, super
+  admin, reason code, platform audit in the same transaction) clears the cover, announcement,
+  about, links and featured title. Owner help: `docs/help/guest-pages.md`. New image presets
+  need `tools/cloudinary/allow-presets.mjs --apply` (see `docs/api-audit/PRE-DEPLOY-CHECKS.md` §4).
+- E2E: `tests/e2e/guest-customization.spec.ts` (GC2, needs a guest-host server and a second
+  server with no guest host), `guest-settings.spec.ts` (GC3), `guest-polish.spec.ts` (GC4).
+
 ### Per-PR checklist (web)
 `pnpm turbo run typecheck test build --filter=web...` green · per-file eslint and prettier on
 touched files (watch the CRLF gotcha: this environment writes CRLF but the repo is LF).
