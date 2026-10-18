@@ -75,6 +75,16 @@ English is the base locale: a key missing from `hi.json`/`mr.json` compiles to t
 
 **Status at PR 2: every hi and mr string (shell, auth, staff operations, API errors) is a first draft by the build agent and needs native-speaker review.**
 
+## Printed tickets and bills (PR 3)
+
+The `print_` area holds the printed words; `@ocopus/print` itself carries no catalogue and takes a `labels` object (client-core `kotLabels(locale)` builds it with `{ locale }`, so a kitchen printer prints its own language whatever the screen shows).
+
+- **KOT = the printing device's language** (decision D2): each printer can be set to a language (`/device/printers` › a printer › Ticket language); otherwise it follows this device. The whole ticket is in it: fixed words, the order type, removals (`print_without`: "No onion", "बिना onion", "onion नको"; the ingredient stays the menu's word) and the item name when the menu has a translation (PR 4's `translations`), else the stored name. The browser KOT (`KotTicket.svelte`) uses the screen's language.
+- **Bills = English + a local line** (decision D1, `billLocalLine`, on by default): under the English, the item's name in the receipt printer's language (only when the menu has a different one) and `print_receipt_thanks`. GSTIN, bill and invoice numbers, dates, tax lines and amounts never change and stay Latin text with 0–9.
+- **Hindi and Marathi print as images.** No ESC/POS code page has Devanagari, so the hybrid encoder (`encodeHybrid`) draws only those lines as `GS v 0` bands on a canvas, after loading the bundled Noto Sans Devanagari, and keeps every Latin line as text (an English ticket is byte-for-byte the text one). A device that can't draw (no canvas) prints English.
+- **API PDFs stay English** (plan R6). Devanagari names and the ₹ sign in them are set in an embedded Noto Sans Devanagari subset (`@fontsource/noto-sans-devanagari`), since Helvetica has neither. The API's thermal `PrintService` is text-only and English.
+- Check shapes without a printer: `node apps/web/scripts/print-preview.mjs <dir>` renders en/hi/mr KOTs and bills at 58 and 80 mm in headless Chromium through the real encoder.
+
 ## Bundle and offline
 
 - Messages compile to one ES module per message (`outputStructure: 'message-modules'`), each holding its en/hi/mr text. A route chunk carries only the messages it calls: the login page's chunk has auth words, not POS words.
