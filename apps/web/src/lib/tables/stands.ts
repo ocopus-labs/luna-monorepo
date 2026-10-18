@@ -163,8 +163,10 @@ function drawStand(
   ctx.font = labelFont;
   const label = 'TABLE';
   const labelW = ctx.measureText(label).width + label.length * ptSize(8) * 0.12;
-  const namePt = fitFont(ctx, table.name, 800, 17, family, maxText - labelW - mm(12), 9);
-  const nameW = ctx.measureText(table.name).width;
+  // "Table 12" under a "TABLE" label reads twice: print "12".
+  const name = table.name.replace(/^table\s+/i, '') || table.name;
+  const namePt = fitFont(ctx, name, 800, 17, family, maxText - labelW - mm(12), 9);
+  const nameW = ctx.measureText(name).width;
   const pillH = ptSize(namePt) + mm(3.4);
   const pillW = labelW + mm(2.2) + nameW + mm(10);
   ctx.fillStyle = P.ink;
@@ -182,7 +184,7 @@ function drawStand(
   ctx.globalAlpha = 1;
   x += mm(2.2);
   ctx.font = `800 ${ptSize(namePt)}px ${family}`;
-  ctx.fillText(table.name, x, baseline);
+  ctx.fillText(name, x, baseline);
   ctx.textAlign = 'center';
   y += pillH;
 
