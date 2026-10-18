@@ -647,20 +647,26 @@ export interface PublicStorefront {
     readonly address?: string;
     readonly map?: { readonly lat: number; readonly lng: number };
   };
-  /** Show the opening hours block (the page already has `businessHours`). */
+  /**
+   * Show the opening hours block. The online config sends `businessHours`
+   * only when this is on (or Guest pages was never set up); the QR payload
+   * only when it is on. Open/closed is computed by the API either way.
+   */
   readonly showHours: boolean;
   readonly social: readonly { readonly platform: SocialPlatform; readonly url: string }[];
   readonly links: readonly StorefrontLink[];
   /**
-   * The owner's picks, or null (then the page keeps its tag heuristic). The
+   * The owner's picks, or null (then the page falls back to its own
+   * suggestions: dishes tagged best/popular/chef, then the top rated, then
+   * those with a photo, up to six). The
    * page shows only ids present in the menu it loaded, which is itself
    * filtered to what is on sale, so a deleted or hidden dish drops out.
    */
   readonly featured: { readonly title: string | null; readonly itemIds: readonly string[] } | null;
   /**
    * Show a recommended row at all on this surface (`surfaces.*.featured`):
-   * the owner's picks when set, else the page's tag heuristic. False hides
-   * the row.
+   * the owner's picks when set, else the page's suggestions. False hides the
+   * row.
    */
   readonly recommended: boolean;
   readonly quickActions: boolean;

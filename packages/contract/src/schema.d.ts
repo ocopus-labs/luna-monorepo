@@ -809,6 +809,27 @@ export interface paths {
         patch: operations["AdminController_updateBusinessStatus"];
         trace?: never;
     };
+    "/api/v1/admin/businesses/{id}/storefront/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Reset guest page branding": clears the cover, announcement, about text,
+         *     social and extra links and the featured title of one business. A reason
+         *     code is required; the platform audit row commits with the reset.
+         */
+        post: operations["AdminStorefrontController_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/businesses/{id}/transfer-ownership": {
         parameters: {
             query?: never;
@@ -11647,6 +11668,21 @@ export interface components {
             email: string;
             id: string;
             name: string | null;
+        };
+        AdminResetStorefrontDto: {
+            /** @description A note for the audit (ticket, complaint reference). Needed for `other`. */
+            note?: string;
+            /**
+             * @description Why: goes on the platform audit row.
+             * @enum {string}
+             */
+            reasonCode: "other" | "impersonation" | "complaint" | "phishing_or_malware" | "offensive_content" | "legal_order";
+        };
+        AdminResetStorefrontResponseDto: {
+            /** @description The `settings.storefront` keys the reset changed (empty: nothing to clear). */
+            clearedKeys: string[];
+            /** @description The `storefront` section version after the reset. */
+            version: number;
         };
         AdminSubscriptionBillingDetailsDto: {
             /** @description First two and last characters only. */
@@ -24067,6 +24103,31 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AdminStorefrontController_reset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminResetStorefrontDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminResetStorefrontResponseDto"];
+                };
             };
         };
     };

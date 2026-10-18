@@ -177,6 +177,26 @@ export async function setAdminBusinessStatus(
   );
 }
 
+export type AdminStorefrontResetBody = Schema<'AdminResetStorefrontDto'>;
+export type AdminStorefrontResetResult = Schema<'AdminResetStorefrontResponseDto'>;
+
+/**
+ * Guest page takedown (GC4): clears a business's cover, announcement, about
+ * text, links and featured title. Super admin; a reason code, audited.
+ */
+export function resetAdminStorefront(
+  client: PolicyClient,
+  id: string,
+  body: AdminStorefrontResetBody,
+): Promise<AdminStorefrontResetResult> {
+  return unwrap(
+    client.api.POST('/api/v1/admin/businesses/{id}/storefront/reset', {
+      params: { path: { id } },
+      body,
+    }),
+  );
+}
+
 export async function transferAdminBusiness(
   client: PolicyClient,
   id: string,

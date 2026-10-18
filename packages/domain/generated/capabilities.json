@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 783,
+  "routeCount": 784,
   "routes": [
     {
       "method": "GET",
@@ -1170,6 +1170,34 @@
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/businesses/:id/storefront/reset",
+      "routePath": "/admin/businesses/:id/storefront/reset",
+      "controller": "AdminStorefrontController",
+      "handler": "reset",
+      "file": "src/modules/admin/admin-storefront.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 10,
+          "ttl": 60000
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },

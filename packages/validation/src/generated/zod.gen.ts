@@ -515,6 +515,23 @@ export const zAdminOverviewDto = z.object({
     recentUsers: z.array(zAdminRecentUserDto)
 });
 
+export const zAdminResetStorefrontDto = z.object({
+    note: z.string().min(3).max(500).optional(),
+    reasonCode: z.enum([
+        'other',
+        'impersonation',
+        'complaint',
+        'phishing_or_malware',
+        'offensive_content',
+        'legal_order'
+    ])
+});
+
+export const zAdminResetStorefrontResponseDto = z.object({
+    clearedKeys: z.array(z.string()),
+    version: z.number()
+});
+
 export const zAdminSubscriptionBillingDetailsDto = z.object({
     gstinMasked: z.string().nullable(),
     legalName: z.string().nullable(),
@@ -11670,6 +11687,14 @@ export const zAdminControllerUpdateBusinessStatusBody = zUpdateBusinessStatusDto
 export const zAdminControllerUpdateBusinessStatusPath = z.object({
     id: z.string()
 });
+
+export const zAdminStorefrontControllerResetBody = zAdminResetStorefrontDto;
+
+export const zAdminStorefrontControllerResetPath = z.object({
+    id: z.string()
+});
+
+export const zAdminStorefrontControllerResetResponse = zAdminResetStorefrontResponseDto;
 
 export const zAdminControllerTransferBusinessOwnershipBody = zTransferOwnershipDto;
 

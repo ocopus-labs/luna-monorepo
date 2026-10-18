@@ -39,6 +39,7 @@
   import LegalHoldControl from '$lib/admin/LegalHoldControl.svelte';
   import ImpersonateDialog from '$lib/admin/ImpersonateDialog.svelte';
   import RevealDialog from '$lib/admin/RevealDialog.svelte';
+  import GuestBrandingResetDialog from '$lib/admin/GuestBrandingResetDialog.svelte';
   import Pager from '$lib/admin/Pager.svelte';
   import SubscriptionDrawer from '$lib/admin/SubscriptionDrawer.svelte';
   import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
@@ -59,7 +60,7 @@
    * pa03 Business detail (platform-admin §15.1): header (name, type, status,
    * plan, owner), tabs Overview · Billing · Orders · Payments · Audit, and
    * the actions Suspend/Activate/Restore, Transfer ownership and Impersonate
-   * owner. Each tab is one read audit on the server. Customer details on
+   * owner, and (GC4) Reset guest page branding for takedowns. Each tab is one read audit on the server. Customer details on
    * orders are masked (D19); Reveal shows one order's contact after a
    * reason and is audited.
    */
@@ -178,6 +179,8 @@
   }
 
   let impersonateOpen = $state(false);
+
+  let guestResetOpen = $state(false);
 
   let revealOpen = $state(false);
   let revealOrder = $state<{ id: string; number: string } | null>(null);
@@ -326,6 +329,21 @@
           </ul>
         </section>
       </div>
+      <section
+        aria-labelledby="guest-pages"
+        class="flex flex-col gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div class="flex max-w-prose flex-col gap-1">
+          <h2 id="guest-pages" class="text-base font-semibold">Guest pages</h2>
+          <p class="text-sm text-muted-foreground">
+            For a takedown request: removes the cover photo, announcement, about text, links and
+            the featured row title from its QR and online pages. Audited with a reason.
+          </p>
+        </div>
+        <Button variant="outline" class="shrink-0" onclick={() => (guestResetOpen = true)}
+          ><Icon name="refresh" /> Reset guest page branding</Button
+        >
+      </section>
     {:else if tab === 'billing'}
       <section aria-labelledby="billing-rows" class="flex flex-col gap-3">
         <div class="flex items-baseline justify-between">
@@ -689,6 +707,13 @@
     {/if}
 
     <RevealDialog bind:open={revealOpen} {client} businessId={b.id} order={revealOrder} />
+
+    <GuestBrandingResetDialog
+      bind:open={guestResetOpen}
+      {client}
+      business={{ id: b.id, name: b.name }}
+      onDone={refresh}
+    />
   {/if}
 </div>
 
