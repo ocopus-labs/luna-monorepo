@@ -40,8 +40,9 @@ import {
  *
  * Writes: every order/payment transaction that can move a day's figures
  * appends a `sales_daily_events` row for the affected business days
- * (`markOrderSalesDays`), one statement in the writer's own transaction
- * (it was savepointed while the table was being rolled out). The
+ * (`markOrderSalesDays`), under a SAVEPOINT so a failure there never blocks
+ * the refund or a settlement (the POS order create and staff payments use the
+ * one-statement form, perf PR 2). The
  * processor recomputes a day once it has been quiet for 30 s, and the
  * nightly repair recomputes yesterday and the day before at 04:00 business
  * time whatever happened.
@@ -75,35 +76,53 @@ const MAX_LIVE_RUNS = 8;
  * refund or payment being recorded now), all on the business's clock.
  * Over-marking is harmless (a recompute is idempotent).
  *
- * One statement inside the caller's transaction (perf PR 2). It used to sit
- * under a SAVEPOINT (3 round-trips) so a missing `sales_daily_events` table
- * couldn't fail the order; that migration is everywhere now, the insert is
- * an append with no unique key to conflict on, and the zones it reads are
- * validated IANA names, so it fails only when the transaction itself does.
- * Outside a transaction a failure is logged and swallowed (the nightly
- * repair covers the day). A client without `$executeRaw` (a unit-test
- * double) is a no-op.
+ * By default it runs inside the caller's transaction under a SAVEPOINT: if
+ * the insert fails (a zone Postgres doesn't know, a missing table), only the
+ * savepoint rolls back, the write commits, and the nightly repair covers the
+ * day. Never throws. Webhook settlements and refunds keep this: a failure
+ * there must never stop captured money from reaching its order.
+ *
+ * `{ savepoint: false }` (perf PR 2) is one statement instead of three
+ * round-trips, for the interactive hot paths (POS order create, a staff
+ * payment): inside a transaction a failure then fails that request, which
+ * the till retries; nothing has been captured yet. Outside a transaction a
+ * failure is logged and swallowed either way. A client without
+ * `$executeRaw` (a unit-test double) is a no-op.
  */
 export async function markOrderSalesDays(
   db: unknown,
   restaurantId: string,
   orderIds: readonly string[],
   now: Date = new Date(),
+  opts: { savepoint?: boolean } = {},
 ): Promise<void> {
   const run = (db as Partial<RollupClient> | null | undefined)?.$executeRaw;
   if (typeof run !== 'function') return;
+  const exec = (q: Prisma.Sql) => Promise.resolve(run.call(db, q));
   const ids = [...new Set(orderIds.filter(Boolean))];
-  const insert = () =>
-    Promise.resolve(run.call(db, markSql(restaurantId, ids, now)));
-  // An interactive transaction client has no `$transaction`: a failure
-  // there fails the transaction like any other statement in it.
-  if (typeof (db as { $transaction?: unknown }).$transaction !== 'function') {
-    await insert();
+  const inTransaction =
+    typeof (db as { $transaction?: unknown }).$transaction !== 'function';
+  if (opts.savepoint === false && inTransaction) {
+    await exec(markSql(restaurantId, ids, now));
     return;
   }
+  let savepoint = false;
   try {
-    await insert();
+    await exec(Prisma.sql`SAVEPOINT sales_rollup_mark`);
+    savepoint = true;
+  } catch {
+    // Not in a transaction block: the insert below stands alone, and a
+    // failure there can't poison anything.
+  }
+  try {
+    await exec(markSql(restaurantId, ids, now));
+    if (savepoint) await exec(Prisma.sql`RELEASE SAVEPOINT sales_rollup_mark`);
   } catch (err) {
+    if (savepoint) {
+      await exec(Prisma.sql`ROLLBACK TO SAVEPOINT sales_rollup_mark`).catch(
+        () => undefined,
+      );
+    }
     logger.warn(
       `sales rollup mark skipped for ${restaurantId} (${err instanceof Error ? err.message.slice(0, 200) : 'unknown'}); the nightly repair covers it`,
     );

@@ -416,9 +416,7 @@ export function createSyncEnv(
     const prev = txTail;
     let release!: () => void;
     txTail = new Promise<void>((r) => (release = r));
-    return prev
-      .then(() => inTx.run(true, run))
-      .finally(() => release());
+    return prev.then(() => inTx.run(true, run)).finally(() => release());
   };
   client.$transaction = (cb: (tx: unknown) => Promise<unknown>) =>
     serialised(() => runTx(cb));

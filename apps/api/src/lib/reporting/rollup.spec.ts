@@ -9,8 +9,10 @@
  *  2. **Safety.** Today, a dirty day (pending event) and a day never
  *     computed are read live; a missing table means "all live".
  *  3. **The marker.** `markOrderSalesDays` appends the order's created and
- *     invoice days and today, on the business clock, in one statement inside
- *     the caller's transaction (no savepoint since perf PR 2).
+ *     invoice days and today, on the business clock, inside the caller's
+ *     transaction; when the insert fails the savepoint rolls back and the
+ *     transaction still commits (a rollup failure never blocks an order).
+ *     The hot paths' `{ savepoint: false }` form is one statement (perf PR 2).
  *  4. **Recompute** is idempotent (delete + insert, never increment) and a
  *     refund on 5 Oct of a 4 Oct sale moves 5 Oct only.
  */
@@ -727,13 +729,27 @@ describe('markOrderSalesDays (the in-transaction marker)', () => {
     expect(rows).not.toContain('2026-10-04');
   });
 
-  it('is one statement, and inside a transaction a failing insert fails it (perf PR 2: no savepoint)', async () => {
+  it('a failing insert rolls back to the savepoint: the transaction still commits', async () => {
+    await db.transaction(async (tx) => {
+      await tx.query(`INSERT INTO restaurants VALUES ('r-tx', 'UTC')`);
+      // 'r-bad' has an invalid zone: the marker's insert raises.
+      await markOrderSalesDays(clientOf(tx), 'r-bad', ['sale']);
+      // The transaction is not aborted: the next statement works.
+      await tx.query(
+        `UPDATE restaurants SET timezone = 'UTC' WHERE id = 'r-tx'`,
+      );
+    });
+    const r = await db.query(`SELECT id FROM restaurants WHERE id = 'r-tx'`);
+    expect(r.rows).toHaveLength(1);
+    await db.query(`DELETE FROM restaurants WHERE id = 'r-tx'`);
+  });
+
+  it('{ savepoint: false } is one statement, and a failing insert fails its transaction (perf PR 2)', async () => {
     const texts: string[] = [];
     await expect(
       db.transaction(async (tx) => {
         await tx.query(`INSERT INTO restaurants VALUES ('r-tx', 'UTC')`);
         const c = clientOf(tx);
-        // 'r-bad' has an invalid zone: the marker's insert raises.
         await markOrderSalesDays(
           {
             ...c,
@@ -744,20 +760,41 @@ describe('markOrderSalesDays (the in-transaction marker)', () => {
           },
           'r-bad',
           ['sale'],
+          new Date(),
+          { savepoint: false },
         );
       }),
     ).rejects.toThrow();
     expect(texts).toHaveLength(1);
     expect(texts[0]).not.toContain('SAVEPOINT');
-    // Rolled back with the transaction.
     const r = await db.query(`SELECT id FROM restaurants WHERE id = 'r-tx'`);
     expect(r.rows).toHaveLength(0);
+  });
+
+  it('{ savepoint: false } still writes the same days', async () => {
+    const now = new Date('2026-11-05T06:30:00Z');
+    await db.transaction(async (tx) => {
+      await markOrderSalesDays(clientOf(tx), R, ['g1'], now, {
+        savepoint: false,
+      });
+    });
+    const days = (
+      await db.query<{ d: string }>(
+        `SELECT DISTINCT to_char(business_day, 'YYYY-MM-DD') AS d FROM sales_daily_events
+         WHERE restaurant_id = $1 ORDER BY 1`,
+        [R],
+      )
+    ).rows.map((r) => r.d);
+    expect(days).toContain('2026-10-06');
+    expect(days).toContain('2026-11-05');
   });
 
   it('outside a transaction (the root client) a failing insert is logged, never thrown', async () => {
     const root = { ...clientOf(db), $transaction: async () => undefined };
     await expect(
-      markOrderSalesDays(root, 'r-bad', ['sale']),
+      markOrderSalesDays(root, 'r-bad', ['sale'], new Date(), {
+        savepoint: false,
+      }),
     ).resolves.toBeUndefined();
   });
 

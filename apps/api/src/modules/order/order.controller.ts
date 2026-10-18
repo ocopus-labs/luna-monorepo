@@ -258,8 +258,13 @@ export class OrderController {
     @Param('businessId') businessId: string,
     @Req() req: any,
   ): Promise<OrderCountsResponseDto> {
+    // The same gate as GET …/sync/reviews: MANAGER+ and the `pos` feature.
+    const features: unknown = req?.businessUser?.restaurant?.enabledFeatures;
     return this.orderService.getOrderCounts(businessId, {
-      offlineReview: OFFLINE_REVIEW_ROLES.has(actorOf(req).role ?? ''),
+      offlineReview:
+        OFFLINE_REVIEW_ROLES.has(actorOf(req).role ?? '') &&
+        Array.isArray(features) &&
+        features.includes('pos'),
     });
   }
 

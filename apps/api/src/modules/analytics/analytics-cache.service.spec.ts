@@ -134,14 +134,14 @@ describe('AnalyticsCacheService: coalesced bumps and the local generation (perf 
 
   it('every event moves this instance’s generation synchronously', async () => {
     const { mod, cache, events } = await setup();
-    expect(cache.localGeneration('r-1')).toBe(0);
+    expect(cache.localGeneration('r-1')).toBe('0.0');
     events.emit(
       ORDER_MONEY_CHANGED_EVENT,
       new OrderMoneyChangedEvent('r-1', 'o-1', 'refund'),
     );
     // Before any await: the next read on this instance already misses.
-    expect(cache.localGeneration('r-1')).toBe(1);
-    expect(cache.localGeneration('r-2')).toBe(0);
+    expect(cache.localGeneration('r-1')).toBe('0.1');
+    expect(cache.localGeneration('r-2')).toBe('0.0');
     await mod.close();
   });
 
@@ -153,7 +153,7 @@ describe('AnalyticsCacheService: coalesced bumps and the local generation (perf 
       new TableUpdatedEvent('r-1', 't-1', 'occupied', 'session_started'),
     );
     expect(await cache.version('r-1')).not.toBe(before);
-    expect(cache.localGeneration('r-1')).toBe(1);
+    expect(cache.localGeneration('r-1')).toBe('0.1');
     await mod.close();
   });
 });

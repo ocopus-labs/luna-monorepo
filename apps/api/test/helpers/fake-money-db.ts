@@ -709,7 +709,9 @@ export function createFakeMoneyDb(seed: {
       }) =>
         Promise.resolve(
           clone(
-            db.tables.filter((t) => matches(t, where)).map((t) => pick(t, select)),
+            db.tables
+              .filter((t) => matches(t, where))
+              .map((t) => pick(t, select)),
           ),
         ),
     },

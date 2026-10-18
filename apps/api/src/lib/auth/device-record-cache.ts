@@ -60,8 +60,8 @@ export class DeviceRecordCache {
   set(id: string, value: DeviceAuthRecord, epoch: number): void {
     if (!this.enabled || epoch !== this.epoch || value.id !== id) return;
     if (this.entries.size >= this.maxEntries && !this.entries.has(id)) {
-      const oldest = this.entries.keys().next();
-      if (!oldest.done) this.entries.delete(oldest.value);
+      const oldest: string | undefined = this.entries.keys().next().value;
+      if (oldest !== undefined) this.entries.delete(oldest);
     }
     this.entries.delete(id);
     this.entries.set(id, {

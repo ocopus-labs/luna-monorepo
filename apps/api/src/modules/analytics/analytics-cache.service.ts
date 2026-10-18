@@ -48,6 +48,12 @@ export class AnalyticsCacheService {
   /** Per business: bumped synchronously by every event seen here. */
   private readonly generations = new Map<string, number>();
   /**
+   * Times `generations` was emptied (bounded memory). Part of every
+   * generation, so a business's counter starting again from 0 can never
+   * match a key made before the reset.
+   */
+  private resets = 0;
+  /**
    * Per business: the version write in flight, and whether an event came
    * in after it started (perf PR 2 coalescing, see {@link bump}).
    */
@@ -67,8 +73,8 @@ export class AnalyticsCacheService {
   }
 
   /** This instance's generation for the business (see the class doc). */
-  localGeneration(restaurantId: string): number {
-    return this.generations.get(restaurantId) ?? 0;
+  localGeneration(restaurantId: string): string {
+    return `${this.resets}.${this.generations.get(restaurantId) ?? 0}`;
   }
 
   /**
@@ -84,8 +90,17 @@ export class AnalyticsCacheService {
    * moves on every event, synchronously.
    */
   async bump(restaurantId: string): Promise<void> {
-    this.generations.set(restaurantId, this.localGeneration(restaurantId) + 1);
-    if (this.generations.size > 50_000) this.generations.clear();
+    if (
+      this.generations.size >= 50_000 &&
+      !this.generations.has(restaurantId)
+    ) {
+      this.generations.clear();
+      this.resets += 1;
+    }
+    this.generations.set(
+      restaurantId,
+      (this.generations.get(restaurantId) ?? 0) + 1,
+    );
     const inFlight = this.bumps.get(restaurantId);
     if (inFlight) {
       inFlight.again = true;

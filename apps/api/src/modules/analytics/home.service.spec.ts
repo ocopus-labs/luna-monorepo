@@ -756,9 +756,7 @@ describe('HomeService.getHome - the folded statement (perf PR 2)', () => {
       .filter((q) => /AS first/.test(q.text));
     expect(past).toHaveLength(1);
     // The window ends at today's start, 00:00 IST.
-    expect(past[0].values).toContainEqual(
-      new Date('2026-10-09T18:30:00.000Z'),
-    );
+    expect(past[0].values).toContainEqual(new Date('2026-10-09T18:30:00.000Z'));
     await m.service.getHome('r-1', {}, R.MANAGER, NOW);
     expect(
       m.prisma.$queryRaw.mock.calls.filter((c) => /AS first/.test(c[0].text)),

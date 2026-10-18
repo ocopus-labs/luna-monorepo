@@ -695,6 +695,31 @@ describe('optional at every level (D24, BE-INV-32)', () => {
   });
 });
 
+describe('one outlet read per create (perf PR 2)', () => {
+  it('feature off: the stock reconcile is skipped for a new order', async () => {
+    const t = setup({ features: [] });
+    const consumption = (t.service as any).orderConsumption;
+    const reconcile = jest.spyOn(consumption, 'reconcile');
+    await t.create([t.line('m-tikka', 2)]);
+    expect(reconcile).not.toHaveBeenCalled();
+    expect(t.stock.ledger).toHaveLength(0);
+  });
+
+  it('feature on: the reconcile gets the flags read with the outlet (no second read) and still pins stock', async () => {
+    const t = setup();
+    const consumption = (t.service as any).orderConsumption;
+    const reconcile = jest.spyOn(consumption, 'reconcile');
+    const { order } = await t.create([t.line('m-tikka', 2)]);
+    expect(reconcile).toHaveBeenCalledTimes(1);
+    expect(reconcile.mock.calls[0][5]).toMatchObject({
+      enabled: true,
+      consumes: true,
+    });
+    expect(t.linesOf(order.id)[0].stock).toBeDefined();
+    expect(t.stock.stockOf('paneer')).toBe('4760.000');
+  });
+});
+
 describe('auto-86 (BE-INV-08, D5)', () => {
   it('Paneer 100 g, Tikka needs 120 g: out; POS refuses without the override, sells with it', async () => {
     const t = setup({ stock: { paneer: '100' } });

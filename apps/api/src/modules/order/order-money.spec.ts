@@ -1838,6 +1838,46 @@ describe('BE-POS-02: a dine-in order takes its table in the order transaction', 
     );
   });
 
+  it('the created order carries its table from the ownership check, as the old include did (perf PR 2)', async () => {
+    const { service, db } = setup({
+      orders: [],
+      tables: [
+        table('available', {
+          tableNumber: 'T1',
+          displayName: 'Window',
+          capacity: 4,
+        }),
+      ],
+    });
+    const create = jest.spyOn(db.client.order, 'create');
+    const { order } = await service.createOrder(
+      'r-1',
+      'u-1',
+      'Asha',
+      dineIn('t-1'),
+      {},
+    );
+    // No include: the insert doesn't read itself and its table back.
+    expect(
+      (create.mock.calls[0][0] as { include?: unknown }).include,
+    ).toBeUndefined();
+    expect((order as { table?: unknown }).table).toMatchObject({ id: 't-1' });
+    // A takeaway order has no table.
+    const takeaway = await service.createOrder(
+      'r-1',
+      'u-1',
+      'Asha',
+      {
+        orderType: 'takeaway',
+        items: [
+          { menuItemId: 'm-1', name: 'Item', quantity: 1, basePrice: 50 },
+        ],
+      } as never,
+      {},
+    );
+    expect((takeaway.order as { table?: unknown }).table).toBeNull();
+  });
+
   it('seats a reserved table and marks the reservation seated after commit', async () => {
     const { service, db } = setup({ orders: [], tables: [table('reserved')] });
     await service.createOrder('r-1', 'u-1', 'Asha', dineIn('t-1'), {});

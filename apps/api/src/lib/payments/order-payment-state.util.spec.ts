@@ -293,25 +293,34 @@ describe('recomputeOrderPaymentState marks the rollup (BE-ANA-10)', () => {
     $executeRaw: exec,
   });
 
-  it('appends the order’s sales days in the same transaction, one statement (perf PR 2)', async () => {
+  it('appends the order’s sales days in the same transaction, under a savepoint', async () => {
     const exec = jest.fn((q: { text: string; values: unknown[] }) =>
       Promise.resolve(q.values.length),
     );
     await recomputeOrderPaymentState(tx(exec), order);
     const calls = exec.mock.calls;
-    expect(calls).toHaveLength(1);
-    expect(calls[0][0].text).toContain('INSERT INTO sales_daily_events');
-    expect(calls[0][0].values).toEqual(expect.arrayContaining(['o-1', 'r-1']));
-    expect(calls[0][0].text).not.toContain('SAVEPOINT');
+    const texts = calls.map(([q]) => q.text);
+    expect(texts[0]).toContain('SAVEPOINT sales_rollup_mark');
+    expect(texts[1]).toContain('INSERT INTO sales_daily_events');
+    expect(calls[1][0].values).toEqual(expect.arrayContaining(['o-1', 'r-1']));
+    expect(texts[2]).toContain('RELEASE SAVEPOINT sales_rollup_mark');
   });
 
-  it('a failing marker fails the transaction it runs in (no savepoint swallows it)', async () => {
+  it('a failing marker rolls back to the savepoint and never fails the payment', async () => {
     const exec = jest
       .fn()
-      .mockRejectedValueOnce(new Error('could not serialize access'));
+      .mockResolvedValueOnce(0) // SAVEPOINT
+      .mockRejectedValueOnce(
+        new Error('relation "sales_daily_events" does not exist'),
+      )
+      .mockResolvedValue(0); // ROLLBACK TO SAVEPOINT
     await expect(
       recomputeOrderPaymentState(tx(exec) as never, order),
-    ).rejects.toThrow('could not serialize access');
+    ).resolves.toMatchObject({ paymentStatus: 'pending', balanceDue: 100 });
+    const calls = exec.mock.calls as Array<[{ text: string }]>;
+    expect(calls[2][0].text).toContain(
+      'ROLLBACK TO SAVEPOINT sales_rollup_mark',
+    );
   });
 });
 

@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { Prisma } from '@prisma/client';
+import { deviceRecordCache } from 'src/lib/auth/device-record-cache';
 import { RETENTION, TEAM_MEMBER_REMOVED } from '@ocopus/domain';
 import { writePlatformAudit } from 'src/lib/billing';
 import { invalidateBusinessAccess } from 'src/lib/common/utils/access-cache.util';
@@ -225,6 +226,10 @@ export class BusinessOffboardingService {
     await tx.$executeRaw`DELETE FROM "device_sync_state" WHERE "restaurant_id" = ${id}`;
     const devices = await tx.$executeRaw`DELETE FROM "devices"
       WHERE "restaurant_id" = ${id}`;
+    // Raw SQL bypasses the device-cache extension (perf PR 2): drop every
+    // cached device record (all instances), now and once more after commit.
+    deviceRecordCache.invalidate(null);
+    setTimeout(() => deviceRecordCache.invalidate(null), 2_000).unref?.();
 
     // Push and notifications.
     await tx.pushSubscriptionBusiness.deleteMany({

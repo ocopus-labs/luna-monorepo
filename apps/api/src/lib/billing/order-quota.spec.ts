@@ -383,6 +383,20 @@ describe('consumeOrderQuota: one-statement fast path (perf PR 2)', () => {
     ).resolves.toMatchObject({ used: 101 });
   });
 
+  it('accepted bound: a stale hint ABOVE the live limit is trusted until it expires or billing invalidates it', async () => {
+    // A downgrade to Free not yet seen by the cached access state: the fast
+    // path counts past 100. The hint's validUntil and invalidateBusinessBilling
+    // (every plan change) bound this, like the cached tier gate.
+    const db: any = setup('free', 100);
+    await expect(
+      consumeOrderQuota(db, 'biz-1', {
+        now: NOW,
+        hint: { limit: -1, validUntil: null },
+        timezone: null,
+      }),
+    ).resolves.toEqual({ used: 101, limit: -1 });
+  });
+
   it('an expired hint is ignored: the live plan decides', async () => {
     const db: any = setup('free', 100);
     await expect(

@@ -416,7 +416,7 @@ export async function homeFigures(
         'next', (
           SELECT json_build_object('time', r.reservation_time, 'party_size', r.party_size, 'table_number', t.table_number)
           FROM reservations r
-          LEFT JOIN tables t ON t.id = r.table_id
+          LEFT JOIN tables t ON t.id = r.table_id AND t.restaurant_id = r.restaurant_id
           WHERE ${where}
           ORDER BY r.reservation_time ASC, r.id ASC
           LIMIT 1),
@@ -470,7 +470,7 @@ export async function homeFigures(
           status: o.status,
           paymentStatus: o.payment_status,
           tableNumber: o.table_number ?? null,
-          createdAt: fromMs(o.created)!,
+          createdAt: fromMs(o.created) ?? new Date(0),
         }))
       : [],
     tables: tables
@@ -485,7 +485,7 @@ export async function homeFigures(
       ? {
           open: drawer.open
             ? {
-                openedAt: fromMs(drawer.open.opened_at)!,
+                openedAt: fromMs(drawer.open.opened_at) ?? new Date(0),
                 openedBy: drawer.open.opened_by ?? null,
               }
             : null,

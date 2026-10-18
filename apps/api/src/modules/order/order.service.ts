@@ -1099,9 +1099,9 @@ export class OrderService {
             : outlet && typeof outlet.type === 'string'
               ? { type: outlet.type }
               : this.prisma.restaurant.findUnique({
-                where: { id: businessId },
-                select: { type: true },
-              }),
+                  where: { id: businessId },
+                  select: { type: true },
+                }),
           customerId
             ? this.prisma.customer.findFirst({
                 where: { id: customerId, restaurantId: businessId },
@@ -2538,8 +2538,7 @@ export class OrderService {
 
     // The plan limit, resolved before the transaction (the cached access
     // state carries it on staff routes), so the counter is one statement.
-    const quotaHint =
-      context?.quota ?? (await this.orderQuotaHint(businessId));
+    const quotaHint = context?.quota ?? (await this.orderQuotaHint(businessId));
 
     let order: Awaited<ReturnType<typeof this.createOrderTx>>;
     const tableSeat: { outcome?: TableSeatOutcome } = {};
@@ -2875,8 +2874,11 @@ export class OrderService {
       }
 
       // The rollup (BE-ANA-10): a new order moves its day's count, and a
-      // zero-total one is invoiced as it is placed. Savepointed: never blocks.
-      await markOrderSalesDays(tx, businessId, [created.id]);
+      // zero-total one is invoiced as it is placed. One statement (perf PR
+      // 2): a failure fails this create, which the till retries.
+      await markOrderSalesDays(tx, businessId, [created.id], new Date(), {
+        savepoint: false,
+      });
 
       // Dual-write: also create relational OrderItem rows
       if (orderItems.length > 0) {
@@ -3283,7 +3285,9 @@ export class OrderService {
             select: ORDER_TABLE_SELECT,
           })
         : Promise.resolve(
-            [] as Prisma.TableGetPayload<{ select: typeof ORDER_TABLE_SELECT }>[],
+            [] as Prisma.TableGetPayload<{
+              select: typeof ORDER_TABLE_SELECT;
+            }>[],
           ),
       staffIds.length
         ? this.prisma.user.findMany({

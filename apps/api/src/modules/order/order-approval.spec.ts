@@ -402,7 +402,10 @@ describe('order reads carry only the table display fields', () => {
     const { orders } = await service.getActiveOrders('r-1');
     const tableArgs = rel.table.findMany.mock.calls[0][0];
     expect(tableArgs.select).toEqual(DISPLAY);
-    expect(tableArgs.where).toEqual({ id: { in: ['t-1'] }, restaurantId: 'r-1' });
+    expect(tableArgs.where).toEqual({
+      id: { in: ['t-1'] },
+      restaurantId: 'r-1',
+    });
     expect(orders[0]).toMatchObject({
       table: { id: 't-1' },
       staff: { id: 'u-1', name: 'Asha' },
@@ -529,9 +532,9 @@ describe('GET …/orders/counts (perf PR 2)', () => {
 describe('GET /orders filters (BE-47, BE-ORD-02)', () => {
   it('builds a tenant-scoped where with payment status and a completion window', async () => {
     // A full page, so the total is counted with the same where.
-    const findMany = jest.fn().mockResolvedValue([
-      { id: 'o-1', tableId: null, staffId: null },
-    ]);
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([{ id: 'o-1', tableId: null, staffId: null }]);
     const count = jest.fn().mockResolvedValue(0);
     const { service } = setup();
     (service as any).prisma = { order: { findMany, count } };

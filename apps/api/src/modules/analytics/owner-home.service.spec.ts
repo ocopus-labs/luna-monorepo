@@ -219,7 +219,7 @@ describe('OwnerHomeService.today - short cache (perf PR 2)', () => {
     expect(analytics.range).toHaveBeenCalledTimes(3);
   });
 
-  it('never serves one business the other one\'s figures', async () => {
+  it("never serves one business the other one's figures", async () => {
     salesFigures.mockResolvedValue(figures(100, 2));
     const cache = fakeCache();
     const { svc, analytics } = make(['tables'], cache);

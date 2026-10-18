@@ -43,8 +43,8 @@ export class TtlMemo<V> {
         if (e.until <= now) this.entries.delete(k);
       }
       if (this.entries.size >= this.maxEntries) {
-        const oldest = this.entries.keys().next();
-        if (!oldest.done) this.entries.delete(oldest.value);
+        const oldest: string | undefined = this.entries.keys().next().value;
+        if (oldest !== undefined) this.entries.delete(oldest);
       }
     }
     this.entries.delete(key);
@@ -79,7 +79,7 @@ export class TtlMemo<V> {
     const hit = this.get(key);
     if (hit !== undefined) return hit;
     const pending = this.inFlight.get(key);
-    if (pending) return pending;
+    if (pending !== undefined) return pending;
     const run = (async () => {
       const value = await compute();
       this.set(key, value, until(value));

@@ -189,7 +189,6 @@ export async function fetchOrders(
   );
 }
 
-/** BE-ORD-01: the server aggregate for the same filter (never a page sum, ORD-FR-10). */
 /**
  * The Orders badges in one call (perf PR 2): pending approvals, open kitchen
  * orders and (MANAGER+) the offline review count. Replaces
@@ -208,6 +207,7 @@ export async function fetchOrderCounts(
   );
 }
 
+/** BE-ORD-01: the server aggregate for the same filter (never a page sum, ORD-FR-10). */
 export async function fetchOrderSummary(
   client: PolicyClient,
   businessId: string,
