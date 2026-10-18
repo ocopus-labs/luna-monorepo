@@ -143,8 +143,16 @@ function drawStand(
   ctx.fillStyle = P.ink;
   grid.forEach((row, r) =>
     row.forEach((on, c) => {
-      // Overlap by a hair so no seams show between modules.
-      if (on) ctx.fillRect(qx + c * cell, qy + r * cell, cell + 0.5, cell + 0.5);
+      if (!on) return;
+      // Whole-pixel edges: neighbouring modules meet exactly, no seams.
+      const x0 = Math.round(qx + c * cell);
+      const y0 = Math.round(qy + r * cell);
+      ctx.fillRect(
+        x0,
+        y0,
+        Math.round(qx + (c + 1) * cell) - x0,
+        Math.round(qy + (r + 1) * cell) - y0,
+      );
     }),
   );
   y += frame;
