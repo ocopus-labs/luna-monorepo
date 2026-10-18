@@ -96,11 +96,33 @@ export class UserPreferencesResponseDto {
   preferences: UserPreferencesDto;
 }
 
+/** A staff data export job (compliance PR-4, export v2). */
+export class DataExportJobDto {
+  id: string;
+  /** queued | running | ready | failed | expired */
+  status: string;
+  createdAt: Date;
+  completedAt: Date | null;
+  /** When the emailed link stops working and the file is deleted. */
+  expiresAt: Date | null;
+  downloadedAt: Date | null;
+  sizeBytes: number | null;
+  /** An error code when `failed`. */
+  error: string | null;
+}
+
 /** `POST /users/me/export`. */
 export class DataExportResponseDto {
   message: string;
-  /** The export document; save it as JSON. */
-  data: Record<string, unknown>;
+  /** The export being prepared; the link to the ZIP is emailed when it is ready. */
+  job: DataExportJobDto;
+  /** True when an export already being prepared was returned instead of a new one. */
+  reused: boolean;
+}
+
+export class DataExportStatusResponseDto {
+  /** The newest export, or null when none was asked for. */
+  job: DataExportJobDto | null;
 }
 
 /** Effective optional consents in `NoticeStatusResponseDto`. */

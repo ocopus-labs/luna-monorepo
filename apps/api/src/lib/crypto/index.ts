@@ -33,6 +33,8 @@ export {
   getPiiDecryptFailureCount,
 } from './field-encryption';
 export {
+  guestPhoneIndexes,
+  guestWalkInOrders,
   redactCustomerCopies,
   redactGuestBookings,
   withdrawAndZeroForErase,

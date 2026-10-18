@@ -10,9 +10,24 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   decryptCustomerPii,
   eraseCustomerPii,
+  guestPhoneIndexes,
+  guestWalkInOrders,
+  openContact,
+  openText,
   redactCustomerCopies,
   redactGuestBookings,
 } from 'src/lib/crypto';
+import {
+  auditRef,
+  closeDsr,
+  loadOpenGuestDsr,
+  recordFulfilledDsr,
+} from 'src/lib/privacy';
+import {
+  invoiceTermCutoff,
+  readStatutoryTaxIds,
+  restoreStatutoryTaxIds,
+} from 'src/lib/retention';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
 import { CustomerConsentService } from './customer-consent.service';
 import type { CustomerViewer } from './customer-view';
@@ -23,6 +38,14 @@ type Tx = Prisma.TransactionClient;
 export function sameName(a: string, b: string): boolean {
   const f = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase();
   return f(a) === f(b);
+}
+
+/** How a manager answers a guest's request (compliance PR-4). */
+export interface DsrRequestContext {
+  ipAddress?: string;
+  userAgent?: string;
+  /** The open ledger request this answers; closed by the export or erase. */
+  requestId?: string;
 }
 
 /** Ledger key for the erase row (one per customer). */
@@ -75,10 +98,22 @@ export class CustomerDsrService {
     businessId: string,
     customerId: string,
     viewer: CustomerViewer,
-    context?: { ipAddress?: string; userAgent?: string },
+    context?: DsrRequestContext,
   ) {
     const row = await this.load(businessId, customerId);
+    if (context?.requestId) {
+      await loadOpenGuestDsr(this.prisma, businessId, context.requestId);
+    }
     const c = decryptCustomerPii(row);
+    // Copies that carry no customer id, found by the phone blind index the
+    // erase uses (compliance PR-2, PR-4): walk-in orders, reservations and
+    // waitlist entries, in this business only.
+    const indexes = await guestPhoneIndexes(
+      this.prisma,
+      businessId,
+      customerId,
+    );
+    const walkIn = guestWalkInOrders(businessId, indexes);
     const [business, consent, account, orders, appointments, coupons, sends] =
       await Promise.all([
         this.prisma.restaurant.findUnique({
@@ -105,15 +140,24 @@ export class CustomerDsrService {
           },
         }),
         this.prisma.order.findMany({
-          where: { restaurantId: businessId, customerId, deletedAt: null },
+          where: {
+            restaurantId: businessId,
+            deletedAt: null,
+            ...(walkIn ? { OR: [{ customerId }, walkIn] } : { customerId }),
+          },
           orderBy: { createdAt: 'asc' },
           select: {
             id: true,
             orderNumber: true,
+            invoiceNumber: true,
             orderType: true,
             status: true,
             paymentStatus: true,
             pricing: true,
+            customerId: true,
+            customerInfo: true,
+            deliveryAddress: true,
+            feedback: true,
             createdAt: true,
           },
         }),
@@ -149,22 +193,96 @@ export class CustomerDsrService {
         }),
       ]);
 
-    await this.prisma.auditLog.create({
-      data: {
-        restaurantId: businessId,
-        userId: viewer.userId,
-        action: 'customer.data_export',
-        resource: 'customer',
-        resourceId: customerId,
-        details: { orders: orders.length } as object,
-        ipAddress: context?.ipAddress,
-        userAgent: context?.userAgent,
-      },
+    const orderIds = orders.map((o) => o.id);
+    const [reservations, waitlist, deliveries, receipts] = await Promise.all([
+      // An empty `in` list matches nothing, so no branch per query.
+      this.prisma.reservation.findMany({
+        where: { restaurantId: businessId, phoneIndex: { in: indexes } },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          customerName: true,
+          customerPhone: true,
+          customerEmail: true,
+          partySize: true,
+          reservationDate: true,
+          reservationTime: true,
+          status: true,
+          notes: true,
+          specialRequests: true,
+          source: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.waitlistEntry.findMany({
+        where: { restaurantId: businessId, phoneIndex: { in: indexes } },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          customerName: true,
+          customerPhone: true,
+          partySize: true,
+          status: true,
+          notes: true,
+          joinedAt: true,
+          seatedAt: true,
+        },
+      }),
+      this.prisma.delivery.findMany({
+        where: { restaurantId: businessId, orderId: { in: orderIds } },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          orderId: true,
+          status: true,
+          customerName: true,
+          customerPhone: true,
+          customerAddress: true,
+          notes: true,
+          deliveredAt: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.receiptDelivery.findMany({
+        where: { restaurantId: businessId, orderId: { in: orderIds } },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          orderId: true,
+          channel: true,
+          recipient: true,
+          status: true,
+          sentAt: true,
+        },
+      }),
+    ]);
+
+    const summary = {
+      orders: orders.length,
+      reservations: reservations.length,
+      waitlist: waitlist.length,
+    };
+    const request = await this.prisma.$transaction(async (tx) => {
+      const audit = await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId: viewer.userId,
+          action: 'customer.data_export',
+          resource: 'customer',
+          resourceId: customerId,
+          details: summary as object,
+          ipAddress: context?.ipAddress,
+          userAgent: context?.userAgent,
+        },
+      });
+      return this.ledger(tx, businessId, customerId, 'access', viewer, {
+        requestId: context?.requestId,
+        auditId: audit.id,
+      });
     });
 
     return {
       exportedAt: new Date().toISOString(),
       business: business?.name ?? null,
+      requestReference: request?.reference ?? null,
       profile: {
         id: c.id,
         name: c.name,
@@ -190,13 +308,37 @@ export class CustomerDsrService {
       orders: orders.map((o) => ({
         id: o.id,
         orderNumber: o.orderNumber,
+        invoiceNumber: o.invoiceNumber ?? null,
         orderType: o.orderType,
         status: o.status,
         paymentStatus: o.paymentStatus,
         total: roundMoney(
           Number((o.pricing as { total?: unknown } | null)?.total ?? 0),
         ),
+        // Linked to the profile, or found by the phone on a walk-in order.
+        linked: o.customerId === customerId,
+        contact: guestContact(o.customerInfo),
+        deliveryAddress: openText(o.deliveryAddress),
+        feedback: o.feedback ?? null,
         createdAt: o.createdAt,
+      })),
+      reservations: reservations.map((r) => ({
+        ...r,
+        customerPhone: openText(r.customerPhone),
+        customerEmail: openText(r.customerEmail),
+      })),
+      waitlist: waitlist.map((w) => ({
+        ...w,
+        customerPhone: openText(w.customerPhone),
+      })),
+      deliveries: deliveries.map((d) => ({
+        ...d,
+        customerPhone: openText(d.customerPhone),
+        customerAddress: openText(d.customerAddress),
+      })),
+      receipts: receipts.map((r) => ({
+        ...r,
+        recipient: openText(r.recipient),
       })),
       appointments,
       couponRedemptions: coupons.map((r) => ({
@@ -228,7 +370,8 @@ export class CustomerDsrService {
     customerId: string,
     confirmName: string,
     viewer: CustomerViewer,
-    context?: { ipAddress?: string; userAgent?: string },
+    context?: DsrRequestContext,
+    now: Date = new Date(),
   ) {
     const row = await this.load(businessId, customerId);
     if (!sameName(row.name, confirmName)) {
@@ -237,6 +380,10 @@ export class CustomerDsrService {
         message: "Type the customer's name exactly to confirm.",
       });
     }
+    if (context?.requestId) {
+      await loadOpenGuestDsr(this.prisma, businessId, context.requestId);
+    }
+    const invoiceCutoff = invoiceTermCutoff(now);
 
     const result = await this.prisma.$transaction(
       async (tx) => {
@@ -253,7 +400,31 @@ export class CustomerDsrService {
           customerId,
           viewer,
         );
-        const copies = await this.redactCopies(tx, businessId, [customerId]);
+        // CGST Rule 46 (compliance PR-3, PR-4): an issued, uncancelled
+        // invoice inside its term that is ₹50,000+ B2C or to a GST-registered
+        // buyer keeps the recipient's name, address and GSTIN; the phone,
+        // email and everything else go. Read before the erase nulls them.
+        const scope = { restaurantId: businessId, customerIds: [customerId] };
+        const keepTaxIds = await readStatutoryTaxIds(tx, scope, invoiceCutoff);
+        const { statutoryKept = 0, ...copies } = await redactCustomerCopies(
+          tx,
+          scope,
+          { keepStatutory: { invoiceCutoff } },
+        );
+        // Feedback the guest wrote is theirs too: on linked orders and on
+        // walk-in orders carrying their phone index (read before the erase).
+        const walkIn = guestWalkInOrders(
+          businessId,
+          await guestPhoneIndexes(tx, businessId, customerId),
+        );
+        await tx.order.updateMany({
+          where: {
+            restaurantId: businessId,
+            ...(walkIn ? { OR: [{ customerId }, walkIn] } : { customerId }),
+            NOT: { feedback: { equals: Prisma.AnyNull } },
+          },
+          data: { feedback: Prisma.DbNull },
+        });
         // Reservations and waitlist entries hold no customer id: matched by
         // the phone blind index, before eraseCustomerPii nulls it (PR-2).
         const bookings = await redactGuestBookings(tx, {
@@ -285,6 +456,7 @@ export class CustomerDsrService {
           { restaurantId: businessId, customerIds: [customerId] },
           viewer.userId,
         );
+        await restoreStatutoryTaxIds(tx, keepTaxIds);
         // The end-customer account (customer-auth) is the person's own; the
         // link goes so their next order doesn't re-attach this record.
         await tx.customer.update({
@@ -296,8 +468,10 @@ export class CustomerDsrService {
           pointsZeroed,
           ...copies,
           ...bookings,
+          statutoryInvoicesKept: statutoryKept,
+          gstinsKept: keepTaxIds.length,
         };
-        await tx.auditLog.create({
+        const audit = await tx.auditLog.create({
           data: {
             restaurantId: businessId,
             userId: viewer.userId,
@@ -309,11 +483,81 @@ export class CustomerDsrService {
             userAgent: context?.userAgent,
           },
         });
-        return summary;
+        const request = await this.ledger(
+          tx,
+          businessId,
+          customerId,
+          'erasure',
+          viewer,
+          {
+            requestId: context?.requestId,
+            auditId: audit.id,
+            partial: statutoryKept > 0 || keepTaxIds.length > 0,
+          },
+        );
+        return { ...summary, requestReference: request?.reference ?? null };
       },
       { timeout: 30_000 },
     );
     return { erased: true, customerId, ...result };
+  }
+
+  /**
+   * The ledger row for a guest export or erase (compliance PR-4): closes the
+   * open request the manager is answering, or records one answered on the
+   * spot (the guest asked at the counter).
+   */
+  private async ledger(
+    tx: Tx,
+    businessId: string,
+    customerId: string,
+    kind: 'access' | 'erasure',
+    viewer: CustomerViewer,
+    opts: { requestId?: string; auditId: string; partial?: boolean },
+  ) {
+    const resolution = opts.partial ? 'partially_fulfilled' : 'fulfilled';
+    const ref = auditRef('audit_logs', opts.auditId);
+    if (opts.requestId) {
+      // The request's subject becomes this customer (a public request
+      // arrives unidentified).
+      await tx.dataSubjectRequest.updateMany({
+        where: {
+          id: opts.requestId,
+          restaurantId: businessId,
+          status: { in: ['open', 'in_progress'] },
+        },
+        data: { subjectKind: 'guest', subjectId: customerId },
+      });
+      const closed = await closeDsr(
+        tx,
+        opts.requestId,
+        {
+          status: 'completed',
+          resolution,
+          handledBy: viewer.userId,
+          auditRef: ref,
+        },
+        { restaurantId: businessId },
+      );
+      // Closed by someone else meanwhile: undo the export or erase.
+      if (!closed) {
+        throw new NotFoundException({
+          code: 'PRIVACY_REQUEST_NOT_FOUND',
+          message: 'That privacy request was closed meanwhile',
+        });
+      }
+      return closed;
+    }
+    return recordFulfilledDsr(tx, {
+      subjectKind: 'guest',
+      subjectId: customerId,
+      restaurantId: businessId,
+      kind,
+      channel: 'admin',
+      handledBy: viewer.userId,
+      resolution,
+      auditRef: ref,
+    });
   }
 
   private async zeroLoyalty(
@@ -371,4 +615,15 @@ export class CustomerDsrService {
   }> {
     return redactCustomerCopies(tx, { restaurantId: businessId, customerIds });
   }
+}
+
+/** A guest's contact as an order copy recorded it, opened (index dropped). */
+function guestContact(info: unknown): Record<string, unknown> | null {
+  const opened = openContact(info);
+  if (!opened || typeof opened !== 'object' || Array.isArray(opened)) {
+    return null;
+  }
+  const rest = { ...(opened as Record<string, unknown>) };
+  delete rest.phoneIndex;
+  return rest;
 }

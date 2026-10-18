@@ -171,6 +171,8 @@ export class AdminBusinessDetailDto {
   createdAt: Date;
   updatedAt: Date;
   featureGraceExpiresAt: Date | null;
+  /** While in the future: no audit purge and no offboarding (compliance PR-3/PR-4). */
+  legalHoldUntil: Date | null;
   owner: AdminPersonRefDto | null;
   businessUsers: AdminBusinessMemberDto[];
   subscriptions: AdminBusinessSubscriptionRefDto[];

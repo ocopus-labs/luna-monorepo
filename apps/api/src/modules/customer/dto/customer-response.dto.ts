@@ -267,6 +267,14 @@ export class EraseResultResponseDto {
   payments: number;
   deliveries: number;
   receipts: number;
+  reservations: number;
+  waitlist: number;
+  /** Orders whose invoice kept the recipient's name and address (CGST Rule 46). */
+  statutoryInvoicesKept: number;
+  /** 1 when the buyer's GSTIN stays for invoices inside their term. */
+  gstinsKept: number;
+  /** The ledger request this erase closed or recorded (compliance PR-4). */
+  requestReference: string | null;
 }
 
 export class TopCustomerDto {
@@ -291,6 +299,8 @@ export class CustomerInsightsResponseDto {
 export class CustomerDataExportDto {
   exportedAt: string;
   business: string | null;
+  /** The ledger request this export closed or recorded (compliance PR-4). */
+  requestReference: string | null;
   profile: Record<string, unknown>;
   consent: CustomerConsentListResponseDto;
   loyalty: Record<string, unknown> | null;
@@ -299,6 +309,14 @@ export class CustomerDataExportDto {
   couponRedemptions: Record<string, unknown>[];
   /** Campaign sends: campaign name, status, sent time, exclusion reason. */
   marketingEmails: Record<string, unknown>[];
+  /** Reservations found by the guest's phone (compliance PR-4). */
+  reservations: Record<string, unknown>[];
+  /** Waitlist entries found by the guest's phone. */
+  waitlist: Record<string, unknown>[];
+  /** Delivery contact copies of the guest's orders. */
+  deliveries: Record<string, unknown>[];
+  /** Where receipts were sent. */
+  receipts: Record<string, unknown>[];
 }
 
 export class CustomerLookupDto {

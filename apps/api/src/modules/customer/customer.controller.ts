@@ -26,6 +26,7 @@ import { CustomerDsrService } from './customer-dsr.service';
 import {
   CreateCustomerDto,
   CustomerListQueryDto,
+  CustomerDataExportQueryDto,
   EraseCustomerDto,
   MergeCustomersDto,
   MergePreviewQueryDto,
@@ -357,12 +358,16 @@ export class CustomerController {
     @CurrentBusinessUser() bu: RequestBusinessUser,
     @Req() req: any,
     @Res({ passthrough: true }) res: Response,
+    @Query() query: CustomerDataExportQueryDto,
   ) {
     res.set({
       'Cache-Control': 'no-store',
       'Content-Disposition': `attachment; filename="customer-${customerId}.json"`,
     });
-    return this.dsrService.exportData(businessId, customerId, viewerOf(session, bu), ctxOf(req));
+    return this.dsrService.exportData(businessId, customerId, viewerOf(session, bu), {
+      ...ctxOf(req),
+      requestId: query.requestId,
+    });
   }
 
   @Post(':customerId/erase')
@@ -382,7 +387,7 @@ export class CustomerController {
       customerId,
       dto.confirmName,
       viewerOf(session, bu),
-      ctxOf(req),
+      { ...ctxOf(req), requestId: dto.requestId },
     );
   }
 

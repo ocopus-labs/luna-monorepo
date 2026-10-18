@@ -15,6 +15,12 @@ const makeService = () => {
     order: { findMany: jest.fn().mockResolvedValue([]) },
     endCustomerAddress: { findMany: jest.fn().mockResolvedValue([]) },
     couponRedemption: { findMany: jest.fn().mockResolvedValue([]) },
+    menuItemReview: { findMany: jest.fn().mockResolvedValue([]) },
+    dataSubjectRequest: {
+      create: jest
+        .fn()
+        .mockResolvedValue({ id: 'dsr-1', reference: 'DSR-20261018-0001' }),
+    },
   };
   const service = new EndCustomerDataExportService(prisma as any);
   return { service, prisma };
@@ -142,5 +148,26 @@ describe('EndCustomerDataExportService.generateExport', () => {
         email: 'jane@example.com',
       });
     });
+  });
+
+  it('records the export in the ledger and shows sessions by network only (compliance PR-4)', async () => {
+    const { service, prisma } = makeService();
+    prisma.endCustomer.findUnique.mockResolvedValue(profile);
+    prisma.endCustomerSession.findMany.mockResolvedValue([
+      { ipAddress: '203.0.113.50', userAgent: 'Safari' },
+    ]);
+    const result = await service.generateExport('ec-1');
+    expect(prisma.dataSubjectRequest.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        subjectKind: 'end_customer',
+        subjectId: 'ec-1',
+        kind: 'access',
+        status: 'completed',
+      }),
+    });
+    expect(result.requestReference).toBe('DSR-20261018-0001');
+    expect((result.sessions as any).records[0].ipAddress).toBe(
+      '203.0.113.0/24',
+    );
   });
 });

@@ -24,6 +24,54 @@ export interface RetentionEraseSummary {
   gstinsKept: number;
 }
 
+function scopeSql(scope: RetentionEraseScope): Prisma.Sql {
+  return 'customerIds' in scope
+    ? Prisma.sql`c."restaurant_id" = ${scope.restaurantId} AND c."id" IN (${Prisma.join(scope.customerIds)})`
+    : Prisma.sql`c."restaurant_id" IN (${Prisma.join(scope.restaurantIds)})`;
+}
+
+export interface StatutoryTaxId {
+  id: string;
+  restaurant_id: string;
+  tax_id: string;
+}
+
+/**
+ * The buyers in scope whose GSTIN must survive their erasure: a
+ * GST-registered buyer with an issued, uncancelled invoice still inside its
+ * term keeps `tax_id` (sealed), a field of that invoice (CGST Rule 46(e))
+ * that the GST return reads from the customer. Read before
+ * `eraseCustomerPii` nulls it; {@link restoreStatutoryTaxIds} writes it back.
+ * Shared by retention, offboarding and the per-customer DSR erase
+ * (compliance PR-3, PR-4).
+ */
+export async function readStatutoryTaxIds(
+  tx: Pick<Tx, '$queryRaw'>,
+  scope: RetentionEraseScope,
+  invoiceCutoff: Date,
+): Promise<StatutoryTaxId[]> {
+  if ('customerIds' in scope && scope.customerIds.length === 0) return [];
+  if ('restaurantIds' in scope && scope.restaurantIds.length === 0) return [];
+  return tx.$queryRaw<StatutoryTaxId[]>`
+    SELECT c."id", c."restaurant_id", c."tax_id" FROM "customers" c
+    WHERE ${scopeSql(scope)} AND c."tax_id" IS NOT NULL
+      AND EXISTS (SELECT 1 FROM "orders" o
+                  WHERE o."restaurant_id" = c."restaurant_id" AND o."customer_id" = c."id"
+                    AND o."invoice_number" IS NOT NULL AND o."status" <> 'cancelled'
+                    AND o."created_at" >= ${utcTimestamp(invoiceCutoff)})`;
+}
+
+/** Write back the GSTINs {@link readStatutoryTaxIds} kept, after the erase. */
+export async function restoreStatutoryTaxIds(
+  tx: Pick<Tx, '$executeRaw'>,
+  rows: readonly StatutoryTaxId[],
+): Promise<void> {
+  for (const k of rows) {
+    await tx.$executeRaw`UPDATE "customers" SET "tax_id" = ${k.tax_id}
+      WHERE "id" = ${k.id} AND "restaurant_id" = ${k.restaurant_id}`;
+  }
+}
+
 /**
  * Crypto-erase guests because their retention ran out (inactive guests) or
  * their restaurant left (offboarding), compliance PR-3. The same steps as the
@@ -56,23 +104,8 @@ export async function eraseGuestsForRetention(
     return empty;
 
   const invoiceCutoff = invoiceTermCutoff(now);
-  const inScope =
-    'customerIds' in scope
-      ? Prisma.sql`c."restaurant_id" = ${scope.restaurantId} AND c."id" IN (${Prisma.join(scope.customerIds)})`
-      : Prisma.sql`c."restaurant_id" IN (${Prisma.join(scope.restaurantIds)})`;
-  // A GST-registered buyer with an invoice still inside its term keeps its
-  // GSTIN (`tax_id`, sealed): it is a field of that invoice (CGST Rule
-  // 46(e)) and the GST return reads it from the customer. Read before the
-  // erase nulls it, written back after.
-  const keepTaxId = await tx.$queryRaw<
-    { id: string; restaurant_id: string; tax_id: string }[]
-  >`
-    SELECT c."id", c."restaurant_id", c."tax_id" FROM "customers" c
-    WHERE ${inScope} AND c."tax_id" IS NOT NULL
-      AND EXISTS (SELECT 1 FROM "orders" o
-                  WHERE o."restaurant_id" = c."restaurant_id" AND o."customer_id" = c."id"
-                    AND o."invoice_number" IS NOT NULL AND o."status" <> 'cancelled'
-                    AND o."created_at" >= ${utcTimestamp(invoiceCutoff)})`;
+  const inScope = scopeSql(scope);
+  const keepTaxId = await readStatutoryTaxIds(tx, scope, invoiceCutoff);
 
   const copies = await redactCustomerCopies(tx, scope, {
     keepStatutory: { invoiceCutoff },
@@ -119,10 +152,7 @@ export async function eraseGuestsForRetention(
   });
 
   const customers = await eraseCustomerPii(tx, scope, null);
-  for (const k of keepTaxId) {
-    await tx.$executeRaw`UPDATE "customers" SET "tax_id" = ${k.tax_id}
-      WHERE "id" = ${k.id} AND "restaurant_id" = ${k.restaurant_id}`;
-  }
+  await restoreStatutoryTaxIds(tx, keepTaxId);
   // The end-customer account is the person's own: the link goes.
   await tx.customer.updateMany({
     where:

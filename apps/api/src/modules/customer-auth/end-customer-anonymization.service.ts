@@ -11,6 +11,12 @@ import {
 } from '../../lib/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../../lib/tenant';
+import { closeOpenDsrsFor, openDsr } from '../../lib/privacy';
+import {
+  invoiceTermCutoff,
+  readStatutoryTaxIds,
+  restoreStatutoryTaxIds,
+} from '../../lib/retention';
 
 /**
  * GDPR erasure (Article 17) for end-customer accounts. Mirrors the staff-side
@@ -38,9 +44,32 @@ export class EndCustomerAnonymizationService {
    * irreversible anonymization once the grace period lapses.
    */
   async requestDeletion(endCustomerId: string): Promise<{ message: string }> {
-    await this.prisma.endCustomer.update({
-      where: { id: endCustomerId },
-      data: { deletionRequestedAt: new Date() },
+    const at = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.endCustomer.update({
+        where: { id: endCustomerId },
+        data: { deletionRequestedAt: at },
+      });
+      // The ledger (compliance PR-4): one open erasure request per account.
+      const open = await tx.dataSubjectRequest.findFirst({
+        where: {
+          subjectKind: 'end_customer',
+          subjectId: endCustomerId,
+          kind: 'erasure',
+          status: { in: ['open', 'in_progress'] },
+        },
+        select: { id: true },
+      });
+      if (!open) {
+        await openDsr(tx, {
+          subjectKind: 'end_customer',
+          subjectId: endCustomerId,
+          kind: 'erasure',
+          channel: 'self_service',
+          status: 'in_progress',
+          receivedAt: at,
+        });
+      }
     });
     this.logger.log(`End-customer ${endCustomerId} requested deletion`);
     return {
@@ -51,9 +80,20 @@ export class EndCustomerAnonymizationService {
 
   /** Cancel a pending erasure request. */
   async cancelDeletion(endCustomerId: string): Promise<{ message: string }> {
-    await this.prisma.endCustomer.update({
-      where: { id: endCustomerId },
-      data: { deletionRequestedAt: null },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.endCustomer.update({
+        where: { id: endCustomerId },
+        data: { deletionRequestedAt: null },
+      });
+      await closeOpenDsrsFor(
+        tx,
+        {
+          subjectKind: 'end_customer',
+          subjectId: endCustomerId,
+          kind: 'erasure',
+        },
+        { status: 'withdrawn', resolution: 'withdrawn' },
+      );
     });
     return { message: 'Deletion request cancelled.' };
   }
@@ -102,18 +142,57 @@ export class EndCustomerAnonymizationService {
           tx,
           ec.phoneNumberVerified ? ec.phoneNumber : null,
         );
-        await redactCustomerCopies(tx, { endCustomerId });
+        // An invoice the law requires to name its recipient (CGST Rule 46,
+        // compliance PR-3/PR-4) keeps the name and address; the phone and
+        // email go everywhere.
+        const invoiceCutoff = invoiceTermCutoff(new Date());
+        const keepStatutory = { invoiceCutoff };
+        // A GST-registered buyer's GSTIN stays while its invoices are inside
+        // their term (Rule 46(e)): read before the erase, written back after.
+        const linkedIds = (
+          await tx.customer.findMany({
+            where: { endCustomerId },
+            select: { id: true, restaurantId: true },
+          })
+        ).reduce(
+          (m, c) =>
+            m.set(c.restaurantId, [...(m.get(c.restaurantId) ?? []), c.id]),
+          new Map<string, string[]>(),
+        );
+        const keepTaxIds = [];
+        for (const [restaurantId, ids] of [...linkedIds, ...walkInIds]) {
+          keepTaxIds.push(
+            ...(await readStatutoryTaxIds(
+              tx,
+              { restaurantId, customerIds: ids },
+              invoiceCutoff,
+            )),
+          );
+        }
+        await redactCustomerCopies(tx, { endCustomerId }, { keepStatutory });
         // Reservations and waitlist entries, by phone index, before
         // eraseCustomerPii nulls it (compliance PR-2).
         await redactGuestBookings(tx, { endCustomerId });
         for (const [restaurantId, ids] of walkInIds) {
-          await redactCustomerCopies(tx, { restaurantId, customerIds: ids });
+          await redactCustomerCopies(
+            tx,
+            { restaurantId, customerIds: ids },
+            { keepStatutory },
+          );
           await redactGuestBookings(tx, { restaurantId, customerIds: ids });
           await withdrawAndZeroForErase(tx, { restaurantId, customerIds: ids });
           await eraseCustomerPii(tx, { restaurantId, customerIds: ids }, null);
         }
         await withdrawAndZeroForErase(tx, { endCustomerId });
         await eraseCustomerPii(tx, { endCustomerId }, null);
+        await restoreStatutoryTaxIds(tx, keepTaxIds);
+
+        // 2a. Review text is theirs (compliance PR-4); the rating stays,
+        // linked only to the anonymised account.
+        await tx.menuItemReview.updateMany({
+          where: { endCustomerId },
+          data: { comment: null },
+        });
 
         // 2b. Saved addresses are the account's own PII.
         await tx.endCustomerAddress.deleteMany({ where: { endCustomerId } });
@@ -133,6 +212,17 @@ export class EndCustomerAnonymizationService {
             where: { identifier: { in: identifiers } },
           });
         }
+
+        // The ledger (compliance PR-4): the erasure request is answered.
+        await closeOpenDsrsFor(
+          tx,
+          {
+            subjectKind: 'end_customer',
+            subjectId: endCustomerId,
+            kind: 'erasure',
+          },
+          { status: 'completed', resolution: 'fulfilled' },
+        );
 
         this.logger.log(
           `Anonymized end-customer ${endCustomerId} (hash: ${idHash})`,

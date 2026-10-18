@@ -49,9 +49,20 @@ const makeService = (
     endCustomerVerification: {
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
+    // Statutory-invoice checks (CGST Rule 46): none in these fixtures.
+    $queryRaw: jest.fn().mockResolvedValue([]),
+    reservation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    menuItemReview: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    waitlistEntry: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    // The ledger (compliance PR-4).
+    dataSubjectRequest: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({ id: 'dsr-1' }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
   };
   const prisma = {
-    endCustomer: { update: jest.fn().mockResolvedValue({}) },
+    endCustomer: { update: tx.endCustomer.update },
     $transaction: jest.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
   };
   const service = new EndCustomerAnonymizationService(prisma as any);
@@ -90,6 +101,44 @@ describe('EndCustomerAnonymizationService', () => {
     expect(prisma.endCustomer.update).toHaveBeenCalledWith({
       where: { id: 'ec-1' },
       data: { deletionRequestedAt: expect.any(Date) },
+    });
+  });
+
+  it('requestDeletion opens one erasure request in the ledger (compliance PR-4)', async () => {
+    const { service, tx } = makeService();
+    await service.requestDeletion('ec-1');
+    expect(tx.dataSubjectRequest.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        subjectKind: 'end_customer',
+        subjectId: 'ec-1',
+        kind: 'erasure',
+        channel: 'self_service',
+        status: 'in_progress',
+      }),
+    });
+    // A repeat request while one is open adds no second row.
+    tx.dataSubjectRequest.findFirst.mockResolvedValue({ id: 'dsr-1' });
+    tx.dataSubjectRequest.create.mockClear();
+    await service.requestDeletion('ec-1');
+    expect(tx.dataSubjectRequest.create).not.toHaveBeenCalled();
+  });
+
+  it('cancelDeletion withdraws the open erasure request; anonymizing completes it', async () => {
+    const { service, tx } = makeService();
+    await service.cancelDeletion('ec-1');
+    expect(tx.dataSubjectRequest.updateMany.mock.calls[0][0]).toMatchObject({
+      where: { subjectKind: 'end_customer', subjectId: 'ec-1', kind: 'erasure' },
+      data: { status: 'withdrawn', resolution: 'withdrawn' },
+    });
+    tx.endCustomer.findUnique.mockResolvedValue({
+      id: 'ec-1',
+      email: 'a@b.test',
+      phoneNumber: '+919800000000',
+      phoneNumberVerified: false,
+    });
+    await service.anonymizeEndCustomer('ec-1');
+    expect(tx.dataSubjectRequest.updateMany.mock.calls.at(-1)![0]).toMatchObject({
+      data: { status: 'completed', resolution: 'fulfilled' },
     });
   });
 
@@ -267,6 +316,30 @@ describe('EndCustomerAnonymizationService', () => {
 
       expect(tx.endCustomerVerification.deleteMany).not.toHaveBeenCalled();
       expect(tx.endCustomerAddress.deleteMany).toHaveBeenCalled();
+    });
+
+    it('keeps a GST-registered buyer GSTIN while its invoices are inside their term (Rule 46(e))', async () => {
+      const { service, tx } = makeService();
+      tx.endCustomer.findUnique.mockResolvedValue({
+        id: 'ec-1',
+        email: 'a@b.test',
+        phoneNumber: '+919800000000',
+        phoneNumberVerified: false,
+      });
+      tx.customer.findMany.mockResolvedValue([{ id: 'c-1', restaurantId: 'r-1' }]);
+      tx.$queryRaw.mockImplementation((strings: TemplateStringsArray) =>
+        Promise.resolve(
+          strings.join('?').includes('c."tax_id"')
+            ? [{ id: 'c-1', restaurant_id: 'r-1', tax_id: 'v1:k:sealed' }]
+            : [],
+        ),
+      );
+      await service.anonymizeEndCustomer('ec-1');
+      const sql = allStatements(tx.$executeRaw);
+      const erase = sql.findIndex((q) => q.text.includes('md5("id")'));
+      const restore = sql.findIndex((q) => q.text.includes('SET "tax_id" ='));
+      expect(restore).toBeGreaterThan(erase);
+      expect(sql[restore].values).toEqual(['v1:k:sealed', 'c-1', 'r-1']);
     });
   });
 });

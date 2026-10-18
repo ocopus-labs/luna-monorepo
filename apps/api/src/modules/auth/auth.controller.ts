@@ -7,16 +7,20 @@ import {
   Body,
   Param,
   Req,
+  Res,
+  Query,
   HttpCode,
   HttpStatus,
   NotFoundException,
   UsePipes,
   ValidationPipe,
+  ParseUUIDPipe,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import {
   ApiAcceptedResponse,
   ApiConflictResponse,
-  ApiCreatedResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
@@ -32,6 +36,7 @@ import {
   AssistantConsentWithdrawResponseDto,
   NoticeStatusResponseDto,
   DataExportResponseDto,
+  DataExportStatusResponseDto,
   DeletionStatusResponseDto,
   UserPreferencesResponseDto,
   UserProfileResponseDto,
@@ -90,18 +95,74 @@ export class AuthController {
   }
 
   /**
-   * Export all user data (GDPR Article 20 — Data Portability)
+   * Ask for a copy of all account data (GDPR Art. 15/20, DPDP s.11;
+   * compliance PR-4). 202: the ZIP is built in the background and a link
+   * that works for 24 hours is emailed. Asking again while one is being
+   * prepared returns that one.
    */
   @Post('me/export')
-  @ApiCreatedResponse({ type: DataExportResponseDto })
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Throttle({ medium: { ttl: 3_600_000, limit: 5 } })
+  @ApiAcceptedResponse({ type: DataExportResponseDto })
   async exportData(
     @Session() session: UserSession,
+    @Req() req: any,
   ): Promise<DataExportResponseDto> {
-    const data = await this.dataExportService.generateExport(session.user.id);
+    const { job, reused } = await this.dataExportService.requestExport(
+      session.user.id,
+      { ipAddress: req.ip, userAgent: req.headers?.['user-agent'] },
+    );
     return {
-      message: 'Data export generated',
-      data: data as unknown as Record<string, unknown>,
+      message: reused
+        ? 'An export is already being prepared'
+        : 'Export started; we will email you a link',
+      job,
+      reused,
     };
+  }
+
+  /** The newest data export and its status. */
+  @Get('me/export')
+  @ApiOkResponse({ type: DataExportStatusResponseDto })
+  async exportStatus(
+    @Session() session: UserSession,
+  ): Promise<DataExportStatusResponseDto> {
+    return { job: await this.dataExportService.latest(session.user.id) };
+  }
+
+  /**
+   * Download the ZIP: only for the signed-in owner of the export, with the
+   * token from the emailed link, before it expires (404 / 410 / 409
+   * `DATA_EXPORT_*`). Audited.
+   */
+  @Get('me/export/:id/download')
+  @Throttle({ medium: { ttl: 60_000, limit: 10 } })
+  @ApiOkResponse({
+    description: 'application/zip',
+    content: {
+      'application/zip': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
+  async downloadExport(
+    @Session() session: UserSession,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('token') token: string,
+    @Req() req: any,
+    @Res() res: Response,
+  ): Promise<void> {
+    const file = await this.dataExportService.download(
+      session.user.id,
+      id,
+      typeof token === 'string' ? token.slice(0, 128) : '',
+      { ipAddress: req.ip, userAgent: req.headers?.['user-agent'] },
+    );
+    res.set({
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="${file.filename}"`,
+      'Cache-Control': 'no-store',
+      'Content-Length': String(file.data.length),
+    });
+    res.end(file.data);
   }
 
   /**

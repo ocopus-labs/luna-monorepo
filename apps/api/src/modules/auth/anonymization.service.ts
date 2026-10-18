@@ -18,6 +18,7 @@ import {
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { RETENTION, TEAM_MEMBER_REMOVED } from '@ocopus/domain';
 import { writePlatformAudit } from 'src/lib/billing';
+import { closeOpenDsrsFor, openDsr } from 'src/lib/privacy';
 import {
   CloudinaryService,
   avatarPublicIdFromUrl,
@@ -384,6 +385,15 @@ export class AnonymizationService {
       // `audit_logs_user_id_fkey` (the bug this replaced) and the action
       // history the business must keep.
 
+      // A prepared data export holds the whole account: gone with it.
+      await tx.dataExportJob.deleteMany({ where: { userId } });
+      // The ledger (compliance PR-4): the erasure request is answered.
+      await closeOpenDsrsFor(
+        tx,
+        { subjectKind: 'staff', subjectId: userId, kind: 'erasure' },
+        { status: 'completed', resolution: 'fulfilled' },
+      );
+
       // The erasure itself, PII-free (platform-admin brief §8).
       await writePlatformAudit(tx, {
         actorUserId: null,
@@ -586,6 +596,16 @@ export class AnonymizationService {
           where: { id: userId },
           data: { deletionRequestedAt: at },
         });
+        // The ledger (compliance PR-4): an erasure request, in progress
+        // through the grace period.
+        await openDsr(tx, {
+          subjectKind: 'staff',
+          subjectId: userId,
+          kind: 'erasure',
+          channel: 'self_service',
+          status: 'in_progress',
+          receivedAt: at,
+        });
         await writePlatformAudit(tx, {
           actorUserId: userId,
           action: 'user.deletion_requested',
@@ -648,6 +668,11 @@ export class AnonymizationService {
         },
       });
       if (cancelled.count > 0) {
+        await closeOpenDsrsFor(
+          tx,
+          { subjectKind: 'staff', subjectId: userId, kind: 'erasure' },
+          { status: 'withdrawn', resolution: 'withdrawn' },
+        );
         await writePlatformAudit(tx, {
           actorUserId: userId,
           action: 'user.deletion_cancelled',
