@@ -18,6 +18,9 @@ import {
 import { IS_SPA } from '$lib/platform';
 import { guestRootAttributes } from '$lib/store/guest-theme';
 
+/** The Guest pages preview frame, the one page this app frames itself (GC3). */
+const GUEST_PREVIEW_ROUTE = '/(protected)/[business]/[slug]/settings/guest-pages/preview';
+
 /** Fail fast on a bad environment (FND-FR-101): the server refuses to start. */
 export const init: ServerInit = async () => {
   // The SPA build has no server: this only runs while writing its fallback
@@ -128,7 +131,11 @@ export const handle: Handle = async ({ event, resolve }) => {
   ) {
     response.headers.set('x-robots-tag', 'noindex');
   }
-  response.headers.set('x-frame-options', 'DENY');
+  // Settings › Guest pages frames its own preview page (GC3): same origin only.
+  response.headers.set(
+    'x-frame-options',
+    routeId === GUEST_PREVIEW_ROUTE ? 'SAMEORIGIN' : 'DENY',
+  );
   return response;
 };
 

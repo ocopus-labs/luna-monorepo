@@ -37,6 +37,9 @@
   const groups = $derived(access ? visibleRail(access) : []);
   const current = $derived(ws ? activeSection(page.url.pathname, ws.base) : null);
   const readable = $derived(!!current && !!access?.sections[current.id].read);
+  // An editor with its own live preview (Guest pages, GC3) needs the width:
+  // its section list moves into the "Settings · …" sheet at every size.
+  const fullWidth = $derived(current?.id === 'guest-pages' && readable);
 
   const business = ws ? businessQuery(ws) : null;
   const tax = ws ? taxQuery(ws) : null;
@@ -140,15 +143,18 @@
     action="Back to the business"
   />
 {:else}
-  <div class="grid gap-x-8 xl:grid-cols-[14rem_minmax(0,1fr)] 2xl:gap-x-12" data-settings-shell>
-    <aside class="hidden xl:block">
+  <div
+    class={['grid gap-x-8 2xl:gap-x-12', !fullWidth && 'xl:grid-cols-[14rem_minmax(0,1fr)]']}
+    data-settings-shell
+  >
+    <aside class={fullWidth ? 'hidden' : 'hidden xl:block'}>
       <div class="sticky top-6 flex max-h-[calc(100dvh-3rem)] flex-col overflow-y-auto pb-6">
         <SettingsRail {groups} base={ws.base} active={current?.id ?? null} {essentials} {marks} />
       </div>
     </aside>
 
     <div class="flex min-w-0 flex-col">
-      <div class="mb-6 xl:hidden">
+      <div class={['mb-6', !fullWidth && 'xl:hidden']}>
         <Button
           variant="outline"
           class="w-full justify-between sm:w-auto"

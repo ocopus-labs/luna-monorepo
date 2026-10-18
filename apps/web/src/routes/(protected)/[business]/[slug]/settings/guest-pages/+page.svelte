@@ -1,0 +1,1035 @@
+<script lang="ts">
+  import '$lib/store/guest-fonts.css';
+  import { onMount } from 'svelte';
+  import {
+    ApiError,
+    CATALOG_API,
+    catalogKeys,
+    fetchCatalogItem,
+    fetchCatalogCategories,
+    fetchCatalogItems,
+    fetchStorefrontSettings,
+    parseGuestWeekHours,
+    saveLogo,
+    saveStorefrontSettings,
+    settingsKeys,
+    storefrontSettingsKeys,
+    toPresentedError,
+    uiDateLocale,
+    type CatalogCategory,
+    type CatalogItem,
+    type StoreMenu,
+  } from '@ocopus/client-core';
+  import { createQuery } from '@ocopus/client-core/svelte';
+  import {
+    SOCIAL_PLATFORMS,
+    STOREFRONT_FONTS,
+    STOREFRONT_LINK_KINDS,
+    STOREFRONT_SURFACES,
+    storefrontToday,
+    type SocialPlatform,
+    type StorefrontSurface,
+  } from '@ocopus/domain/browser';
+  import {
+    Alert,
+    BrandIcon,
+    Button,
+    Checkbox,
+    Field,
+    FileButton,
+    Icon,
+    IconButton,
+    Img,
+    Input,
+    RadioGroup,
+    SegmentedControl,
+    Select,
+    Sheet,
+    Switch,
+    Textarea,
+    toast,
+  } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
+  import PageHeader from '$lib/account/PageHeader.svelte';
+  import { publicEnv } from '$lib/env';
+  import { absoluteGuestLink } from '$lib/guest-host';
+  import { cloudImage } from '$lib/media/image';
+  import { imageToDataUrl } from '$lib/onboarding/essentials';
+  import { MANAGERS_PLUS } from '$lib/settings/access';
+  import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
+  import { businessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
+  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
+  import { PageForms, SectionForm, type FieldErrors } from '$lib/settings/form.svelte';
+  import PaletteSwatch from '$lib/settings/PaletteSwatch.svelte';
+  import { PALETTE_OPTIONS } from '$lib/settings/palettes';
+  import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
+  import SaveBar from '$lib/settings/SaveBar.svelte';
+  import SectionError from '$lib/settings/SectionError.svelte';
+  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
+  import CoverField from '$lib/settings/guest/CoverField.svelte';
+  import FeaturedPicker from '$lib/settings/guest/FeaturedPicker.svelte';
+  import GuestPreview from '$lib/settings/guest/GuestPreview.svelte';
+  import {
+    LIMITS,
+    SUGGESTED_ACCENT,
+    accentReadout,
+    announcementWindow,
+    externalPreview,
+    guestBase,
+    guestFieldOf,
+    linkKey,
+    parseGuestDraft,
+    previewStorefront,
+    socialPreview,
+    staffHosts,
+    toGuestDraft,
+    type GuestDraft,
+    type GuestFieldError,
+    type LinkPreview,
+  } from '$lib/settings/guest/draft';
+  import type { PreviewPayload } from '$lib/settings/guest/preview-protocol';
+  import { SOCIAL_ICON, socialName } from '$lib/store/social';
+
+  /**
+   * Settings › Guest pages (GC3, guest-customization-plan §7.2): how the QR
+   * table menu and the online store look and read. The form on the left, a
+   * live preview of the real guest components on the right (a drawer below
+   * 1024 px). One section, one version: a stale save is 409
+   * `SETTINGS_CONFLICT`. Links are cleaned up with the API's own rules as
+   * they are typed, so an error here is the one the server would send.
+   * Owners and managers edit (STOREFRONT_EDITOR_ROLES); the server enforces.
+   */
+  const ws = settingsWorkspace();
+  const uid = $props.id();
+  const env = publicEnv();
+  const access = $derived(ws.access.sections['guest-pages']);
+  const business = businessQuery(ws);
+  const view = createQuery(() => ({
+    queryKey: storefrontSettingsKeys.settings(ws.businessId),
+    queryFn: () => fetchStorefrontSettings(ws.client, ws.businessId),
+    staleTime: 0,
+    enabled: access.read,
+  }));
+  const categories = createQuery(() => ({
+    queryKey: catalogKeys.categories(ws.businessId),
+    queryFn: () => fetchCatalogCategories(ws.client, ws.businessId),
+    enabled: access.read,
+  }));
+  // The menu's first page (the API's maximum) for the preview and the picker;
+  // a bigger menu is searched on the server as the owner types, and picks
+  // outside the first page are fetched by id so they keep their names.
+  const MENU_PAGE = { limit: 200, offset: 0 } as const;
+  const items = createQuery(() => ({
+    queryKey: catalogKeys.items(ws.businessId, MENU_PAGE),
+    queryFn: () => fetchCatalogItems(ws.client, ws.businessId, MENU_PAGE),
+    enabled: access.read,
+  }));
+  let dishQuery = $state('');
+  const searched = createQuery(() => ({
+    queryKey: catalogKeys.items(ws.businessId, { limit: 50, offset: 0, q: dishQuery }),
+    queryFn: () => fetchCatalogItems(ws.client, ws.businessId, { limit: 50, offset: 0, q: dishQuery }),
+    enabled: access.read && CATALOG_API.search && !!dishQuery && (items.data?.total ?? 0) > MENU_PAGE.limit,
+  }));
+
+  let blockedHosts = $state<string[]>([]);
+  onMount(() => (blockedHosts = staffHosts(location.hostname)));
+
+  // ── The form ────────────────────────────────────────────────────────────
+  function fieldMessage(field: string, e: GuestFieldError): string {
+    if (e.kind === 'code' && e.code) return codeMessage(e.code);
+    if (e.kind === 'label') return m.settings_guest_link_label_required();
+    if (e.kind === 'dates') return m.settings_guest_announce_dates();
+    if (field === 'accent') return m.err_storefront_accent_invalid();
+    return m.settings_guest_too_long();
+  }
+  function codeMessage(code: string): string {
+    switch (code) {
+      case 'STOREFRONT_LINK_INVALID':
+        return m.err_storefront_link_invalid();
+      case 'STOREFRONT_LINK_HOST_NOT_ALLOWED':
+        return m.err_storefront_link_host_not_allowed();
+      case 'STOREFRONT_ACCENT_INVALID':
+        return m.err_storefront_accent_invalid();
+      case 'STOREFRONT_IMAGE_NOT_OURS':
+        return m.err_storefront_image_not_ours();
+      case 'STOREFRONT_FEATURED_UNKNOWN_ITEM':
+        return m.err_storefront_featured_unknown_item();
+      default:
+        return m.settings_guest_too_long();
+    }
+  }
+  function errorsOf(d: GuestDraft): FieldErrors {
+    const out: FieldErrors = {};
+    for (const [field, e] of Object.entries(parseGuestDraft(d, blockedHosts).errors)) {
+      out[field] = fieldMessage(field, e);
+    }
+    return out;
+  }
+
+  let coverBusy = $state(false);
+  const forms = new PageForms();
+  const form = forms.add(
+    new SectionForm<GuestDraft>({
+      label: m.settings_guest_title(),
+      seed: () => (view.data ? toGuestDraft(view.data) : null),
+      editable: () => access.write,
+      validate: errorsOf,
+      save: async (d) => {
+        const { body } = parseGuestDraft(d, blockedHosts);
+        if (!body) throw new Error(m.settings_guest_fix_errors());
+        const saved = await saveStorefrontSettings(ws.client, ws.businessId, {
+          ...body,
+          // The version the edits started from: a newer copy is a 409, never overwritten.
+          expectedVersion: d.version,
+        });
+        ws.queryClient.setQueryData(storefrontSettingsKeys.settings(ws.businessId), saved);
+        touched = {};
+        return toGuestDraft(saved);
+      },
+      refetch: () => view.refetch(),
+      fieldFor: (error: ApiError) => {
+        if (error.code === 'STOREFRONT_FEATURED_UNKNOWN_ITEM') return 'featured';
+        if (error.code === 'STOREFRONT_IMAGE_NOT_OURS') return 'cover';
+        const field = (error.details as { field?: unknown } | undefined)?.field;
+        return typeof field === 'string' ? guestFieldOf(field) : null;
+      },
+    }),
+  );
+
+  /** Links and lengths are checked as they are typed; shown once a field is left (or after Save). */
+  let touched = $state<Record<string, boolean>>({});
+  const live = $derived(form.draft ? errorsOf(form.draft) : {});
+  const fe = $derived(form.visibleErrors);
+  const err = (key: string): string | undefined => fe[key] ?? (touched[key] ? live[key] : undefined);
+  const leave = (key: string) => () => (touched = { ...touched, [key]: true });
+
+  const sources = $derived(view.data?.sources ?? null);
+  const base = $derived(form.draft ? guestBase(form.draft, business.data?.palette) : 'luna');
+  const readout = $derived(
+    form.draft?.customAccent ? accentReadout(form.draft.accent, base) : null,
+  );
+  const today = $derived(storefrontToday(new Date(), ws.timezone));
+  const annWindow = $derived(form.draft ? announcementWindow(form.draft.announcement, today) : 'none');
+  const dayLabel = (day: string) =>
+    new Intl.DateTimeFormat(uiDateLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+      new Date(`${day}T00:00:00Z`),
+    );
+
+  /** The identity data each "show" switch publishes, as guests would read it. */
+  const contactRows = $derived<
+    { key: keyof GuestDraft['contact']; label: string; value: string | null; hint: string | null }[]
+  >([
+    { key: 'phone', label: m.settings_guest_contact_phone(), value: sources?.contact.phone ?? null, hint: null },
+    { key: 'email', label: m.settings_guest_contact_email(), value: sources?.contact.email ?? null, hint: null },
+    { key: 'address', label: m.settings_guest_contact_address(), value: sources?.address ?? null, hint: null },
+    {
+      key: 'map',
+      label: m.settings_guest_contact_map(),
+      value: sources?.hasMapPin ? m.settings_guest_contact_map_set() : null,
+      hint: m.settings_guest_contact_map_hint(),
+    },
+    {
+      key: 'hours',
+      label: m.settings_guest_contact_hours(),
+      value: sources?.hoursConfigured ? m.settings_guest_contact_hours_set() : null,
+      hint: null,
+    },
+  ]);
+
+  // ── Social and extra links: cleaned on blur, the canonical URL shown ─────
+  function socialView(p: SocialPlatform): LinkPreview {
+    return form.draft ? socialPreview(p, form.draft.social[p]) : { state: 'empty' };
+  }
+  function tidySocial(p: SocialPlatform) {
+    touched = { ...touched, [`social.${p}`]: true };
+    const v = socialView(p);
+    if (form.draft && v.state === 'ok') form.draft.social[p] = v.url;
+  }
+  function tidyUrl(get: () => string, set: (url: string) => void, key: string) {
+    touched = { ...touched, [key]: true };
+    const v = externalPreview(get(), blockedHosts);
+    if (v.state === 'ok' && v.url !== get()) set(v.url);
+  }
+  const SOCIAL_HINT: Record<SocialPlatform, () => string> = {
+    instagram: () => m.settings_guest_social_hint_instagram(),
+    facebook: () => m.settings_guest_social_hint_facebook(),
+    whatsapp: () => m.settings_guest_social_hint_whatsapp(),
+    googleReviews: () => m.settings_guest_social_hint_google(),
+    x: () => m.settings_guest_social_hint_x(),
+    youtube: () => m.settings_guest_social_hint_youtube(),
+  };
+
+  function addLink() {
+    if (!form.draft || form.draft.links.length >= LIMITS.links) return;
+    form.draft.links.push({ key: linkKey(), label: '', url: '', kind: 'menu' });
+  }
+  function removeLink(key: string) {
+    if (!form.draft) return;
+    form.draft.links = form.draft.links.filter((l) => l.key !== key);
+    touched = {};
+  }
+  const kindOptions = $derived(
+    STOREFRONT_LINK_KINDS.map((k) => ({
+      value: k,
+      label:
+        k === 'menu'
+          ? m.settings_guest_link_kind_menu()
+          : k === 'booking'
+            ? m.settings_guest_link_kind_booking()
+            : m.settings_guest_link_kind_other(),
+    })),
+  );
+
+  // ── Theme choices ────────────────────────────────────────────────────────
+  const baseOptions = $derived([
+    {
+      value: 'app',
+      label: m.settings_guest_base_app(),
+      description: m.settings_guest_base_app_hint({
+        palette: PALETTE_OPTIONS.find((o) => o.value === (business.data?.palette ?? 'luna'))?.label ?? '',
+      }),
+    },
+    ...PALETTE_OPTIONS.map((o) => ({ value: o.value, label: o.label, description: o.description })),
+  ]);
+  const modeOptions = $derived([
+    { value: 'auto', label: m.settings_guest_mode_auto() },
+    { value: 'light', label: m.settings_guest_mode_light() },
+    { value: 'dark', label: m.settings_guest_mode_dark() },
+  ]);
+  const fontOptions = $derived(
+    STOREFRONT_FONTS.map((f) => ({
+      value: f,
+      label:
+        f === 'default'
+          ? m.settings_guest_font_default()
+          : f === 'serif'
+            ? m.settings_guest_font_serif()
+            : f === 'rounded'
+              ? m.settings_guest_font_rounded()
+              : m.settings_guest_font_geometric(),
+      description:
+        f === 'default'
+          ? m.settings_guest_font_default_hint()
+          : f === 'serif'
+            ? m.settings_guest_font_serif_hint()
+            : f === 'rounded'
+              ? m.settings_guest_font_rounded_hint()
+              : m.settings_guest_font_geometric_hint(),
+    })),
+  );
+  function setCustomAccent(on: boolean) {
+    if (!form.draft) return;
+    form.draft.customAccent = on;
+    if (on && !form.draft.accent) form.draft.accent = SUGGESTED_ACCENT;
+    // Off: back to the saved colour, so on → off leaves nothing to save.
+    if (!on) form.draft.accent = form.baseline?.accent ?? '';
+  }
+  const pickerValue = $derived(
+    form.draft && /^#[0-9a-f]{6}$/i.test(form.draft.accent.trim())
+      ? form.draft.accent.trim().toLowerCase()
+      : SUGGESTED_ACCENT,
+  );
+
+  function toggleSurface(list: StorefrontSurface[], s: StorefrontSurface, on: boolean): StorefrontSurface[] {
+    return STOREFRONT_SURFACES.filter((x) => (x === s ? on : list.includes(x)));
+  }
+  const surfaceLabel = (s: StorefrontSurface) =>
+    s === 'online' ? m.settings_guest_surface_online() : m.settings_guest_surface_table();
+
+  // ── Logo (owners; saved at once through the existing logo route) ─────────
+  let logoBusy = $state(false);
+  let logoError = $state<string | null>(null);
+  async function pickLogo(files: File[]) {
+    logoError = null;
+    logoBusy = true;
+    try {
+      const saved = await saveLogo(ws.client, ws.businessId, await imageToDataUrl(files[0]!));
+      ws.queryClient.setQueryData(settingsKeys.business(ws.businessId), saved);
+      await Promise.all([view.refetch(), ws.refreshContext()]);
+      toast.success(m.settings_guest_logo_saved());
+    } catch (error) {
+      logoError = toPresentedError(error).message;
+    } finally {
+      logoBusy = false;
+    }
+  }
+
+  // ── Preview ──────────────────────────────────────────────────────────────
+  let surface = $state<StorefrontSurface>('online');
+  let device = $state<'phone' | 'desktop'>('phone');
+  let dark = $state(false);
+  let previewOpen = $state(false);
+  // The preview sits beside the form once the content column can hold both
+  // (a 30 rem form + the 19 rem preview); narrower, it opens in a drawer.
+  const PREVIEW_BESIDE_MIN = 52 * 16;
+  let pageWidth = $state(0);
+  const wide = $derived(pageWidth >= PREVIEW_BESIDE_MIN);
+  // Start the preview in the app's own light/dark.
+  onMount(() => (dark = document.documentElement.classList.contains('dark')));
+
+  const catalogItems = $derived<readonly CatalogItem[]>(items.data?.items ?? []);
+  const missingPicks = $derived(
+    (form.draft?.featuredIds ?? []).filter((id) => !catalogItems.some((i) => i.id === id)),
+  );
+  const picked = createQuery(() => ({
+    queryKey: ['biz', ws.businessId, 'catalog', 'items-by-id', missingPicks] as const,
+    queryFn: () =>
+      Promise.all(
+        missingPicks.map((id) => fetchCatalogItem(ws.client, ws.businessId, id).catch(() => null)),
+      ).then((list) => list.filter((i): i is CatalogItem => !!i)),
+    enabled: access.read && items.isSuccess && missingPicks.length > 0,
+  }));
+  /** Every dish the picker knows: the first page, search results and picks fetched by id. */
+  const pickerItems = $derived.by((): readonly CatalogItem[] => {
+    const all = [...catalogItems, ...(searched.data?.items ?? []), ...(picked.data ?? [])];
+    return all.filter((i, at) => all.findIndex((x) => x.id === i.id) === at);
+  });
+  /**
+   * The preview's menu: the first two categories with dishes, plus the
+   * categories of the featured picks (so the featured row can show them),
+   * a few dishes each. The guest page shows the whole menu; this is enough
+   * to judge the look.
+   */
+  const previewMenu = $derived.by((): StoreMenu => {
+    const cats = [...(categories.data ?? [])]
+      .filter((c: CatalogCategory) => c.isActive)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    const featured = new Set(form.draft?.featuredIds ?? []);
+    const inCat = (id: string) => [...catalogItems, ...(picked.data ?? [])].filter((i) => i.categoryId === id);
+    const withItems = cats.filter((c) => inCat(c.id).length > 0);
+    const chosen = withItems.filter((c, idx) => idx < 2 || inCat(c.id).some((i) => featured.has(i.id)));
+    return {
+      categories: chosen.map((c) => {
+        const all = inCat(c.id).sort((a, b) => a.sortOrder - b.sortOrder);
+        const shown = all.filter((i, idx) => idx < 6 || featured.has(i.id));
+        return {
+          id: c.id,
+          name: c.name,
+          description: c.description ?? '',
+          items: shown.map((i) => ({
+            id: i.id,
+            categoryId: i.categoryId,
+            name: i.name,
+            description: i.description ?? '',
+            price: Number(i.price) || 0,
+            image: i.image,
+            veg: i.isVegetarian,
+            tags: [],
+            isAvailable: i.isAvailable,
+            avgRating: null,
+            reviewCount: 0,
+            groups: [],
+            removals: [],
+          })),
+        };
+      }),
+    };
+  });
+  const hours = $derived(parseGuestWeekHours(business.data?.businessHours ?? null));
+  const forcedMode = $derived(
+    form.draft && form.draft.mode !== 'auto' ? form.draft.mode : null,
+  );
+  function payload(s: StorefrontSurface, isDark: boolean): PreviewPayload {
+    const d = form.draft!;
+    return {
+      surface: s,
+      dark: isDark,
+      palette: guestBase(d, business.data?.palette),
+      storefront: previewStorefront(
+        d,
+        s,
+        sources ?? { description: null, address: null, hasMapPin: false, contact: { phone: null, email: null, website: null } },
+        business.data?.palette,
+      ),
+      name: ws.name,
+      logo: sources?.logo ?? null,
+      currency: ws.currency,
+      timeZone: ws.timezone,
+      hours,
+      menu: previewMenu,
+      status: s === 'online' ? m.settings_guest_preview_status_online() : m.settings_guest_preview_status_table(),
+    };
+  }
+  const previewSrc = $derived(`${ws.base}/guest-pages/preview`);
+  const onlineUrl = $derived(absoluteGuestLink(`/order-online/${ws.slug}`));
+</script>
+
+<svelte:head><title>{m.settings_guest_title()} · {m.settings_guest_settings()} · {env.PUBLIC_APP_NAME}</title></svelte:head>
+
+<PageHeader title={m.settings_guest_title()} lead={m.settings_guest_lead()}>
+  {#snippet actions()}
+    <Button variant="outline" size="sm" href={onlineUrl} target="_blank" rel="noopener">
+      <Icon name="arrow-up-right" size={16} />
+      {m.settings_guest_open_store()}
+      <span class="sr-only">{m.store_link_new_tab()}</span>
+    </Button>
+    {#if form.draft && !wide}
+      <Button size="sm" onclick={() => (previewOpen = true)} aria-haspopup="dialog" data-testid="open-preview">
+        <Icon name="eye" size={16} />
+        {m.settings_guest_preview_open()}
+      </Button>
+    {/if}
+  {/snippet}
+</PageHeader>
+
+<div bind:clientWidth={pageWidth} class="min-w-0">
+{#if view.isError}
+  <SectionError
+    what={m.settings_guest_what()}
+    message={toPresentedError(view.error).message}
+    onRetry={() => view.refetch()}
+    retrying={view.isFetching}
+  />
+{:else if !form.loaded || !form.draft}
+  <div class={['grid gap-10', wide && 'grid-cols-[minmax(0,1fr)_19rem] 2xl:grid-cols-[minmax(0,1fr)_22rem]']}>
+    <FormSkeleton rows={6} />
+    {#if wide}<FormSkeleton rows={2} />{/if}
+  </div>
+{:else}
+  {@const d = form.draft}
+  {@const ro = !form.editable}
+  <div
+    class={[
+      'grid items-start gap-10',
+      wide && 'grid-cols-[minmax(0,1fr)_19rem] 2xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:gap-14',
+    ]}
+  >
+    <div class="flex max-w-2xl min-w-0 flex-col">
+      <ConflictAlert {form} />
+      {#if ro}<div class="mb-6"><ReadOnlyNote text={MANAGERS_PLUS} /></div>{/if}
+
+      <!-- 1. Theme -->
+      <SettingsBlock id="theme" title={m.settings_guest_theme()} description={m.settings_guest_theme_lead()} stacked>
+        <Field.Root disabled={ro}>
+          <Field.Label>{m.settings_guest_base()}</Field.Label>
+          <RadioGroup
+            variant="card"
+            columns={1}
+            class="max-w-xl"
+            options={baseOptions}
+            bind:value={() => d.base, (v) => (d.base = v as GuestDraft['base'])}
+            disabled={ro}
+          >
+            {#snippet trailing(option)}
+              <PaletteSwatch palette={option.value === 'app' ? (business.data?.palette ?? 'luna') : option.value} />
+            {/snippet}
+          </RadioGroup>
+        </Field.Root>
+
+        <div class="flex flex-col gap-4 border-y py-4">
+          <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start justify-between gap-6">
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <Field.Label>{m.settings_guest_accent_own()}</Field.Label>
+              <Field.Description>{m.settings_guest_accent_own_hint()}</Field.Description>
+            </div>
+            <Switch checked={d.customAccent} onCheckedChange={setCustomAccent} disabled={ro} class="mt-0.5" />
+          </Field.Root>
+          {#if d.customAccent}
+            <Field.Root invalid={!!err('accent')} disabled={ro}>
+              <Field.Label>{m.settings_guest_accent()}</Field.Label>
+              <div class="flex items-center gap-2">
+                <Input
+                  type="color"
+                  id="{uid}-accent-picker"
+                  value={pickerValue}
+                  oninput={(e) => (d.accent = (e.currentTarget as HTMLInputElement).value)}
+                  aria-label={m.settings_guest_accent_picker()}
+                  class="h-11 w-14 shrink-0 cursor-pointer p-1"
+                  disabled={ro}
+                />
+                <Input
+                  bind:value={d.accent}
+                  maxlength={7}
+                  spellcheck={false}
+                  autocomplete="off"
+                  class="w-32 font-mono uppercase"
+                  onblur={leave('accent')}
+                  disabled={ro}
+                  data-testid="accent-hex"
+                />
+              </div>
+              <Field.Error message={err('accent')} />
+            </Field.Root>
+            <div aria-live="polite">
+            {#if readout && !readout.invalid}
+              <ul class="flex flex-col gap-2 text-sm" data-testid="accent-readout">
+                {#if readout.fallback}
+                  <li class="flex items-start gap-2 text-warning-soft-foreground">
+                    <Icon name="warning" size={16} class="mt-0.5 shrink-0" />
+                    {m.settings_guest_accent_fallback()}
+                  </li>
+                {:else}
+                  <li class="flex items-start gap-2 text-foreground">
+                    <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
+                    {m.settings_guest_accent_aa()}
+                  </li>
+                  {#if readout.inkAdjusted}
+                    <li class="flex items-start gap-2 text-muted-foreground">
+                      <Icon name="info" size={16} class="mt-0.5 shrink-0" />
+                      {m.settings_guest_accent_ink()}
+                    </li>
+                  {/if}
+                {/if}
+                {#if readout.warnings.includes('accent_near_status')}
+                  <li class="flex items-start gap-2 text-warning-soft-foreground" data-testid="accent-near-status">
+                    <Icon name="warning" size={16} class="mt-0.5 shrink-0" />
+                    {m.settings_guest_accent_near_status()}
+                  </li>
+                {/if}
+              </ul>
+            {/if}
+            </div>
+          {/if}
+        </div>
+
+        <Field.Root disabled={ro}>
+          <Field.Label>{m.settings_guest_mode()}</Field.Label>
+          <SegmentedControl
+            bind:value={() => d.mode, (v) => (d.mode = v as GuestDraft['mode'])}
+            options={modeOptions}
+            disabled={ro}
+            class="self-start"
+          />
+          <Field.Description>
+            {d.mode === 'auto'
+              ? m.settings_guest_mode_auto_hint()
+              : d.mode === 'light'
+                ? m.settings_guest_mode_light_hint()
+                : m.settings_guest_mode_dark_hint()}
+          </Field.Description>
+        </Field.Root>
+
+        <Field.Root disabled={ro}>
+          <Field.Label>{m.settings_guest_font()}</Field.Label>
+          <RadioGroup
+            variant="card"
+            columns={1}
+            class="max-w-xl"
+            options={fontOptions}
+            bind:value={() => d.font, (v) => (d.font = v as GuestDraft['font'])}
+            disabled={ro}
+          >
+            {#snippet trailing(option)}
+              <span
+                data-guest-font={option.value === 'default' ? undefined : option.value}
+                class="max-w-40 truncate font-heading text-lg leading-tight font-semibold text-foreground"
+                aria-hidden="true">{ws.name}</span
+              >
+            {/snippet}
+          </RadioGroup>
+          <Field.Description>{m.settings_guest_font_hint()}</Field.Description>
+        </Field.Root>
+      </SettingsBlock>
+
+      <!-- 2. Logo and cover -->
+      <SettingsBlock id="images" title={m.settings_guest_images()} description={m.settings_guest_images_lead()} stacked>
+        <div class="flex items-center gap-4">
+          <div class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted">
+            {#if sources?.logo}
+              <Img
+                image={cloudImage(sources.logo, 'logo')}
+                alt={m.settings_guest_logo_alt({ name: ws.name })}
+                class="size-full object-contain"
+              >
+                {#snippet fallback()}<Icon name="image" size={20} class="text-muted-foreground" />{/snippet}
+              </Img>
+            {:else}
+              <Icon name="image" size={20} class="text-muted-foreground" />
+            {/if}
+          </div>
+          <div class="flex min-w-0 flex-col gap-1.5">
+            <p class="text-sm font-medium">{m.settings_guest_logo()}</p>
+            {#if ws.access.logoWrite}
+              <div class="flex flex-wrap items-center gap-2">
+                <FileButton accept="image/png,image/jpeg,image/webp" size="sm" disabled={logoBusy} onSelect={pickLogo}>
+                  {logoBusy ? m.settings_guest_logo_saving() : sources?.logo ? m.settings_guest_logo_replace() : m.settings_guest_logo_upload()}
+                </FileButton>
+                <span class="text-xs text-muted-foreground">{m.settings_guest_logo_now()}</span>
+              </div>
+            {:else}
+              <p class="text-sm text-muted-foreground">{m.settings_guest_logo_owner()}</p>
+            {/if}
+            {#if logoError}<p class="text-sm font-medium text-destructive" role="alert">{logoError}</p>{/if}
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <p id="{uid}-cover-label" class="text-sm font-medium">{m.settings_guest_cover()}</p>
+          <CoverField
+            labelledby="{uid}-cover-label"
+            bind:url={d.coverUrl}
+            client={ws.client}
+            businessId={ws.businessId}
+            disabled={ro}
+            error={fe.cover}
+            onBusy={(b) => (coverBusy = b)}
+          />
+        </div>
+        {#if d.coverUrl}
+          <Field.Root invalid={!!err('coverAlt')} disabled={ro}>
+            <Field.Label>{m.settings_guest_cover_alt()}</Field.Label>
+            <Input bind:value={d.coverAlt} maxlength={LIMITS.coverAlt} onblur={leave('coverAlt')} disabled={ro} />
+            <Field.Description>{m.settings_guest_cover_alt_hint()}</Field.Description>
+            <Field.Error message={err('coverAlt')} />
+          </Field.Root>
+        {/if}
+        <fieldset class="flex flex-col gap-2">
+          <legend class="mb-1 text-sm font-medium">{m.settings_guest_cover_show()}</legend>
+          {#each STOREFRONT_SURFACES as s (s)}
+            <Field.Root orientation="horizontal" disabled={ro} class="items-center gap-3">
+              <Checkbox bind:checked={d.surfaces[s].cover} disabled={ro} />
+              <Field.Label class="font-normal">{surfaceLabel(s)}</Field.Label>
+            </Field.Root>
+          {/each}
+          <p class="text-sm text-muted-foreground">{m.settings_guest_cover_show_hint()}</p>
+        </fieldset>
+      </SettingsBlock>
+
+      <!-- 3. Announcement -->
+      <SettingsBlock
+        id="announcement"
+        title={m.settings_guest_announce()}
+        description={m.settings_guest_announce_lead()}
+        stacked
+      >
+        <Field.Root invalid={!!err('announcement.text')} disabled={ro}>
+          <Field.Label>{m.settings_guest_announce_text()}</Field.Label>
+          <Textarea
+            bind:value={d.announcement.text}
+            maxlength={LIMITS.announcement}
+            rows={2}
+            placeholder={m.settings_guest_announce_placeholder()}
+            disabled={ro}
+          />
+          <Field.Error message={err('announcement.text')} />
+        </Field.Root>
+        {#if d.announcement.text.trim()}
+          {@const annLink = externalPreview(d.announcement.link, blockedHosts)}
+          <Field.Root invalid={!!err('announcement.link')} disabled={ro}>
+            <Field.Label>{m.settings_guest_announce_link()}</Field.Label>
+            <Input
+              bind:value={d.announcement.link}
+              inputmode="url"
+              placeholder={m.settings_guest_link_url_placeholder()}
+              maxlength={LIMITS.url}
+              onblur={() =>
+                tidyUrl(
+                  () => d.announcement.link,
+                  (u) => (d.announcement.link = u),
+                  'announcement.link',
+                )}
+              disabled={ro}
+            />
+            {#if annLink.state === 'ok'}
+              <Field.Description>{m.settings_guest_link_goes({ url: annLink.url })}</Field.Description>
+            {:else if !err('announcement.link')}
+              <Field.Description>{m.settings_guest_announce_link_hint()}</Field.Description>
+            {/if}
+            <Field.Error message={err('announcement.link')} />
+          </Field.Root>
+          <div class="grid gap-5 sm:grid-cols-2">
+            <Field.Root disabled={ro}>
+              <Field.Label>{m.settings_guest_announce_from()}</Field.Label>
+              <Input type="date" bind:value={d.announcement.startsAt} disabled={ro} />
+              <Field.Description>{m.settings_guest_announce_from_hint()}</Field.Description>
+              <Field.Error message={err('announcement.startsAt')} />
+            </Field.Root>
+            <Field.Root invalid={!!err('announcement.endsAt')} disabled={ro}>
+              <Field.Label>{m.settings_guest_announce_until()}</Field.Label>
+              <Input
+                type="date"
+                bind:value={d.announcement.endsAt}
+                min={d.announcement.startsAt || undefined}
+                onblur={leave('announcement.endsAt')}
+                disabled={ro}
+              />
+              <Field.Description>{m.settings_guest_announce_until_hint()}</Field.Description>
+              <Field.Error message={err('announcement.endsAt')} />
+            </Field.Root>
+          </div>
+          <p class="flex items-center gap-2 text-sm text-muted-foreground" data-testid="announce-window">
+            <Icon name={annWindow === 'now' ? 'check-circle' : 'time'} size={16} class={annWindow === 'now' ? 'text-success' : ''} />
+            {annWindow === 'now'
+              ? m.settings_guest_announce_now()
+              : annWindow === 'scheduled'
+                ? m.settings_guest_announce_scheduled({ date: dayLabel(d.announcement.startsAt) })
+                : m.settings_guest_announce_ended({ date: dayLabel(d.announcement.endsAt) })}
+          </p>
+          <fieldset class="flex flex-col gap-2">
+            <legend class="mb-1 text-sm font-medium">{m.settings_guest_show_on()}</legend>
+            {#each STOREFRONT_SURFACES as s (s)}
+              <Field.Root orientation="horizontal" disabled={ro} class="items-center gap-3">
+                <Checkbox
+                  checked={d.announcement.surfaces.includes(s)}
+                  onCheckedChange={(v) => (d.announcement.surfaces = toggleSurface(d.announcement.surfaces, s, v === true))}
+                  disabled={ro}
+                />
+                <Field.Label class="font-normal">{surfaceLabel(s)}</Field.Label>
+              </Field.Root>
+            {/each}
+          </fieldset>
+          {#if !ro}
+            <div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onclick={() =>
+                  (d.announcement = { text: '', link: '', startsAt: '', endsAt: '', surfaces: [...STOREFRONT_SURFACES] })}
+              >
+                {m.settings_guest_announce_clear()}
+              </Button>
+            </div>
+          {/if}
+        {/if}
+      </SettingsBlock>
+
+      <!-- 4. About and contact -->
+      <SettingsBlock id="about" title={m.settings_guest_about()} description={m.settings_guest_about_lead()} stacked>
+        <Field.Root invalid={!!err('about')} disabled={ro}>
+          <Field.Label>{m.settings_guest_about_text()}</Field.Label>
+          <Textarea
+            bind:value={d.about}
+            maxlength={LIMITS.about}
+            rows={4}
+            placeholder={sources?.description ?? ''}
+            disabled={ro}
+          />
+          <Field.Description>{m.settings_guest_about_hint()}</Field.Description>
+          <Field.Error message={err('about')} />
+        </Field.Root>
+
+        <fieldset>
+          <legend class="mb-2 text-sm font-medium">{m.settings_guest_contact_show()}</legend>
+          <ul class="flex flex-col divide-y border-y">
+            {#each contactRows as row (row.key)}
+              <li class="py-3">
+                <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start gap-3">
+                  <Checkbox bind:checked={d.contact[row.key]} disabled={ro} class="mt-0.5" />
+                  <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <Field.Label>{row.label}</Field.Label>
+                    <Field.Description class="break-words">
+                      {row.value ?? m.settings_guest_contact_not_set()}{#if row.hint}<br />{row.hint}{/if}
+                    </Field.Description>
+                  </div>
+                </Field.Root>
+              </li>
+            {/each}
+          </ul>
+        </fieldset>
+        <p class="text-sm text-muted-foreground">
+          {sources?.contact.website
+            ? m.settings_guest_contact_website({ url: sources.contact.website })
+            : m.settings_guest_contact_website_none()}
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" href={ws.base}>{m.settings_guest_edit_details()}</Button>
+          <Button variant="outline" size="sm" href="{ws.base}/hours">{m.settings_guest_edit_hours()}</Button>
+        </div>
+      </SettingsBlock>
+
+      <!-- 5. Social links -->
+      <SettingsBlock id="social" title={m.settings_guest_social()} description={m.settings_guest_social_lead()} stacked>
+        <div class="grid gap-5 sm:grid-cols-2">
+          {#each SOCIAL_PLATFORMS as p (p)}
+            {@const sv = socialView(p)}
+            {@const key = `social.${p}`}
+            <Field.Root invalid={!!err(key)} disabled={ro}>
+              <Field.Label class="flex items-center gap-2">
+                <BrandIcon name={SOCIAL_ICON[p]} size={16} />
+                {socialName(p)}
+              </Field.Label>
+              <Input
+                bind:value={d.social[p]}
+                placeholder={SOCIAL_HINT[p]()}
+                maxlength={LIMITS.url}
+                autocomplete="off"
+                spellcheck={false}
+                onblur={() => tidySocial(p)}
+                disabled={ro}
+                data-testid="social-{p}"
+              />
+              {#if sv.state === 'ok' && !err(key)}
+                <Field.Description class="break-all">{m.settings_guest_link_goes({ url: sv.url })}</Field.Description>
+              {/if}
+              <Field.Error message={err(key)} />
+            </Field.Root>
+          {/each}
+        </div>
+      </SettingsBlock>
+
+      <!-- 6. Extra links -->
+      <SettingsBlock id="links" title={m.settings_guest_links()} description={m.settings_guest_links_lead()} stacked>
+        {#if d.links.length > 0}
+          <ul class="flex flex-col divide-y border-y">
+            {#each d.links as link, i (link.key)}
+              {@const lv = externalPreview(link.url, blockedHosts)}
+              <li class="grid gap-4 py-4 sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:items-start">
+                <Field.Root disabled={ro}>
+                  <Field.Label>{m.settings_guest_link_kind()}</Field.Label>
+                  <Select
+                    bind:value={() => link.kind, (v) => (link.kind = v as typeof link.kind)}
+                    options={kindOptions}
+                    disabled={ro}
+                  />
+                </Field.Root>
+                <div class="flex min-w-0 flex-col gap-4">
+                  <Field.Root invalid={!!err(`links.${i}.label`)} disabled={ro}>
+                    <Field.Label>{m.settings_guest_link_label()}</Field.Label>
+                    <Input
+                      bind:value={link.label}
+                      maxlength={LIMITS.linkLabel}
+                      placeholder={m.settings_guest_link_label_placeholder()}
+                      onblur={leave(`links.${i}.label`)}
+                      disabled={ro}
+                    />
+                    <Field.Error message={err(`links.${i}.label`)} />
+                  </Field.Root>
+                  <Field.Root invalid={!!err(`links.${i}.url`)} disabled={ro}>
+                    <Field.Label>{m.settings_guest_link_url()}</Field.Label>
+                    <Input
+                      bind:value={link.url}
+                      inputmode="url"
+                      placeholder={m.settings_guest_link_url_placeholder()}
+                      maxlength={LIMITS.url}
+                      onblur={() => tidyUrl(() => link.url, (u) => (link.url = u), `links.${i}.url`)}
+                      disabled={ro}
+                    />
+                    {#if lv.state === 'ok' && !err(`links.${i}.url`)}
+                      <Field.Description class="break-all">{m.settings_guest_link_goes({ url: lv.url })}</Field.Description>
+                    {/if}
+                    <Field.Error message={err(`links.${i}.url`)} />
+                  </Field.Root>
+                </div>
+                {#if !ro}
+                  <IconButton
+                    icon="trash"
+                    variant="ghost"
+                    label={m.settings_guest_link_remove({ n: String(i + 1) })}
+                    class="sm:mt-7"
+                    onclick={() => removeLink(link.key)}
+                  />
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if !ro}
+          <div class="flex flex-wrap items-center gap-3">
+            <Button variant="outline" size="sm" onclick={addLink} disabled={d.links.length >= LIMITS.links}>
+              <Icon name="plus" size={16} />
+              {m.settings_guest_link_add()}
+            </Button>
+            <span class="text-sm text-muted-foreground">
+              {m.settings_guest_link_count({ n: String(d.links.length), max: String(LIMITS.links) })}
+            </span>
+          </div>
+        {/if}
+      </SettingsBlock>
+
+      <!-- 7. Featured dishes -->
+      <SettingsBlock id="featured" title={m.settings_guest_featured()} description={m.settings_guest_featured_lead()} stacked>
+        {#if items.isError}
+          <Alert tone="warning" role="status">{m.settings_guest_featured_menu_error()}</Alert>
+        {/if}
+        <FeaturedPicker
+          bind:ids={d.featuredIds}
+          items={pickerItems}
+          onSearch={(items.data?.total ?? 0) > MENU_PAGE.limit ? (q) => (dishQuery = q.trim().slice(0, 100)) : undefined}
+          max={LIMITS.featured}
+          currency={ws.currency}
+          loading={items.isPending}
+          disabled={ro}
+          error={fe.featured}
+        />
+        <Field.Root invalid={!!err('featuredTitle')} disabled={ro}>
+          <Field.Label>{m.settings_guest_featured_title()}</Field.Label>
+          <Input
+            bind:value={d.featuredTitle}
+            maxlength={LIMITS.featuredTitle}
+            placeholder={m.store_featured_title()}
+            disabled={ro}
+          />
+          <Field.Error message={err('featuredTitle')} />
+        </Field.Root>
+        <fieldset class="flex flex-col gap-2">
+          <legend class="mb-1 text-sm font-medium">{m.settings_guest_featured_show()}</legend>
+          {#each STOREFRONT_SURFACES as s (s)}
+            <Field.Root orientation="horizontal" disabled={ro} class="items-center gap-3">
+              <Checkbox bind:checked={d.surfaces[s].featured} disabled={ro} />
+              <Field.Label class="font-normal">{surfaceLabel(s)}</Field.Label>
+            </Field.Root>
+          {/each}
+          <p class="text-sm text-muted-foreground">{m.settings_guest_featured_show_hint()}</p>
+        </fieldset>
+        <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start justify-between gap-6 border-t pt-4">
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <Field.Label>{m.settings_guest_surprise()}</Field.Label>
+            <Field.Description>{m.settings_guest_surprise_hint()}</Field.Description>
+          </div>
+          <Switch
+            checked={d.surfaces.online.quickActions}
+            onCheckedChange={(v) => {
+              d.surfaces.online.quickActions = v;
+              d.surfaces.table.quickActions = v;
+            }}
+            disabled={ro}
+            class="mt-0.5"
+          />
+        </Field.Root>
+      </SettingsBlock>
+
+      <SaveBar
+        {forms}
+        blockedReason={coverBusy
+          ? m.settings_guest_cover_wait()
+          : form.tried && Object.keys(fe).length > 0
+            ? m.settings_guest_fix_errors()
+            : null}
+      />
+    </div>
+
+    {#if wide}
+      <aside class="sticky top-6 flex flex-col gap-3" aria-label={m.settings_guest_preview()}>
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-semibold">{m.settings_guest_preview()}</h2>
+          <Button variant="ghost" size="sm" onclick={() => (previewOpen = true)} aria-haspopup="dialog">
+            <Icon name="fullscreen" size={16} />
+            {m.settings_guest_preview_larger()}
+          </Button>
+        </div>
+        <GuestPreview
+          src={previewSrc}
+          {payload}
+          bind:surface
+          bind:device
+          bind:dark
+          {forcedMode}
+        />
+      </aside>
+    {/if}
+  </div>
+
+  <Sheet.Root bind:open={previewOpen}>
+    <Sheet.Content
+      side="bottom"
+      class="h-[calc(100dvh-1rem)] lg:inset-x-auto lg:left-1/2 lg:w-[min(80rem,calc(100%-3rem))] lg:-translate-x-1/2"
+    >
+      <Sheet.Header class="pr-12">
+        <Sheet.Title>{m.settings_guest_preview()}</Sheet.Title>
+        <Sheet.Description>{m.settings_guest_preview_lead()}</Sheet.Description>
+      </Sheet.Header>
+      {#if previewOpen}
+        <GuestPreview
+          src={previewSrc}
+          {payload}
+          bind:surface
+          bind:device
+          bind:dark
+          {forcedMode}
+          fill
+        />
+      {/if}
+    </Sheet.Content>
+  </Sheet.Root>
+{/if}
+</div>
