@@ -395,6 +395,11 @@
         "reason": "business_blocked",
         "write": false
       },
+      "guest-pages": {
+        "read": false,
+        "reason": "business_blocked",
+        "write": false
+      },
       "kitchen-stations": {
         "read": false,
         "reason": "business_blocked",

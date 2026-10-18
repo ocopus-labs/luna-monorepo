@@ -811,6 +811,11 @@
         "reason": null,
         "write": true
       },
+      "guest-pages": {
+        "read": true,
+        "reason": null,
+        "write": true
+      },
       "kitchen-stations": {
         "read": true,
         "reason": null,

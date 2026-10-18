@@ -17,6 +17,7 @@ export type SettingsSectionId =
   | 'payments'
   | 'tax'
   | 'online-ordering'
+  | 'guest-pages'
   | 'online-apps'
   | 'kitchen-stations'
   | 'order-board'
@@ -170,6 +171,13 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         path: '/online-ordering',
         icon: 'takeaway',
         description: 'Your takeaway storefront',
+      },
+      {
+        id: 'guest-pages',
+        label: 'Guest pages',
+        path: '/guest-pages',
+        icon: 'palette',
+        description: 'Look of your QR menu and online store',
       },
       {
         id: 'online-apps',
