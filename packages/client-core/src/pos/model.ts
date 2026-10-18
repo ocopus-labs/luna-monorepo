@@ -6,7 +6,9 @@ import {
 } from '@ocopus/domain/browser';
 import type { Schema } from '@ocopus/contract';
 import { canAddItems } from '@ocopus/domain/browser';
+import type { LunaLocale } from '@ocopus/i18n';
 import { toMinorUnits } from '../format/money';
+import { withoutLabel } from '../print/labels';
 import { dailyOf } from './till';
 import {
   moneyFromApi,
@@ -460,17 +462,30 @@ export function parsePosPayment(raw: unknown, currency: string): PosPayment | nu
   };
 }
 
-export function orderOptionNames(m: unknown): string[] {
-  if (!isRecord(m)) return [];
+/** A line's picks (size, spice level, add-ons) by name, as stored on the order. */
+export function orderOptionPicks(mods: unknown): string[] {
+  if (!isRecord(mods)) return [];
   const name = (o: unknown) => (isRecord(o) && typeof o.name === 'string' ? [o.name] : []);
   return [
-    ...name(m.size),
-    ...name(m.spiceLevel),
-    ...(Array.isArray(m.addOns) ? m.addOns.flatMap(name) : []),
-    ...(Array.isArray(m.removals)
-      ? m.removals.filter((x): x is string => typeof x === 'string').map((x) => `No ${x}`)
-      : []),
+    ...name(mods.size),
+    ...name(mods.spiceLevel),
+    ...(Array.isArray(mods.addOns) ? mods.addOns.flatMap(name) : []),
   ];
+}
+
+/** A line's removed ingredients ("onion"), as stored on the order. */
+export function orderRemovals(mods: unknown): string[] {
+  if (!isRecord(mods) || !Array.isArray(mods.removals)) return [];
+  return mods.removals.filter((x): x is string => typeof x === 'string');
+}
+
+/**
+ * Picks then removals as the kitchen reads them ("Large", "No onion"). The
+ * "No …" words follow `locale` (default: the screen's language; i18n PR 3);
+ * a printed bill passes `'en'`.
+ */
+export function orderOptionNames(mods: unknown, locale?: LunaLocale): string[] {
+  return [...orderOptionPicks(mods), ...orderRemovals(mods).map((x) => withoutLabel(x, locale))];
 }
 
 /** `OrderDto` (create response) or the raw `GET …/orders/:id` order. */

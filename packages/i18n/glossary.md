@@ -62,3 +62,13 @@ Register: polite and neutral (Hindi `आप`, imperative `करें`; Marathi
 | Free / seated (table)   | खाली / बैठे हैं  | रिकामे / बसलेले    |                                     |
 | No-show                 | नहीं आए          | आले नाहीत          |                                     |
 | Part paid               | आंशिक भुगतान     | अंशतः भरले         |                                     |
+
+### Printing (added in PR 3)
+
+| English                 | Hindi (hi)          | Marathi (mr)         | Note                                                  |
+| ----------------------- | ------------------- | -------------------- | ----------------------------------------------------- |
+| No {item} (KOT removal) | बिना {item}          | {item} नको            | the ingredient stays the menu's own word              |
+| Reprint                 | दोबारा प्रिंट          | पुन्हा प्रिंट            | `KOT - …`                                             |
+| Void (KOT slip)         | रद्द                 | रद्द                  | "Stop: do not make" = रोकें: न बनाएँ / थांबा: बनवू नका |
+| Note                    | नोट                 | नोंद                  |                                                       |
+| Thank you! Visit again. | धन्यवाद! फिर पधारें। | धन्यवाद! पुन्हा भेट द्या. | the bill's local line                                 |

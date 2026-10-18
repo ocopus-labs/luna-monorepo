@@ -1,3 +1,4 @@
+import { isLunaLocale } from '@ocopus/i18n';
 import { isCodepageMapping, isPaperWidth } from '@ocopus/print';
 import { STORAGE_KEYS, readStored, writeStored, type StorageAreas } from '../storage/registry';
 import { parseTarget, targetKey, type ConfiguredPrinter } from './bridge';
@@ -21,6 +22,13 @@ export interface DevicePrinterConfig {
   readonly stationPrinters: Readonly<Record<string, string>>;
   /** Kick the receipt printer's drawer when a cash payment is recorded. */
   readonly cashDrawer: boolean;
+  /**
+   * i18n PR 3 (decision D1): bills are English; `true` adds a line in the
+   * receipt printer's language under it (the thank-you, and item names the
+   * menu has in that language). Nothing is added when that language is
+   * English. Statutory particulars never change. Default on.
+   */
+  readonly billLocalLine: boolean;
 }
 
 export const EMPTY_PRINTER_CONFIG: DevicePrinterConfig = {
@@ -29,6 +37,7 @@ export const EMPTY_PRINTER_CONFIG: DevicePrinterConfig = {
   kotPrinterId: null,
   stationPrinters: {},
   cashDrawer: false,
+  billLocalLine: true,
 };
 
 /** Reads a stored config, dropping anything malformed and any id that points nowhere. */
@@ -50,6 +59,7 @@ export function parsePrinterConfig(raw: unknown): DevicePrinterConfig {
       paperWidth: isPaperWidth(x.paperWidth) ? x.paperWidth : 80,
       mode: x.mode === 'raster' ? 'raster' : 'text',
       ...(isCodepageMapping(x.codepageMapping) && { codepageMapping: x.codepageMapping }),
+      ...(isLunaLocale(x.language) && { language: x.language }),
     });
   }
   const known = (id: unknown): string | null =>
@@ -67,6 +77,7 @@ export function parsePrinterConfig(raw: unknown): DevicePrinterConfig {
     kotPrinterId: known(r.kotPrinterId),
     stationPrinters,
     cashDrawer: r.cashDrawer === true,
+    billLocalLine: r.billLocalLine !== false,
   };
 }
 

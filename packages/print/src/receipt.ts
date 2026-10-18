@@ -43,6 +43,13 @@ export interface ReceiptData {
     modifiers?: string;
     /** The server's line total. Without it the line prints `quantity × price`. */
     lineTotal?: number;
+    /**
+     * i18n PR 3 (decision D1): the item's name in the local language, printed
+     * on its own line under the English one. Only when the menu has a
+     * translation that differs from `name`; the English line, its amount and
+     * every statutory field stay as they are.
+     */
+    localName?: string;
   }>;
   subtotal: number;
   /** Service charge, delivery fee: after the subtotal, before the tax lines. */
@@ -64,6 +71,8 @@ export interface ReceiptData {
   timestamp: Date | string;
   /** Default 2 (INR). */
   fractionDigits?: number;
+  /** i18n PR 3: the thank-you line in the local language, under the English one. */
+  localThanks?: string;
   /**
    * OFF-04 (offline-write-brief §7.3, §7.4): a provisional bill printed
    * offline. It says "not a tax invoice", carries the device reference
@@ -134,6 +143,7 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
   for (const item of data.items) {
     const total = money(item.lineTotal ?? item.quantity * item.price);
     doc.pair(`${item.quantity}x ${item.name}`, total);
+    if (item.localName && item.localName !== item.name) doc.line(`   ${item.localName}`);
     if (item.modifiers) doc.line(`   ${item.modifiers}`);
   }
   doc.rule();
@@ -162,7 +172,9 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
     if (data.provisional.revised) doc.bold(true).line('REVISED').bold(false);
     doc.line(data.provisional.note ?? 'Not a tax invoice. Your tax invoice will be available at the counter.');
   }
-  doc.rule().align('center').line('Thank you! Visit again.').rule('═').newline().newline().cut();
+  doc.rule().align('center').line('Thank you! Visit again.');
+  if (data.localThanks) doc.line(data.localThanks);
+  doc.rule('═').newline().newline().cut();
   return doc.build();
 }
 

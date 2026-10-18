@@ -95,6 +95,18 @@ export function printableText(text: string): string {
 }
 
 /**
+ * Scripts no ESC/POS code page carries (Devanagari, the other Indic scripts,
+ * Vedic marks): a line holding any of them can only print as an image (the
+ * hybrid encoder, `encodeHybrid`).
+ */
+const NOT_IN_CODE_PAGES = /[ऀ-෿᳐-᳿꣠-ꣿ]/;
+
+/** True when the text needs the raster path: it holds a script the code pages lack. */
+export function needsRaster(text: string): boolean {
+  return NOT_IN_CODE_PAGES.test(text);
+}
+
+/**
  * `label ... value` across one line, at least one space apart. Exactly the
  * padding the API's receipt always used (UTF-16 length, so a line that's too
  * long simply wraps).
@@ -167,20 +179,86 @@ export function columnsFor(paperWidth: PaperWidth | undefined): number {
  * writes them (it picks the code page per character from the mapping).
  */
 export function encodeEscPos(doc: PrintDocument, profile: PrintProfile = {}): Uint8Array {
+  return encodeOps(doc, profile, null);
+}
+
+/** Where a raster line goes in the text stream; see `encodeOps`. */
+/**
+ * Where a raster line goes in the text stream; see `encodeOps`. The tag is
+ * lengthened until no text in the document contains it, so tenant text can
+ * never be mistaken for a marker.
+ */
+function rasterTag(doc: PrintDocument): string {
+  const texts = doc.ops.map((o) =>
+    o.op === 'line' ? o.text : o.op === 'pair' ? o.left + o.right : '',
+  );
+  let tag = '@@R';
+  while (texts.some((t) => t.includes(tag))) tag += 'R';
+  return tag;
+}
+
+/** The text state at an op, for drawing a raster line the way the text would print. */
+export interface TextState {
+  readonly align: Alignment;
+  readonly bold: boolean;
+  readonly size: 1 | 2;
+}
+
+/**
+ * The encoder loop. With `band`, a line or pair that `needsRaster` becomes
+ * the bitmap `band` returns for it, spliced in where the text would have
+ * been: everything else is encoded exactly as `encodeEscPos` does, byte for
+ * byte (so an all-Latin document is unchanged, and a Latin line keeps its
+ * bytes next to a Devanagari one).
+ *
+ * A pair whose value is Latin (an amount beside a Devanagari item, charge,
+ * tax or discount label) keeps the value as text: the label becomes a band
+ * and the value prints right-aligned on the line under it, so amounts never
+ * become pixels.
+ *
+ * How: the encoder pads alignment with spaces itself (it never sends
+ * `ESC a`), so the raster line is written as a left-aligned marker line,
+ * `@@R<n>@@` + CR LF (`rasterTag`), which emits no style bytes; afterwards each marker
+ * line is replaced by its `GS v 0` band (an image advances the paper by
+ * its own height, so the line feed goes too).
+ */
+export function encodeOps(
+  doc: PrintDocument,
+  profile: PrintProfile,
+  band: ((op: Extract<PrintOp, { op: 'line' | 'pair' }>, state: TextState) => Uint8Array) | null,
+): Uint8Array {
   // Only set what's chosen: `Object.assign` in the encoder would let an
   // explicit `undefined` wipe its defaults.
   const options: ReceiptPrinterEncoderOptions = { language: 'esc-pos', columns: doc.columns };
   if (profile.codepageMapping) options.codepageMapping = profile.codepageMapping;
   let encoder = new ReceiptPrinterEncoder(options).initialize();
+  let state: TextState = { align: 'left', bold: false, size: 1 };
+  const bands: Uint8Array[] = [];
+  const tag = band ? rasterTag(doc) : '';
+  const mark = (n: number) => `${tag}${n}@@`;
   for (const op of doc.ops) {
+    if (band && (op.op === 'line' || op.op === 'pair')) {
+      const text = op.op === 'line' ? op.text : op.left + op.right;
+      if (needsRaster(text)) {
+        const valueAsText = op.op === 'pair' && !needsRaster(op.right);
+        const drawn = valueAsText ? ({ op: 'line', text: op.left } as const) : op;
+        encoder = encoder.align('left').line(mark(bands.length)).align(state.align);
+        bands.push(band(drawn, state));
+        if (valueAsText) encoder = encoder.line(padPair('', op.right, doc.columns));
+        continue;
+      }
+    }
     switch (op.op) {
       case 'align':
+        state = { ...state, align: op.value };
         encoder = encoder.align(op.value);
         break;
       case 'bold':
+        state = { ...state, bold: op.value };
         encoder = encoder.bold(op.value);
         break;
       case 'size':
+        state = { ...state, size: op.value };
         encoder = encoder.size(op.value, op.value);
         break;
       case 'line':
@@ -197,7 +275,56 @@ export function encodeEscPos(doc: PrintDocument, profile: PrintProfile = {}): Ui
         break;
     }
   }
-  return encoder.encode();
+  const bytes = encoder.encode();
+  return bands.length ? spliceBands(bytes, bands, mark) : bytes;
+}
+
+/** Replaces each `@@R<n>@@` CR LF marker line with its band. */
+function spliceBands(
+  bytes: Uint8Array,
+  bands: readonly Uint8Array[],
+  marker: (n: number) => string,
+): Uint8Array {
+  const parts: Uint8Array[] = [];
+  let from = 0;
+  for (let n = 0; n < bands.length; n++) {
+    const mark = [...marker(n)].map((c) => c.charCodeAt(0));
+    const at = indexOf(bytes, mark, from);
+    if (at < 0) throw new Error(`Raster line ${n} lost in encoding`);
+    // The encoder closes a styled line with its resets (`ESC E 0`, `GS ! 0`)
+    // before the line feed: keep those, after the band, and drop the feed.
+    let end = at + mark.length;
+    const resets: number[] = [];
+    while (isStyleCommand(bytes, end)) {
+      resets.push(bytes[end]!, bytes[end + 1]!, bytes[end + 2]!);
+      end += 3;
+    }
+    if (bytes[end] === 0x0a) end += 1;
+    if (bytes[end] === 0x0d) end += 1;
+    parts.push(bytes.subarray(from, at), bands[n]!, Uint8Array.from(resets));
+    from = end;
+  }
+  parts.push(bytes.subarray(from));
+  return concatBytes(...parts);
+}
+
+/** `ESC E n` (bold), `ESC - n` (underline), `ESC G n`, `ESC t n`, `GS ! n` (size), `GS B n` at `i`. */
+function isStyleCommand(bytes: Uint8Array, i: number): boolean {
+  const a = bytes[i];
+  const b = bytes[i + 1];
+  if (i + 2 >= bytes.length) return false;
+  return (
+    (a === 0x1b && (b === 0x45 || b === 0x2d || b === 0x47 || b === 0x74)) ||
+    (a === 0x1d && (b === 0x21 || b === 0x42))
+  );
+}
+
+function indexOf(haystack: Uint8Array, needle: readonly number[], from: number): number {
+  outer: for (let i = from; i <= haystack.length - needle.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (haystack[i + j] !== needle[j]) continue outer;
+    return i;
+  }
+  return -1;
 }
 
 /**

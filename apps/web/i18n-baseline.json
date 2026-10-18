@@ -103,7 +103,7 @@
     "src/lib/onboarding/steps/PaymentStep.svelte": 23,
     "src/lib/onboarding/steps/TablesStep.svelte": 10,
     "src/lib/owner/ApprovalSheet.svelte": 15,
-    "src/lib/print/PrinterDialog.svelte": 17,
+    "src/lib/print/PrinterDialog.svelte": 15,
     "src/lib/privacy/LogRequestDialog.svelte": 14,
     "src/lib/privacy/PrivacyRequestPanel.svelte": 27,
     "src/lib/privacy/PrivacyRequestTable.svelte": 5,

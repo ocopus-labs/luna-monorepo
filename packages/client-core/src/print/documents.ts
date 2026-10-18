@@ -1,7 +1,9 @@
+import type { LunaLocale } from '@ocopus/i18n';
 import { receiptInvoiceDates, type KotData, type ReceiptData } from '@ocopus/print';
 import { currencyMinorDigits, fromMinorUnits } from '../format/money';
 import type { PosKot, PosReceipt } from '../pos/documents';
 import { callNumber } from '../pos/till';
+import { localThanks, printedOrderType, translatedName, withoutLabel } from './labels';
 import type { KotLine } from './routing';
 
 /**
@@ -19,6 +21,13 @@ export interface KotDocumentOptions {
   readonly items?: readonly KotLine[];
   readonly stationNames?: readonly string[];
   readonly businessName?: string | null;
+  /**
+   * i18n PR 3: the ticket's language (the printer's, else the device's). It
+   * words the order type and the removals, and picks the menu's name in that
+   * language when there is one. Absent: the line's own `details` and
+   * `orderTypeLabel`, as before.
+   */
+  readonly locale?: LunaLocale;
 }
 
 export function kotDataFromPosKot(kot: PosKot, options: KotDocumentOptions): KotData {
@@ -30,18 +39,37 @@ export function kotDataFromPosKot(kot: PosKot, options: KotDocumentOptions): Kot
     ...(kot.kind === 'void' && { kind: 'void' as const }),
     callNumber: kot.callLabel || callNumber(kot),
     orderNumber: kot.orderNumber,
-    orderType: options.orderTypeLabel,
+    orderType:
+      (options.locale && printedOrderType(kot.orderType, options.locale)) || options.orderTypeLabel,
     tableName: kot.tableNumber,
     tableQrPin: kot.tableQrPin,
     staffName: kot.staffName,
     timestamp: kot.printedAt,
-    items: (options.items ?? kot.items).map((i) => ({
-      quantity: i.quantity,
-      name: i.name,
-      details: i.details,
-      note: i.note,
-    })),
+    items: (options.items ?? kot.items).map((i) => {
+      const locale = options.locale;
+      const worded = locale && i.picks && i.removals;
+      return {
+        quantity: i.quantity,
+        name: (locale && translatedName(i.translations, locale)) || i.name,
+        details: worded
+          ? [...i.picks!, ...i.removals!.map((r) => withoutLabel(r, locale))]
+          : i.details,
+        note: i.note,
+      };
+    }),
   };
+}
+
+export interface ReceiptDocumentOptions {
+  /** The business zone (invoice and supply dates). Default `Asia/Kolkata`. */
+  readonly timeZone?: string;
+  /**
+   * i18n PR 3 (decision D1): the language of the bill's added local line, or
+   * null/`en` for none. Only lines are added (item names the menu has in it,
+   * the thank-you); the English body, amounts, GSTIN, bill and invoice
+   * numbers and tax lines are untouched.
+   */
+  readonly localLocale?: LunaLocale | null;
 }
 
 /** Minor units → a major-unit number, exactly (via the decimal string). */
@@ -49,7 +77,13 @@ function major(minor: bigint, currency: string): number {
   return Number(fromMinorUnits(minor, currency));
 }
 
-export function receiptDataFromPosReceipt(r: PosReceipt, timeZone = 'Asia/Kolkata'): ReceiptData {
+export function receiptDataFromPosReceipt(
+  r: PosReceipt,
+  options: ReceiptDocumentOptions = {},
+): ReceiptData {
+  const { timeZone = 'Asia/Kolkata', localLocale = null } = options;
+  const local = localLocale && localLocale !== 'en' ? localLocale : null;
+  const thanks = local ? localThanks(local) : null;
   const c = r.currency;
   const m = (v: bigint) => major(v, c);
   const settled = r.payments.filter((p) => p.status !== 'failed' && p.status !== 'cancelled');
@@ -80,13 +114,17 @@ export function receiptDataFromPosReceipt(r: PosReceipt, timeZone = 'Asia/Kolkat
     ...(r.appOrder && { appOrder: r.appOrder.toUpperCase() }),
     ...(r.tableNumber && { tableName: r.tableNumber }),
     ...(r.staffName && { captainName: r.staffName }),
-    items: r.lines.map((l) => ({
-      name: l.name,
-      quantity: l.quantity,
-      price: m(l.unitMinor),
-      lineTotal: m(l.totalMinor),
-      ...(l.details.length > 0 && { modifiers: l.details.join(', ') }),
-    })),
+    items: r.lines.map((l) => {
+      const localName = local ? translatedName(l.translations, local) : null;
+      return {
+        name: l.name,
+        quantity: l.quantity,
+        price: m(l.unitMinor),
+        lineTotal: m(l.totalMinor),
+        ...(l.details.length > 0 && { modifiers: l.details.join(', ') }),
+        ...(localName && localName !== l.name && { localName }),
+      };
+    }),
     subtotal: m(r.subtotalMinor),
     charges,
     taxBreakdown: r.taxNote
@@ -102,5 +140,6 @@ export function receiptDataFromPosReceipt(r: PosReceipt, timeZone = 'Asia/Kolkat
     ...(r.balanceDueMinor > 0n && { balanceDue: m(r.balanceDueMinor) }),
     timestamp: r.createdAt,
     fractionDigits: currencyMinorDigits(c) ?? 2,
+    ...(thanks && { localThanks: thanks }),
   };
 }

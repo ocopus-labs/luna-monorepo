@@ -1,10 +1,16 @@
 <script lang="ts">
-  import { callNumber, formatDateTime, type PosKot } from '@ocopus/client-core';
-  import { ORDER_TYPE_LABELS } from './access';
+  import { callNumber, formatDateTime, kotPrintedName, type PosKot } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
+  import { i18n } from '$lib/i18n/locale.svelte';
+  import { orderTypeLabel } from '$lib/i18n/labels';
 
   /**
    * The kitchen ticket as the server returned it (POS-FR-52): never the
    * client cart. Kept off screen; `printElement` sends it to the printer.
+   *
+   * i18n PR 3: the browser fallback prints from this device, so it is in this
+   * device's language (decision: KOT = the device's language), with the
+   * menu's name in that language when it has one. Numbers stay 0–9.
    */
   let {
     kot,
@@ -19,29 +25,35 @@
   class="pointer-events-none fixed top-0 left-[-200vw] w-[72mm] bg-background p-2 text-foreground"
 >
   {#if kot}
-    <!-- The printed KOT stays English until i18n PR 3 (KOT language per station). -->
-    <!-- i18n-ignore-start -->
-    <article class="flex flex-col gap-2 font-mono text-sm">
+    <!-- Sans, not mono: --font-sans carries the bundled Noto Sans Devanagari. -->
+    <article class="flex flex-col gap-2 text-sm tabular-nums">
       <header class="flex flex-col gap-0.5 border-b border-dashed pb-2">
         {#if kot.appHeader}
           <!-- AG-03: the app and its order id, so the bag matches the rider's phone. -->
-          <p class="border-y-2 border-foreground py-1 text-center text-lg font-bold tracking-wide">
+          <p class="border-y-2 border-foreground py-1 text-center text-lg font-bold">
             {kot.appHeader}
           </p>
         {/if}
+        <!-- OFF-04: a VOID slip for lines the kitchen already had. One line per
+             message, as on the native ticket: never joined fragments. -->
+        {#if kot.kind === 'void'}
+          <p class="text-lg font-bold">{m.print_kot_void()}</p>
+          <p class="font-bold">{m.print_kot_void_stop()}</p>
+        {:else}
+          <p class="font-bold">{kot.isReprint ? m.print_kot_reprint() : m.print_kot_title()}</p>
+        {/if}
+        <!-- OFF-04: offline, the till's call label until the server numbers it. -->
         <p class="text-base font-bold">
-          <!-- OFF-04: offline, a VOID slip, and the till's call label until the server numbers it. -->
-          {kot.kind === 'void'
-            ? '*** VOID *** Stop: do not make'
-            : kot.isReprint
-              ? 'KOT · REPRINT'
-              : 'KOT'}
-          · Order {kot.callLabel || callNumber(kot)}
+          {m.print_kot_order({ number: kot.callLabel || callNumber(kot) })}
         </p>
         <p class="text-xs">{kot.orderNumber}</p>
         <p>
-          {ORDER_TYPE_LABELS[kot.orderType as keyof typeof ORDER_TYPE_LABELS] ??
-            kot.orderType}{kot.tableNumber ? ` · Table ${kot.tableNumber}` : ''}
+          {kot.tableNumber
+            ? m.print_kot_order_table({
+                type: orderTypeLabel(kot.orderType),
+                table: kot.tableNumber,
+              })
+            : orderTypeLabel(kot.orderType)}
         </p>
         <p>
           {formatDateTime(kot.printedAt, { timeZone: timezone })}{kot.staffName
@@ -52,13 +64,12 @@
       <ul class="flex flex-col gap-1.5">
         {#each kot.items as item, i (i)}
           <li>
-            <p class="font-bold">{item.quantity} × {item.name}</p>
+            <p class="font-bold">{item.quantity} × {kotPrintedName(item, i18n.locale)}</p>
             {#each item.details as d (d)}<p class="pl-4">- {d}</p>{/each}
-            {#if item.note}<p class="pl-4">Note: {item.note}</p>{/if}
+            {#if item.note}<p class="pl-4">{m.print_kot_note({ note: item.note })}</p>{/if}
           </li>
         {/each}
       </ul>
     </article>
-    <!-- i18n-ignore-end -->
   {/if}
 </div>

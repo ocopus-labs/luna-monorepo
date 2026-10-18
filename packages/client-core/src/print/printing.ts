@@ -1,8 +1,11 @@
+import { LOCALE_NAMES, type LunaLocale } from '@ocopus/i18n';
 import {
   DocumentBuilder,
   columnsFor,
+  documentNeedsRaster,
   drawerKick,
   encodeEscPos,
+  encodeHybrid,
   encodeRaster,
   kotDocument,
   receiptDocument,
@@ -21,6 +24,7 @@ import {
 } from './bridge';
 import type { DevicePrinterConfig } from './config';
 import { kotDataFromPosKot, receiptDataFromPosReceipt } from './documents';
+import { kotLabels, localThanks } from './labels';
 import { routeKot, type KotLine } from './routing';
 
 /**
@@ -31,12 +35,31 @@ import { routeKot, type KotLine } from './routing';
 export interface TillPrinterOptions {
   readonly transport: NativePrintTransport;
   readonly config: () => DevicePrinterConfig;
-  /** Business-timezone date/time for tickets. */
-  readonly formatTimestamp: (at: Date) => string;
+  /**
+   * Business-timezone date/time for tickets, in `locale`'s month names with
+   * Western digits. Bills always ask for `en`; a KOT for its language.
+   */
+  readonly formatTimestamp: (at: Date, locale: LunaLocale) => string;
   /** The business time zone (invoice and supply dates on a receipt, OFF-05a). */
   readonly timeZone?: string;
-  /** Needed for raster printers (a browser canvas). */
+  /**
+   * Needed for raster printers, and (i18n PR 3) for any Hindi or Marathi
+   * line: those print as images (a browser canvas). Without one, tickets
+   * print in English.
+   */
   readonly createCanvas?: CreateCanvas;
+  /**
+   * i18n PR 3: this device's language, which a printer with no language of
+   * its own prints its KOTs in (decision: KOT = the device's language).
+   * Default English.
+   */
+  readonly locale?: () => LunaLocale;
+  /**
+   * Resolves once the Devanagari font can draw (the web app's
+   * `document.fonts.load`), so the first image isn't drawn in a fallback
+   * face or as boxes. Awaited before any document with an image line.
+   */
+  readonly prepareFonts?: () => Promise<void>;
 }
 
 export interface KotPrintOutcome {
@@ -81,7 +104,15 @@ export interface TillPrinter {
 export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
   const { transport, config } = options;
 
-  const encode = (printer: ConfiguredPrinter, doc: PrintDocument): Uint8Array => {
+  const fontsReady = async (): Promise<void> => {
+    // A font that never loads must not stop the kitchen: draw with what's there.
+    await options.prepareFonts?.().catch(() => undefined);
+  };
+  const encode = async (printer: ConfiguredPrinter, doc: PrintDocument): Promise<Uint8Array> => {
+    const profile = {
+      paperWidth: printer.paperWidth,
+      ...(printer.codepageMapping && { codepageMapping: printer.codepageMapping }),
+    };
     if (printer.mode === 'raster') {
       if (!options.createCanvas) {
         throw new PrinterError(
@@ -89,13 +120,33 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
           'This device can’t draw bitmap tickets.',
         );
       }
+      await fontsReady();
       return encodeRaster(doc, options.createCanvas, { paperWidth: printer.paperWidth });
     }
-    return encodeEscPos(doc, {
-      paperWidth: printer.paperWidth,
-      ...(printer.codepageMapping && { codepageMapping: printer.codepageMapping }),
-    });
+    // i18n PR 3: hybrid. Only lines in a script the code pages lack become
+    // images; with none, these are exactly the text-mode bytes.
+    if (options.createCanvas && documentNeedsRaster(doc)) {
+      await fontsReady();
+      return encodeHybrid(doc, options.createCanvas, profile);
+    }
+    return encodeEscPos(doc, profile);
   };
+  /**
+   * The language a printer prints in: its own, else this device's. English
+   * when nothing here can draw Devanagari (no canvas).
+   */
+  const languageOf = (printer: ConfiguredPrinter): LunaLocale => {
+    const locale = printer.language ?? options.locale?.() ?? 'en';
+    return options.createCanvas ? locale : 'en';
+  };
+  /** The bill's local line: the receipt printer's language, when the setting is on. */
+  const billLocal = (printer: ConfiguredPrinter): LunaLocale | null => {
+    if (!config().billLocalLine) return null;
+    const locale = languageOf(printer);
+    return locale === 'en' ? null : locale;
+  };
+  /** Bills: English month names, always (decision D1). */
+  const billTimestamp = (at: Date) => options.formatTimestamp(at, 'en');
   const byId = (id: string | null): ConfiguredPrinter | null =>
     (id && config().printers.find((p) => p.id === id)) || null;
   /** The drawer pulse: the shell's own command when it has one (Tauri), else the bytes. */
@@ -117,17 +168,21 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
         tickets.map(async (t) => {
           const printer = byId(t.printerId)!;
           try {
+            // i18n PR 3: the whole ticket in the printer's language.
+            const locale = languageOf(printer);
             const data = kotDataFromPosKot(kot, {
               orderTypeLabel: context.orderTypeLabel,
               businessName: context.businessName ?? null,
               items: t.items,
               stationNames: t.stationNames,
+              locale,
             });
             const doc = kotDocument(data, {
               paperWidth: printer.paperWidth,
-              formatTimestamp: options.formatTimestamp,
+              formatTimestamp: (at) => options.formatTimestamp(at, locale),
+              labels: kotLabels(locale),
             });
-            await transport.write(printer.target, encode(printer, doc));
+            await transport.write(printer.target, await encode(printer, doc));
             printed += 1;
           } catch (error) {
             failures.push({ printer: printer.name, error, items: t.items });
@@ -140,21 +195,27 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
     async printReceipt(receipt) {
       const printer = byId(config().receiptPrinterId);
       if (!printer) return null;
-      const doc = receiptDocument(receiptDataFromPosReceipt(receipt, options.timeZone), {
-        paperWidth: printer.paperWidth,
-        formatTimestamp: options.formatTimestamp,
+      const data = receiptDataFromPosReceipt(receipt, {
+        ...(options.timeZone && { timeZone: options.timeZone }),
+        localLocale: billLocal(printer),
       });
-      return transport.write(printer.target, encode(printer, doc));
+      const doc = receiptDocument(data, {
+        paperWidth: printer.paperWidth,
+        formatTimestamp: billTimestamp,
+      });
+      return transport.write(printer.target, await encode(printer, doc));
     },
 
     async printBill(data) {
       const printer = byId(config().receiptPrinterId);
       if (!printer) return null;
-      const doc = receiptDocument(data, {
+      const local = billLocal(printer);
+      const thanks = local && !data.localThanks ? localThanks(local) : null;
+      const doc = receiptDocument(thanks ? { ...data, localThanks: thanks } : data, {
         paperWidth: printer.paperWidth,
-        formatTimestamp: options.formatTimestamp,
+        formatTimestamp: billTimestamp,
       });
-      return transport.write(printer.target, encode(printer, doc));
+      return transport.write(printer.target, await encode(printer, doc));
     },
 
     async kickDrawer() {
@@ -165,7 +226,8 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
     },
 
     async testPrint(printer, deviceName) {
-      const doc = new DocumentBuilder(columnsFor(printer.paperWidth))
+      const locale = languageOf(printer);
+      const builder = new DocumentBuilder(columnsFor(printer.paperWidth))
         .align('center')
         .bold(true)
         .line('Printer test')
@@ -177,7 +239,13 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
         .line(`Paper: ${printer.paperWidth} mm, ${columnsFor(printer.paperWidth)} columns`)
         .line(`Mode: ${printer.mode === 'raster' ? 'bitmap' : 'text'}`)
         .line(deviceName ? `From: ${deviceName}` : 'From: this device')
-        .line(`At: ${options.formatTimestamp(new Date())}`)
+        .line(`At: ${options.formatTimestamp(new Date(), 'en')}`);
+      // i18n PR 3: a line in the ticket language proves this printer takes
+      // the Devanagari images before the first real KOT.
+      if (locale !== 'en') {
+        builder.line(`${LOCALE_NAMES[locale].english}: ${LOCALE_NAMES[locale].native}`);
+      }
+      const doc = builder
         .rule()
         .pair('1x Masala chai', '40.00')
         .pair('TOTAL', '40.00')
@@ -188,7 +256,7 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
         .newline()
         .cut()
         .build();
-      return transport.write(printer.target, encode(printer, doc));
+      return transport.write(printer.target, await encode(printer, doc));
     },
 
     async testDrawer(printer) {

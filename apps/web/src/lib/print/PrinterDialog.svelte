@@ -25,6 +25,9 @@
     Skeleton,
     Switch,
   } from '@ocopus/ui';
+  import { LOCALE_NAMES, LUNA_LOCALES, type LunaLocale } from '@ocopus/i18n';
+  import { m } from '@ocopus/i18n/messages';
+  import { i18n } from '$lib/i18n/locale.svelte';
   import { failureMessage } from './till';
   import { TRANSPORT_ICONS, TRANSPORT_LABELS, offeredTransports } from './setup';
 
@@ -68,6 +71,16 @@
   let paper = $state<PaperWidth>(80);
   let raster = $state(false);
   let codepage = $state<CodepageMapping>('epson');
+  /** i18n PR 3: the printer's ticket language; `DEVICE` = follow this device. */
+  const DEVICE = 'device';
+  let language = $state<LunaLocale | typeof DEVICE>(DEVICE);
+  const languageOptions = $derived([
+    {
+      value: DEVICE,
+      label: m.print_setup_language_device({ language: LOCALE_NAMES[i18n.locale].native }),
+    },
+    ...LUNA_LOCALES.map((l) => ({ value: l, label: LOCALE_NAMES[l].native })),
+  ]);
   let found = $state<DiscoveredPrinter[] | null>(null);
   let finding = $state(false);
   let findError = $state<string | null>(null);
@@ -91,6 +104,7 @@
     paper = p?.paperWidth ?? (kind === 'sunmi' ? 58 : 80);
     raster = p?.mode === 'raster';
     codepage = p?.codepageMapping ?? (kind === 'sunmi' ? 'sunmi' : 'epson');
+    language = p?.language ?? DEVICE;
     error = null;
     found = null;
     findError = null;
@@ -191,6 +205,7 @@
       paperWidth: paper,
       mode: raster ? 'raster' : 'text',
       ...(codepage !== 'epson' && { codepageMapping: codepage }),
+      ...(language !== DEVICE && { language }),
     };
   }
 
@@ -402,13 +417,21 @@
           />
         </Field.Root>
 
+        <Field.Root>
+          <Field.Label>{m.print_setup_language_label()}</Field.Label>
+          <Field.Description>{m.print_setup_language_description()}</Field.Description>
+          <Select
+            value={language}
+            onValueChange={(v) => (language = v as LunaLocale | typeof DEVICE)}
+            options={languageOptions}
+            class="h-12"
+          />
+        </Field.Root>
+
         <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>Print as an image</Field.Label>
-            <Field.Description>
-              For menus in Hindi, Tamil or other scripts the printer’s own fonts don’t have. A
-              little slower.
-            </Field.Description>
+            <Field.Label>{m.print_setup_image_label()}</Field.Label>
+            <Field.Description>{m.print_setup_image_description()}</Field.Description>
           </div>
           <Switch bind:checked={raster} class="mt-0.5" />
         </Field.Root>

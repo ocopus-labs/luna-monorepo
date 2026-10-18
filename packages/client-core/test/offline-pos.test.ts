@@ -95,7 +95,7 @@ describe('offline documents', () => {
       kind: 'kot',
     });
     expect(kot.items).toEqual([
-      { name: 'Dosa', quantity: 2, details: ['No onion'], note: 'crisp', categoryId: null },
+      { name: 'Dosa', quantity: 2, details: ['No onion'], note: 'crisp', categoryId: null, picks: [], removals: ['onion'] },
     ]);
     const data = kotDataFromPosKot(kot, { orderTypeLabel: 'Dine in' });
     expect(data.callNumber).toBe('A12');
@@ -120,7 +120,7 @@ describe('offline documents', () => {
     )!;
     expect(slip.kind).toBe('void');
     expect(slip.items).toEqual([
-      { name: 'Dosa', quantity: 2, details: ['No onion'], note: 'Guest left', categoryId: null },
+      { name: 'Dosa', quantity: 2, details: ['No onion'], note: 'Guest left', categoryId: null, picks: [], removals: ['onion'] },
     ]);
     expect(kotDataFromPosKot(slip, { orderTypeLabel: 'Dine in' }).kind).toBe('void');
   });

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import {
   Injectable,
   InternalServerErrorException,
@@ -123,9 +125,142 @@ export const PDF_FONTS = {
   },
 } as const;
 
-const STANDARD_FONT_FILES = new Set<string>(
-  Object.values(PDF_FONTS).flatMap((f) => Object.values(f)),
+/**
+ * i18n PR 3: the Helvetica standard fonts have neither Devanagari nor the
+ * rupee sign, so a Hindi or Marathi item, business or customer name, and
+ * every `₹` amount, came out as Latin-1 garbage (`₹630.00` printed as
+ * ` ¹630.00`). Those runs are set in Noto Sans Devanagari (the web app's
+ * font, OFL; its Devanagari subset carries ₹), which pdfkit embeds as a
+ * subset and shapes with fontkit (conjuncts, reph, the i-matra reordering).
+ * Everything else stays Helvetica, and a document with neither is
+ * byte-for-byte what it was. The documents' own words stay English
+ * (i18n-plan R6: no local-language lines in PDFs at launch).
+ */
+export const DEVANAGARI_FONT = 'NotoDevanagari';
+
+/**
+ * The static 400 and 700 cuts (`@fontsource/noto-sans-devanagari`, its
+ * Devanagari subset, which also carries ₹): fontkit subsets a static font
+ * to a few KB per document, where the variable font embedded ~60–110 KB.
+ */
+function devanagariFontFiles(): { regular: string; bold: string } | null {
+  try {
+    const pkg =
+      require.resolve('@fontsource/noto-sans-devanagari/package.json');
+    const file = (weight: number) =>
+      join(
+        dirname(pkg),
+        'files',
+        `noto-sans-devanagari-devanagari-${weight}-normal.woff`,
+      );
+    const regular = file(400);
+    const bold = file(700);
+    return existsSync(regular) && existsSync(bold) ? { regular, bold } : null;
+  } catch {
+    return null;
+  }
+}
+
+const DEVANAGARI_FILES = devanagariFontFiles();
+
+const STANDARD_FONT_FILES = new Set<string>([
+  ...Object.values(PDF_FONTS).flatMap((f) => Object.values(f)),
+  ...(DEVANAGARI_FILES
+    ? [DEVANAGARI_FILES.regular, DEVANAGARI_FILES.bold]
+    : []),
+]);
+
+// Devanagari (with its extended and Vedic blocks) and the rupee sign; a
+// space between two such words stays inside the run, so shaping sees the
+// phrase. Written as alternations, not one class, because a class of
+// combining marks trips `no-misleading-character-class`.
+const NOTO_CHAR =
+  '(?:[\\u0900-\\u097F]|[\\uA8E0-\\uA8FF]|[\\u1CD0-\\u1CFF]|\\u20B9)';
+const DEVANAGARI_RUN = new RegExp(
+  `${NOTO_CHAR}+(?:[\\s\\u200C\\u200D]+${NOTO_CHAR}+)*`,
+  'g',
 );
+
+/**
+ * Text for a pdfmake `text`: the string itself when it has nothing for
+ * Noto, else inline runs with those parts set in Noto. Without the font
+ * file, the string as it was.
+ */
+export function pdfText(
+  value: string,
+): string | Array<{ text: string; font?: string }> {
+  if (!DEVANAGARI_FILES || !value) return value;
+  const runs: Array<{ text: string; font?: string }> = [];
+  let at = 0;
+  for (const m of value.matchAll(DEVANAGARI_RUN)) {
+    if (m.index > at) runs.push({ text: value.slice(at, m.index) });
+    runs.push({ text: m[0], font: DEVANAGARI_FONT });
+    at = m.index + m[0].length;
+  }
+  if (runs.length === 0) return value;
+  if (at < value.length) runs.push({ text: value.slice(at) });
+  return runs;
+}
+
+type PdfNode = unknown;
+
+/** Keys whose arrays hold content nodes (bare strings are text there). */
+const CONTENT_KEYS = ['content', 'stack', 'columns', 'ul', 'ol'] as const;
+
+function textNode(value: string): PdfNode {
+  const runs = pdfText(value);
+  return typeof runs === 'string' ? value : { text: runs };
+}
+
+/**
+ * A document definition with every text that needs Noto split into runs
+ * (`pdfText`): `text` values, bare strings in content arrays and table
+ * cells, the header and footer. Nothing else is touched (styles, widths and
+ * margins are left as they are).
+ */
+export function withNotoRuns(node: PdfNode): PdfNode {
+  if (typeof node === 'string') return textNode(node);
+  if (Array.isArray(node)) return node.map(withNotoRuns);
+  if (!node || typeof node !== 'object') return node;
+  const out: Record<string, unknown> = { ...(node as Record<string, unknown>) };
+  if (typeof out.text === 'string') {
+    const runs = pdfText(out.text);
+    if (typeof runs !== 'string') out.text = runs;
+  } else if (Array.isArray(out.text)) {
+    out.text = (out.text as unknown[]).flatMap((t) => {
+      if (typeof t !== 'string') return [withNotoRuns(t)];
+      const runs = pdfText(t);
+      return typeof runs === 'string' ? [t] : runs;
+    });
+  }
+  for (const key of CONTENT_KEYS)
+    if (Array.isArray(out[key]))
+      out[key] = (out[key] as unknown[]).map(withNotoRuns);
+  const table = out.table as { body?: unknown } | undefined;
+  if (table && Array.isArray(table.body))
+    out.table = {
+      ...table,
+      body: (table.body as unknown[]).map((row) =>
+        Array.isArray(row) ? row.map(withNotoRuns) : row,
+      ),
+    };
+  return out;
+}
+
+/** The whole definition: content, plus header/footer (nodes or page functions). */
+function withNotoDocument(doc: unknown): unknown {
+  if (!DEVANAGARI_FILES || !doc || typeof doc !== 'object') return doc;
+  const d = { ...(doc as Record<string, unknown>) };
+  d.content = withNotoRuns(d.content);
+  for (const key of ['header', 'footer'] as const) {
+    const part = d[key];
+    if (typeof part === 'function') {
+      const fn = part as (...args: unknown[]) => unknown;
+      d[key] = (...args: unknown[]) => withNotoRuns(fn(...args));
+    } else if (part !== undefined) d[key] = withNotoRuns(part);
+  }
+  return d;
+}
 
 interface PdfMake {
   setFonts(fonts: unknown): void;
@@ -146,10 +281,22 @@ async function loadPdfMake(): Promise<PdfMake> {
     const mod = (await import('pdfmake')) as unknown as
       PdfMake | { default: PdfMake };
     const pdfmake = 'createPdf' in mod ? mod : mod.default;
-    pdfmake.setFonts(PDF_FONTS);
+    pdfmake.setFonts(
+      DEVANAGARI_FILES
+        ? {
+            ...PDF_FONTS,
+            [DEVANAGARI_FONT]: {
+              normal: DEVANAGARI_FILES.regular,
+              bold: DEVANAGARI_FILES.bold,
+              italics: DEVANAGARI_FILES.regular,
+              bolditalics: DEVANAGARI_FILES.bold,
+            },
+          }
+        : PDF_FONTS,
+    );
     pdfmake.setUrlAccessPolicy(() => false);
     // The only "files" a document may name are the standard fonts (pdfkit
-    // resolves them to its built-in metrics).
+    // resolves them to its built-in metrics) and the Devanagari font.
     pdfmake.setLocalAccessPolicy((path) => STANDARD_FONT_FILES.has(path));
     pdfmakeInstance = pdfmake;
   }
@@ -169,7 +316,9 @@ export class PdfService {
   async render(docDefinition: unknown): Promise<Buffer> {
     try {
       const pdfmake = await loadPdfMake();
-      return await pdfmake.createPdf(docDefinition).getBuffer();
+      return await pdfmake
+        .createPdf(withNotoDocument(docDefinition))
+        .getBuffer();
     } catch (err) {
       this.logger.error(
         `PDF render failed: ${err instanceof Error ? err.message : String(err)}`,
