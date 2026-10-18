@@ -11,6 +11,7 @@ import { isCustomerPhoneOtpEnabled } from '../sms/sms-boot-check';
 import type { CustomerOtpRateLimiter } from './customer-otp-rate-limiter';
 import {
   frontendOrigins,
+  guestOrigin,
   useSecureCookies,
   cookieDomain,
   isValidPhone,
@@ -36,7 +37,10 @@ export const createCustomerAuthConfig = (
     baseURL,
     basePath: '/api/customer-auth',
     secret: process.env.CUSTOMER_AUTH_SECRET,
-    trustedOrigins: [baseURL, ...frontendOrigins()],
+    // The guest origin (PR D1) runs the storefront: its pages call this
+    // handler through the guest host's same-origin `/api` forward, so the
+    // browser's Origin is the guest origin.
+    trustedOrigins: [...new Set([baseURL, ...frontendOrigins(), guestOrigin()])],
 
     // See auth.config.ts: cast normalizes the Prisma adapter's nested
     // `@better-auth/core` type to the top-level one, avoiding a non-portable

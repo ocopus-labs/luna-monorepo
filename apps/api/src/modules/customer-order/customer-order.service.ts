@@ -70,7 +70,7 @@ import {
   selfReportIdempotencyKey,
 } from 'src/lib/payments';
 import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
-import { isFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
+import { isGuestFacingUrl } from 'src/lib/common/utils/frontend-url.util';
 import { publicTimeZone } from 'src/lib/common/utils/public-time-zone.util';
 import {
   orderCallNumber,
@@ -1568,9 +1568,9 @@ export class CustomerOrderService {
    * Returns { checkoutUrl, sessionId } or null if Dodo not configured.
    */
   async createDodoPaymentSession(trackingToken: string, returnUrl: string) {
-    // The gateway sends the customer back here: it must be our own frontend,
-    // never an arbitrary site (CUS-29, open redirect).
-    if (!isFrontendUrl(returnUrl)) {
+    // The gateway sends the customer back here: it must be our own frontend
+    // or guest origin (PR D1), never an arbitrary site (CUS-29, open redirect).
+    if (!isGuestFacingUrl(returnUrl)) {
       throw new BadRequestException({
         code: 'INVALID_RETURN_URL',
         message: 'The return address must be on this site.',

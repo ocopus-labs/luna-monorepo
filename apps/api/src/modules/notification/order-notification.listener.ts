@@ -2,7 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { OrderStatusChangedEvent } from 'src/lib/events/order.events';
 import { NotificationService } from './notification.service';
-import { primaryFrontendUrl, normalizePhone } from 'src/lib/common/utils';
+import {
+  guestOrigin,
+  primaryFrontendUrl,
+  normalizePhone,
+} from 'src/lib/common/utils';
 import { openContact } from 'src/lib/crypto';
 
 /**
@@ -80,9 +84,15 @@ function toSendablePhone(phone?: string | null): string | null {
 function trackUrl(trackingToken?: string | null): string {
   // Deliberately no localhost fallback: this URL goes out over SMS, and an
   // unreachable localhost link is worse for the customer than no link at all.
+  if (!trackingToken) return '';
+  // The guest origin (PR D1) serves the tracker at `/track/<token>`, shorter
+  // for SMS; without one the app origin's `/order/track/<token>` as before.
+  if (process.env.GUEST_ORIGIN?.trim()) {
+    return `${guestOrigin()}/track/${trackingToken}`;
+  }
   if (!process.env.FRONTEND_URL) return '';
   const base = primaryFrontendUrl();
-  return trackingToken && base ? `${base}/order/track/${trackingToken}` : '';
+  return base ? `${base}/order/track/${trackingToken}` : '';
 }
 
 function buildMessage(

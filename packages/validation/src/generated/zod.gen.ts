@@ -8364,6 +8364,12 @@ export const zShiftTemplateResponseDto = z.object({
     template: zShiftTemplateDto
 });
 
+export const zShortLinkTargetDto = z.object({
+    slug: z.string(),
+    tableNumber: z.string(),
+    token: z.string().nullable()
+});
+
 export const zSplitOrderDto = z.object({
     itemIds: z.array(z.string()).min(1),
     targetTableId: z.string()
@@ -11554,7 +11560,11 @@ export const zAdminControllerCreatePlanVersionResponse = zAdminPlanMutationRespo
 
 export const zAdminPrivacyRequestControllerListQuery = z.object({
     businessId: z.string().optional(),
-    sortBy: z.enum(['createdAt', 'dueAt']).optional(),
+    sortBy: z.enum([
+        'createdAt',
+        'receivedAt',
+        'dueAt'
+    ]).optional(),
     status: z.enum([
         'open',
         'completed',
@@ -15222,7 +15232,11 @@ export const zBusinessPrivacyRequestControllerListPath = z.object({
 });
 
 export const zBusinessPrivacyRequestControllerListQuery = z.object({
-    sortBy: z.enum(['createdAt', 'dueAt']).optional(),
+    sortBy: z.enum([
+        'createdAt',
+        'receivedAt',
+        'dueAt'
+    ]).optional(),
     status: z.enum([
         'open',
         'completed',
@@ -16677,6 +16691,12 @@ export const zServiceRequestPublicControllerCancelPath = z.object({
 });
 
 export const zServiceRequestPublicControllerCancelResponse = zCancelServiceRequestResponseDto;
+
+export const zPublicQrControllerResolvePath = z.object({
+    code: z.string()
+});
+
+export const zPublicQrControllerResolveResponse = zShortLinkTargetDto;
 
 export const zUnsubscribeControllerViewPath = z.object({
     token: z.string()

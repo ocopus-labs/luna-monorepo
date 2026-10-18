@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
-import { frontendOrigins, resolveClientIp } from '../common/utils';
+import { frontendOrigins, guestOrigin, resolveClientIp } from '../common/utils';
 import { runWithCustomerOtpContext } from './customer-otp-context';
 
 /**
@@ -36,6 +36,8 @@ export function createCustomerAuthRequestMiddleware() {
       const trusted = [
         process.env.CUSTOMER_AUTH_BASE_URL || 'http://localhost:3000',
         ...frontendOrigins(),
+        // The storefront's own origin (PR D1, GUEST_ORIGIN).
+        guestOrigin(),
       ];
 
       if (!trusted.includes(origin.replace(/\/$/, ''))) {

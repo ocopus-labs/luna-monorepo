@@ -31266,6 +31266,29 @@
         ],
         "type": "object"
       },
+      "ShortLinkTargetDto": {
+        "properties": {
+          "slug": {
+            "description": "The business's slug (the guest menu is `/order/<slug>/<tableNumber>`).",
+            "type": "string"
+          },
+          "tableNumber": {
+            "description": "The table's number, as in the menu URL.",
+            "type": "string"
+          },
+          "token": {
+            "description": "The table's current QR token (`?t=`), or null for a table whose code\npredates tokens (its menu opens without one).",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "tableNumber",
+          "token"
+        ],
+        "type": "object"
+      },
       "SplitOrderDto": {
         "properties": {
           "itemIds": {
@@ -42232,6 +42255,7 @@
             "schema": {
               "enum": [
                 "createdAt",
+                "receivedAt",
                 "dueAt"
               ],
               "type": "string"
@@ -60708,6 +60732,7 @@
             "schema": {
               "enum": [
                 "createdAt",
+                "receivedAt",
                 "dueAt"
               ],
               "type": "string"
@@ -61707,7 +61732,7 @@
             "description": ""
           }
         },
-        "summary": "The table's QR code; created only when it has none. An existing code is\nreturned unchanged (`created: false`), so printed codes keep working\n(BE-TBL-05, Q57).",
+        "summary": "The table's QR code; created only when it has none. An existing code is\nreturned unchanged (`created: false`), so printed codes keep working\n(BE-TBL-05, Q57). The link is the short link `<GUEST_ORIGIN>/t/<code>`.",
         "tags": [
           "Qr"
         ]
@@ -61739,7 +61764,7 @@
             "description": ""
           }
         },
-        "summary": "New URL for one table (MANAGER+, audited `table.qr_rotated`). The old\nprinted code stops working: QR orders with its token get 403\n`TABLE_QR_INVALID`.",
+        "summary": "New QR token for one table (MANAGER+, audited `table.qr_rotated`). Links\ncarrying the old token stop working (QR orders with it get 403\n`TABLE_QR_INVALID`); the printed short link stays and opens the table\nwith the new token (PR D1).",
         "tags": [
           "Qr"
         ]
@@ -68497,6 +68522,36 @@
         "summary": "Cancel this device's own call. Someone else's call is a 404.",
         "tags": [
           "ServiceRequestPublic"
+        ]
+      }
+    },
+    "/api/v1/public/qr/{code}": {
+      "get": {
+        "operationId": "PublicQrController_resolve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortLinkTargetDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PublicQr"
         ]
       }
     },
