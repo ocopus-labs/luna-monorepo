@@ -22,7 +22,7 @@
   import DeviceLock from '$lib/device/DeviceLock.svelte';
   import { installApiDownloads } from '$lib/files/save';
   import { IS_SPA } from '$lib/platform';
-  import { rememberBootPalette } from '$lib/shell/theme';
+  import { rememberBootPalette, themeMode } from '$lib/shell/theme';
   import { i18n } from '$lib/i18n/locale.svelte';
 
   let { children }: { children: Snippet } = $props();
@@ -39,6 +39,20 @@
     document.documentElement.dataset.palette = import.meta.env.DEV && asked ? asked : palette;
     // The SPA boots in the last business palette (no server paints it).
     if (IS_SPA && business) rememberBootPalette(business);
+    // A guest page's accent, forced mode and heading font (GC2); leaving one
+    // takes them off again and hands the page back to the device's theme.
+    // The server painted the first response, so this only matters on client
+    // navigation: the module loads only when there is something to sync.
+    const root = document.documentElement;
+    const theme = page.data.guestTheme;
+    if (theme || root.matches('[data-guest-theme],[data-guest-font],[data-guest-accent]')) {
+      void import('$lib/store/guest-theme').then(({ syncGuestRoot }) =>
+        syncGuestRoot(root, page.data.guestTheme, () => {
+          const mode = themeMode();
+          return mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        }),
+      );
+    }
   });
 
   // The Android app (NAT-03): back button, App Links and bar colours. A

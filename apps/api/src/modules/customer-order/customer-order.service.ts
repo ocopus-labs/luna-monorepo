@@ -73,6 +73,7 @@ import {
 import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
 import { isGuestFacingUrl } from 'src/lib/common/utils/frontend-url.util';
 import { publicTimeZone } from 'src/lib/common/utils/public-time-zone.util';
+import { storeTimeZone } from 'src/lib/common/utils/store-hours.util';
 import {
   orderCallNumber,
   resolveBusinessPalette,
@@ -436,6 +437,20 @@ export class CustomerOrderService {
       }
     }
 
+    // Guest page look and links (GC1), from the row above: no extra query.
+    const storefront = publicStorefront(restaurant, 'table', now);
+    // The info sheet's hours (GC2), only once the owner has set up Guest
+    // pages with hours shown: an untouched business's payload is unchanged.
+    const hours = settings?.businessHours;
+    const businessHours =
+      storefront.configured &&
+      storefront.showHours &&
+      hours &&
+      typeof hours === 'object' &&
+      Object.keys(hours).length > 0
+        ? (hours as Record<string, unknown>)
+        : undefined;
+
     return {
       ...(table && { table }),
       business: {
@@ -452,8 +467,12 @@ export class CustomerOrderService {
           upi: !!(upi?.enabled && upi.vpa),
         },
       },
-      // Guest page look and links (GC1), from the row above: no extra query.
-      storefront: publicStorefront(restaurant, 'table', now),
+      storefront,
+      // Same zone the online config sends, so "today" matches its open state.
+      ...(businessHours && {
+        businessHours,
+        timezone: storeTimeZone(restaurant.timezone),
+      }),
     };
   }
 

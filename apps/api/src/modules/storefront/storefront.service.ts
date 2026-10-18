@@ -21,6 +21,7 @@ import {
   resolveStorefrontSettings,
   settingsVersionOf,
   storefrontAddressLine,
+  storefrontMapPoint,
   storefrontCoverFolder,
   storefrontCoverPublicId,
   storefrontDay,
@@ -475,7 +476,7 @@ export class StorefrontService {
         logo: row.logo ?? null,
         description: str(row.description),
         address: storefrontAddressLine(address),
-        hasMapPin: address.lat != null && address.lng != null,
+        hasMapPin: storefrontMapPoint(address) !== null,
         contact: {
           phone: str(contact.phone),
           email: str(contact.email),

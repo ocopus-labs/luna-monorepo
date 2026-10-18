@@ -28,6 +28,24 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
+ * Until Inter arrives (a first visit on a slow network), text is set in Arial
+ * scaled to Inter's width and line metrics (measured: body text at 400–500;
+ * ascent/descent from Inter's hhea table), so the swap doesn't re-wrap
+ * paragraphs and push the page down (guest pages' CLS budget, GC2). Devanagari
+ * has no glyphs here and falls through to Noto as before. Android has no
+ * Arial: Roboto takes its place with the same overrides (it is within ~2 % of
+ * Arial's width, so close, not exact).
+ */
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial'), local('ArialMT'), local('Roboto');
+  size-adjust: 106.5%;
+  ascent-override: 90.96%;
+  descent-override: 22.65%;
+  line-gap-override: 0%;
+}
+
+/*
  * Dialogs are bottom drawers on phones and tablets (user report 2026-10-12):
  * under 1024 px wide, or wherever the primary pointer is coarse, so a touch
  * tablet in landscape (iPad at 1180 px) gets the drawer too. A desktop with a
@@ -661,7 +679,7 @@
      fall through to Noto Sans Devanagari (the app bundles its devanagari
      subset), then the system's (Android Noto, Windows Nirmala UI). */
   --font-sans:
-    'Inter Variable', Inter, 'Noto Sans Devanagari Variable', ui-sans-serif, system-ui,
+    'Inter Variable', Inter, 'Inter Fallback', 'Noto Sans Devanagari Variable', ui-sans-serif, system-ui,
     -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Devanagari', 'Nirmala UI',
     sans-serif;
 
@@ -880,4 +898,56 @@
       animation: fade-in 100ms ease-out !important;
     }
   }
+}
+
+/*
+ * Guest page accent (guest-customization-plan §7.1, GC2). The server puts the
+ * owner's accent on <html> as numbers only: `data-guest-accent` plus a style
+ * attribute of private properties (`--ga-*` light, `--ga-d-*` dark), all
+ * formatted from OKLCH numbers it solved for AA contrast (`accentStyle()` in
+ * the web app; no owner text ever reaches CSS). These rules map them onto
+ * the tokens, above the palette blocks in specificity, in both modes. Any
+ * element may carry them too (the settings preview).
+ */
+:root[data-guest-accent][data-palette],
+[data-guest-accent][data-palette] {
+  --primary: var(--ga-p);
+  --primary-foreground: var(--ga-pf);
+  --primary-ink: var(--ga-pi);
+  --ring: var(--ga-r);
+  --accent: var(--ga-a);
+  --accent-foreground: var(--ga-af);
+}
+:root[data-guest-accent][data-palette].dark,
+.dark [data-guest-accent][data-palette],
+[data-guest-accent][data-palette].dark {
+  --primary: var(--ga-d-p);
+  --primary-foreground: var(--ga-d-pf);
+  --primary-ink: var(--ga-d-pi);
+  --ring: var(--ga-d-r);
+  --accent: var(--ga-d-a);
+  --accent-foreground: var(--ga-d-af);
+}
+
+/*
+ * Guest page heading font (§4.6): business name, section titles and the
+ * item sheet title only (`font-heading`); body, prices and forms stay on
+ * Inter. Without a choice it is Inter, so nothing changes. The faces are
+ * declared by the guest routes (`guest-fonts.css`) and download only when
+ * `data-guest-font` names one.
+ */
+:root {
+  --font-heading: var(--font-sans);
+}
+:root[data-guest-font='serif'] {
+  --font-heading: 'Fraunces Variable', 'Fraunces Fallback', var(--font-sans);
+}
+:root[data-guest-font='rounded'] {
+  --font-heading: 'Nunito Variable', 'Nunito Fallback', var(--font-sans);
+}
+:root[data-guest-font='geometric'] {
+  --font-heading: 'Outfit Variable', 'Outfit Fallback', var(--font-sans);
+}
+@utility font-heading {
+  font-family: var(--font-heading);
 }

@@ -17,6 +17,7 @@ import {
   storefrontCoverPublicId,
   storefrontToday,
   type SocialPlatform,
+  storefrontMapPoint,
 } from '../src/index';
 
 const ok = (url: string) => ({ ok: true, url });
@@ -271,8 +272,10 @@ describe('projectStorefront', () => {
       social: [],
       links: [],
       featured: null,
+      recommended: true,
       quickActions: true,
       poweredBy: true,
+      configured: false,
     });
   });
 
@@ -335,5 +338,39 @@ describe('projectStorefront', () => {
       { platform: 'instagram', url: 'https://www.instagram.com/luna/' },
       { platform: 'youtube', url: 'https://www.youtube.com/@lunacafe' },
     ]);
+  });
+});
+
+describe('storefrontMapPoint (GC2)', () => {
+  it('reads the pin the business service stores (`coordinates`) and the older top-level form', () => {
+    expect(storefrontMapPoint({ street: 'x', coordinates: { lat: 18.5, lng: 73.8 } })).toEqual({ lat: 18.5, lng: 73.8 });
+    expect(storefrontMapPoint({ lat: 18.5, lng: 73.8 })).toEqual({ lat: 18.5, lng: 73.8 });
+    expect(storefrontMapPoint({ coordinates: null })).toBeNull();
+    expect(storefrontMapPoint({ coordinates: { lat: 95, lng: 0 } })).toBeNull();
+    expect(storefrontMapPoint(null)).toBeNull();
+  });
+
+  it('puts a `coordinates` pin on the public slice when the map is shown', () => {
+    const p = projectStorefront(
+      { address: { street: '1 Lane', city: 'Pune', coordinates: { lat: 18.5, lng: 73.8 } }, settings: { storefront: {} } },
+      'online',
+      new Date(),
+      () => null,
+    );
+    expect(p.contact.map).toEqual({ lat: 18.5, lng: 73.8 });
+    expect(p.configured).toBe(true);
+    expect(p.recommended).toBe(true);
+  });
+
+  it('marks an untouched business as not configured, and the featured switch as recommended: false', () => {
+    expect(projectStorefront({ settings: {} }, 'online', new Date(), () => null).configured).toBe(false);
+    const off = projectStorefront(
+      { settings: { storefront: { surfaces: { table: { cover: false, featured: false, quickActions: true } } } } },
+      'table',
+      new Date(),
+      () => null,
+    );
+    expect(off.recommended).toBe(false);
+    expect(off.featured).toBeNull();
   });
 });

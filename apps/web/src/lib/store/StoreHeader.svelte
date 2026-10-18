@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Icon, IconButton, Img, Input, cn } from '@ocopus/ui';
+  import { Button, Icon, IconButton, Img, Input, cn } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
 
   /**
@@ -26,6 +26,11 @@
     subtitle?: string;
     /** Beside the cart pill (the table page's "Call staff"). */
     actions?: Snippet;
+    /** Opens the guest page's "About" sheet (GC2); no button without it. */
+    onInfo?: () => void;
+    /** The about button's name ("About The Kitchen") and its visible word ("Info"). */
+    infoLabel?: string;
+    infoText?: string;
     children?: Snippet;
     class?: string;
   }
@@ -42,6 +47,9 @@
     back,
     subtitle,
     actions,
+    onInfo,
+    infoLabel,
+    infoText,
     children,
     class: className,
   }: Props = $props();
@@ -74,7 +82,7 @@
         {/if}
         <svelte:element
           this={subtitle ? 'p' : 'h1'}
-          class="truncate text-[1.625rem] leading-8 font-semibold tracking-[-0.02em]"
+          class="truncate font-heading text-[1.625rem] leading-8 font-semibold tracking-[-0.02em]"
         >
           {name}
         </svelte:element>
@@ -106,7 +114,20 @@
             aria-hidden="true"
           ></span>
         {/if}
-        <span>{status}</span>
+        <span class={onInfo ? 'min-w-0 truncate' : undefined}>{status}</span>
+        {#if onInfo && infoLabel}
+          <!-- The About sheet (GC2): on the status line, so the name keeps its width. -->
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={infoLabel}
+            class="-my-2 -mr-2.5 ml-auto shrink-0 gap-1.5 rounded-full px-2.5 text-background/80 hover:bg-background/10 hover:text-background dark:text-muted-foreground dark:hover:bg-background/40 dark:hover:text-foreground"
+            onclick={onInfo}
+          >
+            <Icon name="info" size={16} />
+            {infoText}
+          </Button>
+        {/if}
       </p>
     {/if}
     {#if subtitle}

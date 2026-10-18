@@ -12,11 +12,20 @@
     type IconName,
   } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
-  import { itemCount, type MenuItem, type StoreMenu } from '@ocopus/client-core';
+  import {
+    itemCount,
+    type GuestDayHours,
+    type MenuItem,
+    type PublicStorefront,
+    type StoreMenu,
+  } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import BillRows from './BillRows.svelte';
   import CartLines from './CartLines.svelte';
   import ItemSheet from './ItemSheet.svelte';
   import MenuItemRow from './MenuItemRow.svelte';
+  import StoreAnnouncement from './StoreAnnouncement.svelte';
+  import StoreCover from './StoreCover.svelte';
   import StoreHeader from './StoreHeader.svelte';
   import type { CartState } from './cart-state.svelte';
   import { menuMoney, money } from './customer.svelte';
@@ -27,6 +36,11 @@
    * category chips, "Recommended for you" cards, then the full menu as rows.
    * The cart is a sheet behind a floating pill on phones and a sticky rail
    * from 1280 px. Checkout is the page's call.
+   *
+   * The owner's guest page settings (GC2, `storefront`) add a cover under
+   * the header, the announcement, the "About" sheet, their featured picks in
+   * place of the recommended heuristic, and can hide that row. A business
+   * that never set Guest pages up renders exactly as before.
    */
   interface QuickAction {
     id: string;
@@ -56,6 +70,17 @@
     footer?: Snippet;
     /** In the header beside the cart (the table page's "Call staff"). */
     headerActions?: Snippet;
+    /** The guest page slice for this surface (GC2). */
+    storefront?: PublicStorefront;
+    /** Opening hours for the About sheet. */
+    hours?: readonly GuestDayHours[] | null;
+    timeZone?: string;
+    /** The business slug (the announcement's dismiss cookie). */
+    slug?: string;
+    /** The announcement id this device dismissed (read by the server). */
+    dismissedAnnouncement?: string | null;
+    /** The cover is this page's main image (the online store): load it first. */
+    coverPriority?: boolean;
   }
 
   let {
@@ -75,6 +100,12 @@
     showDelivery = false,
     footer,
     headerActions,
+    storefront,
+    hours = null,
+    timeZone = 'Asia/Kolkata',
+    slug = '',
+    dismissedAnnouncement = null,
+    coverPriority = false,
   }: Props = $props();
 
   let query = $state('');
@@ -91,7 +122,16 @@
       (i) => i.name.toLowerCase().includes(q) || i.description.toLowerCase().includes(q),
     );
   });
+  /** The owner's picks, in their order, that are on the menu and on sale now. */
+  const featured = $derived.by(() => {
+    const ids = storefront?.featured?.itemIds;
+    if (!ids?.length) return [];
+    const byId = new Map(allItems.map((i) => [i.id, i]));
+    return ids.map((id) => byId.get(id)).filter((i): i is MenuItem => !!i && i.isAvailable);
+  });
   const recommended = $derived.by(() => {
+    if (storefront?.recommended === false) return [];
+    if (featured.length > 0) return featured;
     const available = allItems.filter((i) => i.isAvailable);
     const tagged = available.filter((i) =>
       i.tags.some((t) => /best|popular|chef|recommend/i.test(t)),
@@ -102,6 +142,36 @@
     const pictured = available.filter((i) => !tagged.includes(i) && !rated.includes(i) && i.image);
     return [...tagged, ...rated, ...pictured].slice(0, 6);
   });
+  const recommendedTitle = $derived(
+    featured.length > 0
+      ? (storefront?.featured?.title ?? m.store_featured_title())
+      : 'Recommended for you',
+  );
+
+  // "About": only once the owner set Guest pages up, and only with something in it.
+  const hasInfo = $derived.by(() => {
+    const s = storefront;
+    if (!s?.configured) return false;
+    const c = s.contact;
+    return !!(
+      s.about ||
+      (s.showHours && hours) ||
+      c.address ||
+      c.map ||
+      c.phone ||
+      c.email ||
+      c.website ||
+      s.links.length ||
+      s.social.length
+    );
+  });
+  let infoOpen = $state(false);
+  // Its own chunk, fetched on first open (with Leaflet only if there's a map).
+  let InfoSheet = $state<typeof import('./StoreInfoSheet.svelte').default | null>(null);
+  async function openInfo() {
+    InfoSheet ??= (await import('./StoreInfoSheet.svelte')).default;
+    infoOpen = true;
+  }
 
   function categoryIcon(label: string): IconName {
     const n = label.toLowerCase();
@@ -191,19 +261,35 @@
     cartCount={cart.count}
     onCart={() => (cartOpen = true)}
     actions={headerActions}
+    onInfo={hasInfo ? openInfo : undefined}
+    infoLabel={m.store_about_open({ name })}
+    infoText={m.store_info_about()}
     class="lg:[&_[aria-label^='Cart']]:hidden"
   />
+
+  {#if storefront?.cover}
+    <div class="mx-auto w-full max-w-[75rem] px-5 pt-5">
+      <StoreCover url={storefront.cover.url} alt={storefront.cover.alt} priority={coverPriority} />
+    </div>
+  {/if}
 
   <div
     class="mx-auto grid w-full max-w-[75rem] gap-10 px-5 pt-5 pb-36 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:pb-16"
   >
     <main class="min-w-0">
+      {#if storefront?.announcement}
+        <StoreAnnouncement
+          announcement={storefront.announcement}
+          {slug}
+          dismissed={dismissedAnnouncement}
+        />
+      {/if}
       {@render top?.()}
       {@render notice?.()}
 
       {#if results}
         <section aria-labelledby="results-title" class="mt-2">
-          <h2 id="results-title" class="text-lg font-semibold">
+          <h2 id="results-title" class="font-heading text-lg font-semibold">
             {results.length === 0
               ? `Nothing matches “${query.trim()}”`
               : `Results for “${query.trim()}”`}
@@ -252,7 +338,9 @@
         {#if menu.categories.length > 1}
           <section aria-labelledby="cats-title" class="mb-8">
             <div class="flex items-center justify-between">
-              <h2 id="cats-title" class="text-[1.0625rem] font-semibold">Top categories</h2>
+              <h2 id="cats-title" class="font-heading text-[1.0625rem] font-semibold">
+                Top categories
+              </h2>
               <Button
                 variant="link"
                 size="sm"
@@ -278,10 +366,12 @@
           </section>
         {/if}
 
-        {#if recommended.length >= 2}
+        {#if recommended.length >= (featured.length > 0 ? 1 : 2)}
           <section aria-labelledby="rec-title" class="mb-10">
             <div class="flex items-center justify-between">
-              <h2 id="rec-title" class="text-[1.0625rem] font-semibold">Recommended for you</h2>
+              <h2 id="rec-title" class="font-heading text-[1.0625rem] font-semibold">
+                {recommendedTitle}
+              </h2>
             </div>
             <ul class="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
               {#each recommended as item (item.id)}
@@ -334,7 +424,10 @@
           {/if}
           {#each menu.categories as c (c.id)}
             <section id={`cat-${c.id}`} aria-labelledby={`cat-h-${c.id}`} class="scroll-mt-4 pb-6">
-              <h2 id={`cat-h-${c.id}`} class="flex items-baseline gap-2 pt-2 text-lg font-semibold">
+              <h2
+                id={`cat-h-${c.id}`}
+                class="flex items-baseline gap-2 pt-2 font-heading text-lg font-semibold"
+              >
                 {c.name}
                 <span class="text-sm font-normal text-muted-foreground tabular-nums"
                   >{c.items.length}</span
@@ -407,6 +500,10 @@
 </div>
 
 <ItemSheet item={sheetItem} bind:open={sheetOpen} {currency} onAdd={(line) => cart.add(line)} />
+
+{#if InfoSheet && storefront}
+  <InfoSheet bind:open={infoOpen} {name} {storefront} {hours} {timeZone} />
+{/if}
 
 <Sheet.Root bind:open={cartOpen}>
   <Sheet.Content

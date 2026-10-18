@@ -8,6 +8,8 @@
   import { provideOnlineStore } from '$lib/store/context.svelte';
   import { fetchStoreConfig } from '@ocopus/client-core';
   import { customer, loadCustomer, storeClient } from '$lib/store/customer.svelte';
+  import { cloudImageSrc } from '$lib/media/image';
+  import { m } from '@ocopus/i18n/messages';
   import type { LayoutData } from './$types';
 
   let { data, children }: { data: LayoutData; children: Snippet } = $props();
@@ -19,6 +21,21 @@
       : null;
 
   let online = $state(true);
+
+  // Share previews (WhatsApp, Facebook; plan §7.1): the cover's share crop,
+  // else the logo. The owner's text is only ever an attribute value.
+  const share = $derived.by(() => {
+    const c = data.config;
+    if (!c) return null;
+    const about = c.storefront.configured ? c.storefront.about : null;
+    const description = about
+      ? about.replace(/\s+/g, ' ').slice(0, 200)
+      : m.store_share_description({ name: c.business.name });
+    const image = c.storefront.cover
+      ? cloudImageSrc(c.storefront.cover.url, 'og')
+      : c.business.logo;
+    return { title: c.business.name, description, image, cover: !!c.storefront.cover };
+  });
 
   onMount(() => {
     if (store && data.menu) store.cart.init(data.menu);
@@ -51,6 +68,19 @@
   {#if data.config}
     <title>{data.config.business.name} · Order online</title>
     <meta name="description" content={`Order from ${data.config.business.name}`} />
+  {/if}
+  {#if share}
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={share.title} />
+    <meta property="og:description" content={share.description} />
+    {#if share.image}
+      <meta property="og:image" content={share.image} />
+      {#if share.cover}
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+      {/if}
+      <meta name="twitter:card" content={share.cover ? 'summary_large_image' : 'summary'} />
+    {/if}
   {/if}
 </svelte:head>
 

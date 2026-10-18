@@ -18,6 +18,11 @@ declare global {
        * <html data-surface-theme> so a TV never flashes the OS theme.
        */
       surfaceTheme?: 'dark' | 'light';
+      /**
+       * A guest page's theme (GC2): accent, forced mode and heading font,
+       * written onto <html> for the first paint (`guestRootAttributes`).
+       */
+      guestTheme?: import('$lib/store/guest-theme').GuestTheme;
     }
     interface PageData {
       /** A work surface (the POS) asks the tenant shell for the whole plane. */
@@ -26,6 +31,8 @@ declare global {
       shellRail?: 'compact';
       /** A workspace page (the assistant) owns its own scrolling: no page padding. */
       shellFlush?: boolean;
+      /** A guest page's theme (GC2); the root layout keeps <html> in step on client navigation. */
+      guestTheme?: import('$lib/store/guest-theme').GuestTheme | null;
     }
     interface PageState {
       /** Shallow-routed overlays, so the back gesture closes them. */

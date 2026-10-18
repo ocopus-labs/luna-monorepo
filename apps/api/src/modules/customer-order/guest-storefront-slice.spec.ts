@@ -205,8 +205,11 @@ describe('GET order-online/:slug/config: storefront slice', () => {
       social: [],
       links: [],
       featured: null,
+      recommended: true,
       quickActions: true,
       poweredBy: true,
+      // Never set up: the page shows none of the identity data (GC2).
+      configured: false,
     });
     // Phone and email are opt-in (defaults off).
     expect(DEFAULT_STOREFRONT_SETTINGS.contactVisibility).toMatchObject({
@@ -341,5 +344,43 @@ describe('GET public/order/:slug: storefront slice (table surface)', () => {
     expect(res.storefront.announcement?.text).toBe('Happy hour 5 to 7');
     expect(res.storefront.quickActions).toBe(false);
     expect(findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  const HOURS = { Monday: { open: '11:00', close: '23:00', isClosed: false } };
+
+  it('sends the hours and time zone for the About sheet once Guest pages is set up with hours shown (GC2)', async () => {
+    const findUnique = jest
+      .fn()
+      .mockResolvedValue(
+        baseRow({ businessHours: HOURS, storefront: { about: 'Since 1998' } }),
+      );
+    const res = await tableService(findUnique).getPublicBusinessInfo(
+      'cafe',
+      undefined,
+      undefined,
+      undefined,
+      NOW,
+    );
+    expect(res.storefront.configured).toBe(true);
+    expect(res).toMatchObject({
+      businessHours: HOURS,
+      timezone: 'Asia/Kolkata',
+    });
+    expect(findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the hours out with hours hidden, or before Guest pages is set up', async () => {
+    for (const settings of [
+      { businessHours: HOURS },
+      {
+        businessHours: HOURS,
+        storefront: { contactVisibility: { hours: false } },
+      },
+    ]) {
+      const res = await tableService(
+        jest.fn().mockResolvedValue(baseRow(settings)),
+      ).getPublicBusinessInfo('cafe', undefined, undefined, undefined, NOW);
+      expect(Object.keys(res)).toEqual(['business', 'storefront']);
+    }
   });
 });

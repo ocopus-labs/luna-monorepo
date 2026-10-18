@@ -43,8 +43,10 @@ describe('storefront projection (GC1)', () => {
       'social',
       'links',
       'featured',
+      'recommended',
       'quickActions',
       'poweredBy',
+      'configured',
     ]);
     expect(Object.keys(trackerStorefront(business))).toEqual([
       'theme',

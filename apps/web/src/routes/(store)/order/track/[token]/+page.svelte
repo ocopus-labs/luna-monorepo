@@ -55,6 +55,8 @@
   import LocationPicker from '$lib/store/LocationPicker.svelte';
   import CallStaffButton from '$lib/store/CallStaffButton.svelte';
   import CallStrip from '$lib/store/CallStrip.svelte';
+  import StoreSocialLinks from '$lib/store/StoreSocialLinks.svelte';
+  import { m } from '@ocopus/i18n/messages';
   import { GuestCallsState } from '$lib/store/guest-calls.svelte';
   import { money, storeClient } from '$lib/store/customer.svelte';
   import type { PageData } from './$types';
@@ -597,7 +599,7 @@
             </p>
             <h1
               id="status-title"
-              class="mt-6 text-[1.5rem] leading-8 font-semibold tracking-[-0.01em] text-balance"
+              class="mt-6 font-heading text-[1.5rem] leading-8 font-semibold tracking-[-0.01em] text-balance"
             >
               {statusHeadline(order)}
             </h1>
@@ -616,7 +618,7 @@
           </p>
           <h1
             id="status-title"
-            class="mt-1 text-[1.5rem] leading-8 font-semibold tracking-[-0.01em] text-pretty"
+            class="mt-1 font-heading text-[1.5rem] leading-8 font-semibold tracking-[-0.01em] text-pretty"
           >
             {confirming ? 'Confirming your payment' : statusHeadline(order)}
           </h1>
@@ -1010,6 +1012,16 @@
             >Refresh</Button
           >
         </section>
+
+        {#if order.business && order.storefront.social.length > 0}
+          <!-- The restaurant's social links (GC2), under its own name. -->
+          <section class="py-4">
+            <StoreSocialLinks
+              links={order.storefront.social}
+              label={m.store_social_title({ name: order.business.name })}
+            />
+          </section>
+        {/if}
       </div>
     </main>
   </div>

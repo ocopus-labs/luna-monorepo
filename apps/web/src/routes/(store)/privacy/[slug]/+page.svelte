@@ -52,7 +52,9 @@
   {:else}
     <header class="flex flex-col gap-2 border-b border-border pb-6">
       <p class="text-sm text-muted-foreground">Guest privacy notice</p>
-      <h1 class="text-2xl font-semibold tracking-tight text-foreground">Privacy at {name}</h1>
+      <h1 class="font-heading text-2xl font-semibold tracking-tight text-foreground">
+        Privacy at {name}
+      </h1>
       <p class="text-sm leading-6 text-pretty text-muted-foreground">
         {name}{notice.business.locality ? ` (${notice.business.locality})` : ''} uses {product} to take
         orders and bookings. {name} decides how your details are used and is responsible for them. {BRAND.company},
