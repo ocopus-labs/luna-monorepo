@@ -24,7 +24,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { STOREFRONT_EDITOR_ROLES } from '@ocopus/domain';
-import { BusinessRoles, Sanitize, UserSession } from 'src/lib/common';
+import { BusinessRoles, UserSession } from 'src/lib/common';
 import {
   ImageFileInterceptor,
   UploadedImageResponseDto,
@@ -49,6 +49,12 @@ interface StorefrontRequest {
  * `STOREFRONT_EDITOR_ROLES` (owners and managers, decision Q2), set on the
  * class so a handler added later can't be open to every member. Guests get
  * the public slice inside the payloads they already load, never this route.
+ *
+ * No `@Sanitize()` here on purpose (GC4): it strips anything between `<` and
+ * `>` before validation, so "Kids <12 eat free" lost text and the saved copy
+ * differed from the preview. Every text field is plain text: the service runs
+ * `cleanGuestText` (control and bidi characters out, length caps) and the
+ * guest pages render it as text nodes, never `{@html}`.
  */
 @Controller('business/:businessId/storefront')
 @BusinessRoles(...STOREFRONT_EDITOR_ROLES)
@@ -59,7 +65,6 @@ interface StorefrontRequest {
     forbidNonWhitelisted: true,
   }),
 )
-@Sanitize()
 export class StorefrontSettingsController {
   constructor(private readonly storefront: StorefrontService) {}
 

@@ -538,3 +538,158 @@ describe('StorefrontService.update', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('StorefrontService: owner text is plain text (GC4, no @Sanitize)', () => {
+  it('keeps "<12" and a literal "<script>" as text, strips bidi and control characters', async () => {
+    const { service, stored } = setup();
+    await service.update(
+      'r-1',
+      dto({
+        announcement: {
+          text: 'Kids <12 eat free <script>alert(1)</script>‮​gnp.exe',
+          link: null,
+          startsAt: null,
+          endsAt: null,
+          surfaces: ['online', 'table'],
+        },
+        about: 'Under <18? Ask for the <b>mocktail</b> list.⁦x⁩\u0007',
+        links: [{ label: 'Menu <PDF>', url: 'https://cafe.in/m', kind: 'menu' }],
+        featured: { title: 'Top <5> picks', itemIds: [] },
+        cover: { url: null, alt: 'ignored without a url' },
+      }),
+      actor,
+    );
+    const sf = stored().storefront as Record<string, any>;
+    expect(sf.announcement.text).toBe(
+      'Kids <12 eat free <script>alert(1)</script>gnp.exe',
+    );
+    expect(sf.about).toBe('Under <18? Ask for the <b>mocktail</b> list.x');
+    expect(sf.links[0].label).toBe('Menu <PDF>');
+    expect(sf.featured.title).toBe('Top <5> picks');
+  });
+});
+
+describe('StorefrontService.resetBranding (GC4 takedown)', () => {
+  const branded = {
+    versions: { storefront: 6, hours: 2 },
+    palette: 'graphite',
+    storefront: {
+      theme: { basePalette: 'stone', accent: '#c2410c', mode: 'dark', font: 'serif' },
+      cover: { url: cover('old'), alt: 'Our terrace' },
+      announcement: {
+        text: 'Win a phone: example.org',
+        link: 'https://example.org/win',
+        startsAt: null,
+        endsAt: null,
+        surfaces: ['online'],
+      },
+      about: 'Some text',
+      contactVisibility: { phone: true, email: false, address: true, map: false, hours: true },
+      social: { instagram: 'https://www.instagram.com/cafe/' },
+      links: [{ label: 'Prize', url: 'https://example.org/p', kind: 'other' }],
+      featured: { title: 'Free stuff', itemIds: ['i1'] },
+    },
+  };
+
+  it('clears owner text, links and the cover; keeps theme, toggles and featured ids; bumps the version', async () => {
+    const { service, stored, tx, emitter } = setup({ settings: branded });
+    const audit = jest.fn().mockResolvedValue(undefined);
+    const res = await service.resetBranding('r-1', 'admin-1', audit);
+    expect(res.clearedKeys).toEqual([
+      'cover',
+      'announcement',
+      'about',
+      'social',
+      'links',
+      'featured',
+    ]);
+    expect(res.version).toBe(7);
+    const s = stored();
+    const sf = s.storefront as Record<string, any>;
+    expect(sf.cover).toEqual({ url: null, alt: '' });
+    expect(sf.announcement).toBeNull();
+    expect(sf.about).toBeNull();
+    expect(sf.social).toEqual({});
+    expect(sf.links).toEqual([]);
+    expect(sf.featured).toEqual({ title: null, itemIds: ['i1'] });
+    expect(sf.theme).toEqual(branded.storefront.theme);
+    expect(sf.contactVisibility).toEqual(branded.storefront.contactVisibility);
+    expect(s.palette).toBe('graphite');
+    expect(settingsVersionOf(s, 'hours')).toBe(2);
+    // Row lock on this business only.
+    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
+      expect.stringContaining('FOR UPDATE'),
+      'r-1',
+    );
+    expect(tx.restaurant.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'r-1' } }),
+    );
+    // The platform audit runs inside the same transaction, with the keys.
+    expect(audit).toHaveBeenCalledWith(tx, res.clearedKeys);
+    expect(emitter.emit).toHaveBeenCalledWith(
+      'settings.changed',
+      expect.objectContaining({ businessId: 'r-1', sections: ['storefront'] }),
+    );
+  });
+
+  it('writes a tenant audit row with keys only, never the removed text', async () => {
+    const { service, audit } = setup({ settings: branded });
+    await service.resetBranding('r-1', 'admin-1', jest.fn());
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      restaurantId: 'r-1',
+      userId: 'admin-1',
+      action: 'storefront.reset_by_platform',
+    });
+    const json = JSON.stringify(audit[0]);
+    expect(json).not.toContain('example.org');
+    expect(json).not.toContain('Win a phone');
+  });
+
+  it("deletes the old cover after commit, only from this business's folder", async () => {
+    const { service, cloudinary } = setup({ settings: branded });
+    await service.resetBranding('r-1', 'admin-1', jest.fn());
+    expect(cloudinary.deleteImage).toHaveBeenCalledWith('storefront-covers/r-1/old');
+
+    const foreign = setup({
+      settings: {
+        storefront: {
+          ...branded.storefront,
+          cover: { url: cover('x', CLOUD, 'storefront-covers/r-2'), alt: '' },
+        },
+      },
+    });
+    await foreign.service.resetBranding('r-1', 'admin-1', jest.fn());
+    expect(foreign.cloudinary.deleteImage).not.toHaveBeenCalled();
+  });
+
+  it('commits nothing and deletes nothing when the audit write fails', async () => {
+    const { service, tx, cloudinary } = setup({ settings: branded });
+    await expect(
+      service.resetBranding('r-1', 'admin-1', () =>
+        Promise.reject(new Error('audit down')),
+      ),
+    ).rejects.toThrow('audit down');
+    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(cloudinary.deleteImage).not.toHaveBeenCalled();
+  });
+
+  it('on a business that never set Guest pages up: audits, writes nothing, stays unconfigured', async () => {
+    const { service, tx, emitter, stored } = setup({ settings: { palette: 'luna' } });
+    const audit = jest.fn().mockResolvedValue(undefined);
+    const res = await service.resetBranding('r-1', 'admin-1', audit);
+    expect(res).toEqual({ clearedKeys: [], version: 0 });
+    expect(audit).toHaveBeenCalledWith(tx, []);
+    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(emitter.emit).not.toHaveBeenCalled();
+    expect(stored().storefront).toBeUndefined();
+  });
+
+  it('404s an unknown business', async () => {
+    const { service, tx } = setup();
+    tx.restaurant.findUnique.mockResolvedValueOnce(null as never);
+    await expect(
+      service.resetBranding('nope', 'admin-1', jest.fn()),
+    ).rejects.toThrow('Business not found');
+  });
+});

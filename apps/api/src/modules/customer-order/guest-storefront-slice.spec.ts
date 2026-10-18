@@ -284,6 +284,47 @@ describe('GET order-online/:slug/config: storefront slice', () => {
   });
 });
 
+describe('GET order-online/:slug/config: hours and "Hide hours" (GC4)', () => {
+  const HOURS = {
+    monday: { open: '09:00', close: '22:00', closed: false },
+    tuesday: { open: '09:00', close: '22:00', closed: false },
+  };
+
+  it('leaves businessHours out once Guest pages hides the hours; open/closed still comes from `store`', async () => {
+    const findUnique = jest.fn().mockResolvedValue(
+      baseRow({
+        businessHours: HOURS,
+        storefront: { contactVisibility: { hours: false } },
+      }),
+    );
+    const res = await onlineService(findUnique).getOnlineConfig('cafe', NOW);
+    expect(res.businessHours).toBeNull();
+    expect(res.storefront.showHours).toBe(false);
+    // The closed-now state the ordering flow uses is server-computed.
+    expect(res.store.hoursConfigured).toBe(true);
+    expect(typeof res.store.isOpen).toBe('boolean');
+  });
+
+  it('keeps businessHours with hours shown, and for a business that never set Guest pages up', async () => {
+    const shown = jest.fn().mockResolvedValue(
+      baseRow({
+        businessHours: HOURS,
+        storefront: { contactVisibility: { hours: true } },
+      }),
+    );
+    expect(
+      (await onlineService(shown).getOnlineConfig('cafe', NOW)).businessHours,
+    ).toEqual(HOURS);
+    const untouched = jest
+      .fn()
+      .mockResolvedValue(baseRow({ businessHours: HOURS }));
+    expect(
+      (await onlineService(untouched).getOnlineConfig('cafe', NOW))
+        .businessHours,
+    ).toEqual(HOURS);
+  });
+});
+
 describe('GET public/order/:slug: storefront slice (table surface)', () => {
   it('a business with no settings: the business block is unchanged and the slice is the table defaults', async () => {
     const findUnique = jest.fn().mockResolvedValue(baseRow());

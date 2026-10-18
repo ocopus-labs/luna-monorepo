@@ -28,6 +28,21 @@ export const STOREFRONT_EDITOR_ROLES = [
 ] as const satisfies readonly UserRole[];
 
 /**
+ * Why a platform admin reset a business's guest page branding (GC4, the
+ * takedown action in plan §8). The code goes on the platform audit row; `other`
+ * needs a note.
+ */
+export const STOREFRONT_TAKEDOWN_REASONS = [
+  'complaint',
+  'phishing_or_malware',
+  'impersonation',
+  'offensive_content',
+  'legal_order',
+  'other',
+] as const;
+export type StorefrontTakedownReason = (typeof STOREFRONT_TAKEDOWN_REASONS)[number];
+
+/**
  * Plan policy (decision 2026-10-18 Q1): every V1 option is on every plan,
  * Free included, so no feature gate guards the endpoints (`requiredFeature`
  * null). "Powered by Luna" stays visible; removing it would later be the

@@ -6,6 +6,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Prisma } from '@prisma/client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   SOCIAL_PLATFORMS,
@@ -100,6 +101,15 @@ function linkError(
   });
 }
 
+/** What a platform takedown clears (`resetBranding`); the featured title too. */
+const BRANDING_RESET = {
+  cover: { url: null, alt: '' },
+  announcement: null,
+  about: null,
+  social: {},
+  links: [],
+} as const satisfies Partial<StorefrontSettings>;
+
 const str = (v: unknown): string | null =>
   typeof v === 'string' && v.trim() ? v.trim() : null;
 
@@ -193,6 +203,88 @@ export class StorefrontService {
       ['storefront'],
     );
     return this.view(row);
+  }
+
+  /**
+   * Platform takedown (GC4, plan §8): clear what an owner can publish on the
+   * guest pages as free text, links or images: the cover, the announcement,
+   * the about text, the social and extra links, and the featured row title.
+   * The theme, the visibility toggles and the featured dish ids stay (they
+   * only pick from our own menu and token set). Same row lock and section
+   * version bump as a save, so an owner's open form gets 409 and reloads.
+   *
+   * Tenant safety: only `restaurantId`'s row is read and written, and the old
+   * cover is deleted only from that business's own folder. `audit` runs
+   * inside the transaction with the cleared keys, so the platform audit row
+   * commits with the reset or not at all. The tenant audit row (the owner
+   * sees it in their activity) names the keys, never the removed values.
+   */
+  async resetBranding(
+    restaurantId: string,
+    actorUserId: string,
+    audit: (
+      tx: Prisma.TransactionClient,
+      clearedKeys: readonly string[],
+    ) => Promise<void>,
+  ): Promise<{ clearedKeys: string[]; version: number }> {
+    const { previousCover, clearedKeys, version } =
+      await this.prisma.$transaction(async (tx) => {
+        const settings = await readSettingsForUpdate(tx, restaurantId);
+        const current = resolveStorefrontSettings(settings.storefront);
+        const next: StorefrontSettings = {
+          ...current,
+          ...BRANDING_RESET,
+          featured: { ...current.featured, title: null },
+        };
+        const clearedKeys = TOP_LEVEL_KEYS.filter(
+          (k) => JSON.stringify(current[k]) !== JSON.stringify(next[k]),
+        );
+        await audit(tx, clearedKeys);
+        if (clearedKeys.length === 0) {
+          // Nothing to clear: no write, no version bump (the audit row still
+          // records that the takedown was run).
+          return {
+            previousCover: null,
+            clearedKeys,
+            version: settingsVersionOf(settings, 'storefront'),
+          };
+        }
+        const saved = bumpSettingsVersions({ ...settings, storefront: next }, [
+          'storefront',
+        ]);
+        await tx.restaurant.update({
+          where: { id: restaurantId },
+          // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Prisma JSON input (CLAUDE.md: never strip these)
+          data: { settings: saved as object },
+          select: { id: true },
+        });
+        await tx.auditLog.create({
+          data: {
+            restaurantId,
+            userId: actorUserId,
+            action: 'storefront.reset_by_platform',
+            resource: 'storefront_settings',
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Prisma JSON input
+            details: { changedKeys: clearedKeys } as object,
+          },
+        });
+        return {
+          previousCover: current.cover.url,
+          clearedKeys,
+          version: settingsVersionOf(saved, 'storefront'),
+        };
+      });
+
+    if (previousCover) this.deleteCover(restaurantId, previousCover);
+    if (clearedKeys.length > 0) {
+      emitSettingsChanged(
+        this.eventEmitter,
+        restaurantId,
+        { versions: { storefront: version } },
+        ['storefront'],
+      );
+    }
+    return { clearedKeys: [...clearedKeys], version };
   }
 
   /**

@@ -3,7 +3,10 @@ import {
   BadRequestException,
   ValidationPipe,
 } from '@nestjs/common';
+import { INTERCEPTORS_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
+import { SanitizationInterceptor } from 'src/lib/common/interceptors/sanitization.interceptor';
+import { Sanitize } from 'src/lib/common/decorators/sanitize.decorator';
 import { STOREFRONT_EDITOR_ROLES } from '@ocopus/domain';
 import { BUSINESS_ROLES_KEY } from 'src/lib/common/decorators/business-roles.decorator';
 import { BUSINESS_FEATURE_KEY } from 'src/lib/common/decorators/require-business-feature.decorator';
@@ -197,5 +200,56 @@ describe('UpdateStorefrontSettingsDto validation (the controller pipe)', () => {
     ],
   ])('refuses %s', async (_, body) => {
     await expect(run(body)).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('StorefrontSettingsController: plain text reaches the service (GC4)', () => {
+  it('has no SanitizationInterceptor: "<12" and "<script>" are not stripped before the service', () => {
+    const interceptors = [
+      ...((Reflect.getMetadata(INTERCEPTORS_METADATA, StorefrontSettingsController) ??
+        []) as unknown[]),
+      ...ALL_ROUTES.flatMap(
+        (r) =>
+          (Reflect.getMetadata(
+            INTERCEPTORS_METADATA,
+            StorefrontSettingsController.prototype[r],
+          ) ?? []) as unknown[],
+      ),
+    ];
+    expect(interceptors).not.toContain(SanitizationInterceptor);
+    // Control: the same lookup does see the decorator where it is applied.
+    @Sanitize()
+    class WithSanitize {}
+    expect(Reflect.getMetadata(INTERCEPTORS_METADATA, WithSanitize)).toContain(
+      SanitizationInterceptor,
+    );
+  });
+
+  it('the validation pipe passes angle brackets and bidi characters through unchanged', async () => {
+    const pipe = new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+    const text = 'Kids <12 eat free <script>alert(1)</script>‮';
+    const out = (await pipe.transform(
+      {
+        announcement: {
+          text,
+          link: null,
+          startsAt: null,
+          endsAt: null,
+          surfaces: ['online'],
+        },
+        about: 'Under <18?',
+      },
+      {
+        type: 'body',
+        metatype: UpdateStorefrontSettingsDto,
+      } as ArgumentMetadata,
+    )) as UpdateStorefrontSettingsDto;
+    // Cleaning (bidi out, caps) is the service's job, not the transport's.
+    expect(out.announcement?.text).toBe(text);
+    expect(out.about).toBe('Under <18?');
   });
 });
