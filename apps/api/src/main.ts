@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 import * as bodyParser from 'body-parser';
 import cookieParser from 'cookie-parser';
 import compression from 'compression';
+import { compressionLevel } from './lib/common/utils/compression-level.util';
 import { toNodeHandler } from 'better-auth/node';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import { AllExceptionsFilter } from './lib/common';
@@ -196,10 +197,16 @@ async function bootstrap() {
   // Every response varies by Origin (the delegate sends no CORS headers for
   // an absent or unknown origin), so a shared cache never serves one
   // origin's answer to another.
-  app.use((_req: unknown, res: { vary: (field: string) => void }, next: () => void) => {
-    res.vary('Origin');
-    next();
-  });
+  app.use(
+    (
+      _req: unknown,
+      res: { vary: (field: string) => void },
+      next: () => void,
+    ) => {
+      res.vary('Origin');
+      next();
+    },
+  );
   app.enableCors(corsOptionsDelegate);
 
   // Registered devices (TAURI-03): verify a device-signed request before
@@ -296,6 +303,10 @@ async function bootstrap() {
   app.use(
     compression({
       threshold: 1024, // Only compress responses > 1KB
+      // Level 1 (perf PR 2, throughput-tuning §8.7): ~3x less CPU than the
+      // default 6 for JSON, at ~5-10 % larger bodies. `COMPRESSION_LEVEL`
+      // overrides (0-9).
+      level: compressionLevel(process.env.COMPRESSION_LEVEL),
       filter: (req, res) => {
         const type = res.getHeader('Content-Type');
         if (typeof type === 'string' && type.includes('text/event-stream')) {

@@ -22039,6 +22039,29 @@
         ],
         "type": "object"
       },
+      "OrderCountsResponseDto": {
+        "properties": {
+          "offlineReview": {
+            "description": "Orders with an offline review item still open (last 30 days). Null for\nroles that can't open Orders › Offline review (below MANAGER).",
+            "nullable": true,
+            "type": "number"
+          },
+          "open": {
+            "description": "Orders the kitchen is working on (active, preparing, ready, serving).",
+            "type": "number"
+          },
+          "pendingApproval": {
+            "description": "Orders waiting for a staff accept (QR / online).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "pendingApproval",
+          "open",
+          "offlineReview"
+        ],
+        "type": "object"
+      },
       "OrderCouponTermsDto": {
         "properties": {
           "code": {
@@ -58125,6 +58148,37 @@
             "description": ""
           }
         },
+        "tags": [
+          "Order"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/orders/counts": {
+      "get": {
+        "operationId": "OrderController_getOrderCounts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderCountsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Perf PR 2: the Orders badges (approvals to accept, kitchen work, offline\nreview) in one statement. Counts only; the offline review count only\nfor the roles that can open that queue.",
         "tags": [
           "Order"
         ]

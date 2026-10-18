@@ -12,6 +12,7 @@
  *     invoice days and today, on the business clock, inside the caller's
  *     transaction; when the insert fails the savepoint rolls back and the
  *     transaction still commits (a rollup failure never blocks an order).
+ *     The hot paths' `{ savepoint: false }` form is one statement (perf PR 2).
  *  4. **Recompute** is idempotent (delete + insert, never increment) and a
  *     refund on 5 Oct of a 4 Oct sale moves 5 Oct only.
  */
@@ -741,6 +742,51 @@ describe('markOrderSalesDays (the in-transaction marker)', () => {
     const r = await db.query(`SELECT id FROM restaurants WHERE id = 'r-tx'`);
     expect(r.rows).toHaveLength(1);
     await db.query(`DELETE FROM restaurants WHERE id = 'r-tx'`);
+  });
+
+  it('{ savepoint: false } is one statement, and a failing insert fails its transaction (perf PR 2)', async () => {
+    const texts: string[] = [];
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.query(`INSERT INTO restaurants VALUES ('r-tx', 'UTC')`);
+        const c = clientOf(tx);
+        await markOrderSalesDays(
+          {
+            ...c,
+            $executeRaw: (q: Prisma.Sql) => {
+              texts.push(q.text);
+              return c.$executeRaw(q);
+            },
+          },
+          'r-bad',
+          ['sale'],
+          new Date(),
+          { savepoint: false },
+        );
+      }),
+    ).rejects.toThrow();
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).not.toContain('SAVEPOINT');
+    const r = await db.query(`SELECT id FROM restaurants WHERE id = 'r-tx'`);
+    expect(r.rows).toHaveLength(0);
+  });
+
+  it('{ savepoint: false } still writes the same days', async () => {
+    const now = new Date('2026-11-05T06:30:00Z');
+    await db.transaction(async (tx) => {
+      await markOrderSalesDays(clientOf(tx), R, ['g1'], now, {
+        savepoint: false,
+      });
+    });
+    const days = (
+      await db.query<{ d: string }>(
+        `SELECT DISTINCT to_char(business_day, 'YYYY-MM-DD') AS d FROM sales_daily_events
+         WHERE restaurant_id = $1 ORDER BY 1`,
+        [R],
+      )
+    ).rows.map((r) => r.d);
+    expect(days).toContain('2026-10-06');
+    expect(days).toContain('2026-11-05');
   });
 
   it('a client without $executeRaw (a unit-test double) is a no-op', async () => {

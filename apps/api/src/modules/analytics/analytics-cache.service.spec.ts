@@ -12,6 +12,7 @@ import {
   ORDER_MONEY_CHANGED_EVENT,
   OrderMoneyChangedEvent,
 } from 'src/lib/events/order.events';
+import { TABLE_UPDATED_EVENT, TableUpdatedEvent } from 'src/lib/events';
 import { AnalyticsCacheService } from './analytics-cache.service';
 
 function memoryCache() {
@@ -104,6 +105,55 @@ describe('AnalyticsCacheService (BE-ANA-11)', () => {
     await cache.remember('r-1', 'heatmap', 'manager', {}, compute);
     await cache.remember('r-1', 'heatmap', 'manager', {}, compute);
     expect(compute).toHaveBeenCalledTimes(2);
+    await mod.close();
+  });
+});
+
+describe('AnalyticsCacheService: coalesced bumps and the local generation (perf PR 2)', () => {
+  it('a burst of events costs at most two version writes, and the last one starts after the last event', async () => {
+    const { mod, cache } = await setup();
+    const cm = (cache as unknown as { cache: { set: jest.Mock } }).cache;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const order: string[] = [];
+    cm.set.mockImplementation(async () => {
+      order.push('write-start');
+      if (order.filter((x) => x === 'write-start').length === 1) await gate;
+    });
+    const first = cache.bump('r-1');
+    // Three more events while the first write is still in flight.
+    const rest = [cache.bump('r-1'), cache.bump('r-1'), cache.bump('r-1')];
+    order.push('events-done');
+    release();
+    await Promise.all([first, ...rest]);
+    expect(cm.set).toHaveBeenCalledTimes(2);
+    // The second write began after every event of the burst.
+    expect(order).toEqual(['write-start', 'events-done', 'write-start']);
+    await mod.close();
+  });
+
+  it('every event moves this instance’s generation synchronously', async () => {
+    const { mod, cache, events } = await setup();
+    expect(cache.localGeneration('r-1')).toBe('0.0');
+    events.emit(
+      ORDER_MONEY_CHANGED_EVENT,
+      new OrderMoneyChangedEvent('r-1', 'o-1', 'refund'),
+    );
+    // Before any await: the next read on this instance already misses.
+    expect(cache.localGeneration('r-1')).toBe('0.1');
+    expect(cache.localGeneration('r-2')).toBe('0.0');
+    await mod.close();
+  });
+
+  it('a table change bumps the version too (the home shows occupancy)', async () => {
+    const { mod, cache, events } = await setup();
+    const before = await cache.version('r-1');
+    await events.emitAsync(
+      TABLE_UPDATED_EVENT,
+      new TableUpdatedEvent('r-1', 't-1', 'occupied', 'session_started'),
+    );
+    expect(await cache.version('r-1')).not.toBe(before);
+    expect(cache.localGeneration('r-1')).toBe('0.1');
     await mod.close();
   });
 });

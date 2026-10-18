@@ -40,8 +40,9 @@ import {
  *
  * Writes: every order/payment transaction that can move a day's figures
  * appends a `sales_daily_events` row for the affected business days
- * (`markOrderSalesDays`), under a SAVEPOINT so a failure there (or the
- * table not existing yet) never blocks the order or the refund. The
+ * (`markOrderSalesDays`), under a SAVEPOINT so a failure there never blocks
+ * the refund or a settlement (the POS order create and staff payments use the
+ * one-statement form, perf PR 2). The
  * processor recomputes a day once it has been quiet for 30 s, and the
  * nightly repair recomputes yesterday and the day before at 04:00 business
  * time whatever happened.
@@ -75,22 +76,35 @@ const MAX_LIVE_RUNS = 8;
  * refund or payment being recorded now), all on the business's clock.
  * Over-marking is harmless (a recompute is idempotent).
  *
- * Runs inside the caller's transaction under a SAVEPOINT: if the insert
- * fails (the table isn't migrated yet, a bad zone), only the savepoint rolls
- * back, the order/refund commits, and the nightly repair covers the day.
- * Never throws. A client without `$executeRaw` (a unit-test double) is a
- * no-op.
+ * By default it runs inside the caller's transaction under a SAVEPOINT: if
+ * the insert fails (a zone Postgres doesn't know, a missing table), only the
+ * savepoint rolls back, the write commits, and the nightly repair covers the
+ * day. Never throws. Webhook settlements and refunds keep this: a failure
+ * there must never stop captured money from reaching its order.
+ *
+ * `{ savepoint: false }` (perf PR 2) is one statement instead of three
+ * round-trips, for the interactive hot paths (POS order create, a staff
+ * payment), always inside their transaction: a failure fails that request,
+ * which the till retries; nothing has been captured yet. (A Prisma
+ * interactive-transaction client can't be told from the root client, so the
+ * caller says which form it wants.) A client without `$executeRaw` (a
+ * unit-test double) is a no-op.
  */
 export async function markOrderSalesDays(
   db: unknown,
   restaurantId: string,
   orderIds: readonly string[],
   now: Date = new Date(),
+  opts: { savepoint?: boolean } = {},
 ): Promise<void> {
   const run = (db as Partial<RollupClient> | null | undefined)?.$executeRaw;
   if (typeof run !== 'function') return;
   const exec = (q: Prisma.Sql) => Promise.resolve(run.call(db, q));
   const ids = [...new Set(orderIds.filter(Boolean))];
+  if (opts.savepoint === false) {
+    await exec(markSql(restaurantId, ids, now));
+    return;
+  }
   let savepoint = false;
   try {
     await exec(Prisma.sql`SAVEPOINT sales_rollup_mark`);

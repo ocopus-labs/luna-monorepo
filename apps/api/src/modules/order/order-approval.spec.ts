@@ -373,29 +373,55 @@ describe('order reads carry only the table display fields', () => {
     status: true,
   };
 
-  it('GET /orders/active (POS, KDS) selects the display columns only', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
+  const rows = [
+    { id: 'o-1', tableId: 't-1', staffId: 'u-1', customerInfo: {} },
+    { id: 'o-2', tableId: null, staffId: 'u-1', customerInfo: {} },
+  ];
+  const relations = () => ({
+    table: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue([{ id: 't-1', tableNumber: 'T1', status: 'x' }]),
+    },
+    user: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue([{ id: 'u-1', name: 'Asha', email: 'a@x' }]),
+    },
+  });
+
+  it('GET /orders/active (POS, KDS) selects the display columns only, tenant-scoped', async () => {
+    const findMany = jest.fn().mockResolvedValue(rows);
+    const rel = relations();
     const { service } = setup();
     (service as any).prisma = {
       order: { findMany },
+      ...rel,
       kitchenStation: { findFirst: jest.fn().mockResolvedValue(null) },
     };
-    await service.getActiveOrders('r-1');
-    expect(findMany.mock.calls[0][0].include.table).toEqual({
-      select: DISPLAY,
+    const { orders } = await service.getActiveOrders('r-1');
+    const tableArgs = rel.table.findMany.mock.calls[0][0];
+    expect(tableArgs.select).toEqual(DISPLAY);
+    expect(tableArgs.where).toEqual({
+      id: { in: ['t-1'] },
+      restaurantId: 'r-1',
     });
+    expect(orders[0]).toMatchObject({
+      table: { id: 't-1' },
+      staff: { id: 'u-1', name: 'Asha' },
+    });
+    expect(orders[1]).toMatchObject({ table: null });
   });
 
   it('GET /orders and GET /orders/:id select the display columns only', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
+    const findMany = jest.fn().mockResolvedValue(rows);
     const count = jest.fn().mockResolvedValue(0);
     const findFirst = jest.fn().mockResolvedValue(null);
+    const rel = relations();
     const { service } = setup();
-    (service as any).prisma = { order: { findMany, count, findFirst } };
+    (service as any).prisma = { order: { findMany, count, findFirst }, ...rel };
     await service.getOrders('r-1', { limit: 20, offset: 0 });
-    expect(findMany.mock.calls[0][0].include.table).toEqual({
-      select: DISPLAY,
-    });
+    expect(rel.table.findMany.mock.calls[0][0].select).toEqual(DISPLAY);
     await service.getOrderById('r-1', 'o-1').catch(() => undefined);
     await service.getOrderByNumber('r-1', 'ORD-1').catch(() => undefined);
     for (const [args] of findFirst.mock.calls) {
@@ -405,9 +431,110 @@ describe('order reads carry only the table display fields', () => {
   });
 });
 
+describe('order list reads (perf PR 2)', () => {
+  it('list and KDS leave out the audit trail and feedback (not in the list contract)', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const count = jest.fn();
+    const { service } = setup();
+    (service as any).prisma = {
+      order: { findMany, count },
+      kitchenStation: { findFirst: jest.fn() },
+    };
+    await service.getOrders('r-1', { limit: 20, offset: 0 });
+    await service.getActiveOrders('r-1');
+    for (const [args] of findMany.mock.calls) {
+      expect(args.omit).toEqual({ auditTrail: true, feedback: true });
+      expect(args.include).toBeUndefined();
+    }
+  });
+
+  it('no relation query when no listed order has a table or a staff member', async () => {
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([{ id: 'o-1', tableId: null, staffId: null }]);
+    const rel = {
+      table: { findMany: jest.fn() },
+      user: { findMany: jest.fn() },
+    };
+    const { service } = setup();
+    (service as any).prisma = {
+      order: { findMany, count: jest.fn() },
+      ...rel,
+    };
+    const { orders } = await service.getOrders('r-1', {
+      limit: 20,
+      offset: 0,
+    });
+    expect(rel.table.findMany).not.toHaveBeenCalled();
+    expect(rel.user.findMany).not.toHaveBeenCalled();
+    expect(orders[0]).toMatchObject({ table: null, staff: null });
+  });
+
+  it('a first page that is not full is the total; a full page or a later page counts', async () => {
+    const one = [{ id: 'o-1', tableId: null, staffId: null }];
+    const count = jest.fn().mockResolvedValue(57);
+    const findMany = jest.fn().mockResolvedValue(one);
+    const { service } = setup();
+    (service as any).prisma = { order: { findMany, count } };
+    await expect(
+      service.getOrders('r-1', { limit: 20, offset: 0 }),
+    ).resolves.toMatchObject({ total: 1 });
+    expect(count).not.toHaveBeenCalled();
+    await expect(
+      service.getOrders('r-1', { limit: 1, offset: 0 }),
+    ).resolves.toMatchObject({ total: 57 });
+    await expect(
+      service.getOrders('r-1', { limit: 20, offset: 20 }),
+    ).resolves.toMatchObject({ total: 57 });
+    expect(count).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('GET …/orders/counts (perf PR 2)', () => {
+  const run = async (offlineReview: boolean, row: Record<string, number>) => {
+    const queryRaw = jest.fn().mockResolvedValue([row]);
+    const { service } = setup();
+    (service as any).prisma = { $queryRaw: queryRaw };
+    const out = await service.getOrderCounts('r-1', { offlineReview });
+    return { out, sql: queryRaw.mock.calls[0][0], calls: queryRaw.mock.calls };
+  };
+
+  it('one tenant-scoped statement for the badges', async () => {
+    const { out, sql, calls } = await run(false, {
+      pending_approval: 3,
+      open: 7,
+    });
+    expect(calls).toHaveLength(1);
+    expect(out).toEqual({ pendingApproval: 3, open: 7, offlineReview: null });
+    expect(sql.text).toContain('o.restaurant_id = $1');
+    expect(sql.values[0]).toBe('r-1');
+    expect(sql.text).not.toContain('audit_logs');
+  });
+
+  it('with the offline review count, every subquery is scoped to the same business', async () => {
+    const { out, sql } = await run(true, {
+      pending_approval: 0,
+      open: 1,
+      offline_review: 4,
+    });
+    expect(out.offlineReview).toBe(4);
+    expect(sql.text).toContain('r.restaurant_id = $');
+    expect(sql.text).toContain('a.restaurant_id = $');
+    // Every business id bound is this one.
+    const ids = sql.values.filter(
+      (v: unknown) => typeof v === 'string' && v.startsWith('r-'),
+    );
+    expect(ids.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(ids)).toEqual(new Set(['r-1']));
+  });
+});
+
 describe('GET /orders filters (BE-47, BE-ORD-02)', () => {
   it('builds a tenant-scoped where with payment status and a completion window', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
+    // A full page, so the total is counted with the same where.
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([{ id: 'o-1', tableId: null, staffId: null }]);
     const count = jest.fn().mockResolvedValue(0);
     const { service } = setup();
     (service as any).prisma = { order: { findMany, count } };
@@ -417,7 +544,7 @@ describe('GET /orders filters (BE-47, BE-ORD-02)', () => {
       paymentStatus: 'refunded',
       completedFrom: from,
       completedTo: to,
-      limit: 20,
+      limit: 1,
       offset: 0,
     });
     const args = findMany.mock.calls[0][0];

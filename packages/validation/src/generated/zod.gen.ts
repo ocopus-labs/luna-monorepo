@@ -5405,6 +5405,12 @@ export const zOrderAuditEntryDto = z.object({
     performedByName: z.string().nullable()
 });
 
+export const zOrderCountsResponseDto = z.object({
+    offlineReview: z.number().nullable(),
+    open: z.number(),
+    pendingApproval: z.number()
+});
+
 export const zOrderCouponTermsDto = z.object({
     code: z.string(),
     couponId: z.string(),
@@ -14701,6 +14707,12 @@ export const zOrderControllerGetOrdersByTablePath = z.object({
     businessId: z.string(),
     tableId: z.string()
 });
+
+export const zOrderControllerGetOrderCountsPath = z.object({
+    businessId: z.string()
+});
+
+export const zOrderControllerGetOrderCountsResponse = zOrderCountsResponseDto;
 
 export const zOrderControllerExportOrdersPath = z.object({
     businessId: z.string()

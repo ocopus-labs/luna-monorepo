@@ -6176,6 +6176,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/orders/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Perf PR 2: the Orders badges (approvals to accept, kitchen work, offline
+         *     review) in one statement. Counts only; the offline review count only
+         *     for the roles that can open that queue.
+         */
+        get: operations["OrderController_getOrderCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/orders/export": {
         parameters: {
             query?: never;
@@ -17350,6 +17371,17 @@ export interface components {
              *     the gateway ("Razorpay"), or null for a user that no longer exists.
              */
             performedByName: string | null;
+        };
+        OrderCountsResponseDto: {
+            /**
+             * @description Orders with an offline review item still open (last 30 days). Null for
+             *     roles that can't open Orders › Offline review (below MANAGER).
+             */
+            offlineReview: number | null;
+            /** @description Orders the kitchen is working on (active, preparing, ready, serving). */
+            open: number;
+            /** @description Orders waiting for a staff accept (QR / online). */
+            pendingApproval: number;
         };
         OrderCouponTermsDto: {
             code: string;
@@ -33186,6 +33218,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    OrderController_getOrderCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCountsResponseDto"];
+                };
             };
         };
     };

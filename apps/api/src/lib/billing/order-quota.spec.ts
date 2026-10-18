@@ -1,4 +1,9 @@
-import { consumeOrderQuota, ONLINE_ORDER_LIMIT_MESSAGE } from './order-quota';
+import {
+  consumeOrderQuota,
+  ONLINE_ORDER_LIMIT_MESSAGE,
+  orderQuotaHintOf,
+  usableOrderQuotaLimit,
+} from './order-quota';
 import {
   businessMonthRange,
   platformMonthRange,
@@ -289,5 +294,197 @@ describe('consumeOrderQuota: the count survives a key change (plans v2)', () => 
         now: new Date('2026-11-05T10:00:00Z'),
       }),
     ).resolves.toEqual({ used: 1, limit: 300 });
+  });
+});
+
+/**
+ * Perf PR 2: the counter's one-statement fast path. With a plan limit read
+ * before the transaction (`hint`) and the timezone known, the common case
+ * is a single `UPDATE … RETURNING`; anything else falls through to the full
+ * path, which resolves the live plan. Money path: the limit must hold even
+ * when the hint is wrong.
+ */
+describe('consumeOrderQuota: one-statement fast path (perf PR 2)', () => {
+  const HINT_100 = { limit: 100, validUntil: null };
+  const reads = (db: any) =>
+    db.subscription.findMany.mock.calls.length +
+    db.subscriptionPlan.findFirst.mock.calls.length +
+    db.subscriptionPlan.findUnique.mock.calls.length +
+    db.restaurant.findUnique.mock.calls.length;
+
+  it('counts with one UPDATE … RETURNING and no plan, subscription or restaurant read', async () => {
+    const db: any = setup('free', 5);
+    await expect(
+      consumeOrderQuota(db, 'biz-1', {
+        now: NOW,
+        hint: HINT_100,
+        timezone: null,
+      }),
+    ).resolves.toEqual({ used: 6, limit: 100 });
+    expect(db.usageRecord.updateManyAndReturn).toHaveBeenCalledTimes(1);
+    expect(db.usageRecord.updateManyAndReturn.mock.calls[0][0].where).toEqual(
+      expect.objectContaining({ ordersCount: { lt: 100 } }),
+    );
+    expect(reads(db)).toBe(0);
+    expect(db.usageRecord.updateMany).not.toHaveBeenCalled();
+    expect(count(db)).toBe(6);
+  });
+
+  it('at the hinted limit it falls through and refuses with PLAN_LIMIT_REACHED, counting nothing', async () => {
+    const db: any = setup('free', 100);
+    await expect(
+      consumeOrderQuota(db, 'biz-1', {
+        now: NOW,
+        hint: HINT_100,
+        timezone: null,
+      }),
+    ).rejects.toMatchObject({ response: { code: 'PLAN_LIMIT_REACHED' } });
+    expect(count(db)).toBe(100);
+  });
+
+  it('no row yet this month: the full path creates it (with the carried count)', async () => {
+    const db: any = setup('free');
+    await expect(
+      consumeOrderQuota(db, 'biz-1', {
+        now: NOW,
+        hint: HINT_100,
+        timezone: null,
+      }),
+    ).resolves.toEqual({ used: 1, limit: 100 });
+    expect(db.tables.usageRecord).toHaveLength(1);
+  });
+
+  it('the 100th Free order passes on the fast path and the 101st is refused', async () => {
+    const db: any = setup('free', 99);
+    await expect(
+      consumeOrderQuota(db, 'biz-1', {
+        now: NOW,
+        hint: { limit: 100, validUntil: null },
+        timezone: null,
+      }),
+    ).resolves.toEqual({ used: 100, limit: 100 });
+    await expect(
+      consumeOrderQuota(db, 'biz-1', {
+        now: NOW,
+        hint: { limit: 100, validUntil: null },
+        timezone: null,
+      }),
+    ).rejects.toMatchObject({ response: { code: 'PLAN_LIMIT_REACHED' } });
+  });
+
+  it('a hint below the live limit (an upgrade not yet seen) still counts under the live plan', async () => {
+    const db: any = setup('pro', 100);
+    await expect(
+      consumeOrderQuota(db, 'biz-1', {
+        now: NOW,
+        hint: HINT_100,
+        timezone: null,
+      }),
+    ).resolves.toMatchObject({ used: 101 });
+  });
+
+  it('accepted bound: a stale hint ABOVE the live limit is trusted until it expires or billing invalidates it', async () => {
+    // A downgrade to Free not yet seen by the cached access state: the fast
+    // path counts past 100. The hint's validUntil and invalidateBusinessBilling
+    // (every plan change) bound this, like the cached tier gate.
+    const db: any = setup('free', 100);
+    await expect(
+      consumeOrderQuota(db, 'biz-1', {
+        now: NOW,
+        hint: { limit: -1, validUntil: null },
+        timezone: null,
+      }),
+    ).resolves.toEqual({ used: 101, limit: -1 });
+  });
+
+  it('an expired hint is ignored: the live plan decides', async () => {
+    const db: any = setup('free', 100);
+    await expect(
+      consumeOrderQuota(db, 'biz-1', {
+        now: NOW,
+        hint: { limit: -1, validUntil: new Date(NOW.getTime() - 1) },
+        timezone: null,
+      }),
+    ).rejects.toMatchObject({ response: { code: 'PLAN_LIMIT_REACHED' } });
+    expect(db.usageRecord.updateManyAndReturn).not.toHaveBeenCalled();
+    expect(count(db)).toBe(100);
+  });
+
+  it('an unlimited hint counts with no cap in the WHERE', async () => {
+    const db: any = setup('pro', 5000);
+    await expect(
+      consumeOrderQuota(db, 'biz-1', {
+        now: NOW,
+        hint: { limit: -1, validUntil: null },
+        timezone: null,
+      }),
+    ).resolves.toEqual({ used: 5001, limit: -1 });
+    expect(
+      db.usageRecord.updateManyAndReturn.mock.calls[0][0].where,
+    ).not.toHaveProperty('ordersCount');
+  });
+
+  it('allowOver (an offline sale) at the limit still counts and says over', async () => {
+    const db: any = setup('free', 100);
+    await expect(
+      consumeOrderQuota(db, 'biz-1', {
+        now: NOW,
+        hint: HINT_100,
+        timezone: null,
+        allowOver: true,
+      }),
+    ).resolves.toEqual({ used: 101, limit: 100, over: true });
+  });
+});
+
+describe('orderQuotaHintOf / usableOrderQuotaLimit', () => {
+  const now = new Date('2026-10-20T10:00:00Z');
+  const base = {
+    limits: { ordersPerMonth: 300, teamMembers: 2, aiMessages: 0 },
+    trialEndsAt: null,
+    compUntil: null,
+    pastDueEndsAt: null,
+    periodEnd: null,
+    pendingPlanEffectiveAt: null,
+  };
+
+  it('holds until the earliest future boundary of the entitlement', () => {
+    const hint = orderQuotaHintOf(
+      {
+        ...base,
+        trialEndsAt: new Date('2026-10-25T00:00:00Z'),
+        periodEnd: new Date('2026-11-01T00:00:00Z'),
+        compUntil: new Date('2026-10-01T00:00:00Z'), // past: ignored
+      },
+      now,
+    );
+    expect(hint).toEqual({
+      limit: 300,
+      validUntil: '2026-10-25T00:00:00.000Z',
+    });
+    expect(usableOrderQuotaLimit(hint, now)).toBe(300);
+    expect(
+      usableOrderQuotaLimit(hint, new Date('2026-10-25T00:00:00Z')),
+    ).toBeNull();
+  });
+
+  it('no boundary: no expiry', () => {
+    expect(orderQuotaHintOf(base, now)).toEqual({
+      limit: 300,
+      validUntil: null,
+    });
+  });
+
+  it('rejects malformed hints', () => {
+    expect(usableOrderQuotaLimit(null, now)).toBeNull();
+    expect(
+      usableOrderQuotaLimit({ limit: 1.5, validUntil: null }, now),
+    ).toBeNull();
+    expect(
+      usableOrderQuotaLimit({ limit: -2, validUntil: null }, now),
+    ).toBeNull();
+    expect(
+      usableOrderQuotaLimit({ limit: 10, validUntil: 'not a date' }, now),
+    ).toBeNull();
   });
 });

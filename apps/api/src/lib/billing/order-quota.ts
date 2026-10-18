@@ -1,15 +1,81 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { resolveEntitlement, type EntitlementPrisma } from './entitlement';
+import {
+  resolveEntitlement,
+  type Entitlement,
+  type EntitlementPrisma,
+} from './entitlement';
 import { businessMonthRange } from './period';
 
 export type OrderQuotaTx = EntitlementPrisma & {
   restaurant: Pick<Prisma.TransactionClient['restaurant'], 'findUnique'>;
   usageRecord: Pick<
     Prisma.TransactionClient['usageRecord'],
-    'createMany' | 'updateMany' | 'findUnique' | 'findMany'
+    | 'createMany'
+    | 'updateMany'
+    | 'updateManyAndReturn'
+    | 'findUnique'
+    | 'findMany'
   >;
 };
+
+/**
+ * The plan limit the order counter may trust without re-reading the plan
+ * (perf PR 2): resolved before the transaction (or carried in the business's
+ * cached access state, which every billing change invalidates). Used only
+ * until `validUntil`, the next instant the entitlement could change on its
+ * own (a trial, comp, grace or paid period ending); after that, or with no
+ * hint, the counter resolves the plan itself.
+ */
+export interface OrderQuotaHint {
+  /** Monthly order limit; `-1` = unlimited. */
+  limit: number;
+  /** ISO or Date; null = no boundary. */
+  validUntil: Date | string | null;
+}
+
+/** The hint for an entitlement resolved at `now`. */
+export function orderQuotaHintOf(
+  entitlement: Pick<
+    Entitlement,
+    | 'limits'
+    | 'trialEndsAt'
+    | 'compUntil'
+    | 'pastDueEndsAt'
+    | 'periodEnd'
+    | 'pendingPlanEffectiveAt'
+  >,
+  now: Date = new Date(),
+): OrderQuotaHint {
+  const boundaries = [
+    entitlement.trialEndsAt,
+    entitlement.compUntil,
+    entitlement.pastDueEndsAt,
+    entitlement.periodEnd,
+    entitlement.pendingPlanEffectiveAt,
+  ]
+    .map((d) => (d ? new Date(d).getTime() : NaN))
+    .filter((t) => Number.isFinite(t) && t > now.getTime());
+  return {
+    limit: entitlement.limits.ordersPerMonth,
+    validUntil: boundaries.length
+      ? new Date(Math.min(...boundaries)).toISOString()
+      : null,
+  };
+}
+
+/** The hint's limit when it is well-formed and still in force at `now`. */
+export function usableOrderQuotaLimit(
+  hint: OrderQuotaHint | null | undefined,
+  now: Date,
+): number | null {
+  if (!hint || !Number.isInteger(hint.limit) || hint.limit < -1) return null;
+  if (hint.validUntil != null) {
+    const until = new Date(hint.validUntil).getTime();
+    if (!Number.isFinite(until) || now.getTime() >= until) return null;
+  }
+  return hint.limit;
+}
 
 /** Customer-safe copy for online and QR orders (§3.4). */
 export const ONLINE_ORDER_LIMIT_MESSAGE =
@@ -32,6 +98,12 @@ export const ONLINE_ORDER_LIMIT_MESSAGE =
  *
  * Call it last in the transaction: it holds the usage row's lock until
  * commit, and every order of the business queues behind it.
+ *
+ * Fast path (perf PR 2): with a usable `hint` and the business `timezone`
+ * known, the common case (this month's row exists, under the limit) is the
+ * one `UPDATE … WHERE orders_count < $limit RETURNING orders_count`. Zero
+ * rows (no row yet this month, at the limit, or a stale hint) falls through
+ * to the full path below, which resolves the live entitlement and decides.
  */
 export async function consumeOrderQuota(
   tx: OrderQuotaTx,
@@ -44,16 +116,43 @@ export async function consumeOrderQuota(
      * limit (never refused: it happened); `over` says it went past.
      */
     allowOver?: boolean;
+    /** The plan limit read before the transaction (see {@link OrderQuotaHint}). */
+    hint?: OrderQuotaHint | null;
+    /**
+     * The business timezone when the caller already read it; `undefined`
+     * = read it here.
+     */
+    timezone?: string | null;
   } = {},
 ): Promise<{ used: number; limit: number; over?: boolean }> {
   const now = opts.now ?? new Date();
+  const timezone =
+    opts.timezone !== undefined
+      ? opts.timezone
+      : (
+          await tx.restaurant.findUnique({
+            where: { id: restaurantId },
+            select: { timezone: true },
+          })
+        )?.timezone;
+  const { start, end } = businessMonthRange(now, timezone);
+
+  const hinted = usableOrderQuotaLimit(opts.hint, now);
+  if (hinted !== null) {
+    const rows = await tx.usageRecord.updateManyAndReturn({
+      where: {
+        restaurantId,
+        periodStart: start,
+        ...(hinted === -1 ? {} : { ordersCount: { lt: hinted } }),
+      },
+      data: { ordersCount: { increment: 1 } },
+      select: { ordersCount: true },
+    });
+    if (rows.length > 0) return { used: rows[0].ordersCount, limit: hinted };
+  }
+
   const entitlement = await resolveEntitlement(tx, restaurantId, now);
   const limit = entitlement.limits.ordersPerMonth;
-  const biz = await tx.restaurant.findUnique({
-    where: { id: restaurantId },
-    select: { timezone: true },
-  });
-  const { start, end } = businessMonthRange(now, biz?.timezone);
 
   // The month's row, created on first use. A new key can overlap a row kept
   // under another key: the IST month this count used before plans v2, or

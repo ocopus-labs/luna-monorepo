@@ -1077,6 +1077,8 @@ describe('money-path review follow-ups: a sale that happened is never lost', () 
     });
     expect(consumeOrderQuota).toHaveBeenLastCalledWith(expect.anything(), BIZ, {
       allowOver: true,
+      hint: null,
+      timezone: 'Asia/Kolkata',
     });
   });
 

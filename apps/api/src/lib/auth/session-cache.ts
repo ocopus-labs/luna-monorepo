@@ -1,4 +1,6 @@
+import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
+import { readVerifiedDevice } from './device-auth';
 
 /**
  * In-process cache for Better Auth staff session lookups.
@@ -161,8 +163,16 @@ export const staffSessionCache = new SessionCache(ttlFromEnv());
  * authenticates, `cookieName` exactly (`auth.$context.authCookies.sessionToken
  * .name`, e.g. `__Secure-better-auth.session_token` in production).
  *
+ * A native app's bearer request (perf PR 2) is keyed on the device the
+ * in-process stamp vouches for (set only after the device's signature
+ * verified; a client can't forge it) plus a hash of the token:
+ * `bearer:<deviceId>:<sha256>`. The first lookup is the device-bearer
+ * plugin's full check (the token's session belongs to that device); only
+ * the same token from the same device can hit it after.
+ *
  * `null` (don't use the cache) when that cookie is absent, when it appears
- * more than once, or when the request carries an `Authorization` header.
+ * more than once, or when the request carries an `Authorization` header
+ * without a verified device.
  * Keying on any other cookie than the one Better Auth reads would let a
  * planted look-alike cookie (cookie tossing from a sibling subdomain) become
  * the key under which the victim's real session is cached, and then be
@@ -172,9 +182,10 @@ export function sessionCacheKey(
   headers: Headers | undefined,
   cookieName: string,
 ): string | null {
-  if (!cookieName) return null;
   if (!headers || typeof headers.get !== 'function') return null;
-  if (headers.get('authorization')) return null;
+  const authorization = headers.get('authorization');
+  if (authorization) return bearerCacheKey(headers, authorization);
+  if (!cookieName) return null;
   const cookie = headers.get('cookie');
   if (!cookie) return null;
   let value: string | null = null;
@@ -186,6 +197,20 @@ export function sessionCacheKey(
     value = part.slice(eq + 1).trim();
   }
   return value ? `${cookieName}=${value}` : null;
+}
+
+/** `bearer:<device>:<sha256(token)>` for a stamped device's bearer, else null. */
+function bearerCacheKey(
+  headers: Headers,
+  authorization: string,
+): string | null {
+  if (authorization.slice(0, 7).toLowerCase() !== 'bearer ') return null;
+  const token = authorization.slice(7).trim();
+  if (!token) return null;
+  const deviceId = readVerifiedDevice(headers);
+  if (!deviceId) return null;
+  const digest = createHash('sha256').update(token).digest('base64url');
+  return `bearer:${deviceId}:${digest}`;
 }
 
 /** The call shape of Better Auth's `api.getSession` that the cache handles. */

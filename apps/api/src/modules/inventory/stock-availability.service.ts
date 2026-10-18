@@ -21,7 +21,7 @@ import {
   loadCatalogRecipes,
   type LoadedRecipe,
 } from './recipe-book';
-import { loadInventoryFlags } from './inventory-flags';
+import { loadInventoryFlags, type InventoryFlags } from './inventory-flags';
 
 type Db = Pick<
   Prisma.TransactionClient,
@@ -254,8 +254,11 @@ export class StockAvailabilityService {
     channel: AvailabilityChannel,
     lines: readonly SellableLine[],
     menuItems: ReadonlyMap<string, SellableMenuItem>,
+    /** The business's flags when the caller already read its row (perf PR 2). */
+    knownFlags?: InventoryFlags,
   ): Promise<{ overridden: number[] }> {
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags =
+      knownFlags ?? (await loadInventoryFlags(this.prisma, restaurantId));
     const mode = flags.settings.availability[channel];
     if (!flags.enabled || mode === 'off' || lines.length === 0)
       return { overridden: [] };

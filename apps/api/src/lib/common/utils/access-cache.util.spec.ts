@@ -5,6 +5,7 @@ import {
   invalidateOwnerBusinesses,
   accessCacheKeys,
   invalidateBusinessAccess,
+  invalidateBusinessBilling,
   invalidateFranchiseAccess,
   invalidateMemberAccess,
   invalidateUserAccess,
@@ -231,6 +232,47 @@ describe('cached reads', () => {
 
     expect(state.status).toBe('suspended');
     expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it('the state carries the order limit and the business type (perf PR 2); a billing change refreshes them', async () => {
+    const { cache } = makeCache();
+    const plan = (max: number) => ({
+      id: `p-${max}`,
+      slug: max === -1 ? 'pro' : 'free',
+      displayName: max === -1 ? 'Pro' : 'Free',
+      maxTeamMembers: 2,
+      maxOrdersPerMonth: max,
+      aiMessagesPerPeriod: 0,
+      aiTrialMessages: 0,
+    });
+    let free = plan(300);
+    const prisma = {
+      restaurant: {
+        findUnique: jest.fn().mockResolvedValue({
+          enabledFeatures: ['pos'],
+          featureGraceExpiresAt: null,
+          status: 'active',
+          type: 'cafe',
+          slug: 'b-1',
+        }),
+      },
+      subscription: { findMany: jest.fn().mockResolvedValue([]) },
+      subscriptionPlan: {
+        findUnique: jest.fn(async () => free),
+        findFirst: jest.fn(async () => free),
+      },
+    };
+    const first = await loadBusinessAccessState(cache, prisma as never, 'b-1');
+    expect(first.type).toBe('cafe');
+    expect(first.orderQuota).toEqual({ limit: 300, validUntil: null });
+
+    // The plan changes; until billing invalidates, the cached entry answers.
+    free = plan(500);
+    const cached = await loadBusinessAccessState(cache, prisma as never, 'b-1');
+    expect(cached.orderQuota?.limit).toBe(300);
+    await invalidateBusinessBilling(cache, prisma as never, 'b-1');
+    const fresh = await loadBusinessAccessState(cache, prisma as never, 'b-1');
+    expect(fresh.orderQuota?.limit).toBe(500);
   });
 
   it('loadCachedMembership caches grants, not refusals', async () => {

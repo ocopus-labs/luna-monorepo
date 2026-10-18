@@ -294,6 +294,26 @@ export function parseOrderSummary(raw: unknown, currency: string): OrderSummary 
   };
 }
 
+/** `GET …/orders/counts`: the Orders badges (perf PR 2). */
+export interface OrderCounts {
+  readonly pendingApproval: number;
+  readonly open: number;
+  /** Null when the caller's role can't open Orders › Offline review. */
+  readonly offlineReview: number | null;
+}
+
+export function parseOrderCounts(raw: unknown): OrderCounts {
+  const r = isRecord(raw) ? raw : {};
+  return {
+    pendingApproval: n(r.pendingApproval),
+    open: n(r.open),
+    offlineReview:
+      typeof r.offlineReview === 'number' && Number.isFinite(r.offlineReview)
+        ? r.offlineReview
+        : null,
+  };
+}
+
 export interface RefundView {
   readonly id: string;
   readonly amountMinor: bigint;

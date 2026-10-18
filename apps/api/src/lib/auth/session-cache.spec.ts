@@ -5,6 +5,7 @@ import {
   sessionCacheKey,
   withSessionCache,
 } from './session-cache';
+import { DEVICE_VERIFIED_HEADER, deviceVerifiedStamp } from './device-auth';
 
 const COOKIE = 'better-auth.session_token';
 
@@ -68,6 +69,59 @@ describe('sessionCacheKey', () => {
     expect(sessionCacheKey(undefined, COOKIE)).toBeNull();
     expect(
       sessionCacheKey(headers({ cookie: `${COOKIE}=abc` }), ''),
+    ).toBeNull();
+  });
+});
+
+describe('sessionCacheKey: native bearer (perf PR 2)', () => {
+  const DEVICE = '0190f5a0-1111-7000-8000-000000000001';
+  const OTHER = '0190f5a0-2222-7000-8000-000000000002';
+  const bearer = (token: string, device?: string, stamp?: string) =>
+    headers({
+      authorization: `Bearer ${token}`,
+      ...(device && {
+        [DEVICE_VERIFIED_HEADER]: stamp ?? deviceVerifiedStamp(device),
+      }),
+    });
+
+  it('keys a verified device’s bearer on the device and a token hash', () => {
+    const key = sessionCacheKey(bearer('tok.sig', DEVICE), COOKIE);
+    expect(key).toMatch(new RegExp(`^bearer:${DEVICE}:[A-Za-z0-9_-]{43}$`));
+    // Never the token itself.
+    expect(key).not.toContain('tok.sig');
+  });
+
+  it('the same token from another device, or another token, is another key', () => {
+    const a = sessionCacheKey(bearer('tok.sig', DEVICE), COOKIE);
+    expect(sessionCacheKey(bearer('tok.sig', OTHER), COOKIE)).not.toBe(a);
+    expect(sessionCacheKey(bearer('tok2.sig', DEVICE), COOKIE)).not.toBe(a);
+  });
+
+  it('declines a bearer without the in-process stamp, or with a forged one', () => {
+    expect(sessionCacheKey(bearer('tok.sig'), COOKIE)).toBeNull();
+    expect(
+      sessionCacheKey(bearer('tok.sig', DEVICE, `${DEVICE}.forged`), COOKIE),
+    ).toBeNull();
+    // A stamp for one device can't be reused for another id.
+    expect(
+      sessionCacheKey(
+        bearer(
+          'tok.sig',
+          OTHER,
+          deviceVerifiedStamp(DEVICE).replace(DEVICE, OTHER),
+        ),
+        COOKIE,
+      ),
+    ).toBeNull();
+    // Not a bearer scheme.
+    expect(
+      sessionCacheKey(
+        headers({
+          authorization: 'Basic abc',
+          [DEVICE_VERIFIED_HEADER]: deviceVerifiedStamp(DEVICE),
+        }),
+        COOKIE,
+      ),
     ).toBeNull();
   });
 });

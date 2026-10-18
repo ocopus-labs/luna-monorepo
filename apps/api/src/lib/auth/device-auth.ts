@@ -112,6 +112,29 @@ export function parseDevicePublicKey(
   }
 }
 
+/**
+ * Parsed stored keys (perf PR 2): `createPublicKey` on every signed request
+ * was measurable CPU. Keyed by the algorithm and the exact stored key text,
+ * so a re-keyed device simply gets a new entry; bounded.
+ */
+const parsedKeys = new Map<string, KeyObject | null>();
+const PARSED_KEYS_MAX = 10_000;
+
+export function parsedDeviceKey(
+  algorithm: unknown,
+  base64: unknown,
+): KeyObject | null {
+  if (typeof algorithm !== 'string' || typeof base64 !== 'string') {
+    return parseDevicePublicKey(algorithm, base64);
+  }
+  const k = `${algorithm}:${base64}`;
+  if (parsedKeys.has(k)) return parsedKeys.get(k) ?? null;
+  const key = parseDevicePublicKey(algorithm, base64);
+  if (parsedKeys.size >= PARSED_KEYS_MAX) parsedKeys.clear();
+  parsedKeys.set(k, key);
+  return key;
+}
+
 /** The canonical base64 SPKI form we store (whitespace and padding normalised). */
 export function canonicalPublicKey(key: KeyObject): string {
   return key.export({ type: 'spki', format: 'der' }).toString('base64');
@@ -278,7 +301,7 @@ export async function verifyDeviceSignatureInput(
   if (!UUID_RE.test(deviceId)) return INVALID;
   const device = await resolver.findDevice(deviceId);
   if (!device || !isDeviceKeyAlgorithm(device.keyAlgorithm)) return INVALID;
-  const key = parseDevicePublicKey(device.keyAlgorithm, device.publicKey);
+  const key = parsedDeviceKey(device.keyAlgorithm, device.publicKey);
   if (!key) return INVALID;
   if (
     !verifyDeviceSignature(

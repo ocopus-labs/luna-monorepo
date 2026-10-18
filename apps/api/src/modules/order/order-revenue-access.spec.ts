@@ -138,3 +138,63 @@ describe('BE-ORD-09 revenue on stats and summary', () => {
     expect(canSeeRevenue(undefined)).toBe(false);
   });
 });
+
+describe('GET …/orders/counts (perf PR 2)', () => {
+  const withPos = (role?: string, features: string[] = ['pos']) => ({
+    businessUser: role
+      ? { role, restaurant: { enabledFeatures: features } }
+      : undefined,
+  });
+
+  it('no offline review count without the pos feature (its queue would 403)', async () => {
+    const { controller, service } = counts();
+    await expect(
+      controller.getOrderCounts('r-1', withPos('manager', ['orders'])),
+    ).resolves.toMatchObject({ offlineReview: null });
+    expect(service.getOrderCounts).toHaveBeenCalledWith('r-1', {
+      offlineReview: false,
+    });
+  });
+
+  const counts = () => {
+    const service = {
+      getOrderCounts: jest.fn(
+        async (_b: string, opts: { offlineReview: boolean }) => ({
+          pendingApproval: 2,
+          open: 5,
+          offlineReview: opts.offlineReview ? 1 : null,
+        }),
+      ),
+    };
+    return {
+      service,
+      controller: new OrderController(service as never, {} as never),
+    };
+  };
+
+  it.each(['restaurant_owner', 'manager', 'franchise_owner', 'super_admin'])(
+    '%s gets the offline review count',
+    async (role) => {
+      const { controller, service } = counts();
+      await expect(
+        controller.getOrderCounts('r-1', withPos(role)),
+      ).resolves.toEqual({ pendingApproval: 2, open: 5, offlineReview: 1 });
+      expect(service.getOrderCounts).toHaveBeenCalledWith('r-1', {
+        offlineReview: true,
+      });
+    },
+  );
+
+  it.each(['staff', 'accountant', undefined])(
+    '%s gets the badges without the offline review count',
+    async (role) => {
+      const { controller, service } = counts();
+      await expect(
+        controller.getOrderCounts('r-1', withPos(role)),
+      ).resolves.toEqual({ pendingApproval: 2, open: 5, offlineReview: null });
+      expect(service.getOrderCounts).toHaveBeenCalledWith('r-1', {
+        offlineReview: false,
+      });
+    },
+  );
+});

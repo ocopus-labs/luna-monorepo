@@ -29,7 +29,8 @@ const ORIGIN = (process.env.FRONTEND_URL ?? 'http://localhost:5173').split(',')[
 const PASSWORD = 'bench-Password-123';
 const RUN = Date.now().toString(36);
 
-if (!/pos_bench|bench/.test(process.env.DATABASE_URL ?? '')) {
+// pos_test is the agents' throwaway test database (never the dev DB `pos`).
+if (!/bench|\/pos_test(\?|$)/.test(process.env.DATABASE_URL ?? '')) {
   console.error('Refusing to seed: DATABASE_URL does not look like a bench database.');
   process.exit(1);
 }

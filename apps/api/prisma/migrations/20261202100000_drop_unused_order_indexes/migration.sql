@@ -1,0 +1,23 @@
+-- Perf PR 2 (perf-plan §1.4.1): two of the 22 indexes on `orders` are never
+-- used, and every order insert and every non-HOT order update writes an
+-- entry into each of them.
+--
+-- - orders_order_number_idx duplicates the unique index on the same column
+--   (orders_order_number_key, from `orderNumber @unique`).
+-- - orders_deleted_at_idx: a single low-cardinality column; every tenant read
+--   filters on restaurant_id first and is served by the composite
+--   (restaurant_id, deleted_at, created_at) index, and no query filters on
+--   deleted_at alone.
+--
+-- Checked before dropping: pg_stat_user_indexes.idx_scan = 0 for both on the
+-- dev database and on pos_test (after the throughput benchmarks). Kept on
+-- purpose although the plan listed them: orders_status_idx,
+-- orders_created_at_idx (both scanned by cross-tenant crons on dev),
+-- orders_payment_status_idx (scanned on pos_test) and
+-- orders_restaurant_id_created_at_idx (the planner's pick for the order list).
+--
+-- A plain DROP INDEX briefly takes an exclusive lock on `orders`. On a large
+-- production table drop them CONCURRENTLY by hand first (outside a
+-- transaction); these IF EXISTS statements then do nothing.
+DROP INDEX IF EXISTS "orders_order_number_idx";
+DROP INDEX IF EXISTS "orders_deleted_at_idx";

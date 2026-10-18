@@ -1,4 +1,5 @@
 import { SessionCache } from 'src/lib/auth/session-cache';
+import { DeviceRecordCache } from 'src/lib/auth/device-record-cache';
 import {
   PubSubClient,
   SESSION_CACHE_CHANNEL,
@@ -42,6 +43,7 @@ function session(userId: string) {
 async function instance(make: () => PubSubClient) {
   const svc = new SessionCacheSyncService();
   svc.cache = new SessionCache(15_000);
+  svc.devices = new DeviceRecordCache(30_000);
   svc.createClient = make;
   await svc.onModuleInit();
   return svc;
@@ -91,5 +93,38 @@ describe('SessionCacheSyncService', () => {
     await svc.onModuleInit();
     expect(svc.cache.onInvalidate).toBeNull();
     if (prev !== undefined) process.env.REDIS_URL = prev;
+  });
+
+  it('relays device-cache drops too (perf PR 2): a revoke on one instance is seen on the others', async () => {
+    const make = bus();
+    const a = await instance(make);
+    const b = await instance(make);
+    const rec = (id: string) => ({
+      id,
+      restaurantId: 'r-1',
+      userId: null,
+      kind: 'shared',
+      mode: 'counter',
+      publicKey: 'k',
+      keyAlgorithm: 'ed25519',
+      revokedAt: null,
+      wipeRequestedAt: null,
+    });
+    b.devices.set('d-1', rec('d-1'), b.devices.currentEpoch());
+    b.devices.set('d-2', rec('d-2'), b.devices.currentEpoch());
+    b.cache.set('k1', session('d-1'), b.cache.currentEpoch());
+
+    a.devices.invalidate('d-1');
+    await new Promise((r) => setImmediate(r));
+    expect(b.devices.get('d-1')).toBeNull();
+    expect(b.devices.get('d-2')).not.toBeNull();
+    // A device message never touches the session cache (and vice versa).
+    expect(b.cache.get('k1')).not.toBeNull();
+
+    a.devices.invalidate(null);
+    await new Promise((r) => setImmediate(r));
+    expect(b.devices.get('d-2')).toBeNull();
+    await a.onModuleDestroy();
+    await b.onModuleDestroy();
   });
 });

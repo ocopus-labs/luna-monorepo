@@ -254,3 +254,66 @@ describe('setup capabilities (TAURI-02)', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('CapabilitiesService: memo and the type from the access state (perf PR 2)', () => {
+  const withType = (role: string, type: string, extra = {}) => {
+    const m = member(role, extra);
+    (m.restaurant as Record<string, unknown>).type = type;
+    return m;
+  };
+
+  it('takes the business type from the guard state: no read', async () => {
+    const { service, findUnique } = setup('salon');
+    const set = await service.forMember(
+      'biz-1',
+      withType('staff', 'restaurant'),
+      NOW,
+    );
+    const read = await setup('restaurant').service.forMember(
+      'biz-1',
+      member('staff'),
+      NOW,
+    );
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(set).toEqual(read);
+  });
+
+  it('the same context is evaluated once and gives an equal set', async () => {
+    const { service } = setup();
+    const a = await service.forMember(
+      'biz-1',
+      withType('manager', 'restaurant'),
+      NOW,
+    );
+    const b = await service.forMember(
+      'biz-2',
+      withType('manager', 'restaurant'),
+      NOW,
+    );
+    expect(b).toEqual(a);
+    expect(b.allowed).toBe(a.allowed);
+  });
+
+  it('a different role, tier, status or type is a different evaluation', async () => {
+    const { service } = setup();
+    const staff = await service.forMember(
+      'biz-1',
+      withType('staff', 'restaurant'),
+      NOW,
+    );
+    const owner = await service.forMember(
+      'biz-1',
+      withType('restaurant_owner', 'restaurant'),
+      NOW,
+    );
+    const blocked = await service.forMember(
+      'biz-1',
+      withType('restaurant_owner', 'restaurant', { status: 'suspended' }),
+      NOW,
+    );
+    expect(staff.version).not.toBe(owner.version);
+    expect(staff.allowed).not.toEqual(owner.allowed);
+    expect(blocked.version).not.toBe(owner.version);
+    expect(blocked.allowed).not.toEqual(owner.allowed);
+  });
+});

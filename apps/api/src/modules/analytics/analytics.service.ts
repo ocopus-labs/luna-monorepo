@@ -6,7 +6,7 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { PaymentService } from 'src/modules/payment/payment.service';
 import { CashDrawerService } from 'src/modules/cash-drawer/cash-drawer.service';
 import { ExpenseService } from 'src/modules/expense/expense.service';
-import { businessFinanceContext } from 'src/lib/common/utils/finance-range.util';
+import { isValidTimeZone } from 'src/lib/common/utils/date.util';
 import type { FinanceRange } from 'src/lib/common/utils/finance-range.util';
 import {
   categorySales,
@@ -95,15 +95,21 @@ export class AnalyticsService {
     private readonly expenses: ExpenseService,
   ) {}
 
+  /**
+   * The business's zone, currency and features: one read (perf PR 2; it was
+   * two). Zone and currency normalised as `businessFinanceContext` does.
+   */
   async context(restaurantId: string): Promise<AnalyticsContext> {
-    const [{ timeZone, currency }, row] = await Promise.all([
-      businessFinanceContext(this.prisma, restaurantId),
-      this.prisma.restaurant.findUnique({
-        where: { id: restaurantId },
-        select: { enabledFeatures: true },
-      }),
-    ]);
-    return { timeZone, currency, enabledFeatures: row?.enabledFeatures ?? [] };
+    const row = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { timezone: true, currency: true, enabledFeatures: true },
+    });
+    return {
+      timeZone:
+        row?.timezone && isValidTimeZone(row.timezone) ? row.timezone : 'UTC',
+      currency: row?.currency || 'INR',
+      enabledFeatures: row?.enabledFeatures ?? [],
+    };
   }
 
   async range(

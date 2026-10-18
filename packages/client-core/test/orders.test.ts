@@ -9,7 +9,9 @@ import {
   maskName,
   nextDateKey,
   openSelfReport,
+  ordersKeys,
   parseOrder,
+  parseOrderCounts,
   parseOrderPayments,
   parseRefunds,
   refundBody,
@@ -536,5 +538,25 @@ describe('list query', () => {
       offset: 0,
     });
     expect(nextDateKey('2026-12-31')).toBe('2027-01-01');
+  });
+});
+
+describe('orders/counts (perf PR 2)', () => {
+  it('parses the badges; a missing offline review count is null, never 0', () => {
+    expect(parseOrderCounts({ pendingApproval: 2, open: 5, offlineReview: 1 })).toEqual({
+      pendingApproval: 2,
+      open: 5,
+      offlineReview: 1,
+    });
+    expect(parseOrderCounts({ pendingApproval: 2, open: 5, offlineReview: null })).toEqual({
+      pendingApproval: 2,
+      open: 5,
+      offlineReview: null,
+    });
+    expect(parseOrderCounts(null)).toEqual({ pendingApproval: 0, open: 0, offlineReview: null });
+  });
+
+  it('lives under the orders key, so order invalidations refresh it', () => {
+    expect(ordersKeys.counts('b-1').slice(0, 3)).toEqual(ordersKeys.all('b-1'));
   });
 });

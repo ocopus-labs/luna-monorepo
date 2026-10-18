@@ -48,9 +48,59 @@ interface RawQuery {
   values: unknown[];
 }
 
-function rawRouter() {
+/**
+ * The folded figures statement (perf PR 2), seeded with money the home must
+ * drop: hour values, and nothing else that could leak.
+ */
+const FOLD_ROW = {
+  counts: { orders: 12, open: 3, completed: 8, cancelled: 1 },
+  live: { open: 3, tickets: 2, oldest: Date.parse('2026-10-10T08:10:00.000Z') },
+  hours: [
+    { hour: 13, orders: 4, value: '1234.00' },
+    { hour: 14, orders: 1, value: '250.00' },
+  ],
+  previous_hours: [
+    { hour: 13, orders: 4, value: '1234.00' },
+    { hour: 14, orders: 1, value: '250.00' },
+  ],
+  today_trading: { first: 9, last: 22 },
+  recent: [
+    {
+      id: 'o-1',
+      order_number: 'ORD-1',
+      daily_number: null,
+      order_type: 'dine_in',
+      order_source: 'pos',
+      status: 'completed',
+      payment_status: 'paid',
+      table_number: 'T4',
+      created: Date.parse('2026-10-10T07:00:00.000Z'),
+    },
+  ],
+  tables: { total: 10, occupied: 4, total_capacity: 40, occupied_capacity: 14 },
+  drawer: {
+    open: {
+      opened_at: Date.parse('2026-10-10T03:30:00.000Z'),
+      opened_by: 'Asha',
+    },
+    last_closed: null,
+  },
+  reservations: {
+    next: { time: '19:30', party_size: 4, table_number: 'T2' },
+    remaining: 3,
+  },
+};
+
+function rawRouter(fold?: Record<string, unknown>) {
   return jest.fn((q: RawQuery) => {
     const text = q?.text ?? '';
+    // The folded figures statement (perf PR 2). Off by default: the specs
+    // below then prove the line-by-line fallback it falls back to.
+    if (/AS today_trading/.test(text)) {
+      return fold
+        ? Promise.resolve([fold])
+        : Promise.reject(new Error('fold not routed'));
+    }
     // liveOrders (M27).
     if (/AS tickets/.test(text)) {
       return Promise.resolve([
@@ -120,6 +170,9 @@ function makeMocks(
   opts: {
     features?: string[];
     lowStock?: ReturnType<typeof lowStockItem>[];
+    /** Answer the folded statement with this row (perf PR 2). */
+    fold?: Record<string, unknown>;
+    cache?: unknown;
   } = {},
 ) {
   const prisma = {
@@ -157,7 +210,7 @@ function makeMocks(
       }),
       count: jest.fn().mockResolvedValue(3),
     },
-    $queryRaw: rawRouter(),
+    $queryRaw: rawRouter(opts.fold),
   };
   const tables = {
     getTableStats: jest.fn().mockResolvedValue({
@@ -229,6 +282,7 @@ function makeMocks(
     expenses as any,
     inventory as any,
     clock as any,
+    opts.cache as any,
   );
   return { service, prisma, tables, drawers, expenses, inventory, clock };
 }
@@ -627,5 +681,170 @@ describe('HomeService.getHome — tenant scope and window', () => {
       cutoff: '14:05',
     });
     expect(home.firstOrderAt).toBe('2026-01-02T05:00:00.000Z');
+  });
+});
+
+describe('HomeService.getHome - the folded statement (perf PR 2)', () => {
+  it.each([R.STAFF, R.MANAGER])(
+    '%s: the same home from one figures statement, still no money',
+    async (role) => {
+      const folded = makeMocks({ fold: FOLD_ROW });
+      const legacy = makeMocks();
+      const a = await folded.service.getHome('r-1', {}, role, NOW);
+      const b = await legacy.service.getHome('r-1', {}, role, NOW);
+      expect(a).toEqual(b);
+      expect(a.errors).toEqual([]);
+      // No per-line service read: tables, drawer and bookings came with it.
+      expect(folded.tables.getTableStats).not.toHaveBeenCalled();
+      expect(folded.drawers.getCurrentSession).not.toHaveBeenCalled();
+      expect(folded.prisma.reservation.findFirst).not.toHaveBeenCalled();
+      expect(folded.prisma.order.findMany).not.toHaveBeenCalled();
+      const json = JSON.stringify(a);
+      expect(json).not.toMatch(/:1234[,}]/);
+      expect(json).not.toMatch(/"value"/);
+    },
+  );
+
+  it('one statement carries the figures, scoped to the business in every part', async () => {
+    const m = makeMocks({ fold: FOLD_ROW });
+    await m.service.getHome('r-1', {}, R.MANAGER, NOW);
+    const fold = m.prisma.$queryRaw.mock.calls
+      .map((c) => c[0])
+      .filter((q) => /AS today_trading/.test(q.text));
+    expect(fold).toHaveLength(1);
+    const { text, values } = fold[0];
+    for (const table of [
+      'orders o',
+      'tables t',
+      'cash_drawer_sessions s',
+      'reservations r',
+    ]) {
+      expect(text).toContain(`FROM ${table}`);
+    }
+    // Every business id bound is this one; each part filters on it.
+    const ids = values.filter(
+      (v: unknown) => typeof v === 'string' && /^r-/.test(v),
+    );
+    expect(new Set(ids)).toEqual(new Set(['r-1']));
+    expect(ids.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('features off: no table or booking part in the statement', async () => {
+    const m = makeMocks({
+      features: [],
+      fold: { ...FOLD_ROW, tables: null, reservations: null },
+    });
+    const home = await m.service.getHome('r-1', {}, R.MANAGER, NOW);
+    const text = m.prisma.$queryRaw.mock.calls
+      .map((c) => c[0].text)
+      .find((t) => /AS today_trading/.test(t))!;
+    expect(text).not.toContain('FROM tables t');
+    expect(text).not.toContain('FROM reservations r');
+    expect(home.live.tables).toBeNull();
+    expect(home.live.reservations).toBeNull();
+  });
+
+  it('trading hours: 28 days before today (cached per day) merged with today', async () => {
+    const m = makeMocks({
+      fold: { ...FOLD_ROW, today_trading: { first: 7, last: 15 } },
+    });
+    const home = await m.service.getHome('r-1', {}, R.STAFF, NOW);
+    // Past days (router: 9-22) merged with today (7-15).
+    expect(home.hours.tradingHours).toEqual({ first: 7, last: 22 });
+    const past = m.prisma.$queryRaw.mock.calls
+      .map((c) => c[0])
+      .filter((q) => /AS first/.test(q.text));
+    expect(past).toHaveLength(1);
+    // The window ends at today's start, 00:00 IST.
+    expect(past[0].values).toContainEqual(new Date('2026-10-09T18:30:00.000Z'));
+    await m.service.getHome('r-1', {}, R.MANAGER, NOW);
+    expect(
+      m.prisma.$queryRaw.mock.calls.filter((c) => /AS first/.test(c[0].text)),
+    ).toHaveLength(1);
+  });
+});
+
+describe('HomeService.getHome - response cache (perf PR 2)', () => {
+  function fakeCache() {
+    let version = 'v1';
+    const generations = new Map<string, number>();
+    return {
+      version: jest.fn(async () => version),
+      localGeneration: (id: string) => generations.get(id) ?? 0,
+      setVersion(v: string) {
+        version = v;
+      },
+      bumpLocal(id: string) {
+        generations.set(id, (generations.get(id) ?? 0) + 1);
+      },
+    };
+  }
+  const figureReads = (m: ReturnType<typeof makeMocks>) =>
+    m.prisma.$queryRaw.mock.calls.filter((c) =>
+      /AS today_trading/.test(c[0].text),
+    ).length;
+
+  it('a second read inside the TTL is served without touching the database', async () => {
+    const cache = fakeCache();
+    const m = makeMocks({ fold: FOLD_ROW, cache });
+    const a = await m.service.getHome('r-1', {}, R.STAFF, NOW);
+    const raw = m.prisma.$queryRaw.mock.calls.length;
+    const rest = m.prisma.restaurant.findUnique.mock.calls.length;
+    const b = await m.service.getHome('r-1', {}, R.STAFF, NOW);
+    expect(b).toEqual(a);
+    expect(m.prisma.$queryRaw.mock.calls.length).toBe(raw);
+    expect(m.prisma.restaurant.findUnique.mock.calls.length).toBe(rest);
+  });
+
+  it('a write (a version bump, or an event on this instance) shows on the next read', async () => {
+    const cache = fakeCache();
+    const m = makeMocks({ fold: FOLD_ROW, cache });
+    await m.service.getHome('r-1', {}, R.STAFF, NOW);
+    cache.setVersion('v2');
+    await m.service.getHome('r-1', {}, R.STAFF, NOW);
+    expect(figureReads(m)).toBe(2);
+    cache.bumpLocal('r-1');
+    await m.service.getHome('r-1', {}, R.STAFF, NOW);
+    expect(figureReads(m)).toBe(3);
+  });
+
+  it('never shares an entry across businesses or between STAFF and managers', async () => {
+    const cache = fakeCache();
+    const m = makeMocks({
+      fold: FOLD_ROW,
+      cache,
+      features: ['expenses', 'team'],
+    });
+    const staff = await m.service.getHome('r-1', {}, R.STAFF, NOW);
+    const manager = await m.service.getHome('r-1', {}, R.MANAGER, NOW);
+    expect(staff.live.approvals).toBeNull();
+    expect(manager.live.approvals).toEqual({ pending: 3 });
+    await m.service.getHome('r-2', {}, R.STAFF, NOW);
+    expect(figureReads(m)).toBe(3);
+    const r2 = m.prisma.$queryRaw.mock.calls
+      .map((c) => c[0])
+      .filter((q) => /AS today_trading/.test(q.text))[2];
+    expect(r2.values).toContain('r-2');
+    expect(r2.values).not.toContain('r-1');
+  });
+
+  it('a home with a failed line is not kept', async () => {
+    const cache = fakeCache();
+    const m = makeMocks({ fold: FOLD_ROW, cache });
+    m.inventory.getLowStockItems.mockRejectedValueOnce(new Error('x'));
+    const first = await m.service.getHome('r-1', {}, R.STAFF, NOW);
+    expect(first.errors).toHaveLength(1);
+    const second = await m.service.getHome('r-1', {}, R.STAFF, NOW);
+    expect(second.errors).toEqual([]);
+    expect(figureReads(m)).toBe(2);
+  });
+
+  it('no cache when the shared version cannot be read', async () => {
+    const cache = fakeCache();
+    cache.version.mockResolvedValue('x');
+    const m = makeMocks({ fold: FOLD_ROW, cache });
+    await m.service.getHome('r-1', {}, R.STAFF, NOW);
+    await m.service.getHome('r-1', {}, R.STAFF, NOW);
+    expect(figureReads(m)).toBe(2);
   });
 });

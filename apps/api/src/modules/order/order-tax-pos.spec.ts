@@ -178,6 +178,85 @@ describe('order place of supply from an encrypted GSTIN (BE-CUS-09)', () => {
   });
 });
 
+describe('tax inputs from the outlet row createOrder already read (perf PR 2)', () => {
+  type ResolveWithOutlet = (
+    businessId: string,
+    customerId: string | null,
+    flatRate: number,
+    menuItems: unknown[],
+    regime: undefined,
+    atCapture: null,
+    outlet: Record<string, unknown>,
+  ) => Promise<{ context: { mode: string; placeOfSupply?: string } }>;
+  const withOutlet = (service: OrderService) => {
+    const internal = service as unknown as { resolveTax: ResolveWithOutlet };
+    return internal.resolveTax.bind(service) as ResolveWithOutlet;
+  };
+  const outlet = (type: string) => ({
+    type,
+    currency: 'INR',
+    address: { country: 'IN' },
+    settings: {
+      tax: {
+        enabled: true,
+        regime: 'gst_india',
+        regionCode: KARNATAKA,
+        defaultTaxRate: 18,
+      },
+    },
+  });
+
+  it('a retail outlet row + an encrypted Maharashtra GSTIN → IGST, with no settings or type read', async () => {
+    const { service, prisma } = serviceFor(encryptField(MAHARASHTRA_GSTIN));
+    const taxService = (
+      service as unknown as { taxService: { getSettings: jest.Mock } }
+    ).taxService;
+    const { context } = await withOutlet(service)(
+      'biz-1',
+      'cust-1',
+      0,
+      [],
+      undefined,
+      null,
+      outlet('retail'),
+    );
+    expect(context.placeOfSupply).toBe('27');
+    expect(components(context.placeOfSupply)).toEqual(['IGST']);
+    expect(taxService.getSettings).not.toHaveBeenCalled();
+    expect(prisma.restaurant.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('a restaurant outlet row stays in its own state', async () => {
+    const { service, prisma } = serviceFor(encryptField(MAHARASHTRA_GSTIN));
+    const { context } = await withOutlet(service)(
+      'biz-1',
+      'cust-1',
+      0,
+      [],
+      undefined,
+      null,
+      outlet('restaurant'),
+    );
+    expect(context.placeOfSupply).toBe(KARNATAKA);
+    expect(prisma.restaurant.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('tax off on the row: flat mode, as getSettings would answer', async () => {
+    const { service } = serviceFor(null);
+    const off = { ...outlet('retail'), settings: { tax: { enabled: false } } };
+    const { context } = await withOutlet(service)(
+      'biz-1',
+      null,
+      5,
+      [],
+      undefined,
+      null,
+      off,
+    );
+    expect(context.mode).toBe('flat');
+  });
+});
+
 describe('plainCustomerGstin', () => {
   it('decrypts ciphertext', () => {
     expect(plainCustomerGstin(encryptField(MAHARASHTRA_GSTIN))).toBe(

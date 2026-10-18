@@ -35,8 +35,14 @@ import {
   sameMoney,
   settingsVersionOf,
   tillTrackingToken,
+  OFFLINE_FLAGS,
 } from '@ocopus/domain';
-import { consumeOrderQuota } from 'src/lib/billing';
+import {
+  consumeOrderQuota,
+  orderQuotaHintOf,
+  resolveEntitlement,
+  type OrderQuotaHint,
+} from 'src/lib/billing';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import { primaryFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
 import {
@@ -172,6 +178,10 @@ import {
 } from 'src/modules/inventory/order-consumption.service';
 import { optionIdsOf } from 'src/lib/inventory';
 import {
+  inventoryFlagsOf,
+  type InventoryFlags,
+} from 'src/modules/inventory/inventory-flags';
+import {
   emitCatalogStockState,
   type CatalogStockStateChange,
 } from 'src/lib/events/inventory.events';
@@ -229,6 +239,42 @@ import {
  * walk-in into booked revenue. `OrderController` does not pass this argument
  * at all.
  */
+/**
+ * Columns a list or KDS read leaves out (perf PR 2): the audit trail (it
+ * grows with every change, ~1.8 KB an order, and only the order detail shows
+ * it) and guest feedback. Neither is in the list contract (`OrderDto`).
+ */
+export const ORDER_LIST_OMIT = {
+  auditTrail: true,
+  feedback: true,
+} as const satisfies Prisma.OrderOmit;
+
+/** Request facts a staff route passes to `createOrder`. */
+export interface CreateOrderContext {
+  ipAddress?: string;
+  userAgent?: string;
+  actorRole?: string;
+  /**
+   * The plan's order limit from the business's cached access state (perf
+   * PR 2); without it `createOrder` resolves the plan before its transaction.
+   */
+  quota?: OrderQuotaHint | null;
+}
+
+/**
+ * The restaurant columns `createOrder` reads, once, before pricing: currency,
+ * pricing and inventory settings, features, timezone, and the tax
+ * registration inputs (address, type).
+ */
+export const ORDER_OUTLET_SELECT = {
+  currency: true,
+  settings: true,
+  enabledFeatures: true,
+  timezone: true,
+  address: true,
+  type: true,
+} as const satisfies Prisma.RestaurantSelect;
+
 export interface CreateOrderOptions {
   /** Overrides the `pos` column default. `appointment` is the first non-POS caller inside the till. */
   orderSource?: string;
@@ -578,6 +624,7 @@ export class OrderService {
     priced: readonly PricedLine[],
     submitted: ReadonlyArray<{ stockOverride?: boolean }>,
     menuItems: MenuResponse['items'],
+    knownFlags?: InventoryFlags,
   ): Promise<Set<number>> {
     const { overridden } = await this.orderConsumption.checkLines(
       businessId,
@@ -598,6 +645,7 @@ export class OrderService {
         };
       }),
       new Map(menuItems.map((mi) => [mi.id, mi])),
+      knownFlags,
     );
     return new Set(overridden);
   }
@@ -612,6 +660,7 @@ export class OrderService {
     orderId: string,
     staffId: string | null,
     removed: readonly OrderItem[] = [],
+    knownFlags?: InventoryFlags,
   ): Promise<CatalogStockStateChange[]> {
     const result = await this.orderConsumption.reconcile(
       tx,
@@ -619,6 +668,7 @@ export class OrderService {
       orderId,
       { userId: staffId, name: null },
       removed as unknown as ConsumableLine[],
+      knownFlags,
     );
     return result.stockStates;
   }
@@ -999,6 +1049,16 @@ export class OrderService {
      * offline line was captured, when they changed since. Null = current.
      */
     atCapture: TaxInputsRow | null = null,
+    /**
+     * The restaurant row when the caller already read it (perf PR 2): its
+     * tax settings and type come from it instead of two more reads.
+     */
+    outlet?: {
+      settings?: unknown;
+      currency?: string | null;
+      address?: unknown;
+      type?: string | null;
+    } | null,
   ): Promise<{
     context: TaxContext;
     /** The regime's default rate (0 under a flat rate). */
@@ -1024,7 +1084,9 @@ export class OrderService {
                 : null,
             address: { country: atCapture.country },
           })
-        : await this.taxService.getSettings(businessId);
+        : outlet
+          ? resolveTaxSettings(outlet)
+          : await this.taxService.getSettings(businessId);
       if (taxSettings.enabled) {
         menuTax = new Map(menuItems.map((mi) => [mi.id, mi]));
 
@@ -1034,10 +1096,12 @@ export class OrderService {
         const [restaurant, customer] = await Promise.all([
           atCapture && typeof atCapture.type === 'string'
             ? { type: atCapture.type }
-            : this.prisma.restaurant.findUnique({
-                where: { id: businessId },
-                select: { type: true },
-              }),
+            : outlet && typeof outlet.type === 'string'
+              ? { type: outlet.type }
+              : this.prisma.restaurant.findUnique({
+                  where: { id: businessId },
+                  select: { type: true },
+                }),
           customerId
             ? this.prisma.customer.findFirst({
                 where: { id: customerId, restaurantId: businessId },
@@ -1903,9 +1967,10 @@ export class OrderService {
       dto.items,
     );
 
+    // Tax settings and type ride on the same read (perf PR 2).
     const outlet = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
-      select: { currency: true, settings: true },
+      select: { currency: true, settings: true, address: true, type: true },
     });
     // AG-02: an app order prices with no output GST (s.9(5)), no service
     // charge and no zone delivery fee (the app delivers).
@@ -1922,6 +1987,8 @@ export class OrderService {
       rates.taxRate,
       menu.items,
       app?.taxRegime,
+      null,
+      outlet,
     );
 
     const lines = priced.map((line, i) => {
@@ -2051,7 +2118,7 @@ export class OrderService {
     staffId: string | null,
     staffName: string | null,
     dto: CreateOrderDto,
-    context?: { ipAddress?: string; userAgent?: string; actorRole?: string },
+    context?: CreateOrderContext,
     options?: CreateOrderOptions,
   ) {
     // Idempotent retry (BE-01): answered before anything else (order limit,
@@ -2107,6 +2174,17 @@ export class OrderService {
       if (taken) throw OrderService.offlineIdConflict();
     }
 
+    // The outlet, read once for the whole create (perf PR 2): its currency,
+    // stamped onto the order below, and its pricing settings (tax rate and
+    // service charge come from the business, never from the request body,
+    // ORD-07), the inventory switches, the tax registration and type, and
+    // the timezone for the call number and the plan month.
+    const outlet = await this.prisma.restaurant.findUnique({
+      where: { id: businessId },
+      select: ORDER_OUTLET_SELECT,
+    });
+    const inventory = inventoryFlagsOf(outlet);
+
     // Price every line from the menu (prices, names, options, combos,
     // modifier-group rules); nothing priced comes from the request. Offline:
     // from the verified price book revision the device cites, else today's
@@ -2130,6 +2208,7 @@ export class OrderService {
             ? dto.items.map((i) => ({ ...i, stockOverride: true }))
             : dto.items,
           menuForCategories.items,
+          inventory,
         );
     if (lenient && overridden.size > 0) offline.flags.add('oversold');
 
@@ -2137,12 +2216,18 @@ export class OrderService {
     // foreign tableId would otherwise be accepted by the FK, and completing
     // the order would free another tenant's table.
     let unseatable = false;
+    // The order's `table` in the response: read here (display fields only,
+    // ORDER_TABLE_SELECT), so the insert needs no read-back.
+    let orderTable: Prisma.TableGetPayload<{
+      select: typeof ORDER_TABLE_SELECT;
+    }> | null = null;
     if (dto.tableId) {
       const table = await this.prisma.table.findFirst({
         where: { id: dto.tableId, restaurantId: businessId },
-        select: { id: true, status: true },
+        select: ORDER_TABLE_SELECT,
       });
       if (!table) throw new NotFoundException('Table not found');
+      orderTable = table;
       // Offline: a table taken out of service during the outage can't be
       // seated; the order is kept without it and flagged (§4.3).
       if (
@@ -2155,7 +2240,10 @@ export class OrderService {
         offline.notes.unseatableTableId = dto.tableId;
       }
     }
-    if (unseatable) dto = { ...dto, tableId: undefined };
+    if (unseatable) {
+      dto = { ...dto, tableId: undefined };
+      orderTable = null;
+    }
     if (dto.customerId) {
       const customer = await this.prisma.customer.findFirst({
         where: { id: dto.customerId, restaurantId: businessId },
@@ -2195,18 +2283,6 @@ export class OrderService {
       };
     });
 
-    // The outlet's currency, stamped onto the order below, and its pricing
-    // settings. Tax rate and service charge come from the business, never
-    // from the request body (ORD-07).
-    const outlet = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: {
-        currency: true,
-        settings: true,
-        enabledFeatures: true,
-        timezone: true,
-      },
-    });
     const currency = outlet?.currency ?? 'INR';
     // Table state is only touched when the business uses tables: with the
     // `tables` feature off, a stray tableId is stored on the order but no
@@ -2253,6 +2329,7 @@ export class OrderService {
       menuForCategories.items,
       app?.taxRegime,
       atCapture,
+      outlet,
     );
     for (const item of orderItems) {
       const info = tax.rateFor(item.menuItemId);
@@ -2459,6 +2536,10 @@ export class OrderService {
       });
     }
 
+    // The plan limit, resolved before the transaction (the cached access
+    // state carries it on staff routes), so the counter is one statement.
+    const quotaHint = context?.quota ?? (await this.orderQuotaHint(businessId));
+
     let order: Awaited<ReturnType<typeof this.createOrderTx>>;
     const tableSeat: { outcome?: TableSeatOutcome } = {};
     const stock: { states: CatalogStockStateChange[] } = { states: [] };
@@ -2478,9 +2559,12 @@ export class OrderService {
         options,
         orderNumber,
         currency,
-        // Read with the outlet above, so the call number needs no extra
-        // round-trip inside the transaction.
+        // Read with the outlet above, so the call number and the plan month
+        // need no extra round-trip inside the transaction.
         timezone: outlet?.timezone ?? null,
+        inventory,
+        quotaHint,
+        table: orderTable,
         orderItems,
         pricing,
         discountsApplied,
@@ -2614,18 +2698,45 @@ export class OrderService {
     return existing;
   }
 
+  /**
+   * The plan's order limit for the counter, resolved outside the order
+   * transaction (callers without a cached access state: QR accept, sync,
+   * appointments). A failure leaves the counter to resolve it itself.
+   */
+  private async orderQuotaHint(
+    businessId: string,
+  ): Promise<OrderQuotaHint | null> {
+    try {
+      const now = new Date();
+      return orderQuotaHintOf(
+        await resolveEntitlement(this.prisma, businessId, now),
+        now,
+      );
+    } catch {
+      return null;
+    }
+  }
+
   /** The order-creation transaction: the order and every side-effect row. */
   private createOrderTx(p: {
     businessId: string;
     staffId: string | null;
     staffName: string | null;
     dto: CreateOrderDto;
-    context?: { ipAddress?: string; userAgent?: string; actorRole?: string };
+    context?: CreateOrderContext;
     options?: CreateOrderOptions;
     orderNumber: string;
     currency: string;
-    /** The business timezone, for the daily call number. */
+    /** The business timezone, for the daily call number and the plan month. */
     timezone?: string | null;
+    /** The business's inventory switches, read with the outlet. */
+    inventory?: InventoryFlags;
+    /** The plan limit read before the transaction. */
+    quotaHint?: OrderQuotaHint | null;
+    /** The order's table (display fields), read before the transaction. */
+    table?: Prisma.TableGetPayload<{
+      select: typeof ORDER_TABLE_SELECT;
+    }> | null;
     orderItems: OrderItem[];
     pricing: OrderPricing;
     discountsApplied: OrderDiscount[];
@@ -2681,7 +2792,7 @@ export class OrderService {
         new Date(),
         p.timezone,
       );
-      const created = await tx.order.create({
+      const inserted = await tx.order.create({
         data: {
           // OFF-03a: the device's ids and capture facts (sync path only).
           ...(p.offline && {
@@ -2740,10 +2851,14 @@ export class OrderService {
           timestamps: timestamps as unknown as object,
           auditTrail: auditTrail as unknown as object[],
         },
-        include: {
-          table: { select: ORDER_TABLE_SELECT },
-        },
       });
+      // The table as read before the transaction (an include would cost a
+      // read-back of the order and a table read inside it); like the old
+      // include, it is the table as it was before this order seated it.
+      const created = {
+        ...inserted,
+        table: inserted.tableId ? (p.table ?? null) : null,
+      };
       // AG-02: "Paid to Swiggy". The app collected from its customer and
       // settles with the restaurant in its payout, so this is a receivable,
       // never cash: no drawer entry, and staff can't record this method.
@@ -2759,8 +2874,11 @@ export class OrderService {
       }
 
       // The rollup (BE-ANA-10): a new order moves its day's count, and a
-      // zero-total one is invoiced as it is placed. Savepointed: never blocks.
-      await markOrderSalesDays(tx, businessId, [created.id]);
+      // zero-total one is invoiced as it is placed. One statement (perf PR
+      // 2): a failure fails this create, which the till retries.
+      await markOrderSalesDays(tx, businessId, [created.id], new Date(), {
+        savepoint: false,
+      });
 
       // Dual-write: also create relational OrderItem rows
       if (orderItems.length > 0) {
@@ -2945,12 +3063,16 @@ export class OrderService {
 
       // Stock (BE-INV-07): the committed lines take their recipes, in this
       // transaction, so a rolled-back order never moved stock.
-      if (p.stock) {
+      // A business that doesn't take sales from stock has nothing to do for
+      // a new order (its fresh lines carry no snapshot to reverse).
+      if (p.stock && p.inventory?.consumes !== false) {
         p.stock.states = await this.reconcileStock(
           tx,
           businessId,
           created.id,
           staffId,
+          [],
+          p.inventory,
         );
       }
 
@@ -2981,6 +3103,8 @@ export class OrderService {
       // rolled-back order un-counts itself.
       const quota = await consumeOrderQuota(tx, businessId, {
         ...(p.offline && !p.offline.online && { allowOver: true }),
+        hint: p.quotaHint ?? null,
+        ...(p.timezone !== undefined && { timezone: p.timezone }),
       });
       // OFF-03a: a sale a till made offline past the plan's monthly bills
       // happened: it is counted and flagged, never refused.
@@ -3108,25 +3232,148 @@ export class OrderService {
     // A completion-time window lists newest-completed first.
     const byCompletion = !!(options?.completedFrom || options?.completedTo);
 
-    const [orders, total] = await Promise.all([
-      this.prisma.order.findMany({
-        where,
-        orderBy: byCompletion
-          ? [{ actualCompletionTime: 'desc' }, { createdAt: 'desc' }]
-          : { createdAt: 'desc' },
-        take: options?.limit || 50,
-        skip: options?.offset || 0,
-        include: {
-          table: { select: ORDER_TABLE_SELECT },
-          staff: {
-            select: { id: true, name: true, email: true },
-          },
-        },
-      }),
-      this.prisma.order.count({ where }),
-    ]);
-
+    const take = options?.limit || 50;
+    const skip = options?.offset || 0;
+    const rows = await this.prisma.order.findMany({
+      where,
+      orderBy: byCompletion
+        ? [{ actualCompletionTime: 'desc' }, { createdAt: 'desc' }]
+        : { createdAt: 'desc' },
+      take,
+      skip,
+      omit: ORDER_LIST_OMIT,
+    });
+    // A first page that isn't full is the whole result: no count needed.
+    const total =
+      skip === 0 && rows.length < take
+        ? rows.length
+        : await this.prisma.order.count({ where });
+    const orders = await this.withListRelations(businessId, rows);
     return { orders: presentOrdersContact(orders), total };
+  }
+
+  /**
+   * The `table` (display fields) and `staff` of listed orders, as the old
+   * `include` returned them, but read only when some row has one (perf PR 2:
+   * Prisma issued both relation queries even for an all-takeaway page) and
+   * the tables tenant-scoped.
+   */
+  private async withListRelations<
+    T extends { tableId: string | null; staffId: string | null },
+  >(
+    businessId: string,
+    rows: T[],
+  ): Promise<
+    Array<
+      T & {
+        table: Prisma.TableGetPayload<{
+          select: typeof ORDER_TABLE_SELECT;
+        }> | null;
+        staff: { id: string; name: string; email: string } | null;
+      }
+    >
+  > {
+    const ids = (key: 'tableId' | 'staffId') => [
+      ...new Set(rows.map((r) => r[key]).filter((v): v is string => !!v)),
+    ];
+    const tableIds = ids('tableId');
+    const staffIds = ids('staffId');
+    const [tables, staff] = await Promise.all([
+      tableIds.length
+        ? this.prisma.table.findMany({
+            where: { id: { in: tableIds }, restaurantId: businessId },
+            select: ORDER_TABLE_SELECT,
+          })
+        : Promise.resolve(
+            [] as Prisma.TableGetPayload<{
+              select: typeof ORDER_TABLE_SELECT;
+            }>[],
+          ),
+      staffIds.length
+        ? this.prisma.user.findMany({
+            where: { id: { in: staffIds } },
+            select: { id: true, name: true, email: true },
+          })
+        : Promise.resolve([] as { id: string; name: string; email: string }[]),
+    ]);
+    const tableById = new Map(tables.map((t) => [t.id, t]));
+    const staffById = new Map(staff.map((u) => [u.id, u]));
+    return rows.map((r) => ({
+      ...r,
+      table: (r.tableId && tableById.get(r.tableId)) || null,
+      staff: (r.staffId && staffById.get(r.staffId)) || null,
+    }));
+  }
+
+  /**
+   * Perf PR 2: the Orders badges in one statement, instead of a full
+   * `GET …/orders?status=pending_approval&limit=1` (four queries) per badge.
+   * `open` is what the kitchen works on (active → serving). `offlineReview`
+   * (MANAGER+ only; null for anyone else) counts orders under
+   * Orders › Offline review with something still open, by the review list's
+   * rule: a known offline flag never acknowledged, or raised again after the
+   * acknowledgement (a later `sync.command_applied` carrying it), over the
+   * same last 30 days. Counts only, no money.
+   */
+  async getOrderCounts(
+    businessId: string,
+    opts: { offlineReview: boolean },
+  ): Promise<{
+    pendingApproval: number;
+    open: number;
+    offlineReview: number | null;
+  }> {
+    const offline = opts.offlineReview
+      ? Prisma.sql`,
+        (
+          SELECT COUNT(*)::int FROM orders r
+          WHERE r.restaurant_id = ${businessId}
+            AND r.deleted_at IS NULL
+            AND r.created_at >= now() - interval '30 days'
+            AND cardinality(r.offline_flags) > 0
+            AND EXISTS (
+              SELECT 1 FROM unnest(r.offline_flags) AS f(flag)
+              WHERE f.flag = ANY(${[...OFFLINE_FLAGS]}::text[])
+                AND (
+                  NOT (f.flag = ANY(r.offline_reviewed_flags))
+                  OR (
+                    r.offline_reviewed_at IS NOT NULL
+                    AND EXISTS (
+                      SELECT 1 FROM audit_logs a
+                      WHERE a.restaurant_id = ${businessId}
+                        AND a.resource = 'order'
+                        AND a.resource_id = r.id
+                        AND a.action = 'sync.command_applied'
+                        AND a.created_at > r.offline_reviewed_at
+                        AND (a.details -> 'flags') ? f.flag
+                    )
+                  )
+                )
+            )
+        ) AS offline_review`
+      : Prisma.empty;
+    const [row] = await this.prisma.$queryRaw<
+      Array<{
+        pending_approval: number;
+        open: number;
+        offline_review?: number;
+      }>
+    >(Prisma.sql`
+      SELECT
+        COUNT(*) FILTER (WHERE o.status = 'pending_approval')::int AS pending_approval,
+        COUNT(*) FILTER (WHERE o.status IN ('active', 'preparing', 'ready', 'serving'))::int AS open
+        ${offline}
+      FROM orders o
+      WHERE o.restaurant_id = ${businessId}
+        AND o.deleted_at IS NULL
+        AND o.status IN ('pending_approval', 'active', 'preparing', 'ready', 'serving')`);
+    return {
+      pendingApproval: Number(row?.pending_approval ?? 0),
+      open: Number(row?.open ?? 0),
+      offlineReview: opts.offlineReview
+        ? Number(row?.offline_review ?? 0)
+        : null,
+    };
   }
 
   /**
@@ -3295,7 +3542,7 @@ export class OrderService {
     opts?: { excludePendingApproval?: boolean },
   ) {
     const kitchenView = !!stationId || opts?.excludePendingApproval === true;
-    const rows = await this.prisma.order.findMany({
+    const found = await this.prisma.order.findMany({
       where: {
         restaurantId: businessId,
         status: {
@@ -3306,13 +3553,9 @@ export class OrderService {
         deletedAt: null,
       },
       orderBy: { createdAt: 'desc' },
-      include: {
-        table: { select: ORDER_TABLE_SELECT },
-        staff: {
-          select: { id: true, name: true, email: true },
-        },
-      },
+      omit: ORDER_LIST_OMIT,
     });
+    const rows = await this.withListRelations(businessId, found);
     // Contact masked before any branch (compliance PR-2).
     const orders = presentOrdersContact(rows);
 
