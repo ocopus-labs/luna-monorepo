@@ -8,6 +8,9 @@
   import { page } from '$app/state';
   import { navIcon } from '$lib/nav/icons';
   import { activeNavHref, type ShellNav } from '$lib/nav/tenant-nav';
+  import { useQueryClient } from '@ocopus/client-core/svelte';
+  import { untrack } from 'svelte';
+  import { navCodeTargets, preloadNavCode } from '$lib/perf/preload-nav';
   import type { PlanBanner } from '$lib/tenant/shell-data';
   import BillingBanner from '$lib/billing/BillingBanner.svelte';
   import BusinessMark from './BusinessMark.svelte';
@@ -98,6 +101,18 @@
     logo: context.business.logo ?? null,
   });
   const currentHref = $derived(activeNavHref(nav, page.url.pathname));
+
+  // Perf PR 4: the nav's screens' code, in the background once this one has
+  // settled, so a first tap doesn't wait for its chunk (data still loads on tap).
+  const queryClient = useQueryClient();
+  $effect(() => {
+    const targets = navCodeTargets(nav, untrack(() => currentHref) ?? '');
+    let stopped = false;
+    void preloadNavCode(targets, queryClient, () => stopped);
+    return () => {
+      stopped = true;
+    };
+  });
   const bottomItems = $derived(
     nav.bottom.map((item) => ({
       href: item.href,

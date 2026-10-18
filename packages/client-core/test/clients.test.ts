@@ -8,6 +8,9 @@ import {
   contextFailure,
   createCustomerClient,
   createQueryClient,
+  DEFAULT_STALE_MS,
+  isLiveQueryKey,
+  ordersKeys,
   createStaffAuth,
   createStaffClient,
   parseBusinessContext,
@@ -160,10 +163,27 @@ describe('query layer (§6)', () => {
     expect(shouldRetryQuery(0, new Error('x'))).toBe(false);
   });
 
-  it('has no shared GET cache: data is stale immediately and mutations never retry', () => {
+  it('keeps data fresh 30 s, live order keys stale at once, and never retries mutations', () => {
     const client = createQueryClient();
-    expect(client.getDefaultOptions().queries?.staleTime).toBe(0);
+    const q = (queryKey: readonly unknown[]) => client.getQueryCache().build(client, { queryKey });
+    const stale = client.getDefaultOptions().queries?.staleTime as (query: unknown) => number;
+    const focus = client.getDefaultOptions().queries?.refetchOnWindowFocus as (query: unknown) => boolean;
+    expect(stale(q(['biz', 'b1', 'menu']))).toBe(DEFAULT_STALE_MS);
+    expect(focus(q(['biz', 'b1', 'menu']))).toBe(false);
+    expect(stale(q(ordersKeys.active('b1')))).toBe(0);
+    expect(focus(q(ordersKeys.counts('b1')))).toBe(true);
+    expect(stale(q(['biz', 'b1', 'orders', 'kds', 'all']))).toBe(0);
+    // Yesterday's summary is a closed range.
+    expect(stale(q([...ordersKeys.summary('b1', { limit: 1, offset: 0 }), 'past']))).toBe(DEFAULT_STALE_MS);
     expect(client.getDefaultOptions().mutations?.retry).toBe(false);
+  });
+
+  it('isLiveQueryKey: orders views and public boards only', () => {
+    expect(isLiveQueryKey(['biz', 'b', 'orders', 'approvals', 0, 5])).toBe(true);
+    expect(isLiveQueryKey(['display', 'acme'])).toBe(true);
+    expect(isLiveQueryKey(['biz', 'b', 'kitchen-stations'])).toBe(false);
+    expect(isLiveQueryKey(['account', 'profile'])).toBe(false);
+    expect(isLiveQueryKey(['biz', 'b', 'orders', 'summary', {}, 'past'])).toBe(false);
   });
 
   it('releases one business without touching another (FND-FR-09)', async () => {

@@ -1,4 +1,9 @@
-import { ordersSocketManager, type RoomState } from '@ocopus/client-core';
+import {
+  ordersSocketManager,
+  type OrderEventBatch,
+  type OrderEventLike,
+  type RoomState,
+} from '@ocopus/client-core';
 import { useRoom } from '@ocopus/client-core/svelte';
 import { browser } from '$app/environment';
 import { publicEnv } from '$lib/env';
@@ -36,16 +41,22 @@ export function orderEventKey(name: OrderEventName, payload: unknown): string {
 
 /**
  * Hold the business's `/orders` room for this screen (ORD-FR-17, -18, -59).
- * Events are coalesced (400 ms) into one uncached refetch through `refresh`;
- * `onEvent` sees each event first (sounds, optimistic patches). When the
- * connection comes back, `refresh` runs once. `poll(ms)` is the fallback
+ * Events are coalesced (400 ms) into one refetch through `refresh`, which
+ * gets the batch (when the first event arrived and what the events were, so
+ * the screen refetches only what they can move, perf-plan §2.3); `onEvent`
+ * sees each event first (sounds, optimistic patches). When the connection
+ * comes back, `refresh` runs once with `reconnect`. A room that is already
+ * live when the screen mounts (another screen holds it) refreshes nothing:
+ * the screen's own queries are loading now. One that joins after the screen
+ * loaded refreshes, since events may have been missed in between (perf PR 4).
+ * `poll(ms)` is the fallback
  * interval for TanStack's `refetchInterval`: off while live, `ms` otherwise,
  * and off when the join was refused for an auth or suspension reason (the
  * page renders that state instead of polling into 403s, edge case 12).
  */
 export function useOrdersLive(
   businessId: () => string | null,
-  refresh: () => void,
+  refresh: (batch: OrderEventBatch) => void,
   onEvent?: (name: OrderEventName, payload: unknown) => void,
 ): {
   readonly state: RoomState;
@@ -54,11 +65,16 @@ export function useOrdersLive(
   poll: (ms: number) => number | false;
 } {
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const schedule = () => {
+  let batch: { since: number; events: OrderEventLike[] } | null = null;
+  const schedule = (event: OrderEventLike) => {
     if (timer) clearTimeout(timer);
+    batch ??= { since: Date.now(), events: [] };
+    batch.events.push(event);
     timer = setTimeout(() => {
       timer = null;
-      refresh();
+      const done = batch!;
+      batch = null;
+      refresh({ since: done.since, events: done.events, reconnect: false });
     }, 400);
   };
   // LAN-01: on a till or kitchen screen with an outlet hub, the hub relays
@@ -76,7 +92,7 @@ export function useOrdersLive(
   };
   const deliver = (name: OrderEventName, payload: unknown) => {
     if (firstTime(name, payload)) onEvent?.(name, payload);
-    schedule();
+    schedule({ name, payload });
   };
   const handlers = () =>
     Object.fromEntries(
@@ -100,10 +116,15 @@ export function useOrdersLive(
     handlers,
   );
 
-  let wasLive = false;
+  // The first observation never refreshes when the room is already live
+  // (perf-plan §2.3): the screen's queries are fetching right now.
+  let wasLive: boolean | null = null;
   $effect(() => {
     const live = room.state.live;
-    if (live && !wasLive && room.state.connection === 'live') refresh();
+    const first = wasLive === null;
+    if (live && !wasLive && !first && room.state.connection === 'live') {
+      refresh({ since: Date.now(), events: [], reconnect: true });
+    }
     wasLive = live;
   });
   $effect(() => () => {

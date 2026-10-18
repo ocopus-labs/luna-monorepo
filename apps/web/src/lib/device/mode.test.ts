@@ -88,7 +88,7 @@ describe('device modes (NAT-04)', () => {
     const { available } = setup(USER_ROLES.RESTAURANT_OWNER);
     expect(landingPath(BASE, 'counter', available)).toBe(`${BASE}/pos`);
     expect(landingPath(BASE, 'captain', available)).toBe(`${BASE}/captain`);
-    expect(landingPath(BASE, 'kitchen', available)).toBe(`${BASE}/kitchen-display`);
+    expect(landingPath(BASE, 'kitchen', available)).toBe(`${BASE}/kitchen-display/orders`);
     expect(landingPath(BASE, 'owner', available)).toBe(`${BASE}/owner`);
     expect(landingPath(BASE, null, available)).toBe(`${BASE}/dashboard`);
     // A STAFF member on a phone set to Owner home lands on the business home.
@@ -101,13 +101,13 @@ describe('device modes (NAT-04)', () => {
     expect(captain.bottom.map((i) => i.href)).toEqual([
       `${BASE}/captain`,
       `${BASE}/orders`,
-      `${BASE}/kitchen-display`,
+      `${BASE}/kitchen-display/orders`,
     ]);
     expect(captain.bottom[0]?.label).toBe('Floor');
     // The sidebar and More sheet are the role's, untouched.
     expect(captain.groups).toBe(nav.groups);
     const kitchen = modeNav(nav, 'kitchen', BASE, available);
-    expect(kitchen.bottom[0]?.href).toBe(`${BASE}/kitchen-display`);
+    expect(kitchen.bottom[0]?.href).toBe(`${BASE}/kitchen-display/orders`);
     expect(modeNav(nav, null, BASE, available)).toBe(nav);
   });
 

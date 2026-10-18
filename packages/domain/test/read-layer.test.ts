@@ -301,6 +301,8 @@ describe('image presets', () => {
       'c_fit,w_256/e_grayscale/f_png,q_auto',
       'c_limit,w_1600/f_auto,q_auto',
       'c_limit,w_2400/f_auto,q_auto',
+      'c_fill,g_auto,h_112,w_112/f_auto,q_auto',
+      'c_fill,g_auto,h_224,w_224/f_auto,q_auto',
     ]);
   });
 

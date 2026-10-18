@@ -103,6 +103,16 @@ export interface OrderListFilters {
 
 const path = (businessId: string) => ({ businessId });
 
+/**
+ * A query's `signal` (perf-plan §2.3): when TanStack cancels a fetch (the
+ * screen went away, the business was released) the request is aborted too,
+ * instead of completing unseen.
+ */
+export interface FetchInit {
+  readonly signal?: AbortSignal;
+}
+const signalOf = (init: FetchInit) => (init.signal ? { signal: init.signal } : {});
+
 /** `2026-10-07` → `2026-10-08`. */
 export function nextDateKey(key: string): string {
   const d = new Date(`${key}T00:00:00Z`);
@@ -140,7 +150,7 @@ export function listQuery(f: OrderListFilters, timeZone: string): Record<string,
 export async function fetchActiveOrders(
   client: PolicyClient,
   businessId: string,
-  options: { stationId?: string | null; kitchen?: boolean } = {},
+  options: { stationId?: string | null; kitchen?: boolean; signal?: AbortSignal } = {},
 ): Promise<OrderView[]> {
   const raw = await fetchActiveOrdersRaw(client, businessId, options);
   return options.kitchen ? kdsOrdersSelect(raw) : parseOrderList(raw);
@@ -155,7 +165,7 @@ export async function fetchActiveOrders(
 export async function fetchActiveOrdersRaw(
   client: PolicyClient,
   businessId: string,
-  options: { stationId?: string | null; kitchen?: boolean } = {},
+  options: { stationId?: string | null; kitchen?: boolean; signal?: AbortSignal } = {},
 ): Promise<unknown> {
   const query: { stationId?: string; excludePendingApproval?: boolean } = {};
   if (options.stationId) query.stationId = options.stationId;
@@ -163,6 +173,7 @@ export async function fetchActiveOrdersRaw(
   return unwrap(
     client.api.GET('/api/v1/business/{businessId}/orders/active', {
       params: { path: path(businessId), query: query as never },
+      ...signalOf(options),
     }),
   );
 }
@@ -176,6 +187,7 @@ export async function fetchOrders(
   businessId: string,
   filters: OrderListFilters,
   timeZone: string,
+  init: FetchInit = {},
 ): Promise<OrderPage> {
   return parseOrderPage(
     await unwrap(
@@ -184,6 +196,7 @@ export async function fetchOrders(
           path: path(businessId),
           query: listQuery(filters, timeZone) as never,
         },
+        ...signalOf(init),
       }),
     ),
   );
@@ -197,11 +210,13 @@ export async function fetchOrders(
 export async function fetchOrderCounts(
   client: PolicyClient,
   businessId: string,
+  init: FetchInit = {},
 ): Promise<OrderCounts> {
   return parseOrderCounts(
     await unwrap(
       client.api.GET('/api/v1/business/{businessId}/orders/counts', {
         params: { path: path(businessId) },
+        ...signalOf(init),
       }),
     ),
   );
@@ -214,6 +229,7 @@ export async function fetchOrderSummary(
   filters: OrderListFilters,
   timeZone: string,
   currency: string,
+  init: FetchInit = {},
 ): Promise<OrderSummary | null> {
   if (!ORDERS_API.summary) return null;
   const { limit: _l, offset: _o, ...q } = listQuery(filters, timeZone);
@@ -223,6 +239,7 @@ export async function fetchOrderSummary(
     await unwrap(
       client.api.GET('/api/v1/business/{businessId}/orders/summary', {
         params: { path: path(businessId), query: q as never },
+        ...signalOf(init),
       }),
     ),
     currency,
@@ -249,11 +266,13 @@ export async function fetchOrder(
   client: PolicyClient,
   businessId: string,
   orderId: string,
+  init: FetchInit = {},
 ): Promise<OrderView> {
   return parseOrder(
     await unwrap(
       client.api.GET('/api/v1/business/{businessId}/orders/{orderId}', {
         params: { path: { businessId, orderId } },
+        ...signalOf(init),
       }),
     ),
   );

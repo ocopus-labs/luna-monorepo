@@ -73,7 +73,7 @@ export function nowRows(
           ? `Oldest ${minutesWords(k.oldestMinutes)}`
           : null,
       status: late ? { word: 'Running late', tone: 'warning' } : null,
-      href: href(ctx.links.kitchen, '/kitchen-display'),
+      href: href(ctx.links.kitchen, '/kitchen-display/orders'),
     });
   }
 

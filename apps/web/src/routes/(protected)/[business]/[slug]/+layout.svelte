@@ -8,6 +8,7 @@
   import ContextOutcome from '$lib/shell/ContextOutcome.svelte';
   import { tenantBase } from '$lib/tenant/paths';
   import TenantShell from '$lib/shell/TenantShell.svelte';
+  import { untrack } from 'svelte';
   import { afterNavigate, invalidateAll } from '$app/navigation';
   import { postImageRefs } from '$lib/pwa/offline-images';
   import { rememberOfflineSession, rememberShell } from '$lib/offline/session';
@@ -146,9 +147,13 @@
     const role = data.context.role;
     const timeZone = data.context.business.timezone;
     const online = !data.offline;
+    const userId = data.user.id;
     reachability.setProbe(probeApi);
-    void (async () => {
-      await offlineOutbox.start(businessId, data.user.id, queryClient, role);
+    // Untracked (perf-plan §2.1.8): `start()` reads the outbox's own state
+    // before its first await, and tracking it re-ran this effect once the
+    // runtime was built, asking for the pricing kit and readiness twice.
+    const run = async () => {
+      await offlineOutbox.start(businessId, userId, queryClient, role);
       const families = offlineFamilies(businessId, capabilities, browserStaffClient(), {
         role,
         timeZone,
@@ -161,7 +166,8 @@
       } else {
         await offlineReadiness.inspect(businessId, families, { needsPricing });
       }
-    })();
+    };
+    untrack(() => void run());
   });
   // The pricing kit follows the grant (hourly while online, §6.4): a tax
   // change online reaches the till before it next goes offline.
@@ -196,7 +202,7 @@
         personal: !deviceProfile.shared,
       });
       const needsPricing = offlineOutbox.supported(businessId, data.context.role);
-      void offlineOutbox.refreshPricing(businessId).finally(() =>
+      void offlineOutbox.refreshPricing(businessId, { force: true }).finally(() =>
         offlineReadiness.prepare(businessId, families, queryClient, {
           force: true,
           needsPricing,
@@ -252,7 +258,6 @@
     {#key data.context.business.id}
       <ApprovalAlerts
         businessId={data.context.business.id}
-        timezone={data.context.business.timezone}
         tenant={tenantBase(data.context.business.type, data.context.business.slug)}
       />
     {/key}

@@ -129,6 +129,35 @@ describe('native push registration', () => {
     expect(h.backend.enableBusiness).toHaveBeenLastCalledWith('biz-B', 'sub-1');
   });
 
+  it('a navigation after a full check costs no request and no token round trip (perf §2.1.2)', async () => {
+    const h = harness();
+    await h.reg.sync({ userId: 'u1', businessId: 'biz-A' });
+    expect(h.backend.config).toHaveBeenCalledTimes(1);
+    expect(h.platform.getToken).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 5; i++) {
+      await expect(h.reg.sync({ userId: 'u1', businessId: 'biz-A' })).resolves.toBe('registered');
+    }
+    expect(h.backend.config).toHaveBeenCalledTimes(1);
+    expect(h.platform.getToken).toHaveBeenCalledTimes(1);
+    expect(h.backend.register).toHaveBeenCalledTimes(1);
+    // Another business, another user, or permission withdrawn: the full check again.
+    await h.reg.sync({ userId: 'u1', businessId: 'biz-B' });
+    expect(h.backend.config).toHaveBeenCalledTimes(2);
+    expect(h.backend.enableBusiness).toHaveBeenLastCalledWith('biz-B', 'sub-1');
+    vi.mocked(h.platform.checkPermission).mockResolvedValueOnce('denied').mockResolvedValueOnce('denied');
+    await expect(h.reg.sync({ userId: 'u1', businessId: 'biz-B' })).resolves.toBe('denied');
+    expect(h.backend.config).toHaveBeenCalledTimes(3);
+  });
+
+  it('a fresh session (sign-out) runs the full check before trusting the stored state', async () => {
+    const h = harness();
+    await h.reg.sync({ userId: 'u1' });
+    await h.reg.signOut();
+    await h.reg.sync({ userId: 'u1' });
+    expect(h.backend.config).toHaveBeenCalledTimes(2);
+    expect(h.backend.register).toHaveBeenCalledTimes(2);
+  });
+
   it('refreshes on token change, app version change, sign-in as someone else and daily', async () => {
     const h = harness();
     await h.reg.sync({ userId: 'u1' });

@@ -11,7 +11,7 @@
  * (`tools/cloudinary/allow-presets.mjs`).
  */
 
-export const IMAGE_PRESETS = ['thumb', 'tile', 'hero', 'logo', 'avatar', 'print', 'floor'] as const;
+export const IMAGE_PRESETS = ['thumb', 'tile', 'hero', 'logo', 'avatar', 'print', 'floor', 'row'] as const;
 export type ImagePreset = (typeof IMAGE_PRESETS)[number];
 export type ImageDpr = 1 | 2;
 
@@ -49,6 +49,8 @@ export const IMAGE_PRESET_SPECS: Readonly<Record<ImagePreset, ImagePresetSpec>> 
   print: { w1: 256, h1: 256, transformation: () => 'c_fit,w_256/e_grayscale/f_png,q_auto' },
   /** Floor-plan backgrounds (uploads are limited to 2400 px, so 2x stops there). */
   floor: { w1: 1600, h1: 1600, w2: 2400, h2: 2400, transformation: (w) => `c_limit,w_${w}/${FA}` },
+  /** Guest menu rows (QR and online ordering): a 112 CSS px square (perf-plan §2.6). */
+  row: { w1: 112, h1: 112, w2: 224, h2: 224, transformation: (w, h) => `c_fill,g_auto,h_${h},w_${w}/${FA}` },
 });
 
 /** The canonical transformation string for one preset at one DPR. */

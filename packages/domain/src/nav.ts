@@ -118,7 +118,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     id: 'kds',
     group: 'operations',
     label: 'Kitchen display',
-    path: '/kitchen-display',
+    path: '/kitchen-display/orders',
     icon: 'ChefHat',
     feature: 'kds',
     route: biz('kitchen-stations'),

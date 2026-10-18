@@ -91,7 +91,12 @@
   function refresh() {
     if (!c) return;
     void queryClient.invalidateQueries({ queryKey: posKeys.tables(c.businessId) });
-    if (c.approve) void queryClient.invalidateQueries({ queryKey: ordersKeys.all(c.businessId) });
+    // Only the approval queue (perf-plan §2.4): the floor event can't move other orders views here.
+    if (c.approve) {
+      void queryClient.invalidateQueries({
+        queryKey: ['biz', c.businessId, 'orders', 'approvals'],
+      });
+    }
   }
   const live = useFloorLive(() => (c?.allowed ? c.businessId : null), refresh);
 
@@ -313,6 +318,9 @@
                   onDecided={(id) => {
                     decided.add(id);
                     refresh();
+                    void queryClient.invalidateQueries({
+                      queryKey: ordersKeys.counts(c.businessId),
+                    });
                   }}
                   onChanged={refresh}
                 />

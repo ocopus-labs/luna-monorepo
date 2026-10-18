@@ -1,7 +1,8 @@
 <script lang="ts">
   import {
+    batchAffectsApprovals,
     browserStorage,
-    fetchOrders,
+    invalidateLive,
     ordersKeys,
     readFlag,
     writeFlag,
@@ -16,21 +17,23 @@
   import { onPushMessage } from '$lib/pwa/push-bridge';
   import { approvals } from './approvals.svelte';
   import { useOrdersLive } from './live.svelte';
+  import { countsQuery } from './workspace';
 
   /**
    * Approval alerts for managers, wherever they are in the app (ORD-FR-49;
    * decision 2026-10-07): one chime per new order waiting, then a reminder
    * every 60 s while any order waits; the device mute covers both. A toast
    * with View appears unless the manager is already on the Approval tab.
-   * The count is the server's `total`, for the Orders nav badge. Holds the
-   * orders room, which the pages share (ref-counted).
+   * The count is the server's (`GET …/orders/counts`, one key shared with
+   * the Approval tab and the Overview tile), for the Orders nav badge. Holds
+   * the orders room, which the pages share (ref-counted), and refetches the
+   * count only for events that can move it (perf-plan §2.3).
    */
   interface Props {
     businessId: string;
-    timezone: string;
     tenant: string;
   }
-  let { businessId, timezone, tenant }: Props = $props();
+  let { businessId, tenant }: Props = $props();
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   const storage = browserStorage();
@@ -39,30 +42,28 @@
 
   const live = useOrdersLive(
     () => businessId,
-    () => void queryClient.invalidateQueries({ queryKey: ordersKeys.approvalCount(businessId) }),
+    (batch) => {
+      if (!batchAffectsApprovals(batch, approvals.count)) return;
+      void invalidateLive(
+        queryClient,
+        { queryKey: ordersKeys.counts(businessId), exact: true },
+        batch.since,
+      );
+    },
   );
   const count = createQuery(() => ({
-    queryKey: ordersKeys.approvalCount(businessId),
-    queryFn: () =>
-      fetchOrders(
-        client,
-        businessId,
-        { status: 'pending_approval', limit: 1, offset: 0 },
-        timezone,
-      ),
+    ...countsQuery(client, businessId),
     refetchInterval: () => live.poll(POLL_INTERVALS.approvalCount),
-    refetchOnWindowFocus: true,
   }));
   const onApprovalPage = $derived(page.url.pathname.endsWith('/orders/pending-approval'));
 
   let previous: number | null = null;
   $effect(() => {
-    const total = count.data?.total ?? null;
+    const total = count.data?.pendingApproval ?? null;
     approvals.count = total;
     if (total === null) return;
     if (previous !== null && total > previous) {
-      const newest = count.data?.orders[0]?.id;
-      sounds.engine.play('approval', newest ? `approval:${newest}` : undefined);
+      sounds.engine.play('approval');
       if (!onApprovalPage) {
         toast.warning(
           total - previous === 1
@@ -106,7 +107,7 @@
         if (seenPushes.has(message.orderId)) return;
         seenPushes.add(message.orderId);
       }
-      void queryClient.invalidateQueries({ queryKey: ordersKeys.approvalCount(businessId) });
+      void invalidateLive(queryClient, { queryKey: ordersKeys.counts(businessId), exact: true });
     }),
   );
 

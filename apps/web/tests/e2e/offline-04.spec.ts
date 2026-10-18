@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { owner, type Owner } from './catalog-fixtures';
 import { seedPosMenu, seedTables } from './pos-fixtures';
-import { PASSWORD, expectNoA11yViolations, passConsent, settle } from './support';
+import { PASSWORD, expectNoA11yViolations, passConsent, settle, offlineSaveDone } from './support';
 
 // OFF-04 against the real local API on pos_test, in the app build (SPA,
 // E2E_SPA_URL) built with VITE_E2E_PIN_BRIDGE=1 (test doubles of the native
@@ -135,11 +135,9 @@ test.describe('OFF-04: the offline till @spa', () => {
 
       // ── 1. Owner home only: the device saves what the offline till needs ──
       const pricing = page.waitForResponse((r) => r.url().endsWith('/sync/pricing') && r.ok());
-      const menu = page.waitForResponse(
-        (r) => new URL(r.url()).pathname.endsWith(`/business/${host.business.id}/menu`) && r.ok(),
-      );
       await page.goto(`${host.business.base}/dashboard`);
-      await Promise.all([pricing, menu]);
+      await pricing;
+      await offlineSaveDone(page, host.business.id);
 
       expect(page.url()).not.toContain('/pos');
       await page.goto('/dashboard/device');
