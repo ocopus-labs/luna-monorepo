@@ -4,6 +4,7 @@
     fetchOfflineReviews,
     formatMoney,
     offlineReviewKeys,
+    ordersKeys,
     resolveOfflineReview,
     toPresentedError,
     type OfflineReviewItem,
@@ -99,6 +100,8 @@
       await resolveOfflineReview(w.client, p.businessId, i.orderId, i.openFlags as OfflineFlag[]);
       toast.success(`Order ${label(i)} acknowledged`);
       await queryClient.invalidateQueries({ queryKey: offlineReviewKeys.all(p.businessId) });
+      // The tab count (`orders/counts`).
+      void queryClient.invalidateQueries({ queryKey: ordersKeys.counts(p.businessId) });
     } catch (e) {
       toast.error("Couldn't acknowledge it", { description: toPresentedError(e).message });
     } finally {

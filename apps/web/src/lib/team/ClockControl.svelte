@@ -80,14 +80,10 @@
     enabled: access.enabled && access.history && showRecent && open,
   }));
 
-  // Refetch when the tab comes back, as well as on focus (§10).
-  $effect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void current.refetch();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  });
+  // Refetched when the tab comes back (§10) by TanStack's own focus manager
+  // (`refetchOnWindowFocus` above listens to `visibilitychange`). The shell
+  // renders this twice (rail and phone bar) on one key, so that is one
+  // request, not one per copy (perf-plan §2.1.3).
 
   // `C` toggles the popover (team-brief §10), on whichever clock is visible:
   // the rail's and the phone bar's are both in the DOM.

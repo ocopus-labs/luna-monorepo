@@ -49,7 +49,7 @@ export function modeAvailability(
 export const MODE_PATHS: Readonly<Record<AppMode, string>> = {
   counter: '/pos',
   captain: '/captain',
-  kitchen: '/kitchen-display',
+  kitchen: '/kitchen-display/orders',
   owner: '/owner',
 };
 

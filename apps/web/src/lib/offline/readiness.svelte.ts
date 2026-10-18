@@ -38,6 +38,7 @@ import { uiCapabilities, type UiCapabilitySet } from '@ocopus/domain/browser';
 import { persisted } from '$lib/local/persisted';
 import { localAdapter, readCache } from '$lib/local/store';
 import { IS_SPA } from '$lib/platform';
+import { idle, whenQuiet } from '$lib/perf/idle';
 
 interface StoredReadiness {
   ready: boolean;
@@ -284,16 +285,29 @@ export interface Readiness {
   readonly saving: boolean;
 }
 
-const idle = () =>
-  new Promise<void>((resolve) => {
-    const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: unknown) => number })
-      .requestIdleCallback;
-    if (ric) ric(() => resolve(), { timeout: 1_500 });
-    else setTimeout(resolve, 50);
-  });
-
 /** Don't run the whole set again within this window (several triggers at boot). */
 const MIN_GAP_MS = 60_000;
+
+/**
+ * Perf PR 4 (perf-plan §2.6.10): a family the device's read cache wrote this
+ * recently, in this launch or an earlier one, isn't fetched again on a cold
+ * start (the cache's own `writtenAt` is the persisted "last run", so a wipe
+ * after a role change refetches at once). The change feed keeps saved
+ * families current while online, and a reconnect (`force`) saves everything.
+ */
+export const READINESS_FRESH_MS = 10 * 60_000;
+
+/** Should the family be fetched now? Not when the read cache wrote it within the window. */
+export function familyIsFresh(writtenAt: number | undefined, now: number): boolean {
+  return writtenAt !== undefined && now - writtenAt < READINESS_FRESH_MS;
+}
+
+function storedReadiness(): Record<string, StoredReadiness> {
+  return (
+    readStored<Record<string, StoredReadiness>>(browserStorage(), STORAGE_KEYS.offlineReadiness) ??
+    {}
+  );
+}
 
 class OfflineReadiness {
   byBusiness = $state<Record<string, Readiness>>({});
@@ -319,9 +333,18 @@ class OfflineReadiness {
     if (!opts.force && Date.now() - last < MIN_GAP_MS)
       return this.inspect(businessId, families, pricing);
     const run = (async () => {
+      // After the first screen's own requests (perf-plan §2.6.10): this is
+      // background work and mustn't queue ahead of what the person sees.
+      if (!opts.force) await whenQuiet(queryClient);
       this.#set(businessId, { saving: true });
       for (const f of families) {
         await idle();
+        if (!opts.force) {
+          const hit = await readCache
+            ?.read(businessId, JSON.stringify(f.queryKey))
+            .catch(() => undefined);
+          if (familyIsFresh(hit?.writtenAt, Date.now())) continue;
+        }
         // A family the screen already holds in memory is refreshed only when stale.
         await queryClient
           .prefetchQuery(
@@ -364,12 +387,9 @@ class OfflineReadiness {
     this.#set(businessId, { ready, savedAt: ready ? oldest : null, missing });
     // Remembered for Account › This device (outside the business shell, where
     // the business's cache namespace isn't open).
-    const all = readStored<Record<string, StoredReadiness>>(
-      browserStorage(),
-      STORAGE_KEYS.offlineReadiness,
-    );
+    const all = storedReadiness();
     writeStored(browserStorage(), STORAGE_KEYS.offlineReadiness, {
-      ...(all ?? {}),
+      ...all,
       [businessId]: { ready, savedAt: ready ? oldest : null, missing, at: Date.now() },
     });
   }

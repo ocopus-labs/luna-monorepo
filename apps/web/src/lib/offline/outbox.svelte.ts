@@ -83,6 +83,9 @@ import { offlineWrite } from './write-gate.svelte';
  */
 
 /** Kinds still allowed once the grant expired (§6.4, default 10). */
+/** No second pricing-kit request within this window (perf-plan §2.1.8). */
+const PRICING_MIN_GAP_MS = 60_000;
+
 const AFTER_EXPIRY = new Set(['order.kot', 'kds.itemStatus', 'order.status', 'audit.event']);
 
 export class OfflineBlockedError extends Error {
@@ -390,15 +393,41 @@ class OfflineOutbox {
     void runtime.outbox.purge().catch(() => undefined);
   }
 
-  /** Online: keep the pricing kit fresh beside the grant (§3.8). */
-  async refreshPricing(businessId: string): Promise<void> {
+  #pricingFlight = new Map<string, Promise<void>>();
+  #pricingAt = new Map<string, number>();
+
+  /**
+   * Online: keep the pricing kit fresh beside the grant (§3.8). One request
+   * at a time per business, and none within a minute of the last one unless
+   * the saved kit is missing or older than the grant's tax settings (perf-plan
+   * §2.1.8: the business entry and the grant refresh both asked at boot).
+   * `force` (the connection came back) always asks.
+   */
+  refreshPricing(businessId: string, opts: { force?: boolean } = {}): Promise<void> {
+    const flying = this.#pricingFlight.get(businessId);
+    if (flying) return flying;
+    const run = this.#refreshPricing(businessId, opts.force === true).finally(() =>
+      this.#pricingFlight.delete(businessId),
+    );
+    this.#pricingFlight.set(businessId, run);
+    return run;
+  }
+
+  async #refreshPricing(businessId: string, force: boolean): Promise<void> {
+    if (!force && Date.now() - (this.#pricingAt.get(businessId) ?? 0) < PRICING_MIN_GAP_MS) {
+      await this.checkPricing(businessId);
+      if (this.pricingProblem === null) return;
+    }
     await offlineDevice.load();
     if (!this.supported(businessId)) return;
     const store = await localAdapter();
     if (!store) return;
     const client = createStaffClient({ baseUrl: publicEnv().PUBLIC_API_BASE, fetch: apiFetch() });
     const kit = await fetchOfflinePricingKit(client, businessId).catch(() => null);
-    if (kit) await storePricingKit(store, businessId, kit).catch(() => undefined);
+    if (kit) {
+      this.#pricingAt.set(businessId, Date.now());
+      await storePricingKit(store, businessId, kit).catch(() => undefined);
+    }
     await this.checkPricing(businessId);
   }
 

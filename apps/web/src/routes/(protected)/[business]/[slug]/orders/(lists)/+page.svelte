@@ -16,7 +16,14 @@
   import { useLocalFigures } from '$lib/offline/local-figures.svelte';
   import { offlineState } from '$lib/offline/status.svelte';
   import OpenOrderRow from '$lib/orders/OpenOrderRow.svelte';
-  import { activeQuery, approvalsQuery, getWorkspace, openOrders, refreshLive } from '$lib/orders/workspace';
+  import {
+    activeQuery,
+    approvalsQuery,
+    countsQuery,
+    getWorkspace,
+    openOrders,
+    refreshLive,
+  } from '$lib/orders/workspace';
   import { money } from '$lib/pos/money';
 
   /**
@@ -45,16 +52,22 @@
   const dayFilter = (key: string) => ({ from: key, to: key, limit: 1, offset: 0 });
   const todaySummary = createQuery(() => ({
     queryKey: [...ordersKeys.summary(o.businessId, dayFilter(today)), 'day'],
-    queryFn: () => fetchOrderSummary(w.client, o.businessId, dayFilter(today), o.timezone, o.currency),
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      fetchOrderSummary(w.client, o.businessId, dayFilter(today), o.timezone, o.currency, { signal }),
     refetchInterval: () => w.live.poll(15_000),
   }));
+  // A closed day: `'past'` keeps it out of the live refresh (perf-plan §2.3).
   const yesterdaySummary = createQuery(() => ({
-    queryKey: [...ordersKeys.summary(o.businessId, dayFilter(yesterday)), 'day'],
-    queryFn: () => fetchOrderSummary(w.client, o.businessId, dayFilter(yesterday), o.timezone, o.currency),
+    queryKey: [...ordersKeys.summary(o.businessId, dayFilter(yesterday)), 'past'],
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      fetchOrderSummary(w.client, o.businessId, dayFilter(yesterday), o.timezone, o.currency, { signal }),
     staleTime: 5 * 60_000,
   }));
   const active = createQuery(() => activeQuery(w));
   const approvals = createQuery(() => approvalsQuery(w, 0, 5));
+  // The tile's count is the shared `orders/counts` (the nav badge's figure).
+  const counts = createQuery(() => countsQuery(w.client, o.businessId));
+  const waiting = $derived(counts.data?.pendingApproval ?? approvals.data?.total ?? null);
 
   // OFF-04b: orders this device holds that the server hasn't got yet, live.
   const local = useLocalFigures(
@@ -109,11 +122,11 @@
       {
         id: 'approval',
         label: 'Waiting approval',
-        loading: approvals.isPending,
-        value: approvals.isError && !approvals.data ? null : String(approvals.data?.total ?? 0),
-        href: (approvals.data?.total ?? 0) > 0 ? `${o.tenant}/orders/pending-approval` : null,
+        loading: counts.isPending && approvals.isPending,
+        value: waiting === null ? null : String(waiting),
+        href: (waiting ?? 0) > 0 ? `${o.tenant}/orders/pending-approval` : null,
         hrefLabel: 'Review',
-        onRetry: retry(() => approvals.refetch()),
+        onRetry: retry(() => counts.refetch()),
       },
     ];
     // Revenue renders only when the server sends it (BE-ORD-09: STAFF never

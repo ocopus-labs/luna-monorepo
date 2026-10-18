@@ -17,6 +17,7 @@ import {
   type NativePushPlatform,
   type NativePushRegistration,
   type NativePushStatus,
+  type PushConfig,
   type PushPermission,
 } from '@ocopus/client-core';
 import { ANDROID_NOTIFICATION_CHANNELS } from '@ocopus/domain/browser';
@@ -83,6 +84,20 @@ const platform: NativePushPlatform = {
     }),
 };
 
+/**
+ * `GET /push/config` once per session (perf-plan §2.1.2): it says whether the
+ * server can send to this channel, which doesn't change while the app runs.
+ * A failure isn't kept (the next sync asks again); sign-out forgets it.
+ */
+let configMemo: Promise<PushConfig> | null = null;
+function pushConfig(): Promise<PushConfig> {
+  configMemo ??= fetchPushConfig(browserStaffClient()).catch((e: unknown) => {
+    configMemo = null;
+    throw e;
+  });
+  return configMemo;
+}
+
 function nativeRegistration(): NativePushRegistration {
   if (registration) return registration;
   const areas = browserStorage();
@@ -91,7 +106,7 @@ function nativeRegistration(): NativePushRegistration {
     channel: 'fcm',
     platform,
     backend: {
-      config: () => fetchPushConfig(client),
+      config: pushConfig,
       register: (input) => upsertPushSubscription(client, input),
       // Role defaults: the server fills in what each event defaults to.
       enableBusiness: async (businessId, subscriptionId) => {
@@ -192,6 +207,7 @@ export async function syncNativePush(ctx: NativePushContext): Promise<NativePush
 export async function nativePushSignOut(): Promise<void> {
   lastContext = null;
   currentBusinessId = null;
+  configMemo = null;
   await nativeRegistration().signOut();
   await PushNotifications.removeAllDeliveredNotifications().catch(() => undefined);
 }
@@ -209,7 +225,7 @@ export interface NativePushSnapshot {
  */
 export async function nativePushSnapshot(userId: string): Promise<NativePushSnapshot> {
   await startNativePush();
-  const config = await fetchPushConfig(browserStaffClient());
+  const config = await pushConfig();
   if (!config.enabled || !config.channels.fcm) return { status: 'unavailable', subscriptionId: null };
   const permission = await platform.checkPermission();
   if (permission !== 'granted') return { status: permission, subscriptionId: null };

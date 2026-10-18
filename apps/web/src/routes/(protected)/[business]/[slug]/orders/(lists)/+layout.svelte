@@ -2,14 +2,12 @@
   import {
     ApiError,
     dateKey,
-    fetchOfflineReviews,
     fetchOrderByNumber,
     formatDateKey,
-    offlineReviewKeys,
     timeZoneLabel,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { getFeatureLabel } from '@ocopus/domain/browser';
+  import { POLL_INTERVALS, getFeatureLabel } from '@ocopus/domain/browser';
   import { ConnectionIndicator, Icon, Input, PageTabs, cn } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -20,7 +18,7 @@
   import InstallHint from '$lib/pwa/InstallHint.svelte';
   import {
     activeQuery,
-    approvalsQuery,
+    countsQuery,
     openOrders,
     refreshLive,
     setWorkspace,
@@ -46,7 +44,7 @@
 
   const live = useOrdersLive(
     () => orders?.businessId ?? null,
-    () => orders && refreshLive(queryClient, orders.businessId),
+    (batch) => void (orders && refreshLive(queryClient, orders.businessId, batch)),
   );
   // OFF-04b: offline is one state; the socket's own word doesn't override it.
   const indicator = $derived(offlineState.active ? 'offline' : live.indicator);
@@ -60,12 +58,10 @@
   setWorkspace(workspace);
 
   const active = createQuery(() => activeQuery(workspace));
-  const approvals = createQuery(() => approvalsQuery(workspace, 0, 1));
-  const offlineOpen = createQuery(() => ({
-    queryKey: offlineReviewKeys.list(orders.businessId, 'open'),
-    queryFn: () => fetchOfflineReviews(client, orders.businessId, 'open'),
-    enabled: orders.access.offlineReview,
-    staleTime: 60_000,
+  // The tab counts come from `orders/counts`, the key the nav badge shares.
+  const counts = createQuery(() => ({
+    ...countsQuery(client, orders.businessId),
+    refetchInterval: () => live.poll(POLL_INTERVALS.lists),
   }));
   const base = $derived(`${orders.tenant}/orders`);
   const path = $derived(page.url.pathname.replace(/\/+$/, ''));
@@ -80,7 +76,7 @@
     {
       href: `${base}/pending-approval`,
       label: 'Approval',
-      count: approvals.data?.total ?? null,
+      count: counts.data?.pendingApproval ?? null,
       attention: true,
       current: path === `${base}/pending-approval`,
     },
@@ -92,7 +88,7 @@
           {
             href: `${base}/offline-review`,
             label: 'Offline review',
-            count: offlineOpen.data?.open ?? null,
+            count: counts.data?.offlineReview ?? null,
             attention: true,
             current: path === `${base}/offline-review`,
           },

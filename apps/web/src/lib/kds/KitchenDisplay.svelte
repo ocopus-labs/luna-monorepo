@@ -8,6 +8,7 @@
     fetchActiveOrdersRaw,
     fetchOrders,
     fetchStationsRaw,
+    invalidateLive,
     kdsOrdersSelect,
     ordersKeys,
     stationsSelect,
@@ -26,6 +27,7 @@
     type KdsTextSize,
     type KdsTheme,
     type KdsThemePref,
+    type OrderEventBatch,
     type OrderLine,
     type OrderView,
   } from '@ocopus/client-core';
@@ -177,8 +179,14 @@
   }
 
   // ── Tickets ──────────────────────────────────────────────────────────
-  const refresh = () =>
-    void queryClient.invalidateQueries({ queryKey: ordersKeys.all(businessId) });
+  // Only the board and the recently-completed drawer follow events
+  // (perf-plan §2.4): the approval badge refreshes itself, and invalidating
+  // every orders key refetched it twice.
+  const refresh = (batch?: OrderEventBatch) => {
+    const since = batch?.since ?? Date.now();
+    void invalidateLive(queryClient, { queryKey: ['biz', businessId, 'orders', 'kds'] }, since);
+    void invalidateLive(queryClient, { queryKey: ordersKeys.recent(businessId) }, since);
+  };
   const live = useOrdersLive(() => businessId, refresh);
   // Class A (read-layer-brief §3): the board's raw DTO is persisted without
   // any customer field (`toPersistedOrder`), so a reload during a blip shows
@@ -187,7 +195,8 @@
     persisted(
       {
         queryKey: ['biz', businessId, 'orders', 'kds', stationId ?? 'all'] as const,
-        queryFn: () => fetchActiveOrdersRaw(client, businessId, { stationId, kitchen: true }),
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          fetchActiveOrdersRaw(client, businessId, { stationId, kitchen: true, signal }),
         select: kdsOrdersSelect,
         refetchInterval: () => live.poll(POLL_INTERVALS.kds),
         refetchOnWindowFocus: true,
