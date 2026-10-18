@@ -353,6 +353,11 @@ export interface BusinessAccessState {
    * Same lifetime and invalidation as `tier` (`invalidateBusinessBilling`).
    */
   orderQuota?: OrderQuotaHint;
+  /**
+   * Perf PR 2: the business type, so `GET capabilities` needn't read it. A
+   * type change invalidates `biz-features` (`BusinessService.update`).
+   */
+  type?: string;
 }
 
 /**
@@ -494,6 +499,7 @@ export async function loadBusinessAccessState(
       status: true,
       closingPurgeAfter: true,
       piiErasedAt: true,
+      type: true,
     },
   });
   // L2: an id that matches no row is treated as deleted and NOT cached, so a
@@ -513,6 +519,7 @@ export async function loadBusinessAccessState(
     status: restaurant.status ?? 'active',
     tier: entitlement.tier,
     orderQuota: orderQuotaHintOf(entitlement),
+    type: restaurant.type,
     ...(isBusinessClosing(restaurant) && { closing: true }),
   };
   await cache.set(key, state, ACCESS_CACHE_TTL_MS);

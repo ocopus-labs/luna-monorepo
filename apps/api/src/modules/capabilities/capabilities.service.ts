@@ -12,6 +12,7 @@ import {
   type UiCapabilitySet,
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { TtlMemo } from 'src/lib/cache/ttl-memo';
 import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 import type { BusinessAccessState } from 'src/lib/common/utils/access-cache.util';
 
@@ -31,11 +32,46 @@ const hash = (value: unknown) =>
  * routes behind them. Evaluation is `can()` over the generated manifest, the
  * same function the web ran in its server loads before this endpoint.
  */
+/** How long an evaluated capability set is reused per context (perf PR 2). */
+const EVALUATION_TTL_MS = 10 * 60_000;
+
 @Injectable()
 export class CapabilitiesService {
   private manifestHash: string | null = null;
+  /**
+   * Evaluated sets by context hash (perf PR 2): the answer is a pure
+   * function of the rules (fixed per build) and the context (role, type,
+   * status, features, tier, grace), so every member of every business with
+   * the same context shares one evaluation. Nothing tenant-specific is in a
+   * value: only the capability ids allowed and denied.
+   */
+  private readonly evaluations = new TtlMemo<
+    ReturnType<typeof evaluateUiCapabilities>
+  >(2_000);
 
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * The business type: from the access state the guard attached (perf PR 2),
+   * else one read scoped by the tenant id the guard just authorised.
+   */
+  private async businessType(
+    businessId: string,
+    state: Partial<BusinessAccessState>,
+  ): Promise<string> {
+    if (typeof state.type === 'string' && state.type) return state.type;
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: businessId },
+      select: { type: true },
+    });
+    if (!business) {
+      throw new NotFoundException({
+        code: 'BUSINESS_NOT_FOUND',
+        message: 'Business not found',
+      });
+    }
+    return business.type;
+  }
 
   /** Changes when the API's guard metadata or the UI capability map changes. */
   private rulesVersion(): string {
@@ -51,20 +87,8 @@ export class CapabilitiesService {
     member: RequestBusinessUser,
     now: Date = new Date(),
   ): Promise<UiCapabilitySet> {
-    // The business type is the one input the guard state lacks. Scoped by
-    // the tenant id the guard just authorised.
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { type: true },
-    });
-    if (!business) {
-      throw new NotFoundException({
-        code: 'BUSINESS_NOT_FOUND',
-        message: 'Business not found',
-      });
-    }
-
     const state = (member.restaurant ?? {}) as Partial<BusinessAccessState>;
+    const businessType = await this.businessType(businessId, state);
     const tier: FeatureTier = state.tier ?? 'FREE';
     const enabledFeatures = [...(state.enabledFeatures ?? [])];
     const graceUntil = state.featureGraceExpiresAt
@@ -77,13 +101,12 @@ export class CapabilitiesService {
     // wired into can()), so the set matches what the web showed.
     const ctx: CapabilityContext = {
       role: member.role,
-      businessType: business.type,
+      businessType,
       businessStatus: state.status ?? 'deleted',
       enabledFeatures,
       planFeatures: planFeaturesForTier(tier, enabledFeatures),
       graceActive: grace,
     };
-    const { allowed, denied } = evaluateUiCapabilities(ctx, { tier });
     const contextHash = hash({
       role: ctx.role,
       type: ctx.businessType,
@@ -92,6 +115,18 @@ export class CapabilitiesService {
       tier,
       grace,
     });
+    // Same key, same answer: the hash covers every input of the evaluation
+    // (planFeatures derives from tier + features).
+    let evaluated = this.evaluations.get(contextHash);
+    if (!evaluated) {
+      evaluated = evaluateUiCapabilities(ctx, { tier });
+      this.evaluations.set(
+        contextHash,
+        evaluated,
+        Date.now() + EVALUATION_TTL_MS,
+      );
+    }
+    const { allowed, denied } = evaluated;
     return {
       version: `${this.rulesVersion()}:${contextHash}`,
       role: member.role,
@@ -114,20 +149,10 @@ export class CapabilitiesService {
     businessId: string,
     member: RequestBusinessUser,
   ): Promise<SetupCapabilities> {
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { type: true },
-    });
-    if (!business) {
-      throw new NotFoundException({
-        code: 'BUSINESS_NOT_FOUND',
-        message: 'Business not found',
-      });
-    }
     const state = (member.restaurant ?? {}) as Partial<BusinessAccessState>;
     return setupCapabilities({
       role: member.role,
-      businessType: business.type,
+      businessType: await this.businessType(businessId, state),
       businessStatus: state.status ?? 'deleted',
       enabledFeatures: [...(state.enabledFeatures ?? [])],
     });
