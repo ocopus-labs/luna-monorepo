@@ -26,7 +26,15 @@ export const IMAGE_CACHE_NAME = 'ocopus-img-v1';
 export const IMAGE_CACHE_FOLDERS = ['catalog-images', 'business-logos', 'floor-plans'] as const;
 
 /** The presets whose URLs may be stored (every preset except `avatar`). */
-const CACHEABLE_PRESETS: readonly ImagePreset[] = ['thumb', 'tile', 'hero', 'logo', 'print', 'floor'];
+const CACHEABLE_PRESETS: readonly ImagePreset[] = [
+  'thumb',
+  'tile',
+  'hero',
+  'logo',
+  'print',
+  'floor',
+  'row',
+];
 
 const ALLOWED_TRANSFORMATIONS: ReadonlySet<string> = new Set(
   CACHEABLE_PRESETS.flatMap((p) =>

@@ -142,6 +142,12 @@ export function createNativePushRegistration(
   const now = opts.now ?? Date.now;
   const hash = opts.hash ?? sha256Hex;
   let last: NativePushStatus | null = null;
+  // Perf PR 4 (perf-plan §2.1.2): after one full check this session (server
+  // config, permission, token), a navigation whose stored registration still
+  // matches (same user, app version, within the day, business turned on)
+  // costs no request and no token round trip. A rotated token arrives as
+  // `tokenChanged`, which always runs the full check.
+  let checkedThisSession = false;
   // One run at a time: start-up, a token refresh and a navigation can race.
   let chain: Promise<unknown> = Promise.resolve();
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
@@ -159,7 +165,20 @@ export function createNativePushRegistration(
     return perm;
   }
 
+  /** The stored registration already covers `ctx` (after a full check this session). */
+  async function stillRegistered(ctx: NativePushContext): Promise<boolean> {
+    if (!checkedThisSession) return false;
+    const prev = await opts.store.get();
+    if (!prev || prev.userId !== ctx.userId) return false;
+    if (now() - prev.registeredAt >= NATIVE_PUSH_REFRESH_MS) return false;
+    if (ctx.businessId && !prev.businesses.includes(ctx.businessId)) return false;
+    if (prev.appVersion !== (await opts.appVersion())) return false;
+    // The person may have turned notifications off in Android settings.
+    return (await opts.platform.checkPermission()) === 'granted';
+  }
+
   async function register(ctx: NativePushContext, knownToken?: string): Promise<NativePushStatus> {
+    if (knownToken === undefined && (await stillRegistered(ctx))) return 'registered';
     const config = await opts.backend.config();
     if (!config.enabled || !config.channels[opts.channel]) return 'unavailable';
     const perm = await permission(ctx);
@@ -196,6 +215,7 @@ export function createNativePushRegistration(
       state = { ...state, businesses: [...state.businesses, ctx.businessId] };
       await opts.store.set(state);
     }
+    checkedThisSession = true;
     return 'registered';
   }
 
@@ -225,6 +245,7 @@ export function createNativePushRegistration(
         }
         await opts.store.clear().catch(() => undefined);
         last = null;
+        checkedThisSession = false;
       }),
     status: () => last,
   };

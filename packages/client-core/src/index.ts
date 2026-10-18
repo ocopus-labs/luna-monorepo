@@ -69,7 +69,15 @@ export {
   type DateFormatOptions,
   type Instant,
 } from './format/date';
-export { MAX_QUERY_RETRIES, createQueryClient, retryDelay, shouldRetryQuery } from './query/client';
+export {
+  DEFAULT_STALE_MS,
+  MAX_QUERY_RETRIES,
+  createQueryClient,
+  isLiveQueryKey,
+  retryDelay,
+  shouldRetryQuery,
+} from './query/client';
+export { invalidateLive, trackFetchStarts } from './query/live';
 export { clearAllQueries, invalidateBusiness, queryKeys, releaseBusiness } from './query/keys';
 export {
   canSubmit,
@@ -155,6 +163,7 @@ export * from './pos/stock';
 export * from './pos/promotions';
 export * from './orders/model';
 export * from './orders/board';
+export * from './orders/events';
 export * from './maintenance/maintenance';
 export * from './maintenance/notices';
 export * from './orders/api';

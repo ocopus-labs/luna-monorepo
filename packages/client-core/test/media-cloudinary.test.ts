@@ -19,7 +19,7 @@ describe('Cloudinary URL builder (READ-01)', () => {
   });
 
   it('snapshots every preset at 1x (one string per preset, never dpr_auto/w_auto)', () => {
-    const presets = ['thumb', 'tile', 'hero', 'logo', 'avatar', 'print', 'floor'] as const;
+    const presets = ['thumb', 'tile', 'hero', 'logo', 'avatar', 'print', 'floor', 'row'] as const;
     const out = Object.fromEntries(
       presets.map((p) => [p, imageRef(ORIGINAL, p, { cloud: CLOUD })!.src.split('/upload/')[1]]),
     );
@@ -31,6 +31,7 @@ describe('Cloudinary URL builder (READ-01)', () => {
       avatar: 'c_fill,g_face,h_64,w_64/f_auto,q_auto/v1760000000/catalog-images/abc123.jpg',
       print: 'c_fit,w_256/e_grayscale/f_png,q_auto/v1760000000/catalog-images/abc123.jpg',
       floor: 'c_limit,w_1600/f_auto,q_auto/v1760000000/catalog-images/abc123.jpg',
+      row: 'c_fill,g_auto,h_112,w_112/f_auto,q_auto/v1760000000/catalog-images/abc123.jpg',
     });
     for (const p of presets) {
       const ref = imageRef(ORIGINAL, p, { cloud: CLOUD })!;

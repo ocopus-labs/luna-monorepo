@@ -242,6 +242,13 @@ export function jitter(ms: number, random: () => number = Math.random): number {
 
 export const KIOSK_MIN_UPTIME_MS = 12 * 60 * 60_000;
 
+/**
+ * A deploy waiting when the screen opens isn't applied for this long
+ * (perf-plan §2.2): opening the kitchen display must not reload it under
+ * the person who just tapped it. After that the next quiet minute applies it.
+ */
+export const KIOSK_DEPLOY_GRACE_MS = 10 * 60_000;
+
 /** The hour (0–23) in `timeZone` at `at`. */
 export function hourIn(timeZone: string, at: number): number {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -254,8 +261,9 @@ export function hourIn(timeZone: string, at: number): number {
 
 /**
  * Reload the kiosk now? Once a day at 04:00 business time when the page has
- * been open more than 12 h, or soon after a new deploy; never while a
- * takeover is on screen (`busy`).
+ * been open more than 12 h, or after a new deploy once the screen has been
+ * open {@link KIOSK_DEPLOY_GRACE_MS}; never while a takeover is on screen
+ * (`busy`).
  */
 export function shouldReloadKiosk(opts: {
   openedAt: number;
@@ -265,7 +273,7 @@ export function shouldReloadKiosk(opts: {
   busy: boolean;
 }): boolean {
   if (opts.busy) return false;
-  if (opts.deployed) return true;
+  if (opts.deployed && opts.now - opts.openedAt >= KIOSK_DEPLOY_GRACE_MS) return true;
   return opts.now - opts.openedAt > KIOSK_MIN_UPTIME_MS && hourIn(opts.timeZone, opts.now) === 4;
 }
 

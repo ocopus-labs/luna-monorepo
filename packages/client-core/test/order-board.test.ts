@@ -16,6 +16,7 @@ import {
   inReadyWindow,
   jitter,
   shouldReloadKiosk,
+  KIOSK_DEPLOY_GRACE_MS,
   type DisplayQueueOrder,
   type Timers,
 } from '../src';
@@ -215,9 +216,16 @@ describe('kiosk reload (D20)', () => {
   });
 
   it('reloads after a deploy, but never during a takeover', () => {
-    const base = { openedAt: T0, now: T0 + 60_000, timeZone: 'Asia/Kolkata' };
+    const base = { openedAt: T0, now: T0 + KIOSK_DEPLOY_GRACE_MS, timeZone: 'Asia/Kolkata' };
     expect(shouldReloadKiosk({ ...base, deployed: true, busy: false })).toBe(true);
     expect(shouldReloadKiosk({ ...base, deployed: true, busy: true })).toBe(false);
+  });
+
+  it('never applies a deploy in the first 10 minutes after the screen opens (perf §2.2)', () => {
+    const base = { openedAt: T0, timeZone: 'Asia/Kolkata', deployed: true, busy: false };
+    expect(shouldReloadKiosk({ ...base, now: T0 + 60_000 })).toBe(false);
+    expect(shouldReloadKiosk({ ...base, now: T0 + KIOSK_DEPLOY_GRACE_MS - 1 })).toBe(false);
+    expect(shouldReloadKiosk({ ...base, now: T0 + KIOSK_DEPLOY_GRACE_MS })).toBe(true);
   });
 });
 
