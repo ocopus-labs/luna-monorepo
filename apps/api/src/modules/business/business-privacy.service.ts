@@ -3,6 +3,7 @@ import { GUEST_NOTICE_VERSION, privacySettingsOf } from '@ocopus/domain';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertBusinessPubliclyUsable } from 'src/lib/common/utils/access-cache.util';
 import type { GuestPrivacyResponseDto } from './dto/guest-privacy.dto';
+import { themeOnlyStorefront } from 'src/lib/storefront';
 
 const str = (v: unknown): string | null =>
   typeof v === 'string' && v.trim() ? v.trim() : null;
@@ -55,6 +56,8 @@ export class BusinessPrivacyService {
       noticeUrl: privacy.noticeUrl,
       uses,
       noticeVersion: GUEST_NOTICE_VERSION,
+      // The guest page theme (GC1), from the row above: no extra query.
+      storefront: themeOnlyStorefront(b),
     };
   }
 }

@@ -16822,6 +16822,14 @@
             "description": "`GUEST_NOTICE_VERSION`.",
             "type": "string"
           },
+          "storefront": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicStorefrontThemeOnlyDto"
+              }
+            ],
+            "description": "The restaurant's guest page theme (Settings › Guest pages, GC1)."
+          },
           "uses": {
             "description": "Where this restaurant collects guest details through the service:\n`qr`, `online`, `reservation`, `waitlist`, `loyalty`, `campaigns`.",
             "items": {
@@ -16835,7 +16843,8 @@
           "contact",
           "noticeUrl",
           "uses",
-          "noticeVersion"
+          "noticeVersion",
+          "storefront"
         ],
         "type": "object"
       },
@@ -26143,6 +26152,65 @@
         ],
         "type": "object"
       },
+      "PublicStorefrontThemeDto": {
+        "properties": {
+          "accent": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontAccentTokensDto"
+              }
+            ],
+            "description": "AA-checked tokens; null = the base palette's own primary.",
+            "nullable": true,
+            "type": "object"
+          },
+          "basePalette": {
+            "description": "The storefront base, else the business palette.",
+            "enum": [
+              "luna",
+              "ledger",
+              "graphite",
+              "stone"
+            ],
+            "type": "string"
+          },
+          "font": {
+            "enum": [
+              "default",
+              "serif",
+              "rounded",
+              "geometric"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "auto",
+              "light",
+              "dark"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "font",
+          "basePalette",
+          "accent"
+        ],
+        "type": "object"
+      },
+      "PublicStorefrontThemeOnlyDto": {
+        "properties": {
+          "theme": {
+            "$ref": "#/components/schemas/PublicStorefrontThemeDto"
+          }
+        },
+        "required": [
+          "theme"
+        ],
+        "type": "object"
+      },
       "PurchaseOrderDto": {
         "properties": {
           "cancelledAt": {
@@ -27472,8 +27540,8 @@
             "description": "Only `email` is accepted at launch (422 `CONSENT_CHANNEL_UNAVAILABLE`).",
             "enum": [
               "email",
-              "sms",
-              "whatsapp"
+              "whatsapp",
+              "sms"
             ],
             "type": "string"
           },
@@ -32403,6 +32471,540 @@
         "required": [
           "success",
           "restored"
+        ],
+        "type": "object"
+      },
+      "StorefrontAccentModeTokensDto": {
+        "properties": {
+          "accent": {
+            "$ref": "#/components/schemas/StorefrontOklchDto"
+          },
+          "accentForeground": {
+            "$ref": "#/components/schemas/StorefrontOklchDto"
+          },
+          "primary": {
+            "$ref": "#/components/schemas/StorefrontOklchDto"
+          },
+          "primaryForeground": {
+            "$ref": "#/components/schemas/StorefrontOklchDto"
+          },
+          "primaryInk": {
+            "$ref": "#/components/schemas/StorefrontOklchDto"
+          },
+          "ring": {
+            "$ref": "#/components/schemas/StorefrontOklchDto"
+          }
+        },
+        "required": [
+          "primary",
+          "primaryForeground",
+          "primaryInk",
+          "ring",
+          "accent",
+          "accentForeground"
+        ],
+        "type": "object"
+      },
+      "StorefrontAccentTokensDto": {
+        "properties": {
+          "dark": {
+            "$ref": "#/components/schemas/StorefrontAccentModeTokensDto"
+          },
+          "light": {
+            "$ref": "#/components/schemas/StorefrontAccentModeTokensDto"
+          }
+        },
+        "required": [
+          "light",
+          "dark"
+        ],
+        "type": "object"
+      },
+      "StorefrontAnnouncementDto": {
+        "properties": {
+          "endsAt": {
+            "description": "Last day shown (inclusive); null = until cleared.",
+            "example": "2026-10-26",
+            "nullable": true,
+            "type": "string"
+          },
+          "link": {
+            "description": "Optional \"Details\" link (https, public host, no aggregator).",
+            "nullable": true,
+            "type": "string"
+          },
+          "startsAt": {
+            "description": "First day shown, `YYYY-MM-DD` on the outlet's clock; null = from now.",
+            "example": "2026-10-24",
+            "nullable": true,
+            "type": "string"
+          },
+          "surfaces": {
+            "description": "Where it shows.",
+            "items": {
+              "enum": [
+                "online",
+                "table"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "description": "Plain text, one line.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "link",
+          "startsAt",
+          "endsAt",
+          "surfaces",
+          "text"
+        ],
+        "type": "object"
+      },
+      "StorefrontContactSourceDto": {
+        "properties": {
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "website": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "phone",
+          "email",
+          "website"
+        ],
+        "type": "object"
+      },
+      "StorefrontContactVisibilityDto": {
+        "properties": {
+          "address": {
+            "description": "One address line.",
+            "type": "boolean"
+          },
+          "email": {
+            "description": "The business email (`contact.email`), off by default.",
+            "type": "boolean"
+          },
+          "hours": {
+            "description": "Opening hours.",
+            "type": "boolean"
+          },
+          "map": {
+            "description": "The map pin (`address.lat/lng`), lazy-loaded in the info sheet.",
+            "type": "boolean"
+          },
+          "phone": {
+            "description": "The business phone (`contact.phone`), off by default.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "phone",
+          "email",
+          "address",
+          "map",
+          "hours"
+        ],
+        "type": "object"
+      },
+      "StorefrontCoverDto": {
+        "properties": {
+          "alt": {
+            "description": "Alt text; empty = decorative.",
+            "type": "string"
+          },
+          "url": {
+            "description": "A `POST …/storefront/cover` result for THIS business (our cloud,\n`storefront-covers/<businessId>/`); anything else is\nSTOREFRONT_IMAGE_NOT_OURS.\nNull removes the cover (the old image is deleted after the save).",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "alt"
+        ],
+        "type": "object"
+      },
+      "StorefrontCoverUploadDto": {
+        "properties": {
+          "file": {
+            "description": "JPEG, PNG or WebP, at most 5 MB; 1200 × 600 or larger recommended.",
+            "format": "binary",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StorefrontDerivedDto": {
+        "properties": {
+          "accent": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontAccentTokensDto"
+              }
+            ],
+            "description": "The AA-checked tokens for the accent; null without an accent or on fallback.",
+            "nullable": true,
+            "type": "object"
+          },
+          "accentFallback": {
+            "description": "An accent is saved but no compliant token set exists: guests see the base primary.",
+            "type": "boolean"
+          },
+          "basePalette": {
+            "description": "The palette guests see: the storefront base, else the business palette.",
+            "enum": [
+              "luna",
+              "ledger",
+              "graphite",
+              "stone"
+            ],
+            "type": "string"
+          },
+          "warnings": {
+            "description": "Advice, never a block (`accent_near_status`: reads like an error or success colour).",
+            "items": {
+              "enum": [
+                "accent_near_status"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "basePalette",
+          "accent",
+          "warnings",
+          "accentFallback"
+        ],
+        "type": "object"
+      },
+      "StorefrontFeaturedDto": {
+        "properties": {
+          "itemIds": {
+            "description": "Menu item ids of this business, in display order.",
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "title": {
+            "description": "Section title; null = \"Chef's picks\".",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "itemIds"
+        ],
+        "type": "object"
+      },
+      "StorefrontLinkDto": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "menu",
+              "booking",
+              "other"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "url": {
+            "description": "https, any public host except aggregators and the staff app.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "url"
+        ],
+        "type": "object"
+      },
+      "StorefrontOklchDto": {
+        "properties": {
+          "c": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          },
+          "l": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "l",
+          "c",
+          "h"
+        ],
+        "type": "object"
+      },
+      "StorefrontPolicyDto": {
+        "properties": {
+          "poweredBy": {
+            "description": "\"Powered by Luna\" shows in the guest footer.",
+            "type": "boolean"
+          },
+          "poweredByRemovable": {
+            "description": "Whether this business may turn it off (not sold yet: always false).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "poweredBy",
+          "poweredByRemovable"
+        ],
+        "type": "object"
+      },
+      "StorefrontSettingsResponseDto": {
+        "properties": {
+          "derived": {
+            "$ref": "#/components/schemas/StorefrontDerivedDto"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/StorefrontPolicyDto"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/StorefrontSettingsViewDto"
+          },
+          "sources": {
+            "$ref": "#/components/schemas/StorefrontSourcesDto"
+          },
+          "version": {
+            "description": "Send back as `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "settings",
+          "version",
+          "derived",
+          "sources",
+          "policy"
+        ],
+        "type": "object"
+      },
+      "StorefrontSettingsViewDto": {
+        "properties": {
+          "about": {
+            "nullable": true,
+            "type": "string"
+          },
+          "announcement": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontAnnouncementDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "contactVisibility": {
+            "$ref": "#/components/schemas/StorefrontContactVisibilityDto"
+          },
+          "cover": {
+            "$ref": "#/components/schemas/StorefrontCoverDto"
+          },
+          "featured": {
+            "$ref": "#/components/schemas/StorefrontFeaturedDto"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/StorefrontLinkDto"
+            },
+            "type": "array"
+          },
+          "social": {
+            "$ref": "#/components/schemas/StorefrontSocialDto"
+          },
+          "surfaces": {
+            "$ref": "#/components/schemas/StorefrontSurfacesDto"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/StorefrontThemeDto"
+          }
+        },
+        "required": [
+          "announcement",
+          "about",
+          "theme",
+          "cover",
+          "contactVisibility",
+          "social",
+          "links",
+          "featured",
+          "surfaces"
+        ],
+        "type": "object"
+      },
+      "StorefrontSocialDto": {
+        "properties": {
+          "facebook": {
+            "nullable": true,
+            "type": "string"
+          },
+          "googleReviews": {
+            "nullable": true,
+            "type": "string"
+          },
+          "instagram": {
+            "nullable": true,
+            "type": "string"
+          },
+          "whatsapp": {
+            "nullable": true,
+            "type": "string"
+          },
+          "x": {
+            "nullable": true,
+            "type": "string"
+          },
+          "youtube": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StorefrontSourcesDto": {
+        "properties": {
+          "address": {
+            "description": "One address line, as guests would see it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "contact": {
+            "$ref": "#/components/schemas/StorefrontContactSourceDto"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hasMapPin": {
+            "description": "The address has a map pin (needed for the map).",
+            "type": "boolean"
+          },
+          "hoursConfigured": {
+            "type": "boolean"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "logo",
+          "description",
+          "address",
+          "hasMapPin",
+          "contact",
+          "hoursConfigured"
+        ],
+        "type": "object"
+      },
+      "StorefrontSurfaceTogglesDto": {
+        "properties": {
+          "cover": {
+            "description": "Show the cover image.",
+            "type": "boolean"
+          },
+          "featured": {
+            "description": "Show the featured row.",
+            "type": "boolean"
+          },
+          "quickActions": {
+            "description": "Show \"Surprise me\" and the other quick actions.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cover",
+          "featured",
+          "quickActions"
+        ],
+        "type": "object"
+      },
+      "StorefrontSurfacesDto": {
+        "properties": {
+          "online": {
+            "$ref": "#/components/schemas/StorefrontSurfaceTogglesDto"
+          },
+          "table": {
+            "$ref": "#/components/schemas/StorefrontSurfaceTogglesDto"
+          }
+        },
+        "required": [
+          "online",
+          "table"
+        ],
+        "type": "object"
+      },
+      "StorefrontThemeDto": {
+        "properties": {
+          "accent": {
+            "description": "`#rrggbb`; null = the base palette's own primary. Anything else is STOREFRONT_ACCENT_INVALID.",
+            "example": "#ffd400",
+            "maxLength": 16,
+            "nullable": true,
+            "type": "string"
+          },
+          "basePalette": {
+            "description": "One of the curated palettes; null = the business palette (Settings › Appearance).",
+            "enum": [
+              "luna",
+              "ledger",
+              "graphite",
+              "stone"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "font": {
+            "description": "Heading font for the name, section titles and the item sheet; body stays Inter.",
+            "enum": [
+              "default",
+              "serif",
+              "rounded",
+              "geometric"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "description": "`auto` follows the guest's device; `light`/`dark` force it at every width.",
+            "enum": [
+              "auto",
+              "light",
+              "dark"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "basePalette",
+          "accent",
+          "mode",
+          "font"
         ],
         "type": "object"
       },
@@ -37616,6 +38218,55 @@
         },
         "type": "object"
       },
+      "UpdateStorefrontSettingsDto": {
+        "properties": {
+          "about": {
+            "description": "Plain text (paragraphs kept) shown instead of the business description; null = the description.",
+            "nullable": true,
+            "type": "string"
+          },
+          "announcement": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontAnnouncementDto"
+              }
+            ],
+            "description": "Null clears it.",
+            "nullable": true,
+            "type": "object"
+          },
+          "contactVisibility": {
+            "$ref": "#/components/schemas/StorefrontContactVisibilityDto"
+          },
+          "cover": {
+            "$ref": "#/components/schemas/StorefrontCoverDto"
+          },
+          "expectedVersion": {
+            "description": "The section version the form loaded (409 `SETTINGS_CONFLICT` if it moved).",
+            "minimum": 0,
+            "type": "number"
+          },
+          "featured": {
+            "$ref": "#/components/schemas/StorefrontFeaturedDto"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/StorefrontLinkDto"
+            },
+            "type": "array"
+          },
+          "social": {
+            "$ref": "#/components/schemas/StorefrontSocialDto"
+          },
+          "surfaces": {
+            "$ref": "#/components/schemas/StorefrontSurfacesDto"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/StorefrontThemeDto"
+          }
+        },
+        "type": "object"
+      },
       "UpdateSupplierDto": {
         "properties": {
           "address": {
@@ -38102,7 +38753,7 @@
           },
           "purpose": {
             "default": "avatar",
-            "description": "What the image is for; sets the stored size. `avatar` (default) is fitted\nwithin 512 px, `catalog` within 1600 px, `floor_plan` (a floor area's\nbackground photo or blueprint) within 2400 px.",
+            "description": "What the image is for; sets the stored size. `avatar` (default) is fitted\nwithin 512 px, `catalog` within 1600 px, `floor_plan` (a floor area's\nbackground photo or blueprint) within 2400 px. Guest page covers have\ntheir own business-scoped route (`POST …/storefront/cover`).",
             "enum": [
               "avatar",
               "catalog",
@@ -63662,6 +64313,121 @@
         },
         "tags": [
           "AggregatorSettings"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/storefront/cover": {
+      "post": {
+        "operationId": "StorefrontSettingsController_uploadCover",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/StorefrontCoverUploadDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedImageResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "description": "IMAGE_TOO_LARGE (over 5 MB)"
+          },
+          "415": {
+            "description": "IMAGE_TYPE_NOT_ALLOWED (not JPEG, PNG or WebP)"
+          }
+        },
+        "summary": "Upload a cover into this business's own folder; returns its URL for the\nnext settings save. Business-scoped (unlike `POST /uploads/images`) so a\nsaved cover proves which business it belongs to, and replacing it can\nonly ever delete this business's image.",
+        "tags": [
+          "StorefrontSettings"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/storefront/settings": {
+      "get": {
+        "operationId": "StorefrontSettingsController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontSettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "StorefrontSettings"
+        ]
+      },
+      "put": {
+        "operationId": "StorefrontSettingsController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStorefrontSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontSettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "StorefrontSettings"
         ]
       }
     },

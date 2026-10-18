@@ -1,0 +1,540 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import { settingsVersionOf } from '@ocopus/domain';
+import { StorefrontService } from './storefront.service';
+import type { UpdateStorefrontSettingsDto } from './dto/storefront-settings.dto';
+
+/**
+ * Settings › Guest pages (GC1): versioned save under the row lock, the shared
+ * normalisers applied server-side, tenant-scoped featured check, our-cloud
+ * cover rule, old-cover cleanup after commit and a values-free audit row.
+ */
+
+const CLOUD = 'luna';
+const cover = (id: string, cloud = CLOUD, folder = 'storefront-covers/r-1') =>
+  `https://res.cloudinary.com/${cloud}/image/upload/v1760000000/${folder}/${id}.jpg`;
+
+interface Setup {
+  settings?: Record<string, unknown>;
+  menuItems?: { id: string }[];
+  frontendUrl?: string;
+  failWrite?: boolean;
+}
+
+function setup(opts: Setup = {}) {
+  let stored: Record<string, unknown> = { ...(opts.settings ?? {}) };
+  const identity = () => ({
+    settings: stored,
+    logo: 'https://res.cloudinary.com/luna/image/upload/v1/business-logos/l.png',
+    description: 'Small plates',
+    address: { street: '1 Lane', city: 'Pune', lat: 18.5, lng: 73.8 },
+    contact: { phone: '+919800000000', email: 'hi@cafe.in', website: null },
+  });
+  const audit: any[] = [];
+  const tx = {
+    $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: 'r-1' }]),
+    restaurant: {
+      findUnique: jest.fn(async () => ({ settings: stored })),
+      update: jest.fn(async (args: any) => {
+        if (opts.failWrite) throw new Error('write failed');
+        stored = args.data.settings;
+        return identity();
+      }),
+    },
+    auditLog: { create: jest.fn(async (args: any) => audit.push(args.data)) },
+  };
+  const prisma = {
+    restaurant: { findUnique: jest.fn(async () => identity()) },
+    menuItem: {
+      findFirst: jest.fn(async () => ({
+        categories: { items: opts.menuItems ?? [{ id: 'i1' }, { id: 'i2' }] },
+      })),
+    },
+    $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+  };
+  const cloudinary = {
+    cloudName: () => CLOUD,
+    deleteImage: jest.fn().mockResolvedValue(undefined),
+  };
+  const config = {
+    get: (k: string) =>
+      k === 'FRONTEND_URL'
+        ? (opts.frontendUrl ?? 'https://app.luna.in')
+        : undefined,
+  };
+  const emitter = { emit: jest.fn() };
+  const media = {
+    uploadImageTo: jest.fn().mockResolvedValue({ url: 'u' }),
+  };
+  const service = new StorefrontService(
+    prisma as never,
+    cloudinary as never,
+    media as never,
+    config as never,
+    emitter as never,
+  );
+  return {
+    service,
+    prisma,
+    tx,
+    cloudinary,
+    media,
+    emitter,
+    audit,
+    stored: () => stored,
+  };
+}
+
+const actor = { userId: 'u-1', ipAddress: '10.0.0.1', userAgent: 'jest' };
+const dto = (d: Partial<UpdateStorefrontSettingsDto>) =>
+  d as UpdateStorefrontSettingsDto;
+
+async function codeOf(p: Promise<unknown>): Promise<string | undefined> {
+  const e = await p.then(
+    () => null,
+    (err: unknown) => err,
+  );
+  expect(e).toBeInstanceOf(BadRequestException);
+  return ((e as BadRequestException).getResponse() as { code?: string }).code;
+}
+
+describe('StorefrontService.get', () => {
+  it('reads the defaults, version 0 and the identity sources for a business that never saved', async () => {
+    const { service, prisma } = setup();
+    const res = await service.get('r-1');
+    expect(prisma.restaurant.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'r-1' } }),
+    );
+    expect(res.version).toBe(0);
+    expect(res.settings.theme).toEqual({
+      basePalette: null,
+      accent: null,
+      mode: 'auto',
+      font: 'default',
+    });
+    expect(res.settings.surfaces.table.cover).toBe(false);
+    expect(res.derived).toEqual({
+      basePalette: 'luna',
+      accent: null,
+      accentFallback: false,
+      warnings: [],
+    });
+    expect(res.sources).toEqual({
+      logo: 'https://res.cloudinary.com/luna/image/upload/v1/business-logos/l.png',
+      description: 'Small plates',
+      address: '1 Lane, Pune',
+      hasMapPin: true,
+      contact: { phone: '+919800000000', email: 'hi@cafe.in', website: null },
+      hoursConfigured: false,
+    });
+    expect(res.policy).toEqual({ poweredBy: true, poweredByRemovable: false });
+  });
+
+  it('derives AA tokens and the near-status warning for a saved accent', async () => {
+    const { service } = setup({
+      settings: { storefront: { theme: { accent: '#c62828' } } },
+    });
+    const res = await service.get('r-1');
+    expect(res.derived.accent?.light.primaryInk).toBeDefined();
+    expect(res.derived.warnings).toEqual(['accent_near_status']);
+  });
+});
+
+describe('StorefrontService.update', () => {
+  it('stores the normalised values, bumps the section version and keeps other settings', async () => {
+    const { service, stored, emitter } = setup({
+      settings: {
+        palette: 'graphite',
+        versions: { storefront: 2, hours: 5 },
+        ordering: { x: 1 },
+      },
+    });
+    const res = await service.update(
+      'r-1',
+      dto({
+        expectedVersion: 2,
+        theme: {
+          basePalette: null,
+          accent: ' #FFD400 ',
+          mode: 'dark',
+          font: 'serif',
+        },
+        announcement: {
+          text: '  Live music‮ Fri 8 pm ',
+          link: 'example.org/events',
+          startsAt: '2026-10-20',
+          endsAt: null,
+          surfaces: ['table', 'online'],
+        },
+        about: 'Since 1999.\r\n\r\n\r\nWood-fired.',
+        social: { instagram: '@cafe.pune', whatsapp: '98765 43210', x: '' },
+        links: [
+          {
+            label: ' Full menu ',
+            url: 'https://cafe.in/menu.pdf',
+            kind: 'menu',
+          },
+        ],
+        featured: { title: null, itemIds: ['i2', 'i1'] },
+      }),
+      actor,
+    );
+    const s = stored();
+    expect(settingsVersionOf(s, 'storefront')).toBe(3);
+    expect(settingsVersionOf(s, 'hours')).toBe(5);
+    expect(s.palette).toBe('graphite');
+    expect(s.ordering).toEqual({ x: 1 });
+    const sf = s.storefront as Record<string, any>;
+    expect(sf.theme).toEqual({
+      basePalette: null,
+      accent: '#ffd400',
+      mode: 'dark',
+      font: 'serif',
+    });
+    expect(sf.announcement).toEqual({
+      text: 'Live music Fri 8 pm',
+      link: 'https://example.org/events',
+      startsAt: '2026-10-20',
+      endsAt: null,
+      surfaces: ['online', 'table'],
+    });
+    expect(sf.about).toBe('Since 1999.\n\nWood-fired.');
+    expect(sf.social).toEqual({
+      instagram: 'https://www.instagram.com/cafe.pune/',
+      whatsapp: 'https://wa.me/919876543210',
+    });
+    expect(sf.links).toEqual([
+      { label: 'Full menu', url: 'https://cafe.in/menu.pdf', kind: 'menu' },
+    ]);
+    expect(sf.featured).toEqual({ title: null, itemIds: ['i2', 'i1'] });
+    // Untouched keys keep their defaults.
+    expect(sf.surfaces.table).toEqual({
+      cover: false,
+      featured: true,
+      quickActions: true,
+    });
+
+    expect(res.version).toBe(3);
+    expect(res.derived.accent).not.toBeNull();
+    expect(emitter.emit).toHaveBeenCalledWith(
+      'settings.changed',
+      expect.objectContaining({ businessId: 'r-1', sections: ['storefront'] }),
+    );
+  });
+
+  it('409s a stale expectedVersion and writes nothing', async () => {
+    const { service, tx } = setup({
+      settings: { versions: { storefront: 4 } },
+    });
+    await expect(
+      service.update('r-1', dto({ expectedVersion: 3, about: 'x' }), actor),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.restaurant.update).not.toHaveBeenCalled();
+  });
+
+  it('takes the row lock on this business before reading', async () => {
+    const { service, tx } = setup();
+    await service.update('r-1', dto({ about: 'Hello' }), actor);
+    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
+      expect.stringContaining('FOR UPDATE'),
+      'r-1',
+    );
+    expect(tx.restaurant.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'r-1' } }),
+    );
+  });
+
+  it('audits the changed top-level keys only, never their values', async () => {
+    const { service, audit } = setup();
+    await service.update(
+      'r-1',
+      dto({ about: 'Secret promo text', social: { instagram: '@cafe' } }),
+      actor,
+    );
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      restaurantId: 'r-1',
+      userId: 'u-1',
+      action: 'storefront.updated',
+      details: { changedKeys: ['about', 'social'] },
+    });
+    expect(JSON.stringify(audit[0])).not.toContain('Secret promo');
+    expect(JSON.stringify(audit[0])).not.toContain('instagram.com');
+  });
+
+  describe('tenant isolation: featured items', () => {
+    it("checks ids against this business's own menu (restaurantId in the query)", async () => {
+      const { service, prisma } = setup();
+      await service.update(
+        'r-1',
+        dto({ featured: { title: 'Picks', itemIds: ['i1'] } }),
+        actor,
+      );
+      expect(prisma.menuItem.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { restaurantId: 'r-1' } }),
+      );
+    });
+
+    it("refuses an id that is only on another business's menu", async () => {
+      const { service, tx } = setup({ menuItems: [{ id: 'i1' }] });
+      const p = service.update(
+        'r-1',
+        dto({ featured: { title: null, itemIds: ['i1', 'other-biz-item'] } }),
+        actor,
+      );
+      expect(await codeOf(p)).toBe('STOREFRONT_FEATURED_UNKNOWN_ITEM');
+      expect(tx.restaurant.update).not.toHaveBeenCalled();
+    });
+
+    it('needs no menu read when no featured ids are sent', async () => {
+      const { service, prisma } = setup();
+      await service.update(
+        'r-1',
+        dto({ featured: { title: null, itemIds: [] } }),
+        actor,
+      );
+      expect(prisma.menuItem.findFirst).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cover', () => {
+    it('accepts our cloud + storefront-covers only', async () => {
+      const { service, stored } = setup();
+      await service.update(
+        'r-1',
+        dto({ cover: { url: cover('abc'), alt: 'Terrace‮' } }),
+        actor,
+      );
+      expect((stored().storefront as any).cover).toEqual({
+        url: cover('abc'),
+        alt: 'Terrace',
+      });
+    });
+
+    it.each([
+      ['another cloud', cover('abc', 'evil')],
+      ['another folder', cover('abc', CLOUD, 'catalog-images')],
+      [
+        "another business's cover",
+        cover('abc', CLOUD, 'storefront-covers/r-2'),
+      ],
+      ['the shared root folder', cover('abc', CLOUD, 'storefront-covers')],
+      ['a hotlink', 'https://evil.io/pixel.jpg'],
+      [
+        'a transformation',
+        `https://res.cloudinary.com/${CLOUD}/image/upload/w_10/v1/storefront-covers/a.jpg`,
+      ],
+    ])('refuses %s with STOREFRONT_IMAGE_NOT_OURS', async (_, url) => {
+      const { service } = setup();
+      expect(
+        await codeOf(
+          service.update('r-1', dto({ cover: { url, alt: '' } }), actor),
+        ),
+      ).toBe('STOREFRONT_IMAGE_NOT_OURS');
+    });
+
+    it("never deletes another business's image, even if one was stored before this rule", async () => {
+      const { service, cloudinary } = setup({
+        settings: {
+          storefront: {
+            cover: {
+              url: cover('theirs', CLOUD, 'storefront-covers/r-2'),
+              alt: '',
+            },
+          },
+        },
+      });
+      await service.update(
+        'r-1',
+        dto({ cover: { url: null, alt: '' } }),
+        actor,
+      );
+      expect(cloudinary.deleteImage).not.toHaveBeenCalled();
+    });
+
+    it('uploads a cover into this business folder only', async () => {
+      const { service, media } = setup();
+      await service.uploadCover('r-1', { buffer: Buffer.from('x'), size: 1 });
+      expect(media.uploadImageTo).toHaveBeenCalledWith(expect.anything(), {
+        folder: 'storefront-covers/r-1',
+        maxDimension: 2400,
+      });
+    });
+
+    it('deletes the replaced cover at the image host after the commit', async () => {
+      const { service, cloudinary } = setup({
+        settings: { storefront: { cover: { url: cover('old'), alt: '' } } },
+      });
+      await service.update(
+        'r-1',
+        dto({ cover: { url: cover('new'), alt: '' } }),
+        actor,
+      );
+      expect(cloudinary.deleteImage).toHaveBeenCalledWith(
+        'storefront-covers/r-1/old',
+      );
+    });
+
+    it('deletes a removed cover; keeps it when unchanged; never deletes when the save fails', async () => {
+      const removed = setup({
+        settings: { storefront: { cover: { url: cover('old'), alt: '' } } },
+      });
+      await removed.service.update(
+        'r-1',
+        dto({ cover: { url: null, alt: '' } }),
+        actor,
+      );
+      expect(removed.cloudinary.deleteImage).toHaveBeenCalledWith(
+        'storefront-covers/r-1/old',
+      );
+
+      const same = setup({
+        settings: { storefront: { cover: { url: cover('old'), alt: '' } } },
+      });
+      await same.service.update(
+        'r-1',
+        dto({ cover: { url: cover('old'), alt: 'New alt' } }),
+        actor,
+      );
+      expect(same.cloudinary.deleteImage).not.toHaveBeenCalled();
+
+      const failed = setup({
+        settings: { storefront: { cover: { url: cover('old'), alt: '' } } },
+        failWrite: true,
+      });
+      await expect(
+        failed.service.update(
+          'r-1',
+          dto({ cover: { url: null, alt: '' } }),
+          actor,
+        ),
+      ).rejects.toThrow();
+      expect(failed.cloudinary.deleteImage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('links', () => {
+    it('refuses an aggregator link (decision Q3)', async () => {
+      const { service } = setup();
+      const p = service.update(
+        'r-1',
+        dto({
+          links: [
+            {
+              label: 'Order on Zomato',
+              url: 'https://www.zomato.com/pune/cafe',
+              kind: 'other',
+            },
+          ],
+        }),
+        actor,
+      );
+      expect(await codeOf(p)).toBe('STOREFRONT_LINK_HOST_NOT_ALLOWED');
+    });
+
+    it("refuses a link into the staff app's own host", async () => {
+      const { service } = setup({
+        frontendUrl: 'http://localhost:5173,https://app.luna.in',
+      });
+      const p = service.update(
+        'r-1',
+        dto({
+          announcement: {
+            text: 'Hi',
+            link: 'https://app.luna.in/login',
+            startsAt: null,
+            endsAt: null,
+            surfaces: ['online'],
+          },
+        }),
+        actor,
+      );
+      expect(await codeOf(p)).toBe('STOREFRONT_LINK_HOST_NOT_ALLOWED');
+    });
+
+    it('refuses a non-https or look-alike social link with the right code', async () => {
+      const { service } = setup();
+      expect(
+        await codeOf(
+          service.update(
+            'r-1',
+            dto({
+              links: [{ label: 'x', url: 'http://cafe.in', kind: 'other' }],
+            }),
+            actor,
+          ),
+        ),
+      ).toBe('STOREFRONT_LINK_INVALID');
+      expect(
+        await codeOf(
+          service.update(
+            'r-1',
+            dto({
+              social: { instagram: 'https://instagram.com.evil.io/cafe' },
+            }),
+            actor,
+          ),
+        ),
+      ).toBe('STOREFRONT_LINK_HOST_NOT_ALLOWED');
+    });
+  });
+
+  it('refuses a malformed accent with STOREFRONT_ACCENT_INVALID', async () => {
+    const { service } = setup();
+    const p = service.update(
+      'r-1',
+      dto({
+        theme: {
+          basePalette: null,
+          accent: 'red',
+          mode: 'auto',
+          font: 'default',
+        },
+      }),
+      actor,
+    );
+    expect(await codeOf(p)).toBe('STOREFRONT_ACCENT_INVALID');
+  });
+
+  it('clears the announcement with null, or when its text cleans to nothing', async () => {
+    const { service, stored } = setup({
+      settings: {
+        storefront: { announcement: { text: 'Old', surfaces: ['online'] } },
+      },
+    });
+    await service.update('r-1', dto({ announcement: null }), actor);
+    expect((stored().storefront as any).announcement).toBeNull();
+    await service.update(
+      'r-1',
+      dto({
+        announcement: {
+          text: '‮​',
+          link: null,
+          startsAt: null,
+          endsAt: null,
+          surfaces: ['online'],
+        },
+      }),
+      actor,
+    );
+    expect((stored().storefront as any).announcement).toBeNull();
+  });
+
+  it('refuses an announcement that ends before it starts', async () => {
+    const { service } = setup();
+    await expect(
+      service.update(
+        'r-1',
+        dto({
+          announcement: {
+            text: 'x',
+            link: null,
+            startsAt: '2026-10-20',
+            endsAt: '2026-10-19',
+            surfaces: ['online'],
+          },
+        }),
+        actor,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});

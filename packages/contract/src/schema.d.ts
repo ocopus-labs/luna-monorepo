@@ -8015,6 +8015,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/storefront/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a cover into this business's own folder; returns its URL for the
+         *     next settings save. Business-scoped (unlike `POST /uploads/images`) so a
+         *     saved cover proves which business it belongs to, and replacing it can
+         *     only ever delete this business's image.
+         */
+        post: operations["StorefrontSettingsController_uploadCover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/storefront/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StorefrontSettingsController_get"];
+        put: operations["StorefrontSettingsController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/suppliers": {
         parameters: {
             query?: never;
@@ -15866,6 +15904,8 @@ export interface components {
             noticeUrl: string | null;
             /** @description `GUEST_NOTICE_VERSION`. */
             noticeVersion: string;
+            /** @description The restaurant's guest page theme (Settings › Guest pages, GC1). */
+            storefront: components["schemas"]["PublicStorefrontThemeOnlyDto"];
             /**
              * @description Where this restaurant collects guest details through the service:
              *     `qr`, `online`, `reservation`, `waitlist`, `loyalty`, `campaigns`.
@@ -18652,6 +18692,22 @@ export interface components {
             /** @description info | warning | critical | maintenance */
             type: string;
         };
+        PublicStorefrontThemeDto: {
+            /** @description AA-checked tokens; null = the base palette's own primary. */
+            accent: components["schemas"]["StorefrontAccentTokensDto"] | null;
+            /**
+             * @description The storefront base, else the business palette.
+             * @enum {string}
+             */
+            basePalette: "luna" | "ledger" | "graphite" | "stone";
+            /** @enum {string} */
+            font: "default" | "serif" | "rounded" | "geometric";
+            /** @enum {string} */
+            mode: "auto" | "light" | "dark";
+        };
+        PublicStorefrontThemeOnlyDto: {
+            theme: components["schemas"]["PublicStorefrontThemeDto"];
+        };
         PurchaseOrderDto: {
             cancelledAt: string | null;
             closedLineCount: number;
@@ -19061,7 +19117,7 @@ export interface components {
              * @description Only `email` is accepted at launch (422 `CONSENT_CHANNEL_UNAVAILABLE`).
              * @enum {string}
              */
-            channel: "email" | "sms" | "whatsapp";
+            channel: "email" | "whatsapp" | "sms";
             /** @description The notice version the manager showed (the server stamps its own). */
             noticeVersion?: string;
             /**
@@ -20447,6 +20503,179 @@ export interface components {
             /** @description False when the admin's own session couldn't be restored: sign in again. */
             restored: boolean;
             success: boolean;
+        };
+        StorefrontAccentModeTokensDto: {
+            accent: components["schemas"]["StorefrontOklchDto"];
+            accentForeground: components["schemas"]["StorefrontOklchDto"];
+            primary: components["schemas"]["StorefrontOklchDto"];
+            primaryForeground: components["schemas"]["StorefrontOklchDto"];
+            primaryInk: components["schemas"]["StorefrontOklchDto"];
+            ring: components["schemas"]["StorefrontOklchDto"];
+        };
+        StorefrontAccentTokensDto: {
+            dark: components["schemas"]["StorefrontAccentModeTokensDto"];
+            light: components["schemas"]["StorefrontAccentModeTokensDto"];
+        };
+        StorefrontAnnouncementDto: {
+            /**
+             * @description Last day shown (inclusive); null = until cleared.
+             * @example 2026-10-26
+             */
+            endsAt: string | null;
+            /** @description Optional "Details" link (https, public host, no aggregator). */
+            link: string | null;
+            /**
+             * @description First day shown, `YYYY-MM-DD` on the outlet's clock; null = from now.
+             * @example 2026-10-24
+             */
+            startsAt: string | null;
+            /** @description Where it shows. */
+            surfaces: ("online" | "table")[];
+            /** @description Plain text, one line. */
+            text: string;
+        };
+        StorefrontContactSourceDto: {
+            email: string | null;
+            phone: string | null;
+            website: string | null;
+        };
+        StorefrontContactVisibilityDto: {
+            /** @description One address line. */
+            address: boolean;
+            /** @description The business email (`contact.email`), off by default. */
+            email: boolean;
+            /** @description Opening hours. */
+            hours: boolean;
+            /** @description The map pin (`address.lat/lng`), lazy-loaded in the info sheet. */
+            map: boolean;
+            /** @description The business phone (`contact.phone`), off by default. */
+            phone: boolean;
+        };
+        StorefrontCoverDto: {
+            /** @description Alt text; empty = decorative. */
+            alt: string;
+            /**
+             * @description A `POST …/storefront/cover` result for THIS business (our cloud,
+             *     `storefront-covers/<businessId>/`); anything else is
+             *     STOREFRONT_IMAGE_NOT_OURS.
+             *     Null removes the cover (the old image is deleted after the save).
+             */
+            url: string | null;
+        };
+        StorefrontCoverUploadDto: {
+            /**
+             * Format: binary
+             * @description JPEG, PNG or WebP, at most 5 MB; 1200 × 600 or larger recommended.
+             */
+            file?: string;
+        };
+        StorefrontDerivedDto: {
+            /** @description The AA-checked tokens for the accent; null without an accent or on fallback. */
+            accent: components["schemas"]["StorefrontAccentTokensDto"] | null;
+            /** @description An accent is saved but no compliant token set exists: guests see the base primary. */
+            accentFallback: boolean;
+            /**
+             * @description The palette guests see: the storefront base, else the business palette.
+             * @enum {string}
+             */
+            basePalette: "luna" | "ledger" | "graphite" | "stone";
+            /** @description Advice, never a block (`accent_near_status`: reads like an error or success colour). */
+            warnings: "accent_near_status"[];
+        };
+        StorefrontFeaturedDto: {
+            /** @description Menu item ids of this business, in display order. */
+            itemIds: string[];
+            /** @description Section title; null = "Chef's picks". */
+            title: string | null;
+        };
+        StorefrontLinkDto: {
+            /** @enum {string} */
+            kind: "menu" | "booking" | "other";
+            label: string;
+            /** @description https, any public host except aggregators and the staff app. */
+            url: string;
+        };
+        StorefrontOklchDto: {
+            c: number;
+            h: number;
+            l: number;
+        };
+        StorefrontPolicyDto: {
+            /** @description "Powered by Luna" shows in the guest footer. */
+            poweredBy: boolean;
+            /** @description Whether this business may turn it off (not sold yet: always false). */
+            poweredByRemovable: boolean;
+        };
+        StorefrontSettingsResponseDto: {
+            derived: components["schemas"]["StorefrontDerivedDto"];
+            policy: components["schemas"]["StorefrontPolicyDto"];
+            settings: components["schemas"]["StorefrontSettingsViewDto"];
+            sources: components["schemas"]["StorefrontSourcesDto"];
+            /** @description Send back as `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT. */
+            version: number;
+        };
+        StorefrontSettingsViewDto: {
+            about: string | null;
+            announcement: components["schemas"]["StorefrontAnnouncementDto"] | null;
+            contactVisibility: components["schemas"]["StorefrontContactVisibilityDto"];
+            cover: components["schemas"]["StorefrontCoverDto"];
+            featured: components["schemas"]["StorefrontFeaturedDto"];
+            links: components["schemas"]["StorefrontLinkDto"][];
+            social: components["schemas"]["StorefrontSocialDto"];
+            surfaces: components["schemas"]["StorefrontSurfacesDto"];
+            theme: components["schemas"]["StorefrontThemeDto"];
+        };
+        StorefrontSocialDto: {
+            facebook?: string | null;
+            googleReviews?: string | null;
+            instagram?: string | null;
+            whatsapp?: string | null;
+            x?: string | null;
+            youtube?: string | null;
+        };
+        StorefrontSourcesDto: {
+            /** @description One address line, as guests would see it. */
+            address: string | null;
+            contact: components["schemas"]["StorefrontContactSourceDto"];
+            description: string | null;
+            /** @description The address has a map pin (needed for the map). */
+            hasMapPin: boolean;
+            hoursConfigured: boolean;
+            logo: string | null;
+        };
+        StorefrontSurfaceTogglesDto: {
+            /** @description Show the cover image. */
+            cover: boolean;
+            /** @description Show the featured row. */
+            featured: boolean;
+            /** @description Show "Surprise me" and the other quick actions. */
+            quickActions: boolean;
+        };
+        StorefrontSurfacesDto: {
+            online: components["schemas"]["StorefrontSurfaceTogglesDto"];
+            table: components["schemas"]["StorefrontSurfaceTogglesDto"];
+        };
+        StorefrontThemeDto: {
+            /**
+             * @description `#rrggbb`; null = the base palette's own primary. Anything else is STOREFRONT_ACCENT_INVALID.
+             * @example #ffd400
+             */
+            accent: string | null;
+            /**
+             * @description One of the curated palettes; null = the business palette (Settings › Appearance).
+             * @enum {string|null}
+             */
+            basePalette: "luna" | "ledger" | "graphite" | "stone" | null;
+            /**
+             * @description Heading font for the name, section titles and the item sheet; body stays Inter.
+             * @enum {string}
+             */
+            font: "default" | "serif" | "rounded" | "geometric";
+            /**
+             * @description `auto` follows the guest's device; `light`/`dark` force it at every width.
+             * @enum {string}
+             */
+            mode: "auto" | "light" | "dark";
         };
         SubmitReviewDto: {
             comment?: string;
@@ -22055,6 +22284,21 @@ export interface components {
             name?: string;
             sortOrder?: number;
         };
+        UpdateStorefrontSettingsDto: {
+            /** @description Plain text (paragraphs kept) shown instead of the business description; null = the description. */
+            about?: string | null;
+            /** @description Null clears it. */
+            announcement?: components["schemas"]["StorefrontAnnouncementDto"] | null;
+            contactVisibility?: components["schemas"]["StorefrontContactVisibilityDto"];
+            cover?: components["schemas"]["StorefrontCoverDto"];
+            /** @description The section version the form loaded (409 `SETTINGS_CONFLICT` if it moved). */
+            expectedVersion?: number;
+            featured?: components["schemas"]["StorefrontFeaturedDto"];
+            links?: components["schemas"]["StorefrontLinkDto"][];
+            social?: components["schemas"]["StorefrontSocialDto"];
+            surfaces?: components["schemas"]["StorefrontSurfacesDto"];
+            theme?: components["schemas"]["StorefrontThemeDto"];
+        };
         UpdateSupplierDto: {
             address?: string | null;
             categories?: string[];
@@ -22234,7 +22478,8 @@ export interface components {
             /**
              * @description What the image is for; sets the stored size. `avatar` (default) is fitted
              *     within 512 px, `catalog` within 1600 px, `floor_plan` (a floor area's
-             *     background photo or blueprint) within 2400 px.
+             *     background photo or blueprint) within 2400 px. Guest page covers have
+             *     their own business-scoped route (`POST …/storefront/cover`).
              * @default avatar
              * @enum {string}
              */
@@ -36235,6 +36480,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AggregatorSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    StorefrontSettingsController_uploadCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["StorefrontCoverUploadDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadedImageResponseDto"];
+                };
+            };
+            /** @description IMAGE_TOO_LARGE (over 5 MB) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description IMAGE_TYPE_NOT_ALLOWED (not JPEG, PNG or WebP) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StorefrontSettingsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorefrontSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    StorefrontSettingsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateStorefrontSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorefrontSettingsResponseDto"];
                 };
             };
         };

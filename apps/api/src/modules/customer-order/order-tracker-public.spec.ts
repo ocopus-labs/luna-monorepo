@@ -234,6 +234,64 @@ describe('order tracker fields (BE-PUB-07)', () => {
   });
 });
 
+describe('order tracker guest page slice (GC1)', () => {
+  it('carries only the theme and social links, from the same business read', async () => {
+    const { service, prisma } = setup(
+      orderRow(),
+      business({
+        settings: {
+          palette: 'graphite',
+          storefront: {
+            theme: { accent: '#ffd400', mode: 'light', font: 'rounded' },
+            social: { instagram: '@chaipoint', whatsapp: '98765 43210' },
+            announcement: { text: 'Closed Monday', surfaces: ['online'] },
+            cover: {
+              url: 'https://res.cloudinary.com/luna/image/upload/v1/storefront-covers/r-1/c.jpg',
+              alt: '',
+            },
+          },
+        },
+      }),
+    );
+    const res = await service.getOrderByToken('tok', NOW);
+    expect(Object.keys(res.storefront).sort()).toEqual(['social', 'theme']);
+    expect(res.storefront.theme).toMatchObject({
+      mode: 'light',
+      font: 'rounded',
+      basePalette: 'graphite',
+    });
+    expect(res.storefront.theme.accent).not.toBeNull();
+    expect(res.storefront.social).toEqual([
+      { platform: 'instagram', url: 'https://www.instagram.com/chaipoint/' },
+      { platform: 'whatsapp', url: 'https://wa.me/919876543210' },
+    ]);
+    // No extra query: one business read, as before.
+    expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it('a business with no Guest pages settings gets the plain defaults, and the business block is unchanged', async () => {
+    const { service } = setup(orderRow());
+    const res = await service.getOrderByToken('tok', NOW);
+    expect(res.storefront).toEqual({
+      theme: {
+        mode: 'auto',
+        font: 'default',
+        basePalette: 'graphite',
+        accent: null,
+      },
+      social: [],
+    });
+    expect(res.business).toEqual({
+      name: 'Chai Point',
+      slug: 'chai-point',
+      logo: null,
+      palette: 'graphite',
+      timezone: 'Asia/Kolkata',
+      hasPublicBoard: true,
+    });
+  });
+});
+
 describe('order tracker retention (BE-PUB-08, D10)', () => {
   it('is 30 days', () => {
     expect(ORDER_TRACKING_TTL_DAYS).toBe(30);

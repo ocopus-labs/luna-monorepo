@@ -80,6 +80,7 @@ import { DeliveryModule } from './modules/delivery';
 import { WaitlistModule } from './modules/waitlist';
 import { PurchaseOrderModule } from './modules/purchase-order';
 import { AggregatorModule } from './modules/aggregator';
+import { StorefrontModule } from './modules/storefront';
 import { DailySummaryModule } from './modules/daily-summary';
 import { AccountingModule } from './modules/accounting';
 import { PaymentCredentialsModule } from './modules/payment-credentials';
@@ -208,6 +209,7 @@ import { RetentionModule } from './modules/retention';
     WaitlistModule,
     PurchaseOrderModule,
     AggregatorModule,
+    StorefrontModule,
     DailySummaryModule,
     AccountingModule,
     PaymentCredentialsModule,

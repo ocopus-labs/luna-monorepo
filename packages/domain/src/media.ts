@@ -11,7 +11,19 @@
  * (`tools/cloudinary/allow-presets.mjs`).
  */
 
-export const IMAGE_PRESETS = ['thumb', 'tile', 'hero', 'logo', 'avatar', 'print', 'floor', 'row'] as const;
+export const IMAGE_PRESETS = [
+  'thumb',
+  'tile',
+  'hero',
+  'logo',
+  'avatar',
+  'print',
+  'floor',
+  'row',
+  'cover',
+  'coverWide',
+  'og',
+] as const;
 export type ImagePreset = (typeof IMAGE_PRESETS)[number];
 export type ImageDpr = 1 | 2;
 
@@ -51,6 +63,15 @@ export const IMAGE_PRESET_SPECS: Readonly<Record<ImagePreset, ImagePresetSpec>> 
   floor: { w1: 1600, h1: 1600, w2: 2400, h2: 2400, transformation: (w) => `c_limit,w_${w}/${FA}` },
   /** Guest menu rows (QR and online ordering): a 112 CSS px square (perf-plan §2.6). */
   row: { w1: 112, h1: 112, w2: 224, h2: 224, transformation: (w, h) => `c_fill,g_auto,h_${h},w_${w}/${FA}` },
+  /**
+   * Guest page cover on phones (guest-customization-plan §4.7): 2:1, content-
+   * aware crop. Uploads are limited to 2400 px (`storefront_cover`).
+   */
+  cover: { w1: 720, h1: 360, w2: 1440, h2: 720, transformation: (w) => `ar_2:1,c_fill,g_auto,w_${w}/${FA}` },
+  /** The same cover from 1024 px up: a 4:1 band. */
+  coverWide: { w1: 1280, h1: 320, w2: 2560, h2: 640, transformation: (w) => `ar_4:1,c_fill,g_auto,w_${w}/${FA}` },
+  /** Share card (`og:image`): WhatsApp and Facebook previews want a JPEG. One size. */
+  og: { w1: 1200, h1: 630, transformation: () => 'ar_1.91,c_fill,g_auto,w_1200/f_jpg,q_auto' },
 });
 
 /** The canonical transformation string for one preset at one DPR. */

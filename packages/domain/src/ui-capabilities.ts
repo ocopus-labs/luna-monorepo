@@ -333,6 +333,9 @@ export const UI_CAPABILITIES = {
   'settings.tax.write': op('tax/settings', 'PUT'),
   'settings.onlineOrdering.read': op('online-ordering/settings'),
   'settings.onlineOrdering.write': op('online-ordering/settings', 'PUT'),
+  // Settings › Guest pages (GC1): owners and managers (STOREFRONT_EDITOR_ROLES).
+  'settings.storefront.read': op('storefront/settings'),
+  'settings.storefront.write': op('storefront/settings', 'PUT'),
   'settings.kitchen.read': op('kitchen-stations'),
   'settings.kitchen.write': op('kitchen-stations', 'POST'),
   'settings.loyalty.read': op('loyalty/settings'),

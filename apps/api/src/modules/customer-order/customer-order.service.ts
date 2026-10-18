@@ -1,3 +1,4 @@
+import { publicStorefront, trackerStorefront } from 'src/lib/storefront';
 import { validateRegistrationNumber } from 'src/modules/tax/utils/tax-validators';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitOrderAwaitingApproval } from 'src/lib/events/push.events';
@@ -338,6 +339,7 @@ export class CustomerOrderService {
     tableNumber?: string,
     tableToken?: string,
     device?: QrDevice,
+    now: Date = new Date(),
   ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
@@ -352,6 +354,11 @@ export class CustomerOrderService {
         settings: true,
         currency: true,
         enabledFeatures: true,
+        // The guest page slice (GC1): announcement window on the outlet's
+        // clock, and the business's own address/contact where shown.
+        timezone: true,
+        address: true,
+        contact: true,
       },
     });
 
@@ -445,6 +452,8 @@ export class CustomerOrderService {
           upi: !!(upi?.enabled && upi.vpa),
         },
       },
+      // Guest page look and links (GC1), from the row above: no extra query.
+      storefront: publicStorefront(restaurant, 'table', now),
     };
   }
 
@@ -1229,6 +1238,8 @@ export class CustomerOrderService {
         // "It's on the screen by the counter too" (brief §5.1.2).
         hasPublicBoard: resolveDisplaySettings(settings).publicBoard,
       },
+      // The guest page theme and social links (GC1), from the row above.
+      storefront: trackerStorefront(business),
     };
   }
 

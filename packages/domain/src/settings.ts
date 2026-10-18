@@ -48,6 +48,8 @@ export const SETTINGS_SECTIONS = [
   'offline',
   /** `settings.privacy`: the guest privacy contact and notice URL (compliance PR-5). */
   'privacy',
+  /** `settings.storefront`: guest page look, links and announcement (`PUT …/storefront/settings`, GC1). */
+  'storefront',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 

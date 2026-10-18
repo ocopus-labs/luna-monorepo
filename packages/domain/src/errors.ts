@@ -1325,6 +1325,35 @@ export const ERROR_CODES = {
     description:
       'Someone else saved this settings section since you loaded it (`expectedVersion` is stale). `details` = {section, currentVersion}. Reload the section, then reapply your changes.',
   },
+  STOREFRONT_LINK_INVALID: {
+    httpStatus: 400,
+    area: 'business',
+    description:
+      'Settings › Guest pages: a social or extra link is not a usable https URL for its platform (scheme, userinfo, port, IP or local host, path, length). `details` = {field}.',
+  },
+  STOREFRONT_LINK_HOST_NOT_ALLOWED: {
+    httpStatus: 400,
+    area: 'business',
+    description:
+      "Settings › Guest pages: the link's host isn't allowed there: not the platform's own host for a social link, or an aggregator (Zomato/Swiggy) or the staff app's own host. `details` = {field}.",
+  },
+  STOREFRONT_IMAGE_NOT_OURS: {
+    httpStatus: 400,
+    area: 'business',
+    description:
+      "Settings › Guest pages: the cover isn't a versioned image on our own cloud in THIS business's `storefront-covers/<businessId>/` folder (upload it with `POST …/storefront/cover`). `details` = {field}.",
+  },
+  STOREFRONT_ACCENT_INVALID: {
+    httpStatus: 400,
+    area: 'business',
+    description: 'Settings › Guest pages: the accent is not a `#rrggbb` colour. `details` = {field}.',
+  },
+  STOREFRONT_FEATURED_UNKNOWN_ITEM: {
+    httpStatus: 400,
+    area: 'business',
+    description:
+      "Settings › Guest pages: a featured item id isn't on this business's menu. `details` = {itemIds} (the unknown ones).",
+  },
   BUSINESS_HOURS_INVALID: {
     httpStatus: 400,
     area: 'business',

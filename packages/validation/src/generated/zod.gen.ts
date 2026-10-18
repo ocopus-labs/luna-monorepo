@@ -4025,14 +4025,6 @@ export const zGuestPrivacyContactDto = z.object({
     phone: z.string().nullable()
 });
 
-export const zGuestPrivacyResponseDto = z.object({
-    business: zGuestPrivacyBusinessDto,
-    contact: zGuestPrivacyContactDto,
-    noticeUrl: z.string().nullable(),
-    noticeVersion: z.string(),
-    uses: z.array(z.string())
-});
-
 export const zGuestServiceRequestDto = z.object({
     acknowledgedAt: z.string().nullable(),
     createdAt: z.string(),
@@ -7206,8 +7198,8 @@ export const zRecordCustomerConsentDto = z.object({
     attestation: z.boolean().optional(),
     channel: z.enum([
         'email',
-        'sms',
-        'whatsapp'
+        'whatsapp',
+        'sms'
     ]),
     noticeVersion: z.string().max(64).optional(),
     source: z.enum([
@@ -8766,6 +8758,193 @@ export const zStockTransactionDto = z.object({
 export const zStopImpersonationResponseDto = z.object({
     restored: z.boolean(),
     success: z.boolean()
+});
+
+export const zStorefrontAnnouncementDto = z.object({
+    endsAt: z.string().nullable(),
+    link: z.string().nullable(),
+    startsAt: z.string().nullable(),
+    surfaces: z.array(z.enum(['online', 'table'])),
+    text: z.string().min(1)
+});
+
+export const zStorefrontContactSourceDto = z.object({
+    email: z.string().nullable(),
+    phone: z.string().nullable(),
+    website: z.string().nullable()
+});
+
+export const zStorefrontContactVisibilityDto = z.object({
+    address: z.boolean(),
+    email: z.boolean(),
+    hours: z.boolean(),
+    map: z.boolean(),
+    phone: z.boolean()
+});
+
+export const zStorefrontCoverDto = z.object({
+    alt: z.string(),
+    url: z.string().nullable()
+});
+
+export const zStorefrontCoverUploadDto = z.object({
+    file: z.string().optional()
+});
+
+export const zStorefrontFeaturedDto = z.object({
+    itemIds: z.array(z.string().max(64)),
+    title: z.string().nullable()
+});
+
+export const zStorefrontLinkDto = z.object({
+    kind: z.enum([
+        'menu',
+        'booking',
+        'other'
+    ]),
+    label: z.string().min(1),
+    url: z.string()
+});
+
+export const zStorefrontOklchDto = z.object({
+    c: z.number(),
+    h: z.number(),
+    l: z.number()
+});
+
+export const zStorefrontAccentModeTokensDto = z.object({
+    accent: zStorefrontOklchDto,
+    accentForeground: zStorefrontOklchDto,
+    primary: zStorefrontOklchDto,
+    primaryForeground: zStorefrontOklchDto,
+    primaryInk: zStorefrontOklchDto,
+    ring: zStorefrontOklchDto
+});
+
+export const zStorefrontAccentTokensDto = z.object({
+    dark: zStorefrontAccentModeTokensDto,
+    light: zStorefrontAccentModeTokensDto
+});
+
+export const zPublicStorefrontThemeDto = z.object({
+    accent: zStorefrontAccentTokensDto.nullable(),
+    basePalette: z.enum([
+        'luna',
+        'ledger',
+        'graphite',
+        'stone'
+    ]),
+    font: z.enum([
+        'default',
+        'serif',
+        'rounded',
+        'geometric'
+    ]),
+    mode: z.enum([
+        'auto',
+        'light',
+        'dark'
+    ])
+});
+
+export const zPublicStorefrontThemeOnlyDto = z.object({
+    theme: zPublicStorefrontThemeDto
+});
+
+export const zGuestPrivacyResponseDto = z.object({
+    business: zGuestPrivacyBusinessDto,
+    contact: zGuestPrivacyContactDto,
+    noticeUrl: z.string().nullable(),
+    noticeVersion: z.string(),
+    storefront: zPublicStorefrontThemeOnlyDto,
+    uses: z.array(z.string())
+});
+
+export const zStorefrontDerivedDto = z.object({
+    accent: zStorefrontAccentTokensDto.nullable(),
+    accentFallback: z.boolean(),
+    basePalette: z.enum([
+        'luna',
+        'ledger',
+        'graphite',
+        'stone'
+    ]),
+    warnings: z.array(z.enum(['accent_near_status']))
+});
+
+export const zStorefrontPolicyDto = z.object({
+    poweredBy: z.boolean(),
+    poweredByRemovable: z.boolean()
+});
+
+export const zStorefrontSocialDto = z.object({
+    facebook: z.string().nullish(),
+    googleReviews: z.string().nullish(),
+    instagram: z.string().nullish(),
+    whatsapp: z.string().nullish(),
+    x: z.string().nullish(),
+    youtube: z.string().nullish()
+});
+
+export const zStorefrontSourcesDto = z.object({
+    address: z.string().nullable(),
+    contact: zStorefrontContactSourceDto,
+    description: z.string().nullable(),
+    hasMapPin: z.boolean(),
+    hoursConfigured: z.boolean(),
+    logo: z.string().nullable()
+});
+
+export const zStorefrontSurfaceTogglesDto = z.object({
+    cover: z.boolean(),
+    featured: z.boolean(),
+    quickActions: z.boolean()
+});
+
+export const zStorefrontSurfacesDto = z.object({
+    online: zStorefrontSurfaceTogglesDto,
+    table: zStorefrontSurfaceTogglesDto
+});
+
+export const zStorefrontThemeDto = z.object({
+    accent: z.string().max(16).nullable(),
+    basePalette: z.enum([
+        'luna',
+        'ledger',
+        'graphite',
+        'stone'
+    ]),
+    font: z.enum([
+        'default',
+        'serif',
+        'rounded',
+        'geometric'
+    ]),
+    mode: z.enum([
+        'auto',
+        'light',
+        'dark'
+    ])
+});
+
+export const zStorefrontSettingsViewDto = z.object({
+    about: z.string().nullable(),
+    announcement: zStorefrontAnnouncementDto.nullable(),
+    contactVisibility: zStorefrontContactVisibilityDto,
+    cover: zStorefrontCoverDto,
+    featured: zStorefrontFeaturedDto,
+    links: z.array(zStorefrontLinkDto),
+    social: zStorefrontSocialDto,
+    surfaces: zStorefrontSurfacesDto,
+    theme: zStorefrontThemeDto
+});
+
+export const zStorefrontSettingsResponseDto = z.object({
+    derived: zStorefrontDerivedDto,
+    policy: zStorefrontPolicyDto,
+    settings: zStorefrontSettingsViewDto,
+    sources: zStorefrontSourcesDto,
+    version: z.number()
 });
 
 export const zSubmitReviewDto = z.object({
@@ -10484,6 +10663,19 @@ export const zUpdateStationDto = z.object({
     isActive: z.boolean().optional(),
     name: z.string().max(50).optional(),
     sortOrder: z.number().gte(0).optional()
+});
+
+export const zUpdateStorefrontSettingsDto = z.object({
+    about: z.string().nullish(),
+    announcement: zStorefrontAnnouncementDto.nullish(),
+    contactVisibility: zStorefrontContactVisibilityDto.optional(),
+    cover: zStorefrontCoverDto.optional(),
+    expectedVersion: z.number().gte(0).optional(),
+    featured: zStorefrontFeaturedDto.optional(),
+    links: z.array(zStorefrontLinkDto).optional(),
+    social: zStorefrontSocialDto.optional(),
+    surfaces: zStorefrontSurfacesDto.optional(),
+    theme: zStorefrontThemeDto.optional()
 });
 
 export const zUpdateSupplierDto = z.object({
@@ -15804,6 +15996,28 @@ export const zAggregatorSettingsControllerUpdatePath = z.object({
 });
 
 export const zAggregatorSettingsControllerUpdateResponse = zAggregatorSettingsResponseDto;
+
+export const zStorefrontSettingsControllerUploadCoverBody = zStorefrontCoverUploadDto;
+
+export const zStorefrontSettingsControllerUploadCoverPath = z.object({
+    businessId: z.string()
+});
+
+export const zStorefrontSettingsControllerUploadCoverResponse = zUploadedImageResponseDto;
+
+export const zStorefrontSettingsControllerGetPath = z.object({
+    businessId: z.string()
+});
+
+export const zStorefrontSettingsControllerGetResponse = zStorefrontSettingsResponseDto;
+
+export const zStorefrontSettingsControllerUpdateBody = zUpdateStorefrontSettingsDto;
+
+export const zStorefrontSettingsControllerUpdatePath = z.object({
+    businessId: z.string()
+});
+
+export const zStorefrontSettingsControllerUpdateResponse = zStorefrontSettingsResponseDto;
 
 export const zSupplierControllerListPath = z.object({
     businessId: z.string()

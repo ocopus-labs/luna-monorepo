@@ -22,3 +22,11 @@ export const IMAGE_PURPOSE_CONFIG: Record<
   // A room photo or blueprint traced over on the floor plan editor.
   floor_plan: { folder: 'floor-plans', maxDimension: 2400 },
 };
+
+/**
+ * The guest page cover (Settings › Guest pages, GC1). Not a generic purpose:
+ * it is uploaded through the business-scoped `POST …/storefront/cover`, into
+ * `storefront-covers/<businessId>` (`storefrontCoverFolder`), so a saved
+ * cover always proves which business it belongs to.
+ */
+export const STOREFRONT_COVER_MAX_DIMENSION = 2400;

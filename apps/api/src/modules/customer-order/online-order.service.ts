@@ -1,3 +1,4 @@
+import { publicStorefront } from 'src/lib/storefront';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitOrderAwaitingApproval } from 'src/lib/events/push.events';
 import { emitSettingsChanged } from 'src/lib/events/settings.events';
@@ -305,7 +306,7 @@ export class OnlineOrderService {
     return { categories };
   }
 
-  async getOnlineConfig(slug: string) {
+  async getOnlineConfig(slug: string, now: Date = new Date()) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
       select: {
@@ -319,6 +320,10 @@ export class OnlineOrderService {
         settings: true,
         currency: true,
         timezone: true,
+        // The guest page info block (GC1): the business's own address and
+        // contact, shown only where the owner switched them on.
+        address: true,
+        contact: true,
       },
     });
 
@@ -423,6 +428,8 @@ export class OnlineOrderService {
         razorpay: razorpayGateway,
         dodo: { enabled: this.dodoService.isOrderPaymentConfigured() },
       },
+      // Guest page look and links (GC1), from the row above: no extra query.
+      storefront: publicStorefront(restaurant, 'online', now),
     };
   }
 
