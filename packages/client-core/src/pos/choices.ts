@@ -1,5 +1,6 @@
 import { m } from '@ocopus/i18n/messages';
 import type { PosItem, PosModifierGroup, PosOption } from './model';
+import { withoutLabel } from '../print/labels';
 
 /**
  * What the cashier picked for one line (PRD 03 §5.3): option **ids** only,
@@ -170,7 +171,7 @@ export function choiceLabels(item: PosItem, choices: LineChoices): string[] {
     name(item.spiceLevels, choices.spiceLevelId),
     ...choices.addOnIds.map((id) => name(item.addOns, id)),
     ...item.groups.flatMap((g) => (choices.groups[g.id] ?? []).map((id) => name(g.options, id))),
-    ...choices.removals.map((r) => `No ${r}`),
+    ...choices.removals.map((r) => withoutLabel(r)),
   ];
   return labels.filter((l): l is string => !!l);
 }

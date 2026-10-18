@@ -267,7 +267,7 @@ export function cancelReasonLabel(reason: string): string {
   return pick(ORDER_ITEM_CANCEL_REASON_LABELS[reason] ?? reason, CANCEL_REASONS[reason]);
 }
 
-/** "Dine-in", "Takeaway", … on screen. Printed KOTs and bills keep `ORDER_TYPE_LABELS` (English). */
+/** "Dine-in", "Takeaway", … on screen and on the browser KOT. Native KOTs word it in the printer's language (client-core `printedOrderType`); bills stay English. */
 export function orderTypeLabel(type: string | null | undefined): string {
   if (!type) return '';
   const english = (ORDER_TYPE_ENGLISH as Readonly<Record<string, string>>)[type] ?? type;

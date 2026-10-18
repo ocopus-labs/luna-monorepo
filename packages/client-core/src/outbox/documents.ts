@@ -1,6 +1,6 @@
 import type { ReceiptData } from '@ocopus/print';
 import { tillTrackingToken, type LocalOrder, type LocalOrderItem } from '@ocopus/domain/browser';
-import { orderOptionNames } from '../pos/model';
+import { orderOptionNames, orderOptionPicks, orderRemovals } from '../pos/model';
 import type { PosKot } from '../pos/documents';
 
 /**
@@ -40,7 +40,10 @@ export function localOrderLabel(
   if (order.dailyNumber != null) return String(order.dailyNumber);
   if (order.orderNumber) return order.orderNumber.split('-').pop() ?? order.orderNumber;
   if (order.localRef) return order.localRef;
-  const tail = order.id?.replace(/[^0-9a-z]/gi, '').slice(-4).toUpperCase();
+  const tail = order.id
+    ?.replace(/[^0-9a-z]/gi, '')
+    .slice(-4)
+    .toUpperCase();
   return tail ? `#${tail}` : '—';
 }
 
@@ -91,6 +94,8 @@ export function localKot(order: LocalOrder, opts: LocalKotOptions): PosKot | nul
         details: orderOptionNames(mods),
         note,
         categoryId: i.categoryId ?? null,
+        picks: orderOptionPicks(mods),
+        removals: orderRemovals(mods),
       };
     }),
   };
@@ -167,7 +172,8 @@ export function provisionalBillData(order: LocalOrder, opts: ProvisionalBillOpti
     ...(order.tableNumber && { tableName: order.tableNumber }),
     ...(opts.staffName && { captainName: opts.staffName }),
     items: items.map((i) => {
-      const details = orderOptionNames(i.modifiers ?? {});
+      // The bill's body is English (i18n decision D1), whatever the screen says.
+      const details = orderOptionNames(i.modifiers ?? {}, 'en');
       return {
         name: i.name,
         quantity: i.quantity,

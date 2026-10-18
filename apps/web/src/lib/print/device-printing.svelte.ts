@@ -16,6 +16,7 @@ import {
   type PolicyClient,
   type TillPrinter,
 } from '@ocopus/client-core';
+import { i18n } from '$lib/i18n/locale.svelte';
 import { IS_SPA } from '$lib/platform';
 import { readCache } from '$lib/local/store';
 
@@ -52,13 +53,55 @@ export function printRuntime(): PrintRuntime {
   return null;
 }
 
-/** A browser canvas for raster (bitmap) printers. */
-const createCanvas: CreateCanvas = (width, height) => {
+/** A browser canvas for raster (bitmap) printers and Hindi/Marathi lines. */
+export const createCanvas: CreateCanvas = (width, height) => {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   return canvas as unknown as ReturnType<CreateCanvas>;
 };
+
+let devanagari: Promise<void> | null = null;
+
+/**
+ * i18n PR 3: the bundled Noto Sans Devanagari (`$lib/i18n/devanagari.css`)
+ * has a `unicode-range`, so an English screen never downloaded it. A canvas
+ * doesn't trigger the download either, so load it (both weights the tickets
+ * use) before the first Devanagari line is drawn, or it comes out in a
+ * fallback face or as boxes. Once per app session; a failure retries next time.
+ */
+export function prepareDevanagari(): Promise<void> {
+  if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
+  devanagari ??= Promise.all([
+    document.fonts.load('22px "Noto Sans Devanagari Variable"', 'क्ष'),
+    document.fonts.load('bold 22px "Noto Sans Devanagari Variable"', 'क्ष'),
+  ]).then(
+    () => undefined,
+    () => {
+      devanagari = null;
+    },
+  );
+  return devanagari;
+}
+
+/** The till printer over a transport, with this device's language, canvas and fonts. */
+export function tillPrinterFor(
+  transport: NativePrintTransport,
+  config: () => DevicePrinterConfig,
+  timezone?: string,
+): TillPrinter {
+  return createTillPrinter({
+    transport,
+    config,
+    // KOTs in the printer's language, bills in English (client-core asks).
+    formatTimestamp: (at, locale) =>
+      formatDateTime(at, { locale, ...(timezone && { timeZone: timezone }) }),
+    ...(timezone && { timeZone: timezone }),
+    createCanvas,
+    locale: () => i18n.locale,
+    prepareFonts: prepareDevanagari,
+  });
+}
 
 class DevicePrinting {
   config = $state.raw<DevicePrinterConfig>(EMPTY_PRINTER_CONFIG);
@@ -103,13 +146,7 @@ class DevicePrinting {
     if (this.load().printers.length === 0) return null;
     const transport = await this.transport();
     if (!transport) return null;
-    return createTillPrinter({
-      transport,
-      config: () => this.config,
-      formatTimestamp: (at) => formatDateTime(at, { timeZone: timezone }),
-      timeZone: timezone,
-      createCanvas,
-    });
+    return tillPrinterFor(transport, () => this.config, timezone);
   }
 
   /**

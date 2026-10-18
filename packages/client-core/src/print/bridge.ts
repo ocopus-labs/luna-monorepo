@@ -1,3 +1,4 @@
+import type { LunaLocale } from '@ocopus/i18n';
 import { drawerKick, type CodepageMapping, type PaperWidth } from '@ocopus/print';
 
 /**
@@ -104,6 +105,11 @@ export interface ConfiguredPrinter {
   readonly mode: PrintMode;
   /** The printer family's code page table; default `epson`. */
   readonly codepageMapping?: CodepageMapping;
+  /**
+   * i18n PR 3: the language its kitchen tickets print in (and, on the receipt
+   * printer, the bill's local line). Absent = this device's language.
+   */
+  readonly language?: LunaLocale;
 }
 
 /** The brief's interface (native-apps-brief §4.5), by configured printer id. */

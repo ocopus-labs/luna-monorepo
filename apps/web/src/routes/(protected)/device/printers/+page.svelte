@@ -1,9 +1,7 @@
 <script lang="ts">
   import {
-    createTillPrinter,
     describeTarget,
     findSamePrinter,
-    formatDateTime,
     removePrinter,
     upsertPrinter,
     type ConfiguredPrinter,
@@ -24,13 +22,14 @@
     Switch,
     toast,
   } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import { onMount } from 'svelte';
   import { invalidate } from '$app/navigation';
   import AccountShell from '$lib/account/AccountShell.svelte';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { publicEnv } from '$lib/env';
-  import { devicePrinting, printRuntime } from '$lib/print/device-printing.svelte';
+  import { devicePrinting, printRuntime, tillPrinterFor } from '$lib/print/device-printing.svelte';
   import PrinterDialog from '$lib/print/PrinterDialog.svelte';
   import {
     TRANSPORT_ICONS,
@@ -93,11 +92,7 @@
   }
 
   function till() {
-    return createTillPrinter({
-      transport: transport!,
-      config: () => devicePrinting.config,
-      formatTimestamp: (at) => formatDateTime(at),
-    });
+    return tillPrinterFor(transport!, () => devicePrinting.config);
   }
 
   async function check(p: ConfiguredPrinter) {
@@ -179,6 +174,7 @@
   const setReceipt = (v: string) => save({ ...cfg, receiptPrinterId: v || null });
   const setKot = (v: string) => save({ ...cfg, kotPrinterId: v || null });
   const setDrawer = (on: boolean) => save({ ...cfg, cashDrawer: on });
+  const setBillLocal = (on: boolean) => save({ ...cfg, billLocalLine: on });
 
   const NONE = '';
   const receiptOptions = $derived([
@@ -333,6 +329,17 @@
             onValueChange={setReceipt}
             class="h-12"
           />
+        </Field.Root>
+        <Field.Root
+          orientation="horizontal"
+          disabled={!cfg.receiptPrinterId}
+          class="flex-nowrap items-start justify-between gap-6"
+        >
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <Field.Label>{m.print_setup_bill_local_label()}</Field.Label>
+            <Field.Description>{m.print_setup_bill_local_description()}</Field.Description>
+          </div>
+          <Switch bind:checked={() => cfg.billLocalLine, setBillLocal} class="mt-0.5" />
         </Field.Root>
         <Field.Root>
           <Field.Label>Kitchen tickets</Field.Label>

@@ -4,6 +4,8 @@ import type { Schema } from '@ocopus/contract';
 import {
   minorFromApi,
   orderOptionNames,
+  orderOptionPicks,
+  orderRemovals,
   parsePricing,
   type PosPricing,
   type TaxLine,
@@ -101,9 +103,11 @@ export interface ReceiptLine {
   readonly quantity: number;
   readonly unitMinor: bigint;
   readonly totalMinor: bigint;
-  /** Option names, then "No …" removals. */
+  /** Option names, then "No …" removals (English: the bill's body is English). */
   readonly details: readonly string[];
   readonly note: string | null;
+  /** PR 4's multilingual menu name (`{ hi: { name } }`), when the server sends it: the bill's local line. */
+  readonly translations?: unknown;
 }
 
 export interface ReceiptPayment {
@@ -199,8 +203,13 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
       quantity: l.quantity,
       unitMinor: m(l.unitPrice),
       totalMinor: m(l.totalPrice),
+      // The bill's body stays English (i18n decision D1).
       details: [...l.modifiers, ...l.removals.map((x) => `No ${x}`)],
       note: l.specialInstructions || null,
+      ...(() => {
+        const translations = (l as { translations?: unknown }).translations;
+        return translations !== undefined && translations !== null ? { translations } : {};
+      })(),
     })),
     discounts: receiptDiscounts(r, m),
     subtotalMinor: m(r.pricing.subtotal),
@@ -288,10 +297,19 @@ export interface PosKot {
   readonly items: readonly {
     readonly name: string;
     readonly quantity: number;
+    /** Picks then "No …" removals, in the screen's language (the browser KOT). */
     readonly details: readonly string[];
     readonly note: string | null;
     /** The menu category: routes the line to its station's printer (TAURI-05). */
     readonly categoryId: string | null;
+    /**
+     * i18n PR 3: `details` taken apart, so a printer in another language
+     * words the removals itself ("बिना onion"). Absent = print `details`.
+     */
+    readonly picks?: readonly string[];
+    readonly removals?: readonly string[];
+    /** PR 4's multilingual menu: `{ hi: { name }, mr: { name } }` when the server sends it. */
+    readonly translations?: unknown;
   }[];
 }
 
@@ -316,12 +334,16 @@ export function parseKot(raw: Schema<'KotPrintResponseDto'>): PosKot {
       .map((i) => {
         const mods = isRecord(i.modifiers) ? i.modifiers : {};
         const note = typeof mods.specialInstructions === 'string' ? mods.specialInstructions : '';
+        const translations = (i as { translations?: unknown }).translations;
         return {
           name: i.name,
           quantity: i.quantity,
           details: orderOptionNames(mods),
           note: note || null,
           categoryId: i.categoryId || null,
+          picks: orderOptionPicks(mods),
+          removals: orderRemovals(mods),
+          ...(translations !== undefined && translations !== null && { translations }),
         };
       }),
   };

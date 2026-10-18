@@ -29,7 +29,20 @@ export {
   type DevicePrinterConfig,
 } from './config';
 export { routeKot, type KotLine, type KotRouting, type KotTicketRoute } from './routing';
-export { kotDataFromPosKot, receiptDataFromPosReceipt, type KotDocumentOptions } from './documents';
+export {
+  kotDataFromPosKot,
+  receiptDataFromPosReceipt,
+  type KotDocumentOptions,
+  type ReceiptDocumentOptions,
+} from './documents';
+export {
+  kotLabels,
+  kotPrintedName,
+  localThanks,
+  printedOrderType,
+  translatedName,
+  withoutLabel,
+} from './labels';
 export {
   createTillPrinter,
   type KotPrintOutcome,
@@ -44,6 +57,8 @@ export {
   PAPER_WIDTHS,
   bytesToBase64,
   drawerKick,
+  KOT_LABELS_EN,
+  encodeHybrid,
   encodeKot,
   encodeReceipt,
   isPaperWidth,
