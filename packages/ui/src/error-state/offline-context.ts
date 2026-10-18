@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import { getContext, setContext } from 'svelte';
 
 /**
@@ -24,8 +25,15 @@ export function getOfflineView(): OfflineView | undefined {
   return getContext<OfflineView | undefined>(KEY);
 }
 
-/** The notice's copy (one place, so the app and the tests agree). */
+/**
+ * The notice's copy (one place, so the app and the tests agree). Getters, so
+ * each read is in the current UI language.
+ */
 export const OFFLINE_NOT_SAVED = {
-  title: 'Not saved on this device yet',
-  message: 'Connect once to save it. It updates by itself when the internet is back.',
-} as const;
+  get title(): string {
+    return m.ui_offline_title();
+  },
+  get message(): string {
+    return m.ui_offline_message();
+  },
+};

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Label } from 'bits-ui';
   import type { Snippet } from 'svelte';
   import { cn } from '../utils';
@@ -30,6 +31,6 @@
   {@render children?.()}
   {#if field?.required}
     <span class="text-destructive" aria-hidden="true">*</span>
-    <span class="sr-only">(required)</span>
+    <span class="sr-only">{m.ui_field_required()}</span>
   {/if}
 </Label.Root>

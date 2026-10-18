@@ -1,0 +1,47 @@
+{
+  "name": "@ocopus/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "description": "UI messages (Paraglide JS 2 / inlang) for en, hi and mr, plus locale resolution and the formatting-locale split. Source-only: `build` compiles the messages into src/paraglide (gitignored), which Vite and the tests read.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./messages": {
+      "types": "./src/paraglide/messages.d.ts",
+      "default": "./src/paraglide/messages.js"
+    },
+    "./runtime": {
+      "types": "./src/paraglide/runtime.d.ts",
+      "default": "./src/paraglide/runtime.js"
+    },
+    "./server": {
+      "types": "./src/paraglide/server.d.ts",
+      "default": "./src/paraglide/server.js"
+    },
+    "./project.inlang": "./project.inlang/settings.json",
+    "./package.json": "./package.json",
+    "./paraglide.options": "./paraglide.options.mjs"
+  },
+  "scripts": {
+    "build": "node scripts/compile.mjs",
+    "i18n:compile": "node scripts/compile.mjs",
+    "i18n:check": "node scripts/check-messages.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "node scripts/check-messages.mjs",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@inlang/paraglide-js": "2.29.0",
+    "@inlang/plugin-m-function-matcher": "2.3.4",
+    "@inlang/plugin-message-format": "4.5.4",
+    "@ocopus/config": "workspace:*",
+    "@types/node": "^24.19.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.3"
+  }
+}

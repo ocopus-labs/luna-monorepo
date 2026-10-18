@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     ACCOUNT_API,
     toPresentedAuthError,
@@ -14,6 +15,7 @@
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import ProfilePhoto from '$lib/account/ProfilePhoto.svelte';
   import DisplayPreferences from '$lib/account/DisplayPreferences.svelte';
+  import AccountLanguage from '$lib/account/AccountLanguage.svelte';
   import { publicEnv } from '$lib/env';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { browserStaffAuth } from '$lib/session/staff';
@@ -144,6 +146,14 @@
   </SettingsSection>
 
   {#if ACCOUNT_API.displayPreferences}
+    <SettingsSection
+      id="language"
+      title={m.account_language_title()}
+      description={m.account_language_description()}
+    >
+      <AccountLanguage />
+    </SettingsSection>
+
     <SettingsSection
       id="region"
       title="Time zone and formats"

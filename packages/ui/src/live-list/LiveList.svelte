@@ -17,6 +17,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Button from '../button/Button.svelte';
   import StatusBadge from '../badge/StatusBadge.svelte';
   import Icon from '../icons/Icon.svelte';
@@ -106,7 +107,7 @@
             variant="link"
             size="sm"
             class="mb-2 ml-11 h-auto px-0 after:-inset-x-1 after:-inset-y-3"
-            onclick={item.onRetry}>Couldn’t load. Retry</Button
+            onclick={item.onRetry}>{m.ui_load_failed_retry()}</Button
           >
         {/if}
       </li>

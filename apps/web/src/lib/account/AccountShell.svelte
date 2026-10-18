@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import type { Snippet } from 'svelte';
   import {
     accountRowBanner,
@@ -21,6 +22,7 @@
   import DeletionBanner from './DeletionBanner.svelte';
   import { effectiveDeletion, type PendingDeletion } from './deletion.svelte';
   import { accountNav, activeAccountHref, bottomNavItems } from './nav';
+  import { accountGroupLabel, accountItemLabel, accountItemShort } from '$lib/i18n/labels';
   import { IS_SPA } from '$lib/platform';
   import { setAccountDateStyle } from './time.svelte';
 
@@ -45,7 +47,7 @@
   const bottom = $derived(
     bottomNavItems().map((item) => ({
       href: item.href,
-      label: item.short ?? item.label,
+      label: accountItemShort(item),
       icon: item.icon,
       active: item.href === activeHref,
     })),
@@ -106,11 +108,11 @@
 {#snippet nav(label: string, onclick?: (event: MouseEvent) => void)}
   <Sidebar.Nav {label}>
     {#each navGroups as group (group.id)}
-      <Sidebar.Group label={group.label ?? undefined}>
+      <Sidebar.Group label={accountGroupLabel(group)}>
         {#each group.items as item (item.href)}
           <Sidebar.Item
             href={item.href}
-            label={item.label}
+            label={accountItemLabel(item)}
             icon={item.icon}
             active={item.href === activeHref}
             {onclick}
@@ -130,12 +132,12 @@
     <a
       href="/dashboard"
       class="-m-1 self-start rounded-lg p-1 px-3 pt-2"
-      aria-label="{appName}, all businesses"
+      aria-label={m.shell_home_label({ app: appName })}
     >
       <Brand name={appName} />
     </a>
   {/snippet}
-  {#snippet railNav()}{@render nav('Account')}{/snippet}
+  {#snippet railNav()}{@render nav(m.shell_account_nav())}{/snippet}
   {#snippet railFooter()}
     {#if planCard}<PlanCard banner={planCard.banner} businessName={planCard.businessName} />{/if}
     <div class="border-t border-sidebar-border pt-2">
@@ -143,7 +145,11 @@
     </div>
   {/snippet}
   {#snippet mobileHeader()}
-    <a href="/dashboard" class="-m-1 rounded-lg p-1" aria-label="{appName}, all businesses">
+    <a
+      href="/dashboard"
+      class="-m-1 rounded-lg p-1"
+      aria-label={m.shell_home_label({ app: appName })}
+    >
       <Brand name={appName} />
     </a>
     <UserMenu {user} />
@@ -152,7 +158,7 @@
 </ShellPlanes>
 
 <BottomNav
-  label="Account"
+  label={m.shell_account_nav()}
   items={bottom}
   moreActive={moreOpen || (activeHref !== null && !bottom.some((i) => i.active))}
   moreExpanded={moreOpen}
@@ -174,7 +180,7 @@
       <Sheet.Description>{user.email}</Sheet.Description>
     </Sheet.Header>
     <div class="min-h-0 overflow-y-auto pb-4">
-      {@render nav('Account, all pages', navigateFromMore)}
+      {@render nav(m.shell_account_nav_all(), navigateFromMore)}
     </div>
   </Sheet.Content>
 </Sheet.Root>

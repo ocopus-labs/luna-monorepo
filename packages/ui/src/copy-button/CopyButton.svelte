@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import { cn } from '../utils';
   import { buttonVariants, type ButtonSize, type ButtonVariant } from '../button/variants';
@@ -24,7 +25,7 @@
 
   let {
     value,
-    label = 'Copy',
+    label,
     'aria-label': ariaLabel,
     variant = 'outline',
     size = 'sm',
@@ -48,7 +49,11 @@
   }
 
   const shown = $derived(
-    state === 'copied' ? 'Copied' : state === 'failed' ? "Couldn't copy" : label,
+    state === 'copied'
+      ? m.ui_copy_copied()
+      : state === 'failed'
+        ? m.ui_copy_failed()
+        : (label ?? m.common_copy()),
   );
 </script>
 
@@ -63,8 +68,8 @@
 </button>
 <span class="sr-only" role="status" aria-live="polite">
   {state === 'copied'
-    ? 'Copied to clipboard'
+    ? m.ui_copy_copied_announce()
     : state === 'failed'
-      ? "Couldn't copy to the clipboard"
+      ? m.ui_copy_failed_announce()
       : ''}
 </span>

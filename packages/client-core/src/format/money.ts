@@ -1,4 +1,4 @@
-import { LAUNCH_CONFIG } from '@ocopus/domain/browser';
+import { formattingLocale } from '@ocopus/i18n';
 
 /**
  * Money formatting (PRD 00 `FND-FR-56`, `FND-FR-81`). Amounts stay decimal
@@ -6,6 +6,11 @@ import { LAUNCH_CONFIG } from '@ocopus/domain/browser';
  * floats, and formatted with `Intl.NumberFormat` for any ISO 4217 code using
  * that currency's own minor digits. Launch locale is `en-IN` (lakh grouping),
  * but nothing here is INR-specific.
+ *
+ * Numbers never follow the UI language (i18n-plan §3.3): a Marathi screen
+ * still shows `₹12,34,567.50`, because `mr-IN` would print Devanagari digits
+ * with Western grouping. `formattingLocale()` maps every UI language (and a
+ * stray `hi-IN`/`mr-IN` passed as `locale`) to `en-IN`.
  */
 
 export type MoneyAmount = string | number | bigint;
@@ -51,7 +56,7 @@ export function formatMoney(
   currency: string,
   options: MoneyFormatOptions = {},
 ): string {
-  const locale = options.locale ?? LAUNCH_CONFIG.defaultLocale;
+  const locale = formattingLocale(options.locale);
   const value = normalise(amount);
   if (value === null) {
     options.onError?.(new TypeError(`Invalid money amount: ${String(amount)}`));
@@ -110,7 +115,7 @@ export function fromMinorUnits(minor: bigint, currency: string): string {
 export function formatPoints(points: number, options: { locale?: string; signed?: boolean } = {}): string {
   if (!Number.isFinite(points)) return '—';
   const n = Math.trunc(points);
-  const grouped = new Intl.NumberFormat(options.locale ?? LAUNCH_CONFIG.defaultLocale, {
+  const grouped = new Intl.NumberFormat(formattingLocale(options.locale), {
     maximumFractionDigits: 0,
   }).format(Math.abs(n));
   const sign = n < 0 ? '−' : options.signed && n > 0 ? '+' : '';
@@ -120,7 +125,7 @@ export function formatPoints(points: number, options: { locale?: string; signed?
 /** A count with `en-IN` grouping (`2,418`, `1,84,300`). */
 export function formatCount(n: number, options: { locale?: string } = {}): string {
   if (!Number.isFinite(n)) return '—';
-  return new Intl.NumberFormat(options.locale ?? LAUNCH_CONFIG.defaultLocale, {
+  return new Intl.NumberFormat(formattingLocale(options.locale), {
     maximumFractionDigits: 0,
   }).format(n);
 }

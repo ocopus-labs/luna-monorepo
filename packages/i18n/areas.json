@@ -1,0 +1,43 @@
+{
+  "$comment": "Message key areas (i18n-plan §3.1). Every key starts with one of these plus '_'. `shipped`: hi and mr must be complete (the check fails); otherwise missing translations only warn. `dynamic`: key prefixes looked up at runtime (`m[`nav_${id}`]`), so the unused-key check can't see their calls.",
+  "areas": {
+    "common": {
+      "shipped": true,
+      "description": "Words used across areas: Retry, Cancel, Save, Home."
+    },
+    "lang": {
+      "shipped": true,
+      "description": "The language picker and language names."
+    },
+    "shell": {
+      "shipped": true,
+      "description": "The app shell: rail, bottom nav, More sheet, switcher, user menu, notices."
+    },
+    "nav": { "shipped": true, "description": "Nav item and group labels." },
+    "error": {
+      "shipped": true,
+      "description": "Error pages and the status sentences."
+    },
+    "auth": {
+      "shipped": true,
+      "description": "Sign in, register, forgot password, verify email, auth errors and form rules."
+    },
+    "ui": {
+      "shipped": true,
+      "description": "@ocopus/ui built-ins: aria labels, empty and error states, the date stepper."
+    },
+    "format": {
+      "shipped": true,
+      "description": "client-core formatting words (just now)."
+    },
+    "device": {
+      "shipped": true,
+      "description": "Account › This device (the language override)."
+    },
+    "account": {
+      "shipped": true,
+      "description": "Account settings (the language preference)."
+    }
+  },
+  "dynamic": []
+}

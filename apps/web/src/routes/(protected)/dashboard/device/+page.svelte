@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     APP_MODE_LABELS,
     DEVICE_MODES,
@@ -21,6 +22,7 @@
   import { appLock } from '$lib/device/app-lock.svelte';
   import { devicePinsAvailable } from '$lib/offline/pin-bridge';
   import SavedDataSection from '$lib/device/SavedDataSection.svelte';
+  import LanguagePicker from '$lib/i18n/LanguagePicker.svelte';
   import { publicEnv } from '$lib/env';
   import { IS_SPA } from '$lib/platform';
   import { devicePrinting } from '$lib/print/device-printing.svelte';
@@ -317,6 +319,15 @@
     <DesktopSettings showStartup={!(shared && kioskMode && kiosk)} />
   {/if}
 {/if}
+
+<!-- The UI language for everyone on this device (i18n-plan §3.2): in a browser and in the apps. -->
+<SettingsSection
+  id="device-language"
+  title={m.device_language_title()}
+  description={m.device_language_description()}
+>
+  <LanguagePicker variant="device" />
+</SettingsSection>
 
 <!-- The device read cache (read-layer-brief §4.9): in a browser and in the apps. -->
 <SavedDataSection />

@@ -51,6 +51,18 @@
       ],
       "outputs": ["dist/**"]
     },
+    "@ocopus/i18n#build": {
+      "inputs": ["messages/**", "project.inlang/settings.json", "paraglide.options.mjs", "scripts/compile.mjs", "package.json"],
+      "outputs": ["src/paraglide/**"]
+    },
+    "@ocopus/i18n#typecheck": {
+      "dependsOn": ["build"],
+      "outputs": []
+    },
+    "@ocopus/i18n#test": {
+      "dependsOn": ["build"],
+      "outputs": []
+    },
     "web#build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "!**/*.test.ts", "!.env*", ".env.example"],

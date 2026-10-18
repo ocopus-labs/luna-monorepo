@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import { Combobox as ComboboxPrimitive } from 'bits-ui';
   import { cn } from '../utils';
@@ -34,8 +35,8 @@
   let {
     value = $bindable(''),
     options,
-    placeholder = 'Search…',
-    emptyText = 'No matches',
+    placeholder,
+    emptyText,
     name,
     disabled,
     required,
@@ -88,7 +89,7 @@
       aria-invalid={field?.invalid || undefined}
       autocomplete="off"
       spellcheck={false}
-      {placeholder}
+      placeholder={placeholder ?? m.ui_combobox_placeholder()}
       defaultValue={selected?.label ?? ''}
       oninput={(e) => {
         query = e.currentTarget.value;
@@ -97,7 +98,7 @@
       class={cn(inputClass, 'pr-11')}
     />
     <ComboboxPrimitive.Trigger
-      aria-label="Show options"
+      aria-label={m.ui_combobox_show()}
       class="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground"
     >
       <Icon name="chevrons-up-down" class="size-4" />
@@ -133,7 +134,9 @@
             {/snippet}
           </ComboboxPrimitive.Item>
         {:else}
-          <p class="px-3 py-3 text-sm text-muted-foreground">{emptyText}</p>
+          <p class="px-3 py-3 text-sm text-muted-foreground">
+            {emptyText ?? m.ui_combobox_empty()}
+          </p>
         {/each}
       </ComboboxPrimitive.Viewport>
     </ComboboxPrimitive.Content>

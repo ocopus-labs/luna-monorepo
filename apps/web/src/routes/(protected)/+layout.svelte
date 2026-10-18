@@ -1,11 +1,13 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import ImpersonationBanner from '$lib/shell/ImpersonationBanner.svelte';
   import PwaRoot from '$lib/pwa/PwaRoot.svelte';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { bindReadSession, watchReadCache } from '$lib/local/read-session';
   import { watchImageRefs } from '$lib/pwa/offline-images';
   import { readTelemetry, startReadTelemetry } from '$lib/local/telemetry';
+  import { syncAccountLocale } from '$lib/i18n/account-locale';
+  import { browserStaffClient } from '$lib/session/staff';
   import type { LayoutProps } from './$types';
 
   // The support-session banner (pa19) sits above every protected shell:
@@ -38,6 +40,12 @@
   );
   startReadTelemetry();
   $effect.pre(bind);
+  // The account's language (i18n): applied once the session loads, unless
+  // this device has its own; a choice made on the sign-in screen is saved.
+  $effect.pre(() => {
+    const saved = data.offline ? undefined : data.language;
+    if (saved !== undefined) untrack(() => void syncAccountLocale(saved, browserStaffClient));
+  });
 </script>
 
 <PwaRoot userId={data.user.id} />

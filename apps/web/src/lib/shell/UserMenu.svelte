@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Avatar, Button, ConfirmDialog, DropdownMenu, Icon, cn, toast } from '@ocopus/ui';
   import { offlineOutbox } from '$lib/offline/outbox.svelte';
   import { deviceProfile } from '$lib/device/profile.svelte';
@@ -44,7 +45,9 @@
       await signOutEverywhere(queryClient);
     } catch {
       signingOut = false;
-      toast.error("Couldn't sign out", { description: 'Check your connection and try again.' });
+      toast.error(m.shell_user_sign_out_failed(), {
+        description: m.shell_user_sign_out_failed_hint(),
+      });
     }
   }
 </script>
@@ -76,7 +79,11 @@
             >
           {/if}
         </span>
-        <span class="sr-only">{displayName}{roleLabel ? `, ${roleLabel}` : ''}, account menu</span>
+        <span class="sr-only"
+          >{roleLabel
+            ? m.shell_user_menu_label_role({ name: displayName, role: roleLabel })
+            : m.shell_user_menu_label({ name: displayName })}</span
+        >
         <span data-rail-hide class="contents"
           ><Icon
             name={wide ? 'chevrons-up-down' : 'chevron-down'}
@@ -93,45 +100,51 @@
         <span class="truncate font-normal">{user.email}</span>
       </DropdownMenu.GroupHeading>
       <DropdownMenu.Item onSelect={() => goto('/dashboard')}>
-        <Icon name="businesses" /> All businesses
+        <Icon name="businesses" />
+        {m.shell_all_businesses()}
       </DropdownMenu.Item>
       <DropdownMenu.Item onSelect={() => goto('/dashboard/settings')}>
-        <Icon name="profile" /> Account settings
+        <Icon name="profile" />
+        {m.shell_user_account_settings()}
       </DropdownMenu.Item>
       <DropdownMenu.Item onSelect={() => goto('/dashboard/billing')}>
-        <Icon name="billing" /> Plan and billing
+        <Icon name="billing" />
+        {m.shell_account_billing()}
       </DropdownMenu.Item>
       <!-- pwa-brief §6.8: order alerts are set per device, from Account › Notifications. -->
       <DropdownMenu.Item onSelect={() => goto('/dashboard/notifications#device')}>
-        <Icon name="notifications" /> Notifications on this device
+        <Icon name="notifications" />
+        {m.shell_user_device_notifications()}
       </DropdownMenu.Item>
       <DropdownMenu.Item onSelect={toggleTheme}>
-        <Icon name="theme" /> Switch theme (this device)
+        <Icon name="theme" />
+        {m.shell_user_switch_theme()}
       </DropdownMenu.Item>
       {#if install}
         <DropdownMenu.Item onSelect={startInstall} data-testid="install-app">
           {#if install === 'ios-sheet'}
-            <Icon name="add-square" /> Add to Home Screen
+            <Icon name="add-square" /> {m.shell_user_add_to_home()}
           {:else}
-            <Icon name="download" /> Install app
+            <Icon name="download" /> {m.shell_user_install()}
           {/if}
         </DropdownMenu.Item>
       {/if}
     </DropdownMenu.Group>
     <DropdownMenu.Separator />
     <DropdownMenu.Item variant="destructive" disabled={signingOut} onSelect={askSignOut}>
-      <Icon name="logout" /> Sign out
+      <Icon name="logout" />
+      {m.shell_user_sign_out()}
     </DropdownMenu.Item>
   </DropdownMenu.Content>
 </DropdownMenu.Root>
 
 <ConfirmDialog
   bind:open={unsentOpen}
-  title="Sales on this till haven't been sent"
+  title={m.shell_user_unsent_title()}
   description={deviceProfile.shared
-    ? `${unsent} ${unsent === 1 ? 'action is' : 'actions are'} still waiting to reach the server. They stay on this till and send when someone signs in here again. Sign out anyway?`
-    : `${unsent} ${unsent === 1 ? 'action is' : 'actions are'} still waiting to reach the server. They stay on this device and send when you sign in here again. Sign out anyway?`}
-  confirmLabel="Sign out"
+    ? m.shell_user_unsent_shared({ count: unsent })
+    : m.shell_user_unsent_personal({ count: unsent })}
+  confirmLabel={m.shell_user_sign_out()}
   tone="destructive"
   busy={signingOut}
   onConfirm={() => {

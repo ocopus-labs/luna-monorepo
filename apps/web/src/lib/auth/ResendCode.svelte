@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Button } from '@ocopus/ui';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
 
@@ -28,7 +29,7 @@
   let wasActive = false;
   $effect(() => {
     const active = countdown.active;
-    if (wasActive && !active) announcement = 'You can send a new code now.';
+    if (wasActive && !active) announcement = m.auth_resend_ready();
     wasActive = active;
   });
 
@@ -37,7 +38,7 @@
     try {
       if (await onResend()) {
         countdown.start(cooldownSeconds);
-        announcement = `You can send another code in ${cooldownSeconds} seconds.`;
+        announcement = m.auth_resend_wait({ seconds: cooldownSeconds });
       }
     } finally {
       sending = false;
@@ -46,7 +47,7 @@
 </script>
 
 <div class="flex items-center gap-1 text-sm text-muted-foreground">
-  <span>Didn't get it?</span>
+  <span>{m.auth_resend_prompt()}</span>
   <Button
     variant="link"
     size="sm"
@@ -55,7 +56,7 @@
     disabled={disabled || countdown.active}
     onclick={resend}
   >
-    {countdown.active ? `Send a new code in ${countdown.remaining} s` : 'Send a new code'}
+    {countdown.active ? m.auth_resend_in({ seconds: countdown.remaining }) : m.auth_resend()}
   </Button>
   <span class="sr-only" aria-live="polite">{announcement}</span>
 </div>

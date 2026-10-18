@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Tooltip from '../tooltip/Tooltip.svelte';
   import { cn } from '../utils';
 
@@ -37,16 +38,16 @@
     saved
       ? saved
       : state === 'live'
-        ? 'Live'
+        ? m.ui_connection_live()
         : state === 'connecting' || state === 'idle'
-          ? 'Connecting'
+          ? m.ui_connection_connecting()
           : state === 'reconnecting'
             ? pollSeconds
-              ? `Reconnecting · updating every ${pollSeconds} s`
-              : 'Reconnecting'
+              ? m.ui_connection_reconnecting_poll({ seconds: pollSeconds })
+              : m.ui_connection_reconnecting()
             : state === 'offline'
-              ? 'Offline'
-              : 'Live updates off',
+              ? m.ui_connection_offline()
+              : m.ui_connection_off(),
   );
   // Saved data on a live connection (a refetch failed) is a warning, not "Live".
   const tone = $derived(
@@ -58,7 +59,7 @@
   );
 </script>
 
-<Tooltip content={updated ? `${text}. Updated ${updated}` : text}>
+<Tooltip content={updated ? m.ui_connection_updated({ status: text, time: updated }) : text}>
   {#snippet trigger(props)}
     <span
       {...props}

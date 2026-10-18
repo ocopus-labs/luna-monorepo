@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Icon } from '@ocopus/ui';
   import {
     isAuthCode,
@@ -18,6 +19,8 @@
   import { publicEnv } from '$lib/env';
   import { alertText } from '$lib/forms/alert-text';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
   import { browserStaffAuth } from '$lib/session/staff';
 
@@ -114,16 +117,18 @@
 
   async function resend(): Promise<boolean> {
     const ok = await requestCode();
-    if (ok) notice = 'If the account exists, a new code is on its way.';
+    if (ok) notice = m.auth_forgot_resent();
     return ok;
   }
 </script>
 
-<svelte:head><title>Reset your password · {appName}</title></svelte:head>
+<svelte:head
+  ><title>{m.auth_page_title({ page: m.auth_forgot_title(), app: appName })}</title></svelte:head
+>
 
 {#if step === 'request'}
-  <AuthHeading title="Reset your password" focusKey={step} focusOnMount={stepChanged}>
-    Enter your account email. We'll send a 6-digit code you can use to set a new password.
+  <AuthHeading title={m.auth_forgot_title()} focusKey={step} focusOnMount={stepChanged}>
+    {m.auth_forgot_lead()}
   </AuthHeading>
 
   {#if failure}
@@ -131,12 +136,12 @@
       {alertText(failure, countdown.remaining)}
     </FormAlert>
   {:else if legacyLink}
-    <FormAlert tone="info" message="Reset links are no longer used. Request a code instead." />
+    <FormAlert tone="info" message={m.auth_forgot_legacy_link()} />
   {/if}
 
   <form method="post" class="flex flex-col gap-5" onsubmit={submitRequest} novalidate>
     <Field.Root>
-      <Field.Label>Email</Field.Label>
+      <Field.Label>{m.auth_email()}</Field.Label>
       <Input
         required
         type="email"
@@ -153,14 +158,16 @@
       <Field.Error message={email.error} />
     </Field.Root>
     <Button type="submit" block loading={submitting} disabled={countdown.active}>
-      {submitting ? 'Sending…' : 'Send code'}
+      {submitting ? m.auth_sending() : m.auth_send_code()}
     </Button>
   </form>
 {:else}
-  <AuthHeading title="Set a new password" focusKey={step} focusOnMount={stepChanged}>
-    If an account exists for <span class="font-medium break-all text-foreground"
-      >{email.value.trim()}</span
-    >, we sent a 6-digit code. It expires in 5&nbsp;minutes.
+  <AuthHeading title={m.auth_reset_title()} focusKey={step} focusOnMount={stepChanged}>
+    <RichText text={m.auth_reset_lead({ email: slot('email') })}>
+      {#snippet part()}<span class="font-medium break-all text-foreground"
+          >{email.value.trim()}</span
+        >{/snippet}
+    </RichText>
   </AuthHeading>
 
   {#if failure}
@@ -173,12 +180,12 @@
 
   <form method="post" class="flex flex-col gap-5" onsubmit={submitReset} novalidate>
     <Field.Root required>
-      <Field.Label>Code</Field.Label>
+      <Field.Label>{m.auth_code()}</Field.Label>
       <OtpInput bind:value={code.value} bind:ref={code.ref} autofocus={!stepChanged} />
       <Field.Error message={code.error} />
     </Field.Root>
     <Field.Root required>
-      <Field.Label>New password</Field.Label>
+      <Field.Label>{m.auth_new_password()}</Field.Label>
       <PasswordInput
         name="new-password"
         autocomplete="new-password"
@@ -189,11 +196,11 @@
       {#if password.error}
         <Field.Error message={password.error} />
       {:else}
-        <Field.Description>At least 8 characters.</Field.Description>
+        <Field.Description>{m.auth_password_hint()}</Field.Description>
       {/if}
     </Field.Root>
     <Field.Root required>
-      <Field.Label>Confirm new password</Field.Label>
+      <Field.Label>{m.auth_confirm_new_password()}</Field.Label>
       <PasswordInput
         name="confirm-password"
         autocomplete="new-password"
@@ -204,7 +211,7 @@
       <Field.Error message={confirm.error} />
     </Field.Root>
     <Button type="submit" block loading={submitting} disabled={countdown.active}>
-      {submitting ? 'Updating…' : 'Update password'}
+      {submitting ? m.auth_updating() : m.auth_update_password()}
     </Button>
   </form>
   <ResendCode onResend={resend} />
@@ -217,7 +224,8 @@
       code.reset('');
     }}
   >
-    <Icon name="arrow-left" /> Use a different email
+    <Icon name="arrow-left" />
+    {m.auth_different_email()}
   </Button>
 {/if}
 
@@ -226,6 +234,7 @@
     href="/login"
     class="inline-flex min-h-11 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
   >
-    <Icon name="arrow-left" class="size-4" /> Back to sign in
+    <Icon name="arrow-left" class="size-4" />
+    {m.auth_back_to_sign_in()}
   </a>
 </p>

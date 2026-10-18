@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { m } from '@ocopus/i18n/messages';
   export type StepState = 'done' | 'skipped' | 'current' | 'upcoming';
 
   export interface StepperStep {
@@ -11,11 +12,20 @@
     reachable?: boolean;
   }
 
+  /** Each state's words, read in the current UI language. */
   export const STEP_STATE_LABELS: Readonly<Record<StepState, string>> = {
-    done: 'Done',
-    skipped: 'Skipped',
-    current: 'Current step',
-    upcoming: 'Not started',
+    get done() {
+      return m.ui_stepper_done();
+    },
+    get skipped() {
+      return m.ui_stepper_skipped();
+    },
+    get current() {
+      return m.ui_stepper_current();
+    },
+    get upcoming() {
+      return m.ui_stepper_upcoming();
+    },
   };
 </script>
 
@@ -36,10 +46,10 @@
     class?: string;
   }
 
-  let { steps, label = 'Steps', onSelect, class: className }: Props = $props();
+  let { steps, label, onSelect, class: className }: Props = $props();
 </script>
 
-<nav aria-label={label} class={className}>
+<nav aria-label={label ?? m.ui_stepper_label()} class={className}>
   <ol class="flex flex-col gap-0.5">
     {#each steps as step, i (step.id)}
       {@const interactive = !!onSelect && (step.reachable ?? step.state !== 'upcoming')}

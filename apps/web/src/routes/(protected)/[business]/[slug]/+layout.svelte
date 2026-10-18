@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { roleName } from '$lib/i18n/labels';
   import { detectRuntime, disposeAgentStores, releaseBusiness } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import ApprovalAlerts from '$lib/orders/ApprovalAlerts.svelte';
@@ -277,7 +278,7 @@
       businesses={data.businesses}
       nav={shellNav ?? data.nav}
       user={data.user}
-      roleLabel={data.roleLabel}
+      roleLabel={roleName(data.context.role, data.roleLabel)}
       planBanner={data.planBanner}
       deletion={data.deletion}
       clock={data.clock}

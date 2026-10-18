@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { cn } from '../utils';
 
   interface Props {
@@ -7,7 +8,9 @@
     class?: string;
   }
 
-  let { label = 'Loading', class: className }: Props = $props();
+  let { label: given, class: className }: Props = $props();
+  // `null` = decorative (no status role); omitted = "Loading" in the UI language.
+  const label = $derived(given === undefined ? m.common_loading() : given);
 </script>
 
 <span

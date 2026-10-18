@@ -8,6 +8,8 @@
     disabled?: boolean;
     /** A true count shown after the label in a chip ("New 5"). */
     count?: number | null;
+    /** The label's own language when it differs from the page (`हिन्दी` in a language picker). */
+    lang?: string;
   }
 </script>
 
@@ -89,7 +91,9 @@
       )}
     >
       {#if option.icon}<Icon name={option.icon} class="size-4" />{/if}
-      {#if labelClass}<span class={labelClass}>{option.label}</span>{:else}{option.label}{/if}
+      {#if labelClass || option.lang}<span class={labelClass} lang={option.lang}
+          >{option.label}</span
+        >{:else}{option.label}{/if}
       {#if option.count !== undefined && option.count !== null}
         <span
           class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground/8 px-1.5 text-xs font-semibold tabular-nums"

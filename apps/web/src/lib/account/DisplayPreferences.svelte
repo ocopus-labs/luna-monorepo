@@ -19,8 +19,8 @@
   /**
    * Time zone and date/time formats (BE-36, PRD 01 AUTH-FR-24). They apply
    * to every date in the account area; inside a business, its own time zone
-   * wins (PRD 00 FND-FR-83). Language stays English (India) at launch, so
-   * there is no language picker.
+   * wins (PRD 00 FND-FR-83). The language has its own section
+   * (`AccountLanguage`), which saves and applies at once.
    */
   const client = browserStaffClient();
   const queryClient = useQueryClient();

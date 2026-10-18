@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import { cn } from '../utils';
 
@@ -66,7 +67,7 @@
 
 <div
   role="group"
-  aria-label="Quantity of {label}"
+  aria-label={m.ui_quantity_of({ item: label })}
   aria-hidden={pointerOnly || undefined}
   class={cn(
     'inline-flex items-center',
@@ -84,7 +85,9 @@
       removes && 'text-destructive',
       box,
     )}
-    aria-label={removes ? `Remove ${label}` : `One less ${label}`}
+    aria-label={removes
+      ? m.ui_quantity_remove({ item: label })
+      : m.ui_quantity_less({ item: label })}
     disabled={disabled || (atMin && !onRemove)}
     onclick={() => step(-1)}
   >
@@ -105,7 +108,7 @@
       'disabled:pointer-events-none disabled:opacity-40',
       box,
     )}
-    aria-label="One more {label}"
+    aria-label={m.ui_quantity_more({ item: label })}
     disabled={disabled || value >= max}
     onclick={() => step(1)}
   >

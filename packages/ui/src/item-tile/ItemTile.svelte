@@ -26,6 +26,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import type { Snippet } from 'svelte';
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import Icon from '../icons/Icon.svelte';
@@ -179,7 +180,7 @@
       <span class="absolute inset-0 flex items-center justify-center">
         <span
           class="rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-foreground shadow-xs backdrop-blur-sm"
-          >Sold out</span
+          >{m.ui_item_sold_out()}</span
         >
       </span>
     {/if}
@@ -201,9 +202,10 @@
 {#snippet priceLine()}
   <span class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
     {#if soldOut && variant !== 'photo'}
-      <span class="text-sm font-medium text-muted-foreground">Sold out</span>
+      <span class="text-sm font-medium text-muted-foreground">{m.ui_item_sold_out()}</span>
     {:else}
-      {#if qualifier === 'from'}<span class="text-xs text-muted-foreground">from</span>{/if}
+      {#if qualifier === 'from'}<span class="text-xs text-muted-foreground">{m.ui_item_from()}</span
+        >{/if}
       <span
         class={cn(
           'text-[1.0625rem] leading-6 font-bold tracking-tight tabular-nums',
@@ -269,7 +271,7 @@
       <span class="pr-8">{@render nameLine()}</span>
       {@render priceLine()}
     {/if}
-    {#if inCart > 0}<span class="sr-only">({inCart} on the order)</span>{/if}
+    {#if inCart > 0}<span class="sr-only">{m.ui_item_in_cart({ count: inCart })}</span>{/if}
   </button>
   {@render pill()}
   {#if actions}

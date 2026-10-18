@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import type { BillingBanner } from '@ocopus/client-core';
   import { Icon } from '@ocopus/ui';
 
@@ -30,6 +31,6 @@
   <span class="flex min-w-0 flex-col gap-0.5" data-rail-text>
     <span class="truncate text-xs font-medium opacity-80">{businessName}</span>
     <span class="font-semibold">{banner.title}</span>
-    <span class="font-medium underline underline-offset-4">Manage billing</span>
+    <span class="font-medium underline underline-offset-4">{m.shell_plan_manage_billing()}</span>
   </span>
 </a>

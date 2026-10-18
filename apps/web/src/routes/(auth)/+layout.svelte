@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import type { Snippet } from 'svelte';
   import { BRAND } from '@ocopus/brand';
   import { formatMoney } from '@ocopus/client-core';
@@ -30,44 +31,53 @@
   <div
     class="flex min-w-0 flex-col bg-background px-6 pt-6 pb-8 sm:rounded-[1.25rem] sm:px-10 sm:pt-8 sm:shadow-xs"
   >
-    <a href="/" class="-m-1 self-start rounded-lg p-1" aria-label="{appName} home">
+    <a
+      href="/"
+      class="-m-1 self-start rounded-lg p-1"
+      aria-label={m.auth_layout_home({ app: appName })}
+    >
       <Brand name={appName} />
     </a>
     <main class="flex flex-1 items-start justify-center pt-12 pb-10 sm:items-center sm:pt-10">
       <div class="flex w-full max-w-[400px] flex-col gap-6">
         {#if data.apiDown}
-          <Alert tone="warning" title="We can't reach the server right now">
-            You can still fill in the form. If signing in fails, try again in a minute.
+          <Alert tone="warning" title={m.auth_layout_api_down_title()}>
+            {m.auth_layout_api_down_body()}
           </Alert>
         {/if}
         {@render children()}
       </div>
     </main>
     <p class="text-xs text-muted-foreground">
-      <span>{appName} by {BRAND.company}</span>
+      <span>{m.auth_layout_byline({ app: appName, company: BRAND.company })}</span>
       <span aria-hidden="true" class="mx-1.5">·</span>
-      <a href="/terms" class="rounded-sm hover:text-foreground hover:underline">Terms</a>
+      <a href="/terms" class="rounded-sm hover:text-foreground hover:underline">{m.auth_terms()}</a>
       <span aria-hidden="true" class="mx-1.5">·</span>
-      <a href="/privacy" class="rounded-sm hover:text-foreground hover:underline">Privacy</a>
+      <a href="/privacy" class="rounded-sm hover:text-foreground hover:underline"
+        >{m.auth_privacy()}</a
+      >
       <span aria-hidden="true" class="mx-1.5">·</span>
-      <a href="/credits" class="rounded-sm hover:text-foreground hover:underline">Credits</a>
+      <a href="/credits" class="rounded-sm hover:text-foreground hover:underline"
+        >{m.auth_credits()}</a
+      >
     </p>
   </div>
 
   <aside
     class="relative hidden overflow-hidden rounded-[1.25rem] bg-accent-panel text-accent-panel-foreground lg:flex lg:flex-col lg:justify-center lg:px-14 lg:py-16 xl:px-20"
-    aria-label="About {appName}"
+    aria-label={m.auth_layout_about({ app: appName })}
   >
     <div class="max-w-md">
       <p class="text-[2.25rem] leading-[1.1] font-semibold tracking-[-0.035em] text-balance">
-        From the first order to the last bill of the night.
+        {m.auth_layout_headline()}
       </p>
       <p class="mt-5 text-base leading-7 text-pretty text-accent-panel-foreground/75">
-        Take orders at the counter or the table, send them to the kitchen and settle the bill in
-        rupees, with CGST and SGST worked out on every line.
+        {m.auth_layout_lead()}
       </p>
     </div>
 
+    <!-- A sample bill: bills print in English (i18n D1), so the illustration stays English. -->
+    <!-- i18n-ignore-start -->
     <div class="relative mt-12 w-full max-w-sm self-start" aria-hidden="true">
       <div
         class="absolute -right-12 -bottom-8 h-44 w-60 rounded-3xl hatch text-accent-panel-foreground/20"
@@ -117,5 +127,6 @@
         </p>
       </div>
     </div>
+    <!-- i18n-ignore-end -->
   </aside>
 </div>

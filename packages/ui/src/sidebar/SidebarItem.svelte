@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import type { IconName } from '../icons/registry';
   import Icon from '../icons/Icon.svelte';
   import { cn } from '../utils';
@@ -29,9 +30,9 @@
     icon,
     active = false,
     count = null,
-    countLabel = 'pending',
+    countLabel,
     locked = false,
-    lockedLabel = 'Upgrade required',
+    lockedLabel,
     onclick,
     class: className,
   }: Props = $props();
@@ -63,14 +64,14 @@
       <span class="contents" data-rail-hide
         ><Icon name="lock" class="size-4 shrink-0 text-muted-foreground" /></span
       >
-      <span class="sr-only">({lockedLabel})</span>
+      <span class="sr-only">({lockedLabel ?? m.ui_sidebar_locked()})</span>
     {:else if count && count > 0}
       <span
         data-rail-text
         class="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums"
       >
         {count > 99 ? '99+' : count}
-        <span class="sr-only">{countLabel}</span>
+        <span class="sr-only">{countLabel ?? m.ui_sidebar_pending()}</span>
       </span>
     {/if}
   </a>

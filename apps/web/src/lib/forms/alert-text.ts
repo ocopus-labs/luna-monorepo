@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import type { PresentedError } from '@ocopus/client-core';
 
 /**
@@ -8,8 +9,8 @@ import type { PresentedError } from '@ocopus/client-core';
 export function alertText(error: PresentedError, remainingSeconds: number): string {
   if (error.kind === 'rate-limited') {
     return remainingSeconds > 0
-      ? `Too many attempts. Try again in ${remainingSeconds} s.`
-      : 'Too many attempts. You can try again now.';
+      ? m.auth_rate_limited_wait({ seconds: remainingSeconds })
+      : m.auth_rate_limited_ready();
   }
   const text = error.message.trim();
   return /[.!?)]$/.test(text) ? text : `${text}.`;

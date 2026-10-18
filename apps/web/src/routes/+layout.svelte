@@ -1,5 +1,6 @@
 <script lang="ts">
   import '@fontsource-variable/inter';
+  import '$lib/i18n/devanagari.css';
   import '../app.css';
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
@@ -17,6 +18,7 @@
   import { installApiDownloads } from '$lib/files/save';
   import { IS_SPA } from '$lib/platform';
   import { rememberBootPalette } from '$lib/shell/theme';
+  import { i18n } from '$lib/i18n/locale.svelte';
 
   let { children }: { children: Snippet } = $props();
 
@@ -37,6 +39,9 @@
   // The Android app (NAT-03): back button, App Links and bar colours. A
   // lazy chunk, loaded only inside the app; the web build never fetches it.
   onMount(() => {
+    // The UI language (i18n): settle this device's chain, <html lang> and the
+    // server's cookie. Messages re-render from the rune; nothing re-mounts.
+    i18n.start();
     if (IS_SPA && detectRuntime() === 'capacitor-android') {
       void import('$lib/native/capacitor').then((native) => native.startCapacitorShell());
     }

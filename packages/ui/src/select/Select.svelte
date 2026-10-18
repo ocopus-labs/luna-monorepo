@@ -9,6 +9,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import { Select as SelectPrimitive } from 'bits-ui';
   import { cn } from '../utils';
@@ -41,7 +42,7 @@
   let {
     value = $bindable(''),
     options,
-    placeholder = 'Select…',
+    placeholder,
     name,
     disabled,
     required,
@@ -83,7 +84,7 @@
     class={cn(inputClass, 'cursor-pointer items-center justify-between gap-2 text-left', className)}
   >
     <span id={valueId} class={cn('truncate', !selected && 'text-muted-foreground')}>
-      {selected?.label ?? placeholder}
+      {selected?.label ?? placeholder ?? m.ui_select_placeholder()}
     </span>
     <Icon name="chevron-down" class="size-4 shrink-0 text-muted-foreground" />
   </SelectPrimitive.Trigger>

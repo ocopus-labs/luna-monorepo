@@ -286,6 +286,12 @@ describe('profile and deletion (AUTH-FR-23, -25, -26)', () => {
     });
   });
 
+  it('reads the saved UI language, null when the API sends none (i18n)', () => {
+    expect(parseProfile({ user: { id: 'u', language: 'mr-IN' } }).language).toBe('mr-IN');
+    expect(parseProfile({ user: { id: 'u' } }).language).toBeNull();
+    expect(parseProfile({ user: { id: 'u', language: 42 } }).language).toBeNull();
+  });
+
   it('dates a 202 without BE-12 fields from now, and clears on cancel', () => {
     const now = new Date('2026-10-06T10:00:00.000Z');
     expect(parseDeletionStatus({ message: 'ok' }, true, now)).toMatchObject({

@@ -1,6 +1,7 @@
 import type { Handle, HandleFetch, RequestEvent, ServerInit } from '@sveltejs/kit';
 import { dev } from '$app/environment';
 import { DEFAULT_BUSINESS_PALETTE, isBusinessPalette } from '@ocopus/domain/browser';
+import { paraglideMiddleware } from '@ocopus/i18n/server';
 import { serverConfig } from '$lib/server/env';
 import { routeByHost } from '$lib/server/host-routing';
 import { rememberWorkspace } from '$lib/server/launch';
@@ -51,20 +52,27 @@ export const handle: Handle = async ({ event, resolve }) => {
   if (event.request.method === 'GET' && !event.isDataRequest && host !== 'guest') {
     rememberWorkspace(event.cookies, event.url.pathname);
   }
-  const response = await resolve(event, {
-    // What openapi-fetch reads off a response a universal load fetched.
-    filterSerializedResponseHeaders: serializedLoadHeader,
-    // The business palette (captured from the tenant and setup loads' API
-    // reads in `handleFetch`) paints the first response, so it never
-    // flashes; everything else uses the default.
-    transformPageChunk: ({ html }) =>
-      html
-        .replace('%ocopus.palette%', event.locals.palette ?? DEFAULT_BUSINESS_PALETTE)
-        .replace(
-          '%ocopus.surface%',
-          event.locals.surfaceTheme ? `data-surface-theme="${event.locals.surfaceTheme}"` : '',
-        ),
-  });
+  // The UI language (i18n-plan §3.2): the `ocopus-locale` cookie the browser
+  // keeps in step with its resolved language, so the first paint is already
+  // in it. Messages rendered during this request read it from Paraglide's
+  // per-request AsyncLocalStorage, never a global.
+  const response = await paraglideMiddleware(event.request, ({ locale }) =>
+    resolve(event, {
+      // What openapi-fetch reads off a response a universal load fetched.
+      filterSerializedResponseHeaders: serializedLoadHeader,
+      // The business palette (captured from the tenant and setup loads' API
+      // reads in `handleFetch`) paints the first response, so it never
+      // flashes; everything else uses the default.
+      transformPageChunk: ({ html }) =>
+        html
+          .replace('%ocopus.lang%', locale)
+          .replace('%ocopus.palette%', event.locals.palette ?? DEFAULT_BUSINESS_PALETTE)
+          .replace(
+            '%ocopus.surface%',
+            event.locals.surfaceTheme ? `data-surface-theme="${event.locals.surfaceTheme}"` : '',
+          ),
+    }),
+  );
   response.headers.set('x-content-type-options', 'nosniff');
   const path = event.url.pathname;
   // By route id as well as path: on the guest host the store pages have

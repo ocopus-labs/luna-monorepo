@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import { Dialog as DialogPrimitive } from 'bits-ui';
   import type { Snippet } from 'svelte';
@@ -15,7 +16,7 @@
   let {
     ref = $bindable(null),
     class: className,
-    closeLabel = 'Close',
+    closeLabel,
     showClose = true,
     style,
     children,
@@ -120,7 +121,7 @@
         class="absolute top-2 right-2 z-20 inline-flex size-11 cursor-pointer items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
       >
         <Icon name="close" class="size-5" />
-        <span class="sr-only">{closeLabel}</span>
+        <span class="sr-only">{closeLabel ?? m.common_close()}</span>
       </DialogPrimitive.Close>
     {/if}
   </DialogPrimitive.Content>

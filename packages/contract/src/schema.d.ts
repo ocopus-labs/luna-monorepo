@@ -22352,6 +22352,8 @@ export interface components {
             id: string;
             /** @description Avatar URL (`POST /uploads/images` then Better Auth `update-user`). */
             image?: string;
+            /** @description Saved UI language (BCP 47, e.g. `hi-IN`); `en-IN` until the user picks one. */
+            language: string;
             name?: string;
             /**
              * @description Role in the user's most recently joined business, `staff` when none.
