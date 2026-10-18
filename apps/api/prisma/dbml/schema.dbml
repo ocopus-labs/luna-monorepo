@@ -40,6 +40,7 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   salesDailyDays sales_daily_days [not null]
   salesDailyEvents sales_daily_events [not null]
   auditLogs audit_logs [not null]
+  dataSubjectRequests data_subject_requests [not null]
   businessUsers business_users [not null]
   managerPins manager_pins [not null]
   teamInvitations team_invitations [not null]
@@ -169,6 +170,7 @@ the avatar delete, is still pending). A code only, never the message.
 Cleared when the erasure completes. Listed in the admin user detail.']
   deletionFailure String
   consentRecords consent_records [not null]
+  dataExportJobs data_export_jobs [not null]
   deviceTokens device_tokens [not null]
   agentSessions agent_sessions [not null]
   agentFeedback agent_feedback [not null]
@@ -3590,6 +3592,76 @@ Table security_incident_notices {
 notification tool). The recipient is a user id, never an address.'
 }
 
+Table data_subject_requests {
+  id String [pk]
+  reference String [unique, not null, note: '`DSR-YYYYMMDD-XXXX`, quoted to the requester.']
+  subjectKind String [not null, note: 'staff | end_customer | guest | unknown']
+  subjectId String [note: 'users.id, end_customers.id or customers.id (by subject_kind); null for an unidentified requester.']
+  restaurantId String [note: 'The restaurant answering as fiduciary (guest requests); null when Luna answers.']
+  kind String [not null, note: 'access | correction | erasure | grievance | nomination']
+  channel String [not null, note: 'self_service | web_form | email | phone | in_person | admin']
+  regime String [not null, default: 'dpdp', note: 'dpdp | gdpr']
+  status String [not null, default: 'open', note: 'pending_verification | open | in_progress | completed | rejected | withdrawn']
+  receivedAt DateTime [note: 'When the clock started (email verified, for the public form).']
+  dueAt DateTime
+  alertSentAt DateTime [note: 'When the 75 % alert went out.']
+  handledBy String [note: 'users.id of the person handling it.']
+  closedAt DateTime
+  resolution String [note: 'A code from DSR_RESOLUTIONS, never free text.']
+  auditRef String [note: '`audit_logs:<id>`, `platform_audit_logs:<id>` or `data_export_jobs:<id>`: the row that did the work.']
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants
+  intake privacy_request_intakes
+
+  Note: 'The data-subject request ledger (compliance PR-4): every access,
+correction, erasure, grievance and nomination request, its deadline
+(DPDP 90 days, GDPR 30 days: `DSR_DEADLINE_DAYS` in @ocopus/domain) and
+how it closed. No PII beyond the subject id: the public form\'s contact
+details live sealed in `privacy_request_intakes`.'
+}
+
+Table privacy_request_intakes {
+  requestId String [pk]
+  emailEnc String [not null, note: 'sealText(email)']
+  emailIndex String [not null, note: 'Blind index of the normalised email: per-address throttle only.']
+  nameEnc String
+  messageEnc String
+  restaurantHintEnc String [note: 'The restaurant the person named, as typed (sealed); resolved into restaurant_id when it matches.']
+  codeHash String [note: 'HMAC of the 6-digit code; null once verified.']
+  codeExpiresAt DateTime
+  attempts Int [not null, default: 0]
+  verifiedAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  request data_subject_requests [not null]
+
+  Note: 'What a person without an account typed into the public request form
+(compliance PR-4), sealed: the address to answer, their name and message.
+The email check (a one-time code, hashed) starts the request\'s clock.'
+}
+
+Table data_export_jobs {
+  id String [pk]
+  userId String [not null]
+  requestId String [note: 'The ledger row this export answers.']
+  status String [not null, default: 'queued', note: 'queued | running | ready | failed | expired']
+  tokenHash String [note: 'SHA-256 of the emailed link\'s token.']
+  contentEnc String [note: 'encryptField(base64(zip)); nulled on expiry.']
+  sizeBytes Int
+  error String [note: 'An error code, never a message.']
+  expiresAt DateTime
+  completedAt DateTime
+  downloadedAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  user users [not null]
+
+  Note: 'A staff data export (compliance PR-4, export v2): built in the
+background as a ZIP of JSON and CSV, kept encrypted until the emailed
+link expires (DATA_EXPORT_LINK_HOURS), downloadable only by its owner
+with the link\'s token.'
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -4058,3 +4130,9 @@ Ref: saved_reports.restaurantId > restaurants.id [delete: Cascade]
 Ref: sales_forecasts.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: security_incident_notices.incidentId > security_incidents.id [delete: Restrict]
+
+Ref: data_subject_requests.restaurantId > restaurants.id [delete: Set Null]
+
+Ref: privacy_request_intakes.requestId - data_subject_requests.id [delete: Cascade]
+
+Ref: data_export_jobs.userId > users.id [delete: Cascade]

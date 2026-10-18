@@ -65,6 +65,7 @@ export * from './sync-receipt';
 export * from './media';
 export * from './client-telemetry';
 export * from './incidents';
+export * from './privacy-requests';
 export * from './ui-capability-set';
 export type * from './capabilities';
 export type * from './can';

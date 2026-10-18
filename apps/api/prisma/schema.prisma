@@ -63,6 +63,7 @@ model Restaurant {
   salesDailyDays          SalesDailyDay[]
   salesDailyEvents        SalesDailyEvent[]
   auditLogs               AuditLog[]
+  dataSubjectRequests     DataSubjectRequest[]
   businessUsers           BusinessUser[]
   managerPins             ManagerPin[]
   teamInvitations         TeamInvitation[]
@@ -204,6 +205,7 @@ model User {
   deletionFailedAt       DateTime?               @map("deletion_failed_at")
   deletionFailure        String?                 @map("deletion_failure")
   consentRecords         ConsentRecord[]
+  dataExportJobs         DataExportJob[]
   deviceTokens           DeviceToken[]
   agentSessions          AgentSession[]
   agentFeedback          AgentFeedback[]
@@ -4603,4 +4605,106 @@ model SecurityIncidentNotice {
 
   @@index([incidentId, createdAt(sort: Desc)])
   @@map("security_incident_notices")
+}
+
+/// The data-subject request ledger (compliance PR-4): every access,
+/// correction, erasure, grievance and nomination request, its deadline
+/// (DPDP 90 days, GDPR 30 days: `DSR_DEADLINE_DAYS` in @ocopus/domain) and
+/// how it closed. No PII beyond the subject id: the public form's contact
+/// details live sealed in `privacy_request_intakes`.
+model DataSubjectRequest {
+  id           String                @id @default(uuid())
+  /// `DSR-YYYYMMDD-XXXX`, quoted to the requester.
+  reference    String                @unique
+  /// staff | end_customer | guest | unknown
+  subjectKind  String                @map("subject_kind")
+  /// users.id, end_customers.id or customers.id (by subject_kind); null for an unidentified requester.
+  subjectId    String?               @map("subject_id")
+  /// The restaurant answering as fiduciary (guest requests); null when Luna answers.
+  restaurantId String?               @map("restaurant_id")
+  /// access | correction | erasure | grievance | nomination
+  kind         String
+  /// self_service | web_form | email | phone | in_person | admin
+  channel      String
+  /// dpdp | gdpr
+  regime       String                @default("dpdp")
+  /// pending_verification | open | in_progress | completed | rejected | withdrawn
+  status       String                @default("open")
+  /// When the clock started (email verified, for the public form).
+  receivedAt   DateTime?             @map("received_at")
+  dueAt        DateTime?             @map("due_at")
+  /// When the 75 % alert went out.
+  alertSentAt  DateTime?             @map("alert_sent_at")
+  /// users.id of the person handling it.
+  handledBy    String?               @map("handled_by")
+  closedAt     DateTime?             @map("closed_at")
+  /// A code from DSR_RESOLUTIONS, never free text.
+  resolution   String?
+  /// `audit_logs:<id>`, `platform_audit_logs:<id>` or `data_export_jobs:<id>`: the row that did the work.
+  auditRef     String?               @map("audit_ref")
+  createdAt    DateTime              @default(now()) @map("created_at")
+  updatedAt    DateTime              @updatedAt @map("updated_at")
+  restaurant   Restaurant?           @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  intake       PrivacyRequestIntake?
+
+  @@index([createdAt(sort: Desc)])
+  @@index([status, dueAt])
+  @@index([restaurantId, createdAt(sort: Desc)])
+  @@index([subjectKind, subjectId])
+  @@map("data_subject_requests")
+}
+
+/// What a person without an account typed into the public request form
+/// (compliance PR-4), sealed: the address to answer, their name and message.
+/// The email check (a one-time code, hashed) starts the request's clock.
+model PrivacyRequestIntake {
+  requestId     String             @id @map("request_id")
+  /// sealText(email)
+  emailEnc      String             @map("email_enc")
+  /// Blind index of the normalised email: per-address throttle only.
+  emailIndex    String             @map("email_index")
+  nameEnc       String?            @map("name_enc")
+  messageEnc    String?            @map("message_enc")
+  /// The restaurant the person named, as typed (sealed); resolved into restaurant_id when it matches.
+  restaurantHintEnc String?        @map("restaurant_hint_enc")
+  /// HMAC of the 6-digit code; null once verified.
+  codeHash      String?            @map("code_hash")
+  codeExpiresAt DateTime?          @map("code_expires_at")
+  attempts      Int                @default(0)
+  verifiedAt    DateTime?          @map("verified_at")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  request       DataSubjectRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([emailIndex, createdAt(sort: Desc)])
+  @@map("privacy_request_intakes")
+}
+
+/// A staff data export (compliance PR-4, export v2): built in the
+/// background as a ZIP of JSON and CSV, kept encrypted until the emailed
+/// link expires (DATA_EXPORT_LINK_HOURS), downloadable only by its owner
+/// with the link's token.
+model DataExportJob {
+  id           String    @id @default(uuid())
+  userId       String    @map("user_id")
+  /// The ledger row this export answers.
+  requestId    String?   @map("request_id")
+  /// queued | running | ready | failed | expired
+  status       String    @default("queued")
+  /// SHA-256 of the emailed link's token.
+  tokenHash    String?   @map("token_hash")
+  /// encryptField(base64(zip)); nulled on expiry.
+  contentEnc   String?   @map("content_enc")
+  sizeBytes    Int?      @map("size_bytes")
+  /// An error code, never a message.
+  error        String?
+  expiresAt    DateTime? @map("expires_at")
+  completedAt  DateTime? @map("completed_at")
+  downloadedAt DateTime? @map("downloaded_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, expiresAt])
+  @@map("data_export_jobs")
 }

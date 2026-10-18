@@ -353,6 +353,8 @@ export const NON_PROVIDER_ENV: readonly string[] = [
   'DESKTOP_UPDATE_',
   'EMAIL_MARK_URL',
   'FIELD_ENCRYPTION_',
+  // Where privacy requests and their alerts go (compliance PR-4).
+  'GRIEVANCE_OFFICER_EMAIL',
   'HTTP_',
   'LOG_LEVELS',
   'MARKETING_URL',
@@ -362,6 +364,7 @@ export const NON_PROVIDER_ENV: readonly string[] = [
   // Our own seller identity on platform invoices.
   'PLATFORM_',
   'PORT',
+  'PRIVACY_ADMIN_EMAIL',
   // Our own retention sweeps (compliance PR-3).
   'RETENTION_',
   'SECURITY_CONTACT_EMAIL',
