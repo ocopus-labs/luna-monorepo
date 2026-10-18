@@ -18,6 +18,7 @@
   import ReceiptDocument from './ReceiptDocument.svelte';
   import { aggregatorPayee } from '@ocopus/domain/browser';
   import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Paid, in the same place the payment was taken (pos-redesign-brief §9).
@@ -57,7 +58,7 @@
   }: Props = $props();
 
   const client = browserStaffClient();
-  const m = (minor: bigint) => money(minor, order.currency);
+  const fmt = (minor: bigint) => money(minor, order.currency);
   const number = $derived(order.orderNumber);
   const short = $derived(callNumber(order));
   /** AG-05: "Paid to Swiggy" for an app order (the app collected the money). */
@@ -87,11 +88,11 @@
     printingReceipt = true;
     try {
       if (await printReceiptOnDevice(receipt, timezone)) {
-        toast.success('Receipt printing');
+        toast.success(m.pos_success_receipt_printing());
         return;
       }
     } catch (e) {
-      toast.error("Couldn't print the receipt", { description: failureMessage(e) });
+      toast.error(m.pos_success_print_failed(), { description: failureMessage(e) });
       return;
     } finally {
       printingReceipt = false;
@@ -110,10 +111,10 @@
     sending = true;
     try {
       await sendReceipt(client, businessId, order.id, sendOpen, recipient.trim());
-      toast.success('Receipt emailed');
+      toast.success(m.pos_success_receipt_emailed());
       sendOpen = null;
     } catch (e) {
-      toast.error("Couldn't send the receipt", { description: toPresentedError(e).message });
+      toast.error(m.pos_success_send_failed(), { description: toPresentedError(e).message });
     } finally {
       sending = false;
     }
@@ -123,7 +124,7 @@
 <div
   class="flex h-full min-h-0 animate-panel-in flex-col bg-canvas"
   role="region"
-  aria-label="Paid"
+  aria-label={m.pos_success_region()}
 >
   <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-8 sm:px-8">
     <div class="m-auto flex w-full max-w-xl flex-col gap-7">
@@ -145,13 +146,13 @@
           </svg>
         </span>
         <p class="mt-2 text-base font-medium text-success">
-          {appName ? `Paid to ${appName}` : 'Paid'}
-          <span class="tabular-nums">{m(order.pricing.totalMinor)}</span>
+          {appName ? m.pos_success_paid_to({ app: appName }) : m.pos_success_paid()}
+          <span class="tabular-nums">{fmt(order.pricing.totalMinor)}</span>
         </p>
         <h2 class="text-[2rem] leading-10 font-bold tracking-tight text-foreground">
-          Order {short}
+          {m.pos_order_short({ number: short })}
         </h2>
-        <p class="text-sm text-muted-foreground">Order number {number}</p>
+        <p class="text-sm text-muted-foreground">{m.pos_success_order_number({ number })}</p>
         {#if order.channel}
           <AppOrderChip channel={order.channel} externalOrderId={order.externalOrderId} />
         {/if}
@@ -162,10 +163,10 @@
           class="flex flex-col items-center gap-1 rounded-3xl bg-success-soft px-6 py-6 text-center text-success-soft-foreground"
           aria-live="polite"
         >
-          <span class="text-base font-medium">Change to give</span>
+          <span class="text-base font-medium">{m.pos_success_change()}</span>
           <span
             class="text-[3rem] leading-[3.5rem] font-bold tracking-tight tabular-nums"
-            data-change>{m(changeMinor)}</span
+            data-change>{fmt(changeMinor)}</span
           >
         </div>
       {/if}
@@ -179,7 +180,7 @@
             loading={printingReceipt}
             onclick={printReceipt}
           >
-            <Icon name="printer" size={20} />Print
+            <Icon name="printer" size={20} />{m.common_print()}
           </Button>
           {#if canSend}
             <!-- WhatsApp receipts return with the bill_v1 template (WA-09/10). -->
@@ -189,7 +190,7 @@
               aria-expanded={sendOpen === 'email'}
               onclick={() => openSend('email')}
             >
-              <Icon name="mail" size={20} />Email
+              <Icon name="mail" size={20} />{m.pos_success_email()}
             </Button>
           {/if}
           {#if canPrintKot}
@@ -199,7 +200,9 @@
               disabled={printingKot}
               onclick={onPrintKot}
             >
-              <Icon name="kitchen" size={20} />{kotPrinted ? 'Reprint KOT' : 'Print KOT'}
+              <Icon name="kitchen" size={20} />{kotPrinted
+                ? m.pos_kot_reprint()
+                : m.pos_kot_print()}
             </Button>
           {/if}
         </div>
@@ -207,7 +210,9 @@
           <form class="flex animate-rise items-end gap-2" onsubmit={send}>
             <Field.Root class="flex-1" required>
               <Field.Label
-                >{sendOpen === 'whatsapp' ? 'WhatsApp number' : 'Email address'}</Field.Label
+                >{sendOpen === 'whatsapp'
+                  ? m.pos_success_whatsapp_number()
+                  : m.pos_success_email_address()}</Field.Label
               >
               <Input
                 bind:value={recipient}
@@ -218,7 +223,7 @@
               />
             </Field.Root>
             <Button type="submit" class="h-12" disabled={sending || !recipient.trim()}
-              >{sending ? 'Sending…' : 'Send'}</Button
+              >{sending ? m.pos_success_sending() : m.common_send()}</Button
             >
           </form>
         {/if}
@@ -228,7 +233,7 @@
           disabled={!receipt && !receiptError}
           onclick={() => (viewOpen = true)}
         >
-          View receipt
+          {m.pos_success_view_receipt()}
         </Button>
       </div>
 
@@ -237,14 +242,14 @@
         class="h-16 justify-between rounded-2xl px-5 text-lg font-semibold shadow-sm"
         onclick={onNewOrder}
       >
-        New order
+        {m.pos_new_order()}
         {#if showKeys}<Kbd
             class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
-            >Enter</Kbd
+            >{m.pos_key_enter()}</Kbd
           >{:else}<Icon name="arrow-right" size={20} />{/if}
       </Button>
       <p class="-mt-4 text-center text-sm text-muted-foreground">
-        Or tap the next item to start straight away.
+        {m.pos_success_tap_next()}
       </p>
     </div>
   </div>
@@ -261,8 +266,8 @@
 <Sheet.Root open={viewOpen} onOpenChange={(o) => (viewOpen = o)}>
   <Sheet.Content side="right" class="w-[min(24rem,100%-2rem)]">
     <Sheet.Header class="pr-12">
-      <Sheet.Title>Receipt</Sheet.Title>
-      <Sheet.Description>Order {short}</Sheet.Description>
+      <Sheet.Title>{m.pos_receipt_title()}</Sheet.Title>
+      <Sheet.Description>{m.pos_order_short({ number: short })}</Sheet.Description>
     </Sheet.Header>
     {#if receipt}
       <ReceiptDocument {receipt} {timezone} />

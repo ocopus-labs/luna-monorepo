@@ -1,4 +1,5 @@
-import { TENDER_LABELS, type ManualTender } from '@ocopus/client-core';
+import { type ManualTender } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
 import type { IconName, TenderOption } from '@ocopus/ui';
 
 /** What the tender tiles can choose: a manual tender, or a split across them. */
@@ -11,15 +12,29 @@ const ICONS: Record<ManualTender, IconName> = {
   wallet: 'payments',
 };
 
+/**
+ * A tender's words in the UI language. English matches client-core's
+ * `TENDER_LABELS`; printed bills keep those (decision D1).
+ */
+const TENDER_WORDS: Readonly<Record<ManualTender, () => string>> = {
+  cash: m.pos_tender_cash,
+  card: m.pos_tender_card,
+  upi: m.pos_tender_upi,
+  wallet: m.pos_tender_wallet,
+};
+
 /** Tender tiles for the business's tenders (POS-FR-35), plus Split when there are two or more. */
 export function tenderOptions(tenders: readonly ManualTender[]): TenderOption[] {
   return [
-    ...tenders.map((t) => ({ value: t, label: TENDER_LABELS[t], icon: ICONS[t] })),
-    ...(tenders.length > 0 ? [{ value: 'split', label: 'Split', icon: 'split' as const }] : []),
+    ...tenders.map((t) => ({ value: t, label: TENDER_WORDS[t](), icon: ICONS[t] })),
+    ...(tenders.length > 0
+      ? [{ value: 'split', label: m.pos_tender_split(), icon: 'split' as const }]
+      : []),
   ];
 }
 
 export function tenderLabel(t: TenderChoice | string): string {
-  if (t === 'aggregator') return 'Paid to app';
-  return t === 'split' ? 'Split' : (TENDER_LABELS[t as ManualTender] ?? t);
+  if (t === 'aggregator') return m.pos_tender_paid_to_app();
+  if (t === 'split') return m.pos_tender_split();
+  return TENDER_WORDS[t as ManualTender]?.() ?? t;
 }

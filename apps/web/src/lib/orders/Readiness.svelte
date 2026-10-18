@@ -3,6 +3,7 @@
   import { deriveReadiness } from '@ocopus/domain/browser';
   import { StatusBadge, cn } from '@ocopus/ui';
   import { orderStatus } from './format';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Kitchen progress for a row (orders-kds-brief §5.1): a segmented bar and
@@ -29,7 +30,7 @@
       {/each}
     </span>
     <span class="text-[0.8125rem] whitespace-nowrap text-muted-foreground tabular-nums"
-      >{r.ready + r.served}/{r.total} ready</span
+      >{m.orders_ready_count({ done: r.ready + r.served, total: r.total })}</span
     >
   </span>
 {:else}

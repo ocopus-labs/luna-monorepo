@@ -13,13 +13,7 @@
     type OrderView,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import {
-    ORDER_PAYMENT_STATUSES,
-    ORDER_PAYMENT_STATUS_META,
-    ORDER_STATUSES,
-    ORDER_STATUS_META,
-    POLL_INTERVALS,
-  } from '@ocopus/domain/browser';
+  import { ORDER_PAYMENT_STATUSES, ORDER_STATUSES, POLL_INTERVALS } from '@ocopus/domain/browser';
   import {
     Badge,
     Button,
@@ -38,7 +32,10 @@
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { ORDER_TYPE_LABELS } from '$lib/pos/access';
+  import { m } from '@ocopus/i18n/messages';
+  import { orderPaymentStatusLabel, orderStatusLabel, orderTypeLabel } from '$lib/i18n/labels';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { money } from '$lib/pos/money';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import {
@@ -141,35 +138,41 @@
   );
   const filtered = $derived(view.columnFilters.length > 0);
 
-  const statusOptions = ORDER_STATUSES.map((s) => ({
-    value: s,
-    label: ORDER_STATUS_META[s].label,
-  }));
-  const paymentOptions = ORDER_PAYMENT_STATUSES.map((s) => ({
-    value: s,
-    label: ORDER_PAYMENT_STATUS_META[s].label,
-  }));
-  const typeOptions = (['dine_in', 'takeaway', 'delivery'] as const).map((t) => ({
-    value: t,
-    label: ORDER_TYPE_LABELS[t],
-  }));
+  const statusOptions = $derived(
+    ORDER_STATUSES.map((s) => ({
+      value: s,
+      label: orderStatusLabel(s),
+    })),
+  );
+  const paymentOptions = $derived(
+    ORDER_PAYMENT_STATUSES.map((s) => ({
+      value: s,
+      label: orderPaymentStatusLabel(s),
+    })),
+  );
+  const typeOptions = $derived(
+    (['dine_in', 'takeaway', 'delivery'] as const).map((t) => ({
+      value: t,
+      label: orderTypeLabel(t),
+    })),
+  );
 
   const columns = $derived<ColumnDef<OrderView>[]>([
     {
       id: 'order',
-      header: 'Order',
+      header: m.orders_col_order(),
       accessorFn: (r) => r.orderNumber,
-      meta: { primary: true, label: 'Order' },
+      meta: { primary: true, label: m.orders_col_order() },
       cell: ({ row }) => renderSnippet(orderCell, row.original),
     },
     {
       id: 'placed',
-      header: mode === 'completed' ? 'Completed' : 'Placed',
+      header: mode === 'completed' ? m.orders_col_completed() : m.orders_col_placed(),
       accessorFn: (r) => (mode === 'completed' ? r.completedAt : r.createdAt),
       meta:
         mode === 'completed'
-          ? { label: 'Completed' }
-          : { label: 'Placed', filter: { type: 'date-range' as const } },
+          ? { label: m.orders_col_completed() }
+          : { label: m.orders_col_placed(), filter: { type: 'date-range' as const } },
       cell: ({ row }) =>
         shortDateTime(
           mode === 'completed' ? row.original.completedAt : row.original.createdAt,
@@ -178,24 +181,30 @@
     },
     {
       id: 'orderType',
-      header: 'Place',
+      header: m.orders_col_place(),
       accessorFn: (r) => r.orderType,
       meta: {
-        label: 'Type',
+        label: m.orders_col_type(),
         headerClass: 'max-lg:hidden',
         cellClass: 'max-lg:hidden text-muted-foreground whitespace-nowrap',
         ...(mode === 'history'
-          ? { filter: { type: 'select' as const, options: typeOptions, allLabel: 'Any type' } }
+          ? {
+              filter: {
+                type: 'select' as const,
+                options: typeOptions,
+                allLabel: m.orders_any_type(),
+              },
+            }
           : {}),
       },
       cell: ({ row }) => placeLabel(row.original),
     },
     {
       id: 'customer',
-      header: 'Customer',
+      header: m.orders_col_customer(),
       accessorFn: (r) => r.customerName ?? '',
       meta: {
-        label: 'Customer',
+        label: m.orders_col_customer(),
         headerClass: 'max-xl:hidden',
         cellClass: 'max-xl:hidden text-muted-foreground whitespace-nowrap max-w-40 truncate',
       },
@@ -203,44 +212,54 @@
     },
     {
       id: 'items',
-      header: 'Items',
+      header: m.orders_items_label(),
       accessorFn: (r) => itemCount(r),
       meta: {
         numeric: true,
-        label: 'Items',
+        label: m.orders_items_label(),
         headerClass: 'max-xl:hidden',
         cellClass: 'max-xl:hidden',
       },
     },
     {
       id: 'status',
-      header: 'Status',
+      header: m.orders_col_status(),
       accessorFn: (r) => r.status,
       meta: {
-        label: 'Status',
+        label: m.orders_col_status(),
         ...(mode === 'history'
-          ? { filter: { type: 'select' as const, options: statusOptions, allLabel: 'Any status' } }
+          ? {
+              filter: {
+                type: 'select' as const,
+                options: statusOptions,
+                allLabel: m.orders_any_status(),
+              },
+            }
           : {}),
       },
       cell: ({ row }) => renderSnippet(statusCell, row.original),
     },
     {
       id: 'paymentStatus',
-      header: 'Payment',
+      header: m.orders_col_payment(),
       accessorFn: (r) => r.paymentStatus,
       meta: {
-        label: 'Payment',
+        label: m.orders_col_payment(),
         headerClass: 'max-md:hidden',
         cellClass: 'max-md:hidden',
-        filter: { type: 'select' as const, options: paymentOptions, allLabel: 'Any payment' },
+        filter: {
+          type: 'select' as const,
+          options: paymentOptions,
+          allLabel: m.orders_any_payment(),
+        },
       },
       cell: ({ row }) => paymentStatus(row.original.paymentStatus).label,
     },
     {
       id: 'total',
-      header: 'Total',
+      header: m.orders_total(),
       accessorFn: (r) => Number(r.pricing.totalMinor),
-      meta: { numeric: true, label: 'Total' },
+      meta: { numeric: true, label: m.orders_total() },
       cell: ({ row }) => money(row.original.pricing.totalMinor, row.original.currency),
     },
   ]);
@@ -299,9 +318,9 @@
       const blob = await exportOrders(w.client, o.businessId, { from, to }, o.timezone);
       const name = `sales-${from}-to-${to}.csv`;
       await saveFile(blob, name);
-      toast.success('Export ready', { description: name });
+      toast.success(m.orders_history_export_ready(), { description: name });
     } catch (failure) {
-      toast.error("Couldn't export orders", { description: (failure as Error).message });
+      toast.error(m.orders_history_export_failed(), { description: (failure as Error).message });
     } finally {
       exporting = false;
     }
@@ -356,16 +375,19 @@
         </p>
       {/each}
       <p class="flex justify-between font-semibold">
-        <span>Total</span><span class="tabular-nums">{money(r.pricing.totalMinor, r.currency)}</span
+        <span>{m.orders_total()}</span><span class="tabular-nums"
+          >{money(r.pricing.totalMinor, r.currency)}</span
         >
       </p>
       <p class="text-muted-foreground">
-        {paymentStatus(r.paymentStatus).label}{r.staffName ? ` · by ${r.staffName}` : ''}
+        {paymentStatus(r.paymentStatus).label}{r.staffName
+          ? ` · ${m.orders_detail_by({ name: r.staffName })}`
+          : ''}
       </p>
       <a
         href="{o.tenant}/orders/{r.id}"
         class="mt-1 inline-flex items-center gap-0.5 font-medium text-primary underline-offset-4 hover:underline"
-        >Open order<Icon name="chevron-right" class="size-4" /></a
+        >{m.orders_open_order()}<Icon name="chevron-right" class="size-4" /></a
       >
     </div>
   </div>
@@ -374,13 +396,13 @@
 <div class="flex flex-col gap-4">
   {#if mode === 'completed'}
     <SegmentedControl
-      aria-label="Completed"
+      aria-label={m.orders_col_completed()}
       value={range}
       onValueChange={setRange}
       options={[
-        { value: 'today', label: 'Today' },
-        { value: 'yesterday', label: 'Yesterday' },
-        { value: 'all', label: 'All' },
+        { value: 'today', label: m.common_today() },
+        { value: 'yesterday', label: m.orders_range_yesterday() },
+        { value: 'all', label: m.common_all() },
       ]}
     />
   {/if}
@@ -391,45 +413,56 @@
   >
     {#if badRange}
       <span class="flex items-center gap-1.5 text-destructive"
-        ><Icon name="warning" class="size-4" />The end date is before the start date.</span
+        ><Icon name="warning" class="size-4" />{m.orders_bad_range()}</span
       >
     {:else if summary.isError}
       <span
-        >{list.data ? `${list.data.total.toLocaleString('en-IN')} orders` : ''} · Totals didn't load</span
+        >{list.data
+          ? `${m.orders_count_rich({ count: list.data.total, n: list.data.total.toLocaleString('en-IN') })} · `
+          : ' · '}{m.orders_totals_failed()}</span
       >
       <Button variant="link" size="sm" class="h-auto px-0" onclick={() => summary.refetch()}
-        >Retry</Button
+        >{m.common_retry()}</Button
       >
     {:else if s}
       <span
-        ><span class="font-semibold text-foreground tabular-nums"
-          >{s.count.toLocaleString('en-IN')}</span
-        > orders</span
+        ><RichText text={m.orders_count_rich({ count: s.count, n: slot('n') })}
+          >{#snippet part()}<span class="font-semibold text-foreground tabular-nums"
+              >{s.count.toLocaleString('en-IN')}</span
+            >{/snippet}</RichText
+        ></span
       >
       {#if s.grossMinor !== null}
         <span
-          >Gross <span class="font-medium text-foreground tabular-nums"
-            >{money(s.grossMinor, o.currency)}</span
+          ><RichText text={m.orders_gross_rich({ amount: slot('amount') })}
+            >{#snippet part()}<span class="font-medium text-foreground tabular-nums"
+                >{money(s.grossMinor!, o.currency)}</span
+              >{/snippet}</RichText
           ></span
         >
         {#if s.refundsMinor !== null && s.refundsMinor > 0n}
           <span
-            >Refunds <span class="font-medium text-foreground tabular-nums"
-              >−{money(s.refundsMinor, o.currency)}</span
+            ><RichText text={m.orders_refunds_rich({ amount: slot('amount') })}
+              >{#snippet part()}<span class="font-medium text-foreground tabular-nums"
+                  >−{money(s.refundsMinor!, o.currency)}</span
+                >{/snippet}</RichText
             ></span
           >
         {/if}
         {#if s.netMinor !== null}
           <span
-            >Net <span class="font-semibold text-foreground tabular-nums"
-              >{money(s.netMinor, o.currency)}</span
+            ><RichText text={m.orders_net_rich({ amount: slot('amount') })}
+              >{#snippet part()}<span class="font-semibold text-foreground tabular-nums"
+                  >{money(s.netMinor!, o.currency)}</span
+                >{/snippet}</RichText
             ></span
           >
         {/if}
         <span class="text-[0.8125rem]"
-          >money from {s.revenueOrders.toLocaleString('en-IN')} completed {s.revenueOrders === 1
-            ? 'order'
-            : 'orders'}</span
+          >{m.orders_money_from({
+            count: s.revenueOrders,
+            n: s.revenueOrders.toLocaleString('en-IN'),
+          })}</span
         >
       {/if}
     {:else}
@@ -440,13 +473,13 @@
   {#if section.status === 'forbidden'}
     <StateNotice
       icon="forbidden"
-      title="You can't see past orders"
-      body="Your role doesn't include them."
+      title={m.orders_history_forbidden_title()}
+      body={m.orders_history_forbidden_body()}
     />
   {:else}
     <DataTable
       {model}
-      label={mode === 'completed' ? 'Completed orders' : 'Order history'}
+      label={mode === 'completed' ? m.orders_completed_orders() : m.orders_history_link()}
       status={badRange
         ? 'empty'
         : section.status === 'loading'
@@ -460,7 +493,7 @@
       onRetry={() => list.refetch()}
       retrying={list.isFetching}
       rowHref={(r) => `${o.tenant}/orders/${r.id}`}
-      rowLabel={(r) => `Order ${shortNumber(r)}`}
+      rowLabel={(r) => m.orders_order_number({ number: shortNumber(r) })}
       density="compact"
       skeletonRows={10}
       {detail}
@@ -470,11 +503,11 @@
           <Button
             variant="outline"
             disabled={exporting || (!filters.from && !filters.to)}
-            title={!filters.from && !filters.to ? 'Pick a range to export its sales' : undefined}
+            title={!filters.from && !filters.to ? m.orders_export_pick_range() : undefined}
             aria-busy={exporting}
             onclick={exportCsv}
           >
-            <Icon name="export" />{exporting ? 'Exporting…' : 'Export sales'}
+            <Icon name="export" />{exporting ? m.orders_exporting() : m.orders_export_sales()}
           </Button>
         {/if}
       {/snippet}
@@ -482,20 +515,20 @@
         {#if badRange}
           <StateNotice
             icon="date"
-            title="Check the dates"
-            body="The end date is before the start date. Pick an end date on or after it."
+            title={m.orders_check_dates_title()}
+            body={m.orders_check_dates_body()}
           />
         {:else if filtered || (mode === 'completed' && range !== 'all')}
           <StateNotice
             icon="filter"
-            title="No orders match"
-            body="Try another day or clear a filter."
+            title={m.orders_no_match_title()}
+            body={m.orders_no_match_body()}
           />
         {:else}
           <StateNotice
             icon="history"
-            title="No orders yet"
-            body="Every order shows here once it's placed, with its payments and refunds."
+            title={m.orders_history_empty_title()}
+            body={m.orders_history_empty_body()}
           />
         {/if}
       {/snippet}

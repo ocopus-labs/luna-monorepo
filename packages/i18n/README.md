@@ -1,6 +1,6 @@
 # @ocopus/i18n
 
-Luna's UI words in English, Hindi and Marathi ([Paraglide JS 2](https://paraglidejs.com/) / inlang), and the rules for choosing a language and formatting numbers and dates. Plan: `tmp-inv/i18n-plan.md` (PR 1 of 6).
+Luna's UI words in English, Hindi and Marathi ([Paraglide JS 2](https://paraglidejs.com/) / inlang), and the rules for choosing a language and formatting numbers and dates. Plan: `tmp-inv/i18n-plan.md` (PR 1: foundation, shell, auth; PR 2: staff operations and API errors).
 
 | Path                                   | What                                                                                                                                |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -44,10 +44,23 @@ Luna's UI words in English, Hindi and Marathi ([Paraglide JS 2](https://paraglid
 
 1. Add the key to `messages/en.json`. Name it `<area>_<screen or thing>_<what>`, snake_case: `auth_login_title`, `shell_user_sign_out`, `common_cancel`. The area must be in `areas.json`. Reuse `common_*` for words like Cancel, Retry, Close.
 2. Add the same key to `hi.json` and `mr.json` (write it with `glossary.md`; mark it for review in the PR). If the area isn't `shipped` yet you may leave it out: the check warns and English shows.
+
+   Shortcut for steps 1–2: write a fragment `{ "pos_ticket_title": { "en": "…", "hi": "…", "mr": "…" } }` and run `pnpm --filter @ocopus/i18n i18n:add <fragment.json>`. It merges into all three files in sorted order, refuses a key that already exists with different English, and takes a lock, so several people (or agents) converting areas at once don't overwrite each other.
+
 3. Use it (`m.key()`), and remove the English literal. `ocopus-guards --raw-strings` (web and ui `lint`) fails if a file gains a hard-coded string; when a file loses some, tighten its count with `pnpm --filter web exec ocopus-guards --raw-strings --update-baseline src` (same in `packages/ui`).
 4. `pnpm --filter @ocopus/i18n lint` (also run by `turbo lint` and `turbo test`) checks: snake_case + area, hi/mr complete for shipped areas, the same `{placeholders}` as English, nothing stale (in hi/mr but not en), nothing unused, nothing empty.
 
 `vite dev` recompiles on save; elsewhere run `pnpm --filter @ocopus/i18n build`.
+
+## API errors (`err_<code>`)
+
+Every code in `ERROR_CODES` (`@ocopus/domain`) outside `socket` has a sentence `err_<code in lowercase>` (`ITEM_OUT_OF_STOCK` → `err_item_out_of_stock`), mapped in `packages/client-core/src/errors/error-messages.ts`; `client-core/test/errors-i18n.test.ts` fails on a code with no sentence in en, hi or mr. A new code needs a row there and its three texts.
+
+`toPresentedError` picks the words: a handler's own copy (a message function) → outside English, the code's sentence → the server's `message` (English; in English it is shown as is, since it names the item or table) → a status sentence (`err_status_*`; never a raw code). Generic sentences name nothing. When the API puts names in `details` (`{ item: 'Paneer Tikka' }`), add a named form to `NAMED_ERROR_MESSAGES` (`err_<code>_named`, `params: ['item']`, optional `when: { reason: '…' }` to pick between throws); it is used only when every param is a non-empty string or a number. The table is its own lazily loaded chunk (`loadErrorMessages()` at app start and in the server's `init`).
+
+## The en-XA pseudo-locale
+
+`I18N_PSEUDO=1 pnpm --filter web dev` replaces English with accented, ~35 % longer text plus a Devanagari conjunct (`[Ŝàṽé क्ष··]`), compiled from a generated `.pseudo/` copy (`scripts/pseudo.mjs`; gitignored). Untranslated strings stand out as plain English, and clipping or overflow shows before a translator sees the screen. Hindi and Marathi stay real. The web Vite config refuses `vite build` with it set. The Playwright smoke (`apps/web/tests/e2e/i18n-staff.spec.ts`, `E2E_PSEUDO=1` against that dev server) checks POS, KDS and tables at 1280 × 800 and 360 × 740.
 
 ## Missing translations
 
@@ -60,7 +73,7 @@ English is the base locale: a key missing from `hi.json`/`mr.json` compiles to t
 3. **In context.** Hindi and Marathi run 10–35 % wider than English: check buttons, chips and nav labels at 360 px and 1280 × 800 (tablet). Typography for Devanagari (line height, no letter-spacing or capitals) is in `@ocopus/ui/styles.css` under `:lang(hi), :lang(mr)`.
 4. Corrections are plain edits to the JSON files; no code change needed.
 
-**Status at PR 1: every hi and mr string is a first draft by the build agent and needs native-speaker review.**
+**Status at PR 2: every hi and mr string (shell, auth, staff operations, API errors) is a first draft by the build agent and needs native-speaker review.**
 
 ## Bundle and offline
 

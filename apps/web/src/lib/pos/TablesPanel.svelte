@@ -2,6 +2,7 @@
   import { shortOrderNumber, toPresentedError, type PosTable } from '@ocopus/client-core';
   import { Button, ErrorState, Icon, IconButton, Skeleton, TableTile, cn } from '@ocopus/ui';
   import { money } from './money';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Tables, in the menu's place (pos-redesign-brief §10). Every table shows:
@@ -65,7 +66,11 @@
     return Number.isFinite(at) ? Math.max(0, Math.floor((now - at) / 60_000)) : null;
   }
   const elapsed = (n: number | null) =>
-    n === null ? null : n >= 60 ? `${Math.floor(n / 60)} h ${n % 60} min` : `${n} min`;
+    n === null
+      ? null
+      : n >= 60
+        ? m.pos_elapsed_hm({ hours: Math.floor(n / 60), minutes: n % 60 })
+        : m.pos_elapsed_m({ minutes: n });
   const status = (t: PosTable) =>
     t.status === 'available'
       ? 'free'
@@ -87,20 +92,24 @@
 <div
   class="flex h-full min-h-0 animate-panel-in flex-col bg-background"
   role="region"
-  aria-label="Tables"
+  aria-label={m.pos_tables_title()}
 >
   <header class="flex shrink-0 flex-col gap-3 border-b px-4 py-3 sm:px-6">
     <div class="flex items-center justify-between gap-3">
       <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">
-        Tables
+        {m.pos_tables_title()}
         {#if tables}<span class="font-normal text-muted-foreground">
-            · {free} of {tables.length} free</span
+            {m.pos_tables_free_of({ free, total: tables.length })}</span
           >{/if}
       </h2>
-      <IconButton label="Back to the menu" icon="close" onclick={onClose} />
+      <IconButton label={m.pos_back_to_menu()} icon="close" onclick={onClose} />
     </div>
     {#if sections.length > 1}
-      <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Sections">
+      <div
+        class="flex flex-wrap items-center gap-2"
+        role="group"
+        aria-label={m.pos_tables_sections()}
+      >
         <Button
           variant="outline"
           class={cn(
@@ -110,7 +119,8 @@
           aria-pressed={section === null}
           onclick={() => (section = null)}
         >
-          All <span class="text-xs text-muted-foreground tabular-nums">{tables?.length ?? 0}</span>
+          {m.common_all()}
+          <span class="text-xs text-muted-foreground tabular-nums">{tables?.length ?? 0}</span>
         </Button>
         {#each sections as s (s)}
           <Button
@@ -122,7 +132,7 @@
             aria-pressed={section === s}
             onclick={() => (section = s)}
           >
-            {s || 'Other'}
+            {s || m.pos_tables_other_section()}
             <span class="text-xs text-muted-foreground tabular-nums"
               >{(tables ?? []).filter((t) => (t.section ?? '') === s).length}</span
             >
@@ -132,10 +142,10 @@
     {/if}
     <p class="flex items-center gap-4 text-[0.8125rem] text-muted-foreground">
       <span class="flex items-center gap-1.5"
-        ><span class="size-3 rounded-sm border bg-card"></span>Free</span
+        ><span class="size-3 rounded-sm border bg-card"></span>{m.pos_tables_legend_free()}</span
       >
       <span class="flex items-center gap-1.5"
-        ><span class="size-3 rounded-sm bg-muted"></span>Occupied</span
+        ><span class="size-3 rounded-sm bg-muted"></span>{m.pos_tables_legend_occupied()}</span
       >
     </p>
   </header>
@@ -145,7 +155,7 @@
     {#if error && !tables}
       <ErrorState
         level={3}
-        title="Couldn't load the tables"
+        title={m.pos_tables_load_failed()}
         message={toPresentedError(error).message}
         {onRetry}
         class="items-start text-left"
@@ -155,14 +165,14 @@
         class="grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-3 lg:grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]"
         aria-busy="true"
       >
-        <span class="sr-only">Loading tables…</span>
+        <span class="sr-only">{m.pos_tables_loading()}</span>
         {#each Array.from({ length: 10 }, (_, i) => i) as i (i)}<Skeleton
             class="h-22 rounded-2xl lg:h-24"
           />{/each}
       </div>
     {:else if tables && tables.length === 0}
       <p class="text-sm text-muted-foreground">
-        No tables are set up yet. An owner or manager adds them under Tables.
+        {m.pos_tables_none()}
       </p>
     {:else}
       <div
@@ -175,14 +185,14 @@
             name={t.name}
             status={st}
             detail={st === 'free'
-              ? `${t.capacity} seats`
+              ? m.pos_tables_seats({ count: t.capacity })
               : st === 'occupied'
                 ? t.session?.totalMinor != null
                   ? money(t.session.totalMinor, currency)
                   : t.status === 'reserved'
-                    ? 'Reserved'
-                    : 'No open order'
-                : 'Unavailable'}
+                    ? m.pos_tables_reserved()
+                    : m.pos_tables_no_open_order()
+                : m.pos_tables_unavailable()}
             elapsed={st === 'occupied' ? elapsed(mins) : null}
             warn={mins !== null && mins >= warnAfter}
             selected={t.id === selectedId || open?.id === t.id}
@@ -201,22 +211,22 @@
     >
       <div class="flex items-baseline justify-between gap-3">
         <p class="text-[0.9375rem] font-semibold text-foreground">
-          {open.name} · Order <span class="font-mono">{shortOrderNumber(s.orderNumber)}</span>
+          {m.pos_tables_table_order({ table: open.name })}
+          <span class="font-mono">{shortOrderNumber(s.orderNumber)}</span>
         </p>
         <p class="text-sm text-muted-foreground tabular-nums">
-          {s.itemCount}
-          {s.itemCount === 1 ? 'item' : 'items'}{s.totalMinor != null
+          {m.pos_items_count({ count: s.itemCount })}{s.totalMinor != null
             ? ` · ${money(s.totalMinor, currency)}`
             : ''}
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
         <Button class="h-12 flex-1" disabled={!canPay} onclick={() => onPay(s.orderId)}
-          ><Icon name="cash" size={20} />Pay</Button
+          ><Icon name="cash" size={20} />{m.pos_pay()}</Button
         >
         {#if canAddRound}
           <Button variant="outline" class="h-12 flex-1" onclick={() => onRound(open!)}
-            ><Icon name="plus" size={20} />Add items</Button
+            ><Icon name="plus" size={20} />{m.pos_add_items()}</Button
           >
         {/if}
         {#if canPrintKot}

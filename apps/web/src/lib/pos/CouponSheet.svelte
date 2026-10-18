@@ -2,6 +2,7 @@
   import { formatMoney, type ApplicableCoupon } from '@ocopus/client-core';
   import { Button, Field, Icon, Input, Sheet, Skeleton } from '@ocopus/ui';
   import { cleanCode, ruleInWords } from '$lib/coupons/format';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * A coupon on the bill (customers-brief §5.3, §9): type a code or pick one
@@ -58,13 +59,15 @@
 
   function terms(c: ApplicableCoupon): string {
     const rule = ruleInWords(c, currency);
-    return c.minOrderValue > 0 ? `${rule} · over ${formatMoney(c.minOrderValue, currency)}` : rule;
+    return c.minOrderValue > 0
+      ? m.pos_coupon_terms_over({ rule, amount: formatMoney(c.minOrderValue, currency) })
+      : rule;
   }
 
   async function apply(value: string) {
     const clean = cleanCode(value);
     if (!clean) {
-      error = 'Enter a coupon code.';
+      error = m.pos_coupon_code_required();
       return;
     }
     if (busy) return;
@@ -79,18 +82,21 @@
       busy = false;
     }
   }
+
+  /** An example code, the same in every language. */
+  const CODE_EXAMPLE = 'WELCOME10';
 </script>
 
 <Sheet.Root {open} {onOpenChange}>
   <Sheet.Content side="right" class="w-[min(26rem,100%-2rem)]">
     <Sheet.Header class="pr-12">
-      <Sheet.Title>Coupon</Sheet.Title>
-      <Sheet.Description>Taken off before service charge and GST.</Sheet.Description>
+      <Sheet.Title>{m.pos_coupon_title()}</Sheet.Title>
+      <Sheet.Description>{m.pos_discount_before_tax()}</Sheet.Description>
     </Sheet.Header>
 
     {#if lockedByDiscount}
       <p class="border-y py-3 text-sm text-muted-foreground" role="status">
-        Remove the discount first. A coupon and a manual discount can't be combined.
+        {m.pos_coupon_discount_locked()}
       </p>
     {:else}
       <form
@@ -102,14 +108,14 @@
         novalidate
       >
         <Field.Root invalid={!!error} required>
-          <Field.Label>Coupon code</Field.Label>
+          <Field.Label>{m.pos_coupon_code()}</Field.Label>
           <div class="flex gap-2">
             <Input
               value={code}
               autocomplete="off"
               autocapitalize="characters"
               spellcheck={false}
-              placeholder="WELCOME10"
+              placeholder={CODE_EXAMPLE}
               class="h-12 font-mono text-base uppercase"
               oninput={(e) => {
                 const clean = cleanCode(e.currentTarget.value);
@@ -119,7 +125,7 @@
               }}
             />
             <Button type="submit" size="touch" disabled={busy}>
-              {busy ? 'Checking…' : 'Apply'}
+              {busy ? m.common_checking() : m.common_apply()}
             </Button>
           </div>
           {#if error}<Field.Error message={error} />{/if}
@@ -128,7 +134,7 @@
 
       <section class="flex flex-col gap-1" aria-labelledby="coupon-suggestions">
         <h3 id="coupon-suggestions" class="text-sm font-medium text-muted-foreground">
-          Accepted at the till today
+          {m.pos_coupon_accepted_today()}
         </h3>
         {#if couponsLoading && !coupons}
           <div class="flex flex-col divide-y" aria-busy="true">
@@ -143,11 +149,11 @@
           </div>
         {:else if couponsFailed && !coupons}
           <p class="py-2 text-sm text-muted-foreground">
-            Couldn't load the coupons. You can still type a code.
+            {m.pos_coupon_load_failed()}
           </p>
         {:else if suggestions.length === 0}
           <p class="py-2 text-sm text-muted-foreground">
-            No coupons are on for the till right now.
+            {m.pos_coupon_none()}
           </p>
         {:else}
           <ul class="flex flex-col divide-y">
@@ -163,7 +169,7 @@
                   <span class="flex min-w-0 flex-col">
                     <span class="font-mono text-sm font-semibold text-foreground">{c.code}</span>
                     <span class="truncate text-sm font-normal text-muted-foreground">
-                      {terms(c)}{c.requiresCustomer ? ' · needs a customer' : ''}
+                      {terms(c)}{c.requiresCustomer ? m.pos_coupon_needs_customer() : ''}
                     </span>
                   </span>
                   {#if c.code === current}
@@ -187,7 +193,7 @@
           onclick={() => {
             onRemove();
             onOpenChange(false);
-          }}>Remove coupon</Button
+          }}>{m.pos_coupon_remove()}</Button
         >
       </Sheet.Footer>
     {/if}

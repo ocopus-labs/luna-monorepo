@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Button, Field, Textarea, cn } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * An optional reason with quick chips (orders-kds-brief §6, §8.2): a chip
@@ -12,18 +13,12 @@
     max: number;
     disabled?: boolean;
   }
-  let {
-    value = $bindable(''),
-    label = 'Reason (optional)',
-    chips,
-    max,
-    disabled = false,
-  }: Props = $props();
+  let { value = $bindable(''), label, chips, max, disabled = false }: Props = $props();
 </script>
 
 <Field.Root>
-  <Field.Label>{label}</Field.Label>
-  <div class="flex flex-wrap gap-1.5" role="group" aria-label="Common reasons">
+  <Field.Label>{label ?? m.orders_reason_optional()}</Field.Label>
+  <div class="flex flex-wrap gap-1.5" role="group" aria-label={m.orders_reason_common()}>
     {#each chips as chip (chip)}
       {@const on = value.trim() === chip}
       <Button
@@ -36,5 +31,5 @@
       >
     {/each}
   </div>
-  <Textarea bind:value maxlength={max} rows={2} {disabled} placeholder="Or write your own" />
+  <Textarea bind:value maxlength={max} rows={2} {disabled} placeholder={m.orders_reason_own()} />
 </Field.Root>

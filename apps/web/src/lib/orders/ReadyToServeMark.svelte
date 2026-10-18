@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Icon, cn } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The small marker on a line that skips the kitchen (bottled water, a cola):
@@ -16,5 +17,5 @@
     className,
   )}
 >
-  <Icon name="bottle" size={16} />Ready to serve
+  <Icon name="bottle" size={16} />{m.orders_ready_to_serve()}
 </span>

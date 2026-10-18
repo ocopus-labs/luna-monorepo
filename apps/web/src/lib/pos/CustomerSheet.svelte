@@ -8,6 +8,7 @@
   import { Alert, Button, Field, Input, Sheet } from '@ocopus/ui';
   import { normaliseIndianMobile, posQuickCustomerSchema, firstIssue } from '@ocopus/validation';
   import { browserStaffClient } from '$lib/session/staff';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Attach a customer (PRD 03 POS-FR-24): find by mobile number, or add them
@@ -48,7 +49,7 @@
     failure = null;
     const normalised = normaliseIndianMobile(phone);
     if (!normalised) {
-      phoneError = 'Enter a 10-digit mobile number';
+      phoneError = m.pos_customer_phone_invalid();
       return;
     }
     phoneError = null;
@@ -72,7 +73,7 @@
     if (nameError) return;
     const parsed = posQuickCustomerSchema.safeParse({ name, phone });
     if (!parsed.success) {
-      phoneError = parsed.error.issues[0]?.message ?? 'Check the number';
+      phoneError = parsed.error.issues[0]?.message ?? m.pos_customer_check_number();
       return;
     }
     busy = true;
@@ -101,8 +102,8 @@
 >
   <Sheet.Content side="right" class="w-[min(26rem,100%-2rem)]">
     <Sheet.Header class="pr-12">
-      <Sheet.Title>Customer</Sheet.Title>
-      <Sheet.Description>For the receipt, loyalty and order history.</Sheet.Description>
+      <Sheet.Title>{m.pos_customer_title()}</Sheet.Title>
+      <Sheet.Description>{m.pos_customer_lead()}</Sheet.Description>
     </Sheet.Header>
 
     {#if current && step === 'find'}
@@ -113,7 +114,8 @@
               •••• {current.phone.slice(-4)}
             </p>{/if}
         </div>
-        <Button variant="outline" size="sm" onclick={() => attach(null)}>Remove</Button>
+        <Button variant="outline" size="sm" onclick={() => attach(null)}>{m.common_remove()}</Button
+        >
       </div>
     {/if}
 
@@ -126,14 +128,16 @@
           <p class="text-sm text-muted-foreground">{found.phone ?? phone}</p>
         </div>
         <div class="flex gap-2">
-          <Button variant="outline" size="touch" onclick={reset}>Back</Button>
-          <Button size="touch" class="flex-1" onclick={() => attach(found)}>Attach to sale</Button>
+          <Button variant="outline" size="touch" onclick={reset}>{m.common_back()}</Button>
+          <Button size="touch" class="flex-1" onclick={() => attach(found)}
+            >{m.pos_customer_attach()}</Button
+          >
         </div>
       </div>
     {:else}
       <form class="flex flex-col gap-4" onsubmit={step === 'new' ? create : find} novalidate>
         <Field.Root invalid={!!phoneError} required>
-          <Field.Label>Mobile number</Field.Label>
+          <Field.Label>{m.pos_customer_mobile()}</Field.Label>
           <Input
             type="tel"
             inputmode="tel"
@@ -147,21 +151,21 @@
         </Field.Root>
 
         {#if step === 'new'}
-          <p class="text-sm text-muted-foreground">No customer has this number yet. Add them:</p>
+          <p class="text-sm text-muted-foreground">{m.pos_customer_not_found()}</p>
           <Field.Root invalid={!!nameError} required>
-            <Field.Label>Name</Field.Label>
+            <Field.Label>{m.common_name()}</Field.Label>
             <Input bind:value={name} autocomplete="off" class="h-12 text-base" />
             {#if nameError}<Field.Error message={nameError} />{/if}
           </Field.Root>
           <div class="flex gap-2">
-            <Button variant="outline" size="touch" onclick={reset}>Back</Button>
+            <Button variant="outline" size="touch" onclick={reset}>{m.common_back()}</Button>
             <Button type="submit" size="touch" class="flex-1" disabled={busy}>
-              {busy ? 'Adding…' : 'Add and attach'}
+              {busy ? m.pos_customer_adding() : m.pos_customer_add_attach()}
             </Button>
           </div>
         {:else}
           <Button type="submit" size="touch" disabled={busy}
-            >{busy ? 'Looking…' : 'Find customer'}</Button
+            >{busy ? m.pos_customer_looking() : m.pos_customer_find()}</Button
           >
         {/if}
       </form>

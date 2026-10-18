@@ -33,6 +33,7 @@
   import { money } from '$lib/pos/money';
   import { tenderLabel } from '$lib/pos/tenders';
   import ReasonField from '../ReasonField.svelte';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Refund one payment (orders-kds-brief §8.2; ORD-FR-31..36). Step 1: the
@@ -112,21 +113,22 @@
   const toApp = $derived(payment.method === 'aggregator');
   const methodOptions = $derived<TenderOption[]>(
     toApp
-      ? [{ value: 'aggregator', label: 'Back to the app', icon: 'refund' as const }]
+      ? [{ value: 'aggregator', label: m.orders_refund_to_app(), icon: 'refund' as const }]
       : [
     ...(gateway
       ? [
           {
             value: 'original',
-            label: `Back to ${gateway === 'stripe' ? 'card' : 'Razorpay'}`,
+            label:
+              gateway === 'stripe' ? m.orders_refund_to_card() : m.orders_refund_to_razorpay(),
             icon: 'refund' as const,
           },
         ]
       : []),
-    { value: 'cash', label: 'Cash', icon: 'cash' },
+    { value: 'cash', label: m.orders_tender_cash(), icon: 'cash' },
     { value: 'upi', label: 'UPI', icon: 'qr' },
-    { value: 'card', label: 'Card', icon: 'card' },
-    { value: 'other', label: 'Other', icon: 'more' },
+    { value: 'card', label: m.orders_tender_card(), icon: 'card' },
+    { value: 'other', label: m.orders_tender_other(), icon: 'more' },
         ],
   );
 
@@ -149,9 +151,9 @@
   });
   const amountError = $derived(
     amountMinor <= 0n
-      ? 'Enter an amount.'
+      ? m.orders_refund_enter_amount()
       : amountMinor > remainingMinor
-        ? `Up to ${money(remainingMinor, currency)} can be refunded.`
+        ? m.orders_refund_up_to_error({ amount: money(remainingMinor, currency) })
         : null,
   );
 
@@ -182,25 +184,27 @@
     if (retryTimer) clearTimeout(retryTimer);
   });
 
-  const methodName = $derived(
-    method === 'aggregator'
-      ? 'back to the app'
-      : method === 'original'
-      ? `back to the customer's ${gateway === 'stripe' ? 'card' : 'account'}`
-      : method === 'other'
-        ? 'another way'
-        : method === 'cash'
-          ? 'in cash'
-          : `by ${tenderLabel(method)}`,
-  );
+  /** "Refund ₹200 in cash" (`done` false) or "Refunded ₹200 in cash": one sentence per method. */
+  function refundSentence(amount: bigint, done: boolean): string {
+    const a = { amount: money(amount, currency) };
+    if (method === 'aggregator') return done ? m.orders_refunded_app(a) : m.orders_refund_title_app(a);
+    if (method === 'original') {
+      if (gateway === 'stripe') return done ? m.orders_refunded_card(a) : m.orders_refund_title_card(a);
+      return done ? m.orders_refunded_account(a) : m.orders_refund_title_account(a);
+    }
+    if (method === 'other') return done ? m.orders_refunded_other(a) : m.orders_refund_title_other(a);
+    if (method === 'cash') return done ? m.orders_refunded_cash(a) : m.orders_refund_title_cash(a);
+    const by = { ...a, method: tenderLabel(method) };
+    return done ? m.orders_refunded_by(by) : m.orders_refund_title_by(by);
+  }
   const nextStep = $derived(
     method === 'aggregator'
-      ? 'The app refunds its customer and pays you less in its next payout. No cash leaves the drawer.'
+      ? m.orders_refund_next_app()
       : method === 'original'
-      ? 'It goes back through the gateway. The customer usually sees it in 5–7 working days.'
+      ? m.orders_refund_next_gateway()
       : method === 'cash'
-        ? `Hand ${money(amountMinor, currency)} in cash to the customer.`
-        : `Send ${money(amountMinor, currency)} to the customer, then keep the reference for your records.`,
+        ? m.orders_refund_next_cash({ amount: money(amountMinor, currency) })
+        : m.orders_refund_next_other({ amount: money(amountMinor, currency) }),
   );
 
   let backoff = 1000;
@@ -241,7 +245,7 @@
       open = false;
       onDone();
       const { toast } = await import('@ocopus/ui');
-      toast.success(`Refunded ${money(attempt.amountMinor, currency)} ${methodName}`);
+      toast.success(refundSentence(attempt.amountMinor, true));
     } catch (e) {
       if (outcomeUnknown(e)) {
         refundAttempts.markUnknown(payment.id);
@@ -263,7 +267,7 @@
         return;
       }
       if (e instanceof ApiError && e.status === 429) {
-        failure = `Too many refunds at once. Try again in ${e.retryAfterSeconds ?? 2} s.`;
+        failure = m.orders_refund_too_many({ seconds: e.retryAfterSeconds ?? 2 });
         step = 'confirm';
         return;
       }
@@ -271,9 +275,9 @@
       step = 'confirm';
       notConnected = e instanceof ApiError && e.code === 'GATEWAY_NOT_CONFIGURED';
       failure = notConnected
-        ? 'Nothing was refunded'
+        ? m.orders_refund_nothing()
         : e instanceof ApiError && e.code === 'GATEWAY_REFUND_FAILED'
-          ? `Nothing was refunded: ${toPresentedError(e).message}`
+          ? m.orders_refund_nothing_because({ reason: toPresentedError(e).message })
           : toPresentedError(e).message;
       onDone();
     } finally {
@@ -286,34 +290,33 @@
   <Dialog.Content class="max-w-lg" showClose={step !== 'checking' || !busy}>
     {#if step === 'checking'}
       <Dialog.Header>
-        <Dialog.Title>Checking refund…</Dialog.Title>
+        <Dialog.Title>{m.orders_refund_checking()}</Dialog.Title>
         <Dialog.Description>
-          We didn't hear back about refunding {money(amountMinor, currency)}. Checking again with
-          the same request, so it can't be refunded twice.
+          {m.orders_refund_checking_body({ amount: money(amountMinor, currency) })}
         </Dialog.Description>
       </Dialog.Header>
       <p class="flex items-center gap-3 text-sm text-muted-foreground">
-        <Spinner class="size-5" />Still checking
+        <Spinner class="size-5" />{m.orders_refund_still_checking()}
       </p>
     {:else if step === 'confirm'}
       <Dialog.Header>
-        <Dialog.Title>Refund {money(amountMinor, currency)} {methodName}</Dialog.Title>
+        <Dialog.Title>{refundSentence(amountMinor, false)}</Dialog.Title>
         <Dialog.Description>{nextStep}</Dialog.Description>
       </Dialog.Header>
       <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
-        <dt class="text-muted-foreground">Payment</dt>
+        <dt class="text-muted-foreground">{m.orders_refund_payment()}</dt>
         <dd class="tabular-nums">
           {tenderLabel(payment.method)} · {money(payment.amountMinor, currency)}
         </dd>
-        {#if reason.trim()}<dt class="text-muted-foreground">Reason</dt>
+        {#if reason.trim()}<dt class="text-muted-foreground">{m.common_reason()}</dt>
           <dd>{reason.trim()}</dd>{/if}
         {#if restockBody.length}
-          <dt class="text-muted-foreground">Back to stock</dt>
+          <dt class="text-muted-foreground">{m.orders_refund_back_to_stock()}</dt>
           <dd>
             {restockBody
               .map(
                 (r) =>
-                  `${r.qty} × ${restockLines.find((l) => l.orderLineId === r.orderLineId)?.name ?? 'item'}`,
+                  `${r.qty} × ${restockLines.find((l) => l.orderLineId === r.orderLineId)?.name ?? m.orders_refund_item_fallback()}`,
               )
               .join(', ')}
           </dd>
@@ -321,33 +324,40 @@
       </dl>
       {#if failure && notConnected && credentialsHref}
         <Alert tone="destructive" title={failure}>
-          {gatewayName} isn't connected to this business, so the money can't go back the way it was
-          paid. Connect your {gatewayName} account in Settings, or go back and refund in cash or UPI.
+          {m.orders_refund_not_connected_owner({ gateway: gatewayName })}
           {#snippet actions()}
-            <Button variant="outline" size="sm" href={credentialsHref}>Connect {gatewayName}</Button>
+            <Button variant="outline" size="sm" href={credentialsHref}
+              >{m.orders_refund_connect({ gateway: gatewayName })}</Button
+            >
           {/snippet}
         </Alert>
       {:else if failure && notConnected}
         <Alert tone="destructive" title={failure}>
-          {gatewayName} isn't connected to this business, so the money can't go back the way it was
-          paid. Go back and refund in cash or UPI, or ask an owner to connect {gatewayName}.
+          {m.orders_refund_not_connected({ gateway: gatewayName })}
         </Alert>
       {:else if failure}<Alert tone="destructive" title={failure} />{/if}
       <Dialog.Footer>
         <Button variant="outline" size="touch" disabled={busy} onclick={() => (step = 'form')}
-          >Back</Button
+          >{m.common_back()}</Button
         >
         <Button variant="destructive" size="touch" disabled={busy} aria-busy={busy} onclick={send}>
-          {busy ? 'Refunding…' : `Refund ${money(amountMinor, currency)}`}
+          {busy
+            ? m.orders_refunding()
+            : m.orders_refund_amount_button({ amount: money(amountMinor, currency) })}
         </Button>
       </Dialog.Footer>
     {:else}
       <Dialog.Header>
-        <Dialog.Title>Refund {tenderLabel(payment.method)} payment</Dialog.Title>
+        <Dialog.Title
+          >{m.orders_refund_payment_title({ method: tenderLabel(payment.method) })}</Dialog.Title
+        >
         <Dialog.Description>
-          Paid {money(payment.amountMinor, currency)}{payment.amountMinor > remainingMinor
-            ? ` · ${money(payment.amountMinor - remainingMinor, currency)} already refunded`
-            : ''}
+          {payment.amountMinor > remainingMinor
+            ? m.orders_refund_paid_refunded({
+                amount: money(payment.amountMinor, currency),
+                refunded: money(payment.amountMinor - remainingMinor, currency),
+              })
+            : m.orders_refund_paid({ amount: money(payment.amountMinor, currency) })}
         </Dialog.Description>
       </Dialog.Header>
       <form
@@ -363,9 +373,9 @@
       >
         <Field.Root invalid={!!amountError && amountText !== ''}>
           <div class="flex items-baseline justify-between">
-            <Field.Label>Amount</Field.Label>
+            <Field.Label>{m.orders_refund_amount()}</Field.Label>
             <span class="text-[0.8125rem] text-muted-foreground tabular-nums"
-              >Up to {money(remainingMinor, currency)}</span
+              >{m.orders_refund_up_to({ amount: money(remainingMinor, currency) })}</span
             >
           </div>
           <div class="flex gap-2">
@@ -374,21 +384,23 @@
               variant="outline"
               size="touch"
               class={cn(amountMinor === remainingMinor && 'bg-accent')}
-              onclick={() => (amountText = fromMinorUnits(remainingMinor, currency))}>Full</Button
+              onclick={() => (amountText = fromMinorUnits(remainingMinor, currency))}
+              >{m.orders_refund_full()}</Button
             >
           </div>
           {#if amountError && amountText !== ''}<Field.Error>{amountError}</Field.Error>{/if}
         </Field.Root>
         {#if toApp}
           <p class="flex items-center gap-2 border-y py-3 text-sm text-foreground" data-refund-to-app>
-            <Icon name="refund" size={20} class="text-muted-foreground" />Back to the app. Nothing
-            leaves the cash drawer.
+            <Icon name="refund" size={20} class="text-muted-foreground" />{m.orders_refund_to_app_note()}
           </p>
         {:else}
           <div class="flex flex-col gap-2">
-            <p class="text-sm font-medium text-foreground" aria-hidden="true">Refund to</p>
+            <p class="text-sm font-medium text-foreground" aria-hidden="true">
+              {m.orders_refund_to()}
+            </p>
             <TenderTiles
-              aria-label="Refund to"
+              aria-label={m.orders_refund_to()}
               options={methodOptions}
               value={method}
               onValueChange={(v) => (method = v as RefundMethod)}
@@ -397,23 +409,25 @@
         {/if}
         {#if restockOrderId && restockable.isPending}
           <div class="flex flex-col gap-2 border-t pt-4" aria-busy="true">
-            <span class="sr-only">Loading what can go back to stock…</span>
+            <span class="sr-only">{m.orders_refund_loading_stock()}</span>
             <Skeleton class="h-4 w-32" /><Skeleton class="h-12 w-full" />
           </div>
         {:else if restockOrderId && restockable.isError}
-          <Alert tone="warning" title="Couldn’t load what can go back to stock">
+          <Alert tone="warning" title={m.orders_refund_stock_failed()}>
             {#snippet actions()}<Button
                 variant="outline"
                 size="sm"
-                onclick={() => restockable.refetch()}>Retry</Button
+                onclick={() => restockable.refetch()}>{m.common_retry()}</Button
               >{/snippet}
           </Alert>
         {:else if restockOrderId && restockLines.length}
           <div class="border-t pt-4">
             <fieldset class="flex flex-col gap-1">
-              <legend class="mb-1 text-sm font-medium text-foreground">Return to stock</legend>
+              <legend class="mb-1 text-sm font-medium text-foreground">
+                {m.orders_refund_return_stock()}
+              </legend>
               <p class="mb-2 text-[0.8125rem] text-muted-foreground">
-                Put sealed items back on the shelf. Cooked food stays used.
+                {m.orders_refund_return_stock_hint()}
               </p>
               <ul class="divide-y">
                 {#each restockLines as l (l.orderLineId)}
@@ -427,9 +441,12 @@
                       />
                       <Field.Label class="font-normal"
                         >{l.name}<span class="text-muted-foreground tabular-nums"
-                          >{SEP}{l.maxQty} can go back{l.restockedQty
-                            ? ` (${l.restockedQty} already)`
-                            : ''}</span
+                          >{SEP}{l.restockedQty
+                            ? m.orders_refund_can_go_back_already({
+                                count: l.maxQty,
+                                already: l.restockedQty,
+                              })
+                            : m.orders_refund_can_go_back({ count: l.maxQty })}</span
                         ></Field.Label
                       >
                     </Field.Root>
@@ -438,7 +455,7 @@
                         value={restock[l.orderLineId] ?? 1}
                         min={1}
                         max={l.maxQty}
-                        label="Return {l.name} to stock"
+                        label={m.orders_refund_return_item({ name: l.name })}
                         onValueChange={(v) => (restock = { ...restock, [l.orderLineId]: v })}
                       />
                     {/if}
@@ -450,12 +467,21 @@
         {/if}
         <ReasonField
           bind:value={reason}
-          chips={['Wrong item', 'Overcharged', 'Customer complaint', 'Order cancelled']}
+          chips={[
+            m.orders_refund_chip_wrong(),
+            m.orders_refund_chip_overcharged(),
+            m.orders_refund_chip_complaint(),
+            m.orders_refund_chip_cancelled(),
+          ]}
           max={1000}
         />
         <Dialog.Footer>
-          <Button variant="outline" size="touch" onclick={() => (open = false)}>Cancel</Button>
-          <Button type="submit" size="touch" disabled={!!amountError}>Review refund</Button>
+          <Button variant="outline" size="touch" onclick={() => (open = false)}
+            >{m.common_cancel()}</Button
+          >
+          <Button type="submit" size="touch" disabled={!!amountError}
+            >{m.orders_refund_review()}</Button
+          >
         </Dialog.Footer>
       </form>
     {/if}

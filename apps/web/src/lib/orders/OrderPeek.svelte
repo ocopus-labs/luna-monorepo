@@ -20,6 +20,9 @@
     timeLabel,
   } from './format';
   import OrderVerb from './OrderVerb.svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
 
   /**
    * The order at a glance beside Open orders (ORD-FR-78, brief §5): at 1280 px
@@ -69,14 +72,16 @@
   <Sheet.Content
     side="right"
     class="flex w-[28rem] max-w-full flex-col gap-0 p-0"
-    closeLabel="Close order"
+    closeLabel={m.orders_close_order()}
   >
     {#if order}
       {@const status = orderStatus(order.status)}
       {@const pay = paymentStatus(order.paymentStatus)}
       <Sheet.Header class="gap-2 border-b px-6 pt-6 pr-14 pb-4">
         <Sheet.Title class="text-[1.5rem] leading-8 font-semibold tracking-tight">
-          Order <span class="tabular-nums">{shortNumber(order)}</span>
+          <RichText text={m.orders_order_number({ number: slot('number') })}>
+            {#snippet part()}<span class="tabular-nums">{shortNumber(order)}</span>{/snippet}
+          </RichText>
         </Sheet.Title>
         <Sheet.Description class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem]">
           <span>{placeLabel(order)}</span><span aria-hidden="true">·</span>
@@ -85,7 +90,8 @@
               externalOrderId={order.externalOrderId}
               size="sm"
             /><span aria-hidden="true">·</span>{/if}
-          <span>Placed {timeLabel(order.createdAt, timezone)}</span><span aria-hidden="true">·</span
+          <span>{m.orders_peek_placed({ time: timeLabel(order.createdAt, timezone) })}</span><span
+            aria-hidden="true">·</span
           >
           <AgeText from={order.createdAt} target={order.targetAt} {now} />
         </Sheet.Description>
@@ -99,7 +105,7 @@
       </Sheet.Header>
 
       <div class="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-        <ul class="flex flex-col divide-y" aria-label="Items">
+        <ul class="flex flex-col divide-y" aria-label={m.orders_items_label()}>
           {#each order.lines as line (line.id)}
             {@const st = itemStatus(line.status)}
             <li
@@ -138,14 +144,14 @@
           {/each}
         </ul>
         <p class="mt-2 flex items-baseline justify-between border-t border-dashed pt-3">
-          <span class="font-semibold text-foreground">Total</span>
+          <span class="font-semibold text-foreground">{m.orders_total()}</span>
           <span class="text-lg font-semibold tabular-nums"
             >{money(order.pricing.totalMinor, order.currency)}</span
           >
         </p>
         {#if order.balanceDueMinor > 0n}
           <p class="mt-1 flex items-baseline justify-between text-sm text-muted-foreground">
-            <span>Due</span><span class="font-medium text-foreground tabular-nums"
+            <span>{m.orders_due()}</span><span class="font-medium text-foreground tabular-nums"
               >{money(order.balanceDueMinor, order.currency)}</span
             >
           </p>
@@ -153,7 +159,7 @@
         {#if q.isError}
           <ErrorState
             level={3}
-            title="Couldn't refresh this order"
+            title={m.orders_peek_refresh_failed()}
             message={toPresentedError(q.error).message}
             onRetry={() => q.refetch()}
             class="mt-4 items-start text-left"
@@ -163,14 +169,14 @@
 
       <footer class="flex flex-wrap items-center gap-2 border-t px-6 py-4">
         <Button variant="outline" size="touch" href="{tenant}/orders/{order.id}"
-          >Open order<Icon name="arrow-right" /></Button
+          >{m.orders_open_order()}<Icon name="arrow-right" /></Button
         >
         <span class="ml-auto flex items-center gap-2">
           {#if onTakePayment && order.balanceDueMinor > 0n && order.status !== 'cancelled'}
             <Button
               variant={canAct ? 'outline' : 'primary'}
               size="touch"
-              onclick={() => onTakePayment?.(order)}>Take payment</Button
+              onclick={() => onTakePayment?.(order)}>{m.orders_take_payment()}</Button
             >
           {/if}
           {#if canAct}
@@ -179,7 +185,7 @@
         </span>
       </footer>
     {:else}
-      <Sheet.Title class="sr-only">Order</Sheet.Title>
+      <Sheet.Title class="sr-only">{m.orders_order()}</Sheet.Title>
       <div class="flex flex-col gap-3 p-6" aria-busy="true">
         <Skeleton class="h-8 w-40" /><Skeleton class="h-4 w-64" />
         {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-10 w-full" />{/each}

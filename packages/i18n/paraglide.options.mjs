@@ -9,15 +9,23 @@
  *   (apps/web/src/lib/i18n), so the cookie is only the server's copy.
  * - `message-modules`: one module per message, so a route chunk carries only
  *   the messages it calls (all three locales of each).
+ * - `I18N_PSEUDO=1` (dev and the Playwright overflow smoke only): English is
+ *   replaced by the `en-XA` pseudo-locale (`scripts/pseudo.mjs`), compiled
+ *   from `.pseudo/` (gitignored) instead of `messages/`.
  */
 import { fileURLToPath } from 'node:url';
+import { writePseudoCatalogues } from './scripts/pseudo.mjs';
 
 const here = (/** @type {string} */ p) =>
   fileURLToPath(new URL(p, import.meta.url));
 
+/** `en-XA` instead of English (never in a production build). */
+export const pseudoLocale = process.env.I18N_PSEUDO === '1';
+if (pseudoLocale) writePseudoCatalogues(here('.'));
+
 /** @type {import('@inlang/paraglide-js').CompilerOptions} */
 export const paraglideOptions = {
-  project: here('./project.inlang'),
+  project: here(pseudoLocale ? './project.pseudo.inlang' : './project.inlang'),
   outdir: here('./src/paraglide'),
   strategy: ['cookie', 'baseLocale'],
   cookieName: 'ocopus-locale',

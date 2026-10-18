@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import {
   OWNER_RELOCK_DEFAULT_MINUTES,
   isOwnerRelockMinutes,
@@ -48,8 +49,8 @@ export function unlockProblem(code: string | null | undefined): string | null {
     case 'BIOMETRIC_CANCELLED':
       return null;
     case 'BIOMETRIC_UNAVAILABLE':
-      return 'This phone has no fingerprint, face or screen lock set up. Set one up in the phone’s settings to keep Owner home locked.';
+      return m.device_owner_lock_unavailable();
     default:
-      return 'That didn’t work. Try again.';
+      return m.device_owner_lock_failed();
   }
 }

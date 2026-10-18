@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { addToWaitlist } from '@ocopus/client-core';
   import { TABLE_LIMITS } from '@ocopus/domain/browser';
   import { Button, Field, Input, OptionGroup, QuantityStepper, cn, toast } from '@ocopus/ui';
@@ -37,7 +38,7 @@
     event.preventDefault();
     if (busy) return;
     const e: typeof errors = {};
-    if (!name.trim()) e.name = 'Enter a name.';
+    if (!name.trim()) e.name = m.tables_enter_name();
     const digits = phone.replace(/[^\d]/g, '');
     const e164 = !digits
       ? null
@@ -46,7 +47,7 @@
         : /^91[6-9]\d{9}$/.test(digits)
           ? `+${digits}`
           : 'invalid';
-    if (e164 === 'invalid') e.phone = 'Enter a 10-digit mobile number.';
+    if (e164 === 'invalid') e.phone = m.tables_enter_mobile();
     errors = e;
     if (Object.keys(e).length) return;
     busy = true;
@@ -57,8 +58,10 @@
         partySize: party,
         notes: notes.slice(0, TABLE_LIMITS.notesMax),
       });
-      toast.success(`${name.trim()} added`, {
-        description: entry?.position ? `#${entry.position} in line.` : undefined,
+      toast.success(m.tables_party_added({ name: name.trim() }), {
+        description: entry?.position
+          ? m.tables_party_position({ position: String(entry.position) })
+          : undefined,
       });
       name = '';
       phone = '';
@@ -78,14 +81,14 @@
   class={cn(layout === 'band' ? 'flex flex-wrap items-end gap-x-4 gap-y-3' : 'flex flex-col gap-5')}
   onsubmit={add}
   novalidate
-  aria-label="Add a party"
+  aria-label={m.tables_add_party()}
 >
   <Field.Root class={layout === 'band' ? 'shrink-0' : ''}>
-    <Field.Label>Party</Field.Label>
+    <Field.Label>{m.tables_party()}</Field.Label>
     <div class="flex items-center gap-2">
       <OptionGroup
         mode="single"
-        aria-label="Party size"
+        aria-label={m.tables_party_size()}
         size="round"
         value={party <= 8 ? String(party) : ''}
         options={PARTY.map((p) => ({ value: p, label: p }))}
@@ -93,7 +96,7 @@
       />
       {#if party > 8}
         <QuantityStepper
-          label="Guests"
+          label={m.tables_guests()}
           value={party}
           min={1}
           max={50}
@@ -105,7 +108,7 @@
     </div>
   </Field.Root>
   <Field.Root class={layout === 'band' ? 'w-52' : ''}>
-    <Field.Label>Name</Field.Label>
+    <Field.Label>{m.common_name()}</Field.Label>
     <Input
       bind:ref={nameEl}
       bind:value={name}
@@ -118,7 +121,9 @@
   </Field.Root>
   <Field.Root class={layout === 'band' ? 'w-48' : ''}>
     <Field.Label
-      >Phone <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+      >{m.common_phone()}
+      <span class="font-normal text-muted-foreground">{m.tables_optional_paren()}</span
+      ></Field.Label
     >
     <div class="flex items-center gap-2">
       <span
@@ -137,13 +142,16 @@
     {#if errors.phone}<Field.Error>{errors.phone}</Field.Error>{/if}
   </Field.Root>
   <Field.Root class={layout === 'band' ? 'min-w-40 flex-1' : ''}>
-    <Field.Label>Note <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+    <Field.Label
+      >{m.common_note()}
+      <span class="font-normal text-muted-foreground">{m.tables_optional_paren()}</span
+      ></Field.Label
     >
     <Input
       bind:value={notes}
       autocomplete="off"
       maxlength={TABLE_LIMITS.notesMax}
-      placeholder="By the window"
+      placeholder={m.tables_note_placeholder()}
       {disabled}
     />
   </Field.Root>
@@ -154,7 +162,7 @@
     disabled={busy || disabled}
     aria-busy={busy}
   >
-    {busy ? 'Adding…' : 'Add to waitlist'}
+    {busy ? m.tables_adding() : m.tables_add_to_waitlist()}
   </Button>
   {#if errors.form}<p role="alert" class="w-full text-[0.8125rem] text-destructive">
       {errors.form}

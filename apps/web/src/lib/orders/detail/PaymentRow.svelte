@@ -8,11 +8,12 @@
     type RefundState,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { PAYMENT_STATUS_META, REFUND_STATUS_META, statusLabel } from '@ocopus/domain/browser';
   import { Button, DropdownMenu, Icon, IconButton, Skeleton, cn } from '@ocopus/ui';
   import { money } from '$lib/pos/money';
   import { tenderLabel } from '$lib/pos/tenders';
   import { timeLabel } from '../format';
+  import { m } from '@ocopus/i18n/messages';
+  import { paymentStatusLabel, refundStatusLabel } from '$lib/i18n/labels';
 
   /**
    * One payment with its refunds nested under it (O01; ORD-FR-31, -33, -35).
@@ -51,7 +52,7 @@
     enabled: settled,
   }));
   const state = $derived(refunds.data ? refundState(payment, refunds.data) : null);
-  const statusText = $derived(statusLabel(PAYMENT_STATUS_META, payment.status));
+  const statusText = $derived(paymentStatusLabel(payment.status));
   const pendingRefund = $derived(state?.pending ?? false);
 </script>
 
@@ -83,7 +84,7 @@
       </span>
       <span class="text-[0.8125rem] text-muted-foreground">
         {timeLabel(payment.createdAt, timezone)} · {statusText}{payment.reference
-          ? ` · Ref ${payment.reference}`
+          ? ` · ${m.orders_ref({ reference: payment.reference })}`
           : ''}{payment.actorName ? ` · ${payment.actorName}` : ''}
       </span>
     </div>
@@ -94,7 +95,7 @@
             <IconButton
               {...props}
               size="sm"
-              label="More for the {tenderLabel(payment.method)} payment"
+              label={m.orders_payment_more_for({ method: tenderLabel(payment.method) })}
               icon="more"
             />
           {/snippet}
@@ -102,15 +103,15 @@
         <DropdownMenu.Content align="end">
           {#if canRefund && state?.refundable}
             <DropdownMenu.Item onSelect={() => state && onRefund(payment, state, null)}
-              >Refund</DropdownMenu.Item
+              >{m.orders_refund()}</DropdownMenu.Item
             >
           {/if}
           {#if onReceipt}<DropdownMenu.Item onSelect={() => onReceipt?.(payment)}
-              >View receipt</DropdownMenu.Item
+              >{m.orders_view_receipt()}</DropdownMenu.Item
             >{/if}
           {#if canVoid}
             <DropdownMenu.Item onSelect={() => onVoid(payment)} class="text-destructive"
-              >Void payment</DropdownMenu.Item
+              >{m.orders_void_payment()}</DropdownMenu.Item
             >
           {/if}
         </DropdownMenu.Content>
@@ -125,20 +126,20 @@
       {#each refunds.data as r (r.id)}
         <li class="flex items-baseline justify-between gap-3 text-[0.8125rem]">
           <span class="min-w-0 text-muted-foreground">
-            <span class="text-foreground">Refund</span> · {tenderLabel(
+            <span class="text-foreground">{m.orders_refund()}</span> · {tenderLabel(
               r.method === 'razorpay' || r.method === 'stripe' ? 'Original' : r.method,
             )}
             · {timeLabel(r.at, timezone)}{r.actorName ? ` · ${r.actorName}` : ''}{r.reason
               ? ` · ${r.reason}`
               : ''}{#if r.creditNoteNumber}
-              · Credit note <span class="text-foreground tabular-nums">{r.creditNoteNumber}</span
-              >{/if}
+              · {m.orders_credit_note()}
+              <span class="text-foreground tabular-nums">{r.creditNoteNumber}</span>{/if}
             <span
               class={cn(
                 'ml-1 font-medium',
                 r.status === 'pending' && 'text-warning',
                 r.status === 'failed' && 'text-destructive',
-              )}>{statusLabel(REFUND_STATUS_META, r.status)}</span
+              )}>{refundStatusLabel(r.status)}</span
             >
           </span>
           <span
@@ -154,20 +155,22 @@
 
   {#if pendingRefund}
     <p class="ml-11 flex flex-wrap items-center gap-x-2 text-[0.8125rem] font-medium text-warning">
-      <Icon name="pending" class="size-4" />Refund pending at the gateway — don't refund this
-      another way.
+      <Icon name="pending" class="size-4" />{m.orders_refund_pending_gateway()}
       <Button variant="link" size="sm" class="h-auto px-0" onclick={() => refunds.refetch()}
-        >Check again</Button
+        >{m.orders_check_again()}</Button
       >
     </p>
   {:else if payment.refundDueMinor && payment.refundDueMinor > 0n && canRefund && state?.refundable}
     <p class="ml-11 flex flex-wrap items-center gap-x-2 text-[0.8125rem] font-medium text-warning">
-      <Icon name="warning" class="size-4" />Refund {money(payment.refundDueMinor, payment.currency)} due
+      <Icon name="warning" class="size-4" />{m.orders_refund_due({
+        amount: money(payment.refundDueMinor, payment.currency),
+      })}
       <Button
         variant="link"
         size="sm"
         class="h-auto px-0"
-        onclick={() => state && onRefund(payment, state, payment.refundDueMinor)}>Refund now</Button
+        onclick={() => state && onRefund(payment, state, payment.refundDueMinor)}
+        >{m.orders_refund_now()}</Button
       >
     </p>
   {/if}

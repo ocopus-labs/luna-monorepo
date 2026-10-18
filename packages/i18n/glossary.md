@@ -48,3 +48,17 @@ Register: polite and neutral (Hindi `आप`, imperative `करें`; Marathi
 | Save / cancel / retry   | सेव करें / रद्द करें / फिर से कोशिश करें | सेव्ह करा / रद्द करा / पुन्हा प्रयत्न करा |                                               |
 | Print                   | प्रिंट                                   | प्रिंट                                    |                                               |
 | Offline / online        | ऑफ़लाइन / ऑनलाइन                         | ऑफलाइन / ऑनलाइन                           |                                               |
+
+### Staff operations (added in PR 2)
+
+| English                 | Hindi (hi)       | Marathi (mr)       | Note                                |
+| ----------------------- | ---------------- | ------------------ | ----------------------------------- |
+| Queued (kitchen item)   | कतार में         | रांगेत             |                                     |
+| Preparing               | बन रहा है        | बनत आहे            |                                     |
+| Ready / Served          | तैयार / सर्व हुआ | तयार / सर्व्ह केले |                                     |
+| Send to kitchen         | किचन भेजें       | किचनला पाठवा       |                                     |
+| Charge (take the money) | पैसे लें         | पैसे घ्या          | a verb on the till's primary button |
+| Split (payment)         | बाँटें           | विभागा             |                                     |
+| Free / seated (table)   | खाली / बैठे हैं  | रिकामे / बसलेले    |                                     |
+| No-show                 | नहीं आए          | आले नाहीत          |                                     |
+| Part paid               | आंशिक भुगतान     | अंशतः भरले         |                                     |

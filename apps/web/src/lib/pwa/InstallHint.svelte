@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { readStored, STORAGE_KEYS, browserStorage } from '@ocopus/client-core';
   import { Alert, Button } from '@ocopus/ui';
   import { browser } from '$app/environment';
@@ -46,13 +47,13 @@
 </script>
 
 {#if visible}
-  <Alert tone="info" title="Install {appName} on this device" class={className} role="none">
-    Use it full screen, straight from your home screen or app list.
+  <Alert tone="info" title={m.pwa_hint_title({ app: appName })} class={className} role="none">
+    {m.pwa_hint_body()}
     {#snippet actions()}
       <Button {size} onclick={install}
-        >{action === 'ios-sheet' ? 'How to install' : 'Install'}</Button
+        >{action === 'ios-sheet' ? m.pwa_hint_how() : m.pwa_hint_install()}</Button
       >
-      <Button {size} variant="ghost" onclick={close}>Not now</Button>
+      <Button {size} variant="ghost" onclick={close}>{m.pwa_hint_not_now()}</Button>
     {/snippet}
   </Alert>
 {/if}

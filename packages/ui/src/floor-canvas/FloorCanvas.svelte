@@ -29,6 +29,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     bounds,
     rotatePoint,
@@ -355,14 +356,23 @@
       if (!d.moved) {
         if (!d.additive) onselect?.([d.hit]);
         else if (selected.includes(d.hit)) onselect?.(selected.filter((s) => s !== d.hit));
-      } else commit(`Moved ${d.ids.length === 1 ? labelOf(d.ids[0]!) : `${d.ids.length} items`}`);
+      } else
+        commit(
+          d.ids.length === 1
+            ? m.ui_canvas_moved({ name: labelOf(d.ids[0]!) })
+            : m.ui_canvas_moved_n({ count: d.ids.length }),
+        );
     } else if (d.type === 'resize' || d.type === 'rotate') {
-      commit(`${d.type === 'resize' ? 'Resized' : 'Rotated'} ${labelOf(d.id)}`);
+      commit(
+        d.type === 'resize'
+          ? m.ui_canvas_resized({ name: labelOf(d.id) })
+          : m.ui_canvas_rotated({ name: labelOf(d.id) }),
+      );
     } else if (d.type === 'marquee') {
-      const m = marquee;
+      const box = marquee;
       marquee = null;
-      if (m && m.right - m.left > 4 / scale) {
-        const hit = everything.filter((o) => intersects(bounds(o), m)).map((o) => o.id);
+      if (box && box.right - box.left > 4 / scale) {
+        const hit = everything.filter((o) => intersects(bounds(o), box)).map((o) => o.id);
         onselect?.(d.additive ? [...new Set([...selected, ...hit])] : hit);
       }
     }
@@ -376,7 +386,7 @@
       announcement = message;
     }
   }
-  const labelOf = (id: string) => tables.find((t) => t.id === id)?.label ?? 'fixture';
+  const labelOf = (id: string) => tables.find((t) => t.id === id)?.label ?? m.ui_canvas_fixture();
 
   function startResize(event: PointerEvent, handle: Handle) {
     if (!single) return;
@@ -445,7 +455,10 @@
     ArrowDown: [0, 1],
   };
   const cellOf = (o: Placed) =>
-    `row ${Math.round(o.y / (area.grid || 20))}, column ${Math.round(o.x / (area.grid || 20))}`;
+    m.ui_canvas_cell({
+      row: Math.round(o.y / (area.grid || 20)),
+      column: Math.round(o.x / (area.grid || 20)),
+    });
 
   function onItemKey(event: KeyboardEvent, o: Placed, isTable: boolean) {
     const dir = DIRS[event.key];
@@ -467,19 +480,25 @@
         const n = (event.shiftKey ? 5 : 1) * (area.grid || 20);
         const cur = apply(o);
         preview = { [o.id]: { id: o.id, x: cur.x + dir[0] * n, y: cur.y + dir[1] * n } };
-        announcement = `${labelOf(o.id)} ${cellOf({ ...o, ...preview[o.id] } as Placed)}`;
+        announcement = m.ui_canvas_at({
+          name: labelOf(o.id),
+          cell: cellOf({ ...o, ...preview[o.id] } as Placed),
+        });
       } else if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         picked = null;
         const p = preview[o.id];
-        if (p) commit(`${labelOf(o.id)} moved to ${cellOf({ ...o, ...p } as Placed)}`);
-        else announcement = `${labelOf(o.id)} dropped where it was`;
+        if (p)
+          commit(
+            m.ui_canvas_moved_to({ name: labelOf(o.id), cell: cellOf({ ...o, ...p } as Placed) }),
+          );
+        else announcement = m.ui_canvas_dropped({ name: labelOf(o.id) });
       } else if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
         picked = null;
         preview = {};
-        announcement = `${labelOf(o.id)} move cancelled`;
+        announcement = m.ui_canvas_move_cancelled({ name: labelOf(o.id) });
       }
       return;
     }
@@ -487,7 +506,7 @@
       event.preventDefault();
       picked = o.id;
       onselect?.([o.id]);
-      announcement = `Picked up ${labelOf(o.id)}. Arrow keys move it, Enter drops, Escape cancels.`;
+      announcement = m.ui_canvas_picked_up({ name: labelOf(o.id) });
     } else if (dir) {
       // Nudge the selection (Shift ×10).
       event.preventDefault();
@@ -625,7 +644,7 @@
           aria-label={t.description}
           aria-pressed={selectedSet.has(t.id)}
           aria-disabled={!selectable(t) ? 'true' : undefined}
-          aria-roledescription={mode === 'edit' ? 'movable table' : undefined}
+          aria-roledescription={mode === 'edit' ? m.ui_canvas_movable_table() : undefined}
           class={cn(
             'group outline-none',
             mode === 'edit'
@@ -729,7 +748,7 @@
         class="absolute right-3 bottom-3 flex items-center gap-1 rounded-xl border bg-card/95 p-1 shadow-sm"
       >
         <IconButton
-          label="Zoom out"
+          label={m.ui_canvas_zoom_out()}
           icon="minus"
           size="sm"
           onclick={() => zoomBy(1 / 1.25)}
@@ -738,18 +757,18 @@
         <!-- The real zoom: screen pixels per layout unit (a centimetre), so a fitted room reads e.g. 46%. -->
         <span
           class="min-w-11 text-center text-[0.75rem] text-muted-foreground tabular-nums"
-          title={zoom === 1 ? 'Fitted to the room' : undefined}
-          ><span class="sr-only">Zoom </span>{Math.round(scale * 100)}%</span
+          title={zoom === 1 ? m.ui_canvas_fitted() : undefined}
+          ><span class="sr-only">{m.ui_canvas_zoom()} </span>{Math.round(scale * 100)}%</span
         >
         <IconButton
-          label="Zoom in"
+          label={m.ui_canvas_zoom_in()}
           icon="plus"
           size="sm"
           onclick={() => zoomBy(1.25)}
           disabled={zoom >= 4}
         />
         <IconButton
-          label="Fit the room"
+          label={m.ui_canvas_fit()}
           icon="fullscreen"
           size="sm"
           onclick={fitView}

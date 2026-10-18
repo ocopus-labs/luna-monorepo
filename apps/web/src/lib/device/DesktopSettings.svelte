@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Alert, Button, Field, Icon, Switch, toast } from '@ocopus/ui';
   import { onMount } from 'svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
@@ -41,7 +42,7 @@
     try {
       startup = await (await native()).autostart.set(on);
     } catch {
-      toast.error('Couldn’t change that. Try again.');
+      toast.error(m.device_change_failed());
     } finally {
       busy = null;
     }
@@ -54,7 +55,7 @@
       update = await (await native()).updates.check();
     } catch {
       update = undefined;
-      updateError = 'Couldn’t check for updates. Check the connection and try again.';
+      updateError = m.device_update_check_failed();
     } finally {
       busy = null;
     }
@@ -69,23 +70,23 @@
       // The app dropped the failed download (a bad signature lands here too):
       // check again for a fresh one.
       update = undefined;
-      updateError = 'The update couldn’t be installed. Check for updates to try again.';
+      updateError = m.device_update_install_failed();
       busy = null;
     }
   }
 </script>
 
 {#if showStartup}
-  <SettingsSection id="device-startup" title="Start-up">
+  <SettingsSection id="device-startup" title={m.device_startup_title()}>
     <Field.Root
       orientation="horizontal"
       disabled={startup === null || busy === 'startup'}
       class="flex-nowrap items-start justify-between gap-6"
     >
       <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Field.Label>Open when Windows starts</Field.Label>
+        <Field.Label>{m.device_startup_label()}</Field.Label>
         <Field.Description>
-          For a counter or kitchen PC: after a restart or power cut, {appName} opens by itself.
+          {m.device_startup_description({ app: appName })}
         </Field.Description>
       </div>
       <Switch bind:checked={() => startup ?? false, setStartup} class="mt-0.5" />
@@ -95,28 +96,31 @@
 
 <SettingsSection
   id="device-updates"
-  title="App updates"
-  description="Updates are signed by Ocopus Labs and checked before they install."
+  title={m.device_updates_title()}
+  description={m.device_updates_description()}
 >
   <div class="flex flex-col gap-0.5">
     <p class="text-sm font-medium text-foreground">
-      {appName} for Windows {version ? `version ${version}` : ''}
+      {version
+        ? m.device_updates_app_version({ app: appName, version })
+        : m.device_updates_app({ app: appName })}
     </p>
     {#if update === null}
-      <p class="text-sm text-muted-foreground">This is the latest version.</p>
+      <p class="text-sm text-muted-foreground">{m.device_updates_latest()}</p>
     {:else if update}
       <p class="text-sm text-pretty text-muted-foreground">
-        Version {update.version} is ready. Restarting closes {appName} for a moment, so do it between
-        orders.
+        {m.device_updates_ready({ version: update.version, app: appName })}
       </p>
     {/if}
   </div>
   <div class="flex flex-wrap gap-2">
     {#if update}
-      <Button onclick={installUpdate} loading={busy === 'install'}>Restart to update</Button>
+      <Button onclick={installUpdate} loading={busy === 'install'}
+        >{m.device_updates_restart()}</Button
+      >
     {:else}
       <Button variant="outline" onclick={checkUpdate} loading={busy === 'update'}>
-        <Icon name="refresh" size={16} />Check for updates
+        <Icon name="refresh" size={16} />{m.device_updates_check()}
       </Button>
     {/if}
   </div>

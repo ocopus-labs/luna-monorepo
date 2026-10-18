@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { fetchBusinesses, queryKeys, resetReadFreshness } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { Alert, Button, Field, Icon, Skeleton, Switch, toast } from '@ocopus/ui';
@@ -26,7 +27,7 @@
     queryFn: () => fetchBusinesses(client),
   }));
   const nameOf = (id: string) =>
-    businesses.data?.find((b) => b.id === id)?.name ?? 'A business you left';
+    businesses.data?.find((b) => b.id === id)?.name ?? m.device_saved_left_business();
 
   interface Row {
     businessId: string;
@@ -109,12 +110,12 @@
         const userId = readCache.currentUser;
         if (userId) forgetImageRefs(userId, scope.businessId);
       }
-      toast.success('Saved data cleared', {
-        description: 'It downloads again the next time those screens open.',
+      toast.success(m.device_saved_cleared(), {
+        description: m.device_saved_cleared_body(),
       });
       await refresh();
     } catch {
-      toast.error('Couldn’t clear saved data', { description: 'Try again.' });
+      toast.error(m.device_saved_clear_failed(), { description: m.device_try_again() });
     } finally {
       busy = null;
     }
@@ -123,8 +124,8 @@
 
 <SettingsSection
   id="device-saved-data"
-  title="Saved data"
-  description="Menus, tables and open orders kept on this device so the till and kitchen screen open instantly and ride out a dropped connection. Nothing about your customers is saved."
+  title={m.device_saved_title()}
+  description={m.device_saved_description()}
 >
   {#if rows === null}
     <div class="flex items-start gap-3" aria-hidden="true">
@@ -135,13 +136,12 @@
       </div>
     </div>
   {:else if failed}
-    <Alert tone="warning">Couldn’t read what this device has saved.</Alert>
+    <Alert tone="warning">{m.device_saved_read_failed()}</Alert>
   {:else if degraded}
     <div class="flex items-start gap-3">
       <Icon name="info" class="mt-0.5 shrink-0 text-muted-foreground" />
       <p class="text-sm text-pretty text-muted-foreground">
-        This browser doesn’t let {native ? 'the app' : 'sites'} save data (a private window, or storage
-        is turned off), so screens load from the network each time.
+        {native ? m.device_saved_degraded_app() : m.device_saved_degraded_sites()}
       </p>
     </div>
   {:else}
@@ -150,19 +150,19 @@
       <div class="flex min-w-0 flex-col gap-0.5">
         <p class="text-sm font-medium text-foreground">
           {rows.length === 0
-            ? 'Nothing saved yet'
-            : `${size(total)} saved for ${rows.length === 1 ? '1 business' : `${rows.length} businesses`}`}
+            ? m.device_saved_nothing()
+            : m.device_saved_total({ size: size(total), count: rows.length })}
         </p>
         <p class="text-sm text-pretty text-muted-foreground">
           {#if native}
-            Kept in the app’s encrypted storage on this device.
+            {m.device_saved_native()}
           {:else if quota && !quota.persisted}
-            Encrypted on this device. This browser may clear it when space runs low.
+            {m.device_saved_may_clear()}
           {:else}
-            Encrypted on this device.
+            {m.device_saved_encrypted()}
           {/if}
           {#if quota && quota.usage > 0 && !native}
-            This site uses {size(quota.usage)} of the browser’s storage in all.
+            {m.device_saved_usage({ size: size(quota.usage) })}
           {/if}
         </p>
       </div>
@@ -183,11 +183,9 @@
           </p>
           <p class="text-sm text-pretty text-muted-foreground">
             {#if shared}
-              {shared.business.name}: the menu, tables and open orders this till needs without the
-              internet. It saves again every time the business opens online.
+              {m.device_saved_shared_detail({ name: shared.business.name })}
             {:else}
-              {readyBusiness.name}: what this device shows without the internet (for owners and
-              managers, today’s figures too). It saves again every time the business opens online.
+              {m.device_saved_personal_detail({ name: readyBusiness.name })}
             {/if}
           </p>
         </div>
@@ -207,12 +205,12 @@
             <Button
               variant="ghost"
               size="sm"
-              aria-label="Clear saved data for {nameOf(row.businessId)}"
+              aria-label={m.device_saved_clear_for({ name: nameOf(row.businessId) })}
               loading={busy === row.businessId}
               disabled={busy !== null}
               onclick={() => clear({ businessId: row.businessId })}
             >
-              Clear
+              {m.common_clear()}
             </Button>
           </li>
         {/each}
@@ -224,7 +222,7 @@
         disabled={busy !== null}
         onclick={() => clear('all')}
       >
-        Clear all saved data
+        {m.device_saved_clear_all()}
       </Button>
     {/if}
     {#if photosHere}
@@ -233,17 +231,14 @@
         class="flex-nowrap items-start justify-between gap-6 border-t pt-4"
       >
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Field.Label>Save menu photos for offline use</Field.Label>
-          <Field.Description
-            >On this device. Photos download on Wi-Fi when the menu changes, never with Data Saver
-            on.</Field.Description
-          >
+          <Field.Label>{m.device_saved_photos_label()}</Field.Label>
+          <Field.Description>{m.device_saved_photos_description()}</Field.Description>
         </div>
         <Switch bind:checked={() => savePhotos, changePhotos} class="mt-0.5" />
       </Field.Root>
     {/if}
     {#if readCache && !readCache.enabled && readCache.currentUser}
-      <Alert tone="info">Nothing is saved on this device during a support session.</Alert>
+      <Alert tone="info">{m.device_saved_support_session()}</Alert>
     {/if}
   {/if}
 </SettingsSection>

@@ -1,6 +1,7 @@
 import type { Handle, HandleFetch, RequestEvent, ServerInit } from '@sveltejs/kit';
 import { dev } from '$app/environment';
 import { DEFAULT_BUSINESS_PALETTE, isBusinessPalette } from '@ocopus/domain/browser';
+import { loadErrorMessages } from '@ocopus/client-core';
 import { paraglideMiddleware } from '@ocopus/i18n/server';
 import { serverConfig } from '$lib/server/env';
 import { routeByHost } from '$lib/server/host-routing';
@@ -17,10 +18,12 @@ import {
 import { IS_SPA } from '$lib/platform';
 
 /** Fail fast on a bad environment (FND-FR-101): the server refuses to start. */
-export const init: ServerInit = () => {
+export const init: ServerInit = async () => {
   // The SPA build has no server: this only runs while writing its fallback
   // page, and its env is checked by `svelte.config.js` instead.
   if (!IS_SPA) serverConfig();
+  // API error sentences for server-rendered error states (i18n §3.4).
+  await loadErrorMessages();
 };
 
 /**

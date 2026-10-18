@@ -1,4 +1,5 @@
 import { unwrap, type Schema } from '@ocopus/contract';
+import { m } from '@ocopus/i18n/messages';
 import type { OfflineFlag } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 
@@ -45,82 +46,54 @@ export async function resolveOfflineReview(
   );
 }
 
-/** What each flag means for a manager (§4.8), in plain words. */
-export const OFFLINE_FLAG_TEXT: Readonly<Record<OfflineFlag, { title: string; action: string }>> = {
-  repriced: {
-    title: 'Re-priced',
-    action: "The till's price didn't match the menu; the server's price stands.",
+/**
+ * What each flag means for a manager (§4.8), in plain words. Getters read
+ * the message in the UI language each time (so a screen re-renders on a
+ * language change); the shape stays `{ title, action }`.
+ */
+const flagText = (title: () => string, action: () => string) => ({
+  get title() {
+    return title();
   },
-  priced_from_offline_menu: {
-    title: 'Priced from the earlier menu',
-    action: 'Sold at the price the till had. No action needed.',
+  get action() {
+    return action();
   },
-  oversold: { title: 'Sold over stock', action: 'Check the stock count for these items.' },
-  sold_while_unavailable: {
-    title: 'Sold while marked sold out',
-    action: 'The kitchen may have made it anyway. Check with them.',
-  },
-  item_deleted: {
-    title: 'Item since deleted',
-    action: 'Sold from the earlier menu. Check the bill.',
-  },
-  table_unseatable: {
-    title: 'Table out of service',
-    action: 'Saved without a table. Seat it from the order if needed.',
-  },
-  redirected_to_merged_order: {
-    title: 'Moved to a merged order',
-    action: 'Items or payments went to the order it was merged into.',
-  },
-  discount_over_offline_cap: {
-    title: 'Discount over the offline limit',
-    action: 'Check who gave or approved it and why.',
-  },
-  offline_approval_refused: {
-    title: 'Approval not accepted',
-    action:
-      'The till named an approver who wasn’t a manager in its offline grant. It was applied anyway; check the device and who did it.',
-  },
-  cash_over_offline_cap: {
-    title: 'Over the offline limit',
-    action: 'More cash, card and UPI than this till may take offline. Check who took it.',
-  },
-  overpaid_offline: {
-    title: 'More cash than the bill',
-    action: 'The guest may be owed money. Refund from the order if so.',
-  },
-  plan_limit_exceeded: {
-    title: 'Over the plan’s bills',
-    action: 'Recorded anyway. Consider a bigger plan.',
-  },
-  late_cash: {
-    title: 'Cash outside a drawer session',
-    action: 'Add it to the next drawer count.',
-  },
-  upi_unverified: {
-    title: 'UPI not verified',
-    action: 'Check it arrived in Payments › UPI to verify.',
-  },
-  upi_over_offline_cap: {
-    title: 'UPI over the offline limit',
-    action: 'One UPI payment above the offline limit. Check it arrived.',
-  },
-  upi_disputed: {
-    title: 'UPI not received',
-    action: 'The balance is due again. Collect it from the guest.',
-  },
-  offline_price_adjustment: {
-    title: 'Price difference written off',
-    action: 'The guest paid the till’s bill; the server’s higher price was written off.',
-  },
-  chain_broken: {
-    title: 'Till records out of order',
-    action: 'Commands on this till were missing or edited. Check the device.',
-  },
-  clock_suspect: {
-    title: 'Till clock looked wrong',
-    action: 'Check the device date and time; the current tax rates were used.',
-  },
+});
+
+export const OFFLINE_FLAG_TEXT: Readonly<
+  Record<OfflineFlag, { readonly title: string; readonly action: string }>
+> = {
+  repriced: flagText(m.offline_flag_repriced_title, m.offline_flag_repriced_action),
+  priced_from_offline_menu: flagText(
+    m.offline_flag_offline_menu_title,
+    m.offline_flag_offline_menu_action,
+  ),
+  oversold: flagText(m.offline_flag_oversold_title, m.offline_flag_oversold_action),
+  sold_while_unavailable: flagText(m.offline_flag_sold_out_title, m.offline_flag_sold_out_action),
+  item_deleted: flagText(m.offline_flag_item_deleted_title, m.offline_flag_item_deleted_action),
+  table_unseatable: flagText(m.offline_flag_table_title, m.offline_flag_table_action),
+  redirected_to_merged_order: flagText(m.offline_flag_merged_title, m.offline_flag_merged_action),
+  discount_over_offline_cap: flagText(
+    m.offline_flag_discount_title,
+    m.offline_flag_discount_action,
+  ),
+  offline_approval_refused: flagText(m.offline_flag_approval_title, m.offline_flag_approval_action),
+  cash_over_offline_cap: flagText(m.offline_flag_cash_cap_title, m.offline_flag_cash_cap_action),
+  overpaid_offline: flagText(m.offline_flag_overpaid_title, m.offline_flag_overpaid_action),
+  plan_limit_exceeded: flagText(m.offline_flag_plan_title, m.offline_flag_plan_action),
+  late_cash: flagText(m.offline_flag_late_cash_title, m.offline_flag_late_cash_action),
+  upi_unverified: flagText(
+    m.offline_flag_upi_unverified_title,
+    m.offline_flag_upi_unverified_action,
+  ),
+  upi_over_offline_cap: flagText(m.offline_flag_upi_cap_title, m.offline_flag_upi_cap_action),
+  upi_disputed: flagText(m.offline_flag_upi_disputed_title, m.offline_flag_upi_disputed_action),
+  offline_price_adjustment: flagText(
+    m.offline_flag_price_adjust_title,
+    m.offline_flag_price_adjust_action,
+  ),
+  chain_broken: flagText(m.offline_flag_chain_title, m.offline_flag_chain_action),
+  clock_suspect: flagText(m.offline_flag_clock_title, m.offline_flag_clock_action),
 };
 
 // ── Payments › UPI to verify (OFF-06, brief §8.2, BE-OFF-11) ─────────────

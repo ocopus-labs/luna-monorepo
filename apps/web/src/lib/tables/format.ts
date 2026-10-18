@@ -9,8 +9,10 @@ import {
   type FloorAreaView,
   type TableView,
 } from '@ocopus/client-core';
-import { isTableOut, lateMinutes, statusLabel, TABLE_STATUS_META } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
+import { isTableOut, lateMinutes } from '@ocopus/domain/browser';
 import type { CanvasArea, CanvasTable, CanvasTone } from '@ocopus/ui';
+import { tableStatusLabel } from '$lib/i18n/labels';
 import { money } from '$lib/pos/money';
 
 /** "₹540" for tiles (no paise), "—" when the server couldn't resolve it (never ₹0). */
@@ -35,7 +37,7 @@ export const tableTone = (t: TableView): CanvasTone =>
         ? 'out'
         : 'free';
 
-export const statusWord = (status: string) => statusLabel(TABLE_STATUS_META, status);
+export const statusWord = (status: string) => tableStatusLabel(status);
 
 export interface TileFacts {
   readonly minutes: number | null;
@@ -71,27 +73,55 @@ export function floorTable(
   let description: string;
   const guests = t.session?.guests ?? null;
   if (tone === 'seated') {
-    const time = f.minutes !== null ? compactMinutes(f.minutes) : 'Seated';
+    const time = f.minutes !== null ? compactMinutes(f.minutes) : m.tables_status_occupied();
     const bill = f.noOrder
-      ? 'no order yet'
-      : `${tileMoney(t.session?.totalMinor ?? null, currency)} running`;
+      ? m.tables_desc_no_order()
+      : m.tables_desc_running({ amount: tileMoney(t.session?.totalMinor ?? null, currency) });
     lines = [guests ? `${time} · ${guests}/${t.capacity}` : time];
     // Well past the turn: needs attention (brief §4.2).
     if (f.turn !== null && f.turn >= 1.5) tone = 'attention';
-    description = `${t.name}, seated${f.minutes !== null ? ` ${f.minutes} minutes` : ''}${guests ? `, ${guests} of ${t.capacity} seats` : ''}, ${bill}${f.over ? ', past its turn time' : ''}`;
+    // A list of facts for the screen reader, one message per fact.
+    description = [
+      t.name,
+      f.minutes !== null
+        ? m.tables_desc_seated_for({ minutes: String(f.minutes) })
+        : m.tables_desc_seated(),
+      ...(guests
+        ? [m.tables_desc_seats_of({ guests: String(guests), capacity: String(t.capacity) })]
+        : []),
+      bill,
+      ...(f.over ? [m.tables_desc_past_turn()] : []),
+    ].join(', ');
   } else if (tone === 'booked') {
     const late = f.next
       ? lateMinutes(f.next.status, reservationStartMs(f.next, timeZone), now)
       : null;
     if (late !== null) tone = 'attention';
-    lines = [f.next ? (late !== null ? `${f.next.time} · late` : f.next.time) : 'Booked'];
-    description = `${t.name}, booked${f.next ? ` ${f.next.time} for ${f.next.partySize}` : ''}${late !== null ? `, ${late} minutes late` : ''}`;
+    lines = [
+      f.next
+        ? late !== null
+          ? m.tables_tile_late({ time: f.next.time })
+          : f.next.time
+        : m.tables_status_reserved(),
+    ];
+    description = [
+      t.name,
+      f.next
+        ? m.tables_desc_booked_for({ time: f.next.time, party: String(f.next.partySize) })
+        : m.tables_desc_booked(),
+      ...(late !== null ? [m.tables_desc_late({ minutes: String(late) })] : []),
+    ].join(', ');
   } else if (tone === 'out') {
-    lines = ['Out'];
+    lines = [m.tables_tile_out()];
     description = `${t.name}, ${statusWord(t.status).toLowerCase()}`;
   } else {
-    lines = f.next ? [`Next ${f.next.time}`] : [];
-    description = `${t.name}, free, ${t.capacity} seats${f.next ? `, booked ${f.next.time}` : ''}`;
+    lines = f.next ? [m.tables_tile_next({ time: f.next.time })] : [];
+    description = [
+      t.name,
+      m.tables_desc_free(),
+      m.tables_desc_seats({ capacity: String(t.capacity) }),
+      ...(f.next ? [m.tables_desc_booked_at({ time: f.next.time })] : []),
+    ].join(', ');
   }
   const geo = layoutTableFrom(t);
   return {
@@ -116,8 +146,13 @@ export function floorTable(
 }
 
 /** "42m", "1h 12". */
-export const compactMinutes = (m: number): string =>
-  m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}`;
+export const compactMinutes = (min: number): string =>
+  min < 60
+    ? m.tables_minutes_short({ minutes: String(min) })
+    : m.tables_hours_short({
+        hours: String(Math.floor(min / 60)),
+        minutes: String(min % 60).padStart(2, '0'),
+      });
 
 /**
  * A floor area as the canvas draws it. The room photo is laid over the
@@ -144,6 +179,56 @@ export function canvasAreaOf(area: FloorAreaView): CanvasArea {
 
 /** "Waiting 22 min", "Notified 3 min ago". */
 export function waitedText(joinedAt: string | null, now: number): string {
-  const m = minutesSince(joinedAt, now);
-  return m === null ? '' : `${m} min`;
+  const min = minutesSince(joinedAt, now);
+  return min === null ? '' : m.tables_minutes({ minutes: String(min) });
 }
+
+type Words = () => string;
+
+const SHAPE_WORDS: Readonly<Record<string, Words>> = {
+  round: m.tables_shape_round,
+  square: m.tables_shape_square,
+  rectangle: m.tables_shape_rectangle,
+  oval: m.tables_shape_oval,
+  booth: m.tables_shape_booth,
+  high_top: m.tables_shape_high_top,
+};
+
+/** A table shape's name in the UI language (the domain's `TABLE_SHAPE_LABELS` is English). */
+export const shapeLabel = (shape: string): string => SHAPE_WORDS[shape]?.() ?? shape;
+
+const FIXTURE_WORDS: Readonly<Record<string, Words>> = {
+  wall: m.tables_fixture_wall,
+  door: m.tables_fixture_door,
+  window: m.tables_fixture_window,
+  bar_counter: m.tables_fixture_bar_counter,
+  service_counter: m.tables_fixture_service_counter,
+  kitchen_pass: m.tables_fixture_kitchen_pass,
+  cashier: m.tables_fixture_cashier,
+  pillar: m.tables_fixture_pillar,
+  plant: m.tables_fixture_plant,
+  stairs: m.tables_fixture_stairs,
+  restroom: m.tables_fixture_restroom,
+  entrance: m.tables_fixture_entrance,
+  label: m.tables_fixture_label,
+  zone: m.tables_fixture_zone,
+};
+
+/** A room fixture's name in the UI language (the domain's `FIXTURE_LABELS` is English). */
+export const fixtureLabel = (kind: string): string => FIXTURE_WORDS[kind]?.() ?? kind;
+
+const PRESET_WORDS: Readonly<Record<string, Words>> = {
+  '2-top round': m.tables_preset_2_round,
+  '4-top round': m.tables_preset_4_round,
+  '2-top square': m.tables_preset_2_square,
+  '4-top square': m.tables_preset_4_square,
+  '6-top rectangle': m.tables_preset_6_rectangle,
+  '8-top rectangle': m.tables_preset_8_rectangle,
+  '8-top oval': m.tables_preset_8_oval,
+  'Booth for 4': m.tables_preset_booth_4,
+  'High-top for 2': m.tables_preset_high_top_2,
+  'High-top for 4': m.tables_preset_high_top_4,
+};
+
+/** The floor editor's table presets are keyed by their English label; this is the shown name. */
+export const presetLabel = (label: string): string => PRESET_WORDS[label]?.() ?? label;

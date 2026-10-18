@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { browserStorage, clearUserStorage } from '@ocopus/client-core';
+  import { browserStorage, clearUserStorage, uiDateLocale } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { Button, ConfirmDialog, Icon } from '@ocopus/ui';
   import { invalidateAll } from '$app/navigation';
   import { appLock } from '$lib/device/app-lock.svelte';
@@ -32,7 +33,7 @@
   function fmt(at: number | null, withDay = false): string | null {
     if (!at) return null;
     try {
-      return new Intl.DateTimeFormat('en-IN', {
+      return new Intl.DateTimeFormat(uiDateLocale(), {
         ...(withDay ? { weekday: 'short' as const } : {}),
         hour: '2-digit',
         minute: '2-digit',
@@ -65,9 +66,13 @@
    */
   const notice = $derived.by(
     (): { tone: 'warning' | 'destructive'; title: string; body: string } => {
-      const title = `Offline · showing what this device saved${savedAt ? ` at ${savedAt}` : ''}${
-        toSend > 0 ? ` · ${toSend} to send` : ''
-      }.`;
+      const saved = savedAt
+        ? m.offline_banner_saved_at({ time: savedAt })
+        : m.offline_banner_saved();
+      const title =
+        toSend > 0
+          ? m.offline_banner_title_to_send({ saved, count: toSend })
+          : m.offline_banner_title({ saved });
       if (
         !gate ||
         (!gate.ok &&
@@ -76,20 +81,21 @@
         return {
           tone: 'warning',
           title,
-          body: 'Orders, payments and changes wait for the connection.',
+          body: m.offline_banner_wait(),
         };
       }
       if (gate.ok) {
-        const soon = gate.expiringSoon && until ? ` Connect before ${until} to keep billing.` : '';
+        const soon =
+          gate.expiringSoon && until ? ` ${m.offline_sync_connect_before({ time: until })}` : '';
         const who = until
-          ? `${gate.staff.name} can sell offline until ${until}.`
-          : `${gate.staff.name} can sell offline.`;
+          ? m.offline_banner_can_sell_until({ name: gate.staff.name, time: until })
+          : m.offline_banner_can_sell({ name: gate.staff.name });
         return {
           tone: 'warning',
           title,
           body: offlineOutbox.runtime
-            ? `${who} Orders, KOTs and payments (cash, card on the terminal, UPI on the QR) stay on this device and send when the connection is back.${soon}`
-            : `${who} New orders and payments wait for the connection.${soon}`,
+            ? `${who} ${m.offline_banner_kept_here()}${soon}`
+            : `${who} ${m.offline_banner_new_wait()}${soon}`,
         };
       }
       switch (gate.reason) {
@@ -97,19 +103,19 @@
           return {
             tone: 'destructive',
             title,
-            body: 'The device clock changed, so offline billing is stopped. Connect to the internet to continue.',
+            body: m.offline_banner_clock(),
           };
         case 'grant-expired':
           return {
             tone: 'destructive',
             title,
-            body: 'Offline billing stopped. Connect to the internet to continue.',
+            body: m.offline_banner_expired(),
           };
         case 'not-in-grant':
           return {
             tone: 'warning',
             title,
-            body: 'The person unlocked here can’t sell offline on this device.',
+            body: m.offline_banner_not_in_grant(),
           };
         default:
           return {
@@ -117,8 +123,10 @@
             title,
             body:
               (appLock.status?.users.length ?? 0) > 0
-                ? `Unlock with your PIN to sell offline${until ? ` until ${until}` : ''}.`
-                : 'To sell offline, set a device PIN in This device while online.',
+                ? until
+                  ? m.offline_banner_unlock_until({ time: until })
+                  : m.offline_banner_unlock()
+                : m.offline_banner_set_pin(),
           };
       }
     },
@@ -153,7 +161,7 @@
 
 {#if offlineState.active}
   <section
-    aria-label="Offline"
+    aria-label={m.offline_sync_offline()}
     data-offline-banner
     data-offline-writable={gate?.ok ? 'true' : 'false'}
     data-offline-reason={gate && !gate.ok ? gate.reason : undefined}
@@ -167,28 +175,30 @@
       <span class="font-medium">{notice.title}</span>
       {notice.body}
       {#if someoneElse}
-        To go online, {gate?.ok ? `${gate.staff.name} signs` : 'they sign'} in with their own password.
+        {gate?.ok
+          ? m.offline_banner_go_online_named({ name: gate.staff.name })
+          : m.offline_banner_go_online()}
       {/if}
     </p>
     <div class="flex flex-wrap gap-2">
       {#if canUnlock}
         <Button size={touch ? 'touch' : 'sm'} onclick={lock}>
-          <Icon name="lock" size={16} />Unlock with PIN
+          <Icon name="lock" size={16} />{m.offline_unlock_with_pin()}
         </Button>
       {:else if gate?.ok}
         <Button size={touch ? 'touch' : 'sm'} variant="outline" onclick={lock}>
-          <Icon name="lock" size={16} />Switch person
+          <Icon name="lock" size={16} />{m.offline_switch_person()}
         </Button>
       {/if}
       {#if someoneElse}
         <Button
           size={touch ? 'touch' : 'sm'}
           variant="outline"
-          onclick={() => (confirmSignIn = true)}>Sign in</Button
+          onclick={() => (confirmSignIn = true)}>{m.offline_sign_in()}</Button
         >
       {:else}
         <Button size={touch ? 'touch' : 'sm'} variant="outline" loading={retrying} onclick={retry}
-          >Try again</Button
+          >{m.offline_try_again()}</Button
         >
       {/if}
     </div>
@@ -196,9 +206,9 @@
   <p class="sr-only" role="status">{notice.tone === 'destructive' ? notice.title : ''}</p>
   <ConfirmDialog
     bind:open={confirmSignIn}
-    title="Sign out the person signed in here?"
-    description="Signing in needs the internet. Until it’s back, this device stays read only."
-    confirmLabel="Sign out"
+    title={m.offline_sign_out_title()}
+    description={m.offline_sign_out_body()}
+    confirmLabel={m.offline_sign_out()}
     tone="destructive"
     onConfirm={signIn}
   />

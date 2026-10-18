@@ -72,7 +72,7 @@
       aria-expanded={expanded}
       onclick={() => (expanded = !expanded)}
     >
-      {expanded ? 'Show fewer' : `Show all ${entries.length}`}
+      {expanded ? m.ui_activity_show_fewer() : m.ui_activity_show_all({ count: entries.length })}
     </button>
   {/if}
 </div>

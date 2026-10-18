@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { browserStorage, clearUserStorage } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
+  import { browserStorage, clearUserStorage, uiDateLocale } from '@ocopus/client-core';
   import { OFFLINE_PIN_LENGTH } from '@ocopus/domain/browser';
   import { Alert, Button, ConfirmDialog, Field, Icon, Input, Keypad, RadioGroup } from '@ocopus/ui';
   import { onMount } from 'svelte';
@@ -53,10 +54,9 @@
         const self = u.userId === sessionUser;
         return {
           value: u.userId,
-          label: named ?? (self ? 'Signed in on this device' : `Team member ${i + 1}`),
-          description: self
-            ? 'Signed in here'
-            : 'Offline only: to go online, they sign in with their password',
+          label:
+            named ?? (self ? m.device_lock_signed_in_device() : m.device_lock_member({ n: i + 1 })),
+          description: self ? m.device_lock_signed_in_here() : m.device_lock_offline_only(),
         };
       })
       .sort((a, b) => Number(b.value === sessionUser) - Number(a.value === sessionUser)),
@@ -87,7 +87,7 @@
 
   const at = (ms: number) => {
     try {
-      return new Intl.DateTimeFormat('en-IN', {
+      return new Intl.DateTimeFormat(uiDateLocale(), {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
@@ -100,9 +100,9 @@
   const announce = $derived(
     error ??
       (chosenNeedsOnline
-        ? 'This PIN is locked until you sign in online.'
+        ? m.device_lock_locked_online_announce()
         : chosenLock
-          ? `This PIN is locked until ${at(chosenLock)}.`
+          ? m.device_lock_locked_until_announce({ time: at(chosenLock) })
           : ''),
   );
 
@@ -118,7 +118,7 @@
     event?.preventDefault();
     if (!chosen) return;
     if (!new RegExp(`^\\d{${OFFLINE_PIN_LENGTH}}$`).test(pin)) {
-      error = `Enter your ${OFFLINE_PIN_LENGTH}-digit PIN`;
+      error = m.device_lock_pin_enter({ length: OFFLINE_PIN_LENGTH });
       return;
     }
     busy = true;
@@ -130,8 +130,8 @@
       if (outcome.kind === 'wrong') {
         error =
           outcome.remaining === 1
-            ? 'Wrong PIN. One more wrong try locks this PIN.'
-            : `Wrong PIN. ${outcome.remaining} tries left.`;
+            ? m.offline_pin_wrong_last()
+            : m.offline_pin_wrong_left({ count: outcome.remaining });
         return;
       }
       if (outcome.kind === 'locked-out') {
@@ -147,7 +147,7 @@
       }
       location.reload();
     } catch {
-      error = 'Couldn’t check the PIN. Try again.';
+      error = m.offline_pin_check_failed();
     } finally {
       busy = false;
     }
@@ -183,12 +183,10 @@
           id="lock-title"
           class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground"
         >
-          {appName} is locked
+          {m.device_lock_title({ app: appName })}
         </h1>
         <p class="text-sm leading-6 text-pretty text-muted-foreground">
-          {options.length > 1
-            ? 'Pick your name and enter your PIN. It works without the internet too.'
-            : 'Enter your PIN to carry on. It works without the internet too.'}
+          {options.length > 1 ? m.device_lock_pick_lead() : m.device_lock_enter_lead()}
         </p>
       </div>
       <p class="sr-only" role="status" aria-live="assertive">{announce}</p>
@@ -199,18 +197,17 @@
           value={chosen}
           {options}
           onValueChange={pick}
-          aria-label="Who’s using the app"
+          aria-label={m.device_lock_who()}
         />
       {/if}
 
       {#if chosenNeedsOnline}
-        <Alert tone="warning" title="This PIN is locked">
-          Too many wrong PINs. Sign in with your password when you’re online to use it again.
+        <Alert tone="warning" title={m.offline_pin_locked_title()}>
+          {m.device_lock_locked_online()}
         </Alert>
       {:else if chosenLock}
-        <Alert tone="warning" title="This PIN is locked">
-          Too many wrong PINs. Try again at {at(chosenLock)}, or sign in with your password when
-          you’re online.
+        <Alert tone="warning" title={m.offline_pin_locked_title()}>
+          {m.device_lock_locked_until({ time: at(chosenLock) })}
         </Alert>
       {:else}
         <form class="flex flex-col gap-5" onsubmit={submit} novalidate autocomplete="off">
@@ -231,7 +228,7 @@
             {#if error}<Field.Error message={error} />{/if}
           </Field.Root>
           <Keypad label="PIN" pin onKey={key} disabled={busy} />
-          <Button type="submit" size="touch" block loading={busy}>Unlock</Button>
+          <Button type="submit" size="touch" block loading={busy}>{m.device_unlock()}</Button>
         </form>
       {/if}
 
@@ -242,7 +239,7 @@
         onclick={() => (confirmSignOut = true)}
         disabled={busy}
       >
-        Sign in with a password instead
+        {m.device_lock_password_instead()}
       </Button>
     </section>
   </main>
@@ -250,9 +247,9 @@
 
 <ConfirmDialog
   bind:open={confirmSignOut}
-  title="Sign out of this device?"
-  description="This signs {appName} out here. Signing back in needs the internet."
-  confirmLabel="Sign out"
+  title={m.device_lock_sign_out_title()}
+  description={m.device_lock_sign_out_body({ app: appName })}
+  confirmLabel={m.offline_sign_out()}
   tone="destructive"
   onConfirm={signOut}
 />

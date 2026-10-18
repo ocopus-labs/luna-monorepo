@@ -1,5 +1,7 @@
 <script lang="ts">
   import { getFeatureLabel } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
+  import { navItemLabel } from '$lib/i18n/labels';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
@@ -10,11 +12,15 @@
   let { data, children }: LayoutProps = $props();
   const access = $derived(data.kds);
   const business = $derived(data.outcome === 'ok' ? (data.context?.business ?? null) : null);
-  const label = $derived(business ? getFeatureLabel('kds', business.type) : 'Kitchen display');
+  const label = $derived(
+    business
+      ? navItemLabel({ id: 'kds', label: getFeatureLabel('kds', business.type) })
+      : m.nav_kds(),
+  );
 </script>
 
 <svelte:head>
-  {#if access && !access.view && business}<title>{label} · {business.name}</title>{/if}
+  {#if access && !access.view && business}<title>{m.kds_gate_title({ feature: label, business: business.name })}</title>{/if}
 </svelte:head>
 
 {#if access && !access.view && business}
@@ -25,18 +31,24 @@
       businessType={business.type}
       tenant="/{business.type}/{business.slug}"
       owner={access.canEnableFeature}
-      body="Send orders to the kitchen on screen, with timers, stations and sounds. Kitchen tickets (KOT) stay on every plan."
+      body={m.kds_gate_plan_body()}
     />
   {:else if access.reason === 'feature_disabled' || access.reason === 'feature_unavailable_for_type'}
     <StateNotice
       icon="kitchen"
-      title="{label} is turned off"
-      body={access.canEnableFeature ? `Turn on ${label} in Settings to send tickets to a kitchen screen.` : `An owner can turn on ${label} in Settings.`}
+      title={m.kds_gate_off_title({ feature: label })}
+      body={access.canEnableFeature
+        ? m.kds_gate_off_owner({ feature: label })
+        : m.kds_gate_off_staff({ feature: label })}
       href={access.canEnableFeature ? `/${business.type}/${business.slug}/settings` : null}
-      action="Open Settings"
+      action={m.kds_gate_open_settings()}
     />
   {:else}
-    <StateNotice icon="forbidden" title="You can't open {label}" body="Your role in {business.name} doesn't include it." />
+    <StateNotice
+      icon="forbidden"
+      title={m.kds_gate_forbidden_title({ feature: label })}
+      body={m.kds_gate_forbidden_body({ business: business.name })}
+    />
   {/if}
 {:else}
   {@render children()}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import KitchenDisplay from '$lib/kds/KitchenDisplay.svelte';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
@@ -8,7 +9,10 @@
   const business = $derived(data.outcome === 'ok' ? (data.context?.business ?? null) : null);
 </script>
 
-<svelte:head><title>Kitchen display{business ? ` · ${business.name}` : ''}</title></svelte:head>
+<svelte:head
+  ><title>{business ? m.kds_page_title({ business: business.name }) : m.nav_kds()}</title
+  ></svelte:head
+>
 
 {#if business && data.kds?.view}
   {#key business.id}

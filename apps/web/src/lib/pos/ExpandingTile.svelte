@@ -7,6 +7,7 @@
     type PosItem,
   } from '@ocopus/client-core';
   import { Button, Img, OptionGroup, QuantityStepper } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import { cloudImage } from '$lib/media/image';
   import { onMount } from 'svelte';
   import VegMark from '$lib/catalog/VegMark.svelte';
@@ -98,7 +99,7 @@
 <div
   bind:this={root}
   role="group"
-  aria-label="{item.name}: choose and add"
+  aria-label={m.pos_tile_choose_add({ item: item.name })}
   tabindex="-1"
   onkeydown={keys}
   class="flex h-full animate-rise flex-col gap-3 rounded-2xl border border-primary bg-card p-3 shadow-sm ring-1 ring-primary"
@@ -114,13 +115,21 @@
         <VegMark veg={item.isVegetarian} />
         <span class="truncate">{item.name}</span>
       </p>
-      <p class="text-sm text-muted-foreground tabular-nums">{money(unit, currency)} each</p>
+      <p class="text-sm text-muted-foreground tabular-nums">
+        {m.pos_tile_each_price({ price: money(unit, currency) })}
+      </p>
     </div>
   </div>
   <div class="flex flex-wrap gap-x-5 gap-y-3">
     {#each groups as g (g.key)}
       <div class="flex flex-col gap-1.5">
-        <span class="text-xs text-muted-foreground" id="inline-{item.id}-{g.key}">{g.label}</span>
+        <span class="text-xs text-muted-foreground" id="inline-{item.id}-{g.key}"
+          >{g.key === 'size'
+            ? m.pos_mod_size()
+            : g.key === 'spice'
+              ? m.pos_tile_spice()
+              : g.label}</span
+        >
         <OptionGroup
           mode="single"
           size="round"
@@ -148,7 +157,7 @@
       onclick={() => onAdd(choices, quantity)}
       class="h-12 flex-1 tabular-nums"
     >
-      Add · {money(unit * BigInt(quantity), currency)}
+      {m.pos_tile_add({ amount: money(unit * BigInt(quantity), currency) })}
     </Button>
   </div>
 </div>

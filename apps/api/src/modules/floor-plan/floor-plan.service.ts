@@ -304,7 +304,7 @@ export class FloorPlanService {
         throw new ConflictException({
           code: 'FLOOR_AREA_NOT_EMPTY',
           message: `Move the ${tableCount} table${tableCount === 1 ? '' : 's'} in ${area.name} to another area first.`,
-          details: { tableCount },
+          details: { tableCount, area: area.name },
         });
       }
       await tx.floorFixture.deleteMany({ where: { restaurantId, areaId } });

@@ -550,7 +550,7 @@ export class InventoryService {
         throw new UnprocessableEntityException({
           code: 'UNIT_INCOMPATIBLE',
           message: `"${u.name}" is already a unit. Give each pack or measure its own name.`,
-          details: { path: `units.${i}` },
+          details: { path: `units.${i}`, unit: u.name, reason: 'duplicate' },
         });
       }
       seen.add(key);
@@ -589,6 +589,7 @@ export class InventoryService {
       throw new UnprocessableEntityException({
         code: 'UNIT_INCOMPATIBLE',
         message: `"${displayUnit}" is not a unit we know.`,
+        details: { unit: displayUnit, reason: 'unknown' },
       });
     }
     const kind = dto.kind ?? 'raw';
@@ -755,6 +756,7 @@ export class InventoryService {
           throw new UnprocessableEntityException({
             code: 'UNIT_INCOMPATIBLE',
             message: `"${nextDisplay}" is not a unit we know.`,
+            details: { unit: nextDisplay, reason: 'unknown' },
           });
         if (nextBase !== base) {
           const [lines, moves] = await Promise.all([
@@ -769,7 +771,11 @@ export class InventoryService {
             throw new UnprocessableEntityException({
               code: 'UNIT_FAMILY_LOCKED',
               message: `${existing.name} is stocked by ${base === 'g' ? 'weight' : base === 'ml' ? 'volume' : 'count'} and already has stock, movements or recipes, so it can't switch to ${nextBase === 'g' ? 'weight' : nextBase === 'ml' ? 'volume' : 'count'}. Create a new item instead.`,
-              details: { baseUnit: base, requested: nextDisplay },
+              details: {
+                baseUnit: base,
+                requested: nextDisplay,
+                item: existing.name,
+              },
             });
           }
           base = nextBase;
@@ -1033,6 +1039,7 @@ export class InventoryService {
         throw new UnprocessableEntityException({
           code: 'STOCK_UNTRACKED',
           message: `${item.name} doesn't track stock. Turn on stock tracking first.`,
+          details: { item: item.name },
         });
       }
       const unit = dto.unit ?? item.displayUnit;
@@ -1287,6 +1294,7 @@ export class InventoryService {
             purchaseOrderId: open.purchaseOrderId,
             orderNumber: open.purchaseOrder.orderNumber,
             inventoryItemId: open.inventoryItemId,
+            item: name,
           },
         });
       }

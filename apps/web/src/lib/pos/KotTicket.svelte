@@ -19,6 +19,8 @@
   class="pointer-events-none fixed top-0 left-[-200vw] w-[72mm] bg-background p-2 text-foreground"
 >
   {#if kot}
+    <!-- The printed KOT stays English until i18n PR 3 (KOT language per station). -->
+    <!-- i18n-ignore-start -->
     <article class="flex flex-col gap-2 font-mono text-sm">
       <header class="flex flex-col gap-0.5 border-b border-dashed pb-2">
         {#if kot.appHeader}
@@ -57,5 +59,6 @@
         {/each}
       </ul>
     </article>
+    <!-- i18n-ignore-end -->
   {/if}
 </div>

@@ -43,7 +43,10 @@
   import { cardReferenceSchema, firstIssue, upiReferenceSchema } from '@ocopus/validation';
   import { untrack } from 'svelte';
   import GatewayGuard from './GatewayGuard.svelte';
-  import { ORDER_TYPE_LABELS } from '$lib/pos/access';
+  import { m } from '@ocopus/i18n/messages';
+  import { orderTypeLabel } from '$lib/i18n/labels';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { money } from '$lib/pos/money';
@@ -101,7 +104,7 @@
   const countdown = new RetryCountdown();
   const currency = $derived(order.currency);
   const balance = $derived(order.balanceDueMinor);
-  const m = (minor: bigint) => money(minor, currency);
+  const fmt = (minor: bigint) => money(minor, currency);
   const MAX = 99_999_999n;
 
   // svelte-ignore state_referenced_locally
@@ -267,7 +270,7 @@
     } catch (failure) {
       if (outcomeUnknown(failure)) {
         unknown = true;
-        error = "The till didn't hear back. Retry records this payment once, never twice.";
+        error = m.pay_unknown_outcome();
       } else {
         attempt = null;
         unknown = false;
@@ -275,7 +278,7 @@
         if (p.retryAfterSeconds) countdown.start(p.retryAfterSeconds);
         error =
           failure instanceof ApiError && failure.code === 'GATEWAY_METHOD_NOT_MANUAL'
-            ? 'Use the gateway option for this method.'
+            ? m.pay_use_gateway()
             : failure instanceof ApiError && failure.code === 'GATEWAY_ATTEMPT_PENDING'
               ? null
               : p.message;
@@ -308,8 +311,8 @@
     if (method === 'split') {
       if (problems.length > 0) {
         error = problems.some((p) => p.kind === 'sum' || p.kind === 'too-few')
-          ? 'The parts need to add up to the amount due.'
-          : 'Fix the part marked above.';
+          ? m.pay_split_sum()
+          : m.pay_split_fix_part();
         return;
       }
       const list = drafts.map((d) => ({
@@ -328,12 +331,12 @@
       return;
     }
     if (amountMinor <= 0n) {
-      error = 'Enter the amount being paid';
+      error = m.pay_amount_required();
       return;
     }
     const cashIn = method === 'cash' ? (tenderedMinor ?? amountMinor) : null;
     if (cashIn !== null && cashIn < amountMinor) {
-      error = `That's less than ${m(amountMinor)}. Type what was handed over, or press Exact.`;
+      error = m.pay_cash_short({ amount: fmt(amountMinor) });
       return;
     }
     const issue =
@@ -430,14 +433,14 @@
 
   const recordLabel = $derived(
     method === 'split'
-      ? `Record ${m(balance)} split`
+      ? m.pay_record_split({ amount: fmt(balance) })
       : method === 'upi'
-        ? `Received ${m(amountMinor)}`
+        ? m.pay_record_upi({ amount: fmt(amountMinor) })
         : method === 'card'
-          ? `Record card ${m(amountMinor)}`
+          ? m.pay_record_card({ amount: fmt(amountMinor) })
           : method === 'cash'
-            ? `Record ${m(amountMinor)} cash`
-            : `Record ${m(amountMinor)}`,
+            ? m.pay_record_cash({ amount: fmt(amountMinor) })
+            : m.pay_record({ amount: fmt(amountMinor) }),
   );
   const pad4 = $derived((4 - (quick.length % 4)) % 4);
   const pad3 = $derived((3 - (quick.length % 3)) % 3);
@@ -448,15 +451,25 @@
 <div
   class="@container flex h-full min-h-0 animate-panel-in flex-col bg-canvas"
   role="region"
-  aria-label="Take payment"
+  aria-label={m.pay_title()}
 >
   <header class="flex shrink-0 items-center justify-between gap-3 px-4 py-3 sm:px-6">
     <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">
-      Take payment
+      {m.pay_title()}
       <span class="font-normal text-muted-foreground">
-        · Order <span class="font-mono font-semibold text-foreground">{callNumber(order)}</span>
-        · {ORDER_TYPE_LABELS[order.orderType as keyof typeof ORDER_TYPE_LABELS] ??
-          order.orderType}{order.tableNumber ? ` · Table ${order.tableNumber}` : ''}
+        <RichText
+          text={order.tableNumber
+            ? m.pay_header_order_table({
+                number: slot('number'),
+                type: orderTypeLabel(order.orderType),
+                table: order.tableNumber,
+              })
+            : m.pay_header_order({ number: slot('number'), type: orderTypeLabel(order.orderType) })}
+        >
+          {#snippet part()}<span class="font-mono font-semibold text-foreground"
+              >{callNumber(order)}</span
+            >{/snippet}
+        </RichText>
       </span>
     </h2>
   </header>
@@ -466,36 +479,38 @@
       <div class="flex min-w-0 flex-col gap-5">
         <div class="flex flex-col gap-1">
           <span class="text-sm text-muted-foreground"
-            >{partialMinor !== null ? 'Paying now' : 'Due'}</span
+            >{partialMinor !== null ? m.pay_paying_now() : m.pay_due()}</span
           >
           <span
             class="text-[2.5rem] leading-[3rem] font-bold tracking-tight text-foreground tabular-nums"
             data-balance-due
           >
-            {m(amountMinor)}
+            {fmt(amountMinor)}
           </span>
           {#if partialMinor !== null}
             <span class="text-sm text-muted-foreground tabular-nums"
-              >of {m(balance)} due · {m(balance - amountMinor)} stays on the bill</span
+              >{m.pay_partial_of_due({ due: fmt(balance), rest: fmt(balance - amountMinor) })}</span
             >
           {:else if order.payments.length > 0}
             <span class="text-sm text-muted-foreground tabular-nums"
-              >{m(order.pricing.totalMinor)} total · {m(order.pricing.totalMinor - balance)} paid</span
+              >{m.pay_total_paid({
+                total: fmt(order.pricing.totalMinor),
+                paid: fmt(order.pricing.totalMinor - balance),
+              })}</span
             >
           {:else if totalChanged}
             <span class="text-sm font-medium text-foreground"
-              >Total updated to {m(order.pricing.totalMinor)}</span
+              >{m.pay_total_updated({ amount: fmt(order.pricing.totalMinor) })}</span
             >
           {/if}
         </div>
 
         {#if selfReport}
-          <Alert tone="warning" title="Customer reported a payment" role="alert">
-            They reported paying {m(selfReport.amountMinor)}. Confirm or reject it on the order page
-            before taking another payment.
+          <Alert tone="warning" title={m.pay_self_report_title()} role="alert">
+            {m.pay_self_report_body({ amount: fmt(selfReport.amountMinor) })}
             {#snippet actions()}
               <Button variant="outline" size="sm" href="{tenant}/orders/{order.id}"
-                >Open order</Button
+                >{m.pay_open_order()}</Button
               >
             {/snippet}
           </Alert>
@@ -510,22 +525,22 @@
             onChanged={guardChanged}
           />
           <p class="text-[0.8125rem] text-muted-foreground">
-            A manager can clear it from the <a
-              class="font-medium text-foreground underline underline-offset-2"
-              href="{tenant}/orders/{order.id}">order page</a
-            > once the gateway shows no charge.
+            <RichText text={m.pay_guard_manager_clears({ link: slot('link') })}>
+              {#snippet part()}<a
+                  class="font-medium text-foreground underline underline-offset-2"
+                  href="{tenant}/orders/{order.id}">{m.pay_order_page()}</a
+                >{/snippet}
+            </RichText>
           </p>
         {:else if tenders.length === 0}
-          <Alert tone="warning" role="status"
-            >No payment methods are turned on. An owner can choose them in Settings.</Alert
-          >
+          <Alert tone="warning" role="status">{m.pay_no_methods()}</Alert>
         {:else}
           <TenderTiles value={method} {options} onValueChange={choose} />
 
           {#if method === 'cash'}
             <div class="flex flex-col gap-3">
               <div class="flex items-baseline justify-between gap-3">
-                <span class="text-sm text-muted-foreground">Cash received</span>
+                <span class="text-sm text-muted-foreground">{m.pay_cash_received()}</span>
                 <span
                   class={cn(
                     'text-[2rem] leading-10 font-semibold tabular-nums',
@@ -534,13 +549,13 @@
                   aria-live="polite"
                   data-tendered
                 >
-                  {tenderedMinor === null ? m(amountMinor) : m(tenderedMinor)}
+                  {tenderedMinor === null ? fmt(amountMinor) : fmt(tenderedMinor)}
                 </span>
               </div>
               <div
                 class="grid grid-cols-3 gap-2 @[42rem]:grid-cols-4"
                 role="group"
-                aria-label="Cash handed over"
+                aria-label={m.pay_cash_handed()}
               >
                 {#each quick as q, i (q)}
                   <Button
@@ -556,7 +571,7 @@
                       keypadTarget = 'cash';
                     }}
                   >
-                    {i === 0 ? 'Exact' : m(q).replace(/\.00$/, '')}
+                    {i === 0 ? m.pay_exact() : fmt(q).replace(/\.00$/, '')}
                   </Button>
                 {/each}
                 {#each Array.from({ length: pad3 }) as _, i (i)}<span
@@ -577,7 +592,7 @@
                 )}
                 aria-live="polite"
               >
-                <span class="text-base font-semibold">Change to give</span>
+                <span class="text-base font-semibold">{m.pos_success_change()}</span>
                 <span
                   class={cn(
                     'text-[2.5rem] leading-[3rem] font-bold tracking-tight tabular-nums',
@@ -585,41 +600,45 @@
                   )}
                   data-change
                 >
-                  {change !== null ? m(change) : tenderedMinor !== null ? 'Not enough' : m(0n)}
+                  {change !== null
+                    ? fmt(change)
+                    : tenderedMinor !== null
+                      ? m.pay_not_enough()
+                      : fmt(0n)}
                 </span>
               </div>
             </div>
           {:else if method === 'upi'}
             <div class="flex flex-col items-center gap-3">
               <p class="text-[2rem] leading-10 font-semibold text-foreground tabular-nums">
-                {m(amountMinor)}
+                {fmt(amountMinor)}
               </p>
               {#if qrError}
                 <Alert tone="info" role="status" class="w-full max-w-sm">
-                  {qrError}. Ask them to pay to the business's UPI ID, then record it here.
+                  {m.pay_upi_qr_failed({ error: qrError })}
                 </Alert>
               {:else if upiQr}
                 <div
                   class="flex size-[17rem] items-center justify-center rounded-2xl border bg-scan-paper p-4"
                 >
                   {#if qrLoading}
-                    <Spinner class="size-6 text-muted-foreground" label="Making the QR" />
+                    <Spinner class="size-6 text-muted-foreground" label={m.pay_making_qr()} />
                   {:else if qr && qr.amount === amountMinor}
                     <QrCode
                       value={qr.value}
-                      label="UPI QR for {m(qr.amount)} to {businessName}"
+                      label={m.pay_upi_qr_label({ amount: fmt(qr.amount), business: businessName })}
                       size={240}
                     />
                   {:else}
-                    <Button variant="outline" size="sm" onclick={loadQr}>Show QR</Button>
+                    <Button variant="outline" size="sm" onclick={loadQr}>{m.pay_show_qr()}</Button>
                   {/if}
                 </div>
               {/if}
               <p class="text-center text-sm text-muted-foreground">
-                Record it once their app shows the payment went through.
+                {m.pay_upi_record_hint()}
               </p>
               <Field.Root class="w-full max-w-xs">
-                <Field.Label>UTR (optional)</Field.Label>
+                <Field.Label>{m.pay_utr_optional()}</Field.Label>
                 <Input
                   bind:value={reference}
                   maxlength={255}
@@ -631,61 +650,63 @@
             </div>
           {:else if method === 'card'}
             <Field.Root required>
-              <Field.Label>Card slip reference</Field.Label>
+              <Field.Label>{m.pay_card_slip()}</Field.Label>
               <Input
                 bind:value={reference}
                 maxlength={255}
                 autocomplete="off"
                 class="h-12 text-base"
-                placeholder="Approval code or last 4 digits"
+                placeholder={m.pay_card_slip_placeholder()}
               />
             </Field.Root>
           {:else if method === 'wallet'}
             <Field.Root>
-              <Field.Label>Reference (optional)</Field.Label>
+              <Field.Label>{m.pay_reference_optional()}</Field.Label>
               <Input bind:value={reference} maxlength={255} autocomplete="off" class="h-12" />
             </Field.Root>
           {:else}
             <div class="flex flex-col gap-3">
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <SegmentedControl
-                  aria-label="Split"
+                  aria-label={m.pay_split()}
                   bind:value={splitMode}
                   size="touch"
                   options={[
-                    { value: 'equal', label: 'Equal' },
-                    { value: 'custom', label: 'Custom' },
+                    { value: 'equal', label: m.pay_split_equal() },
+                    { value: 'custom', label: m.pay_split_custom() },
                   ]}
                 />
                 {#if splitMode === 'equal'}
                   <span class="flex items-center gap-2 text-sm text-muted-foreground">
-                    Split into <QuantityStepper
-                      value={parts}
-                      label="parts"
-                      min={2}
-                      max={6}
-                      size="compact"
-                      onValueChange={(v) => (parts = v)}
-                    />
+                    <RichText text={m.pay_split_into({ parts: slot('parts') })}>
+                      {#snippet part()}<QuantityStepper
+                          value={parts}
+                          label={m.pay_split_parts()}
+                          min={2}
+                          max={6}
+                          size="compact"
+                          onValueChange={(v) => (parts = v)}
+                        />{/snippet}
+                    </RichText>
                   </span>
                 {/if}
               </div>
-              <ul class="flex flex-col divide-y border-y" aria-label="Payment parts">
+              <ul class="flex flex-col divide-y border-y" aria-label={m.pay_payment_parts()}>
                 {#each rows as row, i (row.id)}
                   {@const problem = problems.find((p) => p.kind === 'row' && p.index === i)}
                   <li class="flex flex-col gap-2 py-3">
                     <div class="flex items-center justify-between gap-2">
                       <span class="text-sm font-medium text-foreground"
-                        >Part {i + 1} · {tenderLabel(row.method)}</span
+                        >{m.pay_part({ n: i + 1, method: tenderLabel(row.method) })}</span
                       >
                       {#if splitMode === 'equal'}
                         <span class="text-base font-semibold text-foreground tabular-nums"
-                          >{m(toMinor(row.amount) ?? 0n)}</span
+                          >{fmt(toMinor(row.amount) ?? 0n)}</span
                         >
                       {/if}
                     </div>
                     <TenderTiles
-                      aria-label="Part {i + 1} method"
+                      aria-label={m.pay_part_method({ n: i + 1 })}
                       value={row.method}
                       options={tenderOptions(tenders).filter((o) => o.value !== 'split')}
                       onValueChange={(v) =>
@@ -695,7 +716,7 @@
                     />
                     {#if splitMode === 'custom'}
                       <MoneyInput
-                        aria-label="Part {i + 1} amount"
+                        aria-label={m.pay_part_amount({ n: i + 1 })}
                         value={row.amount}
                         {currency}
                         oninput={(e) =>
@@ -707,11 +728,11 @@
                     {/if}
                     {#if row.method === 'card'}
                       <Input
-                        aria-label="Part {i + 1} card slip reference"
+                        aria-label={m.pay_part_card_slip({ n: i + 1 })}
                         value={row.reference}
                         maxlength={255}
                         autocomplete="off"
-                        placeholder="Card slip reference"
+                        placeholder={m.pay_card_slip()}
                         class="h-12"
                         oninput={(e) =>
                           (rows = rows.map((r) =>
@@ -743,7 +764,7 @@
                       },
                     ])}
                 >
-                  <Icon name="plus" />Add part
+                  <Icon name="plus" />{m.pay_add_part()}
                 </Button>
               {/if}
               <p
@@ -754,10 +775,10 @@
                 aria-live="polite"
               >
                 {assigned === balance
-                  ? `${m(0n)} left`
+                  ? m.pay_left({ amount: fmt(0n) })
                   : assigned < balance
-                    ? `${m(balance - assigned)} left to assign`
-                    : `${m(assigned - balance)} too much`}
+                    ? m.pay_left_to_assign({ amount: fmt(balance - assigned) })
+                    : m.pay_too_much({ amount: fmt(assigned - balance) })}
               </p>
             </div>
           {/if}
@@ -778,7 +799,7 @@
                   }
                 }}
               >
-                {keypadTarget === 'amount' ? 'Pay the full amount' : 'Pay a different amount'}
+                {keypadTarget === 'amount' ? m.pay_full_amount() : m.pay_different_amount()}
               </Button>
               {#if method === 'card' || method === 'upi'}
                 <Button
@@ -787,12 +808,12 @@
                   aria-expanded={tipOpen}
                   onclick={() => (tipOpen = !tipOpen)}
                 >
-                  {tipMinor > 0n ? `Tip ${m(tipMinor)}` : 'Add tip'}
+                  {tipMinor > 0n ? m.pay_tip_amount({ amount: fmt(tipMinor) }) : m.pay_add_tip()}
                 </Button>
               {/if}
             </div>
             {#if tipOpen}
-              <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Tip">
+              <div class="flex flex-wrap items-center gap-2" role="group" aria-label={m.pay_tip()}>
                 {#each [2000n, 5000n, 10000n] as t (t)}
                   <Button
                     variant="outline"
@@ -803,11 +824,11 @@
                     aria-pressed={tipMinor === t}
                     onclick={() => (tipMinor = tipMinor === t ? 0n : t)}
                   >
-                    {m(t).replace(/\.00$/, '')}
+                    {fmt(t).replace(/\.00$/, '')}
                   </Button>
                 {/each}
                 <MoneyInput
-                  aria-label="Custom tip"
+                  aria-label={m.pay_custom_tip()}
                   bind:value={tipCustom}
                   {currency}
                   class="w-32 [&_input]:h-12"
@@ -824,9 +845,12 @@
           class="flex flex-col gap-3 @[42rem]:self-start @[42rem]:rounded-3xl @[42rem]:bg-muted/50 @[42rem]:p-4"
         >
           <span class="text-sm text-muted-foreground">
-            {keypadTarget === 'amount' ? 'Type the amount paying now' : 'Type what was handed over'}
+            {keypadTarget === 'amount' ? m.pay_type_amount_now() : m.pay_type_handed()}
           </span>
-          <Keypad label={keypadTarget === 'amount' ? 'Amount' : 'Cash received'} onKey={press} />
+          <Keypad
+            label={keypadTarget === 'amount' ? m.pay_amount() : m.pay_cash_received()}
+            onKey={press}
+          />
         </div>
       {/if}
     </div>
@@ -842,12 +866,12 @@
       <!-- POS-FR-44: no Pay button while the charge may have gone through; the
            order stays open and the guard shows wherever it is opened. -->
       <Button variant="outline" class="h-14 w-full rounded-2xl text-base" onclick={payLater}
-        >Leave for now</Button
+        >{m.pay_leave_for_now()}</Button
       >
     {:else}
       <div class="flex flex-col-reverse gap-2 @[30rem]:flex-row">
         <Button variant="ghost" class="h-14 @[30rem]:w-36" onclick={payLater} disabled={busy}
-          >Pay later</Button
+          >{m.pay_later()}</Button
         >
         <Button
           class="h-14 w-full min-w-0 justify-between rounded-2xl px-5 text-base font-semibold shadow-sm @[30rem]:w-auto @[30rem]:flex-1"
@@ -856,14 +880,14 @@
           aria-keyshortcuts="Enter"
         >
           <span class="flex min-w-0 items-center gap-2 truncate">
-            {#if busy}<Spinner class="size-4" label="" /> Recording…
-            {:else if countdown.active}Try again in {countdown.remaining}s
-            {:else if unknown}Retry
+            {#if busy}<Spinner class="size-4" label="" /> {m.pay_recording()}
+            {:else if countdown.active}{m.pay_try_again_in({ seconds: countdown.remaining })}
+            {:else if unknown}{m.common_retry()}
             {:else}{recordLabel}{/if}
           </span>
           {#if showKeys && !busy}<Kbd
               class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
-              >Enter</Kbd
+              >{m.pos_key_enter()}</Kbd
             >{/if}
         </Button>
       </div>

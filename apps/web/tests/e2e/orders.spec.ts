@@ -305,7 +305,8 @@ test('history totals come from the server aggregate and filters live in the URL 
     if (r.url().includes('/orders/summary')) summaries.push(r.url());
     }),
   );
-  await expect(page.getByText(/orders$/).first()).toBeVisible();
+  // "1 order" / "12 orders" (plural-aware since i18n PR 2).
+  await expect(page.getByText(/orders?$/).first()).toBeVisible();
   expect(summaries.some((u) => u.includes('status=completed'))).toBe(true);
   await page.reload();
   await expect(page).toHaveURL(/status=completed/);

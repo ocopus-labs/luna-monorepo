@@ -19,6 +19,7 @@ export {
   type HandledErrorCode,
   type PresentedError,
 } from './errors/handlers';
+export { loadErrorMessages } from './errors/code-messages';
 export {
   STAFF_AUTH_BASE_PATH,
   createStaffAuth,
@@ -66,6 +67,7 @@ export {
   formatDateTime,
   formatTime,
   formatMonthYear,
+  uiDateLocale,
   type DateFormatOptions,
   type Instant,
 } from './format/date';

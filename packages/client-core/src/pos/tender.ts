@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import type { OrderPaymentMethod } from '@ocopus/domain/browser';
 import { currencyMinorDigits } from '../format/money';
 
@@ -100,20 +101,27 @@ export type SplitProblem =
  * rows cover their amount, card rows carry a reference, and the rows add up
  * to the balance exactly (POS-FR-40).
  */
-export function splitProblems(rows: readonly SplitRowDraft[], balanceMinor: bigint): SplitProblem[] {
+export function splitProblems(
+  rows: readonly SplitRowDraft[],
+  balanceMinor: bigint,
+): SplitProblem[] {
   const problems: SplitProblem[] = [];
   if (rows.length < 2) problems.push({ kind: 'too-few' });
   let sum = 0n;
   rows.forEach((row, index) => {
     const amount = row.amountMinor ?? 0n;
     sum += amount;
-    if (amount <= 0n) problems.push({ kind: 'row', index, message: 'Enter an amount' });
-    else if (row.method === 'cash' && row.cashReceivedMinor !== null && row.cashReceivedMinor < amount) {
-      problems.push({ kind: 'row', index, message: 'Cash received is less than this part' });
+    if (amount <= 0n) problems.push({ kind: 'row', index, message: m.pay_split_enter_amount() });
+    else if (
+      row.method === 'cash' &&
+      row.cashReceivedMinor !== null &&
+      row.cashReceivedMinor < amount
+    ) {
+      problems.push({ kind: 'row', index, message: m.pay_split_cash_short() });
     } else if (row.method === 'card' && !row.reference.trim()) {
-      problems.push({ kind: 'row', index, message: 'Enter the card slip reference' });
+      problems.push({ kind: 'row', index, message: m.pay_split_card_ref() });
     } else if (row.reference.length > 255) {
-      problems.push({ kind: 'row', index, message: 'Keep the reference under 255 characters' });
+      problems.push({ kind: 'row', index, message: m.pay_split_ref_long() });
     }
   });
   if (sum !== balanceMinor) problems.push({ kind: 'sum', differenceMinor: balanceMinor - sum });

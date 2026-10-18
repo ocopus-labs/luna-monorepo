@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import type { PosItem, PosModifierGroup, PosOption } from './model';
 
 /**
@@ -46,9 +47,9 @@ export function defaultChoices(item: PosItem): LineChoices {
 
 /** The rule a group states, in words ("Pick 1", "Pick up to 2", "Pick 1–3"). */
 export function groupRuleText(g: Pick<PosModifierGroup, 'min' | 'max'>): string {
-  if (g.min === g.max) return `Pick ${g.min}`;
-  if (g.min === 0) return g.max === 1 ? 'Optional' : `Up to ${g.max}`;
-  return `Pick ${g.min}–${g.max}`;
+  if (g.min === g.max) return m.pos_mod_rule_pick({ n: g.min });
+  if (g.min === 0) return g.max === 1 ? m.common_optional() : m.pos_mod_rule_up_to({ max: g.max });
+  return m.pos_mod_rule_range({ min: g.min, max: g.max });
 }
 
 /**
@@ -85,7 +86,9 @@ export function toggleAddOn(choices: LineChoices, item: PosItem, optionId: strin
   const has = choices.addOnIds.includes(optionId);
   if (!has && !item.addOns.some((o) => o.id === optionId && o.isAvailable)) return choices;
   const order = item.addOns.map((o) => o.id);
-  const next = has ? choices.addOnIds.filter((id) => id !== optionId) : [...choices.addOnIds, optionId];
+  const next = has
+    ? choices.addOnIds.filter((id) => id !== optionId)
+    : [...choices.addOnIds, optionId];
   return { ...choices, addOnIds: [...next].sort((a, b) => order.indexOf(a) - order.indexOf(b)) };
 }
 
@@ -111,30 +114,32 @@ export function choiceErrors(item: PosItem, choices: LineChoices): ChoiceErrors 
   const usable = (list: readonly PosOption[], id: string | null) =>
     !!id && list.some((o) => o.id === id && o.isAvailable);
   if (item.sizes.length > 0 && !usable(item.sizes, choices.sizeId)) {
-    errors.size = choices.sizeId ? 'That size is off right now. Choose another.' : 'Choose a size';
+    errors.size = choices.sizeId ? m.pos_choice_size_off() : m.pos_choice_size();
   }
   if (choices.spiceLevelId && !usable(item.spiceLevels, choices.spiceLevelId)) {
-    errors.spice = 'Choose a spice level again';
+    errors.spice = m.pos_choice_spice_again();
   }
   if (choices.addOnIds.some((id) => !usable(item.addOns, id))) {
-    errors.addons = 'An add-on is off right now. Take it off to continue.';
+    errors.addons = m.pos_choice_addon_off();
   }
   for (const g of item.groups) {
     const all = choices.groups[g.id] ?? [];
     if (all.some((id) => !usable(g.options, id))) {
-      errors[`group:${g.id}`] = `An option in ${g.name} is off right now. Choose another.`;
+      errors[`group:${g.id}`] = m.pos_choice_group_off({ group: g.name });
       continue;
     }
     const picked = all;
     if (picked.length < g.min) {
       errors[`group:${g.id}`] =
-        g.min === 1 ? `Choose 1 from ${g.name}` : `Choose at least ${g.min} from ${g.name}`;
+        g.min === 1
+          ? m.pos_choice_group_one({ group: g.name })
+          : m.pos_choice_group_min({ min: g.min, group: g.name });
     } else if (picked.length > g.max) {
-      errors[`group:${g.id}`] = `Choose at most ${g.max} from ${g.name}`;
+      errors[`group:${g.id}`] = m.pos_choice_group_max({ max: g.max, group: g.name });
     }
   }
   if (choices.notes.length > MAX_NOTES_LENGTH) {
-    errors.notes = `Keep the note under ${MAX_NOTES_LENGTH} characters`;
+    errors.notes = m.pos_choice_note_long({ max: MAX_NOTES_LENGTH });
   }
   return errors;
 }
@@ -151,7 +156,8 @@ export function unitMenuPriceMinor(item: PosItem, choices: LineChoices): bigint 
   sum += price(item.sizes, choices.sizeId);
   sum += price(item.spiceLevels, choices.spiceLevelId);
   for (const id of choices.addOnIds) sum += price(item.addOns, id);
-  for (const g of item.groups) for (const id of choices.groups[g.id] ?? []) sum += price(g.options, id);
+  for (const g of item.groups)
+    for (const id of choices.groups[g.id] ?? []) sum += price(g.options, id);
   return sum;
 }
 

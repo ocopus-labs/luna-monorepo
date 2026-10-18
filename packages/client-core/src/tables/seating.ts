@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import { isTableOut } from '@ocopus/domain/browser';
 import type { TableView } from './model';
 
@@ -10,7 +11,8 @@ import type { TableView } from './model';
  */
 export type SeatingPurpose = 'book' | 'seat-booking' | 'seat-waitlist' | 'seat-walk-in';
 
-export type UnsuitableReason = 'seats' | 'party-min' | 'party-max' | 'not-reservable' | 'out' | 'busy';
+export type UnsuitableReason =
+  'seats' | 'party-min' | 'party-max' | 'not-reservable' | 'out' | 'busy';
 
 export interface TableFit {
   readonly table: TableView;
@@ -22,13 +24,15 @@ export function tableFit(table: TableView, partySize: number, purpose: SeatingPu
   const no = (reason: UnsuitableReason): TableFit => ({ table, fits: false, reason });
   if (isTableOut(table.status)) return no('out');
   if (purpose !== 'book') {
-    const free = table.status === 'available' || (purpose === 'seat-booking' && table.status === 'reserved');
+    const free =
+      table.status === 'available' || (purpose === 'seat-booking' && table.status === 'reserved');
     if (!free) return no('busy');
   }
   if (table.capacity < partySize) return no('seats');
   if (table.minParty !== null && partySize < table.minParty) return no('party-min');
   if (table.maxParty !== null && partySize > table.maxParty) return no('party-max');
-  if ((purpose === 'book' || purpose === 'seat-booking') && !table.reservable) return no('not-reservable');
+  if ((purpose === 'book' || purpose === 'seat-booking') && !table.reservable)
+    return no('not-reservable');
   return { table, fits: true, reason: null };
 }
 
@@ -51,17 +55,17 @@ export function unsuitableText(fit: TableFit, partySize: number): string {
   const t = fit.table;
   switch (fit.reason) {
     case 'seats':
-      return `${t.name} has ${t.capacity} seats for ${partySize}`;
+      return m.tables_unsuit_seats({ table: t.name, capacity: t.capacity, party: partySize });
     case 'party-min':
-      return `${t.name} takes parties of ${t.minParty} or more`;
+      return m.tables_unsuit_party_min({ table: t.name, min: t.minParty ?? '' });
     case 'party-max':
-      return `${t.name} takes parties of up to ${t.maxParty}`;
+      return m.tables_unsuit_party_max({ table: t.name, max: t.maxParty ?? '' });
     case 'not-reservable':
-      return `${t.name} isn't booked ahead`;
+      return m.tables_unsuit_not_reservable({ table: t.name });
     case 'out':
-      return `${t.name} is out of service`;
+      return m.tables_unsuit_out({ table: t.name });
     case 'busy':
-      return `${t.name} isn't free`;
+      return m.tables_unsuit_busy({ table: t.name });
     default:
       return '';
   }

@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import { STORAGE_KEYS, browserStorage, readStored, writeStored } from '@ocopus/client-core';
 import { toast } from '@ocopus/ui';
 import { pwa } from './pwa.svelte';
@@ -34,18 +35,18 @@ export async function startInstall(): Promise<void> {
     return;
   }
   if (action === 'instructions') {
-    toast.info('Install the app', { description: installInstructions(pwa.platform) });
+    toast.info(m.pwa_install_title(), { description: installInstructions(pwa.platform) });
     return;
   }
   if (action !== 'prompt') return;
   try {
     const outcome = await pwa.promptInstall();
     if (outcome === 'accepted') {
-      toast.success('Installed', { description: 'Open it from your home screen or app list.' });
+      toast.success(m.pwa_installed(), { description: m.pwa_installed_body() });
     }
   } catch {
-    toast.error("Couldn't open the install prompt", {
-      description: "Use your browser's menu › Install app.",
+    toast.error(m.pwa_install_prompt_failed(), {
+      description: m.pwa_install_prompt_failed_body(),
     });
   }
 }

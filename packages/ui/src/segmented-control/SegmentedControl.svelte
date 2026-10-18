@@ -87,7 +87,8 @@
         'data-disabled:cursor-not-allowed data-disabled:opacity-50',
         'relative after:absolute after:inset-x-0 after:-inset-y-1',
         size === 'touch' ? 'h-11 min-w-12' : 'h-9 min-w-11',
-        block && 'flex-1',
+        // Never narrower than its words: a longer label (Hindi, Marathi) scrolls the row instead of overlapping.
+        block && 'min-w-max flex-1',
       )}
     >
       {#if option.icon}<Icon name={option.icon} class="size-4" />{/if}

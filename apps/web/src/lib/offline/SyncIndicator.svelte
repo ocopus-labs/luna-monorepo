@@ -1,5 +1,6 @@
 <script lang="ts">
   import { syncIndicator } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { Button, Icon, cn } from '@ocopus/ui';
   import { hubLink } from '$lib/hub/hub.svelte';
   import { offlineOutbox } from './outbox.svelte';
@@ -59,7 +60,9 @@
   class={cn('relative gap-2 rounded-full px-3 text-xs font-medium', touch && 'min-h-12', toneClass)}
   onclick={onOpen}
   aria-haspopup="dialog"
-  aria-label={`${view.label}${view.attention ? `, ${view.attention} need attention` : ''}. Open sync status`}
+  aria-label={view.attention
+    ? m.offline_sync_open_label_attention({ label: view.label, count: view.attention })
+    : m.offline_sync_open_label({ label: view.label })}
   data-sync-indicator={view.state}
   data-sync-pending={view.pending}
 >

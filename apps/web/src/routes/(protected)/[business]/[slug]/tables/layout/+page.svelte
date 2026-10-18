@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     browserStorage,
     createTable,
@@ -83,6 +84,9 @@
     waitlistQuery,
   } from '$lib/tables/workspace';
   import { compactMinutes } from '$lib/tables/format';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { tableStatusLabel } from '$lib/i18n/labels';
+  import { slot } from '$lib/i18n/rich';
   import { serviceCalls, tableCallBadge } from '$lib/service-calls/state.svelte';
 
   /**
@@ -252,17 +256,17 @@
       if (seating.kind === 'booking')
         await seatReservation(w.client, t.businessId, seating.booking.id, target.id);
       else await seatWaitlistEntry(w.client, t.businessId, seating.entry.id, target.id);
-      toast.success(`${seatName} seated at ${target.name}`, {
-        description: 'No order yet.',
+      toast.success(m.tables_wait_seated_at({ name: seatName, table: target.name }), {
+        description: m.tables_wait_no_order(),
         action: a.startOrder
-          ? { label: 'Start order', onClick: () => startOrder(target) }
+          ? { label: m.tables_details_start_order(), onClick: () => startOrder(target) }
           : undefined,
       });
       const id = target.id;
       stopSeating();
       selectedId = id;
     } catch (failure) {
-      toast.error("Couldn't seat them", { description: writeMessage(failure) });
+      toast.error(m.tables_layout_seat_failed(), { description: writeMessage(failure) });
     } finally {
       seatBusy = false;
       refresh();
@@ -291,10 +295,10 @@
         undo
           ? {
               action: {
-                label: 'Undo',
+                label: m.common_undo(),
                 onClick: () =>
                   void undo().then(refresh, (e) =>
-                    toast.error("Couldn't undo", { description: writeMessage(e) }),
+                    toast.error(m.tables_layout_undo_failed(), { description: writeMessage(e) }),
                   ),
               },
               duration: 5000,
@@ -302,7 +306,7 @@
           : undefined,
       );
     } catch (failure) {
-      toast.error("Couldn't do that", { description: writeMessage(failure) });
+      toast.error(m.tables_layout_action_failed(), { description: writeMessage(failure) });
     } finally {
       busy = null;
       refresh();
@@ -325,7 +329,7 @@
     await act(
       x,
       () => seatWalkIn(w.client, t.businessId, x.id, guests),
-      `${x.name} seated · ${guests} guests`,
+      m.tables_layout_walk_in_seated({ table: x.name, count: String(guests) }),
     );
   }
 
@@ -341,7 +345,7 @@
     void act(
       x,
       () => endTableSession(w.client, t.businessId, x.id),
-      `${x.name} is free`,
+      m.tables_layout_is_free({ table: x.name }),
       x.session?.orderId
         ? undefined
         : () => seatWalkIn(w.client, t.businessId, x.id, x.session?.guests ?? null),
@@ -367,17 +371,24 @@
     await act(
       x,
       () => setTableStatus(w.client, t.businessId, x.id, v, statusNote || undefined),
-      `${x.name}: ${v === 'available' ? 'free' : v === 'maintenance' ? 'maintenance' : 'out of service'}`,
+      m.tables_layout_status_set({
+        table: x.name,
+        status: tableStatusLabel(v).toLowerCase(),
+      }),
     );
   }
   const setAvailable = (x: TableView) =>
-    act(x, () => setTableStatus(w.client, t.businessId, x.id, 'available'), `${x.name} is free`);
+    act(
+      x,
+      () => setTableStatus(w.client, t.businessId, x.id, 'available'),
+      m.tables_layout_is_free({ table: x.name }),
+    );
 
   async function seatBooking(x: TableView, reservationId: string) {
     await act(
       x,
       () => seatReservation(w.client, t.businessId, reservationId, x.id),
-      `Seated at ${x.name}`,
+      m.tables_layout_seated_at({ table: x.name }),
     );
   }
 
@@ -396,7 +407,7 @@
       moveMode = 'transfer';
       moveOpen = true;
     } catch (failure) {
-      toast.error("Couldn't load the order", { description: writeMessage(failure) });
+      toast.error(m.tables_details_order_load_failed(), { description: writeMessage(failure) });
     }
   }
 
@@ -435,10 +446,10 @@
     try {
       if (editorTable) {
         await updateTable(w.client, t.businessId, editorTable, input);
-        toast.success(`${input.displayName.trim()} saved`);
+        toast.success(m.tables_layout_table_saved({ table: input.displayName.trim() }));
       } else {
         await createTable(w.client, t.businessId, input);
-        toast.success(`${input.displayName.trim()} added`);
+        toast.success(m.tables_floor_area_added({ name: input.displayName.trim() }));
         if (input.section.trim()) setSection(input.section.trim());
       }
       editorOpen = false;
@@ -452,7 +463,7 @@
     editorBusy = true;
     try {
       await deleteTable(w.client, t.businessId, editorTable.id);
-      toast.success(`${editorTable.name} deleted`);
+      toast.success(m.tables_layout_table_deleted({ table: editorTable.name }));
       editorOpen = false;
       selectedId = null;
       refresh();
@@ -564,7 +575,7 @@
         x.number.toLowerCase().replace(/^\D+/, '') === q,
     );
     if (!hit) {
-      findError = `No table ${find.trim()}`;
+      findError = m.tables_layout_no_table_named({ table: find.trim() });
       return;
     }
     findError = null;
@@ -617,25 +628,25 @@
   const legend = $derived([
     {
       key: 'free' as const,
-      label: 'Free',
+      label: m.tables_status_available(),
       count: counts?.available,
       swatch: 'border border-border bg-card',
     },
     {
       key: 'seated' as const,
-      label: 'Seated',
+      label: m.tables_status_occupied(),
       count: counts?.occupied,
       swatch: 'border-[1.5px] border-primary bg-primary/10',
     },
     {
       key: 'booked' as const,
-      label: 'Booked',
+      label: m.tables_status_reserved(),
       count: counts?.reserved,
       swatch: 'border border-info/60 bg-info-soft',
     },
     {
       key: 'out' as const,
-      label: 'Out',
+      label: m.tables_tile_out(),
       count: counts?.out,
       swatch: 'border border-border bg-muted floor-hatch',
     },
@@ -658,8 +669,8 @@
 >
   {#if hostView}
     <div class="flex h-12 shrink-0 items-center gap-3">
-      <IconButton label="Leave host view" icon="arrow-left" onclick={toggleHost} />
-      <h1 class="text-[1.125rem] font-semibold text-foreground">Floor</h1>
+      <IconButton label={m.tables_layout_leave_host()} icon="arrow-left" onclick={toggleHost} />
+      <h1 class="text-[1.125rem] font-semibold text-foreground">{m.tables_tab_floor()}</h1>
       <span class="flex-1"></span>
       <ConnectionIndicator state={w.floor.indicator} pollSeconds={30} />
     </div>
@@ -669,7 +680,7 @@
   <div class="@container flex shrink-0 items-center gap-2" bind:clientWidth={barWidth}>
     {#if sections.length > 1}
       <SegmentedControl
-        aria-label="Area"
+        aria-label={m.tables_layout_area()}
         value={currentSection ?? ''}
         onValueChange={setSection}
         options={sections.map((s) => ({ value: s, label: s }))}
@@ -677,7 +688,7 @@
       />
     {/if}
     {#if view === 'plan'}
-      <ul class="flex shrink-0 items-center gap-0.5" aria-label="Table status, tap to highlight">
+      <ul class="flex shrink-0 items-center gap-0.5" aria-label={m.tables_layout_legend()}>
         {#each legend as l (l.key)}
           <li>
             <Button
@@ -685,7 +696,7 @@
               size="sm"
               class={cn('h-11 gap-1 px-1.5 font-normal', highlight === l.key && 'bg-muted')}
               aria-pressed={highlight === l.key}
-              aria-label="{l.label}: {stats.isError ? 'unknown' : (l.count ?? '…')}"
+              aria-label="{l.label}: {stats.isError ? m.tables_layout_unknown() : (l.count ?? '…')}"
               onclick={() => (highlight = highlight === l.key ? null : l.key)}
             >
               <span aria-hidden="true" class={cn('size-3.5 rounded-[4px]', l.swatch)}></span>
@@ -708,7 +719,7 @@
         findOpen ? 'w-40' : 'w-11',
       )}
       role="search"
-      aria-label="Find a table"
+      aria-label={m.tables_layout_find_a_table()}
       onsubmit={jump}
       onfocusin={() => (findFocused = true)}
       onfocusout={() => (findFocused = false)}
@@ -720,10 +731,10 @@
       <Input
         bind:ref={findEl}
         bind:value={find}
-        aria-label="Find table"
+        aria-label={m.tables_layout_find_table()}
         aria-invalid={findError ? 'true' : undefined}
-        placeholder={findOpen ? (findError ?? 'Find table') : ''}
-        title="Find table"
+        placeholder={findOpen ? (findError ?? m.tables_layout_find_table()) : ''}
+        title={m.tables_layout_find_table()}
         autocomplete="off"
         class={cn('h-11 w-full', findOpen ? 'pl-9' : 'cursor-pointer pr-0 pl-11')}
         oninput={() => (findError = null)}
@@ -731,20 +742,22 @@
     </form>
     {#if !compactBar}
       <SegmentedControl
-        aria-label="View"
+        aria-label={m.common_view()}
         value={view}
         onValueChange={(v) => setView(v as 'plan' | 'cards')}
         class="shrink-0"
         labelClass="@max-[76rem]:sr-only"
         options={[
-          { value: 'plan', label: 'Plan', icon: 'floor-plan' },
-          { value: 'cards', label: 'Cards', icon: 'columns' },
+          { value: 'plan', label: m.tables_layout_plan(), icon: 'floor-plan' },
+          { value: 'cards', label: m.tables_layout_cards(), icon: 'columns' },
         ]}
       />
     {/if}
     {#if a.editLayout && view === 'plan' && tablet.matches}
       <Button variant="outline" class="shrink-0" disabled={a.graceReadOnly} onclick={startEditing}>
-        <Icon name="layout-edit" size={16} /><span class="@max-[76rem]:sr-only">Edit layout</span>
+        <Icon name="layout-edit" size={16} /><span class="@max-[76rem]:sr-only"
+          >{m.tables_floor_edit_layout()}</span
+        >
       </Button>
     {/if}
     {#if a.manage || a.qrView || desk.matches || compactBar}
@@ -753,7 +766,7 @@
           {#snippet child({ props })}
             <IconButton
               {...props}
-              label="More floor actions"
+              label={m.tables_layout_more_actions()}
               icon="more"
               variant="outline"
               class="shrink-0"
@@ -764,32 +777,35 @@
           {#if compactBar}
             {#if view === 'plan'}
               <DropdownMenu.Item onSelect={() => setView('cards')}
-                ><Icon name="columns" size={16} /> Show as cards</DropdownMenu.Item
+                ><Icon name="columns" size={16} /> {m.tables_layout_show_cards()}</DropdownMenu.Item
               >
             {:else}
               <DropdownMenu.Item onSelect={() => setView('plan')}
-                ><Icon name="floor-plan" size={16} /> Show the plan</DropdownMenu.Item
+                ><Icon name="floor-plan" size={16} />
+                {m.tables_layout_show_plan()}</DropdownMenu.Item
               >
             {/if}
           {/if}
           {#if a.manage}
             <DropdownMenu.Item onSelect={() => openEditor(null)}
-              ><Icon name="plus" size={16} /> Add table</DropdownMenu.Item
+              ><Icon name="plus" size={16} /> {m.tables_editor_add()}</DropdownMenu.Item
             >
           {/if}
           {#if a.qrView}
             <DropdownMenu.Item onSelect={() => goto(`${t.tenant}/tables/qr`)}
-              ><Icon name="qr" size={16} /> QR codes</DropdownMenu.Item
+              ><Icon name="qr" size={16} /> {m.tables_qr_codes()}</DropdownMenu.Item
             >
           {/if}
           {#if desk.matches}
             <DropdownMenu.Item onSelect={toggleHost}
               ><Icon name="fullscreen" size={16} />
-              {hostView ? 'Leave host view' : 'Host view'}</DropdownMenu.Item
+              {hostView
+                ? m.tables_layout_leave_host()
+                : m.tables_layout_host_view()}</DropdownMenu.Item
             >
           {/if}
           {#if !tablet.matches && a.editLayout}
-            <DropdownMenu.Item disabled>Arrange tables on a tablet or computer</DropdownMenu.Item>
+            <DropdownMenu.Item disabled>{m.tables_layout_arrange_hint()}</DropdownMenu.Item>
           {/if}
         </DropdownMenu.Content>
       </DropdownMenu.Root>
@@ -798,10 +814,11 @@
 
   {#if a.graceReadOnly}
     <p class="rounded-xl bg-warning-soft px-4 py-2.5 text-[0.875rem] text-warning-soft-foreground">
-      Your plan is in its grace period: the floor is read-only. <a
-        href="/dashboard/billing"
-        class="font-medium underline">Open billing</a
-      >
+      <RichText text={m.tables_layout_grace({ link: slot('link') })}>
+        {#snippet part()}<a href="/dashboard/billing" class="font-medium underline"
+            >{m.tables_layout_open_billing()}</a
+          >{/snippet}
+      </RichText>
     </p>
   {/if}
 
@@ -845,7 +862,7 @@
     <div class="relative min-h-0 min-w-0 flex-1">
       {#if tables.isPending}
         <div class="grid h-full grid-cols-4 content-start gap-6 p-8" aria-busy="true">
-          <span class="sr-only">Loading tables…</span>
+          <span class="sr-only">{m.tables_layout_loading()}</span>
           {#each Array.from({ length: 12 }, (_, i) => i) as i (i)}<Skeleton
               class="aspect-square w-full max-w-28 rounded-xl"
             />{/each}
@@ -853,8 +870,8 @@
       {:else if tables.isError && !tables.data}
         <div class="p-6">
           <ErrorState
-            title="Couldn't load the tables"
-            message="Check the connection and try again."
+            title={m.tables_load_tables_failed()}
+            message={m.tables_check_connection()}
             onRetry={() => tables.refetch()}
             class="items-start text-left"
           />
@@ -863,14 +880,12 @@
         <div class="p-6">
           <EmptyState
             icon="tables"
-            title="No tables yet"
-            description={a.manage
-              ? 'Add the tables you serve at; you can arrange them on the plan after.'
-              : 'Ask a manager to add the tables.'}
+            title={m.tables_qr_empty_title()}
+            description={a.manage ? m.tables_layout_empty_manage() : m.tables_layout_empty_staff()}
           >
             {#snippet actions()}
               {#if a.manage}<Button onclick={() => openEditor(null)}
-                  ><Icon name="plus" size={16} /> Add table</Button
+                  ><Icon name="plus" size={16} /> {m.tables_editor_add()}</Button
                 >{/if}
             {/snippet}
           </EmptyState>
@@ -884,7 +899,7 @@
             fixtures={planFixtures}
             mode={planMode}
             selected={seating ? (seatTarget ? [seatTarget] : []) : selectedId ? [selectedId] : []}
-            label="{currentSection ?? 'Floor'} floor plan"
+            label={m.tables_layout_floor_plan({ area: currentSection ?? m.tables_tab_floor() })}
             reveal={drawerOpen ? selectedId : null}
             reserveRight={drawerOpen ? 400 : 0}
             onactivate={onPlanSelect}
@@ -894,16 +909,20 @@
           <div
             class="absolute top-3 right-3 left-3 z-20 flex flex-wrap items-center gap-3 rounded-2xl bg-accent px-4 py-2.5 shadow-md"
             role="region"
-            aria-label="Seating"
+            aria-label={m.tables_layout_seating()}
           >
             <Icon name="seat" size={20} class="text-accent-foreground" />
             <p class="text-[0.9375rem] font-medium text-accent-foreground">
               {#if seatTarget}
-                Seat {seatName} · {seatParty} at {all.find((x) => x.id === seatTarget)?.name}?
+                {m.tables_layout_seat_confirm({
+                  name: seatName,
+                  count: String(seatParty),
+                  table: all.find((x) => x.id === seatTarget)?.name ?? '',
+                })}
               {:else if anyFits}
-                Seating {seatName} · {seatParty} guests: pick a table
+                {m.tables_layout_seating_pick({ name: seatName, count: String(seatParty) })}
               {:else}
-                No free table fits {seatParty}
+                {m.tables_layout_no_fit({ count: String(seatParty) })}
               {/if}
             </p>
             <span class="flex-1"></span>
@@ -913,12 +932,12 @@
               aria-pressed={seatShowAll}
               onclick={() => (seatShowAll = !seatShowAll)}
             >
-              {seatShowAll ? 'Only tables that fit' : 'Show all tables'}
+              {seatShowAll ? m.tables_layout_only_fit() : m.tables_show_all()}
             </Button>
-            <Button variant="outline" onclick={stopSeating}>Cancel</Button>
+            <Button variant="outline" onclick={stopSeating}>{m.common_cancel()}</Button>
             {#if seatTarget}
               <Button disabled={seatBusy} aria-busy={seatBusy} onclick={confirmSeat}
-                >{seatBusy ? 'Seating…' : 'Seat'}</Button
+                >{seatBusy ? m.tables_seating() : m.tables_seat()}</Button
               >
             {/if}
           </div>
@@ -930,9 +949,7 @@
               : 'text-warning-soft-foreground'}"
             data-saved-label={offline ? '' : undefined}
           >
-            {offline
-              ? 'Saved on this device. Tables taken here offline show as taken.'
-              : 'Not updated since the last load. Retrying.'}
+            {offline ? m.tables_layout_saved_offline() : m.tables_layout_stale()}
           </p>
         {/if}
       {:else}
@@ -940,15 +957,15 @@
           <div class="flex flex-wrap items-center gap-2">
             <Select
               value={sort}
-              aria-label="Sort tables"
+              aria-label={m.tables_layout_sort()}
               onValueChange={(v) => {
                 sort = v as TablesSort;
                 writeTablesSort(storage, sort);
               }}
               options={[
-                { value: 'number', label: 'By number' },
-                { value: 'seated', label: 'Longest seated' },
-                { value: 'bill', label: 'Highest bill' },
+                { value: 'number', label: m.tables_layout_sort_number() },
+                { value: 'seated', label: m.tables_layout_sort_seated() },
+                { value: 'bill', label: m.tables_layout_sort_bill() },
               ]}
               class="w-44"
             />
@@ -960,7 +977,10 @@
                 <h2 class="text-[0.9375rem] font-semibold text-foreground">
                   {s}
                   <span class="font-normal text-muted-foreground"
-                    >· {sectionFree(s).split('/')[0]} of {sectionFree(s).split('/')[1]} free</span
+                    >· {m.tables_layout_section_free({
+                      free: sectionFree(s).split('/')[0] ?? '',
+                      total: sectionFree(s).split('/')[1] ?? '',
+                    })}</span
                   >
                 </h2>
                 <div
@@ -980,19 +1000,23 @@
                       selectable
                       detail={x.status === 'occupied'
                         ? f.noOrder
-                          ? 'No order yet'
+                          ? m.tables_details_no_order()
                           : tileMoney(x.session?.totalMinor ?? null, t.currency)
                         : x.status === 'reserved'
-                          ? `${f.next?.time ?? 'Booked'}${f.next ? ` · ${f.next.name.split(' ')[0]} · ${f.next.partySize}` : ''}`
+                          ? f.next
+                            ? `${f.next.time} · ${f.next.name.split(' ')[0]} · ${f.next.partySize}`
+                            : m.tables_status_reserved()
                           : x.status === 'available'
-                            ? `${x.capacity} seats`
+                            ? m.tables_desc_seats({ capacity: String(x.capacity) })
                             : x.status === 'maintenance'
-                              ? 'Maintenance'
-                              : 'Out of service'}
+                              ? m.tables_status_maintenance()
+                              : m.tables_status_out_of_service()}
                       elapsed={f.minutes !== null ? compactMinutes(f.minutes) : null}
                       turn={f.turn}
                       warn={f.over}
-                      note={x.status === 'available' && f.next ? `Booked ${f.next.time}` : null}
+                      note={x.status === 'available' && f.next
+                        ? m.tables_layout_booked_at({ time: f.next.time })
+                        : null}
                       selected={selectedId === x.id}
                       call={callBadges.get(x.id) ?? null}
                       onclick={() => select(selectedId === x.id ? null : x.id)}
@@ -1003,7 +1027,7 @@
             {/if}
           {/each}
           {#if cardsShown.length === 0}<p class="text-sm text-muted-foreground">
-              No table matches "{find}".
+              {m.tables_layout_no_match({ query: find })}
             </p>{/if}
         </div>
       {/if}
@@ -1011,7 +1035,7 @@
       {#if drawerOpen}
         <aside
           class="absolute inset-y-0 right-0 z-30 w-[25rem] max-w-[calc(100%-2rem)] border-l bg-card shadow-xl motion-safe:animate-sheet-in-right"
-          aria-label="Table details"
+          aria-label={m.tables_layout_details()}
         >
           {#if editorOpen}
             <TableEditor
@@ -1039,7 +1063,7 @@
     class="fixed inset-0 z-50 flex flex-col bg-background"
     role="dialog"
     aria-modal="true"
-    aria-label="Edit {currentLayout.area.name} layout"
+    aria-label={m.tables_floor_edit_area({ area: currentLayout.area.name })}
   >
     <FloorEditor
       {w}
@@ -1090,7 +1114,9 @@
   >
     <Sheet.Content side="bottom" showClose={false} class="h-[88dvh] gap-0 p-0">
       <Sheet.Title class="sr-only"
-        >{editorOpen ? 'Table editor' : (selected?.name ?? 'Table')}</Sheet.Title
+        >{editorOpen
+          ? m.tables_layout_editor()
+          : (selected?.name ?? m.tables_res_table())}</Sheet.Title
       >
       {#if editorOpen}
         <TableEditor
@@ -1114,15 +1140,13 @@
 <Dialog.Root bind:open={walkInOpen}>
   <Dialog.Content class="max-w-sm">
     <Dialog.Header>
-      <Dialog.Title>Seat a walk-in at {walkIn?.name}</Dialog.Title>
-      <Dialog.Description
-        >The table shows as seated with no order until someone starts one.</Dialog.Description
-      >
+      <Dialog.Title>{m.tables_layout_walk_in_title({ table: walkIn?.name ?? '' })}</Dialog.Title>
+      <Dialog.Description>{m.tables_layout_walk_in_body()}</Dialog.Description>
     </Dialog.Header>
     <Field.Root>
-      <Field.Label>Guests</Field.Label>
+      <Field.Label>{m.tables_guests()}</Field.Label>
       <QuantityStepper
-        label="Guests"
+        label={m.tables_guests()}
         value={guests}
         min={1}
         max={walkIn?.capacity ? Math.max(walkIn.capacity, 1) : 50}
@@ -1131,8 +1155,8 @@
       />
     </Field.Root>
     <Dialog.Footer>
-      <Button variant="outline" onclick={() => (walkInOpen = false)}>Cancel</Button>
-      <Button onclick={seatWalkInNow}>Seat</Button>
+      <Button variant="outline" onclick={() => (walkInOpen = false)}>{m.common_cancel()}</Button>
+      <Button onclick={seatWalkInNow}>{m.tables_seat()}</Button>
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>
@@ -1141,45 +1165,45 @@
 <Dialog.Root bind:open={statusOpen}>
   <Dialog.Content class="max-w-sm">
     <Dialog.Header>
-      <Dialog.Title>Set {statusFor?.name} status</Dialog.Title>
-      <Dialog.Description
-        >Out of service and maintenance keep guests from being seated here.</Dialog.Description
-      >
+      <Dialog.Title>{m.tables_layout_status_title({ table: statusFor?.name ?? '' })}</Dialog.Title>
+      <Dialog.Description>{m.tables_layout_status_body()}</Dialog.Description>
     </Dialog.Header>
     <RadioGroup
-      aria-label="Status"
+      aria-label={m.tables_layout_status()}
       bind:value={statusValue}
       options={[
-        { value: 'available', label: 'Free' },
+        { value: 'available', label: m.tables_status_available() },
         {
           value: 'maintenance',
-          label: 'Maintenance',
-          description: 'Being cleaned or fixed for a while',
+          label: m.tables_status_maintenance(),
+          description: m.tables_layout_maintenance_hint(),
         },
         {
           value: 'out_of_service',
-          label: 'Out of service',
-          description: 'Not in use until set free again',
+          label: m.tables_status_out_of_service(),
+          description: m.tables_layout_out_hint(),
         },
       ]}
     />
     {#if statusValue !== 'available'}
       <Field.Root>
         <Field.Label
-          >Note <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+          >{m.common_note()}
+          <span class="font-normal text-muted-foreground">{m.tables_optional_paren()}</span
+          ></Field.Label
         >
         <Input
           bind:value={statusNote}
           maxlength={200}
-          placeholder="Wobbly leg, booked for repair"
+          placeholder={m.tables_layout_note_placeholder()}
         />
       </Field.Root>
     {/if}
     <Dialog.Footer>
-      <Button variant="outline" onclick={() => (statusOpen = false)}>Cancel</Button>
+      <Button variant="outline" onclick={() => (statusOpen = false)}>{m.common_cancel()}</Button>
       <Button
         variant={statusValue === 'out_of_service' ? 'destructive' : 'primary'}
-        onclick={saveStatus}>Set status</Button
+        onclick={saveStatus}>{m.tables_layout_set_status()}</Button
       >
     </Dialog.Footer>
   </Dialog.Content>
@@ -1187,12 +1211,13 @@
 
 <ConfirmDialog
   bind:open={endOpen}
-  title="Free {ending?.table.name} anyway?"
-  description="Order {ending?.order ?? ''} still has {ending
-    ? tileMoney(ending.due, t.currency)
-    : ''} due. It stays open in Orders."
-  confirmLabel="Free table"
-  cancelLabel="Keep table"
+  title={m.tables_layout_free_title({ table: ending?.table.name ?? '' })}
+  description={m.tables_layout_free_body({
+    order: ending?.order ?? '',
+    amount: ending ? tileMoney(ending.due, t.currency) : '',
+  })}
+  confirmLabel={m.tables_details_free_table()}
+  cancelLabel={m.tables_layout_keep_table()}
   tone="destructive"
   onConfirm={() => {
     endOpen = false;
@@ -1201,7 +1226,7 @@
       void act(
         e.table,
         () => endTableSession(w.client, t.businessId, e.table.id),
-        `${e.table.name} is free`,
+        m.tables_layout_is_free({ table: e.table.name }),
       );
   }}
 />
@@ -1230,8 +1255,8 @@
   <Sheet.Root bind:open={partyOpen}>
     <Sheet.Content side="right" class="flex w-[min(28rem,100%)] flex-col gap-0 p-0">
       <Sheet.Header class="border-b px-6 pt-6 pb-4">
-        <Sheet.Title>Add to waitlist</Sheet.Title>
-        <Sheet.Description>They show up in the queue on every device.</Sheet.Description>
+        <Sheet.Title>{m.tables_add_to_waitlist()}</Sheet.Title>
+        <Sheet.Description>{m.tables_layout_waitlist_hint()}</Sheet.Description>
       </Sheet.Header>
       <div class="px-6 py-5"><AddPartyForm {w} onAdded={() => (partyOpen = false)} /></div>
     </Sheet.Content>

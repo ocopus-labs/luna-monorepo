@@ -5,6 +5,8 @@
     offlineApproverChoices,
     type OfflineApproval,
   } from '@ocopus/domain/browser';
+  import { uiDateLocale } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { Alert, Button, Dialog, Field, Input, Keypad, RadioGroup } from '@ocopus/ui';
   import { untrack } from 'svelte';
   import { appLock } from '$lib/device/app-lock.svelte';
@@ -96,7 +98,7 @@
 
   const at = (ms: number) => {
     try {
-      return new Intl.DateTimeFormat('en-IN', {
+      return new Intl.DateTimeFormat(uiDateLocale(), {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
@@ -118,7 +120,7 @@
     event?.preventDefault();
     if (!chosen || busy) return;
     if (!new RegExp(`^\\d{${OFFLINE_PIN_LENGTH}}$`).test(pin)) {
-      error = `Enter the ${OFFLINE_PIN_LENGTH}-digit PIN`;
+      error = m.offline_pin_enter({ length: OFFLINE_PIN_LENGTH });
       return;
     }
     busy = true;
@@ -130,8 +132,8 @@
       if (outcome.kind === 'wrong') {
         error =
           outcome.remaining === 1
-            ? 'Wrong PIN. One more wrong try locks this PIN.'
-            : `Wrong PIN. ${outcome.remaining} tries left.`;
+            ? m.offline_pin_wrong_last()
+            : m.offline_pin_wrong_left({ count: outcome.remaining });
         return;
       }
       if (outcome.kind === 'locked-out') {
@@ -148,7 +150,7 @@
       const approvedAt = appLock.clock?.now ?? Date.now();
       onApproved(offlineApprovalOf(chosen, approvedAt));
     } catch {
-      error = 'Couldn’t check the PIN. Try again.';
+      error = m.offline_pin_check_failed();
     } finally {
       busy = false;
     }
@@ -164,20 +166,19 @@
 <Dialog.Root {open} onOpenChange={(o) => !o && onClose()}>
   <Dialog.Content class="max-w-md" data-manager-approval>
     <Dialog.Header>
-      <Dialog.Title>Manager approval</Dialog.Title>
+      <Dialog.Title>{m.offline_approval_title()}</Dialog.Title>
       <Dialog.Description>{summary}</Dialog.Description>
     </Dialog.Header>
     <p class="sr-only" role="status" aria-live="assertive">{error ?? ''}</p>
 
     {#if choices.length === 0}
       <div data-approval-none>
-        <Alert tone="warning" role="status" title="Needs a manager online">
-          No manager has a PIN on this device. Keep it for when the connection is back, or ask a
-          manager to set their PIN here next time the till is online.
+        <Alert tone="warning" role="status" title={m.offline_approval_none_title()}>
+          {m.offline_approval_none_body()}
         </Alert>
       </div>
       <Dialog.Footer>
-        <Button variant="outline" size="touch" onclick={onClose}>Close</Button>
+        <Button variant="outline" size="touch" onclick={onClose}>{m.common_close()}</Button>
       </Dialog.Footer>
     {:else}
       <form class="flex flex-col gap-5" onsubmit={submit} novalidate autocomplete="off">
@@ -185,27 +186,32 @@
           <RadioGroup
             variant="card"
             value={chosen}
-            options={choices.map((c) => ({ value: c.uid, label: c.name || 'Manager' }))}
+            options={choices.map((c) => ({
+              value: c.uid,
+              label: c.name || m.offline_approval_manager(),
+            }))}
             onValueChange={pick}
-            aria-label="Who is approving"
+            aria-label={m.offline_approval_who()}
           />
         {:else}
           <p class="text-sm text-muted-foreground">
-            {choices[0]!.name || 'The manager'} enters their own PIN for this device.
+            {choices[0]!.name
+              ? m.offline_approval_enters_pin({ name: choices[0]!.name })
+              : m.offline_approval_manager_enters_pin()}
           </p>
         {/if}
 
         {#if chosenNeedsOnline}
-          <Alert tone="warning" role="none" title="This PIN is locked">
-            Too many wrong PINs. The manager signs in with their password when the till is online.
+          <Alert tone="warning" role="none" title={m.offline_pin_locked_title()}>
+            {m.offline_pin_locked_online()}
           </Alert>
         {:else if chosenLock}
-          <Alert tone="warning" role="none" title="This PIN is locked">
-            Too many wrong PINs. Try again at {at(chosenLock)}.
+          <Alert tone="warning" role="none" title={m.offline_pin_locked_title()}>
+            {m.offline_pin_locked_until({ time: at(chosenLock) })}
           </Alert>
         {:else}
           <Field.Root invalid={!!error} required>
-            <Field.Label>Manager’s PIN</Field.Label>
+            <Field.Label>{m.offline_approval_pin_label()}</Field.Label>
             <Input
               type="password"
               inputmode="numeric"
@@ -224,12 +230,12 @@
           <Keypad label="PIN" pin onKey={key} disabled={busy} />
         {/if}
         <Dialog.Footer>
-          <Button variant="outline" size="touch" onclick={onClose}>Cancel</Button>
+          <Button variant="outline" size="touch" onclick={onClose}>{m.common_cancel()}</Button>
           <Button
             type="submit"
             size="touch"
             loading={busy}
-            disabled={chosenNeedsOnline || !!chosenLock}>Approve</Button
+            disabled={chosenNeedsOnline || !!chosenLock}>{m.offline_approve()}</Button
           >
         </Dialog.Footer>
       </form>

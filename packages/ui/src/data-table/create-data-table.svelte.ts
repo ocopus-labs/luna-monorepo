@@ -316,10 +316,11 @@ export function createDataTable<T extends RowData>(
     features,
     multiSort,
     pageSizes,
-    searchPlaceholder:
-      typeof f.globalFilter === 'object' && f.globalFilter.placeholder
-        ? f.globalFilter.placeholder
-        : 'Search',
+    // A getter, so a caller's message (`get globalFilter()`) follows a language change.
+    get searchPlaceholder() {
+      const g = options.features?.globalFilter;
+      return typeof g === 'object' && g.placeholder ? g.placeholder : 'Search';
+    },
     searchDebounceMs:
       typeof f.globalFilter === 'object' && f.globalFilter.debounceMs !== undefined
         ? f.globalFilter.debounceMs

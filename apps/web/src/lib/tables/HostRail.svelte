@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     minutesSince,
     reservationStartMs,
@@ -73,8 +74,11 @@
 </script>
 
 {#if folded}
-  <aside class="flex w-14 shrink-0 flex-col items-center gap-3 border-r py-3" aria-label="Up next">
-    <IconButton label="Show up next" icon="rail-fold" onclick={() => onFold(false)} />
+  <aside
+    class="flex w-14 shrink-0 flex-col items-center gap-3 border-r py-3"
+    aria-label={m.tables_up_next()}
+  >
+    <IconButton label={m.tables_up_next_show()} icon="rail-fold" onclick={() => onFold(false)} />
     <Button
       variant="ghost"
       class="h-auto flex-col gap-0.5 px-1 py-2"
@@ -82,7 +86,7 @@
         onFold(false);
         onTab('bookings');
       }}
-      aria-label="{upcoming.length} bookings to come"
+      aria-label={m.tables_bookings_to_come({ count: String(upcoming.length) })}
     >
       <Icon name="reservations" size={20} />
       <span class="text-[0.75rem] font-semibold tabular-nums">{upcoming.length}</span>
@@ -95,7 +99,7 @@
           onFold(false);
           onTab('waitlist');
         }}
-        aria-label="{waiting.length} waiting"
+        aria-label={m.tables_waiting_count({ count: String(waiting.length) })}
       >
         <Icon name="waiting" size={20} />
         <span class="text-[0.75rem] font-semibold tabular-nums">{waiting.length}</span>
@@ -103,21 +107,30 @@
     {/if}
   </aside>
 {:else}
-  <aside class="flex w-[19rem] shrink-0 flex-col border-r" aria-label="Up next">
+  <aside class="flex w-[19rem] shrink-0 flex-col border-r" aria-label={m.tables_up_next()}>
     <div class="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
-      <h2 class="text-[0.9375rem] font-semibold text-foreground">Up next</h2>
-      <IconButton label="Fold up next" icon="rail-fold" size="sm" onclick={() => onFold(true)} />
+      <h2 class="text-[0.9375rem] font-semibold text-foreground">{m.tables_up_next()}</h2>
+      <IconButton
+        label={m.tables_up_next_fold()}
+        icon="rail-fold"
+        size="sm"
+        onclick={() => onFold(true)}
+      />
     </div>
     {#if showWaitlist}
       <div class="px-4 pb-3">
         <SegmentedControl
-          aria-label="Up next list"
+          aria-label={m.tables_up_next_list()}
           block
           value={tab}
           onValueChange={(v) => onTab(v as 'bookings' | 'waitlist')}
           options={[
-            { value: 'bookings', label: 'Bookings', count: bookings ? upcoming.length : null },
-            { value: 'waitlist', label: 'Waitlist', count: queue ? waiting.length : null },
+            {
+              value: 'bookings',
+              label: m.tables_bookings(),
+              count: bookings ? upcoming.length : null,
+            },
+            { value: 'waitlist', label: m.tables_waitlist(), count: queue ? waiting.length : null },
           ]}
         />
       </div>
@@ -131,13 +144,15 @@
         {:else if bookingsError}
           <ErrorState
             level={3}
-            title="Couldn't load bookings"
-            message="Check the connection."
+            title={m.tables_load_bookings_failed()}
+            message={m.tables_check_connection_short()}
             onRetry={onRetryBookings}
             class="items-start p-4 text-left"
           />
         {:else if upcoming.length === 0}
-          <p class="px-4 py-5 text-[0.875rem] text-muted-foreground">No more bookings today.</p>
+          <p class="px-4 py-5 text-[0.875rem] text-muted-foreground">
+            {m.tables_no_more_bookings()}
+          </p>
         {:else}
           <ul class="divide-y">
             {#each upcoming as b (b.id)}
@@ -149,9 +164,10 @@
                 <span class="flex min-w-0 flex-1 flex-col">
                   <span class="truncate text-[0.9375rem] font-medium">{b.name}</span>
                   <span class="truncate text-[0.8125rem] text-muted-foreground tabular-nums">
-                    {b.partySize} guests · {b.tableName ?? 'No table'}
+                    {m.tables_guests_count({ count: String(b.partySize) })} · {b.tableName ??
+                      m.tables_no_table()}
                     {#if late !== null}<span class="font-medium text-warning-soft-foreground">
-                        · Late {late} min</span
+                        · {m.tables_late_min({ minutes: String(late) })}</span
                       >{/if}
                   </span>
                 </span>
@@ -162,7 +178,7 @@
                     class="h-10"
                     onclick={() => onSeat({ kind: 'booking', booking: b })}
                   >
-                    Seat
+                    {m.tables_seat()}
                   </Button>
                 {/if}
               </li>
@@ -172,7 +188,7 @@
         {#if canSeat}
           <div class="border-t px-4 py-3">
             <Button variant="ghost" class="-ml-3 text-primary" onclick={onNewBooking}
-              ><Icon name="calendar-add" size={16} /> New booking</Button
+              ><Icon name="calendar-add" size={16} /> {m.tables_new_booking()}</Button
             >
           </div>
         {/if}
@@ -184,13 +200,13 @@
         {:else if queueError}
           <ErrorState
             level={3}
-            title="Couldn't load the waitlist"
-            message="Retrying every 15 s."
+            title={m.tables_load_waitlist_failed()}
+            message={m.tables_retrying_15()}
             onRetry={onRetryQueue}
             class="items-start p-4 text-left"
           />
         {:else if waiting.length === 0}
-          <p class="px-4 py-5 text-[0.875rem] text-muted-foreground">No one waiting.</p>
+          <p class="px-4 py-5 text-[0.875rem] text-muted-foreground">{m.tables_no_one_waiting()}</p>
         {:else}
           <ul class="divide-y">
             {#each waiting as e (e.id)}
@@ -218,8 +234,10 @@
                           : 'text-muted-foreground',
                     )}
                   >
-                    {e.status === 'notified' ? 'Notified · ' : ''}{waited} min{#if e.quotedMin !== null}
-                      · quoted ~{e.quotedMin}{/if}
+                    {e.status === 'notified'
+                      ? `${m.tables_wait_status_notified()} · `
+                      : ''}{m.tables_minutes({ minutes: String(waited) })}{#if e.quotedMin !== null}
+                      · {m.tables_quoted({ minutes: String(e.quotedMin) })}{/if}
                   </span>
                 </span>
                 {#if canWaitlist}
@@ -229,7 +247,7 @@
                     class="h-10"
                     onclick={() => onSeat({ kind: 'waitlist', entry: e })}
                   >
-                    Seat
+                    {m.tables_seat()}
                   </Button>
                 {/if}
               </li>
@@ -239,7 +257,7 @@
         {#if canWaitlist}
           <div class="border-t px-4 py-3">
             <Button variant="ghost" class="-ml-3 text-primary" onclick={onAddParty}
-              ><Icon name="user-add" size={16} /> Add to waitlist</Button
+              ><Icon name="user-add" size={16} /> {m.tables_add_to_waitlist()}</Button
             >
           </div>
         {/if}

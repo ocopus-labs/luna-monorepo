@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import { ApiError } from '@ocopus/contract';
 import { toPresentedError } from '../errors/handlers';
 import { currencyMinorDigits, formatMoney, fromMinorUnits } from '../format/money';
@@ -59,21 +60,26 @@ export function promotionErrorMessage(error: unknown, ctx: PromotionErrorContext
   switch (code) {
     case 'LOYALTY_REDEMPTION_CAP':
       if (ctx.loyalty && ctx.loyalty.maxValueMinor > 0n) {
-        return `Up to ${money(ctx.loyalty.maxValueMinor)} (${pct(ctx.loyalty.maxPctOfBill)} of the bill)`;
+        return m.pos_promo_points_cap({
+          amount: money(ctx.loyalty.maxValueMinor),
+          pct: pct(ctx.loyalty.maxPctOfBill),
+        });
       }
       break;
     case 'LOYALTY_BELOW_MINIMUM_REDEMPTION':
       if (ctx.loyalty && ctx.loyalty.minimumRedemption > 0) {
-        return `At least ${ctx.loyalty.minimumRedemption.toLocaleString('en-IN')} points at a time.`;
+        return m.pos_promo_points_min({
+          points: ctx.loyalty.minimumRedemption.toLocaleString('en-IN'),
+        });
       }
       break;
     case 'LOYALTY_DISABLED':
-      return 'Paying with points is switched off for this business.';
+      return m.pos_promo_loyalty_off();
     case 'LOYALTY_CUSTOMER_REQUIRED':
-      return 'Attach the customer to redeem points.';
+      return m.pos_promo_customer_required();
     case 'COUPON_MIN_ORDER_NOT_MET':
       if (ctx.minOrderMinor && ctx.minOrderMinor > 0n) {
-        return `The order needs to be at least ${money(ctx.minOrderMinor)} for this coupon.`;
+        return m.pos_promo_coupon_min({ amount: money(ctx.minOrderMinor) });
       }
       break;
   }

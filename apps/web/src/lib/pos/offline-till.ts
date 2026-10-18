@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import {
   buildOrderItems,
   localKot,
@@ -72,7 +73,7 @@ export async function captureOrderFromCart(
     },
     d && discount.aboveStaff ? { discountAboveStaff: discount.aboveStaff } : {},
   );
-  if (!result.order) throw new Error('The order could not be saved on this device.');
+  if (!result.order) throw new Error(m.offline_till_order_not_saved());
   return result.order;
 }
 
@@ -88,7 +89,7 @@ export async function captureRound(
     { kind: 'order.addItems', payload: { orderId, items } },
     { orderPending },
   );
-  if (!result.order) throw new Error('The round could not be saved on this device.');
+  if (!result.order) throw new Error(m.offline_till_round_not_saved());
   return result.order;
 }
 

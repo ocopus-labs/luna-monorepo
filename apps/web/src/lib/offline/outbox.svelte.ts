@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/svelte-query';
+import { m } from '@ocopus/i18n/messages';
 import {
   OutboxCaptureError,
   STORAGE_KEYS,
@@ -585,7 +586,7 @@ class OfflineOutbox {
 
   /** Who is acting, under which grant (§3.10 grant and actor). */
   authority(kind: CaptureInput['kind'], orderPending = false): Authority {
-    if (!this.runtime) throw new OfflineBlockedError('This device can’t work offline.');
+    if (!this.runtime) throw new OfflineBlockedError(m.offline_blocked_unsupported());
     const gate = offlineWrite.gate;
     if (!this.offline && this.#sessionUserId && orderPending) {
       // Online, on an order with unsent commands: same path, online rules.
@@ -605,12 +606,12 @@ class OfflineOutbox {
       }
     }
     if (gate && !gate.ok && gate.reason === 'grant-expired') {
-      throw new OfflineBlockedError('Offline billing stopped. Connect to continue.');
+      throw new OfflineBlockedError(m.offline_blocked_expired());
     }
     if (gate && !gate.ok && gate.reason === 'clock-back') {
-      throw new OfflineBlockedError('The device clock changed. Connect to continue.');
+      throw new OfflineBlockedError(m.offline_blocked_clock());
     }
-    throw new OfflineBlockedError('Unlock with your PIN to work offline.');
+    throw new OfflineBlockedError(m.offline_blocked_unlock());
   }
 
   /** Record one action; the replayer sends it as soon as the server answers. */
@@ -626,7 +627,7 @@ class OfflineOutbox {
     } = {},
   ): Promise<CaptureResult> {
     const runtime = this.runtime;
-    if (!runtime) throw new OfflineBlockedError('This device can’t work offline.');
+    if (!runtime) throw new OfflineBlockedError(m.offline_blocked_unsupported());
     const who = this.authority(input.kind, opts.orderPending);
     // An approval only ever rides on an offline capture (§9): online, the
     // online rules (a server-verified PIN or a remote approval) apply.

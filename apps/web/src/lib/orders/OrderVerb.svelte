@@ -6,6 +6,7 @@
   import { classifyWrite } from './errors';
   import { shortNumber } from './format';
   import { getWorkspace } from './workspace';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The one forward action for an order (orders-kds-brief §1.2, ORD-FR-01):
@@ -49,7 +50,11 @@
       kitchenDisplay,
     }),
   );
-  const LABEL = { start: 'Start', serve: 'Serve', complete: 'Complete' } as const;
+  const LABEL = {
+    start: m.orders_verb_start,
+    serve: m.orders_verb_serve_short,
+    complete: m.orders_verb_complete,
+  } as const;
   let busy = $state(false);
   let confirmOpen = $state(false);
 
@@ -60,16 +65,19 @@
       confirmOpen = false;
       toast.success(
         to === 'completed'
-          ? `Order ${shortNumber(order)} completed`
+          ? m.orders_detail_completed_toast({ number: shortNumber(order) })
           : to === 'serving'
-            ? `Order ${shortNumber(order)} served`
-            : `Order ${shortNumber(order)} started`,
+            ? m.orders_verb_served_toast({ number: shortNumber(order) })
+            : m.orders_verb_started_toast({ number: shortNumber(order) }),
       );
     } catch (failure) {
       const f = classifyWrite(failure);
       confirmOpen = false;
       if (f.kind === 'changed') toast.info(f.message);
-      else toast.error(`Couldn't update ${shortNumber(order)}`, { description: f.message });
+      else
+        toast.error(m.orders_verb_couldnt_update({ number: shortNumber(order) }), {
+          description: f.message,
+        });
     } finally {
       busy = false;
       onChanged();
@@ -88,16 +96,14 @@
 
 {#if verb}
   <Button {size} {variant} class={className} disabled={busy} aria-busy={busy} onclick={press}>
-    {LABEL[verb.verb]}
+    {LABEL[verb.verb]()}
   </Button>
   <ConfirmDialog
     bind:open={confirmOpen}
-    title="{money(order.balanceDueMinor, order.currency)} is still due"
-    description="Order {shortNumber(
-      order,
-    )} hasn't been paid in full. Take the payment first, or complete it unpaid."
-    confirmLabel="Complete unpaid"
-    secondaryLabel={onTakePayment ? 'Take payment' : undefined}
+    title={m.orders_complete_due_title({ amount: money(order.balanceDueMinor, order.currency) })}
+    description={m.orders_verb_due_body({ number: shortNumber(order) })}
+    confirmLabel={m.orders_complete_unpaid()}
+    secondaryLabel={onTakePayment ? m.orders_take_payment() : undefined}
     onSecondary={onTakePayment ? () => onTakePayment?.(order) : undefined}
     {busy}
     onConfirm={() => move('completed')}

@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import {
   ApiError,
   browserStorage,
@@ -92,11 +93,11 @@ export class PairError extends Error {
 export async function pairThisDevice(code: string): Promise<SharedDeviceProfile> {
   const transport = bearerTransport();
   if (!transport) {
-    throw new PairError('unavailable', 'Pairing works in the app. Open it on the device to pair.');
+    throw new PairError('unavailable', m.device_pair_unavailable());
   }
   const proof = await transport.pairingProof(code);
   if (!proof) {
-    throw new PairError('invalid', 'A code has 8 letters and numbers, like ABCD-EFGH.');
+    throw new PairError('invalid', m.device_pair_code_shape());
   }
   await leaveCurrentSession();
   const facts = await nativeFacts();
@@ -115,31 +116,19 @@ export async function pairThisDevice(code: string): Promise<SharedDeviceProfile>
   } catch (failure) {
     if (failure instanceof ApiError) {
       if (failure.code === 'PAIRING_CODE_INVALID') {
-        throw new PairError(
-          'invalid',
-          'That code is wrong, expired or already used. Ask a manager for a new one.',
-        );
+        throw new PairError('invalid', m.device_pair_code_invalid());
       }
       if (failure.code === 'DEVICE_SIGNATURE_INVALID') {
-        throw new PairError(
-          'clock',
-          'The device clock looks wrong. Set the date and time to automatic, then try again.',
-        );
+        throw new PairError('clock', m.device_pair_clock());
       }
       if (failure.code === 'DEVICE_LIMIT_REACHED') {
-        throw new PairError(
-          'limit',
-          'This business has the most devices it can pair. A manager can remove one in Settings › Devices.',
-        );
+        throw new PairError('limit', m.device_pair_limit());
       }
       if (failure.status === 429) {
-        throw new PairError('limit', 'Too many tries. Wait a minute, then try again.');
+        throw new PairError('limit', m.device_pair_too_many());
       }
     }
-    throw new PairError(
-      'network',
-      "Couldn't reach the server. Check the connection and try again.",
-    );
+    throw new PairError('network', m.device_pair_network());
   }
   await transport.adoptPairedDevice(registered.device.id);
   const mode = isDeviceMode(registered.device.mode) ? registered.device.mode : 'counter';

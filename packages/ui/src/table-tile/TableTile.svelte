@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import Icon from '../icons/Icon.svelte';
   import type { IconName } from '../icons/registry';
@@ -58,12 +59,12 @@
 
   const statusText = $derived(
     status === 'free'
-      ? 'Free'
+      ? m.ui_table_free()
       : status === 'occupied'
-        ? 'Occupied'
+        ? m.ui_table_occupied()
         : status === 'reserved'
-          ? 'Booked'
-          : 'Unavailable',
+          ? m.ui_table_booked()
+          : m.ui_table_unavailable(),
   );
 </script>
 
@@ -137,7 +138,7 @@
         class={cn(
           'truncate text-[0.8125rem] leading-[1.125rem] tabular-nums',
           warn ? 'font-medium text-warning-soft-foreground' : 'text-muted-foreground',
-        )}>{elapsed ? `Seated ${elapsed}` : 'Occupied'}</span
+        )}>{elapsed ? m.ui_table_seated_for({ elapsed }) : m.ui_table_occupied()}</span
       >
     {/if}
   </span>

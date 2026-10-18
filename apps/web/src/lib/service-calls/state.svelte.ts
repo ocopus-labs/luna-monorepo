@@ -1,10 +1,8 @@
 import type { ServiceCall } from '@ocopus/client-core';
-import {
-  SERVICE_REQUEST_COPY,
-  SERVICE_REQUEST_LIMITS,
-  type ServiceRequestType,
-} from '@ocopus/domain/browser';
+import { SERVICE_REQUEST_LIMITS, type ServiceRequestType } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
 import type { IconName } from '@ocopus/ui';
+import { serviceCallLabel } from '$lib/i18n/labels';
 
 /** What the caller may do with guest calls, worked out on the server. */
 export interface ServiceCallsAccess {
@@ -51,7 +49,7 @@ class ServiceCallState {
   }
 
   mutedUntil(tableId: string): string | null {
-    return this.mutedTables.find((m) => m.tableId === tableId)?.until ?? null;
+    return this.mutedTables.find((t) => t.tableId === tableId)?.until ?? null;
   }
 
   /** Calls nobody has taken yet: the badge count. */
@@ -68,7 +66,8 @@ export const CALL_ICONS: Readonly<Record<ServiceRequestType, IconName>> = {
   water: 'call-water',
 };
 
-export const callLabel = (type: ServiceRequestType) => SERVICE_REQUEST_COPY[type].staff;
+/** The staff line for a call type, in the UI language. */
+export const callLabel = (type: ServiceRequestType) => serviceCallLabel(type);
 
 /** Seconds since the call was made, on the server's clock. */
 export function callAgeSeconds(call: Pick<ServiceCall, 'createdAt'>, now: number, skewMs = 0): number {
@@ -79,16 +78,18 @@ export function callAgeSeconds(call: Pick<ServiceCall, 'createdAt'>, now: number
 export function formatCallAge(seconds: number): string {
   if (seconds >= 3600) {
     const h = Math.floor(seconds / 3600);
-    return `${h} h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')}`;
+    return m.calls_age_hours({
+      hours: h,
+      minutes: String(Math.floor((seconds % 3600) / 60)).padStart(2, '0'),
+    });
   }
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 /** Spoken age for screen readers ("2 minutes", "40 seconds"). */
 export function spokenCallAge(seconds: number): string {
-  if (seconds < 60) return `${seconds} seconds`;
-  const m = Math.floor(seconds / 60);
-  return m === 1 ? '1 minute' : `${m} minutes`;
+  if (seconds < 60) return m.calls_seconds({ count: seconds });
+  return m.calls_minutes({ count: Math.floor(seconds / 60) });
 }
 
 /** Waiting long enough that the badge turns to the warning tone (D-WC-7). */
@@ -127,14 +128,14 @@ export function tableCallBadge(
       icon: open.length > 1 ? 'call-staff' : CALL_ICONS[first.type],
       text: formatCallAge(age),
       tone: callIsLate(first, now, skewMs) ? 'late' : 'open',
-      label: `${callSummary(open)}, waiting ${spokenCallAge(age)}`,
+      label: m.calls_badge_waiting({ calls: callSummary(open), age: spokenCallAge(age) }),
     };
   }
-  const who = calls[0]!.ackByName ?? 'Someone';
+  const who = calls[0]!.ackByName ?? m.calls_someone();
   return {
     icon: 'on-my-way',
     text: who.split(' ')[0] ?? who,
     tone: 'taken',
-    label: `${callSummary(calls)}, ${who} is on the way`,
+    label: m.calls_badge_on_way({ calls: callSummary(calls), who }),
   };
 }

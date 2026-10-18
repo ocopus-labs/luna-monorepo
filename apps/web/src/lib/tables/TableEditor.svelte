@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { ApiError, toPresentedError, type TableInput, type TableView } from '@ocopus/client-core';
   import { TABLE_LIMITS, TABLE_SHAPES, TURN_TIMES } from '@ocopus/domain/browser';
   import {
@@ -84,8 +85,8 @@
 
   function validate(): boolean {
     const e: typeof errors = {};
-    if (!draft.number.trim()) e.number = 'Enter a table number.';
-    if (!draft.name.trim()) e.name = 'Enter a name guests and staff see.';
+    if (!draft.number.trim()) e.number = m.tables_editor_enter_number();
+    if (!draft.name.trim()) e.name = m.tables_editor_enter_name();
     errors = e;
     return Object.keys(e).length === 0;
   }
@@ -120,25 +121,23 @@
   class="flex h-full min-h-0 flex-col"
   onsubmit={save}
   novalidate
-  aria-label={table ? `Edit ${table.name}` : 'Add a table'}
+  aria-label={table ? m.tables_editor_edit({ table: table.name }) : m.tables_editor_add_aria()}
 >
   <header class="flex items-start justify-between gap-3 border-b px-5 pt-5 pb-4">
     <div class="flex flex-col gap-0.5">
       <h2 class="text-[1.25rem] leading-7 font-semibold text-foreground">
-        {table ? `Edit ${table.name}` : 'New table'}
+        {table ? m.tables_editor_edit({ table: table.name }) : m.tables_editor_new()}
       </h2>
       <p class="text-[0.8125rem] text-muted-foreground">
-        {table
-          ? 'Changes save when you press Save.'
-          : 'It appears in a free spot; drag it into place.'}
+        {table ? m.tables_editor_save_hint() : m.tables_editor_new_hint()}
       </p>
     </div>
-    <IconButton label="Close" icon="close" onclick={onClose} />
+    <IconButton label={m.common_close()} icon="close" onclick={onClose} />
   </header>
   <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-5">
     <div class="grid grid-cols-2 gap-3">
       <Field.Root>
-        <Field.Label>Number</Field.Label>
+        <Field.Label>{m.tables_editor_number()}</Field.Label>
         <Input
           bind:value={draft.number}
           autocomplete="off"
@@ -151,7 +150,7 @@
         {#if errors.number}<Field.Error>{errors.number}</Field.Error>{/if}
       </Field.Root>
       <Field.Root>
-        <Field.Label>Name</Field.Label>
+        <Field.Label>{m.common_name()}</Field.Label>
         <Input
           bind:value={draft.name}
           autocomplete="off"
@@ -167,14 +166,15 @@
         class="rounded-xl bg-warning-soft px-3 py-2.5 text-[0.8125rem] text-warning-soft-foreground"
         role="note"
       >
-        Printed QR codes show the table number in their link. They keep working, but reprint them so
-        guests see {draft.number.trim() || 'the new number'}.
+        {draft.number.trim()
+          ? m.tables_editor_qr_reprint({ number: draft.number.trim() })
+          : m.tables_editor_qr_reprint_new()}
       </p>
     {/if}
     <Field.Root>
-      <Field.Label>Seats</Field.Label>
+      <Field.Label>{m.tables_editor_seats()}</Field.Label>
       <QuantityStepper
-        label="Seats"
+        label={m.tables_editor_seats()}
         value={draft.capacity}
         min={TABLE_LIMITS.capacityMin}
         max={TABLE_LIMITS.capacityMax}
@@ -183,26 +183,26 @@
       />
     </Field.Root>
     <Field.Root>
-      <Field.Label>Shape</Field.Label>
+      <Field.Label>{m.tables_editor_shape()}</Field.Label>
       <SegmentedControl
-        aria-label="Shape"
+        aria-label={m.tables_editor_shape()}
         block
         size="touch"
         value={draft.shape}
         onValueChange={(v) => (draft.shape = v as Draft['shape'])}
         options={[
-          { value: 'square', label: 'Square' },
-          { value: 'round', label: 'Round' },
-          { value: 'rectangle', label: 'Long' },
-          { value: 'oval', label: 'Oval' },
+          { value: 'square', label: m.tables_shape_square() },
+          { value: 'round', label: m.tables_shape_round() },
+          { value: 'rectangle', label: m.tables_shape_long() },
+          { value: 'oval', label: m.tables_shape_oval() },
         ]}
       />
     </Field.Root>
     <Field.Root>
-      <Field.Label>Section</Field.Label>
+      <Field.Label>{m.tables_editor_section()}</Field.Label>
       <Input
         bind:value={draft.section}
-        placeholder="Main hall, Patio…"
+        placeholder={m.tables_editor_section_placeholder()}
         autocomplete="off"
         maxlength={40}
       />
@@ -221,17 +221,23 @@
       {/if}
     </Field.Root>
     <Field.Root>
-      <Field.Label>Turn time</Field.Label>
+      <Field.Label>{m.tables_editor_turn_time()}</Field.Label>
       <Select
         bind:value={draft.turn}
-        options={TURN_TIMES.map((m) => ({
-          value: String(m),
-          label: m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`,
+        options={TURN_TIMES.map((t) => ({
+          value: String(t),
+          label:
+            t < 60
+              ? m.tables_minutes({ minutes: String(t) })
+              : t % 60
+                ? m.tables_hours_minutes({
+                    hours: String(Math.floor(t / 60)),
+                    minutes: String(t % 60),
+                  })
+                : m.tables_hours({ hours: String(Math.floor(t / 60)) }),
         }))}
       />
-      <Field.Description
-        >How long a party usually stays. The seated tile warns after this.</Field.Description
-      >
+      <Field.Description>{m.tables_editor_turn_hint()}</Field.Description>
     </Field.Root>
     <div class="flex flex-col gap-3 border-t pt-4">
       <Button
@@ -241,34 +247,34 @@
         aria-expanded={rules}
         onclick={() => (rules = !rules)}
       >
-        Booking rules
+        {m.tables_editor_booking_rules()}
       </Button>
       {#if rules}
         <Field.Root orientation="horizontal" class="items-center justify-between">
-          <Field.Label>Take bookings</Field.Label>
+          <Field.Label>{m.tables_editor_take_bookings()}</Field.Label>
           <Switch bind:checked={draft.reservable} />
         </Field.Root>
         <div class="grid grid-cols-2 gap-3">
           <Field.Root>
-            <Field.Label>Smallest party</Field.Label>
+            <Field.Label>{m.tables_editor_smallest_party()}</Field.Label>
             <Input
               type="number"
               inputmode="numeric"
               min={1}
               max={50}
               bind:value={draft.minParty}
-              placeholder="Any"
+              placeholder={m.tables_editor_any()}
             />
           </Field.Root>
           <Field.Root>
-            <Field.Label>Largest party</Field.Label>
+            <Field.Label>{m.tables_editor_largest_party()}</Field.Label>
             <Input
               type="number"
               inputmode="numeric"
               min={1}
               max={50}
               bind:value={draft.maxParty}
-              placeholder="Any"
+              placeholder={m.tables_editor_any()}
             />
           </Field.Root>
         </div>
@@ -285,14 +291,16 @@
         variant="ghost"
         class="text-destructive"
         disabled={busy || table.status === 'occupied'}
-        title={table.status === 'occupied' ? 'Free the table first' : undefined}
-        onclick={() => (confirmDelete = true)}>Delete</Button
+        title={table.status === 'occupied' ? m.tables_editor_free_first() : undefined}
+        onclick={() => (confirmDelete = true)}>{m.common_delete()}</Button
       >
     {/if}
     <span class="flex-1"></span>
-    <Button type="button" variant="outline" size="touch" onclick={onClose}>Cancel</Button>
+    <Button type="button" variant="outline" size="touch" onclick={onClose}
+      >{m.common_cancel()}</Button
+    >
     <Button type="submit" size="touch" disabled={busy} aria-busy={busy}
-      >{busy ? 'Saving…' : table ? 'Save' : 'Add table'}</Button
+      >{busy ? m.common_saving() : table ? m.common_save() : m.tables_editor_add()}</Button
     >
   </footer>
 </form>
@@ -300,9 +308,9 @@
 {#if table && onDelete}
   <ConfirmDialog
     bind:open={confirmDelete}
-    title="Delete {table.name}?"
-    description="It leaves the floor plan and its QR code stops working. Past orders keep their table name."
-    confirmLabel="Delete table"
+    title={m.tables_editor_delete_title({ table: table.name })}
+    description={m.tables_editor_delete_body()}
+    confirmLabel={m.tables_editor_delete_confirm()}
     tone="destructive"
     {busy}
     onConfirm={async () => {

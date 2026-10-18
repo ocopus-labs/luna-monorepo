@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import type { CatalogStockStateRow } from '../inventory/api';
 import type { PosCart } from './cart';
 import type { LineChoices } from './choices';
@@ -53,8 +54,8 @@ export function outReason(states: StockStates, item: PosItem, choices: LineChoic
   ];
   for (const id of choiceOptionIds(choices)) {
     if (optionStock(states, item.id, id)?.state === 'out') {
-      const name = options.find((o) => o.id === id)?.name ?? 'An option';
-      return `${name} on ${item.name}`;
+      const name = options.find((o) => o.id === id)?.name ?? m.pos_stock_an_option();
+      return m.pos_stock_option_on({ option: name, item: item.name });
     }
   }
   return null;
@@ -67,9 +68,9 @@ export function tileStock(
 ): { tone: 'out' | 'low'; text: string } | null {
   const s = dishStock(states, itemId);
   if (!s) return null;
-  if (s.state === 'out') return { tone: 'out', text: 'Out · stock' };
+  if (s.state === 'out') return { tone: 'out', text: m.pos_stock_tile_out() };
   if (s.state === 'low' && s.portions !== null) {
-    return { tone: 'low', text: `${s.portions} left` };
+    return { tone: 'low', text: m.pos_stock_tile_left({ count: s.portions }) };
   }
   return null;
 }

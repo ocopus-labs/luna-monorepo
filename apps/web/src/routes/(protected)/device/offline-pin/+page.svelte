@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     offlinePinErrorCode,
     registerDevicePin,
     removeDevicePin,
     toPresentedError,
+    uiDateLocale,
   } from '@ocopus/client-core';
   import { OFFLINE_PIN_LENGTH, offlinePinProblem } from '@ocopus/domain/browser';
   import type { OfflineWriteGate } from '@ocopus/client-core';
@@ -83,7 +85,7 @@
     const exp = gate?.ok ? gate.expiresAt : (gate?.expiresAt ?? null);
     if (!exp) return null;
     try {
-      return new Intl.DateTimeFormat('en-IN', {
+      return new Intl.DateTimeFormat(uiDateLocale(), {
         weekday: 'short',
         day: 'numeric',
         month: 'short',
@@ -103,15 +105,15 @@
     event.preventDefault();
     const problem = offlinePinProblem(pin);
     if (problem === 'length') {
-      error = `A PIN is ${OFFLINE_PIN_LENGTH} digits.`;
+      error = m.device_pin_length({ length: OFFLINE_PIN_LENGTH });
       return;
     }
     if (problem === 'weak') {
-      error = 'That PIN is too easy to guess. Avoid repeats and runs like 123456.';
+      error = m.device_pin_weak();
       return;
     }
     if (pin !== confirm) {
-      error = 'The two PINs don’t match.';
+      error = m.device_pin_mismatch();
       return;
     }
     busy = 'save';
@@ -131,15 +133,15 @@
         await evaluate();
       }
       editing = false;
-      toast.success(had ? 'PIN changed' : 'PIN set');
+      toast.success(had ? m.device_pin_changed() : m.device_pin_set());
     } catch (e) {
       const code = offlinePinErrorCode(e);
       error =
         code === 'PIN_USERS_FULL'
-          ? 'This device already holds the most PINs it can. Ask someone who no longer uses it to remove theirs.'
+          ? m.device_pin_full()
           : code === 'UNKNOWN'
             ? toPresentedError(e).message
-            : 'Couldn’t save the PIN. Try again.';
+            : m.device_pin_save_failed();
     } finally {
       pin = '';
       confirm = '';
@@ -156,9 +158,9 @@
         await offlineWrite.refreshGrant(data.shared.business.id);
         await evaluate();
       }
-      toast.success('PIN removed from this device');
+      toast.success(m.device_pin_removed());
     } catch {
-      toast.error('Couldn’t remove the PIN. Try again.');
+      toast.error(m.device_pin_remove_failed());
     } finally {
       busy = null;
     }
@@ -180,9 +182,9 @@
       const res = await offlineWrite.refreshGrant(data.shared.business.id);
       await evaluate();
       if (res?.kind === 'refused' && res.code === 'OFFLINE_GRANT_DISABLED') {
-        toast.info('Offline mode is turned off for this business');
+        toast.info(m.device_pin_offline_disabled());
       } else if (res?.kind !== 'stored') {
-        toast.error('Couldn’t refresh offline access. Check the connection and try again.');
+        toast.error(m.device_pin_refresh_failed());
       }
     } finally {
       busy = null;
@@ -190,69 +192,65 @@
   }
 </script>
 
-<svelte:head><title>Your PIN · This device · {appName}</title></svelte:head>
+<svelte:head><title>{m.device_pin_page_title({ app: appName })}</title></svelte:head>
 
 <AccountShell user={data.user} deletion={data.deletion}>
   <a
     href="/dashboard/device"
     class="-mt-2 mb-4 inline-flex min-h-11 items-center gap-1.5 self-start rounded-md text-sm font-medium text-muted-foreground hover:text-foreground"
   >
-    <Icon name="arrow-left" size={16} />This device
+    <Icon name="arrow-left" size={16} />{m.pwa_section_title()}
   </a>
 
-  <PageHeader
-    title="Your PIN"
-    lead="Unlocks {appName} on this device for you, also without the internet. It never leaves this device."
-  />
+  <PageHeader title={m.device_pin_title()} lead={m.device_pin_lead({ app: appName })} />
 
   {#if !available}
     <StateNotice
       icon="lock"
-      title="Device PINs are part of the {appName} app"
-      body="On a till or kitchen screen, install the app: each person sets their own PIN there, and it keeps working when the internet drops."
+      title={m.device_pin_app_only_title({ app: appName })}
+      body={m.device_pin_app_only_body()}
     />
   {:else}
     <SettingsSection
       id="pin"
       title="PIN"
-      description="{OFFLINE_PIN_LENGTH} digits, just for you. Don’t reuse a bank or phone PIN."
+      description={m.device_pin_section_description({ length: OFFLINE_PIN_LENGTH })}
     >
       {#snippet aside()}
-        {#if mine}<StatusBadge tone="success" label="Set" />{/if}
+        {#if mine}<StatusBadge tone="success" label={m.device_pin_set_badge()} />{/if}
       {/snippet}
 
       <p class="sr-only" role="status" aria-live="assertive">{error ?? ''}</p>
       {#if otherActive}
-        <Alert tone="warning" title="Someone else is using the app offline">
-          Your PIN can only be changed once you’re back in, online or with your own PIN.
+        <Alert tone="warning" title={m.device_pin_other_active_title()}>
+          {m.device_pin_other_active_body()}
         </Alert>
       {:else if mine && !showForm}
         <div class="flex items-start gap-3">
           <Icon name="lock" class="mt-0.5 shrink-0 text-muted-foreground" />
           <p class="text-sm text-pretty text-muted-foreground">
-            {mine.keep
-              ? 'Kept on this device after you sign out.'
-              : 'Removed from this device when you sign out.'}
-            Five wrong PINs lock it for 15 minutes; five more, until you sign in online.
+            {mine.keep ? m.device_pin_kept() : m.device_pin_not_kept()}
+            {m.device_pin_lock_rule()}
           </p>
         </div>
         <div class="flex flex-wrap gap-2">
-          <Button size="touch" variant="outline" onclick={() => (editing = true)}>Change PIN</Button
+          <Button size="touch" variant="outline" onclick={() => (editing = true)}
+            >{m.device_pin_change()}</Button
           >
           <Button size="touch" variant="outline" onclick={lockNow} loading={busy === 'lock'}>
-            <Icon name="lock" size={20} />Lock now
+            <Icon name="lock" size={20} />{m.device_pin_lock_now()}
           </Button>
           <Button
             size="touch"
             variant="ghost"
             onclick={() => (confirmRemove = true)}
-            loading={busy === 'remove'}>Remove PIN</Button
+            loading={busy === 'remove'}>{m.device_pin_remove()}</Button
           >
         </div>
       {:else}
         <form class="flex max-w-sm flex-col gap-5" onsubmit={save} novalidate autocomplete="off">
           <Field.Root required invalid={!!error}>
-            <Field.Label>{mine ? 'New PIN' : 'PIN'}</Field.Label>
+            <Field.Label>{mine ? m.device_pin_new() : 'PIN'}</Field.Label>
             <Input
               type="password"
               inputmode="numeric"
@@ -266,7 +264,7 @@
             />
           </Field.Root>
           <Field.Root required invalid={!!error}>
-            <Field.Label>Type it again</Field.Label>
+            <Field.Label>{m.device_pin_again()}</Field.Label>
             <Input
               type="password"
               inputmode="numeric"
@@ -284,17 +282,21 @@
             <Checkbox checked={keep} onCheckedChange={(v) => (keep = v === true)} class="mt-0.5" />
             <div class="flex min-w-0 flex-col">
               <Field.Label class="text-sm font-normal text-foreground"
-                >Keep my PIN on this device after I sign out</Field.Label
+                >{m.device_pin_keep_label()}</Field.Label
               >
               <Field.Description>
-                So you can unlock it offline even after someone else signs in here.
+                {m.device_pin_keep_description()}
               </Field.Description>
             </div>
           </Field.Root>
           <div class="flex flex-wrap gap-2">
-            <Button type="submit" size="touch" loading={busy === 'save'}>Save PIN</Button>
+            <Button type="submit" size="touch" loading={busy === 'save'}
+              >{m.device_pin_save()}</Button
+            >
             {#if mine}
-              <Button size="touch" variant="ghost" onclick={() => (editing = false)}>Cancel</Button>
+              <Button size="touch" variant="ghost" onclick={() => (editing = false)}
+                >{m.common_cancel()}</Button
+              >
             {/if}
           </div>
         </form>
@@ -303,9 +305,9 @@
 
     <ConfirmDialog
       bind:open={confirmRemove}
-      title="Remove your PIN from this device?"
-      description="You won’t be able to unlock this device offline until you set a new one."
-      confirmLabel="Remove PIN"
+      title={m.device_pin_remove_title()}
+      description={m.device_pin_remove_body()}
+      confirmLabel={m.device_pin_remove()}
       tone="destructive"
       onConfirm={() => {
         confirmRemove = false;
@@ -316,28 +318,27 @@
     {#if data.shared}
       <SettingsSection
         id="offline"
-        title="Working offline"
-        description="On this shared device, people with a PIN here can keep working while the internet is down, for as long as the owner allows."
+        title={m.device_pin_offline_title()}
+        description={m.device_pin_offline_shared_description()}
       >
         {#if !mine}
           <p class="text-sm text-pretty text-muted-foreground">
-            Set your PIN above to be able to unlock this device offline.
+            {m.device_pin_offline_set_first()}
           </p>
         {:else if gate?.ok || (inGrant && gate && !gate.ok && gate.reason !== 'grant-expired')}
           <div class="flex items-start gap-3">
             <Icon name="wifi-off" class="mt-0.5 shrink-0 text-muted-foreground" />
             <p class="text-sm text-pretty text-muted-foreground" data-offline-access="ready">
-              You can unlock this device offline{grantUntil ? ` until ${grantUntil}` : ''}. It
-              renews by itself every time the device is online.
+              {grantUntil
+                ? m.device_pin_offline_ready_until({ time: grantUntil })
+                : m.device_pin_offline_ready()}
             </p>
           </div>
         {:else if offlineWrite.lastRefresh?.kind === 'refused' && offlineWrite.lastRefresh.code === 'OFFLINE_GRANT_DISABLED'}
-          <Alert tone="info"
-            >Offline mode is turned off for this business in Settings › Offline.</Alert
-          >
+          <Alert tone="info">{m.device_pin_offline_off()}</Alert>
         {:else}
           <p class="text-sm text-pretty text-muted-foreground" data-offline-access="pending">
-            Not ready yet. It updates when the device is online.
+            {m.device_pin_offline_pending()}
           </p>
         {/if}
         <Button
@@ -347,22 +348,20 @@
           onclick={refreshGrant}
           loading={busy === 'refresh'}
         >
-          <Icon name="refresh" size={20} />Refresh now
+          <Icon name="refresh" size={20} />{m.device_pin_refresh_now()}
         </Button>
       </SettingsSection>
     {:else}
       <!-- OFF-04b: an owner's or manager's own device sells offline too. -->
       <SettingsSection
         id="offline"
-        title="Working offline"
-        description="On your own device, owners and managers can keep selling while the internet is down, for as long as the owner allows. Staff see what the device saved, read only."
+        title={m.device_pin_offline_title()}
+        description={m.device_pin_offline_personal_description()}
       >
         <div class="flex items-start gap-3">
           <Icon name="wifi-off" class="mt-0.5 shrink-0 text-muted-foreground" />
           <p class="text-sm text-pretty text-muted-foreground" data-offline-access="personal">
-            {mine
-              ? 'It turns on by itself when you open a business where you are an owner or manager and offline selling is on. Unlock with this PIN when the internet is down.'
-              : 'Set your PIN above first. Offline, you unlock with it.'}
+            {mine ? m.device_pin_personal_on() : m.device_pin_personal_set_first()}
           </p>
         </div>
       </SettingsSection>

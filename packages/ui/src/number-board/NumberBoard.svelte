@@ -18,6 +18,7 @@
 
 <script lang="ts">
   import type { Action } from 'svelte/action';
+  import { m } from '@ocopus/i18n/messages';
   import { cn } from '../utils';
 
   /**
@@ -181,7 +182,7 @@
       id="board-preparing"
       class={cn('font-semibold tracking-tight text-muted-foreground', size.title)}
     >
-      Preparing
+      {m.ui_board_preparing()}
     </h2>
     {#if preparing.length === 0 && emptyPreparing}
       <p class={cn('font-medium text-muted-foreground', size.empty)}>{emptyPreparing}</p>
@@ -225,7 +226,7 @@
       id="board-ready"
       class={cn('flex items-center gap-3 font-semibold tracking-tight text-primary', size.title)}
     >
-      Ready
+      {m.ui_board_ready()}
     </h2>
     {#if ready.length === 0 && emptyReady}
       <p class={cn('font-medium text-muted-foreground', size.empty)}>{emptyReady}</p>
@@ -265,7 +266,9 @@
         aria-hidden="true"
         data-board-callout
       >
-        <span class="text-[3.5rem] leading-[4rem] font-semibold tracking-tight">Ready</span>
+        <span class="text-[3.5rem] leading-[4rem] font-semibold tracking-tight"
+          >{m.ui_board_ready()}</span
+        >
         <span class="text-[12.5rem] leading-[13rem] font-bold tracking-tight tabular-nums"
           >{callout}</span
         >
@@ -284,7 +287,7 @@
           scale === 'screen' ? 'text-2xl leading-8' : 'text-4xl',
         )}
       >
-        Picked up
+        {m.ui_board_picked_up()}
       </h2>
       <ul class={cn('flex flex-col gap-3', dimmed && 'opacity-75 dark:opacity-60')}>
         {#each pickedUp as n (n.id)}

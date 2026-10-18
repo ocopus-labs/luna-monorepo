@@ -33,7 +33,6 @@
   } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
   import {
-    ITEM_STATUS_META,
     KDS_COMPLETE_UNDO_MS,
     KDS_RECENT_MINUTES,
     POLL_INTERVALS,
@@ -45,8 +44,9 @@
     nextItemStep,
     previousItemStep,
     priorityWeight,
-    statusLabel,
   } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
+  import { itemStatusLabel } from '$lib/i18n/labels';
   import {
     Button,
     ConnectionIndicator,
@@ -334,7 +334,7 @@
             before.lines.get(l.id) !== 'cancelled'
           ) {
             sounds.engine.play('itemCancelled', `cancel:${o.id}:${l.id}`);
-            toast.warning(`${shortNumber(o)}: ${l.name} cancelled`);
+            toast.warning(m.kds_toast_item_cancelled({ order: shortNumber(o), item: l.name }));
           }
         }
         if (ready && !before.ready) sounds.engine.play('allReady', `ready:${o.id}`);
@@ -379,12 +379,12 @@
     const local = await offlineOutbox.order(o.id);
     if (!kdsOffline && (local?.pendingCount ?? 0) === 0) return false;
     if (to === 'pending') {
-      toast.warning('Moving a ticket back waits for the connection');
+      toast.warning(m.kds_back_needs_connection());
       return true;
     }
     try {
       if (!(await adoptTicket(o.id))) {
-        toast.warning("This ticket isn't saved on this device");
+        toast.warning(m.kds_ticket_not_saved());
         return true;
       }
       await offlineOutbox.capture(
@@ -392,7 +392,7 @@
         { orderPending: true },
       );
     } catch (e) {
-      toast.error(`Couldn't update ${shortNumber(o)}`, {
+      toast.error(m.kds_couldnt_update({ name: shortNumber(o) }), {
         description: e instanceof OfflineBlockedError ? e.message : (e as Error)?.message,
       });
       return false;
@@ -425,7 +425,7 @@
     } catch (e) {
       if (previous === undefined) overrides.delete(key);
       else overrides.set(key, previous);
-      report(e, `Couldn't update ${l.name}`);
+      report(e, m.kds_couldnt_update({ name: l.name }));
     } finally {
       busy.delete(key);
       refresh();
@@ -454,7 +454,7 @@
       await setItemsStatus(client, businessId, o.id, ids, to);
     } catch (e) {
       for (const key of keys) overrides.delete(key);
-      report(e, `Couldn't update ${shortNumber(o)}`);
+      report(e, m.kds_couldnt_update({ name: shortNumber(o) }));
     } finally {
       for (const key of keys) busy.delete(key);
       refresh();
@@ -463,13 +463,12 @@
 
   function report(e: unknown, title: string) {
     const f = classifyWrite(e);
-    if (f.kind === 'changed') toast.info('Changed elsewhere — updated');
-    else if (f.kind === 'read-only')
-      toast.warning('The kitchen display is read-only', { description: f.message });
-    else if (f.kind === 'rate-limited') toast.warning(`Too fast — try again in ${f.retryAfter} s`);
+    if (f.kind === 'changed') toast.info(m.kds_changed_elsewhere());
+    else if (f.kind === 'read-only') toast.warning(m.kds_read_only(), { description: f.message });
+    else if (f.kind === 'rate-limited') toast.warning(m.kds_too_fast({ seconds: f.retryAfter }));
     else
       toast.error(title, {
-        description: f.message === 'Bad Request' ? 'Already served' : f.message,
+        description: f.message === 'Bad Request' ? m.kds_already_served() : f.message,
       });
   }
 
@@ -494,7 +493,7 @@
               );
             }
           } catch (e) {
-            toast.error(`Couldn't complete ${shortNumber(o)}`, {
+            toast.error(m.kds_couldnt_complete({ order: shortNumber(o) }), {
               description: e instanceof OfflineBlockedError ? e.message : (e as Error)?.message,
             });
           } finally {
@@ -505,7 +504,7 @@
         try {
           await setOrderStatus(client, businessId, o.id, 'completed');
         } catch (e) {
-          report(e, `Couldn't complete ${shortNumber(o)}`);
+          report(e, m.kds_couldnt_complete({ order: shortNumber(o) }));
         } finally {
           completing.delete(o.id);
           refresh();
@@ -557,7 +556,7 @@
         options: l.options,
         note: l.notes,
         status: l.status,
-        statusLabel: statusLabel(ITEM_STATUS_META, l.status),
+        statusLabel: itemStatusLabel(l.status),
         busy: busy.has(k(o.id, l.id)),
         actionable: canAct && !!forward && canMoveItem(l.status, forward, o.status),
         hasMenu: canAct && (!!previousItemStep(l.status) || l.status === 'ready'),
@@ -615,19 +614,19 @@
     const r = deriveReadiness(o.lines);
     if (r.pending > 0)
       return {
-        label: r.pending === r.total ? 'Start all' : `Start ${r.pending} more`,
+        label: r.pending === r.total ? m.kds_start_all() : m.kds_start_more({ count: r.pending }),
         variant: 'primary',
         run: () => bulk(o, 'preparing'),
       };
     if (station && !r.allReady)
-      return { label: 'Station ready', variant: 'outline', run: () => bulk(o, 'ready') };
+      return { label: m.kds_station_ready(), variant: 'outline', run: () => bulk(o, 'ready') };
     if (
       !station &&
       r.allReady &&
       access.complete &&
       (canMoveOrder(o.status, 'completed') || o.status === 'preparing')
     ) {
-      return { label: 'Complete', variant: 'primary', run: () => complete(o) };
+      return { label: m.kds_complete(), variant: 'primary', run: () => complete(o) };
     }
     return null;
   }
@@ -652,7 +651,7 @@
       if (document.fullscreenElement) await document.exitFullscreen();
       else await document.documentElement.requestFullscreen();
     } catch {
-      toast.info('Full screen is not available here. Use F11.');
+      toast.info(m.kds_fullscreen_unavailable());
     }
   }
   $effect(() => {
@@ -715,13 +714,13 @@
     recalling.add(o.id);
     try {
       await recallOrder(client, businessId, o.id, 'kds');
-      toast.success(`Order ${shortNumber(o)} is back on the board`, {
-        description: 'It shows as ready.',
+      toast.success(m.kds_recalled({ order: shortNumber(o) }), {
+        description: m.kds_recalled_ready(),
       });
       refresh();
     } catch (e) {
       const f = classifyWrite(e);
-      toast.error(`Couldn't recall ${shortNumber(o)}`, { description: f.message });
+      toast.error(m.kds_couldnt_recall({ order: shortNumber(o) }), { description: f.message });
       void recent.refetch();
     } finally {
       recalling.delete(o.id);
@@ -733,16 +732,16 @@
       // Offline the reprint comes from this device's printers (default 19).
       try {
         const local = await adoptTicket(o.id);
-        if (!local) throw new Error("This ticket isn't saved on this device.");
+        if (!local) throw new Error(m.kds_ticket_not_saved_sentence());
         const out = await printOfflineKot(
           local,
           { client, businessId, businessName, timezone, staffName: null },
           { reprint: true },
         );
         if (out.problem) toast.error(out.problem);
-        else toast.success(`KOT for ${shortNumber(o)} reprinted here`);
+        else toast.success(m.kds_kot_reprinted_here({ order: shortNumber(o) }));
       } catch (e) {
-        toast.error("Couldn't reprint", {
+        toast.error(m.kds_couldnt_reprint(), {
           description: e instanceof OfflineBlockedError ? e.message : (e as Error)?.message,
         });
       }
@@ -750,16 +749,16 @@
     }
     try {
       await reprintKot(client, businessId, o.id);
-      toast.success(`KOT for ${shortNumber(o)} sent to the printer`);
+      toast.success(m.kds_kot_sent({ order: shortNumber(o) }));
     } catch (e) {
-      toast.error("Couldn't reprint", { description: toPresentedError(e).message });
+      toast.error(m.kds_couldnt_reprint(), { description: toPresentedError(e).message });
     }
   }
 
   const clock = $derived(timeLabel(new Date(now.current).toISOString(), timezone));
   const refusal = $derived(live.state.refusal);
   const stationOptions = $derived([
-    { value: 'all', label: 'All stations' },
+    { value: 'all', label: m.kds_all_stations() },
     ...(stations.data ?? []).filter((s) => s.isActive).map((s) => ({ value: s.id, label: s.name })),
   ]);
   const stationTone = $derived(
@@ -779,11 +778,16 @@
 <div class="flex h-dvh flex-col bg-background text-foreground" data-kds data-size={size}>
   <!-- Top bar (brief §9.1) -->
   <header class="flex h-16 shrink-0 items-center gap-3 border-b px-3 sm:px-4">
-    <IconButton label="Menu" icon="nav-menu" size="touch" onclick={() => (navOpen = true)} />
-    <h1 class="sr-only">Kitchen display · {businessName}</h1>
+    <IconButton
+      label={m.kds_menu()}
+      icon="nav-menu"
+      size="touch"
+      onclick={() => (navOpen = true)}
+    />
+    <h1 class="sr-only">{m.kds_title_sr({ business: businessName })}</h1>
     {#if stations.isSuccess && stationOptions.length > 1}
       <Field.Root class="w-44 gap-0">
-        <Field.Label class="sr-only">Station</Field.Label>
+        <Field.Label class="sr-only">{m.kds_station()}</Field.Label>
         <Select
           value={stationId ?? 'all'}
           options={stationOptions}
@@ -793,22 +797,22 @@
       </Field.Root>
     {:else if stations.isError && !planRequired && !offlineState.active}
       <span class="text-[0.8125rem] text-muted-foreground"
-        >Stations: {toPresentedError(stations.error).message}</span
+        >{m.kds_stations_error({ message: toPresentedError(stations.error).message })}</span
       >
     {:else}
-      <span class="hidden text-base font-semibold sm:inline">Kitchen</span>
+      <span class="hidden text-base font-semibold sm:inline">{m.kds_kitchen()}</span>
     {/if}
     {#if !planRequired}
       <SegmentedControl
-        aria-label="Show"
+        aria-label={m.kds_show()}
         size="touch"
         bind:value={filter}
         class="max-md:hidden"
         options={[
-          { value: 'all', label: 'All', count: counts.all },
-          { value: 'new', label: 'New', count: counts.new },
-          { value: 'cooking', label: 'Cooking', count: counts.cooking },
-          { value: 'ready', label: 'Ready', count: counts.ready },
+          { value: 'all', label: m.common_all(), count: counts.all },
+          { value: 'new', label: m.kds_filter_new(), count: counts.new },
+          { value: 'cooking', label: m.kds_filter_cooking(), count: counts.cooking },
+          { value: 'ready', label: m.orders_status_ready(), count: counts.ready },
         ]}
       />
     {/if}
@@ -840,7 +844,7 @@
           class="max-lg:hidden"
           onclick={toggleAllDay}
         >
-          <Icon name="all-day" class="size-5" />All day
+          <Icon name="all-day" class="size-5" />{m.kds_all_day()}
         </Button>
         <Button
           variant="ghost"
@@ -848,39 +852,41 @@
           class="max-lg:hidden"
           onclick={() => (recentOpen = true)}
         >
-          <Icon name="history" class="size-5" />Recent
+          <Icon name="history" class="size-5" />{m.kds_recent()}
         </Button>
       {/if}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
           {#snippet child({ props })}
-            <IconButton {...props} label="Display settings" icon="more" size="touch" />
+            <IconButton {...props} label={m.kds_display_settings()} icon="more" size="touch" />
           {/snippet}
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="end" class="min-w-56">
           <DropdownMenu.Item class="lg:hidden" onSelect={toggleAllDay}
-            >{allDayOpen ? 'Hide' : 'Show'} all-day counts</DropdownMenu.Item
+            >{allDayOpen ? m.kds_hide_all_day() : m.kds_show_all_day()}</DropdownMenu.Item
           >
           <DropdownMenu.Item class="lg:hidden" onSelect={() => (recentOpen = true)}
-            >Recently done</DropdownMenu.Item
+            >{m.kds_recently_done()}</DropdownMenu.Item
           >
           {#if canFullscreen.current}
             <DropdownMenu.Item onSelect={toggleFullscreen}
-              >{fullscreen ? 'Exit full screen' : 'Full screen'}</DropdownMenu.Item
+              >{fullscreen ? m.kds_exit_fullscreen() : m.kds_fullscreen()}</DropdownMenu.Item
             >
           {/if}
           <DropdownMenu.Separator />
-          <p class="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">Text size</p>
-          {#each [[null, 'Automatic'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Extra large']] as const as [value, label] (label)}
+          <p class="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
+            {m.kds_text_size()}
+          </p>
+          {#each [[null, m.kds_text_auto], ['m', m.kds_text_m], ['l', m.kds_text_l], ['xl', m.kds_text_xl]] as const as [value, label] (value ?? 'auto')}
             <DropdownMenu.Item onSelect={() => setText(value)}>
-              <Icon name="check" class={cn('size-4', textPref !== value && 'invisible')} />{label}
+              <Icon name="check" class={cn('size-4', textPref !== value && 'invisible')} />{label()}
             </DropdownMenu.Item>
           {/each}
           <DropdownMenu.Separator />
           <DropdownMenu.Item onSelect={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
             <Icon name={theme === 'dark' ? 'light' : 'theme'} class="size-4" />{theme === 'dark'
-              ? 'Light screen'
-              : 'Dark screen'}
+              ? m.kds_light_screen()
+              : m.kds_dark_screen()}
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Root>
@@ -889,15 +895,15 @@
 
   <div class="flex items-center gap-2 border-b px-3 py-2 md:hidden">
     <SegmentedControl
-      aria-label="Show"
+      aria-label={m.kds_show()}
       size="touch"
       block
       bind:value={filter}
       options={[
-        { value: 'all', label: 'All', count: counts.all },
-        { value: 'new', label: 'New', count: counts.new },
-        { value: 'cooking', label: 'Cooking', count: counts.cooking },
-        { value: 'ready', label: 'Ready', count: counts.ready },
+        { value: 'all', label: m.common_all(), count: counts.all },
+        { value: 'new', label: m.kds_filter_new(), count: counts.new },
+        { value: 'cooking', label: m.kds_filter_cooking(), count: counts.cooking },
+        { value: 'ready', label: m.orders_status_ready(), count: counts.ready },
       ]}
     />
   </div>
@@ -909,19 +915,19 @@
       role="status"
       data-kitchen-link-lost
     >
-      <Icon name="wifi-off" size={20} />Kitchen link lost — KOTs print at the till
+      <Icon name="wifi-off" size={20} />{m.kds_link_lost()}
     </p>
   {:else if offlineMode.readOnly}
     <!-- A cold offline start (READ-08): saved tickets, nothing can change. -->
     <OfflineBanner touch />
   {:else if !access.act}
     <p class="flex items-center gap-2 border-b bg-muted px-4 py-2 text-sm text-muted-foreground">
-      <Icon name="eye" class="size-4" />View only. Your role can see tickets but not change them.
+      <Icon name="eye" class="size-4" />{m.kds_view_only()}
     </p>
   {/if}
 
   <div class="flex min-h-0 flex-1">
-    <main class="relative min-w-0 flex-1 max-md:overflow-y-auto" aria-label="Tickets">
+    <main class="relative min-w-0 flex-1 max-md:overflow-y-auto" aria-label={m.kds_tickets()}>
       {#if saved.current?.note}
         <p
           class="border-b bg-warning-soft px-5 py-2.5 text-sm text-warning-soft-foreground"
@@ -934,8 +940,8 @@
         <div class="p-8">
           <EmptyState
             icon="forbidden"
-            title="This business is suspended"
-            description="The kitchen display is off until an owner sorts it out."
+            title={m.kds_suspended_title()}
+            description={m.kds_suspended_body()}
             align="start"
           />
         </div>
@@ -943,11 +949,12 @@
         <div class="p-8">
           <EmptyState
             icon="kitchen"
-            title="The kitchen display isn't on your plan"
-            description="Tickets, timers, stations and sounds come with Growth and the plans above it. An owner can upgrade."
+            title={m.kds_plan_title()}
+            description={m.kds_plan_body()}
             align="start"
           >
-            {#snippet actions()}<Button size="touch" href="/dashboard/billing">See plans</Button
+            {#snippet actions()}<Button size="touch" href="/dashboard/billing"
+                >{m.kds_see_plans()}</Button
               >{/snippet}
           </EmptyState>
         </div>
@@ -955,8 +962,8 @@
         <div class="p-8">
           <EmptyState
             icon="forbidden"
-            title="You don't have access to this kitchen"
-            description="Ask an owner to check your role."
+            title={m.kds_forbidden_title()}
+            description={m.kds_forbidden_body()}
             align="start"
           />
         </div>
@@ -964,18 +971,18 @@
         <div class="p-8">
           <EmptyState
             icon="kitchen"
-            title="This station no longer exists"
-            description="Show every station's tickets instead."
+            title={m.kds_station_gone_title()}
+            description={m.kds_station_gone_body()}
             align="start"
           >
             {#snippet actions()}<Button size="touch" onclick={() => chooseStation('all')}
-                >Show all stations</Button
+                >{m.kds_show_all_stations()}</Button
               >{/snippet}
           </EmptyState>
         </div>
       {:else if tickets.isPending && !hubBoard}
         <div class="kds-columns h-full p-4" aria-busy="true">
-          <span class="sr-only">Loading tickets…</span>
+          <span class="sr-only">{m.kds_loading_tickets()}</span>
           {#each [0, 1, 2, 3, 4, 5, 6, 7] as i (i)}
             <div class="mb-3 break-inside-avoid overflow-hidden rounded-2xl border bg-card">
               <div class="flex flex-col gap-2 bg-muted p-4">
@@ -992,8 +999,10 @@
       {:else if tickets.isError && !board}
         <div class="p-8">
           <ErrorState
-            title="Couldn't load tickets"
-            message="{toPresentedError(tickets.error).message} Retrying every 10 s."
+            title={m.kds_couldnt_load_tickets()}
+            message={m.kds_load_error_retrying({
+              message: toPresentedError(tickets.error).message,
+            })}
             onRetry={() => tickets.refetch()}
             class="items-start text-left"
           />
@@ -1002,10 +1011,8 @@
         <div class="flex h-full items-center justify-center p-8">
           <EmptyState
             icon="kitchen"
-            title={filter === 'all' ? 'All caught up' : 'Nothing here'}
-            description={filter === 'all'
-              ? 'New orders appear here with a chime.'
-              : 'No tickets match this filter.'}
+            title={filter === 'all' ? m.kds_all_caught_up() : m.kds_nothing_here()}
+            description={filter === 'all' ? m.kds_empty_all() : m.kds_empty_filter()}
           />
         </div>
       {:else}
@@ -1026,7 +1033,7 @@
                   elapsed={elapsedClock(o.createdAt, now.current)}
                   ageText={ageText(o.createdAt, now.current)}
                   band={ageBand(elapsed)}
-                  late={late ? `late by ${late} min` : null}
+                  late={late ? m.kds_late_by({ minutes: late }) : null}
                   priority={o.priority === 'urgent' || o.priority === 'high' ? o.priority : null}
                   source={appOrderLabel(o) ?? sourceLabel(o)}
                   sourceTone={appSourceTone(o)}
@@ -1042,7 +1049,7 @@
                   {stationTone}
                   hasFooter={last && (!!until || !!action)}
                   metaText={last && o.station && o.station.otherPendingItems > 0
-                    ? `Waiting on other stations (${o.station.otherPendingItems} ${o.station.otherPendingItems === 1 ? 'item' : 'items'})`
+                    ? m.kds_waiting_other_stations({ count: o.station.otherPendingItems })
                     : null}
                   onstep={(item) => {
                     const line = o.lines.find((l) => l.id === item.id);
@@ -1068,7 +1075,7 @@
                           class="absolute inset-x-0 bottom-0 h-1 origin-left animate-drain bg-primary-ink"
                           aria-hidden="true"
                         ></span>
-                        Completing · Undo ({left})
+                        {m.kds_completing_undo({ seconds: left })}
                       </Button>
                     {:else if action}
                       <Button
@@ -1089,18 +1096,25 @@
     </main>
 
     {#if allDayOpen && !planRequired}
-      <aside aria-label="All-day counts" class="flex w-80 shrink-0 flex-col border-l max-lg:hidden">
-        <h2 class="flex h-14 items-center border-b px-5 text-lg font-semibold">All day</h2>
+      <aside
+        aria-label={m.kds_all_day_counts()}
+        class="flex w-80 shrink-0 flex-col border-l max-lg:hidden"
+      >
+        <h2 class="flex h-14 items-center border-b px-5 text-lg font-semibold">
+          {m.kds_all_day()}
+        </h2>
         <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {#each [['New', allDay.queued], ['Cooking', allDay.cooking]] as const as [label, rows] (label)}
+          {#each [['new', m.kds_filter_new, allDay.queued], ['cooking', m.kds_filter_cooking, allDay.cooking]] as const as [id, label, rows] (id)}
             <section class="mb-6 flex flex-col gap-2">
               <h3
                 class="flex items-baseline justify-between text-sm font-semibold text-muted-foreground"
               >
-                {label}<span class="tabular-nums">{rows.reduce((n, [, q]) => n + q, 0)} items</span>
+                {label()}<span class="tabular-nums"
+                  >{m.kds_items_count({ count: rows.reduce((n, [, q]) => n + q, 0) })}</span
+                >
               </h3>
               {#if rows.length === 0}
-                <p class="text-sm text-muted-foreground">Nothing.</p>
+                <p class="text-sm text-muted-foreground">{m.kds_nothing()}</p>
               {:else}
                 <ul class="flex flex-col divide-y">
                   {#each rows as [name, qty] (name)}
@@ -1129,7 +1143,10 @@
       <Dialog.Header>
         <Dialog.Title>{ml.quantity} × {ml.name}</Dialog.Title>
         <Dialog.Description
-          >Order {shortNumber(mo)} · {statusLabel(ITEM_STATUS_META, ml.status)}</Dialog.Description
+          >{m.kds_item_menu_desc({
+            order: shortNumber(mo),
+            status: itemStatusLabel(ml.status),
+          })}</Dialog.Description
         >
       </Dialog.Header>
       <div class="flex flex-col gap-2">
@@ -1142,7 +1159,7 @@
               menuFor = null;
             }}
           >
-            <Icon name="served" class="size-5" />Served
+            <Icon name="served" class="size-5" />{m.orders_status_serving()}
           </Button>
         {/if}
         {#if back}
@@ -1155,7 +1172,9 @@
               menuFor = null;
             }}
           >
-            <Icon name="undo" class="size-5" />Back to {back === 'pending' ? 'queued' : 'preparing'}
+            <Icon name="undo" class="size-5" />{back === 'pending'
+              ? m.kds_back_to_queued()
+              : m.kds_back_to_preparing()}
           </Button>
         {/if}
         {#if access.reprintKot}
@@ -1168,7 +1187,7 @@
               menuFor = null;
             }}
           >
-            <Icon name="printer" class="size-5" />Reprint KOT
+            <Icon name="printer" class="size-5" />{m.kds_reprint_kot()}
           </Button>
         {/if}
       </div>
@@ -1179,10 +1198,12 @@
 <Sheet.Root bind:open={recentOpen}>
   <Sheet.Content side="right" class="flex w-[min(26rem,100%)] flex-col gap-0 p-0">
     <Sheet.Header class="border-b px-6 pt-6 pb-4">
-      <Sheet.Title>Recently done</Sheet.Title>
+      <Sheet.Title>{m.kds_recently_done()}</Sheet.Title>
       <Sheet.Description
-        >Completed in the last {KDS_RECENT_MINUTES} minutes. Recall puts one back on the board within
-        {RECALL_MINUTES} minutes.</Sheet.Description
+        >{m.kds_recent_desc({
+          minutes: KDS_RECENT_MINUTES,
+          recall: RECALL_MINUTES,
+        })}</Sheet.Description
       >
     </Sheet.Header>
     <div class="min-h-0 flex-1 overflow-y-auto px-6 py-2">
@@ -1191,14 +1212,14 @@
       {:else if recent.isError}
         <ErrorState
           level={3}
-          title="Couldn't load"
+          title={m.kds_couldnt_load()}
           message={toPresentedError(recent.error).message}
           onRetry={() => recent.refetch()}
           class="items-start text-left"
         />
       {:else if recentList.length === 0}
         <p class="py-6 text-sm text-muted-foreground">
-          Nothing completed in the last {KDS_RECENT_MINUTES} minutes.
+          {m.kds_recent_empty({ minutes: KDS_RECENT_MINUTES })}
         </p>
       {:else}
         <ul class="flex flex-col divide-y">
@@ -1207,7 +1228,10 @@
               <span class="flex min-w-0 flex-col">
                 <span class="text-lg font-semibold tabular-nums">{shortNumber(o)}</span>
                 <span class="text-sm text-muted-foreground"
-                  >{placeLabel(o)} · done {timeLabel(o.completedAt, timezone)}</span
+                  >{m.kds_done_at({
+                    place: placeLabel(o),
+                    time: timeLabel(o.completedAt, timezone),
+                  })}</span
                 >
               </span>
               <span class="flex shrink-0 items-center gap-2">
@@ -1217,13 +1241,14 @@
                     size="touch"
                     disabled={recalling.has(o.id)}
                     aria-busy={recalling.has(o.id)}
-                    aria-label="Recall order {shortNumber(o)}"
-                    onclick={() => recall(o)}><Icon name="undo" class="size-5" />Recall</Button
+                    aria-label={m.kds_recall_order({ order: shortNumber(o) })}
+                    onclick={() => recall(o)}
+                    ><Icon name="undo" class="size-5" />{m.kds_recall()}</Button
                   >
                 {/if}
                 {#if access.reprintKot}
                   <IconButton
-                    label="Reprint KOT for order {shortNumber(o)}"
+                    label={m.kds_reprint_kot_for({ order: shortNumber(o) })}
                     icon="printer"
                     variant="ghost"
                     size="touch"
@@ -1247,16 +1272,21 @@
   tillHref="{tenant}/kitchen-display/orders"
   homeHref="{tenant}/dashboard"
   unsent={false}
-  surfaceLabel="Kitchen display"
-  leaveLabel="Leave the kitchen display"
+  surfaceLabel={m.nav_kds()}
+  leaveLabel={m.kds_leave()}
   destinations={[
     {
       id: 'hall',
-      label: 'Hall board',
+      label: m.kds_hall_board(),
       icon: 'store',
       onSelect: () => goto(`${tenant}/kitchen-display/status`),
     },
-    { id: 'orders', label: 'Orders', icon: 'orders', onSelect: () => goto(`${tenant}/orders`) },
+    {
+      id: 'orders',
+      label: m.nav_orders(),
+      icon: 'orders',
+      onSelect: () => goto(`${tenant}/orders`),
+    },
   ]}
   onOpenChange={(v) => (navOpen = v)}
 />

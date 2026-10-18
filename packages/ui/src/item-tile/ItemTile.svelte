@@ -27,6 +27,7 @@
 
 <script lang="ts">
   import { m } from '@ocopus/i18n/messages';
+  import { getLocale } from '@ocopus/i18n/runtime';
   import type { Snippet } from 'svelte';
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import Icon from '../icons/Icon.svelte';
@@ -99,6 +100,9 @@
     onclick,
     ...rest
   }: Props = $props();
+
+  // A postposition in Hindi and Marathi ("₹120 से"), a preposition in English.
+  const fromAfter = $derived(getLocale() !== 'en');
 
   const hasImage = $derived(toImageSource(image) !== null);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -204,7 +208,9 @@
     {#if soldOut && variant !== 'photo'}
       <span class="text-sm font-medium text-muted-foreground">{m.ui_item_sold_out()}</span>
     {:else}
-      {#if qualifier === 'from'}<span class="text-xs text-muted-foreground">{m.ui_item_from()}</span
+      <!-- "from ₹120" in English; Hindi and Marathi put it after: "₹120 से", "₹120 पासून". -->
+      {#if qualifier === 'from' && !fromAfter}<span class="text-xs text-muted-foreground"
+          >{m.ui_item_from()}</span
         >{/if}
       <span
         class={cn(
@@ -212,6 +218,9 @@
           soldOut ? 'text-muted-foreground' : 'text-foreground',
         )}>{price}</span
       >
+      {#if qualifier === 'from' && fromAfter}<span class="text-xs text-muted-foreground"
+          >{m.ui_item_from()}</span
+        >{/if}
       {#if qualifier && qualifier !== 'from'}
         <span class="inline-flex items-center gap-1 text-xs text-muted-foreground">
           {#if qualifierIcon}<Icon name={qualifierIcon} size={16} />{/if}{qualifier}
