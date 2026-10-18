@@ -46,6 +46,13 @@ jest.mock('src/lib/reporting', () => {
   };
 });
 jest.mock('./home.queries', () => ({
+  ...jest.requireActual('./home.queries'),
+  // The folded statement (perf PR 2) is proven against Postgres in
+  // home-figures.spec.ts; failing here, the composition below runs on the
+  // part-by-part fallback these mocks feed.
+  homeFigures: jest.fn(async () => {
+    throw new Error('fold not routed');
+  }),
   liveOrders: jest.fn(async () => ({
     openOrders: 3,
     kitchenTickets: 2,
@@ -86,7 +93,7 @@ const figures = (
   excluded,
 });
 
-function make(features: string[] = ['tables']) {
+function make(features: string[] = ['tables'], cache?: unknown) {
   const prisma: any = { order: { count: jest.fn(async () => 2) } };
   const analytics: any = {
     range: jest.fn(async (_id: string, query: any, now: Date) => ({
@@ -102,7 +109,7 @@ function make(features: string[] = ['tables']) {
     })),
   };
   return {
-    svc: new OwnerHomeService(prisma, analytics, tables),
+    svc: new OwnerHomeService(prisma, analytics, tables, cache as any),
     prisma,
     analytics,
     tables,
@@ -181,6 +188,47 @@ describe('OwnerHomeService.today', () => {
     const t = await svc.today('r-1', NOW);
     expect(t.tables).toBeNull();
     expect(tables.getTableStats).not.toHaveBeenCalled();
+  });
+});
+
+describe('OwnerHomeService.today - short cache (perf PR 2)', () => {
+  const fakeCache = () => {
+    let version = 'v1';
+    let generation = 0;
+    return {
+      version: jest.fn(async () => version),
+      localGeneration: () => generation,
+      setVersion: (v: string) => (version = v),
+      bump: () => (generation += 1),
+    };
+  };
+
+  it('a second read inside the TTL reads nothing; a version bump or a local event recomputes', async () => {
+    salesFigures.mockResolvedValue(figures(100, 2));
+    const cache = fakeCache();
+    const { svc, analytics } = make(['tables'], cache);
+    const a = await svc.today('r-1', NOW);
+    const b = await svc.today('r-1', NOW);
+    expect(b).toEqual(a);
+    expect(analytics.range).toHaveBeenCalledTimes(1);
+    cache.setVersion('v2');
+    await svc.today('r-1', NOW);
+    expect(analytics.range).toHaveBeenCalledTimes(2);
+    cache.bump();
+    await svc.today('r-1', NOW);
+    expect(analytics.range).toHaveBeenCalledTimes(3);
+  });
+
+  it('never serves one business the other one\'s figures', async () => {
+    salesFigures.mockResolvedValue(figures(100, 2));
+    const cache = fakeCache();
+    const { svc, analytics } = make(['tables'], cache);
+    await svc.today('r-1', NOW);
+    await svc.today('r-2', NOW);
+    expect(analytics.range.mock.calls.map((c: unknown[]) => c[0])).toEqual([
+      'r-1',
+      'r-2',
+    ]);
   });
 });
 

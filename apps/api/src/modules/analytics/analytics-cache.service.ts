@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { OnEvent } from '@nestjs/event-emitter';
 import type { Cache } from 'cache-manager';
+import { CATALOG_STOCK_STATE_EVENT, TABLE_UPDATED_EVENT } from 'src/lib/events';
 
 /** How long a range figure may be served from cache (BE-ANA-11). */
 export const ANALYTICS_CACHE_TTL_MS = 60_000;
@@ -34,10 +35,26 @@ function stableParams(params: Record<string, unknown>): string {
  * The cache is the app's global one (Redis when `REDIS_URL` is set), so the
  * version is shared across API instances. A cache failure never fails a
  * request: it computes live.
+ *
+ * The home (perf PR 2) caches behind the same version, so table and stock
+ * events bump it too, and each instance also keeps a synchronous local
+ * **generation** per business: an event raised on this instance retires
+ * this instance's cached homes before the response that caused it leaves,
+ * without waiting for the Redis write.
  */
 @Injectable()
 export class AnalyticsCacheService {
   private readonly logger = new Logger(AnalyticsCacheService.name);
+  /** Per business: bumped synchronously by every event seen here. */
+  private readonly generations = new Map<string, number>();
+  /**
+   * Per business: the version write in flight, and whether an event came
+   * in after it started (perf PR 2 coalescing, see {@link bump}).
+   */
+  private readonly bumps = new Map<
+    string,
+    { running: Promise<void>; again: boolean }
+  >();
 
   constructor(@Inject(CACHE_MANAGER) private readonly cache: Cache) {}
 
@@ -49,11 +66,51 @@ export class AnalyticsCacheService {
     }
   }
 
-  /** Invalidate every cached range figure of one business. */
+  /** This instance's generation for the business (see the class doc). */
+  localGeneration(restaurantId: string): number {
+    return this.generations.get(restaurantId) ?? 0;
+  }
+
+  /**
+   * Invalidate every cached range figure (and home) of one business.
+   *
+   * Coalesced without losing a write (perf PR 2): a burst of events (one
+   * order write raises created + status + money events) shares one Redis
+   * write. While a write is in flight, later events only mark it; when it
+   * lands, one more write runs if anything came in meanwhile. So every
+   * event is followed by a version write that STARTED after it (a reader
+   * that misses that write misses it by one round-trip, not a window), and
+   * a burst of N events costs at most two writes. The local generation
+   * moves on every event, synchronously.
+   */
   async bump(restaurantId: string): Promise<void> {
+    this.generations.set(restaurantId, this.localGeneration(restaurantId) + 1);
+    if (this.generations.size > 50_000) this.generations.clear();
+    const inFlight = this.bumps.get(restaurantId);
+    if (inFlight) {
+      inFlight.again = true;
+      return inFlight.running;
+    }
+    const state = { running: Promise.resolve(), again: false };
+    state.running = (async () => {
+      try {
+        do {
+          state.again = false;
+          await this.writeVersion(restaurantId);
+        } while (state.again);
+      } finally {
+        this.bumps.delete(restaurantId);
+      }
+    })();
+    this.bumps.set(restaurantId, state);
+    return state.running;
+  }
+
+  private async writeVersion(restaurantId: string): Promise<void> {
     try {
-      // A fresh, unique value (not an increment): concurrent bumps can't
-      // collapse into one, and a lost bump is bounded by the 60 s TTL.
+      // A fresh, unique value (not an increment): concurrent bumps from two
+      // instances can't collapse into one, and a lost bump is bounded by
+      // the entries' TTL.
       await this.cache.set(
         versionKey(restaurantId),
         `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
@@ -110,10 +167,28 @@ export class AnalyticsCacheService {
    */
   @OnEvent('order.*')
   async onOrderEvent(event: unknown): Promise<void> {
-    const id =
-      event && typeof event === 'object' && 'businessId' in event
-        ? (event as { businessId?: unknown }).businessId
-        : undefined;
-    if (typeof id === 'string' && id) await this.bump(id);
+    const id = businessIdOf(event);
+    if (id) await this.bump(id);
   }
+
+  /** The home's table line (perf PR 2). */
+  @OnEvent(TABLE_UPDATED_EVENT)
+  async onTableEvent(event: unknown): Promise<void> {
+    const id = businessIdOf(event);
+    if (id) await this.bump(id);
+  }
+
+  /** The home's low-stock line follows stock states (perf PR 2). */
+  @OnEvent(CATALOG_STOCK_STATE_EVENT)
+  async onStockEvent(event: unknown): Promise<void> {
+    const id = businessIdOf(event);
+    if (id) await this.bump(id);
+  }
+}
+
+function businessIdOf(event: unknown): string | undefined {
+  if (!event || typeof event !== 'object') return undefined;
+  const e = event as { businessId?: unknown; restaurantId?: unknown };
+  const id = e.businessId ?? e.restaurantId;
+  return typeof id === 'string' && id ? id : undefined;
 }

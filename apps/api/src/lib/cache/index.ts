@@ -4,3 +4,4 @@ export {
   MEMORY_CACHE_MAX_ENTRIES,
   CACHE_NAMESPACE,
 } from './cache-options';
+export { TtlMemo } from './ttl-memo';

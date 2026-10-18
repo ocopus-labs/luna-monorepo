@@ -285,12 +285,14 @@ function fakePrisma(features: string[]) {
     $queryRaw: async <T>(q: Prisma.Sql) =>
       (await db.query(q.text, q.values)).rows as T,
     restaurant: {
+      // The analytics context is one read since perf PR 2; answer only the
+      // columns asked for.
       findUnique: jest.fn(({ select }: { select: Record<string, boolean> }) =>
-        Promise.resolve(
-          select.enabledFeatures
-            ? { enabledFeatures: features }
-            : { timezone: TZ, currency: 'INR' },
-        ),
+        Promise.resolve({
+          ...(select.enabledFeatures && { enabledFeatures: features }),
+          ...(select.timezone && { timezone: TZ }),
+          ...(select.currency && { currency: 'INR' }),
+        }),
       ),
     },
     order: {
