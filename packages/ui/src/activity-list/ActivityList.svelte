@@ -14,6 +14,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { cn } from '../utils';
 
   /**
@@ -28,13 +29,13 @@
     class?: string;
   }
 
-  let { entries, initial = 5, label = 'Activity', class: className }: Props = $props();
+  let { entries, initial = 5, label, class: className }: Props = $props();
   let expanded = $state(false);
   const shown = $derived(expanded ? entries : entries.slice(0, initial));
 </script>
 
 <div class={cn('flex flex-col', className)}>
-  <ol aria-label={label} class="relative flex flex-col">
+  <ol aria-label={label ?? m.ui_activity_label()} class="relative flex flex-col">
     {#each shown as entry, i (entry.id)}
       <li class="relative flex gap-3 pb-4 last:pb-0">
         {#if i < shown.length - 1}

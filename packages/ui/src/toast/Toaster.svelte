@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import Button from '../button/Button.svelte';
   import IconButton from '../icon-button/IconButton.svelte';
@@ -12,7 +13,7 @@
     class?: string;
   }
 
-  let { label = 'Notifications', dismissLabel = 'Dismiss', class: className }: Props = $props();
+  let { label, dismissLabel, class: className }: Props = $props();
 
   const icons = {
     info: 'info',
@@ -32,7 +33,7 @@
 
 <!-- Two live regions: errors interrupt (assertive), everything else waits (polite). -->
 <section
-  aria-label={label}
+  aria-label={label ?? m.ui_toaster_label()}
   class={cn(
     'pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-60 flex flex-col items-center gap-2 px-4',
     'md:inset-x-auto md:right-4 md:bottom-4 md:items-end',
@@ -92,7 +93,7 @@
             {/if}
           </div>
           <IconButton
-            label={dismissLabel}
+            label={dismissLabel ?? m.ui_toast_dismiss()}
             icon="close"
             size="sm"
             class="-my-1 -mr-1 shrink-0 text-muted-foreground"

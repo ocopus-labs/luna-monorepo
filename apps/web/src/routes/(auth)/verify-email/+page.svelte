@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Icon } from '@ocopus/ui';
   import {
     isAuthCode,
@@ -20,6 +21,8 @@
   import { alertText } from '$lib/forms/alert-text';
   import { withQuery } from '$lib/url';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
   import { afterSignIn, browserStaffAuth } from '$lib/session/staff';
 
@@ -122,21 +125,23 @@
 
   async function resend(): Promise<boolean> {
     const ok = await send();
-    if (ok) notice = 'We sent a new code.';
+    if (ok) notice = m.auth_code_resent();
     return ok;
   }
 </script>
 
-<svelte:head><title>Verify your email · {appName}</title></svelte:head>
+<svelte:head
+  ><title>{m.auth_page_title({ page: m.auth_verify_title(), app: appName })}</title></svelte:head
+>
 
 {#if step === 'email'}
-  <AuthHeading title="Verify your email" focusKey={step} focusOnMount={stepChanged}>
-    Enter the email you signed up with and we'll send you a 6-digit code.
+  <AuthHeading title={m.auth_verify_title()} focusKey={step} focusOnMount={stepChanged}>
+    {m.auth_verify_lead()}
   </AuthHeading>
   {#if failure}<FormAlert message={failure.message} />{/if}
   <form method="post" class="flex flex-col gap-5" onsubmit={submitEmail} novalidate>
     <Field.Root>
-      <Field.Label>Email</Field.Label>
+      <Field.Label>{m.auth_email()}</Field.Label>
       <Input
         required
         type="email"
@@ -153,14 +158,16 @@
       <Field.Error message={email.error} />
     </Field.Root>
     <Button type="submit" block loading={submitting} disabled={countdown.active}>
-      {submitting ? 'Sending…' : 'Send code'}
+      {submitting ? m.auth_sending() : m.auth_send_code()}
     </Button>
   </form>
 {:else}
-  <AuthHeading title="Check your email" focusKey={step} focusOnMount={stepChanged}>
-    Enter the 6-digit code we sent to
-    <span class="font-medium break-all text-foreground">{email.value.trim()}</span>. It expires in
-    5&nbsp;minutes.
+  <AuthHeading title={m.auth_check_email_title()} focusKey={step} focusOnMount={stepChanged}>
+    <RichText text={m.auth_check_email_lead({ email: slot('email') })}>
+      {#snippet part()}<span class="font-medium break-all text-foreground"
+          >{email.value.trim()}</span
+        >{/snippet}
+    </RichText>
   </AuthHeading>
 
   {#if failure}
@@ -173,7 +180,7 @@
 
   <form method="post" class="flex flex-col gap-5" onsubmit={verify} novalidate>
     <Field.Root>
-      <Field.Label>Verification code</Field.Label>
+      <Field.Label>{m.auth_verification_code()}</Field.Label>
       <OtpInput
         bind:value={code.value}
         bind:ref={code.ref}
@@ -183,7 +190,7 @@
       <Field.Error message={code.error} />
     </Field.Root>
     <Button type="submit" block loading={submitting} disabled={countdown.active}>
-      {submitting ? 'Verifying…' : 'Verify email'}
+      {submitting ? m.auth_verifying() : m.auth_verify_email()}
     </Button>
   </form>
   <ResendCode onResend={resend} />
@@ -197,11 +204,14 @@
       code.reset('');
     }}
   >
-    <Icon name="arrow-left" /> Use a different email
+    <Icon name="arrow-left" />
+    {m.auth_different_email()}
   </Button>
 {/if}
 
 <p class="text-sm text-muted-foreground">
-  Already verified?
-  <a href="/login" class="font-medium text-primary underline-offset-4 hover:underline">Sign in</a>
+  {m.auth_already_verified()}
+  <a href="/login" class="font-medium text-primary underline-offset-4 hover:underline"
+    >{m.auth_sign_in()}</a
+  >
 </p>

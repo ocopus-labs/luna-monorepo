@@ -1,0 +1,141 @@
+import {
+  BASE_LOCALE,
+  isLunaLocale,
+  resolveLocale,
+  toLunaLocale,
+  type LunaLocale,
+} from '@ocopus/i18n';
+import { overwriteGetLocale } from '@ocopus/i18n/runtime';
+import {
+  DEVICE_LOCALE_KEY,
+  LOCALE_COOKIE,
+  PENDING_LOCALE_KEY,
+  USER_LOCALE_KEY,
+  localeCookie,
+} from './keys';
+
+/**
+ * The UI language in the browser (i18n-plan §3.2). One rune holds it, and
+ * Paraglide's `getLocale()` reads that rune, so every `m.key()` in markup or a
+ * `$derived` re-renders when it changes: no reload and no re-mount (an open
+ * ticket or form keeps its state).
+ *
+ * Chain, first match wins: this device's override (a shared kitchen tablet
+ * set to Marathi, kept across sign-ins) → the signed-in person's preference
+ * (`User.preferences.language`, mirrored here so the first paint, the sign-in
+ * screen and offline starts know it) → English. A business default slots in
+ * between (`resolveLocale` takes one) once Settings › General offers it.
+ *
+ * The server's copy is the `ocopus-locale` cookie (SSR paints `<html lang>`
+ * and the first render from it); the SPA's inline bootstrap in app.html reads
+ * the same storage keys before first paint.
+ */
+interface LocaleState {
+  device: LunaLocale | null;
+  user: LunaLocale | null;
+  locale: LunaLocale;
+}
+
+const browser = typeof window !== 'undefined';
+
+function read(key: string): LunaLocale | null {
+  try {
+    const value = localStorage.getItem(key);
+    return isLunaLocale(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: LunaLocale | null): void {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    // Private mode / storage full: the choice still applies to this tab.
+  }
+}
+
+function initial(): LocaleState {
+  if (!browser) return { device: null, user: null, locale: BASE_LOCALE };
+  const device = read(DEVICE_LOCALE_KEY);
+  const user = read(USER_LOCALE_KEY);
+  // What the first paint used (the server's cookie, or the SPA bootstrap), so
+  // hydration renders the same words; `start()` then applies the chain.
+  const painted = toLunaLocale(document.documentElement.lang);
+  return { device, user, locale: painted ?? resolveLocale({ device, user }) };
+}
+
+const state = $state<LocaleState>(initial());
+
+// The browser's `getLocale()` is the rune (the server keeps Paraglide's own,
+// per request, from the cookie). Reading it in a template makes messages
+// reactive.
+if (browser) overwriteGetLocale(() => state.locale);
+
+function apply(): void {
+  const next = resolveLocale({ device: state.device, user: state.user });
+  if (state.locale !== next) state.locale = next;
+  if (!browser) return;
+  document.documentElement.lang = next;
+  document.cookie = localeCookie(next, location.protocol === 'https:');
+}
+
+export const i18n = {
+  /** The UI language now. */
+  get locale(): LunaLocale {
+    return state.locale;
+  },
+  /** This device's override, or null to follow the person. */
+  get deviceOverride(): LunaLocale | null {
+    return state.device;
+  },
+  /** The signed-in person's language as this device last knew it. */
+  get userLocale(): LunaLocale | null {
+    return state.user;
+  },
+
+  /** Once in the browser (root layout): settle the chain and the cookie. */
+  start(): void {
+    apply();
+  },
+
+  /** The person's saved preference (a BCP 47 tag from the API, or null). */
+  setUserLocale(tag: string | null | undefined): void {
+    const next = toLunaLocale(tag);
+    if (!next || next === state.user) {
+      if (next) apply();
+      return;
+    }
+    state.user = next;
+    write(USER_LOCALE_KEY, next);
+    apply();
+  },
+
+  /**
+   * Chosen on the sign-in screen, before anyone is signed in: it applies at
+   * once and is saved to the account after sign-in (`syncAccountLocale`).
+   */
+  chooseBeforeSignIn(locale: LunaLocale): void {
+    state.user = locale;
+    write(USER_LOCALE_KEY, locale);
+    write(PENDING_LOCALE_KEY, locale);
+    apply();
+  },
+
+  /** The sign-in screen's choice still waiting to be saved, if any; clears it. */
+  takePendingChoice(): LunaLocale | null {
+    const pending = browser ? read(PENDING_LOCALE_KEY) : null;
+    if (pending) write(PENDING_LOCALE_KEY, null);
+    return pending;
+  },
+
+  /** This device's override (null = follow each person's own language). */
+  setDeviceOverride(locale: LunaLocale | null): void {
+    state.device = locale;
+    write(DEVICE_LOCALE_KEY, locale);
+    apply();
+  },
+};
+
+export { LOCALE_COOKIE };

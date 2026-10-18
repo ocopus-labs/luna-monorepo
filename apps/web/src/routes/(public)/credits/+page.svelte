@@ -33,7 +33,8 @@
       <div class="flex flex-col gap-1 py-4">
         <dt class="text-sm font-medium text-foreground">Typeface</dt>
         <dd class="text-sm leading-6 text-muted-foreground">
-          Inter by Rasmus Andersson, under the SIL Open Font License 1.1.
+          Inter by Rasmus Andersson, and Noto Sans Devanagari by the Noto Project Authors, under the
+          SIL Open Font License 1.1.
         </dd>
       </div>
       <div class="flex flex-col gap-1 py-4">

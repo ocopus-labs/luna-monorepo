@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Icon } from '@ocopus/ui';
   import {
     isAuthCode,
@@ -36,6 +37,9 @@
     usesNativeGoogle,
   } from '$lib/auth/native-google';
   import GoogleIcon from '$lib/shell/GoogleIcon.svelte';
+  import LanguagePicker from '$lib/i18n/LanguagePicker.svelte';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
 
   const { PUBLIC_APP_NAME: appName, PUBLIC_SUPPORT_EMAIL: support } = publicEnv();
   const params = $derived(page.url.searchParams);
@@ -48,10 +52,10 @@
   let step = $state<Step>('password');
 
   const email = new FormField(page.url.searchParams.get('email') ?? '', validateEmail);
-  const password = new FormField('', (v) => (v ? null : 'Enter your password.'));
+  const password = new FormField('', (v) => (v ? null : m.auth_password_required()));
   const code = new FormField('', (v) => validateOtp(v));
   const backup = new FormField('', (v) =>
-    normaliseBackupCode(v).length >= 8 ? null : 'Enter one of your backup codes, like abcde-12345.',
+    normaliseBackupCode(v).length >= 8 ? null : m.auth_backup_code_required(),
   );
   let rememberMe = $state(true);
   let trustDevice = $state(false);
@@ -84,15 +88,12 @@
     if (nativeGoogleError) return nativeGoogleError;
     const err = params.get('error');
     if (!err) return null;
-    return err === 'access_denied'
-      ? 'Google sign-in was cancelled. Try again, or use your email and password.'
-      : "Google sign-in didn't finish. Try again, or use your email and password.";
+    return err === 'access_denied' ? m.auth_google_cancelled() : m.auth_google_failed();
   });
   const pageNotice = $derived.by(() => {
-    if (params.get('verified') === '1') return 'Email verified. Sign in to continue.';
-    if (params.get('reset') === '1') return 'Password updated. Sign in with your new password.';
-    if (params.get('reason') === 'session-expired')
-      return 'Your session expired. Sign in again to continue.';
+    if (params.get('verified') === '1') return m.auth_login_notice_verified();
+    if (params.get('reset') === '1') return m.auth_login_notice_reset();
+    if (params.get('reason') === 'session-expired') return m.auth_login_notice_expired();
     return null;
   });
 
@@ -165,7 +166,7 @@
         email: email.value.trim(),
         type: 'email-verification',
       });
-      notice = 'We sent a new code.';
+      notice = m.auth_code_resent();
       return true;
     } catch (error) {
       fail(error);
@@ -189,7 +190,7 @@
         return;
       }
       step = 'password';
-      notice = 'Email verified. Enter your password again to sign in.';
+      notice = m.auth_login_verified_reenter();
       password.reset('');
     } catch (error) {
       const presented = fail(error);
@@ -252,9 +253,7 @@
       } catch (error) {
         if (error instanceof NativeSignInError) {
           nativeGoogleError =
-            error.reason === 'cancelled'
-              ? 'Google sign-in was cancelled. Try again, or use your email and password.'
-              : "Google sign-in didn't finish. Try again, or use your email and password.";
+            error.reason === 'cancelled' ? m.auth_google_cancelled() : m.auth_google_failed();
         } else {
           fail(error);
         }
@@ -279,18 +278,19 @@
     }
   }
 
-  const titles: Record<Step, string> = {
-    password: 'Sign in',
-    totp: 'Two-step verification',
-    backup: 'Use a backup code',
-    verify: 'Verify your email',
+  const titles: Record<Step, () => string> = {
+    password: m.auth_sign_in,
+    totp: m.auth_totp_title,
+    backup: m.auth_backup_title,
+    verify: m.auth_verify_title,
   };
   const signupHref = $derived(
     params.get('returnTo') ? `/register?returnTo=${encodeURIComponent(returnTo)}` : '/register',
   );
 </script>
 
-<svelte:head><title>{titles[step]} · {appName}</title></svelte:head>
+<svelte:head><title>{m.auth_page_title({ page: titles[step](), app: appName })}</title></svelte:head
+>
 <!-- The installed app opened signed out lands here; it stays installable (pwa-brief §4.2). -->
 <PwaHead />
 
@@ -306,21 +306,28 @@
       >
     </p>
   {/if}
-  <AuthHeading title="Sign in to {appName}" focusKey={step} focusOnMount={stepChanged}>
+  <AuthHeading
+    title={m.auth_login_title({ app: appName })}
+    focusKey={step}
+    focusOnMount={stepChanged}
+  >
     {#if shared}
-      Sign in with your own account. This device opens {shared.business.name}.
+      {m.auth_login_lead_shared({ business: shared.business.name })}
     {:else if offerGoogle}
-      Use the email you registered with, or continue with Google.
+      {m.auth_login_lead_google()}
     {:else}
-      Use the email you registered with.
+      {m.auth_login_lead()}
     {/if}
   </AuthHeading>
+  <LanguagePicker variant="sign-in" />
 
   {#if banned}
-    <FormAlert title="This account is suspended">
+    <FormAlert title={m.auth_banned_title()}>
       {banned}
       {#if support}
-        Write to <a href="mailto:{support}">{support}</a> if you think this is a mistake.
+        <RichText text={m.auth_banned_support({ email: slot('email') })}>
+          {#snippet part()}<a href="mailto:{support}">{support}</a>{/snippet}
+        </RichText>
       {/if}
     </FormAlert>
   {:else if failure}
@@ -338,7 +345,7 @@
 
   <form method="post" class="flex flex-col gap-5" onsubmit={signIn} novalidate>
     <Field.Root>
-      <Field.Label>Email</Field.Label>
+      <Field.Label>{m.auth_email()}</Field.Label>
       <Input
         required
         type="email"
@@ -356,14 +363,14 @@
     </Field.Root>
     <Field.Root>
       <div class="flex items-center justify-between gap-3">
-        <Field.Label>Password</Field.Label>
+        <Field.Label>{m.auth_password()}</Field.Label>
         <a
           href="/forgot-password{email.value
             ? `?email=${encodeURIComponent(email.value.trim())}`
             : ''}"
           class="-my-3 inline-flex min-h-11 items-center rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline"
         >
-          Forgot password?
+          {m.auth_forgot_link()}
         </a>
       </div>
       <PasswordInput
@@ -378,13 +385,13 @@
     </Field.Root>
     <Field.Root orientation="horizontal">
       <Checkbox bind:checked={rememberMe} name="rememberMe" />
-      <Field.Label class="font-normal">Keep me signed in</Field.Label>
+      <Field.Label class="font-normal">{m.auth_remember()}</Field.Label>
       <Field.Description class="basis-full pl-8 text-xs">
-        Untick on shared devices such as POS terminals and tablets.
+        {m.auth_remember_hint()}
       </Field.Description>
     </Field.Root>
     <Button type="submit" block loading={submitting} disabled={countdown.active || googleLoading}>
-      {submitting ? 'Signing in…' : 'Sign in'}
+      {submitting ? m.auth_signing_in() : m.auth_sign_in()}
     </Button>
   </form>
 
@@ -398,28 +405,31 @@
       disabled={blocked}
       onclick={signInWithGoogle}
     >
-      {#if !googleLoading}<GoogleIcon />{/if} Continue with Google
+      {#if !googleLoading}<GoogleIcon />{/if}
+      {m.auth_google()}
     </Button>
   {/if}
 
   <p class="text-sm text-muted-foreground">
-    New here?
+    {m.auth_new_here()}
     <a href={signupHref} class="font-medium text-primary underline-offset-4 hover:underline">
-      Create an account
+      {m.auth_create_account_link()}
     </a>
   </p>
   {#if offerPairing && !shared}
     <p class="-mt-3 text-sm text-muted-foreground">
-      A till, kitchen screen or waiter phone?
+      {m.auth_pair_prompt()}
       <a href="/pair" class="font-medium text-primary underline-offset-4 hover:underline">
-        Pair with a code
+        {m.auth_pair_link()}
       </a>
     </p>
   {/if}
 {:else if step === 'verify'}
-  <AuthHeading title="Verify your email" focusKey={step} focusOnMount={stepChanged}>
-    We sent a 6-digit code to <span class="font-medium text-foreground">{email.value.trim()}</span>.
-    It expires in 5&nbsp;minutes.
+  <AuthHeading title={m.auth_verify_title()} focusKey={step} focusOnMount={stepChanged}>
+    <RichText text={m.auth_code_sent_to({ email: slot('email') })}>
+      {#snippet part()}<span class="font-medium text-foreground">{email.value.trim()}</span
+        >{/snippet}
+    </RichText>
   </AuthHeading>
 
   {#if failure}
@@ -430,7 +440,7 @@
 
   <form method="post" class="flex flex-col gap-5" onsubmit={verifyEmail} novalidate>
     <Field.Root>
-      <Field.Label>Verification code</Field.Label>
+      <Field.Label>{m.auth_verification_code()}</Field.Label>
       <OtpInput
         bind:value={code.value}
         bind:ref={code.ref}
@@ -440,20 +450,20 @@
       <Field.Error message={code.error} />
     </Field.Root>
     <Button type="submit" block loading={submitting} disabled={countdown.active}>
-      {submitting ? 'Verifying…' : 'Verify email'}
+      {submitting ? m.auth_verifying() : m.auth_verify_email()}
     </Button>
   </form>
   <ResendCode onResend={resendVerification} />
   <Button variant="ghost" class="self-start" onclick={backToPassword}>
-    <Icon name="arrow-left" /> Use a different email
+    <Icon name="arrow-left" />
+    {m.auth_different_email()}
   </Button>
 {:else}
-  <AuthHeading title={titles[step]} focusKey={step} focusOnMount={stepChanged}>
+  <AuthHeading title={titles[step]()} focusKey={step} focusOnMount={stepChanged}>
     {#if step === 'totp'}
-      Enter the 6-digit code from your authenticator app.
+      {m.auth_totp_lead()}
     {:else}
-      Enter one of the backup codes you saved when you turned on two-step verification. Each code
-      works once.
+      {m.auth_backup_lead()}
     {/if}
   </AuthHeading>
 
@@ -461,7 +471,9 @@
     <FormAlert message={failure.message}>
       {alertText(failure, countdown.remaining)}
       {#if step === 'backup' && isAuthCode(failure, 'INVALID_BACKUP_CODE') && support}
-        No codes left? Write to <a href="mailto:{support}">{support}</a> to reset two-step verification.
+        <RichText text={m.auth_backup_none_left({ email: slot('email') })}>
+          {#snippet part()}<a href="mailto:{support}">{support}</a>{/snippet}
+        </RichText>
       {/if}
     </FormAlert>
   {/if}
@@ -469,7 +481,7 @@
   <form method="post" class="flex flex-col gap-5" onsubmit={verifySecondFactor} novalidate>
     {#if step === 'totp'}
       <Field.Root>
-        <Field.Label>Authentication code</Field.Label>
+        <Field.Label>{m.auth_totp_code()}</Field.Label>
         <OtpInput
           bind:value={code.value}
           bind:ref={code.ref}
@@ -480,7 +492,7 @@
       </Field.Root>
     {:else}
       <Field.Root>
-        <Field.Label>Backup code</Field.Label>
+        <Field.Label>{m.auth_backup_code()}</Field.Label>
         <Input
           name="backup-code"
           autocomplete="one-time-code"
@@ -498,11 +510,11 @@
     {#if !bearer}
       <Field.Root orientation="horizontal">
         <Checkbox bind:checked={trustDevice} name="trustDevice" />
-        <Field.Label class="font-normal">Trust this device for 30 days</Field.Label>
+        <Field.Label class="font-normal">{m.auth_trust_device()}</Field.Label>
       </Field.Root>
     {/if}
     <Button type="submit" block loading={submitting} disabled={countdown.active}>
-      {submitting ? 'Checking…' : 'Verify'}
+      {submitting ? m.auth_checking() : m.auth_verify()}
     </Button>
   </form>
 
@@ -517,10 +529,11 @@
         backup.reset('');
       }}
     >
-      {step === 'totp' ? 'Use a backup code instead' : 'Use your authenticator app instead'}
+      {step === 'totp' ? m.auth_use_backup() : m.auth_use_totp()}
     </Button>
     <Button variant="ghost" class="-ml-4" onclick={backToPassword}>
-      <Icon name="arrow-left" /> Back to sign in
+      <Icon name="arrow-left" />
+      {m.auth_back_to_sign_in()}
     </Button>
   </div>
 {/if}

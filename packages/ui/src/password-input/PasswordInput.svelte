@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Input, { type InputProps } from '../input/Input.svelte';
   import IconButton from '../icon-button/IconButton.svelte';
   import { cn } from '../utils';
@@ -11,8 +12,8 @@
   let {
     value = $bindable(),
     ref = $bindable(null),
-    showLabel = 'Show password',
-    hideLabel = 'Hide password',
+    showLabel,
+    hideLabel,
     class: className,
     autocomplete = 'current-password',
     ...rest
@@ -33,7 +34,7 @@
     {...rest}
   />
   <IconButton
-    label={revealed ? hideLabel : showLabel}
+    label={revealed ? (hideLabel ?? m.ui_password_hide()) : (showLabel ?? m.ui_password_show())}
     icon={revealed ? 'eye-off' : 'eye'}
     aria-pressed={revealed}
     class="absolute top-0 right-0 text-muted-foreground hover:bg-transparent hover:text-foreground"

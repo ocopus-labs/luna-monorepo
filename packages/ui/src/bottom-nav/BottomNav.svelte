@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import { cn } from '../utils';
 
@@ -36,8 +37,8 @@
 
   let {
     items,
-    label = 'Primary',
-    moreLabel = 'More',
+    label,
+    moreLabel,
     moreActive = false,
     moreExpanded = false,
     onMore,
@@ -57,7 +58,7 @@
 </script>
 
 <nav
-  aria-label={label}
+  aria-label={label ?? m.ui_bottom_nav_label()}
   class={cn(
     'fixed inset-x-0 bottom-0 z-40 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden',
     className,
@@ -88,7 +89,7 @@
         onclick={onMore}
       >
         <Icon name="more" class="size-5" />
-        <span>{moreLabel}</span>
+        <span>{moreLabel ?? m.common_more()}</span>
       </button>
     </li>
   </ul>

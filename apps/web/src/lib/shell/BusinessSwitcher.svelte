@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Icon } from '@ocopus/ui';
   import type { BusinessSummary } from '@ocopus/client-core';
   import { Button, DropdownMenu } from '@ocopus/ui';
@@ -54,7 +55,7 @@
         class="h-auto min-h-14 justify-start gap-3 bg-sidebar-accent/60 px-2 text-left hover:bg-sidebar-accent {className ??
           ''}"
       >
-        <span class="sr-only">Switch business, current:</span>
+        <span class="sr-only">{m.shell_switcher_current()}</span>
         <BusinessMark name={current.name} logo={current.logo} />
         <span class="min-w-0 flex-1" data-rail-text>
           <span class="block truncate text-sm font-medium text-foreground">{current.name}</span>
@@ -68,15 +69,18 @@
   </DropdownMenu.Trigger>
   <DropdownMenu.Content {side} align="start" class="w-(--bits-dropdown-menu-anchor-width) min-w-60">
     <DropdownMenu.Group>
-      <DropdownMenu.GroupHeading>Businesses</DropdownMenu.GroupHeading>
+      <DropdownMenu.GroupHeading>{m.shell_switcher_heading()}</DropdownMenu.GroupHeading>
       {#if businesses === null}
-        <DropdownMenu.Item disabled>Couldn't load your businesses</DropdownMenu.Item>
+        <DropdownMenu.Item disabled>{m.shell_switcher_failed()}</DropdownMenu.Item>
       {:else}
         {#each businesses as business (business.id)}
           <DropdownMenu.Item onSelect={() => open(business)}>
             <BusinessMark name={business.name} logo={business.logo} size="sm" />
             <span class="min-w-0 flex-1 truncate">{business.name}</span>
-            {#if business.id === current.id}<Icon name="check" label="Current business" />{/if}
+            {#if business.id === current.id}<Icon
+                name="check"
+                label={m.shell_switcher_current_business()}
+              />{/if}
           </DropdownMenu.Item>
         {/each}
       {/if}
@@ -88,7 +92,8 @@
         goto('/dashboard', { replaceState });
       }}
     >
-      <Icon name="businesses" /> All businesses
+      <Icon name="businesses" />
+      {m.shell_all_businesses()}
     </DropdownMenu.Item>
   </DropdownMenu.Content>
 </DropdownMenu.Root>

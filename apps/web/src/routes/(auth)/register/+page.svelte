@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { PLAN_SLUG_TIERS } from '@ocopus/domain/browser';
   import {
     STORAGE_KEYS,
@@ -36,6 +37,9 @@
     usesNativeGoogle,
   } from '$lib/auth/native-google';
   import GoogleIcon from '$lib/shell/GoogleIcon.svelte';
+  import LanguagePicker from '$lib/i18n/LanguagePicker.svelte';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
 
   const appName = publicEnv().PUBLIC_APP_NAME;
   const returnTo = $derived(safeReturnTo(page.url.searchParams.get('returnTo')));
@@ -45,7 +49,7 @@
   const email = new FormField(page.url.searchParams.get('email') ?? '', validateEmail);
   const password = new FormField('', validatePassword);
   const confirm = new FormField('', (v) => validatePasswordConfirm(password.value, v));
-  const terms = new FormField(false, (v) => (v ? null : 'Accept the terms to create an account.'));
+  const terms = new FormField(false, (v) => (v ? null : m.auth_register_terms_required()));
   let marketing = $state(false);
   let submitting = $state(false);
   let googleLoading = $state(false);
@@ -156,11 +160,14 @@
   );
 </script>
 
-<svelte:head><title>Create an account · {appName}</title></svelte:head>
+<svelte:head
+  ><title>{m.auth_page_title({ page: m.auth_register_page(), app: appName })}</title></svelte:head
+>
 
-<AuthHeading title="Create your account">
-  You'll set up your restaurant, cafe, bar or food truck next. It takes about 10 minutes.
+<AuthHeading title={m.auth_register_title()}>
+  {m.auth_register_lead()}
 </AuthHeading>
+<LanguagePicker variant="sign-in" />
 
 {#if failure}
   <FormAlert message={failure.message}>
@@ -170,12 +177,12 @@
 
 <form method="post" class="flex flex-col gap-5" onsubmit={register} novalidate>
   <Field.Root required>
-    <Field.Label>Your name</Field.Label>
+    <Field.Label>{m.auth_your_name()}</Field.Label>
     <Input
       name="name"
       autocomplete="name"
       maxlength={100}
-      placeholder="Asha Rao"
+      placeholder={m.auth_name_placeholder()}
       bind:value={name.value}
       bind:ref={name.ref}
       onblur={name.blur}
@@ -183,7 +190,7 @@
     <Field.Error message={name.error} />
   </Field.Root>
   <Field.Root required>
-    <Field.Label>Work email</Field.Label>
+    <Field.Label>{m.auth_work_email()}</Field.Label>
     <Input
       type="email"
       name="email"
@@ -200,17 +207,24 @@
       <Field.Error>
         {email.error}
         {#if exists}
-          <a href={loginHref} class="underline underline-offset-2">Sign in</a> or
-          <a
-            href="/forgot-password?email={encodeURIComponent(email.value.trim())}"
-            class="underline underline-offset-2">reset your password</a
-          >.
+          <RichText
+            text={m.auth_register_exists_actions({ signIn: slot('signIn'), reset: slot('reset') })}
+          >
+            {#snippet part(name)}
+              {#if name === 'signIn'}<a href={loginHref} class="underline underline-offset-2"
+                  >{m.auth_sign_in()}</a
+                >{:else}<a
+                  href="/forgot-password?email={encodeURIComponent(email.value.trim())}"
+                  class="underline underline-offset-2">{m.auth_register_reset_link()}</a
+                >{/if}
+            {/snippet}
+          </RichText>
         {/if}
       </Field.Error>
     {/if}
   </Field.Root>
   <Field.Root required>
-    <Field.Label>Password</Field.Label>
+    <Field.Label>{m.auth_password()}</Field.Label>
     <PasswordInput
       name="new-password"
       autocomplete="new-password"
@@ -221,11 +235,11 @@
     {#if password.error}
       <Field.Error message={password.error} />
     {:else}
-      <Field.Description>At least 8 characters.</Field.Description>
+      <Field.Description>{m.auth_password_hint()}</Field.Description>
     {/if}
   </Field.Root>
   <Field.Root required>
-    <Field.Label>Confirm password</Field.Label>
+    <Field.Label>{m.auth_confirm_password()}</Field.Label>
     <PasswordInput
       name="confirm-password"
       autocomplete="new-password"
@@ -240,25 +254,30 @@
     <Field.Root orientation="horizontal" required>
       <Checkbox bind:checked={terms.value} name="terms" />
       <Field.Label class="font-normal">
-        I agree to the <a
-          href="/terms"
-          class="font-medium text-primary underline-offset-4 hover:underline">Terms</a
-        >
-        and have read the
-        <a href="/privacy" class="font-medium text-primary underline-offset-4 hover:underline"
-          >Privacy notice</a
-        >
+        <RichText text={m.auth_register_terms({ terms: slot('terms'), privacy: slot('privacy') })}>
+          {#snippet part(name)}
+            {#if name === 'terms'}<a
+                href="/terms"
+                class="font-medium text-primary underline-offset-4 hover:underline"
+                >{m.auth_terms()}</a
+              >{:else}<a
+                href="/privacy"
+                class="font-medium text-primary underline-offset-4 hover:underline"
+                >{m.auth_privacy_notice()}</a
+              >{/if}
+          {/snippet}
+        </RichText>
       </Field.Label>
       <Field.Error class="basis-full pl-8" message={terms.error} />
     </Field.Root>
     <Field.Root orientation="horizontal">
       <Checkbox bind:checked={marketing} name="marketing" />
-      <Field.Label class="font-normal">Send me product news, about once a month</Field.Label>
+      <Field.Label class="font-normal">{m.auth_register_marketing()}</Field.Label>
     </Field.Root>
   </div>
 
   <Button type="submit" block loading={submitting} disabled={countdown.active || googleLoading}>
-    {submitting ? 'Creating account…' : 'Create account'}
+    {submitting ? m.auth_register_creating() : m.auth_register_submit()}
   </Button>
 </form>
 
@@ -272,12 +291,14 @@
     disabled={submitting}
     onclick={signUpWithGoogle}
   >
-    {#if !googleLoading}<GoogleIcon />{/if} Continue with Google
+    {#if !googleLoading}<GoogleIcon />{/if}
+    {m.auth_google()}
   </Button>
 {/if}
 
 <p class="text-sm text-muted-foreground">
-  Already have an account?
-  <a href={loginHref} class="font-medium text-primary underline-offset-4 hover:underline">Sign in</a
+  {m.auth_have_account()}
+  <a href={loginHref} class="font-medium text-primary underline-offset-4 hover:underline"
+    >{m.auth_sign_in()}</a
   >
 </p>

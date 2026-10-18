@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import type { BusinessSummary } from '@ocopus/client-core';
   import { Sheet } from '@ocopus/ui';
   import type { ShellNavGroup } from '$lib/nav/tenant-nav';
@@ -65,6 +66,12 @@
 
     <BusinessSwitcher current={business} {roleLabel} {businesses} replaceState />
 
-    <NavGroups {groups} {activeHref} label="All sections" onNavigate={interceptNav} {onItem} />
+    <NavGroups
+      {groups}
+      {activeHref}
+      label={m.shell_nav_all_sections()}
+      onNavigate={interceptNav}
+      {onItem}
+    />
   </Sheet.Content>
 </Sheet.Root>

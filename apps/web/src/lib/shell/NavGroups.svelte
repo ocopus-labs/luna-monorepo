@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Sidebar } from '@ocopus/ui';
   import { navIcon } from '$lib/nav/icons';
   import type { ShellNavGroup } from '$lib/nav/tenant-nav';
   import { approvals } from '$lib/orders/approvals.svelte';
+  import { navGroupLabel, navItemLabel } from '$lib/i18n/labels';
 
   /**
    * The grouped, capability-filtered nav. The sidebar and the More sheet both
@@ -32,16 +34,16 @@
 
 <Sidebar.Nav {label}>
   {#each groups as group (group.id)}
-    <Sidebar.Group label={group.id === 'overview' ? undefined : group.label}>
+    <Sidebar.Group label={group.id === 'overview' ? undefined : navGroupLabel(group)}>
       {#each group.items as item (item.id)}
         <Sidebar.Item
           href={item.visibility === 'locked' ? upgradeHref : item.href}
-          label={item.label}
+          label={navItemLabel(item)}
           icon={navIcon(item.icon)}
           active={item.href === activeHref}
           locked={item.visibility === 'locked'}
           count={item.badge === 'pendingApprovals' ? approvals.count : null}
-          countLabel="waiting for approval"
+          countLabel={m.shell_nav_waiting_approval()}
           onclick={(event: MouseEvent) => {
             onItem?.(item.id, event);
             if (!event.defaultPrevented) onNavigate?.(event);

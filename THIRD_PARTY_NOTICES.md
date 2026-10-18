@@ -15,6 +15,12 @@ Assets bundled into the apps that carry attribution requirements.
 - **Author:** Rasmus Andersson.
 - **License:** [SIL Open Font License 1.1](https://openfontlicense.org/).
 
+## Noto Sans Devanagari typeface
+
+- **What:** the Hindi and Marathi UI font: the variable weight axis, devanagari subset only, from `@fontsource-variable/noto-sans-devanagari` (`apps/web/src/lib/i18n/devanagari.css`).
+- **Author:** the Noto Project Authors (Google).
+- **License:** [SIL Open Font License 1.1](https://openfontlicense.org/).
+
 ## Comfortaa typeface (the Luna wordmark)
 
 - **What:** the Luna wordmark (`packages/brand/assets/wordmark.svg` and the lockups) is "luna" set in Comfortaa Bold and converted to outlines by `packages/brand/scripts/build-assets.mjs`; no font ships at runtime. The source font is `packages/brand/assets/fonts/comfortaa-latin-700-normal.woff` (from `@fontsource/comfortaa`).

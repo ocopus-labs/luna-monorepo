@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { AlertDialog as AlertDialogPrimitive } from 'bits-ui';
   import type { Snippet } from 'svelte';
   import Button from '../button/Button.svelte';
@@ -37,7 +38,7 @@
     title,
     description,
     confirmLabel,
-    cancelLabel = 'Cancel',
+    cancelLabel,
     tone = 'primary',
     busy = false,
     confirmDisabled = false,
@@ -85,7 +86,7 @@
               {...props}
               variant={onSecondary ? 'ghost' : 'outline'}
               size="touch"
-              disabled={busy}>{cancelLabel}</Button
+              disabled={busy}>{cancelLabel ?? m.common_cancel()}</Button
             >
           {/snippet}
         </AlertDialogPrimitive.Cancel>
@@ -107,7 +108,7 @@
           aria-busy={busy}
           onclick={onConfirm}
         >
-          {busy ? 'Working…' : confirmLabel}
+          {busy ? m.common_working() : confirmLabel}
         </Button>
       </div>
     </AlertDialogPrimitive.Content>

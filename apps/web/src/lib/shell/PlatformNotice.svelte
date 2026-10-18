@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     browserStorage,
     dismissAnnouncement,
@@ -113,7 +114,9 @@
 
 {#if display && notice}
   <section
-    aria-label={notice.kind === 'maintenance' ? 'Planned maintenance' : 'Announcement'}
+    aria-label={notice.kind === 'maintenance'
+      ? m.shell_notice_maintenance_label()
+      : m.shell_notice_announcement_label()}
     data-notice={notice.kind}
     class={cn(
       'flex items-start gap-3 border-b py-1.5 pr-2 pl-4 text-sm sm:pl-8 lg:pl-12',
@@ -131,9 +134,9 @@
     <p class="min-w-0 flex-1 py-2 text-pretty">
       {#if notice.kind === 'maintenance'}
         <span class="font-medium"
-          >Planned maintenance {plannedWindowLabel(notice.planned, now)}.</span
+          >{m.shell_notice_maintenance({ window: plannedWindowLabel(notice.planned, now) })}</span
         >
-        The POS and online ordering will be unavailable while it runs.
+        {m.shell_notice_maintenance_body()}
       {:else}
         <span class="font-medium">{sentence(notice.announcement.title)}</span>
         <span class={notice.tone === 'neutral' ? 'text-muted-foreground' : undefined}
@@ -142,7 +145,9 @@
       {/if}
     </p>
     <IconButton
-      label={notice.kind === 'maintenance' ? 'Dismiss maintenance notice' : 'Dismiss announcement'}
+      label={notice.kind === 'maintenance'
+        ? m.shell_notice_dismiss_maintenance()
+        : m.shell_notice_dismiss_announcement()}
       icon="close"
       size="sm"
       class="shrink-0"

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import type { Snippet } from 'svelte';
   import { cn } from '@ocopus/ui';
 
@@ -65,7 +66,7 @@
   href="#main"
   class="sr-only z-50 rounded-lg bg-primary px-4 py-3 text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
 >
-  Skip to content
+  {m.shell_skip_to_content()}
 </a>
 
 <div class="min-h-dvh bg-canvas sm:p-3 md:flex md:items-start md:gap-3">

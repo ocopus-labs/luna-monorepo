@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import type { ContextFailure } from '@ocopus/client-core';
   import { Button } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
@@ -20,26 +21,34 @@
 {#if outcome === 'suspended'}
   <StatusScreen
     icon="forbidden"
-    title="{businessName ?? 'This business'} is suspended"
-    message={message ?? 'Contact support to restore access.'}
+    title={businessName
+      ? m.shell_context_suspended({ name: businessName })
+      : m.shell_context_suspended_unnamed()}
+    message={message ?? m.shell_context_suspended_body()}
   >
     {#if support}
       <p class="text-sm text-muted-foreground">
-        Support: <a class="font-medium text-primary underline" href="mailto:{support}">{support}</a>
+        {m.shell_context_support()}
+        <a class="font-medium text-primary underline" href="mailto:{support}">{support}</a>
       </p>
     {/if}
-    {#snippet actions()}<Button href="/dashboard" variant="outline">All businesses</Button
+    {#snippet actions()}<Button href="/dashboard" variant="outline"
+        >{m.shell_all_businesses()}</Button
       >{/snippet}
   </StatusScreen>
 {:else if outcome === 'deleted'}
   <StatusScreen
     icon="trash"
-    title="{businessName ?? 'This business'} was deleted"
-    message="It is no longer available."
+    title={businessName
+      ? m.shell_context_deleted({ name: businessName })
+      : m.shell_context_deleted_unnamed()}
+    message={m.shell_context_deleted_body()}
   >
-    {#snippet actions()}<Button href="/dashboard">All businesses</Button>{/snippet}
+    {#snippet actions()}<Button href="/dashboard">{m.shell_all_businesses()}</Button>{/snippet}
   </StatusScreen>
 {:else if superAdmin}
+  <!-- Platform admins: English only (i18n decision D3). -->
+  <!-- i18n-ignore-start -->
   <StatusScreen
     icon="lock"
     title="Admins open businesses through impersonation"
@@ -47,12 +56,13 @@
   >
     {#snippet actions()}<Button href="/admin/businesses">Admin console</Button>{/snippet}
   </StatusScreen>
+  <!-- i18n-ignore-end -->
 {:else}
   <StatusScreen
     icon="lock"
-    title="You don't have access to this business"
-    message="Ask an owner of the business to invite you."
+    title={m.shell_context_no_access()}
+    message={m.shell_context_no_access_body()}
   >
-    {#snippet actions()}<Button href="/dashboard">All businesses</Button>{/snippet}
+    {#snippet actions()}<Button href="/dashboard">{m.shell_all_businesses()}</Button>{/snippet}
   </StatusScreen>
 {/if}

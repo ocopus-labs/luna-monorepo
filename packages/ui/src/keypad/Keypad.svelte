@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import { cn } from '../utils';
 
@@ -31,7 +32,11 @@
   ];
 </script>
 
-<div role="group" aria-label="{label} keypad" class={cn('grid grid-cols-3 gap-2', className)}>
+<div
+  role="group"
+  aria-label={m.ui_keypad_label({ label })}
+  class={cn('grid grid-cols-3 gap-2', className)}
+>
   {#each rows.flat() as key (key)}
     {#if key === '00' && pin}
       <span aria-hidden="true"></span>
@@ -39,7 +44,7 @@
       <button
         type="button"
         {disabled}
-        aria-label={key === 'back' ? 'Delete last digit' : undefined}
+        aria-label={key === 'back' ? m.ui_keypad_delete() : undefined}
         class={cn(
           'flex h-16 cursor-pointer items-center justify-center rounded-2xl bg-card text-2xl font-semibold text-foreground tabular-nums shadow-xs ring-1 ring-border/60',
           'transition-[transform,background-color,box-shadow] duration-100 select-none hover:bg-muted/50 active:scale-[0.97] active:bg-muted',

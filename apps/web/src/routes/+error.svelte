@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { page } from '$app/state';
   import { Button } from '@ocopus/ui';
   import StatusScreen from '$lib/shell/StatusScreen.svelte';
@@ -11,21 +12,21 @@
   const unreachable = $derived(page.error?.kind === 'unreachable');
   const title = $derived(
     unreachable
-      ? "Can't reach the server"
+      ? m.error_unreachable_title()
       : status === 404
-        ? "We can't find that page"
+        ? m.error_not_found_title()
         : status >= 500
-          ? 'Something went wrong'
-          : "That didn't work",
+          ? m.error_server_title()
+          : m.error_other_title(),
   );
   const message = $derived(
     unreachable
-      ? 'Check your connection. Nothing was lost; try again in a moment.'
+      ? m.error_unreachable_body()
       : status === 404
-        ? 'Check the address, or start again from the home page.'
+        ? m.error_not_found_body()
         : status >= 500
-          ? 'Please try again in a moment.'
-          : (page.error?.message ?? 'Please try again.'),
+          ? m.error_server_body_later()
+          : (page.error?.message ?? m.error_try_again()),
   );
 </script>
 
@@ -39,8 +40,8 @@
 >
   {#snippet actions()}
     {#if status !== 404}
-      <Button onclick={() => location.reload()}>Retry</Button>
+      <Button onclick={() => location.reload()}>{m.common_retry()}</Button>
     {/if}
-    <Button href="/" variant="outline">Home</Button>
+    <Button href="/" variant="outline">{m.common_home()}</Button>
   {/snippet}
 </StatusScreen>

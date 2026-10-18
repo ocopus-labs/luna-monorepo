@@ -6,6 +6,8 @@
     label: string;
     description?: string;
     disabled?: boolean;
+    /** The label's own language when it differs from the page (`मराठी` in a language picker). */
+    lang?: string;
   }
 </script>
 
@@ -110,7 +112,9 @@
           {#if checked}<span class="size-2 rounded-full bg-primary-foreground"></span>{/if}
         </span>
         <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span class="text-sm leading-5 font-medium text-foreground">{option.label}</span>
+          <span class="text-sm leading-5 font-medium text-foreground" lang={option.lang}
+            >{option.label}</span
+          >
           {#if option.description}
             <span class="text-sm leading-5 text-muted-foreground">{option.description}</span>
           {/if}

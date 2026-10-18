@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import type { Snippet } from 'svelte';
   import type { BusinessContext, BusinessSummary } from '@ocopus/client-core';
   import { BottomNav, IconButton } from '@ocopus/ui';
@@ -8,6 +9,7 @@
   import { page } from '$app/state';
   import { navIcon } from '$lib/nav/icons';
   import { activeNavHref, type ShellNav } from '$lib/nav/tenant-nav';
+  import { navItemLabel } from '$lib/i18n/labels';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { untrack } from 'svelte';
   import { navCodeTargets, preloadNavCode } from '$lib/perf/preload-nav';
@@ -116,7 +118,7 @@
   const bottomItems = $derived(
     nav.bottom.map((item) => ({
       href: item.href,
-      label: item.label,
+      label: navItemLabel(item),
       icon: navIcon(item.icon),
       active: item.href === currentHref,
     })),
@@ -191,7 +193,12 @@
       </div>
     {/snippet}
     {#snippet railNav()}
-      <NavGroups groups={nav.groups} activeHref={currentHref} label="Main" onItem={onNavItem} />
+      <NavGroups
+        groups={nav.groups}
+        activeHref={currentHref}
+        label={m.shell_nav_main()}
+        onItem={onNavItem}
+      />
     {/snippet}
     {#snippet railFooter()}
       <div class="border-t border-sidebar-border pt-2">
@@ -218,7 +225,7 @@
         {#if panelHere}
           <IconButton
             bind:ref={launcher}
-            label="Assistant"
+            label={m.nav_assistant()}
             icon="assistant"
             aria-expanded={assistantPanel.open}
             aria-haspopup="dialog"

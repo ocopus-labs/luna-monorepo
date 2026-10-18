@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Button } from '@ocopus/ui';
   import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
@@ -9,18 +10,18 @@
   const unreachable = $derived(page.error?.kind === 'unreachable');
   const title = $derived(
     unreachable
-      ? "Can't reach the server"
+      ? m.error_unreachable_title()
       : page.status === 404
-        ? 'Page not found'
+        ? m.error_page_not_found_title()
         : page.status === 403
-          ? "You don't have access to this"
-          : 'Something went wrong',
+          ? m.error_forbidden_title()
+          : m.error_server_title(),
   );
   const message = $derived(
     unreachable
-      ? 'Check your connection. Nothing was lost; try again in a moment.'
+      ? m.error_unreachable_body()
       : page.status >= 500
-        ? 'Please try again.'
+        ? m.error_try_again()
         : page.error?.message,
   );
   let retrying = $state(false);
@@ -44,9 +45,9 @@
           retrying = false;
         }}
       >
-        Retry
+        {m.common_retry()}
       </Button>
     {/if}
-    <Button href="/dashboard" variant="outline">Dashboard</Button>
+    <Button href="/dashboard" variant="outline">{m.nav_dashboard()}</Button>
   {/snippet}
 </StatusScreen>

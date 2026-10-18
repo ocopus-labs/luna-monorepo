@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-palette="%ocopus.palette%" %ocopus.surface%>
+<html lang="%ocopus.lang%" data-palette="%ocopus.palette%" %ocopus.surface%>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -36,6 +36,12 @@
           // The SPA build (TAURI-02) has no server to fill the palette in:
           // the placeholder is still there, so use this device's last
           // business palette ("ocopus:palette"), else the default.
+          // The UI language likewise (i18n, src/lib/i18n/keys.ts): this
+          // device's override, else the last signed-in person's, else English.
+          if ((root.getAttribute('lang') || '').charAt(0) === '%') {
+            var lang = localStorage.getItem('ocopus:device-locale') || localStorage.getItem('ocopus:locale');
+            root.setAttribute('lang', /^(en|hi|mr)$/.test(lang || '') ? lang : 'en');
+          }
           if ((root.getAttribute('data-palette') || '').charAt(0) === '%') {
             root.setAttribute('data-palette', 'luna');
             root.removeAttribute('%ocopus.surface%');

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Button from '../button/Button.svelte';
   import IconButton from '../icon-button/IconButton.svelte';
   import Icon from '../icons/Icon.svelte';
@@ -39,9 +40,9 @@
   }
 </script>
 
-<div class={cn('flex items-center gap-1', className)} role="group" aria-label="Day">
+<div class={cn('flex items-center gap-1', className)} role="group" aria-label={m.ui_date_group()}>
   <IconButton
-    label="Previous day"
+    label={m.ui_date_previous()}
     icon="chevron-left"
     variant="ghost"
     onclick={() => shift(-1)}
@@ -52,15 +53,15 @@
       {#snippet child({ props })}
         <Button {...props} variant="ghost" class="min-w-32 gap-2 px-3 tabular-nums">
           <Icon name="date" size={16} class="text-muted-foreground" />
-          {value === today ? 'Today' : format(value)}
+          {value === today ? m.common_today() : format(value)}
           {#if value === today}<span class="text-muted-foreground">· {format(value)}</span>{/if}
         </Button>
       {/snippet}
     </Popover.Trigger>
-    <Popover.Content aria-label="Pick a day" class="w-64">
+    <Popover.Content aria-label={m.ui_date_pick()} class="w-64">
       <Input
         type="date"
-        aria-label="Date"
+        aria-label={m.ui_date_label()}
         {value}
         {min}
         {max}
@@ -75,7 +76,7 @@
     </Popover.Content>
   </Popover.Root>
   <IconButton
-    label="Next day"
+    label={m.ui_date_next()}
     icon="chevron-right"
     variant="ghost"
     onclick={() => shift(1)}
@@ -83,7 +84,7 @@
   />
   {#if value !== today}
     <Button variant="ghost" size="sm" class="text-primary" onclick={() => onchange(today)}
-      >Today</Button
+      >{m.common_today()}</Button
     >
   {/if}
 </div>

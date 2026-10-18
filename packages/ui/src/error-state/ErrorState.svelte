@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import type { Snippet } from 'svelte';
   import Button from '../button/Button.svelte';
@@ -29,10 +30,10 @@
   }
 
   let {
-    title = "Couldn't load this",
+    title,
     message,
     onRetry,
-    retryLabel = 'Retry',
+    retryLabel,
     retrying = false,
     level = 3,
     actions,
@@ -73,14 +74,16 @@
     <Icon name="error" class="size-6 text-destructive" />
     <div class="flex max-w-md flex-col gap-1">
       <svelte:element this={`h${level}`} class="text-base font-semibold text-foreground">
-        {title}
+        {title ?? m.ui_error_title()}
       </svelte:element>
       <p class="text-sm text-muted-foreground">{message}</p>
     </div>
     {#if onRetry || actions}
       <div class="mt-1 flex flex-wrap justify-center gap-2">
         {#if onRetry}
-          <Button variant="outline" loading={retrying} onclick={onRetry}>{retryLabel}</Button>
+          <Button variant="outline" loading={retrying} onclick={onRetry}
+            >{retryLabel ?? m.common_retry()}</Button
+          >
         {/if}
         {@render actions?.()}
       </div>

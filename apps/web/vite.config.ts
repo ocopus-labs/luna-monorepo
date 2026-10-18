@@ -1,3 +1,5 @@
+import { paraglideVitePlugin } from '@inlang/paraglide-js';
+import { paraglideOptions } from '@ocopus/i18n/paraglide.options';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import type { Plugin } from 'vite';
@@ -39,8 +41,20 @@ const define = {
 };
 
 export default defineConfig({
-  plugins: [tailwindcss(), sveltekit(), serviceWorkerHeaders],
+  // Paraglide (i18n): compiles packages/i18n/messages into the package's
+  // src/paraglide on start and on every message edit, with the same options
+  // as its turbo `build`, so `vite dev` picks up a new string at once.
+  plugins: [
+    paraglideVitePlugin(paraglideOptions),
+    tailwindcss(),
+    sveltekit(),
+    serviceWorkerHeaders,
+  ],
   define,
+  // @ocopus/i18n is source-only TS plus generated JS: SSR runs it through
+  // Vite (never Node's own loader), so the request middleware and every
+  // message share one Paraglide runtime and its per-request locale.
+  ssr: { noExternal: ['@ocopus/i18n'] },
   server: {
     port: Number(process.env.PORT ?? 5173),
     allowedHosts,
