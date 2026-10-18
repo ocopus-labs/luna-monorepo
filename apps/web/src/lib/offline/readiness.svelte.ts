@@ -302,6 +302,20 @@ export function familyIsFresh(writtenAt: number | undefined, now: number): boole
   return writtenAt !== undefined && now - writtenAt < READINESS_FRESH_MS;
 }
 
+/** The families the read cache doesn't hold, or wrote longer than the window ago. */
+async function staleFamilies(
+  businessId: string,
+  families: readonly FamilyDef[],
+): Promise<readonly FamilyDef[]> {
+  const cache = readCache;
+  if (!cache) return families;
+  const now = Date.now();
+  const hits = await Promise.all(
+    families.map((f) => cache.read(businessId, JSON.stringify(f.queryKey)).catch(() => undefined)),
+  );
+  return families.filter((_, i) => !familyIsFresh(hits[i]?.writtenAt, now));
+}
+
 function storedReadiness(): Record<string, StoredReadiness> {
   return (
     readStored<Record<string, StoredReadiness>>(browserStorage(), STORAGE_KEYS.offlineReadiness) ??
@@ -337,14 +351,10 @@ class OfflineReadiness {
       // background work and mustn't queue ahead of what the person sees.
       if (!opts.force) await whenQuiet(queryClient);
       this.#set(businessId, { saving: true });
-      for (const f of families) {
+      // What the device saved recently is skipped (one pass over the cache).
+      const due = opts.force ? families : await staleFamilies(businessId, families);
+      for (const f of due) {
         await idle();
-        if (!opts.force) {
-          const hit = await readCache
-            ?.read(businessId, JSON.stringify(f.queryKey))
-            .catch(() => undefined);
-          if (familyIsFresh(hit?.writtenAt, Date.now())) continue;
-        }
         // A family the screen already holds in memory is refreshed only when stale.
         await queryClient
           .prefetchQuery(

@@ -5,7 +5,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { owner, type Owner } from './catalog-fixtures';
 import { registerForGst } from './gst-fixtures';
 import { seedPosMenu } from './pos-fixtures';
-import { PASSWORD, expectNoA11yViolations, passConsent, settle } from './support';
+import { PASSWORD, expectNoA11yViolations, passConsent, settle, offlineSaveDone } from './support';
 
 // OFF-05a (offline-write-brief §7.4a) against the real local API on
 // pos_test, in the app build (SPA, E2E_SPA_URL, VITE_E2E_PIN_BRIDGE=1, as
@@ -125,11 +125,9 @@ test.describe('OFF-05a: the tax invoice is issued at sync @spa', () => {
       await page.getByRole('button', { name: 'Save PIN' }).click();
       await grant;
       const pricing = page.waitForResponse((r) => r.url().endsWith('/sync/pricing') && r.ok());
-      const menu = page.waitForResponse(
-        (r) => new URL(r.url()).pathname.endsWith(`/business/${host.business.id}/menu`) && r.ok(),
-      );
       await page.goto(`${host.business.base}/dashboard`);
-      await Promise.all([pricing, menu]);
+      await pricing;
+      await offlineSaveDone(page, host.business.id);
       await page.goto('/dashboard/device');
       await expect(page.locator('[data-offline-readiness]')).toHaveAttribute(
         'data-offline-readiness',

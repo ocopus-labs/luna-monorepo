@@ -233,3 +233,25 @@ export function callOf(o: { orderNumber: string; dailyNumber?: number | null }):
 /** A name that starts with "Order <n>" and doesn't run on into a longer number. */
 export const orderName = (o: { orderNumber: string; dailyNumber?: number | null }): RegExp =>
   new RegExp(`^Order ${callOf(o)}(?![0-9A-Za-z])`);
+
+/**
+ * Wait until the business shell finished saving this business for offline
+ * (OFF-04 readiness, remembered in `device:offline-readiness`). Navigating
+ * away earlier cuts the background save short. Perf PR 4: the save waits for
+ * the screen to settle and skips families the device saved in the last 10
+ * minutes, so a test can't wait for a particular family's request instead.
+ */
+export async function offlineSaveDone(page: Page, businessId: string): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate((id) => {
+          const raw = localStorage.getItem('device:offline-readiness');
+          if (!raw) return false;
+          const all = (JSON.parse(raw) as { v?: Record<string, { ready?: boolean }> }).v;
+          return all?.[id]?.ready === true;
+        }, businessId),
+      { timeout: 60_000 },
+    )
+    .toBe(true);
+}
