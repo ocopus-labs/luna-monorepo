@@ -234,6 +234,21 @@ export class OrderPromotionResponseDto {
   order: OrderDto;
 }
 
+/**
+ * `GET …/orders/counts` (perf PR 2): the Orders badges, one statement.
+ */
+export class OrderCountsResponseDto {
+  /** Orders waiting for a staff accept (QR / online). */
+  pendingApproval: number;
+  /** Orders the kitchen is working on (active, preparing, ready, serving). */
+  open: number;
+  /**
+   * Orders with an offline review item still open (last 30 days). Null for
+   * roles that can't open Orders › Offline review (below MANAGER).
+   */
+  offlineReview: number | null;
+}
+
 /** `GET …/orders`. */
 export class OrderListResponseDto {
   orders: OrderDto[];

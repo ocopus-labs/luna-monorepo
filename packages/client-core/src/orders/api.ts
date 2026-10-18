@@ -10,6 +10,7 @@ import { toApiAmount } from '../pos/cart';
 import {
   parseDisplayQueue,
   parseOrder,
+  parseOrderCounts,
   parseOrderList,
   parseOrderPage,
   parseOrderPayments,
@@ -19,6 +20,7 @@ import {
   parseStations,
   type DisplayQueue,
   type KitchenStation,
+  type OrderCounts,
   type OrderPage,
   type OrderPayments,
   type OrderStats,
@@ -71,6 +73,8 @@ export const ordersKeys = {
   approvals: (businessId: string, page: number, size: number) =>
     ['biz', businessId, 'orders', 'approvals', page, size] as const,
   approvalCount: (businessId: string) => ['biz', businessId, 'orders', 'approval-count'] as const,
+  /** `GET …/orders/counts`: approvals, kitchen work, offline review (perf PR 2). */
+  counts: (businessId: string) => ['biz', businessId, 'orders', 'counts'] as const,
   order: (businessId: string, orderId: string) =>
     ['biz', businessId, 'orders', 'one', orderId] as const,
   payments: (businessId: string, orderId: string) =>
@@ -186,6 +190,24 @@ export async function fetchOrders(
 }
 
 /** BE-ORD-01: the server aggregate for the same filter (never a page sum, ORD-FR-10). */
+/**
+ * The Orders badges in one call (perf PR 2): pending approvals, open kitchen
+ * orders and (MANAGER+) the offline review count. Replaces
+ * `GET …/orders?status=pending_approval&limit=1` as a badge counter.
+ */
+export async function fetchOrderCounts(
+  client: PolicyClient,
+  businessId: string,
+): Promise<OrderCounts> {
+  return parseOrderCounts(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/orders/counts', {
+        params: { path: path(businessId) },
+      }),
+    ),
+  );
+}
+
 export async function fetchOrderSummary(
   client: PolicyClient,
   businessId: string,

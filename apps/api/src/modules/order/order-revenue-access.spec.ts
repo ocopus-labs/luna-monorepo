@@ -138,3 +138,47 @@ describe('BE-ORD-09 revenue on stats and summary', () => {
     expect(canSeeRevenue(undefined)).toBe(false);
   });
 });
+
+describe('GET …/orders/counts (perf PR 2)', () => {
+  const counts = () => {
+    const service = {
+      getOrderCounts: jest.fn(
+        async (_b: string, opts: { offlineReview: boolean }) => ({
+          pendingApproval: 2,
+          open: 5,
+          offlineReview: opts.offlineReview ? 1 : null,
+        }),
+      ),
+    };
+    return {
+      service,
+      controller: new OrderController(service as never, {} as never),
+    };
+  };
+
+  it.each(['restaurant_owner', 'manager', 'franchise_owner', 'super_admin'])(
+    '%s gets the offline review count',
+    async (role) => {
+      const { controller, service } = counts();
+      await expect(
+        controller.getOrderCounts('r-1', as(role)),
+      ).resolves.toEqual({ pendingApproval: 2, open: 5, offlineReview: 1 });
+      expect(service.getOrderCounts).toHaveBeenCalledWith('r-1', {
+        offlineReview: true,
+      });
+    },
+  );
+
+  it.each(['staff', 'accountant', undefined])(
+    '%s gets the badges without the offline review count',
+    async (role) => {
+      const { controller, service } = counts();
+      await expect(
+        controller.getOrderCounts('r-1', as(role)),
+      ).resolves.toEqual({ pendingApproval: 2, open: 5, offlineReview: null });
+      expect(service.getOrderCounts).toHaveBeenCalledWith('r-1', {
+        offlineReview: false,
+      });
+    },
+  );
+});

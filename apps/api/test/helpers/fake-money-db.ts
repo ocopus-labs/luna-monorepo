@@ -699,6 +699,23 @@ export function createFakeMoneyDb(seed: {
         rows.forEach((t) => Object.assign(t, data));
         return Promise.resolve({ count: rows.length });
       },
+      // The order list / KDS read their tables in one `IN` (perf PR 2).
+      findMany: ({
+        where,
+        select,
+      }: {
+        where: Where;
+        select?: Record<string, boolean>;
+      }) =>
+        Promise.resolve(
+          clone(
+            db.tables.filter((t) => matches(t, where)).map((t) => pick(t, select)),
+          ),
+        ),
+    },
+    // No users are modelled: a listed order's `staff` resolves to null.
+    user: {
+      findMany: () => Promise.resolve([]),
     },
     // BE-POS-06: one pending gateway attempt per order (unique orderId).
     pendingGatewayAttempt: {

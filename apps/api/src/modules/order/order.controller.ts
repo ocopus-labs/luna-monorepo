@@ -40,6 +40,7 @@ import {
   CreateOrderResponseDto,
   KotPrintResponseDto,
   OrderDetailResponseDto,
+  OrderCountsResponseDto,
   OrderListResponseDto,
   OrderSummaryResponseDto,
   OrderStatsResponseDto,
@@ -114,6 +115,14 @@ const actorOf = (req: {
   role: req?.businessUser?.role,
   userId: req?.user?.id,
 });
+
+/** Who may open Orders › Offline review (`GET …/sync/reviews`). */
+const OFFLINE_REVIEW_ROLES: ReadonlySet<string> = new Set([
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+]);
 
 @UseInterceptors(GuestContactInterceptor)
 @Controller('business/:businessId/orders')
@@ -235,6 +244,22 @@ export class OrderController {
   ) {
     return this.orderService.getActiveOrders(businessId, query.stationId, {
       excludePendingApproval: query.excludePendingApproval,
+    });
+  }
+
+  /**
+   * Perf PR 2: the Orders badges (approvals to accept, kitchen work, offline
+   * review) in one statement. Counts only; the offline review count only
+   * for the roles that can open that queue.
+   */
+  @Get('counts')
+  @ApiOkResponse({ type: OrderCountsResponseDto })
+  async getOrderCounts(
+    @Param('businessId') businessId: string,
+    @Req() req: any,
+  ): Promise<OrderCountsResponseDto> {
+    return this.orderService.getOrderCounts(businessId, {
+      offlineReview: OFFLINE_REVIEW_ROLES.has(actorOf(req).role ?? ''),
     });
   }
 

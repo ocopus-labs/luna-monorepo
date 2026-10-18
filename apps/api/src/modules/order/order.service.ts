@@ -35,6 +35,7 @@ import {
   sameMoney,
   settingsVersionOf,
   tillTrackingToken,
+  OFFLINE_FLAGS,
 } from '@ocopus/domain';
 import {
   consumeOrderQuota,
@@ -238,6 +239,16 @@ import {
  * walk-in into booked revenue. `OrderController` does not pass this argument
  * at all.
  */
+/**
+ * Columns a list or KDS read leaves out (perf PR 2): the audit trail (it
+ * grows with every change, ~1.8 KB an order, and only the order detail shows
+ * it) and guest feedback. Neither is in the list contract (`OrderDto`).
+ */
+export const ORDER_LIST_OMIT = {
+  auditTrail: true,
+  feedback: true,
+} as const satisfies Prisma.OrderOmit;
+
 /** Request facts a staff route passes to `createOrder`. */
 export interface CreateOrderContext {
   ipAddress?: string;
@@ -3219,25 +3230,146 @@ export class OrderService {
     // A completion-time window lists newest-completed first.
     const byCompletion = !!(options?.completedFrom || options?.completedTo);
 
-    const [orders, total] = await Promise.all([
-      this.prisma.order.findMany({
-        where,
-        orderBy: byCompletion
-          ? [{ actualCompletionTime: 'desc' }, { createdAt: 'desc' }]
-          : { createdAt: 'desc' },
-        take: options?.limit || 50,
-        skip: options?.offset || 0,
-        include: {
-          table: { select: ORDER_TABLE_SELECT },
-          staff: {
-            select: { id: true, name: true, email: true },
-          },
-        },
-      }),
-      this.prisma.order.count({ where }),
-    ]);
-
+    const take = options?.limit || 50;
+    const skip = options?.offset || 0;
+    const rows = await this.prisma.order.findMany({
+      where,
+      orderBy: byCompletion
+        ? [{ actualCompletionTime: 'desc' }, { createdAt: 'desc' }]
+        : { createdAt: 'desc' },
+      take,
+      skip,
+      omit: ORDER_LIST_OMIT,
+    });
+    // A first page that isn't full is the whole result: no count needed.
+    const total =
+      skip === 0 && rows.length < take
+        ? rows.length
+        : await this.prisma.order.count({ where });
+    const orders = await this.withListRelations(businessId, rows);
     return { orders: presentOrdersContact(orders), total };
+  }
+
+  /**
+   * The `table` (display fields) and `staff` of listed orders, as the old
+   * `include` returned them, but read only when some row has one (perf PR 2:
+   * Prisma issued both relation queries even for an all-takeaway page) and
+   * the tables tenant-scoped.
+   */
+  private async withListRelations<
+    T extends { tableId: string | null; staffId: string | null },
+  >(
+    businessId: string,
+    rows: T[],
+  ): Promise<
+    Array<
+      T & {
+        table: Prisma.TableGetPayload<{
+          select: typeof ORDER_TABLE_SELECT;
+        }> | null;
+        staff: { id: string; name: string; email: string } | null;
+      }
+    >
+  > {
+    const ids = (key: 'tableId' | 'staffId') => [
+      ...new Set(rows.map((r) => r[key]).filter((v): v is string => !!v)),
+    ];
+    const tableIds = ids('tableId');
+    const staffIds = ids('staffId');
+    const [tables, staff] = await Promise.all([
+      tableIds.length
+        ? this.prisma.table.findMany({
+            where: { id: { in: tableIds }, restaurantId: businessId },
+            select: ORDER_TABLE_SELECT,
+          })
+        : Promise.resolve(
+            [] as Prisma.TableGetPayload<{ select: typeof ORDER_TABLE_SELECT }>[],
+          ),
+      staffIds.length
+        ? this.prisma.user.findMany({
+            where: { id: { in: staffIds } },
+            select: { id: true, name: true, email: true },
+          })
+        : Promise.resolve([] as { id: string; name: string; email: string }[]),
+    ]);
+    const tableById = new Map(tables.map((t) => [t.id, t]));
+    const staffById = new Map(staff.map((u) => [u.id, u]));
+    return rows.map((r) => ({
+      ...r,
+      table: (r.tableId && tableById.get(r.tableId)) || null,
+      staff: (r.staffId && staffById.get(r.staffId)) || null,
+    }));
+  }
+
+  /**
+   * Perf PR 2: the Orders badges in one statement, instead of a full
+   * `GET …/orders?status=pending_approval&limit=1` (four queries) per badge.
+   * `open` is what the kitchen works on (active → serving). `offlineReview`
+   * (MANAGER+ only; null for anyone else) counts orders under
+   * Orders › Offline review with something still open, by the review list's
+   * rule: a known offline flag never acknowledged, or raised again after the
+   * acknowledgement (a later `sync.command_applied` carrying it), over the
+   * same last 30 days. Counts only, no money.
+   */
+  async getOrderCounts(
+    businessId: string,
+    opts: { offlineReview: boolean },
+  ): Promise<{
+    pendingApproval: number;
+    open: number;
+    offlineReview: number | null;
+  }> {
+    const offline = opts.offlineReview
+      ? Prisma.sql`,
+        (
+          SELECT COUNT(*)::int FROM orders r
+          WHERE r.restaurant_id = ${businessId}
+            AND r.deleted_at IS NULL
+            AND r.created_at >= now() - interval '30 days'
+            AND cardinality(r.offline_flags) > 0
+            AND EXISTS (
+              SELECT 1 FROM unnest(r.offline_flags) AS f(flag)
+              WHERE f.flag = ANY(${[...OFFLINE_FLAGS]}::text[])
+                AND (
+                  NOT (f.flag = ANY(r.offline_reviewed_flags))
+                  OR (
+                    r.offline_reviewed_at IS NOT NULL
+                    AND EXISTS (
+                      SELECT 1 FROM audit_logs a
+                      WHERE a.restaurant_id = ${businessId}
+                        AND a.resource = 'order'
+                        AND a.resource_id = r.id
+                        AND a.action = 'sync.command_applied'
+                        AND a.created_at > r.offline_reviewed_at
+                        AND (a.details -> 'flags') ? f.flag
+                    )
+                  )
+                )
+            )
+        ) AS offline_review`
+      : Prisma.empty;
+    const [row] = await this.prisma.$queryRaw<
+      Array<{
+        pending_approval: number;
+        open: number;
+        offline_review?: number;
+      }>
+    >(Prisma.sql`
+      SELECT
+        COUNT(*) FILTER (WHERE o.status = 'pending_approval')::int AS pending_approval,
+        COUNT(*) FILTER (WHERE o.status IN ('active', 'preparing', 'ready', 'serving'))::int AS open
+        ${offline}
+      FROM orders o
+      WHERE o.restaurant_id = ${businessId}
+        AND o.deleted_at IS NULL
+        AND o.status IN ('pending_approval', 'active', 'preparing', 'ready', 'serving')`);
+    return {
+      pendingApproval: Number(row?.pending_approval ?? 0),
+      open: Number(row?.open ?? 0),
+      offlineReview: opts.offlineReview
+        ? Number(row?.offline_review ?? 0)
+        : null,
+    };
   }
 
   /**
@@ -3406,7 +3538,7 @@ export class OrderService {
     opts?: { excludePendingApproval?: boolean },
   ) {
     const kitchenView = !!stationId || opts?.excludePendingApproval === true;
-    const rows = await this.prisma.order.findMany({
+    const found = await this.prisma.order.findMany({
       where: {
         restaurantId: businessId,
         status: {
@@ -3417,13 +3549,9 @@ export class OrderService {
         deletedAt: null,
       },
       orderBy: { createdAt: 'desc' },
-      include: {
-        table: { select: ORDER_TABLE_SELECT },
-        staff: {
-          select: { id: true, name: true, email: true },
-        },
-      },
+      omit: ORDER_LIST_OMIT,
     });
+    const rows = await this.withListRelations(businessId, found);
     // Contact masked before any branch (compliance PR-2).
     const orders = presentOrdersContact(rows);
 
