@@ -3,6 +3,7 @@
   import { Alert, Button, Checkbox, Field, Icon, Sheet } from '@ocopus/ui';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
+  import { storePath } from '$lib/guest-host';
   import { holdNoticeAcceptance, signInWithGoogle } from './customer.svelte';
 
   /**
@@ -44,7 +45,7 @@
     holdNoticeAcceptance();
     try {
       const path = page.url.pathname + page.url.search;
-      await signInWithGoogle(path, `/order-online/${page.params.slug ?? ''}`);
+      await signInWithGoogle(path, storePath(`/order-online/${page.params.slug ?? ''}`));
     } catch {
       error = 'Google sign-in isn’t available right now. Try again in a moment.';
       busy = false;

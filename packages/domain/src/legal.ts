@@ -355,6 +355,8 @@ export const NON_PROVIDER_ENV: readonly string[] = [
   'FIELD_ENCRYPTION_',
   // Where privacy requests and their alerts go (compliance PR-4).
   'GRIEVANCE_OFFICER_EMAIL',
+  // The guest domain's origin (PR D1).
+  'GUEST_ORIGIN',
   'HTTP_',
   'LOG_LEVELS',
   'MARKETING_URL',

@@ -37,6 +37,22 @@ export const publicEnvSchema = z.object({
    */
   PUBLIC_MARKETING_URL: optionalUrl.default(''),
   /**
+   * The guest domain (PR D1, domains-plan §3; placeholder
+   * `https://luna.menu`): table QR ordering, online ordering and tracking.
+   * On this host the web server serves only the guest pages, at short paths
+   * (`/t/<code>`, `/<slug>`, `/<slug>/<table>`, `/track/<token>`), and
+   * forwards their `/api` calls to the API itself (`$lib/server/guest-proxy`).
+   * Must match the API's `GUEST_ORIGIN`. Empty: one origin serves
+   * everything, exactly as before.
+   */
+  PUBLIC_GUEST_ORIGIN: optionalUrl.default(''),
+  /**
+   * The staff app's public origin (e.g. `https://app.luna.com`), for guest
+   * links the app shows when no guest origin is set and for the guest host's
+   * own links back to the app. Empty: the page's origin.
+   */
+  PUBLIC_APP_ORIGIN: optionalUrl.default(''),
+  /**
    * Map tiles for the delivery pin (PRD 06 ONL-FR-65), a Leaflet URL template.
    * Defaults to OpenStreetMap's public tiles: fine for dev, not for heavy
    * commercial traffic; point it at a paid host (MapTiler, Stadia, Protomaps)
@@ -139,6 +155,13 @@ export const serverEnvSchema = z.object({
       message: 'must be comma-separated SHA-256 fingerprints like AA:BB:…:FF (32 bytes)',
     })
     .default([]),
+  /**
+   * PR D1: `on` makes the app host answer guest page URLs (`/order/…`,
+   * `/order-online/…`, `/t/…`, `/privacy/<slug>`) with a 301 to the same
+   * page on `PUBLIC_GUEST_ORIGIN`. Leave `off` (default) until the guest
+   * domain's DNS and TLS are live; old links work on both hosts either way.
+   */
+  GUEST_REDIRECT: z.enum(['on', 'off']).default('off'),
 });
 
 export type PublicEnv = z.infer<typeof publicEnvSchema>;

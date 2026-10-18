@@ -4,6 +4,7 @@
   import { Button, Icon, cn, type IconName } from '@ocopus/ui';
   import type { GuestCallsState } from './guest-calls.svelte';
   import { money } from './customer.svelte';
+  import { storePath } from '$lib/guest-host';
 
   /**
    * The quiet strip under the store header while a call is live (restroiq-
@@ -17,7 +18,7 @@
     payHref?: (trackingToken: string) => string;
     class?: string;
   }
-  let { calls, payHref = (t) => `/order/track/${encodeURIComponent(t)}#pay`, class: className }: Props = $props();
+  let { calls, payHref = (t) => storePath(`/order/track/${encodeURIComponent(t)}#pay`), class: className }: Props = $props();
 
   const now = useNow(1000);
   const timer = (createdAt: string) => {

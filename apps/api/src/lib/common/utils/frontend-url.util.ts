@@ -100,3 +100,37 @@ export function isFrontendUrl(url: string): boolean {
     }
   });
 }
+
+/**
+ * The guest origin (PR D1, domains-plan §3): where table QR ordering, online
+ * ordering and tracking live, a registrable domain of its own (placeholder
+ * `https://luna.menu`), from `GUEST_ORIGIN`. Unset (development, the
+ * preview): {@link primaryFrontendUrl}, so every guest link stays on the one
+ * app origin exactly as before. No trailing slash.
+ */
+export function guestOrigin(): string {
+  const configured = originList(process.env.GUEST_ORIGIN ?? '')[0];
+  return configured ?? primaryFrontendUrl();
+}
+
+/**
+ * True when `url` is on a frontend origin or the guest origin. For return
+ * addresses a guest page hands us (a payment `returnUrl`): the guest pages
+ * may run on either. Same parsing rules as {@link isFrontendUrl}.
+ */
+export function isGuestFacingUrl(url: string): boolean {
+  if (isFrontendUrl(url)) return true;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+  if (parsed.username || parsed.password) return false;
+  try {
+    return new URL(guestOrigin()).origin === parsed.origin;
+  } catch {
+    return false;
+  }
+}

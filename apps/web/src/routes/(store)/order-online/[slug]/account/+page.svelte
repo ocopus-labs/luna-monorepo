@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
+  import { storePath } from '$lib/guest-host';
   import {
     Alert,
     Button,
@@ -50,7 +51,7 @@
   const store = onlineStore();
   const config = $derived(store.config);
   const { menu, cart, slug } = store;
-  const storeHref = `/order-online/${slug}`;
+  const storeHref = storePath(`/order-online/${slug}`);
 
   type Load<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'error' };
   let profile = $state<Load<CustomerProfile>>({ state: 'loading' });
@@ -152,7 +153,7 @@
     try {
       const r = await reorder(c, o.id);
       if (r.slug && r.slug !== slug) {
-        await goto(`/order-online/${r.slug}`);
+        await goto(storePath(`/order-online/${r.slug}`));
         return;
       }
       note = applyReorder(cart, menu, r);
@@ -343,7 +344,7 @@
                   </ul>
                   <div class="mt-3 flex flex-wrap gap-2">
                     {#if o.trackingToken}
-                      <Button size="sm" href={trackerPath(o.trackingToken)}>Track order</Button>
+                      <Button size="sm" href={storePath(trackerPath(o.trackingToken))}>Track order</Button>
                     {/if}
                     <Button size="sm" variant="outline" onclick={() => doReorder(o)}>Order again</Button>
                   </div>
@@ -399,7 +400,7 @@
         <ul class="mt-2 divide-y divide-border">
           {#each [...points.value].sort((x, y) => (x.restaurantSlug === slug ? -1 : y.restaurantSlug === slug ? 1 : 0)) as p (p.restaurantSlug)}
             <li class="flex items-center justify-between py-3">
-              <a class="inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline" href={`/order-online/${p.restaurantSlug}`}>{p.restaurantName}</a>
+              <a class="inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline" href={storePath(`/order-online/${p.restaurantSlug}`)}>{p.restaurantName}</a>
               <span class="tabular-nums">{p.points} pts{p.tier ? ` · ${p.tier}` : ''}</span>
             </li>
           {/each}

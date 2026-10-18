@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { storePath } from '$lib/guest-host';
   import CallStaffButton from '$lib/store/CallStaffButton.svelte';
   import CallStrip from '$lib/store/CallStrip.svelte';
   import { GuestCallsState } from '$lib/store/guest-calls.svelte';
@@ -67,7 +68,9 @@
   });
 
   const checkoutHref = $derived(
-    `/order/${encodeURIComponent(slug)}/${encodeURIComponent(table)}/checkout${tableToken ? `?t=${encodeURIComponent(tableToken)}` : ''}`,
+    storePath(
+      `/order/${encodeURIComponent(slug)}/${encodeURIComponent(table)}/checkout${tableToken ? `?t=${encodeURIComponent(tableToken)}` : ''}`,
+    ),
   );
 </script>
 

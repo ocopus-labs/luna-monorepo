@@ -71,20 +71,14 @@ export function registerQrTools(server: McpServer, ctx: McpContext) {
   ) {
     server.tool(
       'generate-table-qr',
-      "Generate and persist the ordering QR code for a single table. Overwrites that table's stored qrCode.",
+      'Create the ordering QR code for a single table when it has none, and return its short link (<guest origin>/t/<code>) and image. An existing code is returned unchanged; printed codes keep working.',
       {
         tableId: z.string().describe('The table UUID'),
-        baseUrl: z
-          .string()
-          .describe(
-            'Public base URL the QR should point at, e.g. https://order.example.com (no trailing path)',
-          ),
       },
-      async ({ tableId, baseUrl }) => {
+      async ({ tableId }) => {
         const result = await ctx.qrService.generateTableQr(
           ctx.businessId,
           tableId,
-          baseUrl,
         );
         await ctx.audit('qr.table_generate', 'qr', tableId);
         return {
@@ -140,20 +134,11 @@ export function registerQrTools(server: McpServer, ctx: McpContext) {
   ) {
     server.tool(
       'generate-all-table-qrs',
-      'DESTRUCTIVE BULK WRITE. Regenerates and overwrites the stored QR code on EVERY table in the business. Any previously printed QR that pointed at a different base URL stops matching what is stored.',
-      {
-        baseUrl: z
-          .string()
-          .describe(
-            'Public base URL the QR codes should point at, e.g. https://order.example.com',
-          ),
-      },
-      async ({ baseUrl }) => {
-        const result = await ctx.qrService.generateAllTableQrs(
-          ctx.businessId,
-          baseUrl,
-        );
-        await ctx.audit('qr.table_generate_all', 'qr', null, { baseUrl });
+      'BULK WRITE. Creates ordering QR codes for every table in the business that has none. Tables that already have a code keep it unchanged.',
+      {},
+      async () => {
+        const result = await ctx.qrService.generateAllTableQrs(ctx.businessId);
+        await ctx.audit('qr.table_generate_all', 'qr', null);
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
         };

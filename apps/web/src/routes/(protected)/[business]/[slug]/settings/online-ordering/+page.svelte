@@ -26,10 +26,10 @@
     Switch,
     toast,
   } from '@ocopus/ui';
-  import { browser } from '$app/environment';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
+  import { absoluteGuestLink } from '$lib/guest-host';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import {
@@ -129,7 +129,8 @@
       !readiness.data.ready,
   );
 
-  const storeUrl = $derived(browser ? `${location.origin}/order-online/${ws.slug}` : `/order-online/${ws.slug}`);
+  // On the guest domain when one is set (PR D1), else this origin as before.
+  const storeUrl = $derived(absoluteGuestLink(`/order-online/${ws.slug}`));
   let qrWrap = $state<HTMLElement | null>(null);
   async function downloadQr() {
     const svg = qrWrap?.querySelector('svg');

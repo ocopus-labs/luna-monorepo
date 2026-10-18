@@ -1592,6 +1592,10 @@ model Table {
   /// Secret in the table's QR URL (`?t=`). Stable until an explicit rotate
   /// (BE-TBL-05, Q57); null on tables whose code predates it.
   qrToken         String?         @unique @map("qr_token")
+  /// The printed QR's short link code (`<GUEST_ORIGIN>/t/<code>`, PR D1): 8
+  /// Crockford base32 characters, unique, permanent. Rotating `qrToken`
+  /// leaves it alone; the resolver (`GET /public/qr/:code`) adds the token.
+  shortCode       String          @unique @default(dbgenerated("luna_table_short_code()")) @map("short_code")
   /// The room/floor the table stands in. Null only for tables created
   /// outside the API; deleting an area with tables is refused (409).
   areaId          String?         @map("area_id")

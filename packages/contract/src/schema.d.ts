@@ -7340,9 +7340,30 @@ export interface paths {
         /**
          * The table's QR code; created only when it has none. An existing code is
          *     returned unchanged (`created: false`), so printed codes keep working
-         *     (BE-TBL-05, Q57).
+         *     (BE-TBL-05, Q57). The link is the short link `<GUEST_ORIGIN>/t/<code>`.
          */
         post: operations["QrController_generateTableQr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/qr/table/{tableId}/reissue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the table's printed code (MANAGER+, audited `table.qr_reissued`):
+         *     a new short link and a new token. The code on the table stops working at
+         *     once; print the new one (PR D1).
+         */
+        post: operations["QrController_reissueTableQr"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7359,9 +7380,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * New URL for one table (MANAGER+, audited `table.qr_rotated`). The old
-         *     printed code stops working: QR orders with its token get 403
-         *     `TABLE_QR_INVALID`.
+         * New QR token for one table (MANAGER+, audited `table.qr_rotated`). Links
+         *     carrying the old token stop working (QR orders with it get 403
+         *     `TABLE_QR_INVALID`); the printed short link stays and opens the table
+         *     with the new token (PR D1).
          */
         post: operations["QrController_rotateTableQr"];
         delete?: never;
@@ -10102,6 +10124,22 @@ export interface paths {
         put?: never;
         /** Cancel this device's own call. Someone else's call is a 404. */
         post: operations["ServiceRequestPublicController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/qr/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicQrController_resolve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -20082,6 +20120,17 @@ export interface components {
             message: string;
             template: components["schemas"]["ShiftTemplateDto"];
         };
+        ShortLinkTargetDto: {
+            /** @description The business's slug (the guest menu is `/order/<slug>/<tableNumber>`). */
+            slug: string;
+            /** @description The table's number, as in the menu URL. */
+            tableNumber: string;
+            /**
+             * @description The table's current QR token (`?t=`), or null for a table whose code
+             *     predates tokens (its menu opens without one).
+             */
+            token: string | null;
+        };
         SplitOrderDto: {
             itemIds: string[];
             targetTableId: string;
@@ -24137,7 +24186,7 @@ export interface operations {
         parameters: {
             query?: {
                 businessId?: string;
-                sortBy?: "createdAt" | "dueAt";
+                sortBy?: "createdAt" | "receivedAt" | "dueAt";
                 status?: "open" | "completed" | "pending_verification" | "in_progress" | "rejected" | "withdrawn";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
@@ -34526,7 +34575,7 @@ export interface operations {
     BusinessPrivacyRequestController_list: {
         parameters: {
             query?: {
-                sortBy?: "createdAt" | "dueAt";
+                sortBy?: "createdAt" | "receivedAt" | "dueAt";
                 status?: "open" | "completed" | "pending_verification" | "in_progress" | "rejected" | "withdrawn";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
@@ -35034,6 +35083,26 @@ export interface operations {
         requestBody?: never;
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    QrController_reissueTableQr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                tableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -39345,6 +39414,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CancelServiceRequestResponseDto"];
+                };
+            };
+        };
+    };
+    PublicQrController_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShortLinkTargetDto"];
                 };
             };
         };

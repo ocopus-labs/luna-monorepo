@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 777,
+  "routeCount": 779,
   "routes": [
     {
       "method": "GET",
@@ -13827,6 +13827,34 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/business/:businessId/qr/table/:tableId/reissue",
+      "routePath": "/business/:businessId/qr/table/:tableId/reissue",
+      "controller": "QrController",
+      "handler": "reissueTableQr",
+      "file": "src/modules/qr/qr.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "qr-ordering"
+      ],
+      "plan": "qr-ordering",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/business/:businessId/qr/table/:tableId/rotate",
       "routePath": "/business/:businessId/qr/table/:tableId/rotate",
       "controller": "QrController",
@@ -19058,6 +19086,36 @@
         "medium": {
           "ttl": 60000,
           "limit": 5
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/qr/:code",
+      "routePath": "/public/qr/:code",
+      "controller": "PublicQrController",
+      "handler": "resolve",
+      "file": "src/modules/qr/public-qr.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 1000,
+          "limit": 10
+        },
+        "long": {
+          "ttl": 60000,
+          "limit": 60
         }
       },
       "skipThrottle": false,

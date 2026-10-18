@@ -10,7 +10,6 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { QrService } from './qr.service';
 import { ApiOkResponse } from '@nestjs/swagger';
@@ -25,15 +24,11 @@ import {
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { primaryFrontendUrl } from 'src/lib/common/utils';
 
 @Controller('business/:businessId/qr')
 @UsePipes(new ValidationPipe({ transform: true }))
 export class QrController {
-  constructor(
-    private readonly qrService: QrService,
-    private readonly configService: ConfigService,
-  ) {}
+  constructor(private readonly qrService: QrService) {}
 
   @Get('settings')
   @BusinessRoles(
@@ -92,7 +87,7 @@ export class QrController {
   /**
    * The table's QR code; created only when it has none. An existing code is
    * returned unchanged (`created: false`), so printed codes keep working
-   * (BE-TBL-05, Q57).
+   * (BE-TBL-05, Q57). The link is the short link `<GUEST_ORIGIN>/t/<code>`.
    */
   @Post('table/:tableId')
   @RequireBusinessFeature('qr-ordering')
@@ -106,13 +101,7 @@ export class QrController {
     @Param('businessId') businessId: string,
     @Param('tableId') tableId: string,
   ) {
-    const baseUrl = primaryFrontendUrl();
-    const result = await this.qrService.generateTableQr(
-      businessId,
-      tableId,
-      baseUrl,
-    );
-    return result;
+    return this.qrService.generateTableQr(businessId, tableId);
   }
 
   /** Creates codes for tables without one; never changes an existing URL. */
@@ -125,18 +114,14 @@ export class QrController {
     USER_ROLES.MANAGER,
   )
   async generateAllTableQrs(@Param('businessId') businessId: string) {
-    const baseUrl = primaryFrontendUrl();
-    const result = await this.qrService.generateAllTableQrs(
-      businessId,
-      baseUrl,
-    );
-    return result;
+    return this.qrService.generateAllTableQrs(businessId);
   }
 
   /**
-   * New URL for one table (MANAGER+, audited `table.qr_rotated`). The old
-   * printed code stops working: QR orders with its token get 403
-   * `TABLE_QR_INVALID`.
+   * New QR token for one table (MANAGER+, audited `table.qr_rotated`). Links
+   * carrying the old token stop working (QR orders with it get 403
+   * `TABLE_QR_INVALID`); the printed short link stays and opens the table
+   * with the new token (PR D1).
    */
   @Post('table/:tableId/rotate')
   @HttpCode(HttpStatus.OK)
@@ -152,12 +137,29 @@ export class QrController {
     @Param('tableId') tableId: string,
     @Session() session: UserSession,
   ) {
-    return this.qrService.rotateTableQr(
-      businessId,
-      tableId,
-      primaryFrontendUrl(),
-      session.user.id,
-    );
+    return this.qrService.rotateTableQr(businessId, tableId, session.user.id);
+  }
+
+  /**
+   * Replace the table's printed code (MANAGER+, audited `table.qr_reissued`):
+   * a new short link and a new token. The code on the table stops working at
+   * once; print the new one (PR D1).
+   */
+  @Post('table/:tableId/reissue')
+  @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('qr-ordering')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async reissueTableQr(
+    @Param('businessId') businessId: string,
+    @Param('tableId') tableId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.qrService.reissueTableQr(businessId, tableId, session.user.id);
   }
 
   /**

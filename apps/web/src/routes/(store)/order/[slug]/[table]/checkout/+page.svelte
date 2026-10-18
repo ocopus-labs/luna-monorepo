@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { storePath } from '$lib/guest-host';
   import { Alert, Button, Field, Input, Spinner } from '@ocopus/ui';
   import {
     ApiError,
@@ -31,7 +32,9 @@
   const { cart, slug, table, tableToken } = store;
   const info = $derived(store.info);
   const currency = $derived(info.business.currency);
-  const menuHref = `/order/${encodeURIComponent(slug)}/${encodeURIComponent(table)}${tableToken ? `?t=${encodeURIComponent(tableToken)}` : ''}`;
+  const menuHref = storePath(
+    `/order/${encodeURIComponent(slug)}/${encodeURIComponent(table)}${tableToken ? `?t=${encodeURIComponent(tableToken)}` : ''}`,
+  );
   const attempts = attemptStore(browserStorage(), `table:${slug}:${table}`);
 
   let name = $state('');
@@ -105,7 +108,7 @@
     } catch {
       // Storage blocked: the tracker just doesn't offer "Order more".
     }
-    await goto(`${trackerPath(trackingToken)}?placed=1`, { replaceState: true });
+    await goto(storePath(`${trackerPath(trackingToken)}?placed=1`), { replaceState: true });
   }
 
   async function place() {

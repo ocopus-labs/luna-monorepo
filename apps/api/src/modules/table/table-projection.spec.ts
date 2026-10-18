@@ -249,3 +249,67 @@ describe('who may read a stored table QR code', () => {
     expect(roles).not.toContain(USER_ROLES.ACCOUNTANT);
   });
 });
+
+describe('short links on table responses (PR D1)', () => {
+  const env = {
+    FRONTEND_URL: process.env.FRONTEND_URL,
+    GUEST_ORIGIN: process.env.GUEST_ORIGIN,
+  };
+  afterEach(() => {
+    for (const [k, v] of Object.entries(env)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
+  function withCode() {
+    const service = {
+      findByIdOrFail: jest
+        .fn()
+        .mockResolvedValue({ ...row(), shortCode: 'K7Q2M9XD' }),
+    };
+    return new TableController(service as never);
+  }
+
+  it('MANAGER+ gets the short link on the guest origin as the QR link; the code is never a field', async () => {
+    process.env.GUEST_ORIGIN = 'https://luna.menu';
+    const res = (await withCode().findById(
+      'r-1',
+      member('manager'),
+      't-1',
+      session,
+    )) as { table: Record<string, unknown> };
+    expect(res.table.qrCode).toEqual({
+      url: 'https://luna.menu/t/K7Q2M9XD',
+      generatedAt: '2026-10-01T00:00:00.000Z',
+    });
+    expect(res.table).not.toHaveProperty('shortCode');
+  });
+
+  it('without GUEST_ORIGIN the short link is on the app origin', async () => {
+    delete process.env.GUEST_ORIGIN;
+    process.env.FRONTEND_URL = 'https://app.example.in';
+    const res = (await withCode().findById(
+      'r-1',
+      member('restaurant_owner'),
+      't-1',
+      session,
+    )) as unknown as { table: { qrCode: { url: string } } };
+    expect(res.table.qrCode.url).toBe('https://app.example.in/t/K7Q2M9XD');
+  });
+
+  it.each(['staff', 'accountant'])(
+    '%s never sees the short code or link',
+    async (role) => {
+      const res = await withCode().findById(
+        'r-1',
+        member(role),
+        't-1',
+        session,
+      );
+      const json = JSON.stringify(res);
+      expect(json).not.toContain('K7Q2M9XD');
+      expect(json).not.toContain('qrCode');
+    },
+  );
+});

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { storePath } from '$lib/guest-host';
   import { Alert, SegmentedControl } from '@ocopus/ui';
   import {
     ApiError,
@@ -78,7 +79,7 @@
   checkoutLabel={closed ? (status.closedLabel ?? 'Closed') : 'Check out'}
   checkoutDisabled={closed}
   showDelivery={cart.cart.orderType === 'delivery'}
-  onCheckout={() => goto(`/order-online/${slug}/checkout`)}
+  onCheckout={() => goto(storePath(`/order-online/${slug}/checkout`))}
   {quickActions}
 >
   {#snippet top()}
@@ -110,7 +111,7 @@
   {#snippet footer()}
     <StoreFooter
       name={config.business.name}
-      accountHref={`/order-online/${slug}/account`}
+      accountHref={storePath(`/order-online/${slug}/account`)}
       signedIn={!!customer.user}
     />
   {/snippet}

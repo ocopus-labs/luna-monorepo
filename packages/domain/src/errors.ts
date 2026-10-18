@@ -1056,6 +1056,12 @@ export const ERROR_CODES = {
     description:
       'The table QR code was rotated (or the link is incomplete): the `tableToken` does not match the table. Scan the code on the table again.',
   },
+  QR_CODE_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'tables',
+    description:
+      'A printed short link (`/t/<code>`, `GET /public/qr/:code`, PR D1) names no live table: malformed, unknown, a table whose code was never generated, or a deleted business. Always the same 404, so codes can not be enumerated. Show "This QR code is not in use" and suggest asking the staff.',
+  },
   // ── QR anti-abuse (BE-OO-25..30) ──────────────────────────────────────
   TABLE_NOT_SEATED: {
     httpStatus: 409,

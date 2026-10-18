@@ -259,6 +259,32 @@ export async function acceptCustomerNotice(
   await unwrap(c.api.POST('/api/v1/customer-auth/me/notice', { body }));
 }
 
+/** Where a printed short link (`/t/<code>`, PR D1) goes. */
+export interface ShortLinkTarget {
+  readonly slug: string;
+  readonly tableNumber: string;
+  /** The table's current QR token; null for a code that predates tokens. */
+  readonly token: string | null;
+}
+
+/**
+ * Resolve a printed short link (public, throttled). A code that isn't in use
+ * is a 404 `QR_CODE_NOT_FOUND`, the same for every miss.
+ */
+export async function resolveShortLink(c: PolicyClient, code: string): Promise<ShortLinkTarget> {
+  const raw = await unwrap(c.api.GET('/api/v1/public/qr/{code}', { params: { path: { code } } }));
+  return { slug: raw.slug, tableNumber: raw.tableNumber, token: raw.token ?? null };
+}
+
+/**
+ * The guest menu path for a resolved short link (`/order/<slug>/<table>?t=`),
+ * the same URL a long printed code carries.
+ */
+export function shortLinkMenuPath(target: ShortLinkTarget): string {
+  const base = `/order/${encodeURIComponent(target.slug)}/${encodeURIComponent(target.tableNumber)}`;
+  return target.token ? `${base}?t=${encodeURIComponent(target.token)}` : base;
+}
+
 /** The guest notice Luna hosts for a restaurant (public). */
 export async function fetchGuestPrivacy(c: PolicyClient, slug: string): Promise<GuestPrivacy> {
   return parseGuestPrivacy(

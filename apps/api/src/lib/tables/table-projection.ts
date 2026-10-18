@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { canReadTableQr, toStaffTable } from '@ocopus/domain';
+import { shortTableUrl } from './table-short-code';
 
 /**
  * The table columns an order carries (`ORDER_TABLE_FIELDS` in
@@ -28,7 +29,26 @@ export const ORDER_TABLE_INCLUDE = {
  * returns table rows.
  */
 export function presentTable<T>(table: T, role: string | null | undefined): T {
-  return toStaffTable(table, { withQr: canReadTableQr(role) });
+  const presented = toStaffTable(table, { withQr: canReadTableQr(role) });
+  return withShortQrUrl(table, presented);
+}
+
+/**
+ * The printed link is the table's short link (PR D1): a table with a code
+ * shows `<GUEST_ORIGIN>/t/<shortCode>`, whatever URL was stored when the
+ * code was first generated (the stored long URL keeps working). The short
+ * code itself is never a field of the response.
+ */
+function withShortQrUrl<T>(source: T, presented: T): T {
+  const shortCode = (source as { shortCode?: unknown } | null)?.shortCode;
+  const qr = (presented as { qrCode?: unknown } | null)?.qrCode;
+  if (typeof shortCode !== 'string' || !qr || typeof qr !== 'object') {
+    return presented;
+  }
+  return {
+    ...presented,
+    qrCode: { ...qr, url: shortTableUrl(shortCode) },
+  };
 }
 
 /** {@link presentTable} over a list. */
