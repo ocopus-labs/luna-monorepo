@@ -1551,7 +1551,17 @@ describe('GST: POS orders use the tax regime and each item own rate', () => {
       regionCode: '29',
       defaultTaxRate: 18,
     });
-    ctx.db.restaurants[0].settings = { taxRate: '5' };
+    // quoteOrder and createOrder read the tax settings off the outlet row
+    // (perf PR 2), so they live where the database keeps them.
+    ctx.db.restaurants[0].settings = {
+      taxRate: '5',
+      tax: {
+        enabled: true,
+        regime: 'gst_india',
+        regionCode: '29',
+        defaultTaxRate: 18,
+      },
+    };
     const body = {
       orderType: 'takeaway',
       items: [

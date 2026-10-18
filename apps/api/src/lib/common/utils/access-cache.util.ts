@@ -7,6 +7,10 @@ import {
   type EntitlementPrisma,
 } from 'src/lib/billing/entitlement';
 import {
+  orderQuotaHintOf,
+  type OrderQuotaHint,
+} from 'src/lib/billing/order-quota';
+import {
   resolveBusinessMembership,
   type BusinessMembership,
   type MembershipPrisma,
@@ -343,6 +347,12 @@ export interface BusinessAccessState {
    * erased. Routes marked `@AllowClosingBusiness()` (exports, cancel) run.
    */
   closing?: boolean;
+  /**
+   * Perf PR 2: the plan's monthly order limit and until when it holds, so
+   * the order counter needn't resolve the plan inside the order transaction.
+   * Same lifetime and invalidation as `tier` (`invalidateBusinessBilling`).
+   */
+  orderQuota?: OrderQuotaHint;
 }
 
 /**
@@ -502,6 +512,7 @@ export async function loadBusinessAccessState(
     featureGraceExpiresAt: restaurant.featureGraceExpiresAt ?? null,
     status: restaurant.status ?? 'active',
     tier: entitlement.tier,
+    orderQuota: orderQuotaHintOf(entitlement),
     ...(isBusinessClosing(restaurant) && { closing: true }),
   };
   await cache.set(key, state, ACCESS_CACHE_TTL_MS);

@@ -83,7 +83,18 @@ function setup(settings: Record<string, unknown> = {}) {
       findUnique: jest.fn().mockResolvedValue({
         currency: 'INR',
         type: 'restaurant',
-        settings: { serviceCharge: 10, ...settings },
+        // Tax settings ride on the outlet row createOrder reads once (perf
+        // PR 2); taxService.getSettings below serves the other readers.
+        settings: {
+          serviceCharge: 10,
+          tax: {
+            enabled: true,
+            regime: 'gst_india',
+            regionCode: '29',
+            defaultTaxRate: 5,
+          },
+          ...settings,
+        },
         enabledFeatures: [],
         timezone: 'Asia/Kolkata',
       }),

@@ -149,6 +149,8 @@ export class OrderController {
         ipAddress: req.ip,
         userAgent: req.headers['user-agent'],
         actorRole: req.businessUser?.role,
+        // The plan limit from the cached access state the guard loaded.
+        quota: req.businessUser?.restaurant?.orderQuota ?? null,
       },
     );
   }

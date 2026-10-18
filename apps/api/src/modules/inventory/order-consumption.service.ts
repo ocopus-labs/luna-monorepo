@@ -15,7 +15,7 @@ import {
   type StockSnapshot,
 } from 'src/lib/inventory';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
-import { loadInventoryFlags } from './inventory-flags';
+import { loadInventoryFlags, type InventoryFlags } from './inventory-flags';
 import { loadCatalogRecipes, recipeBookOf } from './recipe-book';
 import { postMovements } from './stock-ledger';
 import {
@@ -66,12 +66,14 @@ export class OrderConsumptionService {
     channel: AvailabilityChannel,
     lines: readonly SellableLine[],
     menuItems: ReadonlyMap<string, SellableMenuItem>,
+    knownFlags?: InventoryFlags,
   ): Promise<{ overridden: number[] }> {
     return this.availability.checkLines(
       restaurantId,
       channel,
       lines,
       menuItems,
+      knownFlags,
     );
   }
 
@@ -85,8 +87,13 @@ export class OrderConsumptionService {
     orderId: string,
     actor: { userId: string | null; name: string | null },
     removed: readonly ConsumableLine[] = [],
+    /**
+     * The business's flags when the caller read its row earlier in the same
+     * request (perf PR 2: the order create reads the restaurant once).
+     */
+    knownFlags?: InventoryFlags,
   ): Promise<ReconcileResult> {
-    const flags = await loadInventoryFlags(tx, restaurantId);
+    const flags = knownFlags ?? (await loadInventoryFlags(tx, restaurantId));
     const order = await tx.order.findFirst({
       where: { id: orderId, restaurantId },
       select: {

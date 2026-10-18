@@ -427,6 +427,17 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         }
         return { count: hit.length };
       }),
+      // `UPDATE … RETURNING`: the same one-step WHERE + SET as updateMany.
+      updateManyAndReturn: jest.fn(async (args: Row) => {
+        const hit = rows().filter((x) => matches(table, x, args.where));
+        for (const r of hit) {
+          const next = { ...r };
+          applyData(next, args.data);
+          assertUnique(table, next, r);
+          Object.assign(r, next);
+        }
+        return hit.map((r) => withIncludes(r, undefined, args.select));
+      }),
       upsert: jest.fn(async (args: Row) => {
         const r = rows().find((x) => matches(table, x, args.where));
         if (r) {

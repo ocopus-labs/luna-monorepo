@@ -8,6 +8,7 @@
  * The spec that uses it must stub the same sibling services and barrels as
  * `order-money.spec.ts` (jest.mock is hoisted per spec file).
  */
+import { AsyncLocalStorage } from 'async_hooks';
 import { createHash, generateKeyPairSync, sign, type KeyObject } from 'crypto';
 import { Prisma } from '@prisma/client';
 import {
@@ -247,8 +248,13 @@ export function createSyncEnv(
         settings: {
           taxRate: '5',
           ...(opts.invoicing && {
+            // Tax at the same 5% the flat rate charges: createOrder reads
+            // these off the row (perf PR 2), so they must agree with what
+            // the specs price (80 + 5% = 84).
             tax: {
               enabled: true,
+              regime: 'custom',
+              defaultTaxRate: 5,
               invoicePrefix: 'INV',
               financialYearStart: 4,
             },
@@ -396,7 +402,27 @@ export function createSyncEnv(
   const outOfStock = new Set<string>();
   let failNext = 0;
   const origTx = client.$transaction.bind(client);
-  client.$transaction = async (cb: (tx: unknown) => Promise<unknown>) => {
+  // Transactions run one at a time, as Postgres would serialise two that
+  // touch the same rows (the unique command id, the order's row lock). The
+  // in-memory store has no isolation: two interleaved transactions would see
+  // each other's uncommitted writes and one's rollback would erase the
+  // other's, so concurrency specs (the hub/direct race) depended on how many
+  // awaits each path happened to take. A transaction opened inside another
+  // joins it.
+  let txTail: Promise<void> = Promise.resolve();
+  const inTx = new AsyncLocalStorage<true>();
+  const serialised = <T>(run: () => Promise<T>): Promise<T> => {
+    if (inTx.getStore()) return run();
+    const prev = txTail;
+    let release!: () => void;
+    txTail = new Promise<void>((r) => (release = r));
+    return prev
+      .then(() => inTx.run(true, run))
+      .finally(() => release());
+  };
+  client.$transaction = (cb: (tx: unknown) => Promise<unknown>) =>
+    serialised(() => runTx(cb));
+  const runTx = async (cb: (tx: unknown) => Promise<unknown>) => {
     const snap = clone(side);
     try {
       return await origTx(async (tx: unknown) => {
@@ -758,6 +784,28 @@ export function createSyncEnv(
       }),
     } as never,
   );
+  // Read committed, coarsely: a statement outside any transaction waits for
+  // the transactions in flight to finish, so it never sees (or acts on) a
+  // write that may still roll back. Postgres gives the race specs this for
+  // free; the in-memory store needs it spelt out.
+  const settled = <A extends unknown[], R>(fn: (...a: A) => R) =>
+    function (this: unknown, ...a: A) {
+      if (inTx.getStore()) return fn.apply(this, a);
+      return txTail.then(() => fn.apply(this, a));
+    };
+  for (const [key, value] of Object.entries(client)) {
+    if (key === '$transaction') continue;
+    if (typeof value === 'function') {
+      client[key] = settled(value as (...a: unknown[]) => unknown);
+    } else if (value && typeof value === 'object') {
+      for (const [op, fn] of Object.entries(value as Row)) {
+        if (typeof fn === 'function') {
+          (value as Row)[op] = settled(fn as (...a: unknown[]) => unknown);
+        }
+      }
+    }
+  }
+
   // OFF-07: the in-process events the sync path emits (owner alerts).
   const events = { emit: jest.fn() };
   const sync = new SyncService(

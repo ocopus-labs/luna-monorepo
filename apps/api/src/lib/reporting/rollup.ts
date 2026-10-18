@@ -40,8 +40,8 @@ import {
  *
  * Writes: every order/payment transaction that can move a day's figures
  * appends a `sales_daily_events` row for the affected business days
- * (`markOrderSalesDays`), under a SAVEPOINT so a failure there (or the
- * table not existing yet) never blocks the order or the refund. The
+ * (`markOrderSalesDays`), one statement in the writer's own transaction
+ * (it was savepointed while the table was being rolled out). The
  * processor recomputes a day once it has been quiet for 30 s, and the
  * nightly repair recomputes yesterday and the day before at 04:00 business
  * time whatever happened.
@@ -75,11 +75,14 @@ const MAX_LIVE_RUNS = 8;
  * refund or payment being recorded now), all on the business's clock.
  * Over-marking is harmless (a recompute is idempotent).
  *
- * Runs inside the caller's transaction under a SAVEPOINT: if the insert
- * fails (the table isn't migrated yet, a bad zone), only the savepoint rolls
- * back, the order/refund commits, and the nightly repair covers the day.
- * Never throws. A client without `$executeRaw` (a unit-test double) is a
- * no-op.
+ * One statement inside the caller's transaction (perf PR 2). It used to sit
+ * under a SAVEPOINT (3 round-trips) so a missing `sales_daily_events` table
+ * couldn't fail the order; that migration is everywhere now, the insert is
+ * an append with no unique key to conflict on, and the zones it reads are
+ * validated IANA names, so it fails only when the transaction itself does.
+ * Outside a transaction a failure is logged and swallowed (the nightly
+ * repair covers the day). A client without `$executeRaw` (a unit-test
+ * double) is a no-op.
  */
 export async function markOrderSalesDays(
   db: unknown,
@@ -89,25 +92,18 @@ export async function markOrderSalesDays(
 ): Promise<void> {
   const run = (db as Partial<RollupClient> | null | undefined)?.$executeRaw;
   if (typeof run !== 'function') return;
-  const exec = (q: Prisma.Sql) => Promise.resolve(run.call(db, q));
   const ids = [...new Set(orderIds.filter(Boolean))];
-  let savepoint = false;
-  try {
-    await exec(Prisma.sql`SAVEPOINT sales_rollup_mark`);
-    savepoint = true;
-  } catch {
-    // Not in a transaction block: the insert below stands alone, and a
-    // failure there can't poison anything.
+  const insert = () =>
+    Promise.resolve(run.call(db, markSql(restaurantId, ids, now)));
+  // An interactive transaction client has no `$transaction`: a failure
+  // there fails the transaction like any other statement in it.
+  if (typeof (db as { $transaction?: unknown }).$transaction !== 'function') {
+    await insert();
+    return;
   }
   try {
-    await exec(markSql(restaurantId, ids, now));
-    if (savepoint) await exec(Prisma.sql`RELEASE SAVEPOINT sales_rollup_mark`);
+    await insert();
   } catch (err) {
-    if (savepoint) {
-      await exec(Prisma.sql`ROLLBACK TO SAVEPOINT sales_rollup_mark`).catch(
-        () => undefined,
-      );
-    }
     logger.warn(
       `sales rollup mark skipped for ${restaurantId} (${err instanceof Error ? err.message.slice(0, 200) : 'unknown'}); the nightly repair covers it`,
     );

@@ -9,9 +9,8 @@
  *  2. **Safety.** Today, a dirty day (pending event) and a day never
  *     computed are read live; a missing table means "all live".
  *  3. **The marker.** `markOrderSalesDays` appends the order's created and
- *     invoice days and today, on the business clock, inside the caller's
- *     transaction; when the insert fails the savepoint rolls back and the
- *     transaction still commits (a rollup failure never blocks an order).
+ *     invoice days and today, on the business clock, in one statement inside
+ *     the caller's transaction (no savepoint since perf PR 2).
  *  4. **Recompute** is idempotent (delete + insert, never increment) and a
  *     refund on 5 Oct of a 4 Oct sale moves 5 Oct only.
  */
@@ -728,19 +727,38 @@ describe('markOrderSalesDays (the in-transaction marker)', () => {
     expect(rows).not.toContain('2026-10-04');
   });
 
-  it('a failing insert rolls back to the savepoint: the transaction still commits', async () => {
-    await db.transaction(async (tx) => {
-      await tx.query(`INSERT INTO restaurants VALUES ('r-tx', 'UTC')`);
-      // 'r-bad' has an invalid zone: the marker's insert raises.
-      await markOrderSalesDays(clientOf(tx), 'r-bad', ['sale']);
-      // The transaction is not aborted: the next statement works.
-      await tx.query(
-        `UPDATE restaurants SET timezone = 'UTC' WHERE id = 'r-tx'`,
-      );
-    });
+  it('is one statement, and inside a transaction a failing insert fails it (perf PR 2: no savepoint)', async () => {
+    const texts: string[] = [];
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.query(`INSERT INTO restaurants VALUES ('r-tx', 'UTC')`);
+        const c = clientOf(tx);
+        // 'r-bad' has an invalid zone: the marker's insert raises.
+        await markOrderSalesDays(
+          {
+            ...c,
+            $executeRaw: (q: Prisma.Sql) => {
+              texts.push(q.text);
+              return c.$executeRaw(q);
+            },
+          },
+          'r-bad',
+          ['sale'],
+        );
+      }),
+    ).rejects.toThrow();
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).not.toContain('SAVEPOINT');
+    // Rolled back with the transaction.
     const r = await db.query(`SELECT id FROM restaurants WHERE id = 'r-tx'`);
-    expect(r.rows).toHaveLength(1);
-    await db.query(`DELETE FROM restaurants WHERE id = 'r-tx'`);
+    expect(r.rows).toHaveLength(0);
+  });
+
+  it('outside a transaction (the root client) a failing insert is logged, never thrown', async () => {
+    const root = { ...clientOf(db), $transaction: async () => undefined };
+    await expect(
+      markOrderSalesDays(root, 'r-bad', ['sale']),
+    ).resolves.toBeUndefined();
   });
 
   it('a client without $executeRaw (a unit-test double) is a no-op', async () => {
