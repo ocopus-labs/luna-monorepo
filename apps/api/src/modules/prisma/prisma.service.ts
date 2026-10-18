@@ -14,6 +14,7 @@ import {
   tenantEnforcementEnabled,
 } from 'src/lib/tenant';
 import { createSessionCacheInvalidationExtension } from 'src/lib/auth/session-cache';
+import { createDeviceCacheInvalidationExtension } from 'src/lib/auth/device-record-cache';
 import {
   PoolProbe,
   poolProbeOptions,
@@ -105,10 +106,14 @@ export class PrismaService
     // acting admin on tenant audit rows (platform-admin brief §9). Every
     // tenant audit row's `details` loses guest and staff contact details
     // (compliance PR-1, src/lib/common/utils/audit-redaction.util.ts).
-    return this.$extends(createTenantExtension({ enforce }))
-      .$extends(createSessionCacheInvalidationExtension())
-      .$extends(createImpersonationAuditExtension())
-      .$extends(createAuditRedactionExtension()) as unknown as this;
+    return (
+      this.$extends(createTenantExtension({ enforce }))
+        .$extends(createSessionCacheInvalidationExtension())
+        // Device records the signature check caches (perf PR 2).
+        .$extends(createDeviceCacheInvalidationExtension())
+        .$extends(createImpersonationAuditExtension())
+        .$extends(createAuditRedactionExtension()) as unknown as this
+    );
   }
 
   async onModuleInit() {

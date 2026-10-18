@@ -56,6 +56,7 @@ import type {
   RegisterDeviceResponseDto,
   UpdateDeviceDto,
 } from './dto';
+import { deviceRecordCache } from 'src/lib/auth/device-record-cache';
 
 /** Who did it, from where (audit rows). */
 export interface DeviceAuditContext {
@@ -126,22 +127,28 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
 
   // ── Auth (middleware + sockets) ────────────────────────────────────────
 
-  /** By id, any business: the id is the identity (the signature proves it). */
+  /**
+   * By id, any business: the id is the identity (the signature proves it).
+   * Behind the in-process device cache (perf PR 2, `device-record-cache.ts`):
+   * every device write drops the entry on every instance.
+   */
   findDevice(id: string): Promise<DeviceAuthRecord | null> {
-    return this.prisma.device.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        restaurantId: true,
-        userId: true,
-        kind: true,
-        mode: true,
-        publicKey: true,
-        keyAlgorithm: true,
-        revokedAt: true,
-        wipeRequestedAt: true,
-      },
-    });
+    return deviceRecordCache.remember(id, () =>
+      this.prisma.device.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          restaurantId: true,
+          userId: true,
+          kind: true,
+          mode: true,
+          publicKey: true,
+          keyAlgorithm: true,
+          revokedAt: true,
+          wipeRequestedAt: true,
+        },
+      }),
+    );
   }
 
   // ── Pairing ────────────────────────────────────────────────────────────
