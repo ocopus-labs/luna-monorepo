@@ -934,18 +934,22 @@
  * item sheet title only (`font-heading`); body, prices and forms stay on
  * Inter. Without a choice it is Inter, so nothing changes. The faces are
  * declared by the guest routes (`guest-fonts.css`) and download only when
- * `data-guest-font` names one.
+ * `data-guest-font` names one. Any element can carry it too (the font
+ * samples in Settings › Guest pages).
  */
 :root {
   --font-heading: var(--font-sans);
 }
-:root[data-guest-font='serif'] {
+:root[data-guest-font='serif'],
+[data-guest-font='serif'] {
   --font-heading: 'Fraunces Variable', 'Fraunces Fallback', var(--font-sans);
 }
-:root[data-guest-font='rounded'] {
+:root[data-guest-font='rounded'],
+[data-guest-font='rounded'] {
   --font-heading: 'Nunito Variable', 'Nunito Fallback', var(--font-sans);
 }
-:root[data-guest-font='geometric'] {
+:root[data-guest-font='geometric'],
+[data-guest-font='geometric'] {
   --font-heading: 'Outfit Variable', 'Outfit Fallback', var(--font-sans);
 }
 @utility font-heading {

@@ -37,6 +37,7 @@ export const ICON_REGISTRY = {
   trash: 'trash-bin-trash',
   steps: 'checklist-minimalistic',
   theme: 'moon',
+  palette: 'pallete-2',
   businesses: 'shop-2',
   upload: 'upload-minimalistic',
   image: 'gallery',
