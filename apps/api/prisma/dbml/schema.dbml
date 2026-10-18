@@ -1280,6 +1280,9 @@ Table tables {
   qrCode Json
   qrToken String [unique, note: 'Secret in the table\'s QR URL (`?t=`). Stable until an explicit rotate
 (BE-TBL-05, Q57); null on tables whose code predates it.']
+  shortCode String [unique, not null, note: 'The printed QR\'s short link code (`<GUEST_ORIGIN>/t/<code>`, PR D1): 8
+Crockford base32 characters, unique, permanent. Rotating `qrToken`
+leaves it alone; the resolver (`GET /public/qr/:code`) adds the token.']
   areaId String [note: 'The room/floor the table stands in. Null only for tables created
 outside the API; deleting an area with tables is refused (409).']
   rotation Int [not null, default: 0, note: 'Degrees clockwise about the centre, 0–359.']
