@@ -661,10 +661,12 @@ export class PurchaseOrderService {
           );
           if (prior) return prior;
         }
-        if (attempt < 3) return this.create(businessId, dto, actor, attempt + 1);
+        if (attempt < 3)
+          return this.create(businessId, dto, actor, attempt + 1);
         throw new ConflictException({
           code: 'PO_STATUS_CHANGED',
-          message: 'Another purchase order was saved at the same moment. Try again.',
+          message:
+            'Another purchase order was saved at the same moment. Try again.',
         });
       }
       throw err;
@@ -1023,7 +1025,10 @@ export class PurchaseOrderService {
             throw new ConflictException({
               code: 'RECEIVE_LINE_CLOSED',
               message: `${line.inventoryItem.name} is already received in full. Reload the order.`,
-              details: { purchaseOrderItemId: line.id },
+              details: {
+                purchaseOrderItemId: line.id,
+                item: line.inventoryItem.name,
+              },
             });
           }
           const qty = roundQty(dec(r.receivedQuantity));
@@ -1034,6 +1039,7 @@ export class PurchaseOrderService {
               details: {
                 purchaseOrderItemId: line.id,
                 field: 'receivedQuantity',
+                item: line.inventoryItem.name,
               },
             });
           }
@@ -1057,6 +1063,7 @@ export class PurchaseOrderService {
                 purchaseOrderItemId: line.id,
                 variancePct: v.variancePct.toFixed(2),
                 maxPct: dec(rules.overMaxPct).toFixed(2),
+                item: line.inventoryItem.name,
               },
             });
           }
@@ -1076,6 +1083,7 @@ export class PurchaseOrderService {
                   purchaseOrderItemId: line.id,
                   verdict: v.verdict,
                   allowed,
+                  item: line.inventoryItem.name,
                 },
               });
             }

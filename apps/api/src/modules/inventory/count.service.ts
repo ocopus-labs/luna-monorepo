@@ -1037,6 +1037,9 @@ export class CountService {
                   : `${missing.length} lines outside tolerance need a reason.`,
               details: {
                 inventoryItemIds: missing.map((e) => e.line.inventoryItemId),
+                ...(missing.length === 1 && {
+                  item: missing[0].line.inventoryItem.name,
+                }),
               },
             });
           }

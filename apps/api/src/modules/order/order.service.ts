@@ -6906,7 +6906,10 @@ export class OrderService {
           throw new ConflictException({
             code: 'ORDER_RECALL_WINDOW_PASSED',
             message: `Orders can only be recalled within ${RECALL_WINDOW_MINUTES} minutes of completion.`,
-            details: { completedAt: doneAt.toISOString() },
+            details: {
+              completedAt: doneAt.toISOString(),
+              minutes: RECALL_WINDOW_MINUTES,
+            },
           });
         }
 

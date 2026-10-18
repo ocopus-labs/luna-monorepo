@@ -79,7 +79,7 @@ export class SupplierService {
     return new ConflictException({
       code: 'SUPPLIER_NAME_TAKEN',
       message: `A supplier named ${name} already exists.`,
-      details: { field: 'name' },
+      details: { field: 'name', supplier: name },
     });
   }
 
@@ -261,7 +261,11 @@ export class SupplierService {
         throw new ConflictException({
           code: 'SUPPLIER_HAS_PURCHASE_ORDERS',
           message: `${row.name} is on ${pos} purchase order${pos === 1 ? '' : 's'}${rules ? ' or a reorder rule' : ''}. Archive it instead.`,
-          details: { purchaseOrders: pos, reorderRules: rules },
+          details: {
+            purchaseOrders: pos,
+            reorderRules: rules,
+            supplier: row.name,
+          },
         });
       }
       await tx.supplier
@@ -272,7 +276,11 @@ export class SupplierService {
             throw new ConflictException({
               code: 'SUPPLIER_HAS_PURCHASE_ORDERS',
               message: `${row.name} is now on a purchase order. Archive it instead.`,
-              details: { purchaseOrders: 1, reorderRules: 0 },
+              details: {
+                purchaseOrders: 1,
+                reorderRules: 0,
+                supplier: row.name,
+              },
             });
           }
           throw err;

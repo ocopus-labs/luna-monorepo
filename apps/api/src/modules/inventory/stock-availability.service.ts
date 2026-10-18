@@ -292,6 +292,12 @@ export class StockAvailabilityService {
           menuItemId: line.menuItemId,
           optionId: hit.optionId,
           overridable: verdict === 'warn',
+          // Names for the client's sentence in the UI language (i18n §3.4).
+          item: line.name,
+          ...(hit.optionId &&
+            line.optionNames?.[hit.optionId] && {
+              option: line.optionNames[hit.optionId],
+            }),
           // Staff only: customers never see an ingredient id.
           ...(channel === 'pos' && { limitingItemId: hit.limitingItemId }),
         },

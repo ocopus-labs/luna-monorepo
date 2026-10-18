@@ -101,7 +101,7 @@ export class ProductionService {
       throw new UnprocessableEntityException({
         code: 'PREP_RECIPE_MISSING',
         message: `${item.name} isn’t a prep item. Set its kind to Prep to give it a batch recipe.`,
-        details: { kind: item.kind },
+        details: { kind: item.kind, item: item.name, reason: 'not_prep' },
       });
     }
     return item;
@@ -532,6 +532,7 @@ export class ProductionService {
           throw new UnprocessableEntityException({
             code: 'STOCK_UNTRACKED',
             message: `${item.name} doesn't track stock. Turn on stock tracking first.`,
+            details: { item: item.name },
           });
         }
         const recipe = await tx.recipe.findFirst({
@@ -542,6 +543,7 @@ export class ProductionService {
           throw new UnprocessableEntityException({
             code: 'PREP_RECIPE_MISSING',
             message: `${item.name} has no recipe yet. Add what one batch is made from first.`,
+            details: { item: item.name, reason: 'no_recipe' },
           });
         }
         // Lock every row this batch writes, in id order (V-03), so the

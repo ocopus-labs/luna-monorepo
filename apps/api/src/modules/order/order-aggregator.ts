@@ -73,7 +73,7 @@ export function resolveAggregatorOrder(
     throw new BadRequestException({
       code: 'AGGREGATOR_CHANNEL_DISABLED',
       message: `${aggregatorChannelLabel(channel)} is switched off in Settings › Online apps.`,
-      details: { channel },
+      details: { channel, app: aggregatorChannelLabel(channel) },
     });
   }
   return {

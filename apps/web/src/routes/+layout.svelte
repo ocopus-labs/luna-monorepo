@@ -4,7 +4,12 @@
   import '../app.css';
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
-  import { createQueryClient, detectRuntime, shouldRetryQuery } from '@ocopus/client-core';
+  import {
+    createQueryClient,
+    detectRuntime,
+    loadErrorMessages,
+    shouldRetryQuery,
+  } from '@ocopus/client-core';
   import { reachability } from '$lib/offline/reachability.svelte';
   import { QueryClientProvider } from '@ocopus/client-core/svelte';
   import { Toaster } from '@ocopus/ui';
@@ -42,6 +47,9 @@
     // The UI language (i18n): settle this device's chain, <html lang> and the
     // server's cookie. Messages re-render from the rune; nothing re-mounts.
     i18n.start();
+    // API error sentences in the UI language: their own chunk (errors are
+    // never the first paint), loaded now so it is in before any failure.
+    void loadErrorMessages();
     if (IS_SPA && detectRuntime() === 'capacitor-android') {
       void import('$lib/native/capacitor').then((native) => native.startCapacitorShell());
     }
