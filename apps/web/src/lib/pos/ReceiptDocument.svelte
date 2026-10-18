@@ -34,6 +34,8 @@
   );
 </script>
 
+<!-- The printed bill stays English (decision D1; printing is i18n PR 3), on screen too, so the preview matches the paper. -->
+<!-- i18n-ignore-start -->
 <article
   bind:this={ref}
   class="mx-auto flex w-full max-w-[20rem] flex-col gap-3 text-sm"
@@ -168,3 +170,4 @@
   {/if}
   <p class="pt-1 text-center text-xs text-muted-foreground">Thank you</p>
 </article>
+<!-- i18n-ignore-end -->

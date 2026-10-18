@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     fetchPushBusinessPrefs,
     pushKeys,
@@ -62,7 +63,7 @@
       if (message) toast.success(message);
     } catch (error) {
       queryClient.setQueryData(key, previous);
-      toast.error('Couldn’t save that alert setting', {
+      toast.error(m.pwa_push_save_failed(), {
         description: toPresentedError(error).message,
       });
     } finally {
@@ -74,7 +75,7 @@
     if (!prefs.data) return;
     void save(
       { ...prefs.data, enabled: value },
-      value ? undefined : `Alerts from ${business.name} are off on this device`,
+      value ? undefined : m.pwa_push_off_toast({ name: business.name }),
     );
   }
 
@@ -114,10 +115,12 @@
     >
       <div class="flex min-w-0 flex-1 flex-col gap-0.5">
         <Field.Label class="truncate text-sm font-medium text-foreground"
-          ><span class="sr-only">Alerts from </span>{business.name}</Field.Label
+          ><span class="sr-only">{m.pwa_push_alerts_from({ name: business.name })}</span><span
+            aria-hidden="true">{business.name}</span
+          ></Field.Label
         >
         <Field.Description>
-          {#if prefs.data?.enabled}On for this device{:else}Off for this device{/if}
+          {#if prefs.data?.enabled}{m.pwa_push_on_device()}{:else}{m.pwa_push_off_device()}{/if}
         </Field.Description>
       </div>
       {#if prefs.data}
@@ -132,14 +135,14 @@
     <div class="pb-4">
       <ErrorState
         level={3}
-        title="Couldn’t load alerts for {business.name}"
+        title={m.pwa_push_load_failed({ name: business.name })}
         message={toPresentedError(prefs.error).message}
         onRetry={() => prefs.refetch()}
         retrying={prefs.isFetching}
       />
     </div>
   {:else if prefs.data?.enabled}
-    <ul class="flex flex-col divide-y border-t pl-0 sm:pl-11" aria-label="Alerts from {business.name}">
+    <ul class="flex flex-col divide-y border-t pl-0 sm:pl-11" aria-label={m.pwa_push_alerts_from({ name: business.name })}>
       {#each prefs.data.events as event (event.key)}
         <li class="py-3.5" data-push-event={event.key}>
           <Field.Root
@@ -165,12 +168,15 @@
           class="flex-nowrap items-start justify-between gap-6"
         >
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label class="text-sm font-medium text-foreground">Quiet hours</Field.Label>
+            <Field.Label class="text-sm font-medium text-foreground">{m.pwa_push_quiet_hours()}</Field.Label>
             <Field.Description>
               {#if quietOn}
-                No alerts on this device from {prefs.data.quietStart} to {prefs.data.quietEnd}.
+                {m.pwa_push_quiet_on({
+                  start: prefs.data.quietStart ?? '',
+                  end: prefs.data.quietEnd ?? '',
+                })}
               {:else}
-                Pause alerts on this device at set times every day.
+                {m.pwa_push_quiet_off()}
               {/if}
             </Field.Description>
           </div>
@@ -179,32 +185,31 @@
         {#if quietOn}
           <div class="grid max-w-sm grid-cols-2 gap-4">
             <Field.Root>
-              <Field.Label>From</Field.Label>
+              <Field.Label>{m.pwa_push_from()}</Field.Label>
               <TimeInput
                 value={prefs.data.quietStart ?? ''}
                 onchange={(e) => setQuietTime('quietStart', e.currentTarget.value)}
               />
-              <Field.Description class="sr-only">Times are in {zone}.</Field.Description>
+              <Field.Description class="sr-only">{m.pwa_push_times_in({ zone })}</Field.Description>
             </Field.Root>
             <Field.Root>
-              <Field.Label>To</Field.Label>
+              <Field.Label>{m.pwa_push_to()}</Field.Label>
               <TimeInput
                 value={prefs.data.quietEnd ?? ''}
                 onchange={(e) => setQuietTime('quietEnd', e.currentTarget.value)}
               />
-              <Field.Description class="sr-only">Times are in {zone}.</Field.Description>
+              <Field.Description class="sr-only">{m.pwa_push_times_in({ zone })}</Field.Description>
             </Field.Root>
           </div>
           <p class="-mt-2 text-sm text-pretty text-muted-foreground">
-            Times are in {business.name}’s timezone ({zone}).
+            {m.pwa_push_times_in_business({ name: business.name, zone })}
           </p>
         {/if}
       </li>
     </ul>
     {#if isStaff}
       <p class="border-t py-3 text-sm text-pretty text-muted-foreground sm:pl-11">
-        You’ll get order alerts only while you’re clocked in, or during opening hours if {business.name}
-        doesn’t use clock-in.
+        {m.pwa_push_staff_note({ name: business.name })}
       </p>
     {/if}
   {/if}

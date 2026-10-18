@@ -1,3 +1,4 @@
+import { uiDateLocale } from '@ocopus/client-core';
 import { IS_SPA } from '$lib/platform';
 import { reachability } from './reachability.svelte';
 import { offlineMode } from './read-only.svelte';
@@ -41,7 +42,7 @@ export const offlineState = new OfflineState();
 export function savedClock(at: number | null | undefined, timeZone?: string): string | null {
   if (!at) return null;
   try {
-    return new Intl.DateTimeFormat('en-IN', {
+    return new Intl.DateTimeFormat(uiDateLocale(), {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,

@@ -81,7 +81,9 @@
     localOrderLabel,
     offlineTakingsTotal,
     parsePricing,
+    uiDateLocale,
   } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { persisted } from '$lib/local/persisted';
   import { useSavedLabel } from '$lib/local/saved-label.svelte';
@@ -153,7 +155,6 @@
   import CallsButton from '$lib/service-calls/CallsButton.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import {
-    OFFLINE_APPROVAL_REFUSED_MESSAGE,
     offlineDiscountVerdict,
     type LocalOrder,
     type OfflineApproval,
@@ -426,8 +427,8 @@
     } else if (plan.kind === 'confirm') {
       entryConfirm = { lines: plan.lines, entry };
     } else if (plan.kind === 'blocked') {
-      toast.warning('An order is still being placed', {
-        description: 'Finish it on the till before starting another.',
+      toast.warning(m.pos_entry_blocked_title(), {
+        description: m.pos_entry_blocked_body(),
       });
     }
     const tickTimer = setInterval(() => (now = Date.now()), 30_000);
@@ -486,7 +487,7 @@
    * failed on the manager cap has no total, so this asks again.
    */
   async function remoteSubtotal(): Promise<number> {
-    if (!menu) throw new Error('The menu is still loading');
+    if (!menu) throw new Error(m.pos_menu_still_loading());
     const { discount: _discount, ...body } = quoteBody(register.cart, menu, null);
     const priced = await quoteOrder(client, businessId, body);
     return toApiAmount(priced.pricing.subtotalMinor, currency);
@@ -564,7 +565,7 @@
   const quote = $derived.by((): QuoteView => {
     if (register.cart.lines.length === 0) return { status: 'empty' };
     if (sendable && 'blocked' in sendable) {
-      return { status: 'blocked', message: 'Fix the lines marked above to see the total.' };
+      return { status: 'blocked', message: m.pos_quote_fix_lines() };
     }
     if (sellOffline) {
       const est = offlineEstimate?.order;
@@ -572,7 +573,7 @@
         ? {
             status: 'ready',
             pricing: parsePricing(est.pricing, currency),
-            taxNote: "This till's estimate. The server confirms it when it syncs.",
+            taxNote: m.pos_offline_estimate_note(),
           }
         : { status: 'updating', previous: lastPricing, taxNote: null };
     }
@@ -664,12 +665,12 @@
     patch: CartContextPatch,
     ctx: { minOrderMinor?: bigint | null } = {},
   ): Promise<string | null> {
-    if (!menu) return 'The menu is still loading.';
+    if (!menu) return m.pos_menu_still_loading_full();
     let body;
     try {
       body = quoteBody(setContext(register.cart, patch), menu, approvalToken);
     } catch (e) {
-      if (e instanceof CartNotSendableError) return 'Fix the lines marked on the bill first.';
+      if (e instanceof CartNotSendableError) return m.pos_fix_lines_first();
       throw e;
     }
     try {
@@ -714,7 +715,7 @@
       return true;
     }
     if (isPriceChange(e)) {
-      priceNotice = 'A price changed on the menu. The order shows the new price.';
+      priceNotice = m.pos_price_changed_notice();
       void queryClient.invalidateQueries({ queryKey: posKeys.menu(businessId) });
       return true;
     }
@@ -805,16 +806,16 @@
   async function openDrawerNow() {
     try {
       await openDrawerAudited(client, businessId, page.timezone);
-      toast.success('Drawer opened', { description: 'Recorded with your name.' });
+      toast.success(m.pos_drawer_opened(), { description: m.pos_drawer_opened_body() });
     } catch (e) {
-      toast.error("Couldn't open the drawer", { description: failureMessage(e) });
+      toast.error(m.pos_drawer_open_failed(), { description: failureMessage(e) });
     }
   }
 
   /** A cash payment was recorded: kick the drawer (best effort; the sale stands). */
   async function cashTendered() {
     const problem = await kickDrawerOnCash(page.timezone);
-    if (problem) toast.error("The drawer didn't open", { description: problem });
+    if (problem) toast.error(m.pos_drawer_didnt_open(), { description: problem });
   }
 
   let kotPrinted = $state.raw<string[]>([]);
@@ -834,25 +835,25 @@
     if (!sellOffline) return null;
     // Without its tax settings the till would bill short (money review M1/M2).
     if (offlineOutbox.pricingProblem === 'missing') {
-      return "This till hasn't saved the tax settings yet. Connect once to sell offline.";
+      return m.pos_offline_no_tax();
     }
     if (offlineOutbox.pricingProblem === 'stale') {
-      return 'The tax settings changed since this till last connected. Connect once to sell offline.';
+      return m.pos_offline_tax_stale();
     }
     const c = register.cart;
     if (c.customerId || c.couponCode || c.pointsToRedeem || c.app) {
-      return 'Customers, coupons, points and app orders need the connection. Remove them to sell offline.';
+      return m.pos_offline_extras_blocked();
     }
     if (c.orderType !== 'dine_in' && c.orderType !== 'takeaway') {
-      return 'Only dine-in and takeaway orders work offline.';
+      return m.pos_offline_types_only();
     }
     const v = cartDiscountVerdict;
     if (v?.needsApproval) {
       if (v.beyondApproval !== null) {
-        return `${OFFLINE_APPROVAL_REFUSED_MESSAGE}: this discount is over what can be approved on the till.`;
+        return m.pos_offline_discount_beyond();
       }
       if (!cartApproval) {
-        return 'This discount is over your offline limit. A manager approves it with their PIN on this till.';
+        return m.pos_offline_discount_over_limit();
       }
     }
     return null;
@@ -893,13 +894,14 @@
   let tenderApproval = $state.raw<{ orderId: string; approval: OfflineApproval } | null>(null);
   const approvalSummary = $derived(
     approvalFor === 'tender'
-      ? 'A payment over this till’s offline limit.'
+      ? m.pos_approval_summary_tender()
       : register.cart.discount
-        ? `A ${
-            register.cart.discount.type === 'percentage'
-              ? `${Number(register.cart.discount.value)}%`
-              : formatMoney(Number(register.cart.discount.value).toFixed(2), currency)
-          } discount on this order.`
+        ? m.pos_approval_summary_discount({
+            discount:
+              register.cart.discount.type === 'percentage'
+                ? `${Number(register.cart.discount.value)}%`
+                : formatMoney(Number(register.cart.discount.value).toFixed(2), currency),
+          })
         : '',
   );
   /** What the cart's order.create carries for its discount (OFF-07). */
@@ -925,22 +927,22 @@
     if (!outboxOn || !netOffline || sellOffline) return null;
     const g = offlineWrite.gate;
     if (g && !g.ok && g.reason === 'grant-expired') {
-      return 'Offline billing stopped. Connect to continue. Reprints and the kitchen still work.';
+      return m.pos_offline_grant_expired();
     }
     if (g && !g.ok && g.reason === 'clock-back') {
-      return 'The device clock changed. Connect to continue.';
+      return m.pos_offline_clock_back();
     }
-    return 'Unlock with your PIN to sell offline.';
+    return m.pos_offline_unlock();
   });
   const blockedReason = $derived(
     offlineGateReason
       ? offlineGateReason
       : readOnly
-        ? 'Offline, read only. Orders and payments wait for the connection.'
+        ? m.pos_offline_read_only()
         : sellOffline
           ? offlineCartBlock
           : offlineLong
-            ? 'Offline. Sending and payments wait for the connection.'
+            ? m.pos_offline_waiting()
             : null,
   );
   const dineInNeedsTable = $derived(mode === 'dine_in' && !register.cart.tableId);
@@ -1015,8 +1017,7 @@
       return order;
     } catch (failure) {
       if (outcomeUnknown(failure)) {
-        createError =
-          "Couldn't confirm the order went through. Retry sends the same order, so it can't be placed twice.";
+        createError = m.pos_create_unknown();
         return null;
       }
       register.replace({ ...register.cart, attempt: null });
@@ -1024,7 +1025,7 @@
       if (applyLineError(failure)) return null;
       if (failure instanceof ApiError && failure.code === 'MANAGER_APPROVAL_EXPIRED') {
         register.approval = null;
-        createError = 'The approval expired. Ask the manager again.';
+        createError = m.pos_approval_expired();
         approvalOpen = true;
         return null;
       }
@@ -1041,7 +1042,7 @@
       // till offline, default 19); a reprint after the grant ended still works.
       const local = (await offlineOutbox.order(orderId))?.order ?? (await adoptSaved(orderId));
       if (!local) {
-        toast.error("That order isn't saved on this till");
+        toast.error(m.pos_order_not_saved_here());
         return;
       }
       const fresh = local.items.some((i) => isKitchenItem(i) && !i.kotPrintedAt);
@@ -1068,11 +1069,9 @@
       }
       if (native.problem) toast.error(native.problem);
       else if (!quiet)
-        toast.success(
-          ticket.isReprint ? 'Kitchen ticket reprinted' : 'Kitchen ticket sent to print',
-        );
+        toast.success(ticket.isReprint ? m.pos_kot_reprinted_long() : m.pos_kot_sent_long());
     } catch (e) {
-      toast.error("Couldn't print the kitchen ticket", {
+      toast.error(m.pos_kot_print_failed(), {
         description: toPresentedError(e).message,
       });
     } finally {
@@ -1103,16 +1102,21 @@
     await kitchenTicket(order.id, true, order);
     register.reset();
     sheetOpen = false;
-    toast.success(`Order ${callNumber(order)} sent${tableName ? ` · ${tableName}` : ''}`, {
-      description: !forKitchen
-        ? 'Ready to serve. Nothing goes to the kitchen.'
-        : access.printKot
-          ? 'The kitchen ticket is printing.'
-          : undefined,
-      ...(access.pay && !leavesAfterSend
-        ? { action: { label: 'Pay', onClick: () => void openPay(order.id) } }
-        : {}),
-    });
+    toast.success(
+      tableName
+        ? m.pos_sent_toast_table({ number: callNumber(order), table: tableName })
+        : m.pos_sent_toast({ number: callNumber(order) }),
+      {
+        description: !forKitchen
+          ? m.pos_sent_no_kitchen()
+          : access.printKot
+            ? m.pos_sent_kot_printing()
+            : undefined,
+        ...(access.pay && !leavesAfterSend
+          ? { action: { label: m.pos_pay(), onClick: () => void openPay(order.id) } }
+          : {}),
+      },
+    );
     lastUnpaid = order;
     focusSearch();
     onSent?.(order, 'order');
@@ -1145,8 +1149,8 @@
       register.reset();
       sheetOpen = false;
       refreshRoom();
-      toast.success(`Added to order ${callNumber(order)}`, {
-        description: `${money(order.balanceDueMinor, order.currency)} now due.`,
+      toast.success(m.pos_round_added({ number: callNumber(order) }), {
+        description: m.pos_now_due({ amount: money(order.balanceDueMinor, order.currency) }),
       });
       focusSearch();
       onSent?.(order, 'round');
@@ -1197,14 +1201,14 @@
       if (sellOffline || (local?.pendingCount ?? 0) > 0) {
         const order = local?.order ?? (await adoptSaved(orderId));
         if (order) return openOfflinePay(order, false);
-        toast.error("That order isn't saved on this till");
+        toast.error(m.pos_order_not_saved_here());
         return;
       }
     }
     try {
       const fresh = await fetchPosOrder(client, businessId, orderId);
       if (fresh.balanceDueMinor <= 0n) {
-        toast.info(`Order ${callNumber(fresh)} is already paid`);
+        toast.info(m.pos_already_paid({ number: callNumber(fresh) }));
         return;
       }
       quotedForPay = null;
@@ -1213,7 +1217,7 @@
       sheetOpen = false;
       panel = 'payment';
     } catch (e) {
-      toast.error("Couldn't open that order", { description: toPresentedError(e).message });
+      toast.error(m.pos_open_order_failed(), { description: toPresentedError(e).message });
     }
   }
 
@@ -1225,9 +1229,11 @@
     refreshRoom();
     if (order.balanceDueMinor > 0n) {
       lastUnpaid = order;
-      toast.info(`Order ${callNumber(order)} saved unpaid`, {
-        description: `${money(order.balanceDueMinor, order.currency)} due. F8 takes payment.`,
-        action: { label: 'Pay', onClick: () => void openPay(order.id) },
+      toast.info(m.pos_saved_unpaid({ number: callNumber(order) }), {
+        description: m.pos_saved_unpaid_body({
+          amount: money(order.balanceDueMinor, order.currency),
+        }),
+        action: { label: m.pos_pay(), onClick: () => void openPay(order.id) },
       });
     }
     focusSearch();
@@ -1289,7 +1295,7 @@
     try {
       const out = await printOfflineKot(order, tillCtx, { reprint: opts.reprint });
       if (!out.printed) {
-        if (!opts.quiet) toast.info('Nothing new for the kitchen');
+        if (!opts.quiet) toast.info(m.pos_nothing_new_kitchen());
         return;
       }
       kotPrinted = [...kotPrinted, order.id];
@@ -1302,13 +1308,13 @@
       else if (!opts.quiet)
         toast.success(
           opts.reprint
-            ? 'KOT reprinted'
+            ? m.pos_kot_reprinted()
             : out.atTill === false
-              ? 'Sent to the kitchen screens'
-              : 'KOT sent to print',
+              ? m.pos_kot_to_screens()
+              : m.pos_kot_sent(),
         );
     } catch (e) {
-      toast.error("Couldn't print the kitchen ticket", { description: offlineMessage(e) });
+      toast.error(m.pos_kot_print_failed(), { description: offlineMessage(e) });
     } finally {
       printingKot = false;
     }
@@ -1335,14 +1341,17 @@
       if (forKitchen) await offlinePrintKot(order, { quiet: true });
       register.reset();
       sheetOpen = false;
-      toast.success(`Order ${localOrderLabel(order)} saved${table ? ` · ${table.name}` : ''}`, {
-        description: forKitchen
-          ? 'Offline: the kitchen ticket is printing. It sends when the connection is back.'
-          : 'Offline: it sends when the connection is back.',
-        ...(access.pay && !leavesAfterSend
-          ? { action: { label: 'Take cash', onClick: () => openOfflinePay(order, false) } }
-          : {}),
-      });
+      toast.success(
+        table
+          ? m.pos_offline_saved_table({ number: localOrderLabel(order), table: table.name })
+          : m.pos_offline_saved({ number: localOrderLabel(order) }),
+        {
+          description: forKitchen ? m.pos_offline_saved_kot() : m.pos_offline_sends_later(),
+          ...(access.pay && !leavesAfterSend
+            ? { action: { label: m.pos_take_cash(), onClick: () => openOfflinePay(order, false) } }
+            : {}),
+        },
+      );
       focusSearch();
     } catch (e) {
       createError = offlineMessage(e);
@@ -1360,8 +1369,7 @@
     try {
       const view = await offlineOutbox.order(round.orderId);
       if (!view && !(await adoptSaved(round.orderId))) {
-        createError =
-          "That order isn't saved on this till. Add the items when the connection is back.";
+        createError = m.pos_offline_round_not_saved();
         return;
       }
       const order = await captureRound(round.orderId, register.cart, menu, true);
@@ -1370,8 +1378,8 @@
       }
       register.reset();
       sheetOpen = false;
-      toast.success(`Added to order ${localOrderLabel(order)}`, {
-        description: netOffline ? 'Offline: it sends when the connection is back.' : undefined,
+      toast.success(m.pos_round_added({ number: localOrderLabel(order) }), {
+        description: netOffline ? m.pos_offline_sends_later() : undefined,
       });
       focusSearch();
     } catch (e) {
@@ -1401,7 +1409,7 @@
 
   function openOfflinePay(order: LocalOrder, fromCart: boolean) {
     if (order.balanceDue <= 0.004) {
-      toast.info(`Order ${localOrderLabel(order)} is already paid`);
+      toast.info(m.pos_already_paid({ number: localOrderLabel(order) }));
       if (fromCart) register.reset();
       return;
     }
@@ -1431,7 +1439,12 @@
     const order = payingLocal;
     if (!order || recordingCash) return;
     recordingCash = true;
-    const label = p.method === 'cash' ? 'Cash' : p.method === 'card' ? 'Card' : 'UPI';
+    const label =
+      p.method === 'cash'
+        ? m.pos_tender_cash()
+        : p.method === 'card'
+          ? m.pos_tender_card()
+          : m.pos_tender_upi();
     try {
       await offlineOutbox.capture(
         {
@@ -1465,25 +1478,35 @@
         // A split: take the rest another way.
         payingLocal = after;
         toast.success(
-          `${label} recorded · ${formatMoney(after.balanceDue.toFixed(2), currency)} left`,
+          m.pos_tender_recorded_left({
+            method: label,
+            amount: formatMoney(after.balanceDue.toFixed(2), currency),
+          }),
         );
         return;
       }
       closeOfflinePay();
-      toast.success(`${label} recorded · order ${localOrderLabel(after)}`, {
+      toast.success(m.pos_tender_recorded({ method: label, number: localOrderLabel(after) }), {
         description:
           change > 0
-            ? `Give ${formatMoney(change.toFixed(2), currency)} change.`
-            : 'It sends when the connection is back.',
+            ? m.pos_give_change({ amount: formatMoney(change.toFixed(2), currency) })
+            : m.pos_sends_later(),
         action: {
-          label: 'Print bill',
+          label: m.pos_print_bill(),
           onClick: () => void printBill(after),
         },
       });
     } catch (e) {
-      toast.error(`Couldn't record the ${label.toLowerCase()} payment`, {
-        description: offlineMessage(e),
-      });
+      toast.error(
+        p.method === 'cash'
+          ? m.pos_record_failed_cash()
+          : p.method === 'card'
+            ? m.pos_record_failed_card()
+            : m.pos_record_failed_upi(),
+        {
+          description: offlineMessage(e),
+        },
+      );
     } finally {
       recordingCash = false;
     }
@@ -1504,10 +1527,10 @@
 
   async function printBill(order: LocalOrder) {
     const ok = await printProvisionalBill(order, tillCtx).catch(() => false);
-    if (ok) toast.success('Bill printed', { description: 'Marked "not a tax invoice".' });
+    if (ok) toast.success(m.pos_bill_printed(), { description: m.pos_bill_printed_body() });
     else
-      toast.warning('No receipt printer on this device', {
-        description: 'The tax invoice is issued after sync.',
+      toast.warning(m.pos_no_receipt_printer(), {
+        description: m.pos_no_receipt_printer_body(),
       });
   }
 
@@ -1541,7 +1564,7 @@
     if (panel === 'success') startNext();
     if (register.locked || paying || readOnly) return;
     if (!item.isAvailable) {
-      toast.warning(`${item.name} is sold out`);
+      toast.warning(m.pos_item_sold_out({ item: item.name }));
       return;
     }
     if (needsChoices(item)) {
@@ -1565,12 +1588,12 @@
     if (!r.ok) {
       toast.warning(
         r.reason === 'full'
-          ? 'An order can have 200 lines at most'
+          ? m.pos_order_full()
           : r.reason === 'unavailable'
-            ? `${item.name} is sold out`
+            ? m.pos_item_sold_out({ item: item.name })
             : r.reason === 'locked'
-              ? 'Finish checking the last order first'
-              : 'Choose the required options first',
+              ? m.pos_finish_checking()
+              : m.pos_choose_options_first(),
       );
     } else if ('vibrate' in navigator && coarse.current) {
       navigator.vibrate?.(10);
@@ -1615,9 +1638,9 @@
   function remove(lineId: string) {
     const removed = register.remove(lineId);
     if (!removed) return;
-    toast.info(`Removed ${removed.line.name}`, {
+    toast.info(m.pos_removed({ item: removed.line.name }), {
       duration: 5000,
-      action: { label: 'Undo', onClick: () => register.undoRemove(removed) },
+      action: { label: m.common_undo(), onClick: () => register.undoRemove(removed) },
     });
   }
 
@@ -1636,7 +1659,7 @@
       if (after.length || !on) queryClient.setQueryData(key, after);
     } catch (e) {
       queryClient.setQueryData(key, before);
-      toast.error("Couldn't update favourites", { description: toPresentedError(e).message });
+      toast.error(m.pos_favourites_failed(), { description: toPresentedError(e).message });
     }
   }
 
@@ -1645,10 +1668,12 @@
       await toggleItemAvailability(client, businessId, item.id);
       await invalidateCatalog(queryClient, businessId);
       toast.success(
-        item.isAvailable ? `${item.name} marked sold out` : `${item.name} is available again`,
+        item.isAvailable
+          ? m.pos_marked_sold_out({ item: item.name })
+          : m.pos_available_again({ item: item.name }),
       );
     } catch (e) {
-      toast.error("Couldn't change availability", { description: toPresentedError(e).message });
+      toast.error(m.pos_availability_failed(), { description: toPresentedError(e).message });
     }
   }
 
@@ -1689,13 +1714,13 @@
         .then((o) =>
           startRound({ id: o.id, orderNumber: o.orderNumber, tableNumber: o.tableNumber }),
         )
-        .catch(() => toast.error("Couldn't open that order to add items"));
+        .catch(() => toast.error(m.pos_round_open_failed()));
     }
   }
 
   function startRound(order: { id: string; orderNumber: string; tableNumber: string | null }) {
     if (register.cart.lines.length > 0 && !register.cart.appendTo) {
-      toast.warning('Send or clear the order on the till first');
+      toast.warning(m.pos_send_or_clear_first());
       return;
     }
     register.startRound(order);
@@ -1835,7 +1860,7 @@
   function scanned(code: string) {
     const item = menu?.items.find((i) => i.barcode === code);
     if (!item) {
-      toast.warning(`No item with barcode ${code}`);
+      toast.warning(m.pos_no_barcode({ code }));
       return;
     }
     pick(item);
@@ -1878,12 +1903,12 @@
   const payingLabel = $derived(
     paying
       ? panel === 'success'
-        ? `Paid · order ${callNumber(paying)}`
-        : `Paying order ${callNumber(paying)}`
+        ? m.pos_paid_order({ number: callNumber(paying) })
+        : m.pos_paying_order({ number: callNumber(paying) })
       : null,
   );
   const dateLabel = $derived(
-    new Intl.DateTimeFormat('en-IN', {
+    new Intl.DateTimeFormat(uiDateLocale(), {
       weekday: 'short',
       day: 'numeric',
       month: 'short',
@@ -1896,7 +1921,7 @@
   const railItems = $derived<TillRailItem[]>([
     {
       id: 'till',
-      label: 'Till',
+      label: m.pos_rail_till(),
       icon: 'pos',
       active: panel !== 'tables' && panel !== 'orders',
       onSelect: () => (panel === 'tables' || panel === 'orders' ? closePanel() : undefined),
@@ -1905,7 +1930,7 @@
       ? [
           {
             id: 'tables',
-            label: 'Tables',
+            label: m.pos_rail_tables(),
             icon: 'tables' as const,
             shortcut: 'F4',
             active: panel === 'tables',
@@ -1918,7 +1943,7 @@
       ? [
           {
             id: 'orders',
-            label: 'Open orders',
+            label: m.pos_rail_open_orders(),
             icon: 'open-orders' as const,
             shortcut: 'F6',
             badge: openCount || null,
@@ -1932,12 +1957,12 @@
   const railFooter = $derived<TillRailItem[]>([
     {
       id: 'keys',
-      label: 'Shortcuts',
+      label: m.pos_rail_shortcuts(),
       icon: 'keyboard',
       shortcut: '?',
       onSelect: () => (helpOpen = true),
     },
-    { id: 'menu', label: 'Menu', icon: 'drag', onSelect: () => (navOpen = true) },
+    { id: 'menu', label: m.pos_rail_menu(), icon: 'drag', onSelect: () => (navOpen = true) },
   ]);
 
   // An update reload waits for the sale (pwa-brief §5.2): a ticket, an open
@@ -1956,7 +1981,7 @@
       if (document.fullscreenElement) await document.exitFullscreen();
       else await document.documentElement.requestFullscreen();
     } catch {
-      toast.info('Full screen is not available here');
+      toast.info(m.pos_fullscreen_unavailable());
     }
   }
 </script>
@@ -1969,7 +1994,7 @@
       {#snippet child({ props })}
         <IconButton
           {...props}
-          label="View options"
+          label={m.pos_view_options()}
           icon="columns"
           variant="ghost"
           class="shrink-0"
@@ -1978,8 +2003,8 @@
     </DropdownMenu.Trigger>
     <DropdownMenu.Content align="end" class="min-w-60">
       <DropdownMenu.Group>
-        <DropdownMenu.GroupHeading>Tiles on this device</DropdownMenu.GroupHeading>
-        {#each [['auto', 'Automatic'], ['photo', 'Photos'], ['compact', 'Compact']] as const as [value, label] (value)}
+        <DropdownMenu.GroupHeading>{m.pos_tiles_heading()}</DropdownMenu.GroupHeading>
+        {#each [['auto', m.pos_density_auto()], ['photo', m.pos_density_photo()], ['compact', m.pos_density_compact()]] as const as [value, label] (value)}
           <DropdownMenu.Item onSelect={() => setDensity(value)}>
             <Icon
               name="check"
@@ -1997,13 +2022,13 @@
             writePrintKotOnCreate(browserStorage(), v);
           }}
         >
-          Print KOT when a takeaway is charged
+          {m.pos_print_kot_on_charge()}
         </DropdownMenu.CheckboxItem>
       {/if}
       {#if canFullscreen.current}
         <DropdownMenu.Separator />
         <DropdownMenu.Item onSelect={fullScreen}
-          ><Icon name="fullscreen" />Full screen</DropdownMenu.Item
+          ><Icon name="fullscreen" />{m.pos_fullscreen()}</DropdownMenu.Item
         >
       {/if}
     </DropdownMenu.Content>
@@ -2012,17 +2037,19 @@
 
 {#snippet notice()}
   {#if noticeKind === 'lock'}
-    <Alert tone="warning" title="Checking the last order" role="alert">{createError}</Alert>
+    <Alert tone="warning" title={m.pos_notice_checking()} role="alert">{createError}</Alert>
   {:else if noticeKind === 'manager'}
     <div class="flex flex-col gap-2" role="alert">
       <p class="text-sm text-foreground">
-        {#if register.cart.discount?.type === 'percentage'}{Number(register.cart.discount.value)}%
-          is over your {STAFF_MAX_DISCOUNT_PERCENT}% limit.{:else}This discount is over your limit.{/if}
+        {#if register.cart.discount?.type === 'percentage'}{m.pos_discount_over_pct({
+            percent: Number(register.cart.discount.value),
+            limit: STAFF_MAX_DISCOUNT_PERCENT,
+          })}{:else}{m.pos_discount_over()}{/if}
       </p>
       <div class="grid auto-cols-fr grid-flow-col gap-2">
         {#if access.managerApproval}
           <Button class="h-12 px-2" onclick={() => (approvalOpen = true)}
-            >{access.remoteApproval ? 'Ask a manager' : 'Manager PIN'}</Button
+            >{access.remoteApproval ? m.pos_ask_manager() : m.pos_manager_pin()}</Button
           >
         {/if}
         <Button
@@ -2030,24 +2057,24 @@
           class="h-12 px-2"
           onclick={() =>
             register.setDiscount({ type: 'percentage', value: String(STAFF_MAX_DISCOUNT_PERCENT) })}
-          >Set to {STAFF_MAX_DISCOUNT_PERCENT}%</Button
+          >{m.pos_set_to_pct({ percent: STAFF_MAX_DISCOUNT_PERCENT })}</Button
         >
         <Button variant="outline" class="h-12 px-2" onclick={() => register.setDiscount(null)}
-          >Remove</Button
+          >{m.common_remove()}</Button
         >
       </div>
     </div>
   {:else if noticeKind === 'offline-approval'}
     <div class="flex flex-col gap-2" role="alert" data-offline-approval-notice>
       <p class="text-sm text-foreground">
-        This discount is over your offline limit. A manager approves it with their PIN on this till.
+        {m.pos_offline_discount_over_limit()}
       </p>
       <div class="grid auto-cols-fr grid-flow-col gap-2">
         <Button
           size="touch"
           class="px-2"
           data-ask-manager="cart"
-          onclick={() => (approvalFor = 'discount')}>Ask a manager</Button
+          onclick={() => (approvalFor = 'discount')}>{m.pos_ask_manager()}</Button
         >
         <Button
           variant="outline"
@@ -2055,21 +2082,20 @@
           class="px-2"
           onclick={() =>
             register.setDiscount({ type: 'percentage', value: String(STAFF_MAX_DISCOUNT_PERCENT) })}
-          >Set to {STAFF_MAX_DISCOUNT_PERCENT}%</Button
+          >{m.pos_set_to_pct({ percent: STAFF_MAX_DISCOUNT_PERCENT })}</Button
         >
         <Button
           variant="outline"
           size="touch"
           class="px-2"
-          onclick={() => register.setDiscount(null)}>Remove</Button
+          onclick={() => register.setDiscount(null)}>{m.common_remove()}</Button
         >
       </div>
     </div>
   {:else if noticeKind === 'offline-refused'}
     <div class="flex flex-col gap-2" role="alert" data-offline-refused-notice>
       <p class="text-sm text-foreground">
-        {OFFLINE_APPROVAL_REFUSED_MESSAGE}: this discount is over what a manager can approve on the
-        till. Lower it, or give it once the connection is back.
+        {m.pos_offline_refused_notice()}
       </p>
       <div class="grid auto-cols-fr grid-flow-col gap-2">
         <Button
@@ -2078,66 +2104,70 @@
           class="px-2"
           onclick={() =>
             register.setDiscount({ type: 'percentage', value: String(STAFF_MAX_DISCOUNT_PERCENT) })}
-          >Set to {STAFF_MAX_DISCOUNT_PERCENT}%</Button
+          >{m.pos_set_to_pct({ percent: STAFF_MAX_DISCOUNT_PERCENT })}</Button
         >
         <Button
           variant="outline"
           size="touch"
           class="px-2"
-          onclick={() => register.setDiscount(null)}>Remove</Button
+          onclick={() => register.setDiscount(null)}>{m.common_remove()}</Button
         >
       </div>
     </div>
   {:else if noticeKind === 'offline-approved'}
     <p class="flex items-center gap-1.5 text-sm text-muted-foreground" data-offline-approved>
-      <Icon name="check-circle" size={16} class="text-success" />Discount approved by {offlineOutbox.claims?.staff.find(
-        (s) => s.uid === cartApproval?.approverUserId,
-      )?.name ?? 'a manager'} on this till
+      <Icon name="check-circle" size={16} class="text-success" />{m.pos_discount_approved_here({
+        name:
+          offlineOutbox.claims?.staff.find((s) => s.uid === cartApproval?.approverUserId)?.name ??
+          m.pos_a_manager(),
+      })}
     </p>
   {:else if noticeKind === 'menu'}
-    <Alert tone="info" title="The menu changed" role="status">
+    <Alert tone="info" title={m.pos_menu_changed()} role="status">
       <ul class="flex flex-col gap-0.5">
         {#each register.notices as n, i (i)}
           <li>
-            {#if n.kind === 'removed'}{n.name} came off: it's {n.reason === 'gone'
-                ? 'no longer on the menu'
-                : 'sold out'}.
-            {:else if n.kind === 'choose-again'}{n.name}: an option changed, choose again.
-            {:else}{n.name}: price changed {money(n.fromMinor, currency)} → {money(
-                n.toMinor,
-                currency,
-              )}.{/if}
+            {#if n.kind === 'removed'}{n.reason === 'gone'
+                ? m.pos_notice_removed_gone({ item: n.name })
+                : m.pos_notice_removed_sold_out({ item: n.name })}
+            {:else if n.kind === 'choose-again'}{m.pos_notice_choose_again({ item: n.name })}
+            {:else}{m.pos_notice_price({
+                item: n.name,
+                from: money(n.fromMinor, currency),
+                to: money(n.toMinor, currency),
+              })}{/if}
           </li>
         {/each}
       </ul>
       {#snippet actions()}<Button
           variant="ghost"
           size="sm"
-          onclick={() => register.dismissNotices()}>Got it</Button
+          onclick={() => register.dismissNotices()}>{m.common_got_it()}</Button
         >{/snippet}
     </Alert>
   {:else if noticeKind === 'price'}
     <Alert tone="info" role="status">
       {priceNotice}
       {#snippet actions()}<Button variant="ghost" size="sm" onclick={() => (priceNotice = null)}
-          >Got it</Button
+          >{m.common_got_it()}</Button
         >{/snippet}
     </Alert>
   {:else if noticeKind === 'error'}
     <Alert tone="destructive" role="alert">
       {createError}
       {#snippet actions()}<Button variant="ghost" size="sm" onclick={() => (createError = null)}
-          >Dismiss</Button
+          >{m.common_dismiss()}</Button
         >{/snippet}
     </Alert>
   {:else if noticeKind === 'table'}
     <p class="flex items-center gap-2 text-sm text-muted-foreground">
-      <Icon name="tables" size={16} />Choose a table to send a dine-in order.
+      <Icon name="tables" size={16} />{m.pos_choose_table()}
     </p>
   {:else if noticeKind === 'approved'}
     <p class="flex items-center gap-1.5 text-sm text-muted-foreground">
-      <Icon name="check-circle" size={16} class="text-success" />Discount approved by {register
-        .approval?.approverName}
+      <Icon name="check-circle" size={16} class="text-success" />{m.pos_discount_approved({
+        name: register.approval?.approverName ?? '',
+      })}
     </p>
   {/if}
 {/snippet}
@@ -2356,11 +2386,11 @@
           query = '';
         }
       }}
-      aria-label="Search the menu"
+      aria-label={m.pos_search_label()}
       aria-keyshortcuts="F2"
       placeholder={desk.current || !wide.current
-        ? 'Search items or scan a barcode'
-        : 'Search or scan'}
+        ? m.pos_search_placeholder_long()
+        : m.pos_search_placeholder()}
       autocomplete="off"
       enterkeyhint="go"
       class={cn(
@@ -2383,7 +2413,7 @@
 
 <div class="flex h-dvh min-h-0 w-full overflow-hidden bg-canvas">
   {#if desk.current}
-    <TillRail items={railItems} footer={railFooter} label="Till">
+    <TillRail items={railItems} footer={railFooter} label={m.pos_rail_till()}>
       {#snippet brand()}
         <BusinessMark
           name={page.businessName}
@@ -2404,7 +2434,7 @@
     >
       {#if !desk.current}
         <IconButton
-          label="Open menu"
+          label={m.pos_open_menu()}
           icon="drag"
           class="-ml-2 shrink-0"
           aria-expanded={navOpen}
@@ -2454,7 +2484,7 @@
               class={cn('size-1.5 rounded-full', healthy ? 'bg-success' : 'bg-warning')}
               aria-hidden="true"
             ></span>
-            {saved.current?.text ?? (online ? 'Online' : 'Offline')}
+            {saved.current?.text ?? (online ? m.pos_status_online() : m.pos_status_offline())}
           </span>
         {/if}
         {#if desk.current}
@@ -2476,8 +2506,8 @@
       >
         <Icon name="wifi-off" size={16} class="shrink-0" />
         <span class="min-w-0 flex-1"
-          ><span class="font-medium">Offline · selling on this till.</span> Orders, KOTs and payments
-          (cash, card on the terminal, UPI on the QR) are saved here and sent when the connection is back.</span
+          ><span class="font-medium">{m.pos_offline_selling_title()}</span>
+          {m.pos_offline_selling_body()}</span
         >
       </div>
     {:else if outboxOn && netOffline && offlineGateReason}
@@ -2492,8 +2522,7 @@
         class="shrink-0 border-b bg-warning-soft px-5 py-2.5 text-sm text-warning-soft-foreground"
         role="status"
       >
-        <Icon name="wifi-off" size={16} class="mr-1.5 inline" />Offline. You can build the order.
-        Sending and payments wait for the connection.
+        <Icon name="wifi-off" size={16} class="mr-1.5 inline" />{m.pos_offline_build()}
       </div>
     {/if}
     {#if saved.current?.note && !offlineLong && !readOnly}
@@ -2525,22 +2554,22 @@
             <EmptyState
               align="start"
               icon="wifi-off"
-              title="This device hasn't saved the menu yet"
-              description="Connect to the internet once and it will save automatically. After that the till opens without a connection."
+              title={m.pos_menu_not_saved_title()}
+              description={m.pos_menu_not_saved_body()}
             >
               {#snippet actions()}
                 <Button
                   variant="outline"
                   size="touch"
                   loading={menuQuery.isFetching}
-                  onclick={() => menuQuery.refetch()}>Try again</Button
+                  onclick={() => menuQuery.refetch()}>{m.common_try_again()}</Button
                 >
               {/snippet}
             </EmptyState>
           </div>
         {:else if menuQuery.isError && !menu}
           <ErrorState
-            title="Couldn't load the menu"
+            title={m.pos_menu_load_failed()}
             message={toPresentedError(menuQuery.error).message}
             onRetry={() => menuQuery.refetch()}
             retrying={menuQuery.isFetching}
@@ -2548,7 +2577,7 @@
           />
         {:else if !menu}
           <div class="flex flex-col gap-4" aria-busy="true">
-            <span class="sr-only">Loading the menu…</span>
+            <span class="sr-only">{m.pos_menu_loading_sr()}</span>
             <div class="flex gap-2">
               {#each [24, 20, 22, 18, 26] as w, i (i)}<Skeleton
                   class={cn('shrink-0', xl.current ? 'h-20 w-24 rounded-2xl' : 'h-12 rounded-full')}
@@ -2570,13 +2599,12 @@
           <EmptyState
             align="start"
             icon="menu"
-            title="No items in this menu"
-            description={access.editLayout
-              ? 'Add items to the menu and they show up here, in the POS sections you set.'
-              : 'A manager adds items to the menu; they show up here.'}
+            title={m.pos_menu_empty_title()}
+            description={access.editLayout ? m.pos_menu_empty_editor() : m.pos_menu_empty_staff()}
           >
             {#snippet actions()}
-              {#if access.editLayout}<Button href="{page.tenant}/menu/items/new">Add an item</Button
+              {#if access.editLayout}<Button href="{page.tenant}/menu/items/new"
+                  >{m.pos_add_item()}</Button
                 >{/if}
             {/snippet}
           </EmptyState>
@@ -2609,7 +2637,7 @@
   {#if wide.current}
     <aside
       class="relative z-10 flex w-[21rem] shrink-0 flex-col shadow-md lg:w-[22.5rem] xl:w-[25rem]"
-      aria-label="Order"
+      aria-label={m.pos_order_label()}
     >
       {#if menu}
         {@render ticket('panel')}
@@ -2651,32 +2679,31 @@
       </span>
       <span class="flex min-w-0 flex-col">
         <span class="text-xs font-normal text-muted-foreground"
-          >{count === 0
-            ? 'No items yet'
-            : `${count} ${count === 1 ? 'item' : 'items'} · view order`}</span
+          >{count === 0 ? m.pos_no_items_yet() : m.pos_items_view_order({ count })}</span
         >
-        <span class="text-lg leading-6 font-bold text-foreground tabular-nums"
-          >{count === 0 ? '—' : quote.status === 'ready' ? total : 'Updating…'}</span
+        <span class="text-lg leading-6 font-bold whitespace-nowrap text-foreground tabular-nums"
+          >{count === 0 ? '—' : quote.status === 'ready' ? total : m.pos_updating()}</span
         >
       </span>
     </Button>
+    <!-- Longer Hindi/Marathi labels wrap to two lines instead of squeezing the total. -->
     <Button
-      class="h-14 shrink-0 rounded-2xl px-5 text-base font-semibold shadow-sm disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+      class="h-14 max-w-[55%] shrink rounded-2xl px-4 text-center text-base leading-5 font-semibold whitespace-normal shadow-sm disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
       disabled={!ready() || !!paying}
       onclick={primary}
     >
       {creating
-        ? 'Sending…'
+        ? m.pos_sending()
         : mode === 'takeaway'
-          ? 'Charge'
+          ? m.pos_charge()
           : mode === 'round'
-            ? 'Send round'
-            : 'Send to kitchen'}
+            ? m.pos_send_round()
+            : m.pos_send_kitchen()}
     </Button>
   </div>
   <Sheet.Root open={sheetOpen} onOpenChange={(o) => (sheetOpen = o)}>
     <Sheet.Content side="bottom" class="h-[calc(100dvh-0.5rem)] gap-0 p-0" showClose={false}>
-      <Sheet.Title class="sr-only">Order</Sheet.Title>
+      <Sheet.Title class="sr-only">{m.pos_order_label()}</Sheet.Title>
       {@render ticket('sheet')}
     </Sheet.Content>
   </Sheet.Root>
@@ -2689,14 +2716,14 @@
     <Sheet.Content side="bottom" class="h-[calc(100dvh-0.5rem)] gap-0 p-0" showClose={false}>
       <Sheet.Title class="sr-only"
         >{panel === 'payment'
-          ? 'Take payment'
+          ? m.pos_take_payment()
           : panel === 'success'
-            ? 'Paid'
+            ? m.pos_paid()
             : panel === 'tables'
-              ? 'Tables'
+              ? m.pos_rail_tables()
               : panel === 'orders'
-                ? 'Open orders'
-                : 'Choices'}</Sheet.Title
+                ? m.pos_rail_open_orders()
+                : m.pos_choices()}</Sheet.Title
       >
       {@render panelBody()}
     </Sheet.Content>
@@ -2718,7 +2745,7 @@
           ? [
               {
                 id: 'tables',
-                label: 'Tables',
+                label: m.pos_rail_tables(),
                 icon: 'tables' as const,
                 onSelect: () => openPanel('tables'),
               },
@@ -2728,7 +2755,7 @@
           ? [
               {
                 id: 'orders',
-                label: 'Open orders',
+                label: m.pos_rail_open_orders(),
                 icon: 'open-orders' as const,
                 badge: openCount,
                 onSelect: () => openPanel('orders'),
@@ -2739,7 +2766,7 @@
           ? [
               {
                 id: 'drawer',
-                label: 'Open drawer',
+                label: m.pos_open_drawer(),
                 icon: 'cash' as const,
                 onSelect: () => void openDrawerNow(),
               },
@@ -2747,7 +2774,7 @@
           : []),
         {
           id: 'keys',
-          label: 'Shortcuts',
+          label: m.pos_rail_shortcuts(),
           icon: 'keyboard' as const,
           onSelect: () => (helpOpen = true),
         },
@@ -2859,9 +2886,9 @@
   />
   <ConfirmDialog
     bind:open={roundConfirmOpen}
-    title="Another till may be changing this order"
-    description="It was saved before the outage, so another till could be adding to it too. Add items here anyway?"
-    confirmLabel="Add items"
+    title={m.pos_round_confirm_title()}
+    description={m.pos_round_confirm_body()}
+    confirmLabel={m.pos_add_items()}
     onCancel={() => (roundConfirm = null)}
     onConfirm={() => {
       const o = roundConfirm;
@@ -2876,16 +2903,19 @@
 <Dialog.Root open={!!entryConfirm} onOpenChange={(o) => !o && (entryConfirm = null)}>
   <Dialog.Content class="max-w-sm">
     <Dialog.Header>
-      <Dialog.Title>Discard the unsent order?</Dialog.Title>
+      <Dialog.Title>{m.pos_entry_discard_title()}</Dialog.Title>
       <Dialog.Description>
-        The till still has {entryConfirm?.lines}
-        {entryConfirm?.lines === 1 ? 'item' : 'items'} that weren’t sent{register.cart.appendTo
-          ? ` for order ${shortOrderNumber(register.cart.appendTo.orderNumber)}`
-          : ''}. Discard them to start this one, or keep them and send them first.
+        {register.cart.appendTo
+          ? m.pos_entry_discard_body_round({
+              count: entryConfirm?.lines ?? 0,
+              number: shortOrderNumber(register.cart.appendTo.orderNumber),
+            })
+          : m.pos_entry_discard_body({ count: entryConfirm?.lines ?? 0 })}
       </Dialog.Description>
     </Dialog.Header>
     <Dialog.Footer>
-      <Button variant="outline" size="touch" onclick={() => (entryConfirm = null)}>Keep them</Button
+      <Button variant="outline" size="touch" onclick={() => (entryConfirm = null)}
+        >{m.pos_keep_them()}</Button
       >
       <Button
         variant="destructive"
@@ -2896,7 +2926,7 @@
           if (!entry) return;
           register.reset();
           applyEntry(entry);
-        }}>Discard</Button
+        }}>{m.common_discard()}</Button
       >
     </Dialog.Footer>
   </Dialog.Content>
@@ -2905,14 +2935,14 @@
 <Dialog.Root open={!!stockConfirm} onOpenChange={(o) => !o && (stockConfirm = null)}>
   <Dialog.Content class="max-w-sm">
     <Dialog.Header>
-      <Dialog.Title>Sell it anyway?</Dialog.Title>
+      <Dialog.Title>{m.pos_stock_confirm_title()}</Dialog.Title>
       <Dialog.Description>
-        Stock says {stockConfirm?.what} is out. The shelf may have more than the count. Selling it is
-        recorded.
+        {m.pos_stock_confirm_body({ item: stockConfirm?.what ?? '' })}
       </Dialog.Description>
     </Dialog.Header>
     <Dialog.Footer>
-      <Button variant="outline" size="touch" onclick={() => (stockConfirm = null)}>Don't add</Button
+      <Button variant="outline" size="touch" onclick={() => (stockConfirm = null)}
+        >{m.pos_dont_add()}</Button
       >
       <Button
         size="touch"
@@ -2920,7 +2950,7 @@
           const run = stockConfirm?.run;
           stockConfirm = null;
           run?.();
-        }}>Sell anyway</Button
+        }}>{m.pos_sell_anyway()}</Button
       >
     </Dialog.Footer>
   </Dialog.Content>
@@ -2930,16 +2960,18 @@
   <Dialog.Content class="max-w-sm">
     <Dialog.Header>
       <Dialog.Title
-        >{register.cart.appendTo ? 'Discard this round?' : 'Clear this order?'}</Dialog.Title
+        >{register.cart.appendTo
+          ? m.pos_clear_round_title()
+          : m.pos_clear_order_title()}</Dialog.Title
       >
       <Dialog.Description>
-        All {count}
-        {count === 1 ? 'item' : 'items'}, the discount, table and customer come off. Nothing was
-        sent.
+        {m.pos_clear_body({ count })}
       </Dialog.Description>
     </Dialog.Header>
     <Dialog.Footer>
-      <Button variant="outline" class="h-12" onclick={() => (confirmClear = false)}>Keep</Button>
+      <Button variant="outline" class="h-12" onclick={() => (confirmClear = false)}
+        >{m.common_keep()}</Button
+      >
       <Button
         variant="destructive"
         class="h-12"
@@ -2947,7 +2979,7 @@
           register.reset();
           confirmClear = false;
           sheetOpen = false;
-        }}>Clear</Button
+        }}>{m.common_clear()}</Button
       >
     </Dialog.Footer>
   </Dialog.Content>

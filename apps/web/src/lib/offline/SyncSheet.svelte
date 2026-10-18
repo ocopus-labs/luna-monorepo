@@ -3,8 +3,10 @@
     formatMoney,
     offlineTakingsTotal,
     syncIndicator,
+    uiDateLocale,
     type OutboxReviewRow,
   } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { getRoleRank, USER_ROLES } from '@ocopus/domain/browser';
   import { Button, ConfirmDialog, Icon, Sheet, StatusBadge, toast } from '@ocopus/ui';
   import { hubLink } from '$lib/hub/hub.svelte';
@@ -50,29 +52,33 @@
     const held = status?.held ?? 0;
     if (hubLink.lost) {
       return {
-        title: 'Kitchen link lost',
-        detail:
-          'This device works on its own until the hub is back. Kitchen tickets print at the till.',
+        title: m.offline_sync_hub_lost(),
+        detail: m.offline_hub_lost_detail(),
         tone: 'warning' as const,
       };
     }
     if (hubLink.authority === 'hub') {
       return {
-        title: 'Kitchen connected',
-        detail: `The internet is down. Orders reach the kitchen through the shop's network.${held > 0 ? ` ${held} from this device will send when the internet is back.` : ''}`,
+        title: m.offline_hub_connected(),
+        detail:
+          held > 0
+            ? `${m.offline_hub_authority_detail()} ${m.offline_hub_held({ count: held })}`
+            : m.offline_hub_authority_detail(),
         tone: 'info' as const,
       };
     }
     if (hubLink.authority === 'draining') {
       return {
-        title: 'Catching up',
-        detail: `The internet is back. Sending what was kept during the outage (${hubLink.queued} left).`,
+        title: m.offline_hub_catching_up(),
+        detail: m.offline_hub_draining_detail({ count: hubLink.queued }),
         tone: 'info' as const,
       };
     }
     return {
-      title: 'Kitchen connected',
-      detail: hubLink.client?.address ? `Through the hub at ${hubLink.client.address}.` : null,
+      title: m.offline_hub_connected(),
+      detail: hubLink.client?.address
+        ? m.offline_hub_through({ address: hubLink.client.address })
+        : null,
       tone: 'success' as const,
     };
   });
@@ -87,7 +93,7 @@
       .review()
       .then((r) => (rows = r))
       .catch((e) =>
-        toast.error("Couldn't read what this device has waiting", {
+        toast.error(m.offline_sync_read_failed(), {
           description: (e as Error)?.message,
         }),
       );
@@ -111,43 +117,44 @@
   // The grant's caps are rupees: offline selling is for INR businesses (§6.7).
   const money = (n: number) => formatMoney(n.toFixed(2), 'INR');
 
-  const KIND: Record<string, string> = {
-    'order.create': 'New order',
-    'order.addItems': 'Added items',
-    'order.kot': 'Kitchen ticket',
-    'order.voidItem': 'Void',
-    'order.discount': 'Discount',
-    'order.status': 'Order status',
-    'kds.itemStatus': 'Kitchen update',
-    'payment.record': 'Payment',
-    'audit.event': 'Note for the manager',
+  const KIND: Record<string, () => string> = {
+    'order.create': m.offline_kind_order_create,
+    'order.addItems': m.offline_kind_add_items,
+    'order.kot': m.offline_kind_kot,
+    'order.voidItem': m.offline_kind_void,
+    'order.discount': m.offline_kind_discount,
+    'order.status': m.offline_kind_status,
+    'kds.itemStatus': m.offline_kind_kds,
+    'payment.record': m.offline_kind_payment,
+    'audit.event': m.offline_kind_audit,
   };
+  const kindLabel = (kind: string) => KIND[kind]?.() ?? kind;
   function reason(r: OutboxReviewRow): string {
-    if (r.status === 'stuck') return "The server couldn't save it yet. It tries again every hour.";
+    if (r.status === 'stuck') return m.offline_reason_stuck();
     switch (r.code) {
       case 'OFFLINE_GRANT_EXPIRED':
-        return 'Taken after offline billing had ended on this device.';
+        return m.offline_reason_grant_expired();
       case 'ORDER_ITEM_INVALID':
-        return 'An item on it is no longer on the menu.';
+        return m.offline_reason_item_invalid();
       case 'OFFLINE_ACTOR_NOT_MEMBER':
-        return 'The person who took it was no longer on the team.';
+        return m.offline_reason_not_member();
       case 'OFFLINE_ACTION_NOT_ALLOWED':
-        return 'It needed a manager.';
+        return m.offline_reason_needs_manager();
       case 'DEPENDENCY_REJECTED':
-        return 'The order it belongs to was refused.';
+        return m.offline_reason_dependency();
       case 'OFFLINE_TENDER_UNAVAILABLE':
-        return 'That payment type isn’t allowed offline.';
+        return m.offline_reason_tender();
       case 'OFFLINE_GRANT_UNKNOWN':
-        return 'Taken under an offline permission the server doesn’t know.';
+        return m.offline_reason_grant_unknown();
       default:
-        if (r.status === 'failed') return 'This device couldn’t send it. Ask support.';
-        return r.message || 'The server refused it.';
+        if (r.status === 'failed') return m.offline_reason_failed();
+        return r.message || m.offline_reason_refused();
     }
   }
   function fmt(ms: number | null | undefined): string | null {
     if (!ms) return null;
     try {
-      return new Intl.DateTimeFormat('en-IN', {
+      return new Intl.DateTimeFormat(uiDateLocale(), {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
@@ -167,10 +174,10 @@
     busy = true;
     try {
       await offlineOutbox.discard(row.id);
-      toast.success('Discarded', { description: 'Recorded for the manager review.' });
+      toast.success(m.offline_discarded(), { description: m.offline_discarded_body() });
       rows = await offlineOutbox.review();
     } catch (e) {
-      toast.error("Couldn't discard it", {
+      toast.error(m.offline_discard_failed(), {
         description: e instanceof Error ? e.message : undefined,
       });
     } finally {
@@ -187,25 +194,26 @@
 <Sheet.Root {open} {onOpenChange}>
   <Sheet.Content side="right" class="w-[min(28rem,100%-1.5rem)] gap-0 p-0" data-sync-sheet>
     <Sheet.Header class="border-b px-5 py-4">
-      <Sheet.Title>Sync</Sheet.Title>
+      <Sheet.Title>{m.offline_sync_title()}</Sheet.Title>
       <Sheet.Description>{view.detail ?? view.label}</Sheet.Description>
     </Sheet.Header>
     {#if !offlineOutbox.runtime}
       <p class="px-5 py-6 text-sm text-muted-foreground">
-        This device sends everything as it happens. Offline selling works in the Windows and Android
-        apps on a shared till.
+        {m.offline_sync_no_runtime()}
       </p>
     {:else}
       <div class="divide-y">
-        <section class="flex items-center gap-4 px-5 py-4" aria-label="Waiting to send">
+        <section class="flex items-center gap-4 px-5 py-4" aria-label={m.offline_waiting_to_send()}>
           <div class="min-w-0 flex-1">
             <p class="text-sm font-medium text-foreground">
-              {pending === 0 ? 'Nothing waiting' : `${pending} waiting to send`}
+              {pending === 0
+                ? m.offline_nothing_waiting()
+                : m.offline_n_waiting({ count: pending })}
             </p>
             <p class="text-sm text-muted-foreground">
               {[
-                pending > 0 && oldest ? `Oldest from ${oldest}.` : '',
-                lastSent ? `Last sent at ${lastSent}.` : 'Nothing sent yet today.',
+                pending > 0 && oldest ? m.offline_oldest_from({ time: oldest }) : '',
+                lastSent ? m.offline_last_sent({ time: lastSent }) : m.offline_nothing_sent(),
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -218,11 +226,15 @@
             onclick={() => {
               offlineOutbox.runtime?.replayer.retryStuck();
               void offlineOutbox.runtime?.replayer.kick();
-            }}>Send now</Button
+            }}>{m.offline_send_now()}</Button
           >
         </section>
         {#if hubLine}
-          <section class="flex items-start gap-3 px-5 py-4" aria-label="Kitchen hub" data-hub-line>
+          <section
+            class="flex items-start gap-3 px-5 py-4"
+            aria-label={m.offline_kitchen_hub()}
+            data-hub-line
+          >
             <StatusBadge tone={hubLine.tone} label={hubLine.title} />
             {#if hubLine.detail}
               <p class="min-w-0 flex-1 text-sm text-muted-foreground">{hubLine.detail}</p>
@@ -230,23 +242,29 @@
           </section>
         {/if}
         {#if takings}
-          <section class="px-5 py-4" aria-label="Offline takings" data-offline-takings>
+          <section class="px-5 py-4" aria-label={m.offline_takings()} data-offline-takings>
             <p class="text-sm font-medium text-foreground">
-              Taken offline on this till: {money(offlineTakingsTotal(takings))}
+              {m.offline_takings_total({ amount: money(offlineTakingsTotal(takings)) })}
             </p>
             <p class="text-sm text-muted-foreground tabular-nums">
-              Cash {money(takings.cash)} · Card {money(takings.card)} · UPI {money(takings.upi)}
+              {m.offline_takings_split({
+                cash: money(takings.cash),
+                card: money(takings.card),
+                upi: money(takings.upi),
+              })}
             </p>
           </section>
         {/if}
         <section aria-labelledby="sync-attention" class="px-5 py-4">
-          <h3 id="sync-attention" class="text-sm font-medium text-foreground">Needs attention</h3>
+          <h3 id="sync-attention" class="text-sm font-medium text-foreground">
+            {m.offline_needs_attention()}
+          </h3>
           {#if rows.length === 0}
-            <p class="mt-1 text-sm text-muted-foreground">Nothing. Everything sent went through.</p>
+            <p class="mt-1 text-sm text-muted-foreground">{m.offline_attention_none()}</p>
           {:else}
             {#if !canDiscard}
               <p class="mt-1 text-sm text-muted-foreground">
-                A manager can discard these after checking them.
+                {m.offline_manager_can_discard()}
               </p>
             {/if}
             <ul class="mt-2 divide-y">
@@ -259,7 +277,7 @@
                   />
                   <div class="min-w-0 flex-1">
                     <p class="text-sm font-medium text-foreground">
-                      {KIND[r.kind] ?? r.kind}
+                      {kindLabel(r.kind)}
                       {#if fmt(r.createdAt)}<span class="font-normal text-muted-foreground"
                           >· {fmt(r.createdAt)}</span
                         >{/if}
@@ -267,17 +285,22 @@
                     <p class="text-sm text-muted-foreground">{reason(r)}</p>
                   </div>
                   {#if r.status === 'stuck'}
-                    <StatusBadge tone="warning" label="Retrying" />
+                    <StatusBadge tone="warning" label={m.offline_retrying()} />
                   {:else}
                     <Button
                       variant="destructive-ghost"
                       size="touch"
-                      aria-label={`Discard ${KIND[r.kind] ?? r.kind}${fmt(r.createdAt) ? ` from ${fmt(r.createdAt)}` : ''}`}
+                      aria-label={fmt(r.createdAt)
+                        ? m.offline_discard_from({
+                            what: kindLabel(r.kind),
+                            time: fmt(r.createdAt) ?? '',
+                          })
+                        : m.offline_discard_what({ what: kindLabel(r.kind) })}
                       disabled={!canDiscard}
                       onclick={() => {
                         confirm = r;
                         confirmOpen = true;
-                      }}>Discard</Button
+                      }}>{m.offline_discard()}</Button
                     >
                   {/if}
                 </li>
@@ -293,9 +316,9 @@
 <ConfirmDialog
   bind:open={confirmOpen}
   onCancel={() => (confirm = null)}
-  title="Discard this?"
-  description="It won't reach the server. If it was a sale that was printed or paid, fix it in Orders after the connection is back. The discard is recorded with your name."
-  confirmLabel="Discard"
+  title={m.offline_discard_title()}
+  description={m.offline_discard_body()}
+  confirmLabel={m.offline_discard()}
   tone="destructive"
   {busy}
   onConfirm={discard}

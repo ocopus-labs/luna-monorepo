@@ -10,12 +10,18 @@ import {
   aggregatorOrderLabel,
   ITEM_STATUS_META,
   ORDER_PAYMENT_STATUS_META,
-  ORDER_SOURCE_LABELS,
   ORDER_STATUS_META,
-  statusLabel,
   statusTone,
 } from '@ocopus/domain/browser';
-import { ORDER_TYPE_LABELS } from '$lib/pos/access';
+import { m } from '@ocopus/i18n/messages';
+import { uiDateLocale } from '@ocopus/client-core';
+import {
+  itemStatusLabel,
+  orderPaymentStatusLabel,
+  orderSourceLabel,
+  orderStatusLabel,
+  orderTypeLabel,
+} from '$lib/i18n/labels';
 
 /** The number staff call out: the day's "27" (BE-ORD-11), or "C2D4" for older orders. */
 export const shortNumber = (
@@ -24,8 +30,10 @@ export const shortNumber = (
 
 /** "T4 · Dine-in", "Takeaway", "Delivery". */
 export function placeLabel(o: Pick<OrderView, 'orderType' | 'tableNumber'>): string {
-  const type = ORDER_TYPE_LABELS[o.orderType as keyof typeof ORDER_TYPE_LABELS] ?? 'Order';
-  return o.orderType === 'dine_in' && o.tableNumber ? `${o.tableNumber} · ${type}` : type;
+  const type = o.orderType ? orderTypeLabel(o.orderType) : m.orders_place_order();
+  return o.orderType === 'dine_in' && o.tableNumber
+    ? m.orders_place_table_type({ table: o.tableNumber, type })
+    : type;
 }
 
 /**
@@ -33,14 +41,17 @@ export function placeLabel(o: Pick<OrderView, 'orderType' | 'tableNumber'>): str
  * `firstOrderOnTable` and `newDevice` are true for most QR orders, so they
  * stay off the card; unknown flags are skipped.
  */
-const RISK_FLAG_LABELS: Readonly<Record<string, string>> = {
-  tableNotSeated: "Table wasn't seated yet",
-  repeatRejectedDevice: 'Rejected here before',
-  farFromStore: 'Ordered from far away',
+const RISK_FLAG_LABELS: Readonly<Record<string, () => string>> = {
+  tableNotSeated: m.orders_risk_table_not_seated,
+  repeatRejectedDevice: m.orders_risk_repeat_rejected,
+  farFromStore: m.orders_risk_far_from_store,
 };
 
 export function riskFlagLabels(o: Pick<OrderView, 'riskFlags'>): string[] {
-  return o.riskFlags.flatMap((f) => (RISK_FLAG_LABELS[f] ? [RISK_FLAG_LABELS[f]] : []));
+  return o.riskFlags.flatMap((f) => {
+    const words = RISK_FLAG_LABELS[f];
+    return words ? [words()] : [];
+  });
 }
 
 /**
@@ -49,7 +60,7 @@ export function riskFlagLabels(o: Pick<OrderView, 'riskFlags'>): string[] {
  */
 export function sourceLabel(o: Pick<OrderView, 'orderSource'>): string | null {
   return o.orderSource && o.orderSource !== 'pos' && o.orderSource !== 'aggregator'
-    ? (ORDER_SOURCE_LABELS[o.orderSource] ?? null)
+    ? orderSourceLabel(o.orderSource)
     : null;
 }
 
@@ -64,30 +75,33 @@ export function appSourceTone(o: Pick<OrderView, 'channel'>): number | null {
 }
 
 export const orderStatus = (s: string) => ({
-  label: statusLabel(ORDER_STATUS_META, s),
+  label: orderStatusLabel(s),
   tone: statusTone(ORDER_STATUS_META, s),
 });
 export const paymentStatus = (s: string) => ({
-  label: statusLabel(ORDER_PAYMENT_STATUS_META, s),
+  label: orderPaymentStatusLabel(s),
   tone: statusTone(ORDER_PAYMENT_STATUS_META, s),
 });
 export const itemStatus = (s: string) => ({
-  label: statusLabel(ITEM_STATUS_META, s),
+  label: itemStatusLabel(s),
   tone: statusTone(ITEM_STATUS_META, s),
 });
 
 /** "18 min", "1 h 04 min". */
 export function ageText(fromIso: string, now: number): string {
   const min = Math.max(0, Math.floor((now - Date.parse(fromIso)) / 60_000));
-  if (min < 60) return `${min} min`;
-  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`;
+  if (min < 60) return m.orders_age_minutes({ min });
+  return m.orders_age_hours({ h: Math.floor(min / 60), min: String(min % 60).padStart(2, '0') });
 }
 
 /** KDS clock: "4:07" under an hour, then "1 h 04". */
 export function elapsedClock(fromIso: string, now: number): string {
   const s = Math.max(0, Math.floor((now - Date.parse(fromIso)) / 1000));
   if (s < 3600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
+  return m.orders_clock_hours({
+    h: Math.floor(s / 3600),
+    min: String(Math.floor((s % 3600) / 60)).padStart(2, '0'),
+  });
 }
 
 export function timeLabel(iso: string | null | undefined, timeZone: string): string {
@@ -110,10 +124,10 @@ export function shortDateTime(
   const day = dateKey(iso, { timeZone });
   const today = dateKey(now, { timeZone });
   const time = formatTime(iso, { timeZone });
-  if (day === today) return `Today ${time}`;
+  if (day === today) return m.orders_today_at({ time });
   const d = new Date(iso);
   const sameYear = day.slice(0, 4) === today.slice(0, 4);
-  const date = new Intl.DateTimeFormat('en-IN', {
+  const date = new Intl.DateTimeFormat(uiDateLocale(), {
     timeZone,
     day: 'numeric',
     month: 'short',
@@ -129,7 +143,7 @@ export function itemsSummary(o: Pick<OrderView, 'lines'>, max = 2): string {
     .slice(0, max)
     .map((l) => (l.quantity > 1 ? `${l.name} ×${l.quantity}` : l.name));
   const more = live.length - head.length;
-  return more > 0 ? `${head.join(', ')} +${more}` : head.join(', ') || 'No items';
+  return more > 0 ? `${head.join(', ')} +${more}` : head.join(', ') || m.orders_no_items();
 }
 
 /** Live item count (cancelled lines excluded). */

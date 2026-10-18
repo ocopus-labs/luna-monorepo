@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import {
   detectRuntime,
   STORAGE_KEYS,
@@ -23,7 +24,7 @@ function inAndroidApp(): boolean {
 /** The native bridge, loaded only inside the app (its own lazy chunk). */
 async function bridge(): Promise<OwnerLockBridge | null> {
   if (!inAndroidApp()) return null;
-  return import('$lib/native/capacitor').then((m) => m.ownerLockBridge()).catch(() => null);
+  return import('$lib/native/capacitor').then((mod) => mod.ownerLockBridge()).catch(() => null);
 }
 
 function readPref(): Stored {
@@ -135,7 +136,7 @@ export async function confirmOnDevice(subtitle: string): Promise<boolean | null>
   if (!b) return null;
   if (!(await b.available().catch(() => false))) return null;
   try {
-    await b.authenticate('Approve this request', subtitle);
+    await b.authenticate(m.device_owner_approve_request(), subtitle);
     return true;
   } catch {
     return false;

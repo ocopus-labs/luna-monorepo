@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     deletePushSubscription,
     fetchBusinesses,
@@ -116,7 +117,7 @@
     registeredAt = Date.now();
     await alerts.turnOn(target);
     if (alerts.status === 'subscribed') {
-      toast.success('Alerts are on for this device');
+      toast.success(m.pwa_alerts_on_toast());
       await refreshDevices();
     }
   }
@@ -126,9 +127,9 @@
     testing = true;
     try {
       await alerts.sendTest();
-      toast.success('Test alert sent', { description: 'It can take a few seconds to arrive.' });
+      toast.success(m.pwa_test_sent(), { description: m.pwa_test_sent_body() });
     } catch (error) {
-      toast.error('Couldn’t send a test alert', { description: toPresentedError(error).message });
+      toast.error(m.pwa_test_failed(), { description: toPresentedError(error).message });
     } finally {
       testing = false;
     }
@@ -139,10 +140,10 @@
     turningOff = true;
     try {
       await alerts.turnOff();
-      toast.success('Alerts are off on this device');
+      toast.success(m.pwa_alerts_off_toast());
       await refreshDevices();
     } catch (error) {
-      toast.error('Couldn’t turn alerts off', { description: toPresentedError(error).message });
+      toast.error(m.pwa_turn_off_failed(), { description: toPresentedError(error).message });
     } finally {
       turningOff = false;
     }
@@ -155,11 +156,11 @@
     removeBusy = true;
     try {
       await deletePushSubscription(client, removing.id);
-      toast.success(`Alerts stopped on ${removing.deviceLabel}`);
+      toast.success(m.pwa_alerts_stopped_on({ device: removing.deviceLabel }));
       removing = null;
       await refreshDevices();
     } catch (error) {
-      toast.error('Couldn’t remove that device', { description: toPresentedError(error).message });
+      toast.error(m.pwa_remove_failed(), { description: toPresentedError(error).message });
     } finally {
       removeBusy = false;
     }
@@ -167,16 +168,22 @@
 
   const PHONES = new Set(['android', 'ios', 'ipados']);
   function lastSeen(d: PushDevice): string {
-    if (d.disabled) return 'Paused after repeated delivery failures';
+    if (d.disabled) return m.pwa_device_paused();
     if (d.failureCount > 0) {
       return d.lastSuccessAt
-        ? `Not reached since ${formatDate(d.lastSuccessAt)}`
-        : 'Not reached yet';
+        ? m.pwa_device_not_reached_since({ date: formatDate(d.lastSuccessAt) })
+        : m.pwa_device_not_reached();
     }
-    return d.lastSuccessAt ? `Last alert ${formatRelative(d.lastSuccessAt)}` : 'No alerts yet';
+    return d.lastSuccessAt
+      ? m.pwa_device_last_alert({ when: formatRelative(d.lastSuccessAt) })
+      : m.pwa_device_no_alerts();
   }
   function kind(d: PushDevice): string {
-    return d.channel === 'webpush' ? (d.standalone ? 'Installed app' : 'Browser') : 'Android app';
+    return d.channel === 'webpush'
+      ? d.standalone
+        ? m.pwa_kind_installed()
+        : m.pwa_kind_browser()
+      : m.pwa_kind_android();
   }
 </script>
 
@@ -189,8 +196,8 @@
 
 <SettingsSection
   id="device"
-  title="This device"
-  description="How {appName} opens and alerts you on the phone, tablet or computer you’re using now."
+  title={m.pwa_section_title()}
+  description={m.pwa_section_description({ app: appName })}
 >
   <ul class="flex flex-col divide-y border-y">
     {#if !IS_SPA}
@@ -201,32 +208,31 @@
         <div class="flex min-w-0 flex-1 items-start gap-3">
           <Icon name="smartphone" class="mt-0.5 shrink-0 text-muted-foreground" />
           <div class="flex min-w-0 flex-col gap-0.5">
-            <p class="text-sm font-medium text-foreground">App on this device</p>
+            <p class="text-sm font-medium text-foreground">{m.pwa_app_row_title()}</p>
             <p class="text-sm text-pretty text-muted-foreground">
               {#if pwa.installed}
-                Installed. You’re using it now.
+                {m.pwa_app_installed_now()}
               {:else if action}
-                Open the POS, orders and kitchen display like an app, full screen, from your home
-                screen.
+                {m.pwa_app_can_install()}
               {:else}
-                This browser can’t install apps. Chrome, Edge or Safari can.
+                {m.pwa_app_cant_install()}
               {/if}
             </p>
           </div>
         </div>
         {#if pwa.installed}
           <span class="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Icon name="check" size={16} class="text-success" />Installed
+            <Icon name="check" size={16} class="text-success" />{m.pwa_installed()}
           </span>
         {:else if action === 'prompt'}
-          <Button variant="outline" size="sm" onclick={startInstall}>Install</Button>
+          <Button variant="outline" size="sm" onclick={startInstall}>{m.pwa_hint_install()}</Button>
         {:else if action === 'ios-sheet'}
-          <Button variant="outline" size="sm" onclick={startInstall}>How to install</Button>
+          <Button variant="outline" size="sm" onclick={startInstall}>{m.pwa_hint_how()}</Button>
         {:else if action === 'instructions'}
           <Popover.Root>
             <Popover.Trigger>
               {#snippet child({ props })}
-                <Button {...props} variant="outline" size="sm">How to install</Button>
+                <Button {...props} variant="outline" size="sm">{m.pwa_hint_how()}</Button>
               {/snippet}
             </Popover.Trigger>
             <Popover.Content align="end" class="max-w-72 text-sm">
@@ -250,59 +256,51 @@
             <Icon name="bell" class="mt-0.5 shrink-0 text-muted-foreground" />
             {#if alerts.status === 'loading'}
               <div class="flex min-w-0 flex-1 flex-col gap-2" role="status">
-                <span class="sr-only">Loading</span>
+                <span class="sr-only">{m.common_loading()}</span>
                 <Skeleton class="h-4 w-44" /><Skeleton class="h-4 w-72 max-w-full" />
               </div>
             {:else if alerts.status === 'unsupported'}
-              {@render rowText('Order alerts on this device', 'This browser can’t show alerts.')}
+              {@render rowText(m.pwa_alerts_row_title(), m.pwa_alerts_unsupported())}
             {:else if alerts.status === 'ios-install'}
-              {@render rowText(
-                'Order alerts on this device',
-                'On iPhone and iPad, alerts need the Home Screen app.',
-              )}
+              {@render rowText(m.pwa_alerts_row_title(), m.pwa_alerts_ios_install())}
             {:else if alerts.status === 'denied'}
               <div class="flex min-w-0 flex-col gap-0.5">
-                <p class="text-sm font-medium text-foreground">Order alerts on this device</p>
+                <p class="text-sm font-medium text-foreground">{m.pwa_alerts_row_title()}</p>
                 <p class="text-sm text-pretty text-muted-foreground">
                   {#if native}
-                    Notifications are off for {appName} on this phone. Turn them on in Android
-                    Settings › Apps › {appName} › Notifications.
+                    {m.pwa_alerts_denied_native({ app: appName })}
                   {:else}
-                    Alerts are blocked for this site. Allow notifications in your browser or system
-                    settings, then reload.
+                    {m.pwa_alerts_denied_web()}
                     <span class="mt-1 block">{deniedHint(pwa.platform, appName)}</span>
                   {/if}
                 </p>
               </div>
             {:else if alerts.status === 'subscribed'}
               {@render rowText(
-                'Order alerts on this device',
-                thisDevice ? `On · ${thisDevice.deviceLabel}` : 'On',
+                m.pwa_alerts_row_title(),
+                thisDevice ? m.pwa_alerts_on_device({ device: thisDevice.deviceLabel }) : m.pwa_alerts_on(),
               )}
             {:else}
-              {@render rowText(
-                'Order alerts on this device',
-                `Get a notification for new QR orders and orders that are ready, even when ${appName} is closed.`,
-              )}
+              {@render rowText(m.pwa_alerts_row_title(), m.pwa_alerts_pitch({ app: appName }))}
             {/if}
           </div>
           <div class="flex shrink-0 flex-wrap gap-2 pl-8 sm:pl-0">
             {#if alerts.status === 'ios-install'}
-              <Button variant="link" size="sm" onclick={startInstall}>How to install</Button>
+              <Button variant="link" size="sm" onclick={startInstall}>{m.pwa_hint_how()}</Button>
             {:else if alerts.status === 'default' || alerts.status === 'requesting'}
               <Button
                 size="sm"
                 loading={alerts.status === 'requesting'}
                 disabled={alerts.status === 'requesting'}
-                onclick={turnOn}>Turn on</Button
+                onclick={turnOn}>{m.pwa_turn_on()}</Button
               >
             {:else if alerts.status === 'subscribed'}
               <Button variant="outline" size="sm" loading={testing} onclick={sendTest}
-                >Send test</Button
+                >{m.pwa_send_test()}</Button
               >
               {#if alerts.canTurnOff}
                 <Button variant="ghost" size="sm" loading={turningOff} onclick={turnOff}
-                  >Turn off</Button
+                  >{m.pwa_turn_off()}</Button
                 >
               {/if}
             {/if}
@@ -310,9 +308,9 @@
         </div>
         {#if alerts.status === 'error'}
           <Alert tone="destructive" class="sm:ml-8">
-            Couldn’t turn on alerts. Try again.
+            {m.pwa_turn_on_failed()}
             {#snippet actions()}
-              <Button variant="outline" size="sm" onclick={turnOn}>Try again</Button>
+              <Button variant="outline" size="sm" onclick={turnOn}>{m.offline_try_again()}</Button>
             {/snippet}
           </Alert>
         {/if}
@@ -322,18 +320,18 @@
 
   {#if alerts.status === 'subscribed' && alerts.subscriptionId}
     <div class="flex flex-col gap-2" data-testid="device-push-businesses">
-      <h3 class="text-sm font-medium text-foreground">Alerts from your businesses</h3>
+      <h3 class="text-sm font-medium text-foreground">{m.pwa_businesses_title()}</h3>
       {#if businesses.isError}
         <ErrorState
           level={3}
-          title="Couldn’t load your businesses"
+          title={m.pwa_businesses_failed()}
           message={toPresentedError(businesses.error).message}
           onRetry={() => businesses.refetch()}
           retrying={businesses.isFetching}
         />
       {:else if !businesses.data}
         <div class="flex flex-col divide-y border-y" aria-busy="true" role="status">
-          <span class="sr-only">Loading your businesses</span>
+          <span class="sr-only">{m.pwa_businesses_loading()}</span>
           {#each [0, 1] as i (i)}
             <div class="flex flex-col gap-3 py-4">
               <div class="flex items-center gap-3">
@@ -351,7 +349,7 @@
         </div>
       {:else if ordered.length === 0}
         <p class="border-y py-4 text-sm text-muted-foreground">
-          You’re not a member of an active business yet.
+          {m.pwa_businesses_none()}
         </p>
       {:else}
         <ul class="flex flex-col divide-y border-y">
@@ -374,7 +372,9 @@
       <summary
         class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-3 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
       >
-        <span>Other devices <span class="text-muted-foreground">({otherDevices.length})</span></span>
+        <span
+          >{m.pwa_other_devices()} <span class="text-muted-foreground">({otherDevices.length})</span></span
+        >
         <Icon
           name="chevron-down"
           size={16}
@@ -394,7 +394,7 @@
             </div>
             <IconButton
               icon="trash"
-              label="Remove {d.deviceLabel}"
+              label={m.pwa_remove_device({ device: d.deviceLabel })}
               onclick={() => (removing = d)}
             />
           </li>
@@ -404,7 +404,7 @@
   {:else if pushVisible && devices.isError}
     <ErrorState
       level={3}
-      title="Couldn’t load your other devices"
+      title={m.pwa_other_devices_failed()}
       message={toPresentedError(devices.error).message}
       onRetry={() => devices.refetch()}
       retrying={devices.isFetching}
@@ -414,9 +414,11 @@
 
 <ConfirmDialog
   open={!!removing}
-  title="Stop alerts on {removing?.deviceLabel ?? 'this device'}?"
-  description="That device stops getting order alerts from every business. It can turn them on again from its own Notifications page."
-  confirmLabel="Stop alerts"
+  title={removing
+    ? m.pwa_stop_title({ device: removing.deviceLabel })
+    : m.pwa_stop_title_this()}
+  description={m.pwa_stop_body()}
+  confirmLabel={m.pwa_stop_confirm()}
   tone="destructive"
   busy={removeBusy}
   onConfirm={confirmRemove}

@@ -24,6 +24,7 @@
     type BoardBlock,
     type DisplayQueue,
     type KdsThemePref,
+    uiDateLocale,
   } from '@ocopus/client-core';
   import { createQuery, useNow, useRoom } from '@ocopus/client-core/svelte';
   import {
@@ -39,6 +40,7 @@
     cn,
     type BoardNumber,
   } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import { untrack } from 'svelte';
   import { MediaQuery, SvelteSet } from 'svelte/reactivity';
   import { browser } from '$app/environment';
@@ -269,10 +271,10 @@
       offsetMs: offset,
     }),
   );
-  /** "8:31 pm" in the business zone (§4.1.2: `h:mm a`, en-IN). */
+  /** "8:31 pm" in the business zone (§4.1.2: `h:mm a`), Western digits in every language. */
   function clockLabel(at: number, timeZone: string): string {
     try {
-      return new Intl.DateTimeFormat('en-IN', {
+      return new Intl.DateTimeFormat(uiDateLocale(), {
         hour: 'numeric',
         minute: '2-digit',
         hour12: true,
@@ -490,9 +492,7 @@
       )}
     >
       <Icon name={online ? 'warning' : 'wifi-off'} size={phoneLayout ? 16 : 24} />
-      {online
-        ? 'Order updates are delayed. Please check with the counter.'
-        : "This screen is offline. It will update when it's back."}
+      {online ? m.kds_board_delayed() : m.kds_board_offline()}
     </div>
   {/if}
 
@@ -500,10 +500,8 @@
     <div class={cn('flex flex-1', phoneLayout ? 'p-5' : 'p-12')}>
       <EmptyState
         icon="not-found"
-        title="Board not found"
-        description={isPublic
-          ? 'Check the address on this screen, or turn the board on in Settings.'
-          : "This display link doesn't match a business."}
+        title={m.kds_board_not_found()}
+        description={isPublic ? m.kds_board_not_found_public() : m.kds_board_not_found_staff()}
         align="start"
         level={2}
       />
@@ -512,8 +510,8 @@
     <div class={cn('flex flex-1', phoneLayout ? 'p-5' : 'p-12')}>
       <EmptyState
         icon="order-board"
-        title="This board is unavailable."
-        description="Please check with the counter."
+        title={m.kds_board_unavailable()}
+        description={m.kds_board_check_counter()}
         align="start"
         level={2}
       />
@@ -533,20 +531,20 @@
           phoneLayout ? 'text-2xl' : 'text-[3rem] leading-[3.5rem]',
         )}
       >
-        Order updates are paused for a few minutes
+        {m.kds_board_paused()}
       </p>
       <p
         class={cn('text-muted-foreground', phoneLayout ? 'text-base' : 'text-[1.75rem] leading-9')}
       >
-        Please listen for your number at the counter.
+        {m.kds_board_listen()}
       </p>
     </div>
   {:else if !data}
     {#if !isPublic && queue.isError}
       <div class="p-12">
         <ErrorState
-          title="Couldn't load the board"
-          message="{toPresentedError(queue.error).message} Retrying every 10 s."
+          title={m.kds_board_couldnt_load()}
+          message={m.kds_load_error_retrying({ message: toPresentedError(queue.error).message })}
           onRetry={() => queue.refetch()}
           class="items-start text-left"
         />
@@ -562,7 +560,7 @@
               : 'grid grid-cols-[2fr_3fr]',
         )}
         aria-busy="true"
-        aria-label="Loading the order board"
+        aria-label={m.kds_board_loading()}
       >
         <div
           class={cn(
@@ -606,7 +604,7 @@
           isPublic && 'max-md:text-2xl',
         )}
       >
-        No orders right now
+        {m.kds_board_no_orders()}
       </p>
     </div>
   {:else}
@@ -618,8 +616,8 @@
       orientation={orientation as 'landscape' | 'portrait' | 'stacked'}
       {dimmed}
       {callout}
-      emptyPreparing="Nothing preparing"
-      emptyReady="Nothing ready yet"
+      emptyPreparing={m.kds_board_nothing_preparing()}
+      emptyReady={m.kds_board_nothing_ready()}
       autoScroll={!phoneLayout}
       responsive={isPublic}
     />
@@ -634,9 +632,7 @@
     )}
   >
     <p class="min-w-0">
-      {isPublic
-        ? "Your number is on your receipt and order page. We'll show it here when it's ready."
-        : "Order numbers match your receipt. We'll call yours when it's ready."}
+      {isPublic ? m.kds_board_footer_public() : m.kds_board_footer_staff()}
     </p>
     <!-- One live region that stays mounted; only its words change. -->
     <span
@@ -648,10 +644,12 @@
     >
       {#if block === null && online}
         {#if status === 'polling'}
-          <Icon name="refresh" size={phoneLayout ? 16 : 24} />Updating every 10 s
+          <Icon name="refresh" size={phoneLayout ? 16 : 24} />{m.kds_board_polling()}
         {:else if status === 'stale'}
           <span class="size-3 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
-          Reconnecting{lastUpdate ? ` · last update ${lastUpdate}` : ''}
+          {lastUpdate
+            ? m.kds_board_reconnecting_last({ time: lastUpdate })
+            : m.kds_board_reconnecting()}
         {/if}
       {/if}
     </span>
@@ -679,14 +677,14 @@
         }}
       />
       <IconButton
-        label={theme === 'dark' ? 'Light screen' : 'Dark screen'}
+        label={theme === 'dark' ? m.kds_light_screen() : m.kds_dark_screen()}
         icon={theme === 'dark' ? 'light' : 'theme'}
         size="touch"
         onclick={toggleTheme}
       />
       {#if canFullscreen.current}
         <IconButton
-          label={isFullscreen ? 'Exit full screen' : 'Full screen'}
+          label={isFullscreen ? m.kds_exit_fullscreen() : m.kds_fullscreen()}
           icon={isFullscreen ? 'exit-fullscreen' : 'fullscreen'}
           size="touch"
           onclick={fullscreen}
@@ -694,7 +692,7 @@
       {/if}
       {#if !isPublic}
         <Button variant="ghost" size="touch" href={`${tenant}/kitchen-display/orders`}>
-          <Icon name="arrow-left" />Kitchen
+          <Icon name="arrow-left" />{m.kds_kitchen()}
         </Button>
       {/if}
     </div>

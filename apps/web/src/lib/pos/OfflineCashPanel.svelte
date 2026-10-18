@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { formatMoney, localOrderLabel } from '@ocopus/client-core';
   import {
     CARD_APPROVAL_CODE_PATTERN,
@@ -77,7 +78,11 @@
     approved = false,
   }: Props = $props();
 
-  const LABEL: Record<OfflineTender, string> = { cash: 'Cash', card: 'Card', upi: 'UPI' };
+  const LABEL: Record<OfflineTender, () => string> = {
+    cash: m.offline_pay_cash,
+    card: m.offline_pay_card,
+    upi: () => 'UPI',
+  };
   const due = $derived(Math.max(0, Math.round(order.balanceDue * 100) / 100));
   // svelte-ignore state_referenced_locally
   let method = $state<OfflineTender>(tenders[0] ?? 'cash');
@@ -153,46 +158,48 @@
   }
 </script>
 
-<section class="flex h-full flex-col bg-card" aria-label="Take payment" data-offline-cash>
+<section class="flex h-full flex-col bg-card" aria-label={m.offline_pay_title()} data-offline-cash>
   <header class="flex items-center gap-3 border-b px-5 py-4">
-    <IconButton label="Back" icon="arrow-left" size="touch" onclick={onPayLater} />
+    <IconButton label={m.common_back()} icon="arrow-left" size="touch" onclick={onPayLater} />
     <div class="min-w-0 flex-1">
-      <h2 class="text-lg font-semibold text-foreground">Take payment · {localOrderLabel(order)}</h2>
+      <h2 class="text-lg font-semibold text-foreground">
+        {m.offline_pay_title_order({ label: localOrderLabel(order) })}
+      </h2>
       <p class="text-sm text-muted-foreground">
-        Offline. Cash, a card on the terminal, or UPI on the QR.
+        {m.offline_pay_subtitle()}
       </p>
     </div>
   </header>
   <div class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
     <div>
-      <p class="text-sm text-muted-foreground">To pay (this till's estimate)</p>
+      <p class="text-sm text-muted-foreground">{m.offline_pay_due_label()}</p>
       <p class="text-4xl font-bold text-foreground tabular-nums" data-offline-due>{fmt(due)}</p>
       <p class="mt-1 text-sm text-muted-foreground">
-        The server confirms the bill when it syncs. The tax invoice is issued then.
+        {m.offline_pay_due_note()}
       </p>
     </div>
     {#if tenders.length === 0}
-      <Alert tone="warning" role="none" title="You can't take payments offline on this device">
-        Ask a manager, or keep the order unpaid until the connection is back.
+      <Alert tone="warning" role="none" title={m.offline_pay_none_title()}>
+        {m.offline_pay_none_body()}
       </Alert>
     {:else}
       {#if tenders.length > 1}
         <div data-offline-tender>
           <SegmentedControl
-            aria-label="Payment method"
+            aria-label={m.offline_pay_method()}
             size="touch"
             value={method}
             onValueChange={(v) => (method = v as OfflineTender)}
-            options={tenders.map((t) => ({ value: t, label: LABEL[t] }))}
+            options={tenders.map((t) => ({ value: t, label: LABEL[t]() }))}
           />
         </div>
       {/if}
       {#if method === 'cash'}
         <Field.Root>
-          <Field.Label>Cash received</Field.Label>
+          <Field.Label>{m.offline_pay_cash_received()}</Field.Label>
           <MoneyInput bind:value={received} {currency} class="h-14 text-2xl" />
           {#if receivedNum > 0 && receivedNum < due}
-            <Field.Description>Less than the bill: the rest stays due.</Field.Description>
+            <Field.Description>{m.offline_pay_cash_short()}</Field.Description>
           {/if}
         </Field.Root>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -203,23 +210,27 @@
           {/each}
         </div>
         <div class="flex items-baseline justify-between border-t pt-4">
-          <span class="text-base text-muted-foreground">Change</span>
+          <span class="text-base text-muted-foreground">{m.offline_pay_change()}</span>
           <span class="text-2xl font-semibold text-foreground tabular-nums" data-offline-change
             >{fmt(change)}</span
           >
         </div>
       {:else}
         <Field.Root>
-          <Field.Label>{method === 'card' ? 'Charged on the terminal' : 'Paid by UPI'}</Field.Label>
+          <Field.Label
+            >{method === 'card'
+              ? m.offline_pay_card_charged()
+              : m.offline_pay_upi_paid()}</Field.Label
+          >
           <MoneyInput bind:value={amountText} {currency} class="h-14 text-2xl" />
           {#if amountNum > 0 && amountNum < due}
-            <Field.Description>Part of the bill: take the rest another way.</Field.Description>
+            <Field.Description>{m.offline_pay_part()}</Field.Description>
           {/if}
         </Field.Root>
         {#if method === 'card'}
           <div class="grid grid-cols-2 gap-4">
             <Field.Root>
-              <Field.Label>Card last 4</Field.Label>
+              <Field.Label>{m.offline_pay_card_last4()}</Field.Label>
               <Input
                 bind:value={cardLast4}
                 inputmode="numeric"
@@ -229,11 +240,11 @@
                 data-card-last4
               />
               {#if cardLast4 !== '' && !CARD_LAST4_PATTERN.test(cardLast4)}
-                <Field.Error>Four digits from the slip.</Field.Error>
+                <Field.Error>{m.offline_pay_card_last4_error()}</Field.Error>
               {/if}
             </Field.Root>
             <Field.Root>
-              <Field.Label>Approval code</Field.Label>
+              <Field.Label>{m.offline_pay_approval_code()}</Field.Label>
               <Input
                 bind:value={approvalCode}
                 maxlength={12}
@@ -242,16 +253,16 @@
                 data-approval-code
               />
               {#if approvalCode !== '' && !CARD_APPROVAL_CODE_PATTERN.test(approvalCode)}
-                <Field.Error>Copy the approval code exactly as printed.</Field.Error>
+                <Field.Error>{m.offline_pay_approval_code_error()}</Field.Error>
               {/if}
             </Field.Root>
           </div>
           <p class="text-sm text-muted-foreground">
-            From the terminal slip. Never type the full card number.
+            {m.offline_pay_slip_note()}
           </p>
         {:else}
           <Field.Root>
-            <Field.Label>UTR or its last 4 (optional)</Field.Label>
+            <Field.Label>{m.offline_pay_utr()}</Field.Label>
             <Input
               bind:value={upiReference}
               inputmode="numeric"
@@ -261,42 +272,37 @@
               data-upi-reference
             />
             {#if upiReference !== '' && !UPI_REFERENCE_PATTERN.test(upiReference)}
-              <Field.Error>Digits only: the full UTR or its last 4.</Field.Error>
+              <Field.Error>{m.offline_pay_utr_error()}</Field.Error>
             {/if}
-            <Field.Description
-              >Check the soundbox. A manager confirms it arrived after the till syncs.</Field.Description
-            >
+            <Field.Description>{m.offline_pay_utr_note()}</Field.Description>
           </Field.Root>
         {/if}
       {/if}
       {#if blockedByCap}
         <div data-offline-cap>
-          <Alert tone="warning" role="none" title="Over this till's offline limit">
-            {caps.overUpiTxn
-              ? 'This UPI payment is above the offline limit for one payment.'
-              : 'This is more than this till may take offline.'}
-            A manager must take it.
+          <Alert tone="warning" role="none" title={m.offline_pay_over_till_limit()}>
+            {caps.overUpiTxn ? m.offline_pay_over_upi() : m.offline_pay_over_period()}
+            {m.offline_pay_manager_must()}
             {#if onRequestApproval}
               <Button variant="outline" size="touch" class="mt-3" onclick={onRequestApproval}
-                >Ask a manager</Button
+                >{m.offline_pay_ask_manager()}</Button
               >
             {/if}
           </Alert>
         </div>
       {:else if overCap && approved && !manager}
         <div data-offline-cap-approved>
-          <Alert tone="success" role="none" title="Approved by a manager">
-            Over this till's offline limit, approved with a manager's PIN. It's noted for the
-            review.
+          <Alert tone="success" role="none" title={m.offline_pay_approved_title()}>
+            {m.offline_pay_approved_body()}
           </Alert>
         </div>
       {:else if overCap && manager && limits}
         <div data-offline-cap>
-          <Alert tone="info" role="none" title="Over the offline limit">
+          <Alert tone="info" role="none" title={m.offline_flag_cash_cap_title()}>
             {caps.overUpiTxn
-              ? `UPI above ${fmt(limits.upiPerTxn)} in one payment.`
-              : `Over ${fmt(limits.cashPerPeriod)} taken on this till offline.`} You can take it as a
-            manager; it's noted for the review.
+              ? m.offline_pay_manager_upi({ amount: fmt(limits.upiPerTxn) })
+              : m.offline_pay_manager_period({ amount: fmt(limits.cashPerPeriod) })}
+            {m.offline_pay_manager_can()}
           </Alert>
         </div>
       {/if}
@@ -304,14 +310,18 @@
   </div>
   <footer class="grid grid-cols-2 gap-3 border-t px-5 py-4">
     <Button variant="outline" size="touch" onclick={onPrintBill}>
-      <Icon name="printer" size={20} />Print bill
+      <Icon name="printer" size={20} />{m.offline_print_bill()}
     </Button>
-    <Button variant="outline" size="touch" onclick={onPayLater}>Pay later</Button>
+    <Button variant="outline" size="touch" onclick={onPayLater}>{m.offline_pay_later()}</Button>
     <Button size="touch" class="col-span-2" disabled={!canRecord} loading={busy} onclick={record}>
-      <Icon name={method === 'cash' ? 'cash' : method === 'card' ? 'card' : 'qr'} size={20} />Record {fmt(
-        amount,
-      )}
-      {method === 'cash' ? 'cash' : method === 'card' ? 'card' : 'UPI'}
+      <Icon
+        name={method === 'cash' ? 'cash' : method === 'card' ? 'card' : 'qr'}
+        size={20}
+      />{method === 'cash'
+        ? m.offline_pay_record_cash({ amount: fmt(amount) })
+        : method === 'card'
+          ? m.offline_pay_record_card({ amount: fmt(amount) })
+          : m.offline_pay_record_upi({ amount: fmt(amount) })}
     </Button>
   </footer>
 </section>

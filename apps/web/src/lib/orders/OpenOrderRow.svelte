@@ -7,6 +7,7 @@
   import { itemsSummary, paymentStatus, placeLabel, shortNumber, sourceLabel } from './format';
   import OrderVerb from './OrderVerb.svelte';
   import Readiness from './Readiness.svelte';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * An open order as a stacked row (orders-kds-brief §5.2, the Overview live
@@ -54,7 +55,7 @@
   <span class="text-[0.8125rem] text-muted-foreground">
     {pay.label}{#if order.balanceDueMinor > 0n}<span class="mx-1" aria-hidden="true">·</span><span
         class="font-medium text-foreground tabular-nums"
-        >{money(order.balanceDueMinor, order.currency)} due</span
+        >{m.orders_amount_due({ amount: money(order.balanceDueMinor, order.currency) })}</span
       >{/if}
   </span>
   <span class="flex min-h-11 items-center justify-self-end">

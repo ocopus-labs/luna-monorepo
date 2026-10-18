@@ -1,4 +1,5 @@
 import { ApiError, toPresentedError } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * Copy for a failed tables / reservations / waitlist write (PRD 05 §7,
@@ -9,18 +10,18 @@ export function writeMessage(failure: unknown): string {
   if (failure instanceof ApiError) {
     switch (failure.code) {
       case 'TABLE_NOT_AVAILABLE':
-        return 'That table was just taken. Pick another.';
+        return m.tables_error_table_taken();
       case 'RESERVATION_STATUS_CONFLICT':
       case 'WAITLIST_STATUS_CONFLICT':
-        return 'Changed by someone else — updated.';
+        return m.tables_error_changed();
       case 'RESERVATION_INVALID_TRANSITION':
       case 'WAITLIST_INVALID_TRANSITION':
-        return `${toPresentedError(failure).message} The list has been updated.`;
+        return m.tables_error_list_updated({ message: toPresentedError(failure).message });
       default:
         break;
     }
     if (failure.status === 409 && !failure.code)
-      return toPresentedError(failure).message || 'Changed by someone else — updated.';
+      return toPresentedError(failure).message || m.tables_error_changed();
   }
   return toPresentedError(failure).message;
 }

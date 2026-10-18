@@ -1,7 +1,10 @@
 <script lang="ts">
   import { formatClockTime } from '@ocopus/client-core';
   import { useNow } from '@ocopus/client-core/svelte';
+  import { m } from '@ocopus/i18n/messages';
   import { Button, Icon } from '@ocopus/ui';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import CallRow from './CallRow.svelte';
   import { serviceCalls } from './state.svelte';
 
@@ -37,10 +40,14 @@
 </script>
 
 {#if serviceCalls.enabled && (calls.length > 0 || mutedUntil)}
-  <section class="flex flex-col border-b px-5 pt-3 pb-2" aria-label="Calls from {tableName}">
+  <section
+    class="flex flex-col border-b px-5 pt-3 pb-2"
+    aria-label={m.calls_from_table({ table: tableName })}
+  >
     {#if calls.length > 0}
       <h3 class="flex items-center gap-1.5 text-[0.8125rem] font-medium text-muted-foreground">
-        <Icon name="call-staff" size={16} /> Guest {calls.length === 1 ? 'call' : 'calls'}
+        <Icon name="call-staff" size={16} />
+        {m.calls_guest_calls({ count: calls.length })}
       </h3>
       <ul class="flex flex-col divide-y">
         {#each calls as call (call.id)}
@@ -52,8 +59,10 @@
       <div class="flex min-h-12 items-center gap-3 py-2">
         <Icon name="bell-off" size={20} class="shrink-0 text-muted-foreground" />
         <p class="flex-1 text-[0.875rem] text-muted-foreground">
-          Calls muted until <span class="font-medium text-foreground tabular-nums"
-            >{formatClockTime(mutedUntil, { timeZone: timezone })}</span
+          <RichText text={m.calls_muted_until({ time: slot('time') })}
+            >{#snippet part()}<span class="font-medium text-foreground tabular-nums"
+                >{formatClockTime(mutedUntil!, { timeZone: timezone })}</span
+              >{/snippet}</RichText
           >
         </p>
         {#if serviceCalls.access.manage}
@@ -61,7 +70,7 @@
             variant="ghost"
             loading={busy}
             disabled={serviceCalls.busy !== null}
-            onclick={() => serviceCalls.unmute(tableId)}>Unmute</Button
+            onclick={() => serviceCalls.unmute(tableId)}>{m.calls_unmute()}</Button
           >
         {/if}
       </div>
@@ -73,7 +82,8 @@
         disabled={serviceCalls.busy !== null}
         onclick={() => serviceCalls.mute(tableId)}
       >
-        <Icon name="bell-off" size={16} /> Mute calls 30 min
+        <Icon name="bell-off" size={16} />
+        {m.calls_mute_30()}
       </Button>
     {/if}
   </section>

@@ -4,6 +4,7 @@
   import { invalidateAll } from '$app/navigation';
   import { browserStaffClient } from '$lib/session/staff';
   import type { OrdersAccess } from './access';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The way to the kitchen display from Orders. When it's on, a link to the
@@ -23,12 +24,12 @@
     busy = true;
     try {
       await setFeature(browserStaffClient(), businessId, 'kds', true);
-      toast.success('Kitchen display is on', {
-        description: 'Open it on the kitchen screen from the menu.',
+      toast.success(m.orders_kds_turned_on(), {
+        description: m.orders_kds_turned_on_body(),
       });
       await invalidateAll();
     } catch (e) {
-      toast.error("Couldn't turn on the kitchen display", {
+      toast.error(m.orders_kds_turn_on_failed(), {
         description: toPresentedError(e).message,
       });
     } finally {
@@ -39,19 +40,20 @@
 
 {#if kitchen.state === 'on'}
   <Button variant="outline" href="{tenant}/kitchen-display/orders"
-    ><Icon name="kitchen" />Kitchen display</Button
+    ><Icon name="kitchen" />{m.orders_kds_link()}</Button
   >
 {:else}
   <span class="inline-flex h-11 items-center gap-2 text-[0.8125rem] text-muted-foreground">
     <Icon name="kitchen" class="size-4" />
     {#if kitchen.state === 'plan'}
-      Kitchen display isn't on your plan ·
+      {m.orders_kds_not_on_plan()}
       <a
         href="/dashboard/billing"
-        class="font-medium text-primary underline-offset-4 hover:underline">See plans</a
+        class="font-medium text-primary underline-offset-4 hover:underline"
+        >{m.orders_kds_see_plans()}</a
       >
     {:else if kitchen.state === 'off-can-enable'}
-      Kitchen display is off ·
+      {m.orders_kds_off()}
       <Button
         variant="link"
         size="sm"
@@ -60,10 +62,10 @@
         aria-busy={busy}
         onclick={turnOn}
       >
-        {busy ? 'Turning on…' : 'Turn on'}
+        {busy ? m.orders_kds_turning_on() : m.orders_kds_turn_on()}
       </Button>
     {:else}
-      Kitchen display is off · an owner can turn it on
+      {m.orders_kds_off_owner()}
     {/if}
   </span>
 {/if}

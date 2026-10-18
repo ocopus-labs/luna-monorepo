@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Button, Icon, Sheet } from '@ocopus/ui';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import NavGroups from '$lib/shell/NavGroups.svelte';
@@ -40,8 +41,8 @@
     unsent,
     destinations,
     onOpenChange,
-    surfaceLabel = 'Till',
-    leaveLabel = 'Leave till',
+    surfaceLabel,
+    leaveLabel,
   }: Props = $props();
 </script>
 
@@ -51,7 +52,7 @@
       <BusinessMark name={businessName} logo={businessLogo} size="lg" />
       <div class="flex min-w-0 flex-col gap-0.5">
         <Sheet.Title class="truncate">{businessName}</Sheet.Title>
-        <Sheet.Description>{surfaceLabel}</Sheet.Description>
+        <Sheet.Description>{surfaceLabel ?? m.pos_rail_till()}</Sheet.Description>
       </div>
     </Sheet.Header>
 
@@ -79,11 +80,11 @@
 
     <div class="flex flex-col gap-2 border-t pt-4">
       <Button variant="outline" href={homeHref} class="h-12 justify-start gap-3 px-3">
-        <Icon name="arrow-left" size={20} />{leaveLabel}
+        <Icon name="arrow-left" size={20} />{leaveLabel ?? m.pos_nav_leave_till()}
       </Button>
       {#if unsent}
         <p class="text-sm text-muted-foreground">
-          This order isn't sent yet. It's kept on this device.
+          {m.pos_nav_unsent()}
         </p>
       {/if}
     </div>
@@ -91,7 +92,7 @@
       <NavGroups
         {groups}
         activeHref={tillHref}
-        label="App"
+        label={m.pos_nav_app()}
         onNavigate={() => onOpenChange(false)}
       />
     </div>

@@ -2,11 +2,11 @@
   import {
     AGGREGATOR_CHANNEL_INFO,
     EXTERNAL_ORDER_ID_MAX_LENGTH,
-    aggregatorPayee,
     normalizeExternalOrderId,
     type AggregatorChannel,
   } from '@ocopus/domain/browser';
   import { Button, Dialog, Field, Input, OptionGroup, Skeleton } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * "Online app" on the till (restroiq-gaps-brief §3.6, AG-05): an order
@@ -28,16 +28,8 @@
     onOpenChange: (open: boolean) => void;
   }
 
-  let {
-    open,
-    channels,
-    loadFailed,
-    onRetry,
-    current,
-    settingsHref,
-    onApply,
-    onOpenChange,
-  }: Props = $props();
+  let { open, channels, loadFailed, onRetry, current, settingsHref, onApply, onOpenChange }: Props =
+    $props();
 
   const uid = $props.id();
   let idInput = $state<HTMLInputElement | null>(null);
@@ -59,19 +51,23 @@
   });
 
   const options = $derived(
-    (channels ?? []).map((c) => ({ value: c, label: AGGREGATOR_CHANNEL_INFO[c].label })),
+    (channels ?? []).map((c) => ({
+      value: c,
+      label: c === 'other' ? m.pos_app_other() : AGGREGATOR_CHANNEL_INFO[c].label,
+    })),
   );
   const chosen = $derived(
-    (channels ?? []).includes(channel as AggregatorChannel)
-      ? (channel as AggregatorChannel)
-      : null,
+    (channels ?? []).includes(channel as AggregatorChannel) ? (channel as AggregatorChannel) : null,
   );
-  const who = $derived(aggregatorPayee(chosen));
+  // Swiggy / Zomato are names; "the app" is words (aggregatorPayee's English fallback).
+  const who = $derived(
+    chosen && chosen !== 'other' ? AGGREGATOR_CHANNEL_INFO[chosen].label : m.pos_app_the_app(),
+  );
   const idError = $derived.by(() => {
     if (!tried) return null;
-    if (!orderId.trim()) return `Enter the order id ${who} shows.`;
+    if (!orderId.trim()) return m.pos_app_id_required({ app: who });
     if (!normalizeExternalOrderId(orderId)) {
-      return `Letters, digits, - _ and / only, up to ${EXTERNAL_ORDER_ID_MAX_LENGTH}.`;
+      return m.pos_app_id_format({ max: EXTERNAL_ORDER_ID_MAX_LENGTH });
     }
     return null;
   });
@@ -98,9 +94,9 @@
     }}
   >
     <Dialog.Header>
-      <Dialog.Title>Online app order</Dialog.Title>
+      <Dialog.Title>{m.pos_app_title()}</Dialog.Title>
       <Dialog.Description>
-        An order the app already took. No GST is added: {who} pays it under section 9(5).
+        {m.pos_app_lead({ app: who })}
       </Dialog.Description>
     </Dialog.Header>
 
@@ -113,24 +109,26 @@
       </div>
     {:else if loadFailed && channels === null}
       <div class="flex flex-col gap-3 border-y py-4" role="alert">
-        <p class="text-sm text-foreground">Couldn't load the apps.</p>
-        <Button variant="outline" size="touch" class="self-start" onclick={onRetry}>Try again</Button>
+        <p class="text-sm text-foreground">{m.pos_app_load_failed()}</p>
+        <Button variant="outline" size="touch" class="self-start" onclick={onRetry}
+          >{m.common_try_again()}</Button
+        >
       </div>
     {:else if (channels ?? []).length === 0}
       <div class="flex flex-col gap-3 border-y py-4" role="status">
-        <p class="text-sm text-foreground">No delivery apps are switched on for this business.</p>
+        <p class="text-sm text-foreground">{m.pos_app_none()}</p>
         {#if settingsHref}
           <Button variant="outline" size="touch" href={settingsHref} class="self-start"
-            >Set up online apps</Button
+            >{m.pos_app_set_up()}</Button
           >
         {:else}
-          <p class="text-sm text-muted-foreground">Ask a manager to turn them on in Settings.</p>
+          <p class="text-sm text-muted-foreground">{m.pos_app_ask_manager()}</p>
         {/if}
       </div>
     {:else}
       <form class="flex flex-col gap-5" onsubmit={apply} novalidate>
         <div class="flex flex-col gap-2">
-          <p id="{uid}-app" class="text-sm font-medium text-foreground">App</p>
+          <p id="{uid}-app" class="text-sm font-medium text-foreground">{m.pos_app_app()}</p>
           <OptionGroup
             mode="single"
             layout="grid"
@@ -142,7 +140,7 @@
           />
         </div>
         <Field.Root invalid={!!idError} required>
-          <Field.Label>App order ID</Field.Label>
+          <Field.Label>{m.pos_app_order_id()}</Field.Label>
           <Input
             bind:ref={idInput}
             bind:value={orderId}
@@ -156,7 +154,7 @@
           {#if idError}
             <Field.Error message={idError} />
           {:else}
-            <Field.Description>As printed on the app's order. One app order goes in once.</Field.Description>
+            <Field.Description>{m.pos_app_id_hint()}</Field.Description>
           {/if}
         </Field.Root>
         <Dialog.Footer>
@@ -168,11 +166,11 @@
               onclick={() => {
                 onApply(null);
                 onOpenChange(false);
-              }}>Not an app order</Button
+              }}>{m.pos_app_not_app_order()}</Button
             >
           {/if}
           <Button type="submit" size="touch" disabled={!chosen}>
-            {current ? 'Update' : 'Ring it up'}
+            {current ? m.pos_app_update() : m.pos_app_ring_up()}
           </Button>
         </Dialog.Footer>
       </form>

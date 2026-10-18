@@ -1,5 +1,7 @@
 <script lang="ts">
   import { getFeatureLabel } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
+  import { navItemLabel, roleName } from '$lib/i18n/labels';
   import { goto } from '$app/navigation';
   import { page as appPage } from '$app/state';
   import { askForAlerts } from '$lib/device/alerts';
@@ -20,7 +22,9 @@
   let { data }: PageProps = $props();
   const pos = $derived(posPage(data));
   const business = $derived(data.outcome === 'ok' ? (data.context?.business ?? null) : null);
-  const label = $derived(business ? getFeatureLabel('pos', business.type) : 'POS');
+  const label = $derived(
+    navItemLabel({ id: 'pos', label: business ? getFeatureLabel('pos', business.type) : 'POS' }),
+  );
   const tableParam = $derived(appPage.url.searchParams.get('table'));
   const addToParam = $derived(appPage.url.searchParams.get('addTo'));
 
@@ -62,7 +66,7 @@
       initialRoundOrderId={addToParam}
       nav={data.outcome === 'ok' && data.nav ? data.nav : { groups: [], bottom: [] }}
       user={data.user}
-      roleLabel={data.outcome === 'ok' ? (data.roleLabel ?? '') : ''}
+      roleLabel={data.outcome === 'ok' ? roleName(data.context?.role, data.roleLabel ?? '') : ''}
       clock={data.outcome === 'ok' ? (data.clock ?? null) : null}
       onSent={sent}
       leavesAfterSend={fromFloor}
@@ -74,34 +78,34 @@
   {#if pos.access.reason === 'feature_disabled' || pos.access.reason === 'feature_unavailable_for_type'}
     <StateNotice
       icon="lock"
-      title="{label} is turned off"
+      title={m.pos_page_off_title({ label })}
       body={pos.access.canEnableFeature
-        ? `Turn on ${label} in Settings to take orders and payments here.`
-        : `An owner can turn on ${label} in Settings.`}
+        ? m.pos_page_off_can_enable({ label })
+        : m.pos_page_off_owner({ label })}
       href={pos.access.canEnableFeature ? `${pos.tenant}/settings` : null}
-      action="Open Settings"
+      action={m.pos_page_open_settings()}
     />
   {:else if pos.access.reason === 'grace_readonly'}
     <StateNotice
       icon="billing"
-      title="The till is paused"
-      body="This business is over its plan, so new orders and payments are off until billing is sorted. Past orders are still on the Orders page."
+      title={m.pos_page_paused_title()}
+      body={m.pos_page_paused_body()}
       href="/dashboard/billing"
-      action="Open billing"
+      action={m.pos_page_open_billing()}
     />
   {:else if pos.access.reason === 'plan'}
     <StateNotice
       icon="lock"
-      title="Not on your plan"
-      body="Your plan doesn't include {label}."
+      title={m.pos_page_plan_title()}
+      body={m.pos_page_plan_body({ label })}
       href="/dashboard/billing"
-      action="See plans"
+      action={m.pos_page_see_plans()}
     />
   {:else}
     <StateNotice
       icon="forbidden"
-      title="You can't use the till"
-      body="Your role in {business.name} can see reports and orders, but not take orders or payments. Ask an owner if you need it."
+      title={m.pos_page_forbidden_title()}
+      body={m.pos_page_forbidden_body({ business: business.name })}
     />
   {/if}
 {/if}

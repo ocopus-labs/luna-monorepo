@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     ApiError,
     approveKioskExit,
@@ -55,7 +56,7 @@
     list.map((a) => ({
       value: a.memberId,
       label: a.name,
-      description: a.locked ? 'Locked after wrong PINs. Try another manager or wait.' : undefined,
+      description: a.locked ? m.device_kiosk_approver_locked() : undefined,
       disabled: a.locked,
     })),
   );
@@ -63,11 +64,11 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (!approverId) {
-      error = 'Choose who is approving';
+      error = m.device_kiosk_choose_approver();
       return;
     }
     if (!managerPinSchema.safeParse(pin).success) {
-      error = 'Enter the 4–6 digit PIN';
+      error = m.device_kiosk_pin_enter();
       return;
     }
     busy = true;
@@ -83,9 +84,9 @@
     } catch (failure) {
       pin = '';
       if (failure instanceof ApiError && failure.code === 'MANAGER_PIN_INVALID')
-        error = 'Incorrect PIN';
+        error = m.device_kiosk_pin_incorrect();
       else if (failure instanceof ApiError && failure.code === 'MANAGER_PIN_LOCKED') {
-        error = 'Too many attempts. Try another manager or wait a few minutes.';
+        error = m.device_kiosk_pin_locked();
         void approvers.refetch();
       } else error = toPresentedError(failure).message;
     } finally {
@@ -106,34 +107,33 @@
 >
   <Dialog.Content class="max-w-md">
     <Dialog.Header>
-      <Dialog.Title>Leave kiosk</Dialog.Title>
+      <Dialog.Title>{m.device_kiosk_leave_title()}</Dialog.Title>
       <Dialog.Description>
-        A manager’s PIN unlocks this device. It stays unlocked until someone locks it again here.
+        {m.device_kiosk_leave_body()}
       </Dialog.Description>
     </Dialog.Header>
 
     {#if approvers.isError}
       <ErrorState
         level={3}
-        title="Couldn't load managers"
+        title={m.device_kiosk_managers_failed()}
         message={toPresentedError(approvers.error).message}
         onRetry={() => approvers.refetch()}
         class="items-start text-left"
       />
     {:else if approvers.isPending}
       <div class="flex flex-col gap-2" aria-busy="true">
-        <span class="sr-only">Loading managers…</span>
+        <span class="sr-only">{m.device_kiosk_managers_loading()}</span>
         <Skeleton class="h-12 w-full" /><Skeleton class="h-12 w-full" />
       </div>
     {:else if list.length === 0}
-      <Alert tone="info" role="status" title="No manager has set a PIN">
-        A manager sets one in their team profile, on their own phone or the web. Then they can let
-        this device out here.
+      <Alert tone="info" role="status" title={m.device_kiosk_no_pin_title()}>
+        {m.device_kiosk_no_pin_body()}
       </Alert>
     {:else}
       <form class="flex flex-col gap-5" onsubmit={submit} novalidate autocomplete="off">
         <Field.Root required>
-          <Field.Label>Manager</Field.Label>
+          <Field.Label>{m.offline_approval_manager()}</Field.Label>
           <RadioGroup bind:value={approverId} {options} />
         </Field.Root>
         <Field.Root invalid={!!error} required>
@@ -152,7 +152,7 @@
           {#if error}<Field.Error message={error} />{/if}
         </Field.Root>
         <Keypad
-          label="Manager PIN"
+          label={m.device_kiosk_manager_pin()}
           pin
           onKey={(k) => {
             if (k === 'back') pin = pin.slice(0, -1);
@@ -160,7 +160,8 @@
           }}
         />
         <Dialog.Footer>
-          <Button type="submit" size="touch" disabled={busy}>{busy ? 'Checking…' : 'Unlock'}</Button
+          <Button type="submit" size="touch" disabled={busy}
+            >{busy ? m.device_checking() : m.device_unlock()}</Button
           >
         </Dialog.Footer>
       </form>

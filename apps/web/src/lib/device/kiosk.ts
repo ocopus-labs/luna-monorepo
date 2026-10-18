@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import type { DeviceMode } from '@ocopus/domain/browser';
 
 /**
@@ -79,30 +80,28 @@ export function lockSummary(
   if (desktop) {
     return mode === 'none'
       ? {
-          title: 'Not locked',
-          body: 'Lock it to keep the app full screen and on top. Only a manager’s PIN lets it out.',
+          title: m.device_kiosk_not_locked(),
+          body: m.device_kiosk_desktop_unlocked_body(),
         }
       : {
-          title: 'Locked to the app',
-          body: 'Full screen, on top, and it can’t be closed until a manager lets it out. For a PC that runs nothing else, also set up Windows Assigned Access.',
+          title: m.device_kiosk_locked(),
+          body: m.device_kiosk_desktop_locked_body(),
         };
   }
   if (mode === 'locked') {
     return {
-      title: 'Locked to the app',
-      body: 'This is a dedicated device: Home, Recents and notifications are off until a manager lets it out.',
+      title: m.device_kiosk_locked(),
+      body: m.device_kiosk_locked_body(),
     };
   }
   if (mode === 'pinned') {
     return {
-      title: 'Pinned to the app',
-      body: 'Back and Home stay in the app. Android’s own unpin gesture still works, so turn on its PIN for unpinning, or set this up as a dedicated device.',
+      title: m.device_kiosk_pinned(),
+      body: m.device_kiosk_pinned_body(),
     };
   }
   return {
-    title: 'Not locked',
-    body: deviceOwner
-      ? 'Lock it to keep everyone in the app. Only a manager’s PIN lets it out.'
-      : 'Pin it to keep everyone in the app. Android asks to confirm; a manager’s PIN lets it out.',
+    title: m.device_kiosk_not_locked(),
+    body: deviceOwner ? m.device_kiosk_lock_hint() : m.device_kiosk_pin_hint(),
   };
 }

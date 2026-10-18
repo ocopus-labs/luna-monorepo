@@ -2,12 +2,12 @@
   import {
     choiceErrors,
     defaultChoices,
-    groupRuleText,
     toggleAddOn,
     toggleGroupOption,
     toggleRemoval,
     unitMenuPriceMinor,
     MAX_NOTES_LENGTH,
+    groupRuleText,
     type LineChoices,
     type PosItem,
     type PosOption,
@@ -24,6 +24,7 @@
     Textarea,
     cn,
   } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import { cloudImage } from '$lib/media/image';
   import { onMount, tick } from 'svelte';
   import VegMark from '$lib/catalog/VegMark.svelte';
@@ -74,11 +75,11 @@
   const errors = $derived(choiceErrors(item, choices));
   const valid = $derived(Object.keys(errors).length === 0);
   const unit = $derived(unitMenuPriceMinor(item, choices));
-  const m = (minor: bigint) => money(minor, currency);
+  const fm = (minor: bigint) => money(minor, currency);
   const detail = (o: PosOption) => {
-    if (!o.isAvailable) return 'Not today';
-    const price = o.priceMinor > 0n ? `+${m(o.priceMinor)}` : undefined;
-    if (optionOut(o.id)) return price ? `Out · ${price}` : 'Out';
+    if (!o.isAvailable) return m.pos_mod_not_today();
+    const price = o.priceMinor > 0n ? `+${fm(o.priceMinor)}` : undefined;
+    if (optionOut(o.id)) return price ? m.pos_mod_out_price({ price }) : m.pos_mod_out();
     return price;
   };
   const opts = (list: readonly PosOption[], full = false, picked: readonly string[] = []) =>
@@ -98,21 +99,28 @@
   const sections = $derived.by((): Section[] => {
     const out: Section[] = [];
     if (item.sizes.length)
-      out.push({ key: 'size', title: 'Size', rule: 'Pick 1 · Required', required: true });
+      out.push({
+        key: 'size',
+        title: m.pos_mod_size(),
+        rule: m.pos_mod_pick_1_required(),
+        required: true,
+      });
     for (const g of item.groups.filter((g) => g.min > 0)) {
       out.push({
         key: `group:${g.id}`,
         title: g.name,
-        rule: `${groupRuleText(g)} · Required`,
+        rule: m.pos_mod_required({ rule: groupRuleText(g) }),
         required: true,
       });
     }
-    if (item.spiceLevels.length) out.push({ key: 'spice', title: 'Spice level', rule: 'Optional' });
+    if (item.spiceLevels.length)
+      out.push({ key: 'spice', title: m.pos_mod_spice(), rule: m.common_optional() });
     for (const g of item.groups.filter((g) => g.min === 0)) {
       out.push({ key: `group:${g.id}`, title: g.name, rule: groupRuleText(g) });
     }
-    if (item.addOns.length) out.push({ key: 'addons', title: 'Add-ons', rule: 'Optional' });
-    if (item.removals.length) out.push({ key: 'removals', title: 'Leave out', rule: '' });
+    if (item.addOns.length)
+      out.push({ key: 'addons', title: m.pos_mod_addons(), rule: m.common_optional() });
+    if (item.removals.length) out.push({ key: 'removals', title: m.pos_mod_leave_out(), rule: '' });
     return out;
   });
 
@@ -191,10 +199,10 @@
 <div
   class="flex h-full min-h-0 animate-panel-in flex-col bg-canvas"
   role="region"
-  aria-label="Choices for {item.name}"
+  aria-label={m.pos_mod_choices_for({ item: item.name })}
 >
   <header class="flex shrink-0 items-center gap-3 px-3 py-3 sm:px-4">
-    <IconButton label="Back to the menu" icon="arrow-left" onclick={onBack} class="shrink-0" />
+    <IconButton label={m.pos_back_to_menu()} icon="arrow-left" onclick={onBack} class="shrink-0" />
     <div class="mx-auto flex w-full max-w-[40rem] min-w-0 items-center gap-3">
       <Img
         image={cloudImage(item.image, 'thumb')}
@@ -212,14 +220,14 @@
           </p>
         {:else}
           <p class="text-[0.8125rem] text-muted-foreground tabular-nums">
-            From {m(item.priceMinor)}
+            {m.pos_mod_from_price({ price: fm(item.priceMinor) })}
           </p>
         {/if}
       </div>
       <div class="flex shrink-0 flex-col items-end leading-tight" aria-live="polite">
-        <span class="text-xs text-muted-foreground">Total</span>
+        <span class="text-xs text-muted-foreground">{m.pos_mod_total()}</span>
         <span class="text-xl font-bold text-foreground tabular-nums" data-running-total
-          >{m(unit * BigInt(quantity))}</span
+          >{fm(unit * BigInt(quantity))}</span
         >
       </div>
     </div>
@@ -298,7 +306,7 @@
               aria-labelledby="mod-removals"
               value={choices.removals}
               onChange={(v) => (choices = toggleRemoval(choices, item, v))}
-              options={item.removals.map((r) => ({ value: r, label: `No ${r}` }))}
+              options={item.removals.map((r) => ({ value: r, label: m.pos_mod_no({ item: r }) }))}
             />
           {:else}
             {@const g = item.groups.find((x) => `group:${x.id}` === section.key)!}
@@ -323,7 +331,7 @@
               />
               {#if picked.length >= g.max}
                 <p class="text-[0.8125rem] text-muted-foreground">
-                  Up to {g.max}. Take one off to pick another.
+                  {m.pos_mod_up_to({ max: g.max })}
                 </p>
               {/if}
             {/if}
@@ -339,12 +347,12 @@
       <section class="py-3" data-group="note">
         {#if noteOpen}
           <Field.Root invalid={tried && !!errors.notes}>
-            <Field.Label>Note for the kitchen</Field.Label>
+            <Field.Label>{m.pos_mod_note_label()}</Field.Label>
             <Textarea
               bind:ref={noteRef}
               rows={2}
               maxlength={MAX_NOTES_LENGTH}
-              placeholder="Less oil, extra crisp…"
+              placeholder={m.pos_mod_note_placeholder()}
               value={choices.notes}
               oninput={(e) => (choices = { ...choices, notes: e.currentTarget.value })}
             />
@@ -360,7 +368,7 @@
               noteRef?.focus();
             }}
           >
-            <Icon name="plus" />Add a note for the kitchen
+            <Icon name="plus" />{m.pos_mod_add_note()}
           </Button>
         {/if}
       </section>
@@ -381,7 +389,11 @@
       onclick={submit}
       aria-keyshortcuts="Control+Enter"
     >
-      <span class="truncate">{initial ? 'Update line' : 'Add'} · {m(unit * BigInt(quantity))}</span>
+      <span class="truncate"
+        >{initial
+          ? m.pos_mod_update_amount({ amount: fm(unit * BigInt(quantity)) })
+          : m.pos_tile_add({ amount: fm(unit * BigInt(quantity)) })}</span
+      >
     </Button>
   </footer>
 </div>

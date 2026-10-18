@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     suitableTables,
     unsuitableText,
@@ -43,7 +44,7 @@
     preselect = null,
     busy = false,
     failure = null,
-    actionLabel = (n) => `Seat at ${n}`,
+    actionLabel = (n) => m.tables_seat_at({ table: n }),
     onRetry,
     onPick,
   }: Props = $props();
@@ -81,16 +82,17 @@
       {:else if error}
         <ErrorState
           level={3}
-          title="Couldn't load tables"
-          message="Check the connection and try again."
+          title={m.tables_load_tables_failed()}
+          message={m.tables_check_connection()}
           {onRetry}
           class="items-start text-left"
         />
       {:else}
         {#if shown.length === 0}
           <p class="text-sm text-muted-foreground">
-            No free table fits {partySize}.{#if !showAll}&nbsp;Turn on "Show all tables" to pick one
-              anyway.{/if}
+            {showAll
+              ? m.tables_no_free_fits({ count: String(partySize) })
+              : m.tables_no_free_fits_hint({ count: String(partySize) })}
           </p>
         {/if}
         {#each sections as section (section)}
@@ -98,7 +100,11 @@
             {#if sections.length > 1}<p class="text-[0.8125rem] font-medium text-muted-foreground">
                 {section}
               </p>{/if}
-            <div class="grid grid-cols-3 gap-3" role="group" aria-label="{section} tables">
+            <div
+              class="grid grid-cols-3 gap-3"
+              role="group"
+              aria-label={m.tables_section_tables({ section })}
+            >
               {#each shown.filter((f) => f.table.section === section) as f (f.table.id)}
                 <TableTile
                   name={f.table.name}
@@ -108,8 +114,8 @@
                       ? 'free'
                       : 'unavailable'}
                   selectable
-                  detail="{f.table.capacity} seats"
-                  note={f.table.status === 'reserved' ? 'Booked' : null}
+                  detail={m.tables_desc_seats({ capacity: String(f.table.capacity) })}
+                  note={f.table.status === 'reserved' ? m.tables_status_reserved() : null}
                   selected={picked === f.table.id}
                   onclick={() => (picked = f.table.id)}
                 />
@@ -123,7 +129,7 @@
           </p>
         {/if}
         <Field.Root orientation="horizontal" class="items-center justify-between border-t pt-4">
-          <Field.Label>Show all tables</Field.Label>
+          <Field.Label>{m.tables_show_all()}</Field.Label>
           <Switch bind:checked={showAll} />
         </Field.Root>
       {/if}
@@ -133,7 +139,7 @@
     </div>
     <div class="flex gap-2 border-t px-6 py-4">
       <Button variant="outline" size="touch" class="flex-1" onclick={() => (open = false)}
-        >Cancel</Button
+        >{m.common_cancel()}</Button
       >
       <Button
         size="touch"
@@ -142,7 +148,11 @@
         aria-busy={busy}
         onclick={() => choice && onPick(choice.table)}
       >
-        {busy ? 'Seating…' : choice ? actionLabel(choice.table.name) : 'Pick a table'}
+        {busy
+          ? m.tables_seating()
+          : choice
+            ? actionLabel(choice.table.name)
+            : m.tables_pick_table()}
       </Button>
     </div>
   </Sheet.Content>

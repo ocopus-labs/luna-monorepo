@@ -11,6 +11,7 @@
   } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
   import { canDecidePendingOrder } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
   import {
     Button,
     ConnectionIndicator,
@@ -40,6 +41,8 @@
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { useFloorLive } from '$lib/tables/live.svelte';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import type { PageProps } from './$types';
 
   /**
@@ -134,33 +137,34 @@
 
   function detail(t: PosTable): string {
     const st = floorStatus(t);
-    if (st === 'free') return `${t.capacity} seats`;
+    if (st === 'free') return m.captain_seats({ count: t.capacity });
     if (st === 'occupied') {
       if (t.session?.totalMinor != null && c) return money(t.session.totalMinor, c.currency);
-      return t.session
-        ? `${t.session.itemCount} ${t.session.itemCount === 1 ? 'item' : 'items'}`
-        : 'No order yet';
+      return t.session ? m.captain_items({ count: t.session.itemCount }) : m.captain_no_order_yet();
     }
-    if (st === 'reserved') return 'Reserved';
-    return 'Out of service';
+    if (st === 'reserved') return m.captain_reserved();
+    return m.tables_status_out_of_service();
   }
 </script>
 
-<svelte:head><title>Floor{c ? ` · ${c.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title>{c ? m.captain_page_title({ business: c.businessName }) : m.captain_floor()}</title
+  ></svelte:head
+>
 
 {#if !c}
   <!-- The tenant layout renders the business state. -->
 {:else if !c.allowed}
   <StateNotice
     icon="tables"
-    title="The floor isn’t open to you here"
+    title={m.captain_closed_title()}
     body={c.reason === 'feature_disabled' || c.reason === 'feature_unavailable_for_type'
       ? c.canEnableFeature
-        ? 'Turn on POS and Tables in Settings to take table orders from a phone.'
-        : 'An owner can turn on POS and Tables in Settings to take table orders from a phone.'
-      : 'Taking table orders needs the till and the floor. Ask an owner if you need them.'}
+        ? m.captain_closed_owner()
+        : m.captain_closed_staff()
+      : m.captain_closed_role()}
     href={c.canEnableFeature ? `${c.tenant}/settings/features` : `${c.tenant}/dashboard`}
-    action={c.canEnableFeature ? 'Open Settings' : 'Go to the business home'}
+    action={c.canEnableFeature ? m.captain_open_settings() : m.captain_go_home()}
   />
 {:else}
   <div class="flex flex-col gap-4 pb-4">
@@ -168,10 +172,10 @@
       <div class="flex items-center justify-between gap-3">
         <div class="flex min-w-0 flex-col">
           <h1 class="text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-foreground">
-            Floor
+            {m.captain_floor()}
           </h1>
           <p class="text-sm text-muted-foreground tabular-nums">
-            {#if tables.data}{free} of {list.length} free{:else}&nbsp;{/if}
+            {#if tables.data}{m.captain_free_of({ free, total: list.length })}{:else}&nbsp;{/if}
           </p>
         </div>
         <ConnectionIndicator state={live.indicator} pollSeconds={30} compact class="shrink-0" />
@@ -180,12 +184,12 @@
         <SegmentedControl
           size="touch"
           block
-          aria-label="Floor or QR orders"
+          aria-label={m.captain_tab_label()}
           value={tab}
           onValueChange={(v) => (tab = v === 'qr' ? 'qr' : 'tables')}
           options={[
-            { value: 'tables', label: 'Tables', icon: 'tables' },
-            { value: 'qr', label: 'QR orders', icon: 'qr', count: waitingCount || null },
+            { value: 'tables', label: m.nav_tables(), icon: 'tables' },
+            { value: 'qr', label: m.captain_qr_orders(), icon: 'qr', count: waitingCount || null },
           ]}
         />
       {/if}
@@ -196,7 +200,7 @@
         <div
           class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
           role="group"
-          aria-label="Sections"
+          aria-label={m.captain_sections()}
         >
           <Button
             variant="outline"
@@ -207,7 +211,8 @@
             aria-pressed={section === null}
             onclick={() => (section = null)}
           >
-            All <span class="text-xs text-muted-foreground tabular-nums">{list.length}</span>
+            {m.common_all()}
+            <span class="text-xs text-muted-foreground tabular-nums">{list.length}</span>
           </Button>
           {#each sections as s (s)}
             <Button
@@ -219,7 +224,7 @@
               aria-pressed={section === s}
               onclick={() => (section = s)}
             >
-              {s || 'Other'}
+              {s || m.captain_section_other()}
               <span class="text-xs text-muted-foreground tabular-nums"
                 >{list.filter((t) => (t.section ?? '') === s).length}</span
               >
@@ -246,10 +251,10 @@
         {#snippet empty()}
           <StateNotice
             icon="floor-plan"
-            title="No tables yet"
-            body="An owner or manager adds tables under Tables › Floor. Until then, orders can be taken at the till."
+            title={m.captain_no_tables_title()}
+            body={m.captain_no_tables_body()}
             href="{c.tenant}/pos"
-            action="Open the till"
+            action={m.captain_open_till()}
           />
         {/snippet}
         {#snippet data(rows)}
@@ -270,7 +275,7 @@
               {/each}
             </div>
             <p class="text-[0.8125rem] leading-5 text-muted-foreground">
-              Tap a free table to take its order. Tap a busy one to add a round.
+              {m.captain_tap_hint()}
             </p>
           </div>
         {/snippet}
@@ -295,11 +300,7 @@
           </div>
         {/snippet}
         {#snippet empty()}
-          <StateNotice
-            icon="qr"
-            title="No QR orders waiting"
-            body="When a guest orders from the table’s QR code, it waits here for someone to accept it. Accepted orders go to the kitchen."
-          />
+          <StateNotice icon="qr" title={m.captain_no_qr_title()} body={m.captain_no_qr_body()} />
         {/snippet}
         {#snippet data()}
           <ul class="flex flex-col divide-y border-y">
@@ -339,36 +340,41 @@
         {@const mins = minutesSeated(picked, now.current)}
         <Dialog.Header>
           <Dialog.Title>
-            {picked.name}{#if s}{' · Order '}<span class="font-mono"
-                >{shortOrderNumber(s.orderNumber)}</span
-              >{/if}
+            {#if s}<RichText
+                text={m.captain_table_order({ table: picked.name, number: slot('number') })}
+                >{#snippet part()}<span class="font-mono">{shortOrderNumber(s.orderNumber)}</span
+                  >{/snippet}</RichText
+              >{:else}{picked.name}{/if}
           </Dialog.Title>
           <Dialog.Description>
             {#if s}
-              {s.itemCount}
-              {s.itemCount === 1 ? 'item' : 'items'}{mins !== null
-                ? ` · seated ${elapsedLabel(mins)}`
-                : ''}{s.totalMinor != null ? ` · ${money(s.totalMinor, c.currency)}` : ''}
+              {[
+                m.captain_items({ count: s.itemCount }),
+                mins !== null ? m.captain_seated_for({ elapsed: elapsedLabel(mins) ?? '' }) : null,
+                s.totalMinor != null ? money(s.totalMinor, c.currency) : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             {:else}
               {floorStatus(picked) === 'reserved'
-                ? 'Reserved, no order yet.'
-                : 'Seated, no order yet.'}
+                ? m.captain_reserved_no_order()
+                : m.captain_seated_no_order()}
             {/if}
           </Dialog.Description>
         </Dialog.Header>
         <div class="flex flex-col gap-3">
           {#if s && c.addRounds}
             <Button size="lg" block href={tillForRound(c.tenant, s.orderId)}>
-              <Icon name="plus" size={20} />Add a round
+              <Icon name="plus" size={20} />{m.captain_add_round()}
             </Button>
           {:else if !s}
             <Button size="lg" block href={tillForTable(c.tenant, picked.id)}>
-              <Icon name="plus" size={20} />Start an order
+              <Icon name="plus" size={20} />{m.captain_start_order()}
             </Button>
           {/if}
           {#if s && c.ordersRead}
             <Button size="lg" variant="outline" block href="{c.tenant}/orders/{s.orderId}">
-              <Icon name="orders" size={20} />Open the order
+              <Icon name="orders" size={20} />{m.captain_open_order()}
             </Button>
           {/if}
         </div>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { browserStorage, writeFlag } from '@ocopus/client-core';
   import { useNow } from '@ocopus/client-core/svelte';
+  import { m } from '@ocopus/i18n/messages';
   import { EmptyState, IconButton, Sheet, cn } from '@ocopus/ui';
   import { approvals } from '$lib/orders/approvals.svelte';
   import { useMedia } from '$lib/tables/media.svelte';
@@ -43,10 +44,10 @@
   <span class="relative inline-flex">
     <IconButton
       label={count > 0
-        ? `Table calls, ${count} waiting`
+        ? m.calls_button_waiting({ count })
         : calls.length > 0
-          ? `Table calls, ${calls.length} being handled`
-          : 'Table calls'}
+          ? m.calls_button_handled({ count: calls.length })
+          : m.calls_table_calls()}
       icon="call-staff"
       size="touch"
       variant={count > 0 ? 'secondary' : 'ghost'}
@@ -75,18 +76,18 @@
       {/if}
       <Sheet.Header class="flex flex-row items-start justify-between gap-3 border-b px-5 pt-4 pb-3">
         <div class="flex flex-col gap-0.5">
-          <Sheet.Title class="text-lg font-semibold">Table calls</Sheet.Title>
+          <Sheet.Title class="text-lg font-semibold">{m.calls_table_calls()}</Sheet.Title>
           <Sheet.Description class="text-[0.8125rem] text-muted-foreground">
             {count > 0
-              ? `${count} waiting for someone`
+              ? m.calls_sheet_waiting({ count })
               : calls.length > 0
-                ? 'Everyone has been answered'
-                : 'Guests call from the QR on their table'}
+                ? m.calls_sheet_answered()
+                : m.calls_sheet_hint()}
           </Sheet.Description>
         </div>
         <IconButton
           size="touch"
-          label={approvals.muted ? 'Turn call sounds on' : 'Mute call sounds on this device'}
+          label={approvals.muted ? m.calls_sound_on() : m.calls_sound_off()}
           icon={approvals.muted ? 'sound-off' : 'sound-on'}
           aria-pressed={approvals.muted}
           class={cn('mr-8', approvals.muted && 'text-muted-foreground')}
@@ -97,8 +98,8 @@
         {#if calls.length === 0}
           <EmptyState
             icon="call-staff"
-            title="No calls right now"
-            description="When a guest taps Call waiter, Bring the bill or Water, it shows here."
+            title={m.calls_empty_title()}
+            description={m.calls_empty_body()}
             level={3}
             class="py-10"
           />

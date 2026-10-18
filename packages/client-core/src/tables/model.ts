@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import { DEFAULT_SECTION, TABLE_THRESHOLDS } from '@ocopus/domain/browser';
 import { zonedDayStart } from '../format/date';
 import { minorFromApi } from '../pos/model';
@@ -9,13 +10,19 @@ import { minorFromApi } from '../pos/model';
  * in memory only (TBL-FR-40).
  */
 
-const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
 const s = (v: unknown): string => (typeof v === 'string' ? v : '');
 const sn = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
-const n = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+const n = (v: unknown, fallback = 0): number =>
+  typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 const nn = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const list = (raw: unknown, key: string): unknown[] =>
-  Array.isArray(raw) ? raw : isRecord(raw) && Array.isArray(raw[key]) ? (raw[key] as unknown[]) : [];
+  Array.isArray(raw)
+    ? raw
+    : isRecord(raw) && Array.isArray(raw[key])
+      ? (raw[key] as unknown[])
+      : [];
 
 // ── Tables ─────────────────────────────────────────────────────────────
 
@@ -63,7 +70,11 @@ export interface TableView {
   /** Today's pending / confirmed / seated bookings, by time (TBL-FR-45). */
   readonly bookings: readonly TableBooking[];
   readonly qr: { readonly url: string; readonly generatedAt: string | null } | null;
-  readonly lastMaintenance: { readonly action: string; readonly notes: string | null; readonly at: string | null } | null;
+  readonly lastMaintenance: {
+    readonly action: string;
+    readonly notes: string | null;
+    readonly at: string | null;
+  } | null;
   /** Stored size (`dimensions`), when set; else the plan uses the shared default. */
   readonly width: number | null;
   readonly height: number | null;
@@ -109,7 +120,9 @@ export function parseTable(t: unknown, currency = 'INR'): TableView | null {
     section: sn(position.section)?.trim() || DEFAULT_SECTION,
     x: n(position.x, 100),
     y: n(position.y, 100),
-    turnMin: n(settings.defaultTurnoverTime, TABLE_THRESHOLDS.turnDefaultMin) || TABLE_THRESHOLDS.turnDefaultMin,
+    turnMin:
+      n(settings.defaultTurnoverTime, TABLE_THRESHOLDS.turnDefaultMin) ||
+      TABLE_THRESHOLDS.turnDefaultMin,
     minParty: nn(settings.minPartySize),
     maxParty: nn(settings.maxPartySize),
     reservable: settings.isReservable !== false,
@@ -121,7 +134,10 @@ export function parseTable(t: unknown, currency = 'INR'): TableView | null {
           guests: nn(session.customerCount),
           source: sn(session.source),
           reservationId: sn(session.reservationId),
-          totalMinor: typeof session.currentTotal === 'number' ? minorFromApi(session.currentTotal, currency) : null,
+          totalMinor:
+            typeof session.currentTotal === 'number'
+              ? minorFromApi(session.currentTotal, currency)
+              : null,
           itemCount: n(session.itemCount, 0),
         }
       : null,
@@ -130,12 +146,19 @@ export function parseTable(t: unknown, currency = 'INR'): TableView | null {
       .filter((b): b is TableBooking => b !== null)
       .sort((a, b) => a.time.localeCompare(b.time)),
     qr: qr ? { url: s(qr.url), generatedAt: sn(qr.generatedAt) } : null,
-    lastMaintenance: last ? { action: s(last.action), notes: sn(last.notes), at: sn(last.performedAt) } : null,
+    lastMaintenance: last
+      ? { action: s(last.action), notes: sn(last.notes), at: sn(last.performedAt) }
+      : null,
     width: isRecord(t.dimensions) ? nn(t.dimensions.width) : null,
     height: isRecord(t.dimensions) ? nn(t.dimensions.height) : null,
     rotation: n(t.rotation, n(position.rotation, 0)),
     seatLayout: isRecord(t.seatLayout)
-      ? { top: n(t.seatLayout.top), right: n(t.seatLayout.right), bottom: n(t.seatLayout.bottom), left: n(t.seatLayout.left) }
+      ? {
+          top: n(t.seatLayout.top),
+          right: n(t.seatLayout.right),
+          bottom: n(t.seatLayout.bottom),
+          left: n(t.seatLayout.left),
+        }
       : null,
     areaId: sn(t.areaId),
     position,
@@ -183,16 +206,20 @@ export function seatedMinutes(table: TableView, nowMs: number): number | null {
 
 /** "42 m", "1 h 12". */
 export function formatSeated(minutes: number): string {
-  if (minutes < 60) return `${minutes} m`;
+  if (minutes < 60) return m.tables_seated_m({ m: minutes });
   const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
+  const rest = minutes % 60;
+  return rest
+    ? m.tables_seated_hm({ h, m: String(rest).padStart(2, '0') })
+    : m.tables_seated_h({ h });
 }
 
 /** The next booking today at or after `nowTime` (`HH:mm`), else null. */
 export function nextBooking(table: TableView, nowTime: string): TableBooking | null {
   return (
-    table.bookings.find((b) => (b.status === 'pending' || b.status === 'confirmed') && b.time >= nowTime) ??
+    table.bookings.find(
+      (b) => (b.status === 'pending' || b.status === 'confirmed') && b.time >= nowTime,
+    ) ??
     table.bookings.find((b) => b.status === 'pending' || b.status === 'confirmed') ??
     null
   );
@@ -203,7 +230,10 @@ export function nextBooking(table: TableView, nowTime: string): TableBooking | n
  * from (100, 100) with 120-unit spacing; a slot is taken when a table in the
  * section sits within 80 units on both axes.
  */
-export function findFreePosition(tables: readonly TableView[], section: string): { x: number; y: number } {
+export function findFreePosition(
+  tables: readonly TableView[],
+  section: string,
+): { x: number; y: number } {
   const here = tables.filter((t) => t.section === section);
   for (let i = 0; i < 200; i++) {
     const x = 100 + (i % 8) * 140;
@@ -245,14 +275,16 @@ export function parseReservation(r: unknown): ReservationView | null {
   return {
     id: r.id,
     tableId: sn(r.tableId),
-    tableName: table ? sn(table.displayName) ?? sn(table.tableNumber) : null,
+    tableName: table ? (sn(table.displayName) ?? sn(table.tableNumber)) : null,
     name: s(r.customerName),
     phone: sn(r.customerPhone),
     email: sn(r.customerEmail),
     partySize: n(r.partySize, 1),
     date: s(r.reservationDate),
     time: s(r.reservationTime).slice(0, 5),
-    durationMin: n(r.duration, TABLE_THRESHOLDS.reservationDurationMin) || TABLE_THRESHOLDS.reservationDurationMin,
+    durationMin:
+      n(r.duration, TABLE_THRESHOLDS.reservationDurationMin) ||
+      TABLE_THRESHOLDS.reservationDurationMin,
     status: s(r.status) || 'pending',
     notes: sn(r.notes),
     specialRequests: sn(r.specialRequests),
@@ -306,7 +338,10 @@ export const minutesOfDay = (time: string): number => {
 };
 
 /** The booking's start as an instant (business timezone). */
-export function reservationStartMs(r: Pick<ReservationView, 'date' | 'time'>, timeZone: string): number {
+export function reservationStartMs(
+  r: Pick<ReservationView, 'date' | 'time'>,
+  timeZone: string,
+): number {
   try {
     return Date.parse(zonedDayStart(r.date, timeZone)) + minutesOfDay(r.time) * 60_000;
   } catch {
@@ -353,7 +388,10 @@ export function parseWaitlist(raw: unknown): WaitlistEntryView[] {
   return list(raw, 'entries')
     .concat(isRecord(raw) && Array.isArray(raw.queue) ? raw.queue : [])
     .map(parseWaitlistEntry)
-    .filter((e): e is WaitlistEntryView => e !== null && (e.status === 'waiting' || e.status === 'notified'))
+    .filter(
+      (e): e is WaitlistEntryView =>
+        e !== null && (e.status === 'waiting' || e.status === 'notified'),
+    )
     .sort((a, b) => a.position - b.position);
 }
 

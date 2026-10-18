@@ -18,6 +18,7 @@
   import { approvals } from './approvals.svelte';
   import { useOrdersLive } from './live.svelte';
   import { countsQuery } from './workspace';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Approval alerts for managers, wherever they are in the app (ORD-FR-49;
@@ -67,12 +68,12 @@
       if (!onApprovalPage) {
         toast.warning(
           total - previous === 1
-            ? 'New order waiting for approval'
-            : `${total - previous} new orders waiting`,
+            ? m.orders_alert_new_one()
+            : m.orders_alert_new_many({ count: total - previous }),
           {
-            description: 'QR and online orders reach the kitchen once a manager accepts them.',
+            description: m.orders_alert_body(),
             action: {
-              label: 'View',
+              label: m.common_view(),
               onClick: () => void goto(`${tenant}/orders/pending-approval`),
             },
             duration: 10_000,

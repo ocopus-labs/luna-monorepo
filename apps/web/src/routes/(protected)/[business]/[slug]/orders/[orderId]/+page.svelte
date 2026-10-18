@@ -87,6 +87,9 @@
   import { browserStaffClient } from '$lib/session/staff';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
 
   /**
    * One order (orders-kds-brief §8; ORD-FR-20..45, -66..72). Two planes:
@@ -224,7 +227,7 @@
         id: `${e.at}-${i}`,
         time: timeLabel(e.at, o.timezone),
         at: e.at,
-        text: line.actor ? `${line.actor} ${line.text}` : line.text,
+        text: line.text,
         detail: line.detail,
         emphasis: line.money,
       };
@@ -243,7 +246,9 @@
       posOrder = await fetchPosOrder(client, o.businessId, order.id);
       payOpen = true;
     } catch (e) {
-      toast.error("Couldn't open payment", { description: toPresentedError(e).message });
+      toast.error(m.orders_detail_couldnt_open_payment(), {
+        description: toPresentedError(e).message,
+      });
     } finally {
       payLoading = false;
     }
@@ -293,11 +298,15 @@
     voidBusy = true;
     try {
       await voidPayment(client, o.businessId, voidTarget.id);
-      toast.success(`${money(voidTarget.amountMinor, voidTarget.currency)} payment voided`);
+      toast.success(
+        m.orders_detail_payment_voided({
+          amount: money(voidTarget.amountMinor, voidTarget.currency),
+        }),
+      );
       voidOpen = false;
     } catch (e) {
       voidOpen = false;
-      toast.error("Couldn't void the payment", { description: classifyWrite(e).message });
+      toast.error(m.orders_detail_couldnt_void(), { description: classifyWrite(e).message });
     } finally {
       voidBusy = false;
       refresh();
@@ -315,14 +324,14 @@
       completeOpen = false;
       toast.success(
         to === 'completed'
-          ? `Order ${shortNumber(order)} completed`
-          : `Order ${shortNumber(order)} updated`,
+          ? m.orders_detail_completed_toast({ number: shortNumber(order) })
+          : m.orders_detail_updated_toast({ number: shortNumber(order) }),
       );
     } catch (e) {
       completeOpen = false;
       const f = classifyWrite(e);
       if (f.kind === 'changed') toast.info(f.message);
-      else toast.error("Couldn't update the order", { description: f.message });
+      else toast.error(m.orders_detail_couldnt_update(), { description: f.message });
     } finally {
       statusBusy = false;
       refresh();
@@ -350,14 +359,14 @@
         cancelReason.trim() || undefined,
       );
       cancelOpen = false;
-      toast.success(`Order ${shortNumber(order)} cancelled`);
+      toast.success(m.orders_detail_cancelled_toast({ number: shortNumber(order) }));
     } catch (e) {
       const f = classifyWrite(e);
       if (f.kind === 'refund-required') {
         refundFirst = f.message;
       } else {
         cancelOpen = false;
-        toast.error("Couldn't cancel the order", { description: f.message });
+        toast.error(m.orders_detail_couldnt_cancel(), { description: f.message });
       }
     } finally {
       cancelBusy = false;
@@ -374,13 +383,13 @@
     try {
       await deleteOrder(client, o.businessId, order.id);
       deleteOpen = false;
-      toast.success(`Order ${shortNumber(order)} deleted`);
+      toast.success(m.orders_detail_deleted_toast({ number: shortNumber(order) }));
       await goto(`${o.tenant}/orders/history`);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'ORDER_HAS_PAYMENTS') deleteBlocked = true;
       else {
         deleteOpen = false;
-        toast.error("Couldn't delete the order", { description: classifyWrite(e).message });
+        toast.error(m.orders_detail_couldnt_delete(), { description: classifyWrite(e).message });
       }
     } finally {
       deleteBusy = false;
@@ -396,7 +405,9 @@
     try {
       await applyOrderDiscount(client, o.businessId, order.id, d, approval?.token);
       toast.success(
-        approval ? `Discount approved by ${approval.approverName}` : 'Discount applied',
+        approval
+          ? m.orders_detail_discount_approved_by({ name: approval.approverName })
+          : m.orders_detail_discount_applied(),
       );
       heldDiscount = null;
     } catch (e) {
@@ -407,7 +418,8 @@
       ) {
         heldDiscount = d;
         approvalOpen = true;
-      } else toast.error("Couldn't apply the discount", { description: classifyWrite(e).message });
+      } else
+        toast.error(m.orders_detail_couldnt_discount(), { description: classifyWrite(e).message });
     } finally {
       refresh();
     }
@@ -422,9 +434,9 @@
     if (!order) return;
     try {
       await reprintKot(client, o.businessId, order.id);
-      toast.success('KOT sent to the kitchen printer');
+      toast.success(m.orders_detail_kot_sent());
     } catch (e) {
-      toast.error("Couldn't reprint the KOT", { description: toPresentedError(e).message });
+      toast.error(m.orders_detail_couldnt_reprint(), { description: toPresentedError(e).message });
     }
   }
   let einvoiceBusy = $state(false);
@@ -434,9 +446,11 @@
     try {
       if (kind === 'irn') await generateEinvoice(client, o.businessId, order.id);
       else await generateEwayBill(client, o.businessId, order.id);
-      toast.success(kind === 'irn' ? 'E-invoice generated' : 'E-way bill generated');
+      toast.success(
+        kind === 'irn' ? m.orders_detail_einvoice_generated() : m.orders_detail_eway_generated(),
+      );
     } catch (e) {
-      toast.error("Couldn't generate it", { description: toPresentedError(e).message });
+      toast.error(m.orders_detail_couldnt_generate(), { description: toPresentedError(e).message });
     } finally {
       einvoiceBusy = false;
       void einvoiceQ.refetch();
@@ -458,24 +472,30 @@
   const readyCount = $derived(
     order ? order.lines.filter((l) => l.status === 'ready' || l.status === 'served').length : 0,
   );
-  const VERB_LABEL = { start: 'Start', serve: 'Mark served', complete: 'Complete' } as const;
+  const VERB_LABEL = {
+    start: m.orders_verb_start,
+    serve: m.orders_verb_serve,
+    complete: m.orders_verb_complete,
+  } as const;
   const tenders = $derived((data.tenders ?? []) as ManualTender[]);
 </script>
 
 <svelte:head>
-  <title>{order ? `Order ${shortNumber(order)}` : 'Order'} · {o.businessName}</title>
+  <title
+    >{order ? m.orders_order_number({ number: shortNumber(order) }) : m.orders_order()} · {o.businessName}</title
+  >
 </svelte:head>
 
 <div class="flex flex-col gap-6 pb-60 md:pb-28 lg:pb-0">
   <a
     href="{o.tenant}/orders"
     class="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-    ><Icon name="arrow-left" class="size-4" />Orders</a
+    ><Icon name="arrow-left" class="size-4" />{m.orders_back_to_orders()}</a
   >
 
   {#if orderQ.isPending}
     <div class="flex flex-col gap-3" aria-busy="true">
-      <span class="sr-only">Loading the order…</span>
+      <span class="sr-only">{m.orders_detail_loading()}</span>
       <Skeleton class="h-9 w-56" /><Skeleton class="h-4 w-80" />
       <div class="mt-6 grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <div class="flex flex-col gap-3">
@@ -490,14 +510,14 @@
     {#if orderQ.error instanceof ApiError && orderQ.error.status === 404}
       <StateNotice
         icon="not-found"
-        title="This order doesn't exist"
-        body="It may have been deleted, or the link is wrong."
+        title={m.orders_detail_missing_title()}
+        body={m.orders_detail_missing_body()}
         href="{o.tenant}/orders/history"
-        action="Order history"
+        action={m.orders_history_link()}
       />
     {:else}
       <ErrorState
-        title="Couldn't load the order"
+        title={m.orders_detail_load_failed()}
         message={toPresentedError(orderQ.error).message}
         onRetry={() => orderQ.refetch()}
         class="items-start text-left"
@@ -509,7 +529,9 @@
       <div class="flex min-w-0 flex-col gap-2">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.02em] text-foreground">
-            Order <span class="tabular-nums">{shortNumber(order)}</span>
+            <RichText text={m.orders_order_number({ number: slot('number') })}>
+              {#snippet part()}<span class="tabular-nums">{shortNumber(order!)}</span>{/snippet}
+            </RichText>
           </h1>
           <StatusBadge
             tone={status.tone === 'primary' ? 'info' : status.tone}
@@ -519,7 +541,7 @@
           {#if late}
             <span
               class="inline-flex h-6 items-center gap-1 rounded-full bg-destructive-soft px-2.5 text-xs font-semibold text-destructive-soft-foreground"
-              ><Icon name="late" class="size-3.5" />Late by {late} min</span
+              ><Icon name="late" class="size-3.5" />{m.orders_late_by({ min: late })}</span
             >
           {/if}
         </div>
@@ -532,13 +554,14 @@
               size="sm"
             />{/if}
           <span aria-hidden="true">·</span><span
-            >Placed {dateTimeLabel(order.createdAt, o.timezone)}</span
+            >{m.orders_detail_placed({ when: dateTimeLabel(order.createdAt, o.timezone) })}</span
           >
-          {#if order.staffName}<span aria-hidden="true">·</span><span>by {order.staffName}</span
+          {#if order.staffName}<span aria-hidden="true">·</span><span
+              >{m.orders_detail_by({ name: order.staffName })}</span
             >{/if}
           {#if name}<span aria-hidden="true">·</span><span>{name}</span>{/if}
           {#if order.targetAt && !closed}<span aria-hidden="true">·</span><span
-              >Target {timeLabel(order.targetAt, o.timezone)}</span
+              >{m.orders_detail_target({ time: timeLabel(order.targetAt, o.timezone) })}</span
             >{/if}
           <span class="font-mono text-[0.75rem]">{order.orderNumber}</span>
         </p>
@@ -549,7 +572,9 @@
           <DropdownMenu.Root>
             <DropdownMenu.Trigger>
               {#snippet child({ props })}
-                <Button {...props} variant="outline">More<Icon name="chevron-down" /></Button>
+                <Button {...props} variant="outline"
+                  >{m.common_more()}<Icon name="chevron-down" /></Button
+                >
               {/snippet}
             </DropdownMenu.Trigger>
             <DropdownMenu.Content align="end">
@@ -558,7 +583,9 @@
           </DropdownMenu.Root>
         {/if}
         {#if access.reprintKot && !closed}
-          <Button variant="outline" onclick={kot}><Icon name="printer" />Reprint KOT</Button>
+          <Button variant="outline" onclick={kot}
+            ><Icon name="printer" />{m.orders_reprint_kot()}</Button
+          >
         {/if}
         {@render primary('md')}
       </div>
@@ -566,14 +593,16 @@
 
     {#snippet moreItems()}
       {#if access.discount && !closed && !lockedForStaff}
-        <DropdownMenu.Item onSelect={() => (discountOpen = true)}>Discount…</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={() => (discountOpen = true)}
+          >{m.orders_more_discount()}</DropdownMenu.Item
+        >
       {/if}
       {#if tableMoves && access.transfer}
         <DropdownMenu.Item
           onSelect={() => {
             moveMode = 'transfer';
             moveOpen = true;
-          }}>Move to another table</DropdownMenu.Item
+          }}>{m.orders_more_move_table()}</DropdownMenu.Item
         >
       {/if}
       {#if tableMoves && access.split && ['active', 'preparing', 'ready'].includes(order!.status)}
@@ -581,7 +610,7 @@
           onSelect={() => {
             moveMode = 'split';
             moveOpen = true;
-          }}>Split items to a table</DropdownMenu.Item
+          }}>{m.orders_more_split()}</DropdownMenu.Item
         >
       {/if}
       {#if access.merge && !closed}
@@ -589,11 +618,13 @@
           onSelect={() => {
             moveMode = 'merge';
             moveOpen = true;
-          }}>Merge another order in</DropdownMenu.Item
+          }}>{m.orders_more_merge()}</DropdownMenu.Item
         >
       {/if}
       {#if access.reprintKot && !closed}
-        <DropdownMenu.Item class="lg:hidden" onSelect={kot}>Reprint KOT</DropdownMenu.Item>
+        <DropdownMenu.Item class="lg:hidden" onSelect={kot}
+          >{m.orders_reprint_kot()}</DropdownMenu.Item
+        >
       {/if}
       {#if access.changeStatus && canMoveOrder(order!.status, 'cancelled')}
         <DropdownMenu.Separator />
@@ -603,7 +634,7 @@
             cancelReason = '';
             refundFirst = null;
             cancelOpen = true;
-          }}>Cancel order…</DropdownMenu.Item
+          }}>{m.orders_more_cancel()}</DropdownMenu.Item
         >
       {/if}
       {#if access.remove && closed && order!.status !== 'pending_approval'}
@@ -612,7 +643,7 @@
           onSelect={() => {
             deleteBlocked = false;
             deleteOpen = true;
-          }}>Delete order…</DropdownMenu.Item
+          }}>{m.orders_more_delete()}</DropdownMenu.Item
         >
       {/if}
     {/snippet}
@@ -626,7 +657,7 @@
               .querySelector('[data-self-report]')
               ?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
         >
-          {size === 'touch' ? 'Review payment' : "Review customer's payment"}
+          {size === 'touch' ? m.orders_review_payment_short() : m.orders_review_payment_long()}
         </Button>
       {:else if guard && payable}
         <Button
@@ -637,15 +668,17 @@
               .querySelector('[data-gateway-guard]')
               ?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
         >
-          <Icon name="warning" />{size === 'touch' ? 'Check payment' : 'Payment not confirmed'}
+          <Icon name="warning" />{size === 'touch'
+            ? m.orders_check_payment()
+            : m.orders_payment_not_confirmed()}
         </Button>
       {:else if canPay}
         <Button {size} disabled={payLoading} aria-busy={payLoading} onclick={takePayment}>
-          Take payment {money(order!.balanceDueMinor, order!.currency)}
+          {m.orders_take_payment_amount({ amount: money(order!.balanceDueMinor, order!.currency) })}
         </Button>
       {:else if verb}
         <Button {size} disabled={statusBusy} aria-busy={statusBusy} onclick={runVerb}
-          >{VERB_LABEL[verb.verb]}</Button
+          >{VERB_LABEL[verb.verb]()}</Button
         >
       {/if}
     {/snippet}
@@ -655,12 +688,10 @@
         class="flex items-center gap-2 rounded-lg bg-warning-soft px-4 py-3 text-sm text-warning-soft-foreground"
       >
         <Icon name="approval" class="size-5" />
-        {order.orderSource === 'customer_qr'
-          ? 'This QR order is waiting to be accepted.'
-          : 'This order is waiting for a manager.'}
+        {order.orderSource === 'customer_qr' ? m.orders_waiting_qr() : m.orders_waiting_manager()}
         {#if access.approve}<a
             class="font-medium underline"
-            href="{o.tenant}/orders/pending-approval">Review it in Approval</a
+            href="{o.tenant}/orders/pending-approval">{m.orders_review_in_approval()}</a
           >{/if}
       </p>
     {/if}
@@ -671,13 +702,14 @@
         <section aria-labelledby="items-h" class="flex flex-col">
           <div class="flex items-baseline justify-between gap-4 border-b pb-3">
             <h2 id="items-h" class="text-base font-semibold text-foreground">
-              Items <span class="font-normal text-muted-foreground"
-                >· {readyCount} of {liveCount} ready</span
+              {m.orders_detail_items()}
+              <span class="font-normal text-muted-foreground"
+                >· {m.orders_detail_ready_of({ ready: readyCount, total: liveCount })}</span
               >
             </h2>
             {#if access.editItems && addable && !lockedForStaff}
               <Button variant="ghost" size="sm" href="{o.tenant}/pos?addTo={order.id}"
-                ><Icon name="plus" />Add items</Button
+                ><Icon name="plus" />{m.orders_add_items()}</Button
               >
             {/if}
           </div>
@@ -693,35 +725,37 @@
           />
           {#if lockedForStaff}
             <p class="pt-3 text-[0.8125rem] text-muted-foreground">
-              This order is paid, so a manager must change its items.
+              {m.orders_paid_locked()}
             </p>
           {/if}
         </section>
 
         <section aria-labelledby="activity-h" class="flex flex-col gap-4">
           <h2 id="activity-h" class="border-b pb-3 text-base font-semibold text-foreground">
-            Activity
+            {m.orders_activity_title()}
           </h2>
           {#if activity.length === 0}
-            <p class="text-sm text-muted-foreground">No activity recorded yet.</p>
+            <p class="text-sm text-muted-foreground">{m.orders_activity_none()}</p>
           {:else}
-            <ActivityList entries={activity} label="Order activity" />
+            <ActivityList entries={activity} label={m.orders_activity_label()} />
           {/if}
         </section>
       </div>
 
       <!-- Money plane -->
-      <aside aria-label="Bill and payments" class="flex min-w-0 flex-col gap-8">
+      <aside aria-label={m.orders_bill_and_payments()} class="flex min-w-0 flex-col gap-8">
         <section aria-labelledby="bill-h" class="flex flex-col gap-2 text-sm">
-          <h2 id="bill-h" class="border-b pb-3 text-base font-semibold text-foreground">Bill</h2>
+          <h2 id="bill-h" class="border-b pb-3 text-base font-semibold text-foreground">
+            {m.orders_bill()}
+          </h2>
           <p class="flex justify-between text-muted-foreground">
-            <span>Subtotal</span><span class="text-foreground tabular-nums"
+            <span>{m.orders_subtotal()}</span><span class="text-foreground tabular-nums"
               >{money(order.pricing.subtotalMinor, order.currency)}</span
             >
           </p>
           {#if order.pricing.discountMinor > 0n}
             <p class="flex justify-between text-muted-foreground">
-              <span>Discount</span><span class="text-success tabular-nums"
+              <span>{m.orders_discount()}</span><span class="text-success tabular-nums"
                 >−{money(order.pricing.discountMinor, order.currency)}</span
               >
             </p>
@@ -729,9 +763,9 @@
           {#if order.pricing.serviceChargeMinor > 0n}
             <p class="flex justify-between text-muted-foreground">
               <span
-                >Service charge{order.pricing.serviceChargeRate
-                  ? ` ${order.pricing.serviceChargeRate}%`
-                  : ''}</span
+                >{order.pricing.serviceChargeRate
+                  ? m.orders_service_charge_rate({ rate: order.pricing.serviceChargeRate })
+                  : m.orders_service_charge()}</span
               ><span class="text-foreground tabular-nums"
                 >{money(order.pricing.serviceChargeMinor, order.currency)}</span
               >
@@ -745,7 +779,7 @@
             </p>
           {/each}
           <p class="mt-1 flex items-baseline justify-between border-t border-dashed pt-3">
-            <span class="font-semibold text-foreground">Total</span>
+            <span class="font-semibold text-foreground">{m.orders_total()}</span>
             <span class="text-xl font-semibold tracking-tight text-foreground tabular-nums"
               >{money(order.pricing.totalMinor, order.currency)}</span
             >
@@ -754,14 +788,14 @@
 
         <section aria-labelledby="payments-h" class="flex flex-col gap-3">
           <h2 id="payments-h" class="border-b pb-3 text-base font-semibold text-foreground">
-            Payments
+            {m.orders_payments()}
           </h2>
           {#if paymentsQ.isPending}
             <Skeleton class="h-14 w-full" />
           {:else if paymentsQ.isError}
             <ErrorState
               level={3}
-              title="Couldn't load payments"
+              title={m.orders_payments_load_failed()}
               message={toPresentedError(paymentsQ.error).message}
               onRetry={() => paymentsQ.refetch()}
               class="items-start text-left"
@@ -796,22 +830,22 @@
                 {/each}
               </ul>
             {:else if !report}
-              <p class="text-sm text-muted-foreground">No payments yet.</p>
+              <p class="text-sm text-muted-foreground">{m.orders_no_payments()}</p>
             {/if}
             <p class="flex items-baseline justify-between border-t pt-3 text-sm">
               {#if order.balanceDueMinor > 0n}
-                <span class="text-muted-foreground">Due</span>
+                <span class="text-muted-foreground">{m.orders_due()}</span>
                 <span class="text-lg font-semibold text-foreground tabular-nums"
                   >{money(order.balanceDueMinor, order.currency)}</span
                 >
               {:else if order.paymentStatus === 'partially_refunded' || order.paymentStatus === 'refunded'}
-                <span class="text-muted-foreground">Net paid after refunds</span>
+                <span class="text-muted-foreground">{m.orders_net_paid()}</span>
                 <span class="font-semibold text-foreground tabular-nums"
                   >{money(paymentsQ.data?.totalPaidMinor ?? 0n, order.currency)}</span
                 >
               {:else if order.paymentStatus === 'paid'}
                 <span class="flex items-center gap-1.5 font-medium text-success"
-                  ><Icon name="check-circle" class="size-4" />Paid in full</span
+                  ><Icon name="check-circle" class="size-4" />{m.orders_paid_in_full()}</span
                 >
               {/if}
             </p>
@@ -829,12 +863,12 @@
             {:else if canPay}
               {#if report}
                 <div class="flex flex-col gap-1.5 text-[0.8125rem] text-muted-foreground">
-                  <p>Confirm or reject the customer's report first.</p>
+                  <p>{m.orders_confirm_report_first()}</p>
                   <Button
                     variant="link"
                     size="sm"
                     class="h-auto w-fit px-0"
-                    onclick={() => (overrideOpen = true)}>Collect a different payment</Button
+                    onclick={() => (overrideOpen = true)}>{m.orders_collect_different()}</Button
                   >
                 </div>
               {:else}
@@ -843,7 +877,7 @@
                   size="md"
                   class="lg:hidden"
                   disabled={payLoading}
-                  onclick={takePayment}>Take payment</Button
+                  onclick={takePayment}>{m.orders_take_payment()}</Button
                 >
               {/if}
             {/if}
@@ -869,14 +903,14 @@
         {#if access.einvoiceRead && order.invoiceNumber}
           <section aria-labelledby="einvoice-h" class="flex flex-col gap-3 text-sm">
             <h2 id="einvoice-h" class="border-b pb-3 text-base font-semibold text-foreground">
-              E-invoice
+              {m.orders_einvoice()}
             </h2>
             {#if einvoiceQ.isPending}
               <Skeleton class="h-10 w-full" />
             {:else if einvoiceQ.isError}
               <ErrorState
                 level={3}
-                title="Couldn't load the e-invoice"
+                title={m.orders_einvoice_load_failed()}
                 message={toPresentedError(einvoiceQ.error).message}
                 onRetry={() => einvoiceQ.refetch()}
                 class="items-start text-left"
@@ -884,27 +918,34 @@
             {:else if einvoiceQ.data}
               {@const ei = einvoiceQ.data}
               <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-                <dt class="text-muted-foreground">Status</dt>
+                <dt class="text-muted-foreground">{m.orders_einvoice_status()}</dt>
                 <dd>
-                  {#if ei.status === 'simulated'}<Badge tone="warning">Simulated — not valid</Badge>
+                  {#if ei.status === 'simulated'}<Badge tone="warning"
+                      >{m.orders_einvoice_simulated()}</Badge
+                    >
                   {:else if ei.status}<Badge
                       tone={ei.status === 'failed' ? 'destructive' : 'success'}
                       >{ei.status.replace(/^./, (c) => c.toUpperCase())}</Badge
                     >
-                  {:else}<span class="text-muted-foreground">Not generated</span>{/if}
+                  {:else}<span class="text-muted-foreground"
+                      >{m.orders_einvoice_not_generated()}</span
+                    >{/if}
                 </dd>
-                <dt class="text-muted-foreground">Invoice</dt>
+                <dt class="text-muted-foreground">{m.orders_einvoice_invoice()}</dt>
                 <dd class="font-mono text-[0.8125rem]">{order.invoiceNumber}</dd>
                 {#if ei.irn}
+                  <!-- IRN: the GST acronym, read as is. -->
+                  <!-- i18n-ignore-start -->
                   <dt class="text-muted-foreground">IRN</dt>
+                  <!-- i18n-ignore-end -->
                   <dd class="flex min-w-0 items-center gap-1">
                     <span class="truncate font-mono text-[0.8125rem]">{ei.irn}</span><CopyButton
                       value={ei.irn}
-                      label="Copy IRN"
+                      label={m.orders_einvoice_copy_irn()}
                     />
                   </dd>
                 {/if}
-                {#if ei.ewayBill}<dt class="text-muted-foreground">E-way bill</dt>
+                {#if ei.ewayBill}<dt class="text-muted-foreground">{m.orders_einvoice_eway()}</dt>
                   <dd class="font-mono text-[0.8125rem]">{ei.ewayBill}</dd>{/if}
               </dl>
               {#if access.einvoiceWrite}
@@ -913,13 +954,13 @@
                       variant="outline"
                       size="sm"
                       disabled={einvoiceBusy}
-                      onclick={() => generate('irn')}>Generate e-invoice</Button
+                      onclick={() => generate('irn')}>{m.orders_einvoice_generate()}</Button
                     >{/if}
                   {#if order.orderType === 'delivery' && !ei.ewayBill}<Button
                       variant="outline"
                       size="sm"
                       disabled={einvoiceBusy}
-                      onclick={() => generate('eway')}>Generate e-way bill</Button
+                      onclick={() => generate('eway')}>{m.orders_einvoice_generate_eway()}</Button
                     >{/if}
                 </div>
               {/if}
@@ -935,7 +976,7 @@
     >
       <span class="flex flex-col">
         <span class="text-[0.8125rem] text-muted-foreground"
-          >{order.balanceDueMinor > 0n ? 'Due' : pay.label}</span
+          >{order.balanceDueMinor > 0n ? m.orders_due() : pay.label}</span
         >
         <span class="text-lg font-semibold tabular-nums"
           >{money(
@@ -949,8 +990,11 @@
           <DropdownMenu.Root>
             <DropdownMenu.Trigger>
               {#snippet child({ props })}
-                <Button {...props} variant="outline" size="touch" aria-label="More actions"
-                  ><Icon name="more" /></Button
+                <Button
+                  {...props}
+                  variant="outline"
+                  size="touch"
+                  aria-label={m.orders_more_actions()}><Icon name="more" /></Button
                 >
               {/snippet}
             </DropdownMenu.Trigger>
@@ -965,22 +1009,22 @@
     <!-- Dialogs -->
     <ConfirmDialog
       bind:open={completeOpen}
-      title="{money(order.balanceDueMinor, order.currency)} is still due"
-      description="This order hasn't been paid in full. Take the payment first, or complete it unpaid."
-      confirmLabel="Complete unpaid"
-      secondaryLabel={access.pay ? 'Take payment' : undefined}
+      title={m.orders_complete_due_title({ amount: money(order.balanceDueMinor, order.currency) })}
+      description={m.orders_complete_due_body()}
+      confirmLabel={m.orders_complete_unpaid()}
+      secondaryLabel={access.pay ? m.orders_take_payment() : undefined}
       onSecondary={access.pay ? takePayment : undefined}
       busy={statusBusy}
       onConfirm={() => moveTo('completed')}
     />
     <ConfirmDialog
       bind:open={overrideOpen}
-      title="Collect a different payment?"
-      description="The customer says they already paid {report
-        ? money(report.amountMinor, report.currency)
-        : ''}. Collecting again may charge them twice."
-      confirmLabel="Collect anyway"
-      cancelLabel="Back"
+      title={m.orders_override_title()}
+      description={m.orders_override_body({
+        amount: report ? money(report.amountMinor, report.currency) : '',
+      })}
+      confirmLabel={m.orders_collect_anyway()}
+      cancelLabel={m.common_back()}
       tone="destructive"
       onConfirm={() => {
         overrideOpen = false;
@@ -989,12 +1033,16 @@
     />
     <ConfirmDialog
       bind:open={cancelOpen}
-      title={refundFirst ? 'Refund the payments first' : `Cancel order ${shortNumber(order)}?`}
+      title={refundFirst
+        ? m.orders_refund_first_title()
+        : m.orders_cancel_title({ number: shortNumber(order) })}
       description={refundFirst
-        ? `${money(paymentsQ.data?.totalPaidMinor ?? 0n, order.currency)} has been paid. Refund each payment, then cancel.`
-        : "The kitchen stops it and the table is freed. This can't be undone."}
-      confirmLabel={refundFirst ? 'Done' : 'Cancel order'}
-      cancelLabel="Keep order"
+        ? m.orders_refund_first_body({
+            amount: money(paymentsQ.data?.totalPaidMinor ?? 0n, order.currency),
+          })
+        : m.orders_cancel_body()}
+      confirmLabel={refundFirst ? m.common_done() : m.orders_cancel_order()}
+      cancelLabel={m.orders_keep_order()}
       tone={refundFirst ? 'primary' : 'destructive'}
       busy={cancelBusy}
       onConfirm={() => (refundFirst ? (cancelOpen = false) : cancelOrder())}
@@ -1005,7 +1053,7 @@
             <li class="flex items-center justify-between py-2">
               <span>{p.method.toUpperCase()} · {money(p.amountMinor, p.currency)}</span>
               {#if access.refund}<span class="text-[0.8125rem] text-muted-foreground"
-                  >Refund it from Payments</span
+                  >{m.orders_refund_from_payments()}</span
                 >{/if}
             </li>
           {/each}
@@ -1013,7 +1061,11 @@
       {:else}
         <ReasonField
           bind:value={cancelReason}
-          chips={['Customer left', 'Ordered by mistake', "Kitchen can't make it"]}
+          chips={[
+            m.orders_cancel_chip_left(),
+            m.orders_cancel_chip_mistake(),
+            m.orders_cancel_chip_kitchen(),
+          ]}
           max={500}
         />
       {/if}
@@ -1021,21 +1073,21 @@
     <ConfirmDialog
       bind:open={deleteOpen}
       title={deleteBlocked
-        ? 'This order stays in your records'
-        : `Delete order ${shortNumber(order)}?`}
-      description={deleteBlocked
-        ? "It has payments or an invoice. Cancel it instead if it shouldn't count."
-        : "It disappears from every list. Orders with payments can't be deleted."}
-      confirmLabel={deleteBlocked ? 'OK' : 'Delete order'}
+        ? m.orders_delete_blocked_title()
+        : m.orders_delete_title({ number: shortNumber(order) })}
+      description={deleteBlocked ? m.orders_delete_blocked_body() : m.orders_delete_body()}
+      confirmLabel={deleteBlocked ? m.common_ok() : m.orders_delete_order()}
       tone={deleteBlocked ? 'primary' : 'destructive'}
       busy={deleteBusy}
       onConfirm={() => (deleteBlocked ? (deleteOpen = false) : remove())}
     />
     <ConfirmDialog
       bind:open={voidOpen}
-      title="Void {voidTarget ? money(voidTarget.amountMinor, voidTarget.currency) : ''} payment?"
-      description="Use this for a payment recorded by mistake. The balance goes back up."
-      confirmLabel="Void payment"
+      title={m.orders_void_title({
+        amount: voidTarget ? money(voidTarget.amountMinor, voidTarget.currency) : '',
+      })}
+      description={m.orders_void_body()}
+      confirmLabel={m.orders_void_payment()}
       tone="destructive"
       busy={voidBusy}
       onConfirm={doVoid}
@@ -1098,9 +1150,9 @@
       <Sheet.Content
         side="right"
         class="flex w-[min(32rem,100%)] flex-col p-0"
-        closeLabel="Close payment"
+        closeLabel={m.orders_close_payment()}
       >
-        <Sheet.Title class="sr-only">Take payment</Sheet.Title>
+        <Sheet.Title class="sr-only">{m.orders_take_payment()}</Sheet.Title>
         {#if posOrder}
           <div class="min-h-0 flex-1 overflow-y-auto">
             <PaymentPanel
@@ -1117,10 +1169,10 @@
               onUpdate={(next) => (posOrder = next)}
               onPaid={(_, change) => {
                 payOpen = false;
-                toast.success('Payment recorded', {
+                toast.success(m.orders_payment_recorded(), {
                   description:
                     change && change > 0n
-                      ? `Change to give ${money(change, order!.currency)}`
+                      ? m.orders_change_to_give({ amount: money(change, order!.currency) })
                       : undefined,
                 });
                 refresh();

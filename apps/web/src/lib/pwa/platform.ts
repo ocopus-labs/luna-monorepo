@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 /**
  * Which install path this browser has (pwa-brief §2.1, §5.1). Pure, from the
  * user agent and a few capability flags, so the matrix is unit-tested.
@@ -66,9 +67,7 @@ export function installAction(opts: {
 
 /** The one line of instructions for browsers without a prompt (§5.1). */
 export function installInstructions(platform: InstallPlatform): string {
-  return platform === 'safari-mac'
-    ? 'In Safari, choose File › Add to Dock.'
-    : 'Use the app button in the address bar, or Install from the browser menu.';
+  return platform === 'safari-mac' ? m.pwa_install_safari_mac() : m.pwa_install_other();
 }
 
 /** The install hint shows from the third staff session on this device (§5.1). */

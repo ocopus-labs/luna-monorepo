@@ -10,6 +10,7 @@
   import ApprovalRow from '$lib/orders/ApprovalRow.svelte';
   import { approvalsQuery, getWorkspace, refreshLive } from '$lib/orders/workspace';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The approval queue (orders-kds-brief §6; ORD-FR-46..49). Every
@@ -44,33 +45,46 @@
   });
 </script>
 
-<svelte:head><title>Approval · Orders · {o.businessName}</title></svelte:head>
+<svelte:head
+  ><title
+    >{m.orders_page_title_approval({
+      label: m.orders_back_to_orders(),
+      business: o.businessName,
+    })}</title
+  ></svelte:head
+>
 
 <div class="flex flex-col gap-4">
   <div class="flex flex-wrap items-baseline justify-between gap-3">
     <p class="text-sm text-muted-foreground">
       {#if o.access.approve}
-        QR and online orders wait here until they’re accepted. Accepted orders go straight to the kitchen.
+        {m.orders_approval_lead_manager()}
       {:else}
-        QR and online orders wait here until staff accept them.
+        {m.orders_approval_lead_staff()}
       {/if}
     </p>
     {#if o.access.approve}
       <span class="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
-        {#if approvals.sound === 'ready'}<span>{approvals.muted ? 'Alerts muted on this device' : 'Chime, then a reminder every minute'}</span>{/if}
+        {#if approvals.sound === 'ready'}<span
+            >{approvals.muted ? m.orders_approval_muted() : m.orders_approval_chime()}</span
+          >{/if}
         <SoundGate state={approvals.sound} muted={approvals.muted} onEnable={() => approvals.unlock()} onToggleMute={() => approvals.toggleMute()} />
       </span>
     {/if}
     {#if list.data && total > SIZE}
       <p class="text-sm text-muted-foreground tabular-nums">
-        {Math.min(total, pageIndex * SIZE + 1)}–{Math.min(total, (pageIndex + 1) * SIZE)} of {total}
+        {m.orders_range_of({
+          from: Math.min(total, pageIndex * SIZE + 1),
+          to: Math.min(total, (pageIndex + 1) * SIZE),
+          total,
+        })}
       </p>
     {/if}
   </div>
 
   {#if section.status === 'loading'}
     <div class="flex flex-col divide-y border-t" aria-busy="true">
-      <span class="sr-only">Loading orders waiting for approval…</span>
+      <span class="sr-only">{m.orders_approval_loading()}</span>
       {#each [0, 1, 2] as i (i)}
         <div class="flex items-center gap-4 py-4">
           <Skeleton class="size-11 rounded-lg" />
@@ -82,18 +96,22 @@
   {:else if section.status === 'error'}
     <ErrorState
       level={3}
-      title="Couldn't load the approval queue"
+      title={m.orders_approval_load_failed()}
       message={toPresentedError(list.error).message}
       onRetry={() => list.refetch()}
       class="items-start text-left"
     />
   {:else if section.status === 'forbidden'}
-    <StateNotice icon="forbidden" title="You can't see the approval queue" body="Your role doesn't include it." />
+    <StateNotice
+      icon="forbidden"
+      title={m.orders_approval_forbidden_title()}
+      body={m.orders_approval_forbidden_body()}
+    />
   {:else if section.status === 'empty'}
     <StateNotice
       icon="approval"
-      title="No orders waiting"
-      body="QR and online orders that need a manager show up here, with a chime."
+      title={m.orders_approval_empty_title()}
+      body={m.orders_approval_empty_body()}
     />
   {:else}
     <ul class="flex flex-col divide-y border-t">
@@ -118,13 +136,15 @@
       {/each}
     </ul>
     {#if pages > 1}
-      <nav aria-label="Pages" class="flex items-center justify-end gap-2">
+      <nav aria-label={m.orders_pages()} class="flex items-center justify-end gap-2">
         <Button variant="outline" size="md" disabled={pageIndex === 0} onclick={() => goto(`?page=${pageIndex}`)}>
-          <Icon name="chevron-left" />Previous
+          <Icon name="chevron-left" />{m.orders_previous()}
         </Button>
-        <span class="text-sm text-muted-foreground tabular-nums">Page {pageIndex + 1} of {pages}</span>
+        <span class="text-sm text-muted-foreground tabular-nums"
+          >{m.orders_page_of({ page: pageIndex + 1, pages })}</span
+        >
         <Button variant="outline" size="md" disabled={pageIndex + 1 >= pages} onclick={() => goto(`?page=${pageIndex + 2}`)}>
-          Next<Icon name="chevron-right" />
+          {m.orders_next()}<Icon name="chevron-right" />
         </Button>
       </nav>
     {/if}

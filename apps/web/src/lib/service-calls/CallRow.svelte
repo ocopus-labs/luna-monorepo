@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ServiceCall } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { Button, DropdownMenu, Icon, IconButton, cn } from '@ocopus/ui';
   import {
     CALL_ICONS,
@@ -59,9 +60,11 @@
     <span class="truncate text-[0.9375rem] leading-5 font-semibold text-foreground">{title}</span>
     {#if call.status === 'acknowledged'}
       <span class="truncate text-[0.8125rem] leading-5 text-muted-foreground tabular-nums">
-        {mine ? 'You’re' : `${call.ackByName ?? 'Someone'} is`} on the way ·
+        {mine
+          ? m.calls_you_on_way()
+          : m.calls_someone_on_way({ name: call.ackByName ?? m.calls_someone() })} ·
         <span aria-hidden="true">{formatCallAge(ackAge)}</span><span class="sr-only"
-          >{spokenCallAge(ackAge)} ago</span
+          >{m.calls_ago({ age: spokenCallAge(ackAge) })}</span
         >
       </span>
     {:else}
@@ -71,8 +74,8 @@
           late ? 'font-medium text-warning-soft-foreground' : 'text-muted-foreground',
         )}
       >
-        Waiting <span aria-hidden="true">{formatCallAge(age)}</span><span class="sr-only"
-          >{spokenCallAge(age)}</span
+        {m.calls_waiting()} <span aria-hidden="true">{formatCallAge(age)}</span><span
+          class="sr-only">{spokenCallAge(age)}</span
         >
       </span>
     {/if}
@@ -85,7 +88,8 @@
         disabled={serviceCalls.busy !== null}
         onclick={() => serviceCalls.acknowledge([call.id])}
       >
-        <Icon name="on-my-way" size={16} /> On my way
+        <Icon name="on-my-way" size={16} />
+        {m.calls_on_my_way()}
       </Button>
     {:else}
       <Button
@@ -95,7 +99,8 @@
         disabled={serviceCalls.busy !== null}
         onclick={() => serviceCalls.resolve([call.id])}
       >
-        <Icon name="check-circle" size={16} /> Done
+        <Icon name="check-circle" size={16} />
+        {m.common_done()}
       </Button>
     {/if}
   {/if}
@@ -106,7 +111,7 @@
           <IconButton
             {...props}
             size={touch ? 'touch' : 'md'}
-            label="More for {call.tableLabel} · {callLabel(call.type)}"
+            label={m.calls_more_for({ table: call.tableLabel, call: callLabel(call.type) })}
             icon="more"
             class="-mr-2"
           />
@@ -114,7 +119,8 @@
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="end">
         <DropdownMenu.Item variant="destructive" onSelect={() => serviceCalls.spam(call.id)}>
-          <Icon name="forbidden" size={16} /> Mark as prank
+          <Icon name="forbidden" size={16} />
+          {m.calls_mark_prank()}
         </DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Root>

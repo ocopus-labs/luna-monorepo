@@ -2,6 +2,7 @@
   import { formatPoints, pointsValueMinor, type PosQuoteLoyalty } from '@ocopus/client-core';
   import { Button, Field, PointsStepper, Sheet } from '@ocopus/ui';
   import { money } from './money';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Pay part of the bill with the customer's points (customers-brief §5.3,
@@ -50,13 +51,16 @@
         : pointsValueMinor(points, offer.rate, currency),
   );
   const why = $derived.by(() => {
-    if (!offer) return 'Points are not on offer for this bill.';
-    if (!offer.enabled) return 'Paying with points is switched off for this business.';
-    if (offer.balance <= 0) return `${customerName} has no points yet.`;
+    if (!offer) return m.pos_points_not_offered();
+    if (!offer.enabled) return m.pos_points_switched_off();
+    if (offer.balance <= 0) return m.pos_points_none_yet({ name: customerName });
     if (offer.balance < offer.minimumRedemption) {
-      return `${customerName} needs at least ${formatPoints(offer.minimumRedemption)} to redeem.`;
+      return m.pos_points_needs_minimum({
+        name: customerName,
+        points: formatPoints(offer.minimumRedemption),
+      });
     }
-    if (offer.maxPoints <= 0) return 'Nothing can be redeemed on this bill.';
+    if (offer.maxPoints <= 0) return m.pos_points_nothing_redeemable();
     return null;
   });
 
@@ -78,10 +82,13 @@
 <Sheet.Root {open} {onOpenChange}>
   <Sheet.Content side="right" class="w-[min(26rem,100%-2rem)]">
     <Sheet.Header class="pr-12">
-      <Sheet.Title>Redeem points</Sheet.Title>
+      <Sheet.Title>{m.pos_points_title()}</Sheet.Title>
       <Sheet.Description>
-        {#if offer}{customerName} has {formatPoints(offer.balance)}.{/if} Points come off before service
-        charge and GST.
+        {#if offer}{m.pos_points_has_balance({
+            name: customerName,
+            points: formatPoints(offer.balance),
+          })}{/if}
+        {m.pos_points_before_tax()}
       </Sheet.Description>
     </Sheet.Header>
 
@@ -95,15 +102,17 @@
             onclick={() => {
               onRemove();
               onOpenChange(false);
-            }}>Remove points</Button
+            }}>{m.pos_points_remove()}</Button
           >
         {/if}
-        <Button variant="ghost" size="touch" onclick={() => onOpenChange(false)}>Close</Button>
+        <Button variant="ghost" size="touch" onclick={() => onOpenChange(false)}
+          >{m.common_close()}</Button
+        >
       </Sheet.Footer>
     {:else if offer}
       <form class="flex flex-col gap-5" onsubmit={confirm} novalidate>
         <Field.Root invalid={!!error}>
-          <Field.Label>Points to redeem</Field.Label>
+          <Field.Label>{m.pos_points_to_redeem()}</Field.Label>
           <PointsStepper
             value={points}
             {min}
@@ -129,18 +138,20 @@
 
         <dl class="flex flex-col divide-y border-y text-sm">
           <div class="flex justify-between gap-3 py-2.5">
-            <dt class="text-muted-foreground">Most on this bill</dt>
+            <dt class="text-muted-foreground">{m.pos_points_most_on_bill()}</dt>
             <dd class="text-right text-foreground tabular-nums">
               {formatPoints(offer.maxPoints)} · {money(offer.maxValueMinor, currency)}
             </dd>
           </div>
           <div class="flex justify-between gap-3 py-2.5">
-            <dt class="text-muted-foreground">Cap</dt>
-            <dd class="text-right text-foreground">{offer.maxPctOfBill} % of the bill</dd>
+            <dt class="text-muted-foreground">{m.pos_points_cap()}</dt>
+            <dd class="text-right text-foreground">
+              {m.pos_points_cap_value({ percent: offer.maxPctOfBill })}
+            </dd>
           </div>
           {#if offer.minimumRedemption > 1}
             <div class="flex justify-between gap-3 py-2.5">
-              <dt class="text-muted-foreground">Minimum</dt>
+              <dt class="text-muted-foreground">{m.pos_points_minimum()}</dt>
               <dd class="text-right text-foreground tabular-nums">
                 {formatPoints(offer.minimumRedemption)}
               </dd>
@@ -148,8 +159,8 @@
           {/if}
           {#if offer.oncePerDay}
             <div class="flex justify-between gap-3 py-2.5">
-              <dt class="text-muted-foreground">How often</dt>
-              <dd class="text-right text-foreground">Once a day</dd>
+              <dt class="text-muted-foreground">{m.pos_points_how_often()}</dt>
+              <dd class="text-right text-foreground">{m.pos_points_once_a_day()}</dd>
             </div>
           {/if}
         </dl>
@@ -164,7 +175,7 @@
               onclick={() => {
                 onRemove();
                 onOpenChange(false);
-              }}>Remove points</Button
+              }}>{m.pos_points_remove()}</Button
             >
           {/if}
           {#if points !== max}
@@ -175,11 +186,11 @@
               onclick={() => {
                 points = max;
                 error = null;
-              }}>Use {formatPoints(max)}</Button
+              }}>{m.pos_points_use({ points: formatPoints(max) })}</Button
             >
           {/if}
           <Button type="submit" size="touch" disabled={busy || points <= 0}>
-            {busy ? 'Checking…' : 'Confirm'}
+            {busy ? m.common_checking() : m.common_confirm()}
           </Button>
         </Sheet.Footer>
       </form>

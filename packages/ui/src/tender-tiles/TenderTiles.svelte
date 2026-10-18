@@ -11,6 +11,7 @@
 
 <script lang="ts">
   import { RadioGroup as RadioGroupPrimitive } from 'bits-ui';
+  import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import { cn } from '../utils';
 
@@ -34,7 +35,7 @@
     options,
     onValueChange,
     disabled,
-    'aria-label': ariaLabel = 'Payment method',
+    'aria-label': ariaLabel,
     class: className,
   }: Props = $props();
 </script>
@@ -44,7 +45,7 @@
   {onValueChange}
   {disabled}
   orientation="horizontal"
-  aria-label={ariaLabel}
+  aria-label={ariaLabel ?? m.ui_tender_label()}
   class={cn('grid auto-cols-fr grid-flow-col gap-2', className)}
 >
   {#each options as option (option.value)}

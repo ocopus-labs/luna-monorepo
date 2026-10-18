@@ -20,6 +20,7 @@
   import { browser } from '$app/environment';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Ask an owner or manager to approve from their phone (BE-NAT-01, NAT-08),
@@ -162,44 +163,45 @@
 <div class="flex flex-col gap-5" data-remote-approval={phase.kind}>
   {#if phase.kind === 'idle' || phase.kind === 'sending'}
     <p class="text-sm leading-6 text-pretty text-muted-foreground">
-      The owner and the managers who get approval alerts are asked on their phone. They see this
-      sale’s total and what the discount takes off, then approve or deny it. If you add items
-      afterwards, ask again.
+      {m.pos_remote_explainer()}
     </p>
     <Button size="touch" loading={phase.kind === 'sending'} onclick={send}>
-      <Icon name="bell" size={20} />Send request
+      <Icon name="bell" size={20} />{m.pos_remote_send()}
     </Button>
   {:else if phase.kind === 'waiting' || phase.kind === 'claiming'}
     <div class="flex items-center gap-4 border-y py-4" role="status" aria-live="polite">
       <Spinner class="size-6 shrink-0 text-muted-foreground" />
       <div class="flex min-w-0 flex-1 flex-col">
         <p class="text-[0.9375rem] font-medium">
-          {phase.kind === 'claiming' ? 'Approved. Applying…' : 'Waiting for a manager'}
+          {phase.kind === 'claiming' ? m.pos_remote_applying() : m.pos_remote_waiting()}
         </p>
         {#if phase.kind === 'waiting'}
-          <p class="text-sm text-muted-foreground tabular-nums">{clockLeft(left)} left</p>
+          <p class="text-sm text-muted-foreground tabular-nums">
+            {m.pos_remote_left({ time: clockLeft(left) })}
+          </p>
         {/if}
       </div>
     </div>
     {#if phase.kind === 'waiting'}
-      <Button variant="outline" size="touch" onclick={withdraw}>Cancel request</Button>
+      <Button variant="outline" size="touch" onclick={withdraw}>{m.pos_remote_cancel()}</Button>
     {/if}
   {:else if phase.kind === 'denied'}
-    <Alert tone="warning" role="alert" title="Not approved">
-      {phase.by ?? 'The manager'} denied this discount. Lower it, or place the order without it.
+    <Alert tone="warning" role="alert" title={m.pos_remote_denied_title()}>
+      {phase.by ? m.pos_remote_denied_by({ name: phase.by }) : m.pos_remote_denied()}
     </Alert>
     <Button variant="outline" size="touch" onclick={() => (phase = { kind: 'idle' })}>
-      Ask again
+      {m.pos_remote_ask_again()}
     </Button>
   {:else if phase.kind === 'expired'}
-    <Alert tone="warning" role="alert" title="No answer in time">
-      Nobody answered within three minutes. Ask again, or use a manager’s PIN on this till.
+    <Alert tone="warning" role="alert" title={m.pos_remote_expired_title()}>
+      {m.pos_remote_expired()}
     </Alert>
-    <Button variant="outline" size="touch" onclick={send}>Ask again</Button>
+    <Button variant="outline" size="touch" onclick={send}>{m.pos_remote_ask_again()}</Button>
   {:else}
-    <Alert tone="destructive" role="alert" title="Couldn’t send the request">{phase.message}</Alert>
+    <Alert tone="destructive" role="alert" title={m.pos_remote_send_failed()}>{phase.message}</Alert
+    >
     <Button variant="outline" size="touch" onclick={() => (phase = { kind: 'idle' })}
-      >Try again</Button
+      >{m.common_try_again()}</Button
     >
   {/if}
 </div>

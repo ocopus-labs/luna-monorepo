@@ -25,6 +25,7 @@
   import RemoteApproval from './RemoteApproval.svelte';
   import { managerPinSchema } from '@ocopus/validation';
   import { browserStaffClient } from '$lib/session/staff';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Manager approval on the cashier's till (PRD 03 POS-FR-69..72): the
@@ -84,7 +85,7 @@
     list.map((a) => ({
       value: a.memberId,
       label: a.name,
-      description: a.locked ? 'Locked after wrong PINs. Try another manager or wait.' : undefined,
+      description: a.locked ? m.pos_approval_locked() : undefined,
       disabled: a.locked,
     })),
   );
@@ -93,11 +94,11 @@
     event.preventDefault();
     if (!discount) return;
     if (!approverId) {
-      error = 'Choose who is approving';
+      error = m.pos_approval_choose();
       return;
     }
     if (!managerPinSchema.safeParse(pin).success) {
-      error = 'Enter the 4–6 digit PIN';
+      error = m.pos_approval_pin_format();
       return;
     }
     busy = true;
@@ -114,9 +115,9 @@
     } catch (failure) {
       pin = '';
       if (failure instanceof ApiError && failure.code === 'MANAGER_PIN_INVALID')
-        error = 'Incorrect PIN';
+        error = m.pos_approval_pin_wrong();
       else if (failure instanceof ApiError && failure.code === 'MANAGER_PIN_LOCKED') {
-        error = 'Too many attempts. Try another manager or wait a few minutes.';
+        error = m.pos_approval_pin_locked();
         void approvers.refetch();
       } else error = toPresentedError(failure).message;
     } finally {
@@ -137,24 +138,26 @@
 >
   <Dialog.Content class="max-w-md">
     <Dialog.Header>
-      <Dialog.Title>Manager approval</Dialog.Title>
+      <Dialog.Title>{m.pos_approval_title()}</Dialog.Title>
       <Dialog.Description>
         {#if discount}
-          For {discount.type === 'percentage'
-            ? `${Number(discount.value)}%`
-            : formatMoney(discount.value, currency)} off this sale. The approval works once, for the next
-          two minutes.
+          {m.pos_approval_for({
+            discount:
+              discount.type === 'percentage'
+                ? `${Number(discount.value)}%`
+                : formatMoney(discount.value, currency),
+          })}
         {/if}
       </Dialog.Description>
     </Dialog.Header>
 
     {#if remote}
       <SegmentedControl
-        aria-label="How the manager approves"
+        aria-label={m.pos_approval_how()}
         value={mode}
         options={[
-          { value: 'pin', label: 'PIN on this till' },
-          { value: 'remote', label: 'Ask on a phone' },
+          { value: 'pin', label: m.pos_approval_pin_here() },
+          { value: 'remote', label: m.pos_approval_ask_phone() },
         ]}
         size="touch"
         block
@@ -179,29 +182,28 @@
     {:else if approvers.isError}
       <ErrorState
         level={3}
-        title="Couldn't load managers"
+        title={m.pos_approval_load_failed()}
         message={toPresentedError(approvers.error).message}
         onRetry={() => approvers.refetch()}
         class="items-start text-left"
       />
     {:else if approvers.isPending}
       <div class="flex flex-col gap-2" aria-busy="true">
-        <span class="sr-only">Loading managers…</span>
+        <span class="sr-only">{m.pos_approval_loading()}</span>
         <Skeleton class="h-12 w-full" /><Skeleton class="h-12 w-full" />
       </div>
     {:else if list.length === 0}
-      <Alert tone="info" role="status" title="No manager has set a PIN">
-        A manager can set one in their team profile. Until then, lower the discount or place the
-        order without it and a manager applies it from the order page.
+      <Alert tone="info" role="status" title={m.pos_approval_no_pin_title()}>
+        {m.pos_approval_no_pin_body()}
       </Alert>
     {:else}
       <form class="flex flex-col gap-5" onsubmit={submit} novalidate autocomplete="off">
         <Field.Root required>
-          <Field.Label>Approving manager</Field.Label>
+          <Field.Label>{m.pos_approval_manager()}</Field.Label>
           <RadioGroup bind:value={approverId} {options} />
         </Field.Root>
         <Field.Root invalid={!!error} required>
-          <Field.Label>PIN</Field.Label>
+          <Field.Label>{m.pos_approval_pin()}</Field.Label>
           <Input
             type="password"
             inputmode="numeric"
@@ -216,7 +218,7 @@
           {#if error}<Field.Error message={error} />{/if}
         </Field.Root>
         <Keypad
-          label="Manager PIN"
+          label={m.pos_approval_keypad()}
           pin
           onKey={(k) => {
             if (k === 'back') pin = pin.slice(0, -1);
@@ -225,7 +227,7 @@
         />
         <Dialog.Footer>
           <Button type="submit" size="touch" disabled={busy}
-            >{busy ? 'Checking…' : 'Approve'}</Button
+            >{busy ? m.common_checking() : m.pos_approval_approve()}</Button
           >
         </Dialog.Footer>
       </form>

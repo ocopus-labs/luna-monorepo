@@ -15,6 +15,7 @@
     sourceLabel,
   } from './format';
   import ReasonField from './ReasonField.svelte';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * A customer order waiting to be accepted (orders-kds-brief §6; ORD-FR-46..48;
@@ -72,13 +73,18 @@
     try {
       await acceptOrder(client, businessId, order.id);
       onDecided(order.id);
-      toast.success(`Accepted ${shortNumber(order)}`, { description: 'Sent to the kitchen.' });
+      toast.success(m.orders_approval_accepted({ number: shortNumber(order) }), {
+        description: m.orders_approval_sent_kitchen(),
+      });
     } catch (failure) {
       const f = classifyWrite(failure);
       if (f.kind === 'decided') {
         onDecided(order.id);
         toast.info(f.message);
-      } else toast.error(`Couldn't accept ${shortNumber(order)}`, { description: f.message });
+      } else
+        toast.error(m.orders_approval_couldnt_accept({ number: shortNumber(order) }), {
+          description: f.message,
+        });
     } finally {
       busy = null;
       onChanged();
@@ -97,10 +103,12 @@
       );
       rejectOpen = false;
       onDecided(order.id);
-      toast.success(`Rejected ${shortNumber(order)}`, {
+      toast.success(m.orders_approval_rejected({ number: shortNumber(order) }), {
         description:
           refunded > 0
-            ? `${money(order.pricing.totalMinor, order.currency)} is on its way back to the customer.`
+            ? m.orders_approval_refund_on_way({
+                amount: money(order.pricing.totalMinor, order.currency),
+              })
             : undefined,
       });
     } catch (failure) {
@@ -112,21 +120,24 @@
       } else if (f.kind === 'refund-required') {
         // ORD-FR-48: money held outside the gateway (a confirmed UPI report,
         // cash) is refunded by hand on the order page, then rejected.
-        toast.warning(`Refund ${shortNumber(order)} first`, {
+        toast.warning(m.orders_approval_refund_first({ number: shortNumber(order) }), {
           description: f.message,
-          action: { label: 'Open order', onClick: () => void goto(href) },
+          action: { label: m.orders_open_order(), onClick: () => void goto(href) },
         });
       } else if (f.kind === 'refund-pending') {
-        toast.warning(`Refund for ${shortNumber(order)} is still pending`, {
+        toast.warning(m.orders_approval_refund_pending({ number: shortNumber(order) }), {
           description: f.message,
-          action: { label: 'Open order', onClick: () => void goto(href) },
+          action: { label: m.orders_open_order(), onClick: () => void goto(href) },
         });
       } else if (f.kind === 'refund-failed') {
-        toast.error(`Nothing was refunded for ${shortNumber(order)}`, {
+        toast.error(m.orders_approval_nothing_refunded({ number: shortNumber(order) }), {
           description: f.message,
-          action: { label: 'Open order', onClick: () => void goto(href) },
+          action: { label: m.orders_open_order(), onClick: () => void goto(href) },
         });
-      } else toast.error(`Couldn't reject ${shortNumber(order)}`, { description: f.message });
+      } else
+        toast.error(m.orders_approval_couldnt_reject({ number: shortNumber(order) }), {
+          description: f.message,
+        });
     } finally {
       busy = null;
       onChanged();
@@ -137,7 +148,9 @@
 <div class="flex flex-col py-3">
   <div class={cn('flex flex-wrap items-center gap-x-4 gap-y-2', compact && 'gap-x-3')}>
     <IconButton
-      label={expanded ? `Hide ${shortNumber(order)} items` : `Show ${shortNumber(order)} items`}
+      label={expanded
+        ? m.orders_approval_hide_items({ number: shortNumber(order) })
+        : m.orders_approval_show_items({ number: shortNumber(order) })}
       icon={expanded ? 'chevron-down' : 'chevron-right'}
       aria-expanded={expanded}
       variant="ghost"
@@ -175,7 +188,7 @@
       {#if !tableQr}<span class="text-[0.8125rem] text-muted-foreground">{pay.label}</span>{/if}
     </span>
     {#if !compact}
-      <AgeText from={order.createdAt} {now} thresholds={APPROVAL_THRESHOLDS} suffix=" waiting" />
+      <AgeText from={order.createdAt} {now} thresholds={APPROVAL_THRESHOLDS} waiting />
     {/if}
     {#if canDecide}
       <span
@@ -186,7 +199,7 @@
             from={order.createdAt}
             {now}
             thresholds={APPROVAL_THRESHOLDS}
-            suffix=" waiting"
+            waiting
             class="mr-auto"
           />
         {/if}
@@ -199,7 +212,7 @@
             reason = '';
             spam = false;
             rejectOpen = true;
-          }}>Reject</Button
+          }}>{m.orders_self_reject()}</Button
         >
         <Button
           size="md"
@@ -208,7 +221,7 @@
           aria-busy={busy === 'accept'}
           onclick={accept}
         >
-          {busy === 'accept' ? 'Accepting…' : 'Accept'}
+          {busy === 'accept' ? m.orders_approval_accepting() : m.orders_approval_accept()}
         </Button>
       </span>
     {:else}
@@ -222,9 +235,9 @@
             from={order.createdAt}
             {now}
             thresholds={APPROVAL_THRESHOLDS}
-            suffix=" waiting"
+            waiting
           />{/if}
-        {tableQr ? 'Waiting for staff to accept' : 'Waiting for a manager'}
+        {tableQr ? m.orders_approval_waiting_staff() : m.orders_approval_waiting_manager()}
       </span>
     {/if}
   </div>
@@ -266,7 +279,7 @@
             >{t.label} {money(t.amountMinor, order.currency)}</span
           >{/each}
         <span class="font-semibold text-foreground"
-          >Total {money(order.pricing.totalMinor, order.currency)}</span
+          >{m.orders_total_amount({ amount: money(order.pricing.totalMinor, order.currency) })}</span
         >
       </p>
     </div>
@@ -275,12 +288,12 @@
 
 <ConfirmDialog
   bind:open={rejectOpen}
-  title="Reject order {shortNumber(order)}?"
+  title={m.orders_approval_reject_title({ number: shortNumber(order) })}
   description={prepaid
-    ? `${money(order.pricing.totalMinor, order.currency)} was paid online. Rejecting refunds it to the customer through the same gateway, then tells them the order wasn't accepted.`
-    : 'The guest is told the restaurant couldn’t take this order.'}
-  confirmLabel="Reject order"
-  cancelLabel="Keep order"
+    ? m.orders_approval_reject_prepaid({ amount: money(order.pricing.totalMinor, order.currency) })
+    : m.orders_approval_reject_body()}
+  confirmLabel={m.orders_approval_reject_order()}
+  cancelLabel={m.orders_keep_order()}
   tone="destructive"
   busy={busy === 'reject'}
   onConfirm={reject}
@@ -288,7 +301,11 @@
   {#if !spam}
     <ReasonField
       bind:value={reason}
-      chips={['Item unavailable', 'Kitchen closing', 'Too busy right now']}
+      chips={[
+        m.orders_approval_chip_unavailable(),
+        m.orders_approval_chip_closing(),
+        m.orders_approval_chip_busy(),
+      ]}
       max={500}
       disabled={busy === 'reject'}
     />
@@ -296,7 +313,7 @@
   {#if tableQr}
     <Field.Root orientation="horizontal" disabled={busy === 'reject'}>
       <Checkbox bind:checked={spam} />
-      <Field.Label>This is spam: block this phone and device for 30 days</Field.Label>
+      <Field.Label>{m.orders_approval_spam()}</Field.Label>
     </Field.Root>
   {/if}
 </ConfirmDialog>

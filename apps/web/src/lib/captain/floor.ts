@@ -1,4 +1,5 @@
 import type { PosTable } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * The Captain floor (NAT-04, native-apps-brief §2.1): the waiter's
@@ -26,7 +27,9 @@ export function minutesSeated(t: PosTable, now: number): number | null {
 /** `42 min`, `1 h 5 min`. */
 export function elapsedLabel(minutes: number | null): string | null {
   if (minutes === null) return null;
-  return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
+  return minutes >= 60
+    ? m.captain_elapsed_h_min({ hours: Math.floor(minutes / 60), minutes: minutes % 60 })
+    : m.captain_elapsed_min({ minutes });
 }
 
 /** Section names in first-seen order; `''` stands for tables with none. */

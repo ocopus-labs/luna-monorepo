@@ -21,6 +21,7 @@
     SERVICE_REQUEST_SOCKET_EVENTS,
     type ServiceRequestSocketPayload,
   } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
   import { Button, Icon, IconButton, cn, toast } from '@ocopus/ui';
   import { SvelteMap } from 'svelte/reactivity';
   import { browser } from '$app/environment';
@@ -138,11 +139,11 @@
   // ── Actions, shared through `serviceCalls` ──
   const refresh = () => queryClient.invalidateQueries({ queryKey: key });
 
-  async function run(busyKey: string, work: () => Promise<unknown>, done?: string) {
+  async function run(busyKey: string, work: () => Promise<unknown>, done?: () => string) {
     serviceCalls.busy = busyKey;
     try {
       await work();
-      if (done) toast.success(done);
+      if (done) toast.success(done());
     } catch (err) {
       const p = toPresentedError(err);
       if (err instanceof ApiError && err.code === 'SERVICE_REQUEST_ALREADY_TAKEN') {
@@ -171,12 +172,12 @@
     run(
       id,
       async () => patch((await markServiceCallSpam(client, businessId, id)).request),
-      'Marked as a prank. That phone can’t call or order here for 30 days.',
+      m.calls_marked_prank,
     );
   serviceCalls.mute = (tableId) =>
-    run(`table:${tableId}`, () => muteTableCalls(client, businessId, tableId), 'Calls muted for 30 minutes');
+    run(`table:${tableId}`, () => muteTableCalls(client, businessId, tableId), m.calls_muted_toast);
   serviceCalls.unmute = (tableId) =>
-    run(`table:${tableId}`, () => unmuteTableCalls(client, businessId, tableId), 'Calls are back on');
+    run(`table:${tableId}`, () => unmuteTableCalls(client, businessId, tableId), m.calls_back_on);
 
   function patch(updated: ServiceCall) {
     queryClient.setQueryData<ServiceCalls>(key, (old) =>
@@ -229,7 +230,7 @@
 
 {#if shown.length > 0}
   <section
-    aria-label="Table calls"
+    aria-label={m.calls_table_calls()}
     class={cn(
       'pointer-events-none fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-60 flex flex-col gap-2',
       'md:inset-x-auto md:top-auto md:right-4 md:bottom-4 md:w-[23rem] md:flex-col-reverse',
@@ -266,13 +267,13 @@
                   late ? 'font-medium text-warning-soft-foreground' : 'text-muted-foreground',
                 )}
               >
-                Waiting <span aria-hidden="true">{formatCallAge(age)}</span><span class="sr-only"
+                {m.calls_waiting()} <span aria-hidden="true">{formatCallAge(age)}</span><span class="sr-only"
                   >{spokenCallAge(age)}</span
                 >
               </p>
             </div>
             <IconButton
-              label="Hide the call from {first.tableLabel}"
+              label={m.calls_hide_from({ table: first.tableLabel })}
               icon="close"
               size="sm"
               class="-my-1 -mr-1 shrink-0 text-muted-foreground"
@@ -286,7 +287,7 @@
               disabled={serviceCalls.busy !== null}
               onclick={() => serviceCalls.acknowledge(group.map((c) => c.id))}
             >
-              <Icon name="on-my-way" size={16} /> On my way
+              <Icon name="on-my-way" size={16} /> {m.calls_on_my_way()}
             </Button>
           {/if}
         </li>
@@ -296,7 +297,7 @@
       <p
         class="pointer-events-auto self-end rounded-full bg-popover px-3 py-1.5 text-[0.8125rem] text-muted-foreground shadow-md"
       >
-        {more} more {more === 1 ? 'table is' : 'tables are'} calling
+        {m.calls_more_tables({ count: more })}
       </p>
     {/if}
   </section>

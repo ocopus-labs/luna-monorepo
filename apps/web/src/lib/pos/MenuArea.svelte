@@ -29,6 +29,7 @@
     cn,
     type IconName,
   } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import type { Snippet } from 'svelte';
   import VegMark from '$lib/catalog/VegMark.svelte';
   import { cloudImage } from '$lib/media/image';
@@ -127,9 +128,9 @@
   const itemGlyph = (item: PosItem) => tabGlyph(categoryName[item.categoryId] ?? '') as IconName;
 
   function qualifier(item: PosItem): { text: string | null; icon: IconName | null } {
-    if (item.isCombo) return { text: 'Combo', icon: null };
+    if (item.isCombo) return { text: m.pos_menu_combo(), icon: null };
     if (item.sizes.some((s) => s.priceMinor > 0n)) return { text: 'from', icon: null };
-    if (needsChoices(item)) return { text: 'Options', icon: 'tune' };
+    if (needsChoices(item)) return { text: m.pos_menu_options(), icon: 'tune' };
     return { text: null, icon: null };
   }
 
@@ -224,7 +225,7 @@
         {#snippet child({ props })}
           <IconButton
             {...props}
-            label="More for {item.name}"
+            label={m.pos_menu_more_for({ item: item.name })}
             icon="more"
             size="sm"
             tabindex={-1}
@@ -237,13 +238,13 @@
         {#if canFavorite}
           <DropdownMenu.Item onSelect={() => onFavorite(item, !favSet.has(item.id))}>
             <Icon name="favourite" variant={favSet.has(item.id) ? 'duotone' : 'linear'} />
-            {favSet.has(item.id) ? 'Remove from favourites' : 'Add to favourites'}
+            {favSet.has(item.id) ? m.pos_menu_remove_favourite() : m.pos_menu_add_favourite()}
           </DropdownMenu.Item>
         {/if}
         {#if canToggleAvailability}
           <DropdownMenu.Item onSelect={() => onToggleAvailability(item)}>
             <Icon name={item.isAvailable ? 'x-circle' : 'check-circle'} />
-            {item.isAvailable ? 'Mark sold out' : 'Mark available'}
+            {item.isAvailable ? m.pos_menu_mark_sold_out() : m.pos_menu_mark_available()}
           </DropdownMenu.Item>
         {/if}
       </DropdownMenu.Content>
@@ -259,13 +260,13 @@
           id="pos-categories-title"
           class="text-[1.0625rem] leading-6 font-semibold text-foreground"
         >
-          Categories
+          {m.pos_menu_categories()}
         </h2>
         {#if viewMenu}{@render viewMenu()}{/if}
       </div>
       <div
         role="tablist"
-        aria-label="Menu sections"
+        aria-label={m.pos_menu_sections()}
         tabindex="-1"
         class="pos-fade-edges -mx-6 flex min-w-0 [scrollbar-width:none] gap-3 overflow-x-auto px-6 py-1"
         onkeydown={tabKeys}
@@ -290,20 +291,21 @@
     </section>
     <div class="flex items-baseline justify-between gap-3">
       <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">
-        {current.key === 'all' ? 'Menu' : current.label}
+        {current.key === 'all' ? m.pos_rail_menu() : current.label}
       </h2>
       <span class="text-sm text-muted-foreground tabular-nums">
-        {items.length}
-        {items.length === 1 ? 'item' : 'items'}
+        {m.pos_items_count({ count: items.length })}
       </span>
     </div>
   {:else}
     <div class="flex items-baseline justify-between gap-3">
-      <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">Results</h2>
+      <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">
+        {m.pos_menu_results()}
+      </h2>
       <span class="text-sm text-muted-foreground" aria-live="polite">
         {results.length === 0
-          ? `Nothing matches “${query.trim()}”`
-          : `${results.length} ${results.length === 1 ? 'match' : 'matches'} · Enter adds the first`}
+          ? m.pos_menu_no_match({ query: query.trim() })
+          : m.pos_menu_matches({ count: results.length })}
       </span>
     </div>
   {/if}
@@ -313,16 +315,16 @@
       align="start"
       icon="menu"
       level={3}
-      title={current.key === 'favorites' ? 'No favourites yet' : 'Nothing in this section'}
+      title={current.key === 'favorites' ? m.pos_menu_no_favourites() : m.pos_menu_section_empty()}
       description={current.key === 'favorites'
-        ? 'Long-press an item, or open its menu, and choose Add to favourites.'
-        : 'Items added to this category show up here.'}
+        ? m.pos_menu_no_favourites_body()
+        : m.pos_menu_section_empty_body()}
     />
   {:else}
     <div
       id="pos-grid"
       role={searching ? 'region' : 'tabpanel'}
-      aria-label={searching ? 'Search results' : current.label}
+      aria-label={searching ? m.pos_menu_search_results() : current.label}
       bind:this={gridRef}
       tabindex="-1"
       onkeydown={gridKeys}
@@ -391,11 +393,11 @@
                   >
                 </span>
                 <span class="text-[0.8125rem] text-muted-foreground">
-                  {#if !item.isAvailable}Sold out{:else if stockOf(item.id)}<span
+                  {#if !item.isAvailable}{m.ui_item_sold_out()}{:else if stockOf(item.id)}<span
                       class={stockOf(item.id)?.tone === 'out'
                         ? 'font-medium text-warning-soft-foreground'
                         : 'text-foreground'}>{stockOf(item.id)?.text}</span
-                    >{:else if q.text}{q.text === 'from' ? 'Choose size' : q.text}{/if}
+                    >{:else if q.text}{q.text === 'from' ? m.pos_menu_choose_size() : q.text}{/if}
                 </span>
               </span>
               {#if item.isAvailable && !(plain && count > 0)}
@@ -416,7 +418,9 @@
                 />
               {:else}
                 <IconButton
-                  label={plain ? `Add ${item.name}` : `Choose options for ${item.name}`}
+                  label={plain
+                    ? m.pos_menu_add_item({ item: item.name })
+                    : m.pos_menu_choose_options_for({ item: item.name })}
                   icon={plain ? 'plus' : 'chevron-right'}
                   variant={plain ? 'secondary' : 'ghost'}
                   class="shrink-0"

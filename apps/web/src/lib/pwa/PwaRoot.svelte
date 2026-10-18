@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { onMount } from 'svelte';
   import { browser } from '$app/environment';
   import { afterNavigate, goto, replaceState } from '$app/navigation';
@@ -74,8 +75,8 @@
   // with `?notice=surface-unavailable` (§4.2).
   afterNavigate(() => {
     if (page.url.searchParams.get('notice') !== 'surface-unavailable') return;
-    toast.info("That screen isn't available to you here", {
-      description: 'We opened your usual starting page instead.',
+    toast.info(m.pwa_surface_unavailable(), {
+      description: m.pwa_surface_unavailable_body(),
     });
     const url = new URL(page.url);
     url.searchParams.delete('notice');

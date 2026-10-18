@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import { aggregatorOrderLabel } from '@ocopus/domain/browser';
 import type { Schema } from '@ocopus/contract';
 import {
@@ -368,28 +369,27 @@ export function isPriceChange(e: LineError): boolean {
 
 /** What to tell the cashier on the line, in words (no reason codes on screen). */
 export function lineErrorMessage(e: LineError, groupName?: string | null): string {
-  const group = groupName ? ` from ${groupName}` : '';
   switch (e.reason) {
     case 'item_not_found':
-      return 'This item is no longer on the menu.';
+      return m.pos_line_item_not_found();
     case 'item_unavailable':
-      return 'This item has just sold out.';
+      return m.pos_line_item_unavailable();
     case 'combo_component_unavailable':
-      return 'Part of this combo has sold out.';
+      return m.pos_line_combo_unavailable();
     case 'item_price_changed':
     case 'option_price_changed':
-      return 'The price changed on the menu. The bill now shows the new price.';
+      return m.pos_line_price_changed();
     case 'option_unknown':
-      return 'An option on this line is no longer on the menu. Choose again.';
+      return m.pos_line_option_unknown();
     case 'option_unavailable':
-      return 'An option on this line is off right now. Choose again.';
+      return m.pos_line_option_unavailable();
     case 'option_duplicate':
-      return 'An option was picked twice. Choose again.';
+      return m.pos_line_option_duplicate();
     case 'group_min_selections':
-      return `Choose more${group}.`;
+      return groupName ? m.pos_line_group_min_from({ group: groupName }) : m.pos_line_group_min();
     case 'group_max_selections':
-      return `Too many picked${group}. Choose again.`;
+      return groupName ? m.pos_line_group_max_from({ group: groupName }) : m.pos_line_group_max();
     default:
-      return 'This line needs attention. Choose again.';
+      return m.pos_line_attention();
   }
 }

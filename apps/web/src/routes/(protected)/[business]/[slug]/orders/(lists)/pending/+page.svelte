@@ -32,6 +32,8 @@
   import { activeQuery, getWorkspace, openOrders, refreshLive } from '$lib/orders/workspace';
   import { money } from '$lib/pos/money';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import { orderTypeLabel } from '$lib/i18n/labels';
 
   /**
    * Open orders (orders-kds-brief §5; ORD-FR-07, -08, -14). Everything on the
@@ -95,72 +97,80 @@
   async function kot(order: OrderView) {
     try {
       await reprintKot(w.client, o.businessId, order.id);
-      toast.success(`KOT for ${shortNumber(order)} sent to the printer`);
+      toast.success(m.orders_kot_sent_for({ number: shortNumber(order) }));
     } catch (failure) {
-      toast.error(`Couldn't reprint the KOT`, { description: (failure as Error).message });
+      toast.error(m.orders_detail_couldnt_reprint(), { description: (failure as Error).message });
     }
   }
 
-  const columns: ColumnDef<OrderView>[] = [
+  const columns = $derived<ColumnDef<OrderView>[]>([
     {
       id: 'order',
-      header: 'Order',
+      header: m.orders_col_order(),
       accessorFn: (r) => `${r.orderNumber} ${r.tableNumber ?? ''} ${r.lines.map((l) => l.name).join(' ')}`,
-      meta: { primary: true, label: 'Order' },
+      meta: { primary: true, label: m.orders_col_order() },
       cell: ({ row }) => renderSnippet(orderCell, row.original),
     },
     {
       id: 'items',
-      header: 'Items',
+      header: m.orders_items_label(),
       accessorFn: (r) => itemCount(r),
-      meta: { label: 'Items', headerClass: 'max-xl:hidden', cellClass: 'max-xl:hidden' },
+      meta: { label: m.orders_items_label(), headerClass: 'max-xl:hidden', cellClass: 'max-xl:hidden' },
       cell: ({ row }) => renderSnippet(itemsCell, row.original),
     },
     {
       id: 'kitchen',
-      header: 'Kitchen',
+      header: m.orders_col_kitchen(),
       accessorFn: (r) => r.status,
-      meta: { label: 'Kitchen' },
+      meta: { label: m.orders_col_kitchen() },
       cell: ({ row }) => renderSnippet(kitchenCell, row.original),
     },
     {
       id: 'age',
-      header: 'Age',
+      header: m.orders_col_age(),
       accessorFn: (r) => Date.parse(r.createdAt),
-      meta: { label: 'Age' },
+      meta: { label: m.orders_col_age() },
       cell: ({ row }) => renderSnippet(ageCell, row.original),
     },
     {
       id: 'payment',
-      header: 'Payment',
+      header: m.orders_col_payment(),
       accessorFn: (r) => r.paymentStatus,
-      meta: { label: 'Payment', headerClass: 'max-lg:hidden', cellClass: 'max-lg:hidden' },
+      meta: { label: m.orders_col_payment(), headerClass: 'max-lg:hidden', cellClass: 'max-lg:hidden' },
       cell: ({ row }) => renderSnippet(paymentCell, row.original),
     },
     {
       id: 'total',
-      header: 'Total',
+      header: m.orders_total(),
       accessorFn: (r) => Number(r.pricing.totalMinor),
-      meta: { numeric: true, label: 'Total' },
+      meta: { numeric: true, label: m.orders_total() },
       cell: ({ row }) => money(row.original.pricing.totalMinor, row.original.currency),
     },
     {
       id: 'actions',
       header: () => '',
       enableSorting: false,
-      meta: { label: 'Actions', align: 'end' },
+      meta: { label: m.orders_col_actions(), align: 'end' },
       cell: ({ row }) => renderSnippet(actionsCell, row.original),
     },
-  ];
+  ]);
 
   const model = createDataTable<OrderView>({
     get data() {
       return rows;
     },
-    columns,
+    get columns() {
+      return columns;
+    },
     getRowId: (r) => r.id,
     mode: 'client',
-    features: { globalFilter: { placeholder: 'Search number, table or item' }, sorting: true },
+    features: {
+      // A getter: the table reads it when it renders, in the UI language.
+      get globalFilter() {
+        return { placeholder: m.orders_search_placeholder() };
+      },
+      sorting: true,
+    },
   });
 </script>
 
@@ -197,7 +207,7 @@
   <span class="flex flex-col">
     <span class="text-sm">{pay.label}</span>
     {#if r.balanceDueMinor > 0n}<span class="text-[0.8125rem] text-muted-foreground tabular-nums"
-        >{money(r.balanceDueMinor, r.currency)} due</span
+        >{m.orders_amount_due({ amount: money(r.balanceDueMinor, r.currency) })}</span
       >{/if}
   </span>
 {/snippet}
@@ -210,16 +220,23 @@
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>
         {#snippet child({ props })}
-          <IconButton {...props} label="More for order {shortNumber(r)}" icon="more" variant="ghost" />
+          <IconButton
+            {...props}
+            label={m.orders_more_for_order({ number: shortNumber(r) })}
+            icon="more"
+            variant="ghost"
+          />
         {/snippet}
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="end">
-        <DropdownMenu.Item onSelect={() => goto(`${o.tenant}/orders/${r.id}`)}>Open order</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={() => goto(`${o.tenant}/orders/${r.id}`)}
+          >{m.orders_open_order()}</DropdownMenu.Item
+        >
         {#if o.access.pay && r.balanceDueMinor > 0n}
-          <DropdownMenu.Item onSelect={() => takePayment(r)}>Take payment</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => takePayment(r)}>{m.orders_take_payment()}</DropdownMenu.Item>
         {/if}
         {#if o.access.reprintKot}
-          <DropdownMenu.Item onSelect={() => kot(r)}>Reprint KOT</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => kot(r)}>{m.orders_reprint_kot()}</DropdownMenu.Item>
         {/if}
       </DropdownMenu.Content>
     </DropdownMenu.Root>
@@ -239,43 +256,54 @@
   />
 {/snippet}
 
-<svelte:head><title>Open orders · {o.businessName}</title></svelte:head>
+<svelte:head
+  ><title>{m.orders_page_title({ label: m.orders_open_orders(), business: o.businessName })}</title
+  ></svelte:head
+>
 
 <div class="flex flex-col gap-5">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <SegmentedControl
-      aria-label="Order type"
+      aria-label={m.orders_type_label()}
       size="touch"
       bind:value={type}
       options={[
-        { value: 'all', label: 'All', count: counts.all },
-        { value: 'dine_in', label: 'Dine-in', count: counts.dine_in },
-        { value: 'takeaway', label: 'Takeaway', count: counts.takeaway },
-        ...(counts.delivery > 0 ? [{ value: 'delivery', label: 'Delivery', count: counts.delivery }] : []),
+        { value: 'all', label: m.common_all(), count: counts.all },
+        { value: 'dine_in', label: orderTypeLabel('dine_in'), count: counts.dine_in },
+        { value: 'takeaway', label: orderTypeLabel('takeaway'), count: counts.takeaway },
+        ...(counts.delivery > 0
+          ? [{ value: 'delivery', label: orderTypeLabel('delivery'), count: counts.delivery }]
+          : []),
       ]}
     />
     <SegmentedControl
-      aria-label="Layout"
+      aria-label={m.orders_layout_label()}
       bind:value={view}
       onValueChange={(v) => writePendingView(browserStorage(), v as PendingView)}
       options={[
-        { value: 'table', label: 'List', icon: 'orders' },
-        { value: 'by-table', label: 'By table', icon: 'tables' },
+        { value: 'table', label: m.orders_layout_list(), icon: 'orders' },
+        { value: 'by-table', label: m.orders_layout_by_table(), icon: 'tables' },
       ]}
     />
   </div>
 
   {#if section.status === 'forbidden'}
-    <StateNotice icon="forbidden" title="You can't see open orders" body="Your role doesn't include them. Ask an owner if you need access." />
+    <StateNotice
+      icon="forbidden"
+      title={m.orders_open_forbidden_title()}
+      body={m.orders_open_forbidden_body()}
+    />
   {:else if grouped && section.status === 'data'}
     <div class="flex flex-col gap-8">
       {#each grouped.tables as [table, orders] (table)}
         {@const due = orders.reduce((n, x) => n + x.balanceDueMinor, 0n)}
-        <section aria-label="Table {table}" class="flex flex-col">
+        <section aria-label={m.orders_table_section({ table })} class="flex flex-col">
           <h2 class="flex items-baseline gap-3 border-b pb-2 text-base font-semibold text-foreground">
             {table}
             <span class="text-sm font-normal text-muted-foreground"
-              >{orders.length} {orders.length === 1 ? 'order' : 'orders'}{due > 0n ? ` · ${money(due, o.currency)} due` : ''}</span
+              >{due > 0n
+                ? m.orders_group_count_due({ count: orders.length, amount: money(due, o.currency) })
+                : m.orders_group_count({ count: orders.length })}</span
             >
           </h2>
           <ul class="flex flex-col divide-y">
@@ -284,8 +312,10 @@
         </section>
       {/each}
       {#if grouped.rest.length > 0}
-        <section aria-label="Takeaway and delivery" class="flex flex-col">
-          <h2 class="border-b pb-2 text-base font-semibold text-foreground">Takeaway and delivery</h2>
+        <section aria-label={m.orders_takeaway_delivery()} class="flex flex-col">
+          <h2 class="border-b pb-2 text-base font-semibold text-foreground">
+            {m.orders_takeaway_delivery()}
+          </h2>
           <ul class="flex flex-col divide-y">
             {#each grouped.rest as r (r.id)}<li>{@render row(r)}</li>{/each}
           </ul>
@@ -296,23 +326,23 @@
     <div onclickcapture={peekClick}>
     <DataTable
       {model}
-      label="Open orders"
+      label={m.orders_open_orders()}
       status={section.status === 'loading' ? 'loading' : section.status === 'error' ? 'error' : section.status === 'empty' ? 'empty' : 'data'}
       errorMessage={section.status === 'error' ? section.error.message : undefined}
       onRetry={() => active.refetch()}
       retrying={active.isFetching}
       rowHref={(r) => `${o.tenant}/orders/${r.id}`}
-      rowLabel={(r) => `Order ${shortNumber(r)}`}
+      rowLabel={(r) => m.orders_order_number({ number: shortNumber(r) })}
       skeletonRows={6}
     >
       {#snippet cardRow(r)}{@render row(r.original)}{/snippet}
       {#snippet empty()}
         <StateNotice
           icon="orders"
-          title="No open orders"
-          body="Orders sent to the kitchen show here until they're completed. Take one on the POS."
+          title={m.orders_open_empty_title()}
+          body={m.orders_open_empty_body()}
           href="{o.tenant}/pos"
-          action="Open POS"
+          action={m.orders_open_pos()}
         />
       {/snippet}
     </DataTable>

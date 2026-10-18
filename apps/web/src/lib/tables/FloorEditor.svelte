@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     FLOOR_API,
     LayoutHistory,
@@ -16,7 +17,6 @@
     type LayoutTable,
   } from '@ocopus/client-core';
   import {
-    FIXTURE_LABELS,
     FLOOR_FIXTURE_KINDS,
     TABLE_LIMITS,
     TABLE_SHAPE_LABELS,
@@ -57,7 +57,7 @@
   import { floorImageHref } from '$lib/media/image';
   import { ApiError } from '@ocopus/client-core';
   import { untrack } from 'svelte';
-  import { canvasAreaOf } from './format';
+  import { canvasAreaOf, fixtureLabel, presetLabel, shapeLabel } from './format';
   import { writeMessage } from './errors';
   import { inField } from './media.svelte';
   import type { TablesWorkspace } from './workspace';
@@ -130,11 +130,11 @@
   const keepInside = (i: LayoutItem): LayoutItem => ({ ...i, ...clampInside(i as Placed, size) });
 
   function onTransform(patches: CanvasPatch[]) {
-    const m = new Map(patches.map((p) => [p.id, p]));
+    const byId = new Map(patches.map((p) => [p.id, p]));
     change({
       ...draft,
       items: draft.items.map((i) => {
-        const p = m.get(i.id);
+        const p = byId.get(i.id);
         if (!p) return i;
         const { id: _id, ...geo } = p;
         void _id;
@@ -199,7 +199,7 @@
           width: s.width,
           height: s.height,
           rotation: 0,
-          label: kind === 'label' ? 'Label' : kind === 'zone' ? 'Zone' : null,
+          label: kind === 'label' || kind === 'zone' ? fixtureLabel(kind) : null,
           color: null,
         },
       ]),
@@ -304,7 +304,7 @@
     const file = files[0];
     if (!file) return;
     if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) {
-      toast.error('Use a PNG, JPG or WebP photo of the room or its plan.');
+      toast.error(m.tables_floor_photo_type());
       return;
     }
     uploading = true;
@@ -314,7 +314,7 @@
         background: { url, opacity: 0.5, scale: 1, offsetX: 0, offsetY: 0, locked: false },
       });
     } catch (e) {
-      toast.error("Couldn't upload the photo", { description: writeMessage(e) });
+      toast.error(m.tables_floor_photo_failed(), { description: writeMessage(e) });
     } finally {
       uploading = false;
     }
@@ -330,13 +330,13 @@
     areaBusy = true;
     try {
       await createFloorArea(w.client, w.page.businessId, areaName);
-      toast.success(`${areaName.trim()} added`, {
-        description: 'Switch to it with the area tabs once you leave the editor.',
+      toast.success(m.tables_floor_area_added({ name: areaName.trim() }), {
+        description: m.tables_floor_area_added_hint(),
       });
       areaName = '';
       onSaved();
     } catch (e) {
-      toast.error("Couldn't add the area", { description: writeMessage(e) });
+      toast.error(m.tables_floor_area_failed(), { description: writeMessage(e) });
     } finally {
       areaBusy = false;
     }
@@ -349,7 +349,7 @@
       .map((t) => ({
         id: t.id,
         label: t.name.length <= 4 ? t.name : t.number,
-        description: `${t.name}, ${TABLE_SHAPE_LABELS[t.shape as keyof typeof TABLE_SHAPE_LABELS] ?? t.shape}, ${t.capacity} seats`,
+        description: `${t.name}, ${shapeLabel(t.shape)}, ${m.tables_desc_seats({ capacity: String(t.capacity) })}`,
         shape: t.shape,
         capacity: t.capacity,
         x: t.x,
@@ -455,21 +455,21 @@
 
   const statusText = $derived(
     status === 'saving'
-      ? 'Saving…'
+      ? m.common_saving()
       : status === 'failed'
-        ? 'Not saved'
+        ? m.tables_floor_not_saved()
         : status === 'conflict'
-          ? 'Changed elsewhere'
+          ? m.tables_floor_changed_elsewhere()
           : dirty
-            ? 'Unsaved changes'
+            ? m.tables_floor_unsaved()
             : status === 'saved'
-              ? 'Saved'
-              : 'No changes',
+              ? m.tables_floor_saved()
+              : m.tables_floor_no_changes(),
   );
   const SHAPES = $derived(
-    Object.entries(TABLE_SHAPE_LABELS)
-      .filter(([k]) => FLOOR_API.layout || ['round', 'square', 'rectangle', 'oval'].includes(k))
-      .map(([value, label]) => ({ value, label })),
+    Object.keys(TABLE_SHAPE_LABELS)
+      .filter((k) => FLOOR_API.layout || ['round', 'square', 'rectangle', 'oval'].includes(k))
+      .map((value) => ({ value, label: shapeLabel(value) })),
   );
   const num = (v: unknown, d: number) => {
     const n = Number(v);
@@ -479,42 +479,59 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="flex min-h-0 flex-1 flex-col" role="region" aria-label="Floor plan editor">
+<div class="flex min-h-0 flex-1 flex-col" role="region" aria-label={m.tables_floor_editor()}>
   <!-- Slim bar -->
   <div class="flex h-14 shrink-0 items-center gap-1.5 border-b px-3">
     <span class="flex items-center gap-2 pr-2 pl-1">
       <Icon name="layout-edit" size={20} class="text-muted-foreground" />
-      <span class="text-[0.9375rem] font-semibold text-foreground">Edit layout</span>
+      <span class="text-[0.9375rem] font-semibold text-foreground"
+        >{m.tables_floor_edit_layout()}</span
+      >
       <span class="text-[0.875rem] text-muted-foreground max-lg:hidden">· {draft.area.name}</span>
     </span>
     <span class="mx-1 h-6 w-px bg-border" aria-hidden="true"></span>
-    <IconButton label="Undo (Ctrl+Z)" icon="undo" onclick={undo} disabled={!canUndo} />
-    <IconButton label="Redo (Ctrl+Shift+Z)" icon="refresh" onclick={redo} disabled={!canRedo} />
+    <IconButton label={m.tables_floor_undo()} icon="undo" onclick={undo} disabled={!canUndo} />
+    <IconButton label={m.tables_floor_redo()} icon="refresh" onclick={redo} disabled={!canRedo} />
     <Button variant="ghost" size="sm" onclick={duplicate} disabled={!selection.length}
-      ><Icon name="copy" size={16} /><span class="max-lg:sr-only">Duplicate</span></Button
+      ><Icon name="copy" size={16} /><span class="max-lg:sr-only">{m.tables_floor_duplicate()}</span
+      ></Button
     >
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>
         {#snippet child({ props })}
           <Button {...props} variant="ghost" size="sm" disabled={selection.length < 2}
-            ><Icon name="columns" size={16} /><span class="max-lg:sr-only">Align</span></Button
+            ><Icon name="columns" size={16} /><span class="max-lg:sr-only"
+              >{m.tables_floor_align()}</span
+            ></Button
           >
         {/snippet}
       </DropdownMenu.Trigger>
       <DropdownMenu.Content>
-        <DropdownMenu.Item onSelect={() => doAlign('left')}>Align left edges</DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={() => doAlign('center')}>Align centres</DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={() => doAlign('right')}>Align right edges</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={() => doAlign('left')}
+          >{m.tables_floor_align_left()}</DropdownMenu.Item
+        >
+        <DropdownMenu.Item onSelect={() => doAlign('center')}
+          >{m.tables_floor_align_centres()}</DropdownMenu.Item
+        >
+        <DropdownMenu.Item onSelect={() => doAlign('right')}
+          >{m.tables_floor_align_right()}</DropdownMenu.Item
+        >
         <DropdownMenu.Separator />
-        <DropdownMenu.Item onSelect={() => doAlign('top')}>Align tops</DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={() => doAlign('middle')}>Align middles</DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={() => doAlign('bottom')}>Align bottoms</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={() => doAlign('top')}
+          >{m.tables_floor_align_tops()}</DropdownMenu.Item
+        >
+        <DropdownMenu.Item onSelect={() => doAlign('middle')}
+          >{m.tables_floor_align_middles()}</DropdownMenu.Item
+        >
+        <DropdownMenu.Item onSelect={() => doAlign('bottom')}
+          >{m.tables_floor_align_bottoms()}</DropdownMenu.Item
+        >
         <DropdownMenu.Separator />
         <DropdownMenu.Item disabled={selection.length < 3} onSelect={() => doAlign('h')}
-          >Space evenly across</DropdownMenu.Item
+          >{m.tables_floor_space_across()}</DropdownMenu.Item
         >
         <DropdownMenu.Item disabled={selection.length < 3} onSelect={() => doAlign('v')}
-          >Space evenly down</DropdownMenu.Item
+          >{m.tables_floor_space_down()}</DropdownMenu.Item
         >
       </DropdownMenu.Content>
     </DropdownMenu.Root>
@@ -524,7 +541,8 @@
       class="text-destructive"
       onclick={remove}
       disabled={!selection.length}
-      ><Icon name="trash" size={16} /><span class="max-lg:sr-only">Delete</span></Button
+      ><Icon name="trash" size={16} /><span class="max-lg:sr-only">{m.common_delete()}</span
+      ></Button
     >
     <span class="flex-1"></span>
     <span
@@ -541,14 +559,18 @@
       {#if status === 'saved' && !dirty}<Icon name="check" size={16} />{/if}{statusText}
     </span>
     {#if status === 'failed'}
-      <Button variant="outline" size="sm" onclick={save}>Retry</Button>
+      <Button variant="outline" size="sm" onclick={save}>{m.common_retry()}</Button>
     {:else if status === 'conflict'}
-      <Button variant="outline" size="sm" onclick={reloadLatest}>Reload latest</Button>
+      <Button variant="outline" size="sm" onclick={reloadLatest}
+        >{m.tables_floor_reload_latest()}</Button
+      >
     {/if}
-    <Button variant="outline" onclick={save} disabled={!dirty || status === 'saving'}>Save</Button>
-    <Button onclick={done}>Done</Button>
+    <Button variant="outline" onclick={save} disabled={!dirty || status === 'saving'}
+      >{m.common_save()}</Button
+    >
+    <Button onclick={done}>{m.common_done()}</Button>
     <IconButton
-      label={inspector ? 'Hide properties' : 'Show properties'}
+      label={inspector ? m.tables_floor_hide_properties() : m.tables_floor_show_properties()}
       icon="rail-fold"
       aria-pressed={inspector}
       onclick={() => (inspector = !inspector)}
@@ -562,8 +584,7 @@
     </p>{/if}
   {#if pendingRoom && !FLOOR_API.layout}
     <p class="border-b bg-warning-soft px-4 py-2 text-[0.8125rem] text-warning-soft-foreground">
-      Tables are saved. Rotation, room fixtures and the room photo stay on this screen until the
-      floor-plan update reaches your account.
+      {m.tables_floor_pending_room()}
     </p>
   {/if}
 
@@ -571,11 +592,11 @@
     <!-- Palette: visual thumbnails, Tables then Room -->
     <aside
       class="flex w-56 shrink-0 flex-col gap-5 overflow-y-auto border-r p-3"
-      aria-label="Add to the plan"
+      aria-label={m.tables_floor_add_to_plan()}
     >
       <div class="flex flex-col gap-2">
         <h3 class="px-1 text-[0.75rem] font-semibold tracking-wide text-muted-foreground uppercase">
-          Tables
+          {m.tables_floor_tables()}
         </h3>
         <div class="grid grid-cols-2 gap-2">
           {#each presets as p (p.label)}
@@ -585,7 +606,7 @@
               variant="ghost"
               class="h-auto flex-col gap-1 rounded-xl border border-transparent px-1 py-2 font-normal hover:border-border hover:bg-muted/60"
               onclick={() => addTable(p)}
-              aria-label="Add a {p.label}"
+              aria-label={m.tables_floor_add_a({ thing: presetLabel(p.label) })}
             >
               <svg
                 viewBox="{-span / 2} {-span / 2} {span} {span}"
@@ -610,7 +631,9 @@
                   neutral
                 />
               </svg>
-              <span class="text-center text-[0.75rem] leading-4 text-foreground">{p.label}</span>
+              <span class="text-center text-[0.75rem] leading-4 text-foreground"
+                >{presetLabel(p.label)}</span
+              >
             </Button>
           {/each}
         </div>
@@ -618,12 +641,12 @@
           variant="ghost"
           class="h-11 justify-start gap-2 px-2 text-primary"
           onclick={() => (gridOpen = true)}
-          ><Icon name="columns" size={20} /> Add a grid of tables</Button
+          ><Icon name="columns" size={20} /> {m.tables_floor_add_grid()}</Button
         >
       </div>
       <div class="flex flex-col gap-2">
         <h3 class="px-1 text-[0.75rem] font-semibold tracking-wide text-muted-foreground uppercase">
-          Room
+          {m.tables_floor_room()}
         </h3>
         <div class="grid grid-cols-2 gap-2">
           {#each FLOOR_FIXTURE_KINDS as k (k)}
@@ -633,7 +656,7 @@
               variant="ghost"
               class="h-auto flex-col gap-1 rounded-xl border border-transparent px-1 py-2 font-normal hover:border-border hover:bg-muted/60"
               onclick={() => addFixture(k)}
-              aria-label="Add a {FIXTURE_LABELS[k].toLowerCase()}"
+              aria-label={m.tables_floor_add_a({ thing: fixtureLabel(k).toLowerCase() })}
             >
               <svg
                 viewBox="{-span / 2} {-span / 2} {span} {span}"
@@ -655,7 +678,7 @@
                 />
               </svg>
               <span class="text-center text-[0.75rem] leading-4 text-foreground"
-                >{FIXTURE_LABELS[k]}</span
+                >{fixtureLabel(k)}</span
               >
             </Button>
           {/each}
@@ -672,7 +695,7 @@
         fixtures={canvasFixtures}
         mode="edit"
         selected={selection}
-        label="Edit {draft.area.name} layout"
+        label={m.tables_floor_edit_area({ area: draft.area.name })}
         onselect={(ids) => (selection = ids)}
         ontransform={onTransform}
       />
@@ -682,13 +705,15 @@
     {#if inspector}
       <aside
         class="flex w-[19rem] shrink-0 flex-col gap-5 overflow-y-auto border-l p-4"
-        aria-label="Properties"
+        aria-label={m.tables_floor_properties()}
       >
         {#if one && one.kind === 'table'}
-          <h3 class="text-[0.9375rem] font-semibold text-foreground">Table {one.name}</h3>
+          <h3 class="text-[0.9375rem] font-semibold text-foreground">
+            {m.tables_floor_table_n({ table: one.name })}
+          </h3>
           <div class="grid grid-cols-2 gap-3">
             <Field.Root>
-              <Field.Label>Number</Field.Label>
+              <Field.Label>{m.tables_editor_number()}</Field.Label>
               <Input
                 value={one.number}
                 maxlength={20}
@@ -699,7 +724,7 @@
               />
             </Field.Root>
             <Field.Root>
-              <Field.Label>Name</Field.Label>
+              <Field.Label>{m.common_name()}</Field.Label>
               <Input
                 value={one.name}
                 maxlength={120}
@@ -709,9 +734,9 @@
             </Field.Root>
           </div>
           <Field.Root>
-            <Field.Label>Seats</Field.Label>
+            <Field.Label>{m.tables_editor_seats()}</Field.Label>
             <QuantityStepper
-              label="Seats"
+              label={m.tables_editor_seats()}
               value={one.capacity}
               min={TABLE_LIMITS.capacityMin}
               max={TABLE_LIMITS.capacityMax}
@@ -719,7 +744,7 @@
             />
           </Field.Root>
           <Field.Root>
-            <Field.Label>Shape</Field.Label>
+            <Field.Label>{m.tables_editor_shape()}</Field.Label>
             <Select
               value={one.shape}
               options={SHAPES}
@@ -728,7 +753,7 @@
           </Field.Root>
           <div class="grid grid-cols-3 gap-2">
             <Field.Root>
-              <Field.Label>Width</Field.Label>
+              <Field.Label>{m.tables_floor_width()}</Field.Label>
               <Input
                 type="number"
                 inputmode="numeric"
@@ -744,7 +769,7 @@
               />
             </Field.Root>
             <Field.Root>
-              <Field.Label>Depth</Field.Label>
+              <Field.Label>{m.tables_floor_depth()}</Field.Label>
               <Input
                 type="number"
                 inputmode="numeric"
@@ -760,7 +785,7 @@
               />
             </Field.Root>
             <Field.Root>
-              <Field.Label>Turn °</Field.Label>
+              <Field.Label>{m.tables_floor_turn()}</Field.Label>
               <Input
                 type="number"
                 inputmode="numeric"
@@ -778,28 +803,28 @@
             variant="ghost"
             class="-ml-3 self-start"
             onclick={() => setOne({ capacity: one.capacity })}
-            >Reset size to {one.capacity} seats</Button
+            >{m.tables_floor_reset_size({ count: String(one.capacity) })}</Button
           >
           {#if !one.tableId}<p class="text-[0.8125rem] text-muted-foreground">
-              New: it's created when you save.
+              {m.tables_floor_new_hint()}
             </p>{/if}
         {:else if one && one.kind === 'fixture'}
           <h3 class="text-[0.9375rem] font-semibold text-foreground">
-            {FIXTURE_LABELS[one.fixture]}
+            {fixtureLabel(one.fixture)}
           </h3>
           <Field.Root>
-            <Field.Label>Label</Field.Label>
+            <Field.Label>{m.tables_fixture_label()}</Field.Label>
             <Input
               value={one.label ?? ''}
               maxlength={40}
-              placeholder="None"
+              placeholder={m.common_none()}
               onchange={(e) =>
                 setOne({ label: (e.currentTarget as HTMLInputElement).value.trim() || null })}
             />
           </Field.Root>
           <div class="grid grid-cols-3 gap-2">
             <Field.Root>
-              <Field.Label>Length</Field.Label>
+              <Field.Label>{m.tables_floor_length()}</Field.Label>
               <Input
                 type="number"
                 min={5}
@@ -811,7 +836,7 @@
               />
             </Field.Root>
             <Field.Root>
-              <Field.Label>Depth</Field.Label>
+              <Field.Label>{m.tables_floor_depth()}</Field.Label>
               <Input
                 type="number"
                 min={5}
@@ -826,7 +851,7 @@
               />
             </Field.Root>
             <Field.Root>
-              <Field.Label>Turn °</Field.Label>
+              <Field.Label>{m.tables_floor_turn()}</Field.Label>
               <Input
                 type="number"
                 step={15}
@@ -841,16 +866,16 @@
           </div>
         {:else if selectedItems.length > 1}
           <h3 class="text-[0.9375rem] font-semibold text-foreground">
-            {selectedItems.length} selected
+            {m.tables_floor_selected({ count: String(selectedItems.length) })}
           </h3>
           <p class="text-[0.8125rem] text-muted-foreground">
-            Drag to move them together, or use Align. Delete removes them all.
+            {m.tables_floor_multi_hint()}
           </p>
         {:else}
           <h3 class="text-[0.9375rem] font-semibold text-foreground">{draft.area.name}</h3>
           <div class="grid grid-cols-2 gap-3">
             <Field.Root>
-              <Field.Label>Room width</Field.Label>
+              <Field.Label>{m.tables_floor_room_width()}</Field.Label>
               <Input
                 type="number"
                 min={400}
@@ -869,7 +894,7 @@
               />
             </Field.Root>
             <Field.Root>
-              <Field.Label>Room depth</Field.Label>
+              <Field.Label>{m.tables_floor_room_depth()}</Field.Label>
               <Input
                 type="number"
                 min={300}
@@ -889,15 +914,15 @@
             </Field.Root>
           </div>
           <p class="-mt-3 text-[0.75rem] text-muted-foreground">
-            In centimetres, roughly: a 4-top is about 85 across.
+            {m.tables_floor_cm_hint()}
           </p>
           <div class="flex flex-col gap-3 border-t pt-4">
-            <p class="text-sm font-medium text-foreground">Room photo or plan</p>
+            <p class="text-sm font-medium text-foreground">{m.tables_floor_room_photo()}</p>
             {#if bg}
               <Field.Root>
-                <Field.Label>Opacity</Field.Label>
+                <Field.Label>{m.tables_floor_opacity()}</Field.Label>
                 <SegmentedControl
-                  aria-label="Photo opacity"
+                  aria-label={m.tables_floor_photo_opacity()}
                   block
                   value={String(
                     [20, 35, 50, 75, 100].reduce((a, b) =>
@@ -912,7 +937,7 @@
                 />
               </Field.Root>
               <Field.Root orientation="horizontal" class="items-center justify-between">
-                <Field.Label>Lock the photo</Field.Label>
+                <Field.Label>{m.tables_floor_lock_photo()}</Field.Label>
                 <Switch
                   checked={bg.locked}
                   onCheckedChange={(v: boolean) => setBackground({ locked: v })}
@@ -921,7 +946,7 @@
               {#if !bg.locked}
                 <div class="grid grid-cols-3 gap-2">
                   <Field.Root>
-                    <Field.Label>Scale %</Field.Label>
+                    <Field.Label>{m.tables_floor_scale()}</Field.Label>
                     <Input
                       type="number"
                       min={5}
@@ -937,7 +962,7 @@
                     />
                   </Field.Root>
                   <Field.Root>
-                    <Field.Label>Left</Field.Label>
+                    <Field.Label>{m.tables_floor_left()}</Field.Label>
                     <Input
                       type="number"
                       value={Math.round(bg.offsetX)}
@@ -948,7 +973,7 @@
                     />
                   </Field.Root>
                   <Field.Root>
-                    <Field.Label>Top</Field.Label>
+                    <Field.Label>{m.tables_floor_top()}</Field.Label>
                     <Input
                       type="number"
                       value={Math.round(bg.offsetY)}
@@ -963,12 +988,12 @@
               <Button
                 variant="ghost"
                 class="-ml-3 self-start text-destructive"
-                onclick={() => setArea({ background: null })}>Remove photo</Button
+                onclick={() => setArea({ background: null })}
+                >{m.tables_floor_remove_photo()}</Button
               >
             {:else}
               <p class="text-[0.8125rem] text-muted-foreground">
-                Add a photo taken from above, or the architect's plan, and trace your tables over
-                it.
+                {m.tables_floor_photo_hint()}
               </p>
               <FileButton
                 accept="image/png,image/jpeg,image/webp"
@@ -976,7 +1001,7 @@
                 disabled={uploading}
                 onSelect={pickPhoto}
                 ><Icon name="image" size={16} />
-                {uploading ? 'Uploading…' : 'Add a photo'}</FileButton
+                {uploading ? m.tables_floor_uploading() : m.tables_floor_add_photo()}</FileButton
               >
             {/if}
           </div>
@@ -989,23 +1014,25 @@
               }}
             >
               <Field.Root>
-                <Field.Label>Another floor or room</Field.Label>
-                <Input bind:value={areaName} maxlength={60} placeholder="Terrace, First floor…" />
+                <Field.Label>{m.tables_floor_another_area()}</Field.Label>
+                <Input
+                  bind:value={areaName}
+                  maxlength={60}
+                  placeholder={m.tables_floor_area_placeholder()}
+                />
               </Field.Root>
               <Button
                 type="submit"
                 variant="outline"
                 disabled={!areaName.trim() || areaBusy}
-                aria-busy={areaBusy}>Add area</Button
+                aria-busy={areaBusy}>{m.tables_floor_add_area()}</Button
               >
             </form>
           {/if}
           <div class="flex flex-col gap-1.5 border-t pt-4 text-[0.8125rem] text-muted-foreground">
-            <p class="font-medium text-foreground">Keys</p>
+            <p class="font-medium text-foreground">{m.tables_floor_keys()}</p>
             <p>
-              Shift-click or drag on the floor to select several. Arrows nudge (Shift ×10). Ctrl+D
-              duplicates, Delete removes, Ctrl+Z undoes. Rotate snaps to 15°; hold Shift for free.
-              Hold Alt to drag without snapping.
+              {m.tables_floor_keys_hint()}
             </p>
           </div>
         {/if}
@@ -1017,23 +1044,21 @@
 <Dialog.Root bind:open={gridOpen}>
   <Dialog.Content class="max-w-sm">
     <Dialog.Header>
-      <Dialog.Title>Add a grid of tables</Dialog.Title>
-      <Dialog.Description
-        >A quick start: place them in rows, then drag them where they go.</Dialog.Description
-      >
+      <Dialog.Title>{m.tables_floor_add_grid()}</Dialog.Title>
+      <Dialog.Description>{m.tables_floor_grid_lead()}</Dialog.Description>
     </Dialog.Header>
     <Field.Root>
-      <Field.Label>Table</Field.Label>
+      <Field.Label>{m.tables_res_table()}</Field.Label>
       <Select
         bind:value={gridPreset}
-        options={presets.map((p) => ({ value: p.label, label: p.label }))}
+        options={presets.map((p) => ({ value: p.label, label: presetLabel(p.label) }))}
       />
     </Field.Root>
     <div class="grid grid-cols-2 gap-3">
       <Field.Root>
-        <Field.Label>How many</Field.Label>
+        <Field.Label>{m.tables_floor_how_many()}</Field.Label>
         <QuantityStepper
-          label="Tables"
+          label={m.tables_floor_tables()}
           value={gridCount}
           min={1}
           max={50}
@@ -1041,9 +1066,9 @@
         />
       </Field.Root>
       <Field.Root>
-        <Field.Label>Per row</Field.Label>
+        <Field.Label>{m.tables_floor_per_row()}</Field.Label>
         <QuantityStepper
-          label="Per row"
+          label={m.tables_floor_per_row()}
           value={gridCols}
           min={1}
           max={10}
@@ -1052,19 +1077,19 @@
       </Field.Root>
     </div>
     <Dialog.Footer>
-      <Button variant="outline" onclick={() => (gridOpen = false)}>Cancel</Button>
-      <Button onclick={addGrid}>Add {gridCount} tables</Button>
+      <Button variant="outline" onclick={() => (gridOpen = false)}>{m.common_cancel()}</Button>
+      <Button onclick={addGrid}>{m.tables_floor_add_n({ count: String(gridCount) })}</Button>
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>
 
 <ConfirmDialog
   bind:open={leaveOpen}
-  title="Leave without saving?"
-  description="Your changes to {draft.area.name} haven't been saved."
-  confirmLabel="Discard changes"
-  cancelLabel="Keep editing"
-  secondaryLabel="Save and leave"
+  title={m.tables_floor_leave_title()}
+  description={m.tables_floor_leave_body({ area: draft.area.name })}
+  confirmLabel={m.tables_floor_discard()}
+  cancelLabel={m.tables_floor_keep_editing()}
+  secondaryLabel={m.tables_floor_save_leave()}
   onSecondary={async () => {
     leaveOpen = false;
     await save();

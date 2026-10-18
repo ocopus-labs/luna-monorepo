@@ -1,3 +1,5 @@
+import { m } from '@ocopus/i18n/messages';
+import { uiDateLocale } from '../format/date';
 import type { OfflineWriteGate } from '../offline/gate';
 import type { OutboxStatusSnapshot } from './replayer';
 
@@ -52,7 +54,7 @@ export interface SyncIndicatorInput {
 function at(ms: number | null, tz: string | undefined, withDay: boolean): string | null {
   if (!ms) return null;
   try {
-    const parts = new Intl.DateTimeFormat('en-IN', {
+    const parts = new Intl.DateTimeFormat(uiDateLocale(), {
       ...(withDay ? { weekday: 'short' as const } : {}),
       hour: '2-digit',
       minute: '2-digit',
@@ -72,18 +74,24 @@ export function syncIndicator(input: SyncIndicatorInput): SyncIndicator {
   const pending = s?.pending ?? 0;
   const attention = (s?.needsReview ?? 0) + (s?.failed ?? 0) + (s?.stuck ?? 0);
   const base = { attention, pending };
-  const toSend = pending > 0 ? ` · ${pending} to send` : '';
+  // Pill segments joined with " · " (a list, not a sentence).
+  const toSend = pending > 0 ? ` · ${m.offline_sync_to_send({ count: pending })}` : '';
+  const untilPart = (until: string | null) =>
+    until ? ` · ${m.offline_sync_until({ time: until })}` : '';
 
   if (s?.state.kind === 'stopped') {
     return {
       ...base,
       state: 'stopped',
       tone: 'destructive',
-      label: s.state.reason === 'device_revoked' ? 'Device removed' : 'Sync stopped',
+      label:
+        s.state.reason === 'device_revoked'
+          ? m.offline_sync_device_removed()
+          : m.offline_sync_stopped(),
       detail:
         s.state.reason === 'device_revoked'
-          ? 'A manager removed this device. Unsent sales stay here; ask a manager.'
-          : 'This device can no longer send sales. Ask a manager to pair it again.',
+          ? m.offline_sync_device_removed_detail()
+          : m.offline_sync_stopped_detail(),
     };
   }
   if (s?.state.kind === 'paused' && input.online) {
@@ -91,11 +99,11 @@ export function syncIndicator(input: SyncIndicatorInput): SyncIndicator {
       ...base,
       state: 'paused',
       tone: 'warning',
-      label: `Sign in to send${toSend}`,
+      label: `${m.offline_sync_sign_in_to_send()}${toSend}`,
       detail:
         s.state.reason === 'client_too_old'
-          ? 'Update the app; your sales are kept and send after the update.'
-          : 'Your sign-in ended. Sign in again; nothing is lost.',
+          ? m.offline_sync_update_app()
+          : m.offline_sync_signed_out(),
     };
   }
   if (input.online) {
@@ -104,11 +112,19 @@ export function syncIndicator(input: SyncIndicatorInput): SyncIndicator {
         ...base,
         state: 'sending',
         tone: 'info',
-        label: `Sending ${Math.max(pending, s?.state.kind === 'sending' ? s.state.count : 0)}…`,
+        label: m.offline_sync_sending({
+          count: Math.max(pending, s?.state.kind === 'sending' ? s.state.count : 0),
+        }),
         detail: null,
       };
     }
-    return { ...base, state: 'live', tone: 'success', label: 'Online', detail: null };
+    return {
+      ...base,
+      state: 'live',
+      tone: 'success',
+      label: m.offline_sync_online(),
+      detail: null,
+    };
   }
 
   const gate = input.gate;
@@ -118,8 +134,8 @@ export function syncIndicator(input: SyncIndicatorInput): SyncIndicator {
         ...base,
         state: 'offline-stopped',
         tone: 'destructive',
-        label: `Offline billing stopped${toSend}`,
-        detail: 'Connect to continue. Reprints, kitchen updates and sending still work.',
+        label: `${m.offline_sync_billing_stopped()}${toSend}`,
+        detail: m.offline_sync_billing_stopped_detail(),
       };
     }
     if (gate && !gate.ok && gate.reason === 'clock-back') {
@@ -127,8 +143,8 @@ export function syncIndicator(input: SyncIndicatorInput): SyncIndicator {
         ...base,
         state: 'offline-stopped',
         tone: 'destructive',
-        label: `Device clock changed${toSend}`,
-        detail: 'Offline billing is stopped. Connect to the internet to continue.',
+        label: `${m.offline_sync_clock_changed()}${toSend}`,
+        detail: m.offline_sync_clock_changed_detail(),
       };
     }
     if (input.hub === 'authority') {
@@ -137,15 +153,15 @@ export function syncIndicator(input: SyncIndicatorInput): SyncIndicator {
         ...base,
         state: 'offline-hub',
         tone: 'info',
-        label: 'Offline — kitchen connected',
-        detail: pending > 0 ? `${pending} waiting for the internet.` : null,
+        label: m.offline_sync_kitchen_connected(),
+        detail: pending > 0 ? m.offline_sync_waiting({ count: pending }) : null,
       };
     }
     return {
       ...base,
       state: 'offline-read-only',
       tone: 'warning',
-      label: `Offline · read only${toSend}`,
+      label: `${m.offline_sync_read_only()}${toSend}`,
       detail: null,
     };
   }
@@ -155,17 +171,17 @@ export function syncIndicator(input: SyncIndicatorInput): SyncIndicator {
     : null;
   if (input.hub === 'authority') {
     // §12.2: the kitchen keeps getting every order through the hub.
-    const waiting = pending > 0 ? `${pending} waiting for the internet.` : null;
+    const waiting = pending > 0 ? m.offline_sync_waiting({ count: pending }) : null;
     const expiring = gate.expiringSoon
       ? connectBefore
-        ? `Connect before ${connectBefore} to keep billing.`
-        : 'Connect soon to keep billing.'
+        ? m.offline_sync_connect_before({ time: connectBefore })
+        : m.offline_sync_connect_soon()
       : null;
     return {
       ...base,
       state: 'offline-hub',
       tone: gate.expiringSoon ? 'warning' : 'info',
-      label: 'Offline — kitchen connected',
+      label: m.offline_sync_kitchen_connected(),
       detail: [waiting, expiring].filter(Boolean).join(' ') || null,
     };
   }
@@ -174,8 +190,8 @@ export function syncIndicator(input: SyncIndicatorInput): SyncIndicator {
       ...base,
       state: 'offline-hub-lost',
       tone: 'warning',
-      label: `Kitchen link lost${toSend}`,
-      detail: 'KOTs print at the till. Sales are kept on this device.',
+      label: `${m.offline_sync_hub_lost()}${toSend}`,
+      detail: m.offline_sync_hub_lost_detail(),
     };
   }
   if (gate.expiringSoon) {
@@ -184,15 +200,15 @@ export function syncIndicator(input: SyncIndicatorInput): SyncIndicator {
       ...base,
       state: 'offline-expiring',
       tone: 'warning',
-      label: `Offline${toSend}${until ? ` · until ${until}` : ''}`,
-      detail: time ? `Connect before ${time} to keep billing.` : 'Connect soon to keep billing.',
+      label: `${m.offline_sync_offline()}${toSend}${untilPart(until)}`,
+      detail: time ? m.offline_sync_connect_before({ time }) : m.offline_sync_connect_soon(),
     };
   }
   return {
     ...base,
     state: 'offline',
     tone: 'warning',
-    label: `Offline${toSend}${until ? ` · until ${until}` : ''}`,
+    label: `${m.offline_sync_offline()}${toSend}${untilPart(until)}`,
     detail: null,
   };
 }

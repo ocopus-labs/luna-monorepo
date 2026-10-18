@@ -12,6 +12,9 @@
   import { timeLabel } from '$lib/orders/format';
   import ReasonField from '$lib/orders/ReasonField.svelte';
   import { money } from '$lib/pos/money';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
 
   /**
    * "Don't charge the customer again" (PRD 03 POS-FR-44/45, PRD 04 ORD-FR-23,
@@ -47,14 +50,12 @@
     try {
       const r = await checkGatewayAttempt(client, businessId, attempt.orderId);
       if (r.state === 'settled') {
-        toast.success(`${amount} ${gateway} payment confirmed`, {
-          description: r.refundRequired
-            ? 'More than the bill was taken. Refund the extra from Payments.'
-            : 'It is on the order now.',
+        toast.success(m.pay_guard_confirmed({ amount, gateway }), {
+          description: r.refundRequired ? m.pay_guard_refund_extra() : m.pay_guard_on_order(),
         });
         onChanged();
       } else if (r.state === 'failed' || r.state === 'none') {
-        toast.info('No money was taken', { description: 'You can take payment again.' });
+        toast.info(m.pay_guard_no_money(), { description: m.pay_guard_take_again() });
         onChanged();
       } else {
         note = r.message;
@@ -77,9 +78,7 @@
     try {
       await clearGatewayAttempt(client, businessId, attempt.orderId, reason);
       clearOpen = false;
-      toast.success('Payment guard cleared', {
-        description: 'Payment can be taken on this order again.',
-      });
+      toast.success(m.pay_guard_cleared(), { description: m.pay_guard_cleared_body() });
       onChanged();
     } catch (e) {
       clearError = toPresentedError(e).message;
@@ -89,16 +88,26 @@
   }
 </script>
 
-<Alert tone="warning" title="Don't charge the customer again">
+<Alert tone="warning" title={m.pay_guard_title()}>
   <p>
-    A {gateway} payment of <span class="font-semibold text-foreground tabular-nums">{amount}</span>
-    started at {started}{attempt.startedByName ? ` by ${attempt.startedByName}` : ''}
-    may have gone through. It hasn't been confirmed yet, so this order can't take another payment.
+    <RichText
+      text={attempt.startedByName
+        ? m.pay_guard_body_by({
+            gateway,
+            amount: slot('amount'),
+            time: started,
+            name: attempt.startedByName,
+          })
+        : m.pay_guard_body({ gateway, amount: slot('amount'), time: started })}
+    >
+      {#snippet part()}<span class="font-semibold text-foreground tabular-nums">{amount}</span
+        >{/snippet}
+    </RichText>
   </p>
   {#if note}<p class="mt-1 font-medium text-foreground" role="status">{note}</p>{/if}
   {#snippet actions()}
     <Button {size} variant="outline" disabled={checking} aria-busy={checking} onclick={check}>
-      {checking ? 'Checking…' : 'Check again'}
+      {checking ? m.common_checking() : m.pay_guard_check_again()}
     </Button>
     {#if canClear}
       <Button
@@ -108,7 +117,7 @@
           reason = '';
           clearError = null;
           clearOpen = true;
-        }}>Clear payment guard</Button
+        }}>{m.pay_guard_clear()}</Button
       >
     {/if}
   {/snippet}
@@ -117,9 +126,9 @@
 {#if canClear}
   <ConfirmDialog
     bind:open={clearOpen}
-    title="Clear the payment guard?"
-    description="Only clear it once you've checked {gateway}: the {amount} payment started at {started} didn't go through. Anyone can then take payment on this order again."
-    confirmLabel="Clear guard"
+    title={m.pay_guard_clear_title()}
+    description={m.pay_guard_clear_body({ gateway, amount, time: started })}
+    confirmLabel={m.pay_guard_clear_confirm()}
     tone="destructive"
     busy={clearing}
     confirmDisabled={!reason.trim()}
@@ -127,13 +136,17 @@
   >
     <ReasonField
       bind:value={reason}
-      label="Reason"
-      chips={[`Not charged in ${gateway}`, 'Customer paid another way', 'Test payment']}
+      label={m.common_reason()}
+      chips={[
+        m.pay_guard_chip_not_charged({ gateway }),
+        m.pay_guard_chip_paid_other(),
+        m.pay_guard_chip_test(),
+      ]}
       max={GATEWAY_CLEAR_REASON_MAX}
       disabled={clearing}
     />
     <p class="text-[0.8125rem] text-muted-foreground">
-      The reason is saved in the order's activity.
+      {m.pay_guard_reason_saved()}
     </p>
     {#if clearError}<p class="text-sm font-medium text-destructive" role="alert">
         {clearError}

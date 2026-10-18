@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     OFFLINE_FLAG_TEXT,
     fetchOfflineReviews,
@@ -7,6 +8,7 @@
     ordersKeys,
     resolveOfflineReview,
     toPresentedError,
+    uiDateLocale,
     type OfflineReviewItem,
     type OfflineReviewList,
   } from '@ocopus/client-core';
@@ -22,6 +24,8 @@
     StatusBadge,
     toast,
   } from '@ocopus/ui';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { getWorkspace } from '$lib/orders/workspace';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
@@ -57,7 +61,7 @@
   function at(iso: string | null | undefined, opts: Intl.DateTimeFormatOptions): string {
     if (!iso) return '';
     try {
-      return new Intl.DateTimeFormat('en-IN', { ...opts, timeZone: p.timezone }).format(
+      return new Intl.DateTimeFormat(uiDateLocale(), { ...opts, timeZone: p.timezone }).format(
         Date.parse(iso),
       );
     } catch {
@@ -84,7 +88,7 @@
       const key = `${i.deviceId ?? 'none'}|${day(when)}`;
       const g = out.get(key) ?? {
         key,
-        title: `${i.deviceName ?? 'Unknown till'} · ${day(when)}`,
+        title: `${i.deviceName ?? m.offline_review_unknown_till()} · ${day(when)}`,
         items: [],
       };
       g.items.push(i);
@@ -98,28 +102,28 @@
     resolving = i.orderId;
     try {
       await resolveOfflineReview(w.client, p.businessId, i.orderId, i.openFlags as OfflineFlag[]);
-      toast.success(`Order ${label(i)} acknowledged`);
+      toast.success(m.offline_review_acknowledged({ label: label(i) }));
       await queryClient.invalidateQueries({ queryKey: offlineReviewKeys.all(p.businessId) });
       // The tab count (`orders/counts`).
       void queryClient.invalidateQueries({ queryKey: ordersKeys.counts(p.businessId) });
     } catch (e) {
-      toast.error("Couldn't acknowledge it", { description: toPresentedError(e).message });
+      toast.error(m.offline_review_ack_failed(), { description: toPresentedError(e).message });
     } finally {
       resolving = null;
     }
   }
 
-  const FIGURE: Record<string, string> = {
-    deviceTotal: "Till's total",
-    serverTotal: "Server's total",
-    capturedTotal: "Till's total",
-    excess: 'Extra cash',
+  const FIGURE: Record<string, () => string> = {
+    deviceTotal: m.offline_review_till_total,
+    serverTotal: m.offline_review_server_total,
+    capturedTotal: m.offline_review_till_total,
+    excess: m.offline_review_extra_cash,
   };
   function figures(i: OfflineReviewItem): { label: string; value: string }[] {
     const out: { label: string; value: string }[] = [];
     for (const d of i.details) {
       for (const [k, v] of Object.entries(d.figures ?? {})) {
-        const name = FIGURE[k.split('.').pop() ?? k];
+        const name = FIGURE[k.split('.').pop() ?? k]?.();
         if (name && !out.some((x) => x.label === name))
           out.push({ label: name, value: fmtMoney(v) });
       }
@@ -128,36 +132,36 @@
   }
 </script>
 
-<svelte:head><title>Offline review · Orders · {p.businessName}</title></svelte:head>
+<svelte:head><title>{m.offline_review_page_title({ business: p.businessName })}</title></svelte:head
+>
 
 {#if !p.access.offlineReview}
   <StateNotice
     icon="forbidden"
-    title="Offline review is for managers"
-    body="Ask a manager or the owner to check orders taken offline."
+    title={m.offline_review_forbidden_title()}
+    body={m.offline_review_forbidden_body()}
   />
 {:else}
   <div class="flex flex-col gap-6" data-offline-review>
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div class="max-w-2xl">
-        <h2 class="text-lg font-semibold text-foreground">Offline review</h2>
+        <h2 class="text-lg font-semibold text-foreground">{m.offline_review_title()}</h2>
         <p class="text-sm text-muted-foreground">
-          Sales the tills took without the internet that need a look: a price that changed, an item
-          sold while sold out, more cash than the bill. Acknowledge each once you've checked.
+          {m.offline_review_lead()}
         </p>
       </div>
       <SegmentedControl
-        aria-label="Show"
+        aria-label={m.offline_review_show()}
         size="touch"
         value={status}
         onValueChange={(v) => (status = v === 'resolved' ? 'resolved' : 'open')}
         options={[
           {
             value: 'open',
-            label: 'To check',
+            label: m.offline_review_to_check(),
             count: status === 'open' ? (list.data?.open ?? null) : null,
           },
-          { value: 'resolved', label: 'Checked' },
+          { value: 'resolved', label: m.offline_review_checked() },
         ]}
       />
     </div>
@@ -184,35 +188,43 @@
           align="start"
           icon="check-circle"
           level={3}
-          title={status === 'open' ? 'Nothing to check' : 'Nothing checked yet'}
+          title={status === 'open'
+            ? m.offline_review_empty_open()
+            : m.offline_review_empty_resolved()}
           description={status === 'open'
-            ? 'Orders taken offline that went through cleanly never show here.'
-            : 'Orders you acknowledge show here for 30 days.'}
+            ? m.offline_review_empty_open_body()
+            : m.offline_review_empty_resolved_body()}
         />
       {/snippet}
       {#snippet data(d)}
         {#if d.devices.some((x) => x.chainBrokenAt) || d.stuck.length > 0}
-          <section aria-label="Tills" class="flex flex-col divide-y border-y">
+          <section aria-label={m.offline_review_tills()} class="flex flex-col divide-y border-y">
             {#each d.devices.filter((x) => x.chainBrokenAt) as dev (dev.deviceId)}
               <p class="flex items-start gap-3 py-3 text-sm" data-chain-broken>
                 <Icon name="warning" size={20} class="shrink-0 text-destructive" />
-                <span
-                  ><span class="font-medium text-foreground">{dev.name}</span>
-                  <span class="text-muted-foreground"
-                    >had missing or edited records from {day(dev.chainBrokenAt)}
-                    {time(dev.chainBrokenAt)}. Check the device and who used it.</span
-                  ></span
-                >
+                <span>
+                  <RichText
+                    text={m.offline_review_chain_broken({
+                      till: slot('till'),
+                      when: `${day(dev.chainBrokenAt)} ${time(dev.chainBrokenAt)}`,
+                    })}
+                  >
+                    {#snippet part()}<span class="font-medium text-foreground">{dev.name}</span
+                      >{/snippet}
+                  </RichText>
+                </span>
               </p>
             {/each}
             {#if d.stuck.length > 0}
               <p class="flex items-start gap-3 py-3 text-sm">
                 <Icon name="time" size={20} class="shrink-0 text-warning" />
                 <span class="text-muted-foreground">
-                  {d.stuck.length}
-                  {d.stuck.length === 1 ? 'command is' : 'commands are'} stuck on
-                  {[...new Set(d.stuck.map((s) => s.deviceName ?? 'a till'))].join(', ')}. The till
-                  retries every hour; if it keeps failing, contact support.
+                  {m.offline_review_stuck({
+                    count: d.stuck.length,
+                    tills: [
+                      ...new Set(d.stuck.map((s) => s.deviceName ?? m.offline_review_a_till())),
+                    ].join(', '),
+                  })}
                 </span>
               </p>
             {/if}
@@ -237,11 +249,16 @@
                   </div>
                   <div class="flex min-w-0 flex-1 flex-col gap-2">
                     <p class="text-sm text-muted-foreground">
-                      Taken {time(i.capturedAt ?? i.createdAt)}{i.actorName
-                        ? ` by ${i.actorName}`
-                        : ''} · {fmtMoney(i.total)}{i.balanceDue > 0
-                        ? ` · ${fmtMoney(i.balanceDue)} due`
-                        : ' · paid'}
+                      {i.actorName
+                        ? m.offline_review_taken_by({
+                            time: time(i.capturedAt ?? i.createdAt),
+                            name: i.actorName,
+                          })
+                        : m.offline_review_taken({ time: time(i.capturedAt ?? i.createdAt) })} · {fmtMoney(
+                        i.total,
+                      )} · {i.balanceDue > 0
+                        ? m.offline_review_due({ amount: fmtMoney(i.balanceDue) })
+                        : m.offline_review_paid()}
                     </p>
                     <ul class="flex flex-col gap-1.5">
                       {#each shown as f (f)}
@@ -272,18 +289,22 @@
                         <Button
                           size="touch"
                           variant="outline"
-                          aria-label={`Acknowledge order ${label(i)}`}
+                          aria-label={m.offline_review_ack_order({ label: label(i) })}
                           loading={resolving === i.orderId}
-                          onclick={() => void acknowledge(i)}>Acknowledge</Button
+                          onclick={() => void acknowledge(i)}>{m.offline_review_ack()}</Button
                         >
                       {/if}
                     {:else}
                       <StatusBadge
                         tone="success"
-                        label={`Checked${i.reviewedByName ? ` by ${i.reviewedByName}` : ''}`}
+                        label={i.reviewedByName
+                          ? m.offline_review_checked_by({ name: i.reviewedByName })
+                          : m.offline_review_checked()}
                       />
                     {/if}
-                    {#if i.status === 'cancelled'}<Badge tone="neutral">Cancelled</Badge>{/if}
+                    {#if i.status === 'cancelled'}<Badge tone="neutral"
+                        >{m.orders_status_cancelled()}</Badge
+                      >{/if}
                   </div>
                 </li>
               {/each}

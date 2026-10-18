@@ -25,6 +25,8 @@
   } from '$lib/orders/workspace';
   import { browserStaffClient } from '$lib/session/staff';
   import type { LayoutProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
+  import { navItemLabel } from '$lib/i18n/labels';
 
   /**
    * The Orders workspace (orders-kds-brief §3): one header, the route tabs
@@ -37,9 +39,13 @@
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   const label = $derived(
-    data.outcome === 'ok' && data.context
-      ? getFeatureLabel('orders', data.context.business.type)
-      : 'Orders',
+    navItemLabel({
+      id: 'orders',
+      label:
+        data.outcome === 'ok' && data.context
+          ? getFeatureLabel('orders', data.context.business.type)
+          : 'Orders',
+    }),
   );
 
   const live = useOrdersLive(
@@ -66,28 +72,32 @@
   const base = $derived(`${orders.tenant}/orders`);
   const path = $derived(page.url.pathname.replace(/\/+$/, ''));
   const tabs = $derived([
-    { href: base, label: 'Overview', current: path === base },
+    { href: base, label: m.orders_tab_overview(), current: path === base },
     {
       href: `${base}/pending`,
-      label: 'Open',
+      label: m.orders_tab_open(),
       count: active.data ? openOrders(active.data).length : null,
       current: path === `${base}/pending`,
     },
     {
       href: `${base}/pending-approval`,
-      label: 'Approval',
+      label: m.orders_tab_approval(),
       count: counts.data?.pendingApproval ?? null,
       attention: true,
       current: path === `${base}/pending-approval`,
     },
-    { href: `${base}/history`, label: 'History', current: path === `${base}/history` },
-    { href: `${base}/completed`, label: 'Completed', current: path === `${base}/completed` },
+    { href: `${base}/history`, label: m.orders_tab_history(), current: path === `${base}/history` },
+    {
+      href: `${base}/completed`,
+      label: m.orders_tab_completed(),
+      current: path === `${base}/completed`,
+    },
     // OFF-04: orders the tills took offline that need a manager's look.
     ...(orders.access.offlineReview
       ? [
           {
             href: `${base}/offline-review`,
-            label: 'Offline review',
+            label: m.orders_tab_offline_review(),
             count: counts.data?.offlineReview ?? null,
             attention: true,
             current: path === `${base}/offline-review`,
@@ -117,8 +127,8 @@
     } catch (failure) {
       jumpError =
         failure instanceof ApiError && failure.status === 404
-          ? `No order ${q}`
-          : "Couldn't look that up. Try again.";
+          ? m.orders_jump_none({ number: q })
+          : m.orders_jump_failed();
     } finally {
       jumping = false;
     }
@@ -156,7 +166,7 @@
           class="flex flex-1 flex-col gap-1 sm:flex-none"
           onsubmit={jump}
           role="search"
-          aria-label="Jump to an order"
+          aria-label={m.orders_jump_label()}
         >
           <div class="relative">
             <Icon
@@ -165,10 +175,10 @@
             />
             <Input
               bind:value={number}
-              aria-label="Order number"
+              aria-label={m.orders_jump_number()}
               aria-describedby={jumpError ? 'jump-error' : undefined}
               aria-invalid={jumpError ? 'true' : undefined}
-              placeholder="Jump to order no."
+              placeholder={m.orders_jump_placeholder()}
               autocomplete="off"
               spellcheck={false}
               disabled={jumping}
@@ -182,7 +192,7 @@
       </div>
     </div>
     <div class="border-b">
-      <PageTabs label="{label} views" {tabs} />
+      <PageTabs label={m.orders_views({ label })} {tabs} />
     </div>
   </header>
   <div class="pt-6">

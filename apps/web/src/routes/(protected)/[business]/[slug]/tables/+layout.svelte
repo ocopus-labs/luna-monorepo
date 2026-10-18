@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { formatDateKey, timeZoneLabel, type WaitlistEntryView } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { tablesKeys } from '@ocopus/client-core';
@@ -56,8 +57,14 @@
   setTablesWorkspace(workspace);
 
   const stats = createQuery(() => ({ ...tableStatsQuery(workspace), enabled: !!t?.access.read }));
-  const resStats = createQuery(() => ({ ...reservationStatsQuery(workspace), enabled: !!t?.access.reservations.read }));
-  const waitlist = createQuery(() => ({ ...waitlistQuery(workspace), enabled: !!t?.access.waitlist.read }));
+  const resStats = createQuery(() => ({
+    ...reservationStatsQuery(workspace),
+    enabled: !!t?.access.reservations.read,
+  }));
+  const waitlist = createQuery(() => ({
+    ...waitlistQuery(workspace),
+    enabled: !!t?.access.waitlist.read,
+  }));
 
   const base = $derived(t ? `${t.tenant}/tables` : '');
   const path = $derived(page.url.pathname.replace(/\/+$/, ''));
@@ -66,18 +73,18 @@
       ? [
           {
             href: `${base}/layout`,
-            label: 'Floor',
+            label: m.tables_tab_floor(),
             count: stats.data ? stats.data.available : null,
-            countLabel: 'free',
+            countLabel: m.tables_tab_free(),
             current: path === `${base}/layout` || path.startsWith(`${base}/qr`),
           },
           ...(t.access.reservations.read
             ? [
                 {
                   href: `${base}/reservations`,
-                  label: 'Reservations',
+                  label: m.tables_tab_reservations(),
                   count: resStats.data ? resStats.data.today : null,
-                  countLabel: 'today',
+                  countLabel: m.tables_tab_today(),
                   current: path === `${base}/reservations`,
                 },
               ]
@@ -86,7 +93,7 @@
             ? [
                 {
                   href: `${base}/waitlist`,
-                  label: 'Waitlist',
+                  label: m.tables_waitlist(),
                   count: waitlist.data ? waitlist.data.length : null,
                   current: path === `${base}/waitlist`,
                 },
@@ -103,25 +110,35 @@
 </script>
 
 <svelte:head>
-  {#if business}<title>Tables · {business.name}</title>{/if}
+  {#if business}<title>{m.nav_tables()} · {business.name}</title>{/if}
 </svelte:head>
 
 {#if !t || !business}
   {@render children()}
 {:else if !t.access.read}
-  <PageHeader title="Tables" />
+  <PageHeader title={m.nav_tables()} />
   {#if t.access.reason === 'feature_disabled' || t.access.reason === 'feature_unavailable_for_type'}
     <StateNotice
       icon="lock"
-      title="Tables are turned off"
-      body="An owner can turn on Tables in Settings. Open dine-in orders stay in Orders."
+      title={m.tables_gate_off_title()}
+      body={m.tables_gate_off_body()}
       href="/{business.type}/{business.slug}/settings"
-      action="Open Settings"
+      action={m.tables_gate_open_settings()}
     />
   {:else if t.access.reason === 'plan'}
-    <StateNotice icon="lock" title="Not on your plan" body="Your plan doesn't include tables." href="/dashboard/billing" action="See plans" />
+    <StateNotice
+      icon="lock"
+      title={m.tables_gate_plan_title()}
+      body={m.tables_gate_plan_body()}
+      href="/dashboard/billing"
+      action={m.tables_gate_see_plans()}
+    />
   {:else}
-    <StateNotice icon="forbidden" title="You can't open Tables" body="Your role in {business.name} doesn't include tables. Ask an owner if you need it." />
+    <StateNotice
+      icon="forbidden"
+      title={m.tables_gate_role_title()}
+      body={m.tables_gate_role_body({ business: business.name })}
+    />
   {/if}
 {:else if bare}
   <!-- The full-screen host view hides the shell's banners (READ-08). -->
@@ -131,15 +148,23 @@
   <div class="flex min-h-0 flex-col">
     <header class="flex flex-col gap-2">
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 class="text-[1.5rem] leading-8 font-semibold tracking-[-0.02em] text-foreground">Tables</h1>
-        <p class="text-[0.8125rem] leading-5 text-muted-foreground">{today} · {timeZoneLabel(t.timezone)}</p>
+        <h1 class="text-[1.5rem] leading-8 font-semibold tracking-[-0.02em] text-foreground">
+          {m.nav_tables()}
+        </h1>
+        <p class="text-[0.8125rem] leading-5 text-muted-foreground">
+          {today} · {timeZoneLabel(t.timezone)}
+        </p>
         {#if !onReservations}
-          <ConnectionIndicator state={indicator} pollSeconds={onWaitlist ? 15 : 30} class="ml-auto self-center" />
+          <ConnectionIndicator
+            state={indicator}
+            pollSeconds={onWaitlist ? 15 : 30}
+            class="ml-auto self-center"
+          />
         {/if}
       </div>
       {#if tabs.length > 1}
         <div class="border-b">
-          <PageTabs label="Tables views" {tabs} />
+          <PageTabs label={m.tables_tab_views()} {tabs} />
         </div>
       {/if}
     </header>

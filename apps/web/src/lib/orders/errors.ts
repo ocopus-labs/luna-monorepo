@@ -1,4 +1,5 @@
 import { ApiError, toPresentedError } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * How an orders write failed, for the copy the PRD asks for (ORD-FR-03,
@@ -31,8 +32,8 @@ export function classifyWrite(failure: unknown): WriteFailure {
       return {
         kind: 'decided',
         message: rejecting
-          ? 'Someone else is rejecting this order and refunding it.'
-          : 'Already handled by someone else.',
+          ? m.orders_err_decided_rejecting()
+          : m.orders_err_decided(),
       };
     }
     if (code === 'REFUND_REQUIRED') return { kind: 'refund-required', message: presented.message };
@@ -46,8 +47,8 @@ export function classifyWrite(failure: unknown): WriteFailure {
         kind: 'manager',
         message:
           code === 'PAID_ORDER_EDIT_REQUIRES_MANAGER'
-            ? 'A manager must change a paid order.'
-            : 'A manager must accept or reject this order.',
+            ? m.orders_err_manager_paid()
+            : m.orders_err_manager_approval(),
       };
     }
     if (failure.status === 429) {
@@ -63,7 +64,7 @@ export function classifyWrite(failure: unknown): WriteFailure {
     // (ORDER_NOT_CANCELLABLE, ORDER_RECALL_NOT_ALLOWED, …) says what the
     // server said (qr-ordering-simple-brief §5).
     if (failure.status === 409 && (!code || CONFLICT_CODES.has(code))) {
-      return { kind: 'changed', message: 'Someone else just changed this order. It’s updated now.' };
+      return { kind: 'changed', message: m.orders_err_changed() };
     }
   }
   return { kind: 'other', message: presented.message };

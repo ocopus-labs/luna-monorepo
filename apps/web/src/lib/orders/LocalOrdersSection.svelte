@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { formatTime, localOrderLabel, type LocalOrderView } from '@ocopus/client-core';
   import { StatusBadge } from '@ocopus/ui';
   import { orderStatus, placeLabel } from './format';
@@ -13,9 +14,8 @@
   interface Props {
     views: readonly LocalOrderView[];
     timeZone: string;
-    noun?: string;
   }
-  let { views, timeZone, noun = 'orders' }: Props = $props();
+  let { views, timeZone }: Props = $props();
 
   const label = (v: LocalOrderView) => localOrderLabel(v.order);
 
@@ -33,10 +33,9 @@
 {#if rows.length > 0}
   <section aria-labelledby="on-device-title" class="flex min-w-0 flex-col" data-local-orders>
     <div class="flex items-baseline justify-between gap-4 border-b pb-3">
-      <h2 id="on-device-title" class="text-base font-semibold text-foreground">On this device</h2>
+      <h2 id="on-device-title" class="text-base font-semibold text-foreground">{m.offline_local_title()}</h2>
       <span class="text-xs text-muted-foreground">
-        {rows.length}
-        {rows.length === 1 ? noun.replace(/s$/, '') : noun} not sent yet
+        {m.offline_local_not_sent({ count: rows.length })}
       </span>
     </div>
     <ul class="flex flex-col divide-y">
@@ -51,13 +50,14 @@
               {placeLabel({ orderType: v.order.orderType, tableNumber: v.order.tableNumber ?? null })}
             </span>
             <span class="truncate text-xs text-muted-foreground">
-              {formatTime(v.order.createdAt, { timeZone })} · {v.order.items.length}
-              {v.order.items.length === 1 ? 'item' : 'items'}
+              {formatTime(v.order.createdAt, { timeZone })} · {m.offline_item_count({
+                count: v.order.items.length,
+              })}
             </span>
           </span>
           <StatusBadge tone={st.tone} label={st.label} />
           {#if v.pendingCount > 0}
-            <StatusBadge tone="warning" label="Waiting to send" />
+            <StatusBadge tone="warning" label={m.offline_waiting_to_send()} />
           {/if}
         </li>
       {/each}

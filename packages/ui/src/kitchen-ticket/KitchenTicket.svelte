@@ -18,6 +18,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import type { Snippet } from 'svelte';
   import Icon from '../icons/Icon.svelte';
   import { cn } from '../utils';
@@ -188,7 +189,9 @@
 </script>
 
 <article
-  aria-label="Order {number}, {place}, {ageText}{late ? `, ${late}` : ''}"
+  aria-label={late
+    ? m.ui_ticket_label_late({ number, place, age: ageText, late })
+    : m.ui_ticket_label({ number, place, age: ageText })}
   class={cn(
     'relative flex w-full flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground',
     edge && 'before:absolute before:inset-y-0 before:left-0 before:z-10 before:w-1',
@@ -208,8 +211,8 @@
   >
     <div class="flex items-baseline justify-between gap-3">
       <h3 class={cn('font-bold tracking-tight tabular-nums', T.num)}>
-        <span class="sr-only">Order </span>{number}{#if continued}<span
-            class="ml-2 text-sm font-medium opacity-80">continued</span
+        <span class="sr-only">{m.ui_ticket_order()} </span>{number}{#if continued}<span
+            class="ml-2 text-sm font-medium opacity-80">{m.ui_ticket_continued()}</span
           >{/if}
       </h3>
       <span class={cn('font-semibold tabular-nums', T.time)} aria-hidden="true">{elapsed}</span>
@@ -236,14 +239,19 @@
             priority === 'urgent'
               ? 'bg-destructive text-destructive-foreground'
               : 'bg-warning text-warning-foreground',
-          )}>{priority}</span
+          )}
+          >{priority === 'urgent'
+            ? m.ui_ticket_priority_urgent()
+            : m.ui_ticket_priority_high()}</span
         >
       {/if}
       {#if late}
         <span
           class="ml-auto inline-flex h-6 items-center gap-1 rounded-md bg-destructive px-1.5 text-xs font-bold text-destructive-foreground"
         >
-          <Icon name="late" class="size-3.5" />LATE<span class="sr-only">, {late}</span>
+          <Icon name="late" class="size-3.5" />{m.ui_ticket_late()}<span class="sr-only"
+            >, {late}</span
+          >
         </span>
       {/if}
     </div>
@@ -251,7 +259,7 @@
       <p class="flex items-center gap-1.5 text-[0.8125rem] leading-5 font-medium opacity-90">
         {#if band !== 'normal'}<Icon name="stopwatch" class="size-3.5" />{ageText}{/if}
         {#if band !== 'normal' && placedAt}<span aria-hidden="true">·</span>{/if}
-        {#if placedAt}<span>Placed {placedAt}</span>{/if}
+        {#if placedAt}<span>{m.ui_ticket_placed({ time: placedAt })}</span>{/if}
       </p>
     {/if}
   </header>
@@ -321,7 +329,7 @@
           <button
             type="button"
             class="flex w-12 shrink-0 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-            aria-label="More for {item.name}"
+            aria-label={m.ui_ticket_more_for({ item: item.name })}
             onclick={(e) => onmenu?.(item, e.currentTarget)}
           >
             <Icon name="more" class="size-5" />

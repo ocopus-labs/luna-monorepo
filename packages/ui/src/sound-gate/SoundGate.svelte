@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import { Popover } from '../popover';
   import { cn } from '../utils';
@@ -31,16 +32,15 @@
     )}
     onclick={onEnable}
   >
-    <Icon name="sound-off" class="size-5" /><span class="sm:hidden">Turn on sound</span><span
-      class="max-sm:hidden">Sound is blocked — tap to enable</span
-    >
+    <Icon name="sound-off" class="size-5" /><span class="sm:hidden">{m.ui_sound_turn_on()}</span
+    ><span class="max-sm:hidden">{m.ui_sound_blocked()}</span>
   </button>
 {:else if state === 'ready'}
   <div class={cn('inline-flex items-center', className)}>
     <button
       type="button"
       aria-pressed={muted}
-      aria-label="Mute alerts"
+      aria-label={m.ui_sound_mute()}
       class="inline-flex size-12 cursor-pointer items-center justify-center rounded-xl text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
       onclick={onToggleMute}
     >
@@ -55,7 +55,7 @@
           <button
             {...props}
             type="button"
-            aria-label="Sound help"
+            aria-label={m.ui_sound_help()}
             class="inline-flex size-12 cursor-pointer items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             <Icon name="info" class="size-5" />
@@ -63,12 +63,12 @@
         {/snippet}
       </Popover.Trigger>
       <Popover.Content class="flex max-w-72 flex-col gap-2 text-sm">
-        <p class="font-semibold text-foreground">No sound?</p>
+        <p class="font-semibold text-foreground">{m.ui_sound_none_title()}</p>
         <ul class="list-disc space-y-1 pl-4 text-muted-foreground">
-          <li>Turn the device volume up.</li>
-          <li>Check this browser tab isn't muted.</li>
-          <li>Close other apps playing audio.</li>
-          <li>Sounds always come with a flash on screen.</li>
+          <li>{m.ui_sound_tip_volume()}</li>
+          <li>{m.ui_sound_tip_tab()}</li>
+          <li>{m.ui_sound_tip_apps()}</li>
+          <li>{m.ui_sound_tip_flash()}</li>
         </ul>
       </Popover.Content>
     </Popover.Root>

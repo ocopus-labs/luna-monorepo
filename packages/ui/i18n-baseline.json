@@ -21,11 +21,7 @@
     "src/finance/FigureStrip.svelte": 2,
     "src/finance/LedgerTable.svelte": 3,
     "src/finance/PeriodStepper.svelte": 9,
-    "src/floor-canvas/FloorCanvas.svelte": 4,
-    "src/kitchen-ticket/KitchenTicket.svelte": 4,
-    "src/number-board/NumberBoard.svelte": 4,
     "src/reorder-list/ReorderList.svelte": 1,
-    "src/sound-gate/SoundGate.svelte": 9,
     "src/stat-strip/StatStrip.svelte": 2,
     "src/table/DataTableStory.svelte": 7
   }

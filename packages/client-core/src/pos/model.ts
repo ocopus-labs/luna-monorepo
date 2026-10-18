@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import {
   isAggregatorChannel,
   type AggregatorChannel,
@@ -132,7 +133,10 @@ function option(o: CatalogItem['modifiers']['sizes'][number], currency: string):
  * group; `maxSelections` when set, else one pick for a single-select group.
  * The maximum is capped at the options there are.
  */
-function groupRule(g: ModifierGroup, raw: Record<string, unknown> | undefined): { min: number; max: number } {
+function groupRule(
+  g: ModifierGroup,
+  raw: Record<string, unknown> | undefined,
+): { min: number; max: number } {
   const count = g.options.length;
   const rawMin = raw && typeof raw.minSelections === 'number' ? raw.minSelections : null;
   const rawMax = raw && typeof raw.maxSelections === 'number' ? raw.maxSelections : null;
@@ -164,7 +168,8 @@ export function parsePosMenu(raw: Schema<'MenuResponseDto'> | unknown, currency:
   const categories = parseCatalogCategories(r.categories ?? []);
   const kitchenByCategory = new Map(categories.map((c) => [c.id, c.requiresKitchen]));
   const optionPrices = new Map<string, bigint>();
-  for (const g of groupsById.values()) for (const o of g.options) optionPrices.set(o.id, o.priceMinor);
+  for (const g of groupsById.values())
+    for (const o of g.options) optionPrices.set(o.id, o.priceMinor);
 
   const items: PosItem[] = [];
   for (const rawItem of Array.isArray(r.items) ? r.items : []) {
@@ -244,20 +249,18 @@ export function needsChoices(item: PosItem): boolean {
  * shares one key space, so tap, swipe and F3 move through the same list.
  */
 export function posTabs(menu: PosMenu, favorites: readonly string[]): PosTabView[] {
-  const visible = new Set(
-    menu.categories.filter((c) => c.isActive).map((c) => c.id),
-  );
-  const inCategory = (id: string) =>
-    menu.items.filter((i) => i.categoryId === id).map((i) => i.id);
+  const visible = new Set(menu.categories.filter((c) => c.isActive).map((c) => c.id));
+  const inCategory = (id: string) => menu.items.filter((i) => i.categoryId === id).map((i) => i.id);
   const tabs: PosTabView[] = [
     {
       key: 'all',
-      label: 'All',
+      label: m.common_all(),
       itemIds: menu.items.filter((i) => visible.has(i.categoryId)).map((i) => i.id),
     },
   ];
   const favs = favorites.filter((id) => menu.byId.has(id));
-  if (favs.length > 0) tabs.push({ key: 'favorites', label: 'Favourites', itemIds: favs });
+  if (favs.length > 0)
+    tabs.push({ key: 'favorites', label: m.pos_tab_favourites(), itemIds: favs });
   if (menu.layout.length > 0) {
     for (const t of menu.layout) {
       if (t.type === 'category') {
@@ -276,7 +279,8 @@ export function posTabs(menu: PosMenu, favorites: readonly string[]): PosTabView
     }
   } else {
     for (const c of menu.categories) {
-      if (c.isActive) tabs.push({ key: `category:${c.id}`, label: c.name, itemIds: inCategory(c.id) });
+      if (c.isActive)
+        tabs.push({ key: `category:${c.id}`, label: c.name, itemIds: inCategory(c.id) });
     }
   }
   return tabs;
@@ -288,9 +292,7 @@ export function searchPosItems(menu: PosMenu, query: string): PosItem[] {
   if (!q) return [];
   const words = q.split(/\s+/);
   return menu.items.filter(
-    (i) =>
-      i.barcode === query.trim() ||
-      words.every((w) => i.name.toLowerCase().includes(w)),
+    (i) => i.barcode === query.trim() || words.every((w) => i.name.toLowerCase().includes(w)),
   );
 }
 
@@ -353,7 +355,8 @@ export function parsePricing(raw: unknown, currency: string): PosPricing {
   const p = isRecord(raw) ? raw : {};
   const m = (v: unknown) => minorFromApi(v, currency);
   const breakdown = isRecord(p.taxBreakdown) ? p.taxBreakdown : null;
-  const components = breakdown && isRecord(breakdown.componentTotals) ? breakdown.componentTotals : {};
+  const components =
+    breakdown && isRecord(breakdown.componentTotals) ? breakdown.componentTotals : {};
   const taxLines = Object.entries(components)
     .map(([label, amount]) => ({ label, amountMinor: m(amount) }))
     .filter((l) => l.amountMinor !== 0n);
@@ -366,7 +369,12 @@ export function parsePricing(raw: unknown, currency: string): PosPricing {
     serviceChargeRate: typeof p.serviceChargeRate === 'number' ? p.serviceChargeRate : null,
     deliveryFeeMinor: m(p.deliveryFee),
     taxMinor,
-    taxLines: taxLines.length > 0 ? taxLines : taxMinor !== 0n ? [{ label: 'GST', amountMinor: taxMinor }] : [],
+    taxLines:
+      taxLines.length > 0
+        ? taxLines
+        : taxMinor !== 0n
+          ? [{ label: 'GST', amountMinor: taxMinor }]
+          : [],
     totalMinor: m(p.total),
     pointsDiscountMinor: m(p.pointsDiscount),
     pointsRedeemed:
@@ -459,7 +467,9 @@ export function orderOptionNames(m: unknown): string[] {
     ...name(m.size),
     ...name(m.spiceLevel),
     ...(Array.isArray(m.addOns) ? m.addOns.flatMap(name) : []),
-    ...(Array.isArray(m.removals) ? m.removals.filter((x): x is string => typeof x === 'string').map((x) => `No ${x}`) : []),
+    ...(Array.isArray(m.removals)
+      ? m.removals.filter((x): x is string => typeof x === 'string').map((x) => `No ${x}`)
+      : []),
   ];
 }
 
@@ -526,7 +536,8 @@ export interface PosTable {
 
 /** `GET …/tables` → `{ tables }`. */
 export function parsePosTables(raw: unknown, currency = 'INR'): PosTable[] {
-  const list = isRecord(raw) && Array.isArray(raw.tables) ? raw.tables : Array.isArray(raw) ? raw : [];
+  const list =
+    isRecord(raw) && Array.isArray(raw.tables) ? raw.tables : Array.isArray(raw) ? raw : [];
   return list
     .flatMap((t): PosTable[] => {
       if (!isRecord(t) || typeof t.id !== 'string') return [];
@@ -616,7 +627,8 @@ export interface PosOpenOrder {
 
 /** `GET …/orders/active` → the unpaid ones, newest first. */
 export function parseOpenOrders(raw: unknown): PosOpenOrder[] {
-  const list = isRecord(raw) && Array.isArray(raw.orders) ? raw.orders : Array.isArray(raw) ? raw : [];
+  const list =
+    isRecord(raw) && Array.isArray(raw.orders) ? raw.orders : Array.isArray(raw) ? raw : [];
   return list
     .flatMap((o): PosOpenOrder[] => {
       if (!isRecord(o) || typeof o.id !== 'string') return [];

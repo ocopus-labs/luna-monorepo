@@ -6,6 +6,9 @@
     exceedsStaffCap,
     posDiscountSchema,
   } from '@ocopus/validation';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
 
   /**
    * A manual discount on the sale (PRD 03 POS-FR-21): a percentage or an
@@ -72,31 +75,36 @@
 >
   <Dialog.Content class="max-w-md">
     <Dialog.Header>
-      <Dialog.Title>Discount</Dialog.Title>
-      <Dialog.Description>Taken off before service charge and GST.</Dialog.Description>
+      <Dialog.Title>{m.pos_discount_title()}</Dialog.Title>
+      <Dialog.Description>{m.pos_discount_before_tax()}</Dialog.Description>
     </Dialog.Header>
     {#if lockedByCoupon}
       <p class="border-y py-3 text-sm text-foreground" role="status" data-discount-locked>
-        Remove the coupon first. <span class="font-mono font-semibold">{lockedByCoupon}</span> is on the
-        bill, and a coupon and a manual discount can't be combined.
+        <RichText text={m.pos_discount_coupon_locked({ code: slot('code') })}>
+          {#snippet part()}<span class="font-mono font-semibold">{lockedByCoupon}</span>{/snippet}
+        </RichText>
       </p>
       <Dialog.Footer>
-        <Button size="touch" onclick={() => onOpenChange(false)}>OK</Button>
+        <Button size="touch" onclick={() => onOpenChange(false)}>{m.common_ok()}</Button>
       </Dialog.Footer>
     {:else}
       <form class="flex flex-col gap-5" onsubmit={apply} novalidate>
         <SegmentedControl
-          aria-label="Discount type"
+          aria-label={m.pos_discount_type()}
           block
           size="touch"
           bind:value={type}
           options={[
-            { value: 'percentage', label: 'Percent', icon: 'percent' },
-            { value: 'fixed', label: 'Amount', icon: 'cash' },
+            { value: 'percentage', label: m.pos_discount_percent(), icon: 'percent' },
+            { value: 'fixed', label: m.pos_discount_amount(), icon: 'cash' },
           ]}
         />
         <Field.Root invalid={!!error} required>
-          <Field.Label>{type === 'percentage' ? 'Percent off' : 'Amount off'}</Field.Label>
+          <Field.Label
+            >{type === 'percentage'
+              ? m.pos_discount_percent_off()
+              : m.pos_discount_amount_off()}</Field.Label
+          >
           {#if type === 'percentage'}
             <Input
               inputmode="decimal"
@@ -113,19 +121,17 @@
             <Field.Error message={error} />
           {:else if overCap}
             <Field.Description>
-              Over {STAFF_MAX_DISCOUNT_PERCENT}% needs a manager.
-              {canAskManager
-                ? 'A manager can approve it with their PIN on this till.'
-                : 'Ask a manager to apply it from the order page.'}
+              {m.pos_discount_over_cap({ percent: STAFF_MAX_DISCOUNT_PERCENT })}
+              {canAskManager ? m.pos_discount_manager_pin() : m.pos_discount_ask_manager()}
             </Field.Description>
           {:else if staffCap && type === 'percentage'}
             <Field.Description
-              >Up to {STAFF_MAX_DISCOUNT_PERCENT}% without a manager.</Field.Description
+              >{m.pos_discount_up_to({ percent: STAFF_MAX_DISCOUNT_PERCENT })}</Field.Description
             >
           {/if}
         </Field.Root>
         {#if type === 'percentage'}
-          <div class="flex flex-wrap gap-2" aria-label="Common percentages" role="group">
+          <div class="flex flex-wrap gap-2" aria-label={m.pos_discount_common()} role="group">
             {#each [5, 10, 15, 20] as p (p)}
               <Button
                 variant="outline"
@@ -137,12 +143,12 @@
           </div>
         {/if}
         <Field.Root>
-          <Field.Label>Reason</Field.Label>
+          <Field.Label>{m.common_reason()}</Field.Label>
           <Input
             bind:value={reason}
             maxlength={255}
             autocomplete="off"
-            placeholder="Regular, staff meal…"
+            placeholder={m.pos_discount_reason_placeholder()}
           />
         </Field.Root>
         <Dialog.Footer>
@@ -153,10 +159,10 @@
               onclick={() => {
                 onApply(null);
                 onOpenChange(false);
-              }}>Remove discount</Button
+              }}>{m.pos_discount_remove()}</Button
             >
           {/if}
-          <Button type="submit" size="touch">Apply</Button>
+          <Button type="submit" size="touch">{m.common_apply()}</Button>
         </Dialog.Footer>
       </form>
     {/if}

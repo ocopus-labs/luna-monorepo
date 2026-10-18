@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import Icon from '../icons/Icon.svelte';
   import type { IconName } from '../icons/registry';
@@ -61,8 +62,7 @@
         selected ? 'text-accent-foreground' : 'text-muted-foreground',
       )}
     >
-      {count}
-      {count === 1 ? 'item' : 'items'}
+      {m.ui_chip_items({ count })}
     </span>
   {:else}
     <Icon

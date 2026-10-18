@@ -38,9 +38,12 @@
   import ReadyToServeMark from '$lib/orders/ReadyToServeMark.svelte';
   import { cloudImage } from '$lib/media/image';
   import type { Snippet } from 'svelte';
-  import { AGGREGATOR_CHANNEL_INFO, aggregatorPayee } from '@ocopus/domain/browser';
+  import { AGGREGATOR_CHANNEL_INFO } from '@ocopus/domain/browser';
   import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
-  import { ORDER_TYPE_LABELS } from './access';
+  import { m } from '@ocopus/i18n/messages';
+  import { orderTypeLabel } from '$lib/i18n/labels';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { money, type QuoteView } from './money';
   import type { TicketPromotions } from './promotions';
 
@@ -207,10 +210,10 @@
     !offer || canRedeem || !offer.enabled
       ? null
       : offer.redeemedToday
-        ? 'Already redeemed today'
+        ? m.pos_ticket_redeemed_today()
         : offer.balance < Math.max(1, offer.minimumRedemption)
-          ? `From ${formatPoints(Math.max(1, offer.minimumRedemption))}`
-          : 'None on this bill',
+          ? m.pos_ticket_redeem_from({ points: formatPoints(Math.max(1, offer.minimumRedemption)) })
+          : m.pos_ticket_redeem_none(),
   );
   /** The quote was refused because of the coupon or the points on it. */
   const promoError = $derived(
@@ -222,35 +225,46 @@
           ? ('points' as const)
           : null,
   );
-  const m = (minor: bigint) => money(minor, currency);
+  const fmt = (minor: bigint) => money(minor, currency);
   const masked = (phone: string | null) => (phone ? `••${phone.slice(-4)}` : '');
   const disabledWhy = $derived(
     blockedReason ??
       (quote.status === 'error'
-        ? 'Total unavailable'
+        ? m.pos_ticket_total_unavailable()
         : quote.status === 'blocked'
-          ? 'Fix the lines marked below'
+          ? m.pos_ticket_fix_lines()
           : quote.status === 'updating'
-            ? 'Updating the total'
+            ? m.pos_ticket_updating_total()
             : null),
   );
+
+  /** Who an app order was paid to: Swiggy / Zomato by name, else "the app" in words. */
+  const payee = (channel: string) =>
+    channel !== 'other' && channel in AGGREGATOR_CHANNEL_INFO
+      ? AGGREGATOR_CHANNEL_INFO[channel as keyof typeof AGGREGATOR_CHANNEL_INFO].label
+      : m.pos_app_the_app();
 
   /** The selected line's picks as label / value rows (U01). */
   function detailRows(item: PosItem, line: CartLine): [string, string][] {
     const name = (list: readonly { id: string; name: string }[], id: string | null) =>
       id ? (list.find((o) => o.id === id)?.name ?? '') : '';
     const rows: [string, string][] = [];
-    if (item.sizes.length > 0 && line.sizeId) rows.push(['Size', name(item.sizes, line.sizeId)]);
-    if (line.spiceLevelId) rows.push(['Spice', name(item.spiceLevels, line.spiceLevelId)]);
+    if (item.sizes.length > 0 && line.sizeId)
+      rows.push([m.pos_ticket_size(), name(item.sizes, line.sizeId)]);
+    if (line.spiceLevelId)
+      rows.push([m.pos_ticket_spice(), name(item.spiceLevels, line.spiceLevelId)]);
     for (const g of item.groups) {
       const picks = (line.groups[g.id] ?? []).map((id) => name(g.options, id)).filter(Boolean);
       if (picks.length) rows.push([g.name, picks.join(', ')]);
     }
     if (line.addOnIds.length) {
-      rows.push(['Add-ons', line.addOnIds.map((id) => name(item.addOns, id)).join(', ')]);
+      rows.push([
+        m.pos_ticket_add_ons(),
+        line.addOnIds.map((id) => name(item.addOns, id)).join(', '),
+      ]);
     }
-    if (line.removals.length) rows.push(['Leave out', line.removals.join(', ')]);
-    if (line.notes) rows.push(['Note', line.notes]);
+    if (line.removals.length) rows.push([m.pos_ticket_leave_out(), line.removals.join(', ')]);
+    if (line.notes) rows.push([m.common_note(), line.notes]);
     return rows;
   }
 
@@ -349,52 +363,63 @@
         class="min-w-0 truncate text-[1.0625rem] leading-6 font-semibold text-foreground"
       >
         {#if round}
-          Order {shortOrderNumber(round.orderNumber)}
-          <span class="font-normal text-muted-foreground"> · new round</span>
+          {m.pos_order_short({ number: shortOrderNumber(round.orderNumber) })}
+          <span class="font-normal text-muted-foreground">{m.pos_ticket_new_round()}</span>
         {:else if orderNumber}
-          Order {shortOrderNumber(orderNumber)}
+          {m.pos_order_short({ number: shortOrderNumber(orderNumber) })}
         {:else}
-          New order
+          {m.pos_new_order()}
         {/if}
-        {#if count > 0}<span class="sr-only">, {count} {count === 1 ? 'item' : 'items'}</span>{/if}
+        {#if count > 0}<span class="sr-only">{m.pos_ticket_count_sr({ count })}</span>{/if}
       </h2>
       <div class="flex shrink-0 items-center gap-1">
         {#if paid}
-          <Badge tone="success">Paid</Badge>
+          <Badge tone="success">{m.pos_success_paid()}</Badge>
         {:else if round}
           <Badge tone="primary" class="font-mono">#{shortOrderNumber(round.orderNumber)}</Badge>
         {:else if count > 0}
-          <Badge class="tabular-nums">{count} {count === 1 ? 'item' : 'items'}</Badge>
+          <Badge class="tabular-nums">{m.pos_items_count({ count })}</Badge>
         {/if}
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>
             {#snippet child({ props })}
-              <IconButton {...props} label="Order options" icon="more" disabled={readOnly} />
+              <IconButton
+                {...props}
+                label={m.pos_ticket_options()}
+                icon="more"
+                disabled={readOnly}
+              />
             {/snippet}
           </DropdownMenu.Trigger>
           <DropdownMenu.Content align="end" class="min-w-56">
             <!-- A heading needs its Group (Bits UI throws without one). -->
             <DropdownMenu.Group>
-              <DropdownMenu.GroupHeading>Priority</DropdownMenu.GroupHeading>
+              <DropdownMenu.GroupHeading>{m.pos_ticket_priority()}</DropdownMenu.GroupHeading>
               {#each ['normal', 'high', 'urgent'] as const as p (p)}
                 <DropdownMenu.Item onSelect={() => onPriority(p)}>
                   <Icon
                     name="check"
                     class={(cart.priority ?? 'normal') === p ? 'opacity-100' : 'opacity-0'}
                   />
-                  {p === 'normal' ? 'Normal' : p === 'high' ? 'High' : 'Urgent'}
+                  {p === 'normal'
+                    ? m.pos_priority_normal()
+                    : p === 'high'
+                      ? m.pos_priority_high()
+                      : m.pos_priority_urgent()}
                 </DropdownMenu.Item>
               {/each}
             </DropdownMenu.Group>
             <DropdownMenu.Separator />
             <DropdownMenu.Item disabled={cart.lines.length === 0} onSelect={onClear}>
               <Icon name="trash" />
-              {round ? 'Discard this round' : 'Clear order'}
+              {round ? m.pos_ticket_discard_round() : m.pos_ticket_clear_order()}
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Root>
         {#if variant === 'sheet' && onDone}
-          <Button variant="ghost" class="h-11 px-3 font-semibold" onclick={onDone}>Done</Button>
+          <Button variant="ghost" class="h-11 px-3 font-semibold" onclick={onDone}
+            >{m.common_done()}</Button
+          >
         {/if}
       </div>
     </div>
@@ -403,7 +428,9 @@
       {#if round}
         <p class="flex h-12 items-center gap-2 text-sm text-muted-foreground">
           <Icon name="tables" size={20} />
-          {round.tableNumber ? `Table ${round.tableNumber}` : 'Dine-in'} · added to the open order
+          {round.tableNumber
+            ? m.pos_ticket_round_table({ table: round.tableNumber })
+            : m.pos_ticket_round_dine_in()}
         </p>
       {:else}
         {#if orderTypes.length > 1}
@@ -415,9 +442,11 @@
                   variant="outline"
                   class="h-12 shrink-0 gap-2 rounded-xl px-3 text-sm shadow-none"
                   disabled={readOnly}
-                  aria-label="Order type: {app ? 'Online app' : ORDER_TYPE_LABELS[cart.orderType]}"
+                  aria-label={m.pos_ticket_order_type({
+                    type: app ? m.orders_source_aggregator() : orderTypeLabel(cart.orderType),
+                  })}
                 >
-                  {app ? 'Online app' : ORDER_TYPE_LABELS[cart.orderType]}
+                  {app ? m.orders_source_aggregator() : orderTypeLabel(cart.orderType)}
                   <Icon name="chevron-down" size={16} class="text-muted-foreground" />
                 </Button>
               {/snippet}
@@ -429,7 +458,7 @@
                     name="check"
                     class={!app && cart.orderType === t ? 'opacity-100' : 'opacity-0'}
                   />
-                  {ORDER_TYPE_LABELS[t]}
+                  {orderTypeLabel(t)}
                 </DropdownMenu.Item>
               {/each}
               {#if onOnlineApp}
@@ -441,8 +470,8 @@
                 >
                   <Icon name="check" class={app ? 'opacity-100' : 'opacity-0'} />
                   <span class="flex flex-col">
-                    <span>Online app</span>
-                    <span class="text-xs text-muted-foreground">An order a delivery app took</span>
+                    <span>{m.orders_source_aggregator()}</span>
+                    <span class="text-xs text-muted-foreground">{m.pos_ticket_app_hint()}</span>
                   </span>
                 </DropdownMenu.Item>
               {/if}
@@ -450,7 +479,7 @@
           </DropdownMenu.Root>
         {:else}
           <span class="flex h-12 shrink-0 items-center gap-2 px-1 text-sm text-muted-foreground">
-            <Icon name="takeaway" size={20} />{ORDER_TYPE_LABELS[cart.orderType]}
+            <Icon name="takeaway" size={20} />{orderTypeLabel(cart.orderType)}
           </span>
         {/if}
         {#if app}
@@ -459,7 +488,7 @@
             variant="outline"
             class="h-12 min-w-0 flex-1 justify-start gap-2 rounded-xl px-2.5 text-sm shadow-none"
             disabled={readOnly || !onOnlineApp}
-            aria-label="App order: {appLabel} #{app.externalOrderId}. Change"
+            aria-label={m.pos_ticket_app_chip({ app: appLabel ?? '', id: app.externalOrderId })}
             onclick={() => onOnlineApp?.()}
             data-app-chip
           >
@@ -473,22 +502,24 @@
         {/if}
         {#if cart.orderType === 'dine_in'}
           {@render chip(
-            'Table',
+            m.pos_ticket_table(),
             table ? table.name : null,
             'tables',
             onTable,
-            table ? `Table: ${table.name}` : 'Choose a table',
+            table ? m.pos_ticket_table_aria({ table: table.name }) : m.pos_ticket_choose_table(),
           )}
         {/if}
         {#if showCustomer && !app}
           {@render chip(
-            customerLoading ? 'Loading…' : 'Customer',
+            customerLoading ? m.pos_loading() : m.pos_customer_title(),
             customer ? `${customer.name} ${masked(customer.phone)}`.trim() : null,
             'customer',
             onCustomer,
             customer
-              ? `Customer: ${customer.name} ${masked(customer.phone)}`.trim()
-              : 'Add customer',
+              ? m.pos_ticket_customer_aria({
+                  customer: `${customer.name} ${masked(customer.phone)}`.trim(),
+                })
+              : m.pos_ticket_add_customer(),
           )}
         {/if}
       {/if}
@@ -519,14 +550,16 @@
         >
           <Icon name="dish" variant="duotone" size={24} class="size-8" />
         </span>
-        <p class="text-[0.9375rem] font-semibold text-foreground">Tap an item or scan to start</p>
+        <p class="text-[0.9375rem] font-semibold text-foreground">{m.pos_ticket_empty()}</p>
         <p class="max-w-64 text-sm text-muted-foreground">
-          {#if round}The round goes to the kitchen and onto the open bill.{:else}Search with
-            {#if showKeys}<Kbd>F2</Kbd>{:else}the box above{/if}.{/if}
+          {#if round}{m.pos_ticket_round_hint()}{:else if showKeys}<RichText
+              text={m.pos_ticket_search_key({ key: slot('key') })}
+              >{#snippet part()}<Kbd>F2</Kbd>{/snippet}</RichText
+            >{:else}{m.pos_ticket_search_box()}{/if}
         </p>
       </div>
     {:else}
-      <ul class="divide-y" data-ticket-lines aria-label="Items on the order">
+      <ul class="divide-y" data-ticket-lines aria-label={m.pos_ticket_lines()}>
         {#each views as v, index (v.line.lineId)}
           {@const line = v.line}
           {@const serverLine = serverLines?.[index] ?? null}
@@ -592,9 +625,9 @@
                     data-line-total={serverAmount !== null ? 'server' : 'menu'}
                   >
                     {serverAmount !== null
-                      ? m(serverAmount)
+                      ? fmt(serverAmount)
                       : v.menuAmountMinor !== null
-                        ? m(v.menuAmountMinor)
+                        ? fmt(v.menuAmountMinor)
                         : '—'}
                   </span>
                 </span>
@@ -610,7 +643,11 @@
                     <span
                       class="text-[0.8125rem] leading-[1.125rem] text-muted-foreground tabular-nums"
                     >
-                      {m(serverLine?.unitMinor ?? v.menuAmountMinor / BigInt(line.quantity))} each
+                      {m.pos_each({
+                        amount: fmt(
+                          serverLine?.unitMinor ?? v.menuAmountMinor / BigInt(line.quantity),
+                        ),
+                      })}
                     </span>
                   {/if}
                 {/if}
@@ -673,7 +710,9 @@
                         class={cn('h-12', line.issue && 'border-warning text-foreground')}
                         onclick={() => onEdit(line)}
                       >
-                        <Icon name="tune" />{line.issue ? 'Choose again' : 'Choices'}
+                        <Icon name="tune" />{line.issue
+                          ? m.pos_ticket_choose_again()
+                          : m.pos_ticket_choices()}
                       </Button>
                     {/if}
                     <Button
@@ -682,7 +721,7 @@
                       class="h-12"
                       onclick={() => onEdit(line, true)}
                     >
-                      <Icon name="note" />Note
+                      <Icon name="note" />{m.common_note()}
                     </Button>
                     <Button
                       variant="ghost"
@@ -690,7 +729,7 @@
                       class="h-12 text-destructive hover:text-destructive"
                       onclick={() => onRemove(line.lineId)}
                     >
-                      <Icon name="trash" />Remove
+                      <Icon name="trash" />{m.common_remove()}
                     </Button>
                   </div>
                 {/if}
@@ -708,7 +747,7 @@
       >
         <span
           class="-rotate-12 rounded-2xl border-[3px] border-success/70 px-6 py-2 text-3xl font-black tracking-[0.2em] text-success/80 uppercase"
-          >Paid</span
+          >{m.pos_success_paid()}</span
         >
       </div>
     {:else if payingLabel}
@@ -735,8 +774,8 @@
           <div class="flex flex-col gap-2" role="alert" data-promotion-error>
             <p class="text-sm font-semibold text-foreground">
               {promoError === 'coupon'
-                ? `Coupon ${couponCode} can't be used`
-                : "Points can't be used"}
+                ? m.pos_ticket_coupon_unusable({ code: couponCode ?? '' })
+                : m.pos_ticket_points_unusable()}
             </p>
             <p class="text-sm text-muted-foreground">{quote.message}</p>
             <div class="flex gap-2">
@@ -746,27 +785,30 @@
                 class="flex-1"
                 disabled={readOnly}
                 onclick={promoError === 'coupon' ? onRemoveCoupon : onRemovePoints}
-                >{promoError === 'coupon' ? 'Remove coupon' : 'Remove points'}</Button
+                >{promoError === 'coupon' ? m.pos_coupon_remove() : m.pos_points_remove()}</Button
               >
               <Button
                 variant="ghost"
                 size="touch"
                 disabled={readOnly}
                 aria-label={promoError === 'coupon'
-                  ? `Change coupon ${couponCode ?? ''}`.trim()
-                  : 'Change points'}
-                onclick={promoError === 'coupon' ? onCoupon : onRedeem}>Change</Button
+                  ? couponCode
+                    ? m.pos_ticket_change_coupon({ code: couponCode })
+                    : m.pos_ticket_change_coupon_none()
+                  : m.pos_ticket_change_points()}
+                onclick={promoError === 'coupon' ? onCoupon : onRedeem}
+                >{m.pos_ticket_change()}</Button
               >
             </div>
           </div>
         {:else if quote.status === 'error'}
           <div class="flex flex-col gap-1" role="alert">
-            <p class="text-sm font-semibold text-foreground">Total unavailable</p>
+            <p class="text-sm font-semibold text-foreground">{m.pos_ticket_total_unavailable()}</p>
             {#if quote.code !== 'DISCOUNT_REQUIRES_MANAGER'}
               <p class="text-sm text-muted-foreground">
                 {quote.message}
                 <Button variant="link" class="h-auto p-0 align-baseline" onclick={onRetryQuote}
-                  >Retry</Button
+                  >{m.common_retry()}</Button
                 >
               </p>
             {/if}
@@ -782,10 +824,11 @@
           >
             <div class="flex justify-between gap-3">
               <dt class="text-muted-foreground">
-                {round ? 'This round' : 'Subtotal'} · {count}
-                {count === 1 ? 'item' : 'items'}
+                {round
+                  ? m.pos_ticket_round_items({ count })
+                  : m.pos_ticket_subtotal_items({ count })}
               </dt>
-              <dd class="text-foreground tabular-nums">{m(pricing.subtotalMinor)}</dd>
+              <dd class="text-foreground tabular-nums">{fmt(pricing.subtotalMinor)}</dd>
             </div>
             {#if couponsOn}
               <div class="flex items-center justify-between gap-3" data-bill-coupon>
@@ -801,21 +844,21 @@
                       variant="link"
                       class="h-12 px-1 text-sm"
                       disabled={readOnly}
-                      aria-label="Remove coupon {couponCode}"
-                      onclick={onRemoveCoupon}>Remove</Button
+                      aria-label={m.pos_ticket_remove_coupon_aria({ code: couponCode })}
+                      onclick={onRemoveCoupon}>{m.common_remove()}</Button
                     >
                     {#if pricing.coupon && pricing.discountMinor > 0n}
                       <span class="font-semibold text-success tabular-nums"
-                        >−{m(pricing.discountMinor)}</span
+                        >−{fmt(pricing.discountMinor)}</span
                       >
                     {/if}
                   </dd>
                 {:else}
-                  <dt class="text-muted-foreground">Coupon</dt>
+                  <dt class="text-muted-foreground">{m.pos_coupon_title()}</dt>
                   <dd class="flex min-w-0 items-center gap-2">
                     {#if cart.discount}
                       <span class="truncate text-xs text-muted-foreground" id="{uid}-coupon-lock"
-                        >Remove the discount first</span
+                        >{m.pos_ticket_remove_discount_first()}</span
                       >
                     {/if}
                     <Button
@@ -823,7 +866,7 @@
                       class="h-12 px-1 text-sm"
                       disabled={readOnly || !!cart.discount}
                       aria-describedby={cart.discount ? `${uid}-coupon-lock` : undefined}
-                      onclick={onCoupon}>Apply coupon</Button
+                      onclick={onCoupon}>{m.pos_ticket_apply_coupon()}</Button
                     >
                   </dd>
                 {/if}
@@ -833,17 +876,20 @@
               <div class="flex items-center justify-between gap-3">
                 <dt class="text-muted-foreground">
                   {#if cart.discount}
-                    Discount · {cart.discount.type === 'percentage'
-                      ? `${Number(cart.discount.value)}%`
-                      : formatMoney(cart.discount.value, currency)}
+                    {m.pos_ticket_discount_value({
+                      value:
+                        cart.discount.type === 'percentage'
+                          ? `${Number(cart.discount.value)}%`
+                          : formatMoney(cart.discount.value, currency),
+                    })}
                   {:else}
-                    Discount
+                    {m.pos_discount_title()}
                   {/if}
                 </dt>
                 <dd class="flex min-w-0 items-center gap-2">
                   {#if couponCode}
                     <span class="truncate text-xs text-muted-foreground" id="{uid}-discount-lock"
-                      >Remove the coupon first</span
+                      >{m.pos_ticket_remove_coupon_first()}</span
                     >
                   {/if}
                   <Button
@@ -854,11 +900,11 @@
                     onclick={onDiscount}
                     aria-keyshortcuts="F9"
                   >
-                    {cart.discount ? 'Change' : 'Add'}
+                    {cart.discount ? m.pos_ticket_change() : m.common_add()}
                   </Button>
                   {#if pricing.discountMinor > 0n && !couponCode}
                     <span class="font-semibold text-success tabular-nums"
-                      >−{m(pricing.discountMinor)}</span
+                      >−{fmt(pricing.discountMinor)}</span
                     >
                   {/if}
                 </dd>
@@ -869,10 +915,10 @@
                 {#if pointsOnBill}
                   <dt class="flex min-w-0 items-center gap-1.5 text-muted-foreground">
                     <Icon name="loyalty" size={16} class="shrink-0" />
-                    <span class="truncate"
-                      >Points <span class="tabular-nums"
-                        >({formatPoints(pricing.pointsRedeemed || pointsOnBill)})</span
-                      ></span
+                    <span class="truncate tabular-nums"
+                      >{m.pos_ticket_points_value({
+                        points: formatPoints(pricing.pointsRedeemed || pointsOnBill),
+                      })}</span
                     >
                   </dt>
                   <dd class="flex items-center gap-1">
@@ -880,17 +926,17 @@
                       variant="link"
                       class="h-12 px-1 text-sm"
                       disabled={readOnly}
-                      aria-label="Change points"
-                      onclick={onRedeem}>Change</Button
+                      aria-label={m.pos_ticket_change_points()}
+                      onclick={onRedeem}>{m.pos_ticket_change()}</Button
                     >
                     {#if pricing.pointsDiscountMinor > 0n}
                       <span class="font-semibold text-success tabular-nums"
-                        >−{m(pricing.pointsDiscountMinor)}</span
+                        >−{fmt(pricing.pointsDiscountMinor)}</span
                       >
                     {/if}
                   </dd>
                 {:else}
-                  <dt class="text-muted-foreground">Points</dt>
+                  <dt class="text-muted-foreground">{m.pos_ticket_points()}</dt>
                   <dd class="flex min-w-0 items-center gap-2">
                     {#if redeemWhy}
                       <span class="truncate text-xs text-muted-foreground" id="{uid}-redeem-why"
@@ -902,7 +948,7 @@
                       class="h-12 px-1 text-sm"
                       disabled={readOnly || !canRedeem}
                       aria-describedby={redeemWhy ? `${uid}-redeem-why` : undefined}
-                      onclick={onRedeem}>Redeem points</Button
+                      onclick={onRedeem}>{m.pos_points_title()}</Button
                     >
                   </dd>
                 {/if}
@@ -911,9 +957,11 @@
             {#if pricing.serviceChargeMinor > 0n}
               <div class="flex justify-between gap-3">
                 <dt class="text-muted-foreground">
-                  Service charge{pricing.serviceChargeRate ? ` ${pricing.serviceChargeRate}%` : ''}
+                  {pricing.serviceChargeRate
+                    ? m.pos_ticket_service_charge_rate({ rate: pricing.serviceChargeRate })
+                    : m.pos_ticket_service_charge()}
                 </dt>
-                <dd class="text-foreground tabular-nums">{m(pricing.serviceChargeMinor)}</dd>
+                <dd class="text-foreground tabular-nums">{fmt(pricing.serviceChargeMinor)}</dd>
               </div>
             {/if}
             {#if taxNote && pricing.taxMinor === 0n}
@@ -923,7 +971,7 @@
                   <Icon name="info" size={16} class="shrink-0" />
                   <span class="truncate">{taxNote}</span>
                 </dt>
-                <dd class="shrink-0 text-muted-foreground">No GST</dd>
+                <dd class="shrink-0 text-muted-foreground">{m.pos_ticket_no_gst()}</dd>
               </div>
             {:else if narrow && pricing.taxLines.length > 1}
               <div class="flex items-center justify-between gap-3">
@@ -938,13 +986,13 @@
                     <Icon name={gstOpen ? 'chevron-down' : 'chevron-right'} size={16} />
                   </Button>
                 </dt>
-                <dd class="text-foreground tabular-nums">{m(pricing.taxMinor)}</dd>
+                <dd class="text-foreground tabular-nums">{fmt(pricing.taxMinor)}</dd>
               </div>
               {#if gstOpen}
                 {#each pricing.taxLines as line (line.label)}
                   <div class="flex justify-between gap-3 pl-3">
                     <dt class="text-muted-foreground">{line.label}</dt>
-                    <dd class="text-foreground tabular-nums">{m(line.amountMinor)}</dd>
+                    <dd class="text-foreground tabular-nums">{fmt(line.amountMinor)}</dd>
                   </div>
                 {/each}
               {/if}
@@ -952,7 +1000,7 @@
               {#each pricing.taxLines as line (line.label)}
                 <div class="flex justify-between gap-3">
                   <dt class="text-muted-foreground">{line.label}</dt>
-                  <dd class="text-foreground tabular-nums">{m(line.amountMinor)}</dd>
+                  <dd class="text-foreground tabular-nums">{fmt(line.amountMinor)}</dd>
                 </div>
               {/each}
             {/if}
@@ -962,9 +1010,9 @@
           class="mt-1.5 flex items-baseline justify-between gap-3 border-t-2 border-dashed border-border pt-3"
         >
           <span class="text-base font-semibold text-foreground">
-            Total{#if quote.status === 'updating'}<span
+            {m.pos_ticket_total()}{#if quote.status === 'updating'}<span
                 class="ml-2 inline-flex items-center gap-1.5 text-sm font-normal text-muted-foreground"
-                ><Spinner class="size-3.5" label="" />Updating…</span
+                ><Spinner class="size-3.5" label="" />{m.pos_ticket_updating()}</span
               >{/if}
           </span>
           {#if quote.status === 'ready'}
@@ -975,7 +1023,7 @@
           {:else if quote.status === 'updating' && pricing}
             <span
               class="text-[1.75rem] leading-9 font-bold tracking-tight text-muted-foreground tabular-nums"
-              >{m(pricing.totalMinor)}</span
+              >{fmt(pricing.totalMinor)}</span
             >
           {:else}
             <span class="text-base text-muted-foreground">—</span>
@@ -995,7 +1043,7 @@
           options={tenders}
           disabled={readOnly}
           onValueChange={onTender}
-          aria-label="Pay by"
+          aria-label={m.pos_ticket_pay_by()}
         />
       {/if}
 
@@ -1012,12 +1060,12 @@
             <span class="flex min-w-0 items-center gap-2">
               <span class="truncate"
                 >{busy
-                  ? 'Placing order…'
+                  ? m.pos_ticket_placing()
                   : locked
-                    ? 'Retry order'
+                    ? m.pos_ticket_retry_order()
                     : app
-                      ? `Mark paid to ${aggregatorPayee(app.channel)}`
-                      : 'Charge'}</span
+                      ? m.pos_ticket_mark_paid_to({ app: payee(app.channel) })
+                      : m.pos_ticket_charge()}</span
               >
               {#if showKeys && !busy}<Kbd
                   class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
@@ -1038,12 +1086,12 @@
             <span class="flex items-center gap-2 whitespace-nowrap">
               <Icon name="kitchen" size={20} />
               {busy
-                ? 'Sending…'
+                ? m.pos_success_sending()
                 : locked
-                  ? 'Retry'
+                  ? m.common_retry()
                   : mode === 'round'
-                    ? 'Send round'
-                    : 'Send to kitchen'}
+                    ? m.pos_ticket_send_round()
+                    : m.pos_ticket_send_kitchen()}
               {#if showKeys && !busy}<Kbd
                   class="hidden border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground @[22.5rem]:inline-flex"
                   >F10</Kbd
@@ -1064,7 +1112,7 @@
             aria-keyshortcuts="F7"
             onclick={onCharge}
           >
-            <Icon name="card" size={16} />Charge now instead
+            <Icon name="card" size={16} />{m.pos_ticket_charge_now()}
             {#if showKeys}<Kbd class="ml-1">F7</Kbd>{/if}
           </Button>
         {/if}
@@ -1077,8 +1125,9 @@
 </section>
 
 <span class="sr-only" aria-live="polite" aria-atomic="true">
-  {#if quote.status === 'ready'}Total {money(
-      quote.pricing.totalMinor,
-      currency,
-    )}{:else if quote.status === 'error'}Total unavailable. {quote.message}{/if}
+  {#if quote.status === 'ready'}{m.pos_ticket_total_sr({
+      amount: money(quote.pricing.totalMinor, currency),
+    })}{:else if quote.status === 'error'}{m.pos_ticket_total_unavailable_sr({
+      message: quote.message,
+    })}{/if}
 </span>

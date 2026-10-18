@@ -1,5 +1,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/svelte-query';
+import { m } from '@ocopus/i18n/messages';
 import {
+  uiDateLocale,
   analyticsKeys,
   dateKey,
   fetchHome,
@@ -433,24 +435,49 @@ class OfflineReadiness {
 
 export const offlineReadiness = new OfflineReadiness();
 
+/**
+ * The words for each family's `label` (stored in English with the device's
+ * readiness, so they are looked up when shown). An unknown label stays as is.
+ */
+const MISSING_WORDS: Readonly<Record<string, () => string>> = {
+  alerts: m.offline_saved_alerts,
+  approvals: m.offline_saved_approvals,
+  favourites: m.offline_saved_favourites,
+  'kitchen stations': m.offline_saved_stations,
+  'open orders': m.offline_saved_open_orders,
+  payments: m.offline_saved_payments,
+  'sales today': m.offline_saved_sales_today,
+  stock: m.offline_saved_stock,
+  'the dashboard': m.offline_saved_dashboard,
+  'the floor': m.offline_saved_floor,
+  'the floor plan': m.offline_saved_floor_plan,
+  'the kitchen board': m.offline_saved_kitchen_board,
+  'the menu': m.offline_saved_menu,
+  'the tables': m.offline_saved_tables,
+  'today’s figures': m.offline_saved_today_figures,
+  'the tax settings': m.offline_saved_tax_settings,
+};
+
 /** "Ready for offline · saved 14:02" / "Not ready — connect once to save the menu". */
 export function readinessText(r: Readiness | undefined, timeZone?: string): string {
-  if (!r) return 'Checking what this device saved…';
+  if (!r) return m.offline_ready_checking();
   if (r.ready && r.savedAt) {
     let at: string;
     try {
-      at = new Intl.DateTimeFormat('en-IN', {
+      at = new Intl.DateTimeFormat(uiDateLocale(), {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
         timeZone,
       }).format(r.savedAt);
     } catch {
-      return 'Ready for offline';
+      return m.offline_ready();
     }
-    return `Ready for offline · saved ${at}`;
+    return m.offline_ready_saved({ time: at });
   }
-  if (r.saving) return 'Saving for offline…';
-  const what = r.missing.length ? r.missing.join(', ') : 'the menu';
-  return `Not ready — connect once to save ${what}`;
+  if (r.saving) return m.offline_ready_saving();
+  const what = r.missing.length
+    ? r.missing.map((l) => MISSING_WORDS[l]?.() ?? l).join(', ')
+    : m.offline_saved_menu();
+  return m.offline_ready_missing({ what });
 }

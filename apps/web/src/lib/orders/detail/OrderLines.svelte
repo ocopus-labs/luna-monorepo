@@ -9,7 +9,6 @@
   } from '@ocopus/client-core';
   import {
     ORDER_ITEM_CANCEL_REASONS,
-    ORDER_ITEM_CANCEL_REASON_LABELS,
     canMoveItem,
     nextItemStep,
     previousItemStep,
@@ -31,6 +30,8 @@
   import { itemStatus } from '../format';
   import ReadyToServeMark from '../ReadyToServeMark.svelte';
   import ItemThumb from '$lib/catalog/ItemThumb.svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import { cancelReasonLabel } from '$lib/i18n/labels';
 
   /**
    * The order's lines with their kitchen state (orders-kds-brief §8.1; R04;
@@ -84,11 +85,11 @@
     busy.add(line.id);
     try {
       await setItemStatus(client, businessId, order.id, line.id, to);
-      if (to === 'served') toast.success(`${line.name} served`);
+      if (to === 'served') toast.success(m.orders_line_served({ name: line.name }));
     } catch (e) {
       const f = classifyWrite(e);
       if (f.kind === 'changed') toast.info(f.message);
-      else toast.error(`Couldn't update ${line.name}`, { description: f.message });
+      else toast.error(m.orders_line_couldnt_update({ name: line.name }), { description: f.message });
     } finally {
       busy.delete(line.id);
       onChanged();
@@ -101,7 +102,9 @@
     try {
       await setItemQuantity(client, businessId, order.id, line.id, q);
     } catch (e) {
-      toast.error(`Couldn't change ${line.name}`, { description: classifyWrite(e).message });
+      toast.error(m.orders_line_couldnt_change({ name: line.name }), {
+        description: classifyWrite(e).message,
+      });
     } finally {
       busy.delete(line.id);
       onChanged();
@@ -113,12 +116,14 @@
     cancelBusy = true;
     try {
       await cancelItem(client, businessId, order.id, cancelling.id, cancelReason);
-      toast.success(`${cancelling.name} cancelled`);
+      toast.success(m.orders_line_cancelled_toast({ name: cancelling.name }));
       cancelOpen = false;
       selected = null;
     } catch (e) {
       cancelOpen = false;
-      toast.error(`Couldn't cancel ${cancelling.name}`, { description: classifyWrite(e).message });
+      toast.error(m.orders_line_couldnt_cancel({ name: cancelling.name }), {
+        description: classifyWrite(e).message,
+      });
     } finally {
       cancelBusy = false;
       onChanged();
@@ -171,13 +176,15 @@
               >{/if}
             {#if line.readyToServe && !cancelled}<ReadyToServeMark />{/if}
             {#if line.notes}<span class="text-[0.8125rem] font-medium text-warning"
-                >Note: {line.notes}</span
+                >{m.orders_line_note({ note: line.notes })}</span
               >{/if}
             {#if cancelled}
               <span class="text-[0.8125rem] text-destructive"
-                >Cancelled{line.cancellationReason
-                  ? ` · ${ORDER_ITEM_CANCEL_REASON_LABELS[line.cancellationReason] ?? line.cancellationReason}`
-                  : ''}</span
+                >{line.cancellationReason
+                  ? m.orders_line_cancelled_reason({
+                      reason: cancelReasonLabel(line.cancellationReason),
+                    })
+                  : m.orders_line_cancelled()}</span
               >
             {/if}
           </span>
@@ -204,7 +211,7 @@
             size="sm"
             class="mt-0.5 shrink-0"
             disabled={busy.has(line.id)}
-            onclick={() => move(line, 'served')}>Mark served</Button
+            onclick={() => move(line, 'served')}>{m.orders_verb_serve()}</Button
           >
         {/if}
       </div>
@@ -215,7 +222,7 @@
               value={line.quantity}
               min={1}
               max={99}
-              label="Quantity of {line.name}"
+              label={m.ui_quantity_of({ item: line.name })}
               onValueChange={(q: number) => quantity(line, q)}
             />
           {/if}
@@ -226,12 +233,12 @@
               disabled={busy.has(line.id)}
               onclick={() => move(line, forward)}
             >
-              {forward === 'preparing' ? 'Start' : 'Mark ready'}
+              {forward === 'preparing' ? m.orders_verb_start() : m.orders_line_mark_ready()}
             </Button>
           {/if}
           {#if canServe}
             <Button size="md" disabled={busy.has(line.id)} onclick={() => move(line, 'served')}
-              >Mark served</Button
+              >{m.orders_verb_serve()}</Button
             >
           {/if}
           {#if canItemStatus && kitchen && back}
@@ -239,7 +246,7 @@
               variant="ghost"
               size="md"
               disabled={busy.has(line.id)}
-              onclick={() => move(line, back)}>Back</Button
+              onclick={() => move(line, back)}>{m.common_back()}</Button
             >
           {/if}
           {#if editable && line.status !== 'served'}
@@ -251,12 +258,12 @@
                 cancelling = line;
                 cancelReason = 'customer_changed_mind';
                 cancelOpen = true;
-              }}>Cancel item</Button
+              }}>{m.orders_line_cancel_item()}</Button
             >
           {/if}
           {#if lockedForStaff}
             <span class="text-[0.8125rem] text-muted-foreground"
-              >A manager must change a paid order.</span
+              >{m.orders_err_manager_paid()}</span
             >
           {/if}
         </div>
@@ -267,21 +274,24 @@
 
 <ConfirmDialog
   bind:open={cancelOpen}
-  title="Cancel {cancelling?.quantity ?? ''} {cancelling?.name ?? 'item'}?"
-  description="The kitchen stops it and the bill is repriced. If it's already paid, the excess shows as a refund due."
-  confirmLabel="Cancel item"
-  cancelLabel="Keep it"
+  title={m.orders_line_cancel_title({
+    quantity: cancelling?.quantity ?? '',
+    name: cancelling?.name ?? m.orders_refund_item_fallback(),
+  })}
+  description={m.orders_line_cancel_body()}
+  confirmLabel={m.orders_line_cancel_item()}
+  cancelLabel={m.orders_line_keep()}
   tone="destructive"
   busy={cancelBusy}
   onConfirm={confirmCancel}
 >
   <OptionGroup
     mode="single"
-    aria-label="Reason"
+    aria-label={m.common_reason()}
     layout="grid"
     options={ORDER_ITEM_CANCEL_REASONS.map((r) => ({
       value: r,
-      label: ORDER_ITEM_CANCEL_REASON_LABELS[r] ?? r,
+      label: cancelReasonLabel(r),
     }))}
     value={cancelReason}
     onChange={(v) => (cancelReason = v as OrderItemCancelReason)}

@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import type { PwaState } from './pwa.svelte';
 
 /**
@@ -46,27 +47,50 @@ export function snoozeOver(snoozedAt: number | null, now: number): boolean {
   return snoozedAt === null || now - snoozedAt >= SNOOZE_MS;
 }
 
+// Getters: each read gives the words in the UI language now.
 export const UPDATE_COPY = {
   ready: {
-    title: 'New version available',
-    description: 'Reload to update. Takes a second.',
-    action: 'Reload',
+    get title() {
+      return m.pwa_update_available();
+    },
+    get description() {
+      return m.pwa_update_ready_body();
+    },
+    get action() {
+      return m.common_reload();
+    },
   },
   deferred: {
-    title: 'New version available',
-    description: "We'll reload when this order is done.",
-    action: 'Reload when done',
+    get title() {
+      return m.pwa_update_available();
+    },
+    get description() {
+      return m.pwa_update_deferred_body();
+    },
+    get action() {
+      return m.pwa_update_reload_when_done();
+    },
   },
   elsewhere: {
-    title: 'Updated in another tab',
-    description: 'Reload to keep things in sync.',
-    action: 'Reload',
+    get title() {
+      return m.pwa_update_elsewhere();
+    },
+    get description() {
+      return m.pwa_update_elsewhere_body();
+    },
+    get action() {
+      return m.common_reload();
+    },
   },
   offline: {
-    title: "You're offline",
-    description: "We'll update when you're back online.",
+    get title() {
+      return m.pwa_update_offline();
+    },
+    get description() {
+      return m.pwa_update_offline_body();
+    },
   },
-} as const;
+};
 
 /** The work surfaces that take the whole screen and reload themselves (KDS, hall board). */
 export function isKioskPath(pathname: string): boolean {
