@@ -38,15 +38,53 @@ export interface KotData {
   timestamp: Date | string;
   items: ReadonlyArray<{
     quantity: number;
+    /** In the ticket's language when the menu has it (PR 4), else the stored name. */
     name: string;
-    /** Options and "No …" removals. */
+    /** Options and "No …" removals, already in the ticket's language. */
     details?: readonly string[];
     note?: string | null;
   }>;
   notes?: string | null;
 }
 
-export function kotDocument(data: KotData, options: LayoutOptions = {}): PrintDocument {
+/**
+ * The ticket's fixed words, in the printing station's language (i18n-plan
+ * §4, PR 3). This package carries no catalogue: client-core builds these
+ * from `@ocopus/i18n` for the printer's language. Default: English, exactly
+ * what the ticket has always printed.
+ */
+export interface KotLabels {
+  readonly kot: string;
+  readonly reprint: string;
+  readonly void: string;
+  readonly voidStop: string;
+  /** The big call line: `Order 27`. */
+  readonly order: (callNumber: string) => string;
+  /** `Dine in - Table T4`. */
+  readonly orderTable: (orderType: string, table: string) => string;
+  readonly tablePin: (pin: string) => string;
+  /** The order's note: `Note: …`. */
+  readonly note: (note: string) => string;
+}
+
+export const KOT_LABELS_EN: KotLabels = {
+  kot: 'KOT',
+  reprint: 'KOT - REPRINT',
+  void: '*** VOID ***',
+  voidStop: 'Stop: do not make',
+  order: (n) => `Order ${n}`,
+  orderTable: (type, table) => `${type} - Table ${table}`,
+  tablePin: (pin) => `Table PIN: ${pin}`,
+  note: (note) => `Note: ${note}`,
+};
+
+export interface KotLayoutOptions extends LayoutOptions {
+  /** Default `KOT_LABELS_EN`. Order and table numbers stay as given (Western digits). */
+  labels?: KotLabels;
+}
+
+export function kotDocument(data: KotData, options: KotLayoutOptions = {}): PrintDocument {
+  const t = options.labels ?? KOT_LABELS_EN;
   const cols = columnsFor(options.paperWidth);
   const fmt = options.formatTimestamp ?? defaultTimestamp;
   const at = data.timestamp instanceof Date ? data.timestamp : new Date(data.timestamp);
@@ -57,17 +95,17 @@ export function kotDocument(data: KotData, options: LayoutOptions = {}): PrintDo
   if (data.header) doc.bold(true).rule('=').line(data.header).rule('=').bold(false);
   if (data.kind === 'void') {
     // OFF-04 (offline-write-brief §4.5): lines voided after the kitchen got them.
-    doc.bold(true).size(2).line('*** VOID ***').size(1).line('Stop: do not make');
+    doc.bold(true).size(2).line(t.void).size(1).line(t.voidStop);
   } else {
-    doc.bold(true).line(data.isReprint ? 'KOT - REPRINT' : 'KOT');
+    doc.bold(true).line(data.isReprint ? t.reprint : t.kot);
   }
   if (data.stationNames?.length) doc.line(data.stationNames.join(' / ').toUpperCase());
-  doc.size(2).line(`Order ${data.callNumber}`).size(1).bold(false);
+  doc.size(2).line(t.order(data.callNumber)).size(1).bold(false);
   if (data.orderNumber && data.orderNumber !== data.callNumber) doc.line(data.orderNumber);
 
   doc.align('left').rule();
-  doc.line(data.tableName ? `${data.orderType} - Table ${data.tableName}` : data.orderType);
-  if (data.tableQrPin) doc.line(`Table PIN: ${data.tableQrPin}`);
+  doc.line(data.tableName ? t.orderTable(data.orderType, data.tableName) : data.orderType);
+  if (data.tableQrPin) doc.line(t.tablePin(data.tableQrPin));
   doc.line(data.staffName ? `${fmt(at)} - ${data.staffName}` : fmt(at)).rule();
 
   for (const item of data.items) {
@@ -76,13 +114,13 @@ export function kotDocument(data: KotData, options: LayoutOptions = {}): PrintDo
     if (item.note) doc.bold(true).line(`   >> ${item.note}`).bold(false);
   }
   doc.rule();
-  if (data.notes) doc.bold(true).line(`Note: ${data.notes}`).bold(false).rule();
+  if (data.notes) doc.bold(true).line(t.note(data.notes)).bold(false).rule();
 
   doc.newline().newline().cut();
   return doc.build();
 }
 
 /** ESC/POS bytes for a kitchen ticket. */
-export function encodeKot(data: KotData, options: LayoutOptions & PrintProfile = {}): Uint8Array {
+export function encodeKot(data: KotData, options: KotLayoutOptions & PrintProfile = {}): Uint8Array {
   return encodeEscPos(kotDocument(data, options), options);
 }

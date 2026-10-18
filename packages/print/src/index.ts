@@ -11,7 +11,9 @@ export {
   encodeEscPos,
   feedAndCut,
   isCodepageMapping,
+  encodeOps,
   isPaperWidth,
+  needsRaster,
   padPair,
   printableText,
   type Alignment,
@@ -20,6 +22,7 @@ export {
   type PrintDocument,
   type PrintOp,
   type PrintProfile,
+  type TextState,
 } from './escpos';
 export {
   defaultTimestamp,
@@ -30,11 +33,24 @@ export {
   type LayoutOptions,
   type ReceiptData,
 } from './receipt';
-export { encodeKot, kotDocument, type KotData } from './kot';
 export {
+  KOT_LABELS_EN,
+  encodeKot,
+  kotDocument,
+  type KotData,
+  type KotLabels,
+  type KotLayoutOptions,
+} from './kot';
+export { documentNeedsRaster, encodeHybrid } from './hybrid';
+export {
+  DEFAULT_RASTER_FONT,
   encodeRaster,
+  graphemes,
   packRaster,
+  rasterLine,
   renderDocument,
+  trimRight,
+  type LineState,
   type CreateCanvas,
   type PixelImage,
   type RasterCanvas,
