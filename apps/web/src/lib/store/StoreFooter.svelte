@@ -1,16 +1,28 @@
 <script lang="ts">
-  import { Button } from '@ocopus/ui';
+  import type { PublicStorefront } from '@ocopus/client-core';
+  import { Button, Icon } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
   import { customer } from './customer.svelte';
+  import { EXTERNAL_REL } from './social';
+  import StoreSocialLinks from './StoreSocialLinks.svelte';
 
-  /** The store footer: account entry, and our name once, small (brief §3.4). */
+  /**
+   * The store footer: account entry, the owner's extra links, address and
+   * social marks (once Guest pages is set up; plan §7.1), and our name once,
+   * small (brief §3.4).
+   */
   interface Props {
     name: string;
     accountHref?: string;
     signedIn?: boolean;
+    storefront?: PublicStorefront;
   }
 
-  let { name, accountHref, signedIn = false }: Props = $props();
+  let { name, accountHref, signedIn = false, storefront }: Props = $props();
+
+  const sf = $derived(storefront?.configured ? storefront : null);
+  const linkIcon = { menu: 'menu', booking: 'date', other: 'link' } as const;
 </script>
 
 <footer
@@ -25,8 +37,33 @@
       </Button>
     {/if}
   {/if}
+  {#if sf && sf.links.length > 0}
+    <ul class="flex flex-col">
+      {#each sf.links as l (l.url)}
+        <li>
+          <a
+            href={l.url}
+            target="_blank"
+            rel={EXTERNAL_REL}
+            class="inline-flex min-h-11 items-center gap-2.5 font-medium text-foreground underline-offset-4 hover:underline"
+          >
+            <Icon name={linkIcon[l.kind]} class="text-muted-foreground" />
+            {l.label}
+            <Icon name="arrow-up-right" size={16} class="text-muted-foreground" />
+            <span class="sr-only">{m.store_link_new_tab()}</span>
+          </a>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  {#if sf?.contact.address}
+    <p class="leading-6 text-pretty">{sf.contact.address}</p>
+  {/if}
+  {#if sf && sf.social.length > 0}
+    <StoreSocialLinks links={sf.social} label={m.store_social_title({ name })} />
+  {/if}
   <p>
-    {name} · Powered by {publicEnv().PUBLIC_APP_NAME} ·
+    {name}{storefront?.poweredBy === false ? '' : ` · Powered by ${publicEnv().PUBLIC_APP_NAME}`} ·
     <a class="underline-offset-4 hover:underline" href="/credits">Credits</a>
   </p>
 </footer>

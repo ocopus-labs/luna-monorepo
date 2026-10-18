@@ -16,7 +16,8 @@
       Applies the device-scoped theme ("ocopus:theme", FND-FR-78) or the OS
       preference before first paint, so dark mode never flashes light. The
       palette is the business's choice and is set on <html> by the server;
-      so is `data-surface-theme` on the public order board (dark by default).
+      so is `data-surface-theme` on the public order board (dark by default),
+      and a guest page's forced `data-guest-theme` (GC2).
       The SPA build has no server, so the script applies the last palette.
     -->
     <script>
@@ -47,6 +48,13 @@
             root.removeAttribute('%ocopus.surface%');
             var last = localStorage.getItem('ocopus:palette');
             if (/^[a-z]{2,24}$/.test(last || '')) root.setAttribute('data-palette', last);
+          }
+          // A guest page whose owner fixed light or dark (GC2) wears it at
+          // every width; "auto" leaves no attribute and follows the device.
+          var guest = root.getAttribute('data-guest-theme');
+          if (guest === 'dark' || guest === 'light') {
+            root.classList.toggle('dark', guest === 'dark');
+            return;
           }
           // A kiosk surface (the public order board on a TV) paints its own
           // theme; on a phone it follows the device like every other page.

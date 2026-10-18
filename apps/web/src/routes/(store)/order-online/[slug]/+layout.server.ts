@@ -1,10 +1,11 @@
 import { fetchStoreConfig, fetchStoreMenu } from '@ocopus/client-core';
 import {
-  adoptPalette,
+  adoptStorefrontTheme,
   classifyStoreError,
   redirectOnMaintenance,
   serverStoreClient,
 } from '$lib/server/store';
+import { announcementCookieName } from '$lib/store/announcement';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -23,7 +24,11 @@ export const load: LayoutServerLoad = async (event) => {
       state: 'ok' as const,
       config,
       menu,
-      palette: adoptPalette(event.locals, config.business.palette),
+      // The guest page theme on <html> (GC2), and the announcement this
+      // device dismissed, so a dismissed one is never rendered.
+      ...adoptStorefrontTheme(event.locals, config.storefront.theme),
+      dismissedAnnouncement:
+        event.cookies.get(announcementCookieName(config.business.slug || event.params.slug)) ?? null,
     };
   } catch (err) {
     redirectOnMaintenance(err, event);

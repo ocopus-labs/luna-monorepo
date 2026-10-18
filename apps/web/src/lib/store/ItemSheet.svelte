@@ -104,7 +104,7 @@
         {/if}
         <div class={cn('px-5 pb-2', item.image ? 'pt-5' : 'pt-9')}>
           <Sheet.Title
-            class="text-[1.375rem] leading-7 font-semibold tracking-[-0.01em] text-pretty"
+            class="font-heading text-[1.375rem] leading-7 font-semibold tracking-[-0.01em] text-pretty"
           >
             {item.name}
           </Sheet.Title>

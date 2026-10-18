@@ -16,6 +16,7 @@ import {
   withoutSessionToken,
 } from '$lib/server/load-fetch';
 import { IS_SPA } from '$lib/platform';
+import { guestRootAttributes } from '$lib/store/guest-theme';
 
 /** Fail fast on a bad environment (FND-FR-101): the server refuses to start. */
 export const init: ServerInit = async () => {
@@ -72,7 +73,14 @@ export const handle: Handle = async ({ event, resolve }) => {
           .replace('%ocopus.palette%', event.locals.palette ?? DEFAULT_BUSINESS_PALETTE)
           .replace(
             '%ocopus.surface%',
-            event.locals.surfaceTheme ? `data-surface-theme="${event.locals.surfaceTheme}"` : '',
+            [
+              event.locals.surfaceTheme ? `data-surface-theme="${event.locals.surfaceTheme}"` : '',
+              // A guest page's accent, forced mode and heading font (GC2):
+              // numerals and enums only, built by `guestRootAttributes`.
+              guestRootAttributes(event.locals.guestTheme),
+            ]
+              .filter(Boolean)
+              .join(' '),
           ),
     }),
   );

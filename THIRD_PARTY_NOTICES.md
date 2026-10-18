@@ -21,6 +21,17 @@ Assets bundled into the apps that carry attribution requirements.
 - **Author:** the Noto Project Authors (Google).
 - **License:** [SIL Open Font License 1.1](https://openfontlicense.org/).
 
+## Guest page heading fonts: Fraunces, Nunito, Outfit
+
+- **What:** the three optional heading fonts a business can pick for its guest pages (guest-customization-plan §4.6): the Latin variable weight axis only, from `@fontsource-variable/fraunces`, `@fontsource-variable/nunito` and `@fontsource-variable/outfit` (`apps/web/src/lib/store/guest-fonts.css`). Each downloads only on the guest pages of a business that picked it.
+- **Authors:** Fraunces: Undercase Type (Phaedra Charles, Flavia Zimbardi); Nunito: Vernon Adams, Jacques Le Bailly, Manvel Shmavonyan; Outfit: Rodrigo Fuenzalida.
+- **License:** [SIL Open Font License 1.1](https://openfontlicense.org/).
+
+## Simple Icons (brand marks)
+
+- **What:** the monochrome Instagram, Facebook, WhatsApp, Google, X and YouTube marks next to a business's social links on its guest pages (`packages/ui/src/icons/brand-icons.svg`, generated from `@iconify-json/simple-icons`).
+- **License:** [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). The marks themselves are trademarks of their owners; they are used only to label links to those services, in one colour, as their brand guidelines allow.
+
 ## Comfortaa typeface (the Luna wordmark)
 
 - **What:** the Luna wordmark (`packages/brand/assets/wordmark.svg` and the lockups) is "luna" set in Comfortaa Bold and converted to outlines by `packages/brand/scripts/build-assets.mjs`; no font ships at runtime. The source font is `packages/brand/assets/fonts/comfortaa-latin-700-normal.woff` (from `@fontsource/comfortaa`).

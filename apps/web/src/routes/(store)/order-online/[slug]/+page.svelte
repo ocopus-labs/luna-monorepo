@@ -14,6 +14,9 @@
   import { onlineStore, storeStatus } from '$lib/store/context.svelte';
   import { customer, storeClient } from '$lib/store/customer.svelte';
   import { applyReorder } from '$lib/store/reorder';
+  import type { PageData } from './$types';
+
+  let { data }: { data: PageData } = $props();
 
   const store = onlineStore();
   const config = $derived(store.config);
@@ -56,7 +59,10 @@
     ...(lastOrderId
       ? [{ id: 'repeat', label: 'Repeat last order', icon: 'history' as const, onSelect: repeatLast }]
       : []),
-    { id: 'surprise', label: 'Surprise me', icon: 'surprise' as const, onSelect: surprise },
+    // The owner can turn "Surprise me" off for this surface (GC2).
+    ...(config.storefront.quickActions
+      ? [{ id: 'surprise', label: 'Surprise me', icon: 'surprise' as const, onSelect: surprise }]
+      : []),
   ]);
 
   const typeOptions = $derived(
@@ -81,6 +87,12 @@
   showDelivery={cart.cart.orderType === 'delivery'}
   onCheckout={() => goto(storePath(`/order-online/${slug}/checkout`))}
   {quickActions}
+  storefront={config.storefront}
+  hours={config.hours}
+  timeZone={config.business.timezone}
+  {slug}
+  dismissedAnnouncement={data.dismissedAnnouncement ?? null}
+  coverPriority
 >
   {#snippet top()}
     {#if config.orderTypes.length > 1}
@@ -113,6 +125,7 @@
       name={config.business.name}
       accountHref={storePath(`/order-online/${slug}/account`)}
       signedIn={!!customer.user}
+      storefront={config.storefront}
     />
   {/snippet}
 </StoreMenuView>

@@ -642,9 +642,21 @@ export interface PublicStorefront {
    * filtered to what is on sale, so a deleted or hidden dish drops out.
    */
   readonly featured: { readonly title: string | null; readonly itemIds: readonly string[] } | null;
+  /**
+   * Show a recommended row at all on this surface (`surfaces.*.featured`):
+   * the owner's picks when set, else the page's tag heuristic. False hides
+   * the row.
+   */
+  readonly recommended: boolean;
   readonly quickActions: boolean;
   /** "Powered by Luna" in the footer ({@link STOREFRONT_PLAN_POLICY}). */
   readonly poweredBy: boolean;
+  /**
+   * The owner has saved Guest pages at least once. Until then the page shows
+   * none of the identity data (about, address, contact, hours) it would
+   * publish by default, so an untouched business looks exactly as before.
+   */
+  readonly configured: boolean;
 }
 
 /** The business columns the projection reads (all already in the public selects). */
@@ -696,8 +708,14 @@ export function storefrontAddressLine(address: unknown): string | null {
   return line || null;
 }
 
-function mapPoint(address: unknown): { lat: number; lng: number } | null {
-  const a = obj(address);
+/**
+ * The map pin of `Restaurant.address`, or null. The business service stores
+ * it as `coordinates: { lat, lng }`; older rows and fixtures carry `lat` /
+ * `lng` at the top level, so both are read.
+ */
+export function storefrontMapPoint(address: unknown): { lat: number; lng: number } | null {
+  const outer = obj(address);
+  const a = outer.coordinates && typeof outer.coordinates === 'object' ? obj(outer.coordinates) : outer;
   const lat = typeof a.lat === 'number' ? a.lat : Number(a.lat);
   const lng = typeof a.lng === 'number' ? a.lng : Number(a.lng);
   if (a.lat == null || a.lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
@@ -743,7 +761,7 @@ export function projectStorefront(
   const email = str(c.email);
   const site = c.website ? normaliseExternalUrl(c.website) : null;
   const addressLine = storefrontAddressLine(business.address);
-  const point = mapPoint(business.address);
+  const point = storefrontMapPoint(business.address);
   if (v.phone && phone) contact.phone = phone;
   if (v.email && email) contact.email = email;
   if (site?.ok) contact.website = site.url;
@@ -765,8 +783,10 @@ export function projectStorefront(
     social: SOCIAL_PLATFORMS.filter((p) => s.social[p]).map((p) => ({ platform: p, url: s.social[p] as string })),
     links: s.links,
     featured: toggles.featured && s.featured.itemIds.length ? { title: s.featured.title, itemIds: s.featured.itemIds } : null,
+    recommended: toggles.featured,
     quickActions: toggles.quickActions,
     poweredBy: !STOREFRONT_PLAN_POLICY.poweredByRemovable,
+    configured: !!settings.storefront && typeof settings.storefront === 'object' && !Array.isArray(settings.storefront),
   };
 }
 

@@ -36,7 +36,8 @@
     "contrast": "node scripts/check-contrast.ts",
     "storybook": "storybook dev -p 6006 --no-open",
     "build-storybook": "storybook build",
-    "icons:generate": "node scripts/generate-icons.mjs"
+    "icons:generate": "node scripts/generate-icons.mjs",
+    "brand-icons:generate": "node scripts/generate-brand-icons.mjs"
   },
   "dependencies": {
     "@internationalized/date": "^3.12.4",
@@ -57,6 +58,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@iconify-json/simple-icons": "^1.2.100",
     "@iconify-json/solar": "^1.2.13",
     "@iconify/utils": "^3.1.7",
     "@ocopus/config": "workspace:*",

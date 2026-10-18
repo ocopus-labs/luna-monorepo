@@ -9,6 +9,9 @@ export { cn } from './utils';
 // Icons (Solar via the registry; no Lucide)
 export { default as Icon } from './icons/Icon.svelte';
 export { ICON_REGISTRY, type IconName, type IconVariant } from './icons/registry';
+// Brand marks for links to other services (Simple Icons, CC0; a sprite file).
+export { default as BrandIcon } from './icons/BrandIcon.svelte';
+export { BRAND_ICONS, type BrandIconName } from './icons/brand';
 
 // Actions
 export { default as Button, type ButtonProps } from './button/Button.svelte';

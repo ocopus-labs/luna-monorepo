@@ -13,9 +13,11 @@ import {
   orderCallNumber,
 } from '@ocopus/domain/browser';
 import {
+  parseGuestWeekHours,
   parsePublicSocial,
   parsePublicStorefront,
   parsePublicStorefrontTheme,
+  type GuestDayHours,
   type PublicStorefront,
   type PublicStorefrontTheme,
 } from './guest-page';
@@ -228,6 +230,8 @@ export interface StoreConfig {
   };
   /** Guest page look, info and links (GC1); defaults on an older API. */
   readonly storefront: PublicStorefront;
+  /** Opening hours for the info sheet, Monday first; null when none are saved. */
+  readonly hours: readonly GuestDayHours[] | null;
 }
 
 export function parseStoreConfig(raw: unknown): StoreConfig {
@@ -280,6 +284,7 @@ export function parseStoreConfig(raw: unknown): StoreConfig {
       dodo: { enabled: bool(obj(g.dodo).enabled) },
     },
     storefront: parsePublicStorefront(r.storefront, str(b.palette, DEFAULT_BUSINESS_PALETTE)),
+    hours: parseGuestWeekHours(r.businessHours),
   };
 }
 
@@ -340,6 +345,8 @@ export interface TableInfo {
   } | null;
   /** Guest page look, info and links for the QR page (GC1); defaults on an older API. */
   readonly storefront: PublicStorefront;
+  /** Opening hours for the info sheet, Monday first; null when none are saved. */
+  readonly hours: readonly GuestDayHours[] | null;
 }
 
 export function parseTableInfo(raw: unknown): TableInfo {
@@ -355,7 +362,8 @@ export function parseTableInfo(raw: unknown): TableInfo {
       logo: strOrNull(b.logo),
       description: str(b.description),
       currency: str(b.currency, 'INR'),
-      timezone: 'Asia/Kolkata',
+      // Sent with the hours (GC2) when the info sheet shows them.
+      timezone: str(r.timezone, 'Asia/Kolkata'),
       palette: str(b.palette, DEFAULT_BUSINESS_PALETTE),
     },
     upi: bool(pm.upi),
@@ -370,6 +378,7 @@ export function parseTableInfo(raw: unknown): TableInfo {
         }
       : null,
     storefront: parsePublicStorefront(r.storefront, str(b.palette, DEFAULT_BUSINESS_PALETTE)),
+    hours: parseGuestWeekHours(r.businessHours),
   };
 }
 

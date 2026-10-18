@@ -12,6 +12,8 @@ import {
   STOREFRONT_FONTS,
   STOREFRONT_LINK_KINDS,
   STOREFRONT_THEME_MODES,
+  WALL_CLOCK_TIME_PATTERN,
+  WEEKDAYS,
   resolveBusinessPalette,
   type AccentModeTokens,
   type AccentTokens,
@@ -20,6 +22,7 @@ import {
   type PublicStorefront,
   type SocialPlatform,
   type StorefrontLinkKind,
+  type Weekday,
 } from '@ocopus/domain/browser';
 
 export type { PublicStorefront } from '@ocopus/domain/browser';
@@ -146,7 +149,44 @@ export function parsePublicStorefront(raw: unknown, fallbackPalette: string): Pu
     social: parsePublicSocial(r),
     links,
     featured: featuredIds.length ? { title: text(featured?.title), itemIds: featuredIds } : null,
+    recommended: r.recommended !== false,
     quickActions: r.quickActions !== false,
     poweredBy: r.poweredBy !== false,
+    configured: r.configured === true,
   };
+}
+
+/** One day of the business's week as guests see it; `null` times = closed. */
+export interface GuestDayHours {
+  readonly day: Weekday;
+  readonly open: string | null;
+  readonly close: string | null;
+}
+
+/**
+ * `settings.businessHours` from a public payload (the info sheet's hours),
+ * Monday first, or null when none are saved. Day keys in any case, like the
+ * API reads them; a day without valid times, or open = close, reads as closed.
+ */
+export function parseGuestWeekHours(raw: unknown): readonly GuestDayHours[] | null {
+  const r = obj(raw);
+  // Any key case, as the API's open/closed check reads them.
+  const byDay = new Map(Object.entries(r).map(([k, v]) => [k.toLowerCase(), v]));
+  const out: GuestDayHours[] = [];
+  let known = 0;
+  for (const day of WEEKDAYS) {
+    const d = byDay.get(day.toLowerCase());
+    if (d === undefined) {
+      out.push({ day, open: null, close: null });
+      continue;
+    }
+    known++;
+    const o = obj(d);
+    const open = typeof o.open === 'string' && WALL_CLOCK_TIME_PATTERN.test(o.open) ? o.open : null;
+    const close = typeof o.close === 'string' && WALL_CLOCK_TIME_PATTERN.test(o.close) ? o.close : null;
+    // Equal times are a zero-length window: closed, as the API counts it.
+    const closed = o.isClosed === true || !open || !close || open === close;
+    out.push({ day, open: closed ? null : open, close: closed ? null : close });
+  }
+  return known > 0 ? out : null;
 }

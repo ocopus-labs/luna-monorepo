@@ -85,6 +85,11 @@
   checkoutLabel={blocked ? 'Ask staff to order' : 'Continue'}
   checkoutDisabled={!!blocked}
   onCheckout={() => goto(checkoutHref)}
+  storefront={info.storefront}
+  hours={info.hours}
+  timeZone={info.business.timezone}
+  {slug}
+  dismissedAnnouncement={data.dismissedAnnouncement ?? null}
 >
   {#snippet headerActions()}
     <CallStaffButton {calls} where={`Table ${table}`} />
@@ -114,6 +119,6 @@
     {/if}
   {/snippet}
   {#snippet footer()}
-    <StoreFooter name={info.business.name} />
+    <StoreFooter name={info.business.name} storefront={info.storefront} />
   {/snippet}
 </StoreMenuView>

@@ -1,5 +1,5 @@
 import { ApiError, fetchGuestPrivacy } from '@ocopus/client-core';
-import { redirectOnMaintenance, serverStoreClient } from '$lib/server/store';
+import { adoptStorefrontTheme, redirectOnMaintenance, serverStoreClient } from '$lib/server/store';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -12,7 +12,8 @@ export const load: PageServerLoad = async (event) => {
   event.setHeaders({ 'cache-control': 'public, max-age=300' });
   try {
     const notice = await fetchGuestPrivacy(serverStoreClient(event), event.params.slug);
-    return { notice, state: 'ok' as const };
+    // The restaurant's guest page theme (GC2), like its other guest pages.
+    return { notice, state: 'ok' as const, ...adoptStorefrontTheme(event.locals, notice.storefront.theme) };
   } catch (err) {
     redirectOnMaintenance(err, event);
     const missing = err instanceof ApiError && (err.status === 404 || err.status === 403);

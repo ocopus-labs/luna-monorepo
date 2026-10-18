@@ -6,7 +6,9 @@ import {
   returnToFromUrl,
   type PolicyClient,
 } from '@ocopus/client-core';
-import { isBusinessPalette } from '@ocopus/domain/browser';
+import { isBusinessPalette, type BusinessPalette } from '@ocopus/domain/browser';
+import type { PublicStorefrontTheme } from '@ocopus/client-core';
+import { effectiveGuestTheme, type GuestTheme } from '$lib/store/guest-theme';
 import { redirect, type RequestEvent } from '@sveltejs/kit';
 import { serverConfig } from './env';
 
@@ -48,12 +50,28 @@ export function classifyStoreError(err: unknown): StoreUnavailable {
 }
 
 /** Paint the first response in the business's palette (no flash). */
-export function adoptPalette(locals: App.Locals, palette: string): string | undefined {
+export function adoptPalette(locals: App.Locals, palette: string): BusinessPalette | undefined {
   if (isBusinessPalette(palette)) {
     locals.palette = palette;
     return palette;
   }
   return undefined;
+}
+
+/**
+ * Paint the first response in the guest page theme (GC2, plan §7.1): the
+ * storefront base palette (else the business's), and the owner's accent,
+ * forced mode and heading font on <html>. Returns what the page data carries
+ * so client navigations keep <html> in step (root layout).
+ */
+export function adoptStorefrontTheme(
+  locals: App.Locals,
+  theme: PublicStorefrontTheme,
+): { palette: BusinessPalette | undefined; guestTheme: GuestTheme | null } {
+  const palette = adoptPalette(locals, theme.basePalette);
+  const guestTheme = effectiveGuestTheme(theme);
+  if (guestTheme) locals.guestTheme = guestTheme;
+  return { palette, guestTheme };
 }
 
 /**

@@ -81,6 +81,10 @@
       "shipped": true,
       "description": "Printed tickets and bills (KOT in the station's language, the local line on bills) and the printer language settings."
     },
+    "store": {
+      "shipped": false,
+      "description": "Guest pages (QR table menu, online store, tracker): the owner's look, announcement, info sheet, featured row and links (GC2). The rest of the guest copy converts in i18n PR 4."
+    },
     "err": {
       "shipped": true,
       "description": "API error codes as sentences (err_<code>), shown by toPresentedError when the UI is not English or the server sent no message."

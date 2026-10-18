@@ -1,6 +1,5 @@
 import { ApiError, fetchTrackedOrder, trackingExpiredOf } from '@ocopus/client-core';
-import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain/browser';
-import { adoptPalette, redirectOnMaintenance, serverStoreClient } from '$lib/server/store';
+import { adoptStorefrontTheme, redirectOnMaintenance, serverStoreClient } from '$lib/server/store';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -21,7 +20,8 @@ export const load: PageServerLoad = async (event) => {
       missing: false,
       expired: null,
       unavailable: false,
-      palette: adoptPalette(event.locals, order.business?.palette ?? DEFAULT_BUSINESS_PALETTE),
+      // The business's guest page theme (GC2; the slice falls back to its palette).
+      ...adoptStorefrontTheme(event.locals, order.storefront.theme),
     };
   } catch (err) {
     redirectOnMaintenance(err, event);
