@@ -7,8 +7,9 @@
   /**
    * One table's QR code (TBL-FR-15; brief §7.2; T12): the code on its scan
    * well with "Scan to order", the link with Copy, and Print. Managers can
-   * create a code for a table that has none. Drawn locally from the stored
-   * URL; the URL never changes unless someone rotates it.
+   * create a code for a table that has none. Drawn locally from the table's
+   * short link (PR D1), which never changes; resetting links only changes
+   * the token the short link hands out.
    */
   interface Props {
     open: boolean;

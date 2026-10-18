@@ -2,10 +2,10 @@ import type { Handle, HandleFetch, RequestEvent, ServerInit } from '@sveltejs/ki
 import { dev } from '$app/environment';
 import { DEFAULT_BUSINESS_PALETTE, isBusinessPalette } from '@ocopus/domain/browser';
 import { serverConfig } from '$lib/server/env';
-import { forwardGuestApi, guestApiAllowed } from '$lib/server/guest-proxy';
+import { routeByHost } from '$lib/server/host-routing';
 import { rememberWorkspace } from '$lib/server/launch';
 import { hostConfig } from '$lib/host-config';
-import { guestHostServes, resolveHost, toGuestPath, type HostKind } from '$lib/hosts';
+import { resolveHost } from '$lib/hosts';
 import {
   loadApiHeaders,
   loadApiTarget,
@@ -34,7 +34,13 @@ export const handle: Handle = async ({ event, resolve }) => {
   // Guest domain (PR D1): only the guest pages and the guest API live there;
   // the app host can hand guest URLs over to it. Single origin: no-op.
   const host = resolveHost(event.url, hostConfig()).kind;
-  const routed = await routeByHost(event, host);
+  const config = serverConfig();
+  const routed = await routeByHost(event, host, {
+    apiOrigin: config.apiOrigin,
+    marketingUrl: config.marketingUrl,
+    guestOrigin: hostConfig().guestOrigin,
+    guestRedirect: config.serverEnv.GUEST_REDIRECT === 'on',
+  });
   if (routed) return routed;
   // Dev only: ?palette= previews a palette on any page (design reviews).
   const asked = dev ? event.url.searchParams.get('palette') : null;
@@ -100,55 +106,6 @@ export const handle: Handle = async ({ event, resolve }) => {
   response.headers.set('x-frame-options', 'DENY');
   return response;
 };
-
-/**
- * Host routing (PR D1, domains-plan §3.3), before anything else:
- *
- * - guest host: `/api/…` forwards the guest API allowlist to the API
- *   (`$lib/server/guest-proxy`) and 404s the rest; `/` goes to the marketing
- *   site; only the guest pages render (`guestHostServes`), everything else
- *   (the staff app, sign-in, the board) is a 404;
- * - app host with `GUEST_REDIRECT=on`: guest page URLs 301 to the same page
- *   on the guest origin (short path where there is one);
- * - single origin: nothing.
- *
- * Returns the response to send, or null to carry on.
- */
-async function routeByHost(event: RequestEvent, host: HostKind): Promise<Response | null> {
-  if (host === 'single') return null;
-  const { pathname, search } = event.url;
-  if (host === 'guest') {
-    // eslint-disable-next-line no-restricted-syntax -- matches API paths to forward them
-    if (pathname === '/api' || pathname.startsWith('/api/')) {
-      if (!guestApiAllowed(pathname)) return notFound();
-      return forwardGuestApi(event.request, event.url, {
-        apiOrigin: serverConfig().apiOrigin,
-        clientAddress: clientAddressOf(event),
-      });
-    }
-    if (pathname === '/') return redirectTo(serverConfig().marketingUrl, 307);
-    if (!guestHostServes(event.route.id)) return notFound();
-    return null;
-  }
-  // The app host.
-  const config = serverConfig();
-  if (config.serverEnv.GUEST_REDIRECT !== 'on') return null;
-  if (event.request.method !== 'GET' && event.request.method !== 'HEAD') return null;
-  if (!event.route.id?.startsWith('/(store)/')) return null;
-  const guestOrigin = hostConfig().guestOrigin;
-  return redirectTo(`${guestOrigin}${toGuestPath(`${pathname}${search}`)}`, 301);
-}
-
-function notFound(): Response {
-  return new Response('Not found', {
-    status: 404,
-    headers: { 'content-type': 'text/plain; charset=utf-8', 'x-robots-tag': 'noindex' },
-  });
-}
-
-function redirectTo(location: string, status: 301 | 307): Response {
-  return new Response(null, { status, headers: { location } });
-}
 
 function clientAddressOf(event: RequestEvent): string | null {
   try {

@@ -1,18 +1,22 @@
 <script lang="ts">
-  import { saveText } from '$lib/files/save';
+  import { saveFile, saveText } from '$lib/files/save';
+  import { publicEnv } from '$lib/env';
   import { formatDateTime, generateMissingQrs, generateTableQr, rotateTableQr, type TableView } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { Button, ConfirmDialog, CopyButton, DropdownMenu, EmptyState, ErrorState, Icon, IconButton, QrCode, Skeleton, toast } from '@ocopus/ui';
   import QrDialog from '$lib/tables/QrDialog.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { writeMessage } from '$lib/tables/errors';
+  import { standPalette } from '$lib/tables/stand-palettes';
   import { getTablesWorkspace, refreshFloor, tablesQuery } from '$lib/tables/workspace';
 
   /**
    * Table QR codes (TBL-FR-15; brief §7): every table with its code, Create
    * missing (never changes an existing link), print sheets, links as CSV,
    * and Rotate for one table behind a warning (Q57). Codes are drawn locally
-   * from the stored URL.
+   * from the table's link, its permanent short link (PR D1). Download stands
+   * makes the printable table stands as a PDF, drawn in the browser so Hindi
+   * and Marathi names print correctly.
    */
   const w = getTablesWorkspace();
   const t = $derived(w.page);
@@ -57,9 +61,8 @@
     try {
       await rotateTableQr(w.client, t.businessId, x.id);
       rotateOpen = false;
-      toast.success(`New code for ${x.name}`, {
-        description: 'The old printed code no longer opens this table.',
-        action: { label: 'Print new code', onClick: () => window.open(`${t.tenant}/tables/qr/print?ids=${x.id}`, '_blank', 'noopener') },
+      toast.success(`Links reset for ${x.name}`, {
+        description: 'Old links stop working. The printed code on the table keeps working.',
       });
     } catch (failure) {
       toast.error("Couldn't rotate the code", { description: writeMessage(failure) });
@@ -73,6 +76,36 @@
     const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
     const body = ['Table,Number,Section,Link', ...all.filter((x) => x.qr).map((x) => [x.name, x.number, x.section, x.qr!.url].map(esc).join(','))].join('\n');
     void saveText(body, `${t.slug}-table-links.csv`, 'text/csv');
+  }
+
+  let standsBusy = $state(false);
+  async function downloadStands(bleedMm: 0 | 3) {
+    const withCode = all.filter((x) => x.qr);
+    if (!withCode.length) return;
+    standsBusy = true;
+    try {
+      // Imported on use: the drawing code is only needed here.
+      const { buildStandsPdf } = await import('$lib/tables/stands');
+      const pdf = await buildStandsPdf(
+        withCode.map((x) => ({ name: x.name, url: x.qr!.url })),
+        {
+          businessName: t.businessName,
+          logoUrl: t.businessLogo ?? null,
+          palette: standPalette(document.documentElement.dataset.palette),
+          fontFamily: getComputedStyle(document.body).fontFamily,
+          productName: publicEnv().PUBLIC_APP_NAME,
+          bleedMm,
+        },
+      );
+      await saveFile(pdf, `${t.slug}-table-stands${bleedMm ? '-bleed' : ''}.pdf`);
+      toast.success(`Stands ready for ${withCode.length} ${withCode.length === 1 ? 'table' : 'tables'}`, {
+        description: bleedMm ? '105 × 154 mm with 3 mm bleed, one table per page.' : '105 × 154 mm, one table per page.',
+      });
+    } catch (failure) {
+      toast.error("Couldn't make the stands", { description: failure instanceof Error ? failure.message : 'Try again.' });
+    } finally {
+      standsBusy = false;
+    }
   }
 
   let viewFor = $state<TableView | null>(null);
@@ -100,6 +133,19 @@
           </Button>
         {/if}
         <Button variant="outline" onclick={csv} disabled={all.length === missing.length}><Icon name="download" size={16} /> Links (CSV)</Button>
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger>
+            {#snippet child({ props })}
+              <Button {...props} variant="outline" disabled={all.length === missing.length || standsBusy} aria-busy={standsBusy}>
+                <Icon name="download" size={16} /> {standsBusy ? 'Preparing stands…' : 'Download stands'}
+              </Button>
+            {/snippet}
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content align="end">
+            <DropdownMenu.Item onSelect={() => downloadStands(0)}>For your printer (PDF)</DropdownMenu.Item>
+            <DropdownMenu.Item onSelect={() => downloadStands(3)}>For a print shop, 3 mm bleed (PDF)</DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>
             {#snippet child({ props })}
@@ -156,7 +202,7 @@
                       <DropdownMenu.Item onSelect={() => window.open(`${t.tenant}/tables/qr/print?ids=${x.id}`, '_blank', 'noopener')}>Print this table</DropdownMenu.Item>
                       {#if a.qrRotate}
                         <DropdownMenu.Separator />
-                        <DropdownMenu.Item class="text-destructive" onSelect={() => { rotateFor = x; rotateOpen = true; }}><Icon name="rotate" size={16} /> Rotate code…</DropdownMenu.Item>
+                        <DropdownMenu.Item class="text-destructive" onSelect={() => { rotateFor = x; rotateOpen = true; }}><Icon name="rotate" size={16} /> Reset links…</DropdownMenu.Item>
                       {/if}
                     </DropdownMenu.Content>
                   </DropdownMenu.Root>
@@ -176,10 +222,10 @@
 
 <ConfirmDialog
   bind:open={rotateOpen}
-  title="Rotate {rotateFor?.name}'s code?"
-  description="Printed codes for this table will stop working. Reprint and replace them."
-  confirmLabel="Rotate code"
-  cancelLabel="Keep code"
+  title="Reset {rotateFor?.name}'s links?"
+  description="Anyone holding an old link to this table, from an earlier scan or a code printed before short links, can no longer order with it. The printed code on the table keeps working."
+  confirmLabel="Reset links"
+  cancelLabel="Keep links"
   tone="destructive"
   busy={rotating}
   onConfirm={rotate}

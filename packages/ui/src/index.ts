@@ -101,6 +101,7 @@ export { default as Avatar } from './avatar/Avatar.svelte';
 export { default as Img } from './image/Img.svelte';
 export { toImageSource, type ImageInput, type ImageSource } from './image/image-source';
 export { default as QrCode } from './qr-code/QrCode.svelte';
+export { qrMatrix } from './qr-code/matrix';
 export { default as StatusBadge } from './badge/StatusBadge.svelte';
 export { badgeVariants, type BadgeTone } from './badge/variants';
 
