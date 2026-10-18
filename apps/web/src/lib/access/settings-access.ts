@@ -54,6 +54,8 @@ export function settingsAccess(context: BusinessContext, set: UiCapabilitySet): 
     payments: section('settings.payments.read', 'settings.payments.write'),
     tax: section('settings.tax.read', 'settings.tax.write'),
     'online-ordering': section('settings.onlineOrdering.read', 'settings.onlineOrdering.write'),
+    // GC3: the guest pages' look (STOREFRONT_EDITOR_ROLES: owners and managers).
+    'guest-pages': section('settings.storefront.read', 'settings.storefront.write'),
     'kitchen-stations': kitchen,
     // The public order board (BE-PUB-01): settings.display through the same
     // PATCH, MANAGER+; on every plan, not tied to the kds feature (D3).

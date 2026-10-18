@@ -503,6 +503,11 @@
         "reason": "role",
         "write": false
       },
+      "guest-pages": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
       "kitchen-stations": {
         "read": false,
         "reason": "feature_disabled",
