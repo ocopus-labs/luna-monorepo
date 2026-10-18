@@ -20,6 +20,9 @@ const esc = (v: string): string =>
 
 const mail = (address: string): string => `<a href="mailto:${esc(address)}">${esc(address)}</a>`;
 
+/** The public privacy request form in the web app (compliance PR-4). */
+const requestForm = (): string => `<a href="${esc(`${BRAND.appUrl}/privacy/request`)}">request form</a>`;
+
 /** Wraps `[Bracketed placeholder]` text so the draft's gaps stand out. */
 function markPlaceholders(html: string): string {
   return html.replace(/\[([A-Za-z][^\]<>]{2,200})\](?!\()/g, '<span class="placeholder">[$1]</span>');
@@ -89,7 +92,7 @@ export const SUBPROCESSOR_GROUPS = {
 /**
  * Fill the legal markdown's placeholders: brand (`{name}`, `{endorsed}`,
  * `{company}`), contacts (`{supportEmail}`, `{grievanceEmail}`,
- * `{securityEmail}`), the notice version, the notice period, the closing
+ * `{securityEmail}`), the privacy request form (`{requestForm}`), the notice version, the notice period, the closing
  * period and invoice term (`{closingDays}`, `{invoiceYears}`), and the
  * generated tables (`{retentionTable}`, `{subprocessorSummary}`). Anything in
  * `[Square brackets]` is a placeholder still to fill and is highlighted.
@@ -103,6 +106,7 @@ export function brandText(html: string): string {
     .replaceAll('{company}', BRAND.company)
     .replaceAll('{supportEmail}', mail(BRAND.supportEmail))
     .replaceAll('{grievanceEmail}', mail(CONFIG.grievanceEmail))
+    .replaceAll('{requestForm}', requestForm())
     .replaceAll('{securityEmail}', mail(CONFIG.securityEmail))
     .replaceAll('{noticeVersion}', CONSENT_POLICY_VERSION)
     .replaceAll('{noticeDays}', String(SUBPROCESSOR_NOTICE_DAYS))
