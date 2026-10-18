@@ -83,6 +83,8 @@ const DROPPED_REQUEST_HEADERS = [
   'true-client-ip',
   'x-resolved-client-ip',
   'authorization',
+  // A table menu's URL carries its QR token (`?t=`): never pass it on.
+  'referer',
 ];
 
 /** The headers the API gets for a forwarded guest request. */
@@ -127,13 +129,19 @@ const DROPPED_RESPONSE_HEADERS = [
   'access-control-expose-headers',
 ];
 
-/** The browser's copy of an API response's headers: cookies made host-only. */
+/**
+ * The browser's copy of an API response's headers: only guest cookies, made
+ * host-only; and nothing cached by a shared cache in front of the guest
+ * domain unless the API said so (guest answers carry contact details).
+ */
 export function guestResponseHeaders(upstream: Headers): Headers {
   const headers = new Headers(upstream);
   for (const name of DROPPED_RESPONSE_HEADERS) headers.delete(name);
   for (const cookie of upstream.getSetCookie()) {
-    headers.append('set-cookie', hostOnlyCookie(cookie));
+    const name = cookie.slice(0, Math.max(0, cookie.indexOf('='))).trim();
+    if (isGuestCookie(name)) headers.append('set-cookie', hostOnlyCookie(cookie));
   }
+  if (!headers.has('cache-control')) headers.set('cache-control', 'private, no-store');
   return headers;
 }
 
@@ -148,17 +156,31 @@ export async function forwardGuestApi(
 ): Promise<Response> {
   const target = new URL(`${url.pathname}${url.search}`, options.apiOrigin);
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
-  const upstream = await (options.fetch ?? fetch)(target, {
-    method: request.method,
-    headers: guestForwardHeaders(request, {
-      clientAddress: options.clientAddress,
-      protocol: url.protocol,
-      host: url.host,
-    }),
-    redirect: 'manual',
-    signal: request.signal,
-    ...(hasBody ? { body: request.body, duplex: 'half' } : {}),
-  } as RequestInit);
+  let upstream: Response;
+  try {
+    upstream = await (options.fetch ?? fetch)(target, {
+      method: request.method,
+      headers: guestForwardHeaders(request, {
+        clientAddress: options.clientAddress,
+        protocol: url.protocol,
+        host: url.host,
+      }),
+      redirect: 'manual',
+      signal: request.signal,
+      ...(hasBody ? { body: request.body, duplex: 'half' } : {}),
+    } as RequestInit);
+  } catch {
+    // The API is down or the guest went away: the same JSON shape a client
+    // reads for any API error, never an HTML page (nothing logged here).
+    return new Response(
+      JSON.stringify({
+        statusCode: 502,
+        message: ['We can’t reach the restaurant right now.'],
+        error: 'Bad Gateway',
+      }),
+      { status: 502, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } },
+    );
+  }
   return new Response(upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,

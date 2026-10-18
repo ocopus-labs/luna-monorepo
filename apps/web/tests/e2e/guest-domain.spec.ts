@@ -22,7 +22,10 @@ const SINGLE = process.env.E2E_SINGLE_ORIGIN ?? '';
 const API = process.env.E2E_API_URL ?? 'http://localhost:3000';
 
 test.describe.configure({ mode: 'serial' });
-test.skip(!GUEST || !APP || !SINGLE, 'needs E2E_GUEST_ORIGIN, E2E_APP_ORIGIN and E2E_SINGLE_ORIGIN');
+test.skip(
+  !GUEST || !APP || !SINGLE,
+  'needs E2E_GUEST_ORIGIN, E2E_APP_ORIGIN and E2E_SINGLE_ORIGIN',
+);
 
 let seed: QrSimpleSeed;
 let shortUrl: string;
@@ -46,7 +49,10 @@ async function order(page: Page, name: string, phone: string): Promise<void> {
   await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: 'Add Masala chai' }).first().click();
   await page.getByRole('button', { name: /View cart/ }).click();
-  await page.getByRole('dialog', { name: 'Your order' }).getByRole('button', { name: /Continue/ }).click();
+  await page
+    .getByRole('dialog', { name: 'Your order' })
+    .getByRole('button', { name: /Continue/ })
+    .click();
   await page.getByLabel('Name').fill(name);
   await page.getByLabel('Mobile number').fill(phone);
   await page.getByRole('button', { name: /Send order to the restaurant/ }).click();
@@ -67,7 +73,9 @@ test('the printed link is the short link on the guest origin', () => {
   expect(shortUrl).toMatch(new RegExp(`^${esc(GUEST)}/t/[0-9A-HJKMNP-TV-Z]{8}$`));
 });
 
-test('guest host: /t/<code> → short menu path → order → tracker, all same-origin', async ({ browser }) => {
+test('guest host: /t/<code> → short menu path → order → tracker, all same-origin', async ({
+  browser,
+}) => {
   const page = await guest(browser);
   const crossOrigin: string[] = [];
   page.on('request', (r) => {
@@ -77,7 +85,9 @@ test('guest host: /t/<code> → short menu path → order → tracker, all same-
   await page.goto(shortUrl);
   const table = tableAt(seed).tableNumber;
   await expect(page).toHaveURL(
-    new RegExp(`^${esc(GUEST)}/${esc(seed.slug)}/${esc(encodeURIComponent(table))}\\?t=[\\w-]{22}$`),
+    new RegExp(
+      `^${esc(GUEST)}/${esc(seed.slug)}/${esc(encodeURIComponent(table))}\\?t=[\\w-]{22}$`,
+    ),
   );
   await order(page, 'Ira', '9876500071');
   await expect(page).toHaveURL(new RegExp(`^${esc(GUEST)}/track/[^/?]+\\?placed=1$`));
@@ -145,7 +155,9 @@ test('guest host: staff pages and the staff API are not served', async ({ reques
 test('app host: the short link still opens the table (redirect flag off)', async ({ browser }) => {
   const page = await guest(browser);
   await page.goto(`${APP}/t/${code}`);
-  await expect(page).toHaveURL(new RegExp(`^${esc(APP)}/order/${esc(seed.slug)}/[^?]+\\?t=[\\w-]{22}$`));
+  await expect(page).toHaveURL(
+    new RegExp(`^${esc(APP)}/order/${esc(seed.slug)}/[^?]+\\?t=[\\w-]{22}$`),
+  );
   await expect(page.getByRole('button', { name: 'Add Masala chai' }).first()).toBeVisible();
   await page.context().close();
 });
@@ -164,5 +176,22 @@ test('single origin (guest env unset): /t/<code> → menu → order → tracker 
   // Short guest paths mean nothing here: a slug-only path is not the menu.
   const res = await page.request.get(`${SINGLE}/${seed.slug}`, { maxRedirects: 0 });
   expect(res.status()).not.toBe(200);
+  await page.context().close();
+});
+
+test('replacing the printed code retires the old one and the new one opens the table', async ({
+  browser,
+}) => {
+  const table = tableAt(seed);
+  const next = await seed.host.call<{ url: string }>(
+    'POST',
+    `/api/v1/business/${seed.host.business.id}/qr/table/${table.id}/reissue`,
+  );
+  expect(next.url).not.toBe(shortUrl);
+  const page = await guest(browser);
+  await page.goto(shortUrl);
+  await expect(page.getByRole('heading', { name: 'This QR code isn’t in use' })).toBeVisible();
+  await page.goto(next.url);
+  await expect(page).toHaveURL(new RegExp(`^${esc(GUEST)}/${esc(seed.slug)}/`));
   await page.context().close();
 });

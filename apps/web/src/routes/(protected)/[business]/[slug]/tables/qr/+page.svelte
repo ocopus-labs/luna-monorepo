@@ -1,7 +1,7 @@
 <script lang="ts">
   import { saveFile, saveText } from '$lib/files/save';
   import { publicEnv } from '$lib/env';
-  import { formatDateTime, generateMissingQrs, generateTableQr, rotateTableQr, type TableView } from '@ocopus/client-core';
+  import { formatDateTime, generateMissingQrs, generateTableQr, reissueTableQr, rotateTableQr, type TableView } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { Button, ConfirmDialog, CopyButton, DropdownMenu, EmptyState, ErrorState, Icon, IconButton, QrCode, Skeleton, toast } from '@ocopus/ui';
   import QrDialog from '$lib/tables/QrDialog.svelte';
@@ -68,6 +68,28 @@
       toast.error("Couldn't reset the links", { description: writeMessage(failure) });
     } finally {
       rotating = false;
+      refresh();
+    }
+  }
+
+  let reissueFor = $state<TableView | null>(null);
+  let reissueOpen = $state(false);
+  let reissuing = $state(false);
+  async function reissue() {
+    const x = reissueFor;
+    if (!x) return;
+    reissuing = true;
+    try {
+      await reissueTableQr(w.client, t.businessId, x.id);
+      reissueOpen = false;
+      toast.success(`New code for ${x.name}`, {
+        description: 'The code on the table no longer opens it. Print the new one.',
+        action: { label: 'Print new code', onClick: () => window.open(`${t.tenant}/tables/qr/print?ids=${x.id}`, '_blank', 'noopener') },
+      });
+    } catch (failure) {
+      toast.error("Couldn't replace the code", { description: writeMessage(failure) });
+    } finally {
+      reissuing = false;
       refresh();
     }
   }
@@ -208,6 +230,7 @@
                       {#if a.qrRotate}
                         <DropdownMenu.Separator />
                         <DropdownMenu.Item class="text-destructive" onSelect={() => { rotateFor = x; rotateOpen = true; }}><Icon name="rotate" size={16} /> Reset links…</DropdownMenu.Item>
+                        <DropdownMenu.Item class="text-destructive" onSelect={() => { reissueFor = x; reissueOpen = true; }}><Icon name="qr" size={16} /> Replace printed code…</DropdownMenu.Item>
                       {/if}
                     </DropdownMenu.Content>
                   </DropdownMenu.Root>
@@ -234,4 +257,15 @@
   tone="destructive"
   busy={rotating}
   onConfirm={rotate}
+/>
+
+<ConfirmDialog
+  bind:open={reissueOpen}
+  title="Replace {reissueFor?.name}'s printed code?"
+  description="The code on the table and every link to it stop working now. Print the new code and put it on the table. Use this if the code was copied or misused."
+  confirmLabel="Replace code"
+  cancelLabel="Keep code"
+  tone="destructive"
+  busy={reissuing}
+  onConfirm={reissue}
 />

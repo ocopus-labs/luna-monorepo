@@ -1,5 +1,6 @@
 import {
   SHORT_CODE_ALPHABET,
+  newShortCode,
   normalizeShortCode,
   shortTableUrl,
 } from './table-short-code';
@@ -56,5 +57,11 @@ describe('table short codes (PR D1)', () => {
     );
     process.env.GUEST_ORIGIN = 'https://luna.menu/';
     expect(shortTableUrl('K7Q2M9XD')).toBe('https://luna.menu/t/K7Q2M9XD');
+  });
+
+  it('newShortCode makes valid, varied codes', () => {
+    const codes = new Set(Array.from({ length: 500 }, () => newShortCode()));
+    expect(codes.size).toBe(500);
+    for (const c of codes) expect(normalizeShortCode(c)).toBe(c);
   });
 });

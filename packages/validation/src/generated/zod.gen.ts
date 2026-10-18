@@ -15440,6 +15440,11 @@ export const zQrControllerGenerateTableQrPath = z.object({
     tableId: z.string()
 });
 
+export const zQrControllerReissueTableQrPath = z.object({
+    businessId: z.string(),
+    tableId: z.string()
+});
+
 export const zQrControllerRotateTableQrPath = z.object({
     businessId: z.string(),
     tableId: z.string()

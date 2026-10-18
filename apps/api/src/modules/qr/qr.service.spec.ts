@@ -219,6 +219,58 @@ describe('QrService: stable table QR (BE-TBL-05) with short links (PR D1)', () =
   });
 });
 
+describe('QrService.reissueTableQr (replace the printed code)', () => {
+  it('issues a new short code and a new token; the old code no longer resolves', async () => {
+    const { service, db } = setup([table()]);
+    await service.generateTableQr('r-1', 't-1');
+    const oldToken = db.tables[0].qrToken;
+
+    const next = await service.reissueTableQr('r-1', 't-1', 'u-1');
+    expect(db.tables[0].shortCode).not.toBe('K7Q2M9XD');
+    expect(next.url).toBe(`${APP}/t/${db.tables[0].shortCode}`);
+    expect(db.tables[0].qrToken).not.toBe(oldToken);
+    expect(db.tables[0].qrCode.url).toBe(next.url);
+    await expect(service.resolveShortCode('K7Q2M9XD')).resolves.toBeNull();
+    await expect(
+      service.resolveShortCode(db.tables[0].shortCode),
+    ).resolves.toMatchObject({ token: db.tables[0].qrToken });
+    expect(db.audit).toEqual([
+      expect.objectContaining({
+        action: 'table.qr_reissued',
+        resourceId: 't-1',
+        restaurantId: 'r-1',
+        userId: 'u-1',
+      }),
+    ]);
+  });
+
+  it('rolls again when a new code is already taken', async () => {
+    const { service, prisma, db } = setup([table()]);
+    prisma.table.updateMany.mockRejectedValueOnce({ code: 'P2002' });
+    await service.reissueTableQr('r-1', 't-1', 'u-1');
+    expect(prisma.table.updateMany).toHaveBeenCalledTimes(2);
+    expect(db.tables[0].shortCode).not.toBe('K7Q2M9XD');
+  });
+
+  it('is scoped to the business and loses a concurrent change with 409', async () => {
+    const { service, prisma } = setup([table({ restaurantId: 'r-2' })]);
+    await expect(service.reissueTableQr('r-1', 't-1', 'u-1')).rejects.toThrow(
+      'Table not found',
+    );
+    const other = setup([table()]);
+    other.prisma.table.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(
+      other.service.reissueTableQr('r-1', 't-1', 'u-1'),
+    ).rejects.toThrow('changed on another device');
+    expect(prisma.table.updateMany).not.toHaveBeenCalled();
+    expect(other.prisma.table.updateMany.mock.calls[0][0].where).toEqual({
+      id: 't-1',
+      restaurantId: 'r-1',
+      qrToken: null,
+    });
+  });
+});
+
 describe('QrService.resolveShortCode (GET /public/qr/:code)', () => {
   const issued = (overrides: Row = {}) =>
     table({

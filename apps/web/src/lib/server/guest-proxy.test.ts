@@ -95,6 +95,46 @@ describe('cookies on the guest host', () => {
   });
 });
 
+describe('guest responses: defence in depth', () => {
+  it('passes only guest cookies back, and defaults to no shared caching', () => {
+    const upstream = new Headers();
+    upstream.append('set-cookie', 'session_token=staff; Domain=.x.in; Path=/');
+    upstream.append('set-cookie', 'customer.session_token=c; Domain=.x.in; Path=/');
+    upstream.append('set-cookie', 'qr_did=d; Path=/');
+    const out = guestResponseHeaders(upstream);
+    expect(out.getSetCookie()).toEqual(['customer.session_token=c; Path=/', 'qr_did=d; Path=/']);
+    expect(out.get('cache-control')).toBe('private, no-store');
+    const cached = new Headers({ 'cache-control': 'public, max-age=300' });
+    expect(guestResponseHeaders(cached).get('cache-control')).toBe('public, max-age=300');
+  });
+
+  it('never forwards the Referer (a table menu URL carries its QR token)', () => {
+    const req = new Request('https://luna.menu/api/v1/public/order/x/quote', {
+      headers: { referer: 'https://luna.menu/x/T1?t=secret-token' },
+    });
+    const h = guestForwardHeaders(req, {
+      clientAddress: null,
+      protocol: 'https:',
+      host: 'luna.menu',
+    });
+    expect(h.get('referer')).toBeNull();
+  });
+
+  it('answers a JSON 502 when the API is unreachable', async () => {
+    const url = new URL('https://luna.menu/api/v1/maintenance');
+    const res = await forwardGuestApi(new Request(url), url, {
+      apiOrigin: 'http://api.internal:3000',
+      clientAddress: null,
+      fetch: (async () => {
+        throw new TypeError('fetch failed');
+      }) as unknown as typeof fetch,
+    });
+    expect(res.status).toBe(502);
+    expect(res.headers.get('content-type')).toBe('application/json');
+    expect(await res.json()).toMatchObject({ statusCode: 502 });
+  });
+});
+
 describe('guestForwardHeaders: the guest address reaches the API, nothing else does', () => {
   it('sets x-forwarded-for to this server’s view of the client and drops every client claim', () => {
     const req = new Request('https://luna.menu/api/v1/public/order/x/place', {

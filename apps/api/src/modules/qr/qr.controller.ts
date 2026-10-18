@@ -141,6 +141,28 @@ export class QrController {
   }
 
   /**
+   * Replace the table's printed code (MANAGER+, audited `table.qr_reissued`):
+   * a new short link and a new token. The code on the table stops working at
+   * once; print the new one (PR D1).
+   */
+  @Post('table/:tableId/reissue')
+  @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('qr-ordering')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async reissueTableQr(
+    @Param('businessId') businessId: string,
+    @Param('tableId') tableId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.qrService.reissueTableQr(businessId, tableId, session.user.id);
+  }
+
+  /**
    * The stored code (link + image). MANAGER+, like generate and rotate: the
    * link carries the table's QR token, which lets a phone order on the table.
    */

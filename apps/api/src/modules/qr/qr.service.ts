@@ -17,7 +17,12 @@ import {
 import { settingsVersionOf } from '@ocopus/domain';
 import * as QRCode from 'qrcode';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { normalizeShortCode, shortTableUrl } from 'src/lib/tables';
+import {
+  newShortCode,
+  normalizeShortCode,
+  shortTableUrl,
+} from 'src/lib/tables';
+import { isUniqueViolation } from 'src/lib/common/utils/idempotency.util';
 import type { UpiSettings, QrCodeResult } from './interfaces';
 import { DEFAULT_UPI_SETTINGS } from './interfaces';
 
@@ -312,6 +317,76 @@ export class QrService {
     this.notifyTable(businessId, tableId, table.status);
 
     return { dataUrl: written.dataUrl, url: written.url };
+  }
+
+  /**
+   * Replace a table's printed code (MANAGER+, audited `table.qr_reissued`):
+   * a new short code **and** a new token, in one conditional write. The
+   * code on the table (and every link from it) stops working at once; the
+   * table needs the new code printed. For a stand that was photographed and
+   * misused. Resetting links ({@link rotateTableQr}) never does this.
+   */
+  async reissueTableQr(
+    businessId: string,
+    tableId: string,
+    userId: string,
+  ): Promise<{ dataUrl: string; url: string }> {
+    const table = await this.prisma.table.findFirst({
+      where: { id: tableId, restaurantId: businessId },
+      select: QrService.QR_TABLE_SELECT,
+    });
+    if (!table) throw new NotFoundException('Table not found');
+
+    let written: { url: string; dataUrl: string } | null = null;
+    for (let attempt = 0; attempt < 5 && !written; attempt++) {
+      const shortCode = newShortCode();
+      const qrToken = this.newQrToken();
+      const url = shortTableUrl(shortCode);
+      const dataUrl = await this.qrImage(url);
+      try {
+        const res = await this.prisma.table.updateMany({
+          where: {
+            id: table.id,
+            restaurantId: businessId,
+            qrToken: table.qrToken,
+          },
+          data: {
+            shortCode,
+            qrToken,
+            qrCode: {
+              url,
+              dataUrl,
+              generatedAt: new Date().toISOString(),
+            } as object,
+          },
+        });
+        if (res.count !== 1) {
+          throw new ConflictException(
+            'This QR code was just changed on another device. Refresh and try again.',
+          );
+        }
+        written = { url, dataUrl };
+      } catch (err) {
+        // A code already in use (40 random bits: practically never): roll again.
+        if (!isUniqueViolation(err)) throw err;
+      }
+    }
+    if (!written) {
+      throw new ConflictException('Could not issue a new code. Try again.');
+    }
+
+    await this.prisma.auditLog.create({
+      data: {
+        restaurantId: businessId,
+        userId,
+        action: 'table.qr_reissued',
+        resource: 'table',
+        resourceId: tableId,
+        details: { tableNumber: table.tableNumber } as object,
+      },
+    });
+    this.notifyTable(businessId, tableId, table.status);
+    return written;
   }
 
   private notifyTable(

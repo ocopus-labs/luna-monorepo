@@ -89,7 +89,13 @@ export const handle: Handle = async ({ event, resolve }) => {
     isWaitlist;
   response.headers.set(
     'referrer-policy',
-    isTracker ? 'no-referrer' : 'strict-origin-when-cross-origin',
+    isTracker
+      ? 'no-referrer'
+      : // A table menu's URL carries its QR token (`?t=`): only the origin
+        // ever goes out as a referrer, even to its own server.
+        isStore
+        ? 'strict-origin'
+        : 'strict-origin-when-cross-origin',
   );
   if (
     isStore ||

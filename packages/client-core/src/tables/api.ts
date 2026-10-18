@@ -443,7 +443,19 @@ export async function generateMissingQrs(client: PolicyClient, businessId: strin
     : 0;
 }
 
-/** BE-TBL-05: a new URL for one table, on explicit request. */
+/**
+ * PR D1: replace a table's printed code (a new short link and a new token).
+ * The code on the table stops working at once; print the new one.
+ */
+export async function reissueTableQr(client: PolicyClient, businessId: string, tableId: string): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/qr/table/{tableId}/reissue', {
+      params: { path: { businessId, tableId } },
+    }),
+  );
+}
+
+/** BE-TBL-05: a new token for one table, on explicit request (the short link stays). */
 export async function rotateTableQr(client: PolicyClient, businessId: string, tableId: string): Promise<void> {
   await unwrap(
     client.api.POST('/api/v1/business/{businessId}/qr/table/{tableId}/rotate', {

@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 778,
+  "routeCount": 779,
   "routes": [
     {
       "method": "GET",
@@ -13803,6 +13803,34 @@
       "routePath": "/business/:businessId/qr/table/:tableId",
       "controller": "QrController",
       "handler": "generateTableQr",
+      "file": "src/modules/qr/qr.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "qr-ordering"
+      ],
+      "plan": "qr-ordering",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/qr/table/:tableId/reissue",
+      "routePath": "/business/:businessId/qr/table/:tableId/reissue",
+      "controller": "QrController",
+      "handler": "reissueTableQr",
       "file": "src/modules/qr/qr.controller.ts",
       "mounted": true,
       "public": false,

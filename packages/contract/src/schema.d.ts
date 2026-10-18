@@ -7349,6 +7349,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/qr/table/{tableId}/reissue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the table's printed code (MANAGER+, audited `table.qr_reissued`):
+         *     a new short link and a new token. The code on the table stops working at
+         *     once; print the new one (PR D1).
+         */
+        post: operations["QrController_reissueTableQr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/qr/table/{tableId}/rotate": {
         parameters: {
             query?: never;
@@ -35062,6 +35083,26 @@ export interface operations {
         requestBody?: never;
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    QrController_reissueTableQr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                tableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,3 +1,4 @@
+import { randomBytes } from 'crypto';
 import { guestOrigin } from 'src/lib/common/utils/frontend-url.util';
 
 /**
@@ -32,4 +33,21 @@ export function normalizeShortCode(raw: unknown): string | null {
 /** The printed link for a table: `<GUEST_ORIGIN>/t/<code>`. */
 export function shortTableUrl(shortCode: string): string {
   return `${guestOrigin()}/t/${shortCode}`;
+}
+
+/**
+ * A fresh random code (40 bits from the CSPRNG), the same shape the database
+ * default makes. Uniqueness is the unique index's job: callers retry on a
+ * collision. Used when a manager replaces a table's printed code.
+ */
+export function newShortCode(): string {
+  const bytes = randomBytes(5);
+  let v = 0n;
+  for (const b of bytes) v = (v << 8n) | BigInt(b);
+  let code = '';
+  for (let i = 0; i < SHORT_CODE_LENGTH; i++) {
+    code = SHORT_CODE_ALPHABET[Number(v & 31n)] + code;
+    v >>= 5n;
+  }
+  return code;
 }
