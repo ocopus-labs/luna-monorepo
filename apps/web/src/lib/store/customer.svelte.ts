@@ -16,7 +16,7 @@ import {
 } from '@ocopus/client-core';
 import { END_CUSTOMER_NOTICE_VERSION } from '@ocopus/domain/browser';
 import { goToMaintenance } from '$lib/display/public-client';
-import { publicEnv } from '$lib/env';
+import { guestApiBase } from '$lib/guest-host';
 
 /**
  * The end customer on the storefront (PRD 06 §5.4). Customer Better Auth
@@ -53,7 +53,7 @@ let client: PolicyClient | undefined;
  */
 export function storeClient(): PolicyClient {
   client ??= createCustomerClient({
-    baseUrl: publicEnv().PUBLIC_API_BASE,
+    baseUrl: guestApiBase(),
     // A random per-browser id for QR limits and spam blocks (BE-OO-27).
     headers: { 'x-device-id': storeDeviceId(browserStorage()) },
     onUnauthorized: () => {
@@ -134,7 +134,7 @@ export async function refuseUnderAge(): Promise<string> {
 
 export async function loadCustomer(): Promise<void> {
   try {
-    customer.user = await getCustomerSession(publicEnv().PUBLIC_API_BASE);
+    customer.user = await getCustomerSession(guestApiBase());
   } catch {
     customer.user = null;
   } finally {
@@ -161,7 +161,7 @@ export async function loadCustomer(): Promise<void> {
 export async function signInWithGoogle(returnPath: string, fallback: string): Promise<void> {
   const target = safeReturnTo(returnPath, fallback);
   const url = await startGoogleSignIn(
-    publicEnv().PUBLIC_API_BASE,
+    guestApiBase(),
     `${window.location.origin}${target}`,
   );
   window.location.assign(url);
@@ -170,7 +170,7 @@ export async function signInWithGoogle(returnPath: string, fallback: string): Pr
 /** Sign out (ONL-FR-59): the session, pending attempts and the in-memory profile. Carts stay. */
 export async function signOutCustomer(): Promise<void> {
   try {
-    await customerSignOut(publicEnv().PUBLIC_API_BASE);
+    await customerSignOut(guestApiBase());
   } finally {
     clearCustomerAttempts(browserStorage());
     customer.user = null;

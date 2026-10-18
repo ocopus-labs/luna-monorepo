@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { storePath } from '$lib/guest-host';
   import {
     Alert,
     Button,
@@ -52,7 +53,7 @@
   const config = $derived(store.config);
   const { cart, slug } = store;
   const currency = $derived(config.business.currency);
-  const menuHref = `/order-online/${slug}`;
+  const menuHref = storePath(`/order-online/${slug}`);
   const attempts = attemptStore(browserStorage(), `online:${slug}`);
 
   let name = $state('');
@@ -275,11 +276,11 @@
     if (!a.orderId || !a.trackingToken) return;
     if (a.gateway === 'cash') {
       attempts.clear();
-      await goto(`${trackerPath(a.trackingToken)}?placed=1`);
+      await goto(storePath(`${trackerPath(a.trackingToken)}?placed=1`));
       return;
     }
     if (a.gateway === 'dodo') {
-      const returnUrl = `${window.location.origin}${trackerPath(a.trackingToken)}?return=dodo`;
+      const returnUrl = `${window.location.origin}${storePath(`${trackerPath(a.trackingToken)}?return=dodo`)}`;
       try {
         const url = await startDodoCheckout(storeClient(), a.trackingToken, returnUrl);
         if (url) {
@@ -289,7 +290,7 @@
       } catch {
         /* fall through to the tracker */
       }
-      await goto(`${trackerPath(a.trackingToken)}?payment=failed`);
+      await goto(storePath(`${trackerPath(a.trackingToken)}?payment=failed`));
       return;
     }
     // Razorpay
@@ -352,7 +353,7 @@
         }),
       );
       attempts.clear();
-      await goto(`${trackerPath(token)}?paid=1`);
+      await goto(storePath(`${trackerPath(token)}?paid=1`));
     } catch (err) {
       // Delayed (ONL-FR-34/35): never offer to pay again; the tracker confirms.
       confirming = false;
@@ -362,7 +363,7 @@
         handlePlaceError(err);
         return;
       }
-      await goto(`${trackerPath(token)}?return=razorpay`);
+      await goto(storePath(`${trackerPath(token)}?return=razorpay`));
     }
   }
 
@@ -466,7 +467,7 @@
               <p>It stays open for 30 minutes. If money already left your account, don’t pay again.</p>
               {#snippet actions()}
                 <Button size="sm" onclick={resumePayment}>Pay now</Button>
-                <Button size="sm" variant="outline" href={trackerPath(pending!.trackingToken!)}>View order</Button>
+                <Button size="sm" variant="outline" href={storePath(trackerPath(pending!.trackingToken!))}>View order</Button>
               {/snippet}
             </Alert>
           </section>

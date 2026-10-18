@@ -8,7 +8,7 @@ import {
   type PolicyClient,
 } from '@ocopus/client-core';
 import { browser } from '$app/environment';
-import { publicEnv } from '$lib/env';
+import { guestApiBase } from '$lib/guest-host';
 
 let board: PolicyClient | undefined;
 let plain: PolicyClient | undefined;
@@ -24,9 +24,9 @@ let tracker: PolicyClient | undefined;
 export function boardClient(): PolicyClient {
   // Only a browser has a device: during SSR the component builds a client
   // too (unused there), and a server-wide singleton must not carry an id.
-  if (!browser) return createPublicClient({ baseUrl: publicEnv().PUBLIC_API_BASE });
+  if (!browser) return createPublicClient({ baseUrl: guestApiBase() });
   board ??= createPublicClient({
-    baseUrl: publicEnv().PUBLIC_API_BASE,
+    baseUrl: guestApiBase(),
     headers: { [BOARD_DEVICE_HEADER]: boardDeviceId(browserStorage()) },
   });
   return board;
@@ -37,7 +37,7 @@ export function boardClient(): PolicyClient {
  * page's own probe): no cookies, no 401 policy, no navigation.
  */
 export function publicClient(): PolicyClient {
-  plain ??= createPublicClient({ baseUrl: publicEnv().PUBLIC_API_BASE });
+  plain ??= createPublicClient({ baseUrl: guestApiBase() });
   return plain;
 }
 
@@ -47,7 +47,7 @@ export function publicClient(): PolicyClient {
  */
 export function publicTrackerClient(): PolicyClient {
   tracker ??= createPublicClient({
-    baseUrl: publicEnv().PUBLIC_API_BASE,
+    baseUrl: guestApiBase(),
     onMaintenance: goToMaintenance,
   });
   return tracker;

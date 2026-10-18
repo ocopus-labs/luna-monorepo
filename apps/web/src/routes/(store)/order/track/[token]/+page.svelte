@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { page } from '$app/state';
+  import { storePath } from '$lib/guest-host';
   import {
     Alert,
     Button,
@@ -342,7 +343,7 @@
       const url = await startDodoCheckout(
         storeClient(),
         token,
-        `${window.location.origin}${trackerPath(token)}?return=dodo`,
+        `${window.location.origin}${storePath(`${trackerPath(token)}?return=dodo`)}`,
       );
       if (url) window.location.assign(url);
       else actionError = 'Online payment isn’t available right now. Pay at the restaurant.';
@@ -491,7 +492,7 @@
       >
         {#snippet actions()}
           {#if expired?.slug}
-            <Button variant="outline" class="rounded-full" href={`/order-online/${expired.slug}`}
+            <Button variant="outline" class="rounded-full" href={storePath(`/order-online/${expired.slug}`)}
               >Order again</Button
             >
           {/if}
@@ -997,7 +998,7 @@
             <Button variant="link" class="h-11 px-0" href={menuHref}>Order more</Button>
           {/if}
           {#if order.isTerminal && order.business && !tableQr}
-            <Button variant="link" class="h-11 px-0" href={`/order-online/${order.business.slug}`}
+            <Button variant="link" class="h-11 px-0" href={storePath(`/order-online/${order.business.slug}`)}
               >Order again</Button
             >
           {/if}
