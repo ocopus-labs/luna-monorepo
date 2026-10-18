@@ -33,7 +33,8 @@
     "i18n:check": "node scripts/check-messages.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "node scripts/check-messages.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "i18n:add": "node scripts/add-messages.mjs"
   },
   "devDependencies": {
     "@inlang/paraglide-js": "2.29.0",

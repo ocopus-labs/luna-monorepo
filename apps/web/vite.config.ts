@@ -1,10 +1,16 @@
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
-import { paraglideOptions } from '@ocopus/i18n/paraglide.options';
+import { paraglideOptions, pseudoLocale } from '@ocopus/i18n/paraglide.options';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { swHeaders } from './sw-headers.js';
+
+// The en-XA pseudo-locale (`I18N_PSEUDO=1`) is for `vite dev` and the
+// Playwright overflow smoke only; a shipped build must never carry it.
+if (pseudoLocale && process.argv.includes('build')) {
+  throw new Error('I18N_PSEUDO=1 is for vite dev only; unset it to build.');
+}
 
 // Dev only: the browser calls the API same-origin (`PUBLIC_API_BASE` empty) and
 // Vite forwards /api/** (REST, Better Auth at /api/auth, customer auth) to it.

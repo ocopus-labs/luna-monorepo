@@ -13,7 +13,10 @@
       "shipped": true,
       "description": "The app shell: rail, bottom nav, More sheet, switcher, user menu, notices."
     },
-    "nav": { "shipped": true, "description": "Nav item and group labels." },
+    "nav": {
+      "shipped": true,
+      "description": "Nav item and group labels."
+    },
     "error": {
       "shipped": true,
       "description": "Error pages and the status sentences."
@@ -32,11 +35,51 @@
     },
     "device": {
       "shipped": true,
-      "description": "Account › This device (the language override)."
+      "description": "This device: the language override, kiosk lock, desktop settings, saved data."
     },
     "account": {
       "shipped": true,
       "description": "Account settings (the language preference)."
+    },
+    "pos": {
+      "shipped": true,
+      "description": "The POS till: menu, ticket, bill panel, modifiers, discounts, customer and coupon sheets, success."
+    },
+    "pay": {
+      "shipped": true,
+      "description": "Taking payment: the payment panel, tenders, gateway states."
+    },
+    "kds": {
+      "shipped": true,
+      "description": "The kitchen display: board, tickets, bump."
+    },
+    "tables": {
+      "shipped": true,
+      "description": "Tables: floor plan, editor, table details, reservations, waitlist, QR codes; table status words."
+    },
+    "orders": {
+      "shipped": true,
+      "description": "Orders: lists, order detail, refunds, approvals, history; order, item, payment and refund status words."
+    },
+    "captain": {
+      "shipped": true,
+      "description": "The captain (waiter) screen."
+    },
+    "calls": {
+      "shipped": true,
+      "description": "Service calls: guest calls for the waiter or the bill."
+    },
+    "offline": {
+      "shipped": true,
+      "description": "Offline: banner, sync sheet, offline orders and cash, manager approvals, offline review, device PIN."
+    },
+    "pwa": {
+      "shipped": true,
+      "description": "Install hints, the app section, device push."
+    },
+    "err": {
+      "shipped": true,
+      "description": "API error codes as sentences (err_<code>), shown by toPresentedError when the UI is not English or the server sent no message."
     }
   },
   "dynamic": []
