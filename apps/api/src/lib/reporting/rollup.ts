@@ -84,10 +84,11 @@ const MAX_LIVE_RUNS = 8;
  *
  * `{ savepoint: false }` (perf PR 2) is one statement instead of three
  * round-trips, for the interactive hot paths (POS order create, a staff
- * payment): inside a transaction a failure then fails that request, which
- * the till retries; nothing has been captured yet. Outside a transaction a
- * failure is logged and swallowed either way. A client without
- * `$executeRaw` (a unit-test double) is a no-op.
+ * payment), always inside their transaction: a failure fails that request,
+ * which the till retries; nothing has been captured yet. (A Prisma
+ * interactive-transaction client can't be told from the root client, so the
+ * caller says which form it wants.) A client without `$executeRaw` (a
+ * unit-test double) is a no-op.
  */
 export async function markOrderSalesDays(
   db: unknown,
@@ -100,9 +101,7 @@ export async function markOrderSalesDays(
   if (typeof run !== 'function') return;
   const exec = (q: Prisma.Sql) => Promise.resolve(run.call(db, q));
   const ids = [...new Set(orderIds.filter(Boolean))];
-  const inTransaction =
-    typeof (db as { $transaction?: unknown }).$transaction !== 'function';
-  if (opts.savepoint === false && inTransaction) {
+  if (opts.savepoint === false) {
     await exec(markSql(restaurantId, ids, now));
     return;
   }

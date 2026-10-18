@@ -789,15 +789,6 @@ describe('markOrderSalesDays (the in-transaction marker)', () => {
     expect(days).toContain('2026-11-05');
   });
 
-  it('outside a transaction (the root client) a failing insert is logged, never thrown', async () => {
-    const root = { ...clientOf(db), $transaction: async () => undefined };
-    await expect(
-      markOrderSalesDays(root, 'r-bad', ['sale'], new Date(), {
-        savepoint: false,
-      }),
-    ).resolves.toBeUndefined();
-  });
-
   it('a client without $executeRaw (a unit-test double) is a no-op', async () => {
     await expect(
       markOrderSalesDays({ order: {} }, R, ['sale']),
