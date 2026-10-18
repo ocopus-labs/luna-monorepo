@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 765,
+  "routeCount": 777,
   "routes": [
     {
       "method": "GET",
@@ -1049,6 +1049,34 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "PUT",
+      "path": "/api/v1/admin/businesses/:id/legal-hold",
+      "routePath": "/admin/businesses/:id/legal-hold",
+      "controller": "AdminLegalHoldController",
+      "handler": "setLegalHold",
+      "file": "src/modules/privacy-request/privacy-request.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 10
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/admin/businesses/:id/orders",
       "routePath": "/admin/businesses/:id/orders",
@@ -1587,6 +1615,98 @@
       "controller": "AdminController",
       "handler": "createPlanVersion",
       "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/privacy-requests",
+      "routePath": "/admin/privacy-requests",
+      "controller": "AdminPrivacyRequestController",
+      "handler": "list",
+      "file": "src/modules/privacy-request/privacy-request.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/privacy-requests",
+      "routePath": "/admin/privacy-requests",
+      "controller": "AdminPrivacyRequestController",
+      "handler": "create",
+      "file": "src/modules/privacy-request/privacy-request.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/privacy-requests/:id",
+      "routePath": "/admin/privacy-requests/:id",
+      "controller": "AdminPrivacyRequestController",
+      "handler": "get",
+      "file": "src/modules/privacy-request/privacy-request.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/privacy-requests/:id",
+      "routePath": "/admin/privacy-requests/:id",
+      "controller": "AdminPrivacyRequestController",
+      "handler": "update",
+      "file": "src/modules/privacy-request/privacy-request.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,
@@ -13143,6 +13263,84 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/privacy-requests",
+      "routePath": "/business/:businessId/privacy-requests",
+      "controller": "BusinessPrivacyRequestController",
+      "handler": "list",
+      "file": "src/modules/privacy-request/privacy-request.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/privacy-requests/:id",
+      "routePath": "/business/:businessId/privacy-requests/:id",
+      "controller": "BusinessPrivacyRequestController",
+      "handler": "get",
+      "file": "src/modules/privacy-request/privacy-request.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/privacy-requests/:id",
+      "routePath": "/business/:businessId/privacy-requests/:id",
+      "controller": "BusinessPrivacyRequestController",
+      "handler": "update",
+      "file": "src/modules/privacy-request/privacy-request.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/purchase-orders",
       "routePath": "/business/:businessId/purchase-orders",
       "controller": "PurchaseOrderController",
@@ -18382,6 +18580,66 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/privacy/requests",
+      "routePath": "/privacy/requests",
+      "controller": "PublicPrivacyRequestController",
+      "handler": "submit",
+      "file": "src/modules/privacy-request/privacy-request.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 10000,
+          "limit": 2
+        },
+        "medium": {
+          "ttl": 3600000,
+          "limit": 10
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/privacy/requests/:id/verify",
+      "routePath": "/privacy/requests/:id/verify",
+      "controller": "PublicPrivacyRequestController",
+      "handler": "verify",
+      "file": "src/modules/privacy-request/privacy-request.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 10000,
+          "limit": 5
+        },
+        "medium": {
+          "ttl": 3600000,
+          "limit": 30
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/public/business/:slug/privacy",
       "routePath": "/public/business/:slug/privacy",
@@ -19512,6 +19770,27 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "GET",
+      "path": "/api/v1/users/me/export",
+      "routePath": "/users/me/export",
+      "controller": "AuthController",
+      "handler": "exportStatus",
+      "file": "src/modules/auth/auth.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/users/me/export",
       "routePath": "/users/me/export",
@@ -19528,7 +19807,38 @@
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
-      "throttle": null,
+      "throttle": {
+        "medium": {
+          "ttl": 3600000,
+          "limit": 5
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/users/me/export/:id/download",
+      "routePath": "/users/me/export/:id/download",
+      "controller": "AuthController",
+      "handler": "downloadExport",
+      "file": "src/modules/auth/auth.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 10
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },

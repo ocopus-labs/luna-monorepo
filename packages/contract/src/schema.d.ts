@@ -725,6 +725,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/businesses/{id}/legal-hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or clear a legal hold: no audit purge or offboarding until it ends */
+        put: operations["AdminLegalHoldController_setLegalHold"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/businesses/{id}/orders": {
         parameters: {
             query?: never;
@@ -1045,6 +1062,40 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/privacy-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Privacy requests, newest first, with their deadlines */
+        get: operations["AdminPrivacyRequestController_list"];
+        put?: never;
+        /** Log a request that arrived by email, phone or in person */
+        post: operations["AdminPrivacyRequestController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/privacy-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminPrivacyRequestController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["AdminPrivacyRequestController_update"];
         trace?: never;
     };
     "/api/v1/admin/revenue-breakdown": {
@@ -7073,6 +7124,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/privacy-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BusinessPrivacyRequestController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/privacy-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BusinessPrivacyRequestController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["BusinessPrivacyRequestController_update"];
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/purchase-orders": {
         parameters: {
             query?: never;
@@ -9747,6 +9830,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/privacy/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a privacy request; emails a code to confirm it */
+        post: operations["PublicPrivacyRequestController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the emailed code; starts the clock and routes the request */
+        post: operations["PublicPrivacyRequestController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/business/{slug}/privacy": {
         parameters: {
             query?: never;
@@ -10477,10 +10594,37 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The newest data export and its status. */
+        get: operations["AuthController_exportStatus"];
         put?: never;
-        /** Export all user data (GDPR Article 20 — Data Portability) */
+        /**
+         * Ask for a copy of all account data (GDPR Art. 15/20, DPDP s.11;
+         *     compliance PR-4). 202: the ZIP is built in the background and a link
+         *     that works for 24 hours is emailed. Asking again while one is being
+         *     prepared returns that one.
+         */
         post: operations["AuthController_exportData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/export/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the ZIP: only for the signed-in owner of the export, with the
+         *     token from the emailed link, before it expires (404 / 410 / 409
+         *     `DATA_EXPORT_*`). Audited.
+         */
+        get: operations["AuthController_downloadExport"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10993,6 +11137,11 @@ export interface components {
             /** Format: date-time */
             featureGraceExpiresAt: string | null;
             id: string;
+            /**
+             * Format: date-time
+             * @description While in the future: no audit purge and no offboarding (compliance PR-3/PR-4).
+             */
+            legalHoldUntil: string | null;
             liveSubscriptionId: string | null;
             /** @description Cloudinary URL of the business logo, or null. */
             logo: string | null;
@@ -13741,6 +13890,25 @@ export interface components {
             startDate: string;
             type: string;
         };
+        CreateLoggedPrivacyRequestDto: {
+            /** @description The restaurant answering as fiduciary (a guest's request). */
+            businessId?: string;
+            /** @enum {string} */
+            channel: "email" | "admin" | "phone" | "self_service" | "web_form" | "in_person";
+            /** @enum {string} */
+            kind: "access" | "correction" | "erasure" | "grievance" | "nomination";
+            /** @description When it arrived; default now. The deadline runs from here. */
+            receivedAt?: string;
+            /** @enum {string} */
+            regime?: "dpdp" | "gdpr";
+            /**
+             * @description users.id, end_customers.id or customers.id when known. Must contain a
+             *     letter, so a phone number can't be typed in: the ledger holds ids only.
+             */
+            subjectId?: string;
+            /** @enum {string} */
+            subjectKind: "unknown" | "staff" | "end_customer" | "guest";
+        };
         CreateMenuItemDto: {
             /** @description Unique within the business (409 on a duplicate). */
             barcode?: string | null;
@@ -13983,6 +14151,21 @@ export interface components {
             priceMonthly?: number;
             /** @description Why: goes on the platform audit (3 to 500 characters). */
             reason: string;
+        };
+        CreatePrivacyRequestDto: {
+            /** Format: email */
+            email: string;
+            /** @description They are in the EU or UK: GDPR's one month applies instead of DPDP's 90 days. */
+            inEuOrUk?: boolean;
+            /** @enum {string} */
+            kind: "access" | "correction" | "erasure" | "grievance" | "nomination";
+            /** @description What they want; sealed at rest, shown only to whoever handles it. */
+            message: string;
+            name?: string;
+            /** @description The restaurant they mean, as they know it (name or the link's slug). Empty: Luna. */
+            restaurant?: string;
+            /** @description Left empty by people; bots fill it (the request is dropped silently). */
+            website?: string;
         };
         CreatePromotionDto: {
             active?: boolean;
@@ -14303,6 +14486,8 @@ export interface components {
             business: string | null;
             consent: components["schemas"]["CustomerConsentListResponseDto"];
             couponRedemptions: Record<string, never>[];
+            /** @description Delivery contact copies of the guest's orders. */
+            deliveries: Record<string, never>[];
             exportedAt: string;
             loyalty: {
                 [key: string]: unknown;
@@ -14313,6 +14498,14 @@ export interface components {
             profile: {
                 [key: string]: unknown;
             };
+            /** @description Where receipts were sent. */
+            receipts: Record<string, never>[];
+            /** @description The ledger request this export closed or recorded (compliance PR-4). */
+            requestReference: string | null;
+            /** @description Reservations found by the guest's phone (compliance PR-4). */
+            reservations: Record<string, never>[];
+            /** @description Waitlist entries found by the guest's phone. */
+            waitlist: Record<string, never>[];
         };
         CustomerEmailConsentDto: {
             source: string;
@@ -14588,12 +14781,35 @@ export interface components {
             /** @description Tests left today (3 a day). */
             remainingToday: number;
         };
+        DataExportJobDto: {
+            /** Format: date-time */
+            completedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            downloadedAt: string | null;
+            /** @description An error code when `failed`. */
+            error: string | null;
+            /**
+             * Format: date-time
+             * @description When the emailed link stops working and the file is deleted.
+             */
+            expiresAt: string | null;
+            id: string;
+            sizeBytes: number | null;
+            /** @description queued | running | ready | failed | expired */
+            status: string;
+        };
         DataExportResponseDto: {
-            /** @description The export document; save it as JSON. */
-            data: {
-                [key: string]: unknown;
-            };
+            /** @description The export being prepared; the link to the ZIP is emailed when it is ready. */
+            job: components["schemas"]["DataExportJobDto"];
             message: string;
+            /** @description True when an export already being prepared was returned instead of a new one. */
+            reused: boolean;
+        };
+        DataExportStatusResponseDto: {
+            /** @description The newest export, or null when none was asked for. */
+            job: components["schemas"]["DataExportJobDto"] | null;
         };
         DeleteSavedReportResponseDto: {
             message: string;
@@ -15013,16 +15229,29 @@ export interface components {
         EraseCustomerDto: {
             /** @description The customer's name typed exactly (422 `ERASE_CONFIRMATION_MISMATCH`). */
             confirmName: string;
+            /**
+             * Format: uuid
+             * @description The open privacy request this erase answers (compliance PR-4); closed by it.
+             */
+            requestId?: string;
         };
         EraseResultResponseDto: {
             consentsWithdrawn: number;
             customerId: string;
             deliveries: number;
             erased: boolean;
+            /** @description 1 when the buyer's GSTIN stays for invoices inside their term. */
+            gstinsKept: number;
             orders: number;
             payments: number;
             pointsZeroed: number;
             receipts: number;
+            /** @description The ledger request this erase closed or recorded (compliance PR-4). */
+            requestReference: string | null;
+            reservations: number;
+            /** @description Orders whose invoice kept the recipient's name and address (CGST Rule 46). */
+            statutoryInvoicesKept: number;
+            waitlist: number;
         };
         ExpectedSettingsVersionsDto: {
             appearance?: number;
@@ -16147,6 +16376,11 @@ export interface components {
         LeaveRequestResponseDto: {
             leaveRequest: components["schemas"]["LeaveRequestDto"];
             message: string;
+        };
+        LegalHoldResponseDto: {
+            businessId: string;
+            /** Format: date-time */
+            legalHoldUntil: string | null;
         };
         LiveErrorDto: {
             message: string;
@@ -18144,6 +18378,112 @@ export interface components {
         PreviewSegmentDto: {
             rules: components["schemas"]["SegmentRulesDto"];
         };
+        PrivacyRequestClockDto: {
+            alertAt: string | null;
+            daysRemaining: number | null;
+            dueAt: string | null;
+            /** @description not_started | on_track | alert | overdue | closed */
+            state: string;
+        };
+        PrivacyRequestContactDto: {
+            email: string | null;
+            message: string | null;
+            name: string | null;
+            /** @description The restaurant they named, as typed. */
+            restaurantHint: string | null;
+            /** Format: date-time */
+            verifiedAt: string | null;
+        };
+        PrivacyRequestDetailDto: {
+            /** Format: date-time */
+            alertSentAt: string | null;
+            auditRef: string | null;
+            businessName: string | null;
+            channel: string;
+            clock: components["schemas"]["PrivacyRequestClockDto"];
+            /** Format: date-time */
+            closedAt: string | null;
+            contact: components["schemas"]["PrivacyRequestContactDto"] | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            dueAt: string | null;
+            handledBy: string | null;
+            id: string;
+            kind: string;
+            /** Format: date-time */
+            receivedAt: string | null;
+            reference: string;
+            regime: string;
+            resolution: string | null;
+            restaurantId: string | null;
+            status: string;
+            subjectId: string | null;
+            subjectKind: string;
+        };
+        PrivacyRequestListDto: {
+            /** Format: date-time */
+            asOf: string;
+            data: components["schemas"]["PrivacyRequestRowDto"][];
+            limit: number;
+            /** @description Open or in progress, whatever the filters. */
+            openCount: number;
+            /** @description Past their deadline and still open, whatever the filters. */
+            overdueCount: number;
+            page: number;
+            total: number;
+            totalPages: number;
+        };
+        PrivacyRequestResponseDto: {
+            request: components["schemas"]["PrivacyRequestDetailDto"];
+        };
+        PrivacyRequestRowDto: {
+            /** Format: date-time */
+            alertSentAt: string | null;
+            businessName: string | null;
+            channel: string;
+            clock: components["schemas"]["PrivacyRequestClockDto"];
+            /** Format: date-time */
+            closedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            dueAt: string | null;
+            handledBy: string | null;
+            id: string;
+            kind: string;
+            /** Format: date-time */
+            receivedAt: string | null;
+            reference: string;
+            regime: string;
+            resolution: string | null;
+            restaurantId: string | null;
+            status: string;
+            subjectId: string | null;
+            subjectKind: string;
+        };
+        PrivacyRequestSubmittedDto: {
+            /**
+             * Format: date-time
+             * @description When the code stops working.
+             */
+            codeExpiresAt: string;
+            /** @description Pass to the verify call with the emailed code. */
+            requestId: string;
+        };
+        PrivacyRequestVerifiedDto: {
+            /**
+             * Format: date-time
+             * @description The date we will answer by.
+             */
+            dueAt: string;
+            /** @description `DSR-YYYYMMDD-XXXX`: quote it when writing to us. */
+            reference: string;
+            /** @description The restaurant's name when it was routed there. */
+            restaurantName: string | null;
+            /** @description restaurant: passed to the restaurant that holds the data; luna: our grievance officer. */
+            routedTo: string;
+        };
         PrivacySettingsDto: {
             /** Format: email */
             contactEmail?: string | null;
@@ -19653,6 +19993,12 @@ export interface components {
         SetItemStatusDto: {
             /** @enum {string} */
             status: "pending" | "ready" | "preparing" | "served";
+        };
+        SetLegalHoldDto: {
+            /** @enum {string} */
+            reason: "other" | "litigation" | "regulator" | "tax_audit" | "law_enforcement";
+            /** @description ISO instant in the future (≤ 10 years); null clears the hold. */
+            until: string | null;
         };
         SetLoyaltyRedemptionDto: {
             /** @description The `updatedAt` the till last saw; a stale one is 409 ORDER_CHANGED. */
@@ -21472,6 +21818,22 @@ export interface components {
             timezone?: string;
             weeklyDigest?: boolean;
         };
+        UpdatePrivacyRequestDto: {
+            /** @description Make the caller the handler. */
+            assignToMe?: boolean;
+            /**
+             * @description Switch DPDP/GDPR while open; the deadline is recomputed from receipt.
+             * @enum {string}
+             */
+            regime?: "dpdp" | "gdpr";
+            /**
+             * @description Required when closing.
+             * @enum {string}
+             */
+            resolution?: "exempt" | "duplicate" | "withdrawn" | "fulfilled" | "partially_fulfilled" | "identity_not_verified" | "no_data" | "passed_to_restaurant";
+            /** @enum {string} */
+            status?: "completed" | "in_progress" | "rejected" | "withdrawn";
+        };
         UpdatePromotionDto: {
             active?: boolean;
             bonusPoints?: number;
@@ -22028,6 +22390,9 @@ export interface components {
             reverseChargeApplicable?: boolean;
         };
         VerifyNotificationRecipientDto: {
+            code: string;
+        };
+        VerifyPrivacyRequestDto: {
             code: string;
         };
         WaitlistTrackBusinessDto: {
@@ -23227,6 +23592,31 @@ export interface operations {
             };
         };
     };
+    AdminLegalHoldController_setLegalHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLegalHoldDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalHoldResponseDto"];
+                };
+            };
+        };
+    };
     AdminController_getBusinessOrders: {
         parameters: {
             query?: {
@@ -23739,6 +24129,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminPlanMutationResponseDto"];
+                };
+            };
+        };
+    };
+    AdminPrivacyRequestController_list: {
+        parameters: {
+            query?: {
+                businessId?: string;
+                sortBy?: "createdAt" | "dueAt";
+                status?: "open" | "completed" | "pending_verification" | "in_progress" | "rejected" | "withdrawn";
+                /** @description `active`: open or in progress (the default view of a queue). */
+                state?: "active" | "closed";
+                kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";
+                subjectKind?: "unknown" | "staff" | "end_customer" | "guest";
+                channel?: "email" | "admin" | "phone" | "self_service" | "web_form" | "in_person";
+                regime?: "dpdp" | "gdpr";
+                /** @description Only requests whose clock is in this state. */
+                clock?: "alert" | "overdue" | "on_track";
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestListDto"];
+                };
+            };
+        };
+    };
+    AdminPrivacyRequestController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLoggedPrivacyRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestResponseDto"];
+                };
+            };
+        };
+    };
+    AdminPrivacyRequestController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestResponseDto"];
+                };
+            };
+        };
+    };
+    AdminPrivacyRequestController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePrivacyRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestResponseDto"];
                 };
             };
         };
@@ -27888,7 +28392,10 @@ export interface operations {
     };
     CustomerController_dataExport: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The open privacy request this export answers (compliance PR-4); closed by it. */
+                requestId?: string;
+            };
             header?: never;
             path: {
                 businessId: string;
@@ -34016,6 +34523,100 @@ export interface operations {
             };
         };
     };
+    BusinessPrivacyRequestController_list: {
+        parameters: {
+            query?: {
+                sortBy?: "createdAt" | "dueAt";
+                status?: "open" | "completed" | "pending_verification" | "in_progress" | "rejected" | "withdrawn";
+                /** @description `active`: open or in progress (the default view of a queue). */
+                state?: "active" | "closed";
+                kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";
+                subjectKind?: "unknown" | "staff" | "end_customer" | "guest";
+                channel?: "email" | "admin" | "phone" | "self_service" | "web_form" | "in_person";
+                regime?: "dpdp" | "gdpr";
+                /** @description Only requests whose clock is in this state. */
+                clock?: "alert" | "overdue" | "on_track";
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestListDto"];
+                };
+            };
+        };
+    };
+    BusinessPrivacyRequestController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestResponseDto"];
+                };
+            };
+        };
+    };
+    BusinessPrivacyRequestController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePrivacyRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestResponseDto"];
+                };
+            };
+        };
+    };
     PurchaseOrderController_findAll: {
         parameters: {
             query?: {
@@ -38377,6 +38978,54 @@ export interface operations {
             };
         };
     };
+    PublicPrivacyRequestController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePrivacyRequestDto"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestSubmittedDto"];
+                };
+            };
+        };
+    };
+    PublicPrivacyRequestController_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyPrivacyRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestVerifiedDto"];
+                };
+            };
+        };
+    };
     BusinessPrivacyController_guestNotice: {
         parameters: {
             query?: never;
@@ -39351,6 +40000,25 @@ export interface operations {
             };
         };
     };
+    AuthController_exportStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExportStatusResponseDto"];
+                };
+            };
+        };
+    };
     AuthController_exportData: {
         parameters: {
             query?: never;
@@ -39360,12 +40028,36 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["DataExportResponseDto"];
+                };
+            };
+        };
+    };
+    AuthController_downloadExport: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description application/zip */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
                 };
             };
         };
