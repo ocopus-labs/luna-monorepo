@@ -10,10 +10,11 @@ Results and the bug list from the first run: `docs/benchmarks/2026-10-10-api-loa
 | `throughput.js` | Open-model fixed request rate of the production mix. Answers "how many requests/s before it saturates". |
 | `sockets.js` | N screens hold a Socket.IO `/orders` connection while orders are placed; measures join success and order → screen latency. |
 | `run-capacity.sh` | Steps `capacity.js` through user levels and samples API/Postgres CPU (`sample.ps1`, Windows) into `results/`. |
+| `qcount.cjs` | Preload (`node -r ./test/load/qcount.cjs …`) that counts pg queries per request route, with a histogram and, with `QLOG=1`, SQL samples, at `GET /__qstats` (`?reset=1`). Work after the response (listeners, queue workers) is reported as background. Bench processes only. |
 
 ## Never against a real database
 
-The seeder marks users email-verified straight in `DATABASE_URL` and refuses to run unless the URL contains `bench`. Use a throwaway database and Redis index:
+The seeder marks users email-verified straight in `DATABASE_URL` and refuses to run unless the URL contains `bench` or is the agents' throwaway `pos_test`. Use a throwaway database and Redis index:
 
 ```bash
 # from apps/api, one-time
