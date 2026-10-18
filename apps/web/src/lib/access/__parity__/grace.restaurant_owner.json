@@ -71,7 +71,7 @@
             "id": "kds",
             "group": "operations",
             "label": "Kitchen Display",
-            "path": "/kitchen-display",
+            "path": "/kitchen-display/orders",
             "icon": "ChefHat",
             "feature": "kds",
             "route": {
@@ -79,7 +79,7 @@
               "path": "/api/v1/business/:businessId/kitchen-stations"
             },
             "visibility": "shown",
-            "href": "/restaurant/spice-route/kitchen-display"
+            "href": "/restaurant/spice-route/kitchen-display/orders"
           },
           {
             "id": "tables",
