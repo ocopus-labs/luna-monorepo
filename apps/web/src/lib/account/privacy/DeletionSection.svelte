@@ -258,7 +258,7 @@
     <div class="flex flex-wrap items-center gap-3">
       <Button variant="destructive" onclick={startDelete}>Delete account…</Button>
       <Button variant="ghost" loading={exporting} onclick={onExport}>
-        <Icon name="download" size={16} /> Download my data first
+        <Icon name="download" size={16} /> Email me my data first
       </Button>
     </div>
   {/if}
@@ -281,7 +281,7 @@
     <div class="flex flex-wrap items-center gap-x-1 text-sm text-muted-foreground">
       Want a copy first?
       <Button variant="link" size="sm" class="h-auto px-1" loading={exporting} onclick={onExport}
-        >Download your data</Button
+        >Email me a copy of your data</Button
       >
     </div>
     <form class="flex flex-col gap-5" novalidate onsubmit={confirmDelete}>

@@ -721,6 +721,11 @@
         "reason": null,
         "write": true
       },
+      "privacy-requests": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
       "billing": {
         "read": false,
         "reason": "role",

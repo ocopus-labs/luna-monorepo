@@ -73,6 +73,9 @@ export function settingsAccess(context: BusinessContext, set: UiCapabilitySet): 
     // Every assistant role reads its own usage (AGENT_ROLES, `ai-assistant`);
     // owners also the whole business (brief §5.10). Nothing to write.
     'assistant-usage': section('settings.assistantUsage'),
+    // Guests' privacy requests (compliance PR-4): owners and managers, who
+    // answer them with the customer export and erase.
+    'privacy-requests': section('settings.privacyRequests.read', 'settings.privacyRequests.write'),
     // Owners and managers read the plan; only owners change it (platform-admin §8).
     billing: section('settings.billing.read', 'settings.billing.write'),
   };

@@ -27,6 +27,7 @@ export type SettingsSectionId =
   | 'features'
   | 'api-keys'
   | 'assistant-usage'
+  | 'privacy-requests'
   | 'billing';
 
 export interface SectionAccess {
@@ -115,6 +116,13 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         path: '/notifications',
         icon: 'notifications',
         description: 'The daily summary and who gets it',
+      },
+      {
+        id: 'privacy-requests',
+        label: 'Privacy requests',
+        path: '/privacy-requests',
+        icon: 'privacy',
+        description: 'Guests asking to see or erase their data',
       },
     ],
   },

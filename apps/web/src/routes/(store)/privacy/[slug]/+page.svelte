@@ -3,6 +3,7 @@
   import { GUEST_NOTICE_VERSION } from '@ocopus/domain/browser';
   import { EmptyState, ErrorState } from '@ocopus/ui';
   import { invalidateAll } from '$app/navigation';
+  import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
   import type { PageProps } from './$types';
 
@@ -123,6 +124,14 @@
             Ask the staff at {name}. They can export or erase your record on request.
           </p>
         {/if}
+        <p class="text-sm leading-6 text-muted-foreground">
+          Or send your request in writing with
+          <a
+            class={link}
+            href={`/privacy/request?restaurant=${encodeURIComponent(page.params.slug ?? '')}`}
+            >this form</a
+          >: we check your email address, pass it to {name} and make sure it answers in time.
+        </p>
         {#if notice.noticeUrl}
           <p class="text-sm leading-6 text-muted-foreground">
             {name} has its own privacy notice:

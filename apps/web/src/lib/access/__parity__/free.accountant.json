@@ -553,6 +553,11 @@
         "reason": "role",
         "write": false
       },
+      "privacy-requests": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
       "billing": {
         "read": true,
         "reason": null,

@@ -846,6 +846,11 @@
         "reason": null,
         "write": true
       },
+      "privacy-requests": {
+        "read": true,
+        "reason": null,
+        "write": true
+      },
       "billing": {
         "read": true,
         "reason": null,

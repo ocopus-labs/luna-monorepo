@@ -36,6 +36,7 @@
   import { page } from '$app/state';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import AuditChainCheck from '$lib/admin/AuditChainCheck.svelte';
+  import LegalHoldControl from '$lib/admin/LegalHoldControl.svelte';
   import ImpersonateDialog from '$lib/admin/ImpersonateDialog.svelte';
   import RevealDialog from '$lib/admin/RevealDialog.svelte';
   import Pager from '$lib/admin/Pager.svelte';
@@ -537,6 +538,12 @@
         />
       {/if}
     {:else if tab === 'audit'}
+      <LegalHoldControl
+        {client}
+        businessId={id}
+        until={(b.legalHoldUntil as string | null | undefined) ?? null}
+        onChanged={refresh}
+      />
       <AuditChainCheck
         subject="this business’s audit log"
         run={() => verifyBusinessAuditChain(client, id)}

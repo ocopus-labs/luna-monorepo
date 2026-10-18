@@ -445,6 +445,11 @@
         "reason": "business_blocked",
         "write": false
       },
+      "privacy-requests": {
+        "read": false,
+        "reason": "business_blocked",
+        "write": false
+      },
       "billing": {
         "read": true,
         "reason": null,
