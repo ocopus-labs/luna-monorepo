@@ -2531,6 +2531,52 @@
         ],
         "type": "object"
       },
+      "AdminResetStorefrontDto": {
+        "properties": {
+          "note": {
+            "description": "A note for the audit (ticket, complaint reference). Needed for `other`.",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
+          },
+          "reasonCode": {
+            "description": "Why: goes on the platform audit row.",
+            "enum": [
+              "other",
+              "impersonation",
+              "complaint",
+              "phishing_or_malware",
+              "offensive_content",
+              "legal_order"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reasonCode"
+        ],
+        "type": "object"
+      },
+      "AdminResetStorefrontResponseDto": {
+        "properties": {
+          "clearedKeys": {
+            "description": "The `settings.storefront` keys the reset changed (empty: nothing to clear).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "description": "The `storefront` section version after the reset.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "clearedKeys",
+          "version"
+        ],
+        "type": "object"
+      },
       "AdminSubscriptionBillingDetailsDto": {
         "properties": {
           "gstinMasked": {
@@ -42359,6 +42405,47 @@
         },
         "tags": [
           "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/businesses/{id}/storefront/reset": {
+      "post": {
+        "operationId": "AdminStorefrontController_reset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminResetStorefrontDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminResetStorefrontResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "\"Reset guest page branding\": clears the cover, announcement, about text,\nsocial and extra links and the featured title of one business. A reason\ncode is required; the platform audit row commits with the reset.",
+        "tags": [
+          "AdminStorefront"
         ]
       }
     },

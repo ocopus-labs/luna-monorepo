@@ -39,8 +39,8 @@
    *
    * The owner's guest page settings (GC2, `storefront`) add a cover under
    * the header, the announcement, the "About" sheet, their featured picks in
-   * place of the recommended heuristic, and can hide that row. A business
-   * that never set Guest pages up renders exactly as before.
+   * place of the suggested dishes (`recommended` below), and can hide that
+   * row. A business that never set Guest pages up renders exactly as before.
    */
   interface QuickAction {
     id: string;
@@ -129,6 +129,10 @@
     const byId = new Map(allItems.map((i) => [i.id, i]));
     return ids.map((id) => byId.get(id)).filter((i): i is MenuItem => !!i && i.isAvailable);
   });
+  /**
+   * The row under the chips: the owner's picks, else suggestions (tagged
+   * best/popular/chef, then top rated, then with a photo; up to six).
+   */
   const recommended = $derived.by(() => {
     if (storefront?.recommended === false) return [];
     if (featured.length > 0) return featured;
@@ -145,7 +149,7 @@
   const recommendedTitle = $derived(
     featured.length > 0
       ? (storefront?.featured?.title ?? m.store_featured_title())
-      : 'Recommended for you',
+      : m.store_recommended_title(),
   );
 
   // "About": only once the owner set Guest pages up, and only with something in it.
@@ -373,10 +377,16 @@
                 {recommendedTitle}
               </h2>
             </div>
-            <ul class="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+            <!-- Phones: one swipeable row, each card a fixed width with the next one
+                 peeking, so 1, 3 or 5 picks never leave a card alone on a half-empty
+                 line (GC4). From 768 px: the grid. -->
+            <ul
+              data-testid="featured-row"
+              class="-mx-5 mt-3 flex snap-x snap-mandatory scroll-px-5 [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-5 pb-1 md:mx-0 md:grid md:snap-none md:grid-cols-3 md:overflow-visible md:px-0 md:pb-0 xl:grid-cols-4 [&::-webkit-scrollbar]:hidden"
+            >
               {#each recommended as item (item.id)}
                 <li
-                  class="relative flex flex-col rounded-[1.75rem] bg-muted/70 p-3 pb-4 dark:bg-muted/50"
+                  class="relative flex w-[10.5rem] shrink-0 snap-start flex-col rounded-[1.75rem] bg-muted/70 p-3 pb-4 md:w-auto dark:bg-muted/50"
                 >
                   <div class="flex justify-center pt-1">
                     <Img
@@ -401,7 +411,7 @@
                       {menuMoney(item.price, currency)}
                     </p>
                     <IconButton
-                      label={`Add ${item.name}`}
+                      label={m.store_add_item({ name: item.name })}
                       icon="plus"
                       variant="primary"
                       class="rounded-full"

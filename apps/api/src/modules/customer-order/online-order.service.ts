@@ -359,7 +359,6 @@ export class OnlineOrderService {
     // The column is the source of truth (checkout charges in it).
     const currency =
       restaurant.currency || (settings?.currency as string) || 'INR';
-    const businessHours = (settings?.businessHours as any) || null;
 
     // Look up per-business payment gateway credentials. We only expose public
     // (publishable) fields to the online ordering client — never secrets.
@@ -387,6 +386,18 @@ export class OnlineOrderService {
           mode: razorpayCred.mode,
         }
       : { enabled: false, keyId: null, mode: 'test' as const };
+
+    // Guest page look and links (GC1), from the row above: no extra query.
+    const storefront = publicStorefront(restaurant, 'online', now);
+    // The weekly hours only feed the About sheet: open/closed and "opens at"
+    // come from `store` above, computed here. So "Hide hours" (GC4) leaves
+    // them out of the payload too. A business that never set Guest pages up
+    // keeps the old payload byte for byte.
+    const businessHours =
+      storefront.configured && !storefront.showHours
+        ? null
+        : (settings?.businessHours as Record<string, unknown> | undefined) ||
+          null;
 
     return {
       business: {
@@ -428,8 +439,7 @@ export class OnlineOrderService {
         razorpay: razorpayGateway,
         dodo: { enabled: this.dodoService.isOrderPaymentConfigured() },
       },
-      // Guest page look and links (GC1), from the row above: no extra query.
-      storefront: publicStorefront(restaurant, 'online', now),
+      storefront,
     };
   }
 

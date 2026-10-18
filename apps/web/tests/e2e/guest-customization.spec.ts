@@ -13,6 +13,7 @@ import { routeFood, storeOwner, tableAt, type StoreSeed } from './store-fixtures
 import { onlineTakeaway } from './public-trackers-fixtures';
 import {
   CLOUD,
+  HOURS,
   kokumCafe,
   rasoiHouse,
   routeCover,
@@ -138,8 +139,17 @@ test.beforeAll(async () => {
   saffron = await saffronLane(`gc2-saffron-${t}`);
   kokum = await kokumCafe(`gc2-kokum-${t}`);
   plain = await storeOwner(`gc2-plain-${t}`, 'The Kitchen');
+  // The tracker needs one order, and checkout refuses a closed store: open
+  // all day while it is placed, then back to the real hours (the About sheet
+  // test reads them), so the suite passes at any time of day.
+  const settingsPath = `/api/v1/business/${rasoi.host.business.id}/settings`;
+  const allDay = Object.fromEntries(
+    Object.keys(HOURS).map((d) => [d, { open: '00:00', close: '23:59', isClosed: false }]),
+  );
+  await rasoi.host.call('PATCH', settingsPath, { businessHours: allDay });
   token = (await onlineTakeaway({ host: rasoi.host, slug: rasoi.slug, dosa: rasoi.items.dosa as string }))
     .trackingToken;
+  await rasoi.host.call('PATCH', settingsPath, { businessHours: HOURS });
 });
 
 for (const host of HOSTS) {

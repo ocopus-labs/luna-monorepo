@@ -217,7 +217,15 @@ test('owner edits theme, cover, announcement, links and featured; the preview fo
   const g = await guest.newPage();
   await routeFood(g);
   await routeCover(g);
+  // The guest page's server render shares the API's per-IP limit with the
+  // whole run (100 per 10 s): a 429 shows "We can't reach the restaurant".
+  // Wait it out and reload, as the GC2 suite does.
   await g.goto(`${GUEST}/${seed.slug}`);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (!(await g.getByText(/can’t reach the restaurant/).isVisible().catch(() => false))) break;
+    await g.waitForTimeout(11_000);
+    await g.goto(`${GUEST}/${seed.slug}`);
+  }
   await expect(g.getByText(text)).toBeVisible();
   await expect(g.getByRole('heading', { name: 'House favourites' })).toBeVisible();
   expect(await g.evaluate(() => document.documentElement.getAttribute('data-guest-font'))).toBe('serif');

@@ -30,10 +30,12 @@
 >
   {#if accountHref}
     {#if signedIn}
-      <Button variant="link" class="h-11 px-0" href={accountHref}>Your account and orders</Button>
+      <Button variant="link" class="h-11 px-0" href={accountHref}>
+        {m.store_footer_account()}
+      </Button>
     {:else}
       <Button variant="link" class="h-11 px-0" onclick={() => (customer.signInOpen = true)}>
-        Sign in to see your orders
+        {m.store_footer_sign_in()}
       </Button>
     {/if}
   {/if}
@@ -63,7 +65,9 @@
     <StoreSocialLinks links={sf.social} label={m.store_social_title({ name })} />
   {/if}
   <p>
-    {name}{storefront?.poweredBy === false ? '' : ` · Powered by ${publicEnv().PUBLIC_APP_NAME}`} ·
-    <a class="underline-offset-4 hover:underline" href="/credits">Credits</a>
+    {name}{storefront?.poweredBy === false
+      ? ''
+      : ` · ${m.store_powered_by({ app: publicEnv().PUBLIC_APP_NAME })}`} ·
+    <a class="underline-offset-4 hover:underline" href="/credits">{m.store_credits()}</a>
   </p>
 </footer>
