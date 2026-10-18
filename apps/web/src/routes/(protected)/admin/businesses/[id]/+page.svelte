@@ -60,9 +60,9 @@
    * pa03 Business detail (platform-admin §15.1): header (name, type, status,
    * plan, owner), tabs Overview · Billing · Orders · Payments · Audit, and
    * the actions Suspend/Activate/Restore, Transfer ownership and Impersonate
-   * owner, and (GC4) Reset guest page branding for takedowns. Each tab is one read audit on the server. Customer details on
-   * orders are masked (D19); Reveal shows one order's contact after a
-   * reason and is audited.
+   * owner, and (GC4) Reset guest page branding for takedowns. Each tab is
+   * one read audit on the server. Customer details on orders are masked
+   * (D19); Reveal shows one order's contact after a reason and is audited.
    */
   const env = publicEnv();
   const client = browserStaffClient();
@@ -336,8 +336,8 @@
         <div class="flex max-w-prose flex-col gap-1">
           <h2 id="guest-pages" class="text-base font-semibold">Guest pages</h2>
           <p class="text-sm text-muted-foreground">
-            For a takedown request: removes the cover photo, announcement, about text, links and
-            the featured row title from its QR and online pages. Audited with a reason.
+            For a takedown request: removes the cover photo, announcement, about text, links and the
+            featured row title from its QR and online pages. Audited with a reason.
           </p>
         </div>
         <Button variant="outline" class="shrink-0" onclick={() => (guestResetOpen = true)}

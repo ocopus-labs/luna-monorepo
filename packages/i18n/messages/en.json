@@ -3129,6 +3129,7 @@
   ],
   "shell_user_unsent_title": "Sales on this till haven't been sent",
   "store_about_open": "About {name}",
+  "store_add_item": "Add {name}",
   "store_announce_details": "Details",
   "store_announce_dismiss": "Dismiss announcement",
   "store_announce_label": "Announcement",

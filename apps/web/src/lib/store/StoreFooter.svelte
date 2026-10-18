@@ -30,8 +30,9 @@
 >
   {#if accountHref}
     {#if signedIn}
-      <Button variant="link" class="h-11 px-0" href={accountHref}>{m.store_footer_account()}</Button
-      >
+      <Button variant="link" class="h-11 px-0" href={accountHref}>
+        {m.store_footer_account()}
+      </Button>
     {:else}
       <Button variant="link" class="h-11 px-0" onclick={() => (customer.signInOpen = true)}>
         {m.store_footer_sign_in()}

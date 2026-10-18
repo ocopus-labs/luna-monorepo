@@ -206,8 +206,10 @@ describe('UpdateStorefrontSettingsDto validation (the controller pipe)', () => {
 describe('StorefrontSettingsController: plain text reaches the service (GC4)', () => {
   it('has no SanitizationInterceptor: "<12" and "<script>" are not stripped before the service', () => {
     const interceptors = [
-      ...((Reflect.getMetadata(INTERCEPTORS_METADATA, StorefrontSettingsController) ??
-        []) as unknown[]),
+      ...((Reflect.getMetadata(
+        INTERCEPTORS_METADATA,
+        StorefrontSettingsController,
+      ) ?? []) as unknown[]),
       ...ALL_ROUTES.flatMap(
         (r) =>
           (Reflect.getMetadata(

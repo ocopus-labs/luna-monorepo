@@ -58,7 +58,7 @@ export class AdminStorefrontController {
     @Session() session: UserSession,
     @Req() req: Request,
   ): Promise<AdminResetStorefrontResponseDto> {
-    const ua = req.headers['user-agent'];
+    const ua: unknown = req.headers['user-agent'];
     const note = dto.note?.trim();
     return this.storefront.resetBranding(
       businessId,
@@ -74,7 +74,7 @@ export class AdminStorefrontController {
           // Keys and the code only: never the removed owner text or links.
           after: { reasonCode: dto.reasonCode, clearedKeys: [...clearedKeys] },
           ip: req.ip ?? null,
-          userAgent: Array.isArray(ua) ? ua[0] : (ua ?? null),
+          userAgent: typeof ua === 'string' ? ua : null,
         }),
     );
   }

@@ -553,13 +553,20 @@ describe('StorefrontService: owner text is plain text (GC4, no @Sanitize)', () =
           surfaces: ['online', 'table'],
         },
         about: 'Under <18? Ask for the <b>mocktail</b> list.⁦x⁩\u0007',
-        links: [{ label: 'Menu <PDF>', url: 'https://cafe.in/m', kind: 'menu' }],
+        links: [
+          { label: 'Menu <PDF>', url: 'https://cafe.in/m', kind: 'menu' },
+        ],
         featured: { title: 'Top <5> picks', itemIds: [] },
         cover: { url: null, alt: 'ignored without a url' },
       }),
       actor,
     );
-    const sf = stored().storefront as Record<string, any>;
+    const sf = stored().storefront as {
+      announcement: { text: string };
+      about: string;
+      links: { label: string }[];
+      featured: { title: string };
+    };
     expect(sf.announcement.text).toBe(
       'Kids <12 eat free <script>alert(1)</script>gnp.exe',
     );
@@ -574,7 +581,12 @@ describe('StorefrontService.resetBranding (GC4 takedown)', () => {
     versions: { storefront: 6, hours: 2 },
     palette: 'graphite',
     storefront: {
-      theme: { basePalette: 'stone', accent: '#c2410c', mode: 'dark', font: 'serif' },
+      theme: {
+        basePalette: 'stone',
+        accent: '#c2410c',
+        mode: 'dark',
+        font: 'serif',
+      },
       cover: { url: cover('old'), alt: 'Our terrace' },
       announcement: {
         text: 'Win a phone: example.org',
@@ -584,7 +596,13 @@ describe('StorefrontService.resetBranding (GC4 takedown)', () => {
         surfaces: ['online'],
       },
       about: 'Some text',
-      contactVisibility: { phone: true, email: false, address: true, map: false, hours: true },
+      contactVisibility: {
+        phone: true,
+        email: false,
+        address: true,
+        map: false,
+        hours: true,
+      },
       social: { instagram: 'https://www.instagram.com/cafe/' },
       links: [{ label: 'Prize', url: 'https://example.org/p', kind: 'other' }],
       featured: { title: 'Free stuff', itemIds: ['i1'] },
@@ -649,7 +667,9 @@ describe('StorefrontService.resetBranding (GC4 takedown)', () => {
   it("deletes the old cover after commit, only from this business's folder", async () => {
     const { service, cloudinary } = setup({ settings: branded });
     await service.resetBranding('r-1', 'admin-1', jest.fn());
-    expect(cloudinary.deleteImage).toHaveBeenCalledWith('storefront-covers/r-1/old');
+    expect(cloudinary.deleteImage).toHaveBeenCalledWith(
+      'storefront-covers/r-1/old',
+    );
 
     const foreign = setup({
       settings: {
@@ -675,7 +695,9 @@ describe('StorefrontService.resetBranding (GC4 takedown)', () => {
   });
 
   it('on a business that never set Guest pages up: audits, writes nothing, stays unconfigured', async () => {
-    const { service, tx, emitter, stored } = setup({ settings: { palette: 'luna' } });
+    const { service, tx, emitter, stored } = setup({
+      settings: { palette: 'luna' },
+    });
     const audit = jest.fn().mockResolvedValue(undefined);
     const res = await service.resetBranding('r-1', 'admin-1', audit);
     expect(res).toEqual({ clearedKeys: [], version: 0 });

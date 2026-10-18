@@ -66,7 +66,9 @@ describe('AdminStorefrontController: reason code', () => {
 
   it('needs a real note for "other" (whitespace does not count)', async () => {
     await expect(run({ reasonCode: 'other' })).rejects.toBeDefined();
-    await expect(run({ reasonCode: 'other', note: '     ' })).rejects.toBeDefined();
+    await expect(
+      run({ reasonCode: 'other', note: '     ' }),
+    ).rejects.toBeDefined();
     await expect(
       run({ reasonCode: 'other', note: '  Ticket 4411  ' }),
     ).resolves.toMatchObject({ note: 'Ticket 4411' });
@@ -84,9 +86,13 @@ describe('AdminStorefrontController: reason code', () => {
 
 describe('AdminStorefrontController.reset', () => {
   function setup() {
-    const audits: any[] = [];
+    const audits: Record<string, unknown>[] = [];
     const tx = {
-      platformAuditLog: { create: jest.fn(async (a: any) => audits.push(a.data)) },
+      platformAuditLog: {
+        create: jest.fn((a: { data: Record<string, unknown> }) =>
+          Promise.resolve(audits.push(a.data)),
+        ),
+      },
     };
     const storefront = {
       resetBranding: jest.fn(
@@ -147,6 +153,6 @@ describe('AdminStorefrontController.reset', () => {
   it('uses the bare code as the reason when there is no note', async () => {
     const { controller, audits } = setup();
     await controller.reset('r-7', { reasonCode: 'complaint' }, session, req);
-    expect(audits[0].reason).toBe('complaint');
+    expect(audits[0]?.reason).toBe('complaint');
   });
 });

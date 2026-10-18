@@ -396,7 +396,8 @@ export class OnlineOrderService {
     const businessHours =
       storefront.configured && !storefront.showHours
         ? null
-        : ((settings?.businessHours as any) || null);
+        : (settings?.businessHours as Record<string, unknown> | undefined) ||
+          null;
 
     return {
       business: {

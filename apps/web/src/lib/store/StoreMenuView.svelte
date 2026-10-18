@@ -40,8 +40,7 @@
    * The owner's guest page settings (GC2, `storefront`) add a cover under
    * the header, the announcement, the "About" sheet, their featured picks in
    * place of the suggested dishes (`recommended` below), and can hide that
-   * row. A business
-   * that never set Guest pages up renders exactly as before.
+   * row. A business that never set Guest pages up renders exactly as before.
    */
   interface QuickAction {
     id: string;
@@ -383,7 +382,7 @@
                  line (GC4). From 768 px: the grid. -->
             <ul
               data-testid="featured-row"
-              class="-mx-5 mt-3 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:snap-none md:grid-cols-3 md:overflow-visible md:px-0 md:pb-0 xl:grid-cols-4 [&::-webkit-scrollbar]:hidden"
+              class="-mx-5 mt-3 flex snap-x snap-mandatory scroll-px-5 [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-5 pb-1 md:mx-0 md:grid md:snap-none md:grid-cols-3 md:overflow-visible md:px-0 md:pb-0 xl:grid-cols-4 [&::-webkit-scrollbar]:hidden"
             >
               {#each recommended as item (item.id)}
                 <li
@@ -412,7 +411,7 @@
                       {menuMoney(item.price, currency)}
                     </p>
                     <IconButton
-                      label={`Add ${item.name}`}
+                      label={m.store_add_item({ name: item.name })}
                       icon="plus"
                       variant="primary"
                       class="rounded-full"

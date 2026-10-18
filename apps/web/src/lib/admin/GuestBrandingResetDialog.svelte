@@ -52,8 +52,11 @@
   async function reset() {
     const trimmed = note.trim();
     reasonError = reasonCode ? null : 'Choose a reason.';
+    // The API checks any note given (3 to 500 characters) and needs one for "Other".
     noteError =
-      reasonCode === 'other' && trimmed.length < 3 ? 'Add a note of at least 3 characters.' : null;
+      (reasonCode === 'other' || trimmed.length > 0) && trimmed.length < 3
+        ? 'Add a note of at least 3 characters.'
+        : null;
     if (!reasonCode || reasonError || noteError) return;
     busy = true;
     error = null;
@@ -111,16 +114,24 @@
       <Field.Root required={reasonCode === 'other'}>
         <Field.Label>Note</Field.Label>
         <Textarea bind:value={note} rows={2} maxlength={500} oninput={() => (noteError = null)} />
-        <Field.Description>A ticket or complaint reference. Goes on the audit log.</Field.Description>
+        <Field.Description
+          >A ticket or complaint reference. Goes on the audit log.</Field.Description
+        >
         <Field.Error message={noteError} />
       </Field.Root>
     </div>
     <FormAlert message={error} />
     <Dialog.Footer>
-      <Button bind:ref={cancelRef} variant="outline" onclick={() => (open = false)}>Cancel</Button>
-      <Button variant="destructive" loading={busy} onclick={reset}>
-        {busy ? 'Resetting…' : 'Reset branding'}
-      </Button>
+      <Button
+        bind:ref={cancelRef}
+        variant="outline"
+        onclick={() => {
+          // Bits calls onOpenChange only when the dialog closes itself.
+          open = false;
+          onOpenChange(false);
+        }}>Cancel</Button
+      >
+      <Button variant="destructive" loading={busy} onclick={reset}>Reset branding</Button>
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>
