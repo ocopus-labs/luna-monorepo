@@ -111,6 +111,32 @@ describe('AuthService.getUserById (profile)', () => {
     expect(user?.deletionRequestedAt).toBeNull();
     expect(user?.deletionScheduledFor).toBeNull();
     expect(user?.twoFactorEnabled).toBe(true);
+    // No saved preferences: the default language.
+    expect(user?.language).toBe('en-IN');
+  });
+
+  it('carries the saved UI language (i18n) from the same read', async () => {
+    const { service, prisma } = makeService();
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: 'u-1',
+      email: 'a@example.test',
+      name: 'Asha',
+      image: null,
+      emailVerified: true,
+      twoFactorEnabled: false,
+      createdAt: new Date(),
+      deletionRequestedAt: null,
+      preferences: { language: 'mr-IN', timezone: 'Asia/Kolkata' },
+    });
+
+    const user = await service.getUserById('u-1');
+
+    expect(user?.language).toBe('mr-IN');
+    expect(prisma.user.findUnique).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({ preferences: true }),
+      }),
+    );
   });
 });
 

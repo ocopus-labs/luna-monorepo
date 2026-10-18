@@ -1,4 +1,7 @@
 import { LAUNCH_CONFIG } from '@ocopus/domain/browser';
+import { dateLocale } from '@ocopus/i18n';
+import { m } from '@ocopus/i18n/messages';
+import { getLocale } from '@ocopus/i18n/runtime';
 
 /**
  * Date and time formatting (PRD 00 `FND-FR-83`): tenant times render in the
@@ -6,6 +9,11 @@ import { LAUNCH_CONFIG } from '@ocopus/domain/browser';
  * Date-only values (report ranges, validity dates, "today") are `YYYY-MM-DD`
  * keys, not instants. This module is the only place allowed to call
  * `Intl.DateTimeFormat`/`toLocale*String`.
+ *
+ * Language (i18n-plan §3.3): with no `locale` option, dates follow the active
+ * UI language (`getLocale()`, which the web app keeps reactive) through
+ * `dateLocale()`: Hindi and Marathi month and day names, always Western
+ * digits (`6 अक्टू॰ 2026`). Numbers never follow it (see money.ts).
  */
 
 export type Instant = string | number | Date;
@@ -25,8 +33,13 @@ function zone(options: DateFormatOptions): string {
   return options.timeZone ?? LAUNCH_CONFIG.defaultTimezone;
 }
 
+/** The active UI language's date locale (`en-IN`, `hi-IN-u-nu-latn`, …). */
+export function uiDateLocale(): string {
+  return dateLocale(getLocale());
+}
+
 function locale(options: DateFormatOptions): string {
-  return options.locale ?? LAUNCH_CONFIG.defaultLocale;
+  return options.locale ? dateLocale(options.locale) : uiDateLocale();
 }
 
 /** `6 Oct 2026, 14:05` in the business zone (24 h). */
@@ -97,12 +110,17 @@ export function formatDayKey(key: string, options: Pick<DateFormatOptions, 'loca
   const match = DATE_KEY.exec(key);
   if (!match) throw new RangeError(`Invalid date key: ${key}`);
   const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  const parts = new Intl.DateTimeFormat(locale(options), {
+  const tag = locale(options);
+  const formatter = new Intl.DateTimeFormat(tag, {
     timeZone: 'UTC',
     weekday: 'short',
     day: 'numeric',
     month: 'short',
-  }).formatToParts(date);
+  });
+  // Other languages keep their own order and punctuation (`मंगल, 7 अक्टू॰`);
+  // English keeps the compact `Tue 7 Oct` the screens were designed with.
+  if (!tag.startsWith('en')) return formatter.format(date);
+  const parts = formatter.formatToParts(date);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
   return `${get('weekday')} ${get('day')} ${get('month')}`;
 }
@@ -121,6 +139,7 @@ export function deviceTimeZone(): string {
 
 /** A short zone name for a label, e.g. `IST` or `GMT+5:30`. */
 export function timeZoneLabel(timeZone: string, at: Instant = Date.now(), locale?: string): string {
+  // Zone abbreviations (`IST`) stay English: they read the same to everyone.
   const parts = new Intl.DateTimeFormat(locale ?? LAUNCH_CONFIG.defaultLocale, {
     timeZone,
     timeZoneName: 'short',
@@ -128,12 +147,19 @@ export function timeZoneLabel(timeZone: string, at: Instant = Date.now(), locale
   return parts.find((p) => p.type === 'timeZoneName')?.value ?? timeZone;
 }
 
-/** "3 days ago", "in 2 hours", "just now" relative to `now`. */
+/**
+ * "3 days ago", "in 2 hours", "just now" relative to `now`, in the UI
+ * language. Hindi `कल` means both yesterday and tomorrow, so a whole day away
+ * reads as a number (`1 दिन पहले`) there rather than the ambiguous word.
+ */
 export function formatRelative(value: Instant, now: Instant = Date.now(), locale?: string): string {
   const diffSeconds = Math.round((toDate(value).getTime() - toDate(now).getTime()) / 1000);
   const abs = Math.abs(diffSeconds);
-  if (abs < 45) return 'just now';
-  const rtf = new Intl.RelativeTimeFormat(locale ?? 'en', { numeric: 'auto' });
+  const tag = locale ? dateLocale(locale) : uiDateLocale();
+  if (abs < 45) return m.format_just_now({}, { locale: uiLanguage(tag) });
+  const rtf = new Intl.RelativeTimeFormat(tag, {
+    numeric: tag.startsWith('hi') ? 'always' : 'auto',
+  });
   const units: [Intl.RelativeTimeFormatUnit, number][] = [
     ['year', 31_536_000],
     ['month', 2_592_000],
@@ -145,7 +171,13 @@ export function formatRelative(value: Instant, now: Instant = Date.now(), locale
   for (const [unit, seconds] of units) {
     if (abs >= seconds) return rtf.format(Math.round(diffSeconds / seconds), unit);
   }
-  return 'just now';
+  return m.format_just_now({}, { locale: uiLanguage(tag) });
+}
+
+/** The message locale for a date locale tag (`hi-IN-u-nu-latn` → `hi`). */
+function uiLanguage(tag: string): 'en' | 'hi' | 'mr' {
+  const language = tag.slice(0, 2);
+  return language === 'hi' || language === 'mr' ? language : 'en';
 }
 
 /** A user's display preferences (BE-36), as the account area applies them. */
@@ -173,7 +205,7 @@ export function formatUserDate(value: Instant, style: UserDateStyle): string {
 /** `2:30 pm` or `14:30` in the given zone. */
 export function formatUserTime(value: Instant, style: UserDateStyle): string {
   const h12 = style.timeFormat === '12h';
-  const parts = new Intl.DateTimeFormat('en-IN', {
+  const parts = new Intl.DateTimeFormat(uiDateLocale(), {
     timeZone: style.timeZone,
     hour: h12 ? 'numeric' : '2-digit',
     minute: '2-digit',
@@ -193,7 +225,7 @@ export function formatClockTime(
   value: Instant,
   options: { timeZone?: string; seconds?: boolean } = {},
 ): string {
-  const parts = new Intl.DateTimeFormat('en-IN', {
+  const parts = new Intl.DateTimeFormat(uiDateLocale(), {
     timeZone: options.timeZone ?? LAUNCH_CONFIG.defaultTimezone,
     hour: 'numeric',
     minute: '2-digit',

@@ -47,6 +47,8 @@ export interface AccountProfile {
   readonly deletionRequestedAt: string | null;
   /** When the account is anonymised. */
   readonly deletionScheduledFor: string | null;
+  /** The saved UI language (BCP 47); null when the API doesn't send it. */
+  readonly language: string | null;
 }
 
 function scheduledFor(requestedAt: string | null, scheduled: unknown): string | null {
@@ -69,6 +71,7 @@ export function parseProfile(raw: unknown): AccountProfile {
     createdAt: isoOrNull(u.createdAt),
     deletionRequestedAt: requestedAt,
     deletionScheduledFor: scheduledFor(requestedAt, u.deletionScheduledFor),
+    language: strOrNull(u.language),
   };
 }
 

@@ -38417,6 +38417,10 @@
             "description": "Avatar URL (`POST /uploads/images` then Better Auth `update-user`).",
             "type": "string"
           },
+          "language": {
+            "description": "Saved UI language (BCP 47, e.g. `hi-IN`); `en-IN` until the user picks one.",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -38436,7 +38440,8 @@
           "role",
           "createdAt",
           "deletionRequestedAt",
-          "deletionScheduledFor"
+          "deletionScheduledFor",
+          "language"
         ],
         "type": "object"
       },

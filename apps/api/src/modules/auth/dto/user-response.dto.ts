@@ -28,6 +28,8 @@ export class UserProfileDto {
   deletionRequestedAt: Date | null;
   /** `deletionRequestedAt` + 30 days: when the account is anonymised. */
   deletionScheduledFor: Date | null;
+  /** Saved UI language (BCP 47, e.g. `hi-IN`); `en-IN` until the user picks one. */
+  language: string;
 }
 
 /** `GET /users/me` and `GET /users/profile`. */

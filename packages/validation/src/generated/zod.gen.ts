@@ -10742,6 +10742,7 @@ export const zUserProfileDto = z.object({
     emailVerified: z.boolean(),
     id: z.string(),
     image: z.string().optional(),
+    language: z.string(),
     name: z.string().optional(),
     role: z.string(),
     twoFactorEnabled: z.boolean()

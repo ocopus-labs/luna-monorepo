@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import { ApiError } from '@ocopus/contract';
 import type { MaintenanceStatus } from '../admin/console';
 import { dateKey, formatClockTime, formatDate } from '../format/date';
@@ -116,16 +117,18 @@ export function plannedWindowLabel(p: PlannedMaintenance, now: number = Date.now
   const startDay = day(start);
   const startHour = hour(start);
   let when: string;
-  if (startDay === today) when = startHour >= 18 ? 'tonight' : 'today';
-  else if (startDay === tomorrow && startHour < 5 && hour(now) >= 17) when = 'tonight';
-  else if (startDay === tomorrow) when = 'tomorrow';
+  if (startDay === today)
+    when = startHour >= 18 ? m.shell_maintenance_tonight() : m.shell_maintenance_today();
+  else if (startDay === tomorrow && startHour < 5 && hour(now) >= 17)
+    when = m.shell_maintenance_tonight();
+  else if (startDay === tomorrow) when = m.shell_maintenance_tomorrow();
   else when = formatDate(start, { timeZone: IST });
   const from = formatClockTime(start, { timeZone: IST });
-  if (!p.until) return `${when}, from ${from} IST`;
+  if (!p.until) return m.shell_maintenance_from({ when, from });
   const to = formatClockTime(p.until, { timeZone: IST });
   // "2:00–2:30 am": drop the first am/pm when both halves share it.
   const [fromTime, fromPeriod] = from.split(' ');
   const [, toPeriod] = to.split(' ');
   const range = fromPeriod === toPeriod ? `${fromTime}–${to}` : `${from}–${to}`;
-  return `${when}, ${range} IST`;
+  return m.shell_maintenance_range({ when, range });
 }

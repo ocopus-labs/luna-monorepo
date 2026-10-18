@@ -42,6 +42,11 @@ export interface UserProfile {
   createdAt: Date;
   deletionRequestedAt: Date | null;
   deletionScheduledFor: Date | null;
+  /**
+   * The saved UI language (`preferences.language`, BCP 47, default `en-IN`),
+   * so the app applies it from the profile read it already makes (i18n).
+   */
+  language: string;
 }
 
 export interface UserPreferences {
@@ -148,6 +153,7 @@ export class AuthService {
         twoFactorEnabled: true,
         createdAt: true,
         deletionRequestedAt: true,
+        preferences: true,
       },
     });
 
@@ -173,6 +179,7 @@ export class AuthService {
       deletionScheduledFor: user.deletionRequestedAt
         ? deletionScheduledFor(user.deletionRequestedAt)
         : null,
+      language: normalizePreferences(user.preferences).language,
     };
   }
 

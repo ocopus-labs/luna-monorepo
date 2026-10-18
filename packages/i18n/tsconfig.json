@@ -1,0 +1,10 @@
+{
+  "extends": "@ocopus/config/tsconfig/node.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": false
+  },
+  "include": ["src", "test"]
+}
