@@ -1,3 +1,5 @@
+import { PublicStorefrontThemeOnlyDto } from 'src/modules/storefront/dto';
+
 /**
  * `GET /public/business/:slug/privacy` (compliance PR-5): what the guest
  * notice page Luna hosts for a restaurant shows. Only what the restaurant
@@ -28,4 +30,6 @@ export class GuestPrivacyResponseDto {
   uses: string[];
   /** `GUEST_NOTICE_VERSION`. */
   noticeVersion: string;
+  /** The restaurant's guest page theme (Settings › Guest pages, GC1). */
+  storefront: PublicStorefrontThemeOnlyDto;
 }

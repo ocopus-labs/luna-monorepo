@@ -98,6 +98,24 @@ describe('MediaService.uploadImage', () => {
     );
   });
 
+  it('uploadImageTo stores in the folder a business-scoped caller chose, with the same checks (GC1 cover)', async () => {
+    const { service, cloudinary } = makeService();
+
+    await service.uploadImageTo(file(WEBP, 'image/webp'), {
+      folder: 'storefront-covers/r-1',
+      maxDimension: 2400,
+    });
+
+    expect(cloudinary.uploadImageBuffer).toHaveBeenCalledWith(
+      WEBP,
+      'image/webp',
+      { folder: 'storefront-covers/r-1', maxDimension: 2400 },
+    );
+    await expect(
+      service.uploadImageTo(undefined, { folder: 'x', maxDimension: 1 }),
+    ).rejects.toMatchObject({ response: { code: 'IMAGE_REQUIRED' } });
+  });
+
   it('uses the sniffed type, not the declared one', async () => {
     const { service, cloudinary } = makeService();
 

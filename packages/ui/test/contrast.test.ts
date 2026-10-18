@@ -6,8 +6,10 @@ import {
   contrast,
   readPalettes,
   STYLES,
+  parseOklch,
   toHex,
 } from '../scripts/check-contrast';
+import { BASE_PALETTE_SURFACES, BUSINESS_PALETTES } from '@ocopus/domain/browser';
 
 const palettes = readPalettes(readFileSync(STYLES, 'utf8'));
 const fmt = (r: { palette: string; mode: string }, what: string) =>
@@ -56,5 +58,17 @@ describe('palette contrast (WCAG 2.2 AA)', () => {
     // The lime is never a mark on a light surface: primary-ink takes over.
     expect(contrast(light.primary, light.background)).toBeLessThan(1.5);
     expect(contrast(light['primary-ink'], light.background)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('the guest accent solver reads the same surfaces as this stylesheet (@ocopus/domain BASE_PALETTE_SURFACES)', () => {
+    for (const name of BUSINESS_PALETTES) {
+      for (const mode of ['light', 'dark'] as const) {
+        const css = palettes[name][mode];
+        const table = BASE_PALETTE_SURFACES[name][mode];
+        for (const [token, c] of Object.entries(table)) {
+          expect(parseOklch(css[token]), `${name} ${mode} --${token}`).toEqual([c.l, c.c, c.h]);
+        }
+      }
+    }
   });
 });

@@ -303,6 +303,11 @@ describe('image presets', () => {
       'c_limit,w_2400/f_auto,q_auto',
       'c_fill,g_auto,h_112,w_112/f_auto,q_auto',
       'c_fill,g_auto,h_224,w_224/f_auto,q_auto',
+      'ar_2:1,c_fill,g_auto,w_720/f_auto,q_auto',
+      'ar_2:1,c_fill,g_auto,w_1440/f_auto,q_auto',
+      'ar_4:1,c_fill,g_auto,w_1280/f_auto,q_auto',
+      'ar_4:1,c_fill,g_auto,w_2560/f_auto,q_auto',
+      'ar_1.91,c_fill,g_auto,w_1200/f_jpg,q_auto',
     ]);
   });
 

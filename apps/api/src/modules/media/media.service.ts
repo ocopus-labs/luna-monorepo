@@ -64,6 +64,17 @@ export class MediaService {
     file: UploadedImageFile | undefined,
     purpose: ImagePurpose = 'avatar',
   ): Promise<{ url: string; width?: number; height?: number }> {
+    return this.uploadImageTo(file, IMAGE_PURPOSE_CONFIG[purpose]);
+  }
+
+  /**
+   * The same checks, into a folder the caller chose (a business-scoped
+   * route that has already checked membership, e.g. the guest page cover).
+   */
+  async uploadImageTo(
+    file: UploadedImageFile | undefined,
+    target: { folder: string; maxDimension: number },
+  ): Promise<{ url: string; width?: number; height?: number }> {
     if (!file?.buffer?.length) {
       throw new BadRequestException({
         code: 'IMAGE_REQUIRED',
@@ -89,7 +100,7 @@ export class MediaService {
     const result = await this.cloudinary.uploadImageBuffer(
       file.buffer,
       type,
-      IMAGE_PURPOSE_CONFIG[purpose],
+      target,
     );
     return { url: result.url, width: result.width, height: result.height };
   }

@@ -12,6 +12,13 @@ import {
   isCheckoutMethodAccepted,
   orderCallNumber,
 } from '@ocopus/domain/browser';
+import {
+  parsePublicSocial,
+  parsePublicStorefront,
+  parsePublicStorefrontTheme,
+  type PublicStorefront,
+  type PublicStorefrontTheme,
+} from './guest-page';
 
 type Json = Record<string, unknown>;
 
@@ -219,6 +226,8 @@ export interface StoreConfig {
     };
     readonly dodo: { readonly enabled: boolean };
   };
+  /** Guest page look, info and links (GC1); defaults on an older API. */
+  readonly storefront: PublicStorefront;
 }
 
 export function parseStoreConfig(raw: unknown): StoreConfig {
@@ -270,6 +279,7 @@ export function parseStoreConfig(raw: unknown): StoreConfig {
       },
       dodo: { enabled: bool(obj(g.dodo).enabled) },
     },
+    storefront: parsePublicStorefront(r.storefront, str(b.palette, DEFAULT_BUSINESS_PALETTE)),
   };
 }
 
@@ -328,6 +338,8 @@ export interface TableInfo {
     /** QR ordering paused on this table after spam (BE-OO-29). */
     readonly paused: boolean;
   } | null;
+  /** Guest page look, info and links for the QR page (GC1); defaults on an older API. */
+  readonly storefront: PublicStorefront;
 }
 
 export function parseTableInfo(raw: unknown): TableInfo {
@@ -357,6 +369,7 @@ export function parseTableInfo(raw: unknown): TableInfo {
           paused: t.paused === true,
         }
       : null,
+    storefront: parsePublicStorefront(r.storefront, str(b.palette, DEFAULT_BUSINESS_PALETTE)),
   };
 }
 
@@ -557,6 +570,8 @@ export interface TrackedOrder {
     /** The business shows a public order board ("It's on the screen too"). */
     readonly hasPublicBoard: boolean;
   } | null;
+  /** The guest page theme and social links (GC1). */
+  readonly storefront: Pick<PublicStorefront, 'theme' | 'social'>;
 }
 
 /** "Large · Cheese · no onion" for a stored order line. */
@@ -650,6 +665,10 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
           hasPublicBoard: bool(b.hasPublicBoard),
         }
       : null,
+    storefront: {
+      theme: parsePublicStorefrontTheme(r.storefront, str(b?.palette, DEFAULT_BUSINESS_PALETTE)),
+      social: parsePublicSocial(r.storefront),
+    },
   };
 }
 
@@ -693,6 +712,8 @@ export interface GuestPrivacy {
   readonly noticeUrl: string | null;
   readonly uses: readonly string[];
   readonly noticeVersion: string;
+  /** The restaurant's guest page theme (GC1). */
+  readonly storefront: { readonly theme: PublicStorefrontTheme };
 }
 
 export function parseGuestPrivacy(raw: unknown): GuestPrivacy {
@@ -706,6 +727,7 @@ export function parseGuestPrivacy(raw: unknown): GuestPrivacy {
     noticeUrl: url && /^https:\/\//i.test(url) ? url : null,
     uses: arr(r.uses).filter((u): u is string => typeof u === 'string'),
     noticeVersion: str(r.noticeVersion),
+    storefront: { theme: parsePublicStorefrontTheme(r.storefront, DEFAULT_BUSINESS_PALETTE) },
   };
 }
 

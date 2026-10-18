@@ -1,6 +1,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { consentTransitionError, ERROR_CODES } from '@ocopus/domain';
+import {
+  consentTransitionError,
+  ERROR_CODES,
+  normaliseExternalUrl,
+  normaliseSocialLink,
+} from '@ocopus/domain';
 
 /**
  * Every machine-readable error code the API emits must be in the shared
@@ -51,6 +56,23 @@ const DYNAMIC: Record<
     file: 'modules/customer/customer-consent.service.ts',
     site: /const refused = consentTransitionError\([\s\S]*?code:\s*refused\b/,
     produce: () => consentTransitionError('unsubscribed', 'granted', 'import'),
+  },
+  // Settings › Guest pages: the shared link rules pick the code (GC1).
+  STOREFRONT_LINK_INVALID: {
+    file: 'modules/storefront/storefront.service.ts',
+    site: /function linkError\(\s*code: StorefrontLinkError[\s\S]*?\{\s*code,/,
+    produce: () => {
+      const r = normaliseSocialLink('instagram', 'javascript:alert(1)');
+      return 'code' in r ? r.code : null;
+    },
+  },
+  STOREFRONT_LINK_HOST_NOT_ALLOWED: {
+    file: 'modules/storefront/storefront.service.ts',
+    site: /function linkError\(\s*code: StorefrontLinkError[\s\S]*?\{\s*code,/,
+    produce: () => {
+      const r = normaliseExternalUrl('https://www.zomato.com/pune/luna');
+      return 'code' in r ? r.code : null;
+    },
   },
 };
 

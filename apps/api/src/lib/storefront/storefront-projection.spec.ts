@@ -1,0 +1,56 @@
+import { deriveAccentTokens } from '@ocopus/domain';
+import {
+  accentMemoForTests,
+  memoAccentTokens,
+  publicStorefront,
+  themeOnlyStorefront,
+  trackerStorefront,
+} from './storefront-projection';
+
+describe('storefront projection (GC1)', () => {
+  beforeEach(() => accentMemoForTests.clear());
+
+  it('memoises the accent solve per (colour, base) and returns the same tokens', () => {
+    const a = memoAccentTokens('#ffd400', 'luna');
+    const b = memoAccentTokens('#ffd400', 'luna');
+    expect(a).toBe(b);
+    expect(a).toEqual(deriveAccentTokens('#ffd400', 'luna'));
+    expect(memoAccentTokens('#ffd400', 'stone')).not.toBe(a);
+    expect(accentMemoForTests.size()).toBe(2);
+  });
+
+  it('keeps at most 1,000 entries', () => {
+    for (let i = 0; i < 1005; i++) {
+      memoAccentTokens(`#${i.toString(16).padStart(6, '0')}`, 'luna');
+    }
+    expect(accentMemoForTests.size()).toBe(1000);
+  });
+
+  it('cuts the slice per payload: full, tracker (theme + social), privacy (theme)', () => {
+    const business = {
+      description: 'Bistro',
+      settings: {
+        storefront: { theme: { accent: '#1e3a8a' }, social: { x: '@bistro' } },
+      },
+    };
+    expect(Object.keys(publicStorefront(business, 'online'))).toEqual([
+      'theme',
+      'cover',
+      'announcement',
+      'about',
+      'contact',
+      'showHours',
+      'social',
+      'links',
+      'featured',
+      'quickActions',
+      'poweredBy',
+    ]);
+    expect(Object.keys(trackerStorefront(business))).toEqual([
+      'theme',
+      'social',
+    ]);
+    expect(Object.keys(themeOnlyStorefront(business))).toEqual(['theme']);
+    expect(themeOnlyStorefront(business).theme.accent).not.toBeNull();
+  });
+});

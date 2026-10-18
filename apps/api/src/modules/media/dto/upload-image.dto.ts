@@ -17,7 +17,8 @@ export class UploadImageDto {
   /**
    * What the image is for; sets the stored size. `avatar` (default) is fitted
    * within 512 px, `catalog` within 1600 px, `floor_plan` (a floor area's
-   * background photo or blueprint) within 2400 px.
+   * background photo or blueprint) within 2400 px. Guest page covers have
+   * their own business-scoped route (`POST …/storefront/cover`).
    */
   @ApiPropertyOptional({ enum: IMAGE_PURPOSES, default: 'avatar' })
   @IsOptional()
