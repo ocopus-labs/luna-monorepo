@@ -53,10 +53,21 @@ if (existsSync(manifestPath)) {
     const found = [];
     for (const part of parts) {
       for (const [n, src] of nodeSource) {
-        if (src.includes(`src/routes/${part}"`)) found.push(`.svelte-kit/generated/client-optimized/nodes/${n}.js`);
+        // The app build compiles a filtered copy of the routes (`src/.spa-routes`).
+        // `…/+layout.` matches a layout node whether it has a component or only a load.
+        const end = part.endsWith('.') ? '' : '"';
+        if (
+          src.includes(`src/routes/${part}${end}`) ||
+          src.includes(`src/.spa-routes/${part}${end}`)
+        ) {
+          found.push(n);
+        }
       }
     }
-    return found.filter((k) => manifest[k]);
+    // Manifest keys are relative to the project root (`<outDir>/generated/…`).
+    return found
+      .map((n) => keys.find((k) => k.endsWith(`client-optimized/nodes/${n}.js`)))
+      .filter((k) => k && manifest[k]);
   }
 
   function closure(roots) {
@@ -81,10 +92,15 @@ if (existsSync(manifestPath)) {
 
   const base = [kitEntry, appEntry];
   const routes = [
-    ['root (every route)', nodesFor('+layout.svelte')],
+    ['root (every route)', nodesFor('+layout.svelte'), 1],
     [
       'guest QR menu',
-      nodesFor('+layout.svelte', '(store)/+layout.svelte', '(store)/order/[slug]/[table]/+page.svelte'),
+      nodesFor(
+        '+layout.svelte',
+        '(store)/+layout.svelte',
+        '(store)/order/[slug]/[table]/+page.svelte',
+      ),
+      3,
     ],
     [
       'staff POS',
@@ -92,12 +108,17 @@ if (existsSync(manifestPath)) {
         '+layout.svelte',
         '(protected)/+layout.svelte',
         '(protected)/[business]/[slug]/+layout.svelte',
-        '(protected)/[business]/[slug]/pos/+layout.svelte',
+        '(protected)/[business]/[slug]/pos/+layout.',
         '(protected)/[business]/[slug]/pos/+page.svelte',
       ),
+      5,
     ],
   ];
-  for (const [label, nodes] of routes) {
+  for (const [label, nodes, wanted] of routes) {
+    if (nodes.length < wanted) {
+      console.log(`bundle: ${label}: not in this build`);
+      continue;
+    }
     const c = closure([...base, ...nodes]);
     console.log(
       `bundle: ${label}: ${c.files} JS files, ${kb(c.raw)} raw / ${kb(c.gz)} gz before first render`,
