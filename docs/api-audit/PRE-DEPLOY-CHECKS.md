@@ -38,6 +38,43 @@ Apply them to staging first, then prod, with `npx prisma migrate deploy`. **The 
 | `FIELD_ENCRYPTION_KEY` | Already required. **Rotating it resets guest coupon per-customer limits**, because the guest key is an HMAC under a subkey derived from it. Plan rotations accordingly. |
 | `NODE_ENV` | Staging must run with `production` or with real keys set: any value other than development/test without `FIELD_ENCRYPTION_KEY` now refuses to compute guest coupon keys. |
 
+## 2a. PgBouncer (perf PR 3, optional)
+
+The API runs unchanged without it: with none of the variables below set it connects straight to `DATABASE_URL` with 20 connections per process and unnamed statements. Put PgBouncer in front when several API processes would otherwise need more than Postgres `max_connections` allows, or to cap the number of active Postgres backends. Measurements and caveats: `docs/benchmarks/2026-10-19-pgbouncer.md`.
+
+**Set up PgBouncer** (>= 1.21; the compose service pins `edoburu/pgbouncer:v1.26.0-p0`):
+1. Config: `infra/pgbouncer/pgbouncer.ini` (transaction mode, `default_pool_size` 16, `reserve_pool_size` 5, `max_client_conn` 1000, `max_prepared_statements` 200, `server_lifetime` 1800). In `[databases]` list only the application database, pointed at the Postgres host. Run PgBouncer on the Postgres host or next to it on a private network: every query pays the API → PgBouncer → Postgres hops, so keep them sub-millisecond.
+2. Credentials: copy `infra/pgbouncer/userlist.txt.example` to `userlist.txt` (gitignored; on the server only) with the app role's SCRAM verifier (`SELECT rolpassword FROM pg_authid WHERE rolname = '<role>'`). Never commit it.
+3. Postgres `max_connections` ≥ (`default_pool_size` + `reserve_pool_size`) × databases × roles + direct connections (migrations, admin, maintenance scripts) + `superuser_reserved_connections`. With the defaults: 21 + ~10.
+4. Admin console: `psql "host=<pgbouncer> port=6432 dbname=pgbouncer user=<admin_users>"` → `SHOW POOLS;` (`cl_waiting` > 0 for long means the server pool is too small), `SHOW STATS;`.
+
+**API environment** (`apps/api/.env.example`):
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | PgBouncer, e.g. `postgresql://luna_app:…@pgbouncer:6432/pos` |
+| `DIRECT_DATABASE_URL` | Postgres itself, e.g. `postgresql://luna_app:…@db:5432/pos`. Used by `prisma7 migrate deploy` / `db execute` / `migrate resolve` (`prisma7.config.ts`) and therefore by `entrypoint.sh`. **Required** once `DATABASE_URL` is the pooler: migrations take session advisory locks and must not go through transaction pooling. |
+| `DATABASE_PGBOUNCER` | `1` (or `?pgbouncer=true` on `DATABASE_URL`; it is stripped before pg sees it). Sets `DATABASE_POOL_MAX` default to 12 and turns on prepared statements. |
+| `DATABASE_POOL_MAX` | 12 per process (default in PgBouncer mode). These are client slots on PgBouncer; `default_pool_size` is what reaches Postgres. |
+| `DATABASE_PREPARED_STATEMENTS` | Default on with `DATABASE_PGBOUNCER`. Set `0` if PgBouncer is older than 1.21 or `max_prepared_statements = 0`: otherwise queries fail with `prepared statement "luna_…" does not exist`. |
+| `DATABASE_PREPARED_STATEMENTS_MAX` | Default 1000 distinct statements named per process. |
+
+Boot logs `Prisma connected (… via PgBouncer (transaction pooling); prepared statements on)`.
+
+**Maintenance scripts** (`apps/api/scripts/*.ts`, `prisma/seed.ts`) read `DATABASE_URL`: run them with `DATABASE_URL=$DIRECT_DATABASE_URL`.
+
+**After a migration that changes a table's columns**, run `RECONNECT;` in the PgBouncer admin console (or restart PgBouncer). Server connections keep their prepared statements for up to `server_lifetime`; a statement whose result columns changed (`SELECT *`, `RETURNING *` on an altered table) fails once with `cached plan must not change result type` otherwise. Prisma names its columns, so this is rare, but raw `SELECT *` exists.
+
+**What is safe under transaction pooling (verified 2026-10-19, `src/lib/db/pgbouncer.integration.spec.ts` against PgBouncer 1.26 on pos_test, and the static scan `src/lib/db/transaction-pooling-safety.spec.ts` in CI):**
+- Advisory locks: every one is `pg_advisory_xact_lock` inside `$transaction` (released at commit, serialises across server connections). No session advisory locks.
+- Cron locks (`@CronLock`): Redis `SET NX PX` leases, not Postgres.
+- Outbox poller: the claim is one `UPDATE … FOR UPDATE SKIP LOCKED … RETURNING` statement; two instances racing never claim a row twice.
+- Change feed (`readChanges`): one statement with its own snapshot; no `LISTEN`/`NOTIFY` anywhere (Socket.IO fans out over Redis).
+- Session state: only `set_config(…, true)` (transaction-local; the audit-chain triggers and the maintenance helper) and `SET TRANSACTION`. Interactive transactions keep one server connection for their duration.
+- Anything new that needs a session (LISTEN, a session lock, session `SET`) must connect with `DIRECT_DATABASE_URL`; the static scan fails CI otherwise.
+
+**Rollback:** unset `DATABASE_PGBOUNCER` and point `DATABASE_URL` back at Postgres (keep processes × `DATABASE_POOL_MAX` below `max_connections`).
+
 ## 3. Data checks
 
 ### 3a. Users banned through the old route (access review R2-L1)
