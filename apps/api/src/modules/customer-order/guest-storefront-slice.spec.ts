@@ -210,6 +210,8 @@ describe('GET order-online/:slug/config: storefront slice', () => {
       poweredBy: true,
       // Never set up: the page shows none of the identity data (GC2).
       configured: false,
+      // i18n PR 4: English only until the owner offers more.
+      languages: { offered: ['en'], default: 'en' },
     });
     // Phone and email are opt-in (defaults off).
     expect(DEFAULT_STOREFRONT_SETTINGS.contactVisibility).toMatchObject({

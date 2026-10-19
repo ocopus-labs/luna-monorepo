@@ -1,6 +1,11 @@
 // Imported from its file, not the barrel: specs stub 'src/lib/common'.
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import {
+  lineTranslations,
+  loadMenuNameTranslations,
+  withLineTranslations,
+} from 'src/lib/menu/menu-name-translations';
+import {
   generatePaymentNumber,
   generateReceiptNumber,
 } from 'src/lib/common/utils/number-generator.util';
@@ -2271,6 +2276,9 @@ export class OrderService {
         id: offline?.fields.lineIds?.[lineIndex] ?? uuidv4(),
         menuItemId: menuItem.id,
         name: line.name,
+        // i18n PR 4: the menu's Hindi / Marathi names, for the KDS and KOT
+        // in the kitchen's language. Display only, never priced.
+        ...lineTranslations(menuItem),
         quantity: line.quantity,
         basePrice: line.basePrice,
         totalPrice: line.totalPrice,
@@ -4699,6 +4707,7 @@ export class OrderService {
             id: offline?.fields.lineIds?.[lineIndex] ?? uuidv4(),
             menuItemId: line.menuItem.id,
             name: line.name,
+            ...lineTranslations(line.menuItem),
             quantity: line.quantity,
             basePrice: line.basePrice,
             totalPrice: line.totalPrice,
@@ -6777,6 +6786,14 @@ export class OrderService {
     const tableQrPin = offline
       ? null
       : await this.tableQrPinForKot(businessId, order);
+    const kitchenLines = (order.items as unknown as OrderItem[]).filter(
+      isKitchenLine,
+    );
+    const kitchenNames = await loadMenuNameTranslations(
+      this.prisma,
+      businessId,
+      kitchenLines.filter((l) => !l.translations).map((l) => l.menuItemId),
+    );
 
     return {
       message: isReprint ? 'KOT reprint logged' : 'KOT print logged',
@@ -6793,7 +6810,9 @@ export class OrderService {
         externalOrderId: order.externalOrderId ?? null,
         // Kitchen lines only: ready-to-serve lines are handed over at the
         // till and never reach the kitchen, on the first print or a reprint.
-        items: (order.items as unknown as OrderItem[]).filter(isKitchenLine),
+        // Each carries the menu's Hindi / Marathi name (i18n PR 4) so a
+        // printer in that language prints it.
+        items: withLineTranslations(kitchenLines, kitchenNames),
         createdAt: order.createdAt,
         printedAt: now,
         ...(isReprint && { reprintedAt: now }),
@@ -6845,7 +6864,28 @@ export class OrderService {
       where: { orderId, restaurantId: businessId, deletedAt: null },
       orderBy: { createdAt: 'asc' },
     });
-    return { receipt: buildOrderReceipt(order, payments, order.restaurant) };
+    // The bill's local-language line (i18n PR 3 decision D1) reads each
+    // line's Hindi / Marathi name (i18n PR 4): guest lines keep theirs,
+    // staff lines take the menu's. Names only; amounts are untouched.
+    const lines = (order.items ?? []) as unknown as OrderItem[];
+    const names = await loadMenuNameTranslations(
+      this.prisma,
+      businessId,
+      lines.filter((l) => !l.translations).map((l) => l.menuItemId),
+    );
+    return {
+      receipt: buildOrderReceipt(
+        {
+          ...order,
+          items: withLineTranslations(
+            lines,
+            names,
+          ) as unknown as typeof order.items,
+        },
+        payments,
+        order.restaurant,
+      ),
+    };
   }
 
   /**

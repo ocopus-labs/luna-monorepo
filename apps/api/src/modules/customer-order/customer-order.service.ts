@@ -71,6 +71,7 @@ import {
   selfReportIdempotencyKey,
 } from 'src/lib/payments';
 import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
+import { publicTranslations } from 'src/lib/menu/menu-name-translations';
 import { isGuestFacingUrl } from 'src/lib/common/utils/frontend-url.util';
 import { publicTimeZone } from 'src/lib/common/utils/public-time-zone.util';
 import { storeTimeZone } from 'src/lib/common/utils/store-hours.util';
@@ -522,6 +523,8 @@ export class CustomerOrderService {
         categoryId: item.categoryId,
         name: item.name,
         description: item.description,
+        // i18n PR 4: the dish in Hindi / Marathi (guest's language).
+        ...publicTranslations(item.translations),
         price: item.price,
         image: item.image,
         // The catalog writes `isVegetarian`; older menus carry `isVeg`.
@@ -543,6 +546,7 @@ export class CustomerOrderService {
         id: cat.id,
         name: cat.name,
         description: cat.description,
+        ...publicTranslations(cat.translations),
         image: cat.image,
         items: items
           .filter((item: any) => item.categoryId === cat.id)
@@ -678,6 +682,8 @@ export class CustomerOrderService {
     const fingerprinted: Record<string, unknown> = { ...dto };
     delete fingerprinted.location;
     delete fingerprinted.tablePin;
+    // The UI language isn't the order: a retry after a switch replays.
+    delete fingerprinted.locale;
     const fingerprint = idempotencyKey
       ? requestFingerprint(fingerprinted)
       : null;
@@ -840,6 +846,9 @@ export class CustomerOrderService {
                 name: dto.customerName,
                 phone: dto.customerPhone,
                 trackingToken,
+                // i18n PR 4: the checkout language (not PII), for later
+                // messages; absent from older clients.
+                ...(dto.locale && { locale: dto.locale }),
               },
               { untrusted: true },
             ) as object,

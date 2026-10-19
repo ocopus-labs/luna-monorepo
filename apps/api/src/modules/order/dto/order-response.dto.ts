@@ -360,10 +360,22 @@ export class OrderItemInvalidDetailsDto {
   groupId?: string;
 }
 
+export class OrderLineTranslationDto {
+  name: string;
+}
+
+/** i18n PR 4: a line's names in Hindi / Marathi (display only). */
+export class OrderLineTranslationsDto {
+  hi?: OrderLineTranslationDto;
+  mr?: OrderLineTranslationDto;
+}
+
 export class KotItemDto {
   id: string;
   menuItemId: string;
   name: string;
+  /** i18n PR 4: the menu's Hindi / Marathi name; a printer in that language prints it. */
+  translations?: OrderLineTranslationsDto;
   quantity: number;
   status: string;
   /** Options as stored on the order line. */
@@ -459,6 +471,8 @@ export class OrderReceiptLineDto {
   modifiers: string[];
   removals: string[];
   specialInstructions?: string;
+  /** i18n PR 4: the menu's Hindi / Marathi name (the bill's local line). */
+  translations?: OrderLineTranslationsDto;
 }
 
 export class OrderReceiptDiscountDto {

@@ -19,6 +19,10 @@ import type {
   POSLayout,
   POSTab,
 } from '../interfaces';
+import {
+  MenuNameTranslationsDto,
+  MenuTextTranslationsDto,
+} from './menu-translations.dto';
 
 // ── Entities ────────────────────────────────────────────────────────────
 
@@ -26,6 +30,8 @@ import type {
 export class CatalogItemModifierOption implements MenuItemModifier {
   id: string;
   name: string;
+  /** i18n PR 4: the name in Hindi / Marathi; absent = none. */
+  translations?: MenuNameTranslationsDto;
   price: number;
   isDefault?: boolean;
   isAvailable?: boolean;
@@ -62,6 +68,8 @@ export class CatalogItem implements MenuItem {
   id: string;
   name: string;
   description?: string;
+  /** i18n PR 4: the name and description in Hindi / Marathi; absent = none. */
+  translations?: MenuTextTranslationsDto;
   price: number;
   image?: string;
   categoryId: string;
@@ -118,6 +126,8 @@ export class CatalogCategory implements MenuCategory {
   id: string;
   name: string;
   description?: string;
+  /** i18n PR 4: the name and description in Hindi / Marathi; absent = none. */
+  translations?: MenuTextTranslationsDto;
   image?: string;
   sortOrder: number;
   isActive: boolean;
@@ -129,6 +139,8 @@ export class CatalogCategory implements MenuCategory {
 export class CatalogModifierGroupOption implements ModifierGroupOption {
   id: string;
   name: string;
+  /** i18n PR 4: the name in Hindi / Marathi; absent = none. */
+  translations?: MenuNameTranslationsDto;
   price: number;
   isDefault?: boolean;
   isAvailable?: boolean;
@@ -138,6 +150,8 @@ export class CatalogModifierGroupOption implements ModifierGroupOption {
 export class CatalogModifierGroup implements ModifierGroup {
   id: string;
   name: string;
+  /** i18n PR 4: the name in Hindi / Marathi; absent = none. */
+  translations?: MenuNameTranslationsDto;
   required: boolean;
   multiSelect: boolean;
   minSelections?: number;

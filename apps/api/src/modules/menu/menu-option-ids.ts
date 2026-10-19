@@ -1,3 +1,4 @@
+import { normaliseNameTranslations } from '@ocopus/domain';
 import { v4 as uuidv4 } from 'uuid';
 import type {
   MenuItem,
@@ -160,6 +161,13 @@ export function reconcileGroupOptions(
       isDefault: opt.isDefault,
       ...(opt.isAvailable === false && { isAvailable: false }),
       sortOrder: opt.sortOrder ?? index + 1,
+      // i18n PR 4: the option's name in Hindi / Marathi, normalised.
+      ...(() => {
+        const t = normaliseNameTranslations(
+          (opt as { translations?: unknown }).translations,
+        );
+        return t ? { translations: t } : {};
+      })(),
     }),
   );
 }

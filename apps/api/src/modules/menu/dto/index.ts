@@ -38,3 +38,4 @@ export {
   MenuImportItemDto,
 } from './menu-import.dto';
 export * from './menu-response.dto';
+export * from './menu-translations.dto';

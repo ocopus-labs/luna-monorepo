@@ -395,3 +395,101 @@ describe('MenuService: catalog revision + catalog:changed (BE-READ-02)', () => {
     expect(changed(eventEmitter.emit)).toHaveLength(0);
   });
 });
+
+describe('MenuService: the multilingual menu (i18n PR 4)', () => {
+  it('stores an item name and description in hi/mr, normalised, without touching the price', async () => {
+    const { service, db } = makeService();
+    const item = await service.updateItem(
+      'r-1',
+      'item-1',
+      {
+        translations: {
+          hi: { name: ' बर्गर‮ ', description: 'रसीला' },
+          mr: { name: '' } as never,
+        },
+      },
+      'u-1',
+    );
+    expect(item.translations).toEqual({
+      hi: { name: 'बर्गर', description: 'रसीला' },
+    });
+    expect(item.price).toBe(10);
+    expect(db.row.categories.items[0].translations).toEqual(item.translations);
+    // A diff without translations keeps them; null removes them.
+    const kept = await service.updateItem('r-1', 'item-1', { price: 12 }, 'u-1');
+    expect(kept.translations).toEqual(item.translations);
+    const cleared = await service.updateItem(
+      'r-1',
+      'item-1',
+      { translations: null },
+      'u-1',
+    );
+    expect(cleared).not.toHaveProperty('translations');
+    expect(db.row.revision).toBeGreaterThan(5);
+  });
+
+  it('keeps option names in other languages on item options and library groups', async () => {
+    const { service } = makeService();
+    const item = await service.updateItem(
+      'r-1',
+      'item-1',
+      {
+        modifiers: {
+          sizes: [
+            {
+              name: 'Large',
+              price: 20,
+              sortOrder: 1,
+              translations: { mr: { name: 'मोठा' }, hi: { name: '  ' } },
+            },
+          ],
+        },
+      },
+      'u-1',
+    );
+    expect(item.modifiers!.sizes![0]).toMatchObject({
+      name: 'Large',
+      price: 20,
+      translations: { mr: { name: 'मोठा' } },
+    });
+
+    const group = await service.createModifierGroup(
+      'r-1',
+      {
+        name: 'Extras',
+        translations: { hi: { name: 'एक्स्ट्रा' } },
+        options: [
+          { name: 'Cheese', price: 10, translations: { hi: { name: 'चीज़' } } },
+          { name: 'Onion', price: 0 },
+        ],
+      },
+      'u-1',
+    );
+    expect(group.translations).toEqual({ hi: { name: 'एक्स्ट्रा' } });
+    expect(group.options[0]).toMatchObject({
+      price: 10,
+      translations: { hi: { name: 'चीज़' } },
+    });
+    expect(group.options[1]).not.toHaveProperty('translations');
+  });
+
+  it('stores category translations and clears them with null', async () => {
+    const { service } = makeService();
+    const cat = await service.updateCategory(
+      'r-1',
+      'cat-1',
+      { translations: { mr: { name: 'मुख्य', description: 'जेवण' } } },
+      'u-1',
+    );
+    expect(cat.translations).toEqual({
+      mr: { name: 'मुख्य', description: 'जेवण' },
+    });
+    const cleared = await service.updateCategory(
+      'r-1',
+      'cat-1',
+      { translations: null },
+      'u-1',
+    );
+    expect(cleared).not.toHaveProperty('translations');
+  });
+});

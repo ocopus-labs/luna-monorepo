@@ -1,3 +1,4 @@
+import type { MenuNameTranslations } from '@ocopus/domain';
 import {
   deriveOrderPaymentState,
   RECEIVED_PAYMENT_STATUSES,
@@ -39,6 +40,8 @@ export interface OrderReceiptLine {
   modifiers: string[];
   removals: string[];
   specialInstructions?: string;
+  /** i18n PR 4: the menu's Hindi / Marathi name, for the bill's local line. */
+  translations?: MenuNameTranslations;
 }
 
 export interface OrderReceiptPayment {
@@ -296,6 +299,7 @@ export function buildOrderReceipt(
         ...(m?.specialInstructions && {
           specialInstructions: m.specialInstructions,
         }),
+        ...(i.translations && { translations: i.translations }),
       };
     }),
     discounts: ((order.discountsApplied ?? []) as OrderDiscount[]).map((d) => ({

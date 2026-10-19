@@ -95,6 +95,7 @@ function world(
     accepted?: string[];
     razorpay?: { enabled: boolean; secretKey?: string } | null;
     stripe?: { enabled: boolean; secretKey?: string } | null;
+    menuItems?: object[];
   } = {},
 ) {
   const { store, insertOrder } = createFakeOrderStore({
@@ -122,7 +123,9 @@ function world(
     menuItem: {
       findFirst: jest
         .fn()
-        .mockResolvedValue({ categories: { items: [MENU_ITEM] } }),
+        .mockResolvedValue({
+          categories: { items: opts.menuItems ?? [MENU_ITEM] },
+        }),
     },
     customer: {
       findFirst: jest.fn().mockResolvedValue({ id: 'cust-1' }),
@@ -746,5 +749,48 @@ describe('guest contact details stay out of audit records (compliance PR-1)', ()
     const trail = JSON.stringify(order?.auditTrail);
     expect(trail).not.toMatch(/Asha|MG Road/);
     expect(trail).toContain('"hasDeliveryAddress":true');
+  });
+});
+
+describe('guest checkout language and translated names (i18n PR 4)', () => {
+  const translated = {
+    ...MENU_ITEM,
+    translations: { mr: { name: 'बर्गर', description: 'not on the line' } },
+  };
+
+  it('keeps the checkout language on the order and the names on the line, prices unchanged', async () => {
+    const { online, qr, store } = world({ menuItems: [translated] });
+    await online.checkout('shop', { ...(onlineBody() as object), locale: 'mr' } as never);
+    await qr.placeCustomerOrder('shop', { ...(qrBody() as object), locale: 'hi' } as never);
+    const [onlineRow, qrRow] = store.orders as any[];
+    expect(onlineRow.customerInfo).toMatchObject({ locale: 'mr' });
+    expect(qrRow.customerInfo).toMatchObject({ locale: 'hi' });
+    for (const row of [onlineRow, qrRow]) {
+      expect(row.items[0]).toMatchObject({
+        name: 'Burger',
+        basePrice: 100,
+        totalPrice: 100,
+        translations: { mr: { name: 'बर्गर' } },
+      });
+      expect(row.items[0].translations.mr).not.toHaveProperty('description');
+    }
+  });
+
+  it('a retry in another language replays the same order (the language is not fingerprinted)', async () => {
+    const { online, qr, store } = world();
+    const first = await online.checkout('shop', { ...(onlineBody() as object), locale: 'en' } as never);
+    const retry = await online.checkout('shop', { ...(onlineBody() as object), locale: 'mr' } as never);
+    expect(retry.order.id).toBe(first.order.id);
+    const q1 = await qr.placeCustomerOrder('shop', { ...(qrBody() as object), locale: 'hi' } as never);
+    const q2 = await qr.placeCustomerOrder('shop', qrBody());
+    expect(q2.order.id).toBe(q1.order.id);
+    expect(store.orders).toHaveLength(2);
+  });
+
+  it('older clients send no language: nothing is stored', async () => {
+    const { online, store } = world();
+    await online.checkout('shop', onlineBody());
+    expect((store.orders[0] as any).customerInfo).not.toHaveProperty('locale');
+    expect((store.orders[0] as any).items[0]).not.toHaveProperty('translations');
   });
 });

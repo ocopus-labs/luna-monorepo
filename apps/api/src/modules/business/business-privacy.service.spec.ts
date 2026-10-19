@@ -51,6 +51,8 @@ describe('BusinessPrivacyService.guestNotice', () => {
           basePalette: 'luna',
           accent: null,
         },
+        // i18n PR 4: English only until the owner offers more.
+        languages: { offered: ['en'], default: 'en' },
       },
     });
     // Never the street address, staff or guest rows: a narrow select.
@@ -96,7 +98,7 @@ describe('BusinessPrivacyService.guestNotice', () => {
       }),
     );
     const res = await service.guestNotice('spice-route');
-    expect(Object.keys(res.storefront)).toEqual(['theme']);
+    expect(Object.keys(res.storefront)).toEqual(['theme', 'languages']);
     expect(res.storefront.theme).toMatchObject({
       mode: 'dark',
       font: 'serif',

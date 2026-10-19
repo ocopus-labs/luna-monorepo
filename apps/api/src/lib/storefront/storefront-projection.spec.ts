@@ -26,7 +26,7 @@ describe('storefront projection (GC1)', () => {
     expect(accentMemoForTests.size()).toBe(1000);
   });
 
-  it('cuts the slice per payload: full, tracker (theme + social), privacy (theme)', () => {
+  it('cuts the slice per payload: full, tracker (theme + social + languages), privacy (theme + languages)', () => {
     const business = {
       description: 'Bistro',
       settings: {
@@ -47,12 +47,17 @@ describe('storefront projection (GC1)', () => {
       'quickActions',
       'poweredBy',
       'configured',
+      'languages',
     ]);
     expect(Object.keys(trackerStorefront(business))).toEqual([
       'theme',
       'social',
+      'languages',
     ]);
-    expect(Object.keys(themeOnlyStorefront(business))).toEqual(['theme']);
+    expect(Object.keys(themeOnlyStorefront(business))).toEqual([
+      'theme',
+      'languages',
+    ]);
     expect(themeOnlyStorefront(business).theme.accent).not.toBeNull();
   });
 });

@@ -18,6 +18,7 @@ import {
   CATALOG_PRICE_RULES,
   IsMoneyPrecision,
 } from './menu-item.dto';
+import { MenuTextTranslationsDto } from './menu-translations.dto';
 
 /** `POST …/menu/seed-template`: a starter menu by template key. */
 export class SeedMenuTemplateDto {
@@ -47,6 +48,12 @@ export class MenuImportItemDto {
   @IsString()
   @MaxLength(1000)
   description?: string;
+
+  /** i18n PR 4: the name (and description) in Hindi / Marathi, from extra sheet columns. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => MenuTextTranslationsDto)
+  translations?: MenuTextTranslationsDto;
 }
 
 /** `POST …/menu/import`: items from a CSV/sheet. */

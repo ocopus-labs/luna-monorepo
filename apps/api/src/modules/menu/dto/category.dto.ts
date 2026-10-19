@@ -10,8 +10,10 @@ import {
   ArrayMinSize,
   ArrayMaxSize,
   ArrayUnique,
+  ValidateNested,
 } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { MenuTextTranslationsDto } from './menu-translations.dto';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -46,6 +48,15 @@ export class CreateCategoryDto {
   @IsBoolean()
   @IsOptional()
   requiresKitchen?: boolean;
+
+  /**
+   * The name and description in Hindi / Marathi (i18n PR 4). Replaces the
+   * whole set; `null` removes it. Untranslated = the stored name shows.
+   */
+  @ValidateNested()
+  @Type(() => MenuTextTranslationsDto)
+  @IsOptional()
+  translations?: MenuTextTranslationsDto | null;
 }
 
 /**
@@ -82,6 +93,15 @@ export class UpdateCategoryDto {
   @ValidateIf(present)
   @IsBoolean()
   requiresKitchen?: boolean;
+
+  /**
+   * The name and description in Hindi / Marathi (i18n PR 4). Replaces the
+   * whole set; `null` removes it. Untranslated = the stored name shows.
+   */
+  @ValidateNested()
+  @Type(() => MenuTextTranslationsDto)
+  @IsOptional()
+  translations?: MenuTextTranslationsDto | null;
 }
 
 /**

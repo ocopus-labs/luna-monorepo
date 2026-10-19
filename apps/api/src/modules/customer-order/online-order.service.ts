@@ -22,6 +22,7 @@ import {
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
 import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
+import { publicTranslations } from 'src/lib/menu/menu-name-translations';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { createPendingDelivery } from 'src/modules/delivery/delivery-record';
 import {
@@ -273,6 +274,7 @@ export class OnlineOrderService {
         id: cat.id,
         name: cat.name,
         description: cat.description,
+        ...publicTranslations(cat.translations),
         image: cat.image,
         items: items
           .filter((item: any) => item.categoryId === cat.id)
@@ -280,6 +282,8 @@ export class OnlineOrderService {
             id: item.id,
             name: item.name,
             description: item.description,
+            // i18n PR 4: the dish in Hindi / Marathi (guest's language).
+            ...publicTranslations(item.translations),
             price: item.price,
             image: item.image,
             // The catalog writes `isVegetarian`; older menus carry `isVeg`.
@@ -748,7 +752,11 @@ export class OnlineOrderService {
     // not trip the spam guard the first attempt armed.
     const idempotencyKey = dto.idempotencyKey;
     const fingerprint = idempotencyKey
-      ? requestFingerprint({ ...dto, endCustomerId: endCustomer?.id ?? null })
+      ? requestFingerprint({
+          // The UI language isn't the order: a retry after a switch replays.
+          ...withoutLocale(dto),
+          endCustomerId: endCustomer?.id ?? null,
+        })
       : null;
     if (idempotencyKey) {
       const replay = await this.findCheckoutReplay(
@@ -976,6 +984,8 @@ export class OnlineOrderService {
                 // tracking token in its history (the per-restaurant Customer
                 // may be shared through an unverified phone).
                 endCustomerId: (endCustomer?.id as string | undefined) ?? null,
+                // i18n PR 4: the checkout language (not PII).
+                ...(dto.locale && { locale: dto.locale }),
               },
               { untrusted: true },
             ) as object,
@@ -1561,4 +1571,11 @@ export function assertOnlineOrderingConfig(
       details: { status: readiness.status },
     });
   }
+}
+
+/** A checkout body without its UI language (i18n PR 4), for the fingerprint. */
+function withoutLocale<T extends { locale?: unknown }>(dto: T): Omit<T, 'locale'> {
+  const rest: T = { ...dto };
+  delete rest.locale;
+  return rest;
 }

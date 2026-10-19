@@ -2010,4 +2010,79 @@ describe('BE-POS-04: first KOT print, then reprints', () => {
       NotFoundException,
     );
   });
+  it('i18n PR 4: each line carries the menu name in hi/mr, read from this business only', async () => {
+    const { service, db } = setup({
+      orders: [
+        seedOrder({
+          items: [
+            item('i-1'),
+            // A guest line keeps the names it was placed with.
+            { ...item('i-2'), menuItemId: 'm-2', translations: { hi: { name: 'अपना' } } },
+          ],
+        }),
+      ],
+    });
+    const $queryRaw = jest
+      .fn()
+      .mockResolvedValue([{ id: 'm-1', translations: { mr: { name: 'पदार्थ' } } }]);
+    (db.client as any).$queryRaw = $queryRaw;
+    const res = await service.printKot('r-1', 'o-1', 'u-1');
+    expect(res.kot.items.map((i: any) => [i.id, i.totalPrice, i.translations])).toEqual([
+      ['i-1', 50, { mr: { name: 'पदार्थ' } }],
+      ['i-2', 50, { hi: { name: 'अपना' } }],
+    ]);
+    // Only the line without names is looked up, in this business's menu.
+    expect($queryRaw.mock.calls[0][0].values).toEqual(['r-1', 'm-1']);
+  });
+});
+
+describe('i18n PR 4: POS order lines keep the menu names in hi/mr', () => {
+  const cart = () =>
+    ({
+      orderType: 'dine_in',
+      items: [{ menuItemId: 'm-1', name: 'Item', quantity: 2, basePrice: 50 }],
+    }) as never;
+
+  it('stamps the names only, with the same prices and totals as without them', async () => {
+    const plain = setup({ orders: [] });
+    await plain.service.createOrder('r-1', 'u-1', 'Staff', cart(), { actorRole: 'staff' });
+
+    const translated = setup({ orders: [] });
+    const menuService = (translated.service as any).menuService;
+    const base = await menuService.getMenu('r-1');
+    menuService.getMenu.mockResolvedValue({
+      ...base,
+      items: base.items.map((i: any) => ({
+        ...i,
+        translations: { mr: { name: 'पदार्थ', description: 'नाही' } },
+      })),
+    });
+    await translated.service.createOrder('r-1', 'u-1', 'Staff', cart(), { actorRole: 'staff' });
+
+    const a = plain.db.orders[0];
+    const b = translated.db.orders[0];
+    expect(b.items[0].translations).toEqual({ mr: { name: 'पदार्थ' } });
+    expect(a.items[0]).not.toHaveProperty('translations');
+    expect(b.pricing).toEqual(a.pricing);
+    expect(b.items.map((i: any) => [i.name, i.basePrice, i.totalPrice])).toEqual(
+      a.items.map((i: any) => [i.name, i.basePrice, i.totalPrice]),
+    );
+  });
+  it('adding items to an open order: names stamped, the order prices exactly the same', async () => {
+    const plain = setup();
+    await addOne(plain.service);
+    const translated = setup();
+    const menuService = (translated.service as any).menuService;
+    const base = await menuService.getMenu('r-1');
+    menuService.getMenu.mockResolvedValue({
+      ...base,
+      items: base.items.map((i: any) => ({ ...i, translations: { hi: { name: 'पदार्थ' } } })),
+    });
+    await addOne(translated.service);
+    const a = plain.order();
+    const b = translated.order();
+    expect(b.items.at(-1).translations).toEqual({ hi: { name: 'पदार्थ' } });
+    expect(b.pricing).toEqual(a.pricing);
+    expect(b.balanceDue).toEqual(a.balanceDue);
+  });
 });

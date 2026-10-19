@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   ArrayUnique,
   IsArray,
   IsBoolean,
@@ -19,6 +20,7 @@ import {
 import {
   ACCENT_WARNINGS,
   BUSINESS_PALETTES,
+  GUEST_LANGUAGES,
   STOREFRONT_FONTS,
   STOREFRONT_LIMITS,
   STOREFRONT_LINK_KINDS,
@@ -26,6 +28,7 @@ import {
   STOREFRONT_THEME_MODES,
   type AccentWarning,
   type BusinessPalette,
+  type GuestLanguage,
   type StorefrontFont,
   type StorefrontLinkKind,
   type StorefrontSurface,
@@ -90,6 +93,66 @@ export class StorefrontCoverDto {
   alt: string;
 }
 
+/**
+ * i18n PR 4: owner text in Hindi / Marathi. English is the field itself;
+ * a language left out shows the English. Cleaned like the field (bidi and
+ * control characters stripped) before it is stored.
+ */
+export class StorefrontAnnouncementTranslationsDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(STOREFRONT_LIMITS.announcement)
+  hi?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(STOREFRONT_LIMITS.announcement)
+  mr?: string;
+}
+
+export class StorefrontAboutTranslationsDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(STOREFRONT_LIMITS.about)
+  hi?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(STOREFRONT_LIMITS.about)
+  mr?: string;
+}
+
+export class StorefrontFeaturedTitleTranslationsDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(STOREFRONT_LIMITS.featuredTitle)
+  hi?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(STOREFRONT_LIMITS.featuredTitle)
+  mr?: string;
+}
+
+/**
+ * i18n PR 4: the languages guests may pick on the guest pages, and the one
+ * they get when their browser asks for none of them. `default` must be one of
+ * `offered`.
+ */
+export class StorefrontLanguagesDto {
+  @ApiProperty({ enum: GUEST_LANGUAGES, isArray: true })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(GUEST_LANGUAGES.length)
+  @ArrayUnique()
+  @IsIn(GUEST_LANGUAGES, { each: true })
+  offered: GuestLanguage[];
+
+  @ApiProperty({ enum: GUEST_LANGUAGES })
+  @IsIn(GUEST_LANGUAGES)
+  default: GuestLanguage;
+}
+
 export class StorefrontAnnouncementDto {
   /** Plain text, one line. */
   @IsString()
@@ -122,6 +185,12 @@ export class StorefrontAnnouncementDto {
   @ArrayMaxSize(STOREFRONT_SURFACES.length)
   @IsIn(STOREFRONT_SURFACES, { each: true })
   surfaces: StorefrontSurface[];
+
+  /** i18n PR 4: the text in Hindi / Marathi. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StorefrontAnnouncementTranslationsDto)
+  translations?: StorefrontAnnouncementTranslationsDto;
 }
 
 export class StorefrontContactVisibilityDto {
@@ -218,6 +287,12 @@ export class StorefrontFeaturedDto {
   @IsString({ each: true })
   @MaxLength(64, { each: true })
   itemIds: string[];
+
+  /** i18n PR 4: the title in Hindi / Marathi. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StorefrontFeaturedTitleTranslationsDto)
+  titleTranslations?: StorefrontFeaturedTitleTranslationsDto;
 }
 
 export class StorefrontSurfaceTogglesDto {
@@ -289,6 +364,18 @@ export class UpdateStorefrontSettingsDto {
   @MaxLength(STOREFRONT_LIMITS.about)
   about?: string | null;
 
+  /** i18n PR 4: `about` in Hindi / Marathi; null clears them. */
+  @ApiProperty({
+    type: StorefrontAboutTranslationsDto,
+    nullable: true,
+    required: false,
+  })
+  @IsOptional()
+  @ValidateIf(nullable)
+  @ValidateNested()
+  @Type(() => StorefrontAboutTranslationsDto)
+  aboutTranslations?: StorefrontAboutTranslationsDto | null;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => StorefrontContactVisibilityDto)
@@ -316,6 +403,12 @@ export class UpdateStorefrontSettingsDto {
   @Type(() => StorefrontSurfacesDto)
   surfaces?: StorefrontSurfacesDto;
 
+  /** i18n PR 4: the guest languages. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StorefrontLanguagesDto)
+  languages?: StorefrontLanguagesDto;
+
   /** The section version the form loaded (409 `SETTINGS_CONFLICT` if it moved). */
   @IsOptional()
   @IsInt()
@@ -333,11 +426,14 @@ export class StorefrontSettingsViewDto {
   announcement: StorefrontAnnouncementDto | null;
   @ApiProperty({ type: String, nullable: true })
   about: string | null;
+  /** i18n PR 4: absent when there are none. */
+  aboutTranslations?: StorefrontAboutTranslationsDto;
   contactVisibility: StorefrontContactVisibilityDto;
   social: StorefrontSocialDto;
   links: StorefrontLinkDto[];
   featured: StorefrontFeaturedDto;
   surfaces: StorefrontSurfacesDto;
+  languages: StorefrontLanguagesDto;
 }
 
 /** An OKLCH colour as numbers (L 0–1, C, H degrees). */
@@ -437,7 +533,8 @@ export class PublicStorefrontThemeDto {
   accent: StorefrontAccentTokensDto | null;
 }
 
-/** `storefront` on the guest privacy notice: the theme only. */
+/** `storefront` on the guest privacy notice: the theme and the guest languages (i18n PR 4). */
 export class PublicStorefrontThemeOnlyDto {
   theme: PublicStorefrontThemeDto;
+  languages: StorefrontLanguagesDto;
 }
