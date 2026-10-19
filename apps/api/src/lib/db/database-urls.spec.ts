@@ -82,9 +82,9 @@ describe('resolveDatabaseUrls', () => {
 });
 
 describe('preparedStatementsEnabled', () => {
-  it('defaults: off direct, on behind PgBouncer', () => {
+  it('defaults: on direct and behind PgBouncer', () => {
     expect(preparedStatementsEnabled({ DATABASE_URL: 'postgres://x/db' })).toBe(
-      false,
+      true,
     );
     expect(
       preparedStatementsEnabled({
@@ -104,6 +104,12 @@ describe('preparedStatementsEnabled', () => {
     expect(
       preparedStatementsEnabled({ DATABASE_PREPARED_STATEMENTS: 'true' }),
     ).toBe(true);
+    expect(
+      preparedStatementsEnabled({
+        DATABASE_URL: 'postgres://x/db',
+        DATABASE_PREPARED_STATEMENTS: '0',
+      }),
+    ).toBe(false);
     // Nonsense falls back to the mode default.
     expect(
       preparedStatementsEnabled({

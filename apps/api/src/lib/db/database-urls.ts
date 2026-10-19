@@ -5,10 +5,11 @@
  * |---|---|---|
  * | `DATABASE_URL` | required | The API at runtime: Prisma's pg pool. Point it at PgBouncer (transaction mode) in production. |
  * | `DIRECT_DATABASE_URL` | `DATABASE_URL` | Work that must reach Postgres itself, not a transaction pooler: `prisma7 migrate deploy` / `db execute` (prisma7.config.ts), maintenance scripts, and anything that needs a session (`LISTEN`, session advisory locks, session `SET`). The API runtime has none of those today. |
- * | `DATABASE_PGBOUNCER` | off | Declares that `DATABASE_URL` is a transaction pooler. Changes two defaults: `DATABASE_POOL_MAX` 20 → 12 and `DATABASE_PREPARED_STATEMENTS` off → on. A `?pgbouncer=true` on `DATABASE_URL` (the Prisma 5/6 flag, which does nothing with the pg driver adapter) means the same and is removed before the URL reaches pg. |
+ * | `DATABASE_PGBOUNCER` | off | Declares that `DATABASE_URL` is a transaction pooler. Changes the `DATABASE_POOL_MAX` default 20 → 12. A `?pgbouncer=true` on `DATABASE_URL` (the Prisma 5/6 flag, which does nothing with the pg driver adapter) means the same and is removed before the URL reaches pg. |
  *
- * With none of these set the API connects exactly as before: `DATABASE_URL`,
- * 20 connections per process, unnamed statements.
+ * With none of these set the API connects to `DATABASE_URL` directly with 20
+ * connections per process and named prepared statements (on by default since
+ * 2026-10-19, user decision; `DATABASE_PREPARED_STATEMENTS=0` turns them off).
  */
 
 export interface DatabaseUrls {
@@ -40,8 +41,9 @@ export function pgbouncerMode(env: NodeJS.ProcessEnv = process.env): boolean {
 
 /**
  * Named (server-side prepared) statements: `DATABASE_PREPARED_STATEMENTS`
- * `1`/`true` or `0`/`false`; unset means on behind PgBouncer and off on a
- * direct connection.
+ * `1`/`true` or `0`/`false`; unset means on, direct or behind PgBouncer
+ * (user decision 2026-10-19: they cut Postgres CPU per request ~38 % in the
+ * perf PR 3 benchmark).
  *
  * Behind PgBouncer they need PgBouncer >= 1.21 with `max_prepared_statements`
  * > 0 (infra/pgbouncer/pgbouncer.ini sets 200); with an older pooler or 0
@@ -55,7 +57,7 @@ export function preparedStatementsEnabled(
   const v = (env.DATABASE_PREPARED_STATEMENTS ?? '').trim().toLowerCase();
   if (v === '1' || v === 'true') return true;
   if (v === '0' || v === 'false') return false;
-  return pgbouncerMode(env);
+  return true;
 }
 
 /**

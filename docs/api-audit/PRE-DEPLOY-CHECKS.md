@@ -54,9 +54,9 @@ The API runs unchanged without it: with none of the variables below set it conne
 |---|---|
 | `DATABASE_URL` | PgBouncer, e.g. `postgresql://luna_app:…@pgbouncer:6432/pos` |
 | `DIRECT_DATABASE_URL` | Postgres itself, e.g. `postgresql://luna_app:…@db:5432/pos`. Used by `prisma7 migrate deploy` / `db execute` / `migrate resolve` (`prisma7.config.ts`) and therefore by `entrypoint.sh`. **Required** once `DATABASE_URL` is the pooler: migrations take session advisory locks and must not go through transaction pooling. |
-| `DATABASE_PGBOUNCER` | `1` (or `?pgbouncer=true` on `DATABASE_URL`; it is stripped before pg sees it). Sets `DATABASE_POOL_MAX` default to 12 and turns on prepared statements. |
+| `DATABASE_PGBOUNCER` | `1` (or `?pgbouncer=true` on `DATABASE_URL`; it is stripped before pg sees it). Sets `DATABASE_POOL_MAX` default to 12. |
 | `DATABASE_POOL_MAX` | 12 per process (default in PgBouncer mode). These are client slots on PgBouncer; `default_pool_size` is what reaches Postgres. |
-| `DATABASE_PREPARED_STATEMENTS` | Default on with `DATABASE_PGBOUNCER`. Set `0` if PgBouncer is older than 1.21 or `max_prepared_statements = 0`: otherwise queries fail with `prepared statement "luna_…" does not exist`. |
+| `DATABASE_PREPARED_STATEMENTS` | Default on (direct or PgBouncer, since 2026-10-19). Set `0` if PgBouncer is older than 1.21 or `max_prepared_statements = 0`: otherwise queries fail with `prepared statement "luna_…" does not exist`. |
 | `DATABASE_PREPARED_STATEMENTS_MAX` | Default 1000 distinct statements named per process. |
 
 Boot logs `Prisma connected (… via PgBouncer (transaction pooling); prepared statements on)`.
