@@ -26,6 +26,11 @@ internal class TokenVault(context: Context) {
     fun get(): String? {
         val ct = prefs.getString(KEY_CT, null) ?: return null
         val iv = prefs.getString(KEY_IV, null) ?: return null
+        // Perf PR 5 (plan §2.6.5): the token is decrypted once, not on every
+        // request. The cache is keyed on the ciphertext, so a new token, a
+        // cleared one or another instance's write is never answered from it.
+        // Callers still gate release (`OfflineVault.checkTokenRelease`).
+        cached?.let { (cachedCt, token) -> if (cachedCt == ct) return token }
         return try {
             val key = keyStore().getKey(ALIAS, null) as? SecretKey
             if (key == null) {
@@ -35,7 +40,7 @@ internal class TokenVault(context: Context) {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, decode(iv)))
             cipher.updateAAD(AAD)
-            String(cipher.doFinal(decode(ct)), Charsets.UTF_8)
+            String(cipher.doFinal(decode(ct)), Charsets.UTF_8).also { cached = ct to it }
         } catch (e: Exception) {
             // Invalidated key or tampered ciphertext: forget it, sign in again.
             clear()
@@ -48,18 +53,23 @@ internal class TokenVault(context: Context) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         cipher.updateAAD(AAD)
-        val ct = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        val ct = SignatureFormat.base64(cipher.doFinal(token.toByteArray(Charsets.UTF_8)))
         val ok = prefs.edit()
-            .putString(KEY_CT, SignatureFormat.base64(ct))
+            .putString(KEY_CT, ct)
             .putString(KEY_IV, SignatureFormat.base64(cipher.iv))
             .commit()
         check(ok) { "could not persist the session token" }
+        cached = ct to token
     }
 
     @Synchronized
     fun clear() {
+        cached = null
         prefs.edit().remove(KEY_CT).remove(KEY_IV).commit()
     }
+
+    /** Whether a sealed token is stored, without decrypting it (cold start, main thread). */
+    fun hasCiphertext(): Boolean = prefs.contains(KEY_CT) && prefs.contains(KEY_IV)
 
     private fun key(): SecretKey {
         (keyStore().getKey(ALIAS, null) as? SecretKey)?.let { return it }
@@ -87,6 +97,25 @@ internal class TokenVault(context: Context) {
         private const val TAG_BITS = 128
         private val AAD = "ocopus-session-token-v1".toByteArray(Charsets.UTF_8)
 
-        fun keyStore(): KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        /** The decrypted token and the ciphertext it came from, process-wide. */
+        @Volatile
+        private var cached: Pair<String, String>? = null
+
+        /** Drop the decrypted copy (the app locked or went to the background). */
+        fun forgetCached() {
+            cached = null
+        }
+
+        @Volatile
+        private var store: KeyStore? = null
+
+        /**
+         * The loaded Android Keystore, once per process (perf plan §2.6.5): a
+         * `load(null)` per call was a binder round trip on every request.
+         */
+        fun keyStore(): KeyStore =
+            store ?: synchronized(this) {
+                store ?: KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.also { store = it }
+            }
     }
 }

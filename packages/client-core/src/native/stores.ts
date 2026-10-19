@@ -46,6 +46,14 @@ export interface DeviceKey {
   readonly publicKey: string;
   /** base64url signature of `payload` (UTF-8). */
   sign(payload: string): Promise<string>;
+  /**
+   * Optional (the Android app, perf plan §2.6.6): the signature and the
+   * session token in one native call, under the token store's release rules
+   * (it rejects as `tokens.get()` would). Null when the native side can't
+   * answer both at once (the biometric gate must prompt): the caller falls
+   * back to `sign` + `tokens.get()`.
+   */
+  signRequest?(payload: string): Promise<{ signature: string; token: string | null } | null>;
 }
 
 export interface DeviceKeyStore {

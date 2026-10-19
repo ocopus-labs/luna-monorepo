@@ -131,6 +131,9 @@ export interface BearerTransport {
 
 const DEVICE_ERROR_CODES = new Set(['DEVICE_REVOKED', 'DEVICE_SIGNATURE_INVALID']);
 
+/** How long a request signature is reused for the same method and path. */
+export const SIGNATURE_REUSE_MS = 60_000;
+
 /** Where the pending second factor goes back (Better Auth's code step). */
 const TWO_FACTOR_PATH_PREFIX = '/api/auth/two-factor/';
 
@@ -167,17 +170,55 @@ export function createBearerTransport(options: BearerTransportOptions): BearerTr
   };
   const retireKey = async () => {
     pendingKey = null;
+    signatures.clear();
     await keys.clear();
   };
 
-  async function deviceHeaders(method: string, path: string): Promise<Record<string, string>> {
+  /**
+   * Signatures reused per device, method and path for `SIGNATURE_REUSE_MS`
+   * (perf plan §2.6.8, 1.2.2): the payload has no body, query or nonce and
+   * the API accepts a timestamp within ±5 min, so re-sending a 60 s old
+   * signature for the same call widens nothing. Most requests then make no
+   * Keystore call. Enrolment requests are always signed afresh.
+   */
+  const signatures = new Map<string, { timestamp: string; signature: string; at: number }>();
+
+  /**
+   * The device headers, and the session token when the key can hand it over
+   * in the same native call (`signRequest`, Android). `token` is undefined
+   * when it wasn't fetched (the caller asks `tokens` itself).
+   */
+  async function signedHeaders(
+    method: string,
+    path: string,
+    withToken: boolean,
+  ): Promise<{ headers: Record<string, string>; token?: string | null }> {
     const signer = await key();
     const id = await deviceIds.get();
-    const timestamp = String(now());
     const deviceId = id ?? DEVICE_ENROLL_ID;
-    const signature = await signer.sign(
-      deviceSigningPayload({ deviceId, timestamp, method, path }),
-    );
+    const memoKey = `${deviceId} ${method} ${path}`;
+    const at = now();
+    let timestamp: string;
+    let signature: string;
+    let token: string | null | undefined;
+    const memo = id ? signatures.get(memoKey) : undefined;
+    if (memo && at - memo.at >= 0 && at - memo.at < SIGNATURE_REUSE_MS) {
+      ({ timestamp, signature } = memo);
+    } else {
+      timestamp = String(at);
+      const payload = deviceSigningPayload({ deviceId, timestamp, method, path });
+      const both = withToken && signer.signRequest ? await signer.signRequest(payload) : null;
+      if (both) {
+        signature = both.signature;
+        token = both.token;
+      } else {
+        signature = await signer.sign(payload);
+      }
+      if (id) {
+        if (signatures.size > 256) signatures.clear();
+        signatures.set(memoKey, { timestamp, signature, at });
+      }
+    }
     const headers: Record<string, string> = {
       [DEVICE_HEADERS.id]: deviceId,
       [DEVICE_HEADERS.timestamp]: timestamp,
@@ -193,7 +234,11 @@ export function createBearerTransport(options: BearerTransportOptions): BearerTr
     if (version) headers[DEVICE_HEADERS.appVersion] = version;
     const build = await client();
     if (build) headers[CLIENT_HEADER] = build;
-    return headers;
+    return token === undefined ? { headers } : { headers, token };
+  }
+
+  async function deviceHeaders(method: string, path: string): Promise<Record<string, string>> {
+    return (await signedHeaders(method, path, false)).headers;
   }
 
   // The sealed pending second factor (see above). Memory only.
@@ -201,7 +246,10 @@ export function createBearerTransport(options: BearerTransportOptions): BearerTr
 
   async function capture(response: Response, signedWithId: boolean): Promise<void> {
     const issuedId = response.headers.get(DEVICE_ID_RESPONSE_HEADER);
-    if (issuedId) await deviceIds.set(issuedId);
+    if (issuedId) {
+      signatures.clear();
+      await deviceIds.set(issuedId);
+    }
     const token = response.headers.get(SET_AUTH_TOKEN_HEADER);
     if (token) {
       await tokens.set(token);
@@ -215,6 +263,7 @@ export function createBearerTransport(options: BearerTransportOptions): BearerTr
     // The device was removed (or its row is gone): its session went with it.
     // Enrol again on the next sign-in; a removed device's key is retired too.
     await tokens.clear();
+    signatures.clear();
     if (signedWithId) await deviceIds.clear();
     if (code === 'DEVICE_REVOKED') await retireKey();
   }
@@ -226,9 +275,13 @@ export function createBearerTransport(options: BearerTransportOptions): BearerTr
         const request = new Request(input, init);
         const headers = new Headers(request.headers);
         headers.delete('cookie');
-        const signed = await deviceHeaders(request.method, new URL(request.url).pathname);
+        const { headers: signed, token: given } = await signedHeaders(
+          request.method,
+          new URL(request.url).pathname,
+          true,
+        );
         for (const [name, value] of Object.entries(signed)) headers.set(name, value);
-        const token = await tokens.get();
+        const token = given === undefined ? await tokens.get() : given;
         if (token) headers.set('authorization', `Bearer ${token}`);
         else headers.delete('authorization');
         headers.delete(TWO_FACTOR_PENDING_HEADER);
@@ -283,6 +336,7 @@ export function createBearerTransport(options: BearerTransportOptions): BearerTr
       };
     },
     async adoptPairedDevice(deviceId) {
+      signatures.clear();
       await tokens.clear();
       await deviceIds.set(deviceId);
     },

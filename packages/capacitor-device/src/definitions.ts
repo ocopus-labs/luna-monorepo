@@ -235,6 +235,13 @@ export interface OcopusDevicePlugin {
   clearDeviceKey(): Promise<void>;
   /** base64url raw r||s (64 bytes) ECDSA-SHA256 signature of `payload` (UTF-8). */
   sign(options: { payload: string }): Promise<{ signature: string }>;
+  /**
+   * `sign` plus the session token in one call, on the plugin's own signing
+   * threads (perf plan §2.6.6/§2.6.7). Same release rules as
+   * `getSessionToken` (rejects `LOCKED` / `OTHER_USER`); rejects `GATE` when
+   * the biometric gate is locked (call `getSessionToken`, which prompts).
+   */
+  signRequest(options: { payload: string }): Promise<{ signature: string; token: string | null }>;
 
   // Device PINs, the lock and the clock (OFF-02c)
   offlineStatus(): Promise<OfflinePinStatus>;

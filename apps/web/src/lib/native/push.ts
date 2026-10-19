@@ -49,7 +49,6 @@ import { foregroundPushAction, pushTapPath } from './push-routing';
 let registration: NativePushRegistration | null = null;
 let lastContext: NativePushContext | null = null;
 let currentBusinessId: string | null = null;
-let started = false;
 
 /** One `PushNotifications.register()` round trip resolves with the token event. */
 let tokenWaiters: { resolve: (t: string) => void; reject: (e: Error) => void }[] = [];
@@ -155,40 +154,47 @@ function onTapped(action: ActionPerformed): void {
 
 /**
  * Channels and listeners, once per page load (from `startCapacitorShell`).
- * Listeners go first so a tap that launched the app is delivered.
+ * The four listeners are added together and the channels are created
+ * without waiting (perf plan §2.6.12): at boot each was a bridge round trip
+ * in a row. Capacitor keeps a launch tap until its listener is added, so
+ * nothing is lost; the channels exist long before any token is registered.
  */
-export async function startNativePush(): Promise<void> {
-  if (started) return;
-  started = true;
-  await PushNotifications.addListener('pushNotificationActionPerformed', onTapped);
-  await PushNotifications.addListener('pushNotificationReceived', onReceived);
-  await PushNotifications.addListener('registration', (token: Token) => {
-    const waiters = tokenWaiters;
-    tokenWaiters = [];
-    if (waiters.length) {
-      for (const w of waiters) w.resolve(token.value);
-    } else if (lastContext) {
-      // The OS rotated the token on its own.
-      void nativeRegistration().tokenChanged(token.value, lastContext);
+let starting: Promise<void> | null = null;
+export function startNativePush(): Promise<void> {
+  starting ??= (async () => {
+    await Promise.all([
+      PushNotifications.addListener('pushNotificationActionPerformed', onTapped),
+      PushNotifications.addListener('pushNotificationReceived', onReceived),
+      PushNotifications.addListener('registration', (token: Token) => {
+        const waiters = tokenWaiters;
+        tokenWaiters = [];
+        if (waiters.length) {
+          for (const w of waiters) w.resolve(token.value);
+        } else if (lastContext) {
+          // The OS rotated the token on its own.
+          void nativeRegistration().tokenChanged(token.value, lastContext);
+        }
+      }),
+      PushNotifications.addListener('registrationError', (err) => {
+        const waiters = tokenWaiters;
+        tokenWaiters = [];
+        for (const w of waiters) w.reject(new Error(err.error));
+      }),
+    ]);
+    for (const channel of ANDROID_NOTIFICATION_CHANNELS) {
+      void PushNotifications.createChannel({
+        id: channel.id,
+        name: channel.name,
+        description: channel.description,
+        importance: channel.importance,
+        // The copy never carries money or customer data (native-apps-brief §6.4).
+        visibility: 1,
+        vibration: channel.importance >= 4,
+        lights: channel.importance >= 4,
+      }).catch(() => undefined);
     }
-  });
-  await PushNotifications.addListener('registrationError', (err) => {
-    const waiters = tokenWaiters;
-    tokenWaiters = [];
-    for (const w of waiters) w.reject(new Error(err.error));
-  });
-  for (const channel of ANDROID_NOTIFICATION_CHANNELS) {
-    await PushNotifications.createChannel({
-      id: channel.id,
-      name: channel.name,
-      description: channel.description,
-      importance: channel.importance,
-      // The copy never carries money or customer data (native-apps-brief §6.4).
-      visibility: 1,
-      vibration: channel.importance >= 4,
-      lights: channel.importance >= 4,
-    }).catch(() => undefined);
-  }
+  })();
+  return starting;
 }
 
 /**

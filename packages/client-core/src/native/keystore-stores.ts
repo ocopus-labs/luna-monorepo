@@ -42,6 +42,15 @@ export interface NativeDeviceBridge {
   clearDeviceKey(): Promise<void>;
   /** base64url signature of `payload` (UTF-8) with the device key. */
   sign(options: { payload: string }): Promise<{ signature: string }>;
+  /**
+   * Optional: `sign` plus the session token in one call (perf plan §2.6.6),
+   * under `getSessionToken`'s release rules. Rejects `GATE` when the
+   * biometric gate would have to prompt. Absent on a shell that doesn't have
+   * it (the deferred bridge then answers null).
+   */
+  signRequest?(options: {
+    payload: string;
+  }): Promise<{ signature: string; token: string | null } | null>;
 }
 
 export function keystoreSessionTokenStore(bridge: NativeDeviceBridge): SessionTokenStore {
@@ -52,19 +61,56 @@ export function keystoreSessionTokenStore(bridge: NativeDeviceBridge): SessionTo
   };
 }
 
+/**
+ * The device id, read once per page and kept in step with `set`/`clear`
+ * (perf plan §2.6.5): every signed request needs it, and only this page
+ * writes it.
+ */
 export function keystoreDeviceIdStore(bridge: NativeDeviceBridge): DeviceIdStore {
+  let cached: Promise<string | null> | null = null;
   return {
-    get: async () => (await bridge.getDeviceId()).deviceId ?? null,
-    set: (deviceId) => bridge.setDeviceId({ deviceId }),
-    clear: () => bridge.clearDeviceId(),
+    get: () => {
+      cached ??= bridge.getDeviceId().then(
+        ({ deviceId }) => deviceId ?? null,
+        (error: unknown) => {
+          cached = null;
+          throw error;
+        },
+      );
+      return cached;
+    },
+    set: async (deviceId) => {
+      cached = null;
+      await bridge.setDeviceId({ deviceId });
+      cached = Promise.resolve(deviceId);
+    },
+    clear: async () => {
+      cached = null;
+      await bridge.clearDeviceId();
+      cached = Promise.resolve(null);
+    },
   };
 }
 
 function nativeKey(bridge: NativeDeviceBridge, info: NativeDeviceKeyInfo): DeviceKey {
-  return {
+  const key: DeviceKey = {
     algorithm: info.algorithm,
     publicKey: info.publicKey,
     sign: async (payload) => (await bridge.sign({ payload })).signature,
+  };
+  if (!bridge.signRequest) return key;
+  const signRequest = bridge.signRequest.bind(bridge);
+  return {
+    ...key,
+    signRequest: async (payload) => {
+      try {
+        return await signRequest({ payload });
+      } catch (error) {
+        // The biometric gate must prompt: `sign` + `getSessionToken` do that.
+        if ((error as { code?: unknown } | null)?.code === 'GATE') return null;
+        throw error;
+      }
+    },
   };
 }
 
@@ -119,6 +165,11 @@ const BRIDGE_METHODS = [
   'sign',
 ] as const satisfies readonly (keyof NativeDeviceBridge)[];
 
+/** Methods a shell may not have: the deferred bridge answers null for them. */
+const OPTIONAL_BRIDGE_METHODS = [
+  'signRequest',
+] as const satisfies readonly (keyof NativeDeviceBridge)[];
+
 /**
  * A bridge whose implementation is loaded on first use, so the app can build
  * the transport synchronously while the shell's plugin code stays in a
@@ -142,6 +193,14 @@ export function deferredBridge(load: () => Promise<NativeDeviceBridge>): NativeD
         (o?: unknown) => Promise<unknown>
       >;
       return impl[method](options);
+    };
+  }
+  for (const method of OPTIONAL_BRIDGE_METHODS) {
+    bridge[method] = async (options?: unknown) => {
+      const impl = (await get()) as unknown as Partial<
+        Record<(typeof OPTIONAL_BRIDGE_METHODS)[number], (o?: unknown) => Promise<unknown>>
+      >;
+      return impl[method] ? impl[method](options) : null;
     };
   }
   return bridge as unknown as NativeDeviceBridge;
