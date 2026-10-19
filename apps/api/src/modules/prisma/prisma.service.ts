@@ -17,10 +17,15 @@ import { createSessionCacheInvalidationExtension } from 'src/lib/auth/session-ca
 import { createDeviceCacheInvalidationExtension } from 'src/lib/auth/device-record-cache';
 import {
   PoolProbe,
+  createStatementNameGenerator,
+  pgbouncerMode,
   poolProbeOptions,
+  preparedStatementsEnabled,
+  preparedStatementsMax,
   prismaQueryLogEnabled,
   resolvePoolConfig,
   resolvePoolMax,
+  type StatementNameGenerator,
 } from 'src/lib/db';
 
 export { resolvePoolMax };
@@ -33,6 +38,8 @@ export class PrismaService
   private readonly logger = new Logger(PrismaService.name);
   private readonly pool: Pool;
   private readonly probe: PoolProbe;
+  private readonly statementNames: StatementNameGenerator | undefined;
+  private readonly pgbouncer: boolean;
 
   constructor() {
     // Prisma 7 connects through a driver adapter (node-postgres), so the pool
@@ -40,9 +47,22 @@ export class PrismaService
     // set its timeouts and to read its counters in the pool probe; the
     // adapter ends it on $disconnect (`disposeExternalPool`). Settings and
     // their env overrides: src/lib/db/pg-pool.ts.
+    //
+    // Behind PgBouncer (perf PR 3) DATABASE_URL is the pooler and hot
+    // statements are sent as named prepared statements; with no PgBouncer env
+    // set, both stay as before (direct URL, unnamed statements). See
+    // src/lib/db/database-urls.ts and statement-names.ts.
     const poolConfig = resolvePoolConfig();
     const pool = new Pool(poolConfig);
-    const adapter = new PrismaPg(pool, { disposeExternalPool: true });
+    const statementNames = preparedStatementsEnabled()
+      ? createStatementNameGenerator({
+          maxStatements: preparedStatementsMax(),
+        })
+      : undefined;
+    const adapter = new PrismaPg(pool, {
+      disposeExternalPool: true,
+      ...(statementNames ? { statementNameGenerator: statementNames } : {}),
+    });
     const logQueries = prismaQueryLogEnabled();
 
     super({
@@ -69,6 +89,8 @@ export class PrismaService
     });
 
     this.pool = pool;
+    this.statementNames = statementNames;
+    this.pgbouncer = pgbouncerMode();
     this.probe = new PoolProbe(
       pool,
       this.logger,
@@ -121,7 +143,7 @@ export class PrismaService
     this.probe.start();
     const o = this.pool.options;
     this.logger.log(
-      `Prisma connected (pg pool: max=${o.max} min=${o.min} idle=${o.idleTimeoutMillis}ms connectTimeout=${o.connectionTimeoutMillis}ms)`,
+      `Prisma connected (pg pool: max=${o.max} min=${o.min} idle=${o.idleTimeoutMillis}ms connectTimeout=${o.connectionTimeoutMillis}ms; ${this.pgbouncer ? 'via PgBouncer (transaction pooling)' : 'direct'}; prepared statements ${this.statementNames ? 'on' : 'off'})`,
     );
   }
 

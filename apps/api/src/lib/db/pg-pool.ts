@@ -1,4 +1,5 @@
 import type { PoolConfig } from 'pg';
+import { resolveDatabaseUrls } from './database-urls';
 
 /**
  * node-postgres pool settings for the API's Prisma client (perf PR 1,
@@ -9,7 +10,7 @@ import type { PoolConfig } from 'pg';
  *
  * | Env | Default | Why |
  * |---|---|---|
- * | `DATABASE_POOL_MAX` | 20 | Per process. Keep processes x max below Postgres `max_connections` (minus headroom), or put PgBouncer in front. |
+ * | `DATABASE_POOL_MAX` | 20 (12 with `DATABASE_PGBOUNCER`) | Per process. Direct: keep processes x max below Postgres `max_connections` (minus headroom). Behind PgBouncer these are client slots, cheap; PgBouncer's `default_pool_size` caps the server side. |
  * | `DATABASE_POOL_MIN` | 2 | Connections kept open through a lull, so the first burst after it doesn't open them all at once (a Windows backend spawn + SCRAM auth is tens to hundreds of ms each). Capped at max. |
  * | `DATABASE_POOL_IDLE_MS` | 60 000 | pg's default reaps an idle connection after 10 s, which is shorter than the think-time gaps between bursts. |
  * | `DATABASE_POOL_CONNECT_TIMEOUT_MS` | 5 000 | In pg this also bounds the wait for a free pooled connection. 30 s turned a short pile-up into a long one: every waiter held its HTTP request open. Matches Prisma's transaction `maxWait`. |
@@ -19,14 +20,21 @@ import type { PoolConfig } from 'pg';
  * is noticed instead of hanging the first query after it. `application_name`
  * is `luna-api-<pid>` (a `?application_name=` in `DATABASE_URL` wins), so
  * `pg_stat_activity` can be matched to a process's pool counters.
+ *
+ * The URL is `DATABASE_URL` (the pooler when PgBouncer is in front), with a
+ * Prisma-style `?pgbouncer=true` removed; see `./database-urls.ts`.
  */
 export function resolvePoolConfig(
   env: NodeJS.ProcessEnv = process.env,
   pid: number = process.pid,
 ): PoolConfig {
-  const max = resolvePoolMax(env.DATABASE_POOL_MAX);
+  const urls = resolveDatabaseUrls(env);
+  const max = resolvePoolMax(
+    env.DATABASE_POOL_MAX,
+    urls.pgbouncer ? PGBOUNCER_POOL_MAX : DIRECT_POOL_MAX,
+  );
   return {
-    connectionString: env.DATABASE_URL ?? '',
+    connectionString: urls.pooled,
     max,
     min: Math.min(int(env.DATABASE_POOL_MIN, 2, 0), max),
     idleTimeoutMillis: int(env.DATABASE_POOL_IDLE_MS, 60_000, 1_000),
@@ -42,10 +50,19 @@ export function resolvePoolConfig(
   };
 }
 
-/** pg pool size per process (`DATABASE_POOL_MAX`, default 20). */
-export function resolvePoolMax(raw = process.env.DATABASE_POOL_MAX): number {
+const DIRECT_POOL_MAX = 20;
+const PGBOUNCER_POOL_MAX = 12;
+
+/**
+ * pg pool size per process (`DATABASE_POOL_MAX`; default 20, or 12 behind
+ * PgBouncer).
+ */
+export function resolvePoolMax(
+  raw = process.env.DATABASE_POOL_MAX,
+  fallback = DIRECT_POOL_MAX,
+): number {
   const n = Number(raw);
-  return Number.isInteger(n) && n > 0 ? n : 20;
+  return Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
 function int(raw: string | undefined, def: number, min: number): number {

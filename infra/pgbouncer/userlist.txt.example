@@ -1,0 +1,6 @@
+; Copy to userlist.txt (gitignored) and fill in. One line per role:
+;   "role" "secret"
+; The secret is either the SCRAM verifier from Postgres
+;   SELECT rolpassword FROM pg_authid WHERE rolname = 'luna_app';
+; (preferred: no plaintext password on disk) or the plaintext password.
+"luna_app" "SCRAM-SHA-256$4096:<salt>$<StoredKey>:<ServerKey>"
