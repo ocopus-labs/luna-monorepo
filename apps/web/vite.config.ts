@@ -7,8 +7,6 @@ import { defineConfig } from 'vitest/config';
 import { swHeaders } from './sw-headers.js';
 import { barrelImports } from './vite-plugins/barrel-imports.js';
 import { precacheScope } from './vite-plugins/precache-scope.js';
-// @ts-ignore apkcs analysis only
-import { chunkStats } from '../../../../../../tmp-inv/apkcs/vite/chunk-stats.mjs';
 
 // The en-XA pseudo-locale (`I18N_PSEUDO=1`) is for `vite dev` and the
 // Playwright overflow smoke only; a shipped build must never carry it.
@@ -61,10 +59,17 @@ export default defineConfig({
     serviceWorkerHeaders,
     barrelImports(),
     precacheScope(),
-    ...(process.env.CHUNK_STATS ? [chunkStats(process.env.CHUNK_STATS)] : []),
   ],
   define,
-  ...(process.env.SPA_CHUNKS ? (await import('../../../../../../tmp-inv/apkcs/vite/variants.mjs')).variant(process.env.SPA_CHUNKS) : {}),
+  // The app builds (APK cold start): no `<link rel=modulepreload>` per
+  // dependency of each lazily loaded route. Vite's helper built one link per
+  // file (about 300 for the till) on the main thread, ~0.2 s on the tablet,
+  // to prefetch files that are local in the app anyway; the module loader
+  // still fetches every import. CSS of lazy routes is still loaded first.
+  // The web build keeps preloading (its files come over the network).
+  ...(process.env.KIT_TARGET === 'spa'
+    ? { environments: { client: { build: { modulePreload: false } } } }
+    : {}),
   // @ocopus/i18n is source-only TS plus generated JS: SSR runs it through
   // Vite (never Node's own loader), so the request middleware and every
   // message share one Paraglide runtime and its per-request locale.
