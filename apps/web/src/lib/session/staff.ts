@@ -9,9 +9,7 @@ import {
   createStaffAuth,
   createStaffClient,
   detectRuntime,
-  disposeAgentStores,
-  disposeOrdersSockets,
-  disposeWaitlistSockets,
+  disposeSessionResources,
   loginUrl,
   maintenanceUrl,
   readStored,
@@ -146,9 +144,7 @@ export async function leaveSupportSession(
     restored = (await stopImpersonation(browserStaffClient())).restored;
   } finally {
     await clearAllQueries(queryClient);
-    disposeAgentStores();
-    disposeOrdersSockets();
-    disposeWaitlistSockets();
+    disposeSessionResources();
     clearUserStorage(browserStorage());
     // Neither identity's device cache survives a support session (§9.2).
     await Promise.all([wipeAllUsersLocal(), clearServiceWorkerRuntime()]);
@@ -174,9 +170,7 @@ export async function signOutEverywhere(queryClient: QueryClient): Promise<void>
     // answers when done (1 s at most), so the navigation below can't cut the
     // clean-up short (finding 7). Device keys and the app shell stay.
     await Promise.all([wipeAllUsersLocal(), clearServiceWorkerRuntime()]);
-    disposeAgentStores();
-    disposeOrdersSockets();
-    disposeWaitlistSockets();
+    disposeSessionResources();
     clearUserStorage(browserStorage());
     toast.clear();
     window.location.assign('/login');

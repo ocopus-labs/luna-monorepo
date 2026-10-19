@@ -3,6 +3,7 @@ import type { PolicyClient } from '../http/clients';
 import { agentChatUrl, fetchAgentSession, type AgentHttp } from './api';
 import type { AgentMessage, AgentPart, AgentSession } from './model';
 import { pendingApprovals, ranWriteTool } from './parts';
+import { registerSessionDisposer } from '../realtime/session-disposers';
 import {
   AgentError,
   agentErrorOf,
@@ -495,6 +496,7 @@ export function agentStoreFor(deps: Omit<ThreadDeps, 'sessionId' | 'ledger'>): A
   if (current && current.businessId === deps.businessId) return current;
   current?.dispose();
   current = new AgentStore(deps);
+  registerSessionDisposer('agent-stores', () => disposeAgentStores());
   return current;
 }
 

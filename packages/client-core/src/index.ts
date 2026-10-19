@@ -176,6 +176,7 @@ export * from './realtime/socket-manager';
 export * from './realtime/orders-socket';
 export * from './realtime/waitlist-socket';
 export * from './realtime/socket-auth';
+export * from './realtime/session-disposers';
 export * from './native/stores';
 export * from './native/keystore-stores';
 export * from './native/bearer-transport';

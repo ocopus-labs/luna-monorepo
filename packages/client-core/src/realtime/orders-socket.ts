@@ -1,6 +1,7 @@
 import { io } from 'socket.io-client';
 import { createSocketManager, type SocketLike, type SocketManager } from './socket-manager';
 import { staffSocketAuthOptions } from './socket-auth';
+import { registerSessionDisposer } from './session-disposers';
 
 /**
  * The `/orders` namespace (00 §9.1). The browser connects to the API origin
@@ -25,6 +26,7 @@ export function ordersSocketManager(apiBase: string): SocketManager {
         }) as unknown as SocketLike,
     });
     managers.set(origin, manager);
+    registerSessionDisposer('orders-sockets', disposeOrdersSockets);
   }
   return manager;
 }

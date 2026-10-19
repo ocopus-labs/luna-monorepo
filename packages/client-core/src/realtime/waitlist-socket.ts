@@ -1,6 +1,7 @@
 import { io } from 'socket.io-client';
 import { createSocketManager, type SocketLike, type SocketManager } from './socket-manager';
 import { staffSocketAuthOptions } from './socket-auth';
+import { registerSessionDisposer } from './session-disposers';
 
 /**
  * The `/waitlist` namespace (00 §9.1; PRD 05 TBL-FR-32): the same ref-counted
@@ -24,6 +25,7 @@ export function waitlistSocketManager(apiBase: string): SocketManager {
         }) as unknown as SocketLike,
     });
     managers.set(origin, manager);
+    registerSessionDisposer('waitlist-sockets', disposeWaitlistSockets);
   }
   return manager;
 }
