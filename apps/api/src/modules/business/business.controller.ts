@@ -20,7 +20,7 @@ import type { Request } from 'express';
 import { CapabilitiesService } from 'src/modules/capabilities';
 import { requestDevice } from 'src/lib/auth/device-auth';
 import { Session, Roles } from '@thallesp/nestjs-better-auth';
-import { ApiBody, ApiOkResponse } from '@nestjs/swagger';
+import { ApiBody, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import { FEATURE_REGISTRY } from '@ocopus/domain';
 
 /** OpenAPI body for the single-field feature toggles (`@Body('featureKey')`). */
@@ -203,6 +203,7 @@ export class BusinessController {
    */
   @Get('slug/:slug/context')
   @ApiOkResponse({ type: BusinessContextResponseDto })
+  @ApiQuery({ name: 'include', required: false, enum: ['capabilities'] })
   async getContext(
     @Param('slug') slug: string,
     @Session() session: UserSession,

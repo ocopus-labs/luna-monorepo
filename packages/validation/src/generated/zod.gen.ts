@@ -4261,15 +4261,6 @@ export const zImpersonationStateDto = z.object({
     targetUserId: z.string()
 });
 
-export const zBusinessContextResponseDto = z.object({
-    billing: zBusinessPlanSummaryDto,
-    business: zBusinessDto,
-    effectivePermissions: z.array(z.string()),
-    franchiseAccess: z.boolean(),
-    impersonation: zImpersonationStateDto.nullish(),
-    userRole: z.string()
-});
-
 export const zImpersonationStatusResponseDto = z.object({
     impersonation: zImpersonationStateDto.nullish()
 });
@@ -9928,6 +9919,16 @@ export const zUiCapabilitiesResponseDto = z.object({
     version: z.string()
 });
 
+export const zBusinessContextResponseDto = z.object({
+    billing: zBusinessPlanSummaryDto,
+    business: zBusinessDto,
+    capabilities: zUiCapabilitiesResponseDto.optional(),
+    effectivePermissions: z.array(z.string()),
+    franchiseAccess: z.boolean(),
+    impersonation: zImpersonationStateDto.nullish(),
+    userRole: z.string()
+});
+
 export const zUnsubscribeResultDto = z.object({
     alreadyUnsubscribed: z.boolean(),
     businessName: z.string(),
@@ -12213,6 +12214,10 @@ export const zBusinessControllerGetBySlugPath = z.object({
 
 export const zBusinessControllerGetContextPath = z.object({
     slug: z.string()
+});
+
+export const zBusinessControllerGetContextQuery = z.object({
+    include: z.enum(['capabilities']).optional()
 });
 
 export const zBusinessControllerGetContextResponse = zBusinessContextResponseDto;

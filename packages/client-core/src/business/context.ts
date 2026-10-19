@@ -8,8 +8,10 @@ import {
   resolveBusinessPalette,
   type BusinessPalette,
   type FeatureTier,
+  type UiCapabilitySet,
 } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
+import { parseUiCapabilities } from './capabilities';
 
 /**
  * The business context (PRD 00 §3): `GET /business/slug/:slug/context`, loaded
@@ -221,6 +223,27 @@ export async function fetchBusinessContext(
     client.api.GET('/api/v1/business/slug/{slug}/context', { params: { path: { slug } } }),
   );
   return parseBusinessContext(raw);
+}
+
+/**
+ * The context and the caller's capability set in one round trip (perf PR 5,
+ * plan §2.1.5): `?include=capabilities`. `capabilities` is null when the API
+ * left it out (a shared device paired elsewhere, or an older API): read
+ * `fetchUiCapabilities` then, as before.
+ */
+export async function fetchBusinessContextWithCapabilities(
+  client: PolicyClient,
+  slug: string,
+): Promise<{ context: BusinessContext; capabilities: UiCapabilitySet | null }> {
+  const raw = await unwrap(
+    client.api.GET('/api/v1/business/slug/{slug}/context', {
+      params: { path: { slug }, query: { include: 'capabilities' } },
+    }),
+  );
+  return {
+    context: parseBusinessContext(raw),
+    capabilities: raw.capabilities ? parseUiCapabilities(raw.capabilities) : null,
+  };
 }
 
 export async function fetchBusinesses(client: PolicyClient): Promise<BusinessSummary[]> {

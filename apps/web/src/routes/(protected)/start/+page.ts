@@ -1,5 +1,9 @@
 import { redirect } from '@sveltejs/kit';
-import { fetchBusinessContext, fetchBusinesses, fetchUiCapabilities } from '@ocopus/client-core';
+import {
+  fetchBusinessContextWithCapabilities,
+  fetchBusinesses,
+  fetchUiCapabilities,
+} from '@ocopus/client-core';
 import { landingPath, modeAvailability } from '$lib/device/mode';
 import { deviceProfile, type DeviceBusiness } from '$lib/device/profile.svelte';
 import { loadApi } from '$lib/load/api';
@@ -35,7 +39,11 @@ export const load: PageLoad = async (event) => {
     const base = tenantBase(business.type, business.slug);
     const shell = await offlineShell(offline.session, business.slug);
     const path = shell
-      ? landingPath(base, deviceProfile.mode, modeAvailability(shell.context.role, shell.capabilities))
+      ? landingPath(
+          base,
+          deviceProfile.mode,
+          modeAvailability(shell.context.role, shell.capabilities),
+        )
       : `${base}/pos`;
     // The business home has nothing saved to show; the till does.
     redirect(307, path.endsWith('/dashboard') ? `${base}/pos` : path);
@@ -61,8 +69,10 @@ export const load: PageLoad = async (event) => {
   const base = tenantBase(business.type, business.slug);
   let target = `${base}/dashboard`;
   try {
-    const context = await fetchBusinessContext(api.staff, business.slug);
-    const set = await fetchUiCapabilities(api.staff, context.business.id);
+    // One round trip for both on the app's cold start (perf PR 5, §2.1.5).
+    const both = await fetchBusinessContextWithCapabilities(api.staff, business.slug);
+    const { context } = both;
+    const set = both.capabilities ?? (await fetchUiCapabilities(api.staff, context.business.id));
     target = landingPath(
       tenantBase(context.business.type, context.business.slug),
       deviceProfile.mode,
