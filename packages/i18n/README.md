@@ -73,7 +73,7 @@ English is the base locale: a key missing from `hi.json`/`mr.json` compiles to t
 3. **In context.** Hindi and Marathi run 10–35 % wider than English: check buttons, chips and nav labels at 360 px and 1280 × 800 (tablet). Typography for Devanagari (line height, no letter-spacing or capitals) is in `@ocopus/ui/styles.css` under `:lang(hi), :lang(mr)`.
 4. Corrections are plain edits to the JSON files; no code change needed.
 
-**Status at PR 2: every hi and mr string (shell, auth, staff operations, API errors) is a first draft by the build agent and needs native-speaker review.**
+**Status at PR 5: every hi and mr string (shell, auth, staff operations, API errors, guest pages, back office, server messages) is a first draft by the build agent and needs native-speaker review.** Legal and consent text (privacy notices, consent, deletion, DSR forms, unsubscribe) needs a professional translator.
 
 ## Printed tickets and bills (PR 3)
 
@@ -93,4 +93,15 @@ The `print_` area holds the printed words; `@ocopus/print` itself carries no cat
 
 ## Choosing the language
 
-`resolveLocale` (first match wins): this device's override (Account › This device; a shared kitchen tablet) → the signed-in person's preference (`User.preferences.language`, set in Account › Language or on the sign-in screen) → the business default (slot ready; Settings › General doesn't offer it yet) → for guests only, the browser → English. The web app mirrors the result to `localStorage` and the `ocopus-locale` cookie, so SSR paints `<html lang>` and the first render in it, and the SPA's inline bootstrap does the same before first paint.
+`resolveLocale` (first match wins): this device's override (Account › This device; a shared kitchen tablet) → the signed-in person's preference (`User.preferences.language`, set in Account › Language or on the sign-in screen; `null` = "Business default") → the business's default staff language (Settings › General › Staff language, `Restaurant.settings.language`; the last business opened is kept on the device as `ocopus:business-locale` for the account screens and cold starts) → for guests only, the browser → English. A stored `en-IN` is the pre-PR-5 default and counts as "not chosen"; choosing English stores `en`. The web app mirrors the result to `localStorage` and the `ocopus-locale` cookie, so SSR paints `<html lang>` and the first render in it, and the SPA's inline bootstrap does the same before first paint.
+
+## Server messages (PR 5)
+
+The API renders emails, SMS, push and WhatsApp in the **recipient's** language, from typed per-locale records (a missing hi/mr text is a compile error), not from this catalogue (the API is CommonJS and the texts are few):
+
+- `apps/api/src/lib/i18n/locale.ts`: the chains. Staff: their choice → the business default → `en`. Guests: the language they ordered in (`customerInfo.locale`) if the business still offers it → its default guest language → `en`. `recipients.ts` loads them in one or two reads.
+- Copy: `lib/i18n/email-copy.ts` (sign-in codes, welcome, team invitation, data export, daily summary email), `lib/i18n/sms.ts` (guest sign-in code; `smsLength` counts GSM-7 / UCS-2 segments: Devanagari is 70 per SMS, 67 per part), `modules/notification/order-sms-copy.ts` (guest order SMS), `modules/push/push-copy.ts`, `modules/daily-summary/daily-summary-copy.ts` (lines, subject and the WhatsApp `daily_summary_v1` body per language).
+- WhatsApp: each language is a Meta translation of the same template; list the approved ones in `WHATSAPP_TEMPLATE_LANGUAGES` (`en,hi,mr`; default `en`). Until then hi/mr recipients get the English template on WhatsApp and their language by email.
+- India SMS (DLT): each language's SMS wording must be registered with the provider before going live with a real gateway.
+- Stay English on purpose: receipts and invoices (bills, D1/R6), platform billing notices, legal notices (privacy requests, retention, breach, sub-processors) until professionally translated, and campaign emails (the owner's words).
+- `apps/web/src/lib/pwa/offline-page.ts` carries all three languages and picks the device's; Android's native strings are in `apps/mobile/android/app/src/main/res/values-{hi,mr}`.

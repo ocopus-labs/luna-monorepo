@@ -1,4 +1,6 @@
+import { m } from '@ocopus/i18n/messages';
 import { spanDays } from '../finance/period';
+import { uiDateLocale } from '../format/date';
 import type { AnalyticsChange, HomeComparison, HomeHourBucket } from './api';
 
 /**
@@ -8,16 +10,15 @@ import type { AnalyticsChange, HomeComparison, HomeHourBucket } from './api';
  * words are the business's days whatever the browser's zone.
  */
 
-const WEEKDAY = new Intl.DateTimeFormat('en-IN', { weekday: 'short', timeZone: 'UTC' });
-const DAY_MONTH = new Intl.DateTimeFormat('en-IN', {
-  day: 'numeric',
-  month: 'short',
-  timeZone: 'UTC',
-});
 const keyDate = (key: string) => new Date(`${key}T00:00:00Z`);
+const dayMonth = (key: string) =>
+  new Intl.DateTimeFormat(uiDateLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+    keyDate(key),
+  );
 
-/** "Fri" for a date key. */
-export const weekdayOf = (key: string) => WEEKDAY.format(keyDate(key));
+/** "Fri" for a date key, in the UI language. */
+export const weekdayOf = (key: string) =>
+  new Intl.DateTimeFormat(uiDateLocale(), { weekday: 'short', timeZone: 'UTC' }).format(keyDate(key));
 
 /**
  * What a figure is compared with, in words (D4): "vs last Fri by 14:05" for
@@ -26,16 +27,25 @@ export const weekdayOf = (key: string) => WEEKDAY.format(keyDate(key));
  * range still open today says where the comparison stops.
  */
 export function comparisonLabel(c: HomeComparison): string {
-  const by = c.cutoff ? ` by ${c.cutoff}` : '';
+  const time = c.cutoff;
   if (c.mode === 'same_weekday') {
-    return `vs last ${weekdayOf(c.from)}${by}`;
+    const day = weekdayOf(c.from);
+    return time ? m.dash_cc_vs_last_weekday_by({ day, time }) : m.dash_cc_vs_last_weekday({ day });
   }
   if (c.mode === 'previous_week') {
-    return `vs the same days last week${c.cutoff ? `, up to ${c.cutoff}` : ''}`;
+    return time
+      ? m.dash_cc_vs_same_days_last_week_up_to({ time })
+      : m.dash_cc_vs_same_days_last_week();
   }
   const days = spanDays(c.from, c.to);
-  if (days === 1) return `vs ${weekdayOf(c.from)}, ${DAY_MONTH.format(keyDate(c.from))}${by}`;
-  return `vs previous ${days} days${c.cutoff ? `, up to ${c.cutoff}` : ''}`;
+  if (days === 1) {
+    const day = weekdayOf(c.from);
+    const date = dayMonth(c.from);
+    return time ? m.dash_cc_vs_day_by({ day, date, time }) : m.dash_cc_vs_day({ day, date });
+  }
+  return time
+    ? m.dash_cc_vs_previous_days_up_to({ count: days, time })
+    : m.dash_cc_vs_previous_days({ count: days });
 }
 
 export type DeltaDirection = 'up' | 'down' | 'flat' | 'new';
@@ -60,11 +70,11 @@ export function deltaView(
   const better = options.higherIsBetter ?? true;
   if (change.changePct === null) {
     return change.change > 0
-      ? { direction: 'new', amount: 'new', tone: 'muted' }
-      : { direction: 'flat', amount: 'no change', tone: 'muted' };
+      ? { direction: 'new', amount: m.dash_cc_delta_new(), tone: 'muted' }
+      : { direction: 'flat', amount: m.dash_cc_delta_no_change(), tone: 'muted' };
   }
   if (change.changePct === 0 || change.change === 0) {
-    return { direction: 'flat', amount: 'no change', tone: 'muted' };
+    return { direction: 'flat', amount: m.dash_cc_delta_no_change(), tone: 'muted' };
   }
   const up = change.changePct > 0;
   const pct = Math.abs(change.changePct);
@@ -107,20 +117,22 @@ export function chartHours(
 
 /** "18 min", "1 h 05 min". */
 export function minutesWords(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return m.format_cc_minutes({ minutes });
   const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return m === 0 ? `${h} h` : `${h} h ${String(m).padStart(2, '0')} min`;
+  const rest = minutes % 60;
+  return rest === 0
+    ? m.format_cc_hours({ hours: h })
+    : m.format_cc_hours_minutes({ hours: h, minutes: String(rest).padStart(2, '0') });
 }
 
-const UNIT_WORDS: Readonly<Record<string, string>> = {
-  piece: '',
-  pc: '',
-  l: 'L',
-  ml: 'ml',
-  kg: 'kg',
-  g: 'g',
-  dozen: 'dozen',
+const UNIT_WORDS: Readonly<Record<string, () => string>> = {
+  piece: () => '',
+  pc: () => '',
+  l: () => 'L',
+  ml: () => 'ml',
+  kg: () => 'kg',
+  g: () => 'g',
+  dozen: () => m.inv_cc_unit_dozen(),
 };
 
 /** "Paneer 0.4 kg, Milk 2 L, Cups 40": the first `n` low items, inline. */
@@ -131,7 +143,7 @@ export function lowStockWords(
   return items
     .slice(0, n)
     .map((i) => {
-      const unit = UNIT_WORDS[i.unit.toLowerCase()] ?? i.unit;
+      const unit = UNIT_WORDS[i.unit.toLowerCase()]?.() ?? i.unit;
       const qty = Number.isInteger(i.quantity)
         ? String(i.quantity)
         : String(Math.round(i.quantity * 100) / 100);

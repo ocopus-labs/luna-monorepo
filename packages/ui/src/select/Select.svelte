@@ -5,6 +5,10 @@
     /** Secondary text shown in the list only. */
     hint?: string;
     disabled?: boolean;
+    /** The label's own language when it differs from the page (a language picker; WCAG 3.1.2). */
+    lang?: string;
+    /** The hint's own language. */
+    hintLang?: string;
   }
 </script>
 
@@ -83,7 +87,7 @@
     aria-invalid={field?.invalid || undefined}
     class={cn(inputClass, 'cursor-pointer items-center justify-between gap-2 text-left', className)}
   >
-    <span id={valueId} class={cn('truncate', !selected && 'text-muted-foreground')}>
+    <span id={valueId} lang={selected?.lang} class={cn('truncate', !selected && 'text-muted-foreground')}>
       {selected?.label ?? placeholder ?? m.ui_select_placeholder()}
     </span>
     <Icon name="chevron-down" class="size-4 shrink-0 text-muted-foreground" />
@@ -110,9 +114,11 @@
           >
             {#snippet children({ selected: isSelected })}
               <span class="flex min-w-0 flex-col">
-                <span class="truncate">{option.label}</span>
+                <span class="truncate" lang={option.lang}>{option.label}</span>
                 {#if option.hint}
-                  <span class="truncate text-xs text-muted-foreground">{option.hint}</span>
+                  <span class="truncate text-xs text-muted-foreground" lang={option.hintLang}
+                    >{option.hint}</span
+                  >
                 {/if}
               </span>
               {#if isSelected}

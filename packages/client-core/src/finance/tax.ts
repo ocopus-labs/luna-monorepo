@@ -1,6 +1,8 @@
 import { unwrap, type Schema } from '@ocopus/contract';
 import type { AccountingProviderId } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
 import type { PolicyClient } from '../http/clients';
+import { uiDateLocale } from '../format/date';
 import { addDays, monthEnd, monthStart, type Period } from './period';
 
 /**
@@ -88,12 +90,38 @@ export function accountingDownloadPath(businessId: string, exportId: string): st
 export type FilingPreset =
   'last_month' | 'this_month' | 'this_quarter' | 'last_quarter' | 'this_fy';
 
-export const FILING_PRESETS: readonly { id: FilingPreset; label: string }[] = [
-  { id: 'last_month', label: 'Last month' },
-  { id: 'this_month', label: 'This month' },
-  { id: 'this_quarter', label: 'This quarter' },
-  { id: 'last_quarter', label: 'Last quarter' },
-  { id: 'this_fy', label: 'This financial year' },
+/** `label` is a getter: each read is in the current UI language. */
+export const FILING_PRESETS: readonly { id: FilingPreset; readonly label: string }[] = [
+  {
+    id: 'last_month',
+    get label() {
+      return m.finance_cc_preset_last_month();
+    },
+  },
+  {
+    id: 'this_month',
+    get label() {
+      return m.finance_cc_preset_this_month();
+    },
+  },
+  {
+    id: 'this_quarter',
+    get label() {
+      return m.finance_cc_filing_this_quarter();
+    },
+  },
+  {
+    id: 'last_quarter',
+    get label() {
+      return m.finance_cc_filing_last_quarter();
+    },
+  },
+  {
+    id: 'this_fy',
+    get label() {
+      return m.finance_cc_filing_this_fy();
+    },
+  },
 ];
 
 const toDate = (key: string) => new Date(`${key}T00:00:00Z`);
@@ -170,7 +198,7 @@ export function classifyFiling(
 
 /** "October 2026" for a month key `2026-10`. */
 export function monthName(month: string, withYear = true): string {
-  return new Intl.DateTimeFormat('en-IN', {
+  return new Intl.DateTimeFormat(uiDateLocale(), {
     timeZone: 'UTC',
     month: 'long',
     ...(withYear ? { year: 'numeric' } : {}),

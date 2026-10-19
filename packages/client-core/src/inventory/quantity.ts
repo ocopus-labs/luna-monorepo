@@ -1,4 +1,5 @@
 import { STANDARD_UNITS, type BaseUnit } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * Quantities for display (inventory-brief §9.5). The API sends every stock
@@ -98,15 +99,28 @@ export function formatQuantity(
 
   // Count family.
   if (unit === 'dozen' && abs % (12n * SCALE) === 0n && abs > 0n) {
-    return `${group(milliToString(divMilli(milli, 12n), 0, true))}${label('dozen')}`;
+    return `${group(milliToString(divMilli(milli, 12n), 0, true))}${label(m.inv_cc_unit_dozen())}`;
   }
   const whole = abs % SCALE === 0n;
   return `${group(milliToString(milli, whole ? 0 : 2, false))}${label('pc')}`;
 }
 
-/** The short label of a unit (`kg`, `L`, `pc`, or a custom unit's name). */
+/** Standard units named by a word, in the UI language; abbreviations (kg, g, L, ml, pc) stay. */
+const UNIT_WORDS: Readonly<Record<string, () => string>> = {
+  dozen: () => m.inv_cc_unit_dozen(),
+  box: () => m.inv_cc_unit_box(),
+  pack: () => m.inv_cc_unit_pack(),
+  bottle: () => m.inv_cc_unit_bottle(),
+  can: () => m.inv_cc_unit_can(),
+  bag: () => m.inv_cc_unit_bag(),
+};
+
+/** The short label of a unit (`kg`, `L`, `pc`, "dozen", or a custom unit's name). */
 export function unitLabel(unit: string): string {
-  return STANDARD_UNITS[unit.toLowerCase()]?.label ?? unit;
+  const key = unit.toLowerCase();
+  const word = UNIT_WORDS[key];
+  if (word && STANDARD_UNITS[key]) return word();
+  return STANDARD_UNITS[key]?.label ?? unit;
 }
 
 /** Units a quantity of this item can be entered in: its family's standard units, then its own. */

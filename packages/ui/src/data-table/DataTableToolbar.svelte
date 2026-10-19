@@ -1,5 +1,6 @@
 <script lang="ts" generics="T">
   import type { Snippet } from 'svelte';
+  import { m } from '@ocopus/i18n/messages';
   import Button from '../button/Button.svelte';
   import { DropdownMenu } from '../dropdown-menu';
   import { Field } from '../field';
@@ -85,7 +86,9 @@
     </div>
   {/if}
   {#if model.filtersActive && (filterable.length > 0 || model.features.globalFilter)}
-    <Button variant="ghost" size="sm" onclick={() => model.resetFilters()}>Clear filters</Button>
+    <Button variant="ghost" size="sm" onclick={() => model.resetFilters()}
+      >{m.ui_datatable_clear_filters()}</Button
+    >
   {/if}
 
   <div class="flex items-center gap-2 sm:ml-auto">
@@ -93,12 +96,15 @@
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
           {#snippet child({ props })}
-            <Button {...props} variant="outline"><Icon name="columns" size={16} /> Columns</Button>
+            <Button {...props} variant="outline"
+              ><Icon name="columns" size={16} />
+              {m.ui_datatable_columns()}</Button
+            >
           {/snippet}
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="end">
           <DropdownMenu.Group>
-            <DropdownMenu.GroupHeading>Show columns</DropdownMenu.GroupHeading>
+            <DropdownMenu.GroupHeading>{m.ui_datatable_show_columns()}</DropdownMenu.GroupHeading>
             {#each hideable as column (column.id)}
               <DropdownMenu.CheckboxItem
                 checked={column.getIsVisible()}
@@ -111,7 +117,7 @@
           </DropdownMenu.Group>
           <DropdownMenu.Separator />
           <DropdownMenu.Item onSelect={() => table.resetColumnVisibility(true)}
-            >Show all</DropdownMenu.Item
+            >{m.ui_datatable_show_all()}</DropdownMenu.Item
           >
         </DropdownMenu.Content>
       </DropdownMenu.Root>
@@ -121,21 +127,23 @@
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>
             {#snippet child({ props })}
-              <Button {...props} variant="outline"><Icon name="download" size={16} /> Export</Button
+              <Button {...props} variant="outline"
+                ><Icon name="download" size={16} /> {m.ui_datatable_export()}</Button
               >
             {/snippet}
           </DropdownMenu.Trigger>
           <DropdownMenu.Content align="end">
-            <DropdownMenu.Item onSelect={() => exportView(false)}>This view (CSV)</DropdownMenu.Item
+            <DropdownMenu.Item onSelect={() => exportView(false)}
+              >{m.ui_datatable_export_view()}</DropdownMenu.Item
             >
             <DropdownMenu.Item onSelect={() => exportView(true)}
-              >{model.selectedCount} selected (CSV)</DropdownMenu.Item
+              >{m.ui_datatable_export_selected({ count: model.selectedCount })}</DropdownMenu.Item
             >
           </DropdownMenu.Content>
         </DropdownMenu.Root>
       {:else}
         <Button variant="outline" onclick={() => exportView(false)}
-          ><Icon name="download" size={16} /> Export CSV</Button
+          ><Icon name="download" size={16} /> {m.ui_datatable_export_csv()}</Button
         >
       {/if}
     {/if}

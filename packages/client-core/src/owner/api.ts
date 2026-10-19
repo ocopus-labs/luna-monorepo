@@ -1,5 +1,6 @@
 import { unwrap, type Schema } from '@ocopus/contract';
 import type { RemoteApprovalReauthMethod, RemoteApprovalStatus } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
 import type { PolicyClient } from '../http/clients';
 
 /**
@@ -201,7 +202,9 @@ export function discountWords(
   d: { type: 'percentage' | 'fixed'; value: number },
   money: (v: number) => string,
 ): string {
-  return d.type === 'percentage' ? `${Number(d.value)}% off` : `${money(d.value)} off`;
+  return d.type === 'percentage'
+    ? m.dash_cc_discount_percent_off({ value: String(Number(d.value)) })
+    : m.dash_cc_discount_amount_off({ amount: money(d.value) });
 }
 
 /** An alert path we may navigate to: ours, absolute, no scheme or protocol-relative. */

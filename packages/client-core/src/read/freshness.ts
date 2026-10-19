@@ -8,6 +8,8 @@ import { changeCursorUsable } from './changes';
 import type { ReadFreshness } from './persist';
 import type { SyncState, SyncStateDiff, TimedSyncState } from './sync-state';
 import { diffSyncState } from './sync-state';
+import { m } from '@ocopus/i18n/messages';
+import { uiDateLocale } from '../format/date';
 
 /**
  * Freshness (READ-04/05, read-layer-brief §5): what a device does when it
@@ -377,8 +379,9 @@ function clock(at: number, now: number, timeZone: string): string {
   const time = fmt(at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const day = (d: number) => fmt(d, { year: 'numeric', month: '2-digit', day: '2-digit' });
   if (day(at) === day(now)) return time;
-  if (day(at) === day(now - 24 * H)) return `yesterday ${time}`;
-  return `${fmt(at, { day: 'numeric', month: 'short' })} ${time}`;
+  if (day(at) === day(now - 24 * H)) return m.offline_cc_saved_yesterday({ time });
+  const date = new Intl.DateTimeFormat(uiDateLocale(), { timeZone, day: 'numeric', month: 'short' });
+  return `${date.format(at)} ${time}`;
 }
 
 /** The label for the screen's connection indicator, or null for none. */
@@ -412,11 +415,18 @@ export function savedLabel(input: SavedLabelInput): SavedLabel | null {
   }
   if (!quiet) return null;
   if (input.live && !anyFailed && !anyPersisted) return null;
-  const prefix = input.live ? 'Not updated' : 'Offline';
-  const when = unknown || !oldest ? 'earlier' : clock(oldest.at, serverNow, input.timeZone);
-  const text = `${prefix} · saved ${when}`;
+  const when = unknown || !oldest ? null : clock(oldest.at, serverNow, input.timeZone);
+  const text = input.live
+    ? when
+      ? m.offline_cc_saved_not_updated({ when })
+      : m.offline_cc_saved_not_updated_earlier()
+    : when
+      ? m.offline_cc_saved_offline({ when })
+      : m.offline_cc_saved_offline_earlier();
   const note = escalate
-    ? `Showing saved data from ${when}. Orders from other devices may be missing.`
+    ? when
+      ? m.offline_cc_saved_note({ when })
+      : m.offline_cc_saved_note_earlier()
     : null;
   return { text, note };
 }

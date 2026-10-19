@@ -1,5 +1,6 @@
 <script lang="ts" generics="T">
   import type { Column } from '@tanstack/table-core';
+  import { m } from '@ocopus/i18n/messages';
   import Button from '../button/Button.svelte';
   import Checkbox from '../checkbox/Checkbox.svelte';
   import { Field } from '../field';
@@ -52,7 +53,9 @@
     const [a, b] = range;
     if (a === undefined && b === undefined) return null;
     if (a !== undefined && b !== undefined) return `${a}–${b}`;
-    return a !== undefined ? `from ${a}` : `to ${b}`;
+    return a !== undefined
+      ? m.ui_datatable_range_from({ value: String(a) })
+      : m.ui_datatable_range_to({ value: String(b) });
   });
 </script>
 
@@ -71,7 +74,10 @@
     <Field.Label class="sr-only">{label}</Field.Label>
     <Select
       options={[
-        { value: '__all', label: config.allLabel ?? `All ${label.toLowerCase()}` },
+        {
+          value: '__all',
+          label: config.allLabel ?? m.ui_datatable_filter_all({ label: label.toLowerCase() }),
+        },
         ...config.options,
       ]}
       value={typeof value === 'string' ? value : '__all'}
@@ -83,9 +89,12 @@
     <Field.Label class="sr-only">{label}</Field.Label>
     <Select
       options={[
-        { value: 'any', label: config.anyLabel ?? `Any ${label.toLowerCase()}` },
-        { value: 'true', label: config.trueLabel ?? 'Yes' },
-        { value: 'false', label: config.falseLabel ?? 'No' },
+        {
+          value: 'any',
+          label: config.anyLabel ?? m.ui_datatable_filter_any({ label: label.toLowerCase() }),
+        },
+        { value: 'true', label: config.trueLabel ?? m.ui_datatable_yes() },
+        { value: 'false', label: config.falseLabel ?? m.ui_datatable_no() },
       ]}
       value={typeof value === 'boolean' ? String(value) : 'any'}
       onValueChange={(v) => set(v === 'any' ? undefined : v === 'true')}
@@ -106,7 +115,7 @@
         </Button>
       {/snippet}
     </Popover.Trigger>
-    <Popover.Content aria-label="Filter by {label}">
+    <Popover.Content aria-label={m.ui_datatable_filter_by({ label })}>
       {#if config.type === 'multi-select'}
         <fieldset class="flex flex-col gap-1">
           <legend class="mb-2 text-sm font-medium">{label}</legend>
@@ -125,7 +134,11 @@
           <legend class="mb-1 text-sm font-medium">{label}</legend>
           <div class="grid grid-cols-2 gap-3">
             <Field.Root>
-              <Field.Label>{config.type === 'date-range' ? 'From' : 'Min'}</Field.Label>
+              <Field.Label
+                >{config.type === 'date-range'
+                  ? m.ui_datatable_from()
+                  : m.ui_datatable_min()}</Field.Label
+              >
               <Input
                 type={config.type === 'date-range' ? 'date' : 'text'}
                 inputmode={config.type === 'number-range' ? 'decimal' : undefined}
@@ -134,7 +147,11 @@
               />
             </Field.Root>
             <Field.Root>
-              <Field.Label>{config.type === 'date-range' ? 'To' : 'Max'}</Field.Label>
+              <Field.Label
+                >{config.type === 'date-range'
+                  ? m.ui_datatable_to()
+                  : m.ui_datatable_max()}</Field.Label
+              >
               <Input
                 type={config.type === 'date-range' ? 'date' : 'text'}
                 inputmode={config.type === 'number-range' ? 'decimal' : undefined}
@@ -147,7 +164,7 @@
       {/if}
       {#if value !== undefined}
         <Button variant="ghost" size="sm" class="mt-3 -ml-2" onclick={() => set(undefined)}
-          >Clear</Button
+          >{m.common_clear()}</Button
         >
       {/if}
     </Popover.Content>

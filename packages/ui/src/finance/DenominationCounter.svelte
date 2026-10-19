@@ -12,6 +12,7 @@
   import IconButton from '../icon-button/IconButton.svelte';
   import Input from '../input/Input.svelte';
   import { cn } from '../utils';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Count notes and coins at the till (finance-brief §5.2, FIN-FR-25): one
@@ -42,12 +43,12 @@
     [
       {
         kind: 'note' as const,
-        title: 'Notes',
+        title: m.ui_cc_cash_notes(),
         rows: denominations.filter((d) => d.kind === 'note'),
       },
       {
         kind: 'coin' as const,
-        title: 'Coins',
+        title: m.ui_cc_cash_coins(),
         rows: denominations.filter((d) => d.kind === 'coin'),
       },
     ].filter((g) => g.rows.length > 0),
@@ -93,7 +94,7 @@
             >
             <span class="flex items-center gap-1">
               <IconButton
-                label="One fewer {name}"
+                label={m.ui_cc_cash_fewer({ name })}
                 icon="minus"
                 variant="outline"
                 size="touch"
@@ -102,7 +103,7 @@
               />
               <Input
                 inputmode="numeric"
-                aria-label="Number of {name}"
+                aria-label={m.ui_cc_cash_count({ name })}
                 class="h-12 w-16 text-center text-base tabular-nums"
                 value={n === 0 ? '' : String(n)}
                 placeholder="0"
@@ -111,7 +112,7 @@
                 onkeydown={(e) => onKey(d.key, e)}
               />
               <IconButton
-                label="One more {name}"
+                label={m.ui_cc_cash_more({ name })}
                 icon="plus"
                 variant="outline"
                 size="touch"

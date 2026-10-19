@@ -19,6 +19,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import Skeleton from '../skeleton/Skeleton.svelte';
   import { cn } from '../utils';
@@ -64,12 +65,12 @@
           >
             {#if stat.value === null && stat.onRetry}
               <span class="inline-flex items-center gap-1 text-warning">
-                <Icon name="warning" class="size-3.5" />Couldn't load
+                <Icon name="warning" class="size-3.5" />{m.ui_stat_failed()}
               </span>
               <button
                 type="button"
                 class="cursor-pointer font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                onclick={() => stat.onRetry?.()}>Retry</button
+                onclick={() => stat.onRetry?.()}>{m.common_retry()}</button
               >
             {:else if stat.delta}
               <span
@@ -93,7 +94,10 @@
               <a
                 href={stat.href}
                 class="inline-flex items-center gap-0.5 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                >{stat.hrefLabel ?? 'View'}<Icon name="chevron-right" class="size-3.5" /></a
+                >{stat.hrefLabel ?? m.ui_stat_view()}<Icon
+                  name="chevron-right"
+                  class="size-3.5"
+                /></a
               >
             {/if}
           </span>

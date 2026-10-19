@@ -1,4 +1,5 @@
 import type { ColumnDef } from '@tanstack/table-core';
+import { m } from '@ocopus/i18n/messages';
 import { renderComponent } from './render';
 import RowActions, { type RowAction } from './RowActions.svelte';
 import './types';
@@ -26,7 +27,14 @@ export function actionsColumn<T>(options: {
     enableGlobalFilter: false,
     enableGrouping: false,
     enablePinning: false,
-    meta: { label: 'Actions', align: 'end', exportValue: false },
+    meta: {
+      // A getter, so the word follows a language change.
+      get label() {
+        return m.ui_datatable_actions();
+      },
+      align: 'end',
+      exportValue: false,
+    },
     cell: ({ row }) =>
       renderComponent(RowActions, {
         actions: options.actions(row.original),

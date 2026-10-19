@@ -8,6 +8,8 @@ import {
   type Period,
   type PeriodPreset,
 } from '../finance/period';
+import { m } from '@ocopus/i18n/messages';
+import { uiDateLocale } from '../format/date';
 import type { CompareMode, HeatmapData } from './api';
 
 /**
@@ -31,14 +33,25 @@ const ROLLING: Readonly<Record<'last_7_days' | 'last_30_days', number>> = {
   last_30_days: 30,
 };
 
+/** `label` is a getter (the Finance presets' too): each read is in the current UI language. */
 export const ANALYTICS_PRESETS: readonly {
   id: Exclude<AnalyticsPreset, 'custom'>;
-  label: string;
+  readonly label: string;
 }[] = [
   PERIOD_PRESETS[0]!, // Today
   PERIOD_PRESETS[1]!, // Yesterday
-  { id: 'last_7_days', label: 'Last 7 days' },
-  { id: 'last_30_days', label: 'Last 30 days' },
+  {
+    id: 'last_7_days',
+    get label() {
+      return m.dash_cc_preset_last_7_days();
+    },
+  },
+  {
+    id: 'last_30_days',
+    get label() {
+      return m.dash_cc_preset_last_30_days();
+    },
+  },
   ...PERIOD_PRESETS.slice(2), // This week, This month, Last month
 ];
 
@@ -122,15 +135,17 @@ export function effectiveCompare(
   return p.from === today && p.to === today ? 'week' : 'prev';
 }
 
-const WEEKDAYS = [
-  ['Mon', 'Monday'],
-  ['Tue', 'Tuesday'],
-  ['Wed', 'Wednesday'],
-  ['Thu', 'Thursday'],
-  ['Fri', 'Friday'],
-  ['Sat', 'Saturday'],
-  ['Sun', 'Sunday'],
-] as const;
+/** Monday to Sunday as [short, long] in the UI language ("Mon", "Monday"). */
+function weekdayNames(): (readonly [string, string])[] {
+  const locale = uiDateLocale();
+  const short = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
+  const long = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' });
+  // 2024-01-01 was a Monday.
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(Date.UTC(2024, 0, 1 + i));
+    return [short.format(d), long.format(d)] as const;
+  });
+}
 
 export interface HeatmapView {
   rows: { id: string; label: string; longLabel: string }[];
@@ -163,7 +178,7 @@ export function heatmapView(data: Pick<HeatmapData, 'cells'>): HeatmapView {
   }
   const hours = Array.from({ length: last - first + 1 }, (_, i) => first + i);
   return {
-    rows: WEEKDAYS.map(([label, longLabel], i) => ({ id: `d-${i + 1}`, label, longLabel })),
+    rows: weekdayNames().map(([label, longLabel], i) => ({ id: `d-${i + 1}`, label, longLabel })),
     columns: hours.map((h) => ({
       id: `h-${h}`,
       label: String(h).padStart(2, '0'),
@@ -176,7 +191,7 @@ export function heatmapView(data: Pick<HeatmapData, 'cells'>): HeatmapView {
 /** "8 Oct" or "1 – 7 Oct" for a trend bucket (a day or a week run). */
 export function bucketLabel(b: { from: string; to: string }): string {
   const day = (k: string) =>
-    new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+    new Intl.DateTimeFormat(uiDateLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
       new Date(`${k}T00:00:00Z`),
     );
   if (b.from === b.to) return day(b.from);
@@ -188,7 +203,7 @@ export function bucketLabel(b: { from: string; to: string }): string {
 /** "Thu, 8 Oct" (long label for a day bucket). */
 export function bucketLongLabel(b: { from: string; to: string }): string {
   if (b.from !== b.to) return bucketLabel(b);
-  return new Intl.DateTimeFormat('en-IN', {
+  return new Intl.DateTimeFormat(uiDateLocale(), {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -200,5 +215,5 @@ export function bucketLongLabel(b: { from: string; to: string }): string {
 export function pointsWords(change: number): string {
   const v = Math.abs(change);
   const n = v >= 10 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '');
-  return `${n} pts`;
+  return m.dash_cc_pct_points({ value: n });
 }

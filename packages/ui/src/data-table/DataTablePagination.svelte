@@ -1,4 +1,5 @@
 <script lang="ts" generics="T">
+  import { m } from '@ocopus/i18n/messages';
   import type { DataTableModel } from './create-data-table.svelte';
   import { Field } from '../field';
   import IconButton from '../icon-button/IconButton.svelte';
@@ -18,12 +19,12 @@
   class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm text-muted-foreground"
 >
   <p class="tabular-nums" data-table-range>
-    {start}–{end} of {total}
+    {m.ui_datatable_range({ start, end, total })}
   </p>
   <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
     <Field.Root orientation="horizontal" class="items-center gap-2">
       <Field.Label class="text-sm font-normal whitespace-nowrap text-muted-foreground"
-        >Rows per page</Field.Label
+        >{m.ui_datatable_rows_per_page()}</Field.Label
       >
       <Select
         class="h-9 w-20"
@@ -32,11 +33,11 @@
         onValueChange={(v) => table.setPagination({ pageIndex: 0, pageSize: Number(v) })}
       />
     </Field.Root>
-    <span class="tabular-nums">Page {p.pageIndex + 1} of {pages}</span>
+    <span class="tabular-nums">{m.ui_datatable_page_of({ page: p.pageIndex + 1, pages })}</span>
     <div class="flex items-center gap-1">
       <IconButton
         icon="chevrons-left"
-        label="First page"
+        label={m.ui_datatable_first_page()}
         variant="outline"
         size="sm"
         disabled={!table.getCanPreviousPage()}
@@ -44,7 +45,7 @@
       />
       <IconButton
         icon="chevron-left"
-        label="Previous page"
+        label={m.ui_datatable_previous_page()}
         variant="outline"
         size="sm"
         disabled={!table.getCanPreviousPage()}
@@ -52,7 +53,7 @@
       />
       <IconButton
         icon="chevron-right"
-        label="Next page"
+        label={m.ui_datatable_next_page()}
         variant="outline"
         size="sm"
         disabled={!table.getCanNextPage()}
@@ -60,7 +61,7 @@
       />
       <IconButton
         icon="chevrons-right"
-        label="Last page"
+        label={m.ui_datatable_last_page()}
         variant="outline"
         size="sm"
         disabled={!table.getCanNextPage()}

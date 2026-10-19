@@ -23,6 +23,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { cn } from '../utils';
 
   /**
@@ -84,7 +85,11 @@
     </thead>
   {:else}
     <thead class="sr-only">
-      <tr><th scope="col">Line</th><th scope="col">Count</th><th scope="col">Amount</th></tr>
+      <tr>
+        <th scope="col">{m.ui_ledger_line()}</th><th scope="col">{m.ui_ledger_count()}</th><th
+          scope="col">{m.ui_ledger_amount()}</th
+        >
+      </tr>
     </thead>
   {/if}
   <tbody class="divide-y border-y">

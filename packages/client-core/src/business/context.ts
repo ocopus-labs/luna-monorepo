@@ -1,5 +1,7 @@
 import { ApiError, unwrap, type Schema } from '@ocopus/contract';
 import {
+  staffLanguageOf,
+  type StaffLanguage,
   LAUNCH_CONFIG,
   FEATURE_TIERS,
   financialYearStartFor,
@@ -61,6 +63,11 @@ export interface BusinessView extends BusinessSummary {
    * (`@ocopus/domain` `financialYearStartFor`), January elsewhere.
    */
   readonly fyStartMonth: number;
+  /**
+   * Default staff language (`settings.language`, i18n PR 5): the app language
+   * for a member who never chose one. Null = English.
+   */
+  readonly staffLanguage: StaffLanguage | null;
 }
 
 /** This business's plan as the shell needs it (pa24 banners, gates). */
@@ -128,6 +135,7 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
     featureGraceExpiresAt: b.featureGraceExpiresAt ?? null,
     gst: isGstBusiness(b.settings),
     fyStartMonth: fyStartOf(b),
+    staffLanguage: staffLanguageOf(b.settings),
     palette: resolveBusinessPalette(b.settings?.palette),
   };
 }
