@@ -67,7 +67,11 @@ describe('PATCH /business/:businessId/settings palette role rule', () => {
       updateSettings: jest.fn().mockResolvedValue({}),
     };
     return {
-      controller: new BusinessController(businessService as never, {} as never),
+      controller: new BusinessController(
+        businessService as never,
+        {} as never,
+        {} as never,
+      ),
       businessService,
       membership: { role } as never,
     };
@@ -146,7 +150,11 @@ describe('guest privacy settings (compliance PR-5)', () => {
   const makeController = (role: string) => {
     const businessService = { updateSettings: jest.fn().mockResolvedValue({}) };
     return {
-      controller: new BusinessController(businessService as never, {} as never),
+      controller: new BusinessController(
+        businessService as never,
+        {} as never,
+        {} as never,
+      ),
       businessService,
       membership: { role } as never,
     };

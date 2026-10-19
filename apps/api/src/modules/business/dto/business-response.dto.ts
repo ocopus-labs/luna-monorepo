@@ -6,6 +6,7 @@
  */
 
 import { ApiProperty } from '@nestjs/swagger';
+import { UiCapabilitiesResponseDto } from 'src/modules/capabilities/dto/ui-capabilities.dto';
 import {
   BUSINESS_PALETTES,
   DEFAULT_BUSINESS_PALETTE,
@@ -155,4 +156,11 @@ export class BusinessContextResponseDto {
   franchiseAccess: boolean;
   /** Impersonation state of the current session; null when not impersonating. */
   impersonation?: ImpersonationStateDto | null;
+  /**
+   * The caller's evaluated UI capability set, exactly as
+   * `GET business/:businessId/capabilities` answers it. Only with
+   * `?include=capabilities`, and absent when it can't be given here (a shared
+   * device paired to another business): then read that endpoint (perf PR 5).
+   */
+  capabilities?: UiCapabilitiesResponseDto;
 }

@@ -13,7 +13,12 @@ import {
   ValidationPipe,
   ForbiddenException,
   UseGuards,
+  Query,
+  Req,
 } from '@nestjs/common';
+import type { Request } from 'express';
+import { CapabilitiesService } from 'src/modules/capabilities';
+import { requestDevice } from 'src/lib/auth/device-auth';
 import { Session, Roles } from '@thallesp/nestjs-better-auth';
 import { ApiBody, ApiOkResponse } from '@nestjs/swagger';
 import { FEATURE_REGISTRY } from '@ocopus/domain';
@@ -98,6 +103,7 @@ export class BusinessController {
   constructor(
     private businessService: BusinessService,
     private prisma: PrismaService,
+    private capabilities: CapabilitiesService,
   ) {}
 
   /**
@@ -190,13 +196,18 @@ export class BusinessController {
   }
 
   /**
-   * Get business context: business, the caller's role, and this business's plan
+   * Get business context: business, the caller's role, and this business's
+   * plan. `?include=capabilities` adds the caller's evaluated capability set
+   * (perf PR 5, plan §2.1.5), which the tenant layout otherwise reads in a
+   * second round trip that waits for this one.
    */
   @Get('slug/:slug/context')
   @ApiOkResponse({ type: BusinessContextResponseDto })
   async getContext(
     @Param('slug') slug: string,
     @Session() session: UserSession,
+    @Req() req: Request,
+    @Query('include') include?: string,
   ): Promise<BusinessContextResponseDto> {
     const result = await this.businessService.getBusinessContext(
       session.user.id,
@@ -218,6 +229,33 @@ export class BusinessController {
         this.prisma,
         session.session?.id,
       ),
+      ...(include === 'capabilities' &&
+        (await this.contextCapabilities(req, session, result.business.id))),
+    };
+  }
+
+  /**
+   * The set `GET business/:businessId/capabilities` would answer, or nothing
+   * when that endpoint would refuse before answering: a shared device
+   * reaches only the business it was paired to (`BusinessAccessGuard`), so
+   * the client falls back to that endpoint and gets its usual 403.
+   */
+  private async contextCapabilities(
+    req: Request,
+    session: UserSession,
+    businessId: string,
+  ): Promise<Pick<BusinessContextResponseDto, 'capabilities'> | undefined> {
+    const device = requestDevice(req);
+    if (device?.kind === 'shared' && device.restaurantId !== businessId)
+      return undefined;
+    const set = await this.capabilities.forUser(session.user.id, businessId);
+    if (!set) return undefined;
+    return {
+      capabilities: {
+        ...set,
+        allowed: [...set.allowed],
+        denied: { ...set.denied },
+      },
     };
   }
 

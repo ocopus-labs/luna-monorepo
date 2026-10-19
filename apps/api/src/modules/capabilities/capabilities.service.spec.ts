@@ -16,7 +16,7 @@ const NOW = new Date('2026-10-13T00:00:00Z');
 function setup(type = 'restaurant') {
   const findUnique = jest.fn().mockResolvedValue({ type });
   const prisma = { restaurant: { findUnique } };
-  const service = new CapabilitiesService(prisma as never);
+  const service = new CapabilitiesService(prisma as never, {} as never);
   return { service, findUnique };
 }
 
@@ -244,11 +244,58 @@ describe('setup capabilities (TAURI-02)', () => {
     expect(Object.values(got).every((v) => v === false)).toBe(true);
   });
 
+  it('forUser evaluates from the cached membership and access state, like the guard', async () => {
+    const state = {
+      enabledFeatures: ALL,
+      featureGraceExpiresAt: null,
+      status: 'active',
+      tier: 'FREE',
+      type: 'restaurant',
+    };
+    const get = jest.fn((key: string) =>
+      Promise.resolve(
+        key.includes('features') ? state : { role: 'staff', permissions: [] },
+      ),
+    );
+    const findUnique = jest.fn();
+    const service = new CapabilitiesService(
+      { restaurant: { findUnique } } as never,
+      { get, set: jest.fn() } as never,
+    );
+    const viaUser = await service.forUser('u-1', 'b-1');
+    const viaGuard = await service.forMember('b-1', {
+      role: 'staff',
+      permissions: [],
+      restaurant: state,
+    });
+    expect(viaUser).toEqual(viaGuard);
+    expect(findUnique).not.toHaveBeenCalled();
+  });
+
+  it('forUser answers null without a membership', async () => {
+    // Not cached, and the database has no such business for this user.
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'u-1', banned: false }),
+      },
+      businessUser: { findFirst: jest.fn().mockResolvedValue(null) },
+      restaurant: { findUnique: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new CapabilitiesService(
+      prisma as never,
+      { get: jest.fn().mockResolvedValue(undefined), set: jest.fn() } as never,
+    );
+    await expect(service.forUser('u-1', 'b-1')).resolves.toBeNull();
+  });
+
   it('404s when the business is gone', async () => {
     const findUnique = jest.fn().mockResolvedValue(null);
-    const service = new CapabilitiesService({
-      restaurant: { findUnique },
-    } as never);
+    const service = new CapabilitiesService(
+      {
+        restaurant: { findUnique },
+      } as never,
+      {} as never,
+    );
     await expect(
       service.setupForMember('x', member('staff')),
     ).rejects.toThrow();
