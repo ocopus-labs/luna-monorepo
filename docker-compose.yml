@@ -35,6 +35,26 @@ services:
       timeout: 5s
       retries: 5
 
+  # Optional transaction pooler (perf PR 3): `docker compose --profile pgbouncer up`.
+  # Copy infra/pgbouncer/userlist.txt.example to userlist.txt first. Then give
+  # the API DATABASE_URL=postgresql://postgres:postgres@localhost:6432/pos,
+  # DIRECT_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/pos and
+  # DATABASE_PGBOUNCER=1. Runbook: docs/api-audit/PRE-DEPLOY-CHECKS.md §2a.
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.0-p0
+    container_name: pos_pgbouncer
+    profiles: ["pgbouncer"]
+    restart: unless-stopped
+    entrypoint: ["pgbouncer", "/etc/pgbouncer/pgbouncer.ini"]
+    volumes:
+      - ./infra/pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./infra/pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    ports:
+      - "6432:6432"
+    depends_on:
+      db:
+        condition: service_healthy
+
   app:
     build:
       context: .
