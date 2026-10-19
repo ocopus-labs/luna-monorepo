@@ -86,6 +86,20 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="device" />
 
+        <!-- WorkManager (the background outbox drain, NAT-12) is initialised by
+             LunaApplication off the main thread instead of by androidx.startup
+             on it before the first frame (APK cold start). -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

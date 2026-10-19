@@ -61,6 +61,15 @@ export default defineConfig({
     precacheScope(),
   ],
   define,
+  // The app builds (APK cold start): no `<link rel=modulepreload>` per
+  // dependency of each lazily loaded route. Vite's helper built one link per
+  // file (about 300 for the till) on the main thread, ~0.2 s on the tablet,
+  // to prefetch files that are local in the app anyway; the module loader
+  // still fetches every import. CSS of lazy routes is still loaded first.
+  // The web build keeps preloading (its files come over the network).
+  ...(process.env.KIT_TARGET === 'spa'
+    ? { environments: { client: { build: { modulePreload: false } } } }
+    : {}),
   // @ocopus/i18n is source-only TS plus generated JS: SSR runs it through
   // Vite (never Node's own loader), so the request middleware and every
   // message share one Paraglide runtime and its per-request locale.

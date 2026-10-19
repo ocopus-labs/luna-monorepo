@@ -9,7 +9,9 @@
  *          release AAB (NAT-07 signs it). Copied to apps/mobile/dist/.
  *   test   the plugins' JVM unit tests (Gradle testDebugUnitTest).
  *
- * Flags: --release (build), --app-link-host=<host> (App Links host for this
+ * Flags: --release (build), --benchmark (build: also the `benchmark` APK, the
+ * release build signed with the debug key plus WebView debugging, for
+ * cold-start measurement only; never distributed), --app-link-host=<host> (App Links host for this
  * build; also MOBILE_APP_LINK_HOST), --skip-sync (build/test on the last sync),
  * --app-id-suffix=<.suffix> (local push testing only; also MOBILE_APP_ID_SUFFIX).
  *
@@ -199,13 +201,29 @@ try {
       const env = toolchain();
       if (!flags.has('--skip-sync')) sync();
       const release = flags.has('--release') || process.env.MOBILE_RELEASE === '1';
-      step(`Gradle: assembleDebug${release ? ' + bundleRelease (unsigned)' : ''}`);
-      gradle(['assembleDebug', ...(release ? ['bundleRelease'] : [])], env);
+      const benchmark = flags.has('--benchmark');
+      step(
+        `Gradle: assembleDebug${release ? ' + bundleRelease (unsigned)' : ''}${benchmark ? ' + assembleBenchmark' : ''}`,
+      );
+      gradle(
+        [
+          'assembleDebug',
+          ...(release ? ['bundleRelease'] : []),
+          ...(benchmark ? ['assembleBenchmark'] : []),
+        ],
+        env,
+      );
       step('Done');
       copyOut(
         join(android, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'),
         `luna-${version}-debug.apk`,
       );
+      if (benchmark) {
+        copyOut(
+          join(android, 'app', 'build', 'outputs', 'apk', 'benchmark', 'app-benchmark.apk'),
+          `luna-${version}-benchmark.apk`,
+        );
+      }
       if (release) {
         copyOut(
           join(android, 'app', 'build', 'outputs', 'bundle', 'release', 'app-release.aab'),
@@ -235,7 +253,7 @@ try {
     }
     default:
       console.error(
-        'usage: node scripts/mobile.mjs <sync|build|test> [--release] [--app-link-host=<host>] [--app-id-suffix=<.suffix>] [--skip-sync]',
+        'usage: node scripts/mobile.mjs <sync|build|test> [--release] [--benchmark] [--app-link-host=<host>] [--app-id-suffix=<.suffix>] [--skip-sync]',
       );
       process.exit(2);
   }
