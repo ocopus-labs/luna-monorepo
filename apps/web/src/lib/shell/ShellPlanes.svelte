@@ -45,6 +45,11 @@
      * positions itself; narrower widths overlay or use a sheet.
      */
     aside?: Snippet;
+    /**
+     * Kept mounted but out of sight (the tenant shell under the till, perf
+     * PR 5): no skip link and no `#main`, which the till's own main owns.
+     */
+    parked?: boolean;
     children: Snippet;
   }
 
@@ -58,16 +63,19 @@
     rail = 'full',
     flush = false,
     aside,
+    parked = false,
     children,
   }: Props = $props();
 </script>
 
-<a
-  href="#main"
-  class="sr-only z-50 rounded-lg bg-primary px-4 py-3 text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
->
-  {m.shell_skip_to_content()}
-</a>
+{#if !parked}
+  <a
+    href="#main"
+    class="sr-only z-50 rounded-lg bg-primary px-4 py-3 text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+  >
+    {m.shell_skip_to_content()}
+  </a>
+{/if}
 
 <div class="min-h-dvh bg-canvas sm:p-3 md:flex md:items-start md:gap-3">
   <aside
@@ -98,12 +106,16 @@
       </div>
     {/if}
     {#if flush}
-      <main id="main" tabindex="-1" class="flex min-h-0 w-full min-w-0 flex-1 flex-col outline-none">
+      <main
+        id={parked ? undefined : 'main'}
+        tabindex="-1"
+        class="flex min-h-0 w-full min-w-0 flex-1 flex-col outline-none"
+      >
         {@render children()}
       </main>
     {:else}
       <main
-        id="main"
+        id={parked ? undefined : 'main'}
         tabindex="-1"
         class="flex w-full min-w-0 flex-1 flex-col px-4 pt-8 pb-32 outline-none sm:px-8 md:pb-14 lg:px-12 lg:pt-12"
       >

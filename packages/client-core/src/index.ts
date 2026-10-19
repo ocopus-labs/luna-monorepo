@@ -92,6 +92,7 @@ export {
 export {
   contextFailure,
   fetchBusinessContext,
+  fetchBusinessContextWithCapabilities,
   fetchBusinesses,
   parseBusinessContext,
   parseBusinessList,
