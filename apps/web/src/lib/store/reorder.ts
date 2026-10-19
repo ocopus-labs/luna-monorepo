@@ -1,4 +1,5 @@
 import type { ReorderResult, StoreMenu } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
 import type { CartState } from './cart-state.svelte';
 
 /**
@@ -13,7 +14,7 @@ export function applyReorder(cart: CartState, menu: StoreMenu, result: ReorderRe
   for (const line of result.items) {
     const item = items.get(line.menuItemId);
     if (!item || !item.isAvailable) continue;
-    const m = (line.modifiers ?? {}) as {
+    const mods = (line.modifiers ?? {}) as {
       size?: { id: string; name: string; price: number };
       spiceLevel?: { id: string; name: string; price: number };
       addOns?: { id: string; name: string; price: number }[];
@@ -26,23 +27,19 @@ export function applyReorder(cart: CartState, menu: StoreMenu, result: ReorderRe
       image: item.image,
       veg: item.veg,
       basePrice: item.price,
-      ...(m.size && { size: m.size }),
-      ...(m.spiceLevel && { spiceLevel: m.spiceLevel }),
-      addOns: m.addOns ?? [],
-      removals: m.removals ?? [],
-      ...(m.specialInstructions && { specialInstructions: m.specialInstructions }),
+      ...(mods.size && { size: mods.size }),
+      ...(mods.spiceLevel && { spiceLevel: mods.spiceLevel }),
+      addOns: mods.addOns ?? [],
+      removals: mods.removals ?? [],
+      ...(mods.specialInstructions && { specialInstructions: mods.specialInstructions }),
       quantity: line.quantity,
     });
     added += 1;
     if (line.optionsChanged) plain += 1;
   }
   const missing = result.unavailable.filter(Boolean);
-  const parts = [
-    added > 0
-      ? `Added ${added} ${added === 1 ? 'item' : 'items'} from your last order.`
-      : 'Nothing from your last order is available now.',
-  ];
-  if (plain > 0) parts.push(`${plain} had options that changed; check them in your cart.`);
-  if (missing.length > 0) parts.push(`Not available: ${missing.join(', ')}.`);
+  const parts = [added > 0 ? m.store_reorder_added({ count: added }) : m.store_reorder_nothing()];
+  if (plain > 0) parts.push(m.store_reorder_changed({ count: plain }));
+  if (missing.length > 0) parts.push(m.store_reorder_missing({ items: missing.join(', ') }));
   return parts.join(' ');
 }

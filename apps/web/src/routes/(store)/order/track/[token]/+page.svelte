@@ -46,6 +46,7 @@
     trackerSteps,
     trackerTitle,
     trackingExpiredOf,
+    toPresentedError,
     type ExpiredTracker,
     type QrStepId,
     type SoundState,
@@ -57,6 +58,10 @@
   import CallStrip from '$lib/store/CallStrip.svelte';
   import StoreSocialLinks from '$lib/store/StoreSocialLinks.svelte';
   import { m } from '@ocopus/i18n/messages';
+  import { localizedMenuName } from '@ocopus/domain/browser';
+  import { i18n } from '$lib/i18n/locale.svelte';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { GuestCallsState } from '$lib/store/guest-calls.svelte';
   import { money, storeClient } from '$lib/store/customer.svelte';
   import type { PageData } from './$types';
@@ -149,7 +154,7 @@
   }
 
   function readyMoment(next: TrackedOrder) {
-    announce = 'Your order is ready. Collect at the counter.';
+    announce = m.store_track_ready_announce();
     try {
       navigator.vibrate?.([200, 100, 200]);
     } catch {
@@ -249,25 +254,36 @@
     };
     const third: { label: string; icon: IconName } =
       order.orderType === 'delivery'
-        ? { label: 'On the way', icon: 'on-the-way' }
+        ? { label: m.store_track_step_on_the_way(), icon: 'on-the-way' }
         : order.orderType === 'dine_in'
-          ? { label: 'Served', icon: 'served' }
-          : { label: 'Ready', icon: 'takeaway' };
+          ? { label: m.store_track_step_served(), icon: 'served' }
+          : { label: m.store_track_step_ready(), icon: 'takeaway' };
     return [
       {
         id: 'placed',
-        label: 'Placed',
+        label: m.store_track_step_placed(),
         icon: 'order-placed',
         state: at(['pending_approval', 'active']),
       },
-      { id: 'cooking', label: 'Cooking', icon: 'cooking', state: at(['preparing']) },
+      {
+        id: 'cooking',
+        label: m.store_track_step_cooking(),
+        icon: 'cooking',
+        state: at(['preparing']),
+      },
       { id: 'third', ...third, state: at(['ready', 'serving']) },
-      { id: 'done', label: 'Done', icon: 'check-circle', state: at(['completed']) },
+      {
+        id: 'done',
+        label: m.store_track_step_done(),
+        icon: 'check-circle',
+        state: at(['completed']),
+      },
     ];
   });
 
   const confirming = $derived(confirmingSince !== null && stillConfirming(order));
   const pay = $derived(order ? paymentLine(order, fmt) : null);
+  const billTotal = $derived(order ? fmt(order.pricing.total) : '');
   // Delivery keeps its own estimate (deferred with delivery); counter and
   // dine-in orders get "Ready by …" from `estimatedReadyAt` (statusDetail).
   const eta = $derived.by(() => {
@@ -320,14 +336,13 @@
       const balance = order.balanceDue;
       const r = await fetchUpiQr(storeClient(), order.business.slug, token);
       upi = { ...r, amount: r.amount > 0 ? r.amount : balance };
-      if (!upi.dataUrl && !upi.upiUrl)
-        upiError = 'UPI isn’t available right now. Pay at the counter.';
+      if (!upi.dataUrl && !upi.upiUrl) upiError = m.store_track_upi_unavailable();
     } catch (err) {
       upi = null;
       upiError =
         err instanceof ApiError && err.status > 0 && err.status < 500
-          ? err.message
-          : 'UPI isn’t available right now. Pay at the counter.';
+          ? toPresentedError(err).message
+          : m.store_track_upi_unavailable();
     } finally {
       upiBusy = false;
     }
@@ -348,12 +363,12 @@
         `${window.location.origin}${storePath(`${trackerPath(token)}?return=dodo`)}`,
       );
       if (url) window.location.assign(url);
-      else actionError = 'Online payment isn’t available right now. Pay at the restaurant.';
+      else actionError = m.store_track_online_unavailable();
     } catch (err) {
       actionError =
         err instanceof ApiError && err.code === 'PAYMENTS_UNAVAILABLE'
-          ? 'Online payment isn’t available. Please contact the restaurant.'
-          : 'Payment didn’t start. Try again, or pay at the restaurant.';
+          ? m.store_track_online_off()
+          : m.store_track_pay_not_started();
     } finally {
       busy = false;
     }
@@ -367,7 +382,7 @@
       announce = statusHeadline(order);
     } catch (err) {
       actionError =
-        err instanceof ApiError ? err.message : 'We couldn’t cancel the order. Try again.';
+        err instanceof ApiError ? toPresentedError(err).message : m.store_track_cancel_failed();
       await refresh();
     } finally {
       busy = false;
@@ -396,7 +411,8 @@
         order = null;
         return;
       }
-      actionError = err instanceof ApiError ? err.message : 'We couldn’t send that. Try again.';
+      actionError =
+        err instanceof ApiError ? toPresentedError(err).message : m.store_track_send_failed();
     } finally {
       busy = false;
     }
@@ -431,7 +447,9 @@
 <svelte:head>
   <title
     >{expired
-      ? `Order closed${expired.name ? ` · ${expired.name}` : ''}`
+      ? expired.name
+        ? m.store_track_closed_title_named({ name: expired.name })
+        : m.store_track_closed_title()
       : trackerTitle(order)}</title
   >
   <meta name="robots" content="noindex" />
@@ -443,13 +461,13 @@
 {#snippet feedbackSection()}
   {#if canFeedback}
     <section class="py-5" aria-labelledby="fb-title">
-      <h2 id="fb-title" class="text-base font-semibold">How was it?</h2>
+      <h2 id="fb-title" class="text-base font-semibold">{m.store_track_how_was_it()}</h2>
       {#if feedbackState === 'sent'}
-        <p class="mt-2 text-sm text-success" role="status">Thanks for your feedback.</p>
+        <p class="mt-2 text-sm text-success" role="status">{m.store_track_feedback_thanks()}</p>
       {:else}
         <SegmentedControl
           class="mt-3"
-          aria-label="Rating, 1 to 5 stars"
+          aria-label={m.store_track_rating_label()}
           value={rating ? String(rating) : ''}
           options={[1, 2, 3, 4, 5].map((n) => ({
             value: String(n),
@@ -459,24 +477,24 @@
           onValueChange={(v) => (rating = Number(v))}
         />
         <Field.Root class="mt-3">
-          <Field.Label class="sr-only">Comment</Field.Label>
+          <Field.Label class="sr-only">{m.store_track_comment()}</Field.Label>
           <Textarea
             bind:value={comment}
             rows={2}
             maxlength={1000}
-            placeholder="Anything to tell the restaurant? (optional)"
+            placeholder={m.store_track_comment_placeholder()}
             class="text-base"
           />
         </Field.Root>
         {#if feedbackState === 'error'}<p class="mt-2 text-sm text-destructive" role="alert">
-            That didn’t send. Try again.
+            {m.store_track_feedback_failed()}
           </p>{/if}
         <Button
           class="mt-3 rounded-full"
           disabled={rating < 1 || feedbackState === 'sending' || !online}
           onclick={feedback}
         >
-          {feedbackState === 'sending' ? 'Sending…' : 'Send feedback'}
+          {feedbackState === 'sending' ? m.store_checkout_sending() : m.store_track_send_feedback()}
         </Button>
       {/if}
     </section>
@@ -488,8 +506,10 @@
     <div class="w-full max-w-sm">
       <EmptyState
         icon="history"
-        title="This order is closed"
-        description={`${expired.name || 'The restaurant'} keeps order details on this page for 30 days after an order ends.`}
+        title={m.store_track_closed()}
+        description={m.store_track_closed_body({
+          name: expired.name || m.store_track_the_restaurant(),
+        })}
         level={2}
       >
         {#snippet actions()}
@@ -497,7 +517,8 @@
             <Button
               variant="outline"
               class="rounded-full"
-              href={storePath(`/order-online/${expired.slug}`)}>Order again</Button
+              href={storePath(`/order-online/${expired.slug}`)}
+              >{m.store_account_order_again()}</Button
             >
           {/if}
         {/snippet}
@@ -510,21 +531,21 @@
       {#if data.missing}
         <EmptyState
           icon="not-found"
-          title="We couldn’t find this order"
-          description="Check the link, or ask the restaurant. If your bill was printed while the restaurant was offline, your order appears here once they’re back online."
+          title={m.store_track_not_found()}
+          description={m.store_track_not_found_body()}
           level={2}
         />
       {:else if data.unavailable}
         <EmptyState
           icon="suspend"
-          title="This order page is unavailable"
-          description="Contact the restaurant about your order."
+          title={m.store_track_unavailable()}
+          description={m.store_track_unavailable_body()}
           level={2}
         />
       {:else}
         <ErrorState
-          title="We can’t load your order"
-          message="Check your connection and try again."
+          title={m.store_track_load_failed()}
+          message={m.store_check_connection()}
           onRetry={refresh}
           level={2}
         />
@@ -545,7 +566,7 @@
           onChange={() => {}}
           readonly
           class="h-[42dvh] lg:h-dvh"
-          label="Delivery area"
+          label={m.store_track_delivery_area()}
         />
       </div>
     {/if}
@@ -567,15 +588,20 @@
       >
         <div class="flex items-center justify-between gap-3">
           <p class="text-sm text-background/70 dark:text-muted-foreground">
-            {order.business?.name ?? 'Your order'}{order.tableNumber
-              ? ` · Table ${order.tableNumber}`
-              : ''}
+            {order.tableNumber
+              ? m.store_track_business_table({
+                  name: order.business?.name ?? m.store_track_your_order(),
+                  table: order.tableNumber,
+                })
+              : (order.business?.name ?? m.store_track_your_order())}
           </p>
           <span class="flex shrink-0 items-center gap-2">
             {#if calls && tableQr && !order.isTerminal}
               <CallStaffButton
                 {calls}
-                where={order.tableNumber ? `Table ${order.tableNumber}` : 'Your table'}
+                where={order.tableNumber
+                  ? m.store_track_table({ table: order.tableNumber })
+                  : m.store_track_your_table()}
               />
             {/if}
             {#if order.business?.logo}
@@ -591,11 +617,13 @@
         {#if collect && !confirming}
           <!-- The ready moment (brief §5.1.2): the number the counter calls, large. -->
           <div class="mt-5 flex flex-col items-center text-center" data-ready-moment>
-            <p class="text-sm text-background/70 dark:text-muted-foreground">Your number</p>
+            <p class="text-sm text-background/70 dark:text-muted-foreground">
+              {m.store_track_your_number()}
+            </p>
             <p
               class="ready-disc mt-3 inline-flex h-40 min-w-40 items-center justify-center rounded-full bg-primary px-8 text-[6rem] leading-none font-bold tracking-[-0.03em] text-primary-foreground tabular-nums ring-4 ring-background/70 dark:ring-0"
             >
-              <span class="sr-only">Order&nbsp;</span>{order.callNumber}
+              <span class="sr-only">{m.store_track_order_word()}&nbsp;</span>{order.callNumber}
             </p>
             <h1
               id="status-title"
@@ -611,7 +639,9 @@
           </div>
         {:else}
           <p class="mt-3 flex items-baseline gap-2">
-            <span class="text-sm text-background/70 dark:text-muted-foreground">Order</span>
+            <span class="text-sm text-background/70 dark:text-muted-foreground"
+              >{m.store_track_order_word()}</span
+            >
             <span class="text-[2rem] leading-9 font-bold tracking-[-0.02em] tabular-nums"
               >{order.callNumber}</span
             >
@@ -620,13 +650,13 @@
             id="status-title"
             class="mt-1 font-heading text-[1.5rem] leading-8 font-semibold tracking-[-0.01em] text-pretty"
           >
-            {confirming ? 'Confirming your payment' : statusHeadline(order)}
+            {confirming ? m.store_track_confirming() : statusHeadline(order)}
           </h1>
           <p class="mt-1 text-sm text-background/70 dark:text-muted-foreground">
             {#if confirming}
-              If money left your account, you don’t need to pay again.
+              {m.store_track_confirming_body()}
             {:else if eta}
-              Estimated delivery by {eta}
+              {m.store_track_eta({ time: eta })}
             {:else}
               {statusDetail(order)}
             {/if}
@@ -634,7 +664,7 @@
         {/if}
 
         {#if order.status !== 'cancelled'}
-          <ol class="mt-6 flex items-center" aria-label="Order progress">
+          <ol class="mt-6 flex items-center" aria-label={m.store_track_progress()}>
             {#each steps as s, i (s.id)}
               <li
                 class="flex items-center"
@@ -659,11 +689,11 @@
                     size={24}
                   />
                   <span class="sr-only"
-                    >{s.label}: {s.state === 'done'
-                      ? 'done'
+                    >{s.state === 'done'
+                      ? m.store_track_step_state_done({ step: s.label })
                       : s.state === 'current'
-                        ? 'now'
-                        : 'next'}</span
+                        ? m.store_track_step_state_now({ step: s.label })
+                        : m.store_track_step_state_next({ step: s.label })}</span
                   >
                 </span>
                 {#if i < steps.length - 1}
@@ -691,7 +721,7 @@
         {/if}
         {#if updatedAt !== null && !order.isTerminal}
           <p class="mt-5 text-xs text-background/60 tabular-nums dark:text-muted-foreground">
-            Updated {trackerClock(new Date(updatedAt).toISOString(), zone)}
+            {m.store_track_updated({ time: trackerClock(new Date(updatedAt).toISOString(), zone) })}
           </p>
         {/if}
       </section>
@@ -704,38 +734,37 @@
         {/if}
         {#if !online}
           <div class="py-5">
-            <Alert tone="warning" title="You’re offline"
-              >This page will update when you’re back.</Alert
+            <Alert tone="warning" title={m.store_track_offline()}
+              >{m.store_track_offline_body()}</Alert
             >
           </div>
         {:else if stale && !order.isTerminal}
           <p class="py-3 text-sm text-muted-foreground" role="status">
-            Can’t refresh right now. Retrying…
+            {m.store_track_stale()}
           </p>
         {/if}
         {#if justPlaced && order.status === 'pending_approval'}
           <div class="py-5">
-            <Alert tone="success" title="Order sent">
-              {tableQr
-                ? 'Staff will accept it in a moment. Keep this page open to follow it.'
-                : 'The restaurant has your order. We’ll update this page as it moves.'}
+            <Alert tone="success" title={m.store_track_order_sent()}>
+              {tableQr ? m.store_track_sent_table() : m.store_track_sent_online()}
             </Alert>
           </div>
         {/if}
         {#if paymentFailed}
           <div class="py-5">
-            <Alert tone="warning" title="Payment didn’t start"
-              >Pay now, or pay at the restaurant.</Alert
+            <Alert tone="warning" title={m.store_track_pay_failed()}
+              >{m.store_track_pay_failed_body()}</Alert
             >
           </div>
         {/if}
 
         {#if cooking && soundState !== 'unsupported'}
-          <section class="flex items-center justify-between gap-4 py-4" aria-label="Ready alert">
+          <section
+            class="flex items-center justify-between gap-4 py-4"
+            aria-label={m.store_track_alert_label()}
+          >
             <p class="text-sm text-muted-foreground">
-              {alertOn
-                ? 'We’ll play a sound when it’s ready. Keep this page open.'
-                : 'Keep this page open to hear when it’s ready.'}
+              {alertOn ? m.store_track_alert_on_body() : m.store_track_alert_off_body()}
             </p>
             <Button
               variant="outline"
@@ -745,26 +774,28 @@
               onclick={toggleAlert}
             >
               <Icon name={alertOn ? 'sound-on' : 'bell'} size={16} />
-              {alertOn ? 'Alert on' : 'Alert me'}
+              {alertOn ? m.store_track_alert_on() : m.store_track_alert_me()}
             </Button>
           </section>
         {/if}
 
         {#if order.courier}
-          <section class="flex items-center gap-4 py-5" aria-label="Your rider">
+          <section class="flex items-center gap-4 py-5" aria-label={m.store_track_rider()}>
             <span class="flex size-12 items-center justify-center rounded-full bg-muted"
               ><Icon name="on-the-way" size={24} /></span
             >
             <div class="min-w-0 flex-1">
-              <p class="font-semibold">{order.courier.name}</p>
-              <p class="text-sm text-muted-foreground">Your rider</p>
+              <p class="font-semibold">{order.courier.name || m.store_track_rider()}</p>
+              <p class="text-sm text-muted-foreground">{m.store_track_rider()}</p>
             </div>
             {#if order.courier.phone}
               <Button
                 variant="outline"
                 class="size-12 rounded-full p-0"
                 href={`tel:${order.courier.phone}`}
-                aria-label={`Call ${order.courier.name}`}
+                aria-label={m.store_track_call_rider({
+                  name: order.courier.name || m.store_track_rider(),
+                })}
               >
                 <Icon name="phone" size={20} />
               </Button>
@@ -781,7 +812,9 @@
           >
             <div class="flex items-center justify-between gap-3">
               <h2 id="pay-title" class="text-base font-semibold">
-                Bill <span class="tabular-nums">{fmt(order.pricing.total)}</span>
+                <RichText text={m.store_track_bill({ amount: slot('amount') })}>
+                  {#snippet part()}<span class="tabular-nums">{billTotal}</span>{/snippet}
+                </RichText>
               </h2>
               <span
                 class={cn(
@@ -801,17 +834,17 @@
                   {#if upi.dataUrl}
                     <img
                       src={upi.dataUrl}
-                      alt={`UPI QR code for ${fmt(upi.amount)}`}
+                      alt={m.store_track_upi_alt({ amount: fmt(upi.amount) })}
                       class="size-56 rounded-2xl border border-border bg-background p-3"
                     />
                   {/if}
                   <p class="max-w-[22rem] text-sm text-pretty text-muted-foreground">
-                    Scan with any UPI app to pay {fmt(upi.amount)}. The restaurant will mark it
-                    paid.
+                    {m.store_track_upi_scan({ amount: fmt(upi.amount) })}
                   </p>
                   {#if upi.upiUrl}
                     <Button size="touch" class="w-full rounded-full" href={upi.upiUrl}>
-                      <Icon name="arrow-up-right" size={20} /> Open a UPI app
+                      <Icon name="arrow-up-right" size={20} />
+                      {m.store_track_open_upi()}
                     </Button>
                   {/if}
                 </div>
@@ -826,7 +859,9 @@
                       disabled={!online}
                     >
                       <Icon name="qr" size={20} />
-                      {upiBusy ? 'Getting the UPI code…' : `Pay ${fmt(order.balanceDue)} by UPI`}
+                      {upiBusy
+                        ? m.store_track_getting_upi()
+                        : m.store_track_pay_upi({ amount: fmt(order.balanceDue) })}
                     </Button>
                   {/if}
                   {#if order.canPayOnline}
@@ -837,7 +872,8 @@
                       onclick={payNow}
                       disabled={busy || !online}
                     >
-                      <Icon name="card" size={20} /> Pay online
+                      <Icon name="card" size={20} />
+                      {m.store_track_pay_online()}
                     </Button>
                   {/if}
                 </div>
@@ -845,19 +881,19 @@
               {#if upiError}<Alert tone="destructive">{upiError}</Alert>{/if}
               <p class="text-sm text-muted-foreground">
                 {order.canPayUpi || order.canPayOnline
-                  ? 'Or pay at the counter when you leave.'
-                  : 'Pay at the counter when you leave.'}
+                  ? m.store_track_or_counter()
+                  : m.store_track_counter()}
               </p>
             {:else if order.status === 'pending_approval'}
               <p class="text-sm text-muted-foreground">
-                Nothing to pay yet. You’ll pay at the end.
+                {m.store_track_nothing_yet()}
               </p>
             {/if}
           </section>
         {:else if pay}
           <section class="flex flex-col gap-3 py-5" aria-labelledby="pay-title">
             <div class="flex items-center justify-between gap-3">
-              <h2 id="pay-title" class="text-base font-semibold">Payment</h2>
+              <h2 id="pay-title" class="text-base font-semibold">{m.store_track_payment()}</h2>
               <span
                 class={cn(
                   'rounded-full px-3 py-1 text-sm font-medium',
@@ -871,7 +907,7 @@
             </div>
             {#if expiresIn !== null && order.canPayOnline}
               <p class="text-sm text-muted-foreground">
-                Pay within {expiresIn} min or the order is cancelled.
+                {m.store_track_pay_within({ minutes: expiresIn })}
               </p>
             {/if}
             {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
@@ -884,7 +920,7 @@
                     onclick={payNow}
                     disabled={busy || !online}
                   >
-                    Pay {fmt(order.balanceDue)} now
+                    {m.store_track_pay_amount_now({ amount: fmt(order.balanceDue) })}
                   </Button>
                 {/if}
                 {#if order.canSelfReport && order.paymentMethod !== 'razorpay' && order.paymentMethod !== 'dodo'}
@@ -895,7 +931,7 @@
                     disabled={!online}
                     onclick={() => (reportOpen = true)}
                   >
-                    I’ve already paid
+                    {m.store_track_already_paid()}
                   </Button>
                 {/if}
               </div>
@@ -907,8 +943,10 @@
 
         <section class="py-5" aria-labelledby="items-title">
           <div class="flex items-baseline justify-between gap-3">
-            <h2 id="items-title" class="text-base font-semibold">Your order</h2>
-            <p class="text-xs text-muted-foreground tabular-nums">Ref {order.orderNumber}</p>
+            <h2 id="items-title" class="text-base font-semibold">{m.store_your_order()}</h2>
+            <p class="text-xs text-muted-foreground tabular-nums">
+              {m.store_track_ref({ number: order.orderNumber })}
+            </p>
           </div>
           <ul class="mt-3 flex flex-col gap-3">
             {#each order.lines as line, i (i)}
@@ -921,7 +959,7 @@
                 <div class="min-w-0">
                   <p class="text-[0.9375rem]">
                     <span class="tabular-nums">{line.quantity} ×</span>
-                    {line.name}
+                    {localizedMenuName(line, i18n.locale)}
                   </p>
                   {#if line.options}<p class="text-sm text-muted-foreground">{line.options}</p>{/if}
                 </div>
@@ -932,22 +970,22 @@
           <dl class="mt-4 flex flex-col gap-1.5 border-t border-border pt-3 text-sm">
             {#if order.pricing.discountAmount > 0}
               <div class="flex justify-between text-success">
-                <dt>Discount</dt>
+                <dt>{m.store_bill_discount()}</dt>
                 <dd class="tabular-nums">−{fmt(order.pricing.discountAmount)}</dd>
               </div>
             {/if}
             {#if order.pricing.deliveryFee > 0}
               <div class="flex justify-between">
-                <dt class="text-muted-foreground">Delivery fee</dt>
+                <dt class="text-muted-foreground">{m.store_bill_delivery_fee()}</dt>
                 <dd class="tabular-nums">{fmt(order.pricing.deliveryFee)}</dd>
               </div>
             {/if}
             <div class="flex justify-between">
-              <dt class="text-muted-foreground">GST and taxes</dt>
+              <dt class="text-muted-foreground">{m.store_bill_tax()}</dt>
               <dd class="tabular-nums">{fmt(order.pricing.taxAmount)}</dd>
             </div>
             <div class="flex justify-between text-base font-semibold">
-              <dt>Total</dt>
+              <dt>{m.store_track_total()}</dt>
               <dd class="tabular-nums">{fmt(order.pricing.total)}</dd>
             </div>
           </dl>
@@ -961,18 +999,20 @@
           )}
           <!-- OFF-05a: the tax invoice (a sale taken offline is invoiced when it syncs). -->
           <section class="py-5" aria-labelledby="invoice-title" data-tax-invoice>
-            <h2 id="invoice-title" class="text-base font-semibold">Tax invoice</h2>
+            <h2 id="invoice-title" class="text-base font-semibold">
+              {m.store_track_tax_invoice()}
+            </h2>
             <dl class="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
-              <dt class="text-muted-foreground">Invoice no.</dt>
+              <dt class="text-muted-foreground">{m.store_track_invoice_no()}</dt>
               <dd class="tabular-nums">{inv.number}</dd>
-              <dt class="text-muted-foreground">Invoice date</dt>
+              <dt class="text-muted-foreground">{m.store_track_invoice_date()}</dt>
               <dd class="tabular-nums">{dates?.invoiceDate}</dd>
               {#if dates?.supplyDate}
-                <dt class="text-muted-foreground">Date of supply</dt>
+                <dt class="text-muted-foreground">{m.store_track_supply_date()}</dt>
                 <dd class="tabular-nums">{dates.supplyDate}</dd>
               {/if}
               {#if order.business}
-                <dt class="text-muted-foreground">Seller</dt>
+                <dt class="text-muted-foreground">{m.store_track_seller()}</dt>
                 <dd>
                   {inv.legalName ?? order.business.name}{inv.address ? `, ${inv.address}` : ''}
                 </dd>
@@ -993,23 +1033,26 @@
               variant="link"
               class="h-11 px-0 text-destructive"
               disabled={!online}
-              onclick={() => (cancelOpen = true)}>Cancel order</Button
+              onclick={() => (cancelOpen = true)}>{m.store_track_cancel_order()}</Button
             >
           {:else if !order.isTerminal}
-            <p class="text-muted-foreground">To change this order, contact the restaurant.</p>
+            <p class="text-muted-foreground">{m.store_track_contact_to_change()}</p>
           {/if}
           {#if tableQr && menuHref && !order.isTerminal && order.status !== 'pending_approval'}
-            <Button variant="link" class="h-11 px-0" href={menuHref}>Order more</Button>
+            <Button variant="link" class="h-11 px-0" href={menuHref}
+              >{m.store_track_order_more()}</Button
+            >
           {/if}
           {#if order.isTerminal && order.business && !tableQr}
             <Button
               variant="link"
               class="h-11 px-0"
-              href={storePath(`/order-online/${order.business.slug}`)}>Order again</Button
+              href={storePath(`/order-online/${order.business.slug}`)}
+              >{m.store_account_order_again()}</Button
             >
           {/if}
           <Button variant="link" class="h-11 px-0 text-muted-foreground" onclick={refresh}
-            >Refresh</Button
+            >{m.store_track_refresh()}</Button
           >
         </section>
 
@@ -1028,10 +1071,10 @@
 
   <ConfirmDialog
     bind:open={cancelOpen}
-    title="Cancel this order?"
-    description="The restaurant hasn’t started it yet and nothing was charged."
-    confirmLabel="Cancel order"
-    cancelLabel="Keep it"
+    title={m.store_track_cancel_title()}
+    description={m.store_track_cancel_body()}
+    confirmLabel={m.store_track_cancel_order()}
+    cancelLabel={m.store_account_keep_it()}
     tone="destructive"
     {busy}
     onConfirm={cancel}
@@ -1043,29 +1086,32 @@
       class="rounded-t-[1.75rem] px-5 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:inset-x-auto md:left-1/2 md:w-[min(28rem,calc(100%-3rem))] md:-translate-x-1/2"
     >
       <Sheet.Header class="text-left">
-        <Sheet.Title class="text-xl font-semibold">Tell the restaurant you’ve paid</Sheet.Title>
-        <Sheet.Description>{fmt(order.balanceDue)} · they’ll confirm it shortly.</Sheet.Description>
+        <Sheet.Title class="text-xl font-semibold">{m.store_track_report_title()}</Sheet.Title>
+        <Sheet.Description
+          >{m.store_track_report_body({ amount: fmt(order.balanceDue) })}</Sheet.Description
+        >
       </Sheet.Header>
       <RadioGroup
         class="mt-4"
         variant="card"
-        aria-label="How you paid"
+        aria-label={m.store_track_report_how()}
         bind:value={reportMethod}
         options={[
           { value: 'upi', label: 'UPI' },
-          { value: 'bank_transfer', label: 'Bank transfer' },
+          { value: 'bank_transfer', label: m.store_track_bank_transfer() },
         ]}
       />
       <Field.Root class="mt-4">
         <Field.Label
-          >Reference <span class="font-normal text-muted-foreground">(optional, the UTR)</span
+          >{m.store_track_reference()}
+          <span class="font-normal text-muted-foreground">{m.store_track_reference_hint()}</span
           ></Field.Label
         >
         <Input bind:value={reportRef} class="h-12 text-base" />
       </Field.Root>
       {#if actionError}<Alert tone="destructive" class="mt-3">{actionError}</Alert>{/if}
       <Button size="touch" class="mt-5 h-14 w-full rounded-full" onclick={report} disabled={busy}>
-        {busy ? 'Sending…' : 'I’ve paid'}
+        {busy ? m.store_checkout_sending() : m.store_track_paid_button()}
       </Button>
     </Sheet.Content>
   </Sheet.Root>

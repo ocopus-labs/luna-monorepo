@@ -46,6 +46,9 @@
   import type { DraftForm } from './form.svelte';
   import ImageField from './ImageField.svelte';
   import OptionListEditor from './OptionListEditor.svelte';
+  import OptionTranslationFields from './OptionTranslationFields.svelte';
+  import TextTranslationFields from './TextTranslationFields.svelte';
+  import { m } from '@ocopus/i18n/messages';
   import RecipeSection from './recipe/RecipeSection.svelte';
 
   /**
@@ -497,6 +500,32 @@
           </div>
         {/if}
       </div>
+    </SettingsSection>
+
+    <!-- i18n PR 4: the multilingual menu (names only; prices untouched). -->
+    <SettingsSection
+      id="item-languages"
+      title={m.catalog_tr_title()}
+      description={m.catalog_tr_item_hint()}
+    >
+      <TextTranslationFields
+        bind:value={d.translations}
+        name={d.name}
+        englishDescription={d.description}
+        nameMax={100}
+        descriptionMax={500}
+        description
+        errors={form.errorsUnder('translations')}
+        disabled={readOnly}
+      />
+      <OptionTranslationFields
+        lists={[
+          { label: m.pos_mod_size(), options: d.modifiers.sizes },
+          { label: m.pos_mod_addons(), options: d.modifiers.addOns },
+          { label: m.pos_mod_spice(), options: d.modifiers.spiceLevels },
+        ]}
+        disabled={readOnly}
+      />
     </SettingsSection>
 
     {#if catalog.stock}

@@ -114,6 +114,8 @@
             price: r.price!,
             category: r.category,
             ...(r.description ? { description: r.description } : {}),
+            // i18n PR 4: name_hi / name_mr (… description_*) columns.
+            ...(r.translations ? { translations: r.translations } : {}),
           })),
         ),
       );

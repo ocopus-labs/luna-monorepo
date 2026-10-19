@@ -5,6 +5,7 @@ import {
   redirectOnMaintenance,
   serverStoreClient,
 } from '$lib/server/store';
+import { adoptGuestLocale } from '$lib/server/guest-locale';
 import { announcementCookieName } from '$lib/store/announcement';
 import type { LayoutServerLoad } from './$types';
 
@@ -42,11 +43,20 @@ export const load: LayoutServerLoad = async (event) => {
       // The guest page theme on <html> (GC2), and the announcement this
       // device dismissed, so a dismissed one is never rendered.
       ...adoptStorefrontTheme(event.locals, info.storefront.theme),
+      // The guest's language among the ones this business offers (i18n PR 4).
+      ...adoptGuestLocale(event, info.storefront.languages),
       dismissedAnnouncement:
         event.cookies.get(announcementCookieName(info.business.slug || event.params.slug)) ?? null,
     };
   } catch (err) {
     redirectOnMaintenance(err, event);
-    return { state: classifyStoreError(err), info: null, menu: null, calls: null, tableToken };
+    return {
+      state: classifyStoreError(err),
+      info: null,
+      menu: null,
+      calls: null,
+      tableToken,
+      ...adoptGuestLocale(event, null),
+    };
   }
 };

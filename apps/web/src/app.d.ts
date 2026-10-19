@@ -23,6 +23,12 @@ declare global {
        * written onto <html> for the first paint (`guestRootAttributes`).
        */
       guestTheme?: import('$lib/store/guest-theme').GuestTheme;
+      /**
+       * A guest page's language (i18n PR 4), chosen by its load from `?lang`,
+       * the guest cookie and the browser, limited to what the business
+       * offers. Paints <html lang>; the messages read it through Paraglide.
+       */
+      locale?: import('@ocopus/i18n').LunaLocale;
     }
     interface PageData {
       /** A work surface (the POS) asks the tenant shell for the whole plane. */

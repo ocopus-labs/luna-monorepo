@@ -1,5 +1,6 @@
 import { ApiError, fetchTrackedOrder, trackingExpiredOf } from '@ocopus/client-core';
 import { adoptStorefrontTheme, redirectOnMaintenance, serverStoreClient } from '$lib/server/store';
+import { adoptGuestLocale } from '$lib/server/guest-locale';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -22,17 +23,21 @@ export const load: PageServerLoad = async (event) => {
       unavailable: false,
       // The business's guest page theme (GC2; the slice falls back to its palette).
       ...adoptStorefrontTheme(event.locals, order.storefront.theme),
+      // The guest's language among the business's (i18n PR 4): the cookie
+      // from checkout carries it over.
+      ...adoptGuestLocale(event, order.storefront.languages),
     };
   } catch (err) {
     redirectOnMaintenance(err, event);
     const expired = trackingExpiredOf(err);
-    if (expired) return { order: null, missing: false, expired, unavailable: false };
+    const lang = adoptGuestLocale(event, null);
+    if (expired) return { order: null, missing: false, expired, unavailable: false, ...lang };
     if (err instanceof ApiError && err.status === 404) {
-      return { order: null, missing: true, expired: null, unavailable: false };
+      return { order: null, missing: true, expired: null, unavailable: false, ...lang };
     }
     if (err instanceof ApiError && err.code === 'BUSINESS_SUSPENDED') {
-      return { order: null, missing: false, expired: null, unavailable: true };
+      return { order: null, missing: false, expired: null, unavailable: true, ...lang };
     }
-    return { order: null, missing: false, expired: null, unavailable: false };
+    return { order: null, missing: false, expired: null, unavailable: false, ...lang };
   }
 };

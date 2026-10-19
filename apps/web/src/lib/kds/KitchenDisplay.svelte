@@ -41,11 +41,13 @@
     canMoveOrder,
     deriveReadiness,
     lateByMinutes,
+    localizedMenuName,
     nextItemStep,
     previousItemStep,
     priorityWeight,
   } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
+  import { i18n } from '$lib/i18n/locale.svelte';
   import { itemStatusLabel } from '$lib/i18n/labels';
   import {
     Button,
@@ -552,7 +554,9 @@
       return {
         id: l.id,
         quantity: l.quantity,
-        name: l.name,
+        // The kitchen's language (i18n PR 4): the menu's Hindi / Marathi
+        // name when the line has one, else the stored name.
+        name: localizedMenuName(l, i18n.locale),
         options: l.options,
         note: l.notes,
         status: l.status,

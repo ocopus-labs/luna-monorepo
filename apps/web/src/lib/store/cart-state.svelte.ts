@@ -10,6 +10,7 @@ import {
   removeStoreLine,
   setQuantity,
   toOrderItems,
+  toPresentedError,
   type Cart,
   type CartStore,
   type LineIssue,
@@ -18,7 +19,9 @@ import {
   type StoreMenu,
   type StoreQuote,
 } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
 import { storeClient } from './customer.svelte';
+import { menuIndex, type MenuIndex } from './menu-text';
 
 export interface LatLng {
   lat: number;
@@ -41,6 +44,9 @@ export class CartState {
   /** `ORDER_ITEM_INVALID` from the quote, by line key. */
   lineErrors = $state<Record<string, string>>({});
   deliveryLocation = $state<LatLng | null>(null);
+  /** Today's menu (from `init`), for the lines' names in the guest's language (i18n PR 4). */
+  menu = $state.raw<StoreMenu | null>(null);
+  readonly index: MenuIndex = $derived(menuIndex(this.menu));
 
   readonly count = $derived(cartCount(this.cart));
   /** Display only, until the first quote lands. */
@@ -64,6 +70,7 @@ export class CartState {
 
   /** Restore the saved cart, re-resolved against today's menu. */
   init(menu: StoreMenu): void {
+    this.menu = menu;
     const saved = this.opts.store.read();
     const { cart, issues } = reconcileCart(saved, menu);
     this.cart = {
@@ -195,22 +202,22 @@ export class CartState {
           typeof details.lineIndex === 'number'
         ) {
           const line = lines[details.lineIndex];
-          if (line) this.lineErrors = { [line.key]: err.message };
+          // The server's sentence names the dish (English); outside English
+          // the code's own sentence (i18n PR 2).
+          if (line) this.lineErrors = { [line.key]: toPresentedError(err).message };
           this.quoteError =
-            err.code === 'ITEM_OUT_OF_STOCK'
-              ? 'Something in your cart just sold out. Remove it to see your total.'
-              : 'Fix the highlighted item to see your total.';
+            err.code === 'ITEM_OUT_OF_STOCK' ? m.store_quote_sold_out() : m.store_quote_fix_item();
           return;
         }
         if (err.status === 429) {
-          this.quoteError = 'Busy right now. Trying again…';
+          this.quoteError = m.store_quote_busy();
           this.requestQuote(Math.max(1, err.retryAfterSeconds ?? 2) * 1000);
           return;
         }
-        this.quoteError = err.message || 'We couldn’t work out the total.';
+        this.quoteError = err.message ? toPresentedError(err).message : m.store_quote_failed();
         return;
       }
-      this.quoteError = 'We couldn’t work out the total. Check your connection.';
+      this.quoteError = m.store_quote_offline();
     }
   }
 }

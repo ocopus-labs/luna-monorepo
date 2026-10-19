@@ -4,6 +4,7 @@
   import {
     ApiError,
     CartNotSendableError,
+    searchPosItems,
     localSeats,
     addItemsToOrder,
     browserStorage,
@@ -2365,12 +2366,9 @@
       onkeydown={(e) => {
         if (e.key === 'Enter' && menu) {
           e.preventDefault();
+          // Any of the item's names, English or Hindi / Marathi (i18n PR 4).
           const first = query.trim()
-            ? menu.items.find(
-                (i) =>
-                  i.isAvailable &&
-                  i.name.toLowerCase().includes(query.trim().toLowerCase().split(/\s+/)[0] ?? ''),
-              )
+            ? searchPosItems(menu, query).find((i) => i.isAvailable)
             : null;
           const exact = menu.items.find((i) => i.barcode === query.trim());
           const hit = exact ?? first;

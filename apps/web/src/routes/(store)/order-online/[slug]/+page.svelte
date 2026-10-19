@@ -14,6 +14,8 @@
   import { onlineStore, storeStatus } from '$lib/store/context.svelte';
   import { customer, storeClient } from '$lib/store/customer.svelte';
   import { applyReorder } from '$lib/store/reorder';
+  import { m } from '@ocopus/i18n/messages';
+  import { toPresentedError } from '@ocopus/client-core';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -45,7 +47,7 @@
       const result = await reorder(storeClient(), lastOrderId);
       reorderNote = applyReorder(cart, menu, result);
     } catch (err) {
-      reorderNote = err instanceof ApiError ? err.message : 'We couldn’t load your last order.';
+      reorderNote = err instanceof ApiError ? toPresentedError(err).message : m.store_reorder_failed();
     }
   }
 
@@ -57,18 +59,18 @@
 
   const quickActions = $derived([
     ...(lastOrderId
-      ? [{ id: 'repeat', label: 'Repeat last order', icon: 'history' as const, onSelect: repeatLast }]
+      ? [{ id: 'repeat', label: m.store_quick_repeat(), icon: 'history' as const, onSelect: repeatLast }]
       : []),
     // The owner can turn "Surprise me" off for this surface (GC2).
     ...(config.storefront.quickActions
-      ? [{ id: 'surprise', label: 'Surprise me', icon: 'surprise' as const, onSelect: surprise }]
+      ? [{ id: 'surprise', label: m.store_quick_surprise(), icon: 'surprise' as const, onSelect: surprise }]
       : []),
   ]);
 
   const typeOptions = $derived(
     config.orderTypes.map((t) => ({
       value: t,
-      label: t === 'delivery' ? 'Delivery' : 'Takeaway',
+      label: t === 'delivery' ? m.store_type_delivery() : m.store_type_takeaway(),
       icon: t === 'delivery' ? ('delivery' as const) : ('takeaway' as const),
     })),
   );
@@ -82,7 +84,7 @@
   logo={config.business.logo}
   status={status.text}
   tone={status.tone}
-  checkoutLabel={closed ? (status.closedLabel ?? 'Closed') : 'Check out'}
+  checkoutLabel={closed ? (status.closedLabel ?? m.store_closed()) : m.store_check_out()}
   checkoutDisabled={closed}
   showDelivery={cart.cart.orderType === 'delivery'}
   onCheckout={() => goto(storePath(`/order-online/${slug}/checkout`))}
@@ -106,7 +108,7 @@
       />
     {:else if config.orderTypes.length === 1}
       <p class="mb-5 text-sm text-muted-foreground">
-        {config.orderTypes[0] === 'delivery' ? 'Delivery only' : 'Takeaway only'}
+        {config.orderTypes[0] === 'delivery' ? m.store_delivery_only() : m.store_takeaway_only()}
       </p>
     {/if}
     {#if reorderNote}
@@ -115,8 +117,8 @@
   {/snippet}
   {#snippet notice()}
     {#if closed}
-      <Alert tone="warning" title={status.closedLabel ?? 'Closed'} class="mb-6">
-        You can browse and build your order now; checkout opens when the restaurant does.
+      <Alert tone="warning" title={status.closedLabel ?? m.store_closed()} class="mb-6">
+        {m.store_closed_browse()}
       </Alert>
     {/if}
   {/snippet}

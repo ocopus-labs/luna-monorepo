@@ -1,4 +1,8 @@
 <script lang="ts">
+  import LanguageName from '$lib/i18n/LanguageName.svelte';
+  import { slot } from '$lib/i18n/rich';
+  import { m } from '@ocopus/i18n/messages';
+  import OptionTranslationFields from './OptionTranslationFields.svelte';
   import {
     createModifierGroup,
     invalidateCatalog,
@@ -178,6 +182,31 @@
               example="Butter naan"
             />
           </div>
+          <!-- i18n PR 4: the group and its options in Hindi and Marathi. -->
+          <section class="flex flex-col gap-3" aria-labelledby="group-languages">
+            <div>
+              <h3 id="group-languages" class="text-sm font-medium">{m.catalog_tr_title()}</h3>
+              <p class="text-sm text-muted-foreground">{m.catalog_tr_item_hint()}</p>
+            </div>
+            {#each ['hi', 'mr'] as const as locale (locale)}
+              <Field.Root data-field={`translations.${locale}`}>
+                <Field.Label
+                  ><LanguageName text={m.catalog_tr_group_name({ language: slot('language') })} {locale} /></Field.Label
+                >
+                <Input
+                  lang={locale}
+                  bind:value={
+                    () => form.draft.translations?.[locale] ?? '',
+                    (v) => (form.draft.translations = { ...form.draft.translations, [locale]: v })
+                  }
+                  maxlength={100}
+                  placeholder={form.draft.name}
+                  autocomplete="off"
+                />
+              </Field.Root>
+            {/each}
+            <OptionTranslationFields lists={[{ label: m.catalog_tr_option_col(), options: form.draft.options }]} />
+          </section>
           {#if catalog.stock && group}
             <GroupOptionRecipes bind:this={optionRecipes} {catalog} {group} />
           {/if}

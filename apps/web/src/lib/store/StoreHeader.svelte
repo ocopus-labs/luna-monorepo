@@ -1,7 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { Button, Icon, IconButton, Img, Input, cn } from '@ocopus/ui';
+  import type { LunaLocale } from '@ocopus/i18n';
+  import { m } from '@ocopus/i18n/messages';
+  import { page } from '$app/state';
   import { cloudImage } from '$lib/media/image';
+  import GuestLanguageSwitch from './GuestLanguageSwitch.svelte';
 
   /**
    * The U01 header block: the restaurant's wordmark (or logo) big on a dark,
@@ -31,6 +35,11 @@
     /** The about button's name ("About The Kitchen") and its visible word ("Info"). */
     infoLabel?: string;
     infoText?: string;
+    /**
+     * The languages the guest may switch to (i18n PR 4); defaults to the
+     * page's `guestLanguages` (the store loads put them there).
+     */
+    languages?: readonly LunaLocale[];
     children?: Snippet;
     class?: string;
   }
@@ -50,9 +59,14 @@
     onInfo,
     infoLabel,
     infoText,
+    languages,
     children,
     class: className,
   }: Props = $props();
+
+  const offered = $derived(
+    languages ?? (page.data.guestLanguages as readonly LunaLocale[] | undefined) ?? [],
+  );
 </script>
 
 <header
@@ -87,12 +101,14 @@
           {name}
         </svelte:element>
       </div>
+      <GuestLanguageSwitch languages={offered} />
       {@render actions?.()}
       {#if onCart}
         <IconButton
           label={cartCount > 0
-            ? `Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`
-            : 'Cart'}
+            ? m.store_cart_label_count({ count: cartCount })
+            : m.store_cart_label()}
+          data-cart-pill
           variant="primary"
           class="h-11 w-auto min-w-11 gap-1.5 rounded-xl px-3 font-semibold"
           onclick={onCart}
@@ -144,8 +160,8 @@
         <Input
           type="search"
           bind:value={query}
-          aria-label="Search the menu"
-          placeholder="Search for something tasty…"
+          aria-label={m.store_search_label()}
+          placeholder={m.store_search_placeholder()}
           class="h-12 rounded-2xl border-transparent bg-background/10 pl-11 text-base text-background shadow-none placeholder:text-background/55 focus-visible:bg-background/15 dark:bg-background/60 dark:text-foreground dark:placeholder:text-muted-foreground"
         />
       </div>

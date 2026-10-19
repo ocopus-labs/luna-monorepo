@@ -20,6 +20,8 @@
     type StoreMenu,
   } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
+  import { matchesMenuSearch, normaliseMenuSearch } from '@ocopus/domain/browser';
+  import { i18n } from '$lib/i18n/locale.svelte';
   import BillRows from './BillRows.svelte';
   import CartLines from './CartLines.svelte';
   import ItemSheet from './ItemSheet.svelte';
@@ -29,6 +31,7 @@
   import StoreHeader from './StoreHeader.svelte';
   import type { CartState } from './cart-state.svelte';
   import { menuMoney, money } from './customer.svelte';
+  import { categoryDescription, categoryName, itemDescription, itemName } from './menu-text';
 
   /**
    * The menu surface (brief §3, U01) for the storefront and the QR table:
@@ -115,11 +118,15 @@
   let activeCategory = $state<string | null>(null);
 
   const allItems = $derived(menu.categories.flatMap((c) => c.items));
+  // Every name a dish is known by (English and each translation, NFC so an
+  // Indic keyboard matches) and the description in the guest's language.
   const results = $derived.by(() => {
-    const q = query.trim().toLowerCase();
+    const q = normaliseMenuSearch(query);
     if (!q) return null;
     return allItems.filter(
-      (i) => i.name.toLowerCase().includes(q) || i.description.toLowerCase().includes(q),
+      (i) =>
+        matchesMenuSearch(i, q) ||
+        normaliseMenuSearch(itemDescription(i, i18n.locale)).includes(q),
     );
   });
   /** The owner's picks, in their order, that are on the menu and on sale now. */
@@ -146,11 +153,17 @@
     const pictured = available.filter((i) => !tagged.includes(i) && !rated.includes(i) && i.image);
     return [...tagged, ...rated, ...pictured].slice(0, 6);
   });
-  const recommendedTitle = $derived(
-    featured.length > 0
-      ? (storefront?.featured?.title ?? m.store_featured_title())
-      : m.store_recommended_title(),
-  );
+  const recommendedTitle = $derived.by(() => {
+    if (featured.length === 0) return m.store_recommended_title();
+    const f = storefront?.featured;
+    const locale = i18n.locale;
+    // The owner's title in the guest's language (i18n PR 4), else theirs.
+    return (
+      (locale !== 'en' ? f?.titleTranslations?.[locale] : undefined) ??
+      f?.title ??
+      m.store_featured_title()
+    );
+  });
 
   // "About": only once the owner set Guest pages up, and only with something in it.
   const hasInfo = $derived.by(() => {
@@ -190,6 +203,8 @@
   function open(item: MenuItem) {
     if (!item.isAvailable) return;
     if (item.groups.length === 0 && item.removals.length === 0) {
+      // The stored name: the cart and order keep it; the page shows the
+      // guest's language from the menu (`cartLineName`).
       cart.add({
         menuItemId: item.id,
         name: item.name,
@@ -226,7 +241,7 @@
   const pillTotal = $derived(
     cart.quote
       ? money(cart.quote.pricing.total, currency)
-      : `${money(cart.roughSubtotal, currency)} + taxes`,
+      : m.store_plus_taxes({ amount: money(cart.roughSubtotal, currency) }),
   );
 </script>
 
@@ -234,8 +249,8 @@
   {#if cart.count === 0}
     <EmptyState
       icon="cart"
-      title="Your cart is empty"
-      description="Add something from the menu to get started."
+      title={m.store_cart_empty()}
+      description={m.store_cart_empty_menu()}
       align={inRail ? 'start' : 'center'}
       level={3}
     />
@@ -268,7 +283,7 @@
     onInfo={hasInfo ? openInfo : undefined}
     infoLabel={m.store_about_open({ name })}
     infoText={m.store_info_about()}
-    class="lg:[&_[aria-label^='Cart']]:hidden"
+    class="lg:[&_[data-cart-pill]]:hidden"
   />
 
   {#if storefront?.cover}
@@ -295,8 +310,8 @@
         <section aria-labelledby="results-title" class="mt-2">
           <h2 id="results-title" class="font-heading text-lg font-semibold">
             {results.length === 0
-              ? `Nothing matches “${query.trim()}”`
-              : `Results for “${query.trim()}”`}
+              ? m.store_search_none({ query: query.trim() })
+              : m.store_search_results({ query: query.trim() })}
           </h2>
           {#if results.length > 0}
             <div
@@ -316,7 +331,7 @@
             </div>
           {:else}
             <p class="mt-2 text-sm text-muted-foreground">
-              Try a dish name, or browse the menu below.
+              {m.store_search_hint()}
             </p>
           {/if}
         </section>
@@ -343,7 +358,7 @@
           <section aria-labelledby="cats-title" class="mb-8">
             <div class="flex items-center justify-between">
               <h2 id="cats-title" class="font-heading text-[1.0625rem] font-semibold">
-                Top categories
+                {m.store_top_categories()}
               </h2>
               <Button
                 variant="link"
@@ -351,13 +366,13 @@
                 class="gap-1 px-0 text-muted-foreground"
                 onclick={viewAll}
               >
-                View all <Icon name="arrow-right" size={16} />
+                {m.store_view_all()} <Icon name="arrow-right" size={16} />
               </Button>
             </div>
             <div class="-mx-5 mt-3 flex [scrollbar-width:none] gap-2 overflow-x-auto px-5 pb-2">
               {#each menu.categories as c (c.id)}
                 <CategoryChip
-                  label={c.name}
+                  label={categoryName(c, i18n.locale)}
                   count={c.items.length}
                   icon={categoryIcon(c.name)}
                   size="pill"
@@ -398,20 +413,20 @@
                           class="flex size-[7.5rem] items-center justify-center rounded-full bg-background text-3xl font-semibold text-muted-foreground"
                           aria-hidden="true"
                         >
-                          {item.name.slice(0, 1)}
+                          {itemName(item, i18n.locale).slice(0, 1)}
                         </span>
                       {/snippet}
                     </Img>
                   </div>
                   <p class="mt-3 line-clamp-2 min-h-10 text-sm leading-5 font-medium">
-                    {item.name}
+                    {itemName(item, i18n.locale)}
                   </p>
                   <div class="mt-2 flex items-center justify-between gap-2">
                     <p class="text-[0.9375rem] font-semibold tabular-nums">
                       {menuMoney(item.price, currency)}
                     </p>
                     <IconButton
-                      label={m.store_add_item({ name: item.name })}
+                      label={m.store_add_item({ name: itemName(item, i18n.locale) })}
                       icon="plus"
                       variant="primary"
                       class="rounded-full"
@@ -428,8 +443,8 @@
           {#if menu.categories.length === 0}
             <EmptyState
               icon="menu"
-              title="The menu isn’t ready yet"
-              description="Check back soon."
+              title={m.store_menu_not_ready()}
+              description={m.store_menu_not_ready_body()}
             />
           {/if}
           {#each menu.categories as c (c.id)}
@@ -438,13 +453,13 @@
                 id={`cat-h-${c.id}`}
                 class="flex items-baseline gap-2 pt-2 font-heading text-lg font-semibold"
               >
-                {c.name}
+                {categoryName(c, i18n.locale)}
                 <span class="text-sm font-normal text-muted-foreground tabular-nums"
                   >{c.items.length}</span
                 >
               </h2>
-              {#if c.description}<p class="mt-1 text-sm text-muted-foreground">
-                  {c.description}
+              {#if categoryDescription(c, i18n.locale)}<p class="mt-1 text-sm text-muted-foreground">
+                  {categoryDescription(c, i18n.locale)}
                 </p>{/if}
               <div
                 class="mt-1 divide-y divide-border md:grid md:grid-cols-2 md:gap-x-10 md:divide-y-0"
@@ -472,7 +487,7 @@
       <div
         class="sticky top-6 flex max-h-[calc(100dvh-3rem)] flex-col rounded-[1.75rem] border border-border bg-card p-5"
       >
-        <h2 id="rail-title" class="text-lg font-semibold">Your order</h2>
+        <h2 id="rail-title" class="text-lg font-semibold">{m.store_rail_your_order()}</h2>
         <div class="mt-2 min-h-0 flex-1 overflow-y-auto">{@render cartBody(true)}</div>
         {#if cart.count > 0}
           <Button
@@ -499,9 +514,7 @@
         onclick={() => (cartOpen = true)}
       >
         <span class="font-semibold"
-          >{checkoutDisabled
-            ? checkoutLabel
-            : `View cart · ${cart.count} ${cart.count === 1 ? 'item' : 'items'}`}</span
+          >{checkoutDisabled ? checkoutLabel : m.store_view_cart({ count: cart.count })}</span
         >
         <span class="tabular-nums">{pillTotal}</span>
       </Button>
@@ -522,7 +535,7 @@
   >
     <div class="mx-auto mt-2 h-1.5 w-10 rounded-full bg-border" aria-hidden="true"></div>
     <Sheet.Header class="px-5 pt-3">
-      <Sheet.Title class="text-xl font-semibold">Your order</Sheet.Title>
+      <Sheet.Title class="text-xl font-semibold">{m.store_rail_your_order()}</Sheet.Title>
       <Sheet.Description class="text-sm text-muted-foreground">{name}</Sheet.Description>
     </Sheet.Header>
     <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{@render cartBody(false)}</div>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { EmptyState, ErrorState } from '@ocopus/ui';
   import { invalidateAll } from '$app/navigation';
+  import { m } from '@ocopus/i18n/messages';
   import type { PageProps } from './$types';
 
   /**
@@ -21,7 +22,7 @@
 </script>
 
 <svelte:head>
-  <title>Scan to order</title>
+  <title>{m.store_code_title()}</title>
   <meta name="robots" content="noindex" />
 </svelte:head>
 
@@ -30,18 +31,14 @@
     {#if data.state === 'not-found'}
       <EmptyState
         icon="qr"
-        title="This QR code isn’t in use"
-        description="Ask the staff for help, or scan the code on your table again."
+        title={m.store_code_not_found_title()}
+        description={m.store_code_not_found_body()}
         level={2}
       />
     {:else}
       <ErrorState
-        title={data.state === 'busy'
-          ? 'Too many scans just now'
-          : 'We can’t open the menu right now'}
-        message={data.state === 'busy'
-          ? 'Wait a few seconds and try again.'
-          : 'Check your connection and try again.'}
+        title={data.state === 'busy' ? m.store_code_busy_title() : m.store_code_failed_title()}
+        message={data.state === 'busy' ? m.store_code_busy_body() : m.store_check_connection()}
         onRetry={retry}
         {retrying}
         level={2}

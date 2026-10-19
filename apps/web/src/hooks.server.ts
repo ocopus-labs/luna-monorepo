@@ -72,7 +72,8 @@ export const handle: Handle = async ({ event, resolve }) => {
       // flashes; everything else uses the default.
       transformPageChunk: ({ html }) =>
         html
-          .replace('%ocopus.lang%', locale)
+          // A guest page's load picks its own language (i18n PR 4).
+          .replace('%ocopus.lang%', event.locals.locale ?? locale)
           .replace('%ocopus.palette%', event.locals.palette ?? DEFAULT_BUSINESS_PALETTE)
           .replace(
             '%ocopus.surface%',

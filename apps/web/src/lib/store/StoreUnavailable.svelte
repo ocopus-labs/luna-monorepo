@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Button, EmptyState, ErrorState } from '@ocopus/ui';
   import { invalidateAll } from '$app/navigation';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * A store page that can't show its menu says why (ONL-FR-01, -41): not
@@ -27,12 +28,16 @@
 
 <svelte:head><meta name="robots" content="noindex" /></svelte:head>
 
-<main class="flex min-h-dvh items-center justify-center bg-background px-6 py-16">
+<main
+  class="flex min-h-dvh items-center justify-center bg-background px-6 py-16"
+  data-testid="store-unavailable"
+  data-reason={reason}
+>
   <div class="w-full max-w-sm">
     {#if reason === 'unreachable'}
       <ErrorState
-        title="We can’t reach the restaurant right now"
-        message="Check your connection and try again."
+        title={m.store_unavailable_unreachable_title()}
+        message={m.store_check_connection()}
         onRetry={retry}
         {retrying}
         level={2}
@@ -40,30 +45,30 @@
     {:else if reason === 'not-found'}
       <EmptyState
         icon="not-found"
-        title="We couldn’t find this restaurant"
-        description="The link may be wrong or out of date."
+        title={m.store_unavailable_not_found_title()}
+        description={m.store_unavailable_not_found_body()}
         level={2}
       />
     {:else if reason === 'disabled'}
       <EmptyState
         icon="store"
         title={mode === 'table'
-          ? 'Ordering from the table isn’t available here'
-          : 'Online ordering isn’t available right now'}
+          ? m.store_unavailable_table_off_title()
+          : m.store_unavailable_online_off_title()}
         description={mode === 'table'
-          ? 'Please order with the staff.'
-          : 'You can still visit or call the restaurant.'}
+          ? m.store_unavailable_table_off_body()
+          : m.store_unavailable_online_off_body()}
         level={2}
       />
     {:else}
       <EmptyState
         icon="forbidden"
-        title="This restaurant isn’t taking orders"
-        description="Please try again later."
+        title={m.store_unavailable_suspended_title()}
+        description={m.store_unavailable_suspended_body()}
         level={2}
       >
         {#snippet actions()}
-          <Button variant="outline" onclick={retry}>Try again</Button>
+          <Button variant="outline" onclick={retry}>{m.common_try_again()}</Button>
         {/snippet}
       </EmptyState>
     {/if}

@@ -8,7 +8,8 @@ import {
   type GuestCalls,
   type GuestTableAuth,
 } from '@ocopus/client-core';
-import { SERVICE_REQUEST_COPY, type ServiceRequestType } from '@ocopus/domain/browser';
+import type { ServiceRequestType } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
 import { storeClient } from './customer.svelte';
 
 /**
@@ -72,7 +73,7 @@ export class GuestCallsState {
   async call(type: ServiceRequestType): Promise<void> {
     this.message = null;
     if (this.liveOf(type)) {
-      this.message = { tone: 'note', text: 'Already asked. Staff have been told.' };
+      this.message = { tone: 'note', text: m.store_call_already() };
       return;
     }
     this.sending = type;
@@ -87,7 +88,7 @@ export class GuestCallsState {
       this.pinNeeded = false;
       this.pin = '';
       if (res.deduplicated) {
-        this.message = { tone: 'note', text: 'Already asked. Staff have been told.' };
+        this.message = { tone: 'note', text: m.store_call_already() };
       } else {
         this.sheetOpen = false;
       }
@@ -116,21 +117,21 @@ export class GuestCallsState {
     switch (code) {
       case 'TABLE_PIN_REQUIRED':
         this.pinNeeded = true;
-        return 'Enter the table PIN first. A staff member can tell you.';
+        return m.store_call_pin_required();
       case 'TABLE_PIN_INVALID':
         this.pinNeeded = true;
         this.pin = '';
-        return 'That PIN isn’t right. Check it with a staff member.';
+        return m.store_call_pin_invalid();
       case 'SERVICE_REQUESTS_OFF':
         if (this.data) this.data = { ...this.data, enabled: false };
-        return 'Calling staff isn’t on here. Please wave to a staff member.';
+        return m.store_call_off();
       case 'TABLE_CALLS_MUTED':
       case 'QR_ORDERING_BLOCKED':
       case 'TABLE_QR_PAUSED':
       case 'SERVICE_REQUEST_LIMIT':
-        return 'Please ask a staff member.';
+        return m.store_call_ask_staff();
       case 'TABLE_QR_INVALID':
-        return 'This table’s QR code has changed. Ask the staff for the current one.';
+        return m.store_call_qr_changed();
       default:
         return toPresentedError(err).message;
     }
@@ -164,12 +165,49 @@ export class GuestCallsState {
   }
 }
 
+/** The guest's choices; `label` and `hint` are getters, read at render (UI language). */
 export const GUEST_CALL_OPTIONS: readonly {
   readonly type: ServiceRequestType;
   readonly label: string;
   readonly hint: string;
 }[] = [
-  { type: 'waiter', label: SERVICE_REQUEST_COPY.waiter.guest, hint: 'Someone comes over to your table' },
-  { type: 'bill', label: SERVICE_REQUEST_COPY.bill.guest, hint: 'We’ll bring it to the table' },
-  { type: 'water', label: SERVICE_REQUEST_COPY.water.guest, hint: 'A jug or bottles for the table' },
+  {
+    type: 'waiter',
+    get label() {
+      return m.calls_type_waiter();
+    },
+    get hint() {
+      return m.store_call_hint_waiter();
+    },
+  },
+  {
+    type: 'bill',
+    get label() {
+      return m.calls_type_bill();
+    },
+    get hint() {
+      return m.store_call_hint_bill();
+    },
+  },
+  {
+    type: 'water',
+    get label() {
+      return m.calls_type_water();
+    },
+    get hint() {
+      return m.store_call_hint_water();
+    },
+  },
 ];
+
+/** A call's guest words ("Call waiter") and strip words ("Waiter called"). */
+export function guestCallWords(type: ServiceRequestType): { guest: string; strip: string } {
+  switch (type) {
+    case 'bill':
+      return { guest: m.calls_type_bill(), strip: m.store_call_strip_bill() };
+    case 'water':
+      return { guest: m.calls_type_water(), strip: m.store_call_strip_water() };
+    default:
+      return { guest: m.calls_type_waiter(), strip: m.store_call_strip_waiter() };
+  }
+}

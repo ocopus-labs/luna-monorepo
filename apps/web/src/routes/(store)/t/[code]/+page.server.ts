@@ -3,6 +3,7 @@ import { redirect } from '@sveltejs/kit';
 import { hostConfig } from '$lib/host-config';
 import { guestAwarePath } from '$lib/hosts';
 import { redirectOnMaintenance, serverStoreClient } from '$lib/server/store';
+import { adoptGuestLocale } from '$lib/server/guest-locale';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -23,10 +24,12 @@ export const load: PageServerLoad = async (event) => {
     redirectOnMaintenance(err, event);
     if (err instanceof ApiError && err.status === 404) {
       event.setHeaders({ 'x-robots-tag': 'noindex' });
-      return { state: 'not-found' as const };
+      return { state: 'not-found' as const, ...adoptGuestLocale(event, null) };
     }
-    if (err instanceof ApiError && err.status === 429) return { state: 'busy' as const };
-    return { state: 'unreachable' as const };
+    if (err instanceof ApiError && err.status === 429) {
+      return { state: 'busy' as const, ...adoptGuestLocale(event, null) };
+    }
+    return { state: 'unreachable' as const, ...adoptGuestLocale(event, null) };
   }
   redirect(302, target);
 };

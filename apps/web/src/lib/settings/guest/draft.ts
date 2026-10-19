@@ -1,6 +1,7 @@
 import type { StorefrontSettingsPatch, StorefrontSettingsView } from '@ocopus/client-core';
 import {
   BUSINESS_PALETTES,
+  GUEST_LANGUAGES,
   SOCIAL_PLATFORMS,
   STOREFRONT_LIMITS,
   STOREFRONT_SURFACES,
@@ -13,6 +14,7 @@ import {
   resolveBusinessPalette,
   type AccentWarning,
   type BusinessPalette,
+  type GuestLanguage,
   type PublicStorefront,
   type SocialPlatform,
   type StorefrontFont,
@@ -45,6 +47,17 @@ export interface GuestLinkDraft {
   kind: StorefrontLinkKind;
 }
 
+/** Owner text in Hindi and Marathi (i18n PR 4); blank = the English shows. */
+export interface GuestTextTranslations {
+  hi: string;
+  mr: string;
+}
+
+const textTr = (t: { hi?: string; mr?: string } | null | undefined): GuestTextTranslations => ({
+  hi: t?.hi ?? '',
+  mr: t?.mr ?? '',
+});
+
 export interface GuestDraft {
   /** The section version this draft was loaded at (sent as `expectedVersion`, never edited). */
   version: number;
@@ -62,14 +75,19 @@ export interface GuestDraft {
     startsAt: string;
     endsAt: string;
     surfaces: StorefrontSurface[];
+    translations: GuestTextTranslations;
   };
   about: string;
+  aboutTranslations: GuestTextTranslations;
   contact: { phone: boolean; email: boolean; address: boolean; map: boolean; hours: boolean };
   social: Record<SocialPlatform, string>;
   links: GuestLinkDraft[];
   featuredTitle: string;
+  featuredTitleTranslations: GuestTextTranslations;
   featuredIds: string[];
   surfaces: Record<StorefrontSurface, { cover: boolean; featured: boolean; quickActions: boolean }>;
+  /** i18n PR 4: the languages guests may pick, and their default. */
+  languages: { offered: GuestLanguage[]; default: GuestLanguage };
 }
 
 /** A suggested starting colour when "Use my own colour" is first turned on. */
@@ -99,17 +117,32 @@ export function toGuestDraft(view: StorefrontSettingsView): GuestDraft {
       startsAt: s.announcement?.startsAt ?? '',
       endsAt: s.announcement?.endsAt ?? '',
       surfaces: s.announcement ? [...s.announcement.surfaces] : [...STOREFRONT_SURFACES],
+      translations: textTr(s.announcement?.translations),
     },
     about: s.about ?? '',
+    aboutTranslations: textTr(s.aboutTranslations),
     contact: { ...s.contactVisibility },
     social,
     links: s.links.map((l) => ({ key: linkKey(), label: l.label, url: l.url, kind: l.kind })),
     featuredTitle: s.featured.title ?? '',
+    featuredTitleTranslations: textTr(s.featured.titleTranslations),
     featuredIds: [...s.featured.itemIds],
     surfaces: {
       online: { ...s.surfaces.online },
       table: { ...s.surfaces.table },
     },
+    languages: {
+      offered: GUEST_LANGUAGES.filter((l) => (s.languages?.offered ?? ['en']).includes(l)),
+      default: s.languages?.default ?? 'en',
+    },
+  };
+}
+
+/** Owner text translations are sent only for the languages offered (others are left as saved: none). */
+function offeredText(d: GuestDraft, t: GuestTextTranslations) {
+  return {
+    ...(d.languages.offered.includes('hi') && { hi: t.hi }),
+    ...(d.languages.offered.includes('mr') && { mr: t.mr }),
   };
 }
 
@@ -130,14 +163,21 @@ function rawSettings(d: GuestDraft) {
           startsAt: d.announcement.startsAt || null,
           endsAt: d.announcement.endsAt || null,
           surfaces: d.announcement.surfaces,
+          translations: offeredText(d, d.announcement.translations),
         }
       : null,
     about: d.about,
+    aboutTranslations: offeredText(d, d.aboutTranslations),
     contactVisibility: { ...d.contact },
     social: { ...d.social },
     links: d.links.map((l) => ({ label: l.label, url: l.url, kind: l.kind })),
-    featured: { title: d.featuredTitle, itemIds: [...d.featuredIds] },
+    featured: {
+      title: d.featuredTitle,
+      itemIds: [...d.featuredIds],
+      titleTranslations: offeredText(d, d.featuredTitleTranslations),
+    },
     surfaces: { online: { ...d.surfaces.online }, table: { ...d.surfaces.table } },
+    languages: { offered: [...d.languages.offered], default: d.languages.default },
   };
 }
 
@@ -162,6 +202,8 @@ const FIELD_OF: Record<string, string> = {
   'featured.title': 'featuredTitle',
   'featured.itemIds': 'featured',
   about: 'about',
+  'languages.offered': 'languages',
+  'languages.default': 'languages',
 };
 
 /** A schema or API path → the form's field key. */
@@ -309,7 +351,7 @@ export function previewStorefront(
 export type AnnouncementWindow = 'none' | 'now' | 'scheduled' | 'ended';
 
 export function announcementWindow(
-  a: GuestDraft['announcement'],
+  a: Pick<GuestDraft['announcement'], 'text' | 'startsAt' | 'endsAt'>,
   today: string,
 ): AnnouncementWindow {
   if (!a.text.trim()) return 'none';
