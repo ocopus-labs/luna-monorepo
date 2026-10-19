@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
-import { guestOnlyFiles, type ManifestChunk } from '../src/lib/pwa/precache-scope.ts';
+import { guestOnlyFiles, type ManifestChunk } from '../src/lib/pwa/precache-scope.js';
 
 /**
  * Hands the service worker the build files it leaves out of its precache
