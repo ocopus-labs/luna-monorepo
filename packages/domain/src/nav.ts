@@ -296,6 +296,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
     path: '/dashboard/reports',
     icon: 'FileChartColumn',
     feature: 'analytics',
+    // Gated by `analytics` but named on its own: without this it took the
+    // feature's label and the sidebar showed "Analytics" twice.
+    ownLabel: true,
     route: biz('analytics/report'),
   },
 
