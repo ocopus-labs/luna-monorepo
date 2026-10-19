@@ -7722,6 +7722,14 @@
           "sortOrder": {
             "type": "number"
           },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuTextTranslationsDto"
+              }
+            ],
+            "description": "i18n PR 4: the name and description in Hindi / Marathi; absent = none."
+          },
           "updatedAt": {
             "type": "string"
           }
@@ -7910,6 +7918,14 @@
           "taxCode": {
             "type": "string"
           },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuTextTranslationsDto"
+              }
+            ],
+            "description": "i18n PR 4: the name and description in Hindi / Marathi; absent = none."
+          },
           "updatedAt": {
             "description": "ISO timestamp.",
             "type": "string"
@@ -7973,6 +7989,14 @@
           },
           "sortOrder": {
             "type": "number"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuNameTranslationsDto"
+              }
+            ],
+            "description": "i18n PR 4: the name in Hindi / Marathi; absent = none."
           }
         },
         "required": [
@@ -8061,6 +8085,14 @@
           "sortOrder": {
             "type": "number"
           },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuNameTranslationsDto"
+              }
+            ],
+            "description": "i18n PR 4: the name in Hindi / Marathi; absent = none."
+          },
           "updatedAt": {
             "type": "string"
           }
@@ -8096,6 +8128,14 @@
           },
           "sortOrder": {
             "type": "number"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuNameTranslationsDto"
+              }
+            ],
+            "description": "i18n PR 4: the name in Hindi / Marathi; absent = none."
           }
         },
         "required": [
@@ -9798,6 +9838,16 @@
           },
           "sortOrder": {
             "type": "number"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuTextTranslationsDto"
+              }
+            ],
+            "description": "The name and description in Hindi / Marathi (i18n PR 4). Replaces the\nwhole set; `null` removes it. Untranslated = the stored name shows.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
@@ -10699,6 +10749,16 @@
             "maxLength": 20,
             "nullable": true,
             "type": "string"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuTextTranslationsDto"
+              }
+            ],
+            "description": "The name and description in Hindi / Marathi (i18n PR 4). Replaces the\nwhole set; `null` removes it. Untranslated = the stored name shows.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
@@ -10738,6 +10798,16 @@
           },
           "sortOrder": {
             "type": "number"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuNameTranslationsDto"
+              }
+            ],
+            "description": "The name in Hindi / Marathi (i18n PR 4); `null` removes it.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
@@ -12805,6 +12875,15 @@
             "maxItems": 50,
             "minItems": 1,
             "type": "array"
+          },
+          "locale": {
+            "description": "i18n PR 4: the language the guest checked out in (`en` / `hi` / `mr`),\nkept on the order (`customerInfo.locale`) so later messages can use it.\nNot part of the idempotency fingerprint.",
+            "enum": [
+              "hi",
+              "mr",
+              "en"
+            ],
+            "type": "string"
           },
           "location": {
             "allOf": [
@@ -18724,6 +18803,14 @@
           },
           "status": {
             "type": "string"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderLineTranslationsDto"
+              }
+            ],
+            "description": "i18n PR 4: the menu's Hindi / Marathi name; a printer in that language prints it."
           }
         },
         "required": [
@@ -20037,6 +20124,14 @@
           "price": {
             "minimum": 0,
             "type": "number"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuTextTranslationsDto"
+              }
+            ],
+            "description": "i18n PR 4: the name (and description) in Hindi / Marathi, from extra sheet columns."
           }
         },
         "required": [
@@ -20148,6 +20243,16 @@
           },
           "sortOrder": {
             "type": "number"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuNameTranslationsDto"
+              }
+            ],
+            "description": "The name in Hindi / Marathi (i18n PR 4); `null` removes it.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
@@ -20221,6 +20326,28 @@
         "required": [
           "item"
         ],
+        "type": "object"
+      },
+      "MenuNameTranslationDto": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "MenuNameTranslationsDto": {
+        "properties": {
+          "hi": {
+            "$ref": "#/components/schemas/MenuNameTranslationDto"
+          },
+          "mr": {
+            "$ref": "#/components/schemas/MenuNameTranslationDto"
+          }
+        },
         "type": "object"
       },
       "MenuPublishResponseDto": {
@@ -20317,6 +20444,31 @@
           "categoriesCreated",
           "itemsCreated"
         ],
+        "type": "object"
+      },
+      "MenuTextTranslationDto": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "MenuTextTranslationsDto": {
+        "properties": {
+          "hi": {
+            "$ref": "#/components/schemas/MenuTextTranslationDto"
+          },
+          "mr": {
+            "$ref": "#/components/schemas/MenuTextTranslationDto"
+          }
+        },
         "type": "object"
       },
       "MergeBlockersDto": {
@@ -20994,6 +21146,16 @@
           },
           "sortOrder": {
             "type": "number"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuNameTranslationsDto"
+              }
+            ],
+            "description": "The name in Hindi / Marathi (i18n PR 4); `null` removes it.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
@@ -21735,6 +21897,15 @@
             "maxItems": 50,
             "minItems": 1,
             "type": "array"
+          },
+          "locale": {
+            "description": "i18n PR 4: the language the guest checked out in (`en` / `hi` / `mr`),\nkept on the order (`customerInfo.locale`) so later messages can use it.\nNot part of the idempotency fingerprint.",
+            "enum": [
+              "hi",
+              "mr",
+              "en"
+            ],
+            "type": "string"
           },
           "orderType": {
             "enum": [
@@ -22707,6 +22878,28 @@
         ],
         "type": "object"
       },
+      "OrderLineTranslationDto": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "OrderLineTranslationsDto": {
+        "properties": {
+          "hi": {
+            "$ref": "#/components/schemas/OrderLineTranslationDto"
+          },
+          "mr": {
+            "$ref": "#/components/schemas/OrderLineTranslationDto"
+          }
+        },
+        "type": "object"
+      },
       "OrderListResponseDto": {
         "properties": {
           "orders": {
@@ -23140,6 +23333,14 @@
           },
           "totalPrice": {
             "type": "number"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderLineTranslationsDto"
+              }
+            ],
+            "description": "i18n PR 4: the menu's Hindi / Marathi name (the bill's local line)."
           },
           "unitPrice": {
             "type": "number"
@@ -26256,12 +26457,16 @@
       },
       "PublicStorefrontThemeOnlyDto": {
         "properties": {
+          "languages": {
+            "$ref": "#/components/schemas/StorefrontLanguagesDto"
+          },
           "theme": {
             "$ref": "#/components/schemas/PublicStorefrontThemeDto"
           }
         },
         "required": [
-          "theme"
+          "theme",
+          "languages"
         ],
         "type": "object"
       },
@@ -32528,6 +32733,17 @@
         ],
         "type": "object"
       },
+      "StorefrontAboutTranslationsDto": {
+        "properties": {
+          "hi": {
+            "type": "string"
+          },
+          "mr": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "StorefrontAccentModeTokensDto": {
         "properties": {
           "accent": {
@@ -32608,6 +32824,14 @@
             "description": "Plain text, one line.",
             "minLength": 1,
             "type": "string"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontAnnouncementTranslationsDto"
+              }
+            ],
+            "description": "i18n PR 4: the text in Hindi / Marathi."
           }
         },
         "required": [
@@ -32617,6 +32841,17 @@
           "surfaces",
           "text"
         ],
+        "type": "object"
+      },
+      "StorefrontAnnouncementTranslationsDto": {
+        "properties": {
+          "hi": {
+            "type": "string"
+          },
+          "mr": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "StorefrontContactSourceDto": {
@@ -32761,11 +32996,60 @@
             "description": "Section title; null = \"Chef's picks\".",
             "nullable": true,
             "type": "string"
+          },
+          "titleTranslations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontFeaturedTitleTranslationsDto"
+              }
+            ],
+            "description": "i18n PR 4: the title in Hindi / Marathi."
           }
         },
         "required": [
           "title",
           "itemIds"
+        ],
+        "type": "object"
+      },
+      "StorefrontFeaturedTitleTranslationsDto": {
+        "properties": {
+          "hi": {
+            "type": "string"
+          },
+          "mr": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StorefrontLanguagesDto": {
+        "properties": {
+          "default": {
+            "enum": [
+              "en",
+              "hi",
+              "mr"
+            ],
+            "type": "string"
+          },
+          "offered": {
+            "items": {
+              "enum": [
+                "en",
+                "hi",
+                "mr"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "offered",
+          "default"
         ],
         "type": "object"
       },
@@ -32865,6 +33149,14 @@
             "nullable": true,
             "type": "string"
           },
+          "aboutTranslations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontAboutTranslationsDto"
+              }
+            ],
+            "description": "i18n PR 4: absent when there are none."
+          },
           "announcement": {
             "allOf": [
               {
@@ -32882,6 +33174,9 @@
           },
           "featured": {
             "$ref": "#/components/schemas/StorefrontFeaturedDto"
+          },
+          "languages": {
+            "$ref": "#/components/schemas/StorefrontLanguagesDto"
           },
           "links": {
             "items": {
@@ -32908,7 +33203,8 @@
           "social",
           "links",
           "featured",
-          "surfaces"
+          "surfaces",
+          "languages"
         ],
         "type": "object"
       },
@@ -36398,6 +36694,16 @@
           },
           "sortOrder": {
             "type": "number"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuTextTranslationsDto"
+              }
+            ],
+            "description": "The name and description in Hindi / Marathi (i18n PR 4). Replaces the\nwhole set; `null` removes it. Untranslated = the stored name shows.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "type": "object"
@@ -37461,6 +37767,16 @@
             "maxLength": 20,
             "nullable": true,
             "type": "string"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuTextTranslationsDto"
+              }
+            ],
+            "description": "The name and description in Hindi / Marathi (i18n PR 4). Replaces the\nwhole set; `null` removes it. Untranslated = the stored name shows.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "type": "object"
@@ -37497,6 +37813,16 @@
           },
           "sortOrder": {
             "type": "number"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuNameTranslationsDto"
+              }
+            ],
+            "description": "The name in Hindi / Marathi (i18n PR 4); `null` removes it.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "type": "object"
@@ -38279,6 +38605,16 @@
             "nullable": true,
             "type": "string"
           },
+          "aboutTranslations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontAboutTranslationsDto"
+              }
+            ],
+            "description": "i18n PR 4: `about` in Hindi / Marathi; null clears them.",
+            "nullable": true,
+            "type": "object"
+          },
           "announcement": {
             "allOf": [
               {
@@ -38302,6 +38638,14 @@
           },
           "featured": {
             "$ref": "#/components/schemas/StorefrontFeaturedDto"
+          },
+          "languages": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontLanguagesDto"
+              }
+            ],
+            "description": "i18n PR 4: the guest languages."
           },
           "links": {
             "items": {

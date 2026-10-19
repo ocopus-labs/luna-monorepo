@@ -13217,6 +13217,8 @@ export interface components {
             name: string;
             requiresKitchen?: boolean;
             sortOrder: number;
+            /** @description i18n PR 4: the name and description in Hindi / Marathi; absent = none. */
+            translations?: components["schemas"]["MenuTextTranslationsDto"];
             updatedAt: string;
         };
         CatalogComboComponent: {
@@ -13273,6 +13275,8 @@ export interface components {
             sortOrder: number;
             taxCategory?: string;
             taxCode?: string;
+            /** @description i18n PR 4: the name and description in Hindi / Marathi; absent = none. */
+            translations?: components["schemas"]["MenuTextTranslationsDto"];
             /** @description ISO timestamp. */
             updatedAt: string;
         };
@@ -13290,6 +13294,8 @@ export interface components {
             name: string;
             price: number;
             sortOrder: number;
+            /** @description i18n PR 4: the name in Hindi / Marathi; absent = none. */
+            translations?: components["schemas"]["MenuNameTranslationsDto"];
         };
         CatalogItemModifiers: {
             addOns?: components["schemas"]["CatalogItemModifierOption"][];
@@ -13311,6 +13317,8 @@ export interface components {
             options: components["schemas"]["CatalogModifierGroupOption"][];
             required: boolean;
             sortOrder: number;
+            /** @description i18n PR 4: the name in Hindi / Marathi; absent = none. */
+            translations?: components["schemas"]["MenuNameTranslationsDto"];
             updatedAt: string;
         };
         CatalogModifierGroupOption: {
@@ -13320,6 +13328,8 @@ export interface components {
             name: string;
             price: number;
             sortOrder: number;
+            /** @description i18n PR 4: the name in Hindi / Marathi; absent = none. */
+            translations?: components["schemas"]["MenuNameTranslationsDto"];
         };
         CatalogPosLayout: {
             tabs: components["schemas"]["CatalogPosTab"][];
@@ -13833,6 +13843,11 @@ export interface components {
             name: string;
             requiresKitchen?: boolean;
             sortOrder?: number;
+            /**
+             * @description The name and description in Hindi / Marathi (i18n PR 4). Replaces the
+             *     whole set; `null` removes it. Untranslated = the stored name shows.
+             */
+            translations?: components["schemas"]["MenuTextTranslationsDto"] | null;
         };
         CreateCouponDto: {
             active?: boolean;
@@ -14108,6 +14123,11 @@ export interface components {
             taxCategory?: string | null;
             /** @description HSN/SAC code at launch. */
             taxCode?: string | null;
+            /**
+             * @description The name and description in Hindi / Marathi (i18n PR 4). Replaces the
+             *     whole set; `null` removes it. Untranslated = the stored name shows.
+             */
+            translations?: components["schemas"]["MenuTextTranslationsDto"] | null;
         };
         CreateModifierGroupDto: {
             maxSelections?: number;
@@ -14117,6 +14137,8 @@ export interface components {
             options: components["schemas"]["ModifierGroupOptionDto"][];
             required?: boolean;
             sortOrder?: number;
+            /** @description The name in Hindi / Marathi (i18n PR 4); `null` removes it. */
+            translations?: components["schemas"]["MenuNameTranslationsDto"] | null;
         };
         CreateNotificationRecipientDto: {
             /**
@@ -14780,6 +14802,13 @@ export interface components {
              */
             idempotencyKey?: string;
             items: components["schemas"]["CustomerOrderItemDto"][];
+            /**
+             * @description i18n PR 4: the language the guest checked out in (`en` / `hi` / `mr`),
+             *     kept on the order (`customerInfo.locale`) so later messages can use it.
+             *     Not part of the idempotency fingerprint.
+             * @enum {string}
+             */
+            locale?: "hi" | "mr" | "en";
             /**
              * @description BE-OO-28: the device's location, only if the diner allowed it. A hint
              *     for staff (`farFromStore`), never a reason to refuse the order.
@@ -16467,6 +16496,8 @@ export interface components {
             name: string;
             quantity: number;
             status: string;
+            /** @description i18n PR 4: the menu's Hindi / Marathi name; a printer in that language prints it. */
+            translations?: components["schemas"]["OrderLineTranslationsDto"];
         };
         KotPayloadDto: {
             /** @enum {string|null} */
@@ -16857,6 +16888,8 @@ export interface components {
             description?: string;
             name: string;
             price: number;
+            /** @description i18n PR 4: the name (and description) in Hindi / Marathi, from extra sheet columns. */
+            translations?: components["schemas"]["MenuTextTranslationsDto"];
         };
         MenuItemBulkResponseDto: {
             items: components["schemas"]["CatalogItem"][];
@@ -16891,6 +16924,8 @@ export interface components {
             name: string;
             price: number;
             sortOrder: number;
+            /** @description The name in Hindi / Marathi (i18n PR 4); `null` removes it. */
+            translations?: components["schemas"]["MenuNameTranslationsDto"] | null;
         };
         MenuItemModifiersDto: {
             addOns?: components["schemas"]["MenuItemModifierDto"][];
@@ -16905,6 +16940,13 @@ export interface components {
         };
         MenuItemResponseDto: {
             item: components["schemas"]["CatalogItem"];
+        };
+        MenuNameTranslationDto: {
+            name: string;
+        };
+        MenuNameTranslationsDto: {
+            hi?: components["schemas"]["MenuNameTranslationDto"];
+            mr?: components["schemas"]["MenuNameTranslationDto"];
         };
         MenuPublishResponseDto: {
             menu: components["schemas"]["MenuResponseDto"];
@@ -16933,6 +16975,14 @@ export interface components {
             categoriesCreated: number;
             itemsCreated: number;
             message: string;
+        };
+        MenuTextTranslationDto: {
+            description?: string;
+            name: string;
+        };
+        MenuTextTranslationsDto: {
+            hi?: components["schemas"]["MenuTextTranslationDto"];
+            mr?: components["schemas"]["MenuTextTranslationDto"];
         };
         MergeBlockersDto: {
             openOrders: number;
@@ -17130,6 +17180,8 @@ export interface components {
             name: string;
             price: number;
             sortOrder?: number;
+            /** @description The name in Hindi / Marathi (i18n PR 4); `null` removes it. */
+            translations?: components["schemas"]["MenuNameTranslationsDto"] | null;
         };
         ModifierGroupResponseDto: {
             modifierGroup: components["schemas"]["CatalogModifierGroup"];
@@ -17360,6 +17412,13 @@ export interface components {
              */
             idempotencyKey?: string;
             items: components["schemas"]["OnlineOrderItemDto"][];
+            /**
+             * @description i18n PR 4: the language the guest checked out in (`en` / `hi` / `mr`),
+             *     kept on the order (`customerInfo.locale`) so later messages can use it.
+             *     Not part of the idempotency fingerprint.
+             * @enum {string}
+             */
+            locale?: "hi" | "mr" | "en";
             /** @enum {string} */
             orderType: "delivery" | "takeaway";
             paymentMethod: string;
@@ -17667,6 +17726,13 @@ export interface components {
             name: string;
             price: number;
         };
+        OrderLineTranslationDto: {
+            name: string;
+        };
+        OrderLineTranslationsDto: {
+            hi?: components["schemas"]["OrderLineTranslationDto"];
+            mr?: components["schemas"]["OrderLineTranslationDto"];
+        };
         OrderListResponseDto: {
             orders: components["schemas"]["OrderDto"][];
             /** @description Matching orders across all pages. */
@@ -17798,6 +17864,8 @@ export interface components {
             removals: string[];
             specialInstructions?: string;
             totalPrice: number;
+            /** @description i18n PR 4: the menu's Hindi / Marathi name (the bill's local line). */
+            translations?: components["schemas"]["OrderLineTranslationsDto"];
             unitPrice: number;
         };
         OrderReceiptOrderDto: {
@@ -18754,6 +18822,7 @@ export interface components {
             mode: "auto" | "light" | "dark";
         };
         PublicStorefrontThemeOnlyDto: {
+            languages: components["schemas"]["StorefrontLanguagesDto"];
             theme: components["schemas"]["PublicStorefrontThemeDto"];
         };
         PurchaseOrderDto: {
@@ -20552,6 +20621,10 @@ export interface components {
             restored: boolean;
             success: boolean;
         };
+        StorefrontAboutTranslationsDto: {
+            hi?: string;
+            mr?: string;
+        };
         StorefrontAccentModeTokensDto: {
             accent: components["schemas"]["StorefrontOklchDto"];
             accentForeground: components["schemas"]["StorefrontOklchDto"];
@@ -20581,6 +20654,12 @@ export interface components {
             surfaces: ("online" | "table")[];
             /** @description Plain text, one line. */
             text: string;
+            /** @description i18n PR 4: the text in Hindi / Marathi. */
+            translations?: components["schemas"]["StorefrontAnnouncementTranslationsDto"];
+        };
+        StorefrontAnnouncementTranslationsDto: {
+            hi?: string;
+            mr?: string;
         };
         StorefrontContactSourceDto: {
             email: string | null;
@@ -20635,6 +20714,17 @@ export interface components {
             itemIds: string[];
             /** @description Section title; null = "Chef's picks". */
             title: string | null;
+            /** @description i18n PR 4: the title in Hindi / Marathi. */
+            titleTranslations?: components["schemas"]["StorefrontFeaturedTitleTranslationsDto"];
+        };
+        StorefrontFeaturedTitleTranslationsDto: {
+            hi?: string;
+            mr?: string;
+        };
+        StorefrontLanguagesDto: {
+            /** @enum {string} */
+            default: "en" | "hi" | "mr";
+            offered: ("en" | "hi" | "mr")[];
         };
         StorefrontLinkDto: {
             /** @enum {string} */
@@ -20664,10 +20754,13 @@ export interface components {
         };
         StorefrontSettingsViewDto: {
             about: string | null;
+            /** @description i18n PR 4: absent when there are none. */
+            aboutTranslations?: components["schemas"]["StorefrontAboutTranslationsDto"];
             announcement: components["schemas"]["StorefrontAnnouncementDto"] | null;
             contactVisibility: components["schemas"]["StorefrontContactVisibilityDto"];
             cover: components["schemas"]["StorefrontCoverDto"];
             featured: components["schemas"]["StorefrontFeaturedDto"];
+            languages: components["schemas"]["StorefrontLanguagesDto"];
             links: components["schemas"]["StorefrontLinkDto"][];
             social: components["schemas"]["StorefrontSocialDto"];
             surfaces: components["schemas"]["StorefrontSurfacesDto"];
@@ -21704,6 +21797,11 @@ export interface components {
             name?: string;
             requiresKitchen?: boolean;
             sortOrder?: number;
+            /**
+             * @description The name and description in Hindi / Marathi (i18n PR 4). Replaces the
+             *     whole set; `null` removes it. Untranslated = the stored name shows.
+             */
+            translations?: components["schemas"]["MenuTextTranslationsDto"] | null;
         };
         UpdateCountLinesDto: {
             lines: components["schemas"]["CountLineInputDto"][];
@@ -22042,6 +22140,11 @@ export interface components {
             taxCategory?: string | null;
             /** @description HSN/SAC code at launch. */
             taxCode?: string | null;
+            /**
+             * @description The name and description in Hindi / Marathi (i18n PR 4). Replaces the
+             *     whole set; `null` removes it. Untranslated = the stored name shows.
+             */
+            translations?: components["schemas"]["MenuTextTranslationsDto"] | null;
         };
         UpdateModifierGroupDto: {
             maxSelections?: number | null;
@@ -22051,6 +22154,8 @@ export interface components {
             options?: components["schemas"]["ModifierGroupOptionDto"][];
             required?: boolean;
             sortOrder?: number;
+            /** @description The name in Hindi / Marathi (i18n PR 4); `null` removes it. */
+            translations?: components["schemas"]["MenuNameTranslationsDto"] | null;
         };
         UpdateOfflineSettingsDto: {
             approveMaxPct?: number;
@@ -22335,6 +22440,8 @@ export interface components {
         UpdateStorefrontSettingsDto: {
             /** @description Plain text (paragraphs kept) shown instead of the business description; null = the description. */
             about?: string | null;
+            /** @description i18n PR 4: `about` in Hindi / Marathi; null clears them. */
+            aboutTranslations?: components["schemas"]["StorefrontAboutTranslationsDto"] | null;
             /** @description Null clears it. */
             announcement?: components["schemas"]["StorefrontAnnouncementDto"] | null;
             contactVisibility?: components["schemas"]["StorefrontContactVisibilityDto"];
@@ -22342,6 +22449,8 @@ export interface components {
             /** @description The section version the form loaded (409 `SETTINGS_CONFLICT` if it moved). */
             expectedVersion?: number;
             featured?: components["schemas"]["StorefrontFeaturedDto"];
+            /** @description i18n PR 4: the guest languages. */
+            languages?: components["schemas"]["StorefrontLanguagesDto"];
             links?: components["schemas"]["StorefrontLinkDto"][];
             social?: components["schemas"]["StorefrontSocialDto"];
             surfaces?: components["schemas"]["StorefrontSurfacesDto"];
