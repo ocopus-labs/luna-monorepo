@@ -2,7 +2,7 @@
 /// <reference no-default-lib="true"/>
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
-import { build, files, version } from '$service-worker';
+import { base, build, files, version } from '$service-worker';
 import { BRAND } from '@ocopus/brand';
 import type { PushSubscriptionInput } from '@ocopus/client-core';
 import * as policy from '$lib/pwa/cache-policy';
@@ -47,8 +47,20 @@ import {
  */
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
+/**
+ * Build files only guest and public pages load (`$lib/pwa/precache-scope`),
+ * relative to `/_app/immutable/`, set at build time by
+ * `vite-plugins/precache-scope.ts`. Missing: precache every build file.
+ */
+declare const __OCOPUS_PRECACHE_SKIP__: readonly string[] | undefined;
+const SKIP = new Set(
+  (typeof __OCOPUS_PRECACHE_SKIP__ === 'undefined' ? [] : __OCOPUS_PRECACHE_SKIP__).map(
+    (file) => `${base}/_app/immutable/${file}`,
+  ),
+);
+
 const SHELL = policy.shellCacheName(version);
-const PRECACHE = policy.precacheList(build, files);
+const PRECACHE = policy.precacheList(build, files, SKIP);
 const PRECACHED = new Set(PRECACHE);
 /** Our Cloudinary cloud; null = no image cache on this deploy. */
 const CLOUD = policy.cloudFromWorkerUrl(sw.location.href);

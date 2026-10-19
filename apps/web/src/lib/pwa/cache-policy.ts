@@ -67,11 +67,17 @@ export function shouldStore(res: {
 /**
  * The precache list: the hashed build output (no source maps), the icons,
  * the favicon and the offline page. Fonts are bundled by Vite into
- * `_app/immutable/assets`, so they are part of `build`.
+ * `_app/immutable/assets`, so they are part of `build`. `skip` holds the
+ * build files only guest and public pages load (`precache-scope.ts`): the
+ * worker never serves those pages, so they're fetched (and kept) on use.
  */
-export function precacheList(build: readonly string[], files: readonly string[]): string[] {
+export function precacheList(
+  build: readonly string[],
+  files: readonly string[],
+  skip: ReadonlySet<string> = new Set(),
+): string[] {
   return [
-    ...build.filter((p) => !p.endsWith('.map')),
+    ...build.filter((p) => !p.endsWith('.map') && !skip.has(p)),
     ...files.filter((p) => /^\/(icons\/[^/]+\.png|favicon\.svg)$/.test(p)),
     OFFLINE_URL,
   ];

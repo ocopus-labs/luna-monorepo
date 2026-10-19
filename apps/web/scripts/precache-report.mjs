@@ -32,6 +32,11 @@ for (const [, url] of source.matchAll(
 )) {
   if (!url.endsWith('.map')) urls.add(url);
 }
+// Files the worker leaves out of `install` (guest/public-only code,
+// `src/lib/pwa/precache-scope.ts`): still in its `build` list, never fetched.
+const skipPath = join(out, '..', 'precache-skip.json');
+const skipped = existsSync(skipPath) ? JSON.parse(readFileSync(skipPath, 'utf8')) : [];
+for (const url of skipped) urls.delete(url);
 
 let total = 0;
 let gzipped = 0;
@@ -50,6 +55,7 @@ const mb = (n) => `${(n / 1024 / 1024).toFixed(2)} MB`;
 console.log(
   `precache: ${urls.size} files, ${mb(total)} (about ${mb(gzipped)} over the wire; warn ${mb(WARN)}, fail ${mb(FAIL)})`,
 );
+if (skipped.length) console.log(`  ${skipped.length} guest/public-only files left to runtime caching`);
 for (const [size, url] of largest) console.log(`  ${mb(size).padStart(9)}  ${url}`);
 if (total > FAIL) {
   console.error('precache: over the 8 MB budget');
