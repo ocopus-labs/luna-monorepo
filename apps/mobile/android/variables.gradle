@@ -13,6 +13,8 @@ ext {
     androidxBiometricVersion = '1.1.0'
     // WorkManager for the background outbox drain (NAT-12).
     androidxWorkVersion = '2.10.5'
+    // Baseline profile installer (APK cold start).
+    androidxProfileInstallerVersion = '1.4.1'
     junitVersion = '4.13.2'
     androidxJunitVersion = '1.3.0'
     androidxEspressoCoreVersion = '3.7.0'

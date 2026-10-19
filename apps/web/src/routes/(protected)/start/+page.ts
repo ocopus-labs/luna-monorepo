@@ -8,6 +8,7 @@ import { landingPath, modeAvailability } from '$lib/device/mode';
 import { deviceProfile, type DeviceBusiness } from '$lib/device/profile.svelte';
 import { loadApi } from '$lib/load/api';
 import { offlineShell } from '$lib/offline/session';
+import { holdForBoot, preloadLanding } from '$lib/perf/boot';
 import { IS_SPA } from '$lib/platform';
 import { tenantBase } from '$lib/tenant/paths';
 import type { PageLoad } from './$types';
@@ -26,6 +27,8 @@ import type { PageLoad } from './$types';
  * has no modes: `/start` is the account dashboard there.
  */
 export const load: PageLoad = async (event) => {
+  // The app's cold start: the likely screen's code loads while we ask.
+  preloadLanding();
   const { user, offline } = await event.parent();
   // A cold offline start (READ-08): open the remembered business in its
   // mode from what this device saved; the server isn't asked.
@@ -71,6 +74,8 @@ export const load: PageLoad = async (event) => {
   try {
     // One round trip for both on the app's cold start (perf PR 5, §2.1.5).
     const both = await fetchBusinessContextWithCapabilities(api.staff, business.slug);
+    // The tenant layout of the screen this sends to reads the same (perf).
+    holdForBoot(`context:${business.slug}`, both);
     const { context } = both;
     const set = both.capabilities ?? (await fetchUiCapabilities(api.staff, context.business.id));
     target = landingPath(

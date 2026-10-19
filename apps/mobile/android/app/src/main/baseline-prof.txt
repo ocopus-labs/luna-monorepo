@@ -1,0 +1,19 @@
+# Baseline profile (APK cold start, docs/benchmarks/2026-10-20-apk-cold-start.md).
+#
+# AGP compiles this into the release APK/AAB (assets/dexopt/baseline.prof).
+# Play installs compile these methods ahead of time at install; on a
+# sideloaded install, androidx.profileinstaller hands the profile to ART on
+# first launch and the next background dexopt compiles it. Without it the
+# startup path (Capacitor's bridge, plugin registration, the local asset
+# server that serves every SPA file) is interpreted on each cold start.
+#
+# AndroidX and Kotlin ship their own profiles inside their AARs, which AGP
+# merges. These rules cover what doesn't ship one: Capacitor, our plugins and
+# the store's SQLCipher binding. Wildcards: H = hot, S = startup, P = post
+# startup; `L…;` lines mark the classes for the startup image.
+HSPLcom/getcapacitor/**->**(**)**
+Lcom/getcapacitor/**;
+HSPLcom/ocopuslabs/**->**(**)**
+Lcom/ocopuslabs/**;
+HSPLnet/zetetic/database/**->**(**)**
+Lnet/zetetic/database/**;

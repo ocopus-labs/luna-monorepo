@@ -8,6 +8,7 @@ import android.net.Uri
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.webkit.WebView
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -39,6 +40,9 @@ class MainActivity : BridgeActivity() {
             return
         }
         super.load()
+        // The cold-start benchmark build reads its timing mark over DevTools;
+        // Capacitor only allows that in debuggable builds.
+        if (BuildConfig.BUILD_TYPE == "benchmark") WebView.setWebContentsDebuggingEnabled(true)
         deliverLaunchNotification()
     }
 
