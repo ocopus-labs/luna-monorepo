@@ -1,6 +1,8 @@
 <script lang="ts" module>
   /** How the menu is drawn: by breakpoint and density (pos-redesign-brief §4–§5). */
   export type MenuLayout = 'photo' | 'compact' | 'row' | 'list';
+  /** The performance mark for the first frame with menu tiles (perf PR 5). */
+  export const POS_INTERACTIVE_MARK = 'luna:pos-interactive';
 </script>
 
 <script lang="ts">
@@ -105,6 +107,18 @@
   const categoryName = $derived(
     Object.fromEntries(menu.categories.map((c) => [c.id, c.name])) as Record<string, string>,
   );
+
+  // `luna:pos-interactive` (perf PR 5): the first frame with menu tiles on
+  // screen, once per page load. Cold-start measurements read it
+  // (`docs/benchmarks/…-cold-start.md`); nothing in the app does.
+  $effect(() => {
+    if (items.length === 0 || performance.getEntriesByName(POS_INTERACTIVE_MARK).length) return;
+    requestAnimationFrame(() => {
+      if (!performance.getEntriesByName(POS_INTERACTIVE_MARK).length) {
+        performance.mark(POS_INTERACTIVE_MARK);
+      }
+    });
+  });
 
   let expanded = $state<string | null>(null);
   let focusIndex = $state(0);
