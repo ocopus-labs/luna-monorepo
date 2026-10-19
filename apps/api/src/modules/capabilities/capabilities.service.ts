@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
 import {
   CAPABILITY_MANIFEST,
   evaluateUiCapabilities,
@@ -14,7 +16,11 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { TtlMemo } from 'src/lib/cache/ttl-memo';
 import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
-import type { BusinessAccessState } from 'src/lib/common/utils/access-cache.util';
+import {
+  loadBusinessAccessState,
+  loadCachedMembership,
+  type BusinessAccessState,
+} from 'src/lib/common/utils/access-cache.util';
 
 const hash = (value: unknown) =>
   createHash('sha256')
@@ -49,7 +55,41 @@ export class CapabilitiesService {
     ReturnType<typeof evaluateUiCapabilities>
   >(2_000);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(CACHE_MANAGER) private readonly cache: Cache,
+  ) {}
+
+  /**
+   * The set for a signed-in user in a business, outside the business-scoped
+   * guard stack (perf PR 5, plan §2.1.5): `GET business/slug/:slug/context`
+   * returns it with the context so the tenant layout skips one serial round
+   * trip. The membership and access state come from the same cached loaders
+   * `BusinessAccessGuard` uses, so the answer is exactly what
+   * `GET business/:businessId/capabilities` would give. Null when the user
+   * has no membership there (the caller then answers as it always did).
+   */
+  async forUser(
+    userId: string,
+    businessId: string,
+  ): Promise<UiCapabilitySet | null> {
+    const membership = await loadCachedMembership(
+      this.cache,
+      this.prisma,
+      userId,
+      businessId,
+    );
+    if (!membership) return null;
+    const restaurant = await loadBusinessAccessState(
+      this.cache,
+      this.prisma,
+      businessId,
+    );
+    return this.forMember(businessId, {
+      ...(membership as RequestBusinessUser),
+      restaurant,
+    });
+  }
 
   /**
    * The business type: from the access state the guard attached (perf PR 2),

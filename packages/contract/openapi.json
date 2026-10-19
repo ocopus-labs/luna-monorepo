@@ -6469,6 +6469,14 @@
           "business": {
             "$ref": "#/components/schemas/BusinessDto"
           },
+          "capabilities": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UiCapabilitiesResponseDto"
+              }
+            ],
+            "description": "The caller's evaluated UI capability set, exactly as\n`GET business/:businessId/capabilities` answers it. Only with\n`?include=capabilities`, and absent when it can't be given here (a shared\ndevice paired to another business): then read that endpoint (perf PR 5)."
+          },
           "effectivePermissions": {
             "description": "The caller's effective permissions here: role defaults minus revocations,\ncomputed exactly as `@RequirePermission` checks them (BE-35).",
             "items": {
@@ -45344,6 +45352,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "include",
+            "required": false,
+            "schema": {
+              "enum": [
+                "capabilities"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -45358,7 +45377,7 @@
             "description": ""
           }
         },
-        "summary": "Get business context: business, the caller's role, and this business's plan",
+        "summary": "Get business context: business, the caller's role, and this business's\nplan. `?include=capabilities` adds the caller's evaluated capability set\n(perf PR 5, plan §2.1.5), which the tenant layout otherwise reads in a\nsecond round trip that waits for this one.",
         "tags": [
           "Business"
         ]

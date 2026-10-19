@@ -23,12 +23,16 @@ internal class SealedPrefs(context: Context) : OfflineVault.Storage {
         val raw = prefs.getString(key, null) ?: return null
         val dot = raw.indexOf('.')
         if (dot <= 0) return null
+        // Opened once per stored value (perf plan §2.6.5): the token release
+        // check reads the session user on every request. Keyed on the sealed
+        // text, so a write by any instance is never answered from the cache.
+        opened[key]?.let { (sealed, value) -> if (sealed == raw) return value }
         return try {
             val secret = TokenVault.keyStore().getKey(ALIAS, null) as? SecretKey ?: return null
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, secret, GCMParameterSpec(TAG_BITS, decode(raw.substring(0, dot))))
             cipher.updateAAD(aad(key))
-            String(cipher.doFinal(decode(raw.substring(dot + 1))), Charsets.UTF_8)
+            String(cipher.doFinal(decode(raw.substring(dot + 1))), Charsets.UTF_8).also { opened[key] = raw to it }
         } catch (e: Exception) {
             null
         }
@@ -40,14 +44,15 @@ internal class SealedPrefs(context: Context) : OfflineVault.Storage {
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         cipher.updateAAD(aad(key))
         val ct = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        val ok = prefs.edit()
-            .putString(key, SignatureFormat.base64(cipher.iv) + "." + SignatureFormat.base64(ct))
-            .commit()
+        val sealed = SignatureFormat.base64(cipher.iv) + "." + SignatureFormat.base64(ct)
+        val ok = prefs.edit().putString(key, sealed).commit()
         check(ok) { "could not persist $key" }
+        opened[key] = sealed to value
     }
 
     @Synchronized
     override fun remove(key: String) {
+        opened.remove(key)
         prefs.edit().remove(key).commit()
     }
 
@@ -74,5 +79,8 @@ internal class SealedPrefs(context: Context) : OfflineVault.Storage {
         private const val ALIAS = "ocopus.offline.aes.v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val TAG_BITS = 128
+
+        /** Entry → (sealed text, opened value), process-wide. */
+        private val opened = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
     }
 }

@@ -10,6 +10,7 @@
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { posPage } from '$lib/pos/access';
   import PosRegister from '$lib/pos/PosRegister.svelte';
+  import { useTenders } from '$lib/pos/tenders-query.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import type { PageProps } from './$types';
 
@@ -25,6 +26,10 @@
   const label = $derived(
     navItemLabel({ id: 'pos', label: business ? getFeatureLabel('pos', business.type) : 'POS' }),
   );
+  const tenders = useTenders(() => ({
+    businessId: pos?.businessId ?? null,
+    enabled: !!pos?.access.pay,
+  }));
   const tableParam = $derived(appPage.url.searchParams.get('table'));
   const addToParam = $derived(appPage.url.searchParams.get('addTo'));
 
@@ -60,7 +65,7 @@
   {#key pos.businessId}
     <PosRegister
       page={pos}
-      tenders={data.tenders}
+      tenders={tenders.current}
       stockOn={data.stock === true}
       initialTableId={tableParam}
       initialRoundOrderId={addToParam}

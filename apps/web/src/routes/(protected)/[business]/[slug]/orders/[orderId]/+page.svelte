@@ -90,6 +90,7 @@
   import { m } from '@ocopus/i18n/messages';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
+  import { useTenders } from '$lib/pos/tenders-query.svelte';
 
   /**
    * One order (orders-kds-brief §8; ORD-FR-20..45, -66..72). Two planes:
@@ -477,7 +478,8 @@
     serve: m.orders_verb_serve,
     complete: m.orders_verb_complete,
   } as const;
-  const tenders = $derived((data.tenders ?? []) as ManualTender[]);
+  const tenderList = useTenders(() => ({ businessId: o.businessId, enabled: o.access.pay }));
+  const tenders = $derived(tenderList.current as ManualTender[]);
 </script>
 
 <svelte:head>

@@ -55,13 +55,18 @@ internal class DeviceKeys(private val context: Context) {
 
     @Synchronized
     fun clear() {
+        privateKey = null
         val ks = TokenVault.keyStore()
         if (ks.containsAlias(ALIAS)) ks.deleteEntry(ALIAS)
     }
 
     /** base64url raw r||s ECDSA-SHA256 over the UTF-8 bytes of [payload], or null with no key. */
     fun sign(payload: String): String? {
-        val key = TokenVault.keyStore().getKey(ALIAS, null) as? PrivateKey ?: return null
+        // The key handle is looked up once per process (perf plan §2.6.5);
+        // the signing itself still happens in the Keystore every time.
+        val key = privateKey
+            ?: (TokenVault.keyStore().getKey(ALIAS, null) as? PrivateKey)?.also { privateKey = it }
+            ?: return null
         val signer = Signature.getInstance("SHA256withECDSA")
         signer.initSign(key)
         signer.update(payload.toByteArray(Charsets.UTF_8))
@@ -69,6 +74,7 @@ internal class DeviceKeys(private val context: Context) {
     }
 
     private fun generate(strongBox: Boolean) {
+        privateKey = null
         val builder = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
             .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
             .setDigests(KeyProperties.DIGEST_SHA256)
@@ -98,6 +104,10 @@ internal class DeviceKeys(private val context: Context) {
 
     companion object {
         private const val ALIAS = "ocopus.device.p256.v1"
+
+        /** The private key's Keystore handle (never its material), process-wide. */
+        @Volatile
+        private var privateKey: PrivateKey? = null
 
         fun hasStrongBox(context: Context): Boolean =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&

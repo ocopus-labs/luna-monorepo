@@ -53,6 +53,15 @@ describe('service worker cache policy (pwa-brief §4.4)', () => {
     expect(list.some((p) => p.endsWith('.map'))).toBe(false);
   });
 
+  it('leaves out the guest-only files it is told to skip; they go through the runtime branch', () => {
+    const skipped = precacheList(build, files, new Set(['/_app/immutable/assets/inter.woff2']));
+    expect(skipped).not.toContain('/_app/immutable/assets/inter.woff2');
+    expect(skipped).toContain('/_app/immutable/entry/start.abc.js');
+    expect(
+      fetchDecision(req('/_app/immutable/assets/inter.woff2', { mode: 'cors' }), new Set(skipped)),
+    ).toBe('immutable');
+  });
+
   it('never intercepts the API, auth, sockets, webhooks, page data or non-GET', () => {
     for (const path of [
       `${API}/v1/business/b1/orders`,

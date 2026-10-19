@@ -257,6 +257,148 @@ describe('deferredBridge', () => {
   });
 });
 
+describe('per-request native cost (perf plan §2.6.5 to §2.6.8)', () => {
+  /** The Android plugin's `signRequest`: sign + the token in one call; `GATE` when it must prompt. */
+  function withSignRequest(fake: ReturnType<typeof fakeBridge>, gate = { locked: false }) {
+    const calls = { signRequest: 0, getSessionToken: 0, getDeviceId: 0, sign: 0 };
+    const bridge: NativeDeviceBridge = {
+      ...fake.bridge,
+      getSessionToken: async () => {
+        calls.getSessionToken += 1;
+        return fake.bridge.getSessionToken();
+      },
+      getDeviceId: async () => {
+        calls.getDeviceId += 1;
+        return fake.bridge.getDeviceId();
+      },
+      sign: async (o) => {
+        calls.sign += 1;
+        return fake.bridge.sign(o);
+      },
+      signRequest: async ({ payload }) => {
+        calls.signRequest += 1;
+        if (gate.locked) throw Object.assign(new Error('Biometric gate locked'), { code: 'GATE' });
+        const { signature } = await fake.bridge.sign({ payload });
+        return { signature, token: (await fake.bridge.getSessionToken()).token };
+      },
+    };
+    return { bridge, calls };
+  }
+
+  async function signedIn(bridge: NativeDeviceBridge, clock: { t: number }) {
+    await bridge.setSessionToken({ token: 'tok.sig' });
+    await bridge.setDeviceId({ deviceId: 'dev-1' });
+    await bridge.createDeviceKey();
+    return createBearerTransport({
+      ...keystoreStores(bridge),
+      platform: 'android',
+      now: () => clock.t,
+    });
+  }
+
+  const seen: Request[] = [];
+  const ok = (async (req: Request) => {
+    seen.push(req);
+    return new Response('{}');
+  }) as unknown as typeof fetch;
+
+  it('one native call per request: signature and token together, the device id read once', async () => {
+    const fake = fakeBridge();
+    const { bridge, calls } = withSignRequest(fake);
+    const transport = await signedIn(bridge, { t: 1_791_900_000_000 });
+    seen.length = 0;
+    await transport.wrap(ok)(`${API}/api/v1/business/b1/orders`);
+    await transport.wrap(ok)(`${API}/api/v1/business/b1/tables`);
+    expect(calls).toMatchObject({ signRequest: 2, getSessionToken: 0, sign: 0, getDeviceId: 1 });
+    const { key } = await bridge.getDeviceKey();
+    for (const req of seen) {
+      expect(req.headers.get('authorization')).toBe('Bearer tok.sig');
+      const payload = deviceSigningPayload({
+        deviceId: 'dev-1',
+        timestamp: req.headers.get(DEVICE_HEADERS.timestamp)!,
+        method: 'GET',
+        path: new URL(req.url).pathname,
+      });
+      expect(apiVerifies(key!.publicKey, payload, req.headers.get(DEVICE_HEADERS.signature)!)).toBe(
+        true,
+      );
+    }
+  });
+
+  it('reuses a signature for the same method and path for 60 s, then signs afresh', async () => {
+    const fake = fakeBridge();
+    const { bridge, calls } = withSignRequest(fake);
+    const clock = { t: 1_791_900_000_000 };
+    const transport = await signedIn(bridge, clock);
+    seen.length = 0;
+    const url = `${API}/api/v1/business/b1/orders/counts`;
+    await transport.wrap(ok)(url);
+    clock.t += 59_000;
+    await transport.wrap(ok)(url);
+    // The same path with another method is signed on its own.
+    await transport.wrap(ok)(url, { method: 'POST' });
+    expect(calls.signRequest).toBe(2);
+    // A reused signature still asks for the token (the PIN lock gates it).
+    expect(calls.getSessionToken).toBe(1);
+    expect(seen[1]!.headers.get(DEVICE_HEADERS.signature)).toBe(
+      seen[0]!.headers.get(DEVICE_HEADERS.signature),
+    );
+    expect(seen[1]!.headers.get(DEVICE_HEADERS.timestamp)).toBe(
+      seen[0]!.headers.get(DEVICE_HEADERS.timestamp),
+    );
+    clock.t += 2_000;
+    await transport.wrap(ok)(url);
+    expect(calls.signRequest).toBe(3);
+    expect(seen[3]!.headers.get(DEVICE_HEADERS.timestamp)).toBe(String(clock.t));
+  });
+
+  it('a locked PIN gate rejects the request, as getSessionToken did', async () => {
+    const fake = fakeBridge();
+    const { bridge } = withSignRequest(fake);
+    const transport = await signedIn(bridge, { t: 1_791_900_000_000 });
+    bridge.signRequest = async () => {
+      throw Object.assign(new Error('Enter your PIN to carry on.'), { code: 'LOCKED' });
+    };
+    await expect(transport.wrap(ok)(`${API}/api/v1/business/b1/orders`)).rejects.toMatchObject({
+      code: 'LOCKED',
+    });
+  });
+
+  it('the biometric gate falls back to sign + getSessionToken, which prompt', async () => {
+    const fake = fakeBridge();
+    const { bridge, calls } = withSignRequest(fake, { locked: true });
+    const transport = await signedIn(bridge, { t: 1_791_900_000_000 });
+    seen.length = 0;
+    await transport.wrap(ok)(`${API}/api/v1/business/b1/orders`);
+    expect(calls).toMatchObject({ signRequest: 1, sign: 1, getSessionToken: 1 });
+    expect(seen[0]!.headers.get('authorization')).toBe('Bearer tok.sig');
+  });
+
+  it('the device id cache follows set and clear', async () => {
+    const fake = fakeBridge();
+    const { bridge, calls } = withSignRequest(fake);
+    const { deviceIds } = keystoreStores(bridge);
+    expect(await deviceIds.get()).toBeNull();
+    await deviceIds.set('dev-9');
+    expect(await deviceIds.get()).toBe('dev-9');
+    await deviceIds.clear();
+    expect(await deviceIds.get()).toBeNull();
+    expect(calls.getDeviceId).toBe(1);
+  });
+
+  it('a shell without signRequest (the desktop app) keeps the two calls', async () => {
+    const fake = fakeBridge();
+    const transport = await signedIn(
+      deferredBridge(async () => fake.bridge),
+      { t: 1_791_900_000_000 },
+    );
+    seen.length = 0;
+    await transport.wrap(ok)(`${API}/api/v1/business/b1/orders`);
+    expect(seen[0]!.headers.get('authorization')).toBe('Bearer tok.sig');
+    expect(fake.signed).toHaveLength(1);
+  });
+});
+
 describe('detectRuntime (native-apps-brief §4.1)', () => {
   it('tells Capacitor (native only), Tauri and the plain web apart', () => {
     const cap = (platform: string, native = true) => ({

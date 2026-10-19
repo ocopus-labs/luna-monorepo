@@ -12,15 +12,14 @@
   } from '@ocopus/client-core';
   import { reachability } from '$lib/offline/reachability.svelte';
   import { QueryClientProvider } from '@ocopus/client-core/svelte';
-  import { Toaster } from '@ocopus/ui';
+  import { ErrorState, Toaster } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain/browser';
   import { browser } from '$app/environment';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
   import ClientTooOld from '$lib/native/ClientTooOld.svelte';
   import { appLock, appLockAvailable } from '$lib/device/app-lock.svelte';
-  import DeviceLock from '$lib/device/DeviceLock.svelte';
-  import { installApiDownloads } from '$lib/files/save';
   import { IS_SPA } from '$lib/platform';
   import { rememberBootPalette, themeMode } from '$lib/shell/theme';
   import { i18n } from '$lib/i18n/locale.svelte';
@@ -75,7 +74,19 @@
     if (appLockAvailable()) void appLock.refresh().catch(() => undefined);
     // The SPA with the bearer session: export links are fetched and saved,
     // not followed (they'd arrive without a cookie). The web never installs it.
-    if (IS_SPA) return installApiDownloads();
+    // Lazy: the lock screen and the download hook pull in the offline stack
+    // and the bearer transport, which the first paint never needs (perf plan
+    // §2.6.1).
+    if (!IS_SPA) return;
+    let uninstall: (() => void) | undefined;
+    let gone = false;
+    void import('$lib/files/save').then(({ installApiDownloads }) => {
+      if (!gone) uninstall = installApiDownloads();
+    });
+    return () => {
+      gone = true;
+      uninstall?.();
+    };
   });
 
   // The app builds (OFF-04b): reads always run, so with the API unreachable
@@ -102,7 +113,17 @@
 
 <QueryClientProvider client={queryClient}>
   {#if IS_SPA && appLock.locked && appLockAvailable()}
-    <DeviceLock />
+    <!-- Nothing renders behind the lock while its chunk loads. -->
+    {#await import('$lib/device/DeviceLock.svelte') then { default: DeviceLock }}
+      <DeviceLock />
+    {:catch}
+      <ErrorState
+        class="min-h-dvh"
+        title={m.error_other_title()}
+        message={m.error_server_body_later()}
+        onRetry={() => location.reload()}
+      />
+    {/await}
   {:else}
     {@render children()}
   {/if}

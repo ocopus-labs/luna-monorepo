@@ -160,8 +160,13 @@ function makeWorld(opts: {
     { create: jest.fn() } as never,
     cache as never,
   );
-  const controller = new BusinessController(service, prisma as never);
-  return { service, controller, prisma, cache, directRows };
+  const capabilities = { forUser: jest.fn() };
+  const controller = new BusinessController(
+    service,
+    prisma as never,
+    capabilities as never,
+  );
+  return { service, controller, prisma, cache, directRows, capabilities };
 }
 
 const biz = (id: string, franchiseId: string | null = null): Biz => ({
@@ -323,7 +328,7 @@ describe('BusinessController.getContext — response and 403 codes', () => {
       direct: [{ business: biz('a'), role: 'restaurant_owner' }],
     });
 
-    const res = await controller.getContext('a-slug', session());
+    const res = await controller.getContext('a-slug', session(), {} as never);
     expect(res).toMatchObject({
       userRole: 'restaurant_owner',
       franchiseAccess: false,
@@ -333,6 +338,74 @@ describe('BusinessController.getContext — response and 403 codes', () => {
     expect(res.effectivePermissions).toEqual(
       getRolePermissions('restaurant_owner'),
     );
+  });
+
+  describe('?include=capabilities (perf PR 5)', () => {
+    const SET = {
+      version: 'v1:abc',
+      role: 'restaurant_owner',
+      tier: 'FREE',
+      grace: false,
+      allowed: new Set(['pos.sell']),
+      denied: { 'finance.view': 'plan' },
+    };
+
+    it('adds the set GET …/capabilities would give, for this business', async () => {
+      const { controller, capabilities } = makeWorld({
+        direct: [{ business: biz('a'), role: 'restaurant_owner' }],
+      });
+      capabilities.forUser.mockResolvedValue(SET);
+      const res = await controller.getContext(
+        'a-slug',
+        session(),
+        {} as never,
+        'capabilities',
+      );
+      expect(capabilities.forUser).toHaveBeenCalledWith('u-1', 'a');
+      expect(res.capabilities).toEqual({
+        ...SET,
+        allowed: ['pos.sell'],
+        denied: { 'finance.view': 'plan' },
+      });
+    });
+
+    it('is left out without the parameter', async () => {
+      const { controller, capabilities } = makeWorld({
+        direct: [{ business: biz('a'), role: 'restaurant_owner' }],
+      });
+      const res = await controller.getContext('a-slug', session(), {} as never);
+      expect(res.capabilities).toBeUndefined();
+      expect(capabilities.forUser).not.toHaveBeenCalled();
+    });
+
+    it('is left out for a shared device paired to another business', async () => {
+      const { controller, capabilities } = makeWorld({
+        direct: [{ business: biz('a'), role: 'restaurant_owner' }],
+      });
+      const req = { ocopusDevice: { kind: 'shared', restaurantId: 'b' } };
+      const res = await controller.getContext(
+        'a-slug',
+        session(),
+        req as never,
+        'capabilities',
+      );
+      expect(res.capabilities).toBeUndefined();
+      expect(capabilities.forUser).not.toHaveBeenCalled();
+    });
+
+    it('is left out when there is no membership to evaluate', async () => {
+      const { controller, capabilities } = makeWorld({
+        direct: [{ business: biz('a'), role: 'restaurant_owner' }],
+      });
+      capabilities.forUser.mockResolvedValue(null);
+      const res = await controller.getContext(
+        'a-slug',
+        session(),
+        {} as never,
+        'capabilities',
+      );
+      expect(res.capabilities).toBeUndefined();
+    });
   });
 
   it('reports impersonation from the server-side session row (BE-08)', async () => {
@@ -350,7 +423,7 @@ describe('BusinessController.getContext — response and 403 codes', () => {
       { id: 'u-1', name: 'Owner One' },
     ]);
 
-    const res = await controller.getContext('a-slug', session());
+    const res = await controller.getContext('a-slug', session(), {} as never);
     expect(prisma.impersonationSession.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({ where: { impSessionId: 'sess-1' } }),
     );
@@ -370,7 +443,7 @@ describe('BusinessController.getContext — response and 403 codes', () => {
     const { controller } = makeWorld({ direct: [] });
     for (const slug of ['nope', 'a-slug']) {
       await expect(
-        controller.getContext(slug, session()),
+        controller.getContext(slug, session(), {} as never),
       ).rejects.toMatchObject({
         response: { code: 'BUSINESS_ACCESS_DENIED' },
       });
@@ -380,7 +453,7 @@ describe('BusinessController.getContext — response and 403 codes', () => {
   it('a platform admin without membership gets ADMIN_IMPERSONATION_REQUIRED', async () => {
     const { controller } = makeWorld({ direct: [] });
     const err = await controller
-      .getContext('nope', session('super_admin'))
+      .getContext('nope', session('super_admin'), {} as never)
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ForbiddenException);
     expect((err as ForbiddenException).getResponse()).toMatchObject({

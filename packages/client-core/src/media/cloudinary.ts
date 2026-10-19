@@ -3,9 +3,9 @@ import {
   imagePresetTransformation,
   type ImageDpr,
   type ImagePreset,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 
-export type { ImagePreset } from '@ocopus/domain';
+export type { ImagePreset } from '@ocopus/domain/browser';
 
 /**
  * A ready-to-render image (read-layer-brief §7.2, READ-01). `packages/ui`

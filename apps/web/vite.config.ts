@@ -5,6 +5,8 @@ import tailwindcss from '@tailwindcss/vite';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { swHeaders } from './sw-headers.js';
+import { barrelImports } from './vite-plugins/barrel-imports.js';
+import { precacheScope } from './vite-plugins/precache-scope.js';
 
 // The en-XA pseudo-locale (`I18N_PSEUDO=1`) is for `vite dev` and the
 // Playwright overflow smoke only; a shipped build must never carry it.
@@ -55,6 +57,8 @@ export default defineConfig({
     tailwindcss(),
     sveltekit(),
     serviceWorkerHeaders,
+    barrelImports(),
+    precacheScope(),
   ],
   define,
   // @ocopus/i18n is source-only TS plus generated JS: SSR runs it through

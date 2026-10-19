@@ -21,7 +21,7 @@
  * written.
  */
 
-import { USER_ROLES, getRoleRank } from '@ocopus/domain';
+import { USER_ROLES, getRoleRank } from '@ocopus/domain/browser';
 
 export type ReadClass = 'A' | 'B' | 'C';
 export type ReadScope = 'business' | 'user+business';

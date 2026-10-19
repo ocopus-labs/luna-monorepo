@@ -1777,7 +1777,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get business context: business, the caller's role, and this business's plan */
+        /**
+         * Get business context: business, the caller's role, and this business's
+         *     plan. `?include=capabilities` adds the caller's evaluated capability set
+         *     (perf PR 5, plan §2.1.5), which the tenant layout otherwise reads in a
+         *     second round trip that waits for this one.
+         */
         get: operations["BusinessController_getContext"];
         put?: never;
         post?: never;
@@ -12808,6 +12813,13 @@ export interface components {
             /** @description This business's plan (per business, never the caller's account). */
             billing: components["schemas"]["BusinessPlanSummaryDto"];
             business: components["schemas"]["BusinessDto"];
+            /**
+             * @description The caller's evaluated UI capability set, exactly as
+             *     `GET business/:businessId/capabilities` answers it. Only with
+             *     `?include=capabilities`, and absent when it can't be given here (a shared
+             *     device paired to another business): then read that endpoint (perf PR 5).
+             */
+            capabilities?: components["schemas"]["UiCapabilitiesResponseDto"];
             /**
              * @description The caller's effective permissions here: role defaults minus revocations,
              *     computed exactly as `@RequirePermission` checks them (BE-35).
@@ -25745,7 +25757,9 @@ export interface operations {
     };
     BusinessController_getContext: {
         parameters: {
-            query?: never;
+            query?: {
+                include?: "capabilities";
+            };
             header?: never;
             path: {
                 slug: string;

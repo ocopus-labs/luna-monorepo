@@ -56,6 +56,7 @@ export function deviceBridge(): NativeDeviceBridge {
     createDeviceKey: () => OcopusDevice.createDeviceKey(),
     clearDeviceKey: () => OcopusDevice.clearDeviceKey(),
     sign: (o) => OcopusDevice.sign(o),
+    signRequest: (o) => OcopusDevice.signRequest(o),
   };
 }
 
@@ -256,7 +257,8 @@ export async function startCapacitorShell(): Promise<void> {
   startKiosk(kioskBridge());
   await App.addListener('resume', () => void kioskState.refresh(true));
 
-  await import('./push').then((push) => push.startNativePush()).catch(() => undefined);
+  // Not awaited (perf plan §2.6.12): push setup never holds up the shell.
+  void import('./push').then((push) => push.startNativePush()).catch(() => undefined);
 
   await App.addListener('appUrlOpen', ({ url }) => void openLink(url));
   // The link the app was launched with, once per app session: getLaunchUrl

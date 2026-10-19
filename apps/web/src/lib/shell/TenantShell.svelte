@@ -152,7 +152,7 @@
 {#snippet banners()}
   <!-- A cold offline start of the app builds (READ-08): read only. -->
   <OfflineBanner />
-  <PlatformNotice {watchMaintenance} initial={page.data.maintenance ?? null} />
+  <PlatformNotice {watchMaintenance} display={!till} initial={page.data.maintenance ?? null} />
   {#if pendingDeletion}<DeletionBanner deletion={pendingDeletion} />{/if}
   {#if showPlanBanner && planBanner}<BillingBanner
       banner={planBanner.banner}
@@ -161,14 +161,18 @@
 {/snippet}
 
 {#if till}
-  <!-- The till keeps the whole screen: no banner, but it still moves to
-       /maintenance when maintenance starts. -->
-  <PlatformNotice {watchMaintenance} display={false} />
+  <!-- The till keeps the whole screen: no banner (the parked shell's notice
+       still moves it to /maintenance when maintenance starts). -->
   <main id="main" tabindex="-1" data-till class="h-dvh overflow-hidden bg-background outline-none">
     {@render children()}
   </main>
-{:else}
+{/if}
+<!-- The shell stays mounted under the till, only hidden (perf PR 5, plan
+     §2.1.7): crossing between the till, KDS or tables and the rest of the app
+     used to remount it, and its notice, clock and switcher fetched again. -->
+<div class={till ? 'hidden' : 'contents'} data-shell-parked={till ? '' : undefined}>
   <ShellPlanes
+    parked={till}
     contentClass="max-w-6xl"
     banner={banners}
     rail={page.data.shellRail === 'compact' ? 'compact' : 'full'}
@@ -236,7 +240,7 @@
         <UserMenu {user} {roleLabel} />
       </div>
     {/snippet}
-    {@render children()}
+    {#if !till}{@render children()}{/if}
   </ShellPlanes>
 
   <BottomNav
@@ -260,7 +264,7 @@
     activeHref={currentHref}
     onItem={onMoreItem}
   />
-{/if}
+</div>
 
 {#snippet assistantAside()}
   <AssistantPanel />

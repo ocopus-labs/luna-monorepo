@@ -12,6 +12,8 @@ import android.os.Looper
 import android.provider.Settings
 import android.util.Base64
 import androidx.core.content.pm.PackageInfoCompat
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import androidx.core.view.WindowCompat
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -34,13 +36,32 @@ class OcopusDevicePlugin : Plugin() {
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private var barsTheme: Pair<Int, Boolean>? = null
 
+    /**
+     * Request signing runs here, not on Capacitor's one plugin thread (perf
+     * plan §2.6.7), so a burst of signed requests at boot doesn't queue
+     * behind the read cache's SQLCipher calls (or they behind it).
+     */
+    private val signer: ExecutorService = Executors.newFixedThreadPool(2) { r ->
+        Thread(r, "OcopusDeviceSign").apply { isDaemon = true }
+    }
+
+    private fun offThread(call: PluginCall, work: () -> Unit) {
+        try {
+            signer.execute(work)
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            call.reject("The app is closing", "KEYSTORE", e)
+        }
+    }
+
     override fun load() {
         vault = TokenVault(context)
         keys = DeviceKeys(context)
         gate = BiometricGate { activity }
         kiosk = Kiosk(context)
         offline = OfflineVault(SealedPrefs(context), PinHasher())
-        offline.start(hasToken())
+        // `load()` runs on the main thread before the WebView loads: only ask
+        // whether a sealed token exists, don't decrypt it (perf plan §2.6.12).
+        offline.start(vault.hasCiphertext())
     }
 
     private fun hasToken(): Boolean = try {
@@ -101,6 +122,47 @@ class OcopusDevicePlugin : Plugin() {
             call.resolve()
         } catch (e: Exception) {
             call.reject("Keystore unavailable", "KEYSTORE", e)
+        }
+    }
+
+    /**
+     * One bridge call per signed request (perf plan §2.6.6): the device-key
+     * signature of [payload] plus the session token, under exactly the
+     * release rules of [getSessionToken] (a `LOCKED` / `OTHER_USER` lock
+     * rejects with that code). With the biometric gate locked it rejects
+     * `GATE`, and the page falls back to [sign] + [getSessionToken], which
+     * prompts.
+     */
+    @PluginMethod
+    fun signRequest(call: PluginCall) {
+        val payload = call.getString("payload")
+        if (payload == null || payload.length > MAX_PAYLOAD) {
+            call.reject("payload is required (max $MAX_PAYLOAD characters)")
+            return
+        }
+        offThread(call) {
+            try {
+                offline.checkTokenRelease()
+            } catch (e: OfflineVault.VaultException) {
+                call.reject(e.message, e.code)
+                return@offThread
+            }
+            if (gateEnabled() && !gate.unlocked) {
+                call.reject("Biometric gate locked", "GATE")
+                return@offThread
+            }
+            try {
+                val signature = keys.sign(payload)
+                if (signature == null) {
+                    call.reject("No device key", "NO_KEY")
+                    return@offThread
+                }
+                call.resolve(
+                    JSObject().put("signature", signature).put("token", vault.get() ?: JSObject.NULL),
+                )
+            } catch (e: Exception) {
+                call.reject("Could not sign", "KEYSTORE", e)
+            }
         }
     }
 
@@ -199,7 +261,9 @@ class OcopusDevicePlugin : Plugin() {
     }
 
     @PluginMethod
-    fun offlineLock(call: PluginCall) = offlineCall(call) { js(offline.lock(hasToken())) }
+    fun offlineLock(call: PluginCall) = offlineCall(call) {
+        js(offline.lock(hasToken())).also { TokenVault.forgetCached() }
+    }
 
     @PluginMethod
     fun offlineClock(call: PluginCall) = offlineCall(call) {
@@ -244,12 +308,14 @@ class OcopusDevicePlugin : Plugin() {
             call.reject("payload is required (max $MAX_PAYLOAD characters)")
             return
         }
-        try {
-            val signature = keys.sign(payload)
-            if (signature == null) call.reject("No device key", "NO_KEY")
-            else call.resolve(JSObject().put("signature", signature))
-        } catch (e: Exception) {
-            call.reject("Could not sign", "KEYSTORE", e)
+        offThread(call) {
+            try {
+                val signature = keys.sign(payload)
+                if (signature == null) call.reject("No device key", "NO_KEY")
+                else call.resolve(JSObject().put("signature", signature))
+            } catch (e: Exception) {
+                call.reject("Could not sign", "KEYSTORE", e)
+            }
         }
     }
 
@@ -315,6 +381,13 @@ class OcopusDevicePlugin : Plugin() {
     override fun handleOnPause() {
         super.handleOnPause()
         if (::gate.isInitialized) gate.onPause()
+        // The decrypted token doesn't outlive the app being in front.
+        TokenVault.forgetCached()
+    }
+
+    override fun handleOnDestroy() {
+        super.handleOnDestroy()
+        signer.shutdown()
     }
 
     override fun handleOnResume() {

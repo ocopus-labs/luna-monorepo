@@ -27,6 +27,12 @@
     },
     "./package.json": "./package.json"
   },
+  "imports": {
+    "#server-duotone": {
+      "browser": "./src/icons/duotone-browser.ts",
+      "default": "./src/icons/glyphs-duotone.generated.ts"
+    }
+  },
   "scripts": {
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "lint": "ocopus-guards --tokens --raw-strings src && eslint .",

@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import {
   ApiError,
   contextFailure,
-  fetchBusinessContext,
+  fetchBusinessContextWithCapabilities,
   fetchBusinesses,
   fetchUiCapabilities,
   loginUrl,
@@ -101,8 +101,14 @@ export const load: LayoutLoad = async (event) => {
   };
 
   let context;
+  // The capability set rides along with the context (perf PR 5, §2.1.5);
+  // null means read it separately, as before.
+  let includedCapabilities: UiCapabilitySet | null;
   try {
-    context = await fetchBusinessContext(api.staff, params.slug);
+    ({ context, capabilities: includedCapabilities } = await fetchBusinessContextWithCapabilities(
+      api.staff,
+      params.slug,
+    ));
   } catch (cause) {
     // Only a server that couldn't be reached (never a 4xx answer), and only
     // when the session layout itself opened offline.
@@ -143,7 +149,8 @@ export const load: LayoutLoad = async (event) => {
   );
   let capabilities: UiCapabilitySet;
   try {
-    capabilities = await fetchUiCapabilities(api.staff, context.business.id);
+    capabilities =
+      includedCapabilities ?? (await fetchUiCapabilities(api.staff, context.business.id));
   } catch (cause) {
     await businessesLoad;
     return failure(cause);
