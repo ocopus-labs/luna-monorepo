@@ -2,8 +2,9 @@
 /**
  * The service worker's precache size (pwa-brief §4.4, PWA-11), printed after
  * every `vite build`: the bytes a staff device downloads on first install.
- * Warns over 4 MB and fails the build over 8 MB. If chunks for rarely used
- * areas dominate, leave them to the "on first use" path instead.
+ * Prints a warning over 4 MB but never fails the build: the app's offline
+ * scope grows with its features, and a size cap must never push code that an
+ * offline screen needs out of the precache (user decision, 2026-10-18).
  *
  * It reads the URL list from the built worker itself, so it measures exactly
  * what `install` fetches.
@@ -16,7 +17,6 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, '..', process.env.KIT_OUT_DIR ?? '.svelte-kit', 'output', 'client');
 const WARN = 4 * 1024 * 1024;
-const FAIL = 8 * 1024 * 1024;
 
 const swPath = join(out, 'service-worker.js');
 if (!existsSync(swPath)) {
@@ -53,12 +53,8 @@ largest = largest.sort((a, b) => b[0] - a[0]).slice(0, 5);
 
 const mb = (n) => `${(n / 1024 / 1024).toFixed(2)} MB`;
 console.log(
-  `precache: ${urls.size} files, ${mb(total)} (about ${mb(gzipped)} over the wire; warn ${mb(WARN)}, fail ${mb(FAIL)})`,
+  `precache: ${urls.size} files, ${mb(total)} (about ${mb(gzipped)} over the wire; warn ${mb(WARN)})`,
 );
 if (skipped.length) console.log(`  ${skipped.length} guest/public-only files left to runtime caching`);
 for (const [size, url] of largest) console.log(`  ${mb(size).padStart(9)}  ${url}`);
-if (total > FAIL) {
-  console.error('precache: over the 8 MB budget');
-  process.exit(1);
-}
 if (total > WARN) console.warn('precache: over the 4 MB warning line');

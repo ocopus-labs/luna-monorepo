@@ -195,7 +195,7 @@ As in the Tauri brief: Windows first (TAURI-04/05). **macOS becomes cheap** once
 
 ### 3.4 Performance and size on low-end Android
 
-- **Size.** A Capacitor shell is a few MB plus the SPA bundle (the PWA brief's precache budget warns at 4 MB, fails at 8 MB, PWA-11). Expect a 10–20 MB APK/AAB download. Fine for the target devices.
+- **Size.** A Capacitor shell is a few MB plus the SPA bundle (the PWA brief's precache report warns at 4 MB and never fails, PWA-11). Expect a 10–20 MB APK/AAB download. Fine for the target devices.
 - **Rendering.** It is the same Chromium WebView a PWA uses, so the POS feels the same as the installed PWA on that device; there's no bridge overhead for UI. NAT-00 measures cold start, menu-grid scroll and KDS memory over 12 h on the device matrix (§10.1).
 - **The WebView floor.** Vite's default target is Chrome 111 / Safari 16.4 [18]. Policy:
   - **Android:** minSdk 26 (Android 8), and at runtime the app checks the WebView major version; below 111 it shows "This device's web engine is too old" with update steps, instead of a white screen. GMS devices update WebView through Play; non-GMS terminals need a vendor firmware update [17].

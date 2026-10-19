@@ -326,7 +326,7 @@ Lifecycle:
 - **`message`**: `{type: 'SKIP_WAITING'}` → `skipWaiting()`. `{type: 'CLEAR_RUNTIME'}`, sent at sign-out, is a no-op today because we have no runtime data caches. It is kept so FND-FR-76 has a hook.
 - **`push`** and **`notificationclick`** are §6.6.
 
-**Precache budget.** CI prints the precache byte total (`PWA-11`). It warns over 4 MB and fails over 8 MB. If admin or chart chunks dominate, we move them to the "on first use" row rather than add route filtering.
+**Precache budget.** CI prints the precache byte total (`PWA-11`). It warns over 4 MB and never fails the build (user decision 2026-10-18: no size gate may push offline-needed code out of the precache).
 
 **What is never in Cache Storage:** HTML, `__data.json`, any `/api` response, any image under `/media` or uploads (they may show customer-uploaded content), and the manifest. This satisfies FND-FR-99 and GAPS-55 by construction. There is no allow-list to keep in sync.
 
@@ -954,7 +954,7 @@ Each phase is sized for one agent, with one PR into `dev`. Phase A must ship bef
 | PWA-08 | KDS: `useWakeLock` and `useKioskReload` in `KitchenDisplay.svelte` with a `busy` predicate; `useKioskReload` applies the waiting SW before reload; fullscreen toggle hidden when `!document.fullscreenEnabled`; "Set up a kitchen tablet" help in Settings › Kitchen stations | `kiosk-update.spec`; 12 h soak per PUB-NFR (timers and listeners stable) |
 | PWA-09 | Update toast with the state table in §5.2, incl. the POS defer predicate (cart non-empty, payment open, replay syncing) exported from POS and offline modules | `update-flow.spec` |
 | PWA-10 | Install entry points: UserMenu item, Account › Notifications "This device › App" row, the one-time hint with device-key dismissal, the iOS sheet (§5.3) and its variants; new icon registry entries `share`, `add-square`, `smartphone`, `monitor` | Screens at 375×812, 768×1024 and 1440×900, light and dark; axe clean; `ui-convention-enforcer` clean |
-| PWA-11 | CI: precache size report (warn at 4 MB, fail at 8 MB); Lighthouse audits job (§9) | CI job green on `dev` |
+| PWA-11 | CI: precache size report (warns at 4 MB, never fails); Lighthouse audits job (§9) | CI job green on `dev` |
 
 ### Phase B1: push backend (1 agent)
 

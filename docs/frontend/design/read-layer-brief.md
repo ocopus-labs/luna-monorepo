@@ -797,7 +797,7 @@ Watch items:
 
 | Asset | Where it lives | Offline | Notes |
 |---|---|---|---|
-| App shell (JS/CSS chunks) | SW precache `ocopus-shell-<version>` + N-1 (today) | yes | Unchanged. The precache budget is PWA-11 (warn 4 MB, fail 8 MB). |
+| App shell (JS/CSS chunks) | SW precache `ocopus-shell-<version>` + N-1 (today) | yes | Unchanged. The precache report is PWA-11 (warns at 4 MB, never fails). |
 | Fonts (Inter variable) | Bundled by Vite into `_app/immutable/assets`, so in the precache | yes | No Google Fonts. Nothing to add. |
 | Icons (Solar) | Compiled Svelte components in the bundle | yes | — |
 | PWA icons, favicon, manifest | Precache (icons, favicon); the manifest is network (`pass`) | icons yes | Unchanged. |
@@ -888,7 +888,7 @@ Under the DPDP Act 2023 and the DPDP Rules 2025 [25]:
 |---|---|---|
 | Class-A data | the browser/OS quota only (Chromium allows up to ~60% of disk per origin [7]); expected ≈ 1 MB per user+business | `maxAge`, buster/schema drops, wipe triggers (§9.2), pruning of namespaces unopened for 30 days (§4.9) |
 | SW image cache | the browser quota only; expected ≈ 3–6 MB for a 150-item menu at 1x/2x tiles | reference-based pruning: only images referenced by the current menu, logos and floor plans stay (§4.9) |
-| SW shell | precache + N-1 | PWA-11 (warn 4 MB, fail 8 MB): a build budget, not a device cache cap |
+| SW shell | precache + N-1 | PWA-11 (warns at 4 MB, never fails): a build report, not a device cache cap |
 | Tauri / Capacitor data and images | **no app cap**; OS disk only | the same pruning rules |
 
 Expected total on a web device: tens of MB. It is measured and shown per business on Settings › This device (§4.9), and `navigator.storage.estimate()` is logged (§10.3).
