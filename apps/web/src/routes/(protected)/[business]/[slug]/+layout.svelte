@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '$lib/i18n/locale.svelte';
   import { roleName } from '$lib/i18n/labels';
   import { detectRuntime, disposeAgentStores, releaseBusiness } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
@@ -40,6 +41,11 @@
   setOfflineView(offlineState);
   $effect.pre(() => {
     offlineState.zone = data.outcome === 'ok' ? data.context.business.timezone : null;
+  });
+  // The business's default staff language (i18n PR 5): the UI language for
+  // a member who never chose one. Kept on this device after leaving.
+  $effect.pre(() => {
+    if (data.outcome === 'ok') i18n.setBusinessLocale(data.context.business.staffLanguage);
   });
 
   // Device modes (NAT-04, the app only): the mode puts its destinations

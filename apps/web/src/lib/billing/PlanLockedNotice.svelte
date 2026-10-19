@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { TIER_LABELS, getFeatureBySlug, getFeatureLabel } from '@ocopus/domain/browser';
+  import { getFeatureBySlug } from '@ocopus/domain/browser';
   import { Button, Icon } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import { featureLabel, tierLabel } from '$lib/settings/feature-labels';
 
   /**
    * "Not on your plan", one way everywhere (plans v2): the feature, the tier
@@ -28,15 +30,21 @@
   const type = $derived(businessType ?? tenant.split('/')[1] ?? 'restaurant');
 
   const def = $derived(getFeatureBySlug(feature));
-  const label = $derived(getFeatureLabel(feature, type));
-  const tier = $derived(def ? TIER_LABELS[def.minimumTier] : null);
-  const title = $derived(tier ? `${label} is on ${tier}` : `${label} isn’t on your plan`);
+  const label = $derived(featureLabel(feature, type));
+  const tier = $derived(def ? tierLabel(def.minimumTier) : null);
+  const title = $derived(
+    tier
+      ? m.billing_locked_on_tier({ feature: label, tier })
+      : m.billing_locked_not_on_plan({ feature: label }),
+  );
   const text = $derived(
     [
       body,
       owner
-        ? 'Compare the plans to add it to this business.'
-        : `Ask the owner about ${tier ? `moving to ${tier}` : 'upgrading'}.`,
+        ? m.billing_locked_compare()
+        : tier
+          ? m.billing_locked_ask_tier({ tier })
+          : m.billing_locked_ask_upgrade(),
     ]
       .filter(Boolean)
       .join(' '),
@@ -45,7 +53,8 @@
 
 {#snippet seePlans()}
   <Button href="{tenant}/settings/billing" variant="outline">
-    See plans <Icon name="arrow-right" size={16} />
+    {m.billing_see_plans()}
+    <Icon name="arrow-right" size={16} />
   </Button>
 {/snippet}
 

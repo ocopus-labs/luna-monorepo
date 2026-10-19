@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { toPresentedError, updateDevice, type DeviceRow } from '@ocopus/client-core';
   import { DEVICE_LIMITS, type DeviceMode } from '@ocopus/domain/browser';
   import { Alert, Button, Dialog, Field, Input, RadioGroup } from '@ocopus/ui';
@@ -33,9 +34,9 @@
   const trimmed = $derived(name.trim());
   const nameError = $derived(
     trimmed.length === 0
-      ? 'Give it a name.'
+      ? m.settings_dev_err_name()
       : trimmed.length > DEVICE_LIMITS.nameMaxLength
-        ? `Keep it under ${DEVICE_LIMITS.nameMaxLength} characters.`
+        ? m.settings_dev_err_name_long({ max: DEVICE_LIMITS.nameMaxLength })
         : '',
   );
   const changed = $derived(!!target && (trimmed !== target.name || mode !== target.mode));
@@ -62,8 +63,8 @@
 <Dialog.Root bind:open={() => !!target, (next) => !next && (target = null)}>
   <Dialog.Content class="max-w-lg">
     <Dialog.Header>
-      <Dialog.Title>Edit device</Dialog.Title>
-      <Dialog.Description>The device switches over the next time it checks in.</Dialog.Description>
+      <Dialog.Title>{m.settings_dev_edit_title()}</Dialog.Title>
+      <Dialog.Description>{m.settings_dev_edit_desc()}</Dialog.Description>
     </Dialog.Header>
     <form
       class="flex flex-col gap-5"
@@ -74,12 +75,12 @@
       }}
     >
       <Field.Root invalid={!!nameError}>
-        <Field.Label>Name</Field.Label>
+        <Field.Label>{m.common_name()}</Field.Label>
         <Input bind:value={name} maxlength={DEVICE_LIMITS.nameMaxLength} autocomplete="off" />
         <Field.Error message={nameError} />
       </Field.Root>
       <Field.Root>
-        <Field.Label>What it’s for</Field.Label>
+        <Field.Label>{m.settings_dev_what_for()}</Field.Label>
         <RadioGroup
           options={MODE_OPTIONS}
           value={mode}
@@ -89,8 +90,12 @@
       </Field.Root>
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       <Dialog.Footer>
-        <Button variant="outline" onclick={() => (target = null)} disabled={busy}>Cancel</Button>
-        <Button type="submit" loading={busy} disabled={!!nameError || !changed}>Save</Button>
+        <Button variant="outline" onclick={() => (target = null)} disabled={busy}
+          >{m.common_cancel()}</Button
+        >
+        <Button type="submit" loading={busy} disabled={!!nameError || !changed}
+          >{m.common_save()}</Button
+        >
       </Dialog.Footer>
     </form>
   </Dialog.Content>

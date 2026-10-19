@@ -1,9 +1,6 @@
-import {
-  PURCHASE_ORDER_STATUS_LABELS,
-  RECEIVE_REASON_LABELS,
-  STANDARD_UNITS,
-  type ReceiveVerdict,
-} from '@ocopus/domain/browser';
+import { STANDARD_UNITS, type ReceiveVerdict } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
+import { poStatusWord, receiveReasonWord, verdictLabel as verdictWord } from './labels';
 import type { BadgeTone } from '@ocopus/ui';
 import type { PurchaseOrder, PurchaseOrderLine } from '@ocopus/client-core';
 
@@ -17,43 +14,41 @@ export const PO_STATUS_TONE: Record<string, BadgeTone> = {
   cancelled: 'outline',
 };
 
-export const poStatusLabel = (s: string) => PURCHASE_ORDER_STATUS_LABELS[s] ?? s;
-export const receiveReasonLabel = (c: string) => RECEIVE_REASON_LABELS[c] ?? c;
+export const poStatusLabel = (s: string) => poStatusWord(s);
+export const receiveReasonLabel = (c: string) => receiveReasonWord(c);
 
-/** List tabs (`?status=`): the API filter each maps to. */
+/** List tabs (`?status=`): the API filter each maps to. `label()` translates. */
 export const PO_TABS = [
-  { id: 'open', label: 'Open' },
-  { id: 'draft', label: 'Drafts' },
-  { id: 'sent', label: 'Sent' },
-  { id: 'partially_received', label: 'Partly received' },
-  { id: 'received', label: 'Received' },
-  { id: 'cancelled', label: 'Cancelled' },
-  { id: 'all', label: 'All' },
+  { id: 'open', label: m.inv_po_tab_open },
+  { id: 'draft', label: m.inv_po_tab_drafts },
+  { id: 'sent', label: m.inv_po_status_sent },
+  { id: 'partially_received', label: m.inv_po_status_partially_received },
+  { id: 'received', label: m.inv_po_status_received },
+  { id: 'cancelled', label: m.inv_po_status_cancelled },
+  { id: 'all', label: m.common_all },
 ] as const;
 export type PoTab = (typeof PO_TABS)[number]['id'];
 
 /** "2 of 3 lines received". */
 export function receivedProgress(po: Pick<PurchaseOrder, 'lineCount' | 'closedLineCount'>) {
-  return `${po.closedLineCount} of ${po.lineCount} line${po.lineCount === 1 ? '' : 's'}`;
+  return m.inv_po_lines_progress({ closed: po.closedLineCount, count: po.lineCount });
 }
 
 /** The state word of a PO line. */
 export function lineState(l: PurchaseOrderLine): { label: string; tone: BadgeTone } {
-  if (l.closedShort) return { label: 'Closed short', tone: 'warning' };
+  if (l.closedShort) return { label: m.inv_po_line_closed_short(), tone: 'warning' };
   if (l.closed) {
     const over = l.variancePct && !l.variancePct.startsWith('-') && l.closeReason;
-    return over ? { label: 'Received over', tone: 'info' } : { label: 'Received', tone: 'success' };
+    return over
+      ? { label: m.inv_po_line_received_over(), tone: 'info' }
+      : { label: m.inv_po_status_received(), tone: 'success' };
   }
-  if (l.variancePct) return { label: 'Part received', tone: 'warning' };
-  return { label: 'Open', tone: 'neutral' };
+  if (l.variancePct) return { label: m.inv_po_line_part_received(), tone: 'warning' };
+  return { label: m.inv_po_line_open(), tone: 'neutral' };
 }
 
-export const VERDICT_LABELS: Record<ReceiveVerdict, string> = {
-  within: 'Within tolerance',
-  short_open: 'Short · kept open',
-  short_closed: 'Closed short',
-  over: 'Over',
-};
+/** A receive line's verdict, in words. */
+export const verdictLabel = (v: ReceiveVerdict) => verdictWord(v);
 
 export const VERDICT_TONE: Record<ReceiveVerdict, BadgeTone> = {
   within: 'success',

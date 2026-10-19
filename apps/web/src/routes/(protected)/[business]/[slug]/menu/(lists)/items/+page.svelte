@@ -40,6 +40,7 @@
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Items (PRD 08 §5.2) on the shared data table in server mode: search,
@@ -134,26 +135,26 @@
   // Options are a getter, so the category filter exists before categories load.
   // Read once: the inventory flags come from the layout and don't change here.
   const showFoodCost = untrack(() => !!catalog.stock?.seeCost);
-  const columns: ColumnDef<CatalogItem>[] = [
+  const columns = $derived<ColumnDef<CatalogItem>[]>([
     {
       id: 'name',
       accessorKey: 'name',
-      header: 'Item',
-      meta: { primary: true, label: 'Item' },
+      header: m.catalog_col_item(),
+      meta: { primary: true, label: m.catalog_col_item() },
       cell: ({ row }) => renderSnippet(nameCell, row.original),
     },
     {
       id: 'categoryId',
       accessorKey: 'categoryId',
-      header: 'Category',
+      header: m.catalog_col_category(),
       meta: {
-        label: 'Category',
+        label: m.catalog_col_category(),
         // Below lg the category sits under the item name instead.
         headerClass: 'max-lg:hidden',
         cellClass: 'max-lg:hidden text-muted-foreground',
         filter: {
           type: 'select' as const,
-          allLabel: 'All categories',
+          allLabel: m.catalog_all_categories(),
           get options() {
             return (categories.data ?? []).map((c) => ({ value: c.id, label: c.name }));
           },
@@ -165,18 +166,18 @@
     {
       id: 'price',
       accessorKey: 'price',
-      header: 'Price',
-      meta: { numeric: true, label: 'Price', exportValue: (i: CatalogItem) => i.price },
+      header: m.catalog_price(),
+      meta: { numeric: true, label: m.catalog_price(), exportValue: (i: CatalogItem) => i.price },
       cell: ({ row }) => formatMoney(row.original.price, catalog.currency),
     },
     ...(showFoodCost
       ? [
           {
             id: 'foodCost',
-            header: 'Food cost',
+            header: m.catalog_food_cost(),
             meta: {
               numeric: true,
-              label: 'Food cost',
+              label: m.catalog_food_cost(),
               headerClass: 'max-md:hidden',
               cellClass: 'max-md:hidden',
               exportValue: (i: CatalogItem) => coverage.get(i.id)?.foodCost ?? '',
@@ -188,21 +189,22 @@
     {
       id: 'isAvailable',
       accessorKey: 'isAvailable',
-      header: 'Available',
+      header: m.catalog_available(),
       meta: {
-        label: 'Available',
+        label: m.catalog_available(),
         align: 'end',
         filter: {
           type: 'boolean',
-          anyLabel: 'Any availability',
-          trueLabel: 'Available',
-          falseLabel: 'Sold out',
+          anyLabel: m.catalog_any_availability(),
+          trueLabel: m.catalog_available(),
+          falseLabel: m.catalog_sold_out(),
         },
-        exportValue: (i: CatalogItem) => (i.isAvailable ? 'Available' : 'Sold out'),
+        exportValue: (i: CatalogItem) =>
+          i.isAvailable ? m.catalog_available() : m.catalog_sold_out(),
       },
       cell: ({ row }) => renderSnippet(availabilityCell, row.original),
     },
-  ];
+  ]);
 
   const model = createDataTable<CatalogItem>({
     get data() {
@@ -211,12 +213,14 @@
     get rowCount() {
       return recipeFilter ? shown.length : (items.data?.total ?? 0);
     },
-    columns,
+    get columns() {
+      return columns;
+    },
     getRowId: (i) => i.id,
     mode: 'server',
     get features() {
       return {
-        globalFilter: access.search ? { placeholder: 'Search items' } : false,
+        globalFilter: access.search ? { placeholder: m.catalog_search_items() } : false,
         columnFilters: true,
         pagination: { pageSizes: [25, 50, 100] },
         selection: selectable,
@@ -257,7 +261,7 @@
       void queryClient.invalidateQueries({ queryKey: catalogKeys.menu(businessId) });
     } catch (failure) {
       applyItems(queryClient, businessId, [item]);
-      toast.error(`Couldn't update ${item.name}`, {
+      toast.error(m.catalog_toggle_failed({ name: item.name }), {
         description: toPresentedError(failure).message,
       });
     } finally {
@@ -283,10 +287,10 @@
       <span class="flex min-w-0 items-center gap-1.5">
         <VegMark veg={item.isVegetarian} />
         <span class="truncate font-medium">{item.name}</span>
-        {#if item.isCombo}<Badge tone="outline" class="h-5 px-1.5">Combo</Badge>{/if}
+        {#if item.isCombo}<Badge tone="outline" class="h-5 px-1.5">{m.catalog_combo()}</Badge>{/if}
         {#if stock && summary.data && !coverage.get(item.id)?.hasRecipe}<Badge
             tone="neutral"
-            class="h-5 px-1.5">No recipe</Badge
+            class="h-5 px-1.5">{m.catalog_no_recipe()}</Badge
           >{/if}
       </span>
       <span class="truncate text-xs text-muted-foreground">
@@ -312,36 +316,39 @@
 
 {#snippet availabilityCell(item: CatalogItem)}
   {@const out = item.isAvailable && coverage.get(item.id)?.stockState === 'out'}
-  {#if out}<Badge tone="warning" class="mr-2 align-middle">Out (stock)</Badge>{/if}
+  {#if out}<Badge tone="warning" class="mr-2 align-middle">{m.catalog_out_stock()}</Badge>{/if}
   {#if access.toggleAvailability}
     <span class="inline-flex items-center gap-2">
       {#if !item.isAvailable}
         <span class="hidden text-xs whitespace-nowrap text-muted-foreground xl:inline"
-          >Sold out</span
+          >{m.catalog_sold_out()}</span
         >
       {/if}
       <Switch
-        aria-label="{item.name} available"
+        aria-label={m.catalog_item_available_aria({ name: item.name })}
         checked={item.isAvailable}
         disabled={toggling.has(item.id)}
         onCheckedChange={() => toggle(item)}
       />
     </span>
   {:else if item.isAvailable}
-    <span class="text-sm text-muted-foreground">Available</span>
+    <span class="text-sm text-muted-foreground">{m.catalog_available()}</span>
   {:else}
-    <Badge tone="warning">Sold out</Badge>
+    <Badge tone="warning">{m.catalog_sold_out()}</Badge>
   {/if}
 {/snippet}
 
-<svelte:head><title>Items · Menu · {catalog.businessName}</title></svelte:head>
+<svelte:head
+  ><title>{m.catalog_head({ page: m.catalog_tab_items(), business: catalog.businessName })}</title
+  ></svelte:head
+>
 
 {#if categories.isError}
   <p class="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
     <Icon name="warning" class="text-warning" />
-    Categories didn't load, so the category filter is off.
+    {m.catalog_cats_load_failed_inline()}
     <Button variant="link" size="sm" class="h-auto px-0" onclick={() => categories.refetch()}
-      >Retry</Button
+      >{m.common_retry()}</Button
     >
   </p>
 {/if}
@@ -349,15 +356,15 @@
 {#if section.status === 'forbidden'}
   <StateNotice
     icon="forbidden"
-    title="You can't see the items"
-    body="Your role in this business doesn't include them. Ask an owner if you need access."
+    title={m.catalog_items_forbidden_title()}
+    body={m.catalog_items_forbidden_body()}
   />
 {:else if section.status === 'feature-disabled' || section.status === 'plan-required'}
-  <StateNotice icon="lock" title="Menu is turned off" body={section.error.message} />
+  <StateNotice icon="lock" title={m.catalog_menu_off()} body={section.error.message} />
 {:else}
   <DataTable
     {model}
-    label="Menu items"
+    label={m.catalog_menu_items()}
     {status}
     errorMessage={section.status === 'error' ? section.error.message : undefined}
     onRetry={() => items.refetch()}
@@ -372,20 +379,20 @@
         <Select
           value={recipeFilter ?? ''}
           options={[
-            { value: '', label: 'Recipe: Any' },
-            { value: 'has', label: 'Has recipe' },
-            { value: 'none', label: 'No recipe' },
+            { value: '', label: m.catalog_recipe_any() },
+            { value: 'has', label: m.catalog_has_recipe() },
+            { value: 'none', label: m.catalog_no_recipe() },
           ]}
           onValueChange={setRecipeFilter}
-          aria-label="Recipe"
+          aria-label={m.catalog_rec_title()}
           class="w-40"
         />
         {#if summary.isError}
           <Button variant="link" size="sm" onclick={() => summary.refetch()}
-            >Recipe data didn’t load. Retry</Button
+            >{m.catalog_recipe_failed_retry()}</Button
           >
         {:else if recipeFilter && (items.data?.total ?? 0) > 200}
-          <span class="text-xs text-muted-foreground">Filtering the first 200 items</span>
+          <span class="text-xs text-muted-foreground">{m.catalog_filtering_first()}</span>
         {/if}
       {/if}
       {#if access.editItems && !noCategories}
@@ -395,7 +402,8 @@
             ? `?categoryId=${categoryId}`
             : ''}"
         >
-          <Icon name="plus" /> Add item
+          <Icon name="plus" />
+          {m.catalog_add_item()}
         </Button>
       {/if}
     {/snippet}
@@ -407,31 +415,31 @@
         {#if access.editCategories}
           <StateNotice
             icon="layers"
-            title="Start with your categories"
-            body="Items sit in categories such as Starters or Drinks; they're also the tabs on your POS. Add one, then add items to it."
+            title={m.catalog_start_categories_title()}
+            body={m.catalog_start_categories_body()}
             href="{catalog.base}/categories?new=1"
-            action="Add a category"
+            action={m.catalog_add_a_category()}
           />
         {:else}
           <StateNotice
             icon="menu"
-            title="No menu yet"
-            body="Nothing has been added yet. A manager or owner builds the menu."
+            title={m.catalog_no_menu_title()}
+            body={m.catalog_no_menu_body()}
           />
         {/if}
       {:else if access.editItems}
         <StateNotice
           icon="menu"
-          title="Add your first item"
-          body="Give it a name, a price and a category. It shows on your POS as soon as you save."
+          title={m.catalog_first_item_title()}
+          body={m.catalog_first_item_body()}
           href="{catalog.base}/items/new"
-          action="Add item"
+          action={m.catalog_add_item()}
         />
       {:else}
         <StateNotice
           icon="menu"
-          title="No items yet"
-          body="A manager or owner adds items to the menu."
+          title={m.catalog_no_items_title()}
+          body={m.catalog_no_items_body()}
         />
       {/if}
     {/snippet}

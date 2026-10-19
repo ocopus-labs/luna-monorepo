@@ -17,6 +17,7 @@
     StatusBadge,
     toast,
   } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import { clockLabel } from '$lib/settings/notifications/present';
   import { browserStaffClient } from '$lib/session/staff';
   import SettingsSection from './SettingsSection.svelte';
@@ -52,11 +53,15 @@
   let busy = $state(false);
 
   function statusOf(s: AccountSummarySubscription) {
-    if (s.status === 'stopped') return { tone: 'neutral' as const, label: 'Stopped' };
-    if (s.status === 'invited') return { tone: 'info' as const, label: 'Add your number' };
-    if (s.status === 'pending') return { tone: 'warning' as const, label: 'Waiting for your code' };
-    if (!s.summaryEnabled) return { tone: 'neutral' as const, label: 'Off for this business' };
-    return { tone: 'success' as const, label: 'Active' };
+    if (s.status === 'stopped')
+      return { tone: 'neutral' as const, label: m.account_summaries_status_stopped() };
+    if (s.status === 'invited')
+      return { tone: 'info' as const, label: m.account_summaries_status_add_number() };
+    if (s.status === 'pending')
+      return { tone: 'warning' as const, label: m.account_summaries_status_waiting_code() };
+    if (!s.summaryEnabled)
+      return { tone: 'neutral' as const, label: m.account_summaries_status_off_business() };
+    return { tone: 'success' as const, label: m.account_summaries_status_active() };
   }
 
   async function confirmStop() {
@@ -67,7 +72,7 @@
       queryClient.setQueryData<AccountSummarySubscription[]>(dailySummaryKeys.mine(), (rows) =>
         rows?.map((r) => (r.recipientId === next.recipientId ? next : r)),
       );
-      toast.success(`You won’t get ${next.businessName}’s summary any more`);
+      toast.success(m.account_summaries_stopped_toast({ business: next.businessName }));
       stopping = null;
     } catch (error) {
       toast.error(toPresentedError(error).message);
@@ -79,19 +84,19 @@
 
 <SettingsSection
   id="daily-summaries"
-  title="Daily summaries you receive"
-  description="A business’s sales, orders and stock each morning, on WhatsApp or by email."
+  title={m.account_summaries_title()}
+  description={m.account_summaries_description()}
 >
   {#if mine.isError}
     <ErrorState
       level={3}
-      title="Couldn’t load your daily summaries"
+      title={m.account_summaries_load_failed()}
       message={toPresentedError(mine.error).message}
       onRetry={() => mine.refetch()}
       retrying={mine.isFetching}
     />
   {:else if !mine.data}
-    <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label="Loading">
+    <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label={m.common_loading()}>
       {#each [0, 1] as i (i)}
         <li class="flex items-center gap-6 py-4">
           <div class="flex flex-1 flex-col gap-2">
@@ -103,7 +108,7 @@
     </ul>
   {:else if mine.data.length === 0}
     <p class="border-y py-4 text-sm text-muted-foreground" data-no-summaries>
-      None. An owner or manager can add you in their business’s Settings › Notifications.
+      {m.account_summaries_none()}
     </p>
   {:else}
     <ul class="flex flex-col divide-y border-y" data-summaries>
@@ -119,8 +124,10 @@
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
               <p class="truncate text-sm font-medium text-foreground">{s.businessName}</p>
               <p class="text-sm text-muted-foreground tabular-nums">
-                {s.channel === 'whatsapp' ? 'WhatsApp' : 'Email'}
-                {#if s.maskedAddress}· {s.maskedAddress}{:else}· add your number to start{/if}
+                {s.channel === 'whatsapp'
+                  ? m.account_summaries_channel_whatsapp()
+                  : m.account_summaries_channel_email()}
+                {#if s.maskedAddress}· {s.maskedAddress}{:else}· {m.account_summaries_add_to_start()}{/if}
                 {#if s.status === 'active' && s.summaryEnabled}
                   · {clockLabel(s.sendAt)} {timeZoneLabel(s.timeZone)}
                 {/if}
@@ -131,14 +138,16 @@
           <div class="flex shrink-0 flex-wrap gap-2 pl-8 sm:justify-end sm:pl-0">
             {#if s.channel === 'whatsapp' && s.status === 'invited'}
               <Button size="sm" onclick={() => openNumber(s)}>
-                <Icon name="phone" size={16} />Add number
+                <Icon name="phone" size={16} />{m.account_summaries_add_number()}
               </Button>
             {:else if s.channel === 'whatsapp' && s.status === 'pending'}
-              <Button size="sm" onclick={() => openNumber(s)}>Enter code</Button>
+              <Button size="sm" onclick={() => openNumber(s)}>{m.account_summaries_enter_code()}</Button>
             {/if}
             {#if s.status !== 'stopped'}
               <Button variant="outline" size="sm" onclick={() => (stopping = s)}>
-                <Icon name="stop" size={16} />{s.status === 'invited' ? 'No thanks' : 'Stop'}
+                <Icon name="stop" size={16} />{s.status === 'invited'
+                  ? m.account_summaries_no_thanks()
+                  : m.account_summaries_stop()}
               </Button>
             {/if}
           </div>
@@ -150,11 +159,13 @@
 
 <ConfirmDialog
   open={!!stopping}
-  title="Stop {stopping?.businessName ?? 'this'}’s daily summary?"
-  description="You won’t get it on {stopping?.channel === 'whatsapp'
-    ? 'WhatsApp'
-    : 'email'} any more. To get it again, ask an owner to add you back."
-  confirmLabel="Stop summary"
+  title={stopping?.businessName
+    ? m.account_summaries_stop_title({ business: stopping.businessName })
+    : m.account_summaries_stop_title_this()}
+  description={stopping?.channel === 'whatsapp'
+    ? m.account_summaries_stop_body_whatsapp()
+    : m.account_summaries_stop_body_email()}
+  confirmLabel={m.account_summaries_stop_confirm()}
   tone="destructive"
   {busy}
   onConfirm={confirmStop}

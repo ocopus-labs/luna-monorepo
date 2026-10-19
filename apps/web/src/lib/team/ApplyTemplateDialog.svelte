@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     applyTemplatePayload,
     bulkCreateShifts,
@@ -74,14 +75,14 @@
     class="flex max-h-[min(46rem,calc(100dvh-2rem))] w-[min(35rem,calc(100%-2rem))] flex-col gap-0 p-0"
   >
     <Dialog.Header class="px-6 pt-6 pb-4">
-      <Dialog.Title>Apply a template</Dialog.Title>
+      <Dialog.Title>{m.team_apply_title()}</Dialog.Title>
       <Dialog.Description
-        >Adds one shift per person per chosen day this week. Clashes are skipped and listed.</Dialog.Description
+        >{m.team_apply_desc()}</Dialog.Description
       >
     </Dialog.Header>
     <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto border-t px-6 py-5">
       <Field.Root>
-        <Field.Label>Template</Field.Label>
+        <Field.Label>{m.team_apply_template()}</Field.Label>
         <Select
           value={templateId}
           options={templates.map((t) => ({
@@ -93,7 +94,7 @@
       </Field.Root>
 
       <fieldset class="flex flex-col gap-2">
-        <legend class="mb-1 text-sm font-medium text-foreground">Days</legend>
+        <legend class="mb-1 text-sm font-medium text-foreground">{m.team_apply_days()}</legend>
         <div class="grid grid-cols-7 gap-1.5">
           {#each days as d (d)}
             {@const h = dayHeader(d)}
@@ -116,32 +117,32 @@
 
       <fieldset class="flex flex-col">
         <legend class="mb-2 flex w-full items-center text-sm font-medium text-foreground">
-          People
+          {m.team_apply_people()}
           <Button
             type="button"
             variant="ghost"
             size="sm"
             class="-mr-3 ml-auto text-primary"
             onclick={() =>
-              (picked = picked.length === members.length ? [] : members.map((m) => m.id))}
+              (picked = picked.length === members.length ? [] : members.map((x) => x.id))}
           >
-            {picked.length === members.length ? 'Clear' : 'Select all'}
+            {picked.length === members.length ? m.common_clear() : m.team_apply_select_all()}
           </Button>
         </legend>
         <ul class="divide-y border-y">
-          {#each members as m (m.id)}
+          {#each members as member (member.id)}
             <li>
               <Field.Root orientation="horizontal" class="flex min-h-12 items-center gap-3 py-1.5">
                 <Checkbox
-                  checked={picked.includes(m.id)}
-                  onCheckedChange={() => (picked = toggle(picked, m.id))}
+                  checked={picked.includes(member.id)}
+                  onCheckedChange={() => (picked = toggle(picked, member.id))}
                 />
                 <Field.Label
                   class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 font-normal"
                 >
-                  <Avatar name={m.name} src={cloudImage(m.image, 'avatar')} size="sm" />
-                  <span class="truncate text-[0.875rem] text-foreground">{m.name}</span>
-                  <span class="ml-auto text-[0.75rem] text-muted-foreground">{m.roleLabel}</span>
+                  <Avatar name={member.name} src={cloudImage(member.image, 'avatar')} size="sm" />
+                  <span class="truncate text-[0.875rem] text-foreground">{member.name}</span>
+                  <span class="ml-auto text-[0.75rem] text-muted-foreground">{member.roleLabel}</span>
                 </Field.Label>
               </Field.Root>
             </li>
@@ -163,15 +164,17 @@
             aria-hidden="true"
           ></span>{/if}
         {#if tooMany}
-          {rows.length} shifts: at most {BULK_SHIFT_MAX} at once
+          {m.team_apply_too_many({ count: rows.length, max: BULK_SHIFT_MAX })}
         {:else}
           <span class="font-medium text-foreground">{rows.length}</span>
-          {rows.length === 1 ? 'shift' : 'shifts'}
+          {m.team_shift_noun({ count: rows.length })}
         {/if}
       </p>
-      <Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
+      <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
       <Button loading={busy} disabled={rows.length === 0 || tooMany} onclick={send}
-        >Add {rows.length || ''} {rows.length === 1 ? 'shift' : 'shifts'}</Button
+        >{rows.length
+          ? m.team_apply_add({ count: rows.length })
+          : m.team_apply_add_none()}</Button
       >
     </Dialog.Footer>
   </Dialog.Content>

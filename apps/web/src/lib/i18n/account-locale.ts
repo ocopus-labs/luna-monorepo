@@ -25,5 +25,7 @@ export async function syncAccountLocale(
     }
     return;
   }
-  if (saved) i18n.setUserLocale(saved);
+  // null: the account has no language of its own (i18n PR 5), so the
+  // business default applies and this device forgets the old copy.
+  if (saved !== undefined) i18n.setUserLocale(saved);
 }

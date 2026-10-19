@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     createApiKey,
     fetchGrantable,
@@ -55,11 +56,11 @@
     enabled: open,
   }));
 
-  const TEMPLATES = [
-    { value: 'read', label: 'Read only' },
-    { value: 'write', label: 'Read and write' },
-    { value: 'custom', label: 'Custom' },
-  ];
+  const TEMPLATES = $derived([
+    { value: 'read', label: m.settings_keys_read_only() },
+    { value: 'write', label: m.settings_keys_read_write() },
+    { value: 'custom', label: m.settings_keys_custom() },
+  ]);
 
   let name = $state('');
   let template = $state<AccessTemplate>('read');
@@ -114,18 +115,18 @@
 
   const errors = $derived({
     name: !name.trim()
-      ? 'Give the key a name.'
+      ? m.settings_keys_err_name()
       : name.trim().length > 100
-        ? 'Keep it to 100 characters.'
+        ? m.settings_keep_to({ max: 100 })
         : '',
-    areas: areas.length === 0 ? 'Choose at least one area.' : '',
+    areas: areas.length === 0 ? m.settings_keys_err_areas() : '',
     permissions:
       areas.length > 0 && permissions.length === 0
         ? template === 'custom'
-          ? 'Choose at least one permission.'
-          : 'These areas have nothing to read. Choose Read and write, or other areas.'
+          ? m.settings_keys_err_permissions()
+          : m.settings_keys_err_nothing_to_read()
         : '',
-    expiry: !expiresAt ? 'Choose a date between tomorrow and a year from today.' : '',
+    expiry: !expiresAt ? m.settings_keys_err_date() : '',
   });
   const shown = $derived(tried ? errors : { name: '', areas: '', permissions: '', expiry: '' });
 
@@ -198,29 +199,28 @@
     if (!next) reset();
   }}
 >
-  <Dialog.Content
-    class="max-w-[35rem]"
-    data-testid="create-key-dialog"
-  >
+  <Dialog.Content class="max-w-[35rem]" data-testid="create-key-dialog">
     <Dialog.Header>
-      <Dialog.Title>New API key</Dialog.Title>
+      <Dialog.Title>{m.settings_keys_new_title()}</Dialog.Title>
       <Dialog.Description>
-        Actions are recorded as you. Give the key only what the software needs.
+        {m.settings_keys_new_desc()}
       </Dialog.Description>
     </Dialog.Header>
 
     {#if grantable.isError}
       <ErrorState
         level={3}
-        title="Couldn’t load what you can grant"
-        message="{toPresentedError(grantable.error).message} Creating a key is off until it loads."
+        title={m.settings_keys_grantable_error()}
+        message={m.settings_keys_grantable_error_body({
+          message: toPresentedError(grantable.error).message,
+        })}
         onRetry={() => grantable.refetch()}
         retrying={grantable.isFetching}
         class="items-start text-left"
       />
     {:else if !grantable.data}
       <div class="flex flex-col gap-4" aria-busy="true">
-        <span class="sr-only">Loading…</span>
+        <span class="sr-only">{m.settings_loading()}</span>
         <Skeleton class="h-11 w-full" />
         <Skeleton class="h-10 w-72 max-w-full" />
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-2">
@@ -229,24 +229,27 @@
       </div>
     {:else if areaRows.length === 0}
       <p class="text-sm text-muted-foreground" data-testid="nothing-grantable">
-        You have no permissions you can give a key. Ask an owner if you need one.
+        {m.settings_keys_nothing_grantable()}
       </p>
       <Dialog.Footer>
-        <Button variant="outline" onclick={() => (open = false)}>Close</Button>
+        <Button variant="outline" onclick={() => (open = false)}>{m.common_close()}</Button>
       </Dialog.Footer>
     {:else}
       <form class="flex flex-col gap-6" novalidate onsubmit={submit}>
         <Field.Root invalid={!!shown.name} required>
-          <Field.Label>Name</Field.Label>
-          <Input bind:value={name} maxlength={100} placeholder="Tally sync" autocomplete="off" />
-          <Field.Description
-            >So you can tell it apart later, e.g. the software using it.</Field.Description
-          >
+          <Field.Label>{m.common_name()}</Field.Label>
+          <Input
+            bind:value={name}
+            maxlength={100}
+            placeholder={m.settings_keys_name_placeholder()}
+            autocomplete="off"
+          />
+          <Field.Description>{m.settings_keys_name_hint()}</Field.Description>
           <Field.Error message={shown.name} />
         </Field.Root>
 
         <Field.Root>
-          <Field.Label>Access</Field.Label>
+          <Field.Label>{m.settings_keys_access()}</Field.Label>
           <SegmentedControl
             options={TEMPLATES}
             value={template}
@@ -255,10 +258,10 @@
           />
           <Field.Description>
             {template === 'read'
-              ? 'Can look things up. Can’t change anything.'
+              ? m.settings_keys_access_read_hint()
               : template === 'write'
-                ? 'Can look things up and make everyday changes in the areas below.'
-                : 'Choose each permission yourself.'}
+                ? m.settings_keys_access_write_hint()
+                : m.settings_keys_access_custom_hint()}
           </Field.Description>
         </Field.Root>
 
@@ -268,19 +271,21 @@
             ? 'key-areas-help key-areas-error'
             : 'key-areas-help'}
         >
-          <legend class="sr-only">Areas</legend>
+          <legend class="sr-only">{m.settings_keys_areas()}</legend>
           <div class="flex items-center justify-between gap-3">
-            <span class="text-sm font-medium text-foreground" aria-hidden="true">Areas</span>
+            <span class="text-sm font-medium text-foreground" aria-hidden="true"
+              >{m.settings_keys_areas()}</span
+            >
             <Button
               variant="ghost"
               size="sm"
               onclick={() => (areas = allSelected ? [] : usable.map((a) => a.id))}
             >
-              {allSelected ? 'Clear' : 'Select all'}
+              {allSelected ? m.common_clear() : m.settings_keys_select_all()}
             </Button>
           </div>
           <p id="key-areas-help" class="-mt-2 text-sm text-muted-foreground">
-            What the key can reach. Areas whose feature is off are skipped.
+            {m.settings_keys_areas_hint()}
           </p>
           <div
             class={template === 'custom'
@@ -302,14 +307,16 @@
                   />
                   <Field.Label class="flex-1 text-sm font-normal">{area.label}</Field.Label>
                   {#if disabled}
-                    <span class="text-xs text-muted-foreground">Needs read and write</span>
+                    <span class="text-xs text-muted-foreground"
+                      >{m.settings_keys_needs_write()}</span
+                    >
                   {/if}
                 </Field.Root>
                 {#if template === 'custom' && areas.includes(area.id)}
                   <div
                     class="mb-2 ml-8 flex flex-wrap gap-x-5"
                     role="group"
-                    aria-label="{area.label} permissions"
+                    aria-label={m.settings_keys_area_permissions({ area: area.label })}
                   >
                     {#each area.perms as perm (perm)}
                       {@const info = permLabel(perm)}
@@ -321,7 +328,7 @@
                         <Field.Label class="text-sm font-normal">
                           {info?.label ?? perm}
                           {#if info?.access === 'write'}<span class="text-muted-foreground">
-                              · change</span
+                              {m.settings_keys_perm_change()}</span
                             >{/if}
                         </Field.Label>
                       </Field.Root>
@@ -353,12 +360,12 @@
               />
               <div class="flex min-w-0 flex-1 flex-col gap-1">
                 <Field.Label class="text-sm font-medium text-destructive"
-                  >Destructive actions</Field.Label
+                  >{m.settings_keys_destructive()}</Field.Label
                 >
                 <Field.Description>
                   {template === 'read'
-                    ? 'Only for keys that can make changes.'
-                    : 'Allow this key to delete, refund and cancel, and to take payments or change prices. Use only for software you control.'}
+                    ? m.settings_keys_destructive_read()
+                    : m.settings_keys_destructive_hint()}
                 </Field.Description>
               </div>
             </Field.Root>
@@ -376,19 +383,23 @@
         {#if refusal && refusal.at === 'form'}
           <Alert
             tone="destructive"
-            title={refusal.kind === 'limit' ? 'Key limit reached' : 'Couldn’t create the key'}
+            title={refusal.kind === 'limit'
+              ? m.settings_keys_limit_title()
+              : m.settings_keys_create_failed()}
           >
             {refusal.message}
           </Alert>
         {/if}
         {#if !online}
-          <Alert tone="warning">You’re offline. Creating a key needs a connection.</Alert>
+          <Alert tone="warning">{m.settings_keys_offline_create()}</Alert>
         {/if}
 
         <Dialog.Footer>
-          <Button variant="outline" onclick={() => (open = false)} disabled={busy}>Cancel</Button>
+          <Button variant="outline" onclick={() => (open = false)} disabled={busy}
+            >{m.common_cancel()}</Button
+          >
           <Button type="submit" loading={busy} disabled={!online} data-testid="create-key-submit"
-            >Create key</Button
+            >{m.settings_keys_create()}</Button
           >
         </Dialog.Footer>
       </form>

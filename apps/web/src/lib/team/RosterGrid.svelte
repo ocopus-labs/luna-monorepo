@@ -21,11 +21,12 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { scheduledMinutes } from '@ocopus/client-core';
   import { Avatar, Icon, IconButton, cn } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
   import ShiftChip from './ShiftChip.svelte';
-  import { dayHeader, hoursLabel } from './schedule';
+  import { dayHeader, hoursLabel, leaveTypeLabel } from './schedule';
 
   /**
    * The week rota (team-brief §7.1): members down the side, seven business
@@ -141,7 +142,7 @@
 <div
   bind:this={gridEl}
   role="grid"
-  aria-label="Rota, {rows.length} people by 7 days"
+  aria-label={m.team_roster_aria({ count: rows.length })}
   aria-rowcount={rows.length + 1 + (showTotals ? 1 : 0)}
   class="roster relative overflow-x-auto overscroll-x-contain border-y"
 >
@@ -155,14 +156,16 @@
         role="columnheader"
         class="sticky left-0 z-20 flex items-end border-b bg-background py-2.5 pr-3 text-[0.75rem] font-medium text-muted-foreground"
       >
-        <span>{rows.length} {rows.length === 1 ? 'person' : 'people'}</span>
+        <span>{m.team_roster_people({ count: rows.length })}</span>
       </div>
       {#each days as d (d)}
         {@const h = dayHeader(d)}
         {@const isToday = d === today}
         <div
           role="columnheader"
-          aria-label="{h.weekday} {h.day} {h.month}{isToday ? ', today' : ''}"
+          aria-label={isToday
+            ? m.team_roster_day_today({ day: `${h.weekday} ${h.day} ${h.month}` })
+            : `${h.weekday} ${h.day} ${h.month}`}
           class={cn(
             'flex items-baseline gap-1.5 border-b border-l px-3 pt-3 pb-2',
             isToday && 'bg-primary/6',
@@ -182,7 +185,7 @@
           >
           {#if isToday}<span
               class="ml-auto text-[0.6875rem] font-semibold tracking-wide text-primary uppercase"
-              >Today</span
+              >{m.common_today()}</span
             >{/if}
         </div>
       {/each}
@@ -207,7 +210,7 @@
           <span class="flex min-w-0 flex-col">
             <span class="truncate text-[0.875rem] leading-5 font-medium text-foreground"
               >{row.name}{#if row.mine}<span
-                  class="ml-1.5 text-[0.75rem] font-normal text-muted-foreground">You</span
+                  class="ml-1.5 text-[0.75rem] font-normal text-muted-foreground">{m.team_you()}</span
                 >{/if}</span
             >
             <span class="truncate text-[0.75rem] leading-4 text-muted-foreground tabular-nums"
@@ -248,12 +251,12 @@
           >
             {#if band}
               <span class="sr-only"
-                >{band.leave.type} leave, {band.leave.status === 'pending'
-                  ? 'pending'
-                  : 'approved'}</span
+                >{band.leave.status === 'pending'
+                  ? m.team_roster_leave_pending_sr({ type: leaveTypeLabel(band.leave.type) })
+                  : m.team_roster_leave_approved_sr({ type: leaveTypeLabel(band.leave.type) })}</span
               >
             {:else if chips.length === 0}
-              <span class="sr-only">No shift</span>
+              <span class="sr-only">{m.team_roster_no_shift()}</span>
             {/if}
             {#if band}
               <div
@@ -276,13 +279,15 @@
                         name="leave"
                         size={16}
                         class="size-3.5 shrink-0 text-muted-foreground"
-                      />{band.leave.type}</span
+                      />{leaveTypeLabel(band.leave.type)}</span
                     >
                     <span
                       class={band.leave.status === 'pending'
                         ? 'font-medium text-warning-soft-foreground'
                         : 'text-muted-foreground'}
-                      >{band.leave.status === 'pending' ? 'Pending' : 'On leave'}</span
+                      >{band.leave.status === 'pending'
+                        ? m.team_leave_status_pending()
+                        : m.team_roster_on_leave()}</span
                     >
                   </span>
                 {/if}
@@ -320,7 +325,10 @@
             {/each}
             {#if manage && !band && chips.length === 0}
               <IconButton
-                label="Add a shift for {row.name} on {dayHeader(d).weekday} {dayHeader(d).day}"
+                label={m.team_roster_add_shift({
+                  name: row.name,
+                  day: `${dayHeader(d).weekday} ${dayHeader(d).day}`,
+                })}
                 icon="plus"
                 variant="ghost"
                 size="sm"
@@ -341,7 +349,7 @@
           role="rowheader"
           class="sticky left-0 z-10 bg-background py-2.5 pr-3 text-[0.75rem] font-medium text-muted-foreground"
         >
-          Scheduled
+          {m.team_roster_scheduled()}
         </div>
         {#each days as d, i (d)}
           <div

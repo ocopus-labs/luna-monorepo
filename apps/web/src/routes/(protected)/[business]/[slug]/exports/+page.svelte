@@ -17,6 +17,7 @@
     type AccountingExport,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
+  import { m } from '@ocopus/i18n/messages';
   import {
     ACCOUNTING_PROVIDERS,
     ORDER_PAYMENT_METHODS,
@@ -84,20 +85,20 @@
   let expStatus = $state('approved,paid');
   let provider = $state<AccountingProviderId>('tally');
 
-  const payStatusOptions = [
-    { value: '', label: 'Every status' },
+  const payStatusOptions = $derived([
+    { value: '', label: m.finance_export_every_status() },
     ...PAYMENT_STATUSES.map((s) => ({ value: s, label: paymentStatus(s).label })),
-  ];
-  const payMethodOptions = [
-    { value: '', label: 'Every method' },
-    ...ORDER_PAYMENT_METHODS.map((m) => ({ value: m, label: methodLabel(m) })),
-  ];
-  const expStatusOptions = [
-    { value: 'approved,paid', label: 'Approved and paid' },
-    { value: 'approved,paid,pending', label: 'Approved, paid and pending' },
-    { value: 'pending', label: 'Pending only' },
-    { value: 'rejected', label: 'Rejected only' },
-  ];
+  ]);
+  const payMethodOptions = $derived([
+    { value: '', label: m.finance_export_every_method() },
+    ...ORDER_PAYMENT_METHODS.map((x) => ({ value: x, label: methodLabel(x) })),
+  ]);
+  const expStatusOptions = $derived([
+    { value: 'approved,paid', label: m.finance_export_approved_paid() },
+    { value: 'approved,paid,pending', label: m.finance_export_approved_paid_pending() },
+    { value: 'pending', label: m.finance_export_pending_only() },
+    { value: 'rejected', label: m.finance_export_rejected_only() },
+  ]);
   const providerOptions = ACCOUNTING_PROVIDERS.map((x) => ({ value: x.id, label: x.label }));
   const providerLabel = (id: string) => ACCOUNTING_PROVIDERS.find((x) => x.id === id)?.label ?? id;
 
@@ -160,11 +161,12 @@
     }
   }
 
-  const STATUS: Record<string, { label: string; tone: BadgeTone }> = {
-    generating: { label: 'Generating', tone: 'info' },
-    ready: { label: 'Ready', tone: 'success' },
-    downloaded: { label: 'Downloaded', tone: 'neutral' },
-    failed: { label: 'Failed', tone: 'destructive' },
+  // Message functions, called at render time so the words follow the language.
+  const STATUS: Record<string, { label: () => string; tone: BadgeTone }> = {
+    generating: { label: m.finance_export_status_generating, tone: 'info' },
+    ready: { label: m.finance_export_status_ready, tone: 'success' },
+    downloaded: { label: m.finance_export_status_downloaded, tone: 'neutral' },
+    failed: { label: m.finance_export_status_failed, tone: 'destructive' },
   };
   const slow = (e: AccountingExport) =>
     e.status === 'generating' && Date.now() - Date.parse(e.createdAt) > 10 * 60_000;
@@ -174,17 +176,23 @@
       : '';
   const fileHref = (e: AccountingExport) =>
     p ? `${base}${accountingDownloadPath(p.businessId, e.id)}` : '';
-  const records = (n: number | null) => (n === 1 ? '1 record' : `${n ?? 0} records`);
+  const records = (n: number | null) => m.finance_export_records({ count: n ?? 0 });
   const downloadable = (e: AccountingExport) => e.status === 'ready' || e.status === 'downloaded';
   const downloadCount = (e: AccountingExport) =>
     e.downloadCount === 0
-      ? 'Not downloaded yet'
+      ? m.finance_export_not_downloaded()
       : e.downloadCount === 1
-        ? 'Downloaded once'
-        : `Downloaded ${e.downloadCount} times`;
+        ? m.finance_export_downloaded_once()
+        : m.finance_export_downloaded_times({ count: e.downloadCount });
 </script>
 
-<svelte:head><title>Exports{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title
+    >{p
+      ? m.finance_export_head_title({ business: p.businessName })
+      : m.finance_export_title()}</title
+  ></svelte:head
+>
 
 {#snippet sectionHead(id: string, title: string, body: string)}
   <div class="flex flex-col gap-1 md:w-72 md:shrink-0">
@@ -198,8 +206,8 @@
 {:else if !access.read}
   <StateNotice
     icon="forbidden"
-    title="Your role can’t export the books"
-    body="Exports are for managers, owners and accountants. Ask an owner if you need a file."
+    title={m.finance_export_forbidden_title()}
+    body={m.finance_export_forbidden_body()}
   />
 {:else if !today || !fallback || !gstRange || !payRange || !expRange || !accRange}
   <!-- ranges settle on the first tick -->
@@ -207,10 +215,10 @@
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
     <header class="flex flex-col gap-1">
       <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-        Exports
+        {m.finance_export_title()}
       </h1>
       <p class="text-[0.875rem] leading-6 text-muted-foreground">
-        Files for your accountant and your accounting software, for any range of days.
+        {m.finance_export_intro()}
       </p>
     </header>
 
@@ -220,8 +228,8 @@
         <section class="flex flex-col gap-5 py-6 md:flex-row md:gap-10" aria-labelledby="exp-gst">
           {@render sectionHead(
             'exp-gst',
-            'GST return',
-            'Invoices, credit notes, rate slabs, B2B and HSN for the period, in GSTR-1 order. The same figures as the GST page.',
+            m.finance_export_gst_title(),
+            m.finance_export_gst_body(),
           )}
           <div class="flex min-w-0 flex-1 flex-col gap-4">
             {#if access.gst}
@@ -235,23 +243,22 @@
               />
               <div class="flex flex-wrap gap-2">
                 <Button variant="outline" onclick={() => (previewOpen = true)}
-                  ><Icon name="eye" size={16} />Preview</Button
+                  ><Icon name="eye" size={16} />{m.finance_export_preview()}</Button
                 >
                 {#if gstHref}
                   <Button href={gstHref} download variant="outline"
-                    ><Icon name="download" size={16} />Download CSV</Button
+                    ><Icon name="download" size={16} />{m.finance_export_download_csv()}</Button
                   >
                 {/if}
               </div>
             {:else}
               <p class="text-[0.875rem] text-muted-foreground">
-                The GST return is for GST-registered businesses.
-                {#if access.taxSettings}Turn on GST in Settings → Tax first.{:else}An owner or
-                  manager sets it up in Settings → Tax.{/if}
+                {m.finance_export_gst_only()}
+                {#if access.taxSettings}{m.finance_export_gst_turn_on()}{:else}{m.finance_export_gst_ask_owner()}{/if}
               </p>
               {#if access.taxSettings}
                 <Button href="{p.tenant}/settings/tax" variant="outline" class="self-start"
-                  ><Icon name="settings" size={16} />Tax settings</Button
+                  ><Icon name="settings" size={16} />{m.finance_export_tax_settings()}</Button
                 >
               {/if}
             {/if}
@@ -264,8 +271,8 @@
         <section class="flex flex-col gap-5 py-6 md:flex-row md:gap-10" aria-labelledby="exp-pay">
           {@render sectionHead(
             'exp-pay',
-            'Payments',
-            'Every payment with its refunds and net, by method. Up to 50,000 rows; narrow the range for more.',
+            m.finance_export_payments_title(),
+            m.finance_export_payments_body(),
           )}
           <div class="flex min-w-0 flex-1 flex-col gap-4">
             <ExportRange
@@ -278,17 +285,17 @@
             />
             <div class="grid gap-3 sm:max-w-md sm:grid-cols-2">
               <Field.Root>
-                <Field.Label>Status</Field.Label>
+                <Field.Label>{m.finance_export_status()}</Field.Label>
                 <Select bind:value={payStatus} options={payStatusOptions} />
               </Field.Root>
               <Field.Root>
-                <Field.Label>Method</Field.Label>
+                <Field.Label>{m.finance_export_method()}</Field.Label>
                 <Select bind:value={payMethod} options={payMethodOptions} />
               </Field.Root>
             </div>
             {#if payHref}
               <Button href={payHref} download variant="outline" class="self-start"
-                ><Icon name="download" size={16} />Download CSV</Button
+                ><Icon name="download" size={16} />{m.finance_export_download_csv()}</Button
               >
             {/if}
           </div>
@@ -300,8 +307,8 @@
         <section class="flex flex-col gap-5 py-6 md:flex-row md:gap-10" aria-labelledby="exp-exp">
           {@render sectionHead(
             'exp-exp',
-            'Expenses',
-            'Spend by date, category and vendor. Approved and paid by default: what is in the books.',
+            m.finance_export_expenses_title(),
+            m.finance_export_expenses_body(),
           )}
           <div class="flex min-w-0 flex-1 flex-col gap-4">
             <ExportRange
@@ -313,12 +320,12 @@
               onchange={(from, to) => (expPick = { from, to })}
             />
             <Field.Root class="sm:max-w-64">
-              <Field.Label>Includes</Field.Label>
+              <Field.Label>{m.finance_export_includes()}</Field.Label>
               <Select bind:value={expStatus} options={expStatusOptions} />
             </Field.Root>
             {#if expHref}
               <Button href={expHref} download variant="outline" class="self-start"
-                ><Icon name="download" size={16} />Download CSV</Button
+                ><Icon name="download" size={16} />{m.finance_export_download_csv()}</Button
               >
             {/if}
           </div>
@@ -330,13 +337,13 @@
         <section class="flex flex-col gap-5 py-6 md:flex-row md:gap-10" aria-labelledby="exp-acc">
           {@render sectionHead(
             'exp-acc',
-            'Accounting software',
-            'Sales, payments, approved expenses and refunds as a file your software imports. Tally first; files stay downloadable.',
+            m.finance_export_accounting_title(),
+            m.finance_export_accounting_body(),
           )}
           <div class="flex min-w-0 flex-1 flex-col gap-4">
             {#if access.generate}
               <Field.Root class="sm:max-w-64">
-                <Field.Label>Software</Field.Label>
+                <Field.Label>{m.finance_export_software()}</Field.Label>
                 <Select
                   value={provider}
                   options={providerOptions}
@@ -352,36 +359,40 @@
                 onchange={(from, to) => (accPick = { from, to })}
               />
               <Button class="self-start" loading={generating} onclick={() => generate()}>
-                <Icon name="exports" size={16} />{generating ? 'Generating…' : 'Generate'}
+                <Icon name="exports" size={16} />{generating
+                  ? m.finance_export_generating()
+                  : m.finance_export_generate()}
               </Button>
               {#if generateError}
                 <Alert tone="destructive">{generateError}</Alert>
               {:else if generated && downloadable(generated)}
                 <Alert tone="success">
-                  {providerLabel(generated.provider)} file for {rangeLabel(
-                    generated.from,
-                    generated.to,
-                  )}
-                  is ready: {records(generated.recordCount)}.
+                  {m.finance_export_ready_alert({
+                    provider: providerLabel(generated.provider),
+                    range: rangeLabel(generated.from, generated.to),
+                    records: records(generated.recordCount),
+                  })}
                   <Button href={fileHref(generated)} download variant="link" size="sm" class="px-1"
-                    >Download</Button
+                    >{m.finance_export_download()}</Button
                   >
                 </Alert>
               {:else if generated?.status === 'generating'}
                 <Alert tone="info">
-                  Generating the {providerLabel(generated.provider)} file for {rangeLabel(
-                    generated.from,
-                    generated.to,
-                  )}. It appears in Recent files when it’s ready.
+                  {m.finance_export_generating_alert({
+                    provider: providerLabel(generated.provider),
+                    range: rangeLabel(generated.from, generated.to),
+                  })}
                 </Alert>
               {/if}
             {/if}
 
             <div class="flex flex-col gap-2 pt-2">
-              <h3 class="text-[0.8125rem] font-medium text-muted-foreground">Recent files</h3>
+              <h3 class="text-[0.8125rem] font-medium text-muted-foreground">
+                {m.finance_export_recent_files()}
+              </h3>
               {#if history.isPending}
                 <div class="divide-y border-y" aria-busy="true">
-                  <span class="sr-only">Loading recent files…</span>
+                  <span class="sr-only">{m.finance_export_loading_recent()}</span>
                   {#each [0, 1, 2] as i (i)}
                     <div class="flex items-center justify-between gap-4 py-3.5">
                       <div class="flex flex-col gap-1.5">
@@ -394,7 +405,7 @@
               {:else if history.isError && !history.data}
                 <ErrorState
                   level={4}
-                  title="Couldn’t load recent files"
+                  title={m.finance_export_recent_failed()}
                   message={history.error.message}
                   onRetry={() => history.refetch()}
                   class="items-start text-left"
@@ -404,11 +415,14 @@
                   icon="exports"
                   align="start"
                   level={4}
-                  title="No files yet"
-                  description="Generated files show here and stay downloadable."
+                  title={m.finance_export_no_files()}
+                  description={m.finance_export_no_files_body()}
                 />
               {:else if history.data}
-                <ul class="divide-y border-y text-[0.875rem]" aria-label="Recent accounting files">
+                <ul
+                  class="divide-y border-y text-[0.875rem]"
+                  aria-label={m.finance_export_recent_label()}
+                >
                   {#each history.data.exports as e (e.id)}
                     {@const st = STATUS[e.status] ?? STATUS.failed!}
                     <li class="flex items-center justify-between gap-4 py-3">
@@ -416,18 +430,25 @@
                         <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-foreground">
                           {providerLabel(e.provider)}
                           <span class="text-muted-foreground">· {rangeLabel(e.from, e.to)}</span>
-                          <Badge tone={st.tone}>{st.label}</Badge>
+                          <Badge tone={st.tone}>{st.label()}</Badge>
                         </span>
                         <span class="text-xs text-muted-foreground tabular-nums">
-                          {created(e.createdAt)}{e.createdByName ? ` by ${e.createdByName}` : ''}
+                          {e.createdByName
+                            ? m.finance_export_created_by({
+                                when: created(e.createdAt),
+                                name: e.createdByName,
+                              })
+                            : created(e.createdAt)}
                           {#if e.recordCount !== null}· {records(e.recordCount)}{/if}
                           {#if downloadable(e)}· {downloadCount(e)}{/if}
                         </span>
                         {#if e.status === 'failed' && e.error}
-                          <span class="text-xs text-destructive">Failed: {e.error}</span>
+                          <span class="text-xs text-destructive"
+                            >{m.finance_export_failed_reason({ error: e.error })}</span
+                          >
                         {:else if slow(e)}
                           <span class="text-xs text-warning-soft-foreground"
-                            >Taking longer than usual</span
+                            >{m.finance_export_slow()}</span
                           >
                         {/if}
                       </div>
@@ -437,10 +458,10 @@
                           download
                           variant="outline"
                           size="icon"
-                          aria-label="Download {providerLabel(e.provider)} file for {rangeLabel(
-                            e.from,
-                            e.to,
-                          )}"
+                          aria-label={m.finance_export_download_file({
+                            provider: providerLabel(e.provider),
+                            range: rangeLabel(e.from, e.to),
+                          })}
                           class="shrink-0 sm:hidden"><Icon name="download" size={16} /></Button
                         >
                         <Button
@@ -449,7 +470,7 @@
                           variant="outline"
                           size="sm"
                           class="min-h-11 shrink-0 max-sm:hidden"
-                          ><Icon name="download" size={16} />Download</Button
+                          ><Icon name="download" size={16} />{m.finance_export_download()}</Button
                         >
                       {:else if e.status === 'failed' && access.generate}
                         <Button
@@ -462,7 +483,11 @@
                               provider: e.provider as AccountingProviderId,
                               from: e.from,
                               to: e.to,
-                            })}><Icon name="refresh" size={16} />Generate again</Button
+                            })}
+                          ><Icon
+                            name="refresh"
+                            size={16}
+                          />{m.finance_export_generate_again()}</Button
                         >
                       {/if}
                     </li>
@@ -480,7 +505,7 @@
     <Sheet.Content side="right" class="flex w-[min(44rem,100%)] flex-col gap-0 p-0 max-sm:w-full">
       <Sheet.Header class="gap-1 border-b px-6 py-5">
         <Sheet.Title class="text-[1.25rem] leading-7 font-semibold tracking-tight"
-          >GST return</Sheet.Title
+          >{m.finance_export_gst_title()}</Sheet.Title
         >
         <Sheet.Description class="text-[0.8125rem] text-muted-foreground"
           >{rangeLabel(gstRange.from, gstRange.to)}</Sheet.Description
@@ -489,7 +514,7 @@
       <div class="flex-1 overflow-y-auto px-6 py-6">
         {#if preview.isPending}
           <div class="flex flex-col gap-10" aria-busy="true">
-            <span class="sr-only">Loading the return…</span>
+            <span class="sr-only">{m.finance_export_loading_return()}</span>
             <div class="flex flex-col gap-2">
               <Skeleton class="h-4 w-32" /><Skeleton class="h-10 w-48" />
             </div>
@@ -509,7 +534,7 @@
         {:else if preview.isError}
           <ErrorState
             level={3}
-            title="Couldn’t load the return"
+            title={m.finance_export_return_failed()}
             message={preview.error.message}
             onRetry={() => preview.refetch()}
             class="items-start text-left"
@@ -517,22 +542,29 @@
         {:else if preview.data}
           <FigureStrip
             class="mb-8"
-            label="GST return, {rangeLabel(gstRange.from, gstRange.to)}"
+            label={m.finance_export_return_label({ range: rangeLabel(gstRange.from, gstRange.to) })}
             lead={{
               id: 'net',
               label:
-                preview.data.netTaxLiability < 0 ? 'Adjustment carried forward' : 'Net GST payable',
+                preview.data.netTaxLiability < 0
+                  ? m.finance_export_carried_forward()
+                  : m.finance_export_net_gst(),
               value: signedMoney(Math.abs(preview.data.netTaxLiability), preview.data.currency),
-              hint: `${preview.data.orderCount} invoices · ${preview.data.creditNotes.count} credit notes`,
+              hint: m.finance_export_return_hint({
+                invoices: preview.data.orderCount,
+                notes: preview.data.creditNotes.count,
+              }),
             }}
           />
           <GstReturn summary={preview.data} level={3} idPrefix="preview" />
         {/if}
       </div>
       <Sheet.Footer class="border-t px-6 py-4">
-        <Button variant="outline" onclick={() => (previewOpen = false)}>Close</Button>
+        <Button variant="outline" onclick={() => (previewOpen = false)}>{m.common_close()}</Button>
         {#if gstHref}
-          <Button href={gstHref} download><Icon name="download" size={16} />Download CSV</Button>
+          <Button href={gstHref} download
+            ><Icon name="download" size={16} />{m.finance_export_download_csv()}</Button
+          >
         {/if}
       </Sheet.Footer>
     </Sheet.Content>

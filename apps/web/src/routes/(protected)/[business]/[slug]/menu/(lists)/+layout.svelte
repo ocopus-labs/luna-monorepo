@@ -4,6 +4,7 @@
   import { catalogPage, readOnlyReason } from '$lib/catalog/access';
   import CatalogTabs from '$lib/catalog/CatalogTabs.svelte';
   import type { LayoutProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   // The catalog's list pages share one title block and the section tabs, so
   // the h1 and the content edge line up on every tab.
@@ -13,7 +14,7 @@
 </script>
 
 {#if catalog}
-  <PageHeader title="Menu" class="pb-6 sm:pb-8" />
+  <PageHeader title={m.catalog_menu()} class="pb-6 sm:pb-8" />
   {#if readOnly}
     <p
       class="-mt-3 mb-6 flex max-w-xl items-start gap-2 text-sm leading-5 text-muted-foreground sm:-mt-5"

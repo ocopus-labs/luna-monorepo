@@ -21,6 +21,7 @@
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Add an item, empty or as a copy of another (`?from=<id>`, CAT-FR-14).
@@ -65,41 +66,46 @@
     }
     return new DraftForm<MenuItemDraft>(emptyItemDraft(presetCategory), menuItemDraftSchema());
   });
-  const title = $derived(fromId && source.data ? `Copy of ${source.data.name}` : 'New item');
+  const title = $derived(
+    fromId && source.data ? m.catalog_copy_of({ name: source.data.name }) : m.catalog_new_item(),
+  );
 </script>
 
-<svelte:head><title>{title} · Menu · {catalog.businessName}</title></svelte:head>
+<svelte:head
+  ><title>{m.catalog_head({ page: title, business: catalog.businessName })}</title></svelte:head
+>
 
-<EditorHeader {title} backHref="{catalog.base}/items" backLabel="Items" />
+<EditorHeader {title} backHref="{catalog.base}/items" backLabel={m.catalog_tab_items()} />
 
 {#if !catalog.access.editItems}
   <StateNotice
     icon="forbidden"
-    title="Only managers and owners add items"
-    body="Your role can view the menu. Ask a manager to add this item."
+    title={m.catalog_new_forbidden_title()}
+    body={m.catalog_new_forbidden_body()}
     href="{catalog.base}/items"
-    action="Back to items"
+    action={m.catalog_back_to_items()}
   />
 {:else if categories.isError || source.isError}
   <StateNotice
     icon="error"
-    title={source.isError ? "Couldn't load the item to copy" : "Couldn't load your categories"}
-    body="The editor needs them before it can save. Try again."
+    title={source.isError ? m.catalog_copy_failed() : m.catalog_categories_failed()}
+    body={m.catalog_editor_needs_before()}
   >
     {#snippet actions()}
       <Button
         variant="outline"
-        onclick={() => (source.isError ? source.refetch() : categories.refetch())}>Retry</Button
+        onclick={() => (source.isError ? source.refetch() : categories.refetch())}
+        >{m.common_retry()}</Button
       >
     {/snippet}
   </StateNotice>
 {:else if categories.isSuccess && categories.data.length === 0}
   <StateNotice
     icon="layers"
-    title="Add a category first"
-    body="Every item sits in a category, such as Starters or Drinks."
+    title={m.catalog_add_category_first()}
+    body={m.catalog_add_category_first_body()}
     href="{catalog.base}/categories?new=1"
-    action="Add a category"
+    action={m.catalog_add_a_category()}
   />
 {:else if form && categories.isSuccess}
   <ItemEditor

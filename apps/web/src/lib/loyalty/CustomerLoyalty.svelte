@@ -7,7 +7,6 @@
     formatPoints,
     generateLoyaltyReferral,
     loyaltyKeys,
-    loyaltyRowLabel,
     shortDay,
     toPresentedError,
     toSectionState,
@@ -29,6 +28,8 @@
   import SectionView from '$lib/section/SectionView.svelte';
   import type { CustomerLoyaltyAccess } from './access';
   import AdjustPointsDialog from './AdjustPointsDialog.svelte';
+  import { ledgerRowLabel } from './labels';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The profile's Loyalty section (customers-brief §5.2, cu09): the balance
@@ -108,7 +109,7 @@
     const why = r.type === 'adjust' && r.description ? ` · “${r.description}”` : '';
     return {
       id: r.id,
-      label: loyaltyRowLabel(r),
+      label: ledgerRowLabel(r),
       hint: `${when}${why}`,
       amount: formatPoints(r.points, { signed: true }),
       balance: formatPoints(r.balance),
@@ -117,8 +118,9 @@
 
   /** " · 320 pts to Gold", " · top tier", or nothing (server pointsToGo). */
   function tierNext(s: LoyaltySummary): string {
-    if (s.nextTier) return ` · ${formatPoints(s.nextTier.pointsToGo)} to ${s.nextTier.name}`;
-    return s.tier ? ' · top tier' : '';
+    if (s.nextTier)
+      return ` · ${m.loyalty_next_tier({ points: formatPoints(s.nextTier.pointsToGo), tier: s.nextTier.name })}`;
+    return s.tier ? ` · ${m.loyalty_top_tier()}` : '';
   }
 
   let adjustOpen = $state(false);
@@ -130,7 +132,7 @@
       await queryClient.invalidateQueries({
         queryKey: loyaltyKeys.referral(businessId, customerId),
       });
-      toast.success('Referral code created');
+      toast.success(m.loyalty_referral_created());
     } catch (e) {
       toast.error(toPresentedError(e).message);
     } finally {
@@ -141,19 +143,19 @@
 
 <section class="flex flex-col gap-3 px-6 py-5" aria-labelledby="cus-loyalty-h">
   <div class="flex min-h-9 items-center justify-between gap-3">
-    <h3 id="cus-loyalty-h" class="text-sm font-semibold text-foreground">Loyalty</h3>
+    <h3 id="cus-loyalty-h" class="text-sm font-semibold text-foreground">{m.loyalty_title()}</h3>
     {#if access.adjust && !erased && summary.isSuccess}
       <Button variant="outline" size="sm" onclick={() => (adjustOpen = true)}
-        ><Icon name="tune" size={16} />Adjust</Button
+        ><Icon name="tune" size={16} />{m.loyalty_adjust()}</Button
       >
     {/if}
   </div>
 
   <SectionView
     state={summarySection}
-    noun="loyalty points"
+    noun={m.loyalty_noun_points()}
     level={3}
-    featureLabel="Loyalty"
+    featureLabel={m.loyalty_title()}
     onRetry={() => summary.refetch()}
     retrying={summary.isFetching}
   >
@@ -177,32 +179,34 @@
             {formatPoints(s.balance)}
           </p>
           <p class="text-sm text-muted-foreground tabular-nums">
-            <span class="font-medium text-foreground">{s.tier?.name ?? 'No tier yet'}</span
+            <span class="font-medium text-foreground">{s.tier?.name ?? m.loyalty_no_tier()}</span
             >{tierNext(s)}
           </p>
           {#if s.expiring && s.expiring.points > 0}
             <p class="flex items-center gap-1.5 text-sm text-warning-soft-foreground tabular-nums">
-              <Icon name="time" size={16} />{formatPoints(s.expiring.points)} expire on {shortDay(
-                s.expiring.on,
-              )}
+              <Icon name="time" size={16} />{m.loyalty_expire_on({
+                points: formatPoints(s.expiring.points),
+                day: shortDay(s.expiring.on),
+              })}
             </p>
           {/if}
         </div>
 
         <dl class="divide-y border-y text-[0.9375rem]">
           <div class="flex min-h-11 items-center justify-between gap-4 py-1.5">
-            <dt class="text-muted-foreground">Earned in total</dt>
+            <dt class="text-muted-foreground">{m.loyalty_earned_total()}</dt>
             <dd class="text-foreground tabular-nums">{formatPoints(s.lifetimePoints)}</dd>
           </div>
           {#if !erased}
             <div class="flex min-h-11 items-center justify-between gap-4 py-1.5">
-              <dt class="text-muted-foreground">Referral code</dt>
+              <dt class="text-muted-foreground">{m.loyalty_referral_code()}</dt>
               <dd class="flex min-w-0 items-center gap-1 text-right text-foreground">
                 {#if referral.isPending}
                   <Skeleton class="h-4 w-24" />
                 {:else if referral.isError}
-                  <span class="text-sm text-muted-foreground">Couldn’t load</span>
-                  <Button variant="ghost" size="sm" onclick={() => referral.refetch()}>Retry</Button
+                  <span class="text-sm text-muted-foreground">{m.loyalty_couldnt_load()}</span>
+                  <Button variant="ghost" size="sm" onclick={() => referral.refetch()}
+                    >{m.common_retry()}</Button
                   >
                 {:else if referral.data}
                   <span class="font-mono tracking-wide" data-testid="referral-code"
@@ -210,17 +214,17 @@
                   >
                   <CopyButton
                     value={referral.data.referralCode}
-                    aria-label="Copy referral code"
+                    aria-label={m.loyalty_copy_referral()}
                     variant="ghost"
                     size="sm"
                     class="shrink-0 px-2"
                   />
                 {:else if access.generateReferral}
                   <Button variant="outline" size="sm" disabled={generating} onclick={generate}
-                    >{generating ? 'Creating…' : 'Generate'}</Button
+                    >{generating ? m.loyalty_creating() : m.loyalty_generate()}</Button
                   >
                 {:else}
-                  <span class="text-muted-foreground">None yet</span>
+                  <span class="text-muted-foreground">{m.loyalty_none_yet()}</span>
                 {/if}
               </dd>
             </div>
@@ -229,7 +233,7 @@
 
         <SectionView
           state={ledgerSection}
-          noun="the points history"
+          noun={m.loyalty_noun_history()}
           level={3}
           onRetry={() => ledger.refetch()}
           retrying={ledger.isFetching}
@@ -241,14 +245,18 @@
           {/snippet}
           {#snippet empty()}
             <p class="text-sm text-muted-foreground">
-              No points yet. They’re earned on completed orders.
+              {m.loyalty_history_empty()}
             </p>
           {/snippet}
           {#snippet data(l)}
             <div class="flex flex-col gap-1">
               <LedgerTable
-                caption="Points history"
-                columns={{ label: 'What', amount: 'Points', balance: 'Balance' }}
+                caption={m.loyalty_history_caption()}
+                columns={{
+                  label: m.loyalty_col_what(),
+                  amount: m.loyalty_points(),
+                  balance: m.loyalty_col_balance(),
+                }}
                 rows={[...l.transactions, ...older].map(toRow)}
                 class="text-sm"
               />
@@ -258,7 +266,8 @@
                   size="sm"
                   class="self-start"
                   disabled={loadingMore}
-                  onclick={showMore}>{loadingMore ? 'Loading…' : 'Show more'}</Button
+                  onclick={showMore}
+                  >{loadingMore ? m.loyalty_loading_more() : m.loyalty_show_more()}</Button
                 >
               {/if}
             </div>

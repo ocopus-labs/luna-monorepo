@@ -7,6 +7,7 @@
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { Alert, Button, Dialog, Field, Input, toast } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import type { CustomersPage } from './access';
 
   /**
@@ -43,7 +44,7 @@
     try {
       await eraseCustomer(client, p.businessId, customer.id, typed);
       await invalidateCustomers(queryClient, p.businessId);
-      toast.success('Personal data erased');
+      toast.success(m.cust_erase_toast());
       open = false;
     } catch (e) {
       failure = toPresentedError(e).message;
@@ -56,34 +57,32 @@
 <Dialog.Root bind:open>
   <Dialog.Content class="w-[min(32rem,calc(100%-2rem))]">
     <Dialog.Header>
-      <Dialog.Title>Erase {customer.name}?</Dialog.Title>
-      <Dialog.Description>This can’t be undone.</Dialog.Description>
+      <Dialog.Title>{m.cust_erase_title({ name: customer.name })}</Dialog.Title>
+      <Dialog.Description>{m.cust_erase_cant_undo()}</Dialog.Description>
     </Dialog.Header>
     {#if failure}<Alert tone="destructive">{failure}</Alert>{/if}
     <div class="grid gap-4 text-sm sm:grid-cols-2">
       <div class="flex flex-col gap-1.5">
-        <p class="font-medium text-foreground">Removed</p>
+        <p class="font-medium text-foreground">{m.cust_erase_removed()}</p>
         <p class="leading-5 text-muted-foreground">
-          Name, phone, email, address, GSTIN, notes, tags, marketing consent and any points
-          balance. Copies on their orders and receipts are blanked too.
+          {m.cust_erase_removed_body()}
         </p>
       </div>
       <div class="flex flex-col gap-1.5">
-        <p class="font-medium text-foreground">Kept</p>
+        <p class="font-medium text-foreground">{m.cust_erase_kept()}</p>
         <p class="leading-5 text-muted-foreground">
-          Their orders and invoices, shown as “Erased customer”, because GST records must be
-          kept. The consent history stays, without anything that identifies them.
+          {m.cust_erase_kept_body()}
         </p>
       </div>
     </div>
     <Field.Root>
-      <Field.Label>Type {customer.name} to confirm</Field.Label>
+      <Field.Label>{m.cust_erase_type_to_confirm({ name: customer.name })}</Field.Label>
       <Input bind:value={typed} autocomplete="off" spellcheck={false} />
     </Field.Root>
     <Dialog.Footer>
-      <Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
+      <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
       <Button variant="destructive" loading={busy} disabled={!matches} onclick={erase}
-        >Erase personal data</Button
+        >{m.cust_erase_confirm()}</Button
       >
     </Dialog.Footer>
   </Dialog.Content>

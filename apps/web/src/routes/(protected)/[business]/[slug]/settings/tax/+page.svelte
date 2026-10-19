@@ -7,6 +7,7 @@
     saveTaxSettingsView,
     settingsKeys,
     toPresentedError,
+    uiDateLocale,
     unknownRegime,
     validateTaxNumber,
     type TaxSettingsView,
@@ -20,7 +21,10 @@
     INVOICE_PREFIX_MAX_LENGTH,
     isValidInvoicePrefix,
   } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
   import { Alert, Badge, Button, Field, Icon, Input, Select, Switch } from '@ocopus/ui';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
@@ -53,7 +57,9 @@
     queryFn: () => fetchTaxRegimes(ws.client, ws.businessId),
     staleTime: 0,
   }));
-  const gst = $derived(offeredRegimes(regimes.data ?? []).find((r) => r.id === 'gst_india') ?? null);
+  const gst = $derived(
+    offeredRegimes(regimes.data ?? []).find((r) => r.id === 'gst_india') ?? null,
+  );
   const rateOptions = $derived(
     (gst?.standardRates.length ? gst.standardRates : [0, 5, 12, 18, 28]).map((r) => ({
       value: String(r),
@@ -61,21 +67,14 @@
     })),
   );
 
-  const MONTHS = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-  const monthOptions = MONTHS.map((m, i) => ({ value: String(i + 1), label: m }));
+  // Month names in the UI language (Western digits), for the financial year start.
+  const monthOptions = $derived.by(() => {
+    const fmt = new Intl.DateTimeFormat(uiDateLocale(), { month: 'long', timeZone: 'UTC' });
+    return Array.from({ length: 12 }, (_, i) => ({
+      value: String(i + 1),
+      label: fmt.format(new Date(Date.UTC(2026, i, 1))),
+    }));
+  });
   const stateOptions = INDIAN_STATES.map((s) => ({ value: s.gstCode, label: s.name }));
   const stateName = (code: string) => INDIAN_STATES.find((s) => s.gstCode === code)?.name ?? '';
 
@@ -116,26 +115,29 @@
    * from it) and is only sent back when the owner changes it.
    */
   const storedPrefix = $derived(tax.data?.invoicePrefix || DEFAULT_INVOICE_PREFIX);
-  const prefixChanged = (d: Gst) => (d.invoicePrefix.trim() || DEFAULT_INVOICE_PREFIX) !== storedPrefix;
+  const prefixChanged = (d: Gst) =>
+    (d.invoicePrefix.trim() || DEFAULT_INVOICE_PREFIX) !== storedPrefix;
 
   const forms = new PageForms();
   const gstForm = forms.add(
     new SectionForm<Gst>({
-      label: 'GST',
+      label: m.settings_tax_gst,
       seed: () => (tax.data ? toGst(tax.data) : null),
       editable: () => writable,
       validate: (d) => {
         const e: Record<string, string> = {};
         if (!d.enabled) return e;
         if (unknownRegime({ enabled: true, regime: d.regime }))
-          e.regime = `Unknown tax regime '${d.regime}'. Choose GST.`;
+          e.regime = m.settings_tax_unknown_regime({ regime: d.regime });
         const gstin = d.registrationNumber.trim();
-        if (gstin && !GSTIN_PATTERN.test(gstin))
-          e.registrationNumber = 'Enter the 15-character GSTIN, for example 29ABCDE1234F1Z5.';
-        if (d.legalName.length > 255) e.legalName = 'Keep it to 255 characters.';
-        if (!d.regionCode) e.regionCode = 'Choose the state you are registered in.';
-        if (prefixChanged(d) && !isValidInvoicePrefix(d.invoicePrefix.trim() || DEFAULT_INVOICE_PREFIX))
-          e.invoicePrefix = `Use 1 to ${INVOICE_PREFIX_MAX_LENGTH} letters or numbers, with no spaces or symbols, not starting with 0.`;
+        if (gstin && !GSTIN_PATTERN.test(gstin)) e.registrationNumber = m.settings_tax_err_gstin();
+        if (d.legalName.length > 255) e.legalName = m.settings_err_max_chars({ max: 255 });
+        if (!d.regionCode) e.regionCode = m.settings_tax_err_state();
+        if (
+          prefixChanged(d) &&
+          !isValidInvoicePrefix(d.invoicePrefix.trim() || DEFAULT_INVOICE_PREFIX)
+        )
+          e.invoicePrefix = m.settings_tax_err_prefix({ max: INVOICE_PREFIX_MAX_LENGTH });
         return e;
       },
       save: async (d) => {
@@ -185,16 +187,17 @@
   const RATE = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
   const chargeForm = forms.add(
     new SectionForm<Charge>({
-      label: 'Service charge',
+      label: m.settings_tax_service_charge,
       seed: () =>
         business.data
-          ? { percent: business.data.serviceCharge === null ? '' : String(business.data.serviceCharge) }
+          ? {
+              percent:
+                business.data.serviceCharge === null ? '' : String(business.data.serviceCharge),
+            }
           : null,
       editable: () => access.defaultsWrite && writable,
       validate: (d): Record<string, string> =>
-        RATE.test(d.percent.trim())
-          ? {}
-          : { percent: 'Enter a percentage from 0 to 100, up to 2 decimals. Use 0 for none.' },
+        RATE.test(d.percent.trim()) ? {} : { percent: m.settings_tax_err_percent() },
       save: async (d) => {
         const saved = await saveBusinessSettings(ws.client, ws.businessId, {
           serviceCharge: Number(d.percent.trim()),
@@ -222,8 +225,8 @@
         registrationNumber: value,
       });
       check = r.valid
-        ? { ok: true, text: 'Valid GSTIN' }
-        : { ok: false, text: r.error ?? 'Not a valid GSTIN' };
+        ? { ok: true, text: m.settings_tax_valid_gstin() }
+        : { ok: false, text: r.error ?? m.settings_tax_invalid_gstin() };
     } catch (error) {
       check = { ok: false, text: toPresentedError(error).message };
     } finally {
@@ -237,7 +240,8 @@
 
   function setState(code: string) {
     if (!gstForm.draft) return;
-    const follow = !gstForm.draft.placeOfSupply || gstForm.draft.placeOfSupply === gstForm.draft.regionCode;
+    const follow =
+      !gstForm.draft.placeOfSupply || gstForm.draft.placeOfSupply === gstForm.draft.regionCode;
     gstForm.draft.regionCode = code;
     if (follow) gstForm.draft.placeOfSupply = code;
   }
@@ -270,12 +274,12 @@
   );
 </script>
 
-<svelte:head><title>Tax and charges · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title>{m.settings_head({ section: m.settings_rail_tax(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
+>
 
-<PageHeader
-  title="Tax and charges"
-  lead="GST on every bill and the service charge on POS orders."
-/>
+<PageHeader title={m.settings_rail_tax()} lead={m.settings_tax_lead()} />
 
 {#if tax.data || business.data}
   <div class="pb-8">
@@ -283,19 +287,17 @@
   </div>
 {/if}
 
-<SettingsBlock
-  id="gst"
-  title="GST"
-  description="Your GST registration, printed on every invoice. Items with their own rate keep it."
->
+<SettingsBlock id="gst" title={m.settings_tax_gst()} description={m.settings_tax_gst_desc()}>
   {#snippet aside()}
     {#if tax.data}
-      <Badge tone={tax.data.enabled ? 'success' : 'neutral'}>{tax.data.enabled ? 'On' : 'Off'}</Badge>
+      <Badge tone={tax.data.enabled ? 'success' : 'neutral'}
+        >{tax.data.enabled ? m.settings_on() : m.settings_off()}</Badge
+      >
     {/if}
   {/snippet}
   {#if tax.isError}
     <SectionError
-      what="your GST settings"
+      what={m.settings_tax_noun_gst()}
       message={toPresentedError(tax.error).message}
       onRetry={() => tax.refetch()}
       retrying={tax.isFetching}
@@ -305,13 +307,16 @@
   {:else if !gstForm.editable}
     {@const d = gstForm.draft}
     <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-      <ReadOnlyRow label="GST" value={d.enabled ? 'Collecting GST' : 'Not collecting tax'} />
+      <ReadOnlyRow
+        label={m.settings_tax_gst()}
+        value={d.enabled ? m.settings_tax_collecting() : m.settings_tax_not_collecting()}
+      />
       {#if d.enabled}
-        <ReadOnlyRow label="GSTIN" value={d.registrationNumber} />
-        <ReadOnlyRow label="Legal name" value={d.legalName} />
-        <ReadOnlyRow label="State" value={stateName(d.regionCode)} />
-        <ReadOnlyRow label="Default rate" value="{d.defaultTaxRate}%" />
-        <ReadOnlyRow label="Invoice numbers" value={example} />
+        <ReadOnlyRow label={m.settings_tax_gstin()} value={d.registrationNumber} />
+        <ReadOnlyRow label={m.settings_tax_legal_name()} value={d.legalName} />
+        <ReadOnlyRow label={m.settings_tax_state()} value={stateName(d.regionCode)} />
+        <ReadOnlyRow label={m.settings_tax_default_rate()} value="{d.defaultTaxRate}%" />
+        <ReadOnlyRow label={m.settings_tax_invoice_numbers()} value={example} />
       {/if}
     </div>
     <ReadOnlyNote text={MANAGERS_PLUS} />
@@ -319,21 +324,27 @@
     {@const d = gstForm.draft}
     <ConflictAlert form={gstForm} />
     {#if stored && d.regime === stored}
-      <Alert tone="destructive" title="Unknown tax regime '{stored}'. Choose GST." role="alert">
-        This regime isn't offered here, so nothing can be saved until you switch to GST.
+      <Alert
+        tone="destructive"
+        title={m.settings_tax_unknown_regime({ regime: stored })}
+        role="alert"
+      >
+        {m.settings_tax_unknown_regime_body()}
         {#snippet actions()}
-          <Button variant="outline" size="sm" onclick={() => (d.regime = 'gst_india')}>Use GST</Button>
+          <Button variant="outline" size="sm" onclick={() => (d.regime = 'gst_india')}
+            >{m.settings_tax_use_gst()}</Button
+          >
         {/snippet}
       </Alert>
     {/if}
 
     <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
       <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Field.Label class="text-sm font-medium text-foreground">Charge GST</Field.Label>
+        <Field.Label class="text-sm font-medium text-foreground"
+          >{m.settings_tax_charge_gst()}</Field.Label
+        >
         <Field.Description>
-          {d.enabled
-            ? 'GST is added to POS, online and QR orders.'
-            : 'Off. The flat rate in General applies, if any.'}
+          {d.enabled ? m.settings_tax_charge_on() : m.settings_tax_charge_off()}
         </Field.Description>
       </div>
       <Switch bind:checked={d.enabled} class="mt-0.5" />
@@ -343,10 +354,13 @@
       <div class="flex flex-col gap-5 border-t pt-5">
         <div class="flex flex-col gap-2">
           <Field.Root invalid={!!ge.registrationNumber}>
-            <Field.Label>{gst?.registrationLabel ?? 'GSTIN'}</Field.Label>
+            <Field.Label>{gst?.registrationLabel ?? m.settings_tax_gstin()}</Field.Label>
             <div class="flex max-w-md gap-2">
               <Input
-                bind:value={() => d.registrationNumber, (v) => (d.registrationNumber = String(v ?? '').toUpperCase())}
+                bind:value={
+                  () => d.registrationNumber,
+                  (v) => (d.registrationNumber = String(v ?? '').toUpperCase())
+                }
                 maxlength={15}
                 autocapitalize="characters"
                 spellcheck={false}
@@ -356,10 +370,10 @@
                 variant="outline"
                 loading={checking}
                 disabled={!d.registrationNumber.trim()}
-                onclick={validateGstin}>Validate</Button
+                onclick={validateGstin}>{m.settings_tax_validate()}</Button
               >
             </div>
-            <Field.Description>Leave empty if you aren't registered yet.</Field.Description>
+            <Field.Description>{m.settings_tax_gstin_empty_hint()}</Field.Description>
             <Field.Error message={ge.registrationNumber} />
           </Field.Root>
           {#if check}
@@ -376,62 +390,79 @@
         </div>
 
         <Field.Root invalid={!!ge.legalName}>
-          <Field.Label>Legal name</Field.Label>
+          <Field.Label>{m.settings_tax_legal_name()}</Field.Label>
           <Input bind:value={d.legalName} maxlength={255} autocomplete="organization" />
-          <Field.Description>As on your GST certificate.</Field.Description>
+          <Field.Description>{m.settings_tax_legal_name_hint()}</Field.Description>
           <Field.Error message={ge.legalName} />
         </Field.Root>
 
         <div class="grid gap-5 sm:grid-cols-2">
           <Field.Root invalid={!!ge.regionCode} required>
-            <Field.Label>State of registration</Field.Label>
+            <Field.Label>{m.settings_tax_state_reg()}</Field.Label>
             <Select
               options={stateOptions}
-              placeholder="Choose a state"
+              placeholder={m.settings_tax_choose_state()}
               bind:value={() => d.regionCode, setState}
             />
             <Field.Error message={ge.regionCode} />
           </Field.Root>
           <Field.Root>
-            <Field.Label>Place of supply</Field.Label>
-            <Select options={stateOptions} placeholder="Same as the state" bind:value={d.placeOfSupply} />
+            <Field.Label>{m.settings_tax_place_of_supply()}</Field.Label>
+            <Select
+              options={stateOptions}
+              placeholder={m.settings_tax_same_state_ph()}
+              bind:value={d.placeOfSupply}
+            />
             <Field.Description>
-              {interState ? 'Other state: IGST on each bill.' : 'Same state: CGST + SGST on each bill.'}
+              {interState ? m.settings_tax_inter_state() : m.settings_tax_intra_state()}
             </Field.Description>
           </Field.Root>
         </div>
 
         <div class="grid gap-5 sm:grid-cols-2">
           <Field.Root>
-            <Field.Label>Default GST rate</Field.Label>
+            <Field.Label>{m.settings_tax_default_gst_rate()}</Field.Label>
             <Select options={rateOptions} bind:value={d.defaultTaxRate} />
-                      </Field.Root>
+          </Field.Root>
           <Field.Root>
-            <Field.Label>Financial year starts</Field.Label>
+            <Field.Label>{m.settings_tax_fy_starts()}</Field.Label>
             <Select options={monthOptions} bind:value={d.financialYearStart} />
           </Field.Root>
         </div>
 
         {#if storedPreview}
-          <Alert tone="warning" title="Choose a new invoice prefix" role="status">
-            GST invoice numbers can be at most {INVOICE_NUMBER_MAX_LENGTH} characters.
-            {#if storedPreview.format === 'compact'}
-              New invoices use <span class="font-mono">{storedPreview.derivedPrefix}</span> instead of
-              <span class="font-mono">{storedPrefix}</span>, for example
-              <span class="font-mono">{storedPreview.thisYear}</span>.
-            {:else}
-              From {storedPreview.nextFinancialYear}, new invoices will use
-              <span class="font-mono">{storedPreview.derivedPrefix}</span> instead of
-              <span class="font-mono">{storedPrefix}</span>, for example
-              <span class="font-mono">{storedPreview.nextYear}</span>.
-            {/if}
-            Invoices you've already issued keep their numbers. Enter up to {INVOICE_PREFIX_MAX_LENGTH} letters or
-            numbers below to choose your own.
+          <Alert tone="warning" title={m.settings_tax_new_prefix_title()} role="status">
+            {m.settings_tax_prefix_limit({ max: INVOICE_NUMBER_MAX_LENGTH })}
+            <RichText
+              text={storedPreview.format === 'compact'
+                ? m.settings_tax_prefix_compact({
+                    derived: slot('derived'),
+                    stored: slot('stored'),
+                    example: slot('example'),
+                  })
+                : m.settings_tax_prefix_next_fy({
+                    fy: String(storedPreview.nextFinancialYear ?? ''),
+                    derived: slot('derived'),
+                    stored: slot('stored'),
+                    example: slot('example'),
+                  })}
+            >
+              {#snippet part(name)}<span class="font-mono"
+                  >{name === 'derived'
+                    ? storedPreview.derivedPrefix
+                    : name === 'stored'
+                      ? storedPrefix
+                      : storedPreview.format === 'compact'
+                        ? storedPreview.thisYear
+                        : storedPreview.nextYear}</span
+                >{/snippet}
+            </RichText>
+            {m.settings_tax_prefix_keep({ max: INVOICE_PREFIX_MAX_LENGTH })}
           </Alert>
         {/if}
 
         <Field.Root invalid={!!ge.invoicePrefix}>
-          <Field.Label>Invoice prefix</Field.Label>
+          <Field.Label>{m.settings_tax_invoice_prefix()}</Field.Label>
           <Input
             bind:value={d.invoicePrefix}
             maxlength={legacyPrefix && !prefixChanged(d) ? undefined : INVOICE_PREFIX_MAX_LENGTH}
@@ -440,39 +471,67 @@
             class="max-w-40 font-mono"
           />
           <Field.Description>
-            Up to {INVOICE_PREFIX_MAX_LENGTH} letters or numbers. GST limits invoice numbers to
-            {INVOICE_NUMBER_MAX_LENGTH} characters. This financial year they look like
-            <span class="font-mono text-foreground">{example}</span>{#if preview?.nextYear}; from
-              {preview.nextFinancialYear}, like <span class="font-mono text-foreground">{preview.nextYear}</span>{/if}.
+            {m.settings_tax_prefix_hint({
+              max: INVOICE_PREFIX_MAX_LENGTH,
+              total: INVOICE_NUMBER_MAX_LENGTH,
+            })}
+            <RichText
+              text={preview?.nextYear
+                ? m.settings_tax_prefix_both_years({
+                    example: slot('example'),
+                    fy: String(preview.nextFinancialYear ?? ''),
+                    next: slot('next'),
+                  })
+                : m.settings_tax_prefix_this_year({ example: slot('example') })}
+            >
+              {#snippet part(name)}<span class="font-mono text-foreground"
+                  >{name === 'next' ? preview?.nextYear : example}</span
+                >{/snippet}
+            </RichText>
           </Field.Description>
           <Field.Error message={ge.invoicePrefix} />
         </Field.Root>
 
         <ul class="flex flex-col divide-y border-y">
           <li class="py-4">
-            <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
+            <Field.Root
+              orientation="horizontal"
+              class="flex-nowrap items-start justify-between gap-6"
+            >
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Field.Label class="text-sm font-medium text-foreground">Composition scheme</Field.Label>
-                <Field.Description>You pay a fixed rate on turnover and don't charge GST separately.</Field.Description>
+                <Field.Label class="text-sm font-medium text-foreground"
+                  >{m.settings_tax_composition()}</Field.Label
+                >
+                <Field.Description>{m.settings_tax_composition_hint()}</Field.Description>
               </div>
               <Switch bind:checked={d.compositionScheme} class="mt-0.5" />
             </Field.Root>
           </li>
           <li class="py-4">
-            <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
+            <Field.Root
+              orientation="horizontal"
+              class="flex-nowrap items-start justify-between gap-6"
+            >
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Field.Label class="text-sm font-medium text-foreground">E-invoicing</Field.Label>
-                <Field.Description>Generate and check e-invoices from each order.</Field.Description>
+                <Field.Label class="text-sm font-medium text-foreground"
+                  >{m.settings_tax_einvoicing()}</Field.Label
+                >
+                <Field.Description>{m.settings_tax_einvoicing_hint()}</Field.Description>
               </div>
               <Switch bind:checked={d.eInvoiceEnabled} class="mt-0.5" />
             </Field.Root>
           </li>
           {#if d.eInvoiceEnabled}
             <li class="py-4 sm:pl-6">
-              <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
+              <Field.Root
+                orientation="horizontal"
+                class="flex-nowrap items-start justify-between gap-6"
+              >
                 <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <Field.Label class="text-sm font-medium text-foreground">Generate automatically</Field.Label>
-                  <Field.Description>Create the e-invoice when a B2B order is paid.</Field.Description>
+                  <Field.Label class="text-sm font-medium text-foreground"
+                    >{m.settings_tax_auto()}</Field.Label
+                  >
+                  <Field.Description>{m.settings_tax_auto_hint()}</Field.Description>
                 </div>
                 <Switch bind:checked={d.autoGenerateEinvoice} class="mt-0.5" />
               </Field.Root>
@@ -482,19 +541,19 @@
       </div>
     {/if}
     <p class="text-sm text-muted-foreground">
-      Orders placed before a change keep the tax they were priced with.
+      {m.settings_tax_keep_priced()}
     </p>
   {/if}
 </SettingsBlock>
 
 <SettingsBlock
   id="service-charge"
-  title="Service charge"
-  description="A percentage added to POS bills. Online and QR orders carry no service charge."
+  title={m.settings_tax_service_charge()}
+  description={m.settings_tax_service_desc()}
 >
   {#if business.isError}
     <SectionError
-      what="the service charge"
+      what={m.settings_tax_noun_service()}
       message={toPresentedError(business.error).message}
       onRetry={() => business.refetch()}
       retrying={business.isFetching}
@@ -503,18 +562,18 @@
     <FormSkeleton rows={1} />
   {:else if !chargeForm.editable}
     <ReadOnlyRow
-      label="Service charge"
+      label={m.settings_tax_service_charge()}
       value={chargeForm.draft.percent === ''
-        ? 'Not decided yet'
+        ? m.settings_tax_not_decided()
         : chargeForm.draft.percent === '0'
-          ? 'No service charge'
+          ? m.settings_tax_no_service()
           : `${chargeForm.draft.percent}%`}
     />
     <ReadOnlyNote text={MANAGERS_PLUS} />
   {:else}
     <ConflictAlert form={chargeForm} />
     <Field.Root invalid={!!ce.percent}>
-      <Field.Label>Service charge (%)</Field.Label>
+      <Field.Label>{m.settings_tax_service_pct()}</Field.Label>
       <Input
         bind:value={chargeForm.draft.percent}
         inputmode="decimal"
@@ -522,14 +581,14 @@
         class="max-w-32"
       />
       <Field.Description>
-        Added to POS bills after discounts and taxed with the order. Enter 0 for none.
+        {m.settings_tax_service_hint()}
       </Field.Description>
       <Field.Error message={ce.percent} />
     </Field.Root>
     {#if business.data?.serviceCharge === null}
       <p class="flex items-center gap-2 text-sm text-warning-soft-foreground">
         <Icon name="warning" size={16} />
-        Not decided yet. Save 0 if you don't charge one.
+        {m.settings_tax_not_decided_note()}
       </p>
     {/if}
   {/if}

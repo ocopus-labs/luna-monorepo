@@ -12,6 +12,7 @@
     toPresentedError,
     type PendingApproval,
   } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { Alert, Button, Dialog, Field, Icon, PasswordInput } from '@ocopus/ui';
   import { confirmOnDevice } from '$lib/device/owner-lock.svelte';
   import { deviceProfile } from '$lib/device/profile.svelte';
@@ -72,19 +73,22 @@
 
   const left = $derived(request ? secondsUntil(request.expiresAt, now) : 0);
   const expired = $derived(!!request && left === 0);
-  const m = (v: number) => formatMoney(v, request?.order?.currency ?? currency);
-  const what = $derived(request ? discountWords(request.discount, m) : '');
+  const money = (v: number) => formatMoney(v, request?.order?.currency ?? currency);
+  const what = $derived(request ? discountWords(request.discount, money) : '');
   const amount = $derived(
     request && request.discount.type === 'percentage' && request.discount.amount !== null
-      ? m(request.discount.amount)
+      ? money(request.discount.amount)
       : null,
   );
   const subtotalWords = $derived(
     request && request.subtotal !== null
       ? request.subtotalSource === 'order'
-        ? `Order ${request.order?.orderNumber.split('-').at(-1) ?? ''} · subtotal ${m(request.subtotal)}`
-        : `A new sale at the till · subtotal ${m(request.subtotal)}`
-      : 'A new sale at the till',
+        ? m.dash_approval_subtotal_order({
+            number: request.order?.orderNumber.split('-').at(-1) ?? '',
+            amount: money(request.subtotal),
+          })
+        : m.dash_approval_subtotal_new({ amount: money(request.subtotal) })
+      : m.dash_approval_new_sale(),
   );
 
   function closedMessage(failure: unknown): string | null {
@@ -92,15 +96,13 @@
     if (failure.code === 'MANAGER_APPROVAL_REQUEST_CLOSED') {
       const status = (failure.details as { status?: string } | undefined)?.status;
       return status === 'expired'
-        ? 'This request expired before it was answered. The till can ask again.'
+        ? m.dash_approval_closed_expired()
         : status === 'cancelled'
-          ? 'The till withdrew this request.'
-          : 'Someone else already answered this request.';
+          ? m.dash_approval_closed_cancelled()
+          : m.dash_approval_closed_answered();
     }
-    if (failure.code === 'MANAGER_APPROVAL_REQUEST_NOT_FOUND')
-      return 'This request is no longer here.';
-    if (failure.code === 'MANAGER_APPROVAL_ORDER_CLOSED')
-      return 'The order was closed before you answered, so there’s nothing to approve.';
+    if (failure.code === 'MANAGER_APPROVAL_REQUEST_NOT_FOUND') return m.dash_approval_not_found();
+    if (failure.code === 'MANAGER_APPROVAL_ORDER_CLOSED') return m.dash_approval_order_closed();
     return null;
   }
 
@@ -112,7 +114,10 @@
     let method: 'device' | 'password' = 'password';
     if (!askPassword) {
       const ok = await confirmOnDevice(
-        `${what} · asked by ${request.requestedBy.name ?? 'the till'}`,
+        m.dash_approval_device_prompt({
+          what,
+          name: request.requestedBy.name ?? m.dash_approval_the_till(),
+        }),
       );
       if (ok === false) return; // Cancelled the prompt: nothing sent.
       if (ok === null) {
@@ -121,7 +126,7 @@
       }
       method = 'device';
     } else if (!password) {
-      passwordError = 'Enter your password';
+      passwordError = m.dash_approval_enter_password();
       return;
     }
     busy = 'approve';
@@ -136,10 +141,10 @@
       const closed = closedMessage(failure);
       if (closed) gone = closed;
       else if (failure instanceof ApiError && failure.code === 'REAUTH_FAILED') {
-        passwordError = 'That password isn’t right';
+        passwordError = m.dash_approval_wrong_password();
       } else if (failure instanceof ApiError && failure.code === 'REAUTH_REQUIRED') {
         askPassword = true;
-        error = 'Confirm with your password to approve.';
+        error = m.dash_approval_confirm_password();
       } else error = toPresentedError(failure).message;
     } finally {
       busy = null;
@@ -173,11 +178,12 @@
   <Dialog.Content class="max-w-lg gap-6">
     {#if request}
       <Dialog.Header class="gap-1 pr-10 text-left">
-        <Dialog.Title class="text-lg">Approve a discount?</Dialog.Title>
+        <Dialog.Title class="text-lg">{m.dash_approval_title()}</Dialog.Title>
         <Dialog.Description>
-          {request.requestedBy.name ?? 'A cashier'} asked at {formatTime(request.createdAt, {
-            timeZone,
-          })}.
+          {m.dash_approval_asked_at({
+            name: request.requestedBy.name ?? m.dash_a_cashier(),
+            time: formatTime(request.createdAt, { timeZone }),
+          })}
         </Dialog.Description>
       </Dialog.Header>
 
@@ -186,45 +192,49 @@
           {what}
         </p>
         <p class="text-sm text-muted-foreground">
-          {subtotalWords}{amount ? ` · takes off ${amount}` : ''}. If the till adds items, it has to
-          ask again.
+          {amount
+            ? m.dash_approval_summary_amount({ subtotal: subtotalWords, amount })
+            : m.dash_approval_summary({ subtotal: subtotalWords })}
         </p>
       </div>
 
       <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-y py-3 text-sm">
-        <dt class="text-muted-foreground">Time left</dt>
+        <dt class="text-muted-foreground">{m.dash_approval_time_left()}</dt>
         <dd
           class="text-right font-medium tabular-nums {expired ? 'text-destructive' : ''}"
           aria-live="off"
         >
-          {expired ? 'Expired' : clockLeft(left)}
+          {expired ? m.dash_approval_expired() : clockLeft(left)}
         </dd>
       </dl>
 
       {#if gone}
-        <Alert tone="info" role="status" title="Nothing to do here">{gone}</Alert>
-        <Button variant="outline" size="touch" onclick={() => onDone('gone')}>Close</Button>
+        <Alert tone="info" role="status" title={m.dash_approval_nothing_to_do()}>{gone}</Alert>
+        <Button variant="outline" size="touch" onclick={() => onDone('gone')}
+          >{m.common_close()}</Button
+        >
       {:else if request.own}
-        <Alert tone="info" role="status" title="This is your own request">
-          Another manager or the owner has to answer it.
+        <Alert tone="info" role="status" title={m.dash_approval_own_title()}>
+          {m.dash_approval_own_body()}
         </Alert>
       {:else if expired}
-        <Alert tone="warning" role="status" title="This request expired">
-          The till can ask again if it still needs the discount.
+        <Alert tone="warning" role="status" title={m.dash_approval_expired_title()}>
+          {m.dash_approval_expired_body()}
         </Alert>
-        <Button variant="outline" size="touch" onclick={() => onDone('gone')}>Close</Button>
+        <Button variant="outline" size="touch" onclick={() => onDone('gone')}
+          >{m.common_close()}</Button
+        >
       {:else}
         <form class="flex flex-col gap-4" onsubmit={approve} novalidate>
           {#if askPassword}
             <Field.Root invalid={!!passwordError} required>
-              <Field.Label>Your password</Field.Label>
+              <Field.Label>{m.dash_approval_your_password()}</Field.Label>
               <PasswordInput
                 bind:ref={passwordRef}
                 bind:value={password}
                 autocomplete="current-password"
               />
-              <Field.Description>Approving changes a price, so we check it’s you.</Field.Description
-              >
+              <Field.Description>{m.dash_approval_password_hint()}</Field.Description>
               {#if passwordError}<Field.Error message={passwordError} />{/if}
             </Field.Root>
           {/if}
@@ -240,17 +250,15 @@
               disabled={!!busy}
               onclick={deny}
             >
-              Deny
+              {m.dash_approval_deny()}
             </Button>
             <Button type="submit" size="touch" loading={busy === 'approve'} disabled={!!busy}>
               {#if !askPassword}<Icon name="lock" size={20} />{/if}
-              Approve
+              {m.dash_approval_approve()}
             </Button>
           </div>
           <p class="text-[0.8125rem] leading-5 text-muted-foreground">
-            {askPassword
-              ? 'The till applies it once, within two minutes.'
-              : 'You’ll confirm with your fingerprint, face or screen lock. The till applies it once, within two minutes.'}
+            {askPassword ? m.dash_approval_footer_password() : m.dash_approval_footer_device()}
           </p>
         </form>
       {/if}

@@ -1,4 +1,5 @@
 import type { PermissionTree } from '@ocopus/client-core';
+import { actionWord, descriptionWord, fullWord, groupWord } from './permission-words';
 
 /**
  * The permission tree in the business's words (TEAM-FR-22, -27): groups
@@ -44,14 +45,14 @@ export function permissionGroups(tree: PermissionTree, role: string): Permission
       const word = businessWords(c.label, c.businessLabel);
       return {
         id: c.category,
-        label: group,
+        label: groupWord(group),
         rows: c.permissions
           .filter((p) => defaults.has(p.key))
           .map((p) => ({
             key: p.key,
-            label: sentence(p.label),
-            fullLabel: `${group}: ${p.label.toLowerCase()}`,
-            description: p.description ? word(p.description) : null,
+            label: actionWord(p.key, sentence(p.label)),
+            fullLabel: fullWord(p.key, group, p.label),
+            description: p.description ? descriptionWord(p.key, group, word(p.description)) : null,
           })),
       };
     })
@@ -63,7 +64,7 @@ export function permissionLabeller(tree: PermissionTree | undefined): (key: stri
   const labels = new Map<string, string>();
   for (const c of tree?.categories ?? []) {
     const group = c.businessLabel ?? c.label;
-    for (const p of c.permissions) labels.set(p.key, `${group}: ${p.label.toLowerCase()}`);
+    for (const p of c.permissions) labels.set(p.key, fullWord(p.key, group, p.label));
   }
   return (key) => labels.get(key) ?? key;
 }

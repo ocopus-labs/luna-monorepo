@@ -1,8 +1,9 @@
 <script lang="ts">
   import { acceptOrder, rejectOrder, type OrderView, type PolicyClient } from '@ocopus/client-core';
-  import { APPROVAL_THRESHOLDS } from '@ocopus/domain/browser';
+  import { APPROVAL_THRESHOLDS, localizedMenuName } from '@ocopus/domain/browser';
   import { Badge, Button, Checkbox, ConfirmDialog, Field, Icon, IconButton, cn, toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
+  import { i18n } from '$lib/i18n/locale.svelte';
   import { money } from '$lib/pos/money';
   import AgeText from './AgeText.svelte';
   import { classifyWrite } from './errors';
@@ -37,6 +38,11 @@
     canDecide: boolean;
     expanded: boolean;
     compact?: boolean;
+    /**
+     * Show item names in the device language when the menu has them (the
+     * captain, like the KDS). Display only: nothing sent changes.
+     */
+    localNames?: boolean;
     onToggle: () => void;
     onDecided: (orderId: string) => void;
     onChanged: () => void;
@@ -51,12 +57,15 @@
     canDecide,
     expanded,
     compact = false,
+    localNames = false,
     onToggle,
     onDecided,
     onChanged,
   }: Props = $props();
 
   const name = $derived(order.customerName);
+  const lineName = (line: OrderView['lines'][number]) =>
+    localNames ? localizedMenuName(line, i18n.locale) : line.name;
   const source = $derived(sourceLabel(order));
   const risks = $derived(riskFlagLabels(order));
   const pay = $derived(paymentStatus(order.paymentStatus));
@@ -169,7 +178,7 @@
         <span class="truncate text-sm text-muted-foreground">{placeLabel(order)}</span>
       </span>
       <span class="truncate text-[0.8125rem] text-muted-foreground">
-        {name ? `${name} · ` : ''}{itemsSummary(order, compact ? 2 : 3)}
+        {name ? `${name} · ` : ''}{itemsSummary(order, compact ? 2 : 3, lineName)}
       </span>
       {#if risks.length > 0}
         <span class="mt-1 flex flex-wrap gap-1.5">
@@ -250,7 +259,7 @@
             <span class="flex min-w-0 gap-3">
               <span class="w-6 shrink-0 font-semibold tabular-nums">{line.quantity}</span>
               <span class="flex min-w-0 flex-col">
-                <span class="font-medium text-foreground">{line.name}</span>
+                <span class="font-medium text-foreground">{lineName(line)}</span>
                 {#if line.options.length > 0}<span class="text-[0.8125rem] text-muted-foreground"
                     >{line.options.join(' · ')}</span
                   >{/if}

@@ -17,6 +17,7 @@
   import CategoriesDialog from './CategoriesDialog.svelte';
   import ExpenseFormSheet from './ExpenseFormSheet.svelte';
   import ExpenseSheet from './ExpenseSheet.svelte';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The frame every expenses screen shares (finance-brief §5.3): the
@@ -78,18 +79,18 @@
   const base = $derived(p ? `${p.tenant}/expenses` : '');
   // Month and Range are business totals: only for roles that read the summary.
   const tabs = $derived([
-    { href: base, label: 'Day', current: current === 'day' },
+    { href: base, label: m.finance_tab_day(), current: current === 'day' },
     ...(access?.summary
       ? [
-          { href: `${base}/month`, label: 'Month', current: current === 'month' },
-          { href: `${base}/range`, label: 'Range', current: current === 'range' },
+          { href: `${base}/month`, label: m.finance_tab_month(), current: current === 'month' },
+          { href: `${base}/range`, label: m.finance_tab_range(), current: current === 'range' },
         ]
       : []),
     ...(access?.queue
       ? [
           {
             href: `${base}/approvals`,
-            label: 'Approvals',
+            label: m.finance_tab_approvals(),
             count: pendingCount.data?.total ?? null,
             attention: (pendingCount.data?.total ?? 0) > 0,
             current: current === 'approvals',
@@ -120,33 +121,35 @@
   const canAdd = $derived(!!access?.create && !access.graceReadOnly);
 </script>
 
-<svelte:head><title>Expenses{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title>{m.finance_expenses_title()}{p ? ` · ${p.businessName}` : ''}</title></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.read && access.reason === 'feature_disabled'}
   <StateNotice
     icon="receipts"
-    title="Expenses are turned off"
+    title={m.finance_expenses_off_title()}
     body={access.canEnableFeature
-      ? 'Turn on Expenses in Settings → Features to track spend, approvals and repeating bills.'
-      : 'Ask an owner to turn on Expenses in Settings → Features.'}
+      ? m.finance_expenses_off_body_owner()
+      : m.finance_expenses_off_body()}
     href={access.canEnableFeature ? `${p.tenant}/settings/features` : null}
-    action="Open Features"
+    action={m.finance_open_features()}
   />
 {:else if !access.read}
   <StateNotice
     icon="forbidden"
-    title="Your role can’t see expenses"
-    body="Ask an owner if you need access."
+    title={m.finance_expenses_forbidden()}
+    body={m.finance_ask_owner_access()}
   />
 {:else if (current === 'month' || current === 'range') && !access.summary}
   <StateNotice
     icon="forbidden"
-    title="Your role can’t see expense totals"
-    body="You can add expenses and follow the ones you submitted on the Day view."
+    title={m.finance_expenses_totals_forbidden()}
+    body={m.finance_expenses_totals_forbidden_body()}
     href={p ? `${p.tenant}/expenses` : null}
-    action="Open your expenses"
+    action={m.finance_open_your_expenses()}
   />
 {:else}
   <div class="flex flex-col gap-6 pb-24 sm:pb-8">
@@ -154,7 +157,7 @@
       <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div class="flex min-w-0 flex-col gap-1">
           <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-            Expenses
+            {m.finance_expenses_title()}
           </h1>
           <p class="text-[0.875rem] leading-6 text-muted-foreground">{lead}</p>
         </div>
@@ -162,7 +165,7 @@
           {@render controls?.()}
           {#if exportHref && access.exportCsv}
             <Button href={exportHref} download variant="outline" class="max-sm:hidden"
-              ><Icon name="download" size={16} />Export</Button
+              ><Icon name="download" size={16} />{m.finance_export()}</Button
             >
           {/if}
           {#if access.categories || (exportHref && access.exportCsv)}
@@ -172,7 +175,7 @@
                   <IconButton
                     {...props}
                     icon="more"
-                    label="More expense actions"
+                    label={m.finance_more_expense_actions()}
                     variant="outline"
                   />
                 {/snippet}
@@ -182,14 +185,14 @@
                   <DropdownMenu.Item
                     class="sm:hidden"
                     onSelect={() => void downloadApiFileOrToast(exportHref!)}
-                    ><Icon name="download" size={16} />Export CSV</DropdownMenu.Item
+                    ><Icon name="download" size={16} />{m.finance_export_csv()}</DropdownMenu.Item
                   >
                 {/if}
                 {#if access.categories}
                   <DropdownMenu.Item
                     disabled={access.graceReadOnly}
                     onSelect={() => (categoriesOpen = true)}
-                    ><Icon name="tag" size={16} />Categories</DropdownMenu.Item
+                    ><Icon name="tag" size={16} />{m.finance_categories()}</DropdownMenu.Item
                   >
                 {/if}
               </DropdownMenu.Content>
@@ -197,11 +200,11 @@
           {/if}
           {#if canAdd}
             <Button onclick={openAdd} disabled={noCategories} class="max-sm:hidden"
-              ><Icon name="plus" size={16} />Add expense</Button
+              ><Icon name="plus" size={16} />{m.finance_form_add_title()}</Button
             >
             <IconButton
               icon="plus"
-              label="Add expense"
+              label={m.finance_form_add_title()}
               variant="primary"
               disabled={noCategories}
               onclick={openAdd}
@@ -211,25 +214,18 @@
         </div>
       </div>
       {#if tabs.length > 1}
-        <div class="border-b"><PageTabs label="Expense views" {tabs} /></div>
+        <div class="border-b"><PageTabs label={m.finance_expense_views()} {tabs} /></div>
       {/if}
     </header>
 
     {#if access.graceReadOnly}
-      <Alert tone="warning"
-        >Expenses is read-only while the feature’s grace period runs. Turn it back on in Settings →
-        Features to add or approve expenses.</Alert
-      >
+      <Alert tone="warning">{m.finance_expenses_grace()}</Alert>
     {/if}
     {#if conflict}
-      <Alert tone="warning"
-        >This expense changed since you opened it. The list now shows the latest.</Alert
-      >
+      <Alert tone="warning">{m.finance_expense_conflict()}</Alert>
     {/if}
     {#if canAdd && noCategories}
-      <Alert tone="info"
-        >Add a category first (⋯ → Categories), then expenses can be filed under it.</Alert
-      >
+      <Alert tone="info">{m.finance_expense_no_categories()}</Alert>
     {/if}
 
     {@render children()}

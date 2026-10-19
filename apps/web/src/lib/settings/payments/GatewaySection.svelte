@@ -17,6 +17,7 @@
     GATEWAY_WEBHOOK_EVENTS,
     type BusinessGateway,
   } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
   import {
     Badge,
     Button,
@@ -35,6 +36,7 @@
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import type { SettingsWorkspace } from '$lib/settings/context.svelte';
   import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
+  import { gatewayIssueText } from '$lib/settings/money-labels';
   import { SectionForm, type PageForms } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import ReadOnlyRow from '$lib/settings/ReadOnlyRow.svelte';
@@ -73,8 +75,9 @@
   const name = BUSINESS_GATEWAY_LABELS[provider];
   // svelte-ignore state_referenced_locally
   const publicField = provider === 'razorpay' ? 'keyId' : 'publishableKey';
-  // svelte-ignore state_referenced_locally
-  const publicLabel = provider === 'razorpay' ? 'Key ID' : 'Publishable key';
+  const publicLabel = $derived(
+    provider === 'razorpay' ? m.settings_pay_gw_key_id() : m.settings_pay_gw_publishable(),
+  );
   const editable = $derived(ws.access.sections.credentials.write);
 
   const toDraft = (c: MaskedCredential): Draft => ({
@@ -111,9 +114,9 @@
         const e = keyErrors(d);
         if (d.enabled) {
           if (provider === 'razorpay' && !d.publicKey.trim())
-            e.publicKey = 'Paste the key ID to turn Razorpay on.';
+            e.publicKey = m.settings_pay_gw_err_key_id();
           if (!credential?.hasSecretKey && !d.secretKey.trim())
-            e.secretKey = `Paste the secret key to turn ${name} on.`;
+            e.secretKey = m.settings_pay_gw_err_secret({ name });
         }
         return e;
       },
@@ -152,26 +155,24 @@
     const r = checkGatewayKey(provider, field, value, form.draft.mode);
     if (r.kind === 'mode') {
       form.draft.mode = r.keyMode;
-      modeNote = `Switched to ${r.keyMode === 'live' ? 'Live' : 'Test'}: that is a ${r.keyMode} key.`;
+      modeNote =
+        r.keyMode === 'live'
+          ? m.settings_pay_gw_switched_live()
+          : m.settings_pay_gw_switched_test();
     }
   }
 
   const status = $derived.by((): { tone: BadgeTone; label: string } => {
-    if (!gateway || gateway.source === 'none') return { tone: 'neutral', label: 'Not connected' };
-    if (!gateway.ready) return { tone: 'warning', label: 'Needs attention' };
-    if (gateway.issues.includes('test_mode')) return { tone: 'info', label: 'Test mode' };
-    return { tone: 'success', label: 'Connected' };
+    if (!gateway || gateway.source === 'none')
+      return { tone: 'neutral', label: m.settings_pay_gw_not_connected() };
+    if (!gateway.ready) return { tone: 'warning', label: m.settings_rail_needs_attention() };
+    if (gateway.issues.includes('test_mode'))
+      return { tone: 'info', label: m.settings_pay_gw_test_mode() };
+    return { tone: 'success', label: m.settings_pay_gw_connected() };
   });
 
-  const issueText: Record<string, string> = {
-    disabled: 'Switched off',
-    secret_missing: 'Secret key missing',
-    webhook_secret_missing: "Webhook secret missing, so payments won't be confirmed",
-    test_mode: "Test mode: real payments won't be taken",
-    not_verified: 'Not verified yet',
-  };
   const issues = $derived(
-    (gateway?.issues ?? []).filter((i) => i !== 'not_configured').map((i) => issueText[i] ?? i),
+    (gateway?.issues ?? []).filter((i) => i !== 'not_configured').map((i) => gatewayIssueText(i)),
   );
 
   let verifying = $state(false);
@@ -182,8 +183,8 @@
     try {
       const r = await verifyCredential(ws.client, ws.businessId, provider);
       verifyResult = r.success
-        ? { ok: true, text: `${name} accepted the keys.` }
-        : { ok: false, text: r.error ?? 'The gateway refused the keys.' };
+        ? { ok: true, text: m.settings_pay_gw_verify_ok({ name }) }
+        : { ok: false, text: r.error ?? m.settings_pay_gw_verify_refused() };
       await refetch();
       await ws.queryClient.invalidateQueries({ queryKey: settingsKeys.readiness(ws.businessId) });
     } catch (error) {
@@ -200,7 +201,7 @@
     try {
       await deleteCredential(ws.client, ws.businessId, provider);
       confirmDelete = false;
-      toast.success(`${name} keys deleted`);
+      toast.success(m.settings_pay_gw_deleted({ name }));
       await ws.queryClient.invalidateQueries({ queryKey: settingsKeys.readiness(ws.businessId) });
       await form.reload();
     } catch (error) {
@@ -219,8 +220,8 @@
   id="gateway-{provider}"
   title={name}
   description={provider === 'razorpay'
-    ? 'Cards, UPI and netbanking for online and QR orders, settled into your Razorpay account.'
-    : 'Card payments settled into your Stripe account.'}
+    ? m.settings_pay_gw_desc_razorpay()
+    : m.settings_pay_gw_desc_stripe()}
 >
   {#snippet aside()}
     <Badge tone={status.tone} data-testid="gateway-status-{provider}">{status.label}</Badge>
@@ -232,7 +233,11 @@
     {#if issues.length > 0 || credential.lastVerifiedAt}
       <ul class="flex flex-col gap-1 text-sm text-muted-foreground">
         {#if credential.lastVerifiedAt}
-          <li>Verified {formatDate(credential.lastVerifiedAt, { timeZone: ws.timezone })}</li>
+          <li>
+            {m.settings_pay_gw_verified_on({
+              date: formatDate(credential.lastVerifiedAt, { timeZone: ws.timezone }),
+            })}
+          </li>
         {/if}
         {#each issues as issue (issue)}<li>{issue}</li>{/each}
       </ul>
@@ -240,47 +245,53 @@
 
     {#if !editable || !form.draft}
       <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow label="Status" value={credential.enabled ? 'On' : 'Off'} />
-        <ReadOnlyRow label="Mode" value={credential.mode === 'live' ? 'Live' : 'Test'} />
+        <ReadOnlyRow
+          label={m.settings_pay_gw_status()}
+          value={credential.enabled ? m.settings_on() : m.settings_off()}
+        />
+        <ReadOnlyRow
+          label={m.settings_pay_gw_mode()}
+          value={credential.mode === 'live' ? m.settings_pay_gw_live() : m.settings_pay_gw_test()}
+        />
         <ReadOnlyRow
           label={publicLabel}
           value={provider === 'razorpay' ? credential.keyId : credential.publishableKey}
         />
         <ReadOnlyRow
-          label="Secret key"
+          label={m.settings_pay_gw_secret_key()}
           value={credential.secretKeyLastFour
-            ? `Saved ••••${credential.secretKeyLastFour}`
+            ? m.settings_pay_gw_saved_last4({ last4: credential.secretKeyLastFour })
             : credential.hasSecretKey
-              ? 'Saved'
+              ? m.settings_pay_gw_saved()
               : ''}
         />
-        <ReadOnlyRow label="Webhook secret" value={credential.hasWebhookSecret ? 'Saved' : ''} />
+        <ReadOnlyRow
+          label={m.settings_pay_gw_webhook_secret()}
+          value={credential.hasWebhookSecret ? m.settings_pay_gw_saved() : ''}
+        />
       </div>
-      <ReadOnlyNote text="Only owners can change gateway keys." />
+      <ReadOnlyNote text={m.settings_pay_gw_owners_keys()} />
     {:else}
       <ConflictAlert {form} />
       <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Field.Label>Take payments with {name}</Field.Label>
-          <Field.Description>Off keeps the keys but stops using them.</Field.Description>
+          <Field.Label>{m.settings_pay_gw_take_with({ name })}</Field.Label>
+          <Field.Description>{m.settings_pay_gw_off_keeps()}</Field.Description>
         </div>
         <Switch bind:checked={form.draft.enabled} class="mt-0.5" />
       </Field.Root>
 
       <Field.Root invalid={!!errs.mode}>
-        <Field.Label>Mode</Field.Label>
+        <Field.Label>{m.settings_pay_gw_mode()}</Field.Label>
         <SegmentedControl
           options={[
-            { value: 'test', label: 'Test' },
-            { value: 'live', label: 'Live' },
+            { value: 'test', label: m.settings_pay_gw_test() },
+            { value: 'live', label: m.settings_pay_gw_live() },
           ]}
           bind:value={form.draft.mode}
           class="self-start"
         />
-        <Field.Description
-          >{modeNote ??
-            'Test keys take no real money. Use Live keys to take payments.'}</Field.Description
-        >
+        <Field.Description>{modeNote ?? m.settings_pay_gw_mode_hint()}</Field.Description>
         <Field.Error message={errs.mode} />
       </Field.Root>
 
@@ -298,7 +309,11 @@
       </Field.Root>
 
       <Field.Root invalid={!!errs.secretKey}>
-        <Field.Label>{provider === 'razorpay' ? 'Key secret' : 'Secret key'}</Field.Label>
+        <Field.Label
+          >{provider === 'razorpay'
+            ? m.settings_pay_gw_key_secret()
+            : m.settings_pay_gw_secret_key()}</Field.Label
+        >
         <PasswordInput
           bind:value={form.draft.secretKey}
           autocomplete="off"
@@ -307,25 +322,26 @@
         />
         <Field.Description>
           {#if credential.source === 'business' && credential.hasSecretKey}
-            Saved{credential.secretKeyLastFour ? ` ••••${credential.secretKeyLastFour}` : ''}, paste
-            a new one to replace it.
+            {credential.secretKeyLastFour
+              ? m.settings_pay_gw_saved_replace_last4({ last4: credential.secretKeyLastFour })
+              : m.settings_pay_gw_saved_replace()}
           {:else}
-            Shown once in your {name} dashboard. We store it encrypted and never show it again.
+            {m.settings_pay_gw_shown_once({ name })}
           {/if}
         </Field.Description>
         <Field.Error message={errs.secretKey} />
       </Field.Root>
 
       <Field.Root invalid={!!errs.webhookSecret}>
-        <Field.Label>Webhook signing secret</Field.Label>
+        <Field.Label>{m.settings_pay_gw_webhook_signing()}</Field.Label>
         <PasswordInput bind:value={form.draft.webhookSecret} autocomplete="off" />
         <Field.Description>
           {#if credential.source === 'business' && credential.hasWebhookSecret}
-            Saved, paste a new one to replace it.
+            {m.settings_pay_gw_saved_replace()}
           {:else}
-            Without it, payments are never confirmed{provider === 'stripe'
-              ? ': Stripe payments only settle by webhook'
-              : ''}.
+            {provider === 'stripe'
+              ? m.settings_pay_gw_never_confirmed_stripe()
+              : m.settings_pay_gw_never_confirmed()}
           {/if}
         </Field.Description>
         <Field.Error message={errs.webhookSecret} />
@@ -333,10 +349,9 @@
     {/if}
 
     <div class="flex flex-col gap-3 border-t pt-5" data-testid="webhook-panel-{provider}">
-      <p class="text-sm font-medium text-foreground">Webhook</p>
+      <p class="text-sm font-medium text-foreground">{m.settings_pay_gw_webhook()}</p>
       <p class="text-sm leading-6 text-muted-foreground">
-        In your {name} dashboard, add a webhook to this address, subscribe to the events below and paste
-        its signing secret above.
+        {m.settings_pay_gw_webhook_how({ name })}
       </p>
       {#if hook}
         <div class="flex flex-col items-start gap-2">
@@ -346,27 +361,29 @@
           >
           <CopyButton
             value={hook}
-            label="Copy"
-            aria-label="Copy the {name} webhook address"
+            label={m.common_copy()}
+            aria-label={m.settings_pay_gw_copy_aria({ name })}
             size="sm"
             variant="outline"
           />
         </div>
         {#if originIsDevFallback && import.meta.env.DEV}
           <p class="text-xs text-muted-foreground">
-            Development address (set PUBLIC_BACKEND_URL in production).
+            {m.settings_pay_gw_dev_address()}
           </p>
         {/if}
       {:else}
         <p class="text-sm text-warning-soft-foreground" role="status">
-          The webhook address isn't available yet. Contact support to set it up.
+          {m.settings_pay_gw_no_address()}
         </p>
       {/if}
-      <ul class="flex flex-wrap gap-2" aria-label="Events to subscribe to">
+      <ul class="flex flex-wrap gap-2" aria-label={m.settings_pay_gw_events_aria()}>
         {#each GATEWAY_WEBHOOK_EVENTS[provider] as e (e.event)}
           <li>
             <Badge tone={e.settles ? 'primary' : 'outline'}
-              ><span class="font-mono">{e.event}</span>{e.settles ? '' : ' · optional'}</Badge
+              ><span class="font-mono">{e.event}</span>{e.settles
+                ? ''
+                : ` ${m.settings_pay_gw_optional()}`}</Badge
             >
           </li>
         {/each}
@@ -381,12 +398,12 @@
             size="sm"
             loading={verifying}
             onclick={verify}
-            disabled={form.dirty}>Verify keys</Button
+            disabled={form.dirty}>{m.settings_pay_gw_verify()}</Button
           >
         {/if}
         {#if ws.access.credentialsDelete && isBusiness}
           <Button variant="destructive-ghost" size="sm" onclick={() => (confirmDelete = true)}
-            >Delete keys</Button
+            >{m.settings_pay_gw_delete()}</Button
           >
         {/if}
         {#if verifyResult}
@@ -408,9 +425,9 @@
 
 <ConfirmDialog
   bind:open={confirmDelete}
-  title="Delete the {name} keys?"
-  description="Online payments and prepaid QR orders will stop working for this business."
-  confirmLabel="Delete keys"
+  title={m.settings_pay_gw_delete_q({ name })}
+  description={m.settings_pay_gw_delete_desc()}
+  confirmLabel={m.settings_pay_gw_delete()}
   tone="destructive"
   busy={deleting}
   onConfirm={remove}

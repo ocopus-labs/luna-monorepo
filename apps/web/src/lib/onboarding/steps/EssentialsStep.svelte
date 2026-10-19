@@ -29,17 +29,18 @@
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import {
-    LAUNCH_TYPE_OPTIONS,
-    RESTAURANT_SUBTYPE_OPTIONS,
     businessTypeLabel,
     emptyEssentials,
     imageToDataUrl,
+    launchTypeOptions,
+    restaurantSubtypeOptions,
     rules,
     timezoneOptions,
     type EssentialsDraft,
   } from '../essentials';
   import FormSection from '../FormSection.svelte';
   import type { Wizard } from '../wizard.svelte';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Step 1 (PRD 02 §5.2, ONB-FR-05..08): create the business, or edit its
@@ -114,12 +115,14 @@
 
   const readOnly = $derived(!!existing && !canEdit);
   const locked = $derived(readOnly || busy);
-  const zones = timezoneOptions();
-  const stateOptions = INDIAN_STATES.map((s) => ({
-    value: s.name,
-    label: s.name,
-    ...(s.kind === 'ut' ? { hint: 'Union territory' } : {}),
-  }));
+  const zones = $derived(timezoneOptions());
+  const stateOptions = $derived(
+    INDIAN_STATES.map((s) => ({
+      value: s.name,
+      label: s.name,
+      ...(s.kind === 'ut' ? { hint: m.onboarding_ess_union_territory() } : {}),
+    })),
+  );
 
   // Preview the steps for the chosen type before the business exists.
   $effect.pre(() => {
@@ -204,7 +207,10 @@
   }
 
   function summary(): string {
-    return `${businessTypeLabel(type.value)} in ${city.value.trim()}`;
+    return m.onboarding_ess_summary({
+      type: businessTypeLabel(type.value),
+      city: city.value.trim(),
+    });
   }
 
   export async function submit(options: { withoutLogo?: boolean } = {}): Promise<void> {
@@ -299,7 +305,7 @@
       {#snippet actions()}
         {#if offerWithoutLogo}
           <Button size="sm" variant="outline" onclick={() => submit({ withoutLogo: true })}>
-            Create without logo
+            {m.onboarding_ess_create_without_logo()}
           </Button>
         {/if}
       {/snippet}
@@ -308,17 +314,17 @@
 
   {#if readOnly}
     <Alert tone="info" role="none" class="mb-6">
-      Only an owner of this business can change these details. You can continue setup.
+      {m.onboarding_ess_read_only()}
     </Alert>
   {/if}
 
   <FormSection
     id="ess-about"
-    title="About the business"
-    description="What customers see on bills, receipts and your online menu."
+    title={m.onboarding_ess_about()}
+    description={m.onboarding_ess_about_desc()}
   >
     <Field.Root required disabled={locked}>
-      <Field.Label>Business name</Field.Label>
+      <Field.Label>{m.onboarding_ess_name()}</Field.Label>
       <Input
         name="business-name"
         autocomplete="organization"
@@ -328,33 +334,31 @@
         onblur={name.blur}
       />
       {#if name.error}<Field.Error message={name.error} />{:else}<Field.Description
-          >Shown on bills, receipts and your online menu.</Field.Description
+          >{m.onboarding_ess_name_hint()}</Field.Description
         >{/if}
     </Field.Root>
 
     {#if existing}
       <div class="flex flex-col gap-1.5">
-        <p class="text-sm font-medium text-foreground">Business type</p>
+        <p class="text-sm font-medium text-foreground">{m.onboarding_ess_type()}</p>
         <div class="flex items-center gap-3 py-1">
           <Icon name="lock" class="size-4 shrink-0 text-muted-foreground" />
           <div class="flex min-w-0 flex-col">
             <span class="text-sm font-medium text-foreground"
               >{businessTypeLabel(existing.type)}</span
             >
-            <span class="text-sm text-muted-foreground"
-              >Change type later in Settings → Features.</span
-            >
+            <span class="text-sm text-muted-foreground">{m.onboarding_ess_type_later()}</span>
           </div>
         </div>
       </div>
     {:else}
       <Field.Root required>
-        <Field.Label>What kind of business is it?</Field.Label>
+        <Field.Label>{m.onboarding_ess_type_question()}</Field.Label>
         <RadioGroup
           variant="card"
           columns={2}
           name="business-type"
-          options={LAUNCH_TYPE_OPTIONS}
+          options={launchTypeOptions()}
           bind:value={type.value}
           onValueChange={(v) => {
             type.touched = true;
@@ -368,17 +372,17 @@
 
     {#if (existing?.type ?? type.value) === 'restaurant'}
       <Field.Root disabled={locked}>
-        <Field.Label>Style</Field.Label>
+        <Field.Label>{m.onboarding_ess_style()}</Field.Label>
         <Select
-          options={RESTAURANT_SUBTYPE_OPTIONS}
-          placeholder="Choose a style (optional)"
+          options={restaurantSubtypeOptions()}
+          placeholder={m.onboarding_ess_style_placeholder()}
           bind:value={subType}
         />
       </Field.Root>
     {/if}
 
     <Field.Root disabled={locked}>
-      <Field.Label>Short description</Field.Label>
+      <Field.Label>{m.onboarding_ess_description()}</Field.Label>
       <Textarea
         name="description"
         rows={3}
@@ -390,14 +394,18 @@
     </Field.Root>
 
     <div class="flex flex-col gap-2">
-      <p class="text-sm font-medium text-foreground" id="logo-label">Logo</p>
+      <p class="text-sm font-medium text-foreground" id="logo-label">{m.onboarding_ess_logo()}</p>
       <div class="flex items-center gap-4">
         <div
           class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted"
           aria-hidden={!logo}
         >
           {#if logo}
-            <img src={logo} alt="Current logo" class="size-full object-contain" />
+            <img
+              src={logo}
+              alt={m.onboarding_ess_current_logo()}
+              class="size-full object-contain"
+            />
           {:else}
             <Icon name="image" class="size-6 text-muted-foreground" />
           {/if}
@@ -410,17 +418,17 @@
             onSelect={pickLogo}
             aria-describedby="logo-hint"
           >
-            {logo ? 'Replace' : 'Upload logo'}
+            {logo ? m.onboarding_ess_replace() : m.onboarding_ess_upload_logo()}
           </FileButton>
           {#if logo && !readOnly}
             <Button variant="ghost" size="sm" disabled={logoSaving} onclick={removeLogo}
-              >Remove</Button
+              >{m.common_remove()}</Button
             >
           {/if}
         </div>
       </div>
       <p id="logo-hint" class="text-sm text-muted-foreground">
-        Optional. PNG, JPG or WebP up to 5&nbsp;MB; we resize it for you.
+        {m.onboarding_ess_logo_hint()}
       </p>
       {#if logoError}<p class="text-sm font-medium text-destructive" role="alert">
           {logoError}
@@ -430,16 +438,16 @@
 
   <FormSection
     id="ess-where"
-    title="Where it is"
-    description="Printed on GST invoices. The state also sets the GST place of supply."
+    title={m.onboarding_ess_where()}
+    description={m.onboarding_ess_where_desc()}
   >
     <Field.Root disabled={locked}>
-      <Field.Label>Street address</Field.Label>
+      <Field.Label>{m.onboarding_ess_street()}</Field.Label>
       <Input name="street" autocomplete="street-address" bind:value={street} />
     </Field.Root>
     <div class="grid gap-5 sm:grid-cols-2">
       <Field.Root required disabled={locked}>
-        <Field.Label>City</Field.Label>
+        <Field.Label>{m.onboarding_ess_city()}</Field.Label>
         <Input
           name="city"
           autocomplete="address-level2"
@@ -450,17 +458,17 @@
         <Field.Error message={city.error} />
       </Field.Root>
       <Field.Root required disabled={locked}>
-        <Field.Label>State or union territory</Field.Label>
+        <Field.Label>{m.onboarding_ess_state()}</Field.Label>
         <Combobox
           options={stateOptions}
-          placeholder="Type to search…"
+          placeholder={m.onboarding_ess_type_to_search()}
           bind:value={region.value}
           onClose={() => (region.touched = true)}
         />
         <Field.Error message={region.error} />
       </Field.Root>
       <Field.Root required disabled={locked}>
-        <Field.Label>Pincode</Field.Label>
+        <Field.Label>{m.onboarding_ess_pincode()}</Field.Label>
         <Input
           name="pincode"
           autocomplete="postal-code"
@@ -474,12 +482,12 @@
         <Field.Error message={pincode.error} />
       </Field.Root>
       <Field.Root disabled={locked}>
-        <Field.Label>Country</Field.Label>
+        <Field.Label>{m.onboarding_ess_country()}</Field.Label>
         <Input value={country.name} readonly aria-readonly="true" class="bg-muted/60" />
       </Field.Root>
     </div>
     <Field.Root disabled={locked}>
-      <Field.Label>Phone</Field.Label>
+      <Field.Label>{m.common_phone()}</Field.Label>
       <Input
         type="tel"
         name="phone"
@@ -491,19 +499,19 @@
         onblur={phone.blur}
       />
       {#if phone.error}<Field.Error message={phone.error} />{:else}<Field.Description
-          >Optional. Printed on bills.</Field.Description
+          >{m.onboarding_ess_phone_hint()}</Field.Description
         >{/if}
     </Field.Root>
   </FormSection>
 
   <FormSection
     id="ess-region"
-    title="Time and money"
-    description="Order times and reports follow this time zone."
+    title={m.onboarding_ess_time_money()}
+    description={m.onboarding_ess_time_money_desc()}
   >
     <div class="grid gap-5 sm:grid-cols-2">
       <Field.Root required disabled={locked}>
-        <Field.Label>Time zone</Field.Label>
+        <Field.Label>{m.onboarding_ess_timezone()}</Field.Label>
         <Combobox
           options={zones}
           bind:value={timezone.value}
@@ -512,9 +520,14 @@
         <Field.Error message={timezone.error} />
       </Field.Root>
       <Field.Root>
-        <Field.Label>Currency</Field.Label>
-        <Input value="Indian rupee (₹ INR)" readonly aria-readonly="true" class="bg-muted/60" />
-        <Field.Description>Prices and bills are in rupees.</Field.Description>
+        <Field.Label>{m.onboarding_ess_currency()}</Field.Label>
+        <Input
+          value={m.onboarding_ess_currency_value()}
+          readonly
+          aria-readonly="true"
+          class="bg-muted/60"
+        />
+        <Field.Description>{m.onboarding_ess_currency_hint()}</Field.Description>
       </Field.Root>
     </div>
   </FormSection>

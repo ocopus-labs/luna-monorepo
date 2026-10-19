@@ -9,6 +9,7 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import { DATA_EXPORT_LINK_HOURS } from '@ocopus/domain/browser';
   import { Button, Icon, toast } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { effectiveDeletion } from '$lib/account/deletion.svelte';
@@ -49,13 +50,15 @@
       const r = await requestAccountExport(client);
       await latest.refetch();
       toast.success(
-        r.reused ? 'Your copy is already being prepared' : 'We’ll email you a link shortly',
+        r.reused ? m.account_privacy_export_reused() : m.account_privacy_export_requested(),
       );
     } catch (error) {
       const presented = toPresentedError(error);
       exportNote =
         presented.kind === 'rate-limited'
-          ? `Too many requests. Try again in ${Math.ceil((presented.retryAfterSeconds ?? 60) / 60)} min.`
+          ? m.account_privacy_export_rate_limited({
+              minutes: String(Math.ceil((presented.retryAfterSeconds ?? 60) / 60)),
+            })
           : presented.message;
     } finally {
       exporting = false;
@@ -63,52 +66,53 @@
   }
 
   const statusLine = $derived.by(() => {
-    if (latest.isError) return 'Couldn’t check on your last copy. You can still ask for a new one.';
+    if (latest.isError) return m.account_privacy_export_check_failed();
     if (!job) return null;
     switch (job.status) {
       case 'queued':
       case 'running':
-        return 'Preparing your copy. We’ll email you a link when it’s ready.';
+        return m.account_privacy_export_preparing();
       case 'ready':
         return job.expiresAt
-          ? `Ready. The link we emailed works until ${formatDateTime(job.expiresAt)}${job.downloadedAt ? ' (downloaded)' : ''}.`
-          : 'Ready. Check your email for the link.';
+          ? job.downloadedAt
+            ? m.account_privacy_export_ready_until_downloaded({
+                time: formatDateTime(job.expiresAt),
+              })
+            : m.account_privacy_export_ready_until({ time: formatDateTime(job.expiresAt) })
+          : m.account_privacy_export_ready();
       case 'expired':
-        return `Your last copy (${formatDateTime(job.createdAt)}) has expired and was deleted.`;
+        return m.account_privacy_export_expired({ time: formatDateTime(job.createdAt) });
       case 'failed':
-        return 'We couldn’t prepare your last copy. Ask again; if it fails twice, tell us.';
+        return m.account_privacy_export_failed();
       default:
         return null;
     }
   });
 </script>
 
-<svelte:head><title>Privacy and data · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head><title>{m.account_privacy_page_title({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
 <div class="flex flex-col">
-  <PageHeader
-    title="Privacy and data"
-    lead="What you’ve agreed to, a copy of everything we hold about you, and deleting your account."
-  />
+  <PageHeader title={m.account_privacy_title()} lead={m.account_privacy_lead()} />
 
   <SettingsSection
     id="consent"
-    title="Consent"
-    description="Change any of these at any time. Withdrawing is as easy as agreeing."
+    title={m.account_privacy_consent_title()}
+    description={m.account_privacy_consent_description()}
   >
     <ConsentSection />
   </SettingsSection>
 
   <SettingsSection
     id="export"
-    title="Your data"
-    description="Everything we hold about your account: profile, team memberships, consents, sign-ins, devices, assistant chats, shifts and the orders you took. A ZIP with JSON and spreadsheets, emailed as a link."
+    title={m.account_privacy_data_title()}
+    description={m.account_privacy_data_description()}
   >
     <div class="flex flex-col gap-2">
       <div class="flex flex-wrap items-center gap-3">
         <Button variant="outline" loading={exporting} disabled={building} onclick={exportData}>
           <Icon name="data-export" size={16} />
-          {building ? 'Preparing…' : 'Email me a copy'}
+          {building ? m.account_privacy_preparing() : m.account_privacy_email_copy()}
         </Button>
         {#if exportNote}<p class="text-sm text-destructive" role="alert">{exportNote}</p>{/if}
       </div>
@@ -116,15 +120,15 @@
         {statusLine ?? ''}
       </p>
       <p class="text-xs text-muted-foreground">
-        The link works for {DATA_EXPORT_LINK_HOURS} hours and only while you’re signed in to this account.
+        {m.account_privacy_link_hours({ hours: String(DATA_EXPORT_LINK_HOURS) })}
       </p>
     </div>
   </SettingsSection>
 
   <SettingsSection
     id="delete"
-    title="Delete account"
-    description="Your account, not your businesses: those need a new owner or to be deleted first."
+    title={m.account_privacy_delete_title()}
+    description={m.account_privacy_delete_description()}
   >
     <DeletionSection userId={data.user.id} {pending} onExport={exportData} {exporting} />
   </SettingsSection>

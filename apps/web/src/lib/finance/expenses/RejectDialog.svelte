@@ -8,6 +8,7 @@
   import { EXPENSE_REJECT_REASON_MAX_LENGTH } from '@ocopus/domain/browser';
   import { Alert, ConfirmDialog, Field, Textarea } from '@ocopus/ui';
   import { money } from '../format';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Reject a pending expense with a required reason (≤ 500, finance-brief
@@ -58,23 +59,28 @@
 
 <ConfirmDialog
   bind:open
-  title={expense ? `Reject “${expense.title}”?` : 'Reject expense'}
+  title={expense
+    ? m.finance_reject_title({ title: expense.title })
+    : m.finance_reject_default_title()}
   description={expense
-    ? `${money(expense.amount, expense.currency)} added by ${expense.createdBy.name ?? 'a team member'}. They’ll see your reason.`
+    ? m.finance_reject_desc({
+        amount: money(expense.amount, expense.currency),
+        name: expense.createdBy.name ?? m.finance_team_member(),
+      })
     : undefined}
-  confirmLabel="Reject"
+  confirmLabel={m.finance_reject()}
   tone="destructive"
   {busy}
   confirmDisabled={!reason.trim()}
   onConfirm={confirm}
 >
   <Field.Root required>
-    <Field.Label>Reason</Field.Label>
+    <Field.Label>{m.common_reason()}</Field.Label>
     <Textarea
       bind:value={reason}
       maxlength={EXPENSE_REJECT_REASON_MAX_LENGTH}
       rows={3}
-      placeholder="Duplicate of yesterday’s bill"
+      placeholder={m.finance_reject_placeholder()}
     />
     <Field.Description>{reason.length}/{EXPENSE_REJECT_REASON_MAX_LENGTH}</Field.Description>
   </Field.Root>

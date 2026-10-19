@@ -14,6 +14,7 @@
   import { Badge, Button, EmptyState, ErrorState, Icon, Skeleton, toast } from '@ocopus/ui';
   import { billingDate, paise } from './copy';
   import { saveBlob } from './download';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * This business's subscription charges (Razorpay brief WEB-RZP-04), one
@@ -76,7 +77,7 @@
       const blob = await downloadPlatformInvoicePdf(client, businessId, doc.id);
       saveBlob(blob, invoiceFilename(doc.number));
     } catch (error) {
-      toast.error('Couldn’t download the PDF', {
+      toast.error(m.billing_inv_download_failed(), {
         description: toPresentedError(error).message,
       });
     } finally {
@@ -84,8 +85,10 @@
     }
   }
 
-  const kindName = (doc: PlatformInvoiceSummary) =>
-    doc.kind === 'credit_note' ? 'credit note' : 'tax invoice';
+  const downloadLabel = (doc: PlatformInvoiceSummary) =>
+    doc.kind === 'credit_note'
+      ? m.billing_inv_download_cn({ number: doc.number })
+      : m.billing_inv_download_invoice({ number: doc.number });
 </script>
 
 {#snippet pdfButton(doc: PlatformInvoiceSummary)}
@@ -94,7 +97,7 @@
     size="sm"
     loading={downloading === doc.id}
     onclick={() => download(doc)}
-    aria-label="Download {kindName(doc)} {doc.number} as a PDF"
+    aria-label={downloadLabel(doc)}
   >
     <Icon name="download" size={16} /> PDF
   </Button>
@@ -119,11 +122,12 @@
             >{paise(inv.amountPaise, inv.currency)}</span
           >
           {#if inv.taxPaise > 0}<span class="tabular-nums"
-              >incl. {paise(inv.taxPaise, inv.currency)} GST</span
+              >{m.billing_inv_incl_gst({ amount: paise(inv.taxPaise, inv.currency) })}</span
             >{/if}
-          {#if inv.status === 'failed'}<Badge tone="destructive">Failed</Badge>{/if}
+          {#if inv.status === 'failed'}<Badge tone="destructive">{m.billing_inv_failed()}</Badge
+            >{/if}
           {#if inv.refundedPaise > 0}<Badge tone="info"
-              >Refunded {paise(inv.refundedPaise, inv.currency)}</Badge
+              >{m.billing_inv_refunded({ amount: paise(inv.refundedPaise, inv.currency) })}</Badge
             >{/if}
         </span>
         {#if view.kind === 'ocopus'}
@@ -132,7 +136,7 @@
             · {view.document.description}
           </span>
         {:else if view.kind === 'dodo'}
-          <span class="text-sm text-muted-foreground">Issued by Dodo Payments</span>
+          <span class="text-sm text-muted-foreground">{m.billing_inv_dodo()}</span>
         {/if}
       </div>
       <span class="row-span-2 justify-self-end sm:row-span-1">
@@ -145,26 +149,31 @@
             rel="noopener noreferrer"
             class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
           >
-            Invoice <Icon name="arrow-up-right" size={16} /><span class="sr-only">
-              from Dodo Payments for {billingDate(inv.paidAt ?? inv.createdAt)}, opens in a new tab</span
+            {m.billing_inv_invoice()}
+            <Icon name="arrow-up-right" size={16} /><span class="sr-only">
+              {m.billing_inv_dodo_sr({ date: billingDate(inv.paidAt ?? inv.createdAt) })}</span
             >
           </a>
         {:else if view.kind === 'pending'}
           <span class="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Icon name="pending" size={16} /> Being prepared
+            <Icon name="pending" size={16} />
+            {m.billing_inv_preparing()}
           </span>
         {:else}
-          <span class="text-sm text-muted-foreground">No invoice</span>
+          <span class="text-sm text-muted-foreground">{m.billing_inv_none()}</span>
         {/if}
       </span>
     </div>
     {#if inv.creditNotes.length > 0}
-      <ul class="flex flex-col gap-2 border-l-2 pl-4 sm:ml-36" aria-label="Credit notes">
+      <ul
+        class="flex flex-col gap-2 border-l-2 pl-4 sm:ml-36"
+        aria-label={m.billing_inv_credit_notes()}
+      >
         {#each inv.creditNotes as cn (cn.id)}
           <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1">
             <span class="flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
               <Icon name="refund" size={16} />
-              <span class="text-foreground">Credit note</span>
+              <span class="text-foreground">{m.billing_inv_credit_note()}</span>
               <span class="tabular-nums">{cn.number}</span>
               <span class="tabular-nums">· {billingDate(cn.issuedAt)}</span>
               <span class="font-medium text-foreground tabular-nums"
@@ -180,7 +189,7 @@
 {/snippet}
 
 {#if section.current.status === 'loading'}
-  <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label="Loading invoices">
+  <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label={m.billing_inv_loading()}>
     {#each [0, 1, 2] as i (i)}
       <li
         class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-4 sm:grid-cols-[9rem_minmax(0,1fr)_auto]"
@@ -196,7 +205,7 @@
 {:else if section.current.status === 'error'}
   <ErrorState
     level={3}
-    title="Couldn’t load the invoices"
+    title={m.billing_inv_error()}
     message={section.current.error.message}
     onRetry={() => first.refetch()}
     retrying={first.isFetching}
@@ -207,12 +216,12 @@
     align="start"
     level={3}
     icon="receipts"
-    title="No invoices yet"
-    description="When this business pays for a plan, its GST tax invoice appears here to download."
+    title={m.billing_inv_empty()}
+    description={m.billing_inv_empty_desc()}
     class="border-y py-6"
   />
 {:else if first.data}
-  <ul class="flex flex-col divide-y border-y" aria-label="Invoices">
+  <ul class="flex flex-col divide-y border-y" aria-label={m.billing_inv_invoices()}>
     {#each first.data.invoices as inv (inv.id)}{@render row(inv)}{/each}
     {#each more as inv (inv.id)}{@render row(inv)}{/each}
   </ul>
@@ -221,7 +230,7 @@
   {/if}
   {#if next}
     <Button variant="outline" class="self-start" loading={loadingMore} onclick={loadMore}>
-      {moreError ? 'Try again' : 'Load more'}
+      {moreError ? m.common_try_again() : m.billing_inv_load_more()}
     </Button>
   {/if}
 {/if}

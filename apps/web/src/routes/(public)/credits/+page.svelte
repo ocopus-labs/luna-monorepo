@@ -1,5 +1,6 @@
 <script lang="ts">
   import { BRAND } from '@ocopus/brand';
+  import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
   import Brand from '$lib/shell/Brand.svelte';
 
@@ -7,17 +8,25 @@
   const appName = publicEnv().PUBLIC_APP_NAME;
 </script>
 
-<svelte:head><title>Credits · {appName}</title></svelte:head>
+<svelte:head><title>{m.pwa_credits_page_title({ app: appName })}</title></svelte:head>
 
+<!-- The licence attributions (names, authors, licence titles) stay as the
+     licences word them, in English, in every language; only the page's own
+     words are translated. -->
 <div class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-10 px-6 py-8 sm:py-12">
-  <a href="/" class="-m-1 self-start rounded-lg p-1" aria-label="{appName} home">
+  <a
+    href="/"
+    class="-m-1 self-start rounded-lg p-1"
+    aria-label={m.pwa_credits_home({ app: appName })}
+  >
     <Brand name={appName} />
   </a>
   <main class="flex flex-col gap-8">
-    <h1 class="text-2xl font-semibold tracking-tight text-foreground">Credits</h1>
+    <h1 class="text-2xl font-semibold tracking-tight text-foreground">{m.pwa_credits_title()}</h1>
     <dl class="flex flex-col divide-y border-y">
       <div class="flex flex-col gap-1 py-4">
-        <dt class="text-sm font-medium text-foreground">Icons</dt>
+        <dt class="text-sm font-medium text-foreground">{m.pwa_credits_icons()}</dt>
+        <!-- i18n-ignore-start -->
         <dd class="text-sm leading-6 text-muted-foreground">
           <a
             class="font-medium text-primary underline-offset-4 hover:underline"
@@ -29,22 +38,28 @@
             href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a
           >.
         </dd>
+        <!-- i18n-ignore-end -->
       </div>
       <div class="flex flex-col gap-1 py-4">
-        <dt class="text-sm font-medium text-foreground">Typeface</dt>
+        <dt class="text-sm font-medium text-foreground">{m.pwa_credits_typeface()}</dt>
+        <!-- i18n-ignore-start -->
         <dd class="text-sm leading-6 text-muted-foreground">
           Inter by Rasmus Andersson, and Noto Sans Devanagari by the Noto Project Authors, under the
           SIL Open Font License 1.1.
         </dd>
+        <!-- i18n-ignore-end -->
       </div>
       <div class="flex flex-col gap-1 py-4">
-        <dt class="text-sm font-medium text-foreground">Wordmark</dt>
+        <dt class="text-sm font-medium text-foreground">{m.pwa_credits_wordmark()}</dt>
+        <!-- i18n-ignore-start -->
         <dd class="text-sm leading-6 text-muted-foreground">
           Drawn from Comfortaa by Johan Aakerlund, under the SIL Open Font License 1.1.
         </dd>
+        <!-- i18n-ignore-end -->
       </div>
       <div class="flex flex-col gap-1 py-4">
-        <dt class="text-sm font-medium text-foreground">Charts</dt>
+        <dt class="text-sm font-medium text-foreground">{m.pwa_credits_charts()}</dt>
+        <!-- i18n-ignore-start -->
         <dd class="text-sm leading-6 text-muted-foreground">
           <a
             class="font-medium text-primary underline-offset-4 hover:underline"
@@ -57,8 +72,11 @@
             href="https://echarts.apache.org">Apache ECharts</a
           >, under the Apache License 2.0.
         </dd>
+        <!-- i18n-ignore-end -->
       </div>
     </dl>
-    <p class="text-sm text-muted-foreground">{appName} by {BRAND.company}</p>
+    <p class="text-sm text-muted-foreground">
+      {m.pwa_credits_by({ app: appName, company: BRAND.company })}
+    </p>
   </main>
 </div>

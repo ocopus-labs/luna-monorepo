@@ -7,6 +7,7 @@
   import AppFrame from '$lib/shell/AppFrame.svelte';
   import Brand from '$lib/shell/Brand.svelte';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   let { data }: PageProps = $props();
   const appName = publicEnv().PUBLIC_APP_NAME;
@@ -14,14 +15,14 @@
   const gate = $derived<SetupGate | null>(data.gate ?? null);
 </script>
 
-<svelte:head><title>Set up your business · {appName}</title></svelte:head>
+<svelte:head><title>{m.onboarding_head_title({ app: appName })}</title></svelte:head>
 
 {#if gate}
   <AppFrame class="px-6 py-6 sm:px-10 sm:py-8">
     <a
       href="/dashboard"
       class="-m-1 self-start rounded-lg p-1"
-      aria-label="{appName}, all businesses"
+      aria-label={m.onboarding_all_businesses({ app: appName })}
     >
       <Brand name={appName} />
     </a>
@@ -36,10 +37,10 @@
         {#if gate?.kind === 'not-franchise-owner'}
           <div class="flex flex-col gap-2">
             <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-              Only the franchise owner can add locations
+              {m.onboarding_gate_franchise_title()}
             </h1>
             <p class="text-sm leading-6 text-muted-foreground">
-              Ask an owner of this franchise to add the location, or to make you an owner.
+              {m.onboarding_gate_franchise_body()}
             </p>
           </div>
           <Button
@@ -48,19 +49,20 @@
               : '/dashboard'}
             variant="outline"
           >
-            <Icon name="arrow-left" /> Back
+            <Icon name="arrow-left" />
+            {m.common_back()}
           </Button>
         {:else if gate?.kind === 'not-yours'}
           <div class="flex flex-col gap-2">
             <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-              You can't set up this business
+              {m.onboarding_gate_not_yours_title()}
             </h1>
             <p class="text-sm leading-6 text-muted-foreground">
-              It isn't yours, or you no longer own it. Your own businesses are on the dashboard.
+              {m.onboarding_gate_not_yours_body()}
             </p>
           </div>
           <Button href="/dashboard" variant="outline"
-            ><Icon name="arrow-left" /> Back to businesses</Button
+            ><Icon name="arrow-left" /> {m.onboarding_back_to_businesses()}</Button
           >
         {/if}
       </div>

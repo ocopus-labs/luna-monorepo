@@ -28,6 +28,7 @@
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Coupons (customers-brief §5.5): status tabs with the server's counts, one
@@ -40,11 +41,11 @@
   const client = browserStaffClient();
 
   const TABS = [
-    { id: 'all', label: 'All' },
-    { id: 'active', label: 'Active' },
-    { id: 'scheduled', label: 'Scheduled' },
-    { id: 'expired', label: 'Expired' },
-    { id: 'archived', label: 'Archived' },
+    { id: 'all', label: m.common_all },
+    { id: 'active', label: m.coupons_status_active },
+    { id: 'scheduled', label: m.coupons_status_scheduled },
+    { id: 'expired', label: m.coupons_status_expired },
+    { id: 'archived', label: m.coupons_status_archived },
   ] as const;
   type TabId = (typeof TABS)[number]['id'];
   const tab = $derived<TabId>(
@@ -64,7 +65,7 @@
   const tabs = $derived<PageTab[]>(
     TABS.map((t) => ({
       href: t.id === 'all' ? `${p?.tenant}/coupons` : `${p?.tenant}/coupons?status=${t.id}`,
-      label: t.label,
+      label: t.label(),
       count: counts ? counts[t.id] : null,
       current: t.id === tab,
     })),
@@ -76,23 +77,31 @@
 
   const detail = (c: CouponView) => `${p!.tenant}/coupons/${c.id}`;
   const minOrder = (c: CouponView) =>
-    c.minOrderValue > 0 ? formatMoney(c.minOrderValue, p!.currency) : 'None';
+    c.minOrderValue > 0 ? formatMoney(c.minOrderValue, p!.currency) : m.common_none();
   const perCustomer = (c: CouponView) =>
     c.perCustomerLimit
-      ? `${c.perCustomerLimit}${c.firstOrderOnly ? ' · first order' : ''}`
+      ? c.firstOrderOnly
+        ? m.coupons_per_customer_first({ limit: c.perCustomerLimit })
+        : `${c.perCustomerLimit}`
       : c.firstOrderOnly
-        ? 'First order'
-        : 'No limit';
-  const emptyTab: Record<TabId, string> = {
-    all: 'No coupons.',
-    active: 'No coupon is live right now.',
-    scheduled: 'Nothing is scheduled to start.',
-    expired: 'No coupon has expired.',
-    archived: 'Nothing is archived.',
+        ? m.coupons_first_order()
+        : m.coupons_no_limit();
+  const emptyTab: Record<TabId, () => string> = {
+    all: m.coupons_empty_all,
+    active: m.coupons_empty_active,
+    scheduled: m.coupons_empty_scheduled,
+    expired: m.coupons_empty_expired,
+    archived: m.coupons_empty_archived,
   };
 </script>
 
-<svelte:head><title>Coupons{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title
+    >{p
+      ? m.coupons_head({ page: m.coupons_title(), business: p.businessName })
+      : m.coupons_title()}</title
+  ></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
@@ -102,20 +111,20 @@
       <header class="flex items-start justify-between gap-4 sm:items-end">
         <div class="flex min-w-0 flex-1 flex-col gap-1">
           <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-            Coupons
+            {m.coupons_title()}
           </h1>
           <p class="text-[0.875rem] leading-6 text-muted-foreground">
-            Codes customers use at the till, by QR or online.
+            {m.coupons_list_lead()}
           </p>
         </div>
         {#if access.read && access.create}
           <Button href={`${p.tenant}/coupons/new`} class="max-sm:hidden"
-            ><Icon name="plus" size={16} />New coupon</Button
+            ><Icon name="plus" size={16} />{m.coupons_new()}</Button
           >
         {/if}
       </header>
       {#if access.read}
-        <div class="border-b"><PageTabs label="Coupon status" {tabs} /></div>
+        <div class="border-b"><PageTabs label={m.coupons_status_tabs()} {tabs} /></div>
       {/if}
     </div>
 
@@ -123,14 +132,14 @@
       <CouponsNotice page={p} {access} />
     {:else}
       {#if access.graceReadOnly}
-        <Alert tone="warning" title="Coupons are read-only">
-          Codes keep working, but new coupons and edits wait until the plan is upgraded.
+        <Alert tone="warning" title={m.coupons_read_only_title()}>
+          {m.coupons_read_only_body()}
         </Alert>
       {/if}
       <SectionView
         state={section}
-        noun="coupons"
-        featureLabel="Coupons"
+        noun={m.coupons_noun_coupons()}
+        featureLabel={m.coupons_title()}
         {featureHref}
         onRetry={() => list.refetch()}
         retrying={list.isFetching}
@@ -152,13 +161,13 @@
           <EmptyState
             icon="coupons"
             align="start"
-            title="No coupons yet"
-            description="Make a code like DIWALI10 for a percentage or an amount off. Set a minimum order, how many times it can be used and when it runs; staff apply it at the till and customers type it at checkout."
+            title={m.coupons_empty_title()}
+            description={m.coupons_empty_body()}
           >
             {#snippet actions()}
               {#if access.create}
                 <Button href={`${p.tenant}/coupons/new`}
-                  ><Icon name="plus" size={16} />New coupon</Button
+                  ><Icon name="plus" size={16} />{m.coupons_new()}</Button
                 >
               {/if}
             {/snippet}
@@ -167,8 +176,10 @@
         {#snippet data(d)}
           {#if d.coupons.length === 0}
             <p class="border-b py-10 text-sm text-muted-foreground">
-              {emptyTab[tab]}
-              <Button variant="link" class="px-1" href={`${p.tenant}/coupons`}>Show all</Button>
+              {emptyTab[tab]()}
+              <Button variant="link" class="px-1" href={`${p.tenant}/coupons`}
+                >{m.coupons_show_all()}</Button
+              >
             </p>
           {:else}
             <div class="overflow-x-auto max-md:hidden">
@@ -178,18 +189,22 @@
                   list.isFetching && list.isPlaceholderData && 'opacity-70',
                 )}
               >
-                <caption class="sr-only">Coupons, newest first</caption>
+                <caption class="sr-only">{m.coupons_list_caption()}</caption>
                 <thead>
                   <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                    <th scope="col" class="py-2 pr-3 font-medium">Code</th>
-                    <th scope="col" class="py-2 pr-3 font-medium">Rule</th>
-                    <th scope="col" class="py-2 pr-3 text-right font-medium">Min order</th>
-                    <th scope="col" class="py-2 pr-3 text-right font-medium">Uses</th>
-                    <th scope="col" class="py-2 pr-3 pl-6 font-medium max-lg:hidden"
-                      >Per customer</th
+                    <th scope="col" class="py-2 pr-3 font-medium">{m.coupons_code()}</th>
+                    <th scope="col" class="py-2 pr-3 font-medium">{m.coupons_col_rule()}</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium"
+                      >{m.coupons_col_min()}</th
                     >
-                    <th scope="col" class="py-2 pr-3 font-medium">Window</th>
-                    <th scope="col" class="py-2 font-medium">Status</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium"
+                      >{m.coupons_col_uses()}</th
+                    >
+                    <th scope="col" class="py-2 pr-3 pl-6 font-medium max-lg:hidden"
+                      >{m.coupons_col_per_customer()}</th
+                    >
+                    <th scope="col" class="py-2 pr-3 font-medium">{m.coupons_col_window()}</th>
+                    <th scope="col" class="py-2 font-medium">{m.coupons_status()}</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y">
@@ -234,7 +249,7 @@
                 </tbody>
               </table>
             </div>
-            <ul class="divide-y border-y md:hidden" aria-label="Coupons">
+            <ul class="divide-y border-y md:hidden" aria-label={m.coupons_title()}>
               {#each d.coupons as c (c.id)}
                 {@const s = couponStatus(c.status)}
                 <li>
@@ -255,7 +270,7 @@
                     <span class="flex shrink-0 flex-col items-end gap-1">
                       <Badge tone={s.tone}>{s.label}</Badge>
                       <span class="text-xs text-muted-foreground tabular-nums"
-                        >{usesLabel(c)} used</span
+                        >{m.coupons_uses_used({ uses: usesLabel(c) })}</span
                       >
                     </span>
                   </Button>
@@ -271,7 +286,7 @@
   {#if access.read && access.create}
     <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
       <Button class="w-full" size="lg" href={`${p.tenant}/coupons/new`}
-        ><Icon name="plus" size={16} />New coupon</Button
+        ><Icon name="plus" size={16} />{m.coupons_new()}</Button
       >
     </div>
   {/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { PageTabs, type PageTab } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import type { InventoryAccess, InventoryPage } from './access';
 
   /**
@@ -19,45 +20,50 @@
     lead: string;
     actions?: Snippet;
   }
-  let { page, access, current, title = 'Inventory', lead, actions }: Props = $props();
+  let { page, access, current, title, lead, actions }: Props = $props();
 
   const tabs = $derived<PageTab[]>(
     [
-      { id: 'stock' as const, href: `${page.tenant}/inventory`, label: 'Stock', show: true },
+      {
+        id: 'stock' as const,
+        href: `${page.tenant}/inventory`,
+        label: m.inv_tab_stock(),
+        show: true,
+      },
       {
         id: 'counts' as const,
         href: `${page.tenant}/inventory/counts`,
-        label: 'Counts',
+        label: m.inv_tab_counts(),
         show: access.counts,
       },
       {
         id: 'wastage' as const,
         href: `${page.tenant}/inventory/wastage`,
-        label: 'Wastage',
+        label: m.inv_tab_wastage(),
         show: access.wastage,
       },
       {
         id: 'variance' as const,
         href: `${page.tenant}/inventory/variance`,
-        label: 'Variance',
+        label: m.inv_tab_variance(),
         show: access.variance,
       },
       {
         id: 'purchase-orders' as const,
         href: `${page.tenant}/inventory/purchase-orders`,
-        label: 'Purchase orders',
+        label: m.inv_tab_purchase_orders(),
         show: access.purchaseOrders,
       },
       {
         id: 'suppliers' as const,
         href: `${page.tenant}/inventory/suppliers`,
-        label: 'Suppliers',
+        label: m.inv_tab_suppliers(),
         show: access.suppliers,
       },
       {
         id: 'prep' as const,
         href: `${page.tenant}/inventory/prep`,
-        label: 'Prep',
+        label: m.inv_tab_prep(),
         show: access.prep,
       },
     ]
@@ -70,13 +76,13 @@
   <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
     <div class="flex min-w-0 flex-col gap-1">
       <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-        {title}
+        {title ?? m.inv_title()}
       </h1>
       <p class="text-[0.875rem] leading-6 text-muted-foreground">{lead}</p>
     </div>
     {#if actions}<div class="flex items-center gap-2">{@render actions()}</div>{/if}
   </header>
   {#if tabs.length > 1}
-    <div class="border-b"><PageTabs label="Inventory" {tabs} /></div>
+    <div class="border-b"><PageTabs label={m.inv_title()} {tabs} /></div>
   {/if}
 </div>

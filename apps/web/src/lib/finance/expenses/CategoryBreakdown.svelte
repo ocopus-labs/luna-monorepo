@@ -4,6 +4,7 @@
   import { BarList } from '@ocopus/ui/charts';
   import { money } from '../format';
   import { categoryTone } from './format';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Spend by category (finance-brief §5.3, D13): the server's category totals
@@ -20,7 +21,9 @@
 </script>
 
 <section aria-labelledby="cat-h" class="flex flex-col gap-3">
-  <h2 id="cat-h" class="text-[0.9375rem] font-semibold text-foreground">By category</h2>
+  <h2 id="cat-h" class="text-[0.9375rem] font-semibold text-foreground">
+    {m.finance_by_category()}
+  </h2>
   {#if pending}
     <div class="divide-y border-y" aria-busy="true">
       {#each [0, 1, 2, 3] as i (i)}
@@ -34,7 +37,7 @@
     </div>
   {:else if error && !summary}
     <ErrorState
-      title="Couldn’t load the categories"
+      title={m.finance_by_category_error()}
       message={error.message}
       {onRetry}
       class="items-start text-left"
@@ -43,8 +46,8 @@
     <EmptyState
       icon="receipts"
       align="start"
-      title="No spend in this period"
-      description="Approved, paid and pending expenses show here by category."
+      title={m.finance_by_category_empty()}
+      description={m.finance_by_category_empty_desc()}
     />
   {:else if summary}
     <BarList
@@ -56,7 +59,7 @@
         value: c.amount,
         display: money(c.amount, summary.currency),
         tone: categoryTone(c.color, c.categoryId),
-        hint: c.count === 1 ? '1 expense' : `${c.count} expenses`,
+        hint: m.finance_expense_count({ count: c.count }),
       }))}
     />
   {/if}

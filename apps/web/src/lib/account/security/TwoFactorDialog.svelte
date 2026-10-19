@@ -18,6 +18,7 @@
     QrCode,
   } from '@ocopus/ui';
   import { tick } from 'svelte';
+  import { m } from '@ocopus/i18n/messages';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { browserStaffAuth } from '$lib/session/staff';
@@ -49,7 +50,9 @@
   let { open = $bindable(false), mode, email, onChanged }: Props = $props();
 
   let step = $state<Step>('password');
-  const password = new FormField<string>('', (v: string) => (v ? null : 'Enter your password.'));
+  const password = new FormField<string>('', (v: string) =>
+    v ? null : m.auth_password_required(),
+  );
   const code = new FormField<string>('', (v: string) => validateOtp(v));
   let key = $state<TotpKey | null>(null);
   let totpUri = $state('');
@@ -68,14 +71,14 @@
   const steps = $derived(STEPS[mode]);
   const stepIndex = $derived(steps.indexOf(step));
 
-  const TITLES: Record<Mode, Partial<Record<Step, string>>> = {
+  const TITLES: Record<Mode, Partial<Record<Step, () => string>>> = {
     enable: {
-      password: 'Turn on two-step verification',
-      scan: 'Scan with your authenticator app',
-      codes: 'Save your backup codes',
+      password: m.account_2fa_title_enable,
+      scan: m.account_2fa_title_scan,
+      codes: m.account_2fa_title_codes,
     },
-    regenerate: { password: 'Get new backup codes', codes: 'Save your new backup codes' },
-    disable: { password: 'Turn off two-step verification' },
+    regenerate: { password: m.account_2fa_title_regenerate, codes: m.account_2fa_title_new_codes },
+    disable: { password: m.account_2fa_title_disable },
   };
 
   /** Forget everything secret whenever the dialog opens or closes (PRD 01 §8). */
@@ -160,7 +163,7 @@
 
   function finish() {
     if (!saved) {
-      savedError = 'Confirm you have saved the codes first.';
+      savedError = m.account_2fa_saved_required();
       return;
     }
     open = false;
@@ -187,24 +190,21 @@
     <Dialog.Header>
       {#if steps.length > 1}
         <p class="text-xs font-medium text-muted-foreground tabular-nums">
-          Step {stepIndex + 1} of {steps.length}
+          {m.account_2fa_step({ step: String(stepIndex + 1), total: String(steps.length) })}
         </p>
       {/if}
       <Dialog.Title>
-        <span bind:this={heading} tabindex="-1" class="outline-none">{TITLES[mode][step]}</span>
+        <span bind:this={heading} tabindex="-1" class="outline-none">{TITLES[mode][step]?.()}</span>
       </Dialog.Title>
       <Dialog.Description>
         {#if step === 'password'}
-          {mode === 'disable'
-            ? 'Signing in will need only your password. Enter it to confirm.'
-            : 'Enter your password to confirm it’s you.'}
+          {mode === 'disable' ? m.account_2fa_disable_lead() : m.account_2fa_password_lead()}
         {:else if step === 'scan'}
-          Open an authenticator app such as Google Authenticator, Microsoft Authenticator or
-          1Password, add an account, and scan this code.
+          {m.account_2fa_scan_lead()}
         {:else}
           {mode === 'regenerate'
-            ? 'Your old codes stopped working just now.'
-            : 'Two-step verification is on.'} If you lose your phone, each code signs you in once.
+            ? m.account_2fa_codes_lead_regenerate()
+            : m.account_2fa_codes_lead_enable()}
         {/if}
       </Dialog.Description>
     </Dialog.Header>
@@ -214,7 +214,7 @@
     {#if step === 'password'}
       <form class="flex flex-col gap-5" novalidate onsubmit={submitPassword}>
         <Field.Root required>
-          <Field.Label>Password</Field.Label>
+          <Field.Label>{m.auth_password()}</Field.Label>
           <PasswordInput
             name="current-password"
             autocomplete="current-password"
@@ -225,16 +225,16 @@
           <Field.Error message={password.error} />
         </Field.Root>
         <Dialog.Footer>
-          <Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
+          <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
           <Button
             type="submit"
             variant={mode === 'disable' ? 'destructive' : 'primary'}
             loading={busy}
           >
             {#if mode === 'disable'}
-              {busy ? 'Turning off…' : 'Turn off'}
+              {busy ? m.account_2fa_turning_off() : m.account_2fa_turn_off()}
             {:else}
-              {busy ? 'Checking…' : 'Continue'}
+              {busy ? m.common_checking() : m.account_2fa_continue()}
             {/if}
           </Button>
         </Dialog.Footer>
@@ -244,12 +244,12 @@
         <div class="grid items-start gap-6 sm:grid-cols-[auto_minmax(0,1fr)]">
           <QrCode
             value={totpUri}
-            label="QR code for your authenticator app"
+            label={m.account_2fa_qr_label()}
             size={168}
             class="justify-self-center p-1 sm:justify-self-start"
           />
           <div class="flex min-w-0 flex-col gap-2">
-            <p class="text-sm font-medium text-foreground">Can’t scan it? Enter this key</p>
+            <p class="text-sm font-medium text-foreground">{m.account_2fa_cant_scan()}</p>
             <p
               class="text-base font-medium tracking-wide text-foreground tabular-nums"
               data-testid="totp-secret"
@@ -257,21 +257,23 @@
               {key ? groupSecret(key.secret) : ''}
             </p>
             <div>
-              <CopyButton value={key?.secret ?? ''} label="Copy key" />
+              <CopyButton value={key?.secret ?? ''} label={m.account_2fa_copy_key()} />
             </div>
             <p class="text-xs leading-5 text-muted-foreground">
-              Pick “time-based” if the app asks. Account: {key?.account ?? email}.
+              {m.account_2fa_time_based({ account: key?.account ?? email })}
             </p>
           </div>
         </div>
         <Field.Root required>
-          <Field.Label>6-digit code from the app</Field.Label>
+          <Field.Label>{m.account_2fa_code_label()}</Field.Label>
           <OtpInput bind:value={code.value} bind:ref={code.ref} onComplete={() => verify()} />
           <Field.Error message={code.error} />
         </Field.Root>
         <Dialog.Footer>
-          <Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
-          <Button type="submit" loading={busy}>{busy ? 'Verifying…' : 'Verify and turn on'}</Button>
+          <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+          <Button type="submit" loading={busy}
+            >{busy ? m.auth_verifying() : m.account_2fa_verify_on()}</Button
+          >
         </Dialog.Footer>
       </form>
     {:else}
@@ -288,12 +290,13 @@
                 }
               }
             />
-            <Field.Label>I’ve saved these codes somewhere safe</Field.Label>
+            <Field.Label>{m.account_2fa_saved_label()}</Field.Label>
           </Field.Root>
           {#if savedError}<p class="text-sm text-destructive" role="alert">{savedError}</p>{/if}
         </div>
         <Dialog.Footer>
-          <Button onclick={finish}>Done</Button>
+          <Button onclick={finish}>{m.common_done()}</Button>
+
         </Dialog.Footer>
       </div>
     {/if}

@@ -6,6 +6,7 @@
     validateImageFile,
   } from '@ocopus/client-core';
   import { Avatar, Button, FileButton, Icon, toast } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import { cloudImage } from '$lib/media/image';
   import { invalidate } from '$app/navigation';
   import { browserStaffAuth, browserStaffClient } from '$lib/session/staff';
@@ -30,7 +31,7 @@
       const url = await uploadProfileImage(browserStaffClient(), webp);
       await browserStaffAuth().updateUser({ image: url });
       await invalidate('app:session');
-      toast.success('Photo updated');
+      toast.success(m.account_photo_updated());
     } catch (failure) {
       error = toPresentedError(failure).message;
     } finally {
@@ -44,7 +45,7 @@
     try {
       await browserStaffAuth().updateUser({ image: null });
       await invalidate('app:session');
-      toast.success('Photo removed');
+      toast.success(m.account_photo_removed());
     } catch (failure) {
       error = toPresentedError(failure).message;
     } finally {
@@ -65,18 +66,22 @@
         onSelect={pick}
       >
         <Icon name="upload" size={16} />
-        {busy === 'upload' ? 'Uploading…' : image ? 'Replace photo' : 'Upload photo'}
+        {busy === 'upload'
+          ? m.account_photo_uploading()
+          : image
+            ? m.account_photo_replace()
+            : m.account_photo_upload()}
       </FileButton>
       {#if image}
         <Button variant="ghost" size="sm" loading={busy === 'remove'} onclick={remove}
-          >Remove</Button
+          >{m.common_remove()}</Button
         >
       {/if}
     </div>
     {#if error}
       <p id="photo-hint" class="text-sm text-destructive" role="alert">{error}</p>
     {:else}
-      <p id="photo-hint" class="text-sm text-muted-foreground">JPEG, PNG or WebP, up to 5 MB.</p>
+      <p id="photo-hint" class="text-sm text-muted-foreground">{m.account_photo_hint()}</p>
     {/if}
   </div>
 </div>

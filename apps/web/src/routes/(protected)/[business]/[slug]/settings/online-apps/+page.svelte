@@ -14,6 +14,7 @@
     aggregatorPayee,
     type AggregatorChannel,
   } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
   import { Field, Icon, Input, Switch } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
@@ -65,17 +66,17 @@
   const forms = new PageForms();
   const form = forms.add(
     new SectionForm<Draft>({
-      label: 'Online apps',
+      label: m.settings_rail_online_apps,
       seed: () => (settings.data ? toDraft(settings.data) : null),
       editable: () => ws.access.sections['online-apps'].write,
       validate: (d) => {
         const e: Record<string, string> = {};
         for (const c of d.channels) {
           const g = c.operatorGstin.trim().toUpperCase();
-          if (g && !GSTIN_PATTERN.test(g)) e[`${c.channel}.gstin`] = 'Enter the 15-character GSTIN.';
+          if (g && !GSTIN_PATTERN.test(g)) e[`${c.channel}.gstin`] = m.settings_apps_err_gstin();
           const p = c.commissionPct.trim();
           if (p && (!PCT.test(p) || Number(p) > AGGREGATOR_COMMISSION_MAX)) {
-            e[`${c.channel}.pct`] = `Enter 0 to ${AGGREGATOR_COMMISSION_MAX}.`;
+            e[`${c.channel}.pct`] = m.settings_apps_err_pct({ max: AGGREGATOR_COMMISSION_MAX });
           }
         }
         return e;
@@ -97,30 +98,36 @@
     }),
   );
   const errors = $derived(form.visibleErrors);
-  const appName = (c: AggregatorChannel) => AGGREGATOR_CHANNEL_INFO[c].label;
-  const operator = (c: AggregatorChannel) => aggregatorPayee(c);
+  // Swiggy and Zomato are brand names; only "Other app" and "the app" are words.
+  const appName = (c: AggregatorChannel) =>
+    c === 'other' ? m.pos_app_other() : AGGREGATOR_CHANNEL_INFO[c].label;
+  const operator = (c: AggregatorChannel) =>
+    c === 'other' ? m.settings_apps_the_app() : aggregatorPayee(c);
+  const RULES = [
+    ['tax', m.settings_apps_rule_tax],
+    ['receipts', m.settings_apps_rule_receipts],
+    ['reports', m.settings_apps_rule_reports],
+    ['payments', m.settings_apps_rule_payments],
+  ] as const;
 </script>
 
-<svelte:head><title>Online apps · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title
+    >{m.settings_head({ section: m.settings_rail_online_apps(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
+>
 
-<PageHeader
-  title="Online apps"
-  lead="Swiggy and Zomato orders you key in at the till, so the kitchen gets a ticket and your books get the sale right."
-/>
+<PageHeader title={m.settings_rail_online_apps()} lead={m.settings_apps_lead()} />
 
 {#if settings.isError}
   <SectionError
-    what="the online app settings"
+    what={m.settings_apps_noun()}
     message={toPresentedError(settings.error).message}
     onRetry={() => settings.refetch()}
     retrying={settings.isFetching}
   />
 {:else}
-  <SettingsBlock
-    id="apps"
-    title="Apps on the till"
-    description="Each app that's on appears under Online app in the till's order type menu."
-  >
+  <SettingsBlock id="apps" title={m.settings_apps_title()} description={m.settings_apps_desc()}>
     {#if !form.loaded || !form.draft}
       <FormSkeleton rows={3} toggles />
     {:else}
@@ -145,20 +152,16 @@
                 </Field.Label>
                 <Field.Description>
                   {row.channel === 'other'
-                    ? 'magicpin, ONDC buyer apps and other e-commerce operators.'
-                    : `Orders taken on ${appName(row.channel)}, keyed in with their order id.`}
+                    ? m.settings_apps_other_desc()
+                    : m.settings_apps_app_desc({ app: appName(row.channel) })}
                 </Field.Description>
               </div>
-              <Switch
-                bind:checked={d.channels[i]!.enabled}
-                disabled={ro}
-                class="mt-0.5"
-              />
+              <Switch bind:checked={d.channels[i]!.enabled} disabled={ro} class="mt-0.5" />
             </Field.Root>
             {#if row.enabled}
               <div class="grid gap-4 pl-4.5 sm:grid-cols-[minmax(0,1fr)_11rem]">
                 <Field.Root invalid={!!errors[`${row.channel}.gstin`]} disabled={ro}>
-                  <Field.Label>Operator GSTIN</Field.Label>
+                  <Field.Label>{m.settings_apps_operator_gstin()}</Field.Label>
                   <Input
                     bind:value={d.channels[i]!.operatorGstin}
                     autocomplete="off"
@@ -172,13 +175,12 @@
                     <Field.Error message={errors[`${row.channel}.gstin`]} />
                   {:else}
                     <Field.Description>
-                      For your state, from the GST invoice {operator(row.channel)} sends you. GSTR-1
-                      Table 14(b) is reported against it.
+                      {m.settings_apps_gstin_hint({ payee: operator(row.channel) })}
                     </Field.Description>
                   {/if}
                 </Field.Root>
                 <Field.Root invalid={!!errors[`${row.channel}.pct`]} disabled={ro}>
-                  <Field.Label>Commission (%)</Field.Label>
+                  <Field.Label>{m.settings_apps_commission()}</Field.Label>
                   <Input
                     bind:value={d.channels[i]!.commissionPct}
                     inputmode="decimal"
@@ -189,7 +191,7 @@
                   {#if errors[`${row.channel}.pct`]}
                     <Field.Error message={errors[`${row.channel}.pct`]} />
                   {:else}
-                    <Field.Description>Estimated net in reports only.</Field.Description>
+                    <Field.Description>{m.settings_apps_commission_hint()}</Field.Description>
                   {/if}
                 </Field.Root>
               </div>
@@ -203,24 +205,19 @@
 
   <SettingsBlock
     id="tax"
-    title="How app orders are booked"
-    description="The rules the server applies to every order keyed in as an online app order."
+    title={m.settings_apps_rules_title()}
+    description={m.settings_apps_rules_desc()}
   >
     <ul class="flex flex-col divide-y border-y text-sm" data-online-apps-rules>
-      {#each [
-        ['tax', 'No GST is added. Swiggy, Zomato and other e-commerce operators pay the 5% under section 9(5).'],
-        ['receipts', "They don't take a number from your tax invoice series. The app invoices its customer."],
-        ['reports', 'The GST export lists them in GSTR-1 Table 14(b), one row per operator GSTIN, not in B2C or HSN.'],
-        ['payments', 'They are recorded as paid to the app, never as cash. Refunds go back to the app.'],
-      ] as const as [icon, text] (icon)}
+      {#each RULES as [icon, text] (icon)}
         <li class="flex items-start gap-3 py-3">
           <Icon name={icon} size={20} class="mt-0.5 shrink-0 text-muted-foreground" />
-          <span class="text-foreground">{text}</span>
+          <span class="text-foreground">{text()}</span>
         </li>
       {/each}
     </ul>
     <p class="text-sm text-muted-foreground">
-      Confirm this treatment, and how packaging charges are billed on app orders, with your CA.
+      {m.settings_apps_ca_note()}
     </p>
   </SettingsBlock>
 

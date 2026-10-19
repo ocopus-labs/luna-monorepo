@@ -1,5 +1,6 @@
 <script lang="ts">
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import { m } from '@ocopus/i18n/messages';
   import type { CouponsAccess, CouponsPage } from './access';
 
   /**
@@ -17,12 +18,12 @@
 
 <StateNotice
   icon={off ? 'lock' : 'forbidden'}
-  title={off ? 'Coupons are turned off' : 'Coupons are managed by managers'}
+  title={off ? m.coupons_notice_off_title() : m.coupons_notice_role_title()}
   body={off
     ? access.canEnableFeature
-      ? 'Turn on Coupons in Settings → Features to create codes for the till, QR and online orders.'
-      : 'An owner can turn on Coupons in Settings → Features.'
-    : `Your role in ${p.businessName} applies coupons at the till but doesn’t create them. Ask a manager for a new code.`}
+      ? m.coupons_notice_off_owner()
+      : m.coupons_notice_off_ask()
+    : m.coupons_notice_role_body({ business: p.businessName })}
   href={off && access.canEnableFeature ? `${p.tenant}/settings/features` : null}
-  action="Open Features"
+  action={m.coupons_open_features()}
 />

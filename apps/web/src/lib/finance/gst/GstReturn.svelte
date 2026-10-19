@@ -4,6 +4,7 @@
   import { BarList } from '@ocopus/ui/charts';
   import { minus } from '../format';
   import { shortDate } from './format';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The GST return for a period, in the order an accountant files it
@@ -30,7 +31,7 @@
   const ledger = $derived([
     {
       id: 'inv',
-      label: 'Invoices',
+      label: m.finance_gst_invoices(),
       n: s.orderCount,
       taxable: amt(s.totalTaxableValue),
       tax: amt(s.totalTaxCollected),
@@ -38,14 +39,13 @@
     },
     {
       id: 'cn',
-      label: 'Credit notes',
+      label: m.finance_gst_credit_notes(),
       n: s.creditNotes.count,
       taxable: neg(s.creditNotes.taxableValue),
       tax: neg(s.creditNotes.totalTax),
       split: `CGST ${neg(cnSplit('CGST'))} · SGST ${neg(cnSplit('SGST'))}${igst ? ` · IGST ${neg(cnSplit('IGST'))}` : ''}`,
     },
   ]);
-  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const rateFormat = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
   const rate = (r: number) => `${rateFormat.format(r)}%`;
 
@@ -59,20 +59,20 @@
   const supplies = $derived([
     {
       id: 'b2b',
-      label: 'Registered buyers (B2B)',
-      hint: 'Invoices to a buyer with a GSTIN',
+      label: m.finance_gst_registered(),
+      hint: m.finance_gst_registered_hint(),
       v: s.supplies.b2b,
     },
     {
       id: 'b2cl',
-      label: 'Unregistered, large (B2CL)',
-      hint: 'Inter-state, above ₹1 lakh',
+      label: m.finance_gst_b2cl(),
+      hint: m.finance_gst_b2cl_hint(),
       v: s.supplies.b2cLarge,
     },
     {
       id: 'b2cs',
-      label: 'Unregistered (B2CS)',
-      hint: 'Everything else, in aggregate',
+      label: m.finance_gst_b2cs(),
+      hint: m.finance_gst_b2cs_hint(),
       v: s.supplies.b2cSmall,
     },
   ]);
@@ -88,26 +88,29 @@
     <svelte:element
       this={h}
       id="{idPrefix}-ledger"
-      class="text-[0.9375rem] font-semibold text-foreground">Return</svelte:element
+      class="text-[0.9375rem] font-semibold text-foreground"
+      >{m.finance_gst_return()}</svelte:element
     >
     <div class="overflow-x-auto max-md:hidden">
       <table class="w-full border-collapse text-[0.875rem]">
-        <caption class="sr-only">Invoices, credit notes and net tax</caption>
+        <caption class="sr-only">{m.finance_gst_ledger_caption()}</caption>
         <thead>
           <tr class="border-b text-[0.75rem] text-muted-foreground">
-            <th scope="col" class={th}><span class="sr-only">Line</span></th>
-            <th scope="col" class={th}>Count</th>
-            <th scope="col" class={th}>Taxable value</th>
+            <th scope="col" class={th}><span class="sr-only">{m.finance_gst_line()}</span></th>
+            <th scope="col" class={th}>{m.finance_gst_count()}</th>
+            <th scope="col" class={th}>{m.finance_gst_taxable_value()}</th>
+            <!-- i18n-ignore-start -->
             <th scope="col" class={th}>CGST</th>
             <th scope="col" class={th}>SGST</th>
             {#if igst}<th scope="col" class={th}>IGST</th>{/if}
-            {#if cess}<th scope="col" class={th}>Cess</th>{/if}
-            <th scope="col" class={th}>Total tax</th>
+            <!-- i18n-ignore-end -->
+            {#if cess}<th scope="col" class={th}>{m.finance_gst_cess()}</th>{/if}
+            <th scope="col" class={th}>{m.finance_gst_total_tax()}</th>
           </tr>
         </thead>
         <tbody class="divide-y">
           <tr>
-            <th scope="row" class="{td} font-normal text-foreground">Invoices</th>
+            <th scope="row" class="{td} font-normal text-foreground">{m.finance_gst_invoices()}</th>
             <td class={td}>{s.orderCount}</td>
             <td class={td}>{amt(s.totalTaxableValue)}</td>
             <td class={td}>{amt(s.cgstCollected)}</td>
@@ -118,7 +121,8 @@
           </tr>
           <tr>
             <th scope="row" class="{td} font-normal text-foreground"
-              >Credit notes <span class="text-muted-foreground">(refunds)</span></th
+              >{m.finance_gst_credit_notes()}
+              <span class="text-muted-foreground">{m.finance_gst_refunds_paren()}</span></th
             >
             <td class={td}>{s.creditNotes.count}</td>
             <td class={td}>{neg(s.creditNotes.taxableValue)}</td>
@@ -126,14 +130,14 @@
             <td class={td}>{neg(cnSplit('SGST'))}</td>
             {#if igst}<td class={td}>{neg(cnSplit('IGST'))}</td>{/if}
             {#if cess}<td class={td}
-                ><span aria-hidden="true">—</span><span class="sr-only">None</span></td
+                ><span aria-hidden="true">—</span><span class="sr-only">{m.common_none()}</span></td
               >{/if}
             <td class={td}>{neg(s.creditNotes.totalTax)}</td>
           </tr>
         </tbody>
         <tfoot>
           <tr class="border-t-2 border-foreground/70 font-semibold text-foreground">
-            <th scope="row" class={td}>Net</th>
+            <th scope="row" class={td}>{m.finance_gst_net()}</th>
             <td class={td}></td>
             <td class={td}>{amt(s.net.taxableValue)}</td>
             <td class={td}>{amt(s.net.cgst)}</td>
@@ -148,7 +152,7 @@
     <!-- Narrow: one row per line, the split under it. -->
     <ul
       class="divide-y border-y text-[0.875rem] md:hidden"
-      aria-label="Invoices, credit notes and net tax"
+      aria-label={m.finance_gst_ledger_caption()}
     >
       {#each ledger as row (row.id)}
         <li class="flex flex-col gap-1 py-3">
@@ -159,20 +163,24 @@
             <span class="font-medium text-foreground tabular-nums">{row.tax}</span>
           </div>
           <div class="flex justify-between gap-3 text-xs text-muted-foreground tabular-nums">
-            <span>Taxable {row.taxable}</span><span>{row.split}</span>
+            <span>{m.finance_gst_taxable_amount({ amount: row.taxable })}</span><span
+              >{row.split}</span
+            >
           </div>
         </li>
       {/each}
       <li class="flex flex-col gap-1 border-t-2 border-foreground/70 py-3">
         <div class="flex items-baseline justify-between gap-3 font-semibold text-foreground">
-          <span>Net</span><span class="tabular-nums">{amt(s.net.totalTax)}</span>
+          <span>{m.finance_gst_net()}</span><span class="tabular-nums">{amt(s.net.totalTax)}</span>
         </div>
         <div class="flex justify-between gap-3 text-xs text-muted-foreground tabular-nums">
-          <span>Taxable {amt(s.net.taxableValue)}</span>
+          <span>{m.finance_gst_taxable_amount({ amount: amt(s.net.taxableValue) })}</span>
           <span
-            >CGST {amt(s.net.cgst)} · SGST {amt(s.net.sgst)}{igst
+            >{`CGST ${amt(s.net.cgst)} · SGST ${amt(s.net.sgst)}`}{igst
               ? ` · IGST ${amt(s.net.igst)}`
-              : ''}{cess ? ` · Cess ${amt(s.net.otherTax)}` : ''}</span
+              : ''}{cess
+              ? ` · ${m.finance_gst_cess_amount({ amount: amt(s.net.otherTax) })}`
+              : ''}</span
           >
         </div>
       </li>
@@ -185,18 +193,22 @@
       <svelte:element
         this={h}
         id="{idPrefix}-rates"
-        class="text-[0.9375rem] font-semibold text-foreground">Rate slabs</svelte:element
+        class="text-[0.9375rem] font-semibold text-foreground"
+        >{m.finance_gst_rate_slabs()}</svelte:element
       >
       <BarList
-        label="Taxable value by GST rate"
+        label={m.finance_gst_rate_chart()}
         total={s.totalTaxableValue}
         items={s.rateSummary.map((r, i) => ({
           id: String(r.rate),
-          label: `${rate(r.rate)} GST`,
+          label: m.finance_gst_rate_label({ rate: rate(r.rate) }),
           value: r.taxableValue,
           display: amt(r.taxableValue),
           tone: ((i % 8) + 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8,
-          hint: `${count(r.invoiceCount, 'invoice', 'invoices')} · tax ${amt(r.totalTax)}`,
+          hint: m.finance_gst_count_tax({
+            count: m.finance_gst_invoice_count({ count: r.invoiceCount }),
+            amount: amt(r.totalTax),
+          }),
         }))}
       />
     </section>
@@ -207,9 +219,10 @@
     <svelte:element
       this={h}
       id="{idPrefix}-supplies"
-      class="text-[0.9375rem] font-semibold text-foreground">By recipient</svelte:element
+      class="text-[0.9375rem] font-semibold text-foreground"
+      >{m.finance_gst_by_recipient()}</svelte:element
     >
-    <ul class="divide-y border-y text-[0.875rem]" aria-label="Outward supplies by recipient">
+    <ul class="divide-y border-y text-[0.875rem]" aria-label={m.finance_gst_by_recipient_aria()}>
       {#each supplies as row (row.id)}
         <li class="flex items-baseline justify-between gap-4 py-3">
           <span class="flex min-w-0 flex-col">
@@ -219,7 +232,10 @@
           <span class="flex shrink-0 flex-col items-end tabular-nums">
             <span class="font-medium text-foreground">{amt(row.v.taxableValue)}</span>
             <span class="text-xs text-muted-foreground"
-              >{count(row.v.invoiceCount, 'invoice', 'invoices')} · tax {amt(row.v.totalTax)}</span
+              >{m.finance_gst_count_tax({
+                count: m.finance_gst_invoice_count({ count: row.v.invoiceCount }),
+                amount: amt(row.v.totalTax),
+              })}</span
             >
           </span>
         </li>
@@ -233,26 +249,29 @@
       <svelte:element
         this={h}
         id="{idPrefix}-hsn"
-        class="text-[0.9375rem] font-semibold text-foreground">HSN / SAC summary</svelte:element
+        class="text-[0.9375rem] font-semibold text-foreground"
+        >{m.finance_gst_hsn_title()}</svelte:element
       >
       <div class="overflow-x-auto max-md:hidden">
         <table class="w-full border-collapse text-[0.875rem]">
-          <caption class="sr-only">HSN and SAC summary</caption>
+          <caption class="sr-only">{m.finance_gst_hsn_caption()}</caption>
           <thead>
             <tr class="border-b text-[0.75rem] text-muted-foreground">
+              <!-- i18n-ignore-start -->
               <th scope="col" class={th}>HSN / SAC</th>
-              <th scope="col" class="{th} text-left!">Description</th>
-              <th scope="col" class={th}>Quantity</th>
-              <th scope="col" class={th}>Rate</th>
-              <th scope="col" class={th}>Taxable value</th>
-              <th scope="col" class={th}>Tax</th>
+              <!-- i18n-ignore-end -->
+              <th scope="col" class="{th} text-left!">{m.finance_form_description()}</th>
+              <th scope="col" class={th}>{m.finance_gst_quantity()}</th>
+              <th scope="col" class={th}>{m.finance_gst_rate()}</th>
+              <th scope="col" class={th}>{m.finance_gst_taxable_value()}</th>
+              <th scope="col" class={th}>{m.finance_expense_tax()}</th>
             </tr>
           </thead>
           <tbody class="divide-y">
             {#each hsnRows as row (`${row.hsnCode}-${row.rate}`)}
               <tr>
                 <th scope="row" class="{td} font-normal text-foreground"
-                  >{row.hsnCode === 'NA' ? 'Not set' : row.hsnCode}</th
+                  >{row.hsnCode === 'NA' ? m.finance_gst_not_set() : row.hsnCode}</th
                 >
                 <td class="{td} text-left! text-muted-foreground">{row.description}</td>
                 <td class={td}>{row.quantity}</td>
@@ -264,27 +283,34 @@
           </tbody>
         </table>
       </div>
-      <ul class="divide-y border-y text-[0.875rem] md:hidden" aria-label="HSN and SAC summary">
+      <ul
+        class="divide-y border-y text-[0.875rem] md:hidden"
+        aria-label={m.finance_gst_hsn_caption()}
+      >
         {#each hsnRows as row (`${row.hsnCode}-${row.rate}`)}
           <li class="flex items-baseline justify-between gap-4 py-3">
             <span class="flex min-w-0 flex-col">
               <span class="text-foreground tabular-nums"
-                >{row.hsnCode === 'NA' ? 'HSN not set' : row.hsnCode} · {rate(row.rate)}</span
+                >{row.hsnCode === 'NA' ? m.finance_gst_hsn_not_set() : row.hsnCode} · {rate(
+                  row.rate,
+                )}</span
               >
               <span class="truncate text-xs text-muted-foreground"
-                >{row.description} · qty {row.quantity}</span
+                >{m.finance_gst_desc_qty({ description: row.description, qty: row.quantity })}</span
               >
             </span>
             <span class="flex shrink-0 flex-col items-end tabular-nums">
               <span class="font-medium text-foreground">{amt(row.taxableValue)}</span>
-              <span class="text-xs text-muted-foreground">tax {amt(row.totalTax)}</span>
+              <span class="text-xs text-muted-foreground"
+                >{m.finance_gst_tax_amount({ amount: amt(row.totalTax) })}</span
+              >
             </span>
           </li>
         {/each}
       </ul>
       {#if s.hsnSummary.length > LIMIT}
         <Button variant="ghost" class="self-start" onclick={() => (allHsn = !allHsn)}>
-          {allHsn ? 'Show fewer' : `Show all ${s.hsnSummary.length}`}
+          {allHsn ? m.finance_show_fewer() : m.finance_show_all({ count: s.hsnSummary.length })}
         </Button>
       {/if}
     </section>
@@ -295,24 +321,25 @@
     <svelte:element
       this={h}
       id="{idPrefix}-cn"
-      class="text-[0.9375rem] font-semibold text-foreground">Credit notes</svelte:element
+      class="text-[0.9375rem] font-semibold text-foreground"
+      >{m.finance_gst_credit_notes()}</svelte:element
     >
     {#if s.creditNotes.count === 0}
       <p class="border-y py-3 text-[0.875rem] text-muted-foreground">
-        No refunds in this period, so no credit notes.
+        {m.finance_gst_no_credit_notes()}
       </p>
     {:else}
       <div class="overflow-x-auto max-md:hidden">
         <table class="w-full border-collapse text-[0.875rem]">
-          <caption class="sr-only">Credit notes, dated when refunded</caption>
+          <caption class="sr-only">{m.finance_gst_cn_caption()}</caption>
           <thead>
             <tr class="border-b text-[0.75rem] text-muted-foreground">
-              <th scope="col" class={th}>Date</th>
-              <th scope="col" class="{th} text-left!">Credit note</th>
-              <th scope="col" class="{th} text-left!">Against invoice</th>
-              <th scope="col" class={th}>Value</th>
-              <th scope="col" class={th}>Taxable value</th>
-              <th scope="col" class={th}>Tax</th>
+              <th scope="col" class={th}>{m.finance_col_date()}</th>
+              <th scope="col" class="{th} text-left!">{m.finance_gst_credit_note()}</th>
+              <th scope="col" class="{th} text-left!">{m.finance_gst_against_invoice()}</th>
+              <th scope="col" class={th}>{m.finance_gst_value()}</th>
+              <th scope="col" class={th}>{m.finance_gst_taxable_value()}</th>
+              <th scope="col" class={th}>{m.finance_expense_tax()}</th>
             </tr>
           </thead>
           <tbody class="divide-y">
@@ -331,27 +358,35 @@
           </tbody>
         </table>
       </div>
-      <ul class="divide-y border-y text-[0.875rem] md:hidden" aria-label="Credit notes">
+      <ul
+        class="divide-y border-y text-[0.875rem] md:hidden"
+        aria-label={m.finance_gst_credit_notes()}
+      >
         {#each noteRows as n (n.refundId)}
           <li class="flex items-baseline justify-between gap-4 py-3">
             <span class="flex min-w-0 flex-col">
-              <span class="truncate text-foreground tabular-nums"
-                >{n.creditNoteNumber ?? '—'}</span
-              >
+              <span class="truncate text-foreground tabular-nums">{n.creditNoteNumber ?? '—'}</span>
               <span class="text-xs text-muted-foreground"
-                >Against {n.invoiceNumber} · refunded {shortDate(n.refundDate)}</span
+                >{m.finance_gst_against_refunded({
+                  invoice: n.invoiceNumber,
+                  date: shortDate(n.refundDate),
+                })}</span
               >
             </span>
             <span class="flex shrink-0 flex-col items-end tabular-nums">
               <span class="font-medium text-foreground">{neg(n.value)}</span>
-              <span class="text-xs text-muted-foreground">tax {neg(n.totalTax)}</span>
+              <span class="text-xs text-muted-foreground"
+                >{m.finance_gst_tax_amount({ amount: neg(n.totalTax) })}</span
+              >
             </span>
           </li>
         {/each}
       </ul>
       {#if s.creditNotes.notes.length > LIMIT}
         <Button variant="ghost" class="self-start" onclick={() => (allNotes = !allNotes)}>
-          {allNotes ? 'Show fewer' : `Show all ${s.creditNotes.notes.length}`}
+          {allNotes
+            ? m.finance_show_fewer()
+            : m.finance_show_all({ count: s.creditNotes.notes.length })}
         </Button>
       {/if}
     {/if}
@@ -366,34 +401,18 @@
       aria-controls="{idPrefix}-how"
       onclick={() => (howOpen = !howOpen)}
     >
-      <Icon name={howOpen ? 'chevron-down' : 'chevron-right'} size={16} />How this is calculated
+      <Icon name={howOpen ? 'chevron-down' : 'chevron-right'} size={16} />{m.finance_gst_how()}
     </Button>
     {#if howOpen}
       <ul
         id="{idPrefix}-how"
         class="flex max-w-prose list-disc flex-col gap-1.5 pl-5 text-[0.875rem] leading-6 text-muted-foreground"
       >
-        <li>
-          Invoices are orders that were paid in full, dated by when they were fully paid, at invoice
-          value, refunded later or not.
-        </li>
-        <li>
-          Refunds are credit notes dated by when the money went back, so a September sale refunded
-          in October reduces October.
-        </li>
-        <li>
-          Each refund against a tax invoice gets its own credit-note number from a separate series
-          (ending /C000001, /C000002…), in the financial year of the refund date. Refunds recorded
-          before numbering started show a dash.
-        </li>
-        <li>
-          Tax is on the value after discount, with the service charge included. Each item is taxed
-          at its own rate.
-        </li>
-        <li>
-          Supplies within your state are taxed as CGST plus SGST; IGST appears only for inter-state
-          supplies.
-        </li>
+        <li>{m.finance_gst_how_1()}</li>
+        <li>{m.finance_gst_how_2()}</li>
+        <li>{m.finance_gst_how_3()}</li>
+        <li>{m.finance_gst_how_4()}</li>
+        <li>{m.finance_gst_how_5()}</li>
       </ul>
     {/if}
   </div>

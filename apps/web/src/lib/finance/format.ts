@@ -1,5 +1,6 @@
 import { formatMoney, formatTime, signedMoney, type MoneyAmount } from '@ocopus/client-core';
 import type { BadgeTone, ChartTone } from '@ocopus/ui';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * Display helpers for Finance. Every amount is a server figure; these only
@@ -15,26 +16,27 @@ export const minus = (amount: number, currency: string) => signedMoney(-Math.abs
 export const clock = (iso: string | Date | null | undefined, timeZone: string) =>
   iso ? formatTime(iso, { timeZone }) : '';
 
-const METHOD_LABELS: Record<string, string> = {
-  cash: 'Cash',
-  card: 'Card',
-  upi: 'UPI',
-  net_banking: 'Net banking',
-  wallet: 'Wallet',
-  razorpay: 'Razorpay',
-  stripe: 'Stripe',
-  other: 'Other',
-  aggregator: 'Paid to app',
+/** Payment method words, called at render time so they follow the UI language. */
+const METHOD_LABELS: Record<string, () => string> = {
+  cash: m.finance_method_cash,
+  card: m.finance_method_card,
+  upi: m.finance_method_upi,
+  net_banking: m.finance_method_net_banking,
+  wallet: m.finance_method_wallet,
+  razorpay: () => 'Razorpay',
+  stripe: () => 'Stripe',
+  other: m.finance_method_other,
+  aggregator: m.finance_method_aggregator,
 };
 
-export const methodLabel = (m: string) => METHOD_LABELS[m] ?? 'Other';
+export const methodLabel = (method: string) => (METHOD_LABELS[method] ?? m.finance_method_other)();
 
 /** "card, wallet and net banking" (proper nouns keep their capitals). */
 export function listInWords(labels: readonly string[]): string {
   const words = labels.map((l) => (/^(UPI|Razorpay|Stripe)$/.test(l) ? l : l.toLowerCase()));
   return words.length <= 1
     ? (words[0] ?? '')
-    : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+    : m.finance_list_two({ first: words.slice(0, -1).join(', '), last: words.at(-1) ?? '' });
 }
 
 /** Method-mix order and chart tones (D13; one tone per method, no pies). */
@@ -58,19 +60,19 @@ export interface StatusView {
 export function paymentStatus(status: string, selfReport = false): StatusView {
   switch (status) {
     case 'completed':
-      return { label: 'Completed', tone: 'success' };
+      return { label: m.finance_pay_status_completed(), tone: 'success' };
     case 'partially_refunded':
-      return { label: 'Partially refunded', tone: 'warning' };
+      return { label: m.finance_pay_status_partially_refunded(), tone: 'warning' };
     case 'refunded':
-      return { label: 'Refunded', tone: 'neutral' };
+      return { label: m.finance_pay_status_refunded(), tone: 'neutral' };
     case 'pending':
       return selfReport
-        ? { label: 'Self-report · awaiting confirmation', tone: 'warning' }
-        : { label: 'Pending', tone: 'warning' };
+        ? { label: m.finance_pay_status_self_report(), tone: 'warning' }
+        : { label: m.finance_pay_status_pending(), tone: 'warning' };
     case 'failed':
-      return { label: 'Failed', tone: 'destructive' };
+      return { label: m.finance_pay_status_failed(), tone: 'destructive' };
     case 'cancelled':
-      return { label: 'Cancelled', tone: 'neutral' };
+      return { label: m.finance_pay_status_cancelled(), tone: 'neutral' };
     default:
       return { label: status, tone: 'neutral' };
   }
@@ -86,17 +88,27 @@ export function differenceView(
   icon: 'check-circle' | 'warning' | 'error' | null;
 } {
   if (difference === null || difference === undefined)
-    return { label: 'Not counted', tone: 'neutral', icon: null };
-  if (difference === 0) return { label: 'Balanced', tone: 'success', icon: 'check-circle' };
+    return { label: m.finance_diff_not_counted(), tone: 'neutral', icon: null };
+  if (difference === 0)
+    return { label: m.finance_diff_balanced(), tone: 'success', icon: 'check-circle' };
   if (difference < 0)
-    return { label: `Short ${money(-difference, currency)}`, tone: 'destructive', icon: 'error' };
-  return { label: `Over ${money(difference, currency)}`, tone: 'warning', icon: 'warning' };
+    return {
+      label: m.finance_diff_short({ amount: money(-difference, currency) }),
+      tone: 'destructive',
+      icon: 'error',
+    };
+  return {
+    label: m.finance_diff_over({ amount: money(difference, currency) }),
+    tone: 'warning',
+    icon: 'warning',
+  };
 }
 
-export const MOVEMENT_LABELS: Record<string, string> = {
-  sale: 'Sale',
-  split_sale: 'Split sale',
-  refund: 'Refund',
-  payout: 'Payout',
-  adjustment: 'Adjustment',
+/** Drawer movement words; call the function at render time. */
+export const MOVEMENT_LABELS: Record<string, () => string> = {
+  sale: m.finance_movement_sale,
+  split_sale: m.finance_movement_split_sale,
+  refund: m.finance_movement_refund,
+  payout: m.finance_movement_payout,
+  adjustment: m.finance_movement_adjustment,
 };

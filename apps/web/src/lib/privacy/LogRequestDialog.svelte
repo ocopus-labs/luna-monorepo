@@ -81,6 +81,8 @@
   }
 </script>
 
+<!-- Platform admin only (/admin/privacy-requests): English by decision D3. -->
+<!-- i18n-ignore-start -->
 <ConfirmDialog
   bind:open
   title="Log a privacy request"
@@ -151,3 +153,4 @@
     </div>
   </div>
 </ConfirmDialog>
+<!-- i18n-ignore-end -->

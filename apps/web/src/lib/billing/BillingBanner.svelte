@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { BillingBanner } from '@ocopus/client-core';
   import { Button, Icon } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * pa24: the plan banner across the top of the business shell. A labelled
@@ -25,7 +26,7 @@
 </script>
 
 <section
-  aria-label="Plan status"
+  aria-label={m.billing_banner_aria()}
   data-banner={banner.kind}
   class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2.5 text-sm sm:px-8 lg:px-12 {tone}"
 >

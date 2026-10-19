@@ -8,6 +8,7 @@
   } from '@ocopus/client-core';
   import { DAILY_SUMMARY_NOTICE_TEXT } from '@ocopus/domain/browser';
   import { Alert, Button, Dialog, Field, Icon, Input, OtpInput, toast } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import { untrack } from 'svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { looksLikePhone, withDefaultCountryCode } from '$lib/settings/notifications/present';
@@ -50,7 +51,7 @@
   });
 
   const phoneError = $derived(
-    tried && !looksLikePhone(phone) ? 'Enter your WhatsApp number with the country code.' : '',
+    tried && !looksLikePhone(phone) ? m.account_summary_number_phone_error() : '',
   );
 
   async function sendCode(event: SubmitEvent) {
@@ -78,7 +79,7 @@
   async function verify(value = code) {
     if (!current || busy) return;
     if (!/^\d{6}$/.test(value)) {
-      failure = 'Enter the 6 digits from WhatsApp.';
+      failure = m.account_summary_number_code_error();
       return;
     }
     busy = true;
@@ -86,7 +87,7 @@
     try {
       const done = await verifyMySummaryNumber(client, current.recipientId, value);
       onChanged(done);
-      toast.success(`You’ll get ${done.businessName}’s summary on WhatsApp`);
+      toast.success(m.account_summary_number_done_toast({ business: done.businessName }));
       open = false;
     } catch (error) {
       failure = toPresentedError(error).message;
@@ -102,7 +103,7 @@
     failure = null;
     try {
       current = await resendMySummaryCode(client, current.recipientId);
-      toast.success(`New code sent to ${current.maskedAddress}`);
+      toast.success(m.account_summary_number_resent({ address: current.maskedAddress ?? '' }));
     } catch (error) {
       failure = toPresentedError(error).message;
     } finally {
@@ -115,14 +116,14 @@
   <Dialog.Content class="max-w-lg" data-testid="summary-number">
     {#if step === 'number'}
       <Dialog.Header>
-        <Dialog.Title>Your WhatsApp number</Dialog.Title>
+        <Dialog.Title>{m.account_summary_number_title()}</Dialog.Title>
         <Dialog.Description>
-          For {current?.businessName}’s daily summary. We send a code to confirm it’s yours.
+          {m.account_summary_number_lead({ business: current?.businessName ?? '' })}
         </Dialog.Description>
       </Dialog.Header>
       <form class="flex flex-col gap-6" novalidate onsubmit={sendCode}>
         <Field.Root invalid={!!phoneError} required>
-          <Field.Label>WhatsApp number</Field.Label>
+          <Field.Label>{m.account_summary_number_label()}</Field.Label>
           <Input
             bind:value={phone}
             type="tel"
@@ -134,7 +135,7 @@
           {#if phoneError}
             <Field.Error message={phoneError} />
           {:else}
-            <Field.Description>With the country code. We assume +91 without one.</Field.Description>
+            <Field.Description>{m.account_summary_number_hint()}</Field.Description>
           {/if}
         </Field.Root>
         <p class="flex items-start gap-2.5 text-sm text-muted-foreground">
@@ -143,15 +144,15 @@
         </p>
         {#if failure}<Alert tone="destructive">{failure}</Alert>{/if}
         <Dialog.Footer>
-          <Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
-          <Button type="submit" loading={busy}>Send code</Button>
+          <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+          <Button type="submit" loading={busy}>{m.account_summary_number_send()}</Button>
         </Dialog.Footer>
       </form>
     {:else}
       <Dialog.Header>
-        <Dialog.Title>Enter the code</Dialog.Title>
+        <Dialog.Title>{m.account_summary_number_code_title()}</Dialog.Title>
         <Dialog.Description>
-          We sent a 6-digit code on WhatsApp to {current?.maskedAddress}. It works for 10 minutes.
+          {m.account_summary_number_code_lead({ address: current?.maskedAddress ?? '' })}
         </Dialog.Description>
       </Dialog.Header>
       <form
@@ -163,7 +164,7 @@
         }}
       >
         <Field.Root invalid={!!failure}>
-          <Field.Label>Code</Field.Label>
+          <Field.Label>{m.account_summary_number_code_label()}</Field.Label>
           <OtpInput
             bind:value={code}
             autofocus
@@ -173,16 +174,15 @@
           {#if failure}
             <Field.Error message={failure} />
           {:else}
-            <Field.Description
-              >Confirming records your opt-in. Reply STOP any time.</Field.Description
-            >
+            <Field.Description>{m.account_summary_number_code_hint()}</Field.Description>
           {/if}
         </Field.Root>
         <Dialog.Footer>
           <Button variant="ghost" onclick={resend} loading={resending} disabled={busy}>
-            Resend code
+            {m.account_summary_number_resend()}
           </Button>
-          <Button type="submit" loading={busy}>Confirm</Button>
+          <Button type="submit" loading={busy}>{m.common_confirm()}</Button>
+
         </Dialog.Footer>
       </form>
     {/if}

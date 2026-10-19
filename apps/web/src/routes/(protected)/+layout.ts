@@ -66,7 +66,7 @@ export const load: LayoutLoad = async (event) => {
         maintenance: null,
         deletion: null,
         sessionExpiresAt: null,
-        language: null,
+        language: undefined,
         offline: { until: saved.offlineReadUntil, session: saved },
       };
     }
@@ -144,10 +144,12 @@ export const load: LayoutLoad = async (event) => {
         ? { requestedAt: profile.deletionRequestedAt, scheduledFor: profile.deletionScheduledFor }
         : null,
     /**
-     * The account's saved UI language (BCP 47), from the profile read above;
-     * null when that read failed or offline. The layout applies it (i18n).
+     * The account's saved UI language (BCP 47), from the profile read above:
+     * null when the account has none (the business default applies, i18n
+     * PR 5); undefined when that read failed (keep this device's copy). The
+     * layout applies it.
      */
-    language: profile?.language ?? null,
+    language: profile ? (profile.language ?? null) : undefined,
     /** The server's session expiry: bounds the offline read window (READ-08). */
     sessionExpiresAt: session.session.expiresAt ? String(session.session.expiresAt) : null,
     /** Set only for a cold offline start of the app builds (READ-08). */

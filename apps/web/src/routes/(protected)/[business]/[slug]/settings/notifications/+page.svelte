@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     dailySummaryKeys,
     fetchDailySummarySettings,
@@ -13,11 +14,7 @@
     type SummaryRecipient,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import {
-    DAILY_SUMMARY_SECTIONS,
-    DAILY_SUMMARY_SECTION_INFO,
-    type DailySummarySection,
-  } from '@ocopus/domain/browser';
+  import { DAILY_SUMMARY_SECTIONS, type DailySummarySection } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,
@@ -53,7 +50,10 @@
     recipientNote,
     recipientStatus,
     roleLabel,
+    sectionDescription,
+    sectionLabel,
   } from '$lib/settings/notifications/present';
+  import { featureLabel, tierLabel } from '$lib/settings/feature-labels';
 
   /**
    * Settings › Notifications › Daily summary (restroiq-gaps-brief §1.8,
@@ -91,14 +91,13 @@
   const forms = new PageForms();
   const form = forms.add(
     new SectionForm<Draft>({
-      label: 'Daily summary',
+      label: m.settings_notif_daily_summary,
       seed: () => (settings.data ? toDraft(settings.data) : null),
       editable: () => ws.access.sections.notifications.write && !!settings.data?.canEdit,
       validate: (d) => {
         const e: Record<string, string> = {};
-        if (!isQuarterHour(d.sendAt))
-          e.sendAt = 'Pick a time on the quarter hour, like 9:00 or 9:15.';
-        if (d.enabled && d.sections.length === 0) e.sections = 'Include at least one line.';
+        if (!isQuarterHour(d.sendAt)) e.sendAt = m.settings_notif_err_quarter();
+        if (d.enabled && d.sections.length === 0) e.sections = m.settings_notif_err_sections();
         return e;
       },
       save: async (d) => {
@@ -167,7 +166,7 @@
     try {
       const next = await resendSummaryRecipientCode(ws.client, ws.businessId, r.id);
       void refreshRecipients();
-      toast.success(`New code sent to ${next.maskedAddress}`);
+      toast.success(m.settings_notif_code_sent({ address: next.maskedAddress }));
       enterCode(next);
     } catch (error) {
       toast.error(toPresentedError(error).message);
@@ -179,7 +178,7 @@
     removeBusy = true;
     try {
       await removeSummaryRecipient(ws.client, ws.businessId, removing.id);
-      toast.success(`${removing.name} won’t get the summary any more`);
+      toast.success(m.settings_notif_removed_toast({ name: removing.name }));
       removing = null;
       void refreshRecipients();
     } catch (error) {
@@ -194,12 +193,14 @@
     try {
       const r = await sendDailySummaryTest(ws.client, ws.businessId);
       toast.success(
-        `Test sent ${r.channel === 'whatsapp' ? 'on WhatsApp' : 'by email'} to ${r.maskedAddress}`,
+        r.channel === 'whatsapp'
+          ? m.settings_notif_test_whatsapp({ address: r.maskedAddress })
+          : m.settings_notif_test_email({ address: r.maskedAddress }),
         {
           description:
             r.remainingToday === 0
-              ? 'That was the last test for today.'
-              : `${r.remainingToday} more ${r.remainingToday === 1 ? 'test' : 'tests'} today.`,
+              ? m.settings_notif_test_last()
+              : m.settings_notif_tests_left({ count: r.remainingToday }),
         },
       );
       void refreshRecipients();
@@ -211,16 +212,20 @@
   }
 </script>
 
-<svelte:head><title>Notifications · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title
+    >{m.settings_head({
+      section: m.settings_rail_notifications(),
+      app: env.PUBLIC_APP_NAME,
+    })}</title
+  ></svelte:head
+>
 
-<PageHeader
-  title="Notifications"
-  lead="What the business tells you without opening the app, and who it tells."
-/>
+<PageHeader title={m.settings_rail_notifications()} lead={m.settings_notif_lead()} />
 
 {#if settings.isError}
   <SectionError
-    what="the daily summary settings"
+    what={m.settings_notif_noun_settings()}
     message={toPresentedError(settings.error).message}
     onRetry={() => settings.refetch()}
     retrying={settings.isFetching}
@@ -228,12 +233,15 @@
 {:else}
   <SettingsBlock
     id="daily-summary"
-    title="Daily summary"
-    description="Yesterday’s sales, orders and stock, every morning."
+    title={m.settings_notif_daily_summary()}
+    description={m.settings_notif_daily_desc()}
   >
     {#snippet aside()}
       {#if s}
-        <StatusBadge tone={s.enabled ? 'success' : 'neutral'} label={s.enabled ? 'On' : 'Off'} />
+        <StatusBadge
+          tone={s.enabled ? 'success' : 'neutral'}
+          label={s.enabled ? m.settings_on() : m.settings_off()}
+        />
       {/if}
     {/snippet}
     {#if !form.loaded || !form.draft || !s}
@@ -257,12 +265,14 @@
               />
               <div class="flex min-w-0 flex-col gap-0.5">
                 <Field.Label class="text-sm font-medium text-foreground">
-                  {whatsappOnPlan ? 'Daily summary on WhatsApp' : 'Daily summary by email'}
+                  {whatsappOnPlan
+                    ? m.settings_feature_daily_summary()
+                    : m.settings_feature_daily_summary_email()}
                 </Field.Label>
                 <Field.Description>
                   {whatsappOnPlan
-                    ? 'Recipients on WhatsApp get it there; email recipients get the same summary by email.'
-                    : 'Every recipient gets it at their account email.'}
+                    ? m.settings_notif_whatsapp_desc()
+                    : m.settings_notif_email_desc()}
                 </Field.Description>
               </div>
             </div>
@@ -271,32 +281,31 @@
           {#if !whatsappOnPlan}
             <p class="mt-3 ml-8 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-plan-line>
               <Icon name="lock" size={16} class="text-muted-foreground" />
-              <span class="text-muted-foreground"
-                >WhatsApp summaries are on Starter and up. You get this summary by email.</span
-              >
+              <span class="text-muted-foreground">{m.settings_notif_plan_line()}</span>
               {#if ws.access.isOwner && ws.access.sections.billing.read}
                 <Button variant="link" size="sm" href="{ws.base}/billing" class="px-1"
-                  >See plans</Button
+                  >{m.settings_see_plans()}</Button
                 >
               {/if}
             </p>
           {:else if !whatsappAvailable}
             <Alert tone="info" class="mt-3">
-              WhatsApp isn’t connected on this server yet. Until it is, every summary goes by email.
+              {m.settings_notif_server_no_whatsapp()}
             </Alert>
           {/if}
         </li>
 
         <li class="py-4">
           <Field.Root invalid={!!errors.sendAt} disabled={ro} class="gap-2">
-            <Field.Label class="text-sm font-medium text-foreground">Send at</Field.Label>
+            <Field.Label class="text-sm font-medium text-foreground"
+              >{m.settings_notif_send_at()}</Field.Label
+            >
             <TimeInput bind:value={d.sendAt} step={900} disabled={ro} />
             {#if errors.sendAt}
               <Field.Error message={errors.sendAt} />
             {:else}
               <Field.Description>
-                {clockLabel(d.sendAt)}
-                {zone}, the business’s clock. It covers the day before.
+                {m.settings_notif_send_at_hint({ time: clockLabel(d.sendAt), zone })}
               </Field.Description>
             {/if}
           </Field.Root>
@@ -304,7 +313,8 @@
 
         <li class="py-4">
           <fieldset class="flex min-w-0 flex-col gap-3" disabled={ro}>
-            <legend class="text-sm font-medium text-foreground">Include</legend>
+            <legend class="text-sm font-medium text-foreground">{m.settings_notif_include()}</legend
+            >
             <div class="grid gap-x-6 sm:grid-cols-2" data-summary-sections>
               {#each DAILY_SUMMARY_SECTIONS as section (section)}
                 {@const locked = section === 'low_stock' && !s.lowStockAvailable}
@@ -321,12 +331,15 @@
                   />
                   <div class="flex min-w-0 flex-col">
                     <Field.Label class="text-sm font-normal text-foreground">
-                      {DAILY_SUMMARY_SECTION_INFO[section].label}
+                      {sectionLabel(section)}
                     </Field.Label>
                     <Field.Description class="text-xs">
                       {locked
-                        ? 'Needs Inventory (Growth)'
-                        : DAILY_SUMMARY_SECTION_INFO[section].description}
+                        ? m.settings_notif_needs_feature({
+                            feature: featureLabel('inventory', ws.type),
+                            tier: tierLabel('GROWTH'),
+                          })
+                        : sectionDescription(section)}
                     </Field.Description>
                   </div>
                 </Field.Root>
@@ -339,15 +352,13 @@
 
       <div class="flex flex-wrap items-center gap-3">
         <Button variant="outline" onclick={() => (previewOpen = true)}>
-          <Icon name="eye" size={16} />Preview
+          <Icon name="eye" size={16} />{m.settings_notif_preview()}
         </Button>
         <Button variant="ghost" onclick={sendTest} loading={testing} disabled={!mine}>
-          <Icon name="send" size={16} />Send me a test
+          <Icon name="send" size={16} />{m.settings_notif_send_test()}
         </Button>
         {#if !mine && recipients.data}
-          <span class="text-sm text-muted-foreground"
-            >Add yourself as a recipient to send a test.</span
-          >
+          <span class="text-sm text-muted-foreground">{m.settings_notif_test_hint()}</span>
         {/if}
       </div>
       {#if ro}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
@@ -356,26 +367,30 @@
 
   <SettingsBlock
     id="recipients"
-    title="Recipients"
-    description="Owners, managers and the accountant. Staff never get sales figures."
+    title={m.settings_notif_recipients()}
+    description={m.settings_notif_recipients_desc()}
   >
     {#snippet aside()}
       {#if recipients.data}
         <span class="text-sm text-muted-foreground tabular-nums" data-recipient-count
-          >{used} of {cap}</span
+          >{m.settings_notif_used_of({ used, cap })}</span
         >
       {/if}
     {/snippet}
 
     {#if recipients.isError}
       <SectionError
-        what="the recipients"
+        what={m.settings_notif_noun_recipients()}
         message={toPresentedError(recipients.error).message}
         onRetry={() => recipients.refetch()}
         retrying={recipients.isFetching}
       />
     {:else if !recipients.data || !s}
-      <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label="Loading recipients">
+      <ul
+        class="flex flex-col divide-y border-y"
+        aria-busy="true"
+        aria-label={m.settings_notif_loading_recipients()}
+      >
         {#each [0, 1] as i (i)}
           <li class="flex items-center gap-3 py-3.5">
             <Skeleton class="size-10 rounded-full" />
@@ -391,14 +406,16 @@
         align="start"
         level={3}
         icon="notifications"
-        title="Nobody gets the summary yet"
+        title={m.settings_notif_empty_title()}
         description={whatsappOnPlan
-          ? 'Add yourself first: you’ll get a code on WhatsApp to confirm the number.'
-          : 'Add yourself first. It goes to your account email.'}
+          ? m.settings_notif_empty_whatsapp()
+          : m.settings_notif_empty_email()}
       >
         {#snippet actions()}
           {#if canEdit}
-            <Button onclick={openAdd}><Icon name="user-add" size={16} />Add recipient</Button>
+            <Button onclick={openAdd}
+              ><Icon name="user-add" size={16} />{m.settings_notif_add()}</Button
+            >
           {/if}
         {/snippet}
       </EmptyState>
@@ -417,16 +434,22 @@
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
               <p class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-sm">
                 <span class="truncate font-medium text-foreground">{r.name}</span>
-                {#if r.isSelf}<span class="text-muted-foreground">(you)</span>{/if}
+                {#if r.isSelf}<span class="text-muted-foreground"
+                    >{m.settings_notif_you_short()}</span
+                  >{/if}
                 <span class="text-muted-foreground">· {roleLabel(r.role)}</span>
               </p>
               <p class="text-sm text-muted-foreground tabular-nums">
-                {r.channel === 'whatsapp' ? 'WhatsApp' : 'Email'} · {r.maskedAddress ||
-                  'no number yet'}
+                <!-- i18n-ignore-start -->{r.channel === 'whatsapp'
+                  ? 'WhatsApp'
+                  : m.settings_general_email()}<!-- i18n-ignore-end -->
+                · {r.maskedAddress || m.settings_notif_no_number()}
               </p>
               {#if note}<p class="mt-1 text-xs text-muted-foreground">{note}</p>{/if}
               {#if r.addedBy && r.status !== 'stopped'}
-                <p class="text-xs text-muted-foreground">Added by {r.addedBy}</p>
+                <p class="text-xs text-muted-foreground">
+                  {m.settings_notif_added_by({ name: r.addedBy })}
+                </p>
               {/if}
               <StatusBadge
                 tone={status.tone}
@@ -443,7 +466,7 @@
                       <IconButton
                         {...props}
                         icon="more"
-                        label="Actions for {r.name}"
+                        label={m.settings_keys_actions_for({ name: r.name })}
                         class="text-muted-foreground"
                       />
                     {/snippet}
@@ -451,15 +474,21 @@
                   <DropdownMenu.Content align="end">
                     {#if r.status === 'pending' && r.isSelf}
                       <DropdownMenu.Item onSelect={() => enterCode(r)}
-                        ><Icon name="edit" size={16} />Enter code</DropdownMenu.Item
+                        ><Icon
+                          name="edit"
+                          size={16}
+                        />{m.settings_notif_enter_code()}</DropdownMenu.Item
                       >
                       <DropdownMenu.Item onSelect={() => void resend(r)}
-                        ><Icon name="refresh" size={16} />Resend code</DropdownMenu.Item
+                        ><Icon
+                          name="refresh"
+                          size={16}
+                        />{m.settings_notif_resend()}</DropdownMenu.Item
                       >
                       <DropdownMenu.Separator />
                     {/if}
                     <DropdownMenu.Item onSelect={() => afterMenu(() => (removing = r))}
-                      ><Icon name="trash" size={16} />Remove</DropdownMenu.Item
+                      ><Icon name="trash" size={16} />{m.common_remove()}</DropdownMenu.Item
                     >
                   </DropdownMenu.Content>
                 </DropdownMenu.Root>
@@ -471,11 +500,11 @@
       {#if canEdit}
         <div class="flex flex-wrap items-center gap-3">
           <Button variant="outline" onclick={openAdd} disabled={full}>
-            <Icon name="user-add" size={16} />Add recipient
+            <Icon name="user-add" size={16} />{m.settings_notif_add()}
           </Button>
           {#if full}
             <span class="text-sm text-muted-foreground">
-              This plan includes {cap}. Remove one to add another.
+              {m.settings_notif_cap({ cap })}
             </span>
           {/if}
         </div>
@@ -505,9 +534,11 @@
   {/if}
   <ConfirmDialog
     open={!!removing}
-    title="Remove {removing?.name ?? 'recipient'}?"
-    description="They stop getting the daily summary for {ws.name}. You can add them again later; WhatsApp numbers need a new code."
-    confirmLabel="Remove"
+    title={removing
+      ? m.settings_dev_remove_q({ name: removing.name })
+      : m.settings_notif_remove_recipient_q()}
+    description={m.settings_notif_remove_desc({ name: ws.name })}
+    confirmLabel={m.common_remove()}
     tone="destructive"
     busy={removeBusy}
     onConfirm={confirmRemove}

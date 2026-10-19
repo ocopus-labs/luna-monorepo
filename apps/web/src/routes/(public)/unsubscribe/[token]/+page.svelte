@@ -10,6 +10,9 @@
   import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
   import { storeClient } from '$lib/store/customer.svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import type { PageData } from './$types';
 
   /**
@@ -30,14 +33,16 @@
   );
   let busy = $state(false);
   // svelte-ignore state_referenced_locally
-  let error = $state<string | null>(
-    data.failed ? 'We couldn’t load this page. Try again in a moment.' : null,
-  );
+  let failedLoad = $state(!!data.failed);
+  let error = $state<string | null>(null);
+  /** The load failure is worded at render time, so it follows the language. */
+  const shownError = $derived(error ?? (failedLoad ? m.privacy_unsub_load_failed() : null));
 
   async function unsubscribe() {
     if (busy) return;
     busy = true;
     error = null;
+    failedLoad = false;
     try {
       const r = await confirmUnsubscribe(storeClient(), token);
       outcome = r.alreadyUnsubscribed ? 'already' : 'done';
@@ -52,11 +57,15 @@
   }
 
   const business = $derived(view?.businessName ?? '');
-  const who = $derived(view?.emailMasked ? view.emailMasked : 'your address');
+  const who = $derived(view?.emailMasked ? view.emailMasked : m.privacy_unsub_your_address());
 </script>
 
 <svelte:head>
-  <title>{outcome === 'invalid' ? 'Link not valid' : `Unsubscribe · ${business}`}</title>
+  <title
+    >{outcome === 'invalid'
+      ? m.privacy_unsub_head_invalid()
+      : m.privacy_unsub_head({ business })}</title
+  >
   <meta name="robots" content="noindex" />
 </svelte:head>
 
@@ -89,11 +98,10 @@
           <Icon name="error" variant="duotone" size={24} />
         </span>
         <h1 id="h" class="text-2xl font-semibold tracking-tight text-foreground">
-          This link isn’t valid
+          {m.privacy_unsub_invalid_title()}
         </h1>
         <p class="text-[0.9375rem] leading-7 text-muted-foreground">
-          It may be incomplete. Open the unsubscribe link from the email again, or ask the business
-          to stop sending you offers.
+          {m.privacy_unsub_invalid_body()}
         </p>
       </section>
     {:else if outcome === 'done' || outcome === 'already'}
@@ -104,35 +112,38 @@
           <Icon name="check-circle" variant="duotone" size={24} />
         </span>
         <h1 id="h" class="text-2xl font-semibold tracking-tight text-foreground">
-          {outcome === 'done' ? 'You’re unsubscribed' : 'You’re already unsubscribed'}
+          {outcome === 'done' ? m.privacy_unsub_done() : m.privacy_unsub_already()}
         </h1>
         <p class="text-[0.9375rem] leading-7 text-muted-foreground">
-          {business} won’t send marketing emails to {who} any more. You’ll still get receipts and order
-          updates.
+          {m.privacy_unsub_done_body({ business, who })}
         </p>
       </section>
     {:else}
       <section class="flex flex-col gap-6" aria-labelledby="h">
         <div class="flex flex-col gap-3">
           <h1 id="h" class="text-2xl font-semibold tracking-tight text-foreground">
-            Unsubscribe from {business}
+            {m.privacy_unsub_title({ business })}
           </h1>
           <p class="text-[0.9375rem] leading-7 text-muted-foreground">
-            You’re unsubscribing <span class="font-medium text-foreground">{who}</span> from
-            marketing emails from {business}.
+            <RichText text={m.privacy_unsub_body({ who: slot('who'), business })}
+              >{#snippet part()}<span class="font-medium text-foreground">{who}</span
+                >{/snippet}</RichText
+            >
           </p>
         </div>
-        {#if error}<Alert tone="destructive" title="That didn’t work">{error}</Alert>{/if}
-        {#if !view && error}
+        {#if shownError}<Alert tone="destructive" title={m.privacy_unsub_failed()}
+            >{shownError}</Alert
+          >{/if}
+        {#if !view && shownError}
           <Button variant="outline" class="self-start" onclick={() => invalidateAll()}
-            >Try again</Button
+            >{m.common_try_again()}</Button
           >
         {/if}
         <Button size="lg" class="self-start" onclick={unsubscribe} disabled={busy || !view}
-          >{busy ? 'Unsubscribing…' : 'Unsubscribe'}</Button
+          >{busy ? m.privacy_unsub_busy() : m.privacy_unsub_button()}</Button
         >
         <p class="text-sm leading-6 text-muted-foreground">
-          Receipts and order updates aren’t marketing and will still reach you.
+          {m.privacy_unsub_note()}
         </p>
       </section>
     {/if}

@@ -11,6 +11,7 @@
     repeatLabel,
     waitingLabel,
   } from './format';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Expense rows (finance-brief §5.3): a table on wide screens (Title with
@@ -36,13 +37,14 @@
     <caption class="sr-only">{label}</caption>
     <thead>
       <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-        {#if showDate}<th scope="col" class="py-2 pr-3 font-medium">Date</th>{/if}
-        <th scope="col" class="py-2 pr-3 font-medium">Expense</th>
-        <th scope="col" class="py-2 pr-3 font-medium">Category</th>
-        <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">Method</th>
-        <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden">Added by</th>
-        <th scope="col" class="py-2 pr-3 font-medium">Status</th>
-        <th scope="col" class="py-2 text-right font-medium">Amount</th>
+        {#if showDate}<th scope="col" class="py-2 pr-3 font-medium">{m.finance_col_date()}</th>{/if}
+        <th scope="col" class="py-2 pr-3 font-medium">{m.finance_col_expense()}</th>
+        <th scope="col" class="py-2 pr-3 font-medium">{m.finance_col_category()}</th>
+        <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">{m.finance_payment_method()}</th
+        >
+        <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden">{m.finance_col_added_by()}</th>
+        <th scope="col" class="py-2 pr-3 font-medium">{m.finance_col_status()}</th>
+        <th scope="col" class="py-2 text-right font-medium">{m.finance_col_amount()}</th>
       </tr>
     </thead>
     <tbody class="divide-y">
@@ -66,7 +68,7 @@
                     class="flex max-w-full items-center gap-1.5 truncate text-xs font-normal text-muted-foreground"
                   >
                     {#if repeat}<Icon name="repeat" size={16} />{repeat}{/if}
-                    {#if row.recurringSourceId}Auto-generated{/if}
+                    {#if row.recurringSourceId}{m.finance_expense_auto_generated()}{/if}
                     {#if row.vendorName}{repeat || row.recurringSourceId
                         ? ' · '
                         : ''}{row.vendorName}{/if}
@@ -91,7 +93,9 @@
             >{expenseMethodLabel(row.paymentMethod)}</td
           >
           <td class="py-3 pr-3 text-muted-foreground max-xl:hidden"
-            >{row.recurringSourceId ? 'Repeating' : (row.createdBy.name ?? '—')}</td
+            >{row.recurringSourceId
+              ? m.finance_expense_repeating()
+              : (row.createdBy.name ?? '—')}</td
           >
           <td class="py-3 pr-3">
             <Badge tone={st.tone}>{st.label}</Badge>
@@ -121,7 +125,9 @@
           <span class="truncate text-xs text-muted-foreground"
             >{showDate ? `${keyShort(row.expenseDate, today)} · ` : ''}{row.category.name} · {expenseMethodLabel(
               row.paymentMethod,
-            )}{row.isRecurring ? ' · Repeats' : ''}{row.recurringSourceId ? ' · Auto' : ''}</span
+            )}{row.isRecurring
+              ? ` · ${m.finance_expense_repeats_short()}`
+              : ''}{row.recurringSourceId ? ` · ${m.finance_expense_auto_short()}` : ''}</span
           >
           {#if waitingLabel(row)}<span class="text-xs text-muted-foreground"
               >{waitingLabel(row)}</span

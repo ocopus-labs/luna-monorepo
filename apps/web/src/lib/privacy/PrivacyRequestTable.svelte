@@ -1,17 +1,17 @@
 <script lang="ts">
-  import { daysRemainingLabel, formatDate, type PrivacyRequestList } from '@ocopus/client-core';
-  import {
-    DSR_KIND_LABELS,
-    DSR_STATUS_LABELS,
-    DSR_SUBJECT_KIND_LABELS,
-    type DsrKind,
-    type DsrStatus,
-    type DsrSubjectKind,
-  } from '@ocopus/domain/browser';
+  import { formatDate, type PrivacyRequestList } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { Button, StatusBadge, Table } from '@ocopus/ui';
   import SortHead from '$lib/admin/list/SortHead.svelte';
   import type { AdminList } from '$lib/admin/list/list-state.svelte';
-  import { CLOCK_LABELS, clockTone, requestStatusTone } from './request-view';
+  import { clockTone, requestStatusTone } from './request-view';
+  import {
+    clockLabel,
+    daysRemainingLabel,
+    kindLabel,
+    statusLabel,
+    subjectKindLabel,
+  } from './labels';
 
   /**
    * The rows of a privacy-request queue (compliance PR-4): reference and
@@ -28,23 +28,20 @@
   }
 
   let { data, list, showBusiness = false, fetching = false, hrefOf, onOpen }: Props = $props();
-
-  const kindLabel = (k: string) => DSR_KIND_LABELS[k as DsrKind] ?? k;
-  const who = (k: string) => DSR_SUBJECT_KIND_LABELS[k as DsrSubjectKind] ?? k;
 </script>
 
 <Table.Root
-  label="Privacy requests, page {data.page} of {Math.max(1, data.totalPages)}"
+  label={m.privacy_table_label({ page: data.page, pages: Math.max(1, data.totalPages) })}
   rowNavigation
   class={fetching ? 'opacity-70 transition-opacity' : ''}
 >
   <Table.Header>
     <tr class="border-b">
-      <Table.Head>Request</Table.Head>
-      {#if showBusiness}<Table.Head>Business</Table.Head>{/if}
-      <SortHead {list} key="receivedAt" label="Received" />
-      <SortHead {list} key="dueAt" label="Days left" first="asc" />
-      <Table.Head>Status</Table.Head>
+      <Table.Head>{m.privacy_head_request()}</Table.Head>
+      {#if showBusiness}<Table.Head>{m.privacy_head_business()}</Table.Head>{/if}
+      <SortHead {list} key="receivedAt" label={m.privacy_head_received()} />
+      <SortHead {list} key="dueAt" label={m.privacy_head_days_left()} first="asc" />
+      <Table.Head>{m.privacy_head_status()}</Table.Head>
     </tr>
   </Table.Header>
   <Table.Body>
@@ -65,7 +62,7 @@
               }}>{kindLabel(r.kind)}</Button
             >
             <span class="text-xs text-muted-foreground">
-              <span class="font-mono">{r.reference}</span> · {who(r.subjectKind)}
+              <span class="font-mono">{r.reference}</span> · {subjectKindLabel(r.subjectKind)}
             </span>
           </div>
         </Table.Cell>
@@ -73,11 +70,11 @@
           <Table.Cell class="text-sm">{r.businessName ?? 'Luna'}</Table.Cell>
         {/if}
         <Table.Cell class="text-sm text-muted-foreground tabular-nums"
-          >{r.receivedAt ? formatDate(r.receivedAt) : 'Not verified'}</Table.Cell
+          >{r.receivedAt ? formatDate(r.receivedAt) : m.privacy_not_verified()}</Table.Cell
         >
         <Table.Cell>
           {#if r.clock.state === 'not_started' || r.clock.state === 'closed'}
-            <span class="text-sm text-muted-foreground">{CLOCK_LABELS[r.clock.state]}</span>
+            <span class="text-sm text-muted-foreground">{clockLabel(r.clock.state)}</span>
           {:else}
             <StatusBadge
               tone={clockTone(r.clock.state)}
@@ -86,10 +83,7 @@
           {/if}
         </Table.Cell>
         <Table.Cell>
-          <StatusBadge
-            tone={requestStatusTone(r.status)}
-            label={DSR_STATUS_LABELS[r.status as DsrStatus] ?? r.status}
-          />
+          <StatusBadge tone={requestStatusTone(r.status)} label={statusLabel(r.status)} />
         </Table.Cell>
       </Table.Row>
     {/each}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     fetchApiKeyActivity,
     fetchApiKeyCatalogue,
@@ -52,6 +53,8 @@
     mcpServerName,
     refusalOf,
   } from '$lib/settings/api-keys/present';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
 
   /**
    * Settings › API keys (ai11–ai15, ai-assistant-api-keys brief §5.12–5.16).
@@ -161,7 +164,7 @@
     try {
       await revokeApiKey(ws.client, ws.businessId, revoking.id);
       revokeOpen = false;
-      toast.success(`Revoked ${revoking.name}`);
+      toast.success(m.settings_keys_revoked_toast({ name: revoking.name }));
       await refresh();
     } catch (error) {
       actionError = toPresentedError(error).message;
@@ -190,7 +193,7 @@
       const r = refusalOf(error, scopeLabel, limit);
       actionError =
         r.kind === 'plan' || r.kind === 'grant' || r.kind === 'role'
-          ? `${r.message} Your existing key still works.`
+          ? m.settings_keys_still_works({ message: r.message })
           : r.message;
     } finally {
       busy = false;
@@ -220,12 +223,13 @@
   );
 </script>
 
-<svelte:head><title>API keys · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
-
-<PageHeader
-  title="API keys"
-  lead="Keys let other software and AI tools act on {ws.name} through the API and MCP. Actions are recorded as the person who created the key. Give each key only what it needs."
+<svelte:head
+  ><title
+    >{m.settings_head({ section: m.settings_rail_api_keys(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
 >
+
+<PageHeader title={m.settings_rail_api_keys()} lead={m.settings_keys_lead({ name: ws.name })}>
   {#snippet actions()}
     {#if access.apiKeysCreate && list && !planOff}
       <Button
@@ -233,7 +237,7 @@
         disabled={createBlocked !== null}
         data-testid="create-key"
       >
-        <Icon name="plus" size={16} />New key
+        <Icon name="plus" size={16} />{m.settings_keys_new()}
       </Button>
     {/if}
   {/snippet}
@@ -241,45 +245,41 @@
 
 <div class="flex flex-col gap-3 pb-6 empty:hidden" data-testid="key-notices">
   {#if planOff}
-    <Alert tone="info" title="API access and MCP are part of Enterprise">
-      {owner
-        ? 'Existing keys stay listed and can be revoked. Upgrade to create new ones.'
-        : 'Existing keys stay listed and can be revoked. Ask the owner about upgrading.'}
+    <Alert tone="info" title={m.settings_keys_plan_title()}>
+      {owner ? m.settings_keys_plan_owner() : m.settings_keys_plan_other()}
       {#snippet actions()}
-        {#if owner}<Button variant="outline" size="sm" href="{ws.base}/billing">See plans</Button
+        {#if owner}<Button variant="outline" size="sm" href="{ws.base}/billing"
+            >{m.settings_see_plans()}</Button
           >{/if}
       {/snippet}
     </Alert>
   {:else if access.graceReadOnly}
-    <Alert tone="warning" role="none" title="Keys are read-only for now">
-      The plan is in its grace period. Keys work read-only and new keys can’t be created. Revoking
-      still works.
+    <Alert tone="warning" role="none" title={m.settings_keys_grace_title()}>
+      {m.settings_keys_grace_body()}
     </Alert>
   {:else if atCap && access.apiKeysCreate}
-    <Alert tone="info" title="Key limit reached">
-      This business has {list?.activeCount} of {limit} active keys. Revoke one to create another. Expired
-      keys don’t count.
+    <Alert tone="info" title={m.settings_keys_limit_title()}>
+      {m.settings_keys_cap_body({ active: list?.activeCount ?? 0, limit })}
     </Alert>
   {/if}
   {#if !online}
-    <Alert tone="warning"
-      >You’re offline. Creating and rotating keys is off until you reconnect.</Alert
-    >
+    <Alert tone="warning">{m.settings_keys_offline_all()}</Alert>
   {/if}
   {#if noExpiry.length > 0}
     <Alert
       tone="warning"
       role="none"
-      title={noExpiry.length === 1
-        ? '1 key has no expiry'
-        : `${noExpiry.length} keys have no expiry`}
+      title={m.settings_keys_no_expiry_title({ count: noExpiry.length })}
     >
-      {noExpiry.length === 1 ? `“${noExpiry[0]?.name}” was` : 'They were'} made before expiry was required
-      and keep working until revoked. Set one so a lost key can’t work forever.
+      {noExpiry.length === 1
+        ? m.settings_keys_no_expiry_body_one({ name: noExpiry[0]?.name ?? '' })
+        : m.settings_keys_no_expiry_body_many()}
       {#snippet actions()}
         {#if noExpiry.length === 1 && noExpiry[0]}
           {@const k = noExpiry[0]}
-          <Button variant="outline" size="sm" onclick={() => (expiryTarget = k)}>Set expiry</Button>
+          <Button variant="outline" size="sm" onclick={() => (expiryTarget = k)}
+            >{m.settings_keys_set_expiry()}</Button
+          >
         {/if}
       {/snippet}
     </Alert>
@@ -288,15 +288,15 @@
 
 {#if keys.isError}
   <SectionError
-    what="API keys"
+    what={m.settings_rail_api_keys()}
     message={toPresentedError(keys.error).message}
     onRetry={() => keys.refetch()}
     retrying={keys.isFetching}
   />
 {:else if !list}
-  <SettingsBlock id="active-keys" title="Active keys" stacked>
+  <SettingsBlock id="active-keys" title={m.settings_keys_active()} stacked>
     <div class="flex flex-col divide-y border-y" aria-busy="true">
-      <span class="sr-only">Loading API keys…</span>
+      <span class="sr-only">{m.settings_keys_loading()}</span>
       {#each [0, 1, 2] as i (i)}
         <div class="flex items-center gap-6 py-4" aria-hidden="true">
           <div class="flex flex-1 flex-col gap-2">
@@ -314,49 +314,49 @@
 {:else}
   <SettingsBlock
     id="active-keys"
-    title="Active keys"
+    title={m.settings_keys_active()}
     stacked
     description={planOff
-      ? 'Keys don’t work without API access. They stay listed so you can revoke them.'
+      ? m.settings_keys_desc_plan_off()
       : owner
-        ? `${list.activeCount} of ${limit} keys in use.`
-        : `Your keys: ${active.filter(mine).length}. Owners see every key in the business.`}
+        ? m.settings_keys_desc_owner({ active: list.activeCount, limit })
+        : m.settings_keys_desc_mine({ count: active.filter(mine).length })}
   >
     {#if active.length === 0 && inactive.length > 0}
       <p class="border-y py-4 text-sm text-muted-foreground" data-testid="no-working-keys">
-        No working keys. {planOff
-          ? 'They’re listed under Inactive.'
-          : 'Inactive keys are listed below.'}
+        {planOff ? m.settings_keys_none_working_plan() : m.settings_keys_none_working()}
       </p>
     {:else if active.length === 0}
       <EmptyState
         level={3}
         align="start"
         icon="key"
-        title="No keys yet"
+        title={m.settings_keys_empty_title()}
         description={access.apiKeysCreate && !planOff
-          ? 'Create one when you connect accounting software, a booking tool or an AI assistant.'
-          : 'Keys you create appear here.'}
+          ? m.settings_keys_empty_create()
+          : m.settings_keys_empty_other()}
         class="py-6"
       >
         {#snippet actions()}
           {#if access.apiKeysCreate && !planOff}
             <Button onclick={() => (createOpen = true)} disabled={createBlocked !== null}
-              >New key</Button
+              >{m.settings_keys_new()}</Button
             >
           {/if}
         {/snippet}
       </EmptyState>
     {:else}
       <div class="hidden md:block" data-testid="active-key-table">
-        <Table.Root label="Active API keys">
+        <Table.Root label={m.settings_keys_table_label()}>
           <Table.Header>
             <Table.Row>
-              <Table.Head>Key</Table.Head>
-              {#if owner}<Table.Head>Created by</Table.Head>{/if}
-              <Table.Head>Last used</Table.Head>
-              <Table.Head>Expires</Table.Head>
-              <Table.Head class="w-12"><span class="sr-only">Actions</span></Table.Head>
+              <Table.Head>{m.settings_keys_key()}</Table.Head>
+              {#if owner}<Table.Head>{m.settings_keys_created_by_head()}</Table.Head>{/if}
+              <Table.Head>{m.settings_keys_last_used()}</Table.Head>
+              <Table.Head>{m.settings_keys_expires()}</Table.Head>
+              <Table.Head class="w-12"
+                ><span class="sr-only">{m.settings_keys_actions()}</span></Table.Head
+              >
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -371,18 +371,19 @@
                     >
                     {#if k.destructive}
                       <span class="text-xs font-medium text-warning-soft-foreground"
-                        >Includes destructive actions</span
+                        >{m.settings_keys_includes_destructive()}</span
                       >
                     {/if}
                   </div>
                 </Table.Cell>
                 {#if owner}
                   <Table.Cell class="py-3 align-top text-sm text-foreground">
-                    {k.userName || k.userEmail || 'Former member'}
+                    {k.userName || k.userEmail || m.settings_keys_former_member()}
                   </Table.Cell>
                 {/if}
                 <Table.Cell class="py-3 align-top text-sm text-muted-foreground">
-                  <span title={k.lastUsedIp ? `From ${k.lastUsedIp}` : undefined}
+                  <span
+                    title={k.lastUsedIp ? m.settings_keys_from_ip({ ip: k.lastUsedIp }) : undefined}
                     >{lastUsedText(k.lastUsedAt)}</span
                   >
                 </Table.Cell>
@@ -392,7 +393,7 @@
                       variant="link"
                       size="sm"
                       class="-mx-3 -my-2 text-warning-soft-foreground"
-                      onclick={() => (expiryTarget = k)}>No expiry, set one</Button
+                      onclick={() => (expiryTarget = k)}>{m.settings_keys_no_expiry_set()}</Button
                     >
                   {:else}
                     <span
@@ -423,22 +424,26 @@
               <span class="text-xs text-muted-foreground">{accessSummary(k, scopeLabel)}</span>
               {#if k.destructive}
                 <span class="text-xs font-medium text-warning-soft-foreground"
-                  >Includes destructive actions</span
+                  >{m.settings_keys_includes_destructive()}</span
                 >
               {/if}
               <p class="text-xs leading-5 text-muted-foreground">
-                {#if owner}By {k.userName || k.userEmail || 'a former member'} ·
-                {/if}Used {lastUsedText(k.lastUsedAt).toLowerCase()}
+                {#if owner}{m.settings_keys_by({
+                    name: k.userName || k.userEmail || m.settings_keys_former_member_lc(),
+                  })} ·
+                {/if}{m.settings_keys_used({ when: lastUsedText(k.lastUsedAt).toLowerCase() })}
                 ·
                 {#if !k.expiresAt}
-                  <span class="font-medium text-warning-soft-foreground">No expiry</span>
+                  <span class="font-medium text-warning-soft-foreground"
+                    >{m.settings_keys_no_expiry()}</span
+                  >
                 {:else}
                   <span
                     class={exp.tone === 'warning'
                       ? 'font-medium text-warning-soft-foreground'
                       : exp.tone === 'destructive'
                         ? 'font-medium text-destructive'
-                        : ''}>Expires {exp.text}</span
+                        : ''}>{m.settings_keys_expires_text({ text: exp.text })}</span
                   >
                 {/if}
               </p>
@@ -458,21 +463,16 @@
           size={16}
           class="transition-transform group-open:rotate-90 motion-reduce:transition-none"
         />
-        When does a key stop working?
+        {m.settings_keys_stop_q()}
       </summary>
       <ul
         class="ml-6 flex list-disc flex-col gap-1.5 pb-2 text-muted-foreground marker:text-border"
       >
-        <li>When it’s revoked, or replaced by rotating it.</li>
-        <li>When it expires. Every key has an expiry, a year at most.</li>
-        <li>
-          When the person who created it leaves the business or is no longer an owner or manager.
-        </li>
-        <li>When the plan no longer includes API access, or the business is suspended.</li>
-        <li>
-          A key can’t use features that are turned off, and never more than its creator can do now.
-          During a grace period it can only read.
-        </li>
+        <li>{m.settings_keys_stop_1()}</li>
+        <li>{m.settings_keys_stop_2()}</li>
+        <li>{m.settings_keys_stop_3()}</li>
+        <li>{m.settings_keys_stop_4()}</li>
+        <li>{m.settings_keys_stop_5()}</li>
       </ul>
     </details>
   </SettingsBlock>
@@ -480,9 +480,9 @@
   {#if inactive.length}
     <SettingsBlock
       id="inactive-keys"
-      title="Inactive"
+      title={m.settings_keys_inactive()}
       stacked
-      description="Keys that no longer work, shown for 90 days."
+      description={m.settings_keys_inactive_desc()}
     >
       <ul class="flex flex-col divide-y border-y" data-testid="inactive-key-list">
         {#each inactive as k (k.id)}
@@ -494,12 +494,14 @@
               </div>
               <p class="text-sm text-foreground">{inactiveText(k, ws.timezone)}</p>
               {#if owner && (k.userName || k.userEmail)}
-                <p class="text-xs text-muted-foreground">Created by {k.userName || k.userEmail}</p>
+                <p class="text-xs text-muted-foreground">
+                  {m.settings_keys_created_by({ name: k.userName || k.userEmail || '' })}
+                </p>
               {/if}
             </div>
             {#if canRevokeInactive(k) && canRevoke(k)}
               <Button variant="destructive-ghost" size="sm" onclick={() => askRevoke(k)}
-                >Revoke</Button
+                >{m.settings_keys_revoke()}</Button
               >
             {/if}
           </li>
@@ -510,14 +512,18 @@
 
   <SettingsBlock
     id="mcp"
-    title="Connect an AI tool"
-    description="Point an MCP client at this address and give it one of your keys."
+    title={m.settings_keys_connect_ai()}
+    description={m.settings_keys_mcp_desc()}
   >
     <Field.Root>
-      <Field.Label>MCP address</Field.Label>
+      <Field.Label>{m.settings_keys_mcp_address()}</Field.Label>
       <div class="flex min-w-0 items-center gap-2">
         <Input value={mcpUrl} readonly class="font-mono text-sm" />
-        <CopyButton value={mcpUrl} label="Copy" aria-label="Copy MCP address" />
+        <CopyButton
+          value={mcpUrl}
+          label={m.common_copy()}
+          aria-label={m.settings_keys_copy_mcp()}
+        />
       </div>
     </Field.Root>
     <McpSnippet url={mcpUrl} {serverName} />
@@ -525,27 +531,25 @@
 
   <SettingsBlock
     id="key-activity"
-    title="Recent key activity"
-    description="Who created, rotated and revoked keys."
+    title={m.settings_keys_activity()}
+    description={m.settings_keys_activity_desc()}
   >
     {#if activity.isError}
       <p class="text-sm text-muted-foreground">
-        Couldn’t load the activity. <Button
-          variant="link"
-          size="sm"
-          class="h-auto p-0"
-          onclick={() => activity.refetch()}>Retry</Button
+        {m.settings_keys_activity_error()}
+        <Button variant="link" size="sm" class="h-auto p-0" onclick={() => activity.refetch()}
+          >{m.common_retry()}</Button
         >
       </p>
     {:else if !activity.data}
       <div class="flex flex-col gap-3" aria-busy="true">
-        <span class="sr-only">Loading activity…</span>
+        <span class="sr-only">{m.settings_keys_activity_loading()}</span>
         {#each [0, 1, 2] as i (i)}<Skeleton class="h-4 w-80 max-w-full" />{/each}
       </div>
     {:else if activityEntries.length === 0}
-      <p class="text-sm text-muted-foreground">Nothing yet.</p>
+      <p class="text-sm text-muted-foreground">{m.settings_keys_nothing_yet()}</p>
     {:else}
-      <ActivityList entries={activityEntries} initial={6} label="Recent key activity" />
+      <ActivityList entries={activityEntries} initial={6} label={m.settings_keys_activity()} />
     {/if}
   </SettingsBlock>
 {/if}
@@ -554,24 +558,30 @@
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
       {#snippet child({ props })}
-        <IconButton {...props} icon="more" size="sm" variant="ghost" label="Actions for {k.name}" />
+        <IconButton
+          {...props}
+          icon="more"
+          size="sm"
+          variant="ghost"
+          label={m.settings_keys_actions_for({ name: k.name })}
+        />
       {/snippet}
     </DropdownMenu.Trigger>
     <DropdownMenu.Content align="end">
       {#if canRotate(k)}
         <DropdownMenu.Item onSelect={() => askRotate(k)} disabled={!online}
-          ><Icon name="refresh" size={16} />Rotate</DropdownMenu.Item
+          ><Icon name="refresh" size={16} />{m.settings_keys_rotate()}</DropdownMenu.Item
         >
       {/if}
       {#if canSetExpiry(k)}
         <DropdownMenu.Item onSelect={() => (expiryTarget = k)}
-          ><Icon name="date" size={16} />Set expiry</DropdownMenu.Item
+          ><Icon name="date" size={16} />{m.settings_keys_set_expiry()}</DropdownMenu.Item
         >
       {/if}
       {#if canRevoke(k)}
         {#if canRotate(k) || canSetExpiry(k)}<DropdownMenu.Separator />{/if}
         <DropdownMenu.Item onSelect={() => askRevoke(k)} class="text-destructive"
-          ><Icon name="trash" size={16} />Revoke</DropdownMenu.Item
+          ><Icon name="trash" size={16} />{m.settings_keys_revoke()}</DropdownMenu.Item
         >
       {/if}
     </DropdownMenu.Content>
@@ -607,11 +617,11 @@
 
 <ConfirmDialog
   bind:open={revokeOpen}
-  title={revoking ? `Revoke ${revoking.name}?` : 'Revoke key?'}
-  description={revoking
-    ? `Requests using ${revoking.keyPrefix}… will be refused immediately and any connected AI tool will disconnect. This can’t be undone.`
-    : ''}
-  confirmLabel="Revoke key"
+  title={revoking
+    ? m.settings_keys_revoke_q({ name: revoking.name })
+    : m.settings_keys_revoke_key_q()}
+  description={revoking ? m.settings_keys_revoke_desc({ prefix: revoking.keyPrefix }) : ''}
+  confirmLabel={m.settings_keys_revoke_key()}
   tone="destructive"
   {busy}
   confirmDisabled={!typedOk}
@@ -619,9 +629,13 @@
 >
   {#if revoking?.destructive}
     <Field.Root>
-      <Field.Label>Type <span class="font-mono">{revoking.name}</span> to confirm</Field.Label>
+      <Field.Label
+        ><RichText text={m.settings_keys_type_to_confirm({ name: slot('name') })}
+          >{#snippet part()}<span class="font-mono">{revoking!.name}</span>{/snippet}</RichText
+        ></Field.Label
+      >
       <Input bind:value={typed} autocomplete="off" />
-      <Field.Description>This key can delete, refund and cancel.</Field.Description>
+      <Field.Description>{m.settings_keys_destructive_warn()}</Field.Description>
     </Field.Root>
   {/if}
   {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
@@ -629,9 +643,11 @@
 
 <ConfirmDialog
   bind:open={rotateOpen}
-  title={rotating ? `Rotate ${rotating.name}?` : 'Rotate key?'}
-  description="The current key stops working as soon as the new one is created. Update the software using it right away. The new key keeps the same access and lifetime."
-  confirmLabel="Rotate key"
+  title={rotating
+    ? m.settings_keys_rotate_q({ name: rotating.name })
+    : m.settings_keys_rotate_key_q()}
+  description={m.settings_keys_rotate_desc()}
+  confirmLabel={m.settings_keys_rotate_key()}
   {busy}
   confirmDisabled={!online}
   onConfirm={rotate}

@@ -168,7 +168,7 @@
 
     <SectionView
       state={section.current}
-      noun="offline review"
+      noun={m.orders_noun_offline_review()}
       onRetry={() => list.refetch()}
       retrying={list.isFetching}
     >

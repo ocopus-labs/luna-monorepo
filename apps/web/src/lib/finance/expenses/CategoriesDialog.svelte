@@ -26,6 +26,7 @@
   } from '@ocopus/ui';
   import { chartToneClass, type ChartTone } from '@ocopus/ui/charts';
   import { categoryTone } from './format';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Expense categories (finance-brief §5.3), MANAGER+: one divided row per
@@ -118,17 +119,17 @@
 {#snippet editor()}
   <form class="flex flex-col gap-3 py-3" onsubmit={save}>
     <Field.Root required>
-      <Field.Label>{editing === 'new' ? 'New category' : 'Name'}</Field.Label>
-      <Input bind:value={name} maxlength={50} placeholder="Groceries" />
+      <Field.Label>{editing === 'new' ? m.finance_cat_new() : m.common_name()}</Field.Label>
+      <Input bind:value={name} maxlength={50} placeholder={m.finance_cat_placeholder()} />
     </Field.Root>
     <fieldset class="flex flex-col gap-2">
-      <legend class="text-sm font-medium text-foreground">Colour</legend>
+      <legend class="text-sm font-medium text-foreground">{m.finance_cat_colour()}</legend>
       <div class="flex flex-wrap gap-1">
         {#each EXPENSE_CATEGORY_COLORS as c (c)}
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Colour {c.slice(6)}"
+            aria-label={m.finance_cat_colour_n({ n: c.slice(6) })}
             aria-pressed={color === c}
             class={cn(color === c && 'bg-muted ring-2 ring-ring')}
             onclick={() => (color = c)}
@@ -139,9 +140,11 @@
       </div>
     </fieldset>
     <div class="flex justify-end gap-2">
-      <Button variant="outline" size="sm" onclick={() => (editing = null)}>Cancel</Button>
+      <Button variant="outline" size="sm" onclick={() => (editing = null)}
+        >{m.common_cancel()}</Button
+      >
       <Button type="submit" size="sm" loading={busy === 'save'} disabled={!name.trim()}>
-        {editing === 'new' ? 'Add category' : 'Save'}
+        {editing === 'new' ? m.finance_cat_add() : m.common_save()}
       </Button>
     </div>
   </form>
@@ -150,10 +153,8 @@
 <Dialog.Root bind:open>
   <Dialog.Content class="max-w-lg">
     <Dialog.Header>
-      <Dialog.Title>Expense categories</Dialog.Title>
-      <Dialog.Description
-        >Hidden categories keep their expenses but can’t take new ones.</Dialog.Description
-      >
+      <Dialog.Title>{m.finance_cat_title()}</Dialog.Title>
+      <Dialog.Description>{m.finance_cat_desc()}</Dialog.Description>
     </Dialog.Header>
 
     <div class="max-h-[60vh] overflow-y-auto">
@@ -168,7 +169,7 @@
       {:else if list.isError}
         <ErrorState
           level={3}
-          title="Couldn’t load categories"
+          title={m.finance_cat_error()}
           message={list.error.message}
           onRetry={() => list.refetch()}
           class="items-start text-left"
@@ -193,15 +194,15 @@
                       class={cn(
                         'truncate text-[0.9375rem]',
                         c.isActive ? 'text-foreground' : 'text-muted-foreground',
-                      )}>{c.name}{c.isActive ? '' : ' (hidden)'}</span
+                      )}>{c.isActive ? c.name : m.finance_cat_hidden({ name: c.name })}</span
                     >
                     <span class="text-xs text-muted-foreground tabular-nums"
-                      >{c.expenseCount === 1 ? '1 expense' : `${c.expenseCount} expenses`}</span
+                      >{m.finance_expense_count({ count: c.expenseCount })}</span
                     >
                   </div>
                   <Switch
                     checked={c.isActive}
-                    aria-label="{c.name} is active"
+                    aria-label={m.finance_cat_active_aria({ name: c.name })}
                     disabled={!!busy}
                     onCheckedChange={(v: boolean) =>
                       run(`active:${c.id}`, () =>
@@ -210,14 +211,14 @@
                   />
                   <IconButton
                     icon="edit"
-                    label="Rename {c.name}"
+                    label={m.finance_cat_rename({ name: c.name })}
                     variant="ghost"
                     onclick={() => startEdit(c)}
                   />
                   {#if canDelete}
                     <IconButton
                       icon="trash"
-                      label="Delete {c.name}"
+                      label={m.finance_cat_delete_aria({ name: c.name })}
                       variant="ghost"
                       onclick={() => {
                         toDelete = c;
@@ -244,21 +245,23 @@
             editing = 'new';
             name = '';
             color = 'chart-1';
-          }}>Add category</Button
+          }}>{m.finance_cat_add()}</Button
         >
       {/if}
-      <Button onclick={() => (open = false)}>Done</Button>
+      <Button onclick={() => (open = false)}>{m.common_done()}</Button>
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>
 
 <ConfirmDialog
   bind:open={deleteOpen}
-  title={toDelete ? `Delete “${toDelete.name}”?` : 'Delete category'}
+  title={toDelete ? m.finance_cat_delete_title({ name: toDelete.name }) : m.finance_cat_delete()}
   description={toDelete && toDelete.expenseCount > 0
-    ? `Used by ${toDelete.expenseCount === 1 ? '1 expense' : `${toDelete.expenseCount} expenses`} — it will be hidden, not deleted.`
-    : 'No expenses use it, so it will be deleted.'}
-  confirmLabel={toDelete && toDelete.expenseCount > 0 ? 'Hide category' : 'Delete category'}
+    ? m.finance_cat_used_by({ count: toDelete.expenseCount })
+    : m.finance_cat_unused()}
+  confirmLabel={toDelete && toDelete.expenseCount > 0
+    ? m.finance_cat_hide()
+    : m.finance_cat_delete()}
   tone="destructive"
   busy={busy === 'delete'}
   onConfirm={confirmDelete}

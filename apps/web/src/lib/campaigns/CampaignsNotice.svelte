@@ -1,6 +1,7 @@
 <script lang="ts">
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import { m } from '@ocopus/i18n/messages';
   import type { CampaignsAccess, CampaignsPage } from './access';
 
   /**
@@ -21,18 +22,18 @@
     feature="campaigns"
     tenant={p.tenant}
     owner={access.canEnableFeature}
-    body="Email customers who agreed to hear from you."
+    body={m.campaigns_notice_plan()}
   />
 {:else}
-<StateNotice
-  icon={off ? 'lock' : 'forbidden'}
-  title={off ? 'Campaigns are turned off' : 'Campaigns are run by managers'}
-  body={off
-    ? access.canEnableFeature
-      ? 'Turn on Campaigns in Settings → Features to email customers who agreed to hear from you. Nothing is sent to anyone without their consent.'
-      : 'An owner can turn on Campaigns in Settings → Features.'
-    : `Your role in ${p.businessName} doesn’t send marketing email. Ask a manager.`}
-  href={off && access.canEnableFeature ? `${p.tenant}/settings/features` : null}
-  action="Open Features"
-/>
+  <StateNotice
+    icon={off ? 'lock' : 'forbidden'}
+    title={off ? m.campaigns_notice_off_title() : m.campaigns_notice_role_title()}
+    body={off
+      ? access.canEnableFeature
+        ? m.campaigns_notice_off_owner()
+        : m.campaigns_notice_off_ask()
+      : m.campaigns_notice_role_body({ business: p.businessName })}
+    href={off && access.canEnableFeature ? `${p.tenant}/settings/features` : null}
+    action={m.campaigns_open_features()}
+  />
 {/if}

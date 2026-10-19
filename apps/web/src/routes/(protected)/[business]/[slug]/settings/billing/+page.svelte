@@ -44,6 +44,9 @@
   import { suggestedPlanSlug } from '$lib/onboarding/plan-intent';
   import { publicEnv } from '$lib/env';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Settings › Plan and billing (platform-admin §3.8, pa22): this business's
@@ -188,7 +191,8 @@
   }
   const approvedPlanName = $derived(
     autopayCheckout
-      ? (plans.find((p) => p.slug === autopayCheckout.planSlug)?.name ?? 'The plan')
+      ? (plans.find((p) => p.slug === autopayCheckout.planSlug)?.name ??
+          m.billing_page_the_plan_cap())
       : null,
   );
 
@@ -202,18 +206,18 @@
       return;
     }
     await refresh();
-    toast.success(`Switching to ${t.plan.name}`, {
+    toast.success(m.billing_page_switching({ plan: t.plan.name }), {
       description: result.effectiveAt
-        ? `From ${billingDate(result.effectiveAt)}. Until then nothing changes.`
-        : 'From the next billing date.',
+        ? m.billing_page_switching_from({ date: billingDate(result.effectiveAt) })
+        : m.billing_choice_from_next(),
     });
   }
 
   async function confirmCancel() {
     await cancelBusinessPlan(ws.client, ws.businessId);
     await refresh();
-    toast.success('Cancellation scheduled', {
-      description: endDate ? `This business keeps its plan until ${endDate}.` : undefined,
+    toast.success(m.billing_page_cancel_scheduled(), {
+      description: endDate ? m.billing_page_keeps_until({ date: endDate }) : undefined,
     });
   }
 
@@ -226,7 +230,9 @@
       else await keepCurrentPlan(ws.client, ws.businessId);
       await refresh();
       toast.success(
-        flag === 'resume' ? 'The plan renews as usual' : `Staying on ${b?.billedPlan.displayName}`,
+        flag === 'resume'
+          ? m.billing_page_renews()
+          : m.billing_page_staying_on({ plan: b?.billedPlan.displayName ?? '' }),
       );
     } catch (error) {
       actionError = toPresentedError(error).message;
@@ -257,12 +263,21 @@
     }
   }
 
+  /** "team and bills this month", joined in the UI language. */
+  function andList(words: readonly string[]): string {
+    let out = words[0] ?? '';
+    for (const word of words.slice(1)) out = m.billing_page_and({ first: out, second: word });
+    return out;
+  }
+
   const raised = 'bg-accent-panel-raised text-foreground shadow-xs hover:bg-accent-panel-raised/90';
   const onPanel =
     'text-accent-panel-foreground hover:bg-accent-panel-foreground/10 hover:text-accent-panel-foreground';
 </script>
 
-<svelte:head><title>Plan and billing · {ws.name} · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title>{m.billing_page_title()} · {ws.name} · {env.PUBLIC_APP_NAME}</title></svelte:head
+>
 
 {#snippet sectionHead(id: string, title: string, description: string)}
   <div class="flex flex-col gap-1">
@@ -273,9 +288,17 @@
 
 {#snippet usageBlock(readOnly: boolean)}
   <section aria-labelledby="usage" class="mt-12 flex flex-col gap-5 border-t pt-8">
-    {@render sectionHead('usage', 'Usage', `What ${ws.name} uses now, against its plan’s limits.`)}
+    {@render sectionHead(
+      'usage',
+      m.billing_page_usage(),
+      m.billing_page_usage_desc({ name: ws.name }),
+    )}
     {#if usageSection.current.status === 'loading'}
-      <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label="Loading usage">
+      <ul
+        class="flex flex-col divide-y border-y"
+        aria-busy="true"
+        aria-label={m.billing_page_usage_loading()}
+      >
         {#each [0, 1] as i (i)}
           <li class="grid items-center gap-6 py-4 sm:grid-cols-[13rem_minmax(0,1fr)_auto]">
             <Skeleton class="h-4 w-28" /><Skeleton class="h-2 w-full" /><Skeleton
@@ -287,7 +310,7 @@
     {:else if usageSection.current.status === 'error'}
       <ErrorState
         level={3}
-        title="Couldn’t load the usage"
+        title={m.billing_page_usage_error()}
         message={usageSection.current.error.message}
         onRetry={() => usage.refetch()}
         retrying={usage.isFetching}
@@ -301,19 +324,16 @@
 
 {#snippet invoicesBlock(portal: boolean)}
   <section aria-labelledby="invoices" class="mt-12 flex scroll-mt-6 flex-col gap-5 border-t pt-8">
-    {@render sectionHead(
-      'invoices',
-      'Invoices',
-      'Every charge for this business with its GST tax invoice, including GST. Charges from before the move to our own billing link to the invoice Dodo Payments issued.',
-    )}
+    {@render sectionHead('invoices', m.billing_inv_invoices(), m.billing_page_invoices_desc())}
     <InvoiceList client={ws.client} businessId={ws.businessId} />
     {#if portal}
       <div class="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
         <p class="text-sm text-muted-foreground">
-          Change the card or UPI this business pays with in the billing portal.
+          {m.billing_page_portal_desc()}
         </p>
         <Button variant="outline" loading={openingPortal} onclick={openPortal}>
-          Open billing portal <Icon name="arrow-up-right" size={16} />
+          {m.billing_page_open_portal()}
+          <Icon name="arrow-up-right" size={16} />
         </Button>
       </div>
     {/if}
@@ -321,10 +341,7 @@
 {/snippet}
 
 <div class="flex flex-col">
-  <PageHeader
-    title="Plan and billing"
-    lead="Each business has its own plan. Prices are in Indian rupees."
-  />
+  <PageHeader title={m.billing_page_title()} lead={m.billing_page_lead()} />
 
   <div class="flex flex-col gap-4">
     {#if actionError}
@@ -335,7 +352,7 @@
       <div
         class="flex flex-col gap-6 rounded-2xl bg-accent-panel p-6 sm:p-8"
         aria-busy="true"
-        aria-label="Loading the plan"
+        aria-label={m.billing_page_plan_loading()}
       >
         <Skeleton class="h-3 w-24 bg-accent-panel-foreground/15" />
         <Skeleton class="h-10 w-40 bg-accent-panel-foreground/15" />
@@ -348,7 +365,7 @@
     {:else if billingSection.current.status === 'error'}
       <ErrorState
         level={2}
-        title="Couldn’t load the plan"
+        title={m.billing_page_plan_error()}
         message={billingSection.current.error.message}
         onRetry={() => billing.refetch()}
         retrying={billing.isFetching}
@@ -356,11 +373,13 @@
     {:else if b}
       {@const current = b}
       {#if current.status === 'past_due' && owner}
-        <Alert tone="destructive" title="The last payment didn’t go through">
-          Update the payment method to keep {current.billedPlan.displayName}. Plan changes are
-          paused until it’s fixed{current.pastDueEndsAt
-            ? `; everything keeps working until ${billingDate(current.pastDueEndsAt)}`
-            : ''}.
+        <Alert tone="destructive" title={m.billing_page_past_due_title()}>
+          {current.pastDueEndsAt
+            ? m.billing_page_past_due_until({
+                plan: current.billedPlan.displayName,
+                date: billingDate(current.pastDueEndsAt),
+              })
+            : m.billing_page_past_due({ plan: current.billedPlan.displayName })}
         </Alert>
       {/if}
       <PlanSummary
@@ -373,79 +392,91 @@
           {#if !owner}
             <p class="flex items-start gap-2 text-sm text-accent-panel-foreground/85">
               <Icon name="lock" size={16} class="mt-0.5 shrink-0" />
-              Ask {current.ownerName || 'the owner'} to change the plan.
+              {m.billing_page_ask_owner({ owner: current.ownerName || m.billing_page_the_owner() })}
             </p>
           {:else if current.status === 'past_due' && current.gateway !== 'razorpay'}
             <Button class={raised} loading={openingPortal} onclick={openPortal}>
-              Update payment method <Icon name="arrow-up-right" size={16} />
+              {m.billing_page_update_payment()}
+              <Icon name="arrow-up-right" size={16} />
             </Button>
           {:else if current.status === 'on_hold'}
-            <Button class={raised} href="#plans">Choose a plan</Button>
+            <Button class={raised} href="#plans">{m.billing_page_choose_plan()}</Button>
             {#if current.hasBillingAccount}
               <Button variant="ghost" class={onPanel} loading={openingPortal} onclick={openPortal}
-                >Update payment method</Button
+                >{m.billing_page_update_payment()}</Button
               >
             {/if}
           {:else if current.cancelAtPeriodEnd && current.hasPaidSubscription && current.gateway !== 'razorpay'}
             <Button class={raised} loading={resuming} onclick={() => run('resume')}>
-              <Icon name="undo" size={16} /> Keep {current.billedPlan.displayName}
+              <Icon name="undo" size={16} />
+              {m.billing_keep_plan({ plan: current.billedPlan.displayName })}
             </Button>
             <p class="self-center text-sm text-accent-panel-foreground/80">
-              This business moves to Free{endDate ? ` on ${endDate}` : ''}.
+              {endDate
+                ? m.billing_page_moves_free_on({ date: endDate })
+                : m.billing_page_moves_free()}
             </p>
           {:else if current.pendingPlan}
             <Button class={raised} loading={keeping} onclick={() => run('keep')}>
-              <Icon name="undo" size={16} /> Keep {current.billedPlan.displayName}
+              <Icon name="undo" size={16} />
+              {m.billing_keep_plan({ plan: current.billedPlan.displayName })}
             </Button>
-            <Button variant="ghost" class={onPanel} href="#plans">Compare plans</Button>
+            <Button variant="ghost" class={onPanel} href="#plans">{m.billing_page_compare()}</Button
+            >
           {:else if autopayCheckout?.state === 'authorized'}
-            <Button class={raised} href="#plans">Compare plans</Button>
+            <Button class={raised} href="#plans">{m.billing_page_compare()}</Button>
           {:else if (current.entitled === 'trial' || current.entitled === 'comp') && onSale}
-            <Button class={raised} href="#plans">Choose a plan</Button>
+            <Button class={raised} href="#plans">{m.billing_page_choose_plan()}</Button>
           {:else if current.entitled === 'trial' || current.entitled === 'comp'}
-            <Button class={raised} href="#plans">Compare plans</Button>
+            <Button class={raised} href="#plans">{m.billing_page_compare()}</Button>
           {:else if !current.hasPaidSubscription}
-            <Button class={raised} href="#plans">Compare plans</Button>
+            <Button class={raised} href="#plans">{m.billing_page_compare()}</Button>
           {:else if current.gateway === 'razorpay'}
-            <Button class={raised} href="#plans">Compare plans</Button>
+            <Button class={raised} href="#plans">{m.billing_page_compare()}</Button>
           {:else}
-            <Button class={raised} href="#plans">Change plan</Button>
+            <Button class={raised} href="#plans">{m.billing_page_change_plan()}</Button>
             <Button variant="ghost" class={onPanel} onclick={() => (cancelOpen = true)}
-              >Cancel plan</Button
+              >{m.billing_page_cancel_plan()}</Button
             >
           {/if}
         {/snippet}
       </PlanSummary>
       {#if autopayCheckout?.state === 'authorized'}
-        <Alert tone="success" title="AutoPay approved">
-          {approvedPlanName} starts when the trial ends{autopayCheckout.firstChargeAt
-            ? `, on ${billingDate(autopayCheckout.firstChargeAt)}`
-            : ''}. That’s the first debit; nothing is charged before it. To cancel before then, stop
-          it from your UPI app or bank{#if env.PUBLIC_SUPPORT_EMAIL}, or email
-            <a
-              class="font-medium text-primary underline-offset-4 hover:underline"
-              href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
-            >{/if}.
+        <Alert tone="success" title={m.billing_page_autopay_approved()}>
+          {autopayCheckout.firstChargeAt
+            ? m.billing_page_autopay_starts_on({
+                plan: approvedPlanName ?? '',
+                date: billingDate(autopayCheckout.firstChargeAt),
+              })
+            : m.billing_page_autopay_starts({ plan: approvedPlanName ?? '' })}
+          {#if env.PUBLIC_SUPPORT_EMAIL}<RichText
+              text={m.billing_page_autopay_cancel_email({ email: slot('email') })}
+              >{#snippet part()}<a
+                  class="font-medium text-primary underline-offset-4 hover:underline"
+                  href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
+                >{/snippet}</RichText
+            >{:else}{m.billing_page_autopay_cancel()}{/if}
         </Alert>
       {:else if current.gateway === 'razorpay' && owner && current.hasPaidSubscription && !current.cancelAtPeriodEnd}
         <p class="flex items-start gap-2 text-sm text-muted-foreground">
           <Icon name="mail" size={16} class="mt-0.5 shrink-0" />
           <span>
-            To change or cancel this AutoPay plan{#if env.PUBLIC_SUPPORT_EMAIL}, email
-              <a
-                class="font-medium text-primary underline-offset-4 hover:underline"
-                href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
-              >. You can also stop it{:else}, stop it{/if} from your UPI app or bank; the plan then runs
-            to the end of the paid month.
+            {#if env.PUBLIC_SUPPORT_EMAIL}<RichText
+                text={m.billing_page_rzp_change_email({ email: slot('email') })}
+                >{#snippet part()}<a
+                    class="font-medium text-primary underline-offset-4 hover:underline"
+                    href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
+                  >{/snippet}</RichText
+              >{:else}{m.billing_page_rzp_change()}{/if}
           </span>
         </p>
       {/if}
       {#if pendingTarget && owner && autopayCheckout?.state !== 'authorized'}
-        <Alert tone="info" title="Confirming the new plan">
-          We’re waiting for the payment provider to confirm. This page updates when it does.
+        <Alert tone="info" title={m.billing_page_confirming_title()}>
+          {m.billing_page_confirming_body()}
           {#snippet actions()}
             <Button size="sm" variant="outline" href={resultUrl(pendingTarget!, 'billing')}
-              >Check status</Button
+              >{m.billing_page_check_status()}</Button
             >
           {/snippet}
         </Alert>
@@ -466,15 +497,19 @@
     >
       {@render sectionHead(
         'plans',
-        'Plans',
+        m.billing_plans(),
         onSale && b.gateway !== 'razorpay' && !b.hasPaidSubscription
-          ? 'Pay monthly with UPI AutoPay or a card. You approve it once in your UPI app or with your card’s OTP, and get a GST invoice after every debit.'
+          ? m.billing_page_plans_desc_autopay()
           : onSale && b.gateway === 'dodo'
-            ? 'Upgrades start now and the difference is charged right away. A cheaper plan starts on the next billing date.'
-            : 'What each plan adds for this business. Every plan includes GST billing and kitchen tickets.',
+            ? m.billing_page_plans_desc_dodo()
+            : m.billing_page_plans_desc(),
       )}
       {#if plansSection.current.status === 'loading'}
-        <div class="@container flex flex-col gap-5" aria-busy="true" aria-label="Loading plans">
+        <div
+          class="@container flex flex-col gap-5"
+          aria-busy="true"
+          aria-label={m.billing_page_plans_loading()}
+        >
           <Skeleton class="h-10 w-64 rounded-lg" />
           <div class="grid gap-3 @xl:grid-cols-2 @[60rem]:grid-cols-4">
             {#each [0, 1, 2, 3] as i (i)}
@@ -491,7 +526,7 @@
       {:else if plansSection.current.status === 'error'}
         <ErrorState
           level={3}
-          title="Couldn’t load the plans"
+          title={m.billing_page_plans_error()}
           message={plansSection.current.error.message}
           onRetry={() => catalog.refetch()}
           retrying={catalog.isFetching}
@@ -499,10 +534,12 @@
         />
       {:else if plansSection.current.status === 'empty'}
         <p class="text-sm text-muted-foreground">
-          No plans are on sale right now. Email <a
-            class="font-medium text-primary underline-offset-4 hover:underline"
-            href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
-          > to change this business’s plan.
+          <RichText text={m.billing_page_no_plans({ email: slot('email') })}
+            >{#snippet part()}<a
+                class="font-medium text-primary underline-offset-4 hover:underline"
+                href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
+              >{/snippet}</RichText
+          >
         </p>
       {:else if catalog.data}
         <PlanCards
@@ -527,8 +564,8 @@
     >
       {@render sectionHead(
         'billing-details',
-        'Billing details',
-        'Who the tax invoice is made out to. With a GSTIN you can claim the GST as input credit. Changes apply to future invoices.',
+        m.billing_page_details(),
+        m.billing_page_details_desc(),
       )}
       <BillingDetailsForm
         client={ws.client}
@@ -554,15 +591,21 @@
 <ConfirmDialog
   bind:open={changeOpen}
   title={target?.kind === 'upgrade'
-    ? `Upgrade to ${target?.plan.name ?? ''} now?`
-    : `Switch to ${target?.plan.name ?? ''}${endDate ? ` from ${endDate}` : ''}?`}
+    ? m.billing_page_upgrade_now_title({ plan: target?.plan.name ?? '' })
+    : endDate
+      ? m.billing_page_switch_from_title({ plan: target?.plan.name ?? '', date: endDate })
+      : m.billing_page_switch_title({ plan: target?.plan.name ?? '' })}
   description={target?.kind === 'upgrade'
-    ? `${target.plan.name} starts now. The difference for the rest of this period is charged to the saved payment method right away.`
-    : `${b?.billedPlan.displayName ?? 'The current plan'} stays until ${endDate ?? 'the next billing date'}. From then this business is billed for ${target?.plan.name ?? ''}.`}
+    ? m.billing_page_upgrade_desc({ plan: target.plan.name })
+    : m.billing_page_switch_desc({
+        current: b?.billedPlan.displayName ?? m.billing_page_current_plan(),
+        date: endDate ?? m.billing_page_next_billing_date(),
+        plan: target?.plan.name ?? '',
+      })}
   confirmLabel={target?.kind === 'upgrade'
-    ? `Upgrade to ${target?.plan.name ?? ''}`
-    : `Switch to ${target?.plan.name ?? ''}`}
-  busyLabel={target?.kind === 'upgrade' ? 'Upgrading…' : 'Scheduling…'}
+    ? m.billing_upgrade_to({ plan: target?.plan.name ?? '' })
+    : m.billing_switch_to({ plan: target?.plan.name ?? '' })}
+  busyLabel={target?.kind === 'upgrade' ? m.billing_page_upgrading() : m.billing_page_scheduling()}
   onConfirm={confirmChange}
 >
   {#if target}
@@ -581,38 +624,45 @@
 
 <ConfirmDialog
   bind:open={cancelOpen}
-  title="Cancel {b?.billedPlan.displayName ?? 'the plan'} for {ws.name}?"
+  title={m.billing_page_cancel_title({
+    plan: b?.billedPlan.displayName ?? m.billing_page_the_plan(),
+    business: ws.name,
+  })}
   description={endDate
-    ? `${ws.name} keeps ${b?.billedPlan.displayName} until ${endDate} and isn’t charged again.`
-    : 'This business isn’t charged again.'}
-  confirmLabel="Cancel at period end"
-  busyLabel="Cancelling…"
-  cancelLabel="Keep the plan"
+    ? m.billing_page_cancel_desc_until({
+        business: ws.name,
+        plan: b?.billedPlan.displayName ?? '',
+        date: endDate,
+      })
+    : m.billing_page_cancel_desc()}
+  confirmLabel={m.billing_page_cancel_confirm()}
+  busyLabel={m.billing_page_cancelling()}
+  cancelLabel={m.billing_page_keep_plan()}
   tone="destructive"
   onConfirm={confirmCancel}
 >
   <div class="flex flex-col gap-3">
-    <p>After that it moves to Free{freePlan ? ':' : '.'}</p>
+    <p>{freePlan ? m.billing_page_after_free_list() : m.billing_page_after_free()}</p>
     {#if freePlan}
       <ul class="flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
         {#each USAGE_METRICS as metric (metric)}
           {@const limit = freePlan.limits[USAGE_METRIC_LIMIT[metric]]}
           <li>
             {limit.kind === 'not-included'
-              ? `${METRIC_COPY[metric].label}: not included`
+              ? m.billing_limit_not_included({ metric: METRIC_COPY[metric].label })
               : METRIC_COPY[metric].limit(limit.kind === 'unlimited' ? null : limit.max)}
           </li>
         {/each}
       </ul>
     {/if}
-    <p>Features Free doesn’t include become read-only for 7 days, then turn off.</p>
+    <p>{m.billing_page_read_only_7()}</p>
     {#if freePlan}
       {@const over = exceededLimits(freePlan, usage.data ?? null)}
       {#if over.length > 0}
         <p class="text-warning-soft-foreground">
-          This business is over Free’s limits for {over
-            .map((e) => METRIC_COPY[e.metric].label.toLowerCase())
-            .join(' and ')}.
+          {m.billing_page_over_free({
+            metrics: andList(over.map((e) => METRIC_COPY[e.metric].label.toLowerCase())),
+          })}
         </p>
       {/if}
     {/if}

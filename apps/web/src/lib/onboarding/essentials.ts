@@ -1,5 +1,4 @@
 import {
-  BUSINESS_TYPE_CONFIG,
   INDIAN_PINCODE_PATTERN,
   LAUNCH_CONFIG,
   RESTAURANT_SUBTYPES,
@@ -7,37 +6,46 @@ import {
   isLaunchBusinessType,
   type BusinessType,
 } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
+import { businessTypeLabel as typeLabel } from '$lib/settings/feature-labels';
 
-/** Plain-language type copy for the picker (labels stay the domain's). */
-const TYPE_BLURBS: Partial<Record<BusinessType, string>> = {
-  restaurant: 'Dine-in, takeaway and delivery, with tables and a kitchen',
-  cafe: 'Coffee, snacks and quick counter service',
-  bar: 'Drinks first, food alongside, tabs at the table',
-  food_truck: 'Street food on the move, counter orders only',
+/** Plain-language type copy for the picker (labels stay the domain's, in the UI language). */
+const TYPE_BLURBS: Partial<Record<BusinessType, () => string>> = {
+  restaurant: m.onboarding_type_blurb_restaurant,
+  cafe: m.onboarding_type_blurb_cafe,
+  bar: m.onboarding_type_blurb_bar,
+  food_truck: m.onboarding_type_blurb_food_truck,
 };
 
-export const LAUNCH_TYPE_OPTIONS = LAUNCH_CONFIG.launchBusinessTypes.map((type) => ({
-  value: type,
-  label: BUSINESS_TYPE_CONFIG[type].label,
-  description: TYPE_BLURBS[type] ?? BUSINESS_TYPE_CONFIG[type].description,
-}));
+/** The launch types for the picker; call in markup or a `$derived` (i18n). */
+export function launchTypeOptions() {
+  return LAUNCH_CONFIG.launchBusinessTypes.map((type) => ({
+    value: type,
+    label: typeLabel(type),
+    description: TYPE_BLURBS[type]?.() ?? '',
+  }));
+}
 
-const SUBTYPE_LABELS: Record<string, string> = {
-  'fine-dining': 'Fine dining',
-  'casual-dining': 'Casual dining',
-  'quick-service': 'Quick service (QSR)',
-  'fast-food': 'Fast food',
-  buffet: 'Buffet',
-  'cloud-kitchen': 'Cloud kitchen (delivery only)',
+const SUBTYPE_LABELS: Readonly<Record<string, () => string>> = {
+  'fine-dining': m.onboarding_subtype_fine_dining,
+  'casual-dining': m.onboarding_subtype_casual_dining,
+  'quick-service': m.onboarding_subtype_quick_service,
+  'fast-food': m.onboarding_subtype_fast_food,
+  buffet: m.onboarding_subtype_buffet,
+  'cloud-kitchen': m.onboarding_subtype_cloud_kitchen,
 };
 
-export const RESTAURANT_SUBTYPE_OPTIONS = Object.values(RESTAURANT_SUBTYPES).map((value) => ({
-  value,
-  label: SUBTYPE_LABELS[value] ?? value,
-}));
+/** Restaurant styles for the picker; call in markup or a `$derived` (i18n). */
+export function restaurantSubtypeOptions() {
+  return Object.values(RESTAURANT_SUBTYPES).map((value) => ({
+    value,
+    label: SUBTYPE_LABELS[value]?.() ?? value,
+  }));
+}
 
+/** "Restaurant", "रेस्टोरेंट", … */
 export function businessTypeLabel(type: string): string {
-  return BUSINESS_TYPE_CONFIG[type as BusinessType]?.label ?? type;
+  return typeLabel(type);
 }
 
 /** The essentials form, also the shape of the pre-create draft (ONB-FR-25). No logo: too big for storage. */
@@ -72,34 +80,32 @@ export function emptyEssentials(): EssentialsDraft {
 export const rules = {
   name: (v: string) => {
     const t = v.trim();
-    if (!t) return 'Enter the name customers know you by.';
-    if (t.length < 2) return 'Use at least 2 characters.';
-    if (t.length > 100) return 'Use 100 characters or fewer.';
+    if (!t) return m.onboarding_rule_name_empty();
+    if (t.length < 2) return m.onboarding_rule_min_two();
+    if (t.length > 100) return m.onboarding_rule_max_100();
     return null;
   },
   // The schema's launch filter: a forged type outside the launch list is refused client-side.
-  type: (v: string) => (isLaunchBusinessType(v) ? null : 'Choose what kind of business this is.'),
-  description: (v: string) => (v.length > 500 ? 'Use 500 characters or fewer.' : null),
-  city: (v: string) => (v.trim() ? null : 'Enter the city.'),
-  state: (v: string) => (findIndianState(v) ? null : 'Choose the state or union territory.'),
+  type: (v: string) => (isLaunchBusinessType(v) ? null : m.onboarding_rule_type()),
+  description: (v: string) => (v.length > 500 ? m.onboarding_rule_max_500() : null),
+  city: (v: string) => (v.trim() ? null : m.onboarding_rule_city()),
+  state: (v: string) => (findIndianState(v) ? null : m.onboarding_rule_state()),
   pincode: (v: string) => {
     const t = v.trim();
-    if (!t) return 'Enter the 6-digit pincode.';
-    return INDIAN_PINCODE_PATTERN.test(t) ? null : 'Pincodes have 6 digits and don’t start with 0.';
+    if (!t) return m.onboarding_rule_pincode_empty();
+    return INDIAN_PINCODE_PATTERN.test(t) ? null : m.onboarding_rule_pincode_bad();
   },
   phone: (v: string) => {
     const digits = v.replace(/[\s()-]/g, '');
     if (!digits) return null;
-    return /^(\+91)?[0-9]{10,11}$/.test(digits)
-      ? null
-      : 'Enter a 10-digit number, like 98450 12345.';
+    return /^(\+91)?[0-9]{10,11}$/.test(digits) ? null : m.onboarding_rule_phone();
   },
   timezone: (v: string) => {
     try {
       new Intl.DateTimeFormat('en', { timeZone: v });
       return null;
     } catch {
-      return 'Choose a time zone from the list.';
+      return m.onboarding_rule_timezone();
     }
   },
 };
@@ -116,7 +122,7 @@ export function timezoneOptions(): { value: string; label: string; hint?: string
   return [first, ...zones.filter((z) => z !== first)].map((z) => ({
     value: z,
     label: z.replace(/_/g, ' '),
-    ...(z === first ? { hint: 'India Standard Time (UTC+05:30)' } : {}),
+    ...(z === first ? { hint: m.onboarding_ist_hint() } : {}),
   }));
 }
 
@@ -126,8 +132,8 @@ export function timezoneOptions(): { value: string; label: string; hint?: string
  * crop step: the logo keeps its aspect ratio.
  */
 export async function imageToDataUrl(file: File, max = 512): Promise<string> {
-  if (!file.type.startsWith('image/')) throw new Error('Choose an image file (PNG, JPG or WebP).');
-  if (file.size > 5 * 1024 * 1024) throw new Error('Choose an image smaller than 5 MB.');
+  if (!file.type.startsWith('image/')) throw new Error(m.onboarding_image_type());
+  if (file.size > 5 * 1024 * 1024) throw new Error(m.onboarding_image_size());
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');

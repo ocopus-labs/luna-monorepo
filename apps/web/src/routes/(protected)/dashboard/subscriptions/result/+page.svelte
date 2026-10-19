@@ -23,6 +23,9 @@
   import { billingDate } from '$lib/billing/copy';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
+  import { m } from '@ocopus/i18n/messages';
 
   // pa23 (PRD 18 BIL-FR-08, per business): confirm from this business's own
   // plan, uncached, with backoff for up to 2 minutes. Success only when it
@@ -48,7 +51,7 @@
   const billingHref = $derived(
     row ? `${tenantBase(row.type, row.slug)}/settings/billing` : '/dashboard/billing',
   );
-  const businessName = $derived(row?.name ?? 'this business');
+  const businessName = $derived(row?.name ?? m.billing_move_this_business());
 
   let target = $state<string | null>(params.get('plan'));
   let outcome = $state<BusinessResultOutcome>({ kind: 'pending' });
@@ -143,7 +146,7 @@
   const waited = $derived(Math.min(elapsed, RESULT_POLL_BUDGET_MS));
 </script>
 
-<svelte:head><title>Your plan · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head><title>{m.billing_result_title()} · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
 {#snippet mark(
   tone: 'muted' | 'success' | 'destructive' | 'warning',
@@ -180,100 +183,110 @@
   >
     {#if !businessId}
       {@render mark('muted', 'minus-circle')}
-      {@render heading(
-        'Which business was this for?',
-        'This link doesn’t name a business. Each business has its own plan; check them on the billing page.',
-      )}
-      <Button href="/dashboard/billing">See your plans</Button>
+      {@render heading(m.billing_result_which(), m.billing_result_which_body())}
+      <Button href="/dashboard/billing">{m.billing_result_see_plans()}</Button>
     {:else if failure}
       {@render mark('muted', 'minus-circle')}
-      {@render heading('We can’t show this business’s plan', failure)}
-      <Button href="/dashboard/billing">See your plans</Button>
+      {@render heading(m.billing_result_cant_show(), failure)}
+      <Button href="/dashboard/billing">{m.billing_result_see_plans()}</Button>
     {:else if outcome.kind === 'pending'}
       {@render mark('muted', null)}
       <div class="flex flex-col gap-2">
         <h1 id="result-title" class="text-2xl font-semibold tracking-[-0.02em] text-foreground">
-          Confirming the plan for {businessName}…
+          {m.billing_result_confirming({ business: businessName })}
         </h1>
         <p class="text-sm leading-6 text-pretty text-muted-foreground">
-          {from === 'change'
-            ? 'The change is with our payment provider. This usually takes a few seconds.'
-            : 'We’re waiting for the payment provider to confirm the payment. Keep this page open.'}
+          {from === 'change' ? m.billing_result_change_wait() : m.billing_result_payment_wait()}
           {#if offline}
-            You’re offline; we’ll check again when you’re back.{/if}
+            {m.billing_result_offline()}{/if}
         </p>
       </div>
       <Progress
         hatched
         value={waited}
         max={RESULT_POLL_BUDGET_MS}
-        label="Waiting for confirmation"
-        valueText="Checked {Math.round(waited / 1000)} seconds"
+        label={m.billing_result_waiting()}
+        valueText={m.billing_result_checked({ seconds: Math.round(waited / 1000) })}
       />
     {:else if outcome.kind === 'confirmed'}
       {@render mark('success', 'check-circle')}
       {@render heading(
-        `${businessName} is on ${outcome.planName}`,
-        'The new plan is live for this business only; your other businesses keep their own plans. The invoice is on its billing page.',
+        m.billing_result_on_plan({ business: businessName, plan: outcome.planName }),
+        m.billing_result_live(),
       )}
       <div class="flex flex-wrap gap-2">
         <Button href={row ? tenantBase(row.type, row.slug) : '/dashboard'}
-          >Open {row ? row.name : 'your businesses'}</Button
+          >{m.billing_result_open({
+            name: row ? row.name : m.billing_result_your_businesses(),
+          })}</Button
         >
-        <Button href={billingHref} variant="outline">See billing</Button>
+        <Button href={billingHref} variant="outline">{m.billing_result_see_billing()}</Button>
       </div>
     {:else if outcome.kind === 'scheduled'}
       {@render mark('success', 'check-circle')}
       {@render heading(
-        'AutoPay approved',
-        `${businessName} stays on its trial until ${outcome.firstChargeAt ? billingDate(outcome.firstChargeAt) : 'the trial ends'}. The paid plan starts then, with the first debit; nothing is charged before it. You’ll get the GST invoice by email.`,
+        m.billing_page_autopay_approved(),
+        m.billing_result_trial_until({
+          business: businessName,
+          date: outcome.firstChargeAt
+            ? billingDate(outcome.firstChargeAt)
+            : m.billing_result_trial_ends(),
+        }),
       )}
       <div class="flex flex-wrap gap-2">
         <Button href={row ? tenantBase(row.type, row.slug) : '/dashboard'}
-          >Open {row ? row.name : 'your businesses'}</Button
+          >{m.billing_result_open({
+            name: row ? row.name : m.billing_result_your_businesses(),
+          })}</Button
         >
-        <Button href={billingHref} variant="outline">See billing</Button>
+        <Button href={billingHref} variant="outline">{m.billing_result_see_billing()}</Button>
       </div>
     {:else if outcome.kind === 'payment-failed'}
       {@render mark('destructive', 'error')}
       {@render heading(
-        'The payment didn’t go through',
-        `The plan for ${businessName} hasn’t changed. Try another card or UPI ID from its billing page.`,
+        m.billing_result_failed(),
+        m.billing_result_failed_body({ business: businessName }),
       )}
       <div class="flex flex-wrap gap-2">
-        <Button href={billingHref}>Back to billing</Button>
-        <Button href="mailto:{env.PUBLIC_SUPPORT_EMAIL}" variant="ghost">Contact support</Button>
+        <Button href={billingHref}>{m.billing_result_back_billing()}</Button>
+        <Button href="mailto:{env.PUBLIC_SUPPORT_EMAIL}" variant="ghost"
+          >{m.billing_result_contact()}</Button
+        >
       </div>
     {:else if outcome.kind === 'cancelled'}
       {@render mark('muted', 'minus-circle')}
       {@render heading(
-        'Checkout cancelled',
-        `You weren’t charged, and ${businessName} is on the same plan.`,
+        m.billing_result_cancelled(),
+        m.billing_result_cancelled_body({ business: businessName }),
       )}
       <div class="flex flex-wrap gap-2">
-        <Button href="{billingHref}#plans">Back to plans</Button>
-        <Button href="/dashboard" variant="ghost">Your businesses</Button>
+        <Button href="{billingHref}#plans">{m.billing_result_back_plans()}</Button>
+        <Button href="/dashboard" variant="ghost">{m.billing_result_businesses()}</Button>
       </div>
     {:else}
       {@render mark('warning', 'waiting')}
       <div class="flex flex-col gap-2">
         <h1 id="result-title" class="text-2xl font-semibold tracking-[-0.02em] text-foreground">
-          Still processing
+          {m.billing_result_processing()}
         </h1>
         <p class="text-sm leading-6 text-pretty text-muted-foreground">
-          The payment provider hasn’t confirmed yet. Nothing is lost: if you paid, the plan for
-          {businessName} changes as soon as it does. Check again in a minute, or email
-          <a
-            class="font-medium text-primary underline-offset-4 hover:underline"
-            href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
-          >.
+          <RichText
+            text={m.billing_result_processing_body({
+              business: businessName,
+              email: slot('email'),
+            })}
+            >{#snippet part()}<a
+                class="font-medium text-primary underline-offset-4 hover:underline"
+                href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
+              >{/snippet}</RichText
+          >
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
         <Button loading={checking} onclick={restart}
-          ><Icon name="refresh" size={16} /> Check again</Button
+          ><Icon name="refresh" size={16} /> {m.billing_result_check_again()}</Button
         >
-        <Button href={billingHref} variant="outline">Back to billing</Button>
+        <Button href={billingHref} variant="outline">{m.billing_result_back_billing()}</Button>
       </div>
     {/if}
   </section>

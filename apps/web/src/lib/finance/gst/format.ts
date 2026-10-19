@@ -1,6 +1,8 @@
+import { uiDateLocale } from '@ocopus/client-core';
+
 /** "5 Oct" for a `YYYY-MM-DD` key (a calendar date: no zone shift). */
 export function shortDate(key: string): string {
-  return new Intl.DateTimeFormat('en-IN', {
+  return new Intl.DateTimeFormat(uiDateLocale(), {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'short',
@@ -9,7 +11,7 @@ export function shortDate(key: string): string {
 
 /** "5 Oct 2026". */
 export function longDate(key: string): string {
-  return new Intl.DateTimeFormat('en-IN', {
+  return new Intl.DateTimeFormat(uiDateLocale(), {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'short',
@@ -23,7 +25,7 @@ export function rangeLabel(from: string, to: string): string {
   const sameYear = from.slice(0, 4) === to.slice(0, 4);
   const sameMonth = sameYear && from.slice(0, 7) === to.slice(0, 7);
   const fmt = (key: string, opts: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', ...opts }).format(
+    new Intl.DateTimeFormat(uiDateLocale(), { timeZone: 'UTC', ...opts }).format(
       new Date(`${key}T00:00:00Z`),
     );
   const start = sameMonth

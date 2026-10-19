@@ -21,6 +21,8 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
   import { DraftForm } from './form.svelte';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
 
   /**
    * Create or edit a category in a side sheet (CAT-FR-30): the list stays in
@@ -55,10 +57,12 @@
   }));
   const activeStations = $derived((stations.data ?? []).filter((s) => s.isActive));
   const currentStation = $derived(
-    category ? (activeStations.find((s) => s.categoryIds.includes(category.id))?.id ?? NO_STATION) : NO_STATION,
+    category
+      ? (activeStations.find((s) => s.categoryIds.includes(category.id))?.id ?? NO_STATION)
+      : NO_STATION,
   );
   const stationOptions = $derived([
-    { value: NO_STATION, label: 'No station', hint: 'The all-stations kitchen screen' },
+    { value: NO_STATION, label: m.catalog_cat_no_station(), hint: m.catalog_cat_no_station_hint() },
     ...activeStations.map((s) => ({ value: s.id, label: s.name })),
   ]);
   const settingsHref = $derived(`${catalog.tenant}/settings/kitchen-stations`);
@@ -99,13 +103,17 @@
             queryKey: settingsKeys.stations(catalog.businessId),
           });
         } catch (failure) {
-          toast.error(`${saved.name} saved, but its station didn't change`, {
+          toast.error(m.catalog_cat_station_failed_toast({ name: saved.name }), {
             description: toPresentedError(failure).message,
           });
         }
       }
       await invalidateCatalog(queryClient, catalog.businessId);
-      toast.success(category ? `${saved.name} saved` : `${saved.name} added`);
+      toast.success(
+        category
+          ? m.catalog_item_saved_toast({ name: saved.name })
+          : m.catalog_item_added_toast({ name: saved.name }),
+      );
       f.rebase(draft);
       open = false;
       onSaved?.(saved);
@@ -120,9 +128,13 @@
 <Sheet.Root bind:open>
   <Sheet.Content side="right" class="flex w-[min(28rem,100%)] flex-col gap-0 p-0">
     <Sheet.Header class="border-b px-6 py-5 pr-14">
-      <Sheet.Title>{category ? `Edit ${category.name}` : 'New category'}</Sheet.Title>
+      <Sheet.Title
+        >{category
+          ? m.catalog_edit_named({ name: category.name })
+          : m.catalog_cat_new()}</Sheet.Title
+      >
       <Sheet.Description>
-        Categories group items on the menu and become the tabs on your POS.
+        {m.catalog_cat_sheet_desc()}
       </Sheet.Description>
     </Sheet.Header>
     {#if form}
@@ -143,15 +155,16 @@
         <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-6">
           <FormAlert message={form.formError} />
           <Field.Root required invalid={!!errors.name} data-field="name">
-            <Field.Label>Name</Field.Label>
+            <Field.Label>{m.common_name()}</Field.Label>
             <Input bind:value={form.draft.name} maxlength={50} autocomplete="off" />
             {#if errors.name}<Field.Error>{errors.name}</Field.Error>{:else}<Field.Description
-                >Short works best on the POS: Starters, Mains, Drinks.</Field.Description
+                >{m.catalog_cat_name_hint()}</Field.Description
               >{/if}
           </Field.Root>
           <Field.Root invalid={!!errors.description} data-field="description">
             <Field.Label
-              >Description <span class="font-normal text-muted-foreground">(optional)</span
+              >{m.catalog_description()}
+              <span class="font-normal text-muted-foreground">{m.catalog_optional()}</span
               ></Field.Label
             >
             <Textarea bind:value={form.draft.description} rows={3} maxlength={200} />
@@ -177,8 +190,8 @@
             <Field.Root orientation="horizontal" class="py-3">
               <Switch bind:checked={form.draft.isActive} />
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Field.Label>Show on the POS and menu</Field.Label>
-                <Field.Description>Turn off to hide every item in it for now.</Field.Description>
+                <Field.Label>{m.catalog_cat_show()}</Field.Label>
+                <Field.Description>{m.catalog_cat_show_hint()}</Field.Description>
               </div>
             </Field.Root>
             <Field.Root orientation="horizontal" class="py-3" data-field="readyToServe">
@@ -188,20 +201,19 @@
                 }
               />
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Field.Label>Ready to serve</Field.Label>
-                <Field.Description
-                  >Skips the kitchen (e.g. bottled water, packaged snacks). Items are ready as soon
-                  as they're ordered. An item can override this.</Field.Description
-                >
+                <Field.Label>{m.catalog_item_kitchen_ready()}</Field.Label>
+                <Field.Description>{m.catalog_cat_ready_hint()}</Field.Description>
               </div>
             </Field.Root>
           </div>
           {#if catalog.access.routeStations}
             <Field.Root data-field="station">
-              <Field.Label>Kitchen station</Field.Label>
+              <Field.Label>{m.catalog_cat_station()}</Field.Label>
               {#if stations.isError}
                 <Field.Description
-                  >Couldn't load the stations. {toPresentedError(stations.error).message}</Field.Description
+                  >{m.catalog_cat_stations_failed({
+                    reason: toPresentedError(stations.error).message,
+                  })}</Field.Description
                 >
               {:else}
                 <!-- No options until the stations load, so the placeholder shows
@@ -210,24 +222,26 @@
                   options={stations.isSuccess ? stationOptions : []}
                   value={station}
                   disabled={!stations.isSuccess}
-                  placeholder="Loading stations…"
+                  placeholder={m.catalog_cat_loading_stations()}
                   onValueChange={(v) => (pickedStation = v)}
                 />
                 <Field.Description>
                   {#if !form.draft.requiresKitchen}
-                    Ready-to-serve items skip every station, so this only applies if you turn that
-                    off.
+                    {m.catalog_cat_station_ready()}
                   {:else if stations.isSuccess && activeStations.length === 0}
-                    Made at another counter, like chai or coffee? <a
-                      href={settingsHref}
-                      class="font-medium text-foreground underline underline-offset-2">Add a station</a
-                    >, such as a Tea counter, and its items print there instead of the main kitchen.
+                    <RichText text={m.catalog_cat_station_none({ link: slot('link') })}
+                      >{#snippet part()}<a
+                          href={settingsHref}
+                          class="font-medium text-foreground underline underline-offset-2"
+                          >{m.catalog_cat_add_station()}</a
+                        >{/snippet}</RichText
+                    >
                   {:else}
-                    Where this category's tickets print. The main kitchen never sees items sent to
-                    another station. <a
+                    {m.catalog_cat_station_where()}
+                    <a
                       href={settingsHref}
                       class="font-medium text-foreground underline underline-offset-2"
-                      >Manage stations</a
+                      >{m.catalog_cat_manage_stations()}</a
                     >
                   {/if}
                 </Field.Description>
@@ -237,10 +251,12 @@
         </div>
         <Sheet.Footer class="border-t px-6 py-4">
           <Sheet.Close>
-            {#snippet child({ props })}<Button {...props} variant="ghost">Cancel</Button>{/snippet}
+            {#snippet child({ props })}<Button {...props} variant="ghost"
+                >{m.common_cancel()}</Button
+              >{/snippet}
           </Sheet.Close>
           <Button type="submit" loading={form.busy}>
-            {form.busy ? 'Saving…' : category ? 'Save' : 'Add category'}
+            {form.busy ? m.common_saving() : category ? m.common_save() : m.catalog_cat_add()}
           </Button>
         </Sheet.Footer>
       </form>

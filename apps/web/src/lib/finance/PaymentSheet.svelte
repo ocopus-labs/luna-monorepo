@@ -15,6 +15,9 @@
   import { clock, methodLabel, minus, money, paymentStatus } from './format';
   import type { FinancePage } from './access';
   import { isOwner } from '$lib/tenant/shell-data';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * One payment (finance-brief §5.1): the amount and status, label/value
@@ -80,15 +83,15 @@
   <Sheet.Content side="right" class="flex w-[min(30rem,100%)] flex-col gap-0 p-0 max-sm:w-full">
     {#if payment.isPending}
       <div class="flex flex-col gap-4 p-6" aria-busy="true">
-        <Sheet.Title class="sr-only">Loading the payment…</Sheet.Title>
+        <Sheet.Title class="sr-only">{m.finance_payment_loading()}</Sheet.Title>
         <Skeleton class="h-9 w-40" /><Skeleton class="h-5 w-28" />
         {#each [0, 1, 2, 3, 4] as i (i)}<Skeleton class="h-5 w-full" />{/each}
       </div>
     {:else if payment.isError || !view}
       <div class="p-6">
-        <Sheet.Title class="sr-only">Payment</Sheet.Title>
+        <Sheet.Title class="sr-only">{m.finance_payment_title()}</Sheet.Title>
         <ErrorState
-          title="Couldn’t load this payment"
+          title={m.finance_payment_error()}
           message={payment.error?.message ?? ''}
           onRetry={() => payment.refetch()}
           class="items-start text-left"
@@ -109,7 +112,7 @@
         <dl class="divide-y px-6 text-[0.9375rem]">
           {#if order?.id}
             <div class="flex items-center justify-between gap-4 py-1">
-              <dt class="text-muted-foreground">Order</dt>
+              <dt class="text-muted-foreground">{m.finance_col_order()}</dt>
               <dd>
                 <Button
                   variant="link"
@@ -120,26 +123,26 @@
             </div>
           {/if}
           <div class="flex justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Method</dt>
+            <dt class="text-muted-foreground">{m.finance_payment_method()}</dt>
             <dd class="text-foreground">{methodLabel(view.method)}</dd>
           </div>
           <div class="flex justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Taken by</dt>
-            <dd class="text-foreground">{processor?.name ?? 'Online'}</dd>
+            <dt class="text-muted-foreground">{m.finance_payment_taken_by()}</dt>
+            <dd class="text-foreground">{processor?.name ?? m.finance_payment_online()}</dd>
           </div>
           <div class="flex justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Time</dt>
+            <dt class="text-muted-foreground">{m.finance_col_time()}</dt>
             <dd class="text-foreground tabular-nums">{clock(view.createdAt, p.timezone)}</dd>
           </div>
           {#if view.gateway}
             <div class="flex justify-between gap-4 py-3">
-              <dt class="text-muted-foreground">Gateway</dt>
+              <dt class="text-muted-foreground">{m.finance_payment_gateway()}</dt>
               <dd class="text-foreground capitalize">{view.gateway}</dd>
             </div>
           {/if}
           {#if view.reference}
             <div class="flex justify-between gap-4 py-3">
-              <dt class="text-muted-foreground">Reference</dt>
+              <dt class="text-muted-foreground">{m.finance_payment_reference()}</dt>
               <dd class="truncate text-foreground tabular-nums">{view.reference}</dd>
             </div>
           {/if}
@@ -147,20 +150,20 @@
 
         <section class="px-6 pt-6 pb-4" aria-labelledby="refunds-h">
           <h3 id="refunds-h" class="pb-2 text-[0.8125rem] font-medium text-muted-foreground">
-            Refunds
+            {m.finance_payment_refunds()}
           </h3>
           {#if refunds.isPending}
             <Skeleton class="h-10 w-full" />
           {:else if refunds.isError}
             <ErrorState
               level={3}
-              title="Couldn’t load refunds"
+              title={m.finance_payment_refunds_error()}
               message={refunds.error.message}
               onRetry={() => refunds.refetch()}
               class="items-start text-left"
             />
           {:else if (refunds.data ?? []).length === 0}
-            <p class="text-[0.875rem] text-muted-foreground">No refunds on this payment.</p>
+            <p class="text-[0.875rem] text-muted-foreground">{m.finance_payment_no_refunds()}</p>
           {:else}
             <ul class="divide-y border-y">
               {#each refunds.data ?? [] as r (r.id)}
@@ -171,32 +174,45 @@
                     </span>
                     {#if r.status === 'pending'}
                       <Badge tone="warning"
-                        ><Icon name="pending" size={16} />Pending at gateway</Badge
+                        ><Icon
+                          name="pending"
+                          size={16}
+                        />{m.finance_refund_pending_gateway()}</Badge
                       >
                     {:else if r.status === 'failed'}
-                      <Badge tone="destructive">Failed</Badge>
+                      <Badge tone="destructive">{m.finance_pay_status_failed()}</Badge>
                     {:else}
-                      <Badge tone="success">Completed</Badge>
+                      <Badge tone="success">{m.finance_pay_status_completed()}</Badge>
                     {/if}
                   </div>
                   <p class="text-[0.8125rem] text-muted-foreground">
-                    {methodLabel(r.method)} · {clock(r.at, p.timezone)}{r.actorName
-                      ? ` by ${r.actorName}`
-                      : ''}{r.reason ? ` · ${r.reason}` : ''}
+                    {methodLabel(r.method)} · {r.actorName
+                      ? m.finance_timeline_at_by({ at: clock(r.at, p.timezone), name: r.actorName })
+                      : clock(r.at, p.timezone)}{r.reason ? ` · ${r.reason}` : ''}
                   </p>
                   {#if r.creditNoteNumber}
                     <p class="text-[0.8125rem] text-muted-foreground">
-                      Credit note <span class="text-foreground tabular-nums"
-                        >{r.creditNoteNumber}</span
-                      >{r.invoiceNumber ? ` against invoice ${r.invoiceNumber}` : ''}
+                      <RichText
+                        text={r.invoiceNumber
+                          ? m.finance_refund_credit_note_invoice({
+                              number: slot('n'),
+                              invoice: r.invoiceNumber,
+                            })
+                          : m.finance_refund_credit_note({ number: slot('n') })}
+                        >{#snippet part()}<span class="text-foreground tabular-nums"
+                            >{r.creditNoteNumber}</span
+                          >{/snippet}</RichText
+                      >
                     </p>
                   {/if}
                   {#if r.status === 'pending'}
                     <p class="text-[0.8125rem] text-warning-soft-foreground">
-                      Don’t refund this another way. It completes or fails at the gateway.
+                      {m.finance_refund_pending_note()}
                     </p>
                   {:else if r.status === 'failed' && r.failureReason}
-                    <p class="text-[0.8125rem] text-destructive">Failed: {r.failureReason}</p>
+                    <p class="text-[0.8125rem] text-destructive">
+                      {m.finance_refund_failed_reason({ reason: r.failureReason })}
+                    </p>
                   {/if}
                 </li>
               {/each}
@@ -208,19 +224,21 @@
       <footer class="flex flex-wrap items-center justify-end gap-2 border-t px-6 py-4">
         {#if failed}
           <span class="mr-auto text-[0.8125rem] text-muted-foreground"
-            >Failed payments have no receipt</span
+            >{m.finance_payment_no_receipt()}</span
           >
         {:else if order?.id}
           <Button variant="outline" href="{p.tenant}/orders/{order.id}#receipt"
-            ><Icon name="receipts" size={16} />Receipt</Button
+            ><Icon name="receipts" size={16} />{m.finance_payment_receipt()}</Button
           >
         {/if}
         {#if canRefund && headroom}
           {#if headroom.pending}
-            <Button disabled><Icon name="refund" size={16} />Refund pending</Button>
+            <Button disabled
+              ><Icon name="refund" size={16} />{m.finance_payment_refund_pending()}</Button
+            >
           {:else if headroom.refundable}
             <Button onclick={() => (refundOpen = true)}
-              ><Icon name="refund" size={16} />Refund</Button
+              ><Icon name="refund" size={16} />{m.finance_payment_refund()}</Button
             >
           {/if}
         {/if}

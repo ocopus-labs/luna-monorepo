@@ -1,6 +1,7 @@
 <script lang="ts">
   import { saveBusinessSettings, settingsKeys, toPresentedError } from '@ocopus/client-core';
   import { DISPLAY_READY_WINDOW_CHOICES } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
   import { Button, CopyButton, Field, Icon, Input, QrCode, Select, Switch } from '@ocopus/ui';
   import { browser } from '$app/environment';
   import PageHeader from '$lib/account/PageHeader.svelte';
@@ -29,15 +30,17 @@
     readyWindowMinutes: string;
   }
 
-  const windowOptions = DISPLAY_READY_WINDOW_CHOICES.map((m) => ({
-    value: String(m),
-    label: `${m} minutes`,
-  }));
+  const windowOptions = $derived(
+    DISPLAY_READY_WINDOW_CHOICES.map((minutes) => ({
+      value: String(minutes),
+      label: m.settings_board_minutes({ minutes }),
+    })),
+  );
 
   const forms = new PageForms();
   const form = forms.add(
     new SectionForm<Draft>({
-      label: 'Order board',
+      label: m.settings_rail_order_board,
       seed: () =>
         business.data
           ? {
@@ -71,16 +74,17 @@
   const live = $derived(form.baseline?.publicBoard === true);
 </script>
 
-<svelte:head><title>Order board · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title
+    >{m.settings_head({ section: m.settings_rail_order_board(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
+>
 
-<PageHeader
-  title="Order board"
-  lead="Show order numbers on a screen by the counter, so customers know when to collect."
-/>
+<PageHeader title={m.settings_rail_order_board()} lead={m.settings_board_lead()} />
 
 {#if business.isError}
   <SectionError
-    what="the order board settings"
+    what={m.settings_board_noun()}
     message={toPresentedError(business.error).message}
     onRetry={() => business.refetch()}
     retrying={business.isFetching}
@@ -92,8 +96,8 @@
   {@const ro = !form.editable}
   <SettingsBlock
     id="board"
-    title="Board"
-    description="Preparing and Ready numbers, updated as the kitchen works."
+    title={m.settings_board_board()}
+    description={m.settings_board_board_desc()}
   >
     <ConflictAlert {form} />
     <ul class="flex flex-col divide-y border-y">
@@ -104,19 +108,17 @@
           class="flex-nowrap items-start justify-between gap-6"
         >
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>Show the order board on a public screen</Field.Label>
-            <Field.Description>Order numbers only. No names or items are shown.</Field.Description>
+            <Field.Label>{m.settings_board_public()}</Field.Label>
+            <Field.Description>{m.settings_board_public_hint()}</Field.Description>
           </div>
           <Switch bind:checked={d.publicBoard} disabled={ro} class="mt-0.5" />
         </Field.Root>
       </li>
       <li class="py-4">
         <Field.Root disabled={ro} class="max-w-xs">
-          <Field.Label>Ready orders stay on screen for</Field.Label>
+          <Field.Label>{m.settings_board_ready_window()}</Field.Label>
           <Select options={windowOptions} bind:value={d.readyWindowMinutes} disabled={ro} />
-          <Field.Description
-            >Then the number leaves the board, even if it wasn't collected.</Field.Description
-          >
+          <Field.Description>{m.settings_board_ready_window_hint()}</Field.Description>
         </Field.Root>
       </li>
     </ul>
@@ -125,30 +127,31 @@
   {#if live}
     <SettingsBlock
       id="screen"
-      title="Put it on a screen"
-      description="Open the address in the TV's browser and leave it running. It keeps itself up to date."
+      title={m.settings_board_screen_title()}
+      description={m.settings_board_screen_desc()}
     >
       <Field.Root class="max-w-xl">
-        <Field.Label>Board address</Field.Label>
+        <Field.Label>{m.settings_board_address()}</Field.Label>
         <div class="flex items-center gap-2">
           <Input value={boardUrl} readonly class="font-mono text-sm" data-testid="board-url" />
           <CopyButton
             value={boardUrl}
-            label="Copy"
-            aria-label="Copy the board address"
+            label={m.common_copy()}
+            aria-label={m.settings_board_copy_aria()}
             variant="outline"
           />
         </div>
       </Field.Root>
       <div class="flex flex-wrap items-center gap-6">
-        <QrCode value={boardUrl} label="QR code for the order board address" size={152} />
+        <QrCode value={boardUrl} label={m.settings_board_qr_label()} size={152} />
         <div class="flex max-w-56 flex-col items-start gap-3">
           <p class="text-sm leading-6 text-muted-foreground">
-            Scan with the TV's browser, or type the address.
+            {m.settings_board_scan()}
           </p>
           <Button variant="outline" size="sm" href={boardUrl} target="_blank" rel="noopener">
-            <Icon name="arrow-up-right" size={16} /> Open board
-            <span class="sr-only">(opens in a new tab)</span>
+            <Icon name="arrow-up-right" size={16} />
+            {m.settings_board_open()}
+            <span class="sr-only">{m.settings_new_tab()}</span>
           </Button>
         </div>
       </div>

@@ -10,6 +10,7 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { Alert, Button, Combobox, Dialog, Field } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import MovementDialog from './MovementDialog.svelte';
 
   /**
@@ -53,14 +54,14 @@
       .map((i) => ({
         value: i.id,
         label: i.name,
-        hint: `${formatQuantity(i.stockBase, i.baseUnit, i.displayUnit)} on hand`,
+        hint: m.inv_on_hand_qty({ qty: formatQuantity(i.stockBase, i.baseUnit, i.displayUnit) }),
       })),
   );
 
   async function next(event: SubmitEvent) {
     event.preventDefault();
     if (!picked) {
-      error = 'Pick the item that was thrown away.';
+      error = m.inv_waste_err_pick_item();
       return;
     }
     loading = true;
@@ -81,30 +82,30 @@
   <Dialog.Content class="max-w-md">
     <form class="flex flex-col gap-5" onsubmit={next} novalidate>
       <Dialog.Header>
-        <Dialog.Title>Log waste</Dialog.Title>
-        <Dialog.Description
-          >What was thrown away? You enter how much and why next.</Dialog.Description
-        >
+        <Dialog.Title>{m.inv_log_waste()}</Dialog.Title>
+        <Dialog.Description>{m.inv_waste_pick_lead()}</Dialog.Description>
       </Dialog.Header>
       <Field.Root invalid={!!error && !picked} required>
-        <Field.Label>Item</Field.Label>
+        <Field.Label>{m.inv_item()}</Field.Label>
         <Combobox
           bind:value={picked}
           {options}
-          placeholder="Search stock"
+          placeholder={m.inv_search_stock()}
           emptyText={items.isPending
-            ? 'Loading…'
+            ? m.inv_loading()
             : items.isError
-              ? 'Couldn’t load stock items. Close and try again.'
-              : 'No stock items match'}
+              ? m.inv_waste_items_error()
+              : m.inv_no_stock_items_match()}
           onSearch={(q) => (search = q)}
         />
       </Field.Root>
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       <Dialog.Footer>
-        <Button variant="outline" size="touch" onclick={() => (open = false)}>Cancel</Button>
+        <Button variant="outline" size="touch" onclick={() => (open = false)}
+          >{m.common_cancel()}</Button
+        >
         <Button type="submit" size="touch" disabled={loading}
-          >{loading ? 'Opening…' : 'Next'}</Button
+          >{loading ? m.inv_opening() : m.inv_next()}</Button
         >
       </Dialog.Footer>
     </form>

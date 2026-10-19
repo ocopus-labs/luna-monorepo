@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Icon } from '@ocopus/ui';
-  import { ONBOARDING_STEP_LABELS } from '@ocopus/domain/browser';
   import {
     TRIAL_INELIGIBLE_COPY,
     daysLeft,
@@ -22,6 +21,8 @@
   import PalettePicker from '../PalettePicker.svelte';
   import type { Wizard } from '../wizard.svelte';
   import { planIntentNote } from '../plan-intent';
+  import { m } from '@ocopus/i18n/messages';
+  import { readinessDetail, stepLabel } from '../labels';
 
   /**
    * Step 6 (PRD 02 §5.8, ONB-FR-27/-28/-31): what's done or skipped, what's
@@ -59,7 +60,7 @@
 
   async function readPayments() {
     if (!canReadCredentials) {
-      payments = { status: 'unknown', detail: 'An owner can connect a payment gateway' };
+      payments = { status: 'unknown', detail: m.onboarding_rd_owner_gateway() };
       return;
     }
     payments = { status: 'loading' };
@@ -102,23 +103,23 @@
       const d = daysLeft(b.trialEndsAt);
       return {
         trial: true,
-        title: `${b.plan.displayName} free for ${d} ${d === 1 ? 'day' : 'days'}, then Free unless you choose a plan`,
-        detail: `The trial ends on ${billingDate(b.trialEndsAt)}. No card needed until you choose a plan.`,
+        title: m.onboarding_plan_trial_title({ plan: b.plan.displayName, count: d }),
+        detail: m.onboarding_plan_trial_detail({ date: billingDate(b.trialEndsAt) }),
       };
     }
     if (b.entitled === 'free') {
       return {
         trial: false,
-        title: 'Starts on Free',
+        title: m.onboarding_plan_free_title(),
         detail: b.trialIneligibleReason
           ? TRIAL_INELIGIBLE_COPY[b.trialIneligibleReason]
-          : 'Choose a plan for this business any time from its billing settings.',
+          : m.onboarding_plan_free_detail(),
       };
     }
     return {
       trial: false,
-      title: `Starts on ${b.plan.displayName}`,
-      detail: 'Manage it from this business’s billing settings.',
+      title: m.onboarding_plan_starts_on({ plan: b.plan.displayName }),
+      detail: m.onboarding_plan_manage(),
     };
   });
 
@@ -172,7 +173,7 @@
               : `${base}/settings/payments`;
         return {
           id,
-          label: ONBOARDING_STEP_LABELS[id],
+          label: stepLabel(id),
           state: step.state,
           summary: step.summary,
           href,
@@ -183,13 +184,15 @@
 
 <div class="flex flex-col gap-10">
   {#if launchError}
-    <Alert tone="destructive" title="Couldn't launch yet">
-      {launchError} Nothing was lost; try again.
+    <Alert tone="destructive" title={m.onboarding_launch_failed_title()}>
+      {m.onboarding_launch_failed_body({ reason: launchError })}
     </Alert>
   {/if}
 
   <section class="flex flex-col gap-3" aria-labelledby="review-plan">
-    <h2 id="review-plan" class="text-base font-semibold text-foreground">Your plan</h2>
+    <h2 id="review-plan" class="text-base font-semibold text-foreground">
+      {m.onboarding_your_plan()}
+    </h2>
     <div class="flex items-start gap-3 border-y py-3" data-testid="launch-plan">
       {#if plan.status === 'loading'}
         <Skeleton class="size-5 shrink-0 rounded-full" />
@@ -199,9 +202,9 @@
       {:else if plan.status === 'error'}
         <Icon name="warning" class="size-5 shrink-0 text-muted-foreground" />
         <p class="min-w-0 flex-1 text-sm text-muted-foreground">
-          Couldn't load the plan. {plan.detail}
+          {m.onboarding_plan_load_failed({ reason: plan.detail })}
         </p>
-        <Button variant="ghost" size="sm" onclick={readPlan}>Retry</Button>
+        <Button variant="ghost" size="sm" onclick={readPlan}>{m.common_retry()}</Button>
       {:else if planLine}
         <Icon
           name={planLine.trial ? 'surprise' : 'info'}
@@ -217,10 +220,8 @@
               class="mt-1 inline-flex min-h-11 items-center gap-1 self-start text-sm font-medium text-primary underline-offset-4 hover:underline"
               data-testid="launch-plan-intent"
             >
-              You picked {intentName}. Choose it in billing <Icon
-                name="arrow-up-right"
-                class="size-4"
-              />
+              {m.onboarding_plan_intent({ plan: intentName })}
+              <Icon name="arrow-up-right" class="size-4" />
             </a>
           {/if}
         </div>
@@ -229,7 +230,9 @@
   </section>
 
   <section class="flex flex-col gap-3" aria-labelledby="review-setup">
-    <h2 id="review-setup" class="text-base font-semibold text-foreground">Your setup</h2>
+    <h2 id="review-setup" class="text-base font-semibold text-foreground">
+      {m.onboarding_your_setup()}
+    </h2>
     <ul class="flex flex-col divide-y border-y">
       {#each optional as row (row.id)}
         <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
@@ -244,10 +247,10 @@
             <span class="text-sm font-medium text-foreground">{row.label}</span>
             <span class="text-sm text-muted-foreground">
               {row.state === 'done'
-                ? (row.summary ?? 'Done')
+                ? (row.summary ?? m.onboarding_row_done())
                 : row.state === 'skipped'
-                  ? 'Skipped. You can do it after launch.'
-                  : 'Not done yet'}
+                  ? m.onboarding_row_skipped()
+                  : m.onboarding_row_not_done()}
             </span>
           </div>
           {#if row.state === 'done'}
@@ -255,11 +258,12 @@
               href={row.href}
               class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
             >
-              Open <Icon name="arrow-up-right" class="size-4" />
+              {m.onboarding_row_open()}
+              <Icon name="arrow-up-right" class="size-4" />
             </a>
           {:else}
             <Button variant="outline" size="sm" onclick={() => onGoTo(row.id)}>
-              {row.state === 'skipped' ? 'Do it now' : 'Finish'}
+              {row.state === 'skipped' ? m.onboarding_row_do_now() : m.onboarding_row_finish()}
             </Button>
           {/if}
         </li>
@@ -269,42 +273,45 @@
 
   <section class="flex flex-col gap-3" aria-labelledby="review-next">
     <div class="flex flex-col gap-1">
-      <h2 id="review-next" class="text-base font-semibold text-foreground">Recommended next</h2>
+      <h2 id="review-next" class="text-base font-semibold text-foreground">
+        {m.onboarding_next_title()}
+      </h2>
       <p class="text-sm text-muted-foreground">
-        None of these block launch. Each takes a couple of minutes.
+        {m.onboarding_next_lead()}
       </p>
     </div>
     <ul class="flex flex-col divide-y border-y">
       <li class={rowClass}>
         <div class="flex min-w-0 flex-col">
-          <span class="text-sm font-medium text-foreground">Online payments</span>
+          <span class="text-sm font-medium text-foreground">{m.onboarding_next_payments()}</span>
           {#if payments.status === 'loading'}
             <Skeleton class="mt-1 h-3.5 w-40" />
           {:else}
-            <span class="text-sm text-muted-foreground">{payments.detail}</span>
+            <span class="text-sm text-muted-foreground">{readinessDetail(payments.detail)}</span>
           {/if}
         </div>
         <div class="justify-self-end">
           {#if payments.status === 'ready'}
-            <Badge tone="success">Ready</Badge>
+            <Badge tone="success">{m.onboarding_ready()}</Badge>
           {:else if payments.status === 'attention'}
-            <Badge tone="warning">Needs attention</Badge>
+            <Badge tone="warning">{m.onboarding_needs_attention()}</Badge>
           {:else if payments.status === 'error'}
-            <Button variant="ghost" size="sm" onclick={readPayments}>Retry</Button>
+            <Button variant="ghost" size="sm" onclick={readPayments}>{m.common_retry()}</Button>
           {/if}
         </div>
         <a href="{base}/settings/payment-credentials" class={actionClass}>
-          Connect a gateway <Icon name="arrow-up-right" class="size-4" />
+          {m.onboarding_connect_gateway()}
+          <Icon name="arrow-up-right" class="size-4" />
         </a>
       </li>
       <li class={rowClass}>
         <div class="flex min-w-0 flex-col">
-          <span class="text-sm font-medium text-foreground">Opening hours</span>
-          <span class="text-sm text-muted-foreground">{hours.detail}</span>
+          <span class="text-sm font-medium text-foreground">{m.onboarding_hours_title()}</span>
+          <span class="text-sm text-muted-foreground">{readinessDetail(hours.detail)}</span>
         </div>
         <div class="justify-self-end">
           <Badge tone={hours.status === 'ready' ? 'success' : 'warning'}>
-            {hours.status === 'ready' ? 'Ready' : 'Needs attention'}
+            {hours.status === 'ready' ? m.onboarding_ready() : m.onboarding_needs_attention()}
           </Badge>
         </div>
         {#if canSaveHours}
@@ -314,24 +321,27 @@
             class="col-span-2 justify-self-start sm:col-span-1 sm:justify-self-end"
             onclick={() => (hoursOpen = true)}
           >
-            {hours.status === 'ready' ? 'Edit hours' : 'Set hours'}
+            {hours.status === 'ready' ? m.onboarding_edit_hours() : m.onboarding_set_hours()}
           </Button>
         {/if}
       </li>
       <li class={rowClass}>
         <div class="flex min-w-0 flex-col">
-          <span class="text-sm font-medium text-foreground">Service charge</span>
-          <span class="text-sm text-muted-foreground">{serviceCharge.detail}</span>
+          <span class="text-sm font-medium text-foreground">{m.onboarding_service_charge()}</span>
+          <span class="text-sm text-muted-foreground">{readinessDetail(serviceCharge.detail)}</span>
         </div>
         <div class="justify-self-end">
           {#if serviceCharge.status !== 'unknown'}
             <Badge tone={serviceCharge.status === 'ready' ? 'success' : 'warning'}>
-              {serviceCharge.status === 'ready' ? 'Ready' : 'Needs attention'}
+              {serviceCharge.status === 'ready'
+                ? m.onboarding_ready()
+                : m.onboarding_needs_attention()}
             </Badge>
           {/if}
         </div>
         <a href="{base}/settings/tax" class={actionClass}>
-          Tax &amp; charges <Icon name="arrow-up-right" class="size-4" />
+          {m.onboarding_tax_charges()}
+          <Icon name="arrow-up-right" class="size-4" />
         </a>
       </li>
     </ul>
@@ -340,9 +350,11 @@
   {#if canChoosePalette}
     <section class="flex flex-col gap-3" aria-labelledby="review-look">
       <div class="flex flex-col gap-1">
-        <h2 id="review-look" class="text-base font-semibold text-foreground">Appearance</h2>
+        <h2 id="review-look" class="text-base font-semibold text-foreground">
+          {m.onboarding_appearance()}
+        </h2>
         <p class="text-sm text-muted-foreground">
-          Optional. Pick the colours your team will see; change them later in Settings.
+          {m.onboarding_appearance_lead()}
         </p>
       </div>
       <PalettePicker {business} onSaved={(b) => (wizard.business = b)} />

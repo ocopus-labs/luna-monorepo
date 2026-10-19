@@ -32,6 +32,7 @@
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import { categoryLabel } from '$lib/inventory/format';
   import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
@@ -142,7 +143,11 @@
     try {
       await updateSupplier(client, p!.businessId, s.id, { status: next });
       await invalidatePurchasing(queryClient, p!.businessId);
-      toast.success(next === 'inactive' ? `${s.name} archived` : `${s.name} restored`);
+      toast.success(
+        next === 'inactive'
+          ? m.inv_toast_archived({ name: s.name })
+          : m.inv_toast_restored({ name: s.name }),
+      );
       offerArchive = false;
     } catch (e) {
       sheetError = toPresentedError(e).message;
@@ -156,7 +161,7 @@
     try {
       await deleteSupplier(client, p!.businessId, s.id);
       await invalidatePurchasing(queryClient, p!.businessId);
-      toast.success(`${s.name} deleted`);
+      toast.success(m.inv_toast_deleted({ name: s.name }));
       confirmDelete = false;
       setParams({ supplier: null });
     } catch (e) {
@@ -176,12 +181,12 @@
   const tabs = $derived([
     {
       href: `?status=active${q ? `&q=${encodeURIComponent(q)}` : ''}`,
-      label: 'Active',
+      label: m.inv_active(),
       current: status === 'active',
     },
     {
       href: `?status=archived${q ? `&q=${encodeURIComponent(q)}` : ''}`,
-      label: 'Archived',
+      label: m.inv_archived(),
       current: status === 'inactive',
     },
   ]);
@@ -190,7 +195,10 @@
   const total = $derived(list.data?.total ?? 0);
 </script>
 
-<svelte:head><title>Suppliers · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title>{m.inv_tab_suppliers()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
+  ></svelte:head
+>
 
 {#snippet row(label: string, value: string | null | undefined, mono = false)}
   <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 py-2.5 text-sm">
@@ -208,8 +216,8 @@
     page={p}
     {access}
     current="suppliers"
-    title="Suppliers"
-    lead="Who you buy from."
+    title={m.inv_tab_suppliers()}
+    lead={m.inv_suppliers_lead_short()}
   />
   {#if access.reason === 'plan'}
     <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
@@ -217,23 +225,18 @@
     <StateNotice
       icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
       title={access.reason === 'feature_disabled'
-        ? 'Inventory is turned off'
-        : 'You can’t open suppliers'}
+        ? m.inv_off_title()
+        : m.inv_suppliers_forbidden_title()}
       body={access.reason === 'feature_disabled'
-        ? 'Turn on Inventory in Settings → Features.'
-        : `Your role in ${p.businessName} doesn’t include purchasing.`}
+        ? m.inv_off_body_short()
+        : m.inv_po_forbidden_body({ business: p.businessName })}
       href={featureHref}
-      action="Open Features"
+      action={m.inv_open_features()}
     />
   {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader
-      page={p}
-      {access}
-      current="suppliers"
-      lead="Who you buy from, and how to reach them."
-    >
+    <InventoryHeader page={p} {access} current="suppliers" lead={m.inv_supplier_form_lead()}>
       {#snippet actions()}
         {#if access.manageSuppliers}
           <Button
@@ -241,29 +244,29 @@
             onclick={() => {
               editing = null;
               formOpen = true;
-            }}><Icon name="plus" size={16} />Add supplier</Button
+            }}><Icon name="plus" size={16} />{m.inv_add_supplier()}</Button
           >
         {/if}
       {/snippet}
     </InventoryHeader>
 
     <div class="flex flex-wrap items-end justify-between gap-3">
-      <PageTabs label="Supplier status" {tabs} />
+      <PageTabs label={m.inv_supplier_status()} {tabs} />
       <Field.Root class="w-full sm:w-72">
-        <Field.Label class="sr-only">Search suppliers</Field.Label>
+        <Field.Label class="sr-only">{m.inv_search_suppliers()}</Field.Label>
         <Input
           type="search"
           value={search}
           oninput={(e) => onSearch(e.currentTarget.value)}
-          placeholder="Name, contact or phone"
+          placeholder={m.inv_suppliers_search_placeholder()}
         />
       </Field.Root>
     </div>
 
     <SectionView
       state={section}
-      noun="suppliers"
-      featureLabel="Inventory"
+      noun={m.inv_noun_suppliers()}
+      featureLabel={m.inv_title()}
       {featureHref}
       onRetry={() => list.refetch()}
       retrying={list.isFetching}
@@ -283,8 +286,8 @@
         <EmptyState
           icon="store"
           align="start"
-          title="No suppliers yet"
-          description="Add the people you buy from: the dairy, the vegetable vendor, the cash-and-carry. Purchase orders name a supplier, and you can call or email them from here."
+          title={m.inv_no_suppliers_yet()}
+          description={m.inv_suppliers_empty_desc()}
         >
           {#snippet actions()}
             {#if access.manageSuppliers}
@@ -292,7 +295,7 @@
                 onclick={() => {
                   editing = null;
                   formOpen = true;
-                }}><Icon name="plus" size={16} />Add supplier</Button
+                }}><Icon name="plus" size={16} />{m.inv_add_supplier()}</Button
               >
             {/if}
           {/snippet}
@@ -302,24 +305,25 @@
         {#if d.suppliers.length === 0}
           <p class="border-y py-10 text-center text-sm text-muted-foreground">
             {q
-              ? `No supplier matches “${q}”.`
+              ? m.inv_suppliers_no_match({ q })
               : status === 'inactive'
-                ? 'No archived suppliers.'
-                : 'No suppliers.'}
+                ? m.inv_suppliers_none_archived()
+                : m.inv_suppliers_none()}
           </p>
         {:else}
           <div class="overflow-x-auto max-md:hidden">
             <table
               class={cn('w-full border-collapse text-[0.875rem]', list.isFetching && 'opacity-70')}
             >
-              <caption class="sr-only">Suppliers</caption>
+              <caption class="sr-only">{m.inv_tab_suppliers()}</caption>
               <thead>
                 <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                  <th scope="col" class="py-2 pr-3 font-medium">Name</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Contact</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Phone</th>
-                  <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">Supplies</th>
-                  <th scope="col" class="py-2 text-right font-medium">POs</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.common_name()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_contact()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.common_phone()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">{m.inv_supplies()}</th
+                  >
+                  <th scope="col" class="py-2 text-right font-medium">{m.inv_pos_header()}</th>
                 </tr>
               </thead>
               <tbody class="divide-y">
@@ -347,7 +351,7 @@
               </tbody>
             </table>
           </div>
-          <ul class="divide-y border-y md:hidden" aria-label="Suppliers">
+          <ul class="divide-y border-y md:hidden" aria-label={m.inv_tab_suppliers()}>
             {#each d.suppliers as s (s.id)}
               <li>
                 <Button
@@ -364,7 +368,7 @@
                     >
                   </span>
                   <span class="shrink-0 text-xs text-muted-foreground tabular-nums"
-                    >{s.purchaseOrderCount} PO{s.purchaseOrderCount === 1 ? '' : 's'}</span
+                    >{m.inv_po_count({ count: s.purchaseOrderCount })}</span
                   >
                 </Button>
               </li>
@@ -373,23 +377,23 @@
           {#if total > PAGE_SIZE}
             <nav
               class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-              aria-label="Pages"
+              aria-label={m.inv_pages()}
             >
-              <span class="tabular-nums" role="status">Page {pageNo}</span>
+              <span class="tabular-nums" role="status">{m.inv_page_n({ page: pageNo })}</span>
               <span class="flex gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={pageNo <= 1}
                   onclick={() => setParams({ page: String(pageNo - 1) })}
-                  ><Icon name="chevron-left" size={16} />Previous</Button
+                  ><Icon name="chevron-left" size={16} />{m.inv_previous()}</Button
                 >
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={pageNo * PAGE_SIZE >= total}
                   onclick={() => setParams({ page: String(pageNo + 1) })}
-                  >Next<Icon name="chevron-right" size={16} /></Button
+                  >{m.inv_next()}<Icon name="chevron-right" size={16} /></Button
                 >
               </span>
             </nav>
@@ -407,7 +411,7 @@
         onclick={() => {
           editing = null;
           formOpen = true;
-        }}><Icon name="plus" size={16} />Add supplier</Button
+        }}><Icon name="plus" size={16} />{m.inv_add_supplier()}</Button
       >
     </div>
     <SupplierFormDialog
@@ -428,10 +432,10 @@
     }}
   >
     <Sheet.Content side="right" class="flex w-[min(30rem,100%)] flex-col gap-0 p-0 max-sm:w-full">
-      {#if !one.data}<Sheet.Title class="sr-only">Supplier</Sheet.Title>{/if}
+      {#if !one.data}<Sheet.Title class="sr-only">{m.inv_supplier()}</Sheet.Title>{/if}
       <SectionView
         state={oneSection}
-        noun="the supplier"
+        noun={m.inv_noun_the_supplier()}
         level={3}
         onRetry={() => one.refetch()}
         retrying={one.isFetching}
@@ -450,12 +454,10 @@
               <Sheet.Title class="text-xl font-semibold tracking-tight text-foreground"
                 >{s.name}</Sheet.Title
               >
-              {#if s.status === 'inactive'}<Badge tone="neutral">Archived</Badge>{/if}
+              {#if s.status === 'inactive'}<Badge tone="neutral">{m.inv_archived()}</Badge>{/if}
             </div>
             <Sheet.Description class="text-sm text-muted-foreground"
-              >{s.purchaseOrderCount} purchase order{s.purchaseOrderCount === 1
-                ? ''
-                : 's'}</Sheet.Description
+              >{m.inv_purchase_order_count({ count: s.purchaseOrderCount })}</Sheet.Description
             >
             {#if access.manageSuppliers || access.managePurchasing}
               <div class="mt-3 flex flex-wrap gap-2">
@@ -463,7 +465,7 @@
                   <Button
                     size="sm"
                     href={`${p.tenant}/inventory/purchase-orders/new?supplier=${s.id}`}
-                    ><Icon name="plus" size={16} />New PO</Button
+                    ><Icon name="plus" size={16} />{m.inv_new_po()}</Button
                   >
                 {/if}
                 {#if access.manageSuppliers}
@@ -473,28 +475,28 @@
                     onclick={() => {
                       editing = s;
                       formOpen = true;
-                    }}><Icon name="edit" size={16} />Edit</Button
+                    }}><Icon name="edit" size={16} />{m.common_edit()}</Button
                   >
                   {#if s.status === 'active'}
                     <Button
                       size="sm"
                       variant="outline"
                       disabled={busy}
-                      onclick={() => setStatus(s, 'inactive')}>Archive</Button
+                      onclick={() => setStatus(s, 'inactive')}>{m.inv_archive()}</Button
                     >
                   {:else}
                     <Button
                       size="sm"
                       variant="outline"
                       disabled={busy}
-                      onclick={() => setStatus(s, 'active')}>Restore</Button
+                      onclick={() => setStatus(s, 'active')}>{m.inv_restore()}</Button
                     >
                   {/if}
                   <Button
                     size="sm"
                     variant="destructive-ghost"
                     disabled={busy}
-                    onclick={() => (confirmDelete = true)}>Delete</Button
+                    onclick={() => (confirmDelete = true)}>{m.common_delete()}</Button
                   >
                 {/if}
               </div>
@@ -508,7 +510,7 @@
                   {#snippet actions()}
                     {#if offerArchive && s.status === 'active'}
                       <Button size="sm" variant="outline" onclick={() => setStatus(s, 'inactive')}
-                        >Archive instead</Button
+                        >{m.inv_archive_instead()}</Button
                       >
                     {/if}
                   {/snippet}
@@ -516,11 +518,13 @@
               </div>
             {/if}
             <section aria-labelledby="sup-contact" class="py-4">
-              <h3 id="sup-contact" class="mb-1 text-sm font-semibold text-foreground">Contact</h3>
+              <h3 id="sup-contact" class="mb-1 text-sm font-semibold text-foreground">
+                {m.inv_contact()}
+              </h3>
               <dl class="divide-y">
-                {@render row('Person', s.contactPerson)}
+                {@render row(m.inv_person(), s.contactPerson)}
                 <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 py-2.5 text-sm">
-                  <dt class="text-muted-foreground">Phone</dt>
+                  <dt class="text-muted-foreground">{m.common_phone()}</dt>
                   <dd>
                     {#if s.phone}
                       <Button
@@ -532,7 +536,7 @@
                   </dd>
                 </div>
                 <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 py-2.5 text-sm">
-                  <dt class="text-muted-foreground">Email</dt>
+                  <dt class="text-muted-foreground">{m.inv_email()}</dt>
                   <dd class="min-w-0">
                     {#if s.email}
                       <Button
@@ -543,23 +547,25 @@
                     {:else}<span class="text-muted-foreground">—</span>{/if}
                   </dd>
                 </div>
-                {@render row('Address', s.address)}
+                {@render row(m.inv_address(), s.address)}
               </dl>
             </section>
             <section aria-labelledby="sup-terms" class="py-4">
-              <h3 id="sup-terms" class="mb-1 text-sm font-semibold text-foreground">Terms</h3>
+              <h3 id="sup-terms" class="mb-1 text-sm font-semibold text-foreground">
+                {m.inv_terms()}
+              </h3>
               <dl class="divide-y">
-                {@render row('Supplies', s.categories.length ? cats(s) : null)}
-                {@render row('Payment terms', s.paymentTerms)}
-                {@render row('GSTIN', s.taxId, true)}
-                {@render row('Notes', s.notes)}
+                {@render row(m.inv_supplies(), s.categories.length ? cats(s) : null)}
+                {@render row(m.inv_payment_terms(), s.paymentTerms)}
+                {@render row(m.inv_gstin(), s.taxId, true)}
+                {@render row(m.inv_notes(), s.notes)}
               </dl>
             </section>
             {#if access.purchaseOrders}
               <section aria-labelledby="sup-pos" class="py-4">
                 <div class="mb-2 flex items-baseline justify-between gap-3">
                   <h3 id="sup-pos" class="text-sm font-semibold text-foreground">
-                    Purchase orders
+                    {m.inv_purchase_orders_back()}
                   </h3>
                   {#if s.purchaseOrderCount > 10}
                     <Button
@@ -567,20 +573,20 @@
                       size="sm"
                       class="px-0"
                       href={`${p.tenant}/inventory/purchase-orders?status=all&supplier=${s.id}`}
-                      >All {s.purchaseOrderCount}</Button
+                      >{m.inv_all_n({ count: s.purchaseOrderCount })}</Button
                     >
                   {/if}
                 </div>
                 <SectionView
                   state={posSection}
-                  noun="its purchase orders"
+                  noun={m.inv_noun_its_purchase_orders()}
                   level={3}
                   onRetry={() => pos.refetch()}
                   retrying={pos.isFetching}
                 >
                   {#snippet loading()}<Skeleton class="h-16 w-full" />{/snippet}
                   {#snippet empty()}
-                    <p class="text-sm text-muted-foreground">No purchase orders yet.</p>
+                    <p class="text-sm text-muted-foreground">{m.inv_no_purchase_orders_yet()}</p>
                   {/snippet}
                   {#snippet data(list)}
                     <ul class="divide-y">
@@ -614,9 +620,9 @@
 
           <ConfirmDialog
             bind:open={confirmDelete}
-            title="Delete {s.name}?"
-            description="This removes the supplier for good. A supplier on a purchase order can only be archived."
-            confirmLabel="Delete supplier"
+            title={m.inv_supplier_delete_title({ name: s.name })}
+            description={m.inv_supplier_delete_desc()}
+            confirmLabel={m.inv_delete_supplier()}
             tone="destructive"
             {busy}
             onConfirm={() => remove(s)}

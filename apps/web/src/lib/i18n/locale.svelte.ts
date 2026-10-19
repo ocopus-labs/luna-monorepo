@@ -7,6 +7,7 @@ import {
 } from '@ocopus/i18n';
 import { overwriteGetLocale } from '@ocopus/i18n/runtime';
 import {
+  BUSINESS_LOCALE_KEY,
   DEVICE_LOCALE_KEY,
   LOCALE_COOKIE,
   PENDING_LOCALE_KEY,
@@ -24,8 +25,9 @@ import {
  * Chain, first match wins: this device's override (a shared kitchen tablet
  * set to Marathi, kept across sign-ins) → the signed-in person's preference
  * (`User.preferences.language`, mirrored here so the first paint, the sign-in
- * screen and offline starts know it) → English. A business default slots in
- * between (`resolveLocale` takes one) once Settings › General offers it.
+ * screen and offline starts know it) → the business's default staff language
+ * (Settings › General, i18n PR 5; the last business opened on this device,
+ * kept for the account screens and the next cold start) → English.
  *
  * The server's copy is the `ocopus-locale` cookie (SSR paints `<html lang>`
  * and the first render from it); the SPA's inline bootstrap in app.html reads
@@ -33,7 +35,10 @@ import {
  */
 interface LocaleState {
   device: LunaLocale | null;
+  /** Null = this person never chose one (the business default applies). */
   user: LunaLocale | null;
+  /** The open (or last opened) business's default staff language. */
+  business: LunaLocale | null;
   /**
    * On a guest page (i18n PR 4): the guest's language, which beats the
    * device and the signed-in person (a diner's phone is nobody's staff
@@ -64,13 +69,20 @@ function write(key: string, value: LunaLocale | null): void {
 }
 
 function initial(): LocaleState {
-  if (!browser) return { device: null, user: null, guest: null, locale: BASE_LOCALE };
+  if (!browser) return { device: null, user: null, business: null, guest: null, locale: BASE_LOCALE };
   const device = read(DEVICE_LOCALE_KEY);
   const user = read(USER_LOCALE_KEY);
+  const business = read(BUSINESS_LOCALE_KEY);
   // What the first paint used (the server's cookie, or the SPA bootstrap), so
   // hydration renders the same words; `start()` then applies the chain.
   const painted = toLunaLocale(document.documentElement.lang);
-  return { device, user, guest: null, locale: painted ?? resolveLocale({ device, user }) };
+  return {
+    device,
+    user,
+    business,
+    guest: null,
+    locale: painted ?? resolveLocale({ device, user, business }),
+  };
 }
 
 const state = $state<LocaleState>(initial());
@@ -81,7 +93,9 @@ const state = $state<LocaleState>(initial());
 if (browser) overwriteGetLocale(() => state.locale);
 
 function apply(): void {
-  const next = state.guest ?? resolveLocale({ device: state.device, user: state.user });
+  const next =
+    state.guest ??
+    resolveLocale({ device: state.device, user: state.user, business: state.business });
   if (state.locale !== next) state.locale = next;
   if (!browser) return;
   document.documentElement.lang = next;
@@ -99,9 +113,13 @@ export const i18n = {
   get deviceOverride(): LunaLocale | null {
     return state.device;
   },
-  /** The signed-in person's language as this device last knew it. */
+  /** The signed-in person's language as this device last knew it (null = not chosen). */
   get userLocale(): LunaLocale | null {
     return state.user;
+  },
+  /** The business default the chain falls back to (null = English). */
+  get businessLocale(): LunaLocale | null {
+    return state.business;
   },
 
   /** Once in the browser (root layout): settle the chain and the cookie. */
@@ -109,15 +127,33 @@ export const i18n = {
     apply();
   },
 
-  /** The person's saved preference (a BCP 47 tag from the API, or null). */
+  /**
+   * The person's saved preference (a BCP 47 tag from the API). `null` = they
+   * never chose one (or cleared it): the business default applies. An
+   * unknown tag changes nothing.
+   */
   setUserLocale(tag: string | null | undefined): void {
-    const next = toLunaLocale(tag);
-    if (!next || next === state.user) {
-      if (next) apply();
+    const next = tag === null ? null : toLunaLocale(tag);
+    if (next === undefined || (next === null && tag !== null)) return;
+    if (next === state.user) {
+      apply();
       return;
     }
     state.user = next;
     write(USER_LOCALE_KEY, next);
+    apply();
+  },
+
+  /**
+   * The open business's default staff language (`settings.language`), or
+   * null for English. Kept on this device so the account screens and the
+   * next cold start (SPA, offline) use it too.
+   */
+  setBusinessLocale(tag: string | null | undefined): void {
+    const next = toLunaLocale(tag) ?? null;
+    if (next === state.business) return;
+    state.business = next;
+    write(BUSINESS_LOCALE_KEY, next);
     apply();
   },
 

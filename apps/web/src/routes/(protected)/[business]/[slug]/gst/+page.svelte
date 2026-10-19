@@ -30,6 +30,7 @@
   import { setQuery } from '$lib/finance/expenses/url';
   import GstReturn from '$lib/finance/gst/GstReturn.svelte';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * GST for a month (finance-brief §5.4, FIN-FR-47..50): net GST payable (or
@@ -45,8 +46,8 @@
   const today = $derived(p ? dateKey(Date.now(), { timeZone: p.timezone }) : '');
   const thisMonth = $derived(today.slice(0, 7));
   const month = $derived.by(() => {
-    const m = page.url.searchParams.get('month');
-    return m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) && m <= thisMonth ? m : thisMonth;
+    const q = page.url.searchParams.get('month');
+    return q && /^\d{4}-(0[1-9]|1[0-2])$/.test(q) && q <= thisMonth ? q : thisMonth;
   });
   const from = $derived(month ? `${month}-01` : '');
   const to = $derived(month ? (month === thisMonth ? today : monthEnd(from)) : '');
@@ -64,42 +65,44 @@
   const carried = $derived(!!s && s.netTaxLiability < 0);
   const lead = $derived<Figure>({
     id: 'net',
-    label: carried ? 'Adjustment carried forward' : 'Net GST payable',
-    title: 'Tax on invoices minus tax on credit notes for the month.',
+    label: carried ? m.finance_gst_carried() : m.finance_gst_net_payable(),
+    title: m.finance_gst_net_title(),
     value: s ? signedMoney(Math.abs(s.netTaxLiability), cur) : null,
     hint: s
       ? carried
-        ? 'More tax was credited back than invoiced this month; it reduces next month’s liability.'
+        ? m.finance_gst_carried_hint()
         : `CGST ${amt(s.net.cgst)} · SGST ${amt(s.net.sgst)}${s.net.igst ? ` · IGST ${amt(s.net.igst)}` : ''}`
       : null,
   });
   const figures = $derived<Figure[]>([
     {
       id: 'taxable',
-      label: 'Taxable value',
-      title: 'After discount, service charge included, less credit notes.',
+      label: m.finance_gst_taxable_value(),
+      title: m.finance_gst_taxable_title(),
       value: s ? amt(s.net.taxableValue) : null,
-      hint: s ? 'Net of credit notes' : null,
+      hint: s ? m.finance_gst_net_of_cn() : null,
     },
     {
       id: 'invoiced',
-      label: 'Tax on invoices',
+      label: m.finance_gst_tax_on_invoices(),
       value: s ? amt(s.totalTaxCollected) : null,
-      hint: s ? (s.orderCount === 1 ? '1 invoice' : `${s.orderCount} invoices`) : null,
+      hint: s ? m.finance_gst_invoice_count({ count: s.orderCount }) : null,
     },
     {
       id: 'credited',
-      label: 'Credit notes',
+      label: m.finance_gst_credit_notes(),
       value: s ? signedMoney(-s.creditNotes.totalTax, cur) : null,
       hint: s
         ? s.creditNotes.count === 0
-          ? 'No refunds'
-          : `${s.creditNotes.count} ${s.creditNotes.count === 1 ? 'refund' : 'refunds'}`
+          ? m.finance_gst_no_refunds()
+          : m.finance_gst_refund_count({ count: s.creditNotes.count })
         : null,
       tone: 'muted',
     },
   ]);
-  const asOf = $derived(s && p ? `as of ${formatTime(s.asOf, { timeZone: p.timezone })}` : null);
+  const asOf = $derived(
+    s && p ? m.finance_as_of({ time: formatTime(s.asOf, { timeZone: p.timezone }) }) : null,
+  );
   const empty = $derived(!!s && s.orderCount === 0 && s.creditNotes.count === 0);
   const exportHref = $derived(
     p && from
@@ -109,42 +112,46 @@
   const settingsHref = $derived(p ? `${p.tenant}/settings/tax` : null);
 </script>
 
+<!-- i18n-ignore-start -->
 <svelte:head><title>GST{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<!-- i18n-ignore-end -->
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.read}
   <StateNotice
     icon="forbidden"
-    title="Your role can’t see GST"
-    body="The GST return is for managers, owners and accountants. Ask an owner if you need it."
+    title={m.finance_gst_forbidden()}
+    body={m.finance_gst_forbidden_body()}
   />
 {:else if !access.registered}
   <StateNotice
     icon="tax"
-    title="GST is for GST-registered businesses"
+    title={m.finance_gst_unregistered()}
     body={access.settings
-      ? 'Turn on tax with the India GST regime and your GSTIN in Settings → Tax. Then every paid order is an invoice here.'
-      : 'Tax isn’t set up as GST for this business. An owner or manager sets it up in Settings → Tax.'}
+      ? m.finance_gst_unregistered_body_settings()
+      : m.finance_gst_unregistered_body()}
     href={access.settings ? settingsHref : null}
-    action="Set up GST"
+    action={m.finance_gst_set_up()}
   />
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
     <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div class="flex min-w-0 flex-col gap-1">
+        <!-- i18n-ignore-start -->
         <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
           GST
         </h1>
+        <!-- i18n-ignore-end -->
         <p class="text-[0.875rem] leading-6 text-muted-foreground">
-          Outward supplies, credit notes and what you owe for the month.
+          {m.finance_gst_lead()}
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center gap-1" role="group" aria-label="Month">
+        <div class="flex items-center gap-1" role="group" aria-label={m.finance_month()}>
           <IconButton
             icon="chevron-left"
-            label="Previous month"
+            label={m.finance_prev_month()}
             variant="ghost"
             onclick={() => setQuery(page.url, { month: shiftMonth(month, -1) })}
           />
@@ -158,7 +165,7 @@
           </span>
           <IconButton
             icon="chevron-right"
-            label="Next month"
+            label={m.finance_next_month()}
             variant="ghost"
             disabled={month >= thisMonth}
             onclick={() => {
@@ -169,26 +176,26 @@
         </div>
         {#if access.settings && settingsHref}
           <Button href={settingsHref} variant="ghost" class="max-sm:hidden"
-            ><Icon name="settings" size={16} />Tax settings</Button
+            ><Icon name="settings" size={16} />{m.finance_tax_settings()}</Button
           >
           <Button
             href={settingsHref}
             variant="ghost"
             size="icon"
-            aria-label="Tax settings"
+            aria-label={m.finance_tax_settings()}
             class="sm:hidden"><Icon name="settings" size={16} /></Button
           >
         {/if}
         {#if access.exportCsv && exportHref}
           <Button href={exportHref} download variant="outline" class="max-sm:hidden"
-            ><Icon name="download" size={16} />Export CSV</Button
+            ><Icon name="download" size={16} />{m.finance_export_csv()}</Button
           >
           <Button
             href={exportHref}
             download
             variant="outline"
             size="icon"
-            aria-label="Export the GST return as CSV"
+            aria-label={m.finance_gst_export_aria()}
             class="sm:hidden"
           >
             <Icon name="download" size={16} />
@@ -199,14 +206,14 @@
 
     {#if summary.isError && !summary.data}
       <ErrorState
-        title="Couldn’t load the GST return"
+        title={m.finance_gst_error()}
         message={summary.error.message}
         onRetry={() => summary.refetch()}
         class="items-start text-left"
       />
     {:else}
       <FigureStrip
-        label="GST, {monthName(month)}"
+        label={m.finance_gst_period({ period: monthName(month) })}
         caption={[
           month === thisMonth ? `1 – ${Number(today.slice(8))} ${monthName(month, false)}` : null,
           asOf,
@@ -220,7 +227,7 @@
 
       {#if summary.isPending}
         <div class="flex flex-col gap-10" aria-busy="true">
-          <span class="sr-only">Loading the GST return…</span>
+          <span class="sr-only">{m.finance_gst_loading()}</span>
           {#each [5, 3, 3] as rows, i (i)}
             <div class="flex flex-col gap-3">
               <Skeleton class="h-5 w-32" />
@@ -241,8 +248,8 @@
         <EmptyState
           icon="tax"
           align="start"
-          title="No invoices in {monthName(month, false)}"
-          description="Orders paid in full this month are invoices here; refunds made this month are credit notes."
+          title={m.finance_gst_empty({ month: monthName(month, false) })}
+          description={m.finance_gst_empty_desc()}
         />
       {:else if s}
         <GstReturn summary={s} />

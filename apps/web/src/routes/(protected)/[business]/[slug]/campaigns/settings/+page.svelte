@@ -34,6 +34,7 @@
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Settings → Campaigns (customers-brief §2.4, §6.7, D14): the send window in
@@ -97,16 +98,16 @@
     const s = minutesOf(d.start);
     const en = minutesOf(d.end);
     if (s === null || en === null || s < minutesOf(W.earliest)! || en > minutesOf(W.latest)!) {
-      e.start = `Email can go out between ${W.earliest} and ${W.latest} at the widest.`;
-    } else if (en - s < 60) e.start = 'Leave at least an hour between start and end.';
+      e.start = m.campaigns_set_err_window({ earliest: W.earliest, latest: W.latest });
+    } else if (en - s < 60) e.start = m.campaigns_set_err_hour();
     const days = Number(d.days);
     if (!Number.isInteger(days) || days < F.minDays || days > F.maxDays)
-      e.days = `Between ${F.minDays} and ${F.maxDays} days.`;
+      e.days = m.campaigns_seg_err_days({ min: F.minDays, max: F.maxDays });
     const cap = Number(d.dailyCap);
     if (!Number.isInteger(cap) || cap < 1 || cap > CAMPAIGN_DAILY_CAP_MAX)
-      e.dailyCap = `Between 1 and ${formatCount(CAMPAIGN_DAILY_CAP_MAX)}.`;
+      e.dailyCap = m.campaigns_err_between({ min: 1, max: formatCount(CAMPAIGN_DAILY_CAP_MAX) });
     if (d.replyTo.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.replyTo.trim()))
-      e.replyTo = 'Enter an email address, or leave it empty.';
+      e.replyTo = m.campaigns_set_err_reply();
     return e;
   });
 
@@ -129,7 +130,7 @@
       queryClient.setQueryData(campaignKeys.settings(p.businessId), saved);
       await invalidateCampaigns(queryClient, p.businessId);
       initial = '';
-      toast.success('Sending settings saved');
+      toast.success(m.campaigns_set_saved());
     } catch (err) {
       formError = toPresentedError(err).message;
     } finally {
@@ -148,24 +149,28 @@
   </div>
 {/snippet}
 
-<svelte:head><title>Sending · Campaigns{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title
+    >{p
+      ? m.campaigns_head_sub_business({
+          page: m.campaigns_tab_sending(),
+          business: p.businessName,
+        })
+      : m.campaigns_head_sub({ page: m.campaigns_tab_sending() })}</title
+  ></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else}
   <div class="flex flex-col gap-6 pb-28 sm:pb-8">
-    <CampaignsHeader
-      page={p}
-      {access}
-      current="settings"
-      lead="When emails may go out, how often, and who they come from."
-    />
+    <CampaignsHeader page={p} {access} current="settings" lead={m.campaigns_set_lead()} />
     {#if !access.settings}
       <CampaignsNotice page={p} {access} />
     {:else}
       <SectionView
         state={section}
-        noun="sending settings"
+        noun={m.campaigns_noun_settings()}
         onRetry={() => q.refetch()}
         retrying={q.isFetching}
       >
@@ -184,25 +189,26 @@
             {@const zone = timeZoneLabel(s.timezone)}
             <form onsubmit={save} novalidate class="flex flex-col">
               {#if !s.senderComplete}
-                <Alert tone="warning" title="Add a postal address before the first send">
-                  Every marketing email shows where it comes from.
+                <Alert tone="warning" title={m.campaigns_set_address_title()}>
+                  {m.campaigns_set_address_body()}
                 </Alert>
               {/if}
-              {#if formError}<Alert tone="destructive" title="Couldn’t save">{formError}</Alert
+              {#if formError}<Alert tone="destructive" title={m.campaigns_save_error()}
+                  >{formError}</Alert
                 >{/if}
               <fieldset
                 disabled={!access.editSettings || busy}
                 class="flex flex-col divide-y border-b"
               >
-                <legend class="sr-only">Sending settings</legend>
+                <legend class="sr-only">{m.campaigns_set_legend()}</legend>
                 {#snippet windowBody()}
                   <div class="flex flex-wrap items-end gap-3">
                     <Field.Root invalid={!!errors.start} class="w-32">
-                      <Field.Label>From</Field.Label>
+                      <Field.Label>{m.campaigns_set_from()}</Field.Label>
                       <TimeInput bind:value={d!.start} min={W.earliest} max={W.latest} />
                     </Field.Root>
                     <Field.Root invalid={!!errors.start} class="w-32">
-                      <Field.Label>Until</Field.Label>
+                      <Field.Label>{m.campaigns_set_until()}</Field.Label>
                       <TimeInput bind:value={d!.end} min={W.earliest} max={W.latest} />
                       {#if errors.start}<Field.Error>{errors.start}</Field.Error>{/if}
                     </Field.Root>
@@ -210,69 +216,61 @@
                   </div>
                 {/snippet}
                 {@render row(
-                  'Send window',
-                  `Marketing goes out only between these times, business time. Default 10:00–21:00; at the widest ${W.earliest}–${W.latest}.`,
+                  m.campaigns_set_window_title(),
+                  m.campaigns_set_window_desc({ earliest: W.earliest, latest: W.latest }),
                   windowBody,
                 )}
                 {#snippet freqBody()}
                   <div class="flex flex-wrap items-end gap-3">
                     <Field.Root class="w-40">
-                      <Field.Label>At most</Field.Label>
+                      <Field.Label>{m.campaigns_set_at_most()}</Field.Label>
                       <Select
                         bind:value={d!.count}
                         options={[
-                          { value: '1', label: '1 email' },
-                          { value: '2', label: '2 emails' },
+                          { value: '1', label: m.campaigns_n_emails({ count: 1 }) },
+                          { value: '2', label: m.campaigns_n_emails({ count: 2 }) },
                         ]}
                       />
                     </Field.Root>
                     <Field.Root invalid={!!errors.days} class="w-32">
-                      <Field.Label>Every (days)</Field.Label>
+                      <Field.Label>{m.campaigns_set_every_days()}</Field.Label>
                       <Input bind:value={d!.days} inputmode="numeric" />
                       {#if errors.days}<Field.Error>{errors.days}</Field.Error>{/if}
                     </Field.Root>
                   </div>
                 {/snippet}
                 {@render row(
-                  'Per customer',
-                  'Nobody gets more than this many campaigns in the period, whatever the campaign. People over the limit are skipped and counted.',
+                  m.campaigns_set_per_customer(),
+                  m.campaigns_set_per_customer_desc(),
                   freqBody,
                 )}
                 {#snippet capBody()}
                   <Field.Root invalid={!!errors.dailyCap} class="w-40">
-                    <Field.Label>Emails per day</Field.Label>
+                    <Field.Label>{m.campaigns_set_per_day()}</Field.Label>
                     <Input bind:value={d!.dailyCap} inputmode="numeric" />
                     {#if errors.dailyCap}<Field.Error>{errors.dailyCap}</Field.Error>{/if}
                   </Field.Root>
                 {/snippet}
-                {@render row(
-                  'Daily limit',
-                  'Across all campaigns, per business day. When it’s used up, sending pauses and carries on the next day.',
-                  capBody,
-                )}
+                {@render row(m.campaigns_set_daily_title(), m.campaigns_set_daily_desc(), capBody)}
                 {#snippet senderBody()}
                   <Field.Root>
-                    <Field.Label>From name</Field.Label>
+                    <Field.Label>{m.campaigns_set_from_name()}</Field.Label>
                     <Input bind:value={d!.fromName} maxlength={80} placeholder={p.businessName} />
-                    <Field.Description
-                      >Shown as the sender. Defaults to the business name.</Field.Description
-                    >
+                    <Field.Description>{m.campaigns_set_from_name_hint()}</Field.Description>
                   </Field.Root>
                   <Field.Root invalid={!!errors.replyTo}>
-                    <Field.Label>Reply-to</Field.Label>
+                    <Field.Label>{m.campaigns_set_reply_to()}</Field.Label>
                     <Input
                       bind:value={d!.replyTo}
                       type="email"
                       maxlength={254}
                       placeholder="hello@yourcafe.in"
                     />
-                    <Field.Description
-                      >Where replies go. Leave empty for no replies.</Field.Description
-                    >
+                    <Field.Description>{m.campaigns_set_reply_hint()}</Field.Description>
                     {#if errors.replyTo}<Field.Error>{errors.replyTo}</Field.Error>{/if}
                   </Field.Root>
                   <Field.Root>
-                    <Field.Label>Postal address</Field.Label>
+                    <Field.Label>{m.campaigns_set_postal()}</Field.Label>
                     <Textarea
                       bind:value={d!.postalAddress}
                       rows={2}
@@ -281,16 +279,12 @@
                     />
                     <Field.Description>
                       {s.effectivePostalAddress && !d!.postalAddress
-                        ? 'Empty uses the business address shown.'
-                        : 'Printed in every email’s footer.'}
+                        ? m.campaigns_set_postal_empty()
+                        : m.campaigns_set_postal_hint()}
                     </Field.Description>
                   </Field.Root>
                 {/snippet}
-                {@render row(
-                  'Sender',
-                  'The footer of every email names the business and its address.',
-                  senderBody,
-                )}
+                {@render row(m.campaigns_set_sender(), m.campaigns_set_sender_desc(), senderBody)}
               </fieldset>
               {#if access.editSettings}
                 <div class="flex justify-end gap-2 pt-5">
@@ -298,10 +292,10 @@
                     variant="ghost"
                     type="button"
                     disabled={!dirty || busy}
-                    onclick={() => q.data && (d = draftOf(q.data))}>Discard</Button
+                    onclick={() => q.data && (d = draftOf(q.data))}>{m.common_discard()}</Button
                   >
                   <Button type="submit" disabled={!dirty || busy || Object.keys(errors).length > 0}
-                    >{busy ? 'Saving…' : 'Save'}</Button
+                    >{busy ? m.common_saving() : m.common_save()}</Button
                   >
                 </div>
               {/if}

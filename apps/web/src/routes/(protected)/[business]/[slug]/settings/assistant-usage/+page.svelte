@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     agentKeys,
     fetchAgentStatus,
@@ -165,13 +166,17 @@
 
   function statsOf(u: AgentUsage): Stat[] {
     const out: Stat[] = [
-      { id: 'messages', label: 'Messages', value: u.totals.messages.toLocaleString('en-IN') },
-      { id: 'tokens', label: 'Tokens', value: compactCount(u.totals.tokens) },
+      {
+        id: 'messages',
+        label: m.settings_usage_messages(),
+        value: u.totals.messages.toLocaleString('en-IN'),
+      },
+      { id: 'tokens', label: m.settings_usage_tokens(), value: compactCount(u.totals.tokens) },
     ];
     if (u.scope === 'business' && u.totals.activePeople !== null) {
       out.push({
         id: 'people',
-        label: 'Active people',
+        label: m.settings_usage_active_people(),
         value: u.totals.activePeople.toLocaleString('en-IN'),
       });
     }
@@ -184,7 +189,9 @@
       label: shortDay(d.date),
       longLabel: shortDay(d.date),
       values: { messages: d.messages },
-      display: { messages: `${d.messages.toLocaleString('en-IN')} messages` },
+      display: {
+        messages: m.settings_usage_messages_n({ count: d.messages.toLocaleString('en-IN') }),
+      },
     }));
   }
 
@@ -192,13 +199,14 @@
   const acknowledgedAt = $derived(ready?.consent.acknowledgedAt ?? null);
 </script>
 
-<svelte:head><title>Assistant usage · Settings</title></svelte:head>
+<svelte:head
+  ><title>{m.settings_head_noapp({ section: m.settings_rail_assistant_usage() })}</title
+  ></svelte:head
+>
 
 <PageHeader
-  title="Assistant usage"
-  lead={owner
-    ? 'Messages the assistant answered this period. Each question you send counts once; approving a change does not.'
-    : 'The messages you sent the assistant. Each question counts once; approving a change does not.'}
+  title={m.settings_rail_assistant_usage()}
+  lead={owner ? m.settings_usage_lead_owner() : m.settings_usage_lead_other()}
 >
   {#snippet actions()}
     <PeriodStepper
@@ -232,22 +240,22 @@
     <SegmentedControl
       value={scope}
       options={[
-        { value: 'business', label: 'This business' },
-        { value: 'me', label: 'Just me' },
+        { value: 'business', label: m.settings_usage_this_business() },
+        { value: 'me', label: m.settings_usage_just_me() },
       ]}
       onValueChange={(v) => setUrl({ scope: v === 'me' ? 'me' : 'business' })}
-      aria-label="Whose usage"
+      aria-label={m.settings_usage_whose()}
     />
   </div>
 {/if}
 
 <SectionView
   state={section}
-  noun="assistant usage"
+  noun={m.settings_usage_noun()}
   onRetry={() => void usage.refetch()}
   retrying={usage.isFetching}
   featureHref={ws.access.sections.features.write ? `${ws.base}/features` : null}
-  featureLabel="The assistant"
+  featureLabel={m.settings_usage_feature()}
 >
   {#snippet loading()}
     <!-- Mirrors the two SettingsBlocks below (title column beside content). -->
@@ -290,10 +298,10 @@
       {#if meter && (u.scope === 'business' || audience === 'manager')}
         <SettingsBlock
           id="allowance"
-          title="Business allowance"
+          title={m.settings_usage_allowance()}
           description={owner
-            ? 'Shared by everyone in the business. It resets on the 1st.'
-            : 'Shared by everyone in the business.'}
+            ? m.settings_usage_allowance_owner()
+            : m.settings_usage_allowance_other()}
         >
           <UsageMeter {...meter} />
         </SettingsBlock>
@@ -301,32 +309,33 @@
 
       <SettingsBlock
         id="totals"
-        title={u.scope === 'business' ? 'This business' : 'Your usage'}
+        title={u.scope === 'business' ? m.settings_usage_this_business() : m.settings_usage_yours()}
         description={rangeLabel(period.from, period.to)}
       >
         <div class="flex flex-col gap-6">
           <StatStrip stats={statsOf(u)} />
           {#if u.scope === 'me' && u.quota?.person}
             <p class="text-sm text-foreground tabular-nums" data-testid="person-line">
-              You've sent {u.quota.person.used.toLocaleString('en-IN')} of {u.quota.person.limit.toLocaleString(
-                'en-IN',
-              )} today. More at midnight.
+              {m.settings_usage_person_line({
+                used: u.quota.person.used.toLocaleString('en-IN'),
+                limit: u.quota.person.limit.toLocaleString('en-IN'),
+              })}
             </p>
           {/if}
           {#if u.totals.messages === 0 && u.totals.tokens === 0}
-            <p class="text-sm text-muted-foreground">No usage in this range.</p>
+            <p class="text-sm text-muted-foreground">{m.settings_usage_none()}</p>
           {:else}
             <BarChart
-              label="Assistant messages per day, {rangeLabel(period.from, period.to)}"
+              label={m.settings_usage_chart({ range: rangeLabel(period.from, period.to) })}
               data={barsOf(u)}
-              series={[{ key: 'messages', label: 'Messages', tone: 1 }]}
+              series={[{ key: 'messages', label: m.settings_usage_messages(), tone: 1 }]}
               formatTick={(n) => compactCount(n)}
               class="h-56"
             />
           {/if}
           {#if u.scope === 'business'}
             <p class="text-sm text-muted-foreground">
-              Totals only. Nobody's conversations or individual usage are shown here.
+              {m.settings_usage_totals_only()}
             </p>
           {/if}
         </div>
@@ -341,9 +350,11 @@
   <div class="mt-8">
     <SettingsBlock
       id="disclosure"
-      title="How the assistant handles data"
+      title={m.settings_usage_data_title()}
       description={acknowledgedAt
-        ? `You acknowledged this on ${formatDate(acknowledgedAt, { timeZone: timezone })}.`
+        ? m.settings_usage_acknowledged({
+            date: formatDate(acknowledgedAt, { timeZone: timezone }),
+          })
         : undefined}
     >
       <div class="flex max-w-prose flex-col gap-3 text-sm leading-6 text-muted-foreground">
@@ -351,7 +362,7 @@
           <p>{paragraph}</p>
         {/each}
         {#if resets}
-          <p>This period's allowance resets on {resets}.</p>
+          <p>{m.settings_usage_resets({ date: resets })}</p>
         {/if}
       </div>
     </SettingsBlock>

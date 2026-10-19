@@ -7,6 +7,7 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { Button, Combobox, Icon } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import SupplierFormDialog from './SupplierFormDialog.svelte';
 
   /**
@@ -75,21 +76,21 @@
       {options}
       {id}
       aria-describedby={describedBy}
-      placeholder="Search suppliers"
+      placeholder={m.inv_search_suppliers()}
       emptyText={list.isError
-        ? 'Couldn’t search suppliers. Type again to retry.'
+        ? m.inv_supplier_search_error()
         : list.isPending
-          ? 'Searching…'
+          ? m.inv_searching()
           : q
-            ? `No supplier called “${q}”`
-            : 'No suppliers yet'}
+            ? m.inv_no_supplier_called({ q })
+            : m.inv_no_suppliers_yet()}
       onSearch={(text) => (q = text.trim())}
       class="min-w-0 flex-1"
     />
   {/key}
   {#if canCreate}
     <Button variant="outline" onclick={() => (creating = true)} class="shrink-0"
-      ><Icon name="plus" size={16} />New supplier</Button
+      ><Icon name="plus" size={16} />{m.inv_new_supplier()}</Button
     >
   {/if}
 </div>

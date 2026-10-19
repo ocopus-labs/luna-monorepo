@@ -1,4 +1,5 @@
 import { dateKey, formatMoney, shortDay } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * Loyalty words (customers-brief §5.4). Every number shown here is the
@@ -11,23 +12,27 @@ export type PromotionTone = 'success' | 'info' | 'neutral' | 'warning';
 export function promotionStatus(status: string): { label: string; tone: PromotionTone } {
   switch (status) {
     case 'active':
-      return { label: 'Active', tone: 'success' };
+      return { label: m.loyalty_status_active(), tone: 'success' };
     case 'scheduled':
-      return { label: 'Scheduled', tone: 'info' };
+      return { label: m.loyalty_status_scheduled(), tone: 'info' };
     case 'ended':
-      return { label: 'Ended', tone: 'neutral' };
+      return { label: m.loyalty_status_ended(), tone: 'neutral' };
     default:
-      return { label: 'Inactive', tone: 'warning' };
+      return { label: m.loyalty_status_inactive(), tone: 'warning' };
   }
 }
 
 export function promotionTypeLabel(type: string): string {
-  return type === 'multiplier' ? 'Multiplier' : type === 'bonus_points' ? 'Bonus points' : type;
+  return type === 'multiplier'
+    ? m.loyalty_type_multiplier()
+    : type === 'bonus_points'
+      ? m.loyalty_type_bonus()
+      : type;
 }
 
 /** "×2.00" (a true multiplication sign, two decimals). */
-export function multiplierLabel(m: number | null | undefined): string {
-  return m == null || !Number.isFinite(m) ? '—' : `×${m.toFixed(2)}`;
+export function multiplierLabel(x: number | null | undefined): string {
+  return x == null || !Number.isFinite(x) ? '—' : `×${x.toFixed(2)}`;
 }
 
 /** "1 – 7 Nov", "28 Oct – 3 Nov", "1 Nov" (adds the year when it isn't this year). */
@@ -51,10 +56,10 @@ export function promotionWindow(
 
 /** "between 1 and 7 Nov" / "between 28 Oct and 3 Nov" / "on 1 Nov". */
 function between(from: string, to: string): string {
-  if (from === to) return `on ${shortDay(from)}`;
+  if (from === to) return m.loyalty_when_on({ day: shortDay(from) });
   if (from.slice(0, 7) === to.slice(0, 7))
-    return `between ${Number(from.slice(8))} and ${shortDay(to)}`;
-  return `between ${shortDay(from)} and ${shortDay(to)}`;
+    return m.loyalty_when_between({ from: String(Number(from.slice(8))), to: shortDay(to) });
+  return m.loyalty_when_between({ from: shortDay(from), to: shortDay(to) });
 }
 
 /**
@@ -73,17 +78,22 @@ export function promotionSummary(
   currency: string,
 ): string | null {
   if (!d.from || !d.to || d.to < d.from) return null;
-  const reward =
-    d.type === 'multiplier'
-      ? d.multiplier && d.multiplier > 1
-        ? `×${Number(d.multiplier.toFixed(2))} points`
-        : null
-      : d.bonusPoints && d.bonusPoints > 0
-        ? `${new Intl.NumberFormat('en-IN').format(d.bonusPoints)} bonus points`
-        : null;
-  if (!reward) return null;
+  const mult =
+    d.type === 'multiplier' && d.multiplier && d.multiplier > 1
+      ? String(Number(d.multiplier.toFixed(2)))
+      : null;
+  const points =
+    d.type === 'bonus_points' && d.bonusPoints && d.bonusPoints > 0
+      ? new Intl.NumberFormat('en-IN').format(d.bonusPoints)
+      : null;
+  if (!mult && !points) return null;
   const min = d.minOrder && Number(d.minOrder) > 0 ? formatMoney(d.minOrder, currency) : null;
-  const who = min ? `Orders over ${min}` : 'Every order';
-  const verb = min ? 'earn' : 'earns';
-  return `${who} ${between(d.from, d.to)} ${verb} ${reward}${d.type === 'bonus_points' ? ' each' : ''}.`;
+  const when = between(d.from, d.to);
+  if (mult)
+    return min
+      ? m.loyalty_sum_min_mult({ min, when, mult })
+      : m.loyalty_sum_all_mult({ when, mult });
+  return min
+    ? m.loyalty_sum_min_bonus({ min, when, points: points! })
+    : m.loyalty_sum_all_bonus({ when, points: points! });
 }

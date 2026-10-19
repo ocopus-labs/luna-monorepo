@@ -4,12 +4,12 @@ import {
   FREE_PICK_LIMIT,
   FREE_PICK_SLUGS,
   LAUNCH_CONFIG,
-  TIER_LABELS,
   TIER_ORDER,
-  getFeatureLabel,
   getFeatureTypeConfig,
   type FeatureTier,
 } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
+import { featureLabel as getFeatureLabel, tierLabel } from '$lib/settings/feature-labels';
 
 /**
  * What each plan tier adds, in words, generated from the domain feature
@@ -34,25 +34,25 @@ function featureLine(slug: string, type: string): string {
   const label = getFeatureLabel(slug, type);
   switch (slug) {
     case 'qr-ordering':
-      return 'QR ordering at the table';
+      return m.billing_feature_qr();
     case 'reservations':
-      return `${label} and waitlist`;
+      return m.billing_feature_reservations({ label });
     case 'expenses':
-      return 'Expenses, with the GST return';
+      return m.billing_feature_expenses();
     case 'scheduling':
-      return 'Staff scheduling';
+      return m.billing_feature_scheduling();
     case 'kds':
-      return 'Kitchen display';
+      return m.billing_feature_kds();
     case 'full-analytics':
-      return 'Full analytics, reports and exports';
+      return m.billing_feature_analytics();
     case 'campaigns':
-      return 'Email campaigns';
+      return m.billing_feature_campaigns();
     case 'ai-assistant':
-      return 'The assistant';
+      return m.billing_feature_assistant();
     case 'api':
-      return 'API keys and MCP';
+      return m.billing_feature_api();
     case 'white-label':
-      return 'White label';
+      return m.billing_feature_white_label();
     default:
       return label;
   }
@@ -91,11 +91,14 @@ export function tierFeatures(tier: FeatureTier, type: string): TierFeatures {
     return {
       lead: null,
       lines: [
-        'POS with GST bills',
-        'Kitchen tickets (KOT)',
-        `${getFeatureLabel('tables', type)} and ${getFeatureLabel('menu', type).toLowerCase()}`,
-        'Email receipts',
-        `${FREE_PICK_LIMIT} of ${pickList(type)}`,
+        m.billing_feature_pos(),
+        m.billing_feature_kot(),
+        m.billing_feature_tables_menu({
+          tables: getFeatureLabel('tables', type),
+          menu: getFeatureLabel('menu', type).toLowerCase(),
+        }),
+        m.billing_feature_email_receipts(),
+        m.billing_feature_picks({ count: FREE_PICK_LIMIT, picks: pickList(type) }),
       ],
     };
   }
@@ -106,11 +109,9 @@ export function tierFeatures(tier: FeatureTier, type: string): TierFeatures {
   const lines = rest.map((s) => featureLine(s, type));
   if (picks.length) {
     // Starter: the three Free picks, all at once.
-    const names = PICK_SLUGS.filter((s) => picks.includes(s)).map((s) =>
-      featureLine(s, type),
-    );
+    const names = PICK_SLUGS.filter((s) => picks.includes(s)).map((s) => featureLine(s, type));
     lines.splice(1, 0, ...names);
   }
-  if (tier === 'ENTERPRISE') lines.push('Franchise and multi-outlet tools');
-  return { lead: `Everything in ${TIER_LABELS[below]}, plus`, lines };
+  if (tier === 'ENTERPRISE') lines.push(m.billing_feature_franchise());
+  return { lead: m.billing_feature_lead({ tier: tierLabel(below) }), lines };
 }

@@ -7,8 +7,10 @@
     type FilingPreset,
   } from '@ocopus/client-core';
   import { FINANCE_RANGE_MAX_DAYS } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
   import { Field, Input, Select } from '@ocopus/ui';
   import { rangeLabel } from '../gst/format';
+  import { filingPresetLabel } from './labels';
 
   /**
    * The date range of one export (finance-brief §5.5): filing presets (last
@@ -44,9 +46,9 @@
   const options = $derived([
     ...FILING_PRESETS.filter((p) => presets.includes(p.id)).map((p) => ({
       value: p.id,
-      label: p.label,
+      label: filingPresetLabel(p.id),
     })),
-    { value: 'custom', label: 'Custom dates' },
+    { value: 'custom', label: m.finance_export_custom_dates() },
   ]);
 
   let draftFrom = $state('');
@@ -58,11 +60,11 @@
 
   const error = $derived.by(() => {
     if (choice !== 'custom') return null;
-    if (!draftFrom || !draftTo) return 'Pick both dates.';
-    if (draftFrom > draftTo) return 'The start date must be on or before the end date.';
-    if (draftTo > today) return 'The end date can’t be in the future.';
+    if (!draftFrom || !draftTo) return m.finance_export_pick_both();
+    if (draftFrom > draftTo) return m.finance_export_start_after_end();
+    if (draftTo > today) return m.finance_export_end_future();
     if (spanDays(draftFrom, draftTo) > FINANCE_RANGE_MAX_DAYS)
-      return `A range can cover at most ${FINANCE_RANGE_MAX_DAYS} days.`;
+      return m.finance_export_max_days({ days: FINANCE_RANGE_MAX_DAYS });
     return null;
   });
 
@@ -83,7 +85,7 @@
 
 <div class="flex flex-col gap-3">
   <Field.Root>
-    <Field.Label>Period</Field.Label>
+    <Field.Label>{m.finance_export_period()}</Field.Label>
     <Select value={choice} {options} onValueChange={pick} class="w-full sm:w-64" />
     {#if choice !== 'custom'}
       <Field.Description>{rangeLabel(from, to)}</Field.Description>
@@ -92,7 +94,7 @@
   {#if choice === 'custom'}
     <div class="grid grid-cols-2 gap-3 sm:max-w-md">
       <Field.Root invalid={!!error}>
-        <Field.Label>From</Field.Label>
+        <Field.Label>{m.finance_export_from()}</Field.Label>
         <Input
           type="date"
           name="{id}-from"
@@ -103,7 +105,7 @@
         />
       </Field.Root>
       <Field.Root invalid={!!error}>
-        <Field.Label>To</Field.Label>
+        <Field.Label>{m.finance_export_to()}</Field.Label>
         <Input
           type="date"
           name="{id}-to"

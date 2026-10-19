@@ -19,10 +19,4 @@ export function clockTone(state: string): Tone {
   return 'neutral';
 }
 
-export const CLOCK_LABELS: Readonly<Record<string, string>> = {
-  not_started: 'Not started',
-  on_track: 'On track',
-  alert: 'Due soon',
-  overdue: 'Overdue',
-  closed: 'Closed',
-};
+// The clock's words are `clockLabel` in ./labels (i18n PR 5).

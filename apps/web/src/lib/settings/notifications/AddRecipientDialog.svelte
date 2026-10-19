@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     addSummaryRecipient,
     dailySummaryKeys,
@@ -75,23 +76,23 @@
   let failure = $state<string | null>(null);
   let codeError = $state<string | null>(null);
 
-  const member = $derived(members.data?.find((m) => m.userId === userId) ?? null);
+  const member = $derived(members.data?.find((x) => x.userId === userId) ?? null);
   // Someone else's WhatsApp: they add and confirm their own number, signed
   // in as themselves. Only your own number is entered here.
   const forOther = $derived(channel === 'whatsapp' && !!member && !member.isSelf);
-  const firstName = $derived(member?.name.split(/\s+/)[0] ?? 'them');
+  const firstName = $derived(member?.name.split(/\s+/)[0] ?? m.settings_notif_them());
   const options = $derived(
-    (members.data ?? []).map((m) => ({
-      value: m.userId,
-      label: m.isSelf ? `${m.name} (you)` : m.name,
-      hint: roleLabel(m.role),
+    (members.data ?? []).map((x) => ({
+      value: x.userId,
+      label: x.isSelf ? m.settings_notif_you({ name: x.name }) : x.name,
+      hint: roleLabel(x.role),
     })),
   );
   const errors = $derived({
-    member: !userId ? 'Choose who gets the summary.' : '',
+    member: !userId ? m.settings_notif_err_member() : '',
     phone:
       channel === 'whatsapp' && !forOther && !looksLikePhone(phone)
-        ? 'Enter their WhatsApp number with the country code.'
+        ? m.settings_notif_err_phone()
         : '',
   });
   const shown = $derived(tried ? errors : { member: '', phone: '' });
@@ -133,8 +134,8 @@
       });
       onChanged();
       if (created.status === 'invited') {
-        toast.success(`We’ve asked ${firstName} to add their number`, {
-          description: 'They confirm it with a code in their own account.',
+        toast.success(m.settings_notif_asked({ name: firstName }), {
+          description: m.settings_notif_asked_desc(),
         });
         open = false;
       } else if (created.status === 'pending') {
@@ -142,7 +143,7 @@
         step = 'code';
         code = '';
       } else {
-        toast.success(`${created.name} will get the summary by email`);
+        toast.success(m.settings_notif_will_get_email({ name: created.name }));
         open = false;
       }
     } catch (error) {
@@ -155,7 +156,7 @@
   async function verify(value = code) {
     if (!pending || busy) return;
     if (!/^\d{6}$/.test(value)) {
-      codeError = 'Enter the 6 digits from WhatsApp.';
+      codeError = m.settings_notif_err_code();
       return;
     }
     busy = true;
@@ -163,7 +164,7 @@
     try {
       const done = await verifySummaryRecipient(ws.client, ws.businessId, pending.id, value);
       onChanged();
-      toast.success(`${done.name} will get the summary on WhatsApp`);
+      toast.success(m.settings_notif_will_get_whatsapp({ name: done.name }));
       open = false;
     } catch (error) {
       const c = errorCode(error);
@@ -181,7 +182,7 @@
     try {
       pending = await resendSummaryRecipientCode(ws.client, ws.businessId, pending.id);
       code = '';
-      toast.success(`New code sent to ${pending.maskedAddress}`);
+      toast.success(m.settings_notif_code_sent({ address: pending.maskedAddress }));
     } catch (error) {
       codeError = toPresentedError(error).message;
     } finally {
@@ -194,17 +195,16 @@
   <Dialog.Content class="max-w-lg" data-testid="add-recipient">
     {#if step === 'details'}
       <Dialog.Header>
-        <Dialog.Title>Add recipient</Dialog.Title>
+        <Dialog.Title>{m.settings_notif_add()}</Dialog.Title>
         <Dialog.Description>
-          Owners, managers and the accountant can get the summary. It has sales figures, so staff
-          can’t.
+          {m.settings_notif_add_desc()}
         </Dialog.Description>
       </Dialog.Header>
 
       {#if members.isError}
         <ErrorState
           level={3}
-          title="Couldn’t load your team"
+          title={m.settings_notif_team_error()}
           message={toPresentedError(members.error).message}
           onRetry={() => members.refetch()}
           retrying={members.isFetching}
@@ -212,7 +212,7 @@
         />
       {:else if !members.data}
         <div class="flex flex-col gap-5" aria-busy="true">
-          <span class="sr-only">Loading…</span>
+          <span class="sr-only">{m.settings_loading()}</span>
           <div class="flex flex-col gap-2">
             <Skeleton class="h-4 w-20" /><Skeleton class="h-11 w-full" />
           </div>
@@ -226,36 +226,36 @@
       {:else}
         <form class="flex flex-col gap-6" novalidate onsubmit={submitDetails}>
           <Field.Root invalid={!!shown.member} required>
-            <Field.Label>Member</Field.Label>
+            <Field.Label>{m.settings_notif_member()}</Field.Label>
             <Combobox
               bind:value={userId}
               {options}
-              placeholder="Search by name"
-              emptyText="No owner, manager or accountant matches"
+              placeholder={m.settings_notif_search()}
+              emptyText={m.settings_notif_no_match()}
             />
             {#if shown.member}
               <Field.Error message={shown.member} />
             {:else}
               <Field.Description>
-                Not listed? Invite them on Team as a manager or the accountant first.
+                {m.settings_notif_not_listed()}
               </Field.Description>
             {/if}
           </Field.Root>
 
           <Field.Root>
-            <Field.Label>Send by</Field.Label>
+            <Field.Label>{m.settings_notif_send_by()}</Field.Label>
             <SegmentedControl
               options={[
                 { value: 'whatsapp', label: 'WhatsApp', icon: 'messages', disabled: !whatsappOk },
-                { value: 'email', label: 'Email', icon: 'mail' },
+                { value: 'email', label: m.settings_general_email(), icon: 'mail' },
               ]}
               value={channel}
               onValueChange={(v) => (channel = v as 'whatsapp' | 'email')}
             />
             {#if !whatsappOnPlan}
-              <Field.Description>WhatsApp summaries are on Starter and up.</Field.Description>
+              <Field.Description>{m.settings_notif_whatsapp_plan()}</Field.Description>
             {:else if !whatsappAvailable}
-              <Field.Description>WhatsApp isn’t connected yet. Email works now.</Field.Description>
+              <Field.Description>{m.settings_notif_whatsapp_unavailable()}</Field.Description>
             {/if}
           </Field.Root>
 
@@ -263,14 +263,12 @@
             <p class="flex items-start gap-2.5 text-sm text-muted-foreground" data-invite-notice>
               <Icon name="info" size={20} class="mt-px shrink-0" />
               <span>
-                We’ll ask {member?.name} to add their WhatsApp number in their account, by email and in
-                the app. Only they can enter the code, so the summary only reaches a number they confirmed
-                themselves.
+                {m.settings_notif_invite_notice({ name: member?.name ?? '' })}
               </span>
             </p>
           {:else if channel === 'whatsapp'}
             <Field.Root invalid={!!shown.phone} required>
-              <Field.Label>WhatsApp number</Field.Label>
+              <Field.Label>{m.settings_notif_whatsapp_number()}</Field.Label>
               <Input
                 bind:value={phone}
                 type="tel"
@@ -282,9 +280,7 @@
               {#if shown.phone}
                 <Field.Error message={shown.phone} />
               {:else}
-                <Field.Description
-                  >With the country code. We assume +91 without one.</Field.Description
-                >
+                <Field.Description>{m.settings_notif_country_code()}</Field.Description>
               {/if}
             </Field.Root>
             <p class="flex items-start gap-2.5 text-sm text-muted-foreground" data-notice>
@@ -295,7 +291,7 @@
             <p class="flex items-start gap-2.5 text-sm text-muted-foreground">
               <Icon name="mail" size={20} class="mt-px shrink-0" />
               <span>
-                To their account email, {member.maskedEmail}. They can stop it in their account.
+                {m.settings_notif_to_email({ email: member.maskedEmail })}
               </span>
             </p>
           {/if}
@@ -303,22 +299,22 @@
           {#if failure}<Alert tone="destructive">{failure}</Alert>{/if}
 
           <Dialog.Footer>
-            <Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
+            <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
             <Button type="submit" loading={busy}>
               {forOther
-                ? `Ask ${firstName}`
+                ? m.settings_notif_ask({ name: firstName })
                 : channel === 'whatsapp'
-                  ? 'Send code'
-                  : 'Add recipient'}
+                  ? m.settings_notif_send_code()
+                  : m.settings_notif_add()}
             </Button>
           </Dialog.Footer>
         </form>
       {/if}
     {:else if pending}
       <Dialog.Header>
-        <Dialog.Title>Enter the code</Dialog.Title>
+        <Dialog.Title>{m.settings_notif_enter_code_title()}</Dialog.Title>
         <Dialog.Description>
-          We sent a 6-digit code on WhatsApp to {pending.maskedAddress}. It works for 10 minutes.
+          {m.settings_notif_code_desc({ address: pending.maskedAddress })}
         </Dialog.Description>
       </Dialog.Header>
       <form
@@ -330,7 +326,7 @@
         }}
       >
         <Field.Root invalid={!!codeError}>
-          <Field.Label>Code</Field.Label>
+          <Field.Label>{m.settings_notif_code()}</Field.Label>
           <OtpInput
             bind:value={code}
             autofocus
@@ -341,15 +337,15 @@
             <Field.Error message={codeError} />
           {:else}
             <Field.Description>
-              From your WhatsApp. Confirming records your opt-in.
+              {m.settings_notif_code_hint()}
             </Field.Description>
           {/if}
         </Field.Root>
         <Dialog.Footer>
           <Button variant="ghost" onclick={resend} loading={resending} disabled={busy}>
-            Resend code
+            {m.settings_notif_resend()}
           </Button>
-          <Button type="submit" loading={busy}>Verify</Button>
+          <Button type="submit" loading={busy}>{m.settings_notif_verify()}</Button>
         </Dialog.Footer>
       </form>
     {/if}

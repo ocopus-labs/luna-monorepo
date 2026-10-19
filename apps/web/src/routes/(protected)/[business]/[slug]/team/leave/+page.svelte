@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { decideLeave, leaveDayCount, type LeaveRequest } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { isOwnerRole, LEAVE_STATUSES, type LeaveStatus } from '@ocopus/domain/browser';
@@ -19,9 +20,15 @@
   import { page } from '$app/state';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { errorCode, teamErrorMessage } from '$lib/team/errors';
-  import { dayLabel, daysAgo, displayName, roleLabel } from '$lib/team/format';
+  import { dayLabel, displayName, requestedAgo, roleLabel } from '$lib/team/format';
   import LeaveSheet from '$lib/team/LeaveSheet.svelte';
-  import { leaveMeta, leaveQuery, leaveSpanLabel, refreshSchedule } from '$lib/team/schedule';
+  import {
+    leaveMeta,
+    leaveQuery,
+    leaveSpanLabel,
+    leaveTypeLabel,
+    refreshSchedule,
+  } from '$lib/team/schedule';
   import { getTeamWorkspace, teamListQuery } from '$lib/team/workspace';
 
   /**
@@ -71,8 +78,8 @@
   });
   const userName = (userId: string | null) => {
     if (!userId) return null;
-    const m = (team.data?.members ?? []).find((x) => x.userId === userId);
-    return m ? displayName(m.user.name, m.user.email) : null;
+    const mb = (team.data?.members ?? []).find((x) => x.userId === userId);
+    return mb ? displayName(mb.user.name, mb.user.email) : null;
   };
   const isMine = (l: LeaveRequest) => l.businessUser.user.id === w.page.userId;
 
@@ -96,15 +103,19 @@
     try {
       await decideLeave(w.client, w.page.businessId, leave.id, decision);
       toast.success(
-        decision === 'approve' ? `${name}’s leave approved` : decision === 'reject' ? `${name}’s leave rejected` : 'Request withdrawn',
-        { description: `${leave.type} · ${leaveSpanLabel(leave)}` },
+        decision === 'approve'
+          ? m.team_leave_approved_toast({ name })
+          : decision === 'reject'
+            ? m.team_leave_rejected_toast({ name })
+            : m.team_leave_withdrawn_toast(),
+        { description: `${leaveTypeLabel(leave.type)} · ${leaveSpanLabel(leave)}` },
       );
       rowNotice = Object.fromEntries(Object.entries(rowNotice).filter(([k]) => k !== leave.id));
     } catch (failure) {
       if (errorCode(failure) === 'LEAVE_NOT_PENDING' || errorCode(failure) === 'LEAVE_SELF_APPROVAL') {
         rowNotice = { ...rowNotice, [leave.id]: teamErrorMessage(failure) };
       } else {
-        toast.error('Couldn’t update the request', { description: teamErrorMessage(failure) });
+        toast.error(m.team_leave_update_error(), { description: teamErrorMessage(failure) });
       }
     } finally {
       busy = false;
@@ -117,19 +128,40 @@
     if (!acting) return { title: '', body: '', label: '' };
     const l = acting.leave;
     const name = displayName(l.businessUser.user.name);
-    const span = `${l.type} · ${leaveSpanLabel(l)} · ${leaveDayCount(l)} ${leaveDayCount(l) === 1 ? 'day' : 'days'}`;
-    if (acting.decision === 'approve') return { title: `Approve ${name}’s leave?`, body: `${span}. It shows on the rota.`, label: 'Approve' };
-    if (acting.decision === 'reject') return { title: `Reject ${name}’s leave?`, body: `${span}. ${name.split(' ')[0]} sees it as rejected.`, label: 'Reject' };
-    return { title: 'Withdraw this request?', body: `${span}. You can ask again later.`, label: 'Withdraw' };
+    const span = `${leaveTypeLabel(l.type)} · ${leaveSpanLabel(l)} · ${m.team_days_count({ count: leaveDayCount(l) })}`;
+    if (acting.decision === 'approve')
+      return {
+        title: m.team_leave_approve_title({ name }),
+        body: m.team_leave_approve_body({ span }),
+        label: m.team_perm_action_approve(),
+      };
+    if (acting.decision === 'reject')
+      return {
+        title: m.team_leave_reject_title({ name }),
+        body: m.team_leave_reject_body({ span, first: name.split(' ')[0] ?? name }),
+        label: m.team_perm_action_reject(),
+      };
+    return {
+      title: m.team_leave_withdraw_title(),
+      body: m.team_leave_withdraw_body({ span }),
+      label: m.team_leave_withdraw(),
+    };
   });
+
+  /** "Approved by Asha on Mon 6 Oct" for a decided request. */
+  function decidedLine(status: string, by: string | null, day: string): string {
+    if (status === 'approved')
+      return by ? m.team_leave_approved_by_on({ name: by, day }) : m.team_leave_approved_on({ day });
+    return by ? m.team_leave_rejected_by_on({ name: by, day }) : m.team_leave_rejected_on({ day });
+  }
 
   let requestOpen = $state(false);
   const ownerLink = $derived(isOwnerRole(w.page.access.role) ? `${w.page.tenant}/settings/features` : null);
   const segments = $derived([
-    { value: 'pending', label: 'Pending', count: pending.data ? pending.data.length : null },
-    { value: 'approved', label: 'Approved' },
-    { value: 'rejected', label: 'Rejected' },
-    { value: 'all', label: 'All' },
+    { value: 'pending', label: m.team_leave_status_pending(), count: pending.data ? pending.data.length : null },
+    { value: 'approved', label: m.team_leave_status_approved() },
+    { value: 'rejected', label: m.team_leave_status_rejected() },
+    { value: 'all', label: m.common_all() },
   ]);
 </script>
 
@@ -137,15 +169,25 @@
   {#if access.leaveReason === 'feature_disabled' || access.leaveReason === 'feature_unavailable_for_type'}
     <StateNotice
       icon="leave"
-      title="Leave requests are turned off"
-      body={ownerLink ? 'Leave comes with Scheduling. Turn it on in Settings to plan shifts and take leave requests.' : 'Leave comes with Scheduling. An owner can turn it on in Settings.'}
+      title={m.team_leave_off_title()}
+      body={ownerLink ? m.team_leave_off_body_owner() : m.team_leave_off_body()}
       href={ownerLink}
-      action="Open Settings"
+      action={m.section_open_settings()}
     />
   {:else if access.leaveReason === 'plan'}
-    <StateNotice icon="lock" title="Not on your plan" body="Your plan doesn’t include shift scheduling." href="/dashboard/billing" action="See plans" />
+    <StateNotice
+      icon="lock"
+      title={m.team_plan_title()}
+      body={m.team_plan_scheduling_body()}
+      href="/dashboard/billing"
+      action={m.section_see_plans()}
+    />
   {:else}
-    <StateNotice icon="forbidden" title="Leave isn’t part of your role" body="Leave belongs to the people on the rota. Ask an owner if you need it." />
+    <StateNotice
+      icon="forbidden"
+      title={m.team_leave_forbidden_title()}
+      body={m.team_leave_forbidden_body()}
+    />
   {/if}
 {:else}
   <div class="flex flex-col gap-4">
@@ -155,26 +197,26 @@
           value={status}
           options={segments}
           onValueChange={(v) => setParams({ status: v === 'pending' ? null : v })}
-          aria-label="Status"
+          aria-label={m.team_status()}
         />
-        <div class="flex items-center gap-1.5" role="group" aria-label="Dates">
-          <Input type="date" value={from} aria-label="From" class="w-40" onchange={(e) => setParams({ from: (e.currentTarget as HTMLInputElement).value || null })} />
+        <div class="flex items-center gap-1.5" role="group" aria-label={m.team_leave_dates()}>
+          <Input type="date" value={from} aria-label={m.team_leave_from()} class="w-40" onchange={(e) => setParams({ from: (e.currentTarget as HTMLInputElement).value || null })} />
           <span class="text-muted-foreground" aria-hidden="true">–</span>
-          <Input type="date" value={to} min={from || undefined} aria-label="To" class="w-40" onchange={(e) => setParams({ to: (e.currentTarget as HTMLInputElement).value || null })} />
-          {#if from || to}<Button variant="ghost" size="sm" onclick={() => setParams({ from: null, to: null })}>Clear</Button>{/if}
+          <Input type="date" value={to} min={from || undefined} aria-label={m.team_leave_to()} class="w-40" onchange={(e) => setParams({ to: (e.currentTarget as HTMLInputElement).value || null })} />
+          {#if from || to}<Button variant="ghost" size="sm" onclick={() => setParams({ from: null, to: null })}>{m.common_clear()}</Button>{/if}
         </div>
       {:else}
-        <h2 class="text-[0.9375rem] font-semibold text-foreground">Your requests</h2>
+        <h2 class="text-[0.9375rem] font-semibold text-foreground">{m.team_leave_yours()}</h2>
       {/if}
       {#if access.requestLeave}
-        <Button class="ml-auto" disabled={readOnly} onclick={() => (requestOpen = true)}><Icon name="plus" size={16} />Request leave</Button>
+        <Button class="ml-auto" disabled={readOnly} onclick={() => (requestOpen = true)}><Icon name="plus" size={16} />{m.team_leave_request()}</Button>
       {/if}
     </div>
-    {#if readOnly}<p class="-mt-2 text-[0.8125rem] text-muted-foreground">Leave is read-only while the plan is in its grace period.</p>{/if}
+    {#if readOnly}<p class="-mt-2 text-[0.8125rem] text-muted-foreground">{m.team_leave_grace()}</p>{/if}
 
     {#if list.isPending}
       <div class="divide-y border-y" aria-busy="true">
-        <span class="sr-only">Loading leave…</span>
+        <span class="sr-only">{m.team_leave_loading()}</span>
         {#each [0, 1, 2, 3, 4] as i (i)}
           <div class="flex items-center gap-4 py-3.5">
             <Skeleton class="size-8 rounded-full" />
@@ -184,20 +226,24 @@
         {/each}
       </div>
     {:else if list.isError && !list.data}
-      <ErrorState title="Couldn’t load leave" message={teamErrorMessage(list.error)} onRetry={() => list.refetch()} class="items-start text-left" />
+      <ErrorState title={m.team_leave_load_error()} message={teamErrorMessage(list.error)} onRetry={() => list.refetch()} class="items-start text-left" />
     {:else if rows.length === 0}
       <EmptyState
         icon="leave"
-        title={access.decideLeave ? (status === 'pending' ? 'Nothing waiting for approval' : 'No leave here') : 'No leave requested'}
+        title={access.decideLeave
+          ? status === 'pending'
+            ? m.team_leave_empty_pending()
+            : m.team_leave_empty_filtered()
+          : m.team_leave_empty_own()}
         description={access.decideLeave
           ? status === 'pending'
-            ? 'New requests from the team appear here.'
-            : 'Try another status or date range.'
-          : 'Ask for days off here; your manager approves them.'}
+            ? m.team_leave_empty_pending_body()
+            : m.team_leave_empty_filtered_body()
+          : m.team_leave_empty_own_body()}
         align="start"
       />
     {:else}
-      <ul class="divide-y border-y" aria-label="Leave requests">
+      <ul class="divide-y border-y" aria-label={m.team_leave_requests()}>
         {#each rows as l (l.id)}
           {@const meta = leaveMeta(l.status)}
           {@const mine = isMine(l)}
@@ -209,21 +255,23 @@
               <p class="flex flex-wrap items-baseline gap-x-2 text-[0.9375rem]">
                 {#if access.decideLeave}
                   <span class="font-medium text-foreground">{name}</span>
-                  {#if mine}<span class="text-[0.75rem] text-muted-foreground">You</span>{/if}
+                  {#if mine}<span class="text-[0.75rem] text-muted-foreground">{m.team_you()}</span>{/if}
                   <span class="text-[0.75rem] text-muted-foreground">{roleLabel(l.businessUser.role)}</span>
                 {:else}
-                  <span class="font-medium text-foreground">{l.type} leave</span>
+                  <span class="font-medium text-foreground"
+                    >{m.team_leave_type_leave({ type: leaveTypeLabel(l.type) })}</span
+                  >
                 {/if}
               </p>
               <p class="text-[0.8125rem] text-foreground tabular-nums">
-                {#if access.decideLeave}<span class="font-medium">{l.type}</span>{/if}{`${access.decideLeave ? ' · ' : ''}${leaveSpanLabel(l)} · ${leaveDayCount(l)} ${leaveDayCount(l) === 1 ? 'day' : 'days'}`}
+                {#if access.decideLeave}<span class="font-medium">{leaveTypeLabel(l.type)}</span>{/if}{`${access.decideLeave ? ' · ' : ''}${leaveSpanLabel(l)} · ${m.team_days_count({ count: leaveDayCount(l) })}`}
               </p>
               {#if l.reason}<p class="line-clamp-2 text-[0.8125rem] text-muted-foreground">{l.reason}</p>{/if}
               <p class="text-[0.75rem] text-muted-foreground">
                 {[
-                  `Requested ${daysAgo(l.createdAt)}`,
+                  requestedAgo(l.createdAt),
                   l.approvedAt && (l.status === 'approved' || l.status === 'rejected')
-                    ? `${meta.label} ${decider ? `by ${decider} ` : ''}on ${dayLabel(l.approvedAt, w.page.timezone)}`
+                    ? decidedLine(l.status, decider, dayLabel(l.approvedAt, w.page.timezone))
                     : null,
                 ]
                   .filter(Boolean)
@@ -237,13 +285,13 @@
             <div class="col-start-2 flex flex-wrap items-center gap-2 lg:col-start-4 lg:justify-end">
               {#if l.status === 'pending'}
                 {#if access.decideLeave && !mine}
-                  <Button size="sm" variant="outline" disabled={readOnly} onclick={() => ask(l, 'reject')}>Reject</Button>
-                  <Button size="sm" disabled={readOnly} onclick={() => ask(l, 'approve')}><Icon name="check" size={16} />Approve</Button>
+                  <Button size="sm" variant="outline" disabled={readOnly} onclick={() => ask(l, 'reject')}>{m.team_perm_action_reject()}</Button>
+                  <Button size="sm" disabled={readOnly} onclick={() => ask(l, 'approve')}><Icon name="check" size={16} />{m.team_perm_action_approve()}</Button>
                 {:else if mine}
                   {#if access.decideLeave}
-                    <span class="text-[0.75rem] text-muted-foreground">Another manager or an owner decides this</span>
+                    <span class="text-[0.75rem] text-muted-foreground">{m.team_leave_other_decides()}</span>
                   {/if}
-                  <Button size="sm" variant="ghost" disabled={readOnly} onclick={() => ask(l, 'cancel')}>Withdraw</Button>
+                  <Button size="sm" variant="ghost" disabled={readOnly} onclick={() => ask(l, 'cancel')}>{m.team_leave_withdraw()}</Button>
                 {/if}
               {/if}
             </div>
@@ -258,7 +306,7 @@
     title={confirmCopy.title}
     description={confirmCopy.body}
     confirmLabel={confirmCopy.label}
-    cancelLabel="Back"
+    cancelLabel={m.common_back()}
     tone={acting?.decision === 'reject' ? 'destructive' : 'primary'}
     {busy}
     onConfirm={confirm}

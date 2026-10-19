@@ -15,6 +15,9 @@
   import { browserStaffClient, signOutEverywhere } from '$lib/session/staff';
   import AppFrame from '$lib/shell/AppFrame.svelte';
   import Brand from '$lib/shell/Brand.svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import type { PageProps } from './$types';
 
   // Compliance PR-5 (PRD 01 AUTH-FR-30): held here until the current privacy
@@ -70,27 +73,16 @@
     await signOutEverywhere(queryClient).catch(() => (signingOut = false));
   }
 
-  const POINTS: { title: string; body: string }[] = [
-    {
-      title: 'What we keep',
-      body: 'Your name, email, sign-in details and the devices you use; the business data you enter; and, on a device you sell from offline, unsent sales and a scrambled (hashed) device PIN.',
-    },
-    {
-      title: 'Why',
-      body: 'To run the service you signed up for (orders, bills, GST and reports), to keep accounts secure, and to keep the records tax law requires.',
-    },
-    {
-      title: 'Who else handles it',
-      body: 'Hosting, email, payments, push notifications and, if a business turns it on, the assistant’s model provider. The full notice lists each one and where it is.',
-    },
-    {
-      title: 'Your rights',
-      body: 'See, correct, export or delete your account data in Account › Privacy, withdraw optional choices at any time, and name someone to act for you.',
-    },
+  // Message functions, called in the markup so a language switch re-renders them.
+  const POINTS: { id: string; title: () => string; body: () => string }[] = [
+    { id: 'keep', title: m.privacy_consent_keep_title, body: m.privacy_consent_keep_body },
+    { id: 'why', title: m.privacy_consent_why_title, body: m.privacy_consent_why_body },
+    { id: 'who', title: m.privacy_consent_who_title, body: m.privacy_consent_who_body },
+    { id: 'rights', title: m.privacy_consent_rights_title, body: m.privacy_consent_rights_body },
   ];
 </script>
 
-<svelte:head><title>Privacy notice · {appName}</title></svelte:head>
+<svelte:head><title>{m.privacy_consent_head_title({ app: appName })}</title></svelte:head>
 
 <AppFrame class="px-6 py-6 sm:px-10 sm:py-8">
   <Brand name={appName} />
@@ -98,37 +90,40 @@
     <section aria-labelledby="consent-title" class="flex w-full max-w-lg flex-col">
       <div class="flex flex-col gap-2">
         <h1 id="consent-title" class="text-2xl font-semibold tracking-tight text-foreground">
-          {updated ? 'Our privacy notice has changed' : 'How we handle your data'}
+          {updated ? m.privacy_consent_title_changed() : m.privacy_consent_title()}
         </h1>
         <p class="text-sm leading-6 text-pretty text-muted-foreground">
-          Please read this before you continue. It is a short version of our
-          <a href="/privacy" class="font-medium text-primary underline-offset-4 hover:underline"
-            >privacy notice</a
-          >.
+          <RichText text={m.privacy_consent_intro({ notice: slot('notice') })}
+            >{#snippet part()}<a
+                href="/privacy"
+                class="font-medium text-primary underline-offset-4 hover:underline"
+                >{m.privacy_consent_notice_link()}</a
+              >{/snippet}</RichText
+          >
         </p>
       </div>
 
       <dl class="mt-6 flex flex-col divide-y border-y">
-        {#each POINTS as point (point.title)}
+        {#each POINTS as point (point.id)}
           <div class="flex flex-col gap-1 py-3">
-            <dt class="text-sm font-medium text-foreground">{point.title}</dt>
-            <dd class="text-sm leading-6 text-muted-foreground">{point.body}</dd>
+            <dt class="text-sm font-medium text-foreground">{point.title()}</dt>
+            <dd class="text-sm leading-6 text-muted-foreground">{point.body()}</dd>
           </div>
         {/each}
         <div class="flex flex-col gap-1 py-3">
-          <dt class="text-sm font-medium text-foreground">Questions or complaints</dt>
+          <dt class="text-sm font-medium text-foreground">{m.privacy_consent_questions_title()}</dt>
           <dd class="text-sm leading-6 text-muted-foreground">
             {#if contact}
-              Write to our Grievance Officer at
-              <a
-                href={`mailto:${contact}`}
-                class="font-medium text-primary underline-offset-4 hover:underline">{contact}</a
-              >.
+              <RichText text={m.privacy_consent_write_to({ email: slot('email') })}
+                >{#snippet part()}<a
+                    href={`mailto:${contact}`}
+                    class="font-medium text-primary underline-offset-4 hover:underline">{contact}</a
+                  >{/snippet}</RichText
+              >
             {:else}
-              Write to our Grievance Officer.
+              {m.privacy_consent_write()}
             {/if}
-            We reply within 30 days. If you are not satisfied, you can complain to the Data Protection
-            Board of India. This notice is available in Hindi on request.
+            {m.privacy_consent_reply()}
           </dd>
         </div>
       </dl>
@@ -136,13 +131,13 @@
       <div class="flex flex-col gap-4 py-6">
         {#if failure}<Alert tone="destructive">{failure.message}</Alert>{/if}
         {#if status.isPending}
-          <div class="flex items-center gap-3" aria-busy="true" aria-label="Loading">
+          <div class="flex items-center gap-3" aria-busy="true" aria-label={m.common_loading()}>
             <Skeleton class="size-4 rounded" /><Skeleton class="h-4 w-64" />
           </div>
         {:else if status.isError}
           <ErrorState
             level={3}
-            title="Couldn’t load the notice"
+            title={m.privacy_consent_load_failed()}
             message={toPresentedError(status.error).message}
             onRetry={() => status.refetch()}
             retrying={status.isFetching}
@@ -154,20 +149,21 @@
               name="marketing"
             />
             <Field.Label class="font-normal">
-              Also send me product news, about once a month (optional)
+              {m.privacy_consent_marketing()}
             </Field.Label>
           </Field.Root>
         {/if}
         <p class="text-xs leading-5 text-muted-foreground">
-          Signed in as {data.user.email}. The assistant asks separately, in each business, before
-          your first question. You can change optional choices any time in Account › Privacy.
+          {m.privacy_consent_signed_in({ email: data.user.email })}
         </p>
       </div>
 
       <div class="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <Button variant="ghost" loading={signingOut} onclick={signOut}>Sign out</Button>
+        <Button variant="ghost" loading={signingOut} onclick={signOut}
+          >{m.privacy_consent_sign_out()}</Button
+        >
         <Button loading={saving} disabled={!status.data} onclick={acknowledge}>
-          {saving ? 'Saving…' : 'I’ve read this, continue'}
+          {saving ? m.common_saving() : m.privacy_consent_continue()}
         </Button>
       </div>
     </section>

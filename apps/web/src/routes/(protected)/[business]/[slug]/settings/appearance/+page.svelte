@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { saveBusinessSettings, settingsKeys, toPresentedError } from '@ocopus/client-core';
   import type { BusinessPalette } from '@ocopus/domain/browser';
   import { Field, RadioGroup } from '@ocopus/ui';
@@ -29,7 +30,7 @@
   const forms = new PageForms();
   const look = forms.add(
     new SectionForm<Look>({
-      label: 'Palette',
+      label: m.settings_appearance_palette,
       seed: () => (business.data ? { palette: business.data.palette } : null),
       editable: () => ws.access.sections.appearance.write,
       save: async (d) => {
@@ -57,13 +58,17 @@
   });
 </script>
 
-<svelte:head><title>Appearance · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title
+    >{m.settings_head({ section: m.settings_rail_appearance(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
+>
 
-<PageHeader title="Appearance" lead="The colours everyone on your team sees in the app." />
+<PageHeader title={m.settings_rail_appearance()} lead={m.settings_appearance_lead()} />
 
 {#if business.isError}
   <SectionError
-    what="the palette"
+    what={m.settings_appearance_noun()}
     message={toPresentedError(business.error).message}
     onRetry={() => business.refetch()}
     retrying={business.isFetching}
@@ -71,8 +76,8 @@
 {:else}
   <SettingsBlock
     id="palette"
-    title="Palette"
-    description="Pick one to preview it here. It changes for the whole team when you save."
+    title={m.settings_appearance_palette()}
+    description={m.settings_appearance_palette_desc()}
   >
     {#if !look.loaded || !look.draft}
       <FormSkeleton rows={2} />
@@ -80,7 +85,7 @@
       {@const draft = look.draft}
       <ConflictAlert form={look} />
       <Field.Root disabled={!look.editable}>
-        <Field.Label class="sr-only">Palette</Field.Label>
+        <Field.Label class="sr-only">{m.settings_appearance_palette()}</Field.Label>
         <RadioGroup
           variant="card"
           columns={1}
@@ -93,7 +98,7 @@
           {/snippet}
         </RadioGroup>
         <Field.Description>
-          Light and dark mode are set on each device in your account menu.
+          {m.settings_appearance_mode_hint()}
         </Field.Description>
       </Field.Root>
     {/if}

@@ -49,11 +49,11 @@
   function summary(d: ModifierGroupDraft): string {
     const n = d.options.length;
     if (!d.multiSelect)
-      return d.required ? 'Guests must pick exactly one.' : 'Guests may pick one.';
+      return d.required ? m.catalog_grp_summary_exactly_one() : m.catalog_grp_summary_may_one();
     const max = d.maxSelections.trim() === '' ? n : Number(d.maxSelections);
     const min = d.minSelections.trim() === '' ? 0 : Number(d.minSelections);
-    if (min > 0) return `Guests pick between ${min} and ${max}.`;
-    return `Guests may pick up to ${max}.`;
+    if (min > 0) return m.catalog_grp_summary_between({ min, max });
+    return m.catalog_grp_summary_up_to({ max });
   }
 
   async function save() {
@@ -71,10 +71,14 @@
       // Option recipes (inventory on) save after the group, per option.
       const recipeError = (await optionRecipes?.save()) ?? null;
       if (recipeError) {
-        f.formError = `The group saved, but: ${recipeError}`;
+        f.formError = m.catalog_grp_saved_but({ reason: recipeError });
         return;
       }
-      toast.success(group ? `${saved.name} saved` : `${saved.name} added`);
+      toast.success(
+        group
+          ? m.catalog_item_saved_toast({ name: saved.name })
+          : m.catalog_item_added_toast({ name: saved.name }),
+      );
       open = false;
     } catch (failure) {
       f.formError = toPresentedError(failure).message;
@@ -99,9 +103,11 @@
 >
   <Sheet.Content side="right" class="flex w-[min(36rem,100%)] flex-col gap-0 p-0">
     <Sheet.Header class="border-b px-6 py-5 pr-14">
-      <Sheet.Title>{group ? `Edit ${group.name}` : 'New modifier group'}</Sheet.Title>
+      <Sheet.Title
+        >{group ? m.catalog_edit_named({ name: group.name }) : m.catalog_grp_new()}</Sheet.Title
+      >
       <Sheet.Description>
-        A set of choices you can attach to many items, such as breads or sauces.
+        {m.catalog_grp_sheet_desc()}
       </Sheet.Description>
     </Sheet.Header>
     {#if form}
@@ -122,29 +128,29 @@
         <div class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-6">
           <FormAlert message={form.formError} />
           <Field.Root required invalid={!!errors.name} data-field="name">
-            <Field.Label>Name</Field.Label>
+            <Field.Label>{m.common_name()}</Field.Label>
             <Input bind:value={form.draft.name} maxlength={100} autocomplete="off" />
             {#if errors.name}<Field.Error>{errors.name}</Field.Error>{:else}<Field.Description
-                >Guests see it as the question: Choose your bread.</Field.Description
+                >{m.catalog_grp_name_hint()}</Field.Description
               >{/if}
           </Field.Root>
 
           <fieldset class="flex flex-col gap-4">
-            <legend class="mb-1 text-sm font-medium">Rule</legend>
+            <legend class="mb-1 text-sm font-medium">{m.catalog_grp_rule()}</legend>
             <div class="flex flex-col divide-y border-y">
               <Field.Root orientation="horizontal" class="py-3">
                 <Switch bind:checked={form.draft.required} />
-                <Field.Label>Guests must choose</Field.Label>
+                <Field.Label>{m.catalog_grp_required()}</Field.Label>
               </Field.Root>
               <Field.Root orientation="horizontal" class="py-3">
                 <Switch bind:checked={form.draft.multiSelect} />
-                <Field.Label>Guests can pick more than one</Field.Label>
+                <Field.Label>{m.catalog_grp_multi()}</Field.Label>
               </Field.Root>
             </div>
             {#if form.draft.multiSelect}
               <div class="grid grid-cols-2 gap-4">
                 <Field.Root invalid={!!errors.minSelections} data-field="minSelections">
-                  <Field.Label>At least</Field.Label>
+                  <Field.Label>{m.catalog_grp_at_least()}</Field.Label>
                   <Input
                     bind:value={form.draft.minSelections}
                     inputmode="numeric"
@@ -153,15 +159,15 @@
                   {#if errors.minSelections}<Field.Error>{errors.minSelections}</Field.Error>{/if}
                 </Field.Root>
                 <Field.Root invalid={!!errors.maxSelections} data-field="maxSelections">
-                  <Field.Label>At most</Field.Label>
+                  <Field.Label>{m.catalog_grp_at_most()}</Field.Label>
                   <Input
                     bind:value={form.draft.maxSelections}
                     inputmode="numeric"
-                    placeholder="Any"
+                    placeholder={m.catalog_grp_any()}
                     class="tabular-nums"
                   />
                   {#if errors.maxSelections}<Field.Error>{errors.maxSelections}</Field.Error
-                    >{:else}<Field.Description>Empty means no limit.</Field.Description>{/if}
+                    >{:else}<Field.Description>{m.catalog_grp_no_limit()}</Field.Description>{/if}
                 </Field.Root>
               </div>
             {/if}
@@ -171,15 +177,15 @@
           </fieldset>
 
           <div class="flex flex-col gap-2" data-field="options">
-            <h3 class="text-sm font-medium">Options</h3>
+            <h3 class="text-sm font-medium">{m.catalog_item_options()}</h3>
             <OptionListEditor
-              label="Options"
+              label={m.catalog_item_options()}
               bind:options={form.draft.options}
               currency={catalog.currency}
               pickOne={!form.draft.multiSelect}
               errors={form.errorsUnder('options')}
-              addLabel="Add option"
-              example="Butter naan"
+              addLabel={m.catalog_add_option()}
+              example={m.catalog_example_butter_naan()}
             />
           </div>
           <!-- i18n PR 4: the group and its options in Hindi and Marathi. -->
@@ -191,7 +197,10 @@
             {#each ['hi', 'mr'] as const as locale (locale)}
               <Field.Root data-field={`translations.${locale}`}>
                 <Field.Label
-                  ><LanguageName text={m.catalog_tr_group_name({ language: slot('language') })} {locale} /></Field.Label
+                  ><LanguageName
+                    text={m.catalog_tr_group_name({ language: slot('language') })}
+                    {locale}
+                  /></Field.Label
                 >
                 <Input
                   lang={locale}
@@ -205,7 +214,9 @@
                 />
               </Field.Root>
             {/each}
-            <OptionTranslationFields lists={[{ label: m.catalog_tr_option_col(), options: form.draft.options }]} />
+            <OptionTranslationFields
+              lists={[{ label: m.catalog_tr_option_col(), options: form.draft.options }]}
+            />
           </section>
           {#if catalog.stock && group}
             <GroupOptionRecipes bind:this={optionRecipes} {catalog} {group} />
@@ -213,10 +224,12 @@
         </div>
         <Sheet.Footer class="border-t px-6 py-4">
           <Sheet.Close>
-            {#snippet child({ props })}<Button {...props} variant="ghost">Cancel</Button>{/snippet}
+            {#snippet child({ props })}<Button {...props} variant="ghost"
+                >{m.common_cancel()}</Button
+              >{/snippet}
           </Sheet.Close>
           <Button type="submit" loading={form.busy}>
-            {form.busy ? 'Saving…' : group ? 'Save' : 'Add group'}
+            {form.busy ? m.common_saving() : group ? m.common_save() : m.catalog_grp_add()}
           </Button>
         </Sheet.Footer>
       </form>
@@ -226,10 +239,10 @@
 
 <ConfirmDialog
   bind:open={discardOpen}
-  title="Discard the option recipe changes?"
-  description="The stock you set for this group's options hasn't been saved."
-  confirmLabel="Discard"
-  cancelLabel="Keep editing"
+  title={m.catalog_grp_discard_title()}
+  description={m.catalog_grp_discard_desc()}
+  confirmLabel={m.common_discard()}
+  cancelLabel={m.catalog_keep_editing()}
   tone="destructive"
   onConfirm={() => {
     discardOpen = false;

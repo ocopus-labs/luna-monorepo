@@ -33,6 +33,7 @@
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Segments (customers-brief §5.6): one hairline table with the rules in
@@ -80,7 +81,7 @@
     try {
       await deleteSegment(client, p.businessId, toDelete.id);
       await invalidateCampaigns(queryClient, p.businessId);
-      toast.success(`${toDelete.name} deleted`);
+      toast.success(m.campaigns_name_deleted({ name: toDelete.name }));
       toDelete = null;
     } catch (e) {
       error = toPresentedError(e).message;
@@ -93,28 +94,32 @@
   const deleteBody = $derived(
     toDelete
       ? toDelete.draftCampaigns > 0
-        ? `${toDelete.draftCampaigns === 1 ? 'A draft campaign uses' : `${toDelete.draftCampaigns} draft campaigns use`} this segment and will need a new audience. Customers aren’t affected.`
-        : 'Customers aren’t affected; only the saved rules go.'
+        ? m.campaigns_seg_delete_drafts({ count: toDelete.draftCampaigns })
+        : m.campaigns_seg_delete_plain()
       : '',
   );
 </script>
 
-<svelte:head><title>Segments · Campaigns{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title
+    >{p
+      ? m.campaigns_head_sub_business({
+          page: m.campaigns_tab_segments(),
+          business: p.businessName,
+        })
+      : m.campaigns_head_sub({ page: m.campaigns_tab_segments() })}</title
+  ></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else}
   <div class="flex flex-col gap-6 pb-40 sm:pb-8">
-    <CampaignsHeader
-      page={p}
-      {access}
-      current="segments"
-      lead="Saved groups of customers to send a campaign to."
-    >
+    <CampaignsHeader page={p} {access} current="segments" lead={m.campaigns_seg_lead()}>
       {#snippet actions()}
         {#if access.segments && access.createSegment}
           <Button onclick={() => (sheetOpen = true)} class="max-sm:hidden"
-            ><Icon name="plus" size={16} />New segment</Button
+            ><Icon name="plus" size={16} />{m.campaigns_seg_new()}</Button
           >
         {/if}
       {/snippet}
@@ -123,11 +128,12 @@
     {#if !access.segments}
       <CampaignsNotice page={p} {access} />
     {:else}
-      {#if error}<Alert tone="destructive" title="Couldn’t delete the segment">{error}</Alert>{/if}
+      {#if error}<Alert tone="destructive" title={m.campaigns_seg_delete_error()}>{error}</Alert
+        >{/if}
       <SectionView
         state={section}
-        noun="segments"
-        featureLabel="Campaigns"
+        noun={m.campaigns_noun_segments()}
+        featureLabel={m.campaigns_title()}
         {featureHref}
         onRetry={() => list.refetch()}
         retrying={list.isFetching}
@@ -147,13 +153,13 @@
           <EmptyState
             icon="audience"
             align="start"
-            title="No segments yet"
-            description={`Group customers by what they do: 5 or more orders, spent ${formatMoney(2000, p.currency)} or more, visited in the last 30 days, or a tag such as VIP. Then send a campaign to just them.`}
+            title={m.campaigns_seg_empty_title()}
+            description={m.campaigns_seg_empty_body({ amount: formatMoney(2000, p.currency) })}
           >
             {#snippet actions()}
               {#if access.createSegment}
                 <Button onclick={() => (sheetOpen = true)}
-                  ><Icon name="plus" size={16} />New segment</Button
+                  ><Icon name="plus" size={16} />{m.campaigns_seg_new()}</Button
                 >
               {/if}
             {/snippet}
@@ -162,15 +168,23 @@
         {#snippet data(d)}
           <div class="overflow-x-auto max-lg:hidden">
             <table class="w-full border-collapse text-[0.875rem]">
-              <caption class="sr-only">Segments</caption>
+              <caption class="sr-only">{m.campaigns_tab_segments()}</caption>
               <thead>
                 <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                  <th scope="col" class="py-2 pr-3 font-medium">Name</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Rules</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">Customers</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">Email reachable</th>
-                  <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden">Last refreshed</th>
-                  <th scope="col" class="py-2"><span class="sr-only">Actions</span></th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.common_name()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.campaigns_seg_rules()}</th>
+                  <th scope="col" class="py-2 pr-3 text-right font-medium"
+                    >{m.campaigns_customers()}</th
+                  >
+                  <th scope="col" class="py-2 pr-3 text-right font-medium"
+                    >{m.campaigns_seg_reachable()}</th
+                  >
+                  <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden"
+                    >{m.campaigns_seg_last_refreshed()}</th
+                  >
+                  <th scope="col" class="py-2"
+                    ><span class="sr-only">{m.campaigns_actions()}</span></th
+                  >
                 </tr>
               </thead>
               <tbody class="divide-y">
@@ -197,8 +211,8 @@
                         onclick={() => refresh(s)}
                         disabled={refreshing === s.id}
                         ><Icon name="refresh" size={16} />{refreshing === s.id
-                          ? 'Refreshing…'
-                          : 'Refresh'}</Button
+                          ? m.campaigns_refreshing()
+                          : m.campaigns_refresh()}</Button
                       >
                       <DropdownMenu.Root>
                         <DropdownMenu.Trigger>
@@ -206,7 +220,7 @@
                             <IconButton
                               {...props}
                               icon="more"
-                              label="More for {s.name}"
+                              label={m.campaigns_more_for({ name: s.name })}
                               variant="ghost"
                             />
                           {/snippet}
@@ -215,11 +229,11 @@
                           {#if access.create}
                             <DropdownMenu.Item
                               onSelect={() => goto(`${p.tenant}/campaigns/new?segment=${s.id}`)}
-                              >New campaign to this segment</DropdownMenu.Item
+                              >{m.campaigns_seg_new_campaign()}</DropdownMenu.Item
                             >
                           {/if}
                           <DropdownMenu.Item onSelect={() => (toDelete = s)}
-                            >Delete</DropdownMenu.Item
+                            >{m.common_delete()}</DropdownMenu.Item
                           >
                         </DropdownMenu.Content>
                       </DropdownMenu.Root>
@@ -229,7 +243,7 @@
               </tbody>
             </table>
           </div>
-          <ul class="divide-y border-y lg:hidden" aria-label="Segments">
+          <ul class="divide-y border-y lg:hidden" aria-label={m.campaigns_tab_segments()}>
             {#each d as s (s.id)}
               <li class="flex items-start justify-between gap-3 py-3">
                 <span class="flex min-w-0 flex-col gap-1">
@@ -239,7 +253,10 @@
                     >{rulesInWords(s.rules, p.currency)}</span
                   >
                   <span class="text-xs text-muted-foreground tabular-nums"
-                    >{formatCount(s.customerCount)} customers · {formatCount(s.emailReachableCount)} reachable</span
+                    >{m.campaigns_seg_counts_line({
+                      customers: formatCount(s.customerCount),
+                      reachable: formatCount(s.emailReachableCount),
+                    })}</span
                   >
                 </span>
                 <DropdownMenu.Root>
@@ -248,22 +265,23 @@
                       <IconButton
                         {...props}
                         icon="more"
-                        label="More for {s.name}"
+                        label={m.campaigns_more_for({ name: s.name })}
                         variant="ghost"
                       />
                     {/snippet}
                   </DropdownMenu.Trigger>
                   <DropdownMenu.Content align="end">
-                    <DropdownMenu.Item onSelect={() => refresh(s)}>Refresh counts</DropdownMenu.Item
+                    <DropdownMenu.Item onSelect={() => refresh(s)}
+                      >{m.campaigns_seg_refresh_counts()}</DropdownMenu.Item
                     >
                     {#if access.create}
                       <DropdownMenu.Item
                         onSelect={() => goto(`${p.tenant}/campaigns/new?segment=${s.id}`)}
-                        >New campaign to this segment</DropdownMenu.Item
+                        >{m.campaigns_seg_new_campaign()}</DropdownMenu.Item
                       >
                     {/if}
                     {#if access.createSegment}<DropdownMenu.Item onSelect={() => (toDelete = s)}
-                        >Delete</DropdownMenu.Item
+                        >{m.common_delete()}</DropdownMenu.Item
                       >{/if}
                   </DropdownMenu.Content>
                 </DropdownMenu.Root>
@@ -278,7 +296,7 @@
   {#if access.segments && access.createSegment}
     <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
       <Button class="w-full" size="lg" onclick={() => (sheetOpen = true)}
-        ><Icon name="plus" size={16} />New segment</Button
+        ><Icon name="plus" size={16} />{m.campaigns_seg_new()}</Button
       >
     </div>
     <SegmentSheet open={sheetOpen} page={p} {access} {client} onClose={() => (sheetOpen = false)} />
@@ -286,9 +304,9 @@
   {#if toDelete}
     <ConfirmDialog
       open={true}
-      title={`Delete ${toDelete.name}?`}
+      title={m.campaigns_delete_name({ name: toDelete.name })}
       description={deleteBody}
-      confirmLabel="Delete segment"
+      confirmLabel={m.campaigns_seg_delete()}
       tone="destructive"
       busy={deleting}
       onConfirm={remove}

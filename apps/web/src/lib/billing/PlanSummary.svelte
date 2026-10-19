@@ -3,6 +3,9 @@
   import { billingStatusView, type BusinessBilling, type Plan } from '@ocopus/client-core';
   import { gstSuffix } from './copy';
   import { summaryFacts, summaryPrice, type GstFlags } from './summary';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * This business's plan (PRD 18 BIL-FR-01, platform-admin §4), the billing
@@ -18,8 +21,13 @@
     actions?: Snippet;
   }
 
-  let { billing, plans = null, catalog = null, businessType = 'restaurant', actions }: Props =
-    $props();
+  let {
+    billing,
+    plans = null,
+    catalog = null,
+    businessType = 'restaurant',
+    actions,
+  }: Props = $props();
 
   const status = $derived(billingStatusView(billing));
   const gst = $derived(gstSuffix(catalog));
@@ -35,7 +43,7 @@
     <div class="flex flex-col gap-1.5">
       <div class="flex flex-wrap items-center gap-2.5">
         <h2 id="plan-summary-title" class="text-xs font-medium text-accent-panel-foreground/75">
-          Current plan
+          {m.billing_current_plan()}
         </h2>
         <span
           class="inline-flex h-6 items-center gap-1.5 rounded-full bg-accent-panel-foreground/15 px-2.5 text-xs font-medium"
@@ -57,12 +65,15 @@
       </p>
       <p class="pt-1 text-base text-accent-panel-foreground/80 tabular-nums">
         {#if price}
-          <span class="font-medium text-accent-panel-foreground">{price}</span> a month
+          <RichText text={m.billing_price_a_month({ price: slot('price') })}
+            >{#snippet part()}<span class="font-medium text-accent-panel-foreground">{price}</span
+              >{/snippet}</RichText
+          >
           {#if gst}<span class="block text-sm text-accent-panel-foreground/70">{gst}</span>{/if}
         {:else if billing.entitled === 'trial' || billing.entitled === 'comp'}
-          No charge for now
+          {m.billing_no_charge_now()}
         {:else}
-          No charge
+          {m.billing_no_charge()}
         {/if}
       </p>
     </div>

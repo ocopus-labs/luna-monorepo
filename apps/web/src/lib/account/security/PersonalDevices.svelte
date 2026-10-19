@@ -9,6 +9,7 @@
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import { DEVICE_PLATFORM_LABELS } from '@ocopus/domain/browser';
   import { Badge, Button, ErrorState, Icon, Skeleton } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import { browserStaffClient } from '$lib/session/staff';
 
@@ -41,15 +42,20 @@
 
   function meta(d: DeviceRow): string {
     const parts = [DEVICE_PLATFORM_LABELS[d.platform]];
-    if (d.appVersion) parts.push(`app ${d.appVersion}`);
-    if (d.revokedAt) parts.push(`removed ${formatRelative(d.revokedAt)}`);
-    else parts.push(d.lastSeenAt ? `active ${formatRelative(d.lastSeenAt)}` : 'not seen yet');
+    if (d.appVersion) parts.push(m.account_phones_app_version({ version: d.appVersion }));
+    if (d.revokedAt) parts.push(m.account_phones_removed_when({ when: formatRelative(d.revokedAt) }));
+    else
+      parts.push(
+        d.lastSeenAt
+          ? m.account_phones_active_when({ when: formatRelative(d.lastSeenAt) })
+          : m.account_phones_not_seen(),
+      );
     return parts.join(' · ');
   }
 </script>
 
 {#if section.current.status === 'loading'}
-  <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label="Loading your phones">
+  <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label={m.account_phones_loading()}>
     <li class="flex items-center gap-4 py-3.5">
       <Skeleton class="size-9 rounded-lg" />
       <div class="flex flex-1 flex-col gap-2">
@@ -61,19 +67,19 @@
 {:else if section.current.status === 'error'}
   <ErrorState
     level={3}
-    title="Couldn’t load your phones"
+    title={m.account_phones_load_failed()}
     message={section.current.error.message}
     onRetry={() => devices.refetch()}
     retrying={devices.isFetching}
   />
 {:else if section.current.status === 'empty'}
   <p class="text-sm text-muted-foreground">
-    No phones yet. Sign in on the Android app and it shows up here.
+    {m.account_phones_none()}
   </p>
 {:else}
   <ul
     class="flex flex-col divide-y border-y"
-    aria-label="Your phones"
+    aria-label={m.account_phones_list()}
     data-testid="personal-devices"
   >
     {#each devices.data?.devices ?? [] as d (d.id)}
@@ -87,7 +93,7 @@
           <p class="text-sm text-muted-foreground">{meta(d)}</p>
         </div>
         {#if d.revokedAt}
-          <Badge>Removed</Badge>
+          <Badge>{m.account_phones_removed()}</Badge>
         {:else}
           <Button
             variant="ghost"
@@ -97,7 +103,7 @@
               confirmOpen = true;
             }}
           >
-            Remove
+            {m.common_remove()}
           </Button>
         {/if}
       </li>
@@ -107,10 +113,12 @@
 
 <ConfirmDialog
   bind:open={confirmOpen}
-  title="Remove {target?.name ?? 'this phone'}?"
-  description="It is signed out now and forgets its key. Signing in on it again adds it back."
-  confirmLabel="Remove phone"
-  busyLabel="Removing…"
+  title={target?.name
+    ? m.account_phones_remove_title({ name: target.name })
+    : m.account_phones_remove_title_this()}
+  description={m.account_phones_remove_body()}
+  confirmLabel={m.account_phones_remove_confirm()}
+  busyLabel={m.account_removing()}
   tone="destructive"
   onConfirm={remove}
 />

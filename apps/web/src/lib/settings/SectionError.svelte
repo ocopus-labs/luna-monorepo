@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { ErrorState } from '@ocopus/ui';
 
   /**
@@ -6,6 +7,7 @@
    * form, so nothing can be saved over the real values.
    */
   interface Props {
+    /** A translated noun ("the business details"), placed into a sentence. */
     what: string;
     message: string;
     onRetry: () => void;
@@ -18,8 +20,8 @@
 <div data-testid="section-error">
   <ErrorState
     level={3}
-    title="Couldn't load {what}"
-    message="{message} Saving is off until it loads."
+    title={m.settings_section_error_title({ what })}
+    message={m.settings_section_error_body({ message })}
     {onRetry}
     {retrying}
     class="items-start text-left"

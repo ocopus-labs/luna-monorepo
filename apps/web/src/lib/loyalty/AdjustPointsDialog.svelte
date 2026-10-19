@@ -18,6 +18,9 @@
     Textarea,
     toast,
   } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
 
   /**
    * Adjust points (customers-brief §5.2, §8; M+): add or remove points with a
@@ -69,13 +72,11 @@
   const n = $derived(/^\d+$/.test(amount.trim()) ? Number(amount.trim()) : NaN);
   const amountError = $derived.by(() => {
     if (!touched) return null;
-    if (!Number.isInteger(n) || n < 1) return 'Enter a whole number of points, 1 or more.';
-    if (n > 1_000_000) return 'Up to 10,00,000 points at a time.';
+    if (!Number.isInteger(n) || n < 1) return m.loyalty_adj_err_whole();
+    if (n > 1_000_000) return m.loyalty_adj_err_max();
     return null;
   });
-  const reasonError = $derived(
-    touched && !reason.trim() ? 'Say why, so the history explains it.' : null,
-  );
+  const reasonError = $derived(touched && !reason.trim() ? m.loyalty_adj_err_reason() : null);
   const signed = $derived(Number.isInteger(n) && n > 0 ? (direction === 'add' ? n : -n) : null);
 
   async function submit(event: SubmitEvent) {
@@ -93,10 +94,12 @@
       });
       await invalidateLoyalty(queryClient, businessId, customerId);
       open = false;
-      toast.success(`${formatPoints(signed, { signed: true })} for ${customerName}`);
+      toast.success(
+        m.loyalty_adj_toast({ points: formatPoints(signed, { signed: true }), name: customerName }),
+      );
     } catch (e) {
       if (e instanceof ApiError && e.code === 'LOYALTY_ADJUST_NEGATIVE') {
-        pointsError = `That would take the balance below zero. ${customerName} has ${formatPoints(balance)}.`;
+        pointsError = m.loyalty_adj_negative({ name: customerName, points: formatPoints(balance) });
       } else {
         error = toPresentedError(e).message;
       }
@@ -110,26 +113,26 @@
   <Dialog.Content class="max-w-md">
     <form class="flex flex-col gap-5" onsubmit={submit} novalidate>
       <Dialog.Header>
-        <Dialog.Title>Adjust points</Dialog.Title>
+        <Dialog.Title>{m.loyalty_adjust_points()}</Dialog.Title>
         <Dialog.Description>
-          {customerName} · {formatPoints(balance)} now. Lifetime points and the tier don’t change.
+          {m.loyalty_adj_desc({ name: customerName, points: formatPoints(balance) })}
         </Dialog.Description>
       </Dialog.Header>
 
       <Field.Root>
-        <Field.Label>Change</Field.Label>
+        <Field.Label>{m.loyalty_adj_change()}</Field.Label>
         <SegmentedControl
           bind:value={() => direction, (v) => (direction = v === 'remove' ? 'remove' : 'add')}
           options={[
-            { value: 'add', label: '+ Add points' },
-            { value: 'remove', label: '− Remove points' },
+            { value: 'add', label: m.loyalty_adj_add() },
+            { value: 'remove', label: m.loyalty_adj_remove() },
           ]}
           block
         />
       </Field.Root>
 
       <Field.Root invalid={!!(amountError || pointsError)} required>
-        <Field.Label>Points</Field.Label>
+        <Field.Label>{m.loyalty_points()}</Field.Label>
         <Input
           bind:value={amount}
           inputmode="numeric"
@@ -141,24 +144,33 @@
       </Field.Root>
 
       <Field.Root invalid={!!reasonError} required>
-        <Field.Label>Reason</Field.Label>
-        <Textarea bind:value={reason} rows={2} maxlength={200} placeholder="Goodwill: long wait" />
-        <Field.Description>Shown in the history.</Field.Description>
+        <Field.Label>{m.common_reason()}</Field.Label>
+        <Textarea
+          bind:value={reason}
+          rows={2}
+          maxlength={200}
+          placeholder={m.loyalty_adj_reason_placeholder()}
+        />
+        <Field.Description>{m.loyalty_adj_reason_hint()}</Field.Description>
         <Field.Error message={reasonError ?? undefined} />
       </Field.Root>
 
       {#if signed !== null}
         <p class="text-sm text-muted-foreground tabular-nums" role="status">
-          This records <span class="font-medium text-foreground"
-            >{formatPoints(signed, { signed: true })}</span
-          > as an adjustment.
+          <RichText text={m.loyalty_adj_records({ points: slot('points') })}
+            >{#snippet part()}<span class="font-medium text-foreground"
+                >{formatPoints(signed ?? 0, { signed: true })}</span
+              >{/snippet}</RichText
+          >
         </p>
       {/if}
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
 
       <Dialog.Footer>
-        <Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
-        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Adjust points'}</Button>
+        <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+        <Button type="submit" disabled={busy}
+          >{busy ? m.common_saving() : m.loyalty_adjust_points()}</Button
+        >
       </Dialog.Footer>
     </form>
   </Dialog.Content>

@@ -18,6 +18,9 @@
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { ADJUST_REASONS, WASTE_REASONS } from '@ocopus/domain/browser';
   import { Alert, Button, Dialog, Field, MoneyInput, Select, Textarea, toast } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import QtyUnitField from './QtyUnitField.svelte';
   import { reasonLabel, type MovementKind } from './format';
 
@@ -107,13 +110,15 @@
   const qtyError = $derived.by(() => {
     if (!touched) return null;
     if (!preview)
-      return kind === 'adjust' ? 'Enter what is on the shelf now.' : 'Enter a quantity.';
-    if (kind !== 'adjust' && preview.delta === '0.000') return 'Enter a quantity above zero.';
+      return kind === 'adjust' ? m.inv_move_err_shelf_now() : m.inv_err_enter_quantity();
+    if (kind !== 'adjust' && preview.delta === '0.000') return m.inv_err_quantity_above_zero();
     return null;
   });
-  const reasonError = $derived(touched && kind !== 'add' && !reason ? 'Pick a reason.' : null);
+  const reasonError = $derived(
+    touched && kind !== 'add' && !reason ? m.inv_err_pick_reason() : null,
+  );
   const noteError = $derived(
-    touched && reason === 'other' && !note.trim() ? 'Say what happened.' : null,
+    touched && reason === 'other' && !note.trim() ? m.inv_err_say_what_happened() : null,
   );
   const wasteValue = $derived(
     seeCost && kind === 'waste' && preview
@@ -122,7 +127,11 @@
   );
 
   const title = $derived(
-    kind === 'add' ? 'Add stock' : kind === 'waste' ? 'Log waste' : 'Adjust on hand',
+    kind === 'add'
+      ? m.inv_add_stock()
+      : kind === 'waste'
+        ? m.inv_log_waste()
+        : m.inv_adjust_on_hand(),
   );
   const show = (base: string) => formatQuantity(base, item.baseUnit, item.displayUnit);
 
@@ -146,14 +155,14 @@
       open = false;
       toast.success(
         result.movement
-          ? `${item.name}: ${show(result.item.stockBase)} on hand`
-          : `${item.name} already had that on hand`,
+          ? `${item.name}: ${m.inv_on_hand_qty({ qty: show(result.item.stockBase) })}`
+          : m.inv_move_already_on_hand({ name: item.name }),
       );
     } catch (e) {
       if (e instanceof ApiError && e.code === 'STOCK_WOULD_GO_NEGATIVE') {
         const onHand =
           (e.details as { onHandBase?: string } | undefined)?.onHandBase ?? item.stockBase;
-        error = `Only ${show(onHand)} on hand. Count it first if the shelf has more.`;
+        error = m.inv_move_only_on_hand({ qty: show(onHand) });
       } else {
         error = toPresentedError(e).message;
       }
@@ -169,12 +178,16 @@
       <Dialog.Header>
         <Dialog.Title>{title}</Dialog.Title>
         <Dialog.Description>
-          {item.name} · {show(item.stockBase)} on hand
+          {item.name} · {m.inv_on_hand_qty({ qty: show(item.stockBase) })}
         </Dialog.Description>
       </Dialog.Header>
 
       <QtyUnitField
-        label={kind === 'adjust' ? 'Set on hand to' : kind === 'waste' ? 'Thrown away' : 'Quantity'}
+        label={kind === 'adjust'
+          ? m.inv_move_set_on_hand_to()
+          : kind === 'waste'
+            ? m.inv_move_thrown_away()
+            : m.inv_quantity()}
         bind:qty
         bind:unit
         {units}
@@ -185,26 +198,28 @@
 
       {#if kind === 'add' && canCost}
         <Field.Root>
-          <Field.Label>Cost per {units.find((u) => u.value === unit)?.label ?? unit}</Field.Label>
+          <Field.Label
+            >{m.inv_cost_per({
+              unit: units.find((u) => u.value === unit)?.label ?? unit,
+            })}</Field.Label
+          >
           <MoneyInput
             bind:value={() => cost, (v) => ((cost = v), (costEdited = true))}
             {currency}
           />
-          <Field.Description
-            >Updates the average cost. Leave it if you don’t know.</Field.Description
-          >
+          <Field.Description>{m.inv_move_cost_help()}</Field.Description>
         </Field.Root>
       {/if}
 
       {#if kind !== 'add'}
         <Field.Root invalid={!!reasonError} required>
-          <Field.Label>Reason</Field.Label>
-          <Select bind:value={reason} options={reasons} placeholder="Pick a reason" />
+          <Field.Label>{m.common_reason()}</Field.Label>
+          <Select bind:value={reason} options={reasons} placeholder={m.inv_pick_reason()} />
           <Field.Error message={reasonError ?? undefined} />
         </Field.Root>
       {/if}
       <Field.Root invalid={!!noteError} required={reason === 'other'}>
-        <Field.Label>Note{reason === 'other' ? '' : ' (optional)'}</Field.Label>
+        <Field.Label>{reason === 'other' ? m.common_note() : m.inv_note_optional()}</Field.Label>
         <Textarea bind:value={note} rows={2} maxlength={500} />
         <Field.Error message={noteError ?? undefined} />
       </Field.Root>
@@ -212,9 +227,11 @@
       {#if preview}
         <p class="text-sm leading-6 text-muted-foreground tabular-nums" role="status">
           {#if kind === 'adjust'}
-            This records <span class="font-medium text-foreground"
-              >{signedQuantity(preview.delta, item.baseUnit, item.displayUnit)}</span
-            > as an adjustment. For a full correction, start a count.
+            <RichText text={m.inv_move_adjust_preview_rich({ qty: slot('qty') })}
+              >{#snippet part()}<span class="font-medium text-foreground"
+                  >{signedQuantity(preview.delta, item.baseUnit, item.displayUnit)}</span
+                >{/snippet}</RichText
+            >
           {:else}
             {show(item.stockBase)} →
             <span class="font-medium text-foreground">{show(preview.after)}</span>
@@ -225,7 +242,9 @@
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
 
       <Dialog.Footer>
-        <Button variant="outline" size="touch" onclick={() => (open = false)}>Cancel</Button>
+        <Button variant="outline" size="touch" onclick={() => (open = false)}
+          >{m.common_cancel()}</Button
+        >
         <Button
           type="submit"
           size="touch"
@@ -233,12 +252,12 @@
           disabled={busy}
         >
           {busy
-            ? 'Saving…'
+            ? m.common_saving()
             : kind === 'add'
-              ? 'Add stock'
+              ? m.inv_add_stock()
               : kind === 'waste'
-                ? 'Log waste'
-                : 'Save'}
+                ? m.inv_log_waste()
+                : m.common_save()}
         </Button>
       </Dialog.Footer>
     </form>

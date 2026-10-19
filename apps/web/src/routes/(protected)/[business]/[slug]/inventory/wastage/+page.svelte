@@ -29,6 +29,7 @@
   import { BarList, type BarListItem } from '@ocopus/ui/charts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import { reasonLabel } from '$lib/inventory/format';
   import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
@@ -92,15 +93,15 @@
     access?.seeCost
       ? {
           id: 'value',
-          label: 'Waste',
+          label: m.inv_move_waste(),
           value: r?.totalValue ? formatMoney(r.totalValue, cur) : null,
-          hint: r ? `${r.total} entr${r.total === 1 ? 'y' : 'ies'}` : null,
+          hint: r ? m.inv_entries({ count: r.total }) : null,
         }
       : {
           id: 'count',
-          label: 'Waste logged',
+          label: m.inv_waste_logged(),
           value: r ? String(r.total) : null,
-          hint: 'entries',
+          hint: m.inv_entries_word(),
         },
   );
   const top = $derived((r?.byReason ?? []).slice(0, 3));
@@ -109,7 +110,7 @@
       id: g.reasonCode,
       label: reasonLabel(g.reasonCode),
       value: access?.seeCost && g.value ? formatMoney(g.value, cur) : String(g.count),
-      hint: access?.seeCost ? `${g.count} entr${g.count === 1 ? 'y' : 'ies'}` : null,
+      hint: access?.seeCost ? m.inv_entries({ count: g.count }) : null,
     })),
   );
   const TONES = [1, 2, 3, 4, 5, 6, 7, 8] as const;
@@ -120,7 +121,7 @@
       value: access?.seeCost ? chartNumber(g.value) : g.count,
       display: access?.seeCost && g.value ? formatMoney(g.value, cur) : String(g.count),
       tone: TONES[i % TONES.length]!,
-      hint: access?.seeCost ? `${g.count} entr${g.count === 1 ? 'y' : 'ies'}` : null,
+      hint: access?.seeCost ? m.inv_entries({ count: g.count }) : null,
     })),
   );
   const reasonTotal = $derived(
@@ -132,7 +133,10 @@
     `${shortDay(dateKey(iso, { timeZone: p?.timezone }))}, ${formatTime(iso, { timeZone: p?.timezone })}`;
 </script>
 
-<svelte:head><title>Wastage · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title>{m.inv_tab_wastage()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
+  ></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
@@ -141,8 +145,8 @@
     page={p}
     {access}
     current="wastage"
-    title="Wastage"
-    lead="What was thrown away."
+    title={m.inv_tab_wastage()}
+    lead={m.inv_waste_lead_short()}
   />
   {#if access.reason === 'plan'}
     <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
@@ -150,20 +154,20 @@
     <StateNotice
       icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
       title={access.reason === 'feature_disabled'
-        ? 'Inventory is turned off'
-        : 'You can’t open wastage'}
+        ? m.inv_off_title()
+        : m.inv_waste_forbidden_title()}
       body={access.reason === 'feature_disabled'
-        ? 'Turn on Inventory in Settings → Features.'
-        : `Your role in ${p.businessName} doesn’t include stock.`}
+        ? m.inv_off_body_short()
+        : m.inv_forbidden_body_short({ business: p.businessName })}
     />
   {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader page={p} {access} current="wastage" lead="What was thrown away, and why.">
+    <InventoryHeader page={p} {access} current="wastage" lead={m.inv_waste_lead()}>
       {#snippet actions()}
         {#if access.move}
           <Button onclick={() => (logging = true)} class="max-sm:hidden"
-            ><Icon name="trash" size={16} />Log waste</Button
+            ><Icon name="trash" size={16} />{m.inv_log_waste()}</Button
           >
         {/if}
       {/snippet}
@@ -195,14 +199,14 @@
 
     <SectionView
       state={section}
-      noun="the wastage log"
-      featureLabel="Inventory"
+      noun={m.inv_noun_wastage_log()}
+      featureLabel={m.inv_title()}
       onRetry={() => report.refetch()}
       retrying={report.isFetching}
     >
       {#snippet loading()}
         <div class="flex flex-col gap-8">
-          <FigureStrip label="Wastage" loading {lead} figures={[]} />
+          <FigureStrip label={m.inv_tab_wastage()} loading {lead} figures={[]} />
           <div class="divide-y border-y">
             {#each [0, 1, 2, 3, 4] as i (i)}
               <div class="flex items-center gap-4 py-4">
@@ -217,40 +221,49 @@
       {#snippet empty()}{/snippet}
       {#snippet data(d)}
         <div class={cn('flex flex-col gap-10', report.isFetching && 'opacity-70')}>
-          <FigureStrip label="Wastage, {label}" loading={false} {lead} {figures} />
+          <FigureStrip label={m.inv_waste_strip({ label })} loading={false} {lead} {figures} />
           {#if d.total === 0}
             <EmptyState
               icon="inventory"
               align="start"
-              title="No waste logged {label.toLowerCase()}"
-              description="Log what's thrown away (spoiled, burnt, dropped) so the variance report can tell waste from loss."
+              title={m.inv_waste_empty_title({ period: label.toLowerCase() })}
+              description={m.inv_waste_empty_desc()}
             >
               {#snippet actions()}
                 {#if access.move}<Button variant="outline" onclick={() => (logging = true)}
-                    >Log waste</Button
+                    >{m.inv_log_waste()}</Button
                   >{/if}
               {/snippet}
             </EmptyState>
           {:else}
             <div class="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,20rem)_1fr]">
               <section aria-labelledby="reason-h" class="flex min-w-0 flex-col gap-3">
-                <h2 id="reason-h" class="text-base font-semibold text-foreground">By reason</h2>
-                <BarList label="Waste by reason, {label}" items={reasons} total={reasonTotal} />
+                <h2 id="reason-h" class="text-base font-semibold text-foreground">
+                  {m.inv_by_reason()}
+                </h2>
+                <BarList
+                  label={m.inv_waste_by_reason_label({ label })}
+                  items={reasons}
+                  total={reasonTotal}
+                />
               </section>
               <section aria-labelledby="log-h" class="flex min-w-0 flex-col gap-3">
-                <h2 id="log-h" class="text-base font-semibold text-foreground">Log</h2>
+                <h2 id="log-h" class="text-base font-semibold text-foreground">{m.inv_log()}</h2>
                 <div class="overflow-x-auto max-md:hidden">
                   <table class="w-full border-collapse text-[0.875rem]">
-                    <caption class="sr-only">Waste logged, newest first</caption>
+                    <caption class="sr-only">{m.inv_waste_caption()}</caption>
                     <thead>
                       <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                        <th scope="col" class="py-2 pr-3 font-medium">Time</th>
-                        <th scope="col" class="py-2 pr-3 font-medium">Item</th>
-                        <th scope="col" class="py-2 pr-3 text-right font-medium">Qty</th>
-                        <th scope="col" class="py-2 pr-3 font-medium">Reason</th>
-                        <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden">By</th>
+                        <th scope="col" class="py-2 pr-3 font-medium">{m.inv_time()}</th>
+                        <th scope="col" class="py-2 pr-3 font-medium">{m.inv_item()}</th>
+                        <th scope="col" class="py-2 pr-3 text-right font-medium"
+                          >{m.inv_qty_placeholder()}</th
+                        >
+                        <th scope="col" class="py-2 pr-3 font-medium">{m.common_reason()}</th>
+                        <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden">{m.inv_by()}</th
+                        >
                         {#if access.seeCost}<th scope="col" class="py-2 text-right font-medium"
-                            >Value</th
+                            >{m.inv_value()}</th
                           >{/if}
                       </tr>
                     </thead>
@@ -272,7 +285,7 @@
                                 size="sm"
                                 class="px-0 text-foreground"
                                 href={`${p.tenant}/orders/${w.orderId}`}
-                                >Order {w.orderNumber ?? ''}</Button
+                                >{m.inv_move_order({ number: w.orderNumber ?? '' })}</Button
                               >
                             {/if}
                             {#if w.note}<span class="block text-xs">{w.note}</span>{/if}
@@ -290,7 +303,7 @@
                     </tbody>
                   </table>
                 </div>
-                <ul class="divide-y border-y md:hidden" aria-label="Waste logged">
+                <ul class="divide-y border-y md:hidden" aria-label={m.inv_waste_logged()}>
                   {#each d.rows as w (w.id)}
                     <li class="flex items-start justify-between gap-3 py-3">
                       <span class="flex min-w-0 flex-col gap-1">
@@ -299,7 +312,7 @@
                         >
                         <span class="text-xs text-muted-foreground"
                           >{w.reasonCode ? reasonLabel(w.reasonCode) : '—'}{w.orderNumber
-                            ? ` · order ${w.orderNumber}`
+                            ? ` · ${m.inv_order_lower({ number: w.orderNumber })}`
                             : ''} · {clock(w.performedAt)}</span
                         >
                       </span>
@@ -314,10 +327,14 @@
                 {#if d.total > PAGE_SIZE}
                   <nav
                     class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-                    aria-label="Pages"
+                    aria-label={m.inv_pages()}
                   >
                     <span class="tabular-nums" role="status"
-                      >{(pageNo - 1) * PAGE_SIZE + 1}–{Math.min(d.total, pageNo * PAGE_SIZE)} of {d.total}</span
+                      >{m.inv_range_of({
+                        first: (pageNo - 1) * PAGE_SIZE + 1,
+                        last: Math.min(d.total, pageNo * PAGE_SIZE),
+                        total: d.total,
+                      })}</span
                     >
                     <span class="flex gap-2">
                       <Button
@@ -325,14 +342,14 @@
                         size="sm"
                         disabled={pageNo <= 1}
                         href={`?from=${period.from}&to=${period.to}&page=${pageNo - 1}`}
-                        ><Icon name="chevron-left" size={16} />Previous</Button
+                        ><Icon name="chevron-left" size={16} />{m.inv_previous()}</Button
                       >
                       <Button
                         variant="outline"
                         size="sm"
                         disabled={pageNo * PAGE_SIZE >= d.total}
                         href={`?from=${period.from}&to=${period.to}&page=${pageNo + 1}`}
-                        >Next<Icon name="chevron-right" size={16} /></Button
+                        >{m.inv_next()}<Icon name="chevron-right" size={16} /></Button
                       >
                     </span>
                   </nav>
@@ -348,7 +365,7 @@
   {#if access.move}
     <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
       <Button class="w-full" size="touch" onclick={() => (logging = true)}
-        ><Icon name="trash" size={16} />Log waste</Button
+        ><Icon name="trash" size={16} />{m.inv_log_waste()}</Button
       >
     </div>
     <WasteQuickDialog

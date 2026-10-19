@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     dailySummaryKeys,
     fetchDailySummaryPreview,
     toPresentedError,
+    uiDateLocale,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { untrack } from 'svelte';
@@ -64,8 +66,9 @@
 
   const dayLabel = (key: string) => {
     const d = new Date(`${key}T00:00:00Z`);
-    const wd = d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
-    const dm = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    const locale = uiDateLocale();
+    const wd = d.toLocaleDateString(locale, { weekday: 'short', timeZone: 'UTC' });
+    const dm = d.toLocaleDateString(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
     return `${wd} ${dm}`;
   };
 </script>
@@ -73,9 +76,9 @@
 <Dialog.Root bind:open>
   <Dialog.Content class="max-w-[34rem]" data-testid="summary-preview">
     <Dialog.Header>
-      <Dialog.Title>Preview</Dialog.Title>
+      <Dialog.Title>{m.settings_notif_preview()}</Dialog.Title>
       <Dialog.Description>
-        The summary for a business day, as it would arrive at {clockLabel(sendAt)} the next morning.
+        {m.settings_notif_preview_desc({ time: clockLabel(sendAt) })}
       </Dialog.Description>
     </Dialog.Header>
 
@@ -83,28 +86,32 @@
       <SegmentedControl
         options={[
           { value: 'whatsapp', label: 'WhatsApp', icon: 'messages', disabled: !whatsappOnPlan },
-          { value: 'email', label: 'Email', icon: 'mail' },
+          { value: 'email', label: m.settings_general_email(), icon: 'mail' },
         ]}
         value={tab}
         onValueChange={(v) => (tab = v as 'whatsapp' | 'email')}
       />
-      <div class="flex items-center gap-1" role="group" aria-label="Business day">
+      <div
+        class="flex items-center gap-1"
+        role="group"
+        aria-label={m.settings_notif_business_day()}
+      >
         <IconButton
           icon="chevron-left"
-          label="Day before"
+          label={m.settings_notif_day_before()}
           variant="ghost"
           disabled={shown <= oldest}
           onclick={() => (day = shift(shown, -1))}
         />
         <span class="min-w-32 text-center text-sm font-medium tabular-nums" aria-live="polite">
-          {shown === yesterday ? 'Yesterday' : dayLabel(shown)}
+          {shown === yesterday ? m.settings_notif_yesterday() : dayLabel(shown)}
           {#if shown === yesterday}<span class="font-normal text-muted-foreground">
               · {dayLabel(shown)}</span
             >{/if}
         </span>
         <IconButton
           icon="chevron-right"
-          label="Day after"
+          label={m.settings_notif_day_after()}
           variant="ghost"
           disabled={shown >= yesterday}
           onclick={() => (day = shift(shown, 1))}
@@ -115,7 +122,7 @@
     {#if preview.isError}
       <ErrorState
         level={3}
-        title="Couldn’t build the preview"
+        title={m.settings_notif_preview_error()}
         message={toPresentedError(preview.error).message}
         onRetry={() => preview.refetch()}
         retrying={preview.isFetching}
@@ -123,33 +130,32 @@
       />
     {:else if !preview.data}
       <div class="flex flex-col gap-3 rounded-2xl bg-muted p-4" aria-busy="true">
-        <span class="sr-only">Loading the preview…</span>
+        <span class="sr-only">{m.settings_notif_preview_loading()}</span>
         <Skeleton class="h-4 w-48" />
         {#each [0, 1, 2, 3, 4, 5, 6] as i (i)}<Skeleton class="h-4 w-full max-w-80" />{/each}
       </div>
     {:else if preview.data.kind === 'closed'}
       <Alert tone="info">
-        Nothing is sent for {preview.data.dayLabel}: your opening hours mark that day as closed.
+        {m.settings_notif_closed_day({ day: preview.data.dayLabel })}
       </Alert>
     {:else if tab === 'whatsapp'}
       <MessageBubble
         text={preview.data.whatsappText}
         button={preview.data.buttonLabel}
         time={clockLabel(sendAt)}
-        sender="Daily summary · {ws.name}"
+        sender={m.settings_notif_sender({ name: ws.name })}
       />
       <p class="text-xs text-muted-foreground">
-        Lines you switched off, or with nothing to say, show as a dash: WhatsApp sends the same
-        template every day.
+        {m.settings_notif_dash_hint()}
       </p>
     {:else}
       <div class="flex flex-col gap-2">
         <p class="text-sm">
-          <span class="text-muted-foreground">Subject</span>
+          <span class="text-muted-foreground">{m.settings_notif_subject()}</span>
           <span class="font-medium">{preview.data.emailSubject}</span>
         </p>
         <iframe
-          title="Email preview"
+          title={m.settings_notif_email_preview()}
           srcdoc={preview.data.emailHtml}
           sandbox=""
           class="h-[28rem] w-full rounded-xl border bg-card"
@@ -158,7 +164,7 @@
     {/if}
 
     <Dialog.Footer>
-      <Button variant="outline" onclick={() => (open = false)}>Close</Button>
+      <Button variant="outline" onclick={() => (open = false)}>{m.common_close()}</Button>
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>

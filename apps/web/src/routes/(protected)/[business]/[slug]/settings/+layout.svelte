@@ -1,5 +1,6 @@
 <script lang="ts">
   import { launchEssentials, type Essential } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { Button, Icon, Sheet } from '@ocopus/ui';
   import { goto, pushState } from '$app/navigation';
   import { page } from '$app/state';
@@ -83,36 +84,36 @@
     if (reason === 'feature_disabled' || reason === 'feature_unavailable_for_type') {
       return {
         icon: 'lock' as const,
-        title: `${label} is turned off`,
+        title: m.settings_layout_off_title({ section: label }),
         body: access.sections.features.write
-          ? 'Turn the feature on in Features to set it up here.'
-          : 'An owner can turn it on in Features.',
+          ? m.settings_layout_off_body_owner()
+          : m.settings_layout_off_body_other(),
         href: access.sections.features.read ? `${ws.base}/features` : null,
-        action: 'Open Features',
+        action: m.settings_layout_open_features(),
       };
     }
     if (reason === 'plan') {
       return {
         icon: 'lock' as const,
-        title: `${label} isn't on your plan`,
+        title: m.settings_layout_plan_title({ section: label }),
         body: access.isOwner
-          ? 'Compare the plans to see which one adds it.'
-          : "The owner's plan doesn't include it. Ask them to upgrade.",
+          ? m.settings_layout_plan_body_owner()
+          : m.settings_layout_plan_body_other(),
         href: access.isOwner ? `${ws.base}/billing` : null,
-        action: 'See plans',
+        action: m.settings_see_plans(),
       };
     }
     return {
       icon: 'forbidden' as const,
-      title: `You can't open ${label.toLowerCase()}`,
+      title: m.settings_layout_forbidden_title({ section: label.toLowerCase() }),
       body:
         current.id === 'api-keys'
-          ? 'API keys are managed by the owner and managers.'
+          ? m.settings_api_keys_role_only()
           : current.id === 'devices'
-            ? 'Devices are paired and removed by the owner and managers.'
-          : "Your role in this business doesn't include this section. Ask an owner if you need access.",
+            ? m.settings_layout_forbidden_devices()
+            : m.settings_layout_forbidden_role(),
       href: `${ws.base}${groups[0]?.items[0]?.path ?? ''}`,
-      action: 'Open settings',
+      action: m.settings_layout_open_settings(),
     };
   });
 
@@ -137,10 +138,10 @@
        (brief §5.10), so that one page opens with the rail it shares. -->
   <StateNotice
     icon="forbidden"
-    title="Settings are for owners and managers"
-    body="Your role in this business doesn't include settings. Ask an owner if you need to change something."
+    title={m.settings_layout_staff_title()}
+    body={m.settings_layout_staff_body()}
     href={ws.tenant}
-    action="Back to the business"
+    action={m.settings_layout_back()}
   />
 {:else}
   <div
@@ -164,7 +165,7 @@
         >
           <span class="flex items-center gap-2">
             <Icon name="settings" size={20} />
-            <span>Settings</span>
+            <span>{m.nav_settings()}</span>
             {#if current}
               <span class="text-muted-foreground" aria-hidden="true">·</span>
               <span>{current.label}</span>
@@ -191,7 +192,7 @@
   <Sheet.Root bind:open={() => sheetOpen, setSheet}>
     <Sheet.Content side="bottom" class="gap-4 px-3 pt-4">
       <Sheet.Header class="px-2 pr-12">
-        <Sheet.Title>Settings</Sheet.Title>
+        <Sheet.Title>{m.nav_settings()}</Sheet.Title>
         <Sheet.Description>{ws.name}</Sheet.Description>
       </Sheet.Header>
       <div class="min-h-0 overflow-y-auto pb-6">
@@ -201,7 +202,7 @@
           active={current?.id ?? null}
           {essentials}
           {marks}
-          label="Settings sections"
+          label={m.settings_layout_sections()}
           onNavigate={navigateFromSheet}
         />
       </div>

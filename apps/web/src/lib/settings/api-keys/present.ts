@@ -8,6 +8,7 @@ import {
 } from '@ocopus/client-core';
 import { ApiError, toPresentedError } from '@ocopus/client-core';
 import type { ApiKeyCatalogue } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * Words for the API-keys page (ai-assistant-api-keys brief §5.12–5.16): the
@@ -25,10 +26,10 @@ export function accessSummary(
   scopeLabel: (id: string) => string,
 ): string {
   const areas = key.scopes.filter((s) => s !== 'destructive');
-  const level = key.access === 'write' ? 'Read and write' : 'Read only';
+  const level = key.access === 'write' ? m.settings_keys_read_write() : m.settings_keys_read_only();
   if (areas.length === 0) return level;
   if (areas.length <= 2) return `${level} · ${areas.map(scopeLabel).join(', ')}`;
-  return `${level} · ${areas.length} areas`;
+  return m.settings_keys_access_areas({ level, count: areas.length });
 }
 
 /** "in 82 days" (warning under 7), "Expired" (destructive), "No expiry". */
@@ -36,38 +37,48 @@ export function expiryText(
   expiresAt: string | null,
   now = Date.now(),
 ): { text: string; tone: Tone } {
-  if (!expiresAt) return { text: 'No expiry', tone: 'warning' };
+  if (!expiresAt) return { text: m.settings_keys_no_expiry(), tone: 'warning' };
   const ms = new Date(expiresAt).getTime() - now;
-  if (ms <= 0) return { text: 'Expired', tone: 'destructive' };
+  if (ms <= 0) return { text: m.settings_keys_expired(), tone: 'destructive' };
   const days = Math.ceil(ms / DAY_MS);
-  if (days <= 1) return { text: 'Today', tone: 'warning' };
-  return { text: `in ${days} days`, tone: days < 7 ? 'warning' : 'muted' };
+  if (days <= 1) return { text: m.common_today(), tone: 'warning' };
+  return { text: m.settings_keys_in_days({ days }), tone: days < 7 ? 'warning' : 'muted' };
 }
 
 export function lastUsedText(lastUsedAt: string | null, now = Date.now()): string {
-  return lastUsedAt ? formatRelative(lastUsedAt, now) : 'Never';
+  return lastUsedAt ? formatRelative(lastUsedAt, now) : m.settings_keys_never();
 }
 
 /** Why a key stopped, as one line (AI-FR-39). */
 export function inactiveText(key: ApiKeyRow, timeZone: string): string {
-  const on = (v: string | null) => (v ? ` on ${formatDate(v, { timeZone })}` : '');
+  const day = (v: string | null) => (v ? formatDate(v, { timeZone }) : null);
   switch (key.inactiveReason) {
-    case 'revoked':
-      return key.revokedByName
-        ? `Revoked by ${key.revokedByName}${on(key.revokedAt)}`
-        : `Revoked${on(key.revokedAt)}`;
-    case 'rotated':
-      return `Replaced by a rotated key${on(key.revokedAt)}`;
-    case 'expired':
-      return `Expired${on(key.expiresAt)}`;
+    case 'revoked': {
+      const date = day(key.revokedAt);
+      const name = key.revokedByName;
+      if (name) {
+        return date
+          ? m.settings_keys_revoked_by_on({ name, date })
+          : m.settings_keys_revoked_by({ name });
+      }
+      return date ? m.settings_keys_revoked_on({ date }) : m.settings_keys_revoked();
+    }
+    case 'rotated': {
+      const date = day(key.revokedAt);
+      return date ? m.settings_keys_rotated_on({ date }) : m.settings_keys_rotated();
+    }
+    case 'expired': {
+      const date = day(key.expiresAt);
+      return date ? m.settings_keys_expired_on({ date }) : m.settings_keys_expired();
+    }
     case 'minter_removed':
-      return 'The person who created it left the business, or no longer holds keys';
+      return m.settings_keys_minter_removed();
     case 'plan':
-      return 'Your plan no longer includes API access';
+      return m.settings_keys_plan_removed();
     case 'business_status':
-      return 'The business is suspended';
+      return m.settings_keys_suspended();
     default:
-      return 'Inactive';
+      return m.settings_keys_inactive();
   }
 }
 
@@ -82,19 +93,29 @@ export function canRevokeInactive(key: ApiKeyRow): boolean {
 
 /** "Asha created Tally sync" for the activity list. */
 export function activitySentence(item: ApiKeyActivityItem): string {
-  const who = item.actorName ?? 'Someone';
-  const what = item.keyName ? `“${item.keyName}”` : 'a key';
+  const who = item.actorName;
+  const what = item.keyName ? `“${item.keyName}”` : m.settings_keys_a_key();
   switch (item.action) {
     case 'created':
-      return `${who} created ${what}`;
+      return who
+        ? m.settings_keys_act_created({ who, what })
+        : m.settings_keys_act_someone_created({ what });
     case 'rotated':
-      return `${who} rotated ${what}`;
+      return who
+        ? m.settings_keys_act_rotated({ who, what })
+        : m.settings_keys_act_someone_rotated({ what });
     case 'revoked':
-      return `${who} revoked ${what}`;
+      return who
+        ? m.settings_keys_act_revoked({ who, what })
+        : m.settings_keys_act_someone_revoked({ what });
     case 'expiry_set':
-      return `${who} set an expiry on ${what}`;
+      return who
+        ? m.settings_keys_act_expiry_set({ who, what })
+        : m.settings_keys_act_someone_expiry_set({ what });
     default:
-      return `${who} changed ${what}`;
+      return who
+        ? m.settings_keys_act_changed({ who, what })
+        : m.settings_keys_act_someone_changed({ what });
   }
 }
 
@@ -102,11 +123,32 @@ export function activitySentence(item: ApiKeyActivityItem): string {
 
 export type ExpiryChoice = '30' | '90' | '365' | 'custom';
 
+/** Labels read the UI language when read (getters), so the list itself can stay a constant. */
 export const EXPIRY_OPTIONS: readonly { value: ExpiryChoice; label: string }[] = [
-  { value: '30', label: '30 days' },
-  { value: '90', label: '90 days' },
-  { value: '365', label: '1 year' },
-  { value: 'custom', label: 'Custom date' },
+  {
+    value: '30',
+    get label() {
+      return m.settings_keys_days({ count: 30 });
+    },
+  },
+  {
+    value: '90',
+    get label() {
+      return m.settings_keys_days({ count: 90 });
+    },
+  },
+  {
+    value: '365',
+    get label() {
+      return m.settings_keys_one_year();
+    },
+  },
+  {
+    value: 'custom',
+    get label() {
+      return m.settings_keys_custom_date();
+    },
+  },
 ];
 
 /** The first and last day a custom expiry may fall on, as business-zone keys. */
@@ -187,7 +229,12 @@ export type McpClient = 'claude' | 'cursor' | 'other';
 export const MCP_CLIENTS: readonly { value: McpClient; label: string }[] = [
   { value: 'claude', label: 'Claude Desktop' },
   { value: 'cursor', label: 'Cursor' },
-  { value: 'other', label: 'Other' },
+  {
+    value: 'other',
+    get label() {
+      return m.settings_keys_client_other();
+    },
+  },
 ];
 
 export const KEY_PLACEHOLDER = '<YOUR_KEY>';
@@ -259,7 +306,7 @@ export function refusalOf(
   fallbackLimit: number,
 ): Refusal {
   if (!(error instanceof ApiError)) {
-    return { at: 'form', kind: 'other', message: 'Something went wrong. Try again.' };
+    return { at: 'form', kind: 'other', message: m.settings_keys_err_generic() };
   }
   const d = detailsOf(error);
   switch (error.code) {
@@ -268,7 +315,7 @@ export function refusalOf(
       return {
         at: 'form',
         kind: 'limit',
-        message: `This business already has ${limit} active keys. Revoke one first.`,
+        message: m.settings_keys_err_limit({ limit }),
       };
     }
     case 'API_KEY_SCOPE_NOT_GRANTABLE': {
@@ -279,8 +326,8 @@ export function refusalOf(
         at: 'form',
         kind: 'grant',
         message: refused.length
-          ? `You can’t grant: ${refused.map(labelOf).join(', ')}.`
-          : 'You can’t grant some of what you chose.',
+          ? m.settings_keys_err_grant_list({ list: refused.map(labelOf).join(', ') })
+          : m.settings_keys_err_grant(),
       };
     }
     case 'API_KEY_EXPIRY_INVALID':
@@ -289,19 +336,19 @@ export function refusalOf(
         kind: 'expiry',
         message:
           d.reason === 'too_far'
-            ? 'Choose a date within a year.'
+            ? m.settings_keys_err_too_far()
             : d.reason === 'later_than_current'
-              ? 'An expiry can only be brought forward. Rotate the key for a new lifetime.'
-              : 'Choose a date in the future.',
+              ? m.settings_keys_err_later()
+              : m.settings_keys_err_future(),
       };
     case 'PLAN_FEATURE_REQUIRED':
     case 'FEATURE_NOT_IN_PLAN':
-      return { at: 'form', kind: 'plan', message: 'API access and MCP are part of Enterprise.' };
+      return { at: 'form', kind: 'plan', message: m.settings_keys_err_plan() };
     case 'ROLE_REQUIRED':
       return {
         at: 'form',
         kind: 'role',
-        message: 'API keys are managed by the owner and managers.',
+        message: m.settings_api_keys_role_only(),
       };
     default:
       return { at: 'form', kind: 'other', message: toPresentedError(error).message };

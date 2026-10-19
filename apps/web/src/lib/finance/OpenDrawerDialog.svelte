@@ -8,6 +8,7 @@
     type PolicyClient,
   } from '@ocopus/client-core';
   import { Alert, Button, Dialog, Field, MoneyInput } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Open the drawer (finance-brief §5.2, FIN-FR-26): the counted float,
@@ -80,23 +81,21 @@
   <Dialog.Content class="max-w-md">
     <form class="flex flex-col gap-5" onsubmit={submit} novalidate>
       <Dialog.Header>
-        <Dialog.Title>Open the drawer</Dialog.Title>
-        <Dialog.Description
-          >Count the float before you open. Cash sales and refunds then add to it until you close.</Dialog.Description
-        >
+        <Dialog.Title>{m.finance_open_title()}</Dialog.Title>
+        <Dialog.Description>{m.finance_open_desc()}</Dialog.Description>
       </Dialog.Header>
       <Field.Root invalid={touched && invalid} required>
-        <Field.Label>Opening float</Field.Label>
+        <Field.Label>{m.finance_ledger_opening()}</Field.Label>
         <MoneyInput bind:value={amount} {currency} class="h-12 text-lg" />
-        {#if touched && invalid}<Field.Error
-            >Enter the float you counted (0 if the drawer is empty).</Field.Error
-          >{/if}
+        {#if touched && invalid}<Field.Error>{m.finance_open_float_error()}</Field.Error>{/if}
       </Field.Root>
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       <Dialog.Footer>
-        <Button variant="outline" size="touch" onclick={() => (open = false)}>Cancel</Button>
+        <Button variant="outline" size="touch" onclick={() => (open = false)}
+          >{m.common_cancel()}</Button
+        >
         <Button type="submit" size="touch" disabled={busy}
-          >{busy ? 'Opening…' : 'Open drawer'}</Button
+          >{busy ? m.finance_open_busy() : m.finance_open_submit()}</Button
         >
       </Dialog.Footer>
     </form>

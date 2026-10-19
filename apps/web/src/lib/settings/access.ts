@@ -1,4 +1,5 @@
 import type { CapabilityReason } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
 import type { IconName } from '@ocopus/ui';
 
 /**
@@ -88,179 +89,275 @@ export interface RailGroup {
 export const SETTINGS_RAIL: readonly RailGroup[] = [
   {
     id: 'business',
-    label: 'Business',
+    get label() {
+      return m.settings_rail_group_business();
+    },
     items: [
       {
         id: 'general',
-        label: 'General',
+        get label() {
+          return m.settings_rail_general();
+        },
         path: '',
         icon: 'store',
-        description: 'Name, address, logo and defaults',
+        get description() {
+          return m.settings_rail_general_desc();
+        },
       },
       {
         id: 'appearance',
-        label: 'Appearance',
+        get label() {
+          return m.settings_rail_appearance();
+        },
         path: '/appearance',
         icon: 'theme',
-        description: 'The colour palette your team sees',
+        get description() {
+          return m.settings_rail_appearance_desc();
+        },
       },
       {
         id: 'hours',
-        label: 'Opening hours',
+        get label() {
+          return m.settings_rail_hours();
+        },
         path: '/hours',
         icon: 'time',
-        description: 'When you take orders',
+        get description() {
+          return m.settings_rail_hours_desc();
+        },
       },
       {
         id: 'notifications',
-        label: 'Notifications',
+        get label() {
+          return m.settings_rail_notifications();
+        },
         path: '/notifications',
         icon: 'notifications',
-        description: 'The daily summary and who gets it',
+        get description() {
+          return m.settings_rail_notifications_desc();
+        },
       },
       {
         id: 'privacy-requests',
-        label: 'Privacy requests',
+        get label() {
+          return m.settings_rail_privacy_requests();
+        },
         path: '/privacy-requests',
         icon: 'privacy',
-        description: 'Guests asking to see or erase their data',
+        get description() {
+          return m.settings_rail_privacy_requests_desc();
+        },
       },
     ],
   },
   {
     id: 'money',
-    label: 'Money',
+    get label() {
+      return m.settings_rail_group_money();
+    },
     items: [
       {
         id: 'payment-methods',
-        label: 'Payment methods',
+        get label() {
+          return m.settings_rail_payment_methods();
+        },
         path: '/payment-methods',
         icon: 'cash',
-        description: 'What the till accepts',
+        get description() {
+          return m.settings_rail_payment_methods_desc();
+        },
       },
       {
         id: 'credentials',
-        label: 'Payment gateways',
+        get label() {
+          return m.settings_rail_credentials();
+        },
         path: '/payments/credentials',
         icon: 'card',
-        description: 'Razorpay and Stripe keys',
+        get description() {
+          return m.settings_rail_credentials_desc();
+        },
       },
       {
         id: 'payments',
-        label: 'UPI and QR ordering',
+        get label() {
+          return m.settings_rail_payments();
+        },
         path: '/payments',
         icon: 'qr',
-        description: 'UPI collection and table ordering rules',
+        get description() {
+          return m.settings_rail_payments_desc();
+        },
       },
       {
         id: 'tax',
-        label: 'Tax and charges',
+        get label() {
+          return m.settings_rail_tax();
+        },
         path: '/tax',
         icon: 'percent',
-        description: 'GST and the service charge',
+        get description() {
+          return m.settings_rail_tax_desc();
+        },
       },
     ],
   },
   {
     id: 'operations',
-    label: 'Operations',
+    get label() {
+      return m.settings_rail_group_operations();
+    },
     items: [
       {
         id: 'online-ordering',
-        label: 'Online store',
+        get label() {
+          return m.settings_rail_online_ordering();
+        },
         path: '/online-ordering',
         icon: 'takeaway',
-        description: 'Your takeaway storefront',
+        get description() {
+          return m.settings_rail_online_ordering_desc();
+        },
       },
       {
         id: 'guest-pages',
-        label: 'Guest pages',
+        get label() {
+          return m.settings_guest_title();
+        },
         path: '/guest-pages',
         icon: 'palette',
-        description: 'Look of your QR menu and online store',
+        get description() {
+          return m.settings_rail_guest_pages_desc();
+        },
       },
       {
         id: 'online-apps',
-        label: 'Online apps',
+        get label() {
+          return m.settings_rail_online_apps();
+        },
         path: '/online-apps',
         icon: 'smartphone',
-        description: 'Swiggy and Zomato orders on the till',
+        get description() {
+          return m.settings_rail_online_apps_desc();
+        },
       },
       {
         id: 'kitchen-stations',
-        label: 'Kitchen routing',
+        get label() {
+          return m.settings_rail_kitchen_stations();
+        },
         path: '/kitchen-stations',
         icon: 'kitchen',
-        description: 'Which station gets which KOT',
+        get description() {
+          return m.settings_rail_kitchen_stations_desc();
+        },
       },
       {
         id: 'order-board',
-        label: 'Order board',
+        get label() {
+          return m.settings_rail_order_board();
+        },
         path: '/order-board',
         icon: 'order-board',
-        description: 'Order numbers on a screen for customers',
+        get description() {
+          return m.settings_rail_order_board_desc();
+        },
       },
       {
         id: 'loyalty',
-        label: 'Loyalty',
+        get label() {
+          return m.settings_rail_loyalty();
+        },
         path: '/loyalty',
         icon: 'loyalty',
-        description: 'Points customers earn and spend',
+        get description() {
+          return m.settings_rail_loyalty_desc();
+        },
       },
       {
         id: 'inventory',
-        label: 'Inventory',
+        get label() {
+          return m.settings_rail_inventory();
+        },
         path: '/inventory',
         icon: 'inventory',
-        description: 'Stock from sales, sold out by stock',
+        get description() {
+          return m.settings_rail_inventory_desc();
+        },
       },
       {
         id: 'devices',
-        label: 'Devices',
+        get label() {
+          return m.settings_rail_devices();
+        },
         path: '/devices',
         icon: 'device-tablet',
-        description: 'Tills, kitchen screens and waiter phones',
+        get description() {
+          return m.settings_rail_devices_desc();
+        },
       },
       {
         id: 'offline',
-        label: 'Offline',
+        get label() {
+          return m.settings_rail_offline();
+        },
         path: '/offline',
         icon: 'wifi-off',
-        description: 'Selling when the internet is down',
+        get description() {
+          return m.settings_rail_offline_desc();
+        },
       },
     ],
   },
   {
     id: 'platform',
-    label: 'Platform',
+    get label() {
+      return m.settings_rail_group_platform();
+    },
     items: [
       {
         id: 'features',
-        label: 'Features',
+        get label() {
+          return m.settings_rail_features();
+        },
         path: '/features',
         icon: 'layers',
-        description: 'What this business runs',
+        get description() {
+          return m.settings_rail_features_desc();
+        },
       },
       {
         id: 'assistant-usage',
-        label: 'Assistant usage',
+        get label() {
+          return m.settings_rail_assistant_usage();
+        },
         path: '/assistant-usage',
         icon: 'assistant',
-        description: 'Messages used against the allowance',
+        get description() {
+          return m.settings_rail_assistant_usage_desc();
+        },
       },
       {
         id: 'api-keys',
-        label: 'API keys',
+        get label() {
+          return m.settings_rail_api_keys();
+        },
         path: '/api-keys',
         icon: 'key',
-        description: 'Keys for integrations and the assistant',
+        get description() {
+          return m.settings_rail_api_keys_desc();
+        },
       },
       {
         id: 'billing',
-        label: 'Plan and billing',
+        get label() {
+          return m.settings_rail_billing();
+        },
         path: '/billing',
         icon: 'billing',
-        description: 'This business’s plan, invoices and GST details',
+        get description() {
+          return m.settings_rail_billing_desc();
+        },
       },
     ],
   },
@@ -291,10 +388,25 @@ export function visibleRail(access: SettingsAccess): RailGroup[] {
   })).filter((g) => g.items.length > 0);
 }
 
-/** "Only owners can change this." from the write roles of a section. */
+/**
+ * "Only owners can change this." from the write roles of a section. The
+ * constants are tokens: `ReadOnlyNote` shows them in the UI language
+ * (`readOnlyNoteText`), so pages keep passing `text={MANAGERS_PLUS}`.
+ */
 export const OWNERS_ONLY = 'Only owners can change this.';
 export const MANAGERS_PLUS = 'Only owners and managers can change this.';
 export const FEATURES_OWNERS = 'Only owners can turn features on or off.';
+
+const READ_ONLY_NOTES: Readonly<Record<string, () => string>> = {
+  [OWNERS_ONLY]: m.settings_owners_only,
+  [MANAGERS_PLUS]: m.settings_managers_plus,
+  [FEATURES_OWNERS]: m.settings_features_owners,
+};
+
+/** A read-only note in the UI language (any other text is shown as given). */
+export function readOnlyNoteText(text: string): string {
+  return READ_ONLY_NOTES[text]?.() ?? text;
+}
 
 /** Plan tiers as people read them (the domain's labels, all five tiers). */
 export { TIER_LABELS } from '@ocopus/domain/browser';

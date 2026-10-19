@@ -1,31 +1,28 @@
 <script lang="ts">
   import {
-    daysRemainingLabel,
     formatDate,
     formatDateTime,
     toPresentedError,
     type PrivacyRequestDetail,
     type UpdatePrivacyRequestBody,
   } from '@ocopus/client-core';
-  import {
-    DSR_CHANNEL_LABELS,
-    DSR_KIND_LABELS,
-    DSR_REGIME_LABELS,
-    DSR_RESOLUTIONS,
-    DSR_RESOLUTION_LABELS,
-    DSR_STATUS_LABELS,
-    DSR_SUBJECT_KIND_LABELS,
-    type DsrChannel,
-    type DsrKind,
-    type DsrRegime,
-    type DsrResolution,
-    type DsrStatus,
-    type DsrSubjectKind,
-  } from '@ocopus/domain/browser';
+  import { DSR_RESOLUTIONS, type DsrResolution } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
   import { Button, Field, Select, StatusBadge, toast } from '@ocopus/ui';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import { clockTone, requestStatusTone } from './request-view';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
+  import {
+    channelLabel,
+    daysRemainingLabel,
+    kindLabel,
+    regimeLabel,
+    resolutionLabel,
+    statusLabel,
+    subjectKindLabel,
+  } from './labels';
 
   /**
    * One privacy request (compliance PR-4), for Luna's admin and a business's
@@ -51,12 +48,12 @@
   let busy = $state<string | null>(null);
   let error = $state<string | null>(null);
 
-  const label = <T extends string>(map: Readonly<Record<T, string>>, v: string) =>
-    map[v as T] ?? v.replace(/_/g, ' ');
-
-  const resolutionOptions = DSR_RESOLUTIONS.filter(
-    (r) => admin || r !== 'passed_to_restaurant',
-  ).map((r) => ({ value: r, label: DSR_RESOLUTION_LABELS[r] }));
+  const resolutionOptions = $derived(
+    DSR_RESOLUTIONS.filter((r) => admin || r !== 'passed_to_restaurant').map((r) => ({
+      value: r,
+      label: resolutionLabel(r),
+    })),
+  );
 
   let confirmClose = $state(false);
   const closeStatus = $derived(
@@ -69,7 +66,7 @@
   /** For the confirm dialog: closing can't be undone here. */
   async function closeRequest() {
     await onUpdate({ status: closeStatus, resolution });
-    toast.success('Request closed');
+    toast.success(m.privacy_panel_toast_closed());
   }
 
   async function run(key: string, body: UpdatePrivacyRequestBody, done: string) {
@@ -90,78 +87,71 @@
   <dl
     class="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm sm:grid-cols-[9rem_minmax(0,1fr)]"
   >
-    <dt class="text-muted-foreground">Reference</dt>
+    <dt class="text-muted-foreground">{m.privacy_panel_reference()}</dt>
     <dd class="font-mono">{request.reference}</dd>
-    <dt class="text-muted-foreground">Asks for</dt>
-    <dd>{label<DsrKind>(DSR_KIND_LABELS, request.kind)}</dd>
-    <dt class="text-muted-foreground">Who</dt>
+    <dt class="text-muted-foreground">{m.privacy_panel_asks_for()}</dt>
+    <dd>{kindLabel(request.kind)}</dd>
+    <dt class="text-muted-foreground">{m.privacy_panel_who()}</dt>
     <dd>
-      {label<DsrSubjectKind>(DSR_SUBJECT_KIND_LABELS, request.subjectKind)}
+      {subjectKindLabel(request.subjectKind)}
       {#if request.subjectId}<span class="font-mono text-xs break-all text-muted-foreground">
           · {request.subjectId}</span
         >{/if}
     </dd>
     {#if admin && request.businessName}
-      <dt class="text-muted-foreground">Business</dt>
+      <dt class="text-muted-foreground">{m.privacy_head_business()}</dt>
       <dd>{request.businessName}</dd>
     {/if}
-    <dt class="text-muted-foreground">Came in by</dt>
-    <dd>{label<DsrChannel>(DSR_CHANNEL_LABELS, request.channel)}</dd>
-    <dt class="text-muted-foreground">Received</dt>
+    <dt class="text-muted-foreground">{m.privacy_panel_came_in_by()}</dt>
+    <dd>{channelLabel(request.channel)}</dd>
+    <dt class="text-muted-foreground">{m.privacy_head_received()}</dt>
     <dd class="tabular-nums">
-      {request.receivedAt ? formatDateTime(request.receivedAt) : 'Waiting for the email check'}
+      {request.receivedAt ? formatDateTime(request.receivedAt) : m.privacy_panel_waiting_check()}
     </dd>
-    <dt class="text-muted-foreground">Law</dt>
-    <dd>{label<DsrRegime>(DSR_REGIME_LABELS, request.regime)}</dd>
-    <dt class="text-muted-foreground">Due</dt>
+    <dt class="text-muted-foreground">{m.privacy_panel_law()}</dt>
+    <dd>{regimeLabel(request.regime)}</dd>
+    <dt class="text-muted-foreground">{m.privacy_panel_due()}</dt>
     <dd class="flex flex-wrap items-center gap-2">
       <span class="tabular-nums">{request.dueAt ? formatDate(request.dueAt) : '—'}</span>
       {#if request.clock.state !== 'not_started'}
         <StatusBadge
           tone={clockTone(request.clock.state)}
           label={request.clock.state === 'closed'
-            ? 'Closed'
+            ? m.privacy_clock_closed()
             : daysRemainingLabel(request.clock.daysRemaining)}
         />
       {/if}
     </dd>
-    <dt class="text-muted-foreground">Status</dt>
+    <dt class="text-muted-foreground">{m.privacy_head_status()}</dt>
     <dd class="flex flex-wrap items-center gap-2">
-      <StatusBadge
-        tone={requestStatusTone(request.status)}
-        label={label<DsrStatus>(DSR_STATUS_LABELS, request.status)}
-      />
+      <StatusBadge tone={requestStatusTone(request.status)} label={statusLabel(request.status)} />
       {#if request.resolution}
-        <span class="text-muted-foreground"
-          >{label<DsrResolution>(DSR_RESOLUTION_LABELS, request.resolution)}</span
-        >
+        <span class="text-muted-foreground">{resolutionLabel(request.resolution)}</span>
       {/if}
     </dd>
     {#if request.auditRef}
-      <dt class="text-muted-foreground">Done by</dt>
+      <dt class="text-muted-foreground">{m.privacy_panel_done_by()}</dt>
       <dd class="font-mono text-xs break-all text-muted-foreground">{request.auditRef}</dd>
     {/if}
   </dl>
 
   {#if request.contact}
     <section aria-labelledby="contact-h" class="flex flex-col gap-2 border-t pt-4">
-      <h3 id="contact-h" class="text-sm font-semibold">What they wrote</h3>
+      <h3 id="contact-h" class="text-sm font-semibold">{m.privacy_panel_what_they_wrote()}</h3>
       <p class="text-xs text-muted-foreground">
-        From the request form, address checked {request.contact.verifiedAt
-          ? formatDateTime(request.contact.verifiedAt)
-          : 'not yet'}. Reply from your own email; opening this is recorded. Before you send anyone
-        their data, check the address matches the guest’s record (or ask them to confirm their
-        phone).
+        {request.contact.verifiedAt
+          ? m.privacy_panel_contact_note({ date: formatDateTime(request.contact.verifiedAt) })
+          : m.privacy_panel_contact_note_unchecked()}
       </p>
       <dl
         class="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm sm:grid-cols-[9rem_minmax(0,1fr)]"
       >
-        <dt class="text-muted-foreground">Email</dt>
+        <dt class="text-muted-foreground">{m.privacy_panel_email()}</dt>
         <dd class="break-all">{request.contact.email ?? '—'}</dd>
-        <dt class="text-muted-foreground">Name</dt>
+        <dt class="text-muted-foreground">{m.common_name()}</dt>
         <dd>{request.contact.name ?? '—'}</dd>
         {#if request.contact.restaurantHint}
-          <dt class="text-muted-foreground">Restaurant named</dt>
+          <dt class="text-muted-foreground">{m.privacy_panel_restaurant_named()}</dt>
           <dd>{request.contact.restaurantHint}</dd>
         {/if}
       </dl>
@@ -173,16 +163,17 @@
 
   {#if open && canEdit}
     <section aria-labelledby="act-h" class="flex flex-col gap-4 border-t pt-4">
-      <h3 id="act-h" class="text-sm font-semibold">Answer it</h3>
+      <h3 id="act-h" class="text-sm font-semibold">{m.privacy_panel_answer_it()}</h3>
       {#if customersHref && (request.kind === 'access' || request.kind === 'erasure' || request.kind === 'correction')}
         <p class="text-sm leading-6 text-muted-foreground">
-          Find the guest in <Button
-            variant="link"
-            size="sm"
-            class="h-auto p-0 align-baseline font-medium text-foreground"
-            href={customersHref}>Customers</Button
-          >, then export their data or erase them. Invoices the law makes you keep stay, without
-          their phone or email. Then close this request.
+          <RichText text={m.privacy_panel_find_guest({ customers: slot('customers') })}
+            >{#snippet part()}<Button
+                variant="link"
+                size="sm"
+                class="h-auto p-0 align-baseline font-medium text-foreground"
+                href={customersHref}>{m.privacy_panel_customers_link()}</Button
+              >{/snippet}</RichText
+          >
         </p>
       {/if}
       <div class="flex flex-wrap gap-2">
@@ -191,8 +182,8 @@
             variant="outline"
             loading={busy === 'start'}
             disabled={!!busy}
-            onclick={() => run('start', { status: 'in_progress' }, 'Marked in progress')}
-            >Start working on it</Button
+            onclick={() => run('start', { status: 'in_progress' }, m.privacy_panel_toast_started())}
+            >{m.privacy_panel_start()}</Button
           >
         {/if}
         {#if admin && !request.handledBy}
@@ -200,8 +191,8 @@
             variant="ghost"
             loading={busy === 'assign'}
             disabled={!!busy}
-            onclick={() => run('assign', { assignToMe: true }, 'Assigned to you')}
-            >Assign to me</Button
+            onclick={() => run('assign', { assignToMe: true }, m.privacy_panel_toast_assigned())}
+            >{m.privacy_panel_assign()}</Button
           >
         {/if}
         {#if admin && request.receivedAt}
@@ -213,14 +204,17 @@
               run(
                 'regime',
                 { regime: request.regime === 'gdpr' ? 'dpdp' : 'gdpr' },
-                'Deadline recalculated',
-              )}>Switch to {request.regime === 'gdpr' ? 'DPDP (90 days)' : 'GDPR (30 days)'}</Button
+                m.privacy_panel_toast_regime(),
+              )}
+            >{request.regime === 'gdpr'
+              ? m.privacy_panel_switch_dpdp()
+              : m.privacy_panel_switch_gdpr()}</Button
           >
         {/if}
       </div>
       <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
         <Field.Root class="sm:w-80">
-          <Field.Label>Outcome</Field.Label>
+          <Field.Label>{m.privacy_panel_outcome()}</Field.Label>
           <Select
             options={resolutionOptions}
             value={resolution}
@@ -228,7 +222,9 @@
           />
         </Field.Root>
         <div class="flex gap-2">
-          <Button disabled={!!busy} onclick={() => (confirmClose = true)}>Close request</Button>
+          <Button disabled={!!busy} onclick={() => (confirmClose = true)}
+            >{m.privacy_panel_close()}</Button
+          >
         </div>
       </div>
       <FormAlert message={error} />
@@ -238,9 +234,9 @@
 
 <ConfirmDialog
   bind:open={confirmClose}
-  title="Close this request?"
-  description={`Outcome: ${DSR_RESOLUTION_LABELS[resolution]}. It can’t be reopened here; reply to the person with what you did.`}
-  confirmLabel="Close request"
-  busyLabel="Closing…"
+  title={m.privacy_panel_close_title()}
+  description={m.privacy_panel_close_desc({ outcome: resolutionLabel(resolution) })}
+  confirmLabel={m.privacy_panel_close()}
+  busyLabel={m.privacy_panel_closing()}
   onConfirm={closeRequest}
 />

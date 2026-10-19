@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     formatDayKey,
     minutesBetween,
@@ -27,6 +28,8 @@
     cn,
   } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import StateNotice from '$lib/section/StateNotice.svelte';
@@ -77,10 +80,10 @@
 
   const shifts = $derived([...(history.data?.shifts ?? [])].sort((a, b) => Date.parse(a.clockInAt) - Date.parse(b.clockInAt)));
   const memberOptions = $derived([
-    { value: '', label: 'Everyone' },
+    { value: '', label: m.team_att_everyone() },
     ...(team.data?.members ?? [])
-      .filter((m) => m.status !== 'removed')
-      .map((m) => ({ value: m.id, label: displayName(m.user.name, m.user.email) })),
+      .filter((mb) => mb.status !== 'removed')
+      .map((mb) => ({ value: mb.id, label: displayName(mb.user.name, mb.user.email) })),
   ]);
   const nameOf = (s: ClockShift) => displayName(s.user?.name);
   const worked = (s: ClockShift) => (s.status === 'active' ? minutesBetween(s.clockInAt, now.current) : (s.durationMins ?? 0));
@@ -113,8 +116,8 @@
 {#if !allowed}
   <StateNotice
     icon="forbidden"
-    title="Attendance is for managers"
-    body="Your own recent shifts are in the clock, in the menu or on the till."
+    title={m.team_att_forbidden_title()}
+    body={m.team_att_forbidden_body()}
   />
 {:else}
   <div class="flex flex-col gap-4">
@@ -123,41 +126,47 @@
         <DateStepper value={day} {today} format={(k) => formatDayKey(k)} onchange={(k) => setParams({ date: k === today ? null : k })} />
       {:else}
         <div class="flex items-center gap-1">
-          <IconButton label="Previous week" icon="chevron-left" variant="ghost" onclick={() => setParams({ date: shiftDayKey(monday, -7) })} />
+          <IconButton label={m.team_prev_week()} icon="chevron-left" variant="ghost" onclick={() => setParams({ date: shiftDayKey(monday, -7) })} />
           <span class="min-w-40 text-center text-[0.9375rem] font-medium text-foreground tabular-nums">{weekLabel}</span>
-          <IconButton label="Next week" icon="chevron-right" variant="ghost" onclick={() => setParams({ date: shiftDayKey(monday, 7) })} />
+          <IconButton label={m.team_next_week()} icon="chevron-right" variant="ghost" onclick={() => setParams({ date: shiftDayKey(monday, 7) })} />
           {#if weekStartKey(today) !== monday}
-            <Button variant="outline" size="sm" class="ml-1" onclick={() => setParams({ date: null })}>This week</Button>
+            <Button variant="outline" size="sm" class="ml-1" onclick={() => setParams({ date: null })}>{m.team_this_week()}</Button>
           {/if}
         </div>
       {/if}
       <SegmentedControl
         value={mode}
         options={[
-          { value: 'day', label: 'Day' },
-          { value: 'week', label: 'Week' },
+          { value: 'day', label: m.team_shift_day() },
+          { value: 'week', label: m.team_att_week() },
         ]}
         onValueChange={(v) => setParams({ view: v === 'week' ? 'week' : null })}
-        aria-label="View"
+        aria-label={m.team_att_view()}
       />
       <Select
         value={memberFilter}
         options={memberOptions}
         onValueChange={(v) => setParams({ member: v || null })}
-        aria-label="Member"
+        aria-label={m.team_att_member()}
         class="w-full sm:w-52"
       />
       {#if onDuty.data}
         <p class="text-[0.8125rem] text-muted-foreground sm:ml-auto" role="status">
-          <span class={cn('font-medium tabular-nums', onDuty.data.count > 0 ? 'text-primary' : 'text-foreground')}>{onDuty.data.count}</span>
-          on duty now
+          <RichText text={m.team_att_on_duty_now({ count: slot('count') })}
+            >{#snippet part()}<span
+                class={cn(
+                  'font-medium tabular-nums',
+                  onDuty.data && onDuty.data.count > 0 ? 'text-primary' : 'text-foreground',
+                )}>{onDuty.data?.count}</span
+              >{/snippet}</RichText
+          >
         </p>
       {/if}
     </div>
 
     {#if history.isPending && mode === 'week'}
       <div aria-busy="true" class="flex flex-col divide-y border-y">
-        <span class="sr-only">Loading attendance…</span>
+        <span class="sr-only">{m.team_att_loading()}</span>
         {#each [0, 1, 2, 3, 4] as i (i)}
           <div class="flex items-center gap-4 py-3.5">
             <Skeleton class="size-8 rounded-full" /><Skeleton class="h-4 w-32" />
@@ -167,22 +176,24 @@
       </div>
     {:else if history.isPending}
       <div aria-busy="true" class="divide-y border-y">
-        <span class="sr-only">Loading attendance…</span>
+        <span class="sr-only">{m.team_att_loading()}</span>
         {#each [0, 1, 2, 3, 4, 5] as i (i)}
           <div class="flex items-center gap-4 py-3.5"><Skeleton class="size-8 rounded-full" /><Skeleton class="h-4 w-36" /><Skeleton class="h-4 w-28" /><Skeleton class="ml-auto h-4 w-16" /></div>
         {/each}
       </div>
     {:else if history.isError && !history.data}
-      <ErrorState title="Couldn’t load attendance" message={history.error.message} onRetry={() => history.refetch()} class="items-start text-left" />
+      <ErrorState title={m.team_att_error()} message={history.error.message} onRetry={() => history.refetch()} class="items-start text-left" />
     {:else if shifts.length === 0}
       <EmptyState
         icon="attendance"
-        title={mode === 'day' ? `Nobody clocked in on ${formatDayKey(day)}` : 'Nobody clocked in this week'}
-        description="Clock entries appear here as people clock in from the menu or the till."
+        title={mode === 'day'
+          ? m.team_att_empty_day({ day: formatDayKey(day) })
+          : m.team_att_empty_week()}
+        description={m.team_att_empty_body()}
         align="start"
       />
     {:else if mode === 'day'}
-      <ul class="divide-y border-y" aria-label="Clock entries for {formatDayKey(day)}">
+      <ul class="divide-y border-y" aria-label={m.team_att_entries_for({ day: formatDayKey(day) })}>
         {#each shifts as s (s.id)}
           {@const open = s.status === 'active'}
           {@const mine = s.userId === w.page.userId}
@@ -192,24 +203,33 @@
               <span class="truncate text-[0.9375rem] font-medium text-foreground">{nameOf(s)}</span>
             </span>
             <span class="text-[0.875rem] text-foreground tabular-nums sm:w-40">
-              {clockTime(s.clockInAt, tz)} – {open ? 'now' : s.clockOutAt ? `${clockTime(s.clockOutAt, tz)}${nextDayMark(s.clockInAt, s.clockOutAt, tz)}` : ''}
+              {clockTime(s.clockInAt, tz)} – {open ? m.team_now() : s.clockOutAt ? `${clockTime(s.clockOutAt, tz)}${nextDayMark(s.clockInAt, s.clockOutAt, tz)}` : ''}
             </span>
             <span class="flex flex-1 flex-wrap items-center gap-2 text-[0.875rem] tabular-nums">
               {#if open}
-                <span class="inline-flex items-center gap-1.5 font-medium text-primary"><span class="size-2 rounded-full bg-primary-ink" aria-hidden="true"></span>On duty · {formatDuration(worked(s))}</span>
+                <span class="inline-flex items-center gap-1.5 font-medium text-primary"><span class="size-2 rounded-full bg-primary-ink" aria-hidden="true"></span>{m.team_att_on_duty_for({ duration: formatDuration(worked(s)) })}</span>
               {:else}
                 <span class="font-medium text-foreground">{formatDuration(s.durationMins)}</span>
               {/if}
-              {#if s.autoClosed && !s.edited}<Badge tone="warning">Auto-closed · check</Badge>{/if}
+              {#if s.autoClosed && !s.edited}<Badge tone="warning">{m.team_auto_closed_check()}</Badge>{/if}
               {#if s.edited}
                 <Tooltip
                   content={s.originalClockInAt
-                    ? `Was ${clockTime(s.originalClockInAt, tz)} – ${s.originalClockOutAt ? clockTime(s.originalClockOutAt, tz) : 'open'}${s.editReason ? `. ${s.editReason}` : ''}`
-                    : 'Corrected'}
+                    ? s.editReason
+                      ? m.team_att_was_reason({
+                          from: clockTime(s.originalClockInAt, tz),
+                          to: s.originalClockOutAt ? clockTime(s.originalClockOutAt, tz) : m.team_att_open(),
+                          reason: s.editReason,
+                        })
+                      : m.team_att_was({
+                          from: clockTime(s.originalClockInAt, tz),
+                          to: s.originalClockOutAt ? clockTime(s.originalClockOutAt, tz) : m.team_att_open(),
+                        })
+                    : m.team_att_corrected()}
                 >
                   {#snippet trigger(props)}
                     <Button {...props} variant="link" size="sm" class="h-auto px-0 text-[0.8125rem] font-normal text-muted-foreground underline decoration-dotted">
-                      Edited{s.editedBy?.name ? ` by ${s.editedBy.name}` : ''}
+                      {s.editedBy?.name ? m.team_att_edited_by({ name: s.editedBy.name }) : m.team_att_edited()}
                     </Button>
                   {/snippet}
                 </Tooltip>
@@ -219,7 +239,7 @@
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger>
                   {#snippet child({ props })}
-                    <IconButton {...props} label="Actions for {nameOf(s)}’s entry" icon="more" variant="ghost" />
+                    <IconButton {...props} label={m.team_att_entry_actions({ name: nameOf(s) })} icon="more" variant="ghost" />
                   {/snippet}
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Content align="end">
@@ -228,7 +248,7 @@
                     onSelect={() => {
                       correcting = s;
                       correctOpen = true;
-                    }}>Correct times</DropdownMenu.Item
+                    }}>{m.team_att_correct_times()}</DropdownMenu.Item
                   >
                 </DropdownMenu.Content>
               </DropdownMenu.Root>
@@ -240,18 +260,18 @@
       </ul>
     {:else}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div class="overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-ring" tabindex="0" role="region" aria-label="Worked time per member, {weekLabel}">
+      <div class="overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-ring" tabindex="0" role="region" aria-label={m.team_att_week_table({ week: weekLabel })}>
         <table class="w-full min-w-[44rem] border-collapse text-[0.875rem]">
-          <caption class="sr-only">Worked time per member, {weekLabel}</caption>
+          <caption class="sr-only">{m.team_att_week_table({ week: weekLabel })}</caption>
           <thead>
             <tr class="border-b text-left text-[0.75rem] font-medium text-muted-foreground">
-              <th scope="col" class="py-2 pr-4 font-medium">Member</th>
+              <th scope="col" class="py-2 pr-4 font-medium">{m.team_att_member()}</th>
               {#each days as d (d)}
                 <th scope="col" class={cn('px-2 py-2 text-right font-medium', d === today && 'text-primary')}>
                   {formatDayKey(d).split(' ').slice(0, 2).join(' ')}
                 </th>
               {/each}
-              <th scope="col" class="py-2 pl-3 text-right font-medium">Week</th>
+              <th scope="col" class="py-2 pl-3 text-right font-medium">{m.team_att_week()}</th>
             </tr>
           </thead>
           <tbody class="divide-y">

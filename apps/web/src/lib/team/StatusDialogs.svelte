@@ -11,6 +11,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     changeMemberRole,
     leaveBusiness,
@@ -67,37 +68,42 @@
     switch (action.kind) {
       case 'suspend':
         return {
-          title: `Suspend ${name}?`,
-          body: `${first} can’t sign in to ${w.page.businessName} until reactivated. If they’re clocked in, their shift is closed now. Their approval PIN stops working.`,
-          confirm: 'Suspend',
+          title: m.team_suspend_title({ name }),
+          body: m.team_suspend_body({ first, business: w.page.businessName }),
+          confirm: m.team_suspend(),
           tone: 'destructive' as const,
         };
       case 'reactivate':
         return {
-          title: `Reactivate ${name}?`,
-          body: `${first} can sign in again with the same role and access as before.`,
-          confirm: 'Reactivate',
+          title: m.team_reactivate_title({ name }),
+          body: m.team_reactivate_body({ first }),
+          confirm: m.team_reactivate(),
           tone: 'primary' as const,
         };
       case 'remove':
         return {
-          title: `Remove ${name} from the team?`,
-          body: `${first} loses access. ${upcomingShifts ? `Their ${upcomingShifts} upcoming shift${upcomingShifts === 1 ? ' is' : 's are'} cancelled. ` : 'Upcoming shifts are cancelled. '}Past shifts, leave and clock history are kept.`,
-          confirm: 'Remove',
+          title: m.team_remove_title({ name }),
+          body: upcomingShifts
+            ? m.team_remove_body_count({ first, count: upcomingShifts })
+            : m.team_remove_body({ first }),
+          confirm: m.common_remove(),
           tone: 'destructive' as const,
         };
       case 'leave':
         return {
-          title: `Leave ${w.page.businessName}?`,
-          body: `You’ll lose access to ${w.page.businessName}. Your past shifts stay on its records.`,
-          confirm: 'Leave business',
+          title: m.team_leave_business_title({ business: w.page.businessName }),
+          body: m.team_leave_business_body({ business: w.page.businessName }),
+          confirm: m.team_leave_business(),
           tone: 'destructive' as const,
         };
       case 'role':
         return {
-          title: `Make ${name} ${action.role === 'accountant' ? 'an' : 'a'} ${roleLabel(action.role ?? '')}?`,
-          body: `Their access resets to the ${roleLabel(action.role ?? '')} defaults. You can narrow it afterwards.`,
-          confirm: 'Change role',
+          title:
+            action.role === 'accountant'
+              ? m.team_role_make_title_an({ name, role: roleLabel(action.role ?? '') })
+              : m.team_role_make_title({ name, role: roleLabel(action.role ?? '') }),
+          body: m.team_role_make_body({ role: roleLabel(action.role ?? '') }),
+          confirm: m.team_role_change(),
           tone: 'primary' as const,
         };
     }
@@ -117,23 +123,25 @@
           reason.trim() || undefined,
           asOwner,
         );
-        toast.success(`${name} suspended`);
+        toast.success(m.team_suspended_toast({ name }));
       } else if (kind === 'reactivate') {
         await reactivateMember(w.client, w.page.businessId, member.id, asOwner);
-        toast.success(`${name} reactivated`);
+        toast.success(m.team_reactivated_toast({ name }));
       } else if (kind === 'remove') {
         await removeMember(w.client, w.page.businessId, member.id);
-        toast.success(`${name} removed from the team`);
+        toast.success(m.team_removed_toast({ name }));
       } else if (kind === 'leave') {
         await leaveBusiness(w.client, w.page.businessId);
-        toast.success(`You left ${w.page.businessName}`);
+        toast.success(m.team_left_toast({ business: w.page.businessName }));
         action = null;
         await goto('/dashboard', { invalidateAll: true });
         return;
       } else if (kind === 'role' && action.role) {
         await changeMemberRole(w.client, w.page.businessId, member.id, action.role, asOwner);
         toast.success(
-          `${name} is now ${action.role === 'accountant' ? 'an' : 'a'} ${roleLabel(action.role)}`,
+          action.role === 'accountant'
+            ? m.team_role_now_an({ name, role: roleLabel(action.role) })
+            : m.team_role_now({ name, role: roleLabel(action.role) }),
         );
       }
       action = null;
@@ -161,7 +169,8 @@
   {#if action?.kind === 'suspend'}
     <Field.Root>
       <Field.Label
-        >Reason <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+        >{m.common_reason()}
+        <span class="font-normal text-muted-foreground">{m.team_optional_paren()}</span></Field.Label
       >
       <Textarea bind:value={reason} rows={2} maxlength={TEAM_TEXT_MAX} />
     </Field.Root>

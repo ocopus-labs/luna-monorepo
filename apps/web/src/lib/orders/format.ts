@@ -136,12 +136,19 @@ export function shortDateTime(
   return `${date}, ${time}`;
 }
 
-/** First item names for a compact row ("Masala dosa ×2, Chai ×2"). */
-export function itemsSummary(o: Pick<OrderView, 'lines'>, max = 2): string {
+/**
+ * First item names for a compact row ("Masala dosa ×2, Chai ×2"). `nameOf`
+ * picks the shown name (the captain passes the menu's translated one).
+ */
+export function itemsSummary(
+  o: Pick<OrderView, 'lines'>,
+  max = 2,
+  nameOf: (line: OrderView['lines'][number]) => string = (l) => l.name,
+): string {
   const live = o.lines.filter((l) => l.status !== 'cancelled');
   const head = live
     .slice(0, max)
-    .map((l) => (l.quantity > 1 ? `${l.name} ×${l.quantity}` : l.name));
+    .map((l) => (l.quantity > 1 ? `${nameOf(l)} ×${l.quantity}` : nameOf(l)));
   const more = live.length - head.length;
   return more > 0 ? `${head.join(', ')} +${more}` : head.join(', ') || m.orders_no_items();
 }

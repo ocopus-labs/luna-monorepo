@@ -38,9 +38,10 @@
           // the placeholder is still there, so use this device's last
           // business palette ("ocopus:palette"), else the default.
           // The UI language likewise (i18n, src/lib/i18n/keys.ts): this
-          // device's override, else the last signed-in person's, else English.
+          // device's override, else the last signed-in person's, else the
+          // last business's default staff language, else English.
           if ((root.getAttribute('lang') || '').charAt(0) === '%') {
-            var lang = localStorage.getItem('ocopus:device-locale') || localStorage.getItem('ocopus:locale');
+            var lang = localStorage.getItem('ocopus:device-locale') || localStorage.getItem('ocopus:locale') || localStorage.getItem('ocopus:business-locale');
             root.setAttribute('lang', /^(en|hi|mr)$/.test(lang || '') ? lang : 'en');
           }
           if ((root.getAttribute('data-palette') || '').charAt(0) === '%') {

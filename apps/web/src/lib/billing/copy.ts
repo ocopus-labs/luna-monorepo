@@ -10,6 +10,7 @@ import {
   type UsageMetric,
 } from '@ocopus/client-core';
 import type { BadgeTone, IconName } from '@ocopus/ui';
+import { m } from '@ocopus/i18n/messages';
 
 interface MetricCopy {
   readonly label: string;
@@ -20,33 +21,47 @@ interface MetricCopy {
   readonly exceeded: (used: number, max: number | null) => string;
 }
 
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
-
 /** A count with en-IN grouping ("1,840"). */
 export const count = (n: number) => new Intl.NumberFormat('en-IN').format(n);
 
 /**
  * How each metered limit is named on the billing screens (PRD 18 BIL-FR-13/17,
- * per business since platform-admin §3.8: there is no outlets meter).
+ * per business since platform-admin §3.8: there is no outlets meter). The
+ * words are getters and functions, so they follow the UI language when read.
+ * Counts go in already formatted (`count`); the plural picks on the raw number.
  */
 export const METRIC_COPY: Readonly<Record<UsageMetric, MetricCopy>> = {
   teamMembers: {
-    label: 'Team',
-    hint: 'People with access to this business',
+    get label() {
+      return m.billing_metric_team();
+    },
+    get hint() {
+      return m.billing_metric_team_hint();
+    },
     limit: (max) =>
       max === null
-        ? 'Unlimited team members'
-        : `${count(max)} team ${plural(max, 'member', 'members')}`,
+        ? m.billing_metric_team_unlimited()
+        : m.billing_metric_team_limit({ count: max, n: count(max) }),
     exceeded: (used, max) =>
-      `This business has ${count(used)} ${plural(used, 'person', 'people')} on the team; ${max ? `this plan allows ${count(max)}` : 'this plan doesn’t include a team'}.`,
+      max
+        ? m.billing_metric_team_exceeded({ count: used, n: count(used), max: count(max) })
+        : m.billing_metric_team_exceeded_none({ count: used, n: count(used) }),
   },
   ordersPerMonth: {
-    label: 'Bills this month',
-    hint: 'Counted per calendar month',
+    get label() {
+      return m.billing_metric_bills();
+    },
+    get hint() {
+      return m.billing_metric_bills_hint();
+    },
     limit: (max) =>
-      max === null ? 'Unlimited bills' : `${count(max)} ${plural(max, 'bill', 'bills')} a month`,
+      max === null
+        ? m.billing_metric_bills_unlimited()
+        : m.billing_metric_bills_limit({ count: max, n: count(max) }),
     exceeded: (used, max) =>
-      `This business has ${count(used)} ${plural(used, 'bill', 'bills')} this month; ${max ? `this plan allows ${count(max)} a month` : 'this plan doesn’t include bills'}.`,
+      max
+        ? m.billing_metric_bills_exceeded({ count: used, n: count(used), max: count(max) })
+        : m.billing_metric_bills_exceeded_none({ count: used, n: count(used) }),
   },
 };
 
@@ -64,8 +79,8 @@ export function planPrice(
   plan: Pick<Plan, 'slug' | 'priceMonthly' | 'currency'> &
     Partial<Pick<Plan, 'tier' | 'contactSales'>>,
 ): string {
-  if (plan.contactSales) return 'Custom';
-  return isFreePlan(plan) ? 'Free' : listPrice(plan.priceMonthly, plan.currency);
+  if (plan.contactSales) return m.billing_price_custom();
+  return isFreePlan(plan) ? m.billing_price_free() : listPrice(plan.priceMonthly, plan.currency);
 }
 
 /** How a plan card shows its price for the chosen interval. */
@@ -92,10 +107,20 @@ export function priceView(
   catalog: { pricesTaxExclusive: boolean; gstRatePercent: number } | null,
 ): PriceView {
   if (plan.contactSales) {
-    return { amount: 'Custom', perMonth: false, detail: 'Priced with you', gst: null };
+    return {
+      amount: m.billing_price_custom(),
+      perMonth: false,
+      detail: m.billing_price_custom_detail(),
+      gst: null,
+    };
   }
   if (isFreePlan(plan)) {
-    return { amount: 'Free', perMonth: false, detail: 'No card, no time limit', gst: null };
+    return {
+      amount: m.billing_price_free(),
+      perMonth: false,
+      detail: m.billing_price_free_detail(),
+      gst: null,
+    };
   }
   const gst = gstSuffix(catalog);
   const perMonth = interval === 'yearly' ? yearlyPerMonth(plan.listPriceYearly) : null;
@@ -103,21 +128,25 @@ export function priceView(
     return {
       amount: listPrice(perMonth, plan.currency),
       perMonth: true,
-      detail: `billed yearly, ${listPrice(plan.listPriceYearly, plan.currency)} a year`,
+      detail: m.billing_price_billed_yearly({
+        amount: listPrice(plan.listPriceYearly, plan.currency),
+      }),
       gst,
     };
   }
   return {
     amount: listPrice(plan.priceMonthly, plan.currency),
     perMonth: true,
-    detail: 'billed monthly',
+    detail: m.billing_price_billed_monthly(),
     gst,
   };
 }
 
 /** "+ 18% GST", only when the products are tax-exclusive (platform-admin §3.7). */
 export function gstSuffix(catalog: { pricesTaxExclusive: boolean; gstRatePercent: number } | null) {
-  return catalog?.pricesTaxExclusive ? `+ ${catalog.gstRatePercent}% GST` : null;
+  return catalog?.pricesTaxExclusive
+    ? m.billing_gst_suffix({ rate: catalog.gstRatePercent })
+    : null;
 }
 
 /** Dates on the billing screens: client-core's formatter, Asia/Kolkata. */
@@ -151,6 +180,6 @@ export const badgeTone = (tone: BillingTone): Exclude<BadgeTone, 'outline'> => t
 export function assistantAllowanceLine(plan: Plan): string | null {
   const limit = plan.assistantMessages;
   if (!limit || limit.kind === 'not-included') return null;
-  if (limit.kind === 'unlimited') return 'Unlimited assistant messages';
-  return `${limit.max.toLocaleString('en-IN')} assistant messages a month`;
+  if (limit.kind === 'unlimited') return m.billing_assistant_unlimited();
+  return m.billing_assistant_limit({ max: limit.max.toLocaleString('en-IN') });
 }

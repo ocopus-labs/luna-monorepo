@@ -16,6 +16,7 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
   import { applyItems } from './cache';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The bulk actions inside the data table's selection bar (refs:
@@ -50,10 +51,12 @@
       applyItems(queryClient, catalog.businessId, updated);
       await invalidateCatalog(queryClient, catalog.businessId);
       toast.success(
-        `${updated.length} ${updated.length === 1 ? 'item' : 'items'} ${isAvailable ? 'available' : 'sold out'}`,
+        isAvailable
+          ? m.catalog_bulk_available_toast({ count: updated.length })
+          : m.catalog_bulk_sold_out_toast({ count: updated.length }),
       );
     } catch (failure) {
-      toast.error("Couldn't update availability", {
+      toast.error(m.catalog_bulk_availability_failed(), {
         description: toPresentedError(failure).message,
       });
     } finally {
@@ -105,7 +108,7 @@
       const updated = selected.map((i) => (byId.has(i.id) ? { ...i, price: byId.get(i.id)! } : i));
       applyItems(queryClient, catalog.businessId, updated);
       await invalidateCatalog(queryClient, catalog.businessId);
-      toast.success(`${preview.length} ${preview.length === 1 ? 'price' : 'prices'} updated`);
+      toast.success(m.catalog_bulk_prices_updated({ count: preview.length }));
       priceOpen = false;
     } catch (failure) {
       priceError = toPresentedError(failure).message;
@@ -121,28 +124,28 @@
     size="sm"
     loading={busy === 'available'}
     disabled={busy !== null}
-    onclick={() => setAvailability(true)}>Mark available</Button
+    onclick={() => setAvailability(true)}>{m.catalog_bulk_mark_available()}</Button
   >
   <Button
     variant="outline"
     size="sm"
     loading={busy === 'sold-out'}
     disabled={busy !== null}
-    onclick={() => setAvailability(false)}>Mark sold out</Button
+    onclick={() => setAvailability(false)}>{m.catalog_bulk_mark_sold_out()}</Button
   >
 {/if}
 {#if access.bulkPrice}
   <Button variant="outline" size="sm" disabled={busy !== null} onclick={openPrice}
-    >Change prices…</Button
+    >{m.catalog_bulk_change_prices()}</Button
   >
 {/if}
 
 <Dialog.Root bind:open={priceOpen}>
   <Dialog.Content class="sm:max-w-xl">
     <Dialog.Header>
-      <Dialog.Title>Change {count} {count === 1 ? 'price' : 'prices'}</Dialog.Title>
+      <Dialog.Title>{m.catalog_bulk_change_title({ count })}</Dialog.Title>
       <Dialog.Description>
-        Prices round to the paisa and never go below zero. Only items whose price changes are saved.
+        {m.catalog_bulk_change_desc()}
       </Dialog.Description>
     </Dialog.Header>
 
@@ -155,39 +158,48 @@
     >
       {#if priceError}<FormAlert message={priceError} />{/if}
       <RadioGroup
-        aria-label="How to change the prices"
+        aria-label={m.catalog_bulk_how()}
         value={mode}
         onValueChange={(v) => (mode = v === 'set' ? 'set' : 'percent')}
         options={[
-          { value: 'percent', label: 'By a percentage', description: 'Raise or lower each price' },
+          {
+            value: 'percent',
+            label: m.catalog_bulk_by_percent(),
+            description: m.catalog_bulk_by_percent_desc(),
+          },
           {
             value: 'set',
-            label: 'To one price',
-            description: 'Every selected item costs the same',
+            label: m.catalog_bulk_to_one(),
+            description: m.catalog_bulk_to_one_desc(),
           },
         ]}
       />
       {#if mode === 'percent'}
         <Field.Root invalid={percent.trim() !== '' && !percentValid}>
-          <Field.Label>Change by (%)</Field.Label>
-          <Input inputmode="decimal" bind:value={percent} placeholder="10 or -5" class="w-40" />
-          <Field.Description>Use a minus sign to lower prices.</Field.Description>
+          <Field.Label>{m.catalog_bulk_change_by()}</Field.Label>
+          <Input
+            inputmode="decimal"
+            bind:value={percent}
+            placeholder={m.catalog_bulk_percent_placeholder()}
+            class="w-40"
+          />
+          <Field.Description>{m.catalog_bulk_minus_hint()}</Field.Description>
         </Field.Root>
       {:else}
         <Field.Root>
-          <Field.Label>New price</Field.Label>
+          <Field.Label>{m.catalog_bulk_new_price()}</Field.Label>
           <MoneyInput bind:value={fixed} currency={catalog.currency} class="w-48" />
         </Field.Root>
       {/if}
 
       {#if preview.length > 0}
         <div class="max-h-64 overflow-y-auto">
-          <Table.Root caption="Price changes">
+          <Table.Root caption={m.catalog_bulk_price_changes()}>
             <Table.Header>
               <tr class="border-b">
-                <Table.Head>Item</Table.Head>
-                <Table.Head numeric>Now</Table.Head>
-                <Table.Head numeric>New</Table.Head>
+                <Table.Head>{m.catalog_col_item()}</Table.Head>
+                <Table.Head numeric>{m.catalog_col_now()}</Table.Head>
+                <Table.Head numeric>{m.catalog_col_new()}</Table.Head>
               </tr>
             </Table.Header>
             <Table.Body>
@@ -206,17 +218,16 @@
           </Table.Root>
         </div>
       {:else if change}
-        <p class="text-sm text-muted-foreground">No price changes with this amount.</p>
+        <p class="text-sm text-muted-foreground">{m.catalog_bulk_no_changes()}</p>
       {/if}
 
       <Dialog.Footer>
         <Dialog.Close>
-          {#snippet child({ props })}<Button {...props} variant="ghost">Cancel</Button>{/snippet}
+          {#snippet child({ props })}<Button {...props} variant="ghost">{m.common_cancel()}</Button
+            >{/snippet}
         </Dialog.Close>
         <Button type="submit" loading={saving} disabled={preview.length === 0}>
-          {saving
-            ? 'Saving…'
-            : `Update ${preview.length} ${preview.length === 1 ? 'price' : 'prices'}`}
+          {saving ? m.common_saving() : m.catalog_bulk_update_prices({ count: preview.length })}
         </Button>
       </Dialog.Footer>
     </form>

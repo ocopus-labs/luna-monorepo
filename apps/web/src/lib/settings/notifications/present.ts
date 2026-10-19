@@ -1,5 +1,9 @@
 import { ApiError } from '@ocopus/client-core';
+import { DAILY_SUMMARY_SECTION_INFO, type DailySummarySection } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
+import { getLocale } from '@ocopus/i18n/runtime';
 import type { BadgeTone } from '@ocopus/ui';
+import { roleName } from '$lib/i18n/labels';
 
 /**
  * Words and tones for Settings › Notifications › Daily summary
@@ -24,9 +28,46 @@ const ROLE_LABELS: Record<string, string> = {
   staff: 'Staff',
 };
 
+/** English keeps this page's own role words; other languages use the shell's (or this page's). */
 export function roleLabel(role: string | null | undefined): string {
-  if (!role) return 'No longer a member';
-  return ROLE_LABELS[role] ?? role;
+  if (!role) return m.settings_notif_role_none();
+  const english = ROLE_LABELS[role] ?? role;
+  if (getLocale() === 'en') return english;
+  if (role === 'super_admin') return m.settings_notif_role_admin();
+  if (role === 'restaurant_owner') return m.settings_notif_role_owner();
+  return roleName(role, english);
+}
+
+const SECTIONS: Record<DailySummarySection, { label: () => string; description: () => string }> = {
+  sales: {
+    label: m.settings_notif_section_sales,
+    description: m.settings_notif_section_sales_desc,
+  },
+  orders: { label: m.settings_feature_orders, description: m.settings_notif_section_orders_desc },
+  top_items: {
+    label: m.settings_notif_section_top_items,
+    description: m.settings_notif_section_top_items_desc,
+  },
+  payments: {
+    label: m.settings_notif_section_payments,
+    description: m.settings_notif_section_payments_desc,
+  },
+  cash: { label: m.settings_notif_section_cash, description: m.settings_notif_section_cash_desc },
+  low_stock: {
+    label: m.settings_notif_section_low_stock,
+    description: m.settings_notif_section_low_stock_desc,
+  },
+};
+
+/** A summary line's name; English is the domain's. */
+export function sectionLabel(section: DailySummarySection): string {
+  const english = DAILY_SUMMARY_SECTION_INFO[section].label;
+  return getLocale() === 'en' ? english : (SECTIONS[section]?.label() ?? english);
+}
+
+export function sectionDescription(section: DailySummarySection): string {
+  const english = DAILY_SUMMARY_SECTION_INFO[section].description;
+  return getLocale() === 'en' ? english : (SECTIONS[section]?.description() ?? english);
 }
 
 export interface RecipientStatus {
@@ -36,36 +77,36 @@ export interface RecipientStatus {
 
 /** The badge in words (§1.8): Waiting for code · Active · Stopped · Failed last time. */
 export function recipientStatus(r: Recipient): RecipientStatus {
-  if (r.status === 'stopped') return { label: 'Stopped', tone: 'neutral' };
-  if (r.status === 'invited') return { label: 'Invited', tone: 'info' };
-  if (r.status === 'pending') return { label: 'Waiting for code', tone: 'warning' };
-  if (!r.roleAllowed) return { label: 'Skipped: role', tone: 'warning' };
+  if (r.status === 'stopped') return { label: m.settings_notif_status_stopped(), tone: 'neutral' };
+  if (r.status === 'invited') return { label: m.settings_notif_status_invited(), tone: 'info' };
+  if (r.status === 'pending') return { label: m.settings_notif_status_pending(), tone: 'warning' };
+  if (!r.roleAllowed) return { label: m.settings_notif_status_skipped(), tone: 'warning' };
   const last = r.lastDelivery;
-  if (last?.status === 'failed') return { label: 'Failed last time', tone: 'destructive' };
-  if (r.channel === 'whatsapp' && last?.status === 'sent' && last.reason?.startsWith('whatsapp:')) {
-    return { label: 'Sent by email last time', tone: 'info' };
+  if (last?.status === 'failed') {
+    return { label: m.settings_notif_status_failed(), tone: 'destructive' };
   }
-  return { label: 'Active', tone: 'success' };
+  if (r.channel === 'whatsapp' && last?.status === 'sent' && last.reason?.startsWith('whatsapp:')) {
+    return { label: m.settings_notif_status_email_fallback(), tone: 'info' };
+  }
+  return { label: m.settings_notif_status_active(), tone: 'success' };
 }
 
 /** A line under the row explaining a non-obvious state, or null. */
 export function recipientNote(r: Recipient, whatsappOnPlan: boolean): string | null {
-  if (r.status === 'stopped') return 'They stopped the summaries. Add the number again to restart.';
-  if (r.status === 'invited') {
-    return 'They add and confirm their own number in Account › Notifications.';
-  }
+  if (r.status === 'stopped') return m.settings_notif_note_stopped();
+  if (r.status === 'invited') return m.settings_notif_note_invited();
   if (r.status === 'active' && !r.roleAllowed) {
     return r.role
-      ? `Now ${roleLabel(r.role).toLowerCase()}, so nothing is sent: sales figures go to owners, managers and the accountant only.`
-      : "They're no longer a member, so nothing is sent.";
+      ? m.settings_notif_note_role({ role: roleLabel(r.role).toLowerCase() })
+      : m.settings_notif_note_not_member();
   }
   if (r.status === 'active' && r.channel === 'whatsapp' && !whatsappOnPlan) {
-    return "WhatsApp isn't on this plan, so their summary goes to their account email.";
+    return m.settings_notif_note_no_whatsapp();
   }
   if (r.lastDelivery?.status === 'failed') {
     return r.lastDelivery.reason === 'no_email'
-      ? 'Their account has no email to fall back to.'
-      : "WhatsApp and the email copy both failed. It's tried again tomorrow.";
+      ? m.settings_notif_note_no_email()
+      : m.settings_notif_note_both_failed();
   }
   return null;
 }

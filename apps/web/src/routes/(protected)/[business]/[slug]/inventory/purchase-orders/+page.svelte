@@ -12,6 +12,7 @@
   import { Badge, Button, EmptyState, Field, Icon, Input, Select, Skeleton, cn } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
   import {
@@ -72,12 +73,12 @@
     p && access?.canEnableFeature ? `${p.tenant}/settings/features` : null,
   );
 
-  const statusOptions = PO_TABS.map((t) => ({ value: t.id, label: t.label }));
+  const statusOptions = $derived(PO_TABS.map((t) => ({ value: t.id, label: t.label() })));
   const supplierOptions = $derived([
-    { value: '', label: 'Every supplier' },
+    { value: '', label: m.inv_every_supplier() },
     ...(suppliers.data?.suppliers ?? []).map((s) => ({
       value: s.id,
-      label: s.status === 'inactive' ? `${s.name} (archived)` : s.name,
+      label: s.status === 'inactive' ? m.inv_name_archived({ name: s.name }) : s.name,
     })),
   ]);
 
@@ -112,15 +113,16 @@
 </script>
 
 <svelte:head
-  ><title>Purchase orders · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head
+  ><title>{m.inv_purchase_orders_back()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
+  ></svelte:head
 >
 
 {#snippet supplierName(po: PurchaseOrder)}
   {#if po.supplier}
     {po.supplier.name}{#if po.supplier.status === 'inactive'}
-      <span class="text-muted-foreground"> · archived</span>{/if}
+      <span class="text-muted-foreground"> · {m.inv_archived_lower()}</span>{/if}
   {:else}
-    <span class="text-muted-foreground">No supplier</span>
+    <span class="text-muted-foreground">{m.inv_no_supplier()}</span>
   {/if}
 {/snippet}
 
@@ -131,36 +133,29 @@
     page={p}
     {access}
     current="purchase-orders"
-    title="Purchase orders"
-    lead="What you’ve ordered."
+    title={m.inv_tab_purchase_orders()}
+    lead={m.inv_po_lead_short()}
   />
   {#if access.reason === 'plan'}
     <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
   {:else}
     <StateNotice
       icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-      title={access.reason === 'feature_disabled'
-        ? 'Inventory is turned off'
-        : 'You can’t open purchase orders'}
+      title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_po_forbidden_title()}
       body={access.reason === 'feature_disabled'
-        ? 'Turn on Inventory in Settings → Features to order stock.'
-        : `Your role in ${p.businessName} doesn’t include purchasing.`}
+        ? m.inv_po_off_body()
+        : m.inv_po_forbidden_body({ business: p.businessName })}
       href={featureHref}
-      action="Open Features"
+      action={m.inv_open_features()}
     />
   {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader
-      page={p}
-      {access}
-      current="purchase-orders"
-      lead="What you’ve ordered, and what has arrived."
-    >
+    <InventoryHeader page={p} {access} current="purchase-orders" lead={m.inv_po_lead()}>
       {#snippet actions()}
         {#if access.managePurchasing}
           <Button href={`${p.tenant}/inventory/purchase-orders/new`} class="max-sm:hidden"
-            ><Icon name="plus" size={16} />New PO</Button
+            ><Icon name="plus" size={16} />{m.inv_new_po()}</Button
           >
         {/if}
       {/snippet}
@@ -168,16 +163,16 @@
 
     <div class="flex flex-wrap items-end gap-3">
       <Field.Root class="w-full sm:w-64">
-        <Field.Label class="sr-only">Search purchase orders</Field.Label>
+        <Field.Label class="sr-only">{m.inv_po_search()}</Field.Label>
         <Input
           type="search"
           value={search}
           oninput={(e) => onSearch(e.currentTarget.value)}
-          placeholder="PO number or supplier"
+          placeholder={m.inv_po_search_placeholder()}
         />
       </Field.Root>
       <Select
-        aria-label="Status"
+        aria-label={m.inv_status()}
         value={tab}
         options={statusOptions}
         onValueChange={(v) => setParam('status', v === 'open' ? '' : v)}
@@ -185,7 +180,7 @@
       />
       {#if access.suppliers}
         <Select
-          aria-label="Supplier"
+          aria-label={m.inv_supplier()}
           value={supplierId}
           options={supplierOptions}
           onValueChange={(v) => setParam('supplier', v)}
@@ -196,8 +191,8 @@
 
     <SectionView
       state={section}
-      noun="purchase orders"
-      featureLabel="Inventory"
+      noun={m.inv_noun_purchase_orders()}
+      featureLabel={m.inv_title()}
       {featureHref}
       onRetry={() => orders.refetch()}
       retrying={orders.isFetching}
@@ -217,13 +212,13 @@
         <EmptyState
           icon="cart"
           align="start"
-          title="No purchase orders yet"
-          description="Raise a PO when you order from a supplier. When the delivery comes in, receive it against the order: what was weighed goes on the shelf, and the cost you paid updates the average."
+          title={m.inv_po_empty_title()}
+          description={m.inv_po_empty_desc()}
         >
           {#snippet actions()}
             {#if access.managePurchasing}
               <Button href={`${p.tenant}/inventory/purchase-orders/new`}
-                ><Icon name="plus" size={16} />New PO</Button
+                ><Icon name="plus" size={16} />{m.inv_new_po()}</Button
               >
             {/if}
           {/snippet}
@@ -232,11 +227,11 @@
       {#snippet data(d)}
         {#if d.orders.length === 0}
           <p class="border-y py-10 text-center text-sm text-muted-foreground">
-            No purchase orders match.
+            {m.inv_po_no_match()}
             <Button
               variant="link"
               class="px-1"
-              href={`${p.tenant}/inventory/purchase-orders?status=all`}>Show all</Button
+              href={`${p.tenant}/inventory/purchase-orders?status=all`}>{m.inv_show_all()}</Button
             >
           </p>
         {:else}
@@ -247,17 +242,18 @@
                 orders.isFetching && 'opacity-70',
               )}
             >
-              <caption class="sr-only">Purchase orders, newest first</caption>
+              <caption class="sr-only">{m.inv_po_caption()}</caption>
               <thead>
                 <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                  <th scope="col" class="py-2 pr-3 font-medium">PO</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Supplier</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Status</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Ordered</th>
-                  <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">Expected</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Received</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_po()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_supplier()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_status()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_ordered()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">{m.inv_expected()}</th
+                  >
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_po_status_received()}</th>
                   {#if access.seeCost}
-                    <th scope="col" class="py-2 text-right font-medium">Total</th>
+                    <th scope="col" class="py-2 text-right font-medium">{m.inv_total()}</th>
                   {/if}
                 </tr>
               </thead>
@@ -272,7 +268,8 @@
                       >
                         <span>{po.orderNumber}</span>
                         {#if po.source === 'auto_reorder'}
-                          <span class="text-xs font-normal text-muted-foreground">Auto-reorder</span
+                          <span class="text-xs font-normal text-muted-foreground"
+                            >{m.inv_auto_reorder()}</span
                           >
                         {/if}
                       </Button>
@@ -290,7 +287,7 @@
                     >
                     <td class="py-3 pr-3 whitespace-nowrap text-muted-foreground tabular-nums">
                       {po.status === 'draft' || po.status === 'cancelled'
-                        ? `${po.lineCount} line${po.lineCount === 1 ? '' : 's'}`
+                        ? m.inv_lines_plural({ count: po.lineCount })
                         : receivedProgress(po)}
                     </td>
                     {#if access.seeCost}
@@ -303,7 +300,7 @@
               </tbody>
             </table>
           </div>
-          <ul class="divide-y border-y md:hidden" aria-label="Purchase orders">
+          <ul class="divide-y border-y md:hidden" aria-label={m.inv_purchase_orders_back()}>
             {#each d.orders as po (po.id)}
               <li>
                 <Button
@@ -317,9 +314,10 @@
                     >
                     <span class="truncate text-xs text-muted-foreground tabular-nums">
                       {day(po.orderDate)} · {po.status === 'draft' || po.status === 'cancelled'
-                        ? `${po.lineCount} line${po.lineCount === 1 ? '' : 's'}`
-                        : `${receivedProgress(po)} received`}{po.source === 'auto_reorder'
-                        ? ' · Auto-reorder'
+                        ? m.inv_lines_plural({ count: po.lineCount })
+                        : m.inv_progress_received({ progress: receivedProgress(po) })}{po.source ===
+                      'auto_reorder'
+                        ? ` · ${m.inv_auto_reorder()}`
                         : ''}
                     </span>
                   </span>
@@ -338,23 +336,29 @@
           {#if total > PAGE_SIZE}
             <nav
               class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-              aria-label="Pages"
+              aria-label={m.inv_pages()}
             >
               <span class="tabular-nums" role="status"
-                >{(pageNo - 1) * PAGE_SIZE + 1}–{Math.min(total, pageNo * PAGE_SIZE)} of {total}</span
+                >{m.inv_range_of({
+                  first: (pageNo - 1) * PAGE_SIZE + 1,
+                  last: Math.min(total, pageNo * PAGE_SIZE),
+                  total,
+                })}</span
               >
               <span class="flex gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={pageNo <= 1}
-                  href={pageHref(pageNo - 1)}><Icon name="chevron-left" size={16} />Previous</Button
+                  href={pageHref(pageNo - 1)}
+                  ><Icon name="chevron-left" size={16} />{m.inv_previous()}</Button
                 >
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={pageNo * PAGE_SIZE >= total}
-                  href={pageHref(pageNo + 1)}>Next<Icon name="chevron-right" size={16} /></Button
+                  href={pageHref(pageNo + 1)}
+                  >{m.inv_next()}<Icon name="chevron-right" size={16} /></Button
                 >
               </span>
             </nav>
@@ -367,7 +371,7 @@
   {#if access.managePurchasing}
     <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
       <Button class="w-full" size="touch" href={`${p.tenant}/inventory/purchase-orders/new`}
-        ><Icon name="plus" size={16} />New PO</Button
+        ><Icon name="plus" size={16} />{m.inv_new_po()}</Button
       >
     </div>
   {/if}

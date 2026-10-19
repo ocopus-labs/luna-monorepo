@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Field, Input, Select } from '@ocopus/ui';
   import { EXPIRY_OPTIONS, customExpiryBounds, type ExpiryChoice } from './present';
 
@@ -21,7 +22,7 @@
     timeZone,
     maxDays,
     error = '',
-    label = 'Expires',
+    label,
   }: Props = $props();
 
   const bounds = $derived(customExpiryBounds(timeZone, maxDays));
@@ -29,17 +30,17 @@
 
 <div class="grid gap-3 sm:grid-cols-2">
   <Field.Root required>
-    <Field.Label>{label}</Field.Label>
+    <Field.Label>{label ?? m.settings_keys_expires()}</Field.Label>
     <Select
       options={EXPIRY_OPTIONS}
       value={choice}
       onValueChange={(v) => (choice = v as ExpiryChoice)}
     />
-    <Field.Description>Keys must expire. A year at most.</Field.Description>
+    <Field.Description>{m.settings_keys_expiry_hint()}</Field.Description>
   </Field.Root>
   {#if choice === 'custom'}
     <Field.Root invalid={!!error} required>
-      <Field.Label>Last day</Field.Label>
+      <Field.Label>{m.settings_keys_last_day()}</Field.Label>
       <Input type="date" bind:value={custom} min={bounds.min} max={bounds.max} />
       <Field.Error message={error} />
     </Field.Root>

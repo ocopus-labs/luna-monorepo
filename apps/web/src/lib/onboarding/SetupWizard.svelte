@@ -28,6 +28,8 @@
   import TablesStep from './steps/TablesStep.svelte';
   import { Wizard } from './wizard.svelte';
   import type { SetupCapabilities, SetupMode } from './types';
+  import { m } from '@ocopus/i18n/messages';
+  import { stepLabel, stepProgressLabel } from './labels';
 
   interface Props {
     user: { id: string; name: string; email: string };
@@ -67,34 +69,19 @@
   const franchise = $derived(mode.kind === 'franchise' ? mode.franchise : null);
   const cancelHref = $derived(franchise ? `/franchise/${franchise.slug}/locations` : '/dashboard');
   const index = $derived(wizard.visible.indexOf(wizard.current));
-  const currentLabel = $derived(wizard.steps.find((s) => s.id === wizard.current)?.label ?? '');
+  // The domain's English step labels, in the UI language.
+  const steps = $derived(wizard.steps.map((s) => ({ ...s, label: stepLabel(s.id) })));
+  const progressLabel = $derived(stepProgressLabel(wizard.progress));
+  const currentLabel = $derived(steps.find((s) => s.id === wizard.current)?.label ?? '');
   const canSkip = $derived(wizard.current === 'catalog' || wizard.current === 'tables');
 
-  const COPY: Record<OnboardingStepId, { title: string; lead: string }> = {
-    essentials: {
-      title: 'Tell us about your business',
-      lead: 'The basics that appear on bills and receipts. You can change everything except the type later.',
-    },
-    features: {
-      title: 'Choose what you’ll use',
-      lead: 'Turn on what fits how you work. Each one adds its own screens; nothing else changes.',
-    },
-    catalog: {
-      title: 'Add your menu',
-      lead: 'Start with a few items so you can take an order today. You can fill in the rest later.',
-    },
-    tables: {
-      title: 'Set up your tables',
-      lead: 'Create the tables you serve at. Names and seats can be changed on the floor plan.',
-    },
-    payment: {
-      title: 'Payments and GST',
-      lead: 'How customers pay you and how GST appears on bills.',
-    },
-    launch: {
-      title: 'Review and launch',
-      lead: 'Here’s what’s ready. Anything left can be done after launch.',
-    },
+  const COPY: Record<OnboardingStepId, { title: () => string; lead: () => string }> = {
+    essentials: { title: m.onboarding_essentials_title, lead: m.onboarding_essentials_lead },
+    features: { title: m.onboarding_features_title, lead: m.onboarding_features_lead },
+    catalog: { title: m.onboarding_catalog_title, lead: m.onboarding_catalog_lead },
+    tables: { title: m.onboarding_tables_title, lead: m.onboarding_tables_lead },
+    payment: { title: m.onboarding_payment_title, lead: m.onboarding_payment_lead },
+    launch: { title: m.onboarding_launch_title, lead: m.onboarding_launch_lead },
   };
 
   // Focus the step heading and announce the step on every change (ONB-FR-03).
@@ -103,7 +90,11 @@
     const step = wizard.current;
     if (step === lastStep) return;
     lastStep = step;
-    announcement = `Step ${index + 1} of ${wizard.visible.length}: ${currentLabel}`;
+    announcement = m.onboarding_step_announce({
+      n: index + 1,
+      total: wizard.visible.length,
+      label: currentLabel,
+    });
     heading?.focus();
     window.scrollTo({ top: 0 });
     scroller?.scrollTo({ top: 0 });
@@ -156,10 +147,11 @@
   }
 
   const primaryLabel = $derived.by(() => {
-    if (wizard.current === 'launch') return launching ? 'Launching…' : 'Launch business';
+    if (wizard.current === 'launch')
+      return launching ? m.onboarding_launching() : m.onboarding_launch_business();
     if (wizard.current === 'essentials' && !wizard.business)
-      return busy ? 'Creating…' : 'Create business';
-    return busy ? 'Saving…' : 'Save and continue';
+      return busy ? m.onboarding_creating() : m.onboarding_create_business();
+    return busy ? m.common_saving() : m.onboarding_save_continue();
   });
 </script>
 
@@ -171,20 +163,22 @@
     <a
       href="/dashboard"
       class="-m-1 self-start rounded-lg p-1 px-2"
-      aria-label="{appName}, all businesses"
+      aria-label={m.onboarding_all_businesses({ app: appName })}
     >
       <Brand name={appName} />
     </a>
     <div class="flex flex-col gap-3 rounded-2xl bg-accent-panel p-4 text-accent-panel-foreground">
       <p class="text-xs font-medium text-accent-panel-foreground/75">
-        {franchise ? `New location · ${franchise.name}` : 'Business setup'}
+        {franchise
+          ? m.onboarding_new_location({ name: franchise.name })
+          : m.onboarding_business_setup()}
       </p>
       <p class="flex items-baseline gap-1.5 tabular-nums">
         <span class="text-[2.5rem] leading-none font-semibold tracking-[-0.04em]"
           >{wizard.progress.done}</span
         >
         <span class="text-base text-accent-panel-foreground/70"
-          >/ {wizard.progress.total} steps done</span
+          >{m.onboarding_steps_done_suffix({ total: wizard.progress.total })}</span
         >
       </p>
       <Progress
@@ -192,20 +186,21 @@
         hatched
         value={wizard.progress.done}
         max={wizard.progress.total}
-        label="Setup progress"
-        valueText={wizard.progress.label}
+        label={m.onboarding_setup_progress()}
+        valueText={progressLabel}
       />
     </div>
     <Stepper
       class="-mx-1 min-h-0 flex-1 overflow-y-auto"
-      label="Setup steps"
-      steps={wizard.steps}
+      label={m.onboarding_setup_steps()}
+      {steps}
       onSelect={wizard.business ? (id) => wizard.go(id as OnboardingStepId) : undefined}
     />
     <div class="flex items-center gap-2 border-t pt-3">
       <span class="min-w-0 flex-1 truncate px-2 text-xs text-muted-foreground">{user.email}</span>
       <Button variant="ghost" size="sm" loading={signingOut} onclick={signOut}>
-        <Icon name="logout" size={16} /> Sign out
+        <Icon name="logout" size={16} />
+        {m.onboarding_sign_out()}
       </Button>
     </div>
   </aside>
@@ -216,19 +211,25 @@
     <!-- Compact header and step bar below lg -->
     <header class="flex flex-col gap-4 border-b px-4 py-3 sm:px-6 lg:hidden">
       <div class="flex items-center gap-3">
-        <a href="/dashboard" class="-m-1 rounded-lg p-1" aria-label="{appName}, all businesses">
+        <a
+          href="/dashboard"
+          class="-m-1 rounded-lg p-1"
+          aria-label={m.onboarding_all_businesses({ app: appName })}
+        >
           <Brand name={appName} />
         </a>
         <div class="ml-auto">
           <Button variant="ghost" size="sm" loading={signingOut} onclick={signOut}>
-            <Icon name="logout" size={16} /> Sign out
+            <Icon name="logout" size={16} />
+            {m.onboarding_sign_out()}
           </Button>
         </div>
       </div>
       <div class="flex items-center gap-3">
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
           <p class="truncate text-sm text-foreground">
-            <span class="font-medium tabular-nums">Step {index + 1} of {wizard.visible.length}</span
+            <span class="font-medium tabular-nums"
+              >{m.onboarding_step_n_of({ n: index + 1, total: wizard.visible.length })}</span
             >
             <span class="text-muted-foreground"> · {currentLabel}</span>
           </p>
@@ -236,12 +237,13 @@
             hatched
             value={wizard.progress.done}
             max={wizard.progress.total}
-            label="Setup progress"
-            valueText={wizard.progress.label}
+            label={m.onboarding_setup_progress()}
+            valueText={progressLabel}
           />
         </div>
         <Button variant="outline" size="sm" onclick={() => (stepsOpen = true)}>
-          <Icon name="steps" size={16} /> Steps
+          <Icon name="steps" size={16} />
+          {m.onboarding_steps_button()}
         </Button>
       </div>
     </header>
@@ -253,20 +255,19 @@
       >
         {#if deletionPending && !wizard.business}
           <!-- PRD 01 AUTH-FR-36 (Q69): creating a business cancels a pending deletion. -->
-          <Alert tone="info" title="This cancels your account deletion" class="mb-6">
-            Your account is scheduled for deletion. Creating a business cancels that, and your
-            account stays.
+          <Alert tone="info" title={m.onboarding_deletion_title()} class="mb-6">
+            {m.onboarding_deletion_body()}
           </Alert>
         {/if}
         {#if wizard.syncError}
-          <Alert tone="warning" title="Progress not saved">
-            {wizard.syncError} Your work on this step is kept; we'll try again when you move on.
+          <Alert tone="warning" title={m.onboarding_sync_title()}>
+            {m.onboarding_sync_body({ reason: wizard.syncError })}
             {#snippet actions()}
               <Button
                 size="sm"
                 variant="outline"
                 loading={wizard.syncing}
-                onclick={() => wizard.retrySync()}>Retry now</Button
+                onclick={() => wizard.retrySync()}>{m.onboarding_retry_now()}</Button
               >
             {/snippet}
           </Alert>
@@ -280,10 +281,10 @@
               tabindex="-1"
               class="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.03em] text-balance text-foreground outline-none sm:text-[2rem]"
             >
-              {COPY[wizard.current].title}
+              {COPY[wizard.current].title()}
             </h1>
             <p class="max-w-prose text-sm leading-6 text-pretty text-muted-foreground">
-              {COPY[wizard.current].lead}
+              {COPY[wizard.current].lead()}
             </p>
           </div>
 
@@ -361,15 +362,16 @@
             disabled={busy || launching}
             onclick={() => wizard.go(wizard.previous!)}
           >
-            <Icon name="arrow-left" /> Back
+            <Icon name="arrow-left" />
+            {m.common_back()}
           </Button>
         {:else if !wizard.business}
-          <Button variant="ghost" href={cancelHref}>Cancel</Button>
+          <Button variant="ghost" href={cancelHref}>{m.common_cancel()}</Button>
         {/if}
         <div class="ml-auto flex items-center gap-2">
           {#if canSkip}
             <Button variant="ghost" disabled={busy} onclick={() => wizard.skip()}
-              >Skip for now</Button
+              >{m.onboarding_skip()}</Button
             >
           {/if}
           <Button loading={busy || launching} onclick={primary}>
@@ -387,13 +389,13 @@
 <Sheet.Root bind:open={stepsOpen}>
   <Sheet.Content side="bottom" class="px-4 pt-6 pb-6">
     <Sheet.Header class="px-2.5">
-      <Sheet.Title>Setup steps</Sheet.Title>
-      <Sheet.Description>{wizard.progress.label}</Sheet.Description>
+      <Sheet.Title>{m.onboarding_setup_steps()}</Sheet.Title>
+      <Sheet.Description>{progressLabel}</Sheet.Description>
     </Sheet.Header>
     <Stepper
       class="mt-4"
-      label="Setup steps"
-      steps={wizard.steps}
+      label={m.onboarding_setup_steps()}
+      {steps}
       onSelect={wizard.business
         ? (id) => {
             stepsOpen = false;

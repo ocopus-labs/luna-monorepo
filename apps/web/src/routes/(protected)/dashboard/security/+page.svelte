@@ -11,7 +11,10 @@
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import { Badge, Button, ErrorState, Icon, Skeleton } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
+  import { m } from '@ocopus/i18n/messages';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { accountZoneLabel } from '$lib/account/time.svelte';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
@@ -114,18 +117,15 @@
   }
 </script>
 
-<svelte:head><title>Security · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head><title>{m.account_security_page_title({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
 <div class="flex flex-col">
-  <PageHeader
-    title="Security"
-    lead="Your password, two-step verification and the devices signed in to your account."
-  />
+  <PageHeader title={m.account_security_title()} lead={m.account_security_lead()} />
 
   <SettingsSection
     id="password"
-    title="Password"
-    description="Changing it can sign out every other device at the same time."
+    title={m.account_security_password_title()}
+    description={m.account_security_password_description()}
   >
     {#if accountsSection.current.status === 'loading'}
       <div class="flex items-center gap-3" aria-busy="true">
@@ -137,7 +137,7 @@
     {:else if accountsSection.current.status === 'error'}
       <ErrorState
         level={3}
-        title="Couldn’t check how you sign in"
+        title={m.account_security_accounts_failed()}
         message={accountsSection.current.error.message}
         onRetry={() => accounts.refetch()}
         retrying={accounts.isFetching}
@@ -157,12 +157,14 @@
 
   <SettingsSection
     id="two-factor"
-    title="Two-step verification"
-    description="A 6-digit code from an authenticator app, as well as your password, each time you sign in."
+    title={m.account_security_2fa_title()}
+    description={m.account_security_2fa_description()}
   >
     {#snippet aside()}
       {#if session.data}
-        {#if twoFactorOn}<Badge tone="success">On</Badge>{:else}<Badge>Off</Badge>{/if}
+        {#if twoFactorOn}<Badge tone="success">{m.account_security_on()}</Badge>{:else}<Badge
+            >{m.account_security_off()}</Badge
+          >{/if}
       {/if}
     {/snippet}
     {#if sessionSection.current.status === 'loading'}
@@ -175,7 +177,7 @@
     {:else if sessionSection.current.status === 'error'}
       <ErrorState
         level={3}
-        title="Couldn’t load your sign-in settings"
+        title={m.account_security_session_failed()}
         message={sessionSection.current.error.message}
         onRetry={() => session.refetch()}
         retrying={session.isFetching}
@@ -192,58 +194,67 @@
           >
           <div class="min-w-0">
             <p class="text-sm font-medium text-foreground">
-              {twoFactorOn ? 'Authenticator app' : 'Not set up'}
+              {twoFactorOn ? m.account_security_2fa_app() : m.account_security_2fa_none()}
             </p>
             <p class="text-sm text-muted-foreground">
               {twoFactorOn
-                ? 'Codes from your app are needed to sign in.'
+                ? m.account_security_2fa_on_body()
                 : hasPassword
-                  ? 'Anyone with your password can sign in.'
-                  : 'Set a password first; two-step verification asks for it.'}
+                  ? m.account_security_2fa_off_body()
+                  : m.account_security_2fa_needs_password()}
             </p>
           </div>
         </div>
         <div class="flex flex-wrap gap-2">
           {#if twoFactorOn}
             <Button variant="outline" onclick={() => openTwoFactor('regenerate')}>
-              New backup codes
+              {m.account_security_new_codes()}
             </Button>
             <Button
               variant="ghost"
               class="text-destructive"
               onclick={() => openTwoFactor('disable')}
             >
-              Turn off
+              {m.account_2fa_turn_off()}
             </Button>
           {:else}
-            <Button disabled={!hasPassword} onclick={() => openTwoFactor('enable')}>Turn on</Button>
+            <Button disabled={!hasPassword} onclick={() => openTwoFactor('enable')}
+              >{m.account_security_turn_on()}</Button
+            >
           {/if}
         </div>
       </div>
       <p class="border-t pt-4 text-sm leading-6 text-pretty text-muted-foreground">
-        Lost your phone? Sign in with one of your backup codes. If you have none left, email
-        <a
-          class="font-medium text-primary underline-offset-4 hover:underline"
-          href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
-        > from your account’s address and we’ll turn it off after checking it’s you.
+        <RichText text={m.account_security_lost_phone({ email: slot('email') })}
+          >{#snippet part()}<a
+              class="font-medium text-primary underline-offset-4 hover:underline"
+              href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
+            >{/snippet}</RichText
+        >
       </p>
     {/if}
   </SettingsSection>
 
   <SettingsSection
     id="devices"
-    title="Signed-in devices"
-    description="Times are in {zone}. Change the time zone on your Profile."
+    title={m.account_security_devices_title()}
+    description={m.account_security_devices_description({ zone })}
   >
     {#snippet aside()}
       {#if sessions.data}
-        <Badge tone="neutral" aria-label="{sessions.data.length} signed in"
+        <Badge
+          tone="neutral"
+          aria-label={m.account_security_signed_in_count({ count: String(sessions.data.length) })}
           >{sessions.data.length}</Badge
         >
       {/if}
     {/snippet}
     {#if sessionsSection.current.status === 'loading'}
-      <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label="Loading devices">
+      <ul
+        class="flex flex-col divide-y border-y"
+        aria-busy="true"
+        aria-label={m.account_security_devices_loading()}
+      >
         {#each [0, 1] as i (i)}
           <li class="flex items-center gap-4 py-3.5">
             <Skeleton class="size-9 rounded-lg" />
@@ -257,7 +268,7 @@
     {:else if sessionsSection.current.status === 'error'}
       <ErrorState
         level={3}
-        title="Couldn’t load your devices"
+        title={m.account_security_devices_failed()}
         message={sessionsSection.current.error.message}
         onRetry={() => sessions.refetch()}
         retrying={sessions.isFetching}
@@ -276,49 +287,49 @@
       {#if others.length > 0}
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-sm text-muted-foreground">
-            Don’t recognise a device? Sign it out, then change your password.
+            {m.account_security_unrecognised()}
           </p>
           <Button variant="outline" onclick={() => (revokeAllOpen = true)}>
-            Sign out of all other devices
+            {m.account_security_sign_out_others()}
           </Button>
         </div>
       {:else}
-        <p class="text-sm text-muted-foreground">Only this device is signed in.</p>
+        <p class="text-sm text-muted-foreground">{m.account_security_only_this()}</p>
       {/if}
     {/if}
   </SettingsSection>
 
   <SettingsSection
     id="phones"
-    title="Your phones"
-    description="The Android app on your own phone or tablet. Each one is tied to its own key; remove one you've lost or replaced."
+    title={m.account_phones_list()}
+    description={m.account_security_phones_description()}
   >
     <PersonalDevices />
   </SettingsSection>
 
   <SettingsSection
     id="support-access"
-    title="Support access"
-    description="When our support team opens your account to help, it shows here and you get an email with the reason. Times are in {zone}."
+    title={m.account_security_support_title()}
+    description={m.account_security_support_description({ zone })}
   >
     {#if supportSection.current.status === 'loading'}
       <ul
         class="flex flex-col divide-y border-y"
         aria-busy="true"
-        aria-label="Loading support access"
+        aria-label={m.account_security_support_loading()}
       >
         <li class="py-3.5"><Skeleton class="h-4 w-80 max-w-full" /></li>
       </ul>
     {:else if supportSection.current.status === 'error'}
       <ErrorState
         level={3}
-        title="Couldn’t load support access"
+        title={m.account_security_support_failed()}
         message={supportSection.current.error.message}
         onRetry={() => support.refetch()}
         retrying={support.isFetching}
       />
     {:else if (support.data ?? []).length === 0}
-      <p class="text-sm text-muted-foreground">Support has never opened your account.</p>
+      <p class="text-sm text-muted-foreground">{m.account_security_support_never()}</p>
     {:else}
       <ul class="flex flex-col divide-y border-y" data-testid="support-access">
         {#each support.data ?? [] as s (s.id)}
@@ -329,15 +340,22 @@
             >
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
               <p class="text-sm font-medium text-foreground">
-                {s.supportAgent ? `${s.supportAgent} from support` : 'Our support team'}
+                {s.supportAgent
+                  ? m.account_security_support_agent({ name: s.supportAgent })
+                  : m.account_security_support_team()}
                 · {impersonationModeLabel(s.mode).toLowerCase()}
               </p>
               {#if s.reason}<p class="text-sm break-words text-muted-foreground">{s.reason}</p>{/if}
               <p class="text-xs text-muted-foreground tabular-nums">
-                {formatDateTime(s.startedAt)}{s.endedAt ? ` to ${formatDateTime(s.endedAt)}` : ''}
+                {s.endedAt
+                  ? m.account_security_support_range({
+                      start: formatDateTime(s.startedAt),
+                      end: formatDateTime(s.endedAt),
+                    })
+                  : formatDateTime(s.startedAt)}
               </p>
             </div>
-            {#if s.active}<Badge tone="warning">Happening now</Badge>{/if}
+            {#if s.active}<Badge tone="warning">{m.account_security_support_now()}</Badge>{/if}
           </li>
         {/each}
       </ul>
@@ -354,18 +372,21 @@
 
 <ConfirmDialog
   bind:open={revokeOpen}
-  title="Sign out {revokeTarget?.label ?? 'this device'}?"
-  description="It will need your password, and a code if two-step verification is on, to sign in again."
-  confirmLabel="Sign out device"
-  busyLabel="Signing out…"
+  title={revokeTarget?.label
+    ? m.account_security_revoke_title({ device: revokeTarget.label })
+    : m.account_security_revoke_title_this()}
+  description={m.account_security_revoke_body()}
+  confirmLabel={m.account_security_revoke_confirm()}
+  busyLabel={m.account_security_signing_out()}
   onConfirm={revokeOne}
 />
 
 <ConfirmDialog
   bind:open={revokeAllOpen}
-  title="Sign out of all other devices?"
-  description="Every device except this one is signed out now. Counter tablets and phones will need to sign in again."
-  confirmLabel="Sign out {others.length} {others.length === 1 ? 'device' : 'devices'}"
-  busyLabel="Signing out…"
+  title={m.account_security_revoke_all_title()}
+  description={m.account_security_revoke_all_body()}
+  confirmLabel={m.account_security_revoke_all_confirm({ count: others.length })}
+  busyLabel={m.account_security_signing_out()}
+
   onConfirm={revokeOthers}
 />

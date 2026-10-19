@@ -10,7 +10,6 @@
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
-    STOCK_COUNT_TYPE_LABELS,
     STOCK_COUNT_TYPES,
     type InventoryCategory,
     type StockCountType,
@@ -28,7 +27,9 @@
     Textarea,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
-  import { CATEGORY_OPTIONS } from './format';
+  import { m } from '@ocopus/i18n/messages';
+  import { categoryOptions } from './format';
+  import { countTypeHelp, countTypeLabel } from './labels';
 
   /**
    * Start a count (inventory-brief §5.4, MANAGER+): type, scope and blind.
@@ -84,22 +85,23 @@
   }));
   const pickable = $derived((items.data?.items ?? []).filter((i) => i.trackStock));
 
-  const typeOptions = STOCK_COUNT_TYPES.map((t) => ({
-    value: t,
-    label: STOCK_COUNT_TYPE_LABELS[t].label,
-    description: STOCK_COUNT_TYPE_LABELS[t].help,
-  }));
+  const typeOptions = $derived(
+    STOCK_COUNT_TYPES.map((t) => ({
+      value: t,
+      label: countTypeLabel(t),
+      description: countTypeHelp(t),
+    })),
+  );
 
   const days = $derived(Number(staleDays));
   const scopeError = $derived.by(() => {
     if (!touched) return null;
     if (type === 'cycle') {
       if (staleOn && !(Number.isInteger(days) && days >= 1 && days <= 365))
-        return 'Enter 1 to 365 days.';
-      if (!categories.length && !staleOn)
-        return 'Pick a category, or count items not counted lately.';
+        return m.inv_start_err_days();
+      if (!categories.length && !staleOn) return m.inv_start_err_scope();
     }
-    if (type === 'spot' && !itemIds.length) return 'Tick the items to count.';
+    if (type === 'spot' && !itemIds.length) return m.inv_start_err_tick();
     return null;
   });
 
@@ -135,7 +137,7 @@
     } catch (e) {
       error =
         e instanceof ApiError && e.code === 'COUNT_SCOPE_EMPTY'
-          ? 'No stock items match that. Pick other categories or items.'
+          ? m.inv_start_err_empty()
           : toPresentedError(e).message;
     } finally {
       busy = false;
@@ -147,23 +149,20 @@
   <Dialog.Content class="max-w-lg">
     <form class="flex flex-col gap-5" onsubmit={submit} novalidate>
       <Dialog.Header>
-        <Dialog.Title>Start a count</Dialog.Title>
-        <Dialog.Description>
-          The items are fixed when you start. Counting can carry on during service: each line is
-          compared with what the records said at the moment it was counted.
-        </Dialog.Description>
+        <Dialog.Title>{m.inv_start_title()}</Dialog.Title>
+        <Dialog.Description>{m.inv_start_lead()}</Dialog.Description>
       </Dialog.Header>
 
       <Field.Root>
-        <Field.Label>What to count</Field.Label>
+        <Field.Label>{m.inv_start_what()}</Field.Label>
         <RadioGroup bind:value={type} options={typeOptions} variant="card" />
       </Field.Root>
 
       {#if type === 'cycle'}
         <fieldset class="flex flex-col gap-3">
-          <legend class="mb-2 text-sm font-medium text-foreground">Categories</legend>
+          <legend class="mb-2 text-sm font-medium text-foreground">{m.inv_categories()}</legend>
           <div class="grid grid-cols-2 gap-x-4 gap-y-1">
-            {#each CATEGORY_OPTIONS as c (c.value)}
+            {#each categoryOptions() as c (c.value)}
               <Field.Root orientation="horizontal" class="min-h-11 items-center gap-3">
                 <Checkbox
                   checked={categories.includes(c.value)}
@@ -179,16 +178,14 @@
             class="flex-nowrap items-center justify-between gap-4 border-t pt-3"
           >
             <div class="flex min-w-0 flex-col gap-0.5">
-              <Field.Label class="font-medium">Also items not counted lately</Field.Label>
-              <Field.Description
-                >Anything not counted in this many days, or never.</Field.Description
-              >
+              <Field.Label class="font-medium">{m.inv_start_stale()}</Field.Label>
+              <Field.Description>{m.inv_start_stale_help()}</Field.Description>
             </div>
             <Switch bind:checked={staleOn} />
           </Field.Root>
           {#if staleOn}
             <Field.Root class="max-w-40">
-              <Field.Label>Days</Field.Label>
+              <Field.Label>{m.inv_days()}</Field.Label>
               <Input bind:value={staleDays} inputmode="numeric" class="tabular-nums" />
             </Field.Root>
           {/if}
@@ -196,11 +193,11 @@
       {:else if type === 'spot'}
         <div class="flex flex-col gap-2">
           <Field.Root>
-            <Field.Label>Items</Field.Label>
-            <Input type="search" bind:value={search} placeholder="Search stock" />
-            <Field.Description>{itemIds.length} picked</Field.Description>
+            <Field.Label>{m.inv_items()}</Field.Label>
+            <Input type="search" bind:value={search} placeholder={m.inv_search_stock()} />
+            <Field.Description>{m.inv_picked_count({ count: itemIds.length })}</Field.Description>
           </Field.Root>
-          <ul class="max-h-56 divide-y overflow-y-auto border-y" aria-label="Stock items">
+          <ul class="max-h-56 divide-y overflow-y-auto border-y" aria-label={m.inv_stock_items()}>
             {#if items.isPending}
               {#each [0, 1, 2, 3] as i (i)}
                 <li class="flex items-center gap-3 py-3">
@@ -209,11 +206,11 @@
               {/each}
             {:else if items.isError}
               <li class="py-3">
-                <Alert tone="destructive" title="Couldn’t load stock items">
+                <Alert tone="destructive" title={m.inv_stock_items_error()}>
                   {#snippet actions()}<Button
                       variant="outline"
                       size="sm"
-                      onclick={() => items.refetch()}>Retry</Button
+                      onclick={() => items.refetch()}>{m.common_retry()}</Button
                     >{/snippet}
                 </Alert>
               </li>
@@ -234,7 +231,9 @@
                   </Field.Root>
                 </li>
               {:else}
-                <li class="py-3 text-sm text-muted-foreground">No stock items match.</li>
+                <li class="py-3 text-sm text-muted-foreground">
+                  {m.inv_no_stock_items_match_period()}
+                </li>
               {/each}
             {/if}
           </ul>
@@ -247,23 +246,23 @@
         class="flex-nowrap items-start justify-between gap-4 border-t pt-4"
       >
         <div class="flex min-w-0 flex-col gap-0.5">
-          <Field.Label class="font-medium">Blind count</Field.Label>
-          <Field.Description>
-            Staff counting don’t see what the records expect, so they count what’s there.
-          </Field.Description>
+          <Field.Label class="font-medium">{m.inv_blind_count()}</Field.Label>
+          <Field.Description>{m.inv_blind_count_help()}</Field.Description>
         </div>
         <Switch bind:checked={blind} />
       </Field.Root>
 
       <Field.Root>
-        <Field.Label>Note (optional)</Field.Label>
+        <Field.Label>{m.inv_note_optional()}</Field.Label>
         <Textarea bind:value={notes} rows={2} maxlength={500} />
       </Field.Root>
 
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       <Dialog.Footer>
-        <Button variant="outline" size="touch" onclick={() => (open = false)}>Cancel</Button>
-        <Button type="submit" size="touch" loading={busy}>Start count</Button>
+        <Button variant="outline" size="touch" onclick={() => (open = false)}
+          >{m.common_cancel()}</Button
+        >
+        <Button type="submit" size="touch" loading={busy}>{m.inv_start_count()}</Button>
       </Dialog.Footer>
     </form>
   </Dialog.Content>

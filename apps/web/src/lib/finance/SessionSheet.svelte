@@ -11,6 +11,7 @@
   import { countLines, ledgerRows } from './drawer';
   import { differenceView, money } from './format';
   import type { FinancePage } from './access';
+  import { m } from '@ocopus/i18n/messages';
 
   /** One past session (finance-brief §5.2, MANAGER+): its ledger, count, movements, note, who and when. */
   interface Props {
@@ -39,15 +40,15 @@
   <Sheet.Content side="right" class="flex w-[min(32rem,100%)] flex-col gap-0 p-0 max-sm:w-full">
     {#if session.isPending}
       <div class="flex flex-col gap-4 p-6" aria-busy="true">
-        <Sheet.Title class="sr-only">Loading the session…</Sheet.Title>
+        <Sheet.Title class="sr-only">{m.finance_session_loading()}</Sheet.Title>
         <Skeleton class="h-7 w-48" />
         {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-5 w-full" />{/each}
       </div>
     {:else if session.isError || !s}
       <div class="p-6">
-        <Sheet.Title class="sr-only">Drawer session</Sheet.Title>
+        <Sheet.Title class="sr-only">{m.finance_session_title()}</Sheet.Title>
         <ErrorState
-          title="Couldn’t load this session"
+          title={m.finance_session_error()}
           message={session.error?.message ?? ''}
           onRetry={() => session.refetch()}
           class="items-start text-left"
@@ -59,9 +60,13 @@
           {formatDateTime(s.openedAt, { timeZone: p.timezone })}
         </Sheet.Title>
         <Sheet.Description class="text-[0.8125rem] text-muted-foreground">
-          Opened by {s.openedBy?.name ?? 'someone'}{s.closedAt
-            ? ` · closed ${formatDateTime(s.closedAt, { timeZone: p.timezone })} by ${s.closedBy?.name ?? 'someone'}`
-            : ' · still open'}
+          {s.closedAt
+            ? m.finance_session_opened_closed({
+                opened: s.openedBy?.name ?? m.finance_someone(),
+                at: formatDateTime(s.closedAt, { timeZone: p.timezone }),
+                closed: s.closedBy?.name ?? m.finance_someone(),
+              })
+            : m.finance_session_opened_open({ opened: s.openedBy?.name ?? m.finance_someone() })}
         </Sheet.Description>
         {#if diff && s.status === 'closed' && s.difference !== null}<Badge
             tone={diff.tone}
@@ -71,30 +76,33 @@
       <div class="min-h-0 flex-1 space-y-7 overflow-y-auto px-6 py-5">
         {#if s.totals && s.expectedAmount !== null}
           <LedgerTable
-            caption="Reconciliation"
+            caption={m.finance_reconciliation()}
             rows={ledgerRows(s.totals, s.currency)}
-            total={{ label: 'Expected in drawer', amount: money(s.expectedAmount, s.currency) }}
+            total={{
+              label: m.finance_expected_in_drawer(),
+              amount: money(s.expectedAmount, s.currency),
+            }}
           />
           {#if s.status === 'closed' && (s.totals.lateCashTotal ?? 0) > 0}
             <!-- OFF-06 (brief §8.3): offline cash that synced after the close; the expected amount and difference include it. -->
             <p class="text-sm text-muted-foreground" data-late-cash>
-              {money(s.totals.lateCashTotal, s.currency)} offline cash arrived after close ({s
-                .totals.lateCashCount}
-              {s.totals.lateCashCount === 1 ? 'payment' : 'payments'}). The expected amount and the
-              difference include it.
+              {m.finance_late_cash({
+                amount: money(s.totals.lateCashTotal, s.currency),
+                count: s.totals.lateCashCount,
+              })}
             </p>
           {/if}
         {/if}
         {#if s.status === 'closed'}
           <dl class="divide-y border-y text-[0.9375rem] tabular-nums">
             <div class="flex justify-between py-3">
-              <dt class="text-muted-foreground">Counted</dt>
+              <dt class="text-muted-foreground">{m.finance_counted()}</dt>
               <dd class="text-foreground">
                 {s.actualAmount === null ? '—' : money(s.actualAmount, s.currency)}
               </dd>
             </div>
             <div class="flex justify-between py-3">
-              <dt class="text-muted-foreground">Difference</dt>
+              <dt class="text-muted-foreground">{m.finance_difference()}</dt>
               <dd class="font-medium text-foreground">{diff?.label}</dd>
             </div>
           </dl>
@@ -102,7 +110,7 @@
         {#if countLines(s.denominations, s.currency).length > 0}
           <section aria-labelledby="count-h">
             <h3 id="count-h" class="pb-2 text-[0.8125rem] font-medium text-muted-foreground">
-              Notes and coins counted
+              {m.finance_notes_coins()}
             </h3>
             <ul class="divide-y border-y text-[0.875rem] tabular-nums">
               {#each countLines(s.denominations, s.currency) as l (l.key)}
@@ -118,14 +126,14 @@
         {#if s.notes}
           <section aria-labelledby="note-h">
             <h3 id="note-h" class="pb-1 text-[0.8125rem] font-medium text-muted-foreground">
-              Close note
+              {m.finance_close_note()}
             </h3>
             <p class="text-[0.9375rem] text-foreground">{s.notes}</p>
           </section>
         {/if}
         <section aria-labelledby="mov-h">
           <h3 id="mov-h" class="pb-2 text-[0.8125rem] font-medium text-muted-foreground">
-            Movements
+            {m.finance_movements_caption()}
           </h3>
           <Movements
             movements={s.movements}

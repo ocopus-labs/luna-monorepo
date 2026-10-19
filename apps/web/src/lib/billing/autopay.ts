@@ -1,5 +1,6 @@
 import type { RazorpayCheckoutSession, RazorpaySubscriptionResponse } from '@ocopus/client-core';
 import { loadRazorpay } from '$lib/store/razorpay';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * Razorpay AutoPay for a business's plan (billing-razorpay WEB-RZP-01).
@@ -10,8 +11,7 @@ import { loadRazorpay } from '$lib/store/razorpay';
  */
 
 /** The one sentence for an AutoPay the bank or UPI app didn't approve. */
-export const AUTOPAY_DECLINED =
-  'The bank or UPI app didn’t approve the AutoPay. Nothing was charged.';
+export const autopayDeclined = () => m.billing_autopay_declined();
 
 /**
  * Checkout.js wants a hex colour; our tokens are OKLCH. Paint the token
@@ -50,8 +50,7 @@ export async function approveAutopay(opts: {
   } catch {
     return {
       kind: 'failed',
-      message:
-        'The payment window didn’t load. Check your connection, or continue on Razorpay’s page.',
+      message: m.billing_autopay_load_failed(),
       fallbackUrl: session.shortUrl,
     };
   }
@@ -69,7 +68,10 @@ export async function approveAutopay(opts: {
       key: session.keyId,
       subscription_id: session.subscriptionId,
       name: opts.appName,
-      description: `${session.planName} plan for ${opts.businessName}`,
+      description: m.billing_autopay_description({
+        plan: session.planName,
+        business: opts.businessName,
+      }),
       prefill: { name: session.prefill.name, email: session.prefill.email },
       ...(accent && { theme: { color: accent } }),
       handler: (response: RazorpaySubscriptionResponse) => done({ kind: 'approved', response }),
@@ -78,7 +80,7 @@ export async function approveAutopay(opts: {
     rzp.on('payment.failed', () =>
       done({
         kind: 'failed',
-        message: AUTOPAY_DECLINED,
+        message: autopayDeclined(),
         fallbackUrl: null,
       }),
     );

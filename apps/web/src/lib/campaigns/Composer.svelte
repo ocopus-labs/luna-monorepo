@@ -43,6 +43,7 @@
   import AudienceBreakdown from './AudienceBreakdown.svelte';
   import EmailPreview from './EmailPreview.svelte';
   import type { CampaignsAccess, CampaignsPage } from './access';
+  import { m } from '@ocopus/i18n/messages';
   import { minutesOf, rulesInWords, windowLabel } from './format';
 
   /**
@@ -62,10 +63,10 @@
   const queryClient = useQueryClient();
 
   type Step = 'audience' | 'message' | 'review';
-  const STEPS: readonly { id: Step; label: string }[] = [
-    { id: 'audience', label: 'Audience' },
-    { id: 'message', label: 'Message' },
-    { id: 'review', label: 'Review & send' },
+  const STEPS: readonly { id: Step; label: () => string }[] = [
+    { id: 'audience', label: m.campaigns_audience },
+    { id: 'message', label: m.campaigns_message },
+    { id: 'review', label: m.campaigns_review_send },
   ];
   let step = $state<Step>('audience');
   const stepIndex = $derived(STEPS.findIndex((s) => s.id === step));
@@ -103,17 +104,17 @@
   const targetOptions = $derived<RadioOption[]>([
     {
       value: 'all',
-      label: 'All active customers',
-      description: 'Everyone who agreed to hear from you.',
+      label: m.campaigns_all_active(),
+      description: m.campaigns_target_all_desc(),
     },
     {
       value: 'segment',
-      label: 'A segment',
+      label: m.campaigns_target_segment(),
       description: segmentsQ.isError
-        ? 'Couldn’t load segments.'
+        ? m.campaigns_target_segment_error()
         : segments.length
-          ? 'Only customers who match a segment’s rules.'
-          : 'Make a segment first, under Segments.',
+          ? m.campaigns_target_segment_desc()
+          : m.campaigns_target_segment_none(),
       disabled: segments.length === 0,
     },
   ]);
@@ -122,8 +123,8 @@
   );
   const zeroReason = $derived.by(() => {
     if (!audience || audience.willReceive > 0) return null;
-    if (audience.total === 0) return 'Nobody is in this audience yet.';
-    return 'Nobody in this audience can receive it: they have no email consent, unsubscribed, have no email address, or were contacted recently.';
+    if (audience.total === 0) return m.campaigns_zero_empty();
+    return m.campaigns_zero_none();
   });
 
   // ——— message ———
@@ -133,13 +134,13 @@
   let messageTouched = $state(false);
   const messageErrors = $derived.by(() => {
     const e: Partial<Record<'name' | 'subject' | 'body', string>> = {};
-    if (!name.trim()) e.name = 'Name it so you can find it later.';
-    if (!subject.trim()) e.subject = 'Write a subject line.';
+    if (!name.trim()) e.name = m.campaigns_err_name();
+    if (!subject.trim()) e.subject = m.campaigns_err_subject();
     else if (subject.length > CAMPAIGN_SUBJECT_MAX)
-      e.subject = `Keep it under ${CAMPAIGN_SUBJECT_MAX} characters.`;
-    if (!body.trim()) e.body = 'Write the message.';
+      e.subject = m.campaigns_err_too_long({ max: CAMPAIGN_SUBJECT_MAX });
+    if (!body.trim()) e.body = m.campaigns_err_body();
     else if (body.length > CAMPAIGN_BODY_MAX)
-      e.body = `Keep it under ${formatCount(CAMPAIGN_BODY_MAX)} characters.`;
+      e.body = m.campaigns_err_too_long({ max: formatCount(CAMPAIGN_BODY_MAX) });
     return e;
   });
   const shownMessageErrors = $derived(messageTouched ? messageErrors : {});
@@ -195,7 +196,7 @@
     try {
       const id = await ensureDraft();
       const r = await sendCampaignTest(client, p.businessId, id);
-      toast.success(`Test sent to ${r.sentTo}`);
+      toast.success(m.campaigns_test_sent({ to: r.sentTo }));
     } catch (e) {
       toast.error(toPresentedError(e).message);
     } finally {
@@ -241,13 +242,14 @@
   });
   const scheduleError = $derived.by(() => {
     if (when !== 'later') return null;
-    if (!schedDate || !schedTime) return 'Pick a date and a time.';
-    const m = minutesOf(schedTime);
+    if (!schedDate || !schedTime) return m.campaigns_sched_pick();
+    const mins = minutesOf(schedTime);
     const s = minutesOf(win.start) ?? 600;
     const e = minutesOf(win.end) ?? 1260;
-    if (m === null || m < s || m >= e) return `Emails go out between ${win.start} and ${win.end}.`;
-    if (schedDate < todayKey || (schedDate === todayKey && m <= nowMinutes))
-      return 'Pick a time later than now.';
+    if (mins === null || mins < s || mins >= e)
+      return m.campaigns_sched_window({ start: win.start, end: win.end });
+    if (schedDate < todayKey || (schedDate === todayKey && mins <= nowMinutes))
+      return m.campaigns_sched_later();
     return null;
   });
   const sendAt = $derived(
@@ -287,8 +289,8 @@
       confirmOpen = false;
       toast.success(
         r.campaign.status === 'scheduled'
-          ? `${r.campaign.name} is scheduled`
-          : `${r.campaign.name} is on its way`,
+          ? m.campaigns_toast_scheduled({ name: r.campaign.name })
+          : m.campaigns_toast_on_way({ name: r.campaign.name }),
       );
       await goto(`${p.tenant}/campaigns/${id}`, { replaceState: true });
     } catch (e) {
@@ -317,19 +319,23 @@
   const costLine = $derived.by(() => {
     if (!audience) return null;
     const n = audience.willReceive;
-    const base = `Sends ${formatCount(n)} email${n === 1 ? '' : 's'}`;
-    if (when === 'later') return `${base} · checked again for consent when it goes out`;
-    return `${base} · ${formatCount(leftToday ?? 0)} left of today’s ${formatCount(audience.dailyCap)}`;
+    if (when === 'later') return m.campaigns_cost_later({ count: n, shown: formatCount(n) });
+    return m.campaigns_cost_now({
+      count: n,
+      shown: formatCount(n),
+      left: formatCount(leftToday ?? 0),
+      cap: formatCount(audience.dailyCap),
+    });
   });
   const overCap = $derived(when === 'now' && !!audience && audience.willReceive > (leftToday ?? 0));
   const whenWords = $derived(
-    when === 'now' ? 'now' : sendAt ? `${formatDateKey(schedDate)}, ${schedTime} ${zone}` : '',
+    when === 'now' ? '' : sendAt ? `${formatDateKey(schedDate)}, ${schedTime} ${zone}` : '',
   );
-  const audienceWords = $derived(segment ? segment.name : 'All active customers');
+  const audienceWords = $derived(segment ? segment.name : m.campaigns_all_active());
 </script>
 
 <div class="flex flex-col gap-8">
-  <ol class="flex flex-wrap items-center gap-x-6 gap-y-2" aria-label="Steps">
+  <ol class="flex flex-wrap items-center gap-x-6 gap-y-2" aria-label={m.campaigns_steps()}>
     {#each STEPS as s, i (s.id)}
       {@const state = i < stepIndex ? 'done' : i === stepIndex ? 'current' : 'upcoming'}
       <li class="flex items-center gap-2" aria-current={state === 'current' ? 'step' : undefined}>
@@ -347,14 +353,15 @@
           <Button
             variant="link"
             class="min-h-11 px-1 text-sm text-foreground"
-            onclick={() => (step = s.id)}>{s.label}<span class="sr-only"> (done)</span></Button
+            onclick={() => (step = s.id)}
+            >{s.label()}<span class="sr-only"> {m.campaigns_step_done()}</span></Button
           >
         {:else}
           <span
             class={cn(
               'text-sm',
               state === 'current' ? 'font-medium text-foreground' : 'text-muted-foreground',
-            )}>{s.label}</span
+            )}>{s.label()}</span
           >
         {/if}
       </li>
@@ -368,22 +375,23 @@
     >
       <div class="flex min-w-0 flex-col gap-6">
         <div class="flex flex-col gap-1">
-          <h2 id="aud-h" class="text-base font-semibold text-foreground">Who should get it?</h2>
+          <h2 id="aud-h" class="text-base font-semibold text-foreground">
+            {m.campaigns_who_title()}
+          </h2>
           <p class="text-sm leading-6 text-muted-foreground">
-            Only customers with email consent receive marketing. Consent is checked again for each
-            person when the email goes out.
+            {m.campaigns_who_body()}
           </p>
         </div>
         <Field.Root>
-          <Field.Label class="sr-only">Audience</Field.Label>
+          <Field.Label class="sr-only">{m.campaigns_audience()}</Field.Label>
           <RadioGroup bind:value={target} options={targetOptions} />
         </Field.Root>
         {#if target === 'segment'}
           <Field.Root>
-            <Field.Label>Segment</Field.Label>
+            <Field.Label>{m.campaigns_segment()}</Field.Label>
             <Select
               bind:value={segmentId}
-              placeholder="Pick a segment"
+              placeholder={m.campaigns_pick_segment()}
               options={segments.map((s) => ({ value: s.id, label: s.name }))}
             />
             {#if segment}
@@ -394,12 +402,14 @@
       </div>
       <div class="flex flex-col gap-4 lg:border-l lg:pl-10">
         {#if audienceQ.isError}
-          <Alert tone="destructive" title="Couldn’t count the audience">
+          <Alert tone="destructive" title={m.campaigns_audience_error()}>
             {toPresentedError(audienceQ.error).message}
-            <Button variant="link" class="px-1" onclick={() => audienceQ.refetch()}>Retry</Button>
+            <Button variant="link" class="px-1" onclick={() => audienceQ.refetch()}
+              >{m.common_retry()}</Button
+            >
           </Alert>
         {:else if target === 'segment' && !chosenSegment}
-          <p class="text-sm text-muted-foreground">Pick a segment to see who would get it.</p>
+          <p class="text-sm text-muted-foreground">{m.campaigns_pick_segment_hint()}</p>
         {:else}
           <AudienceBreakdown
             {audience}
@@ -417,45 +427,47 @@
     >
       <div class="flex min-w-0 flex-col gap-6">
         <div class="flex flex-col gap-1">
-          <h2 id="msg-h" class="text-base font-semibold text-foreground">Write the email</h2>
+          <h2 id="msg-h" class="text-base font-semibold text-foreground">
+            {m.campaigns_write_title()}
+          </h2>
           <p class="text-sm leading-6 text-muted-foreground">
-            Plain text. Leave a blank line between paragraphs; use **bold** and [a link](https://…).
+            {m.campaigns_write_hint()}
           </p>
         </div>
         <Field.Root invalid={!!shownMessageErrors.name} required>
-          <Field.Label>Campaign name</Field.Label>
-          <Input bind:value={name} maxlength={120} placeholder="Diwali thali week" />
-          <Field.Description>Only your team sees this.</Field.Description>
+          <Field.Label>{m.campaigns_name_label()}</Field.Label>
+          <Input bind:value={name} maxlength={120} placeholder={m.campaigns_name_placeholder()} />
+          <Field.Description>{m.campaigns_name_hint()}</Field.Description>
           {#if shownMessageErrors.name}<Field.Error>{shownMessageErrors.name}</Field.Error>{/if}
         </Field.Root>
         <Field.Root invalid={!!shownMessageErrors.subject} required>
-          <Field.Label>Subject</Field.Label>
+          <Field.Label>{m.campaigns_subject()}</Field.Label>
           <Input
             bind:value={subject}
             maxlength={CAMPAIGN_SUBJECT_MAX}
-            placeholder="The Diwali thali is back"
+            placeholder={m.campaigns_subject_placeholder()}
           />
           <Field.Description>{subject.length} / {CAMPAIGN_SUBJECT_MAX}</Field.Description>
           {#if shownMessageErrors.subject}<Field.Error>{shownMessageErrors.subject}</Field.Error
             >{/if}
         </Field.Root>
         <Field.Root invalid={!!shownMessageErrors.body} required>
-          <Field.Label>Message</Field.Label>
+          <Field.Label>{m.campaigns_message()}</Field.Label>
           <Textarea bind:value={body} rows={10} maxlength={CAMPAIGN_BODY_MAX} />
-          <Field.Description
-            >The footer with your address and an unsubscribe link is added to every email.</Field.Description
-          >
+          <Field.Description>{m.campaigns_footer_hint()}</Field.Description>
           {#if shownMessageErrors.body}<Field.Error>{shownMessageErrors.body}</Field.Error>{/if}
         </Field.Root>
         <div>
           <Button variant="outline" onclick={sendTest} disabled={testing}
-            ><Icon name="send" size={16} />{testing ? 'Sending test…' : 'Send a test to me'}</Button
+            ><Icon name="send" size={16} />{testing
+              ? m.campaigns_sending_test()
+              : m.campaigns_send_test()}</Button
           >
         </div>
       </div>
       <div class="flex min-w-0 flex-col gap-3">
         {#if previewError}
-          <Alert tone="destructive" title="Couldn’t show the email">{previewError}</Alert>
+          <Alert tone="destructive" title={m.campaigns_preview_error()}>{previewError}</Alert>
         {/if}
         <EmailPreview
           html={previewHtml}
@@ -466,9 +478,11 @@
       </div>
     </section>
   {:else if settingsQ.isError}
-    <Alert tone="destructive" title="Couldn’t load your sending settings">
+    <Alert tone="destructive" title={m.campaigns_settings_error()}>
       {toPresentedError(settingsQ.error).message}
-      <Button variant="link" class="px-1" onclick={() => settingsQ.refetch()}>Retry</Button>
+      <Button variant="link" class="px-1" onclick={() => settingsQ.refetch()}
+        >{m.common_retry()}</Button
+      >
     </Alert>
   {:else if !settings}
     <Skeleton class="h-40 w-full max-w-xl" />
@@ -478,32 +492,34 @@
       aria-labelledby="rev-h"
     >
       <div class="flex min-w-0 flex-col gap-6">
-        <h2 id="rev-h" class="text-base font-semibold text-foreground">When should it go out?</h2>
+        <h2 id="rev-h" class="text-base font-semibold text-foreground">
+          {m.campaigns_when_title()}
+        </h2>
         {#if !senderComplete}
-          <Alert tone="warning" title="Add your postal address first">
-            Every marketing email shows the business address in its footer.
+          <Alert tone="warning" title={m.campaigns_address_first()}>
+            {m.campaigns_address_why()}
             <Button variant="link" class="px-1" href={`${p.tenant}/campaigns/settings`}
-              >Open Sending</Button
+              >{m.campaigns_open_sending()}</Button
             >
           </Alert>
         {/if}
         <Field.Root>
-          <Field.Label class="sr-only">When</Field.Label>
+          <Field.Label class="sr-only">{m.campaigns_when()}</Field.Label>
           <RadioGroup
             bind:value={when}
             options={[
               {
                 value: 'now',
-                label: 'Send now',
+                label: m.campaigns_send_now(),
                 description: insideWindow
-                  ? 'Starts within a minute.'
-                  : `Emails go out between ${win.start} and ${win.end}. Schedule it instead.`,
+                  ? m.campaigns_starts_soon()
+                  : m.campaigns_outside_window({ start: win.start, end: win.end }),
                 disabled: !insideWindow,
               },
               {
                 value: 'later',
-                label: 'Schedule',
-                description: `Pick a time between ${windowLabel(win)} (${zone}).`,
+                label: m.campaigns_schedule(),
+                description: m.campaigns_schedule_hint({ window: windowLabel(win), zone }),
               },
             ]}
           />
@@ -511,30 +527,34 @@
         {#if when === 'later'}
           <div class="flex flex-wrap items-start gap-4">
             <Field.Root invalid={!!scheduleError} class="w-44">
-              <Field.Label>Date</Field.Label>
+              <Field.Label>{m.campaigns_date()}</Field.Label>
               <Input type="date" bind:value={schedDate} min={todayKey} />
             </Field.Root>
             <Field.Root invalid={!!scheduleError} class="w-36">
-              <Field.Label>Time ({zone})</Field.Label>
+              <Field.Label>{m.campaigns_time_zone({ zone })}</Field.Label>
               <TimeInput bind:value={schedTime} min={win.start} max={win.end} />
               {#if scheduleError}<Field.Error>{scheduleError}</Field.Error>{/if}
             </Field.Root>
           </div>
         {/if}
-        {#if sendError}<Alert tone="destructive" title="Couldn’t send it">{sendError}</Alert>{/if}
+        {#if sendError}<Alert tone="destructive" title={m.campaigns_send_error()}>{sendError}</Alert
+          >{/if}
       </div>
-      <aside class="flex flex-col gap-4 rounded-xl border bg-card p-5" aria-label="Summary">
+      <aside
+        class="flex flex-col gap-4 rounded-xl border bg-card p-5"
+        aria-label={m.campaigns_summary()}
+      >
         <dl class="flex flex-col gap-3 text-sm">
           <div class="flex justify-between gap-4">
-            <dt class="text-muted-foreground">Channel</dt>
-            <dd class="text-foreground">Email</dd>
+            <dt class="text-muted-foreground">{m.campaigns_channel()}</dt>
+            <dd class="text-foreground">{m.campaigns_email()}</dd>
           </div>
           <div class="flex justify-between gap-4">
-            <dt class="text-muted-foreground">Audience</dt>
+            <dt class="text-muted-foreground">{m.campaigns_audience()}</dt>
             <dd class="truncate text-right text-foreground">{audienceWords}</dd>
           </div>
           <div class="flex justify-between gap-4">
-            <dt class="text-muted-foreground">Recipients</dt>
+            <dt class="text-muted-foreground">{m.campaigns_recipients()}</dt>
             <dd class="text-foreground tabular-nums">
               {#if audience}{formatCount(audience.willReceive)}{:else}<Skeleton
                   class="h-4 w-10"
@@ -542,12 +562,14 @@
             </dd>
           </div>
           <div class="flex justify-between gap-4">
-            <dt class="text-muted-foreground">Subject</dt>
+            <dt class="text-muted-foreground">{m.campaigns_subject()}</dt>
             <dd class="truncate text-right text-foreground">{subject}</dd>
           </div>
           <div class="flex justify-between gap-4">
-            <dt class="text-muted-foreground">When</dt>
-            <dd class="text-right text-foreground">{when === 'now' ? 'Now' : whenWords || '—'}</dd>
+            <dt class="text-muted-foreground">{m.campaigns_when()}</dt>
+            <dd class="text-right text-foreground">
+              {when === 'now' ? m.campaigns_now() : whenWords || '—'}
+            </dd>
           </div>
         </dl>
         {#if costLine}
@@ -560,7 +582,7 @@
         {/if}
         {#if overCap}
           <p class="text-sm leading-6 text-muted-foreground">
-            More than today’s limit: the rest go out from {win.start} tomorrow.
+            {m.campaigns_over_cap({ start: win.start })}
           </p>
         {/if}
       </aside>
@@ -570,18 +592,20 @@
   <div class="flex items-center justify-between gap-3 border-t pt-5">
     {#if stepIndex > 0}
       <Button variant="ghost" onclick={() => (step = STEPS[stepIndex - 1]?.id ?? 'audience')}
-        ><Icon name="arrow-left" size={16} />Back</Button
+        ><Icon name="arrow-left" size={16} />{m.common_back()}</Button
       >
     {:else}
-      <Button variant="ghost" href={`${p.tenant}/campaigns`}>Cancel</Button>
+      <Button variant="ghost" href={`${p.tenant}/campaigns`}>{m.common_cancel()}</Button>
     {/if}
     {#if step !== 'review'}
       <Button onclick={next} disabled={step === 'audience' && !audienceReady}
-        >Next<Icon name="arrow-right" size={16} /></Button
+        >{m.campaigns_next()}<Icon name="arrow-right" size={16} /></Button
       >
     {:else}
       <Button onclick={() => (confirmOpen = true)} disabled={!canSend}
-        ><Icon name="send" size={16} />{when === 'now' ? 'Send' : 'Schedule'}</Button
+        ><Icon name="send" size={16} />{when === 'now'
+          ? m.common_send()
+          : m.campaigns_schedule()}</Button
       >
     {/if}
   </div>
@@ -589,11 +613,18 @@
 
 <ConfirmDialog
   bind:open={confirmOpen}
-  title={when === 'now' ? 'Send this campaign now?' : 'Schedule this campaign?'}
-  description={`Email to ${audience ? formatCount(audience.willReceive) : '…'} customers ${when === 'now' ? 'now' : `on ${whenWords}`}. Emails can’t be recalled once they go out.`}
+  title={when === 'now' ? m.campaigns_confirm_now_title() : m.campaigns_confirm_later_title()}
+  description={when === 'now'
+    ? m.campaigns_confirm_now_body({
+        count: audience ? formatCount(audience.willReceive) : '…',
+      })
+    : m.campaigns_confirm_later_body({
+        count: audience ? formatCount(audience.willReceive) : '…',
+        when: whenWords,
+      })}
   confirmLabel={when === 'now'
-    ? `Send ${audience ? formatCount(audience.willReceive) : ''} emails`
-    : 'Schedule'}
+    ? m.campaigns_confirm_send({ count: audience ? formatCount(audience.willReceive) : '' })
+    : m.campaigns_schedule()}
   busy={sending}
   onConfirm={send}
 />

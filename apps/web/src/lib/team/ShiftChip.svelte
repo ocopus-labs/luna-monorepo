@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     formatDayKey,
     shiftTimesLong,
@@ -68,9 +69,9 @@
       {#if shift.overnight}<span class="text-[0.6875rem] font-medium text-muted-foreground">+1</span
         >{/if}
       <span class="sr-only"
-        >, {shiftTimesLong(shift.startTime, shift.endTime)}{shift.overnight
-          ? ', ends the next day'
-          : ''}</span
+        >, {shift.overnight
+          ? m.team_chip_ends_next_day({ times: shiftTimesLong(shift.startTime, shift.endTime) })
+          : shiftTimesLong(shift.startTime, shift.endTime)}</span
       >
     </span>
     {#if shift.template || attendance || shift.notes}
@@ -78,9 +79,9 @@
         class="flex min-w-0 items-center gap-1.5 text-[0.75rem] leading-4 font-normal text-muted-foreground"
       >
         {#if attendance?.kind === 'in'}
-          <span class="shrink-0 font-medium text-foreground tabular-nums">In {attendance.at}</span>
+          <span class="shrink-0 font-medium text-foreground tabular-nums">{m.team_chip_in({ time: attendance.at })}</span>
         {:else if attendance?.kind === 'not-in'}
-          <span class="shrink-0 font-medium text-warning-soft-foreground">Not in</span>
+          <span class="shrink-0 font-medium text-warning-soft-foreground">{m.team_chip_not_in()}</span>
         {:else if shift.template}
           <span class="truncate">{shift.template.name}</span>
         {:else if shift.notes}

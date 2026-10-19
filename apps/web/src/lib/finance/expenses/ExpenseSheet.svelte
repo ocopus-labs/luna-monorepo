@@ -37,6 +37,7 @@
     repeatLabel,
   } from './format';
   import RejectDialog from './RejectDialog.svelte';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * One expense (finance-brief §5.3): amount and status, the status timeline
@@ -149,15 +150,15 @@
   <Sheet.Content side="right" class="flex w-[min(30rem,100%)] flex-col gap-0 p-0 max-sm:w-full">
     {#if one.isPending}
       <div class="flex flex-col gap-4 p-6" aria-busy="true">
-        <Sheet.Title class="sr-only">Loading the expense…</Sheet.Title>
+        <Sheet.Title class="sr-only">{m.finance_expense_loading()}</Sheet.Title>
         <Skeleton class="h-9 w-40" /><Skeleton class="h-5 w-28" />
         {#each [0, 1, 2, 3, 4] as i (i)}<Skeleton class="h-5 w-full" />{/each}
       </div>
     {:else if one.isError || !e}
       <div class="p-6">
-        <Sheet.Title class="sr-only">Expense</Sheet.Title>
+        <Sheet.Title class="sr-only">{m.finance_col_expense()}</Sheet.Title>
         <ErrorState
-          title="Couldn’t load this expense"
+          title={m.finance_expense_error()}
           message={one.error?.message ?? ''}
           onRetry={() => one.refetch()}
           class="items-start text-left"
@@ -176,33 +177,34 @@
           {#if repeatLabel(e, today)}<Badge tone="outline"
               ><Icon name="repeat" size={16} />{repeatLabel(e, today)}</Badge
             >{/if}
-          {#if e.recurringSourceId}<Badge tone="neutral">Auto-generated</Badge>{/if}
+          {#if e.recurringSourceId}<Badge tone="neutral">{m.finance_expense_auto_generated()}</Badge
+            >{/if}
         </div>
       </header>
 
       <div class="flex-1 overflow-y-auto">
-        <section class="px-6 pt-5 pb-5" aria-label="Status history">
+        <section class="px-6 pt-5 pb-5" aria-label={m.finance_expense_history()}>
           <StatusTimeline steps={expenseTimeline(e, p.timezone)} />
           {#if e.status === 'pending' && mine}
             <p class="mt-4 text-[0.8125rem] text-muted-foreground">
               {e.pendingApprover === 'owner'
-                ? 'An owner approves expenses a manager adds.'
-                : 'Someone else needs to approve your expenses.'}
+                ? m.finance_expense_owner_approves_manager()
+                : m.finance_expense_someone_else()}
             </p>
           {:else if e.status === 'pending' && access.approve && !mayDecide}
             <p class="mt-4 text-[0.8125rem] text-muted-foreground">
-              A manager added this, so an owner approves it.
+              {m.finance_expense_manager_added()}
             </p>
           {/if}
         </section>
 
         <dl class="divide-y border-t px-6 text-[0.9375rem]">
           <div class="flex justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Date</dt>
+            <dt class="text-muted-foreground">{m.finance_col_date()}</dt>
             <dd class="text-foreground tabular-nums">{formatDateKey(e.expenseDate)}</dd>
           </div>
           <div class="flex justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Category</dt>
+            <dt class="text-muted-foreground">{m.finance_col_category()}</dt>
             <dd class="flex items-center gap-2 text-foreground">
               <span
                 class={cn(
@@ -215,24 +217,24 @@
             </dd>
           </div>
           <div class="flex justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Paid by</dt>
+            <dt class="text-muted-foreground">{m.finance_form_paid_by()}</dt>
             <dd class="text-foreground">{expenseMethodLabel(e.paymentMethod)}</dd>
           </div>
           {#if e.vendorName}
             <div class="flex justify-between gap-4 py-3">
-              <dt class="text-muted-foreground">Vendor</dt>
+              <dt class="text-muted-foreground">{m.finance_form_vendor()}</dt>
               <dd class="truncate text-foreground">{e.vendorName}</dd>
             </div>
           {/if}
           {#if e.receiptNumber}
             <div class="flex justify-between gap-4 py-3">
-              <dt class="text-muted-foreground">Receipt no.</dt>
+              <dt class="text-muted-foreground">{m.finance_form_receipt_no()}</dt>
               <dd class="text-foreground tabular-nums">{e.receiptNumber}</dd>
             </div>
           {/if}
           {#if e.receiptUrl && /^https?:\/\//i.test(e.receiptUrl)}
             <div class="flex items-center justify-between gap-4 py-1">
-              <dt class="text-muted-foreground">Receipt</dt>
+              <dt class="text-muted-foreground">{m.finance_payment_receipt()}</dt>
               <dd>
                 <Button
                   variant="link"
@@ -240,26 +242,29 @@
                   target="_blank"
                   rel="noopener noreferrer"
                   class="h-auto min-h-11 px-0"
-                  >Open receipt<Icon name="arrow-up-right" size={16} /></Button
+                  >{m.finance_expense_open_receipt()}<Icon
+                    name="arrow-up-right"
+                    size={16}
+                  /></Button
                 >
               </dd>
             </div>
           {/if}
           {#if e.taxAmount !== null}
             <div class="flex justify-between gap-4 py-3">
-              <dt class="text-muted-foreground">Tax</dt>
+              <dt class="text-muted-foreground">{m.finance_expense_tax()}</dt>
               <dd class="text-foreground tabular-nums">{money(e.taxAmount, e.currency)}</dd>
             </div>
           {/if}
           {#if e.description}
             <div class="flex flex-col gap-1 py-3">
-              <dt class="text-muted-foreground">Description</dt>
+              <dt class="text-muted-foreground">{m.finance_form_description()}</dt>
               <dd class="text-foreground">{e.description}</dd>
             </div>
           {/if}
           {#if e.notes}
             <div class="flex flex-col gap-1 py-3">
-              <dt class="text-muted-foreground">Notes</dt>
+              <dt class="text-muted-foreground">{m.finance_form_notes()}</dt>
               <dd class="text-foreground">{e.notes}</dd>
             </div>
           {/if}
@@ -271,27 +276,31 @@
         <footer class="flex flex-wrap items-center justify-end gap-2 border-t px-6 py-4">
           {#if canDelete}
             <Button variant="destructive-ghost" class="mr-auto" onclick={() => (deleteOpen = true)}
-              ><Icon name="trash" size={16} />Delete</Button
+              ><Icon name="trash" size={16} />{m.common_delete()}</Button
             >
           {/if}
           {#if canStop}
             <Button variant="outline" onclick={() => (stopOpen = true)}
-              ><Icon name="stop-repeat" size={16} />Stop repeating</Button
+              ><Icon name="stop-repeat" size={16} />{m.finance_expense_stop()}</Button
             >
           {/if}
           {#if canEdit}
             <Button variant="outline" onclick={() => onEdit(e)}
-              ><Icon name="edit" size={16} />Edit</Button
+              ><Icon name="edit" size={16} />{m.common_edit()}</Button
             >
           {/if}
           {#if canDecide && !mine}
-            <Button variant="outline" onclick={() => (rejectOpen = true)}>Reject</Button>
+            <Button variant="outline" onclick={() => (rejectOpen = true)}
+              >{m.finance_reject()}</Button
+            >
             <Button loading={busy === 'approve'} onclick={approve}
-              ><Icon name="check" size={16} />Approve</Button
+              ><Icon name="check" size={16} />{m.finance_expense_approve()}</Button
             >
           {/if}
           {#if canPay}
-            <Button loading={busy === 'paid'} onclick={markPaid}>Mark paid</Button>
+            <Button loading={busy === 'paid'} onclick={markPaid}
+              >{m.finance_expense_mark_paid()}</Button
+            >
           {/if}
         </footer>
       {/if}
@@ -305,19 +314,20 @@
       />
       <ConfirmDialog
         bind:open={stopOpen}
-        title="Stop repeating “{e.title}”?"
-        description="Past expenses stay. No new ones will be added."
-        confirmLabel="Stop repeating"
+        title={m.finance_expense_stop_title({ title: e.title })}
+        description={m.finance_expense_stop_desc()}
+        confirmLabel={m.finance_expense_stop()}
         busy={busy === 'stop'}
         onConfirm={stopRepeating}
       />
       <ConfirmDialog
         bind:open={deleteOpen}
-        title="Delete “{e.title}”?"
-        description="{money(e.amount, e.currency)} on {formatDateKey(
-          e.expenseDate,
-        )}. This can’t be undone; the audit log keeps a record."
-        confirmLabel="Delete expense"
+        title={m.finance_expense_delete_title({ title: e.title })}
+        description={m.finance_expense_delete_desc({
+          amount: money(e.amount, e.currency),
+          date: formatDateKey(e.expenseDate),
+        })}
+        confirmLabel={m.finance_expense_delete()}
         tone="destructive"
         busy={busy === 'delete'}
         onConfirm={remove}

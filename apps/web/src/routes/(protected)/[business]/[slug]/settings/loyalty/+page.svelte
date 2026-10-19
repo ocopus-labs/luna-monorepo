@@ -23,6 +23,7 @@
   import SaveBar from '$lib/settings/SaveBar.svelte';
   import SectionError from '$lib/settings/SectionError.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Settings › Loyalty (PRD 16 §5.12, SET-FR-49..52): the programme rules,
@@ -71,30 +72,29 @@
   const forms = new PageForms();
   const form = forms.add(
     new SectionForm<Draft>({
-      label: 'Loyalty programme',
+      label: m.loyalty_programme,
       seed: () => (programme.data ? toDraft(programme.data) : null),
       editable: () => editable,
       validate: (d) => {
         const e: Record<string, string> = {};
         const ppu = d.pointsPerUnit.trim();
-        if (!DEC4.test(ppu) || Number(ppu) > 10000)
-          e.pointsPerUnit = 'Enter 0 to 10,000, with up to 4 decimals.';
+        if (!DEC4.test(ppu) || Number(ppu) > 10000) e.pointsPerUnit = m.loyalty_set_err_ppu();
         if (!DEC2.test(d.redemptionRate.trim()) || Number(d.redemptionRate) > 100)
-          e.redemptionRate = 'Enter an amount from 0 to 100.';
+          e.redemptionRate = m.loyalty_set_err_rate();
         if (
           !INT.test(d.minimumRedemption.trim()) ||
           Number(d.minimumRedemption) < 1 ||
           Number(d.minimumRedemption) > 1_000_000
         )
-          e.minimumRedemption = 'Enter a whole number from 1 to 1,000,000.';
+          e.minimumRedemption = m.loyalty_set_err_min();
         if (d.expiry === 'days') {
           const n = Number(d.expiryDays.trim());
           if (!INT.test(d.expiryDays.trim()) || n < 1 || n > 3650)
-            e.expiryDays = 'Enter 1 to 3650 days.';
+            e.expiryDays = m.loyalty_set_err_days();
         }
         const pct = Number(d.maxPctOfBill.trim());
         if (!INT.test(d.maxPctOfBill.trim()) || pct < 1 || pct > 100)
-          e.maxPctOfBill = 'Enter a whole percentage from 1 to 100.';
+          e.maxPctOfBill = m.loyalty_set_err_pct();
         return e;
       },
       save: async (d) => {
@@ -126,72 +126,91 @@
     const rate = Number(d.redemptionRate);
     if (!Number.isFinite(ppu) || !Number.isFinite(rate)) return null;
     const points = Math.floor(500 * ppu);
-    return `Spend ${formatMoney('500', ws.currency)} and earn ${points.toLocaleString('en-IN')} points, worth ${formatMoney((points * rate).toFixed(2), ws.currency)} when redeemed.`;
+    return m.loyalty_set_example({
+      amount: formatMoney('500', ws.currency),
+      points: points.toLocaleString('en-IN'),
+      worth: formatMoney((points * rate).toFixed(2), ws.currency),
+    });
   });
 
-  const expiryOptions = [
-    { value: 'never', label: 'Never', description: 'Points stay until they are spent.' },
+  const expiryOptions = $derived([
+    { value: 'never', label: m.loyalty_never(), description: m.loyalty_never_desc() },
     {
       value: 'days',
-      label: 'After a number of days',
-      description: 'Counted from the day they were earned.',
+      label: m.loyalty_after_days_opt(),
+      description: m.loyalty_after_days_desc(),
     },
-  ];
+  ]);
 </script>
 
-<svelte:head><title>Loyalty · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title>{m.settings_head({ section: m.settings_rail_loyalty(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
+>
 
-<PageHeader title="Loyalty" lead="How customers earn points and what the points are worth." />
+<PageHeader title={m.loyalty_title()} lead={m.loyalty_set_lead()} />
 
 {#if programme.error instanceof ApiError && programme.error.code === 'FEATURE_DISABLED'}
   <StateNotice
     icon="lock"
-    title="Loyalty is turned off"
-    body="Turn on Loyalty in Features to set up the programme."
+    title={m.loyalty_off_title()}
+    body={m.loyalty_set_off_body()}
     href={ws.access.sections.features.read ? `${ws.base}/features` : null}
-    action="Open Features"
+    action={m.loyalty_open_features()}
   />
 {:else if programme.isError}
   <SectionError
-    what="the loyalty programme"
+    what={m.loyalty_noun_programme()}
     message={toPresentedError(programme.error).message}
     onRetry={() => programme.refetch()}
     retrying={programme.isFetching}
   />
 {:else}
   {#if ws.access.graceReadOnly}
-    <Alert tone="warning" title="Extras are read-only" class="mb-6">
-      Extras are read-only during the plan grace period. Loyalty keeps running; changes wait until
-      the plan is upgraded.
+    <Alert tone="warning" title={m.loyalty_extras_ro_title()} class="mb-6">
+      {m.loyalty_extras_ro_body()}
     </Alert>
   {/if}
 
   <SettingsBlock
     id="programme"
-    title="Programme"
-    description="Points are earned on the subtotal after discounts, reversed if the order is cancelled and reversed pro rata on refunds."
+    title={m.loyalty_programme_block()}
+    description={m.loyalty_programme_block_desc()}
   >
     {#if !form.loaded || !form.draft}
       <FormSkeleton rows={4} />
     {:else if !form.editable}
       {@const d = form.draft}
       <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow label="Programme" value={d.enabled ? 'On' : 'Off'} />
-        <ReadOnlyRow label="Points per {formatMoney('1', ws.currency)}" value={d.pointsPerUnit} />
         <ReadOnlyRow
-          label="Value of one point"
+          label={m.loyalty_programme_block()}
+          value={d.enabled ? m.loyalty_on() : m.loyalty_off()}
+        />
+        <ReadOnlyRow
+          label={m.loyalty_points_per({ amount: formatMoney('1', ws.currency) })}
+          value={d.pointsPerUnit}
+        />
+        <ReadOnlyRow
+          label={m.loyalty_point_value()}
           value={formatMoney(d.redemptionRate, ws.currency)}
         />
-        <ReadOnlyRow label="Minimum to redeem" value="{d.minimumRedemption} points" />
         <ReadOnlyRow
-          label="Expiry"
-          value={d.expiry === 'never' ? 'Never' : `After ${d.expiryDays} days`}
+          label={m.loyalty_min_redeem()}
+          value={m.loyalty_n_points({ count: d.minimumRedemption })}
         />
         <ReadOnlyRow
-          label="Pay with points"
+          label={m.loyalty_expiry()}
+          value={d.expiry === 'never'
+            ? m.loyalty_never()
+            : m.loyalty_after_n_days({ days: d.expiryDays })}
+        />
+        <ReadOnlyRow
+          label={m.loyalty_pay_with_points()}
           value={d.redeemEnabled
-            ? `On · up to ${d.maxPctOfBill} % of the bill${d.oncePerDay ? ' · once a day' : ''}`
-            : 'Off'}
+            ? d.oncePerDay
+              ? m.loyalty_pay_on_daily({ pct: d.maxPctOfBill })
+              : m.loyalty_pay_on({ pct: d.maxPctOfBill })
+            : m.loyalty_off()}
         />
       </div>
       {#if !ws.access.graceReadOnly}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
@@ -203,11 +222,11 @@
         class="flex-nowrap items-start justify-between gap-6 border-b pb-4"
       >
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Field.Label class="text-sm font-medium text-foreground">Loyalty programme</Field.Label>
+          <Field.Label class="text-sm font-medium text-foreground"
+            >{m.loyalty_programme()}</Field.Label
+          >
           <Field.Description>
-            {d.enabled
-              ? 'On. Customers earn points on every paid order.'
-              : 'Off. No points are earned or redeemed.'}
+            {d.enabled ? m.loyalty_programme_on() : m.loyalty_programme_off()}
           </Field.Description>
         </div>
         <Switch
@@ -218,17 +237,19 @@
 
       <div class="grid gap-5 sm:grid-cols-3">
         <Field.Root invalid={!!errors.pointsPerUnit}>
-          <Field.Label>Points per {formatMoney('1', ws.currency)} spent</Field.Label>
+          <Field.Label
+            >{m.loyalty_points_per_spent({ amount: formatMoney('1', ws.currency) })}</Field.Label
+          >
           <Input bind:value={form.draft.pointsPerUnit} inputmode="decimal" />
           <Field.Error message={errors.pointsPerUnit} />
         </Field.Root>
         <Field.Root invalid={!!errors.redemptionRate}>
-          <Field.Label>Value of one point</Field.Label>
+          <Field.Label>{m.loyalty_point_value()}</Field.Label>
           <MoneyInput bind:value={form.draft.redemptionRate} currency={ws.currency} />
           <Field.Error message={errors.redemptionRate} />
         </Field.Root>
         <Field.Root invalid={!!errors.minimumRedemption}>
-          <Field.Label>Minimum points to redeem</Field.Label>
+          <Field.Label>{m.loyalty_min_points_redeem()}</Field.Label>
           <Input bind:value={form.draft.minimumRedemption} inputmode="numeric" />
           <Field.Error message={errors.minimumRedemption} />
         </Field.Root>
@@ -245,11 +266,11 @@
     {@const d = form.draft}
     <SettingsBlock
       id="expiry"
-      title="Points expiry"
-      description="Points expire oldest first, checked nightly; balances never go negative."
+      title={m.loyalty_expiry_block()}
+      description={m.loyalty_expiry_block_desc()}
     >
       <Field.Root>
-        <Field.Label class="sr-only">When points expire</Field.Label>
+        <Field.Label class="sr-only">{m.loyalty_when_expire()}</Field.Label>
         <RadioGroup
           options={expiryOptions}
           bind:value={() => d.expiry, (v) => (form.draft = { ...d, expiry: v as Draft['expiry'] })}
@@ -257,7 +278,7 @@
       </Field.Root>
       {#if d.expiry === 'days'}
         <Field.Root invalid={!!errors.expiryDays} class="max-w-48">
-          <Field.Label>Days until points expire</Field.Label>
+          <Field.Label>{m.loyalty_days_until_expire()}</Field.Label>
           <Input bind:value={form.draft.expiryDays} inputmode="numeric" />
           <Field.Error message={errors.expiryDays} />
         </Field.Root>
@@ -266,18 +287,16 @@
 
     <SettingsBlock
       id="redemption"
-      title="Paying with points"
-      description="Customers can spend points on a bill at the till. The caps apply to the bill after discounts."
+      title={m.loyalty_paying_block()}
+      description={m.loyalty_paying_block_desc()}
     >
       <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
           <Field.Label class="text-sm font-medium text-foreground"
-            >Let customers pay with points</Field.Label
+            >{m.loyalty_let_pay()}</Field.Label
           >
           <Field.Description>
-            {d.redeemEnabled
-              ? 'On. Staff can redeem points on a bill.'
-              : 'Off. Points are earned and tiers move, but nothing is redeemed.'}
+            {d.redeemEnabled ? m.loyalty_let_pay_on() : m.loyalty_let_pay_off()}
           </Field.Description>
         </div>
         <Switch
@@ -288,7 +307,7 @@
       {#if d.redeemEnabled}
         <div class="flex flex-col gap-5 border-t pt-4">
           <Field.Root invalid={!!errors.maxPctOfBill} class="max-w-48">
-            <Field.Label>Most of a bill points can pay</Field.Label>
+            <Field.Label>{m.loyalty_max_pct()}</Field.Label>
             <div class="flex items-center gap-2">
               <Input
                 bind:value={form.draft.maxPctOfBill}
@@ -304,9 +323,11 @@
             class="flex-nowrap items-start justify-between gap-6"
           >
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-              <Field.Label class="text-sm font-medium text-foreground">Once a day</Field.Label>
+              <Field.Label class="text-sm font-medium text-foreground"
+                >{m.loyalty_once_day()}</Field.Label
+              >
               <Field.Description>
-                One redemption per customer per day, in the business’s time zone.
+                {m.loyalty_once_day_desc()}
               </Field.Description>
             </div>
             <Switch
@@ -320,9 +341,9 @@
   {/if}
 
   <div class="mt-6 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-    <span>Tiers, promotions and the programme’s figures are in Loyalty.</span>
+    <span>{m.loyalty_in_loyalty()}</span>
     <Button variant="link" href="{ws.tenant}/loyalty" class="h-auto min-h-11 px-0"
-      >Open Loyalty</Button
+      >{m.loyalty_open_loyalty()}</Button
     >
   </div>
 

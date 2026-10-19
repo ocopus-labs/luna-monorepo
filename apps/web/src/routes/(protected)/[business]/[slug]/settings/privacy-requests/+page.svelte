@@ -8,7 +8,11 @@
     type UpdatePrivacyRequestBody,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import { DSR_KIND_LABELS, guestNoticePath, type DsrKind } from '@ocopus/domain/browser';
+  import { guestNoticePath } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
+  import { kindLabel } from '$lib/privacy/labels';
   import { Badge, ErrorState, Field, Select, Sheet, Skeleton } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import Pager from '$lib/admin/Pager.svelte';
@@ -56,11 +60,11 @@
   );
 
   const ALL = '';
-  const stateOptions = [
-    { value: ALL, label: 'Open and closed' },
-    { value: 'active', label: 'Open' },
-    { value: 'closed', label: 'Closed' },
-  ];
+  const stateOptions = $derived([
+    { value: ALL, label: m.privacy_settings_state_all() },
+    { value: 'active', label: m.privacy_settings_state_open() },
+    { value: 'closed', label: m.privacy_settings_state_closed() },
+  ]);
 
   let openId = $state<string | null>(null);
   const detail = createQuery(() => ({
@@ -97,27 +101,24 @@
   }
 </script>
 
-<svelte:head><title>Privacy requests · {ws.name}</title></svelte:head>
+<svelte:head><title>{m.privacy_settings_head_title({ business: ws.name })}</title></svelte:head>
 
 <div class="flex flex-col">
-  <PageHeader
-    title="Privacy requests"
-    lead="Guests can ask what you hold about them, to correct it, or to erase it. You decide and reply: the law gives you 90 days, or 30 for guests in the EU and UK."
-  />
+  <PageHeader title={m.privacy_settings_title()} lead={m.privacy_settings_lead()} />
 
   <p class="mb-4 max-w-2xl text-sm leading-6 text-muted-foreground">
-    Guests reach you through your privacy page (<span class="font-mono text-xs"
-      >{guestNoticePath(ws.slug)}</span
-    >) or Luna’s request form. We email the owners when one arrives and again when three quarters of
-    the time has gone.
+    <RichText text={m.privacy_settings_how({ path: slot('path') })}
+      >{#snippet part()}<span class="font-mono text-xs">{guestNoticePath(ws.slug)}</span
+        >{/snippet}</RichText
+    >
   </p>
 
   <ListToolbar
     {list}
-    label="Filter privacy requests"
-    searchPlaceholder="Reference, like DSR-20261018-AB12"
+    label={m.privacy_settings_filter()}
+    searchPlaceholder={m.privacy_settings_search()}
     total={result.data?.total}
-    noun={['request', 'requests']}
+    noun={[m.privacy_noun_request(), m.privacy_noun_requests()]}
     updatedAt={result.dataUpdatedAt}
     fetching={result.isFetching}
     onRefresh={() => {
@@ -127,7 +128,7 @@
   >
     {#snippet filters()}
       <Field.Root class="w-44">
-        <Field.Label>State</Field.Label>
+        <Field.Label>{m.privacy_settings_state()}</Field.Label>
         <Select
           options={stateOptions}
           value={list.view.facets.state ?? ALL}
@@ -137,29 +138,36 @@
     {/snippet}
     {#snippet meta()}
       {#if result.data && result.data.overdueCount > 0}
-        <Badge tone="destructive">{result.data.overdueCount} overdue</Badge>
+        <Badge tone="destructive"
+          >{m.privacy_settings_overdue({ count: result.data.overdueCount })}</Badge
+        >
       {/if}
       {#if result.data && result.data.openCount > 0}
-        <Badge tone="warning">{result.data.openCount} open</Badge>
+        <Badge tone="warning">{m.privacy_settings_open({ count: result.data.openCount })}</Badge>
       {/if}
     {/snippet}
   </ListToolbar>
 
   {#if section.current.status === 'loading'}
     <TableSkeleton
-      label="Loading privacy requests"
-      headers={['Request', 'Received', 'Days left', 'Status']}
+      label={m.privacy_settings_loading()}
+      headers={[
+        m.privacy_head_request(),
+        m.privacy_head_received(),
+        m.privacy_head_days_left(),
+        m.privacy_head_status(),
+      ]}
     />
   {:else if section.current.status === 'error'}
     <ErrorState
       level={2}
-      title="Couldn’t load the privacy requests"
+      title={m.privacy_settings_load_failed()}
       message={section.current.error.message}
       onRetry={() => result.refetch()}
       retrying={result.isFetching}
     />
   {:else if section.current.status === 'empty'}
-    <ListEmpty {list} icon="privacy" title="No privacy requests yet" />
+    <ListEmpty {list} icon="privacy" title={m.privacy_settings_empty()} />
   {:else if result.data}
     <PrivacyRequestTable
       data={result.data}
@@ -185,11 +193,9 @@
   <Sheet.Content side="right" class="w-[min(36rem,100%-2rem)] gap-6 overflow-y-auto p-6">
     <Sheet.Header class="pr-12">
       <Sheet.Title
-        >{detail.data
-          ? (DSR_KIND_LABELS[detail.data.kind as DsrKind] ?? detail.data.kind)
-          : 'Privacy request'}</Sheet.Title
+        >{detail.data ? kindLabel(detail.data.kind) : m.privacy_settings_sheet_title()}</Sheet.Title
       >
-      <Sheet.Description>A guest’s request about the data your business holds.</Sheet.Description>
+      <Sheet.Description>{m.privacy_settings_sheet_desc()}</Sheet.Description>
     </Sheet.Header>
     {#if detail.data}
       <PrivacyRequestPanel
@@ -201,7 +207,7 @@
     {:else if detail.isError}
       <ErrorState
         level={3}
-        title="Couldn’t load this request"
+        title={m.privacy_settings_detail_failed()}
         message={detail.error?.message ?? ''}
         onRetry={() => detail.refetch()}
         retrying={detail.isFetching}
@@ -210,7 +216,7 @@
       <div
         class="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-4 gap-y-3 sm:grid-cols-[9rem_minmax(0,1fr)]"
         aria-busy="true"
-        aria-label="Loading the request"
+        aria-label={m.privacy_settings_detail_loading()}
       >
         {#each Array.from({ length: 8 }, (_, i) => i) as i (i)}
           <Skeleton class="h-4 w-20" /><Skeleton class="h-4 {i % 3 === 0 ? 'w-40' : 'w-28'}" />

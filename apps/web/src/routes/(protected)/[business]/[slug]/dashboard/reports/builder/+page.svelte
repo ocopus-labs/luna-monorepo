@@ -33,12 +33,8 @@
     type ReportResult,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import {
-    ORDER_PAYMENT_METHODS,
-    ORDER_SOURCE_LABELS,
-    ORDER_SOURCES,
-    ORDER_STATUSES,
-  } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
+  import { ORDER_PAYMENT_METHODS, ORDER_SOURCES, ORDER_STATUSES } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,
@@ -55,6 +51,7 @@
     Table,
   } from '@ocopus/ui';
   import { methodLabel } from '$lib/finance/format';
+  import { orderSourceLabel } from '$lib/i18n/labels';
   import SectionView from '$lib/section/SectionView.svelte';
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
@@ -135,17 +132,13 @@
   const metricDisabled = (family: string) =>
     (itemRows && family !== 'item') || (splitByMethod && family === 'item');
   const usableMetrics = $derived(
-    metrics.filter((k) => !metricDisabled(metricDefs.find((m) => m.key === k)?.family ?? 'order')),
+    metrics.filter((k) => !metricDisabled(metricDefs.find((x) => x.key === k)?.family ?? 'order')),
   );
   const figuresHint = $derived(
-    itemRows
-      ? 'Item and category rows only take item figures.'
-      : splitByMethod
-        ? 'Item figures can’t be split by payment method.'
-        : null,
+    itemRows ? m.dash_bld_hint_items() : splitByMethod ? m.dash_bld_hint_method() : null,
   );
   const hasOrderFigures = $derived(
-    usableMetrics.some((k) => metricDefs.find((m) => m.key === k)?.family === 'order'),
+    usableMetrics.some((k) => metricDefs.find((x) => x.key === k)?.family === 'order'),
   );
 
   const draft = $derived<ReportQuery>({
@@ -164,42 +157,43 @@
 
   const dimOptions = $derived(dims.map((d) => ({ value: d.key, label: d.label })));
   const dim2Options = $derived([
-    { value: '', label: 'None' },
+    { value: '', label: m.common_none() },
     ...dims.filter((d) => d.key !== dim1).map((d) => ({ value: d.key, label: d.label })),
   ]);
   const staffOptions = $derived([
-    { value: '', label: 'Everyone' },
+    { value: '', label: m.dash_bld_everyone() },
     ...(team.data?.members ?? []).map((mb) => ({
       value: mb.userId,
-      label: mb.user?.name?.trim() || mb.user?.email || 'Member',
+      label: mb.user?.name?.trim() || mb.user?.email || m.dash_bld_member(),
     })),
   ]);
   const categoryOptions = $derived([
-    { value: '', label: 'Every category' },
+    { value: '', label: m.dash_bld_every_category() },
     ...(categories.data ?? []).map((c) => ({ value: c.id, label: c.name })),
   ]);
-  const methodOptions = [
-    { value: '', label: 'Every method' },
+  const methodOptions = $derived([
+    { value: '', label: m.finance_export_every_method() },
     ...ORDER_PAYMENT_METHODS.map((mth) => ({ value: mth, label: methodLabel(mth) })),
-  ];
-  const sourceOptions = [
-    { value: '', label: 'Every source' },
-    ...ORDER_SOURCES.map((s) => ({ value: s, label: ORDER_SOURCE_LABELS[s] ?? s })),
-  ];
-  const STATUS_WORDS: Record<string, string> = {
-    active: 'Open',
-    pending_approval: 'Waiting for approval',
-    preparing: 'Preparing',
-    ready: 'Ready',
-    serving: 'Serving',
-    completed: 'Completed',
-    cancelled: 'Cancelled',
-    refunded: 'Refunded',
+  ]);
+  const sourceOptions = $derived([
+    { value: '', label: m.dash_bld_every_source() },
+    ...ORDER_SOURCES.map((s) => ({ value: s, label: orderSourceLabel(s) ?? s })),
+  ]);
+  // Message functions, called when the options are built (in a `$derived`).
+  const STATUS_WORDS: Record<string, () => string> = {
+    active: m.dash_bld_status_active,
+    pending_approval: m.dash_bld_status_pending_approval,
+    preparing: m.dash_bld_status_preparing,
+    ready: m.dash_bld_status_ready,
+    serving: m.dash_bld_status_serving,
+    completed: m.dash_bld_status_completed,
+    cancelled: m.dash_bld_status_cancelled,
+    refunded: m.dash_bld_status_refunded,
   };
-  const statusOptions = [
-    { value: '', label: 'Every status' },
-    ...ORDER_STATUSES.map((s) => ({ value: s, label: STATUS_WORDS[s] ?? s })),
-  ];
+  const statusOptions = $derived([
+    { value: '', label: m.finance_export_every_status() },
+    ...ORDER_STATUSES.map((s) => ({ value: s, label: STATUS_WORDS[s]?.() ?? s })),
+  ]);
 
   // ── Run: the submitted query is the key ──────────────────────────────
   let submitted = $state<ReportQuery | null>(null);
@@ -247,7 +241,7 @@
     });
   });
   const savedMissing = $derived(
-    !!savedId && savedList.isSuccess && !savedReport ? 'That saved report isn’t available.' : null,
+    !!savedId && savedList.isSuccess && !savedReport ? m.dash_bld_saved_missing() : null,
   );
 
   // ── Range stepper ────────────────────────────────────────────────────
@@ -301,9 +295,7 @@
   let saveBusy = $state(false);
   let saveError = $state<string | null>(null);
   let savedNote = $state<string | null>(null);
-  const nameError = $derived(
-    saveName.trim().length > 100 ? 'Keep the name to 100 characters.' : null,
-  );
+  const nameError = $derived(saveName.trim().length > 100 ? m.dash_bld_name_too_long() : null);
   async function save() {
     if (!submitted || !saveName.trim() || nameError) return;
     saveBusy = true;
@@ -315,7 +307,7 @@
         config: submitted,
       });
       saveOpen = false;
-      savedNote = `Saved as “${rep.name}”.`;
+      savedNote = m.dash_bld_saved_as({ name: rep.name });
       await queryClient.invalidateQueries({ queryKey: reportKeys.saved(businessId) });
       void goto(`${page.url.pathname}?saved=${rep.id}`, {
         replaceState: true,
@@ -332,7 +324,8 @@
   const executedAt = $derived(res ? formatTime(res.meta.executedAt, { timeZone: tz }) : null);
 </script>
 
-<svelte:head><title>Report builder · {business?.name ?? ''}</title></svelte:head>
+<svelte:head><title>{m.dash_bld_head_title({ business: business?.name ?? '' })}</title></svelte:head
+>
 
 {#snippet groupHead(title: string, sub: string | null = null)}
   <div class="flex flex-col gap-0.5">
@@ -346,23 +339,23 @@
     <a
       href="{base}/dashboard/reports"
       class="inline-flex min-h-11 items-center gap-1 self-start rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      ><Icon name="arrow-left" size={16} />Reports</a
+      ><Icon name="arrow-left" size={16} />{m.dash_reports()}</a
     >
     <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-      Report builder
+      {m.dash_bld_title()}
     </h1>
     <PlanLockedNotice
       feature="full-analytics"
       tenant={base}
       owner={access.owner}
-      body="Group sales by up to two fields, choose the figures, save the report and export it."
+      body={m.dash_bld_locked_body()}
     />
   </div>
 {:else if business && access && !access.allowed}
   <StateNotice
     icon="forbidden"
-    title="The report builder is for managers and owners"
-    body="Your role in this business doesn’t include building reports. The Reports page has the summary."
+    title={m.dash_bld_forbidden_title()}
+    body={m.dash_bld_forbidden_body()}
   />
 {:else if business && access}
   <div class="mx-auto flex w-full max-w-6xl flex-col gap-8 pb-24 sm:pb-8" data-builder>
@@ -371,18 +364,18 @@
         <a
           href="{base}/dashboard/reports"
           class="inline-flex min-h-11 items-center gap-1 self-start rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          ><Icon name="arrow-left" size={16} />Reports</a
+          ><Icon name="arrow-left" size={16} />{m.dash_reports()}</a
         >
         <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {savedReport ? savedReport.name : 'Report builder'}
+          {savedReport ? savedReport.name : m.dash_bld_title()}
         </h1>
         <p class="text-[0.875rem] leading-6 text-muted-foreground">
-          Group by up to two fields, choose the figures, and run it for any range up to a year.
+          {m.dash_bld_intro()}
         </p>
       </div>
       {#if access.readOnly}
         <p class="text-[0.8125rem] text-muted-foreground">
-          You’re viewing as support. You can run reports but not save them.
+          {m.dash_bld_support_view()}
         </p>
       {/if}
     </header>
@@ -391,7 +384,7 @@
 
     <SectionView
       state={catalogueState}
-      noun="the report options"
+      noun={m.dash_noun_report_options()}
       onRetry={() => void catalogue.refetch()}
     >
       {#snippet loading()}
@@ -408,14 +401,14 @@
           <!-- an17 left: the question. -->
           <form
             class="flex flex-col divide-y border-y"
-            aria-label="Report"
+            aria-label={m.dash_bld_report()}
             onsubmit={(e) => {
               e.preventDefault();
               run();
             }}
           >
             <div class="flex flex-col gap-3 py-5">
-              {@render groupHead('Range', rangeWords)}
+              {@render groupHead(m.dash_bld_range(), rangeWords)}
               <PeriodStepper
                 label={rangeWords}
                 {from}
@@ -443,9 +436,9 @@
             </div>
 
             <div class="flex flex-col gap-3 py-5">
-              {@render groupHead('Rows')}
+              {@render groupHead(m.dash_bld_rows())}
               <Field.Root>
-                <Field.Label>Group by</Field.Label>
+                <Field.Label>{m.dash_bld_group_by()}</Field.Label>
                 <Select
                   value={dim1}
                   options={dimOptions}
@@ -456,7 +449,7 @@
                 />
               </Field.Root>
               <Field.Root>
-                <Field.Label>Then by</Field.Label>
+                <Field.Label>{m.dash_bld_then_by()}</Field.Label>
                 <Select bind:value={dim2} options={dim2Options} />
               </Field.Root>
             </div>
@@ -466,7 +459,9 @@
               aria-describedby={figuresHint ? 'figures-hint' : undefined}
             >
               <legend class="p-0">
-                <h2 class="text-[0.9375rem] font-semibold text-foreground">Figures</h2>
+                <h2 class="text-[0.9375rem] font-semibold text-foreground">
+                  {m.dash_bld_figures()}
+                </h2>
               </legend>
               {#if figuresHint}
                 <p id="figures-hint" class="text-[0.8125rem] leading-5 text-muted-foreground">
@@ -500,41 +495,39 @@
             </fieldset>
 
             <div class="flex flex-col gap-3 py-5">
-              {@render groupHead('Filters')}
+              {@render groupHead(m.dash_bld_filters())}
               {#if access.staffPicker}
                 <Field.Root>
-                  <Field.Label>Staff</Field.Label>
+                  <Field.Label>{m.dash_bld_staff()}</Field.Label>
                   <Select bind:value={staffId} options={staffOptions} />
                 </Field.Root>
               {/if}
               {#if access.categoryPicker}
                 <Field.Root>
-                  <Field.Label>Category</Field.Label>
+                  <Field.Label>{m.dash_bld_category()}</Field.Label>
                   <Select bind:value={category} options={categoryOptions} />
                   {#if category && hasOrderFigures}
-                    <Field.Description
-                      >Bill figures cover whole bills containing this category.</Field.Description
-                    >
+                    <Field.Description>{m.dash_bld_category_hint()}</Field.Description>
                   {/if}
                 </Field.Root>
               {/if}
               <Field.Root>
-                <Field.Label>Payment method</Field.Label>
+                <Field.Label>{m.dash_bld_payment_method()}</Field.Label>
                 <Select bind:value={paymentMethod} options={methodOptions} />
               </Field.Root>
               <Field.Root>
-                <Field.Label>Source</Field.Label>
+                <Field.Label>{m.dash_bld_source()}</Field.Label>
                 <Select bind:value={orderSource} options={sourceOptions} />
               </Field.Root>
               <Field.Root>
-                <Field.Label>Status</Field.Label>
+                <Field.Label>{m.dash_bld_status()}</Field.Label>
                 <Select bind:value={orderStatus} options={statusOptions} />
               </Field.Root>
             </div>
 
             <div class="flex flex-wrap gap-2 py-5">
               <Button type="submit" disabled={!canRun} loading={result.isFetching && !!submitted}>
-                <Icon name="start" size={16} />Run
+                <Icon name="start" size={16} />{m.dash_bld_run()}
               </Button>
             </div>
           </form>
@@ -543,13 +536,22 @@
           <section aria-labelledby="result-title" class="flex min-w-0 flex-col gap-4" data-result>
             <div class="flex flex-wrap items-end justify-between gap-3">
               <div class="flex flex-col gap-0.5">
-                <h2 id="result-title" class="text-base font-semibold tracking-tight">Result</h2>
+                <h2 id="result-title" class="text-base font-semibold tracking-tight">
+                  {m.dash_bld_result()}
+                </h2>
                 {#if res}
                   <p class="text-[0.8125rem] text-muted-foreground">
-                    {res.meta.totalRows.toLocaleString('en-IN')}
-                    {res.meta.totalRows === 1 ? 'row' : 'rows'} · {res.meta.from === res.meta.to
-                      ? res.meta.from
-                      : `${res.meta.from} to ${res.meta.to}`} · run at {executedAt}
+                    {m.dash_bld_meta({
+                      rows: m.dash_bld_rows_count({
+                        count: res.meta.totalRows,
+                        shown: res.meta.totalRows.toLocaleString('en-IN'),
+                      }),
+                      range:
+                        res.meta.from === res.meta.to
+                          ? res.meta.from
+                          : m.dash_bld_date_range({ from: res.meta.from, to: res.meta.to }),
+                      time: executedAt ?? '',
+                    })}
                   </p>
                 {/if}
               </div>
@@ -557,7 +559,7 @@
                 <div class="flex flex-wrap gap-2">
                   {#if access.exportCsv}
                     <Button variant="outline" loading={exporting} onclick={exportCsv}>
-                      <Icon name="download" size={16} />Export CSV
+                      <Icon name="download" size={16} />{m.dash_bld_export_csv()}
                     </Button>
                   {/if}
                   {#if access.save}
@@ -567,7 +569,7 @@
                         saveError = null;
                         saveName = savedReport?.name ?? '';
                         saveOpen = true;
-                      }}><Icon name="favourite" size={16} />Save</Button
+                      }}><Icon name="favourite" size={16} />{m.common_save()}</Button
                     >
                   {/if}
                 </div>
@@ -581,16 +583,16 @@
                 icon="reports"
                 align="start"
                 level={3}
-                title="Pick rows and figures, then run"
-                description="For example: net sales and bills by day, item quantity by category, or gross sales by payment method."
+                title={m.dash_bld_empty_title()}
+                description={m.dash_bld_empty_body()}
               />
             {:else if result.isError && errorText}
-              <Alert tone="destructive" title="That report can’t run">{errorText}</Alert>
+              <Alert tone="destructive" title={m.dash_bld_cant_run()}>{errorText}</Alert>
             {:else}
               <SectionView
                 level={3}
                 state={resultState}
-                noun="the report"
+                noun={m.dash_noun_report()}
                 onRetry={() => void result.refetch()}
               >
                 {#snippet loading()}
@@ -604,25 +606,28 @@
                 {/snippet}
                 {#snippet empty()}
                   <p class="border-y py-8 text-center text-sm text-muted-foreground">
-                    No rows for this query. Try a longer range or fewer filters.
+                    {m.dash_bld_no_rows()}
                   </p>
                 {/snippet}
                 {#snippet data(d)}
                   {#if d.meta.truncated}
                     <Alert tone="info">
-                      Showing {d.meta.rowCount.toLocaleString('en-IN')} of {d.meta.totalRows.toLocaleString(
-                        'en-IN',
-                      )} rows; totals cover all rows. Narrow the range or add a filter to see them all.
+                      {m.dash_bld_truncated({
+                        shown: d.meta.rowCount.toLocaleString('en-IN'),
+                        total: d.meta.totalRows.toLocaleString('en-IN'),
+                      })}
                     </Alert>
                   {/if}
                   {#if d.meta.excluded.count > 0}
                     <p class="text-xs text-muted-foreground">
-                      {d.meta.excluded.count.toLocaleString('en-IN')} in {d.meta.excluded.currencies.join(
-                        ', ',
-                      )} not included: figures are in {d.meta.currency} only.
+                      {m.dash_bld_excluded({
+                        count: d.meta.excluded.count.toLocaleString('en-IN'),
+                        currencies: d.meta.excluded.currencies.join(', '),
+                        currency: d.meta.currency,
+                      })}
                     </p>
                   {/if}
-                  <Table.Root caption="Report result">
+                  <Table.Root caption={m.dash_bld_result_caption()}>
                     <Table.Header>
                       <tr class="border-b">
                         {#each dimCols as c (c.key)}<Table.Head>{c.label}</Table.Head>{/each}
@@ -645,7 +650,9 @@
                       {/each}
                       <Table.Row class="border-t font-medium">
                         {#each dimCols as c, j (c.key)}
-                          <Table.Cell class="h-11 py-1.5">{j === 0 ? 'Total' : ''}</Table.Cell>
+                          <Table.Cell class="h-11 py-1.5"
+                            >{j === 0 ? m.dash_an_total() : ''}</Table.Cell
+                          >
                         {/each}
                         {#each metCols as c (c.key)}
                           <Table.Cell numeric class="h-11 py-1.5"
@@ -667,10 +674,8 @@
   <Dialog.Root bind:open={saveOpen}>
     <Dialog.Content class="max-w-md">
       <Dialog.Header>
-        <Dialog.Title>Save this report</Dialog.Title>
-        <Dialog.Description
-          >Saved reports run again with the same rows, figures and filters.</Dialog.Description
-        >
+        <Dialog.Title>{m.dash_bld_save_title()}</Dialog.Title>
+        <Dialog.Description>{m.dash_bld_save_body()}</Dialog.Description>
       </Dialog.Header>
       <form
         class="flex flex-col gap-5"
@@ -680,22 +685,24 @@
         }}
       >
         <Field.Root required>
-          <Field.Label>Name</Field.Label>
+          <Field.Label>{m.common_name()}</Field.Label>
           <Input bind:value={saveName} maxlength={100} autocomplete="off" />
           <Field.Error message={nameError} />
         </Field.Root>
         <Field.Root orientation="horizontal" class="items-center justify-between gap-4">
           <div class="flex flex-col">
-            <Field.Label>Share with managers and owners</Field.Label>
-            <Field.Description>They can run it; only you can delete it.</Field.Description>
+            <Field.Label>{m.dash_bld_share()}</Field.Label>
+            <Field.Description>{m.dash_bld_share_hint()}</Field.Description>
           </div>
           <Switch bind:checked={saveShared} />
         </Field.Root>
         {#if saveError}<Alert tone="destructive">{saveError}</Alert>{/if}
         <Dialog.Footer>
-          <Button variant="outline" type="button" onclick={() => (saveOpen = false)}>Cancel</Button>
+          <Button variant="outline" type="button" onclick={() => (saveOpen = false)}
+            >{m.common_cancel()}</Button
+          >
           <Button type="submit" loading={saveBusy} disabled={!saveName.trim() || !!nameError}
-            >Save report</Button
+            >{m.dash_bld_save_report()}</Button
           >
         </Dialog.Footer>
       </form>

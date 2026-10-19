@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { CopyButton, SegmentedControl } from '@ocopus/ui';
   import { KEY_PLACEHOLDER, MCP_CLIENTS, mcpSnippet, type McpClient } from './present';
 
@@ -23,17 +24,18 @@
     serverName,
     secret = null,
     client = $bindable('claude'),
-    label = 'MCP client',
+    label: labelProp,
     compact = false,
   }: Props = $props();
 
+  const label = $derived(labelProp ?? m.settings_keys_mcp_client());
   const snippet = $derived(mcpSnippet(client, url, secret ?? KEY_PLACEHOLDER, serverName));
   const hint = $derived(
     client === 'claude'
-      ? 'Add this to claude_desktop_config.json, then restart Claude Desktop.'
+      ? m.settings_keys_mcp_hint_claude()
       : client === 'cursor'
-        ? 'Add this to .cursor/mcp.json in your project, or to Cursor’s global MCP settings.'
-        : 'Any client that speaks MCP over Streamable HTTP. Send the key as a bearer token.',
+        ? m.settings_keys_mcp_hint_cursor()
+        : m.settings_keys_mcp_hint_other(),
   );
 </script>
 
@@ -52,15 +54,15 @@
     <pre
       tabindex="0"
       role="region"
-      aria-label="{label} config"
+      aria-label={m.settings_keys_mcp_config({ label })}
       class="{compact
         ? 'max-h-40'
         : 'max-h-72'} overflow-auto p-3 pr-24 font-mono text-[0.8125rem] leading-5 text-foreground"
       data-testid="mcp-snippet"><code>{snippet}</code></pre>
     <CopyButton
       value={snippet}
-      label="Copy"
-      aria-label="Copy snippet"
+      label={m.common_copy()}
+      aria-label={m.settings_keys_copy_snippet()}
       variant="outline"
       size="sm"
       class="absolute top-2 right-2"

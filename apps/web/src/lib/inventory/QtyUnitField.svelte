@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Field, Input, Select } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * A quantity with its unit beside it ("[9.855] [kg ▾]"): two labelled
@@ -26,7 +27,7 @@
     error = null,
     required = false,
     touch = false,
-    unitLabel = 'Unit',
+    unitLabel,
   }: Props = $props();
 </script>
 
@@ -43,7 +44,7 @@
     <Field.Error message={error ?? undefined} />
   </Field.Root>
   <Field.Root>
-    <Field.Label>{unitLabel}</Field.Label>
+    <Field.Label>{unitLabel ?? m.inv_unit()}</Field.Label>
     <Select bind:value={unit} options={units} class={touch ? 'h-12' : ''} />
   </Field.Root>
 </div>

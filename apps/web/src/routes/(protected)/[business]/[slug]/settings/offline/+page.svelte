@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     fetchOfflineSettings,
     formatMoney,
@@ -11,7 +12,6 @@
   import {
     OFFLINE_SETTINGS_BOUNDS as B,
     OFFLINE_TENDERS,
-    OFFLINE_TENDER_LABELS,
     STAFF_MAX_DISCOUNT_PERCENT as STAFF_PCT,
     type OfflineTender,
   } from '@ocopus/domain/browser';
@@ -41,6 +41,12 @@
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
+  const TENDER_LABELS: Record<OfflineTender, () => string> = {
+    cash: m.settings_off_tender_cash,
+    card_terminal: m.settings_off_tender_card,
+    upi_unverified: m.settings_off_tender_upi,
+  };
+  const tenderLabel = (t: OfflineTender) => TENDER_LABELS[t]();
   const settings = createQuery(() => ({
     queryKey: offlineSettingsKeys.settings(ws.businessId),
     queryFn: () => fetchOfflineSettings(ws.client, ws.businessId),
@@ -77,29 +83,34 @@
   const forms = new PageForms();
   const form = forms.add(
     new SectionForm<Draft>({
-      label: 'Offline',
+      label: m.settings_rail_offline,
       seed: () => (settings.data ? toDraft(settings.data) : null),
       editable: () => ws.access.sections.offline.write,
       validate: (d) => {
         const e: Record<string, string> = {};
         const w = Number(d.windowHours);
         if (!Number.isInteger(w) || w < B.windowHours.min || w > B.windowHours.max) {
-          e.windowHours = `Pick ${B.windowHours.min / 24} to ${B.windowHours.max / 24} days.`;
+          e.windowHours = m.settings_off_err_days({
+            min: B.windowHours.min / 24,
+            max: B.windowHours.max / 24,
+          });
         }
         if (!inRange(d.cashPerPeriod, B.cashPerPeriod)) {
-          e.cashPerPeriod = `Enter an amount up to ${money(B.cashPerPeriod.max)}.`;
+          e.cashPerPeriod = m.settings_off_err_amount({ amount: money(B.cashPerPeriod.max) });
         }
         if (!inRange(d.upiPerTxn, B.upiPerTxn)) {
-          e.upiPerTxn = `Enter an amount up to ${money(B.upiPerTxn.max)}.`;
+          e.upiPerTxn = m.settings_off_err_amount({ amount: money(B.upiPerTxn.max) });
         }
-        if (!inRange(d.approveMaxPct, B.approveMaxPct)) e.approveMaxPct = 'Enter 0 to 100.';
+        if (!inRange(d.approveMaxPct, B.approveMaxPct)) e.approveMaxPct = m.settings_off_err_pct();
         if (!inRange(d.approveMaxPerOrder, B.approveMaxPerOrder)) {
-          e.approveMaxPerOrder = `Enter an amount up to ${money(B.approveMaxPerOrder.max)}.`;
+          e.approveMaxPerOrder = m.settings_off_err_amount({
+            amount: money(B.approveMaxPerOrder.max),
+          });
         }
         if (!inRange(d.approvePerPeriod, B.approvePerPeriod)) {
-          e.approvePerPeriod = `Enter an amount up to ${money(B.approvePerPeriod.max)}.`;
+          e.approvePerPeriod = m.settings_off_err_amount({ amount: money(B.approvePerPeriod.max) });
         }
-        if (d.enabled && d.tenders.length === 0) e.tenders = 'Allow at least one way to pay.';
+        if (d.enabled && d.tenders.length === 0) e.tenders = m.settings_off_err_tenders();
         return e;
       },
       save: async (d) => {
@@ -123,7 +134,7 @@
   const errors = $derived(form.visibleErrors);
 
   const dayLabel = (h: number) =>
-    h % 24 === 0 ? `${h / 24} ${h === 24 ? 'day' : 'days'}` : `${h} hours`;
+    h % 24 === 0 ? m.settings_off_days({ count: h / 24 }) : m.settings_off_hours({ count: h });
   const windowOptions = $derived.by(() => {
     const hours = [24, 48, 72, 96, 120];
     const current = Number(form.draft?.windowHours);
@@ -132,7 +143,7 @@
       .sort((a, b) => a - b)
       .map((h) => ({
         value: String(h),
-        label: `${dayLabel(h)}${h === 72 ? ' (recommended)' : ''}`,
+        label: h === 72 ? m.settings_off_recommended({ label: dayLabel(h) }) : dayLabel(h),
       }));
   });
 
@@ -153,16 +164,16 @@
   );
 </script>
 
-<svelte:head><title>Offline · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title>{m.settings_head({ section: m.settings_rail_offline(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
+>
 
-<PageHeader
-  title="Offline"
-  lead="Keep the tills, kitchen screens and waiter phones in the app working when the internet drops."
-/>
+<PageHeader title={m.settings_rail_offline()} lead={m.settings_off_lead()} />
 
 {#if settings.isError}
   <SectionError
-    what="the offline settings"
+    what={m.settings_off_noun()}
     message={toPresentedError(settings.error).message}
     onRetry={() => settings.refetch()}
     retrying={settings.isFetching}
@@ -170,14 +181,14 @@
 {:else}
   <SettingsBlock
     id="offline-selling"
-    title="Offline selling"
-    description="Each shared device gets a signed pass that lets the people with a PIN on it keep working without the internet. It renews every time the device is online."
+    title={m.settings_off_selling()}
+    description={m.settings_off_selling_desc()}
   >
     {#snippet aside()}
       {#if form.draft}
         <StatusBadge
           tone={form.draft.enabled ? 'success' : 'neutral'}
-          label={form.draft.enabled ? 'On' : 'Off'}
+          label={form.draft.enabled ? m.settings_on() : m.settings_off()}
         />
       {/if}
     {/snippet}
@@ -185,9 +196,12 @@
       <FormSkeleton rows={2} />
     {:else if !form.editable}
       <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow label="Offline selling" value={form.draft.enabled ? 'On' : 'Off'} />
         <ReadOnlyRow
-          label="Works offline for up to"
+          label={m.settings_off_selling()}
+          value={form.draft.enabled ? m.settings_on() : m.settings_off()}
+        />
+        <ReadOnlyRow
+          label={m.settings_off_window()}
           value={dayLabel(Number(form.draft.windowHours))}
         />
       </div>
@@ -202,12 +216,10 @@
         >
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <Field.Label class="text-sm font-medium text-foreground"
-              >Allow offline selling</Field.Label
+              >{m.settings_off_allow()}</Field.Label
             >
             <Field.Description>
-              {d.enabled
-                ? 'On. Devices stay usable in an outage; everything syncs when the internet is back.'
-                : 'Off. Without the internet, devices only show what they saved.'}
+              {d.enabled ? m.settings_off_allow_on() : m.settings_off_allow_off()}
             </Field.Description>
           </div>
           <Switch
@@ -222,11 +234,10 @@
         >
           <div class="flex min-w-0 flex-col gap-0.5">
             <Field.Label class="text-sm font-medium text-foreground"
-              >Works offline for up to</Field.Label
+              >{m.settings_off_window()}</Field.Label
             >
             <Field.Description>
-              How long a device may go without reaching the internet. Shorter is safer if a device
-              is lost or someone leaves.
+              {m.settings_off_window_hint()}
             </Field.Description>
             <Field.Error message={errors.windowHours} />
           </div>
@@ -242,19 +253,19 @@
 
   <SettingsBlock
     id="offline-payments"
-    title="Payments offline"
-    description="Only these ways to pay are offered offline. UPI taken offline is checked against your bank after sync."
+    title={m.settings_off_payments()}
+    description={m.settings_off_payments_desc()}
   >
     {#if !form.loaded || !form.draft}
       <FormSkeleton rows={3} />
     {:else if !form.editable}
       <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
         <ReadOnlyRow
-          label="Ways to pay"
-          value={form.draft.tenders.map((t) => OFFLINE_TENDER_LABELS[t]).join(', ') || 'None'}
+          label={m.settings_off_ways()}
+          value={form.draft.tenders.map(tenderLabel).join(', ') || m.common_none()}
         />
-        <ReadOnlyRow label="Per device, per outage" value={money(form.draft.cashPerPeriod)} />
-        <ReadOnlyRow label="Largest UPI payment" value={money(form.draft.upiPerTxn)} />
+        <ReadOnlyRow label={m.settings_off_per_outage()} value={money(form.draft.cashPerPeriod)} />
+        <ReadOnlyRow label={m.settings_off_upi_max()} value={money(form.draft.upiPerTxn)} />
       </div>
       <ReadOnlyNote text={OWNERS_ONLY} />
     {:else}
@@ -265,7 +276,7 @@
           disabled={!d.enabled}
           aria-describedby={errors.tenders ? 'offline-tenders-error' : undefined}
         >
-          <legend class="mb-2 text-sm font-medium text-foreground">Ways to pay</legend>
+          <legend class="mb-2 text-sm font-medium text-foreground">{m.settings_off_ways()}</legend>
           {#each OFFLINE_TENDERS as t (t)}
             <Field.Root
               orientation="horizontal"
@@ -277,8 +288,7 @@
                 disabled={!d.enabled}
                 onCheckedChange={(v) => toggleTender(t, v === true)}
               />
-              <Field.Label class="text-sm font-normal text-foreground"
-                >{OFFLINE_TENDER_LABELS[t]}</Field.Label
+              <Field.Label class="text-sm font-normal text-foreground">{tenderLabel(t)}</Field.Label
               >
             </Field.Root>
           {/each}
@@ -288,19 +298,15 @@
         </fieldset>
         <div class="grid gap-5 pt-4 sm:grid-cols-2">
           <Field.Root invalid={!!errors.cashPerPeriod} disabled={!d.enabled}>
-            <Field.Label>Per device, per outage</Field.Label>
+            <Field.Label>{m.settings_off_per_outage()}</Field.Label>
             <MoneyInput bind:value={form.draft.cashPerPeriod} {currency} />
-            <Field.Description
-              >All payments taken offline on one device add up to this.</Field.Description
-            >
+            <Field.Description>{m.settings_off_per_outage_hint()}</Field.Description>
             <Field.Error message={errors.cashPerPeriod} />
           </Field.Root>
           <Field.Root invalid={!!errors.upiPerTxn} disabled={!d.enabled}>
-            <Field.Label>Largest UPI payment</Field.Label>
+            <Field.Label>{m.settings_off_upi_max()}</Field.Label>
             <MoneyInput bind:value={form.draft.upiPerTxn} {currency} />
-            <Field.Description
-              >One UPI payment recorded offline, before it is checked.</Field.Description
-            >
+            <Field.Description>{m.settings_off_upi_hint()}</Field.Description>
             <Field.Error message={errors.upiPerTxn} />
           </Field.Root>
         </div>
@@ -310,43 +316,52 @@
 
   <SettingsBlock
     id="offline-approvals"
-    title="Manager approvals offline"
-    description="Staff can give up to {STAFF_PCT}% off on their own. Above that, a manager approves on the till with their own device PIN, within these limits. The same approval covers voiding a line the kitchen already has, cancelling such an order, and a payment over the till’s offline limit. Anything beyond these limits waits for the connection."
+    title={m.settings_off_approvals()}
+    description={m.settings_off_approvals_desc({ pct: STAFF_PCT })}
   >
     {#if !form.loaded || !form.draft}
       <FormSkeleton rows={3} />
     {:else if !form.editable}
       <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow label="Largest discount" value="{form.draft.approveMaxPct}% of the order" />
-        <ReadOnlyRow label="Per order" value={money(form.draft.approveMaxPerOrder)} />
-        <ReadOnlyRow label="Per device, per outage" value={money(form.draft.approvePerPeriod)} />
+        <ReadOnlyRow
+          label={m.settings_off_max_discount()}
+          value={m.settings_off_pct_of_order({ pct: form.draft.approveMaxPct })}
+        />
+        <ReadOnlyRow
+          label={m.settings_off_per_order()}
+          value={money(form.draft.approveMaxPerOrder)}
+        />
+        <ReadOnlyRow
+          label={m.settings_off_per_outage()}
+          value={money(form.draft.approvePerPeriod)}
+        />
       </div>
       <ReadOnlyNote text={OWNERS_ONLY} />
     {:else}
       {@const d = form.draft}
       <div class="grid gap-5 sm:grid-cols-3">
         <Field.Root invalid={!!errors.approveMaxPct} disabled={!d.enabled}>
-          <Field.Label>Largest discount (%)</Field.Label>
+          <Field.Label>{m.settings_off_max_discount_pct()}</Field.Label>
           <Input bind:value={form.draft.approveMaxPct} inputmode="decimal" class="tabular-nums" />
-          <Field.Description>Of the order, before tax.</Field.Description>
+          <Field.Description>{m.settings_off_before_tax()}</Field.Description>
           <Field.Error message={errors.approveMaxPct} />
         </Field.Root>
         <Field.Root invalid={!!errors.approveMaxPerOrder} disabled={!d.enabled}>
-          <Field.Label>Per order</Field.Label>
+          <Field.Label>{m.settings_off_per_order()}</Field.Label>
           <MoneyInput bind:value={form.draft.approveMaxPerOrder} {currency} />
-          <Field.Description>Discount above {STAFF_PCT}% on one order.</Field.Description>
+          <Field.Description>{m.settings_off_per_order_hint({ pct: STAFF_PCT })}</Field.Description>
           <Field.Error message={errors.approveMaxPerOrder} />
         </Field.Root>
         <Field.Root invalid={!!errors.approvePerPeriod} disabled={!d.enabled}>
-          <Field.Label>Per device, per outage</Field.Label>
+          <Field.Label>{m.settings_off_per_outage()}</Field.Label>
           <MoneyInput bind:value={form.draft.approvePerPeriod} {currency} />
-          <Field.Description>All approved discounts on one device.</Field.Description>
+          <Field.Description>{m.settings_off_per_outage_disc_hint()}</Field.Description>
           <Field.Error message={errors.approvePerPeriod} />
         </Field.Root>
       </div>
       {#if approvalsOff}
         <p class="text-sm text-muted-foreground">
-          A limit of 0 turns offline approvals off: nothing above {STAFF_PCT}% offline.
+          {m.settings_off_zero_off({ pct: STAFF_PCT })}
         </p>
       {/if}
     {/if}

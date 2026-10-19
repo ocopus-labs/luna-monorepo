@@ -22,6 +22,7 @@
     Textarea,
     toast,
   } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import type { CustomersAccess, CustomersPage } from './access';
 
   /**
@@ -105,15 +106,15 @@
 
   function validate(): boolean {
     const next: Record<string, string | null> = {};
-    if (!name.trim()) next.name = 'Enter a name';
-    if (!normaliseIndianMobile(phone)) next.phone = 'Enter a 10-digit mobile number';
+    if (!name.trim()) next.name = m.cust_form_err_name();
+    if (!normaliseIndianMobile(phone)) next.phone = m.cust_form_err_phone();
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
-      next.email = 'Enter a valid email address';
-    if (pincode.trim() && !/^\d{6}$/.test(pincode.trim())) next.pincode = 'A PIN code has 6 digits';
+      next.email = m.cust_form_err_email();
+    if (pincode.trim() && !/^\d{6}$/.test(pincode.trim())) next.pincode = m.cust_form_err_pincode();
     if (gstin.trim() && !GSTIN.test(gstin.trim().toUpperCase()))
-      next.gstin = 'A GSTIN has 15 characters, like 29ABCDE1234F1Z5';
-    if (notes.length > 2000) next.notes = 'Keep notes under 2,000 characters';
-    if (consent && !email.trim()) next.email = 'Add the email address they agreed to';
+      next.gstin = m.cust_form_err_gstin();
+    if (notes.length > 2000) next.notes = m.cust_form_err_notes();
+    if (consent && !email.trim()) next.email = m.cust_form_err_consent_email();
     errs = next;
     return Object.values(next).every((v) => !v);
   }
@@ -152,7 +153,7 @@
     try {
       if (customer) {
         const saved = await updateCustomer(client, p.businessId, customer.id, { ...body, status });
-        toast.success('Customer updated');
+        toast.success(m.cust_form_toast_updated());
         await invalidateCustomers(queryClient, p.businessId);
         onSaved(saved.id);
       } else {
@@ -160,13 +161,13 @@
           ...body,
           ...(access.recordConsent && consent && notice.data ? { marketingConsent: true } : {}),
         });
-        toast.success(consent ? 'Customer added, consent recorded' : 'Customer added');
+        toast.success(consent ? m.cust_form_toast_added_consent() : m.cust_form_toast_added());
         await invalidateCustomers(queryClient, p.businessId);
         onSaved(saved.id);
       }
     } catch (e) {
       if (e instanceof ApiError && e.code === 'CUSTOMER_PHONE_EXISTS') {
-        errs = { ...errs, phone: 'Another customer already has this number.' };
+        errs = { ...errs, phone: m.cust_form_err_phone_exists() };
         existingId = (e.details as { customerId?: string } | undefined)?.customerId ?? null;
       } else if (e instanceof ApiError && e.code === 'CUSTOMER_PHONE_INVALID') {
         errs = { ...errs, phone: toPresentedError(e).message };
@@ -185,58 +186,67 @@
     if (!o) onClose();
   }}
 >
-  <Dialog.Content class="max-h-[min(52rem,calc(100dvh-2rem))] w-[min(36rem,calc(100%-2rem))] overflow-y-auto">
+  <Dialog.Content
+    class="max-h-[min(52rem,calc(100dvh-2rem))] w-[min(36rem,calc(100%-2rem))] overflow-y-auto"
+  >
     <Dialog.Header>
-      <Dialog.Title>{editing ? `Edit ${customer?.name}` : 'New customer'}</Dialog.Title>
-      <Dialog.Description
+      <Dialog.Title
         >{editing
-          ? 'Changes are saved to their record and audited.'
-          : 'A name and mobile number are enough. Everything else can wait.'}</Dialog.Description
+          ? m.cust_form_title_edit({ name: customer?.name ?? '' })
+          : m.cust_new_customer()}</Dialog.Title
+      >
+      <Dialog.Description
+        >{editing ? m.cust_form_desc_edit() : m.cust_form_desc_new()}</Dialog.Description
       >
     </Dialog.Header>
     <form class="flex flex-col gap-5" onsubmit={submit} novalidate>
       {#if failure}<Alert tone="destructive">{failure}</Alert>{/if}
       <div class="grid gap-4 sm:grid-cols-2">
         <Field.Root invalid={!!errs.name} required class="sm:col-span-2">
-          <Field.Label>Name</Field.Label>
+          <Field.Label>{m.common_name()}</Field.Label>
           <Input bind:value={name} maxlength={255} autocomplete="off" />
           <Field.Error message={errs.name} />
         </Field.Root>
         <Field.Root invalid={!!errs.phone} required>
-          <Field.Label>Mobile number</Field.Label>
+          <Field.Label>{m.cust_field_mobile()}</Field.Label>
           <Input bind:value={phone} type="tel" inputmode="tel" maxlength={20} autocomplete="off" />
-          <Field.Description>Indian mobile, with or without +91</Field.Description>
+          <Field.Description>{m.cust_form_phone_hint()}</Field.Description>
           <Field.Error message={errs.phone}>
             {#if existingId}
               {errs.phone}
               <Button
                 variant="link"
                 class="h-auto min-h-11 px-0 align-baseline"
-                onclick={() => onOpenExisting(existingId!)}>Open existing customer</Button
+                onclick={() => onOpenExisting(existingId!)}>{m.cust_form_open_existing()}</Button
               >
             {/if}
           </Field.Error>
         </Field.Root>
         <Field.Root invalid={!!errs.email}>
-          <Field.Label>Email</Field.Label>
+          <Field.Label>{m.cust_field_email()}</Field.Label>
           <Input bind:value={email} type="email" maxlength={255} autocomplete="off" />
           <Field.Error message={errs.email} />
         </Field.Root>
         <Field.Root class="sm:col-span-2">
-          <Field.Label>Address</Field.Label>
-          <Input bind:value={street} maxlength={255} autocomplete="off" placeholder="House, street, area" />
+          <Field.Label>{m.cust_field_address()}</Field.Label>
+          <Input
+            bind:value={street}
+            maxlength={255}
+            autocomplete="off"
+            placeholder={m.cust_form_address_placeholder()}
+          />
         </Field.Root>
         <Field.Root>
-          <Field.Label>City</Field.Label>
+          <Field.Label>{m.cust_field_city()}</Field.Label>
           <Input bind:value={city} maxlength={100} autocomplete="off" />
         </Field.Root>
         <Field.Root invalid={!!errs.pincode}>
-          <Field.Label>PIN code</Field.Label>
+          <Field.Label>{m.cust_field_pin_code()}</Field.Label>
           <Input bind:value={pincode} inputmode="numeric" maxlength={6} autocomplete="off" />
           <Field.Error message={errs.pincode} />
         </Field.Root>
         <Field.Root invalid={!!errs.gstin} class="sm:col-span-2">
-          <Field.Label>GSTIN</Field.Label>
+          <Field.Label>{m.cust_field_gstin()}</Field.Label>
           <Input
             bind:value={gstin}
             maxlength={15}
@@ -244,28 +254,33 @@
             class="font-mono uppercase"
             spellcheck={false}
           />
-          <Field.Description>For B2B invoices. Leave empty for walk-ins.</Field.Description>
+          <Field.Description>{m.cust_form_gstin_hint()}</Field.Description>
           <Field.Error message={errs.gstin} />
         </Field.Root>
         <Field.Root class="sm:col-span-2">
-          <Field.Label>Tags</Field.Label>
-          <Input bind:value={tags} maxlength={400} autocomplete="off" placeholder="Regular, Office lunch" />
-          <Field.Description>Separate with commas.</Field.Description>
+          <Field.Label>{m.cust_field_tags()}</Field.Label>
+          <Input
+            bind:value={tags}
+            maxlength={400}
+            autocomplete="off"
+            placeholder={m.cust_form_tags_placeholder()}
+          />
+          <Field.Description>{m.cust_form_tags_hint()}</Field.Description>
         </Field.Root>
         <Field.Root invalid={!!errs.notes} class="sm:col-span-2">
-          <Field.Label>Notes</Field.Label>
+          <Field.Label>{m.cust_field_notes()}</Field.Label>
           <Textarea bind:value={notes} rows={3} maxlength={2000} />
-          <Field.Description>Don’t record health or payment details here.</Field.Description>
+          <Field.Description>{m.cust_form_notes_hint()}</Field.Description>
           <Field.Error message={errs.notes} />
         </Field.Root>
         {#if editing}
           <Field.Root class="sm:col-span-2">
-            <Field.Label>Status</Field.Label>
+            <Field.Label>{m.cust_field_status()}</Field.Label>
             <Select
               bind:value={status}
               options={[
-                { value: 'active', label: 'Active' },
-                { value: 'inactive', label: 'Inactive' },
+                { value: 'active', label: m.cust_status_active() },
+                { value: 'inactive', label: m.cust_status_inactive() },
               ]}
             />
           </Field.Root>
@@ -277,22 +292,26 @@
           <Field.Root orientation="horizontal" class="items-start gap-3">
             <Checkbox bind:checked={consent} disabled={!notice.data} />
             <Field.Label class="text-sm leading-5 font-normal text-foreground"
-              >The customer agreed to receive marketing emails from {p.businessName}</Field.Label
+              >{m.cust_form_consent_label({ business: p.businessName })}</Field.Label
             >
           </Field.Root>
           {#if notice.data}
-            <blockquote class="border-l-2 border-primary pl-4 text-xs leading-5 text-muted-foreground">
+            <blockquote
+              class="border-l-2 border-primary pl-4 text-xs leading-5 text-muted-foreground"
+            >
               {notice.data.text}
             </blockquote>
           {:else if notice.isError}
-            <p class="text-xs text-muted-foreground">The notice couldn’t load, so consent can’t be recorded here. Record it later from their profile.</p>
+            <p class="text-xs text-muted-foreground">{m.cust_form_notice_failed()}</p>
           {/if}
         </div>
       {/if}
 
       <Dialog.Footer>
-        <Button variant="outline" type="button" onclick={onClose}>Cancel</Button>
-        <Button type="submit" loading={busy}>{editing ? 'Save changes' : 'Add customer'}</Button>
+        <Button variant="outline" type="button" onclick={onClose}>{m.common_cancel()}</Button>
+        <Button type="submit" loading={busy}
+          >{editing ? m.cust_form_save_changes() : m.cust_form_add_customer()}</Button
+        >
       </Dialog.Footer>
     </form>
   </Dialog.Content>

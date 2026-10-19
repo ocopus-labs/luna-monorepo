@@ -23,6 +23,7 @@
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Loyalty tiers (customers-brief §5.4, D7, cu12): one table, edited in
@@ -53,7 +54,6 @@
     multiplier: string;
     perks: string;
   }
-  const ORDER_MSG = 'The first tier starts at 0 points and each next tier needs more.';
 
   const toRows = (list: readonly LoyaltyTier[]): Row[] =>
     list.map((t) => ({
@@ -96,14 +96,15 @@
   const DEC2 = /^\d+(\.\d{1,2})?$/;
   function rowErrors(r: Row): Record<string, string> {
     const e: Record<string, string> = {};
-    if (!r.name.trim()) e.name = 'Name the tier.';
-    else if (r.name.trim().length > 40) e.name = 'Up to 40 characters.';
-    if (!INT.test(r.minPoints.trim())) e.minPoints = 'A whole number of points.';
-    const m = r.multiplier.trim();
-    if (!DEC2.test(m) || Number(m) < 1 || Number(m) > 10) e.multiplier = 'From 1.00 to 10.00.';
+    if (!r.name.trim()) e.name = m.loyalty_tier_err_name();
+    else if (r.name.trim().length > 40) e.name = m.loyalty_tier_err_name_len();
+    if (!INT.test(r.minPoints.trim())) e.minPoints = m.loyalty_tier_err_points();
+    const mult = r.multiplier.trim();
+    if (!DEC2.test(mult) || Number(mult) < 1 || Number(mult) > 10)
+      e.multiplier = m.loyalty_tier_err_mult();
     const perks = splitPerks(r.perks);
-    if (perks.length > 10) e.perks = 'Up to 10 perks.';
-    else if (perks.some((x) => x.length > 120)) e.perks = 'Each perk up to 120 characters.';
+    if (perks.length > 10) e.perks = m.loyalty_tier_err_perks();
+    else if (perks.some((x) => x.length > 120)) e.perks = m.loyalty_tier_err_perk_len();
     return e;
   }
   const errors = $derived(rows.map((r) => (touched ? rowErrors(r) : {})));
@@ -137,11 +138,23 @@
   }
   function useStarter() {
     rows = [
-      { key: `new-${++newKey}`, name: 'Silver', minPoints: '0', multiplier: '1.00', perks: '' },
-      { key: `new-${++newKey}`, name: 'Gold', minPoints: '2000', multiplier: '1.25', perks: '' },
       {
         key: `new-${++newKey}`,
-        name: 'Platinum',
+        name: m.loyalty_starter_silver(),
+        minPoints: '0',
+        multiplier: '1.00',
+        perks: '',
+      },
+      {
+        key: `new-${++newKey}`,
+        name: m.loyalty_starter_gold(),
+        minPoints: '2000',
+        multiplier: '1.25',
+        perks: '',
+      },
+      {
+        key: `new-${++newKey}`,
+        name: m.loyalty_starter_platinum(),
         minPoints: '5000',
         multiplier: '1.50',
         perks: '',
@@ -162,7 +175,7 @@
     error = null;
     if (saving || rows.some((r) => Object.keys(rowErrors(r)).length) || duplicateName) return;
     if (rows.length && !ordered(rows)) {
-      orderError = ORDER_MSG;
+      orderError = m.loyalty_tier_order();
       return;
     }
     saving = true;
@@ -179,9 +192,10 @@
       seed(saved);
       touched = false;
       await invalidateLoyalty(queryClient, p!.businessId);
-      toast.success('Tiers saved');
+      toast.success(m.loyalty_tiers_saved());
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'LOYALTY_TIER_ORDER') orderError = ORDER_MSG;
+      if (e instanceof ApiError && e.code === 'LOYALTY_TIER_ORDER')
+        orderError = m.loyalty_tier_order();
       else error = toPresentedError(e).message;
     } finally {
       saving = false;
@@ -189,56 +203,49 @@
   }
 
   beforeNavigate((nav) => {
-    if (dirty && !saving && nav.type !== 'leave' && !confirm('Leave without saving the tiers?'))
-      nav.cancel();
+    if (dirty && !saving && nav.type !== 'leave' && !confirm(m.loyalty_tiers_leave())) nav.cancel();
   });
 </script>
 
-<svelte:head><title>Tiers · Loyalty{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title
+    >{p
+      ? m.loyalty_head_sub_business({ page: m.loyalty_tab_tiers(), business: p.businessName })
+      : m.loyalty_head_sub({ page: m.loyalty_tab_tiers() })}</title
+  ></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if access.planLocked}
   <div class="flex flex-col gap-8">
-    <LoyaltyHeader page={p} {access} current="tiers" lead="Points, tiers and promotions." />
+    <LoyaltyHeader page={p} {access} current="tiers" lead={m.loyalty_lead_short()} />
     <PlanLockedNotice
       feature="loyalty"
       tenant={p.tenant}
       owner={access.canEnableFeature}
-      body="Reward repeat customers with points, tiers and promotions."
+      body={m.loyalty_plan_body()}
     />
   </div>
 {:else if !access.featureOn || !access.tiers}
   <div class="flex flex-col gap-8">
-    <LoyaltyHeader
-      page={p}
-      {access}
-      current="tiers"
-      lead="Tiers reward the members who come back most."
-    />
+    <LoyaltyHeader page={p} {access} current="tiers" lead={m.loyalty_tiers_lead_short()} />
     <StateNotice
       icon={!access.featureOn ? 'lock' : 'forbidden'}
-      title={!access.featureOn ? 'Loyalty is turned off' : 'You can’t see the tiers'}
-      body={!access.featureOn
-        ? 'Turn on Loyalty in Settings → Features to reward repeat customers with points.'
-        : 'Your role in this business doesn’t include loyalty. Ask an owner if you need access.'}
+      title={!access.featureOn ? m.loyalty_off_title() : m.loyalty_tiers_forbidden()}
+      body={!access.featureOn ? m.loyalty_off_owner() : m.loyalty_role_forbidden()}
       href={!access.featureOn && access.canEnableFeature ? `${p.tenant}/settings/features` : null}
-      action="Open Features"
+      action={m.loyalty_open_features()}
     />
   </div>
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <LoyaltyHeader
-      page={p}
-      {access}
-      current="tiers"
-      lead="Tiers go up with lifetime points and never go down."
-    />
+    <LoyaltyHeader page={p} {access} current="tiers" lead={m.loyalty_tiers_lead()} />
 
     <SectionView
       state={section}
-      noun="the tiers"
-      featureLabel="Loyalty"
+      noun={m.loyalty_noun_tiers()}
+      featureLabel={m.loyalty_title()}
       onRetry={() => tiers.refetch()}
       retrying={tiers.isFetching}
     >
@@ -259,14 +266,20 @@
           <!-- read-only: STAFF, the accountant, or the plan grace period -->
           {#if list.length}
             <table class="w-full border-collapse text-[0.875rem]">
-              <caption class="sr-only">Loyalty tiers</caption>
+              <caption class="sr-only">{m.loyalty_tiers_caption()}</caption>
               <thead>
                 <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                  <th scope="col" class="py-2 pr-3 font-medium">Name</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">From (lifetime)</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">Multiplier</th>
-                  <th scope="col" class="py-2 pr-3 font-medium max-sm:hidden">Perks</th>
-                  <th scope="col" class="py-2 text-right font-medium">Members</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.common_name()}</th>
+                  <th scope="col" class="py-2 pr-3 text-right font-medium"
+                    >{m.loyalty_from_lifetime()}</th
+                  >
+                  <th scope="col" class="py-2 pr-3 text-right font-medium"
+                    >{m.loyalty_multiplier()}</th
+                  >
+                  <th scope="col" class="py-2 pr-3 font-medium max-sm:hidden"
+                    >{m.loyalty_perks()}</th
+                  >
+                  <th scope="col" class="py-2 text-right font-medium">{m.loyalty_members()}</th>
                 </tr>
               </thead>
               <tbody class="divide-y">
@@ -296,43 +309,50 @@
               </tbody>
             </table>
           {:else}
-            <p class="text-sm text-muted-foreground">No tiers yet. A manager can set them up.</p>
+            <p class="text-sm text-muted-foreground">{m.loyalty_tiers_none_ro()}</p>
           {/if}
           {#if access.graceReadOnly}
             <p class="text-sm text-muted-foreground">
-              Read-only during the plan grace period. Tiers keep working.
+              {m.loyalty_tiers_grace()}
             </p>
           {/if}
         {:else}
           <form class="flex flex-col gap-4" onsubmit={save} novalidate>
             {#if orderError}<Alert tone="destructive">{orderError}</Alert>{/if}
             {#if touched && duplicateName}
-              <Alert tone="destructive">Each tier needs its own name.</Alert>
+              <Alert tone="destructive">{m.loyalty_tiers_dup()}</Alert>
             {/if}
 
             <div
               class="hidden gap-4 border-b pb-2 text-[0.75rem] font-medium text-muted-foreground md:grid md:grid-cols-[minmax(8rem,1fr)_9rem_7rem_minmax(10rem,1.5fr)_5rem_2.75rem]"
               aria-hidden="true"
             >
-              <span>Name</span><span>From (lifetime points)</span><span>Multiplier</span><span
-                >Perks</span
-              ><span class="text-right">Members</span><span></span>
+              <span>{m.common_name()}</span><span>{m.loyalty_from_lifetime_points()}</span><span
+                >{m.loyalty_multiplier()}</span
+              ><span>{m.loyalty_perks()}</span><span class="text-right">{m.loyalty_members()}</span
+              ><span></span>
             </div>
 
             {#if rows.length}
-              <ul class="divide-y border-b md:-mt-4" aria-label="Tiers">
+              <ul class="divide-y border-b md:-mt-4" aria-label={m.loyalty_tab_tiers()}>
                 {#each rows as r, i (r.key)}
                   {@const e = errors[i] ?? {}}
                   <li
                     class="grid grid-cols-2 items-start gap-x-4 gap-y-3 py-4 md:grid-cols-[minmax(8rem,1fr)_9rem_7rem_minmax(10rem,1.5fr)_5rem_2.75rem] md:py-3"
                   >
                     <Field.Root invalid={!!e.name} required class="max-md:col-span-2">
-                      <Field.Label class="md:sr-only">Name</Field.Label>
-                      <Input bind:value={r.name} maxlength={40} placeholder="Gold" />
+                      <Field.Label class="md:sr-only">{m.common_name()}</Field.Label>
+                      <Input
+                        bind:value={r.name}
+                        maxlength={40}
+                        placeholder={m.loyalty_starter_gold()}
+                      />
                       <Field.Error message={e.name} />
                     </Field.Root>
                     <Field.Root invalid={!!e.minPoints} required>
-                      <Field.Label class="md:sr-only">From (lifetime points)</Field.Label>
+                      <Field.Label class="md:sr-only"
+                        >{m.loyalty_from_lifetime_points()}</Field.Label
+                      >
                       <Input
                         bind:value={r.minPoints}
                         inputmode="numeric"
@@ -342,7 +362,7 @@
                       <Field.Error message={e.minPoints} />
                     </Field.Root>
                     <Field.Root invalid={!!e.multiplier} required>
-                      <Field.Label class="md:sr-only">Multiplier (×)</Field.Label>
+                      <Field.Label class="md:sr-only">{m.loyalty_multiplier_x()}</Field.Label>
                       <Input
                         bind:value={r.multiplier}
                         inputmode="decimal"
@@ -352,14 +372,18 @@
                       <Field.Error message={e.multiplier} />
                     </Field.Root>
                     <Field.Root invalid={!!e.perks} class="max-md:col-span-2">
-                      <Field.Label class="md:sr-only">Perks</Field.Label>
-                      <Input bind:value={r.perks} placeholder={r.id ? 'Optional' : 'Free dessert, priority seating'} />
+                      <Field.Label class="md:sr-only">{m.loyalty_perks()}</Field.Label>
+                      <Input
+                        bind:value={r.perks}
+                        placeholder={r.id ? m.common_optional() : m.loyalty_perks_placeholder()}
+                      />
                       <Field.Error message={e.perks} />
                     </Field.Root>
                     <p
                       class="flex min-h-11 items-center text-sm text-muted-foreground tabular-nums md:justify-end"
                     >
-                      <span class="md:sr-only">Members:&nbsp;</span>{r.id && members.has(r.id)
+                      <span class="md:sr-only">{m.loyalty_members_colon()}&nbsp;</span>{r.id &&
+                      members.has(r.id)
                         ? formatCount(members.get(r.id)!)
                         : '—'}
                     </p>
@@ -367,7 +391,9 @@
                       <IconButton
                         icon="trash"
                         variant="ghost"
-                        label="Remove {r.name.trim() || 'this tier'}"
+                        label={m.loyalty_remove_name({
+                          name: r.name.trim() || m.loyalty_this_tier(),
+                        })}
                         onclick={() => removeRow(r.key)}
                       />
                     </div>
@@ -377,22 +403,18 @@
             {:else}
               <div class="flex flex-col items-start gap-3 py-2">
                 <p class="text-sm text-muted-foreground">
-                  No tiers yet. Every member earns at the base rate until you add some.
+                  {m.loyalty_tiers_none_edit()}
                 </p>
-                <Button variant="outline" onclick={useStarter}
-                  >Start with Silver, Gold and Platinum</Button
-                >
+                <Button variant="outline" onclick={useStarter}>{m.loyalty_starter_button()}</Button>
               </div>
             {/if}
 
             <div class="flex flex-col gap-1">
               <Button variant="ghost" class="-ml-3 self-start px-3" onclick={addRow}
-                ><Icon name="plus" size={16} />Add tier</Button
+                ><Icon name="plus" size={16} />{m.loyalty_add_tier()}</Button
               >
               <p class="text-sm text-muted-foreground">
-                The first tier starts at 0. A multiplier of ×1.00 earns the base rate; ×1.50 earns
-                half as much again. Removing a tier moves its members to the highest tier they still
-                qualify for.
+                {m.loyalty_tiers_explainer()}
               </p>
             </div>
 
@@ -402,9 +424,13 @@
               <div
                 class="sticky bottom-0 -mx-1 flex flex-wrap items-center justify-end gap-2 border-t bg-background px-1 py-3 max-sm:bottom-16"
               >
-                <span class="mr-auto text-sm text-muted-foreground">Unsaved changes</span>
-                <Button variant="outline" onclick={discard} disabled={saving}>Discard</Button>
-                <Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save tiers'}</Button>
+                <span class="mr-auto text-sm text-muted-foreground">{m.loyalty_unsaved()}</span>
+                <Button variant="outline" onclick={discard} disabled={saving}
+                  >{m.common_discard()}</Button
+                >
+                <Button type="submit" disabled={saving}
+                  >{saving ? m.common_saving() : m.loyalty_save_tiers()}</Button
+                >
               </div>
             {/if}
           </form>

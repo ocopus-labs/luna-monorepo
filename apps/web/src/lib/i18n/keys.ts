@@ -2,7 +2,7 @@ import type { LunaLocale } from '@ocopus/i18n';
 
 /**
  * Where the UI language is kept on a device. The inline bootstrap in
- * `src/app.html` reads the same two storage keys before first paint (the SPA
+ * `src/app.html` reads the same storage keys before first paint (the SPA
  * has no server to set `<html lang>`), so keep them in step.
  */
 
@@ -10,6 +10,11 @@ import type { LunaLocale } from '@ocopus/i18n';
 export const DEVICE_LOCALE_KEY = 'ocopus:device-locale';
 /** The last signed-in person's language on this device. */
 export const USER_LOCALE_KEY = 'ocopus:locale';
+/**
+ * The default staff language of the business this device last opened
+ * (i18n PR 5): applies to a person who never chose a language of their own.
+ */
+export const BUSINESS_LOCALE_KEY = 'ocopus:business-locale';
 /** Picked on the sign-in screen; saved to the account after sign-in. */
 export const PENDING_LOCALE_KEY = 'ocopus:locale-choice';
 /** The server's copy (SSR first paint). Paraglide's `cookieName`. */

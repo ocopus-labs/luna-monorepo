@@ -14,6 +14,7 @@ import {
   type ShiftConflict,
 } from '@ocopus/client-core';
 import { LEAVE_STATUS_META, templateTone, type ShiftTemplateTone } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
 import type { QueryClient } from '@tanstack/svelte-query';
 import type { TeamWorkspace } from './workspace';
 
@@ -104,11 +105,13 @@ export const wallNow = (timeZone: string, now = Date.now()): number =>
 
 /** "8 h", "7 h 30", "45 m": scheduled hours under a name (never decimals). */
 export function hoursLabel(minutes: number): string {
-  const m = Math.max(0, Math.round(minutes));
-  const h = Math.floor(m / 60);
-  const rest = m % 60;
-  if (h === 0) return `${rest} m`;
-  return rest === 0 ? `${h} h` : `${h} h ${String(rest).padStart(2, '0')}`;
+  const total = Math.max(0, Math.round(minutes));
+  const h = Math.floor(total / 60);
+  const rest = total % 60;
+  if (h === 0) return m.team_hours_m({ minutes: String(rest) });
+  return rest === 0
+    ? m.team_hours_h({ hours: String(h) })
+    : m.team_hours_hm({ hours: String(h), minutes: String(rest).padStart(2, '0') });
 }
 
 // Literal classes so Tailwind sees them; the chart tokens carry their dark values.
@@ -127,14 +130,39 @@ export const toneBar = (color: string | null | undefined): string => {
   return tone ? TONE_BAR[tone] : 'bg-muted-foreground/35';
 };
 
-export const TONE_NAMES: Record<ShiftTemplateTone, string> = {
-  'chart-1': 'Lime',
-  'chart-2': 'Amber',
-  'chart-3': 'Blue',
-  'chart-4': 'Pink',
-  'chart-5': 'Teal',
-  'chart-6': 'Coral',
+const TONE_NAMES: Record<ShiftTemplateTone, () => string> = {
+  'chart-1': m.team_tone_lime,
+  'chart-2': m.team_tone_amber,
+  'chart-3': m.team_tone_blue,
+  'chart-4': m.team_tone_pink,
+  'chart-5': m.team_tone_teal,
+  'chart-6': m.team_tone_coral,
 };
+
+/** A template colour's name ("Lime"), in the UI language. */
+export const toneName = (tone: ShiftTemplateTone): string => TONE_NAMES[tone]();
+
+const LEAVE_WORDS: Record<string, () => string> = {
+  pending: m.team_leave_status_pending,
+  approved: m.team_leave_status_approved,
+  rejected: m.team_leave_status_rejected,
+  cancelled: m.team_leave_status_cancelled,
+};
+
+const LEAVE_TYPES: Record<string, () => string> = {
+  annual: m.team_leave_type_annual,
+  sick: m.team_leave_type_sick,
+  unpaid: m.team_leave_type_unpaid,
+  personal: m.team_leave_type_personal,
+};
+
+/**
+ * A leave type in the UI language when it is one of the suggestions
+ * ("Sick" → "बीमारी"); free text the person typed shows as typed. The stored
+ * value never changes.
+ */
+export const leaveTypeLabel = (type: string): string =>
+  LEAVE_TYPES[type.trim().toLowerCase()]?.() ?? type;
 
 export interface LeaveMeta {
   readonly label: string;
@@ -146,11 +174,12 @@ export interface LeaveMeta {
 export function leaveMeta(status: string): LeaveMeta {
   const meta =
     LEAVE_STATUS_META[status as keyof typeof LEAVE_STATUS_META] ?? LEAVE_STATUS_META.pending;
+  const label = (LEAVE_WORDS[status] ?? LEAVE_WORDS.pending)?.() ?? meta.label;
   if (meta.tone === 'warning')
-    return { label: meta.label, text: 'text-warning-soft-foreground', dot: 'bg-warning' };
+    return { label, text: 'text-warning-soft-foreground', dot: 'bg-warning' };
   if (meta.tone === 'success')
-    return { label: meta.label, text: 'text-success-soft-foreground', dot: 'bg-success' };
-  return { label: meta.label, text: 'text-muted-foreground', dot: 'bg-muted-foreground/50' };
+    return { label, text: 'text-success-soft-foreground', dot: 'bg-success' };
+  return { label, text: 'text-muted-foreground', dot: 'bg-muted-foreground/50' };
 }
 
 /** "Sat 11 – Sun 12 Oct", or "Sat 11 Oct" for one day. */
