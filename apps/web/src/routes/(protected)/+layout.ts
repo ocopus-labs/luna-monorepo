@@ -15,6 +15,7 @@ import { offlineMode } from '$lib/offline/read-only.svelte';
 import { offlineSession } from '$lib/offline/session';
 import { appLock } from '$lib/device/app-lock.svelte';
 import { IS_SPA } from '$lib/platform';
+import { holdForBoot, takeFromBoot } from '$lib/perf/boot';
 import type { LayoutLoad } from './$types';
 
 /**
@@ -36,6 +37,18 @@ const CONSENT_PATH = '/consent';
  */
 export const load: LayoutLoad = async (event) => {
   event.depends('app:session');
+  // The app's cold start: `/start` read all this a moment ago and redirected
+  // here; use that once instead of asking again (APK cold start, $lib/perf/boot).
+  const held = takeFromBoot<Awaited<ReturnType<typeof read>>>('session');
+  if (held) return held;
+  const data = await read(event);
+  if (!data.offline && event.untrack(() => event.url.pathname) === '/start') {
+    holdForBoot('session', data);
+  }
+  return data;
+};
+
+async function read(event: Parameters<LayoutLoad>[0]) {
   // Read untracked: the URL only shapes redirects (returnTo, the consent
   // skip), so a client navigation doesn't re-run the session, consent,
   // profile and maintenance reads on every page change. A copy, because
@@ -155,4 +168,4 @@ export const load: LayoutLoad = async (event) => {
     /** Set only for a cold offline start of the app builds (READ-08). */
     offline: null,
   };
-};
+}

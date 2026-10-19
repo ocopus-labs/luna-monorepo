@@ -21,6 +21,7 @@ import { isOwner, planBanner, roleLabel } from '$lib/tenant/shell-data';
 import { assistantAccess } from '$lib/access/assistant-access';
 import { offlineMode } from '$lib/offline/read-only.svelte';
 import { offlineShell } from '$lib/offline/session';
+import { takeFromBoot } from '$lib/perf/boot';
 import type { LayoutLoad } from './$types';
 
 /**
@@ -105,10 +106,11 @@ export const load: LayoutLoad = async (event) => {
   // null means read it separately, as before.
   let includedCapabilities: UiCapabilitySet | null;
   try {
-    ({ context, capabilities: includedCapabilities } = await fetchBusinessContextWithCapabilities(
-      api.staff,
-      params.slug,
-    ));
+    // `/start` read this a moment ago on the app's cold start ($lib/perf/boot).
+    ({ context, capabilities: includedCapabilities } =
+      takeFromBoot<Awaited<ReturnType<typeof fetchBusinessContextWithCapabilities>>>(
+        `context:${params.slug}`,
+      ) ?? (await fetchBusinessContextWithCapabilities(api.staff, params.slug)));
   } catch (cause) {
     // Only a server that couldn't be reached (never a 4xx answer), and only
     // when the session layout itself opened offline.

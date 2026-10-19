@@ -11,7 +11,8 @@
   import { activeNavHref, type ShellNav } from '$lib/nav/tenant-nav';
   import { navItemLabel } from '$lib/i18n/labels';
   import { useQueryClient } from '@ocopus/client-core/svelte';
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { idle } from '$lib/perf/idle';
   import { navCodeTargets, preloadNavCode } from '$lib/perf/preload-nav';
   import type { PlanBanner } from '$lib/tenant/shell-data';
   import BillingBanner from '$lib/billing/BillingBanner.svelte';
@@ -138,6 +139,18 @@
   );
   let moreButton = $state<HTMLButtonElement | null>(null);
 
+  // A cold start straight into the till (APK cold start): the parked shell
+  // below mounts once the till has painted, at the next idle moment, instead
+  // of being built (nav, switcher, clock, notices: about 40 % of the DOM)
+  // before the till's first frame. Once mounted it stays, as before.
+  let parkReady = $state(untrack(() => page.data.shellFocus !== true));
+  onMount(() => {
+    if (!parkReady) void idle(2_000).then(() => (parkReady = true));
+  });
+  $effect(() => {
+    if (!till) parkReady = true;
+  });
+
   function setMoreOpen(open: boolean) {
     if (open && !moreOpen) pushState('', { sheet: 'more' });
     else if (!open && moreOpen) history.back();
@@ -170,101 +183,103 @@
 <!-- The shell stays mounted under the till, only hidden (perf PR 5, plan
      §2.1.7): crossing between the till, KDS or tables and the rest of the app
      used to remount it, and its notice, clock and switcher fetched again. -->
-<div class={till ? 'hidden' : 'contents'} data-shell-parked={till ? '' : undefined}>
-  <ShellPlanes
-    parked={till}
-    contentClass="max-w-6xl"
-    banner={banners}
-    rail={page.data.shellRail === 'compact' ? 'compact' : 'full'}
-    flush={page.data.shellFlush === true}
-    aside={panelHere ? assistantAside : undefined}
-  >
-    {#snippet railHeader()}
-      <div class="flex flex-col gap-4 pt-2">
-        <BusinessSwitcher current={business} {roleLabel} {businesses} side="bottom" />
-        {#if clock?.enabled}
-          {#key context.business.id}
-            <ClockControl
-              businessId={context.business.id}
-              timezone={context.business.timezone}
-              access={clock}
-              showRecent={clock.history}
-              variant="rail"
-              class="px-1"
+{#if parkReady}
+  <div class={till ? 'hidden' : 'contents'} data-shell-parked={till ? '' : undefined}>
+    <ShellPlanes
+      parked={till}
+      contentClass="max-w-6xl"
+      banner={banners}
+      rail={page.data.shellRail === 'compact' ? 'compact' : 'full'}
+      flush={page.data.shellFlush === true}
+      aside={panelHere ? assistantAside : undefined}
+    >
+      {#snippet railHeader()}
+        <div class="flex flex-col gap-4 pt-2">
+          <BusinessSwitcher current={business} {roleLabel} {businesses} side="bottom" />
+          {#if clock?.enabled}
+            {#key context.business.id}
+              <ClockControl
+                businessId={context.business.id}
+                timezone={context.business.timezone}
+                access={clock}
+                showRecent={clock.history}
+                variant="rail"
+                class="px-1"
+              />
+            {/key}
+          {/if}
+        </div>
+      {/snippet}
+      {#snippet railNav()}
+        <NavGroups
+          groups={nav.groups}
+          activeHref={currentHref}
+          label={m.shell_nav_main()}
+          onItem={onNavItem}
+        />
+      {/snippet}
+      {#snippet railFooter()}
+        <div class="border-t border-sidebar-border pt-2">
+          <UserMenu {user} wide />
+        </div>
+      {/snippet}
+      {#snippet mobileHeader()}
+        <div class="flex min-w-0 items-center gap-2.5">
+          <BusinessMark name={business.name} logo={business.logo} size="sm" />
+          <span class="truncate font-semibold text-foreground">{business.name}</span>
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+          {#if clock?.enabled}
+            {#key context.business.id}
+              <ClockControl
+                businessId={context.business.id}
+                timezone={context.business.timezone}
+                access={clock}
+                showRecent={clock.history}
+                variant="bar"
+              />
+            {/key}
+          {/if}
+          {#if panelHere}
+            <IconButton
+              bind:ref={launcher}
+              label={m.nav_assistant()}
+              icon="assistant"
+              aria-expanded={assistantPanel.open}
+              aria-haspopup="dialog"
+              data-testid="assistant-launcher"
+              onclick={() => assistantPanel.toggle(launcher)}
             />
-          {/key}
-        {/if}
-      </div>
-    {/snippet}
-    {#snippet railNav()}
-      <NavGroups
-        groups={nav.groups}
-        activeHref={currentHref}
-        label={m.shell_nav_main()}
-        onItem={onNavItem}
-      />
-    {/snippet}
-    {#snippet railFooter()}
-      <div class="border-t border-sidebar-border pt-2">
-        <UserMenu {user} wide />
-      </div>
-    {/snippet}
-    {#snippet mobileHeader()}
-      <div class="flex min-w-0 items-center gap-2.5">
-        <BusinessMark name={business.name} logo={business.logo} size="sm" />
-        <span class="truncate font-semibold text-foreground">{business.name}</span>
-      </div>
-      <div class="flex shrink-0 items-center gap-2">
-        {#if clock?.enabled}
-          {#key context.business.id}
-            <ClockControl
-              businessId={context.business.id}
-              timezone={context.business.timezone}
-              access={clock}
-              showRecent={clock.history}
-              variant="bar"
-            />
-          {/key}
-        {/if}
-        {#if panelHere}
-          <IconButton
-            bind:ref={launcher}
-            label={m.nav_assistant()}
-            icon="assistant"
-            aria-expanded={assistantPanel.open}
-            aria-haspopup="dialog"
-            data-testid="assistant-launcher"
-            onclick={() => assistantPanel.toggle(launcher)}
-          />
-        {/if}
-        <UserMenu {user} {roleLabel} />
-      </div>
-    {/snippet}
-    {#if !till}{@render children()}{/if}
-  </ShellPlanes>
+          {/if}
+          <UserMenu {user} {roleLabel} />
+        </div>
+      {/snippet}
+      {#if !till}{@render children()}{/if}
+    </ShellPlanes>
 
-  <BottomNav
-    items={bottomItems}
-    moreActive={moreOpen || (currentHref !== null && !bottomItems.some((i) => i.active))}
-    moreExpanded={moreOpen}
-    bind:moreRef={moreButton}
-    onMore={() => setMoreOpen(true)}
-  />
+    <BottomNav
+      items={bottomItems}
+      moreActive={moreOpen || (currentHref !== null && !bottomItems.some((i) => i.active))}
+      moreExpanded={moreOpen}
+      bind:moreRef={moreButton}
+      onMore={() => setMoreOpen(true)}
+    />
 
-  <MoreSheet
-    open={moreOpen}
-    onOpenChange={setMoreOpen}
-    onNavigate={navigateFromMore}
-    returnFocusTo={moreButton}
-    {user}
-    {roleLabel}
-    {business}
-    {businesses}
-    groups={nav.groups}
-    activeHref={currentHref}
-    onItem={onMoreItem}
-  />
-</div>
+    <MoreSheet
+      open={moreOpen}
+      onOpenChange={setMoreOpen}
+      onNavigate={navigateFromMore}
+      returnFocusTo={moreButton}
+      {user}
+      {roleLabel}
+      {business}
+      {businesses}
+      groups={nav.groups}
+      activeHref={currentHref}
+      onItem={onMoreItem}
+    />
+  </div>
+{/if}
 
 {#snippet assistantAside()}
   <AssistantPanel />
