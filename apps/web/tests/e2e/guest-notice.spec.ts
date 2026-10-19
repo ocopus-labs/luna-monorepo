@@ -86,7 +86,8 @@ test.describe('guest surfaces', () => {
       'https://spiceroute.example/privacy',
     );
     await expect(page.getByText('Data Protection Board of India')).toBeVisible();
-    await expect(page.getByText(/available in\s+Hindi on request/)).toBeVisible();
+    // i18n PR 4: the notice exists in all three launch languages now.
+    await expect(page.getByText(/available in English, Hindi and Marathi/)).toBeVisible();
     await expectNoA11yViolations(page);
   });
 
