@@ -336,10 +336,11 @@
           {
             "id": "reports",
             "group": "finance",
-            "label": "Analytics",
+            "label": "Reports",
             "path": "/dashboard/reports",
             "icon": "FileChartColumn",
             "feature": "analytics",
+            "ownLabel": true,
             "route": {
               "method": "GET",
               "path": "/api/v1/business/:businessId/analytics/report"

@@ -350,6 +350,11 @@ export const NON_PROVIDER_ENV: readonly string[] = [
   'CUSTOMER_PHONE_OTP',
   'SMS_',
   'DATABASE_POOL_',
+  // Connection settings for the same database host (perf PR 3: PgBouncer,
+  // prepared statements, the direct URL for migrations).
+  'DATABASE_PGBOUNCER',
+  'DATABASE_PREPARED_STATEMENTS',
+  'DIRECT_DATABASE_URL',
   'DESKTOP_UPDATE_',
   'EMAIL_MARK_URL',
   'FIELD_ENCRYPTION_',
