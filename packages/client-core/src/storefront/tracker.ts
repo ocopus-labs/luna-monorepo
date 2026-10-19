@@ -1,4 +1,5 @@
 import { ApiError } from '@ocopus/contract';
+import { m } from '@ocopus/i18n/messages';
 import { formatUserTime } from '../format/date';
 import type { TrackedOrder } from './model';
 
@@ -21,17 +22,21 @@ const FLOW = ['pending_approval', 'active', 'preparing', 'ready', 'serving', 'co
 function stepLabel(id: (typeof FLOW)[number], orderType: string): string {
   switch (id) {
     case 'pending_approval':
-      return 'Sent to the restaurant';
+      return m.store_track_step_sent_restaurant();
     case 'active':
-      return 'Accepted';
+      return m.store_track_step_accepted();
     case 'preparing':
-      return 'Preparing';
+      return m.store_track_step_preparing();
     case 'ready':
-      return orderType === 'delivery' ? 'Packed' : 'Ready';
+      return orderType === 'delivery' ? m.store_track_step_packed() : m.store_track_step_ready();
     case 'serving':
-      return orderType === 'delivery' ? 'Out for delivery' : orderType === 'dine_in' ? 'Served' : 'Picked up';
+      return orderType === 'delivery'
+        ? m.store_track_step_out()
+        : orderType === 'dine_in'
+          ? m.store_track_step_served()
+          : m.store_track_step_picked_up();
     case 'completed':
-      return 'Completed';
+      return m.store_track_step_completed();
   }
 }
 
@@ -57,11 +62,11 @@ export function isTableQrOrder(order: Pick<TrackedOrder, 'orderSource'>): boolea
 
 export type QrStepId = 'sent' | 'accepted' | 'preparing' | 'served';
 
-const QR_STEPS: readonly { readonly id: QrStepId; readonly label: string; readonly statuses: readonly string[] }[] = [
-  { id: 'sent', label: 'Sent', statuses: ['pending_approval'] },
-  { id: 'accepted', label: 'Accepted', statuses: ['active'] },
-  { id: 'preparing', label: 'Preparing', statuses: ['preparing'] },
-  { id: 'served', label: 'Served', statuses: ['ready', 'serving'] },
+const QR_STEPS: readonly { readonly id: QrStepId; readonly label: () => string; readonly statuses: readonly string[] }[] = [
+  { id: 'sent', label: m.store_track_step_sent, statuses: ['pending_approval'] },
+  { id: 'accepted', label: m.store_track_step_accepted, statuses: ['active'] },
+  { id: 'preparing', label: m.store_track_step_preparing, statuses: ['preparing'] },
+  { id: 'served', label: m.store_track_step_served, statuses: ['ready', 'serving'] },
 ];
 
 /** Sent · Accepted · Preparing · Served for a table-QR order (brief §3.1 G5). */
@@ -69,7 +74,7 @@ export function qrTrackerSteps(order: Pick<TrackedOrder, 'status'>): { id: QrSte
   const at = order.status === 'completed' ? QR_STEPS.length : QR_STEPS.findIndex((s) => s.statuses.includes(order.status));
   return QR_STEPS.map((s, i) => ({
     id: s.id,
-    label: s.label,
+    label: s.label(),
     state: at < 0 ? 'upcoming' : i < at ? 'done' : i === at ? 'current' : 'upcoming',
   }));
 }
@@ -109,9 +114,9 @@ export function trackerClock(iso: string, timeZone = 'Asia/Kolkata'): string {
 
 /** The tab title: "Ready · Order 41" at the ready moment, so a background tab says so. */
 export function trackerTitle(order: TrackedOrder | null): string {
-  if (!order) return 'Your order';
-  const base = `Order ${order.callNumber}`;
-  if (readyToCollect(order)) return `Ready · ${base}`;
+  if (!order) return m.store_track_your_order();
+  const base = m.store_track_order_number({ number: order.callNumber });
+  if (readyToCollect(order)) return m.store_track_title_ready({ order: base });
   return order.business ? `${base} · ${order.business.name}` : base;
 }
 
@@ -119,22 +124,24 @@ export function trackerTitle(order: TrackedOrder | null): string {
 function qrHeadline(order: TrackedOrder): string {
   switch (order.status) {
     case 'cancelled':
-      return order.cancelledBy === 'customer' ? 'You cancelled this order' : 'The restaurant couldn’t take this order';
+      return order.cancelledBy === 'customer' ? m.store_track_you_cancelled() : m.store_track_restaurant_declined();
     case 'pending_approval':
-      return 'Sent to the restaurant';
+      return m.store_track_step_sent_restaurant();
     case 'active':
-      return 'Accepted';
+      return m.store_track_step_accepted();
     case 'preparing':
-      return 'Preparing your order';
+      return m.store_track_preparing_yours();
     case 'ready':
     case 'serving':
-      return order.tableNumber ? `On its way to Table ${order.tableNumber}` : 'On its way to your table';
+      return order.tableNumber
+        ? m.store_track_on_way_table({ table: order.tableNumber })
+        : m.store_track_on_way_your_table();
     case 'completed':
-      return 'Enjoy your meal';
+      return m.store_track_enjoy();
     case 'refunded':
-      return 'This order was refunded';
+      return m.store_track_refunded_order();
     default:
-      return 'Your order';
+      return m.store_track_your_order();
   }
 }
 
@@ -142,17 +149,19 @@ function qrHeadline(order: TrackedOrder): string {
 function qrDetail(order: TrackedOrder): string {
   switch (order.status) {
     case 'cancelled':
-      if (['refunded', 'partially_refunded'].includes(order.paymentStatus)) return 'Your online payment was refunded.';
-      if (['paid', 'partial'].includes(order.paymentStatus)) return 'Please ask the staff about your refund.';
-      return order.cancelledBy === 'customer' ? 'Nothing was charged.' : 'Nothing was charged. Please ask the staff.';
+      if (['refunded', 'partially_refunded'].includes(order.paymentStatus)) return m.store_track_online_refunded();
+      if (['paid', 'partial'].includes(order.paymentStatus)) return m.store_track_ask_refund();
+      return order.cancelledBy === 'customer' ? m.store_track_nothing_charged() : m.store_track_nothing_charged_ask();
     case 'pending_approval':
-      return 'Waiting for staff to accept it. This usually takes a minute.';
+      return m.store_track_waiting_staff();
     case 'active':
       return order.estimatedReadyAt
-        ? `The kitchen has it. Ready by ${trackerClock(order.estimatedReadyAt, order.business?.timezone)}`
-        : 'The kitchen has it.';
+        ? m.store_track_kitchen_has_it_by({ time: trackerClock(order.estimatedReadyAt, order.business?.timezone) })
+        : m.store_track_kitchen_has_it();
     case 'preparing':
-      return order.estimatedReadyAt ? `Ready by ${trackerClock(order.estimatedReadyAt, order.business?.timezone)}` : '';
+      return order.estimatedReadyAt
+        ? m.store_track_ready_by({ time: trackerClock(order.estimatedReadyAt, order.business?.timezone) })
+        : '';
     default:
       return '';
   }
@@ -162,33 +171,33 @@ function qrDetail(order: TrackedOrder): string {
 export function statusHeadline(order: TrackedOrder): string {
   if (isTableQrOrder(order)) return qrHeadline(order);
   if (order.status === 'cancelled') {
-    if (order.expired) return 'This order expired';
-    return order.cancelledBy === 'customer' ? 'You cancelled this order' : 'This order was cancelled';
+    if (order.expired) return m.store_track_expired();
+    return order.cancelledBy === 'customer' ? m.store_track_you_cancelled() : m.store_track_cancelled();
   }
   switch (order.status) {
     case 'pending_approval':
-      return 'Waiting for the restaurant to accept your order';
+      return m.store_track_waiting_restaurant();
     case 'active':
-      return 'Your order is accepted';
+      return m.store_track_accepted_yours();
     case 'preparing':
-      return 'Preparing your order';
+      return m.store_track_preparing_yours();
     case 'ready':
       return order.orderType === 'delivery'
-        ? 'Packed and waiting for the rider'
+        ? m.store_track_packed_rider()
         : order.orderType === 'dine_in'
           ? order.tableNumber
-            ? `On its way to Table ${order.tableNumber}`
-            : 'On its way to your table'
-          : 'Ready. Collect at the counter';
+            ? m.store_track_on_way_table({ table: order.tableNumber })
+            : m.store_track_on_way_your_table()
+          : m.store_track_ready_collect();
     case 'serving':
-      return order.orderType === 'delivery' ? 'Out for delivery' : 'Enjoy your meal';
+      return order.orderType === 'delivery' ? m.store_track_step_out() : m.store_track_enjoy();
     case 'completed':
-      if (order.orderType === 'dine_in') return 'Enjoy your meal';
-      return isCounterOrder(order) ? 'Collected' : 'Order complete';
+      if (order.orderType === 'dine_in') return m.store_track_enjoy();
+      return isCounterOrder(order) ? m.store_track_collected() : m.store_track_complete();
     case 'refunded':
-      return 'This order was refunded';
+      return m.store_track_refunded_order();
     default:
-      return 'Your order';
+      return m.store_track_your_order();
   }
 }
 
@@ -196,26 +205,26 @@ export function statusHeadline(order: TrackedOrder): string {
 export function statusDetail(order: TrackedOrder): string {
   if (isTableQrOrder(order)) return qrDetail(order);
   if (order.status === 'cancelled') {
-    if (order.expired) return "It wasn't paid within 30 minutes, so the restaurant didn't start it.";
-    if (order.cancelledBy === 'customer') return 'Nothing was charged.';
+    if (order.expired) return m.store_track_expired_detail();
+    if (order.cancelledBy === 'customer') return m.store_track_nothing_charged();
     if (['paid', 'partial', 'partially_refunded'].includes(order.paymentStatus)) {
-      return 'Contact the restaurant about your refund.';
+      return m.store_track_contact_refund();
     }
-    return "The restaurant couldn't take this order.";
+    return m.store_track_declined_detail();
   }
-  if (order.status === 'pending_approval') return 'They usually confirm within a few minutes.';
+  if (order.status === 'pending_approval') return m.store_track_confirm_soon();
   const zone = order.business?.timezone;
   if (readyToCollect(order)) {
     return order.business?.hasPublicBoard
-      ? 'Show this number at the counter. It’s on the screen by the counter too.'
-      : 'Show this number at the counter.';
+      ? m.store_track_show_number_board()
+      : m.store_track_show_number();
   }
   if ((order.status === 'active' || order.status === 'preparing') && order.estimatedReadyAt) {
-    return `Ready by ${trackerClock(order.estimatedReadyAt, zone)}`;
+    return m.store_track_ready_by({ time: trackerClock(order.estimatedReadyAt, zone) });
   }
   if (order.status === 'completed' && order.completedAt) {
     const at = trackerClock(order.completedAt, zone);
-    return isCounterOrder(order) ? `Collected at ${at}` : `Completed at ${at}`;
+    return isCounterOrder(order) ? m.store_track_collected_at({ time: at }) : m.store_track_completed_at({ time: at });
   }
   return '';
 }
@@ -253,31 +262,31 @@ export interface PaymentLine {
 /** Payment and refund state (ONL-FR-48). Amounts are formatted by the caller. */
 export function paymentLine(order: TrackedOrder, money: (n: number) => string): PaymentLine {
   if (order.awaitingConfirmation) {
-    return { label: 'Payment reported · waiting for the restaurant to confirm', tone: 'warning' };
+    return { label: m.store_pay_reported(), tone: 'warning' };
   }
   switch (order.paymentStatus) {
     case 'paid':
-      return { label: 'Paid', tone: 'success' };
+      return { label: m.store_pay_paid(), tone: 'success' };
     case 'partial':
       return {
-        label: `${money(order.pricing.total - order.balanceDue)} paid · ${money(order.balanceDue)} due`,
+        label: m.store_pay_partial({ paid: money(order.pricing.total - order.balanceDue), due: money(order.balanceDue) }),
         tone: 'warning',
       };
     case 'partially_refunded':
-      return { label: 'Partly refunded', tone: 'muted' };
+      return { label: m.store_pay_partly_refunded(), tone: 'muted' };
     case 'refunded':
-      return { label: 'Refunded', tone: 'muted' };
+      return { label: m.store_pay_refunded(), tone: 'muted' };
     default:
-      if (order.status === 'cancelled') return { label: 'Not charged', tone: 'muted' };
+      if (order.status === 'cancelled') return { label: m.store_pay_not_charged(), tone: 'muted' };
       // Table QR pays at the end, like any table (brief §4.2): not a warning.
-      if (isTableQrOrder(order)) return { label: 'Pay at the end', tone: 'muted' };
+      if (isTableQrOrder(order)) return { label: m.store_pay_at_end(), tone: 'muted' };
       if (order.paymentMethod === 'cash') {
         return {
-          label: order.orderType === 'delivery' ? 'Pay on delivery' : 'Pay at pickup',
+          label: order.orderType === 'delivery' ? m.store_pay_on_delivery() : m.store_pay_at_pickup(),
           tone: 'muted',
         };
       }
-      return { label: `${money(order.balanceDue)} to pay`, tone: 'warning' };
+      return { label: m.store_pay_to_pay({ amount: money(order.balanceDue) }), tone: 'warning' };
   }
 }
 

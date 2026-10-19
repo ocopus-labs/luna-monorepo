@@ -65,6 +65,15 @@ export interface MenuCsvRow {
   readonly price: number | null;
   readonly category: string;
   readonly description: string;
+  /**
+   * i18n PR 4: the optional `name_hi`, `name_mr`, `description_hi` and
+   * `description_mr` columns (only with a header row). A description without
+   * its name is ignored.
+   */
+  readonly translations?: {
+    readonly hi?: { readonly name: string; readonly description?: string };
+    readonly mr?: { readonly name: string; readonly description?: string };
+  };
   readonly errors: readonly string[];
 }
 
@@ -84,6 +93,11 @@ export function parseMenuCsv(text: string): { rows: MenuCsvRow[]; hasHeader: boo
   const first = raw[0]?.map((c) => c.trim().toLowerCase()) ?? [];
   const hasHeader = first[0] === 'name' && (first[1] === 'price' || first.length === 1);
   const body = hasHeader ? raw.slice(1) : raw;
+  const col = (name: string) => (hasHeader ? first.indexOf(name) : -1);
+  const extra = {
+    hi: { name: col('name_hi'), description: col('description_hi') },
+    mr: { name: col('name_mr'), description: col('description_mr') },
+  };
   const rows = body.map((cells, idx): MenuCsvRow => {
     const name = (cells[0] ?? '').trim();
     const priceText = (cells[1] ?? '').trim();
@@ -97,7 +111,26 @@ export function parseMenuCsv(text: string): { rows: MenuCsvRow[]; hasHeader: boo
     else if (price === null) errors.push('Price must be a number above 0, like 120 or 99.50');
     if (category.length > 50) errors.push('Category is longer than 50 characters');
     if (description.length > 500) errors.push('Description is longer than 500 characters');
-    return { line: idx + 1, name, priceText, price, category, description, errors };
+    const translations: { hi?: { name: string; description?: string }; mr?: { name: string; description?: string } } = {};
+    for (const locale of ['hi', 'mr'] as const) {
+      const at = extra[locale];
+      const tName = at.name >= 0 ? (cells[at.name] ?? '').normalize('NFC').trim() : '';
+      const tDesc = at.description >= 0 ? (cells[at.description] ?? '').normalize('NFC').trim() : '';
+      if (!tName) continue;
+      if (tName.length > 100) errors.push(`name_${locale} is longer than 100 characters`);
+      if (tDesc.length > 500) errors.push(`description_${locale} is longer than 500 characters`);
+      translations[locale] = tDesc ? { name: tName, description: tDesc } : { name: tName };
+    }
+    return {
+      line: idx + 1,
+      name,
+      priceText,
+      price,
+      category,
+      description,
+      ...(Object.keys(translations).length > 0 && { translations }),
+      errors,
+    };
   });
   return { rows, hasHeader };
 }

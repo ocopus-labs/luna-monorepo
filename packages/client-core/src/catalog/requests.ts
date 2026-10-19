@@ -4,9 +4,12 @@ import type {
   CategoryDraft,
   FoodType,
   MenuItemDraft,
+  MenuNameTranslationsDraft,
+  MenuTextTranslationsDraft,
   ModifierGroupDraft,
   OptionDraft,
 } from '@ocopus/validation';
+import type { MenuNameTranslations, MenuTextTranslations } from '@ocopus/domain/browser';
 import { fromMinorUnits, toMinorUnits } from '../format/money';
 import type {
   CatalogCategory,
@@ -37,11 +40,56 @@ export type ModifierGroupRequest = Schema<'CreateModifierGroupDto'>;
 
 // ── Drafts from server data ─────────────────────────────────────────────
 
+// ── Names in other languages (i18n PR 4) ───────────────────────────────
+
+type TextTranslationsBody = {
+  hi?: { name: string; description?: string };
+  mr?: { name: string; description?: string };
+};
+type NameTranslationsBody = { hi?: { name: string }; mr?: { name: string } };
+
+/** The editor's fields for a name and description in Hindi and Marathi (blank = none). */
+export function textTranslationsDraft(t: MenuTextTranslations | undefined) {
+  return {
+    hi: { name: t?.hi?.name ?? '', description: t?.hi?.description ?? '' },
+    mr: { name: t?.mr?.name ?? '', description: t?.mr?.description ?? '' },
+  };
+}
+
+export function nameTranslationsDraft(t: MenuNameTranslations | undefined) {
+  return { hi: t?.hi?.name ?? '', mr: t?.mr?.name ?? '' };
+}
+
+/** The request's `translations`: only languages with a name; `undefined` when none. */
+export function textTranslationsBody(
+  d: MenuTextTranslationsDraft | undefined,
+): TextTranslationsBody | undefined {
+  const out: TextTranslationsBody = {};
+  for (const locale of ['hi', 'mr'] as const) {
+    const name = d?.[locale]?.name?.trim() ?? '';
+    const description = d?.[locale]?.description?.trim() ?? '';
+    if (name) out[locale] = description ? { name, description } : { name };
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+export function nameTranslationsBody(
+  d: MenuNameTranslationsDraft | undefined,
+): NameTranslationsBody | undefined {
+  const out: NameTranslationsBody = {};
+  for (const locale of ['hi', 'mr'] as const) {
+    const name = d?.[locale]?.trim() ?? '';
+    if (name) out[locale] = { name };
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 const optionDraft = (o: CatalogOption): OptionDraft => ({
   id: o.id,
   name: o.name,
   price: o.price,
   isDefault: o.isDefault,
+  translations: nameTranslationsDraft(o.translations),
 });
 
 function foodType(isVegetarian: boolean | null): FoodType {
@@ -69,6 +117,7 @@ export function emptyItemDraft(categoryId = ''): MenuItemDraft {
     comboComponents: [],
     modifiers: { sizes: [], spiceLevels: [], addOns: [], removals: [] },
     modifierGroupIds: [],
+    translations: textTranslationsDraft(undefined),
   };
 }
 
@@ -110,6 +159,7 @@ export function itemDraft(
       removals: [...item.modifiers.removals],
     },
     modifierGroupIds: [...item.modifierGroupIds],
+    translations: textTranslationsDraft(item.translations),
   };
 }
 
@@ -120,6 +170,7 @@ export function duplicateDraft(item: CatalogItem): MenuItemDraft {
     name: o.name,
     price: o.price,
     isDefault: o.isDefault,
+    ...(o.translations && { translations: { ...o.translations } }),
   });
   return {
     ...draft,
@@ -140,6 +191,7 @@ export function categoryDraft(category: CatalogCategory | null): CategoryDraft {
     description: category?.description ?? '',
     isActive: category?.isActive ?? true,
     requiresKitchen: category?.requiresKitchen ?? true,
+    translations: textTranslationsDraft(category?.translations),
   };
 }
 
@@ -151,6 +203,7 @@ export function modifierGroupDraft(group: ModifierGroup | null): ModifierGroupDr
     minSelections: String(group?.minSelections ?? 0),
     maxSelections: group?.maxSelections === null || !group ? '' : String(group.maxSelections),
     options: group?.options.map(optionDraft) ?? [{ name: '', price: '0', isDefault: false }],
+    translations: nameTranslationsDraft(group?.translations),
   };
 }
 
@@ -167,6 +220,10 @@ function optionBody(o: OptionDraft, index: number) {
     price: money(o.price),
     isDefault: o.isDefault,
     sortOrder: index,
+    ...(() => {
+      const translations = nameTranslationsBody(o.translations);
+      return translations ? { translations } : {};
+    })(),
   };
 }
 
@@ -217,6 +274,8 @@ function fields(draft: MenuItemDraft, options: { modifierGroups: boolean }) {
       : undefined,
     modifiers: hasModifiers(draft) ? modifiersBody(draft) : undefined,
     modifierGroupIds: options.modifierGroups ? [...draft.modifierGroupIds] : undefined,
+    // i18n PR 4: an edit that empties every translation sends `null` (removed).
+    translations: textTranslationsBody(draft.translations),
   } satisfies { [K in keyof CreateMenuItemRequest]?: unknown };
 }
 
@@ -314,6 +373,7 @@ export function categoryBody(draft: CategoryDraft): CategoryRequest {
     description: draft.description.trim() || undefined,
     isActive: draft.isActive,
     requiresKitchen: draft.requiresKitchen,
+    translations: textTranslationsBody(draft.translations),
   };
 }
 
@@ -341,6 +401,8 @@ export function modifierGroupBody(draft: ModifierGroupDraft): ModifierGroupReque
     ...(draft.multiSelect && max !== '' ? { maxSelections: Number(max) } : {}),
     ...(!draft.multiSelect ? { maxSelections: 1 } : {}),
     options: draft.options.map(optionBody),
+    // A group's names are replaced as a whole; `null` clears them on an edit.
+    translations: nameTranslationsBody(draft.translations) ?? null,
   };
 }
 

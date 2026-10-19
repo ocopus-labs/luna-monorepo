@@ -5,7 +5,7 @@ import {
   type OrderTaxRegime,
 } from '@ocopus/domain/browser';
 import type { Schema } from '@ocopus/contract';
-import { canAddItems } from '@ocopus/domain/browser';
+import { canAddItems, menuSearchNames, normaliseMenuSearch } from '@ocopus/domain/browser';
 import type { LunaLocale } from '@ocopus/i18n';
 import { toMinorUnits } from '../format/money';
 import { withoutLabel } from '../print/labels';
@@ -60,6 +60,8 @@ export interface PosItem {
   readonly id: string;
   readonly name: string;
   readonly description: string | null;
+  /** i18n PR 4: the menu's Hindi / Marathi names (search; KOT/KDS print them). Tiles keep `name`. */
+  readonly translations?: CatalogItem['translations'];
   readonly image: string | null;
   readonly categoryId: string;
   readonly priceMinor: bigint;
@@ -186,6 +188,7 @@ export function parsePosMenu(raw: Schema<'MenuResponseDto'> | unknown, currency:
       id: item.id,
       name: item.name,
       description: item.description,
+      ...(item.translations && { translations: item.translations }),
       image: item.image,
       categoryId: item.categoryId,
       priceMinor: minorFromApi(item.price, currency),
@@ -288,14 +291,21 @@ export function posTabs(menu: PosMenu, favorites: readonly string[]): PosTabView
   return tabs;
 }
 
-/** Name or barcode search over the loaded menu (the whole menu, not one tab). */
+/**
+ * Name or barcode search over the loaded menu (the whole menu, not one tab).
+ * Every word must be in one of the item's names: the stored one or a Hindi /
+ * Marathi translation (i18n PR 4), NFC-normalised so Devanagari typed on an
+ * Indic keyboard matches.
+ */
 export function searchPosItems(menu: PosMenu, query: string): PosItem[] {
-  const q = query.trim().toLowerCase();
+  const q = normaliseMenuSearch(query);
   if (!q) return [];
   const words = q.split(/\s+/);
-  return menu.items.filter(
-    (i) => i.barcode === query.trim() || words.every((w) => i.name.toLowerCase().includes(w)),
-  );
+  return menu.items.filter((i) => {
+    if (i.barcode === query.trim()) return true;
+    const names = menuSearchNames(i);
+    return names.some((n) => words.every((w) => n.includes(w)));
+  });
 }
 
 // ── Pricing (server figures only) ───────────────────────────────────────
