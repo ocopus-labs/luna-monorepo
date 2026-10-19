@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   BUSINESS_PALETTES,
+  GUEST_LANGUAGES,
   SOCIAL_PLATFORMS,
   STOREFRONT_FONTS,
   STOREFRONT_LIMITS,
@@ -93,6 +94,41 @@ const day = z
 
 const toggles = z.object({ cover: z.boolean(), featured: z.boolean(), quickActions: z.boolean() });
 
+/**
+ * Owner text in Hindi / Marathi (i18n PR 4): each cleaned like the English
+ * field; an empty one is left out, and `undefined` when none is left.
+ */
+const translationsOf = (max: number, opts: { multiline?: boolean } = {}) =>
+  z
+    .object({ hi: guestText(max, opts), mr: guestText(max, opts) })
+    .partial()
+    .nullish()
+    .transform((t) => {
+      const out: { hi?: string; mr?: string } = {};
+      if (t?.hi) out.hi = t.hi;
+      if (t?.mr) out.mr = t.mr;
+      return Object.keys(out).length ? out : undefined;
+    });
+
+/** The guest languages (i18n PR 4): at least one; the default among them. */
+export const storefrontLanguagesSchema = z
+  .object({
+    offered: z.array(z.enum(GUEST_LANGUAGES)).min(1, 'Offer at least one language'),
+    default: z.enum(GUEST_LANGUAGES),
+  })
+  .transform((l, ctx) => {
+    const offered = GUEST_LANGUAGES.filter((g) => l.offered.includes(g));
+    if (!offered.includes(l.default)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Pick the default from the languages you offer.',
+        path: ['default'],
+      });
+      return z.NEVER;
+    }
+    return { offered, default: l.default };
+  });
+
 /** The whole form → the `PUT …/storefront/settings` body (without `expectedVersion`). */
 export const storefrontAppearanceSchema = (opts: { blockedHosts?: readonly string[] } = {}) => {
   const url = storefrontExternalUrlSchema(opts.blockedHosts);
@@ -118,6 +154,7 @@ export const storefrontAppearanceSchema = (opts: { blockedHosts?: readonly strin
         startsAt: day,
         endsAt: day,
         surfaces: z.array(z.enum(STOREFRONT_SURFACES)).max(STOREFRONT_SURFACES.length),
+        translations: translationsOf(STOREFRONT_LIMITS.announcement),
       })
       .nullable()
       .transform((a, ctx) => {
@@ -128,9 +165,16 @@ export const storefrontAppearanceSchema = (opts: { blockedHosts?: readonly strin
           ctx.addIssue({ code: 'custom', message: 'The end date is before the start date.', path: ['endsAt'] });
           return z.NEVER;
         }
-        return { ...a, text, surfaces: STOREFRONT_SURFACES.filter((s) => a.surfaces.includes(s)) };
+        const { translations, ...rest } = a;
+        return {
+          ...rest,
+          text,
+          surfaces: STOREFRONT_SURFACES.filter((s) => a.surfaces.includes(s)),
+          ...(translations && { translations }),
+        };
       }),
     about: guestText(STOREFRONT_LIMITS.about, { multiline: true }),
+    aboutTranslations: translationsOf(STOREFRONT_LIMITS.about, { multiline: true }),
     contactVisibility: z.object({
       phone: z.boolean(),
       email: z.boolean(),
@@ -168,8 +212,10 @@ export const storefrontAppearanceSchema = (opts: { blockedHosts?: readonly strin
         .array(z.string().min(1))
         .max(STOREFRONT_LIMITS.featured, `Up to ${STOREFRONT_LIMITS.featured} dishes`)
         .refine((ids) => new Set(ids).size === ids.length, 'A dish is picked twice'),
+      titleTranslations: translationsOf(STOREFRONT_LIMITS.featuredTitle),
     }),
     surfaces: z.object({ online: toggles, table: toggles }),
+    languages: storefrontLanguagesSchema.optional(),
   });
 };
 export type StorefrontAppearanceInput = z.input<ReturnType<typeof storefrontAppearanceSchema>>;

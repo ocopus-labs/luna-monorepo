@@ -5,10 +5,13 @@ export {
   LUNA_LOCALES,
   dateLocale,
   formattingLocale,
+  parseAcceptLanguage,
+  resolveGuestLocale,
   isLunaLocale,
   resolveLocale,
   toLanguageTag,
   toLunaLocale,
+  type GuestLocaleSources,
   type LocaleSources,
   type LunaLocale,
 } from './locale';
