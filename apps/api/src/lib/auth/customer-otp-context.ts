@@ -16,6 +16,11 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 export interface CustomerOtpContext {
   /** Resolved client IP, or null when only a loopback address was available. */
   ip: string | null;
+  /**
+   * The guest's language for the OTP SMS (i18n PR 5): the guest pages'
+   * `ocopus-guest-locale` cookie, else the browser's Accept-Language.
+   */
+  locale?: string | null;
 }
 
 const storage = new AsyncLocalStorage<CustomerOtpContext>();

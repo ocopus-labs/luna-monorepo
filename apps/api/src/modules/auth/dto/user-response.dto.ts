@@ -28,8 +28,12 @@ export class UserProfileDto {
   deletionRequestedAt: Date | null;
   /** `deletionRequestedAt` + 30 days: when the account is anonymised. */
   deletionScheduledFor: Date | null;
-  /** Saved UI language (BCP 47, e.g. `hi-IN`); `en-IN` until the user picks one. */
-  language: string;
+  /**
+   * Saved UI language (BCP 47, e.g. `hi-IN`); null until the user picks one
+   * (then the business default applies, then English).
+   */
+  @ApiProperty({ type: String, nullable: true })
+  language: string | null;
 }
 
 /** `GET /users/me` and `GET /users/profile`. */
@@ -81,8 +85,9 @@ export class UserPreferencesDto {
   pushNotifications: boolean;
   /** Owners: email 30 days before a sub-processor change (default on). */
   subprocessorNotices: boolean;
-  /** BCP 47 tag; default `en-IN`. */
-  language: string;
+  /** BCP 47 tag; null = not chosen (business default, then English). */
+  @ApiProperty({ type: String, nullable: true })
+  language: string | null;
   /** IANA zone; default `Asia/Kolkata`. */
   timezone: string;
   @ApiProperty({ enum: USER_DATE_FORMATS })

@@ -43,10 +43,11 @@ export interface UserProfile {
   deletionRequestedAt: Date | null;
   deletionScheduledFor: Date | null;
   /**
-   * The saved UI language (`preferences.language`, BCP 47, default `en-IN`),
-   * so the app applies it from the profile read it already makes (i18n).
+   * The saved UI language (`preferences.language`, BCP 47), so the app
+   * applies it from the profile read it already makes (i18n). Null = never
+   * chosen: the business default applies, then English (i18n PR 5).
    */
-  language: string;
+  language: string | null;
 }
 
 export interface UserPreferences {
@@ -59,12 +60,16 @@ export interface UserPreferences {
   pushNotifications: boolean;
   /** Owners: 30-day notice of a sub-processor change (DPA; compliance PR-5). */
   subprocessorNotices: boolean;
-  language: string;
+  /** BCP 47; null = not chosen (the business default, then English). */
+  language: string | null;
   timezone: string;
   dateFormat: UserDateFormat;
   timeFormat: UserTimeFormat;
   defaultBusinessId: string | null;
 }
+
+/** The language every preferences row stored before i18n PR 5 (= not chosen). */
+export const LEGACY_DEFAULT_LANGUAGE = 'en-IN';
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   emailNotifications: true,
@@ -78,6 +83,9 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   // marketing. Owners can turn it off in Notifications.
   subprocessorNotices: true,
   ...DEFAULT_USER_DISPLAY_PREFERENCES,
+  // Not chosen until the person picks one, so a business default can apply
+  // (i18n PR 5). Readers that need a tag fall back to English.
+  language: null,
 };
 
 const BOOLEAN_PREFERENCES = [
@@ -105,7 +113,14 @@ export function normalizePreferences(stored: unknown): UserPreferences {
   for (const key of BOOLEAN_PREFERENCES) {
     if (typeof raw[key] === 'boolean') out[key] = raw[key];
   }
-  if (typeof raw.language === 'string' && raw.language.length <= 35) {
+  // `en-IN` was the stored default before i18n PR 5 (every preferences
+  // write saved the whole object), so it means "not chosen": the business
+  // default applies. An explicit English choice is stored as `en`.
+  if (
+    typeof raw.language === 'string' &&
+    raw.language.length <= 35 &&
+    raw.language !== LEGACY_DEFAULT_LANGUAGE
+  ) {
     out.language = raw.language;
   }
   if (typeof raw.timezone === 'string' && isValidTimeZone(raw.timezone)) {
@@ -298,6 +313,8 @@ export class AuthService {
       ...Object.fromEntries(
         Object.entries(patch).filter(([, v]) => v !== undefined),
       ),
+      // Choosing English is a choice: keep it apart from the legacy default.
+      ...(patch.language === LEGACY_DEFAULT_LANGUAGE && { language: 'en' }),
     });
 
     await this.prisma.user.update({

@@ -1,3 +1,4 @@
+import { toServerLocale } from '../i18n/locale';
 import { Logger } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { frontendOrigins, guestOrigin, resolveClientIp } from '../common/utils';
@@ -52,6 +53,24 @@ export function createCustomerAuthRequestMiddleware() {
       }
     }
 
-    runWithCustomerOtpContext({ ip: resolveClientIp(req) }, () => next());
+    runWithCustomerOtpContext(
+      { ip: resolveClientIp(req), locale: requestGuestLocale(req) },
+      () => next(),
+    );
   };
+}
+
+/** The guest page language this request carries (cookie, then Accept-Language). */
+export function requestGuestLocale(req: Request): string | null {
+  const cookie = /(?:^|;\s*)ocopus-guest-locale=([a-z-]{2,10})/i.exec(
+    req.headers.cookie ?? '',
+  );
+  const fromCookie = toServerLocale(cookie?.[1]);
+  if (fromCookie) return fromCookie;
+  const header = req.headers['accept-language'];
+  for (const part of (typeof header === 'string' ? header : '').split(',')) {
+    const l = toServerLocale(part.split(';')[0]);
+    if (l) return l;
+  }
+  return null;
 }

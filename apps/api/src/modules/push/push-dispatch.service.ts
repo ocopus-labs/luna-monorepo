@@ -32,8 +32,11 @@ import {
   buildCapSummaryContent,
   buildPushContent,
   type PushBusinessRef,
+  type PushContent,
   type PushContext,
 } from './push-payload';
+import { loadStaffLocales } from 'src/lib/i18n/recipients';
+import type { ServerLocale } from 'src/lib/i18n/locale';
 import {
   perUserCapDecision,
   resolveRecipients,
@@ -364,10 +367,27 @@ export class PushDispatchService implements OnModuleDestroy {
       return { status: 'skipped', reason: 'business_cap', queued: 0 };
     }
 
-    const content = buildPushContent(ctx, this.origin(), now);
     const byUser = new Map<string, typeof recipients>();
     for (const r of recipients)
       byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r]);
+    // Each person's language (their choice → the business default → en;
+    // i18n PR 5). The copy changes, never what a push may carry.
+    const locales = await loadStaffLocales(
+      this.prisma,
+      [...byUser.keys()],
+      business.id,
+    );
+    const contentByLocale = new Map<ServerLocale, PushContent>();
+    const contentFor = (locale: ServerLocale): PushContent => {
+      let c = contentByLocale.get(locale);
+      if (!c) {
+        c = buildPushContent(ctx, this.origin(), now, locale);
+        contentByLocale.set(locale, c);
+      }
+      return c;
+    };
+    // The log row keeps the English copy (staff history reads it).
+    const content = contentFor('en');
 
     const jobs: { name: string; data: PushSendJob; opts: { jobId: string } }[] =
       [];
@@ -386,6 +406,7 @@ export class PushDispatchService implements OnModuleDestroy {
         dropped += 1;
         continue;
       }
+      const locale = locales.get(userId) ?? 'en';
       const sent =
         decision === 'summary'
           ? buildCapSummaryContent(
@@ -393,8 +414,9 @@ export class PushDispatchService implements OnModuleDestroy {
               process.env.APP_NAME || PRODUCT_NAME,
               this.origin(),
               now,
+              locale,
             )
-          : content;
+          : contentFor(locale);
       if (decision === 'summary') summaries += 1;
       queuedUsers.add(userId);
       for (const d of devices) {

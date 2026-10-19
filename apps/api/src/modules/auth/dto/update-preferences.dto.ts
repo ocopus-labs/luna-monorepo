@@ -56,12 +56,16 @@ export class UpdatePreferencesDto {
   @IsBoolean()
   subprocessorNotices?: boolean;
 
-  /** BCP 47 language tag, e.g. `en-IN`. */
+  /**
+   * BCP 47 language tag, e.g. `hi-IN`. `null` clears it: the business
+   * default language applies, then English (i18n PR 5).
+   */
   @IsOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsString()
   @MaxLength(35)
   @IsLocale()
-  language?: string;
+  language?: string | null;
 
   /** IANA timezone, e.g. `Asia/Kolkata`. */
   @IsOptional()

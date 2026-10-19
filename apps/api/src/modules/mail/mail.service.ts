@@ -1,3 +1,10 @@
+import {
+  EMAIL_COPY,
+  type NoticeCopy,
+  type OtpEmailType,
+} from '../../lib/i18n/email-copy';
+import { pick, type ServerLocale } from '../../lib/i18n/locale';
+import { PRODUCT_NAME } from '../../lib/branding/brand';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Resend } from 'resend';
 import { maskEmail } from 'src/lib/common/utils/pii-mask';
@@ -8,7 +15,6 @@ import {
 } from './interfaces/mail.interface';
 import { MailConfigService } from './mail-config.service';
 import {
-  welcomeEmailTemplate,
   verificationEmailTemplate,
   passwordResetEmailTemplate,
   passwordChangedEmailTemplate,
@@ -245,25 +251,62 @@ export class MailService implements OnModuleInit {
   /**
    * Send a welcome email
    */
+  /**
+   * Welcome, in the new account's language (i18n PR 5; usually English, as
+   * nobody has chosen one at sign-up).
+   */
   async sendWelcomeEmail(
     email: string,
     data: Omit<WelcomeEmailData, 'email'>,
+    lang: ServerLocale = 'en',
   ): Promise<SendEmailResponse> {
-    const template = welcomeEmailTemplate(
-      { ...data, email },
-      this.templateConfig,
+    return this.sendNotice(
+      email,
+      pick(EMAIL_COPY, lang).welcome({
+        app: this.templateConfig.appName || PRODUCT_NAME,
+        name: data.userName,
+        dashboardUrl: data.dashboardUrl,
+      }),
+      lang,
     );
-    return this.send({
-      to: email,
-      subject: template.subject,
-      html: template.html,
-      text: template.text,
-    });
   }
 
-  /**
-   * Send a verification email
-   */
+  /** A sign-in, verification or password-reset code, in the person's language. */
+  async sendOtpEmail(
+    email: string,
+    type: OtpEmailType,
+    otp: string,
+    lang: ServerLocale = 'en',
+  ): Promise<SendEmailResponse> {
+    return this.sendNotice(
+      email,
+      pick(EMAIL_COPY, lang).otp(
+        type,
+        otp,
+        this.templateConfig.appName || PRODUCT_NAME,
+      ),
+      lang,
+    );
+  }
+
+  /** A localized notice (heading, paragraphs, buttons) rendered for queueing. */
+  renderNotice(
+    copy: NoticeCopy,
+    lang: ServerLocale,
+  ): { subject: string; html: string; text: string } {
+    return billingNoticeTemplate({ ...copy, lang }, this.templateConfig);
+  }
+
+  /** Sends a localized notice (see {@link renderNotice}). */
+  async sendNotice(
+    email: string,
+    copy: NoticeCopy,
+    lang: ServerLocale,
+    idempotencyKey?: string,
+  ): Promise<SendEmailResponse & { suppressed: boolean }> {
+    return this.sendBillingNotice(email, { ...copy, lang }, idempotencyKey);
+  }
+
   async sendVerificationEmail(
     email: string,
     data: Omit<VerificationEmailData, 'email'>,

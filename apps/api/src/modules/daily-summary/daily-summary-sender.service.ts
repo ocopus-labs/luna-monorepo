@@ -1,3 +1,7 @@
+import { EMAIL_COPY } from 'src/lib/i18n/email-copy';
+import { pick, type ServerLocale } from 'src/lib/i18n/locale';
+import { loadStaffLocales } from 'src/lib/i18n/recipients';
+import { whatsappTemplateLocales } from './daily-summary-copy';
 import {
   BadGatewayException,
   ConflictException,
@@ -59,7 +63,13 @@ export interface DailySummaryJobData {
   businessName: string;
   /** The plan included WhatsApp when it was queued. */
   whatsappAllowed: boolean;
+  /** In the recipient's language (i18n PR 5): the email, and WhatsApp when approved. */
   message: DailySummaryMessage;
+  /**
+   * The English message for WhatsApp, when the recipient's language has no
+   * Meta-approved template yet (`WHATSAPP_TEMPLATE_LANGUAGES`).
+   */
+  whatsappMessage?: DailySummaryMessage;
 }
 
 export interface PausedNoticeJobData {
@@ -128,14 +138,45 @@ export class DailySummarySenderService {
     b: SummaryBusiness,
     day: string,
     now = new Date(),
-    opts: { ignoreClosedDay?: boolean } = {},
+    opts: { ignoreClosedDay?: boolean; locale?: ServerLocale } = {},
   ): Promise<DailySummaryMessage | null> {
+    return (await this.renderIn(b, day, now, opts))(opts.locale ?? 'en');
+  }
+
+  /**
+   * Reads the day's figures once and returns a renderer per language, so
+   * every recipient gets the same figures in their own words (i18n PR 5).
+   */
+  async renderIn(
+    b: SummaryBusiness,
+    day: string,
+    now = new Date(),
+    opts: { ignoreClosedDay?: boolean } = {},
+  ): Promise<(locale: ServerLocale) => DailySummaryMessage | null> {
     const settings = dailySummarySettingsOf(b.settings);
     const figures = await this.data.figures(b, day, settings.sections, now);
     if (opts.ignoreClosedDay) figures.closedDay = false;
-    return buildDailySummary(
-      figures,
-      DailySummarySenderService.dashboardPath(b),
+    const cache = new Map<ServerLocale, DailySummaryMessage | null>();
+    return (locale) => {
+      if (!cache.has(locale)) {
+        cache.set(
+          locale,
+          buildDailySummary(
+            figures,
+            DailySummarySenderService.dashboardPath(b),
+            locale,
+          ),
+        );
+      }
+      return cache.get(locale) ?? null;
+    };
+  }
+
+  /** A member's message language here (their choice → business default → en). */
+  async localeFor(userId: string, businessId: string): Promise<ServerLocale> {
+    return (
+      (await loadStaffLocales(this.prisma, [userId], businessId)).get(userId) ??
+      'en'
     );
   }
 
@@ -147,6 +188,7 @@ export class DailySummarySenderService {
   ) {
     const origin = this.origin();
     return {
+      lang: message.locale ?? 'en',
       businessName: b.name,
       dayLabel: message.dayLabel,
       subject: message.subject,
@@ -199,7 +241,16 @@ export class DailySummarySenderService {
       return { ...result, deferred: true };
     }
 
-    const message = await this.render(b, day, now);
+    const renderFor = await this.renderIn(b, day, now);
+    const message = renderFor('en');
+    // Each recipient's language: their choice → the business default → en.
+    const locales = await loadStaffLocales(
+      this.prisma,
+      recipients.map((r) => r.userId),
+      b.id,
+    );
+    const approved = whatsappTemplateLocales();
+    const recipientOf = new Map(recipients.map((r) => [r.id, r]));
     const whatsappAllowed = featureGranted(b.tier, 'daily-summary');
     const emailUsers = new Set(
       recipients.filter((r) => r.channel === 'email').map((r) => r.userId),
@@ -255,6 +306,9 @@ export class DailySummarySenderService {
         result.skipped += 1;
         continue;
       }
+      const r = recipientOf.get(w.recipientId);
+      const locale: ServerLocale = r ? (locales.get(r.userId) ?? 'en') : 'en';
+      const own = renderFor(locale) ?? message;
       await this.queue.add(
         'daily-summary',
         {
@@ -262,7 +316,9 @@ export class DailySummarySenderService {
           restaurantId: b.id,
           businessName: b.name,
           whatsappAllowed,
-          message,
+          message: own,
+          ...(r?.channel === 'whatsapp' &&
+            !approved.has(locale) && { whatsappMessage: message }),
         } satisfies DailySummaryJobData,
         { jobId: `ds:${w.recipientId}:${day}` },
       );
@@ -389,14 +445,18 @@ export class DailySummarySenderService {
       } else if (!this.whatsapp.enabled) {
         fallback = 'disabled';
       } else {
+        // The recipient's language when Meta approved that translation,
+        // else the English template (i18n PR 5).
+        const wa = whatsappMessageFor(job);
         const sent = await this.whatsapp.sendTemplate({
           to: decryptField(r.addressEnc),
           template: WHATSAPP_TEMPLATES.dailySummary.name,
-          language: WHATSAPP_TEMPLATES.dailySummary.language,
-          bodyParams: job.message.params,
-          buttons: [
-            { index: 0, subType: 'url', text: job.message.dashboardPath },
-          ],
+          language:
+            (wa.locale ?? 'en') === 'en'
+              ? WHATSAPP_TEMPLATES.dailySummary.language
+              : wa.locale,
+          bodyParams: wa.params,
+          buttons: [{ index: 0, subType: 'url', text: wa.dashboardPath }],
         });
         if (sent.ok) {
           await this.prisma.dailySummaryDelivery.updateMany({
@@ -440,11 +500,12 @@ export class DailySummarySenderService {
       );
       return { status: 'failed', reason: 'no_email' };
     }
+    const t = pick(EMAIL_COPY, job.message.locale).summary;
     const note =
       fallback === 'plan'
-        ? "WhatsApp summaries aren't on this business's plan, so this one came by email."
+        ? t.fallbackPlan
         : fallback
-          ? "We couldn't reach you on WhatsApp today, so this one came by email."
+          ? t.fallbackFailed
           : undefined;
     try {
       await this.mail.sendDailySummary(
@@ -707,4 +768,11 @@ export class DailySummarySenderService {
       remainingToday: Math.max(0, DAILY_SUMMARY_LIMITS.testsPerDay - used - 1),
     };
   }
+}
+
+/** The message WhatsApp sends: the recipient's own when approved, else English. */
+export function whatsappMessageFor(
+  job: DailySummaryJobData,
+): DailySummaryMessage {
+  return job.whatsappMessage ?? job.message;
 }

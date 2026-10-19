@@ -674,7 +674,10 @@ describe('BE-TEAM-11: removal keeps history', () => {
     });
     // Their alerts from this business stop on every device (pwa-brief §6.4).
     expect(prisma.pushSubscriptionBusiness.deleteMany).toHaveBeenCalledWith({
-      where: { restaurantId: 'b-1', subscription: { userId: expect.any(String) } },
+      where: {
+        restaurantId: 'b-1',
+        subscription: { userId: expect.any(String) },
+      },
     });
     const removed = audit.create.mock.calls.find(
       (c: unknown[]) => c[2] === 'REMOVE_MEMBER',

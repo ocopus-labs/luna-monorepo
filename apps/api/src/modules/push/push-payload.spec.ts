@@ -182,6 +182,79 @@ describe('push payloads: the money rule and no PII (fixture scan)', () => {
   });
 });
 
+/** Money words in Hindi and Marathi (rupee, total, amount, paid, due). */
+const MONEY_DEVANAGARI =
+  /रुपय|रुपये|कुल राशि|राशि|रक्कम|एकूण|भुगतान किया|बकाया|थकबाकी/;
+
+describe('push payloads in Hindi and Marathi (i18n PR 5)', () => {
+  const LOCALES = ['en', 'hi', 'mr'] as const;
+
+  it.each(
+    LOCALES.flatMap((locale) =>
+      PUSH_EVENT_KEYS.map((event) => [locale, event] as const),
+    ),
+  )('%s %s: no amount and no customer data on any channel', (locale, event) => {
+    const content = buildPushContent(contextFor(event), ORIGIN, NOW, locale);
+    expect(content.lang).toBe(locale);
+    for (const bytes of allRendered(content)) {
+      expect(bytes).not.toMatch(MONEY);
+      expect(bytes).not.toMatch(MONEY_DEVANAGARI);
+      for (const needle of PII) expect(bytes).not.toContain(needle);
+    }
+  });
+
+  it.each(LOCALES)(
+    '%s: the cap summary and the test push carry no figures',
+    (locale) => {
+      for (const content of [
+        buildCapSummaryContent(BUSINESS, 'Luna', ORIGIN, NOW, locale),
+        buildTestContent('Luna', ORIGIN, NOW, locale),
+      ]) {
+        expect(content.lang).toBe(locale);
+        for (const bytes of allRendered(content)) {
+          expect(bytes).not.toMatch(MONEY);
+          expect(bytes).not.toMatch(MONEY_DEVANAGARI);
+        }
+      }
+    },
+  );
+
+  it('golden copy for every event in en, hi and mr', () => {
+    const golden = Object.fromEntries(
+      LOCALES.map((locale) => [
+        locale,
+        Object.fromEntries(
+          PUSH_EVENT_KEYS.map((event) => {
+            const c = buildPushContent(contextFor(event), ORIGIN, NOW, locale);
+            return [event, `${c.title} | ${c.body}`];
+          }),
+        ),
+      ]),
+    );
+    expect(golden).toMatchSnapshot();
+  });
+
+  it('only the words change: tag, topic, path, urgency and data are the same in every language', () => {
+    for (const event of PUSH_EVENT_KEYS) {
+      const en = buildPushContent(contextFor(event), ORIGIN, NOW, 'en');
+      for (const locale of ['hi', 'mr'] as const) {
+        const other = buildPushContent(contextFor(event), ORIGIN, NOW, locale);
+        const strip = ({ title, body, lang, ...rest }: PushContent) => rest;
+        expect(strip(other)).toEqual(strip(en));
+        expect(other.title).not.toBe(en.title);
+      }
+    }
+  });
+
+  it('Web Push carries the recipient language in `lang`', () => {
+    const c = buildPushContent(contextFor('order_ready'), ORIGIN, NOW, 'mr');
+    const payload = JSON.parse(renderWebPush(c).payload);
+    expect(payload.notification.lang).toBe('mr');
+    expect(c.title).toBe('सर्व्ह करण्यास तयार · टेबल 4');
+    expect(c.body).toBe('#41 पासवर तयार आहे.');
+  });
+});
+
 describe('push payloads: shape', () => {
   it('builds the deep link from the frontend origin and a route we own', () => {
     const c = buildPushContent(contextFor('qr_waiting'), `${ORIGIN}/`, NOW);

@@ -6,6 +6,8 @@
  * own frontend origin. No customer data, no offer, no upsell.
  */
 import { baseTemplate, type TemplateConfig } from './base.template';
+import { EMAIL_COPY } from '../../../lib/i18n/email-copy';
+import { pick, type ServerLocale } from '../../../lib/i18n/locale';
 
 function escapeHtml(value: string): string {
   return value
@@ -28,12 +30,15 @@ export interface DailySummaryEmailData {
   stopUrl: string;
   /** Set when WhatsApp failed and this is the fallback copy. */
   fallbackNote?: string;
+  /** The recipient's language (i18n PR 5); default English. */
+  lang?: ServerLocale;
 }
 
 export function dailySummaryEmailTemplate(
   data: DailySummaryEmailData,
   config: Partial<TemplateConfig> = {},
 ): { subject: string; html: string; text: string } {
+  const t = pick(EMAIL_COPY, data.lang).summary;
   const rows = data.lines
     .map(
       (l) =>
@@ -42,29 +47,25 @@ export function dailySummaryEmailTemplate(
     .join('\n');
   const body = [
     `<h1>${escapeHtml(data.businessName)}</h1>`,
-    `<p class="lede">${escapeHtml(
-      data.quiet
-        ? `No sales recorded on ${data.dayLabel}.`
-        : `How ${data.dayLabel} went.`,
-    )}</p>`,
+    `<p class="lede">${escapeHtml(t.lede(data.dayLabel, data.quiet))}</p>`,
     data.fallbackNote
       ? `<p class="text-muted text-small">${escapeHtml(data.fallbackNote)}</p>`
       : '',
     `<div class="section">${rows}</div>`,
-    `<p class="text-muted text-small">Figures are for the business day, net of refunds, and match Analytics in the app.</p>`,
-    `<div class="btn-row"><a class="btn" href="${escapeHtml(data.dashboardUrl)}">Open dashboard</a></div>`,
+    `<p class="text-muted text-small">${escapeHtml(t.figuresNote)}</p>`,
+    `<div class="btn-row"><a class="btn" href="${escapeHtml(data.dashboardUrl)}">${escapeHtml(t.open)}</a></div>`,
   ].join('\n');
   const text = [
     `${data.businessName}: ${data.dayLabel}`,
     '',
     ...(data.fallbackNote ? [data.fallbackNote, ''] : []),
-    ...(data.quiet ? [`No sales recorded on ${data.dayLabel}.`, ''] : []),
+    ...(data.quiet ? [t.lede(data.dayLabel, true), ''] : []),
     ...data.lines.map((l) => `${l.label}: ${l.value}`),
     '',
-    'Figures are for the business day, net of refunds.',
-    `Open dashboard: ${data.dashboardUrl}`,
+    t.figuresNoteText,
+    `${t.open}: ${data.dashboardUrl}`,
     '',
-    `Stop these emails: ${data.stopUrl}`,
+    `${t.stop}: ${data.stopUrl}`,
   ].join('\n');
   return {
     subject: data.subject,
@@ -75,7 +76,8 @@ export function dailySummaryEmailTemplate(
           ? `${data.lines[0].label}: ${data.lines[0].value}`
           : data.subject,
         // baseTemplate inserts the footer as HTML: escape it here.
-        footerText: `${escapeHtml(`You get this because you receive the daily summary for ${data.businessName}.`)} <a href="${escapeHtml(data.stopUrl)}">Stop these emails</a>`,
+        footerText: `${escapeHtml(t.because(data.businessName))} <a href="${escapeHtml(data.stopUrl)}">${escapeHtml(t.stop)}</a>`,
+        lang: data.lang,
       },
       config,
     ),

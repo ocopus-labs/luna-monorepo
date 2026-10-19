@@ -111,8 +111,9 @@ describe('AuthService.getUserById (profile)', () => {
     expect(user?.deletionRequestedAt).toBeNull();
     expect(user?.deletionScheduledFor).toBeNull();
     expect(user?.twoFactorEnabled).toBe(true);
-    // No saved preferences: the default language.
-    expect(user?.language).toBe('en-IN');
+    // No saved preferences: no language of their own (i18n PR 5), so the
+    // business default (then English) applies.
+    expect(user?.language).toBeNull();
   });
 
   it('carries the saved UI language (i18n) from the same read', async () => {
@@ -149,7 +150,7 @@ describe('AuthService preferences', () => {
     );
     expect(DEFAULT_USER_PREFERENCES).toEqual(
       expect.objectContaining({
-        language: 'en-IN',
+        language: null,
         timezone: 'Asia/Kolkata',
         dateFormat: 'DD/MM/YYYY',
         timeFormat: '12h',
@@ -271,6 +272,9 @@ describe('UpdatePreferencesDto', () => {
       }),
     ).resolves.toEqual([]);
     await expect(check({ defaultBusinessId: null })).resolves.toEqual([]);
+    // i18n PR 5: null clears the language (the business default applies).
+    await expect(check({ language: null })).resolves.toEqual([]);
+    expect(await check({ language: 'not a tag!' })).not.toEqual([]);
   });
 
   it.each([
@@ -283,5 +287,13 @@ describe('UpdatePreferencesDto', () => {
   ])('rejects %j', async (body) => {
     const errors = await check(body);
     expect(errors.length).toBeGreaterThan(0);
+  });
+});
+
+describe('language preference after i18n PR 5', () => {
+  it('reads the legacy stored default en-IN as "not chosen"', () => {
+    expect(normalizePreferences({ language: 'en-IN' }).language).toBeNull();
+    expect(normalizePreferences({ language: 'en' }).language).toBe('en');
+    expect(normalizePreferences({ language: 'mr-IN' }).language).toBe('mr-IN');
   });
 });

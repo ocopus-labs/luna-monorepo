@@ -74,6 +74,8 @@ function setup(
     delivery?: Record<string, unknown>;
     send?: Record<string, unknown>;
     whatsappEnabled?: boolean;
+    languages?: Record<string, string>;
+    businessSettings?: Record<string, unknown>;
   } = {},
 ) {
   const recipient = {
@@ -108,6 +110,22 @@ function setup(
     },
     user: {
       findUnique: jest.fn().mockResolvedValue({ email: 'ravi@example.com' }),
+      // i18n PR 5: each recipient's language (`opts.languages`: userId → tag).
+      findMany: jest.fn(({ where }: any) =>
+        Promise.resolve(
+          (where.id.in as string[]).map((id) => ({
+            id,
+            preferences: opts.languages?.[id]
+              ? { language: opts.languages[id] }
+              : {},
+          })),
+        ),
+      ),
+    },
+    restaurant: {
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ settings: opts.businessSettings ?? {} }),
     },
     $executeRaw: jest.fn().mockResolvedValue(1),
     pushSubscriptionBusiness: { count: jest.fn().mockResolvedValue(0) },
@@ -478,45 +496,77 @@ describe('DailySummarySenderService: the E7 push event (NAT-02 review L3)', () =
     events.emit.mock.calls.filter((c) => c[0] === 'daily_summary.ready');
   const queued = (prisma: any) =>
     prisma.dailySummaryDelivery.findMany.mockImplementation(({ where }: any) =>
-      Promise.resolve(where.id.in.map((id: string) => ({ id, recipientId: 'rec-1', status: 'queued' }))),
+      Promise.resolve(
+        where.id.in.map((id: string) => ({
+          id,
+          recipientId: 'rec-1',
+          status: 'queued',
+        })),
+      ),
     );
 
   it('emits once, after the delivery rows are written', async () => {
     membership.mockResolvedValue({ role: 'manager' });
     const { service, prisma, events } = setup();
-    prisma.notificationRecipient.findMany.mockResolvedValue([{ id: 'rec-1', userId: 'user-1', channel: 'whatsapp' }]);
+    prisma.notificationRecipient.findMany.mockResolvedValue([
+      { id: 'rec-1', userId: 'user-1', channel: 'whatsapp' },
+    ]);
     queued(prisma);
     await service.enqueueBusiness(business, '2026-10-11', now);
-    expect(e7(events)).toEqual([['daily_summary.ready', { businessId: 'biz-1', businessDay: '2026-10-11' }]]);
+    expect(e7(events)).toEqual([
+      [
+        'daily_summary.ready',
+        { businessId: 'biz-1', businessDay: '2026-10-11' },
+      ],
+    ]);
     const emitted = events.emit.mock.invocationCallOrder[0];
-    expect(prisma.dailySummaryDelivery.createMany.mock.invocationCallOrder[0]).toBeLessThan(emitted);
+    expect(
+      prisma.dailySummaryDelivery.createMany.mock.invocationCallOrder[0],
+    ).toBeLessThan(emitted);
   });
 
   it('not while deferred for a late rollup', async () => {
     membership.mockResolvedValue({ role: 'manager' });
     const { service, prisma, data, events } = setup();
-    prisma.notificationRecipient.findMany.mockResolvedValue([{ id: 'rec-1', userId: 'user-1', channel: 'whatsapp' }]);
+    prisma.notificationRecipient.findMany.mockResolvedValue([
+      { id: 'rec-1', userId: 'user-1', channel: 'whatsapp' },
+    ]);
     data.isDayRolledUp.mockResolvedValue(false);
-    await service.enqueueBusiness(business, '2026-10-11', new Date('2026-10-12T03:45:00Z'));
+    await service.enqueueBusiness(
+      business,
+      '2026-10-11',
+      new Date('2026-10-12T03:45:00Z'),
+    );
     expect(e7(events)).toHaveLength(0);
   });
 
   it('not on a closed day, and not while the summary is off', async () => {
     membership.mockResolvedValue({ role: 'manager' });
     const closed = setup();
-    closed.prisma.notificationRecipient.findMany.mockResolvedValue([{ id: 'rec-1', userId: 'user-1', channel: 'whatsapp' }]);
+    closed.prisma.notificationRecipient.findMany.mockResolvedValue([
+      { id: 'rec-1', userId: 'user-1', channel: 'whatsapp' },
+    ]);
     queued(closed.prisma);
     closed.data.figures.mockResolvedValue({
       ...figures,
       closedDay: true,
-      sales: { netSales: 0, bills: 0, refunds: 0, averageBill: null, otherCurrencyRows: 0 },
+      sales: {
+        netSales: 0,
+        bills: 0,
+        refunds: 0,
+        averageBill: null,
+        otherCurrencyRows: 0,
+      },
       orders: { placed: 0, cancelled: 0 },
     });
     await closed.service.enqueueBusiness(business, '2026-10-11', now);
     expect(e7(closed.events)).toHaveLength(0);
     const off = setup();
     await off.service.enqueueBusiness(
-      { ...business, settings: { notifications: { dailySummary: { enabled: false } } } },
+      {
+        ...business,
+        settings: { notifications: { dailySummary: { enabled: false } } },
+      },
       '2026-10-11',
       now,
     );
@@ -545,10 +595,122 @@ describe('DailySummarySenderService: the E7 push event (NAT-02 review L3)', () =
     await service.enqueueBusiness(business, '2026-10-11', now);
     expect(e7(events)).toHaveLength(0);
     expect(data.figures).not.toHaveBeenCalled();
-    expect(prisma.notificationLog.findFirst.mock.calls[0][0].where).toMatchObject({
+    expect(
+      prisma.notificationLog.findFirst.mock.calls[0][0].where,
+    ).toMatchObject({
       restaurantId: 'biz-1',
       type: 'push',
       metadata: { path: ['dedupe'], equals: 'e7:biz-1:2026-10-11' },
     });
+  });
+});
+
+describe('DailySummarySenderService in the recipient language (i18n PR 5)', () => {
+  const now = new Date('2026-10-12T04:00:00Z');
+  const queuedRows = (prisma: any, ids: string[]) =>
+    prisma.dailySummaryDelivery.findMany.mockImplementation(({ where }: any) =>
+      Promise.resolve(
+        where.id.in.map((id: string, i: number) => ({
+          id,
+          recipientId: ids[i],
+          status: 'queued',
+        })),
+      ),
+    );
+  afterEach(() => {
+    delete process.env.WHATSAPP_TEMPLATE_LANGUAGES;
+  });
+
+  it('queues each recipient’s own language: choice, else the business default', async () => {
+    membership.mockResolvedValue({ role: 'manager' });
+    const { service, prisma, queue } = setup({
+      languages: { 'user-hi': 'hi-IN' },
+      businessSettings: { language: 'mr' },
+    });
+    prisma.notificationRecipient.findMany.mockResolvedValue([
+      { id: 'rec-hi', userId: 'user-hi', channel: 'email' },
+      { id: 'rec-mr', userId: 'user-none', channel: 'email' },
+    ]);
+    queuedRows(prisma, ['rec-hi', 'rec-mr']);
+    await service.enqueueBusiness(business, '2026-10-11', now);
+    const [hi, mr] = queue.add.mock.calls.map((c: any) => c[1]);
+    expect(hi.message.locale).toBe('hi');
+    expect(hi.message.lines[0]).toMatchObject({
+      label: 'नेट बिक्री',
+      value: '₹48,250',
+    });
+    expect(mr.message.locale).toBe('mr');
+    expect(mr.message.subject).toBe(
+      'Apla Adda · रवि 11 ऑक्टो: नेट विक्री ₹48,250',
+    );
+    // The figures were read once for both languages.
+    expect(prisma.restaurant.findUnique).toHaveBeenCalledWith({
+      where: { id: 'biz-1' },
+      select: { settings: true },
+    });
+  });
+
+  it('WhatsApp falls back to the English template until Meta approves the language', async () => {
+    membership.mockResolvedValue({ role: 'manager' });
+    const { service, prisma, queue } = setup({ languages: { 'user-1': 'mr' } });
+    prisma.notificationRecipient.findMany.mockResolvedValue([
+      { id: 'rec-1', userId: 'user-1', channel: 'whatsapp' },
+    ]);
+    queuedRows(prisma, ['rec-1']);
+    await service.enqueueBusiness(business, '2026-10-11', now);
+    const data = queue.add.mock.calls[0][1];
+    expect(data.message.locale).toBe('mr');
+    expect(data.whatsappMessage.locale).toBe('en');
+  });
+
+  it('sends the approved Marathi template with Marathi values', async () => {
+    membership.mockResolvedValue({ role: 'manager' });
+    process.env.WHATSAPP_TEMPLATE_LANGUAGES = 'en,mr';
+    const mrMessage = buildDailySummary(
+      figures,
+      'restaurant/apla-adda/dashboard',
+      'mr',
+    );
+    const { service, whatsapp } = setup();
+    await service.deliver({ ...job, message: mrMessage });
+    const call = whatsapp.sendTemplate.mock.calls[0][0];
+    expect(call.template).toBe('daily_summary_v1');
+    expect(call.language).toBe('mr');
+    expect(call.bodyParams[2]).toBe('₹48,250');
+    expect(call.bodyParams[5]).toBe('UPI ₹48,250');
+  });
+
+  it('the English template when the job carries an English WhatsApp copy', async () => {
+    membership.mockResolvedValue({ role: 'manager' });
+    const hiMessage = buildDailySummary(
+      figures,
+      'restaurant/apla-adda/dashboard',
+      'hi',
+    );
+    const { service, whatsapp } = setup();
+    await service.deliver({
+      ...job,
+      message: hiMessage,
+      whatsappMessage: message,
+    });
+    const call = whatsapp.sendTemplate.mock.calls[0][0];
+    expect(call.language).toBe('en');
+    expect(call.bodyParams).toEqual(message.params);
+  });
+
+  it('the email fallback note is in the recipient’s language', async () => {
+    membership.mockResolvedValue({ role: 'manager' });
+    const hiMessage = buildDailySummary(
+      figures,
+      'restaurant/apla-adda/dashboard',
+      'hi',
+    );
+    const { service, mail } = setup({ whatsappEnabled: false });
+    await service.deliver({ ...job, message: hiMessage });
+    const data = mail.sendDailySummary.mock.calls[0][1];
+    expect(data.lang).toBe('hi');
+    expect(data.fallbackNote).toBe(
+      'आज हम आप तक WhatsApp पर नहीं पहुँच सके, इसलिए यह ईमेल से आया।',
+    );
   });
 });

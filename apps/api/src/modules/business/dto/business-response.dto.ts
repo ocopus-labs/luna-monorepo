@@ -36,6 +36,12 @@ export class BusinessSettingsDto {
   timezone?: string;
   currency?: string;
   taxRate?: string;
+  /**
+   * Default staff language (`en`, `hi`, `mr`); absent or null = English.
+   * Applies to members with no language of their own (i18n PR 5).
+   */
+  @ApiProperty({ enum: ['en', 'hi', 'mr'], nullable: true, required: false })
+  language?: 'en' | 'hi' | 'mr' | null;
   /** Service charge percent; absent or 0 = none. */
   serviceCharge?: number | null;
   /** POS tenders (`cash`, `card`, `upi`, `digital`). */

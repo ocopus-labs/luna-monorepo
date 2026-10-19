@@ -12976,6 +12976,12 @@ export interface components {
             };
             currency?: string;
             /**
+             * @description Default staff language (`en`, `hi`, `mr`); absent or null = English.
+             *     Applies to members with no language of their own (i18n PR 5).
+             * @enum {string|null}
+             */
+            language?: "en" | "hi" | "mr" | null;
+            /**
              * @description Web app colour palette; `luna` when the owner hasn't chosen one.
              * @default luna
              * @enum {string}
@@ -14808,7 +14814,7 @@ export interface components {
              *     Not part of the idempotency fingerprint.
              * @enum {string}
              */
-            locale?: "hi" | "mr" | "en";
+            locale?: "en" | "hi" | "mr";
             /**
              * @description BE-OO-28: the device's location, only if the diner allowed it. A hint
              *     for staff (`farFromStore`), never a reason to refuse the order.
@@ -16416,7 +16422,7 @@ export interface components {
              * @description Owners: manager, staff or accountant. Managers: staff only (BE-TEAM-05).
              * @enum {string}
              */
-            role: "staff" | "manager" | "accountant";
+            role: "manager" | "staff" | "accountant";
         };
         ItemCostingDto: {
             foodCost: string;
@@ -17418,7 +17424,7 @@ export interface components {
              *     Not part of the idempotency fingerprint.
              * @enum {string}
              */
-            locale?: "hi" | "mr" | "en";
+            locale?: "en" | "hi" | "mr";
             /** @enum {string} */
             orderType: "delivery" | "takeaway";
             paymentMethod: string;
@@ -21755,6 +21761,12 @@ export interface components {
             /** @description Optimistic concurrency per section this save touches (BE-SET-02). */
             expectedVersions?: components["schemas"]["ExpectedSettingsVersionsDto"];
             /**
+             * @description Default staff language (i18n PR 5): the app and server-message language
+             *     for a member who never chose one. `null` = English (the default).
+             * @enum {string|null}
+             */
+            language?: "en" | "hi" | "mr" | null;
+            /**
              * @description Web app colour palette for this business (owners only; a manager sending
              *     it gets 403 ROLE_REQUIRED). Unset reads as `luna`.
              * @enum {string}
@@ -22086,7 +22098,7 @@ export interface components {
         };
         UpdateMemberRoleDto: {
             /** @enum {string} */
-            role: "staff" | "manager" | "accountant";
+            role: "manager" | "staff" | "accountant";
         };
         UpdateMenuItemDto: {
             /** @description Unique within the business (409 on a duplicate). */
@@ -22266,8 +22278,11 @@ export interface components {
              */
             defaultBusinessId?: string | null;
             emailNotifications?: boolean;
-            /** @description BCP 47 language tag, e.g. `en-IN`. */
-            language?: string;
+            /**
+             * @description BCP 47 language tag, e.g. `hi-IN`. `null` clears it: the business
+             *     default language applies, then English (i18n PR 5).
+             */
+            language?: string | null;
             marketingEmails?: boolean;
             orderAlerts?: boolean;
             paymentAlerts?: boolean;
@@ -22558,7 +22573,7 @@ export interface components {
              */
             permissions?: string[];
             /** @enum {string} */
-            role?: "staff" | "manager" | "accountant";
+            role?: "manager" | "staff" | "accountant";
             /** @enum {string} */
             status?: "active" | "inactive" | "suspended";
         };
@@ -22716,8 +22731,8 @@ export interface components {
             defaultBusinessId: string | null;
             /** @description Master switch: off disables every email below. */
             emailNotifications: boolean;
-            /** @description BCP 47 tag; default `en-IN`. */
-            language: string;
+            /** @description BCP 47 tag; null = not chosen (business default, then English). */
+            language: string | null;
             /** @description Mirror of the `marketing` consent; the consent record is authoritative. */
             marketingEmails: boolean;
             orderAlerts: boolean;
@@ -22754,8 +22769,11 @@ export interface components {
             id: string;
             /** @description Avatar URL (`POST /uploads/images` then Better Auth `update-user`). */
             image?: string;
-            /** @description Saved UI language (BCP 47, e.g. `hi-IN`); `en-IN` until the user picks one. */
-            language: string;
+            /**
+             * @description Saved UI language (BCP 47, e.g. `hi-IN`); null until the user picks one
+             *     (then the business default applies, then English).
+             */
+            language: string | null;
             name?: string;
             /**
              * @description Role in the user's most recently joined business, `staff` when none.

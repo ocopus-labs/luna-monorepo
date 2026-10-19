@@ -33,6 +33,7 @@ import { primaryFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
 import { PushConfigService } from './config/push-config.service';
 import { isAllowedWebPushEndpoint } from './config/push.config';
 import { buildTestContent } from './push-payload';
+import { staffLocale } from 'src/lib/i18n/locale';
 import { PUSH_SEND_QUEUE, pushJobId, type PushSendJob } from './push-queues';
 import type {
   PushAlertDto,
@@ -374,9 +375,16 @@ export class PushService {
         message: 'Alerts aren’t set up on this server for this kind of device.',
       });
     }
+    // No business here: the person's own language, else English.
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { preferences: true },
+    });
     const content = buildTestContent(
       process.env.APP_NAME || PRODUCT_NAME,
       primaryFrontendUrl(),
+      new Date(),
+      staffLocale(user?.preferences),
     );
     await this.sendQueue.add(
       'send',

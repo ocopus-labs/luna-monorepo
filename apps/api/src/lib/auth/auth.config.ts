@@ -1,3 +1,7 @@
+import {
+  loadAccountLocale,
+  type AccountLocaleReader,
+} from '../i18n/recipients';
 import { betterAuth } from 'better-auth';
 import type { BetterAuthOptions } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
@@ -112,10 +116,18 @@ export const createAuthConfig = (
           after: async (user) => {
             try {
               const frontendUrl = primaryFrontendUrl();
-              await mailService.sendWelcomeEmail(user.email, {
-                userName: user.name || user.email.split('@')[0],
-                dashboardUrl: `${frontendUrl}/dashboard`,
-              });
+              const lang = await loadAccountLocale(
+                prisma as unknown as AccountLocaleReader,
+                { id: user.id },
+              ).catch(() => 'en' as const);
+              await mailService.sendWelcomeEmail(
+                user.email,
+                {
+                  userName: user.name || user.email.split('@')[0],
+                  dashboardUrl: `${frontendUrl}/dashboard`,
+                },
+                lang,
+              );
             } catch (error) {
               logger.error(
                 `Failed to send welcome email to ${maskEmail(user.email)}: ${error instanceof Error ? error.message : error}`,
@@ -143,26 +155,14 @@ export const createAuthConfig = (
       // Email OTP Plugin
       emailOTP({
         async sendVerificationOTP({ email, otp, type }) {
-          const subject =
-            type === 'sign-in'
-              ? 'Your Sign-In OTP'
-              : type === 'email-verification'
-                ? 'Verify Your Email'
-                : 'Password Reset OTP';
-
-          const html = `
-            <h2>${subject}</h2>
-            <p>Your OTP is: <strong>${otp}</strong></p>
-            <p>This OTP will expire in 5 minutes.</p>
-          `;
-
           try {
-            await mailService.send({
-              to: email,
-              subject,
-              html,
-              text: `Your OTP is: ${otp}`,
-            });
+            // In the person's language (their choice → their business's
+            // default → English; i18n PR 5). Unknown email → English.
+            const lang = await loadAccountLocale(
+              prisma as unknown as AccountLocaleReader,
+              { email },
+            ).catch(() => 'en' as const);
+            await mailService.sendOtpEmail(email, type, otp, lang);
           } catch (error) {
             // Log the error but don't fail the OTP request
             logger.error(

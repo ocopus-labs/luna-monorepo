@@ -105,6 +105,9 @@ function makePrisma() {
     restaurant: {
       findUnique: jest.fn(async () => ({ timezone: 'Asia/Kolkata' })),
     },
+    user: {
+      findUnique: jest.fn(async () => ({ preferences: {} })),
+    },
   };
   prisma.$transaction = jest.fn(async (cb: any) => cb(prisma));
   return prisma;

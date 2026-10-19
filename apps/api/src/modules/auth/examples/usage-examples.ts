@@ -11,11 +11,18 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { Controller, Get, Post, Body, UseGuards, Injectable } from '@nestjs/common';
-import { 
-  Session, 
-  AllowAnonymous, 
-  OptionalAuth, 
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  UseGuards,
+  Injectable,
+} from '@nestjs/common';
+import {
+  Session,
+  AllowAnonymous,
+  OptionalAuth,
   Roles,
   AuthGuard,
 } from 'src/lib/auth';
@@ -30,7 +37,7 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
 @Controller('protected')
 export class ProtectedController {
   // All routes are protected by default (global guard is enabled)
-  
+
   @Get('data')
   async getProtectedData(@Session() session) {
     return {
@@ -80,7 +87,7 @@ export class ContentController {
         recommendations: [],
       };
     }
-    
+
     // Return public feed for anonymous users
     return {
       feed: 'public',
@@ -104,7 +111,11 @@ export class AdminController {
 
   // Multiple roles allowed
   @Get('reports')
-  @Roles([USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER])
+  @Roles([
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+  ])
   async getReports() {
     return { reports: [] };
   }
@@ -123,9 +134,7 @@ export class AdminController {
 
 @Injectable()
 export class UserManagementService {
-  constructor(
-    private betterAuthService: BetterAuthService<typeof auth>,
-  ) {}
+  constructor(private betterAuthService: BetterAuthService<typeof auth>) {}
 
   async listUserAccounts(req: Request) {
     // Access Better Auth API with full type safety
@@ -156,7 +165,7 @@ export class OrdersController {
     // Session is attached to request
     const session = req.session;
     const user = req.user; // Direct user reference
-    
+
     return {
       userId: user.id,
       email: user.email,
@@ -209,7 +218,9 @@ export class OrderService {
     );
 
     if (!canCreate) {
-      throw new ForbiddenException('You do not have permission to create orders');
+      throw new ForbiddenException(
+        'You do not have permission to create orders',
+      );
     }
 
     // Create order logic
@@ -248,7 +259,11 @@ export class RestaurantController {
 
   // Owner or admin only
   @Put(':id')
-  @Roles([USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER])
+  @Roles([
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+  ])
   async updateRestaurant(@Param('id') id: string, @Body() data: any) {
     return { message: 'Restaurant updated' };
   }
@@ -258,7 +273,10 @@ export class RestaurantController {
 // Example 10: Using Role Constants
 // =============================================================================
 
-import { hasPermission, getRolePermissions } from 'src/lib/auth/roles.constants';
+import {
+  hasPermission,
+  getRolePermissions,
+} from 'src/lib/auth/roles.constants';
 
 @Injectable()
 export class PermissionService {
@@ -276,7 +294,7 @@ export class PermissionService {
 
 // =============================================================================
 // Summary of Key Patterns:
-// 
+//
 // 1. Global Protection: All routes protected by default
 // 2. @AllowAnonymous(): Make specific routes public
 // 3. @OptionalAuth(): Authentication optional, check session

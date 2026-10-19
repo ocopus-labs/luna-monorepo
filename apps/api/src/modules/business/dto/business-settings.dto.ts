@@ -27,7 +27,9 @@ import {
   MIN_READY_WINDOW_MINUTES,
   PAYMENT_TENDERS,
   RETENTION,
+  STAFF_LANGUAGES,
   type BusinessPalette,
+  type StaffLanguage,
   type PaymentTender,
 } from '@ocopus/domain';
 import { IsTimeZone } from 'src/lib/common/decorators/is-time-zone.decorator';
@@ -139,6 +141,15 @@ export class UpdateBusinessSettingsDto {
       'taxRate must be a percentage from 0 to 100 with at most two decimals',
   })
   taxRate?: string;
+
+  /**
+   * Default staff language (i18n PR 5): the app and server-message language
+   * for a member who never chose one. `null` = English (the default).
+   */
+  @IsOptional()
+  @ApiProperty({ enum: STAFF_LANGUAGES, nullable: true, required: false })
+  @IsIn(STAFF_LANGUAGES)
+  language?: StaffLanguage | null;
 
   /**
    * Weekly hours keyed `Monday`…`Sunday`; times `HH:mm`; a close at or before

@@ -6926,6 +6926,16 @@
           "currency": {
             "type": "string"
           },
+          "language": {
+            "description": "Default staff language (`en`, `hi`, `mr`); absent or null = English.\nApplies to members with no language of their own (i18n PR 5).",
+            "enum": [
+              "en",
+              "hi",
+              "mr"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
           "palette": {
             "default": "luna",
             "description": "Web app colour palette; `luna` when the owner hasn't chosen one.",
@@ -12879,9 +12889,9 @@
           "locale": {
             "description": "i18n PR 4: the language the guest checked out in (`en` / `hi` / `mr`),\nkept on the order (`customerInfo.locale`) so later messages can use it.\nNot part of the idempotency fingerprint.",
             "enum": [
+              "en",
               "hi",
-              "mr",
-              "en"
+              "mr"
             ],
             "type": "string"
           },
@@ -18510,8 +18520,8 @@
           "role": {
             "description": "Owners: manager, staff or accountant. Managers: staff only (BE-TEAM-05).",
             "enum": [
-              "staff",
               "manager",
+              "staff",
               "accountant"
             ],
             "type": "string"
@@ -21901,9 +21911,9 @@
           "locale": {
             "description": "i18n PR 4: the language the guest checked out in (`en` / `hi` / `mr`),\nkept on the order (`customerInfo.locale`) so later messages can use it.\nNot part of the idempotency fingerprint.",
             "enum": [
+              "en",
               "hi",
-              "mr",
-              "en"
+              "mr"
             ],
             "type": "string"
           },
@@ -36568,6 +36578,16 @@
             ],
             "description": "Optimistic concurrency per section this save touches (BE-SET-02)."
           },
+          "language": {
+            "description": "Default staff language (i18n PR 5): the app and server-message language\nfor a member who never chose one. `null` = English (the default).",
+            "enum": [
+              "en",
+              "hi",
+              "mr"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
           "palette": {
             "description": "Web app colour palette for this business (owners only; a manager sending\nit gets 403 ROLE_REQUIRED). Unset reads as `luna`.",
             "enum": [
@@ -37590,8 +37610,8 @@
         "properties": {
           "role": {
             "enum": [
-              "staff",
               "manager",
+              "staff",
               "accountant"
             ],
             "type": "string"
@@ -38108,8 +38128,9 @@
             "type": "boolean"
           },
           "language": {
-            "description": "BCP 47 language tag, e.g. `en-IN`.",
+            "description": "BCP 47 language tag, e.g. `hi-IN`. `null` clears it: the business\ndefault language applies, then English (i18n PR 5).",
             "maxLength": 35,
+            "nullable": true,
             "type": "string"
           },
           "marketingEmails": {
@@ -38930,8 +38951,8 @@
           },
           "role": {
             "enum": [
-              "staff",
               "manager",
+              "staff",
               "accountant"
             ],
             "type": "string"
@@ -39368,7 +39389,8 @@
             "type": "boolean"
           },
           "language": {
-            "description": "BCP 47 tag; default `en-IN`.",
+            "description": "BCP 47 tag; null = not chosen (business default, then English).",
+            "nullable": true,
             "type": "string"
           },
           "marketingEmails": {
@@ -39408,6 +39430,7 @@
           }
         },
         "required": [
+          "language",
           "dateFormat",
           "timeFormat",
           "emailNotifications",
@@ -39418,7 +39441,6 @@
           "marketingEmails",
           "pushNotifications",
           "subprocessorNotices",
-          "language",
           "timezone",
           "defaultBusinessId"
         ],
@@ -39467,7 +39489,8 @@
             "type": "string"
           },
           "language": {
-            "description": "Saved UI language (BCP 47, e.g. `hi-IN`); `en-IN` until the user picks one.",
+            "description": "Saved UI language (BCP 47, e.g. `hi-IN`); null until the user picks one\n(then the business default applies, then English).",
+            "nullable": true,
             "type": "string"
           },
           "name": {
@@ -39482,6 +39505,7 @@
           }
         },
         "required": [
+          "language",
           "id",
           "email",
           "emailVerified",
@@ -39489,8 +39513,7 @@
           "role",
           "createdAt",
           "deletionRequestedAt",
-          "deletionScheduledFor",
-          "language"
+          "deletionScheduledFor"
         ],
         "type": "object"
       },

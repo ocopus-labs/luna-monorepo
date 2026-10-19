@@ -5,6 +5,7 @@
  * frontend origin.
  */
 import { baseTemplate, type TemplateConfig } from './base.template';
+import type { ServerLocale } from '../../../lib/i18n/locale';
 
 export interface BillingNoticeAction {
   label: string;
@@ -18,6 +19,8 @@ export interface BillingNoticeData {
   /** Plain-text paragraphs. */
   paragraphs: string[];
   actions: BillingNoticeAction[];
+  /** The recipient's language (`<html lang>`, footer); default English. */
+  lang?: ServerLocale;
 }
 
 function esc(value: string): string {
@@ -50,7 +53,11 @@ export function billingNoticeTemplate(
   ].join('\n');
   return {
     subject: data.subject,
-    html: baseTemplate(body, { preheader: data.preheader }, config),
+    html: baseTemplate(
+      body,
+      { preheader: data.preheader, lang: data.lang },
+      config,
+    ),
     text,
   };
 }

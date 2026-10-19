@@ -45,7 +45,9 @@ const DAY = 24 * 3600_000;
 
 type Inv = Record<string, any>;
 
-function setup(opts: { seat?: boolean; users?: Inv[]; members?: Inv[] } = {}) {
+function setup(
+  opts: { seat?: boolean; users?: Inv[]; members?: Inv[]; settings?: Inv } = {},
+) {
   const invitations: Inv[] = [];
   const members: Inv[] = opts.members ?? [];
   const users: Inv[] = opts.users ?? [];
@@ -149,7 +151,11 @@ function setup(opts: { seat?: boolean; users?: Inv[]; members?: Inv[] } = {}) {
     },
     restaurant: {
       findUnique: jest.fn(() =>
-        Promise.resolve({ name: 'Acme <Cafe>', franchiseId: null }),
+        Promise.resolve({
+          name: 'Acme <Cafe>',
+          franchiseId: null,
+          settings: opts.settings ?? {},
+        }),
       ),
       findMany: jest.fn().mockResolvedValue([]),
     },
@@ -189,7 +195,7 @@ function setup(opts: { seat?: boolean; users?: Inv[]; members?: Inv[] } = {}) {
           : { allowed: true, current: 1, limit: 5 },
       ),
   };
-  const email = { sendNotification: jest.fn().mockResolvedValue(undefined) };
+  const email = { send: jest.fn().mockResolvedValue(undefined) };
   const service = new TeamInvitationService(
     prisma as never,
     team,
@@ -202,10 +208,10 @@ function setup(opts: { seat?: boolean; users?: Inv[]; members?: Inv[] } = {}) {
 }
 
 /** The raw token is only in the email: pull it from the action URL. */
-const tokenFrom = (email: { sendNotification: jest.Mock }, call = 0) =>
-  String(email.sendNotification.mock.calls[call][1].actionUrl).split(
-    '/invite/',
-  )[1];
+const tokenFrom = (email: { send: jest.Mock }, call = 0) =>
+  /\/invite\/([A-Za-z0-9_-]+)/.exec(
+    String(email.send.mock.calls[call][0].text),
+  )![1];
 
 describe('TeamInvitationService — create', () => {
   it('stores a hashed token, never the token, and emails a 7-day link', async () => {
@@ -241,9 +247,7 @@ describe('TeamInvitationService — create', () => {
     );
     expect(inv.status).toBe('pending');
     expect(prisma.businessUser.create).not.toHaveBeenCalled();
-    expect(email.sendNotification.mock.calls[0][1].actionUrl).toContain(
-      '/invite/',
-    );
+    expect(email.send.mock.calls[0][0].text).toContain('/invite/');
   });
 
   it('escapes the business name and message in the email', async () => {
@@ -253,9 +257,50 @@ describe('TeamInvitationService — create', () => {
       { email: 'p@x.test', role: 'staff', message: '<script>x</script>' },
       OWNER,
     );
-    const body = email.sendNotification.mock.calls[0][1];
-    expect(body.title).toContain('Acme &lt;Cafe&gt;');
-    expect(body.message).not.toContain('<script>');
+    const sent = email.send.mock.calls[0][0];
+    expect(sent.html).toContain('Acme &lt;Cafe&gt;');
+    expect(sent.html).not.toContain('<script>');
+    expect(sent.subject).toBe('Join Acme <Cafe>');
+  });
+
+  it('in the invitee’s own language, else the business default staff language (i18n PR 5)', async () => {
+    const own = setup({
+      users: [
+        {
+          id: 'u-p',
+          email: 'priya@x.test',
+          preferences: { language: 'hi-IN' },
+        },
+      ],
+      settings: { language: 'mr' },
+    });
+    await own.service.create(
+      'b-1',
+      { email: 'priya@x.test', role: 'staff' },
+      OWNER,
+    );
+    expect(own.email.send.mock.calls[0][0].html).toContain('<html lang="hi">');
+    expect(own.email.send.mock.calls[0][0].subject).toBe(
+      'Acme <Cafe> से जुड़ें',
+    );
+
+    const biz = setup({ settings: { language: 'mr' } });
+    await biz.service.create(
+      'b-1',
+      { email: 'new@x.test', role: 'staff' },
+      OWNER,
+    );
+    const sent = biz.email.send.mock.calls[0][0];
+    expect(sent.text).toContain('स्टाफ म्हणून');
+    expect(sent.html).toContain('<html lang="mr">');
+
+    const none = setup();
+    await none.service.create(
+      'b-1',
+      { email: 'n@x.test', role: 'staff' },
+      OWNER,
+    );
+    expect(none.email.send.mock.calls[0][0].html).toContain('<html lang="en">');
   });
 
   it('managers may only invite staff (BE-TEAM-05)', async () => {
@@ -309,7 +354,11 @@ describe('TeamInvitationService — create', () => {
     ).rejects.toMatchObject({
       response: expect.objectContaining({
         code: 'PLAN_LIMIT_REACHED',
-        details: expect.objectContaining({ current: 5, limit: 5, metric: 'teamMembers' }),
+        details: expect.objectContaining({
+          current: 5,
+          limit: 5,
+          metric: 'teamMembers',
+        }),
       }),
     });
   });

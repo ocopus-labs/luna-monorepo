@@ -1,5 +1,7 @@
 // APIError comes from the package root, not 'better-auth/api': the subpath
 // resolves to ESM-only under Jest's CJS runtime and fails to parse.
+import { firstLocale } from '../i18n/locale';
+import { OTP_SMS_COPY } from '../i18n/sms';
 import { betterAuth, APIError } from 'better-auth';
 import type { BetterAuthOptions } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
@@ -164,7 +166,10 @@ export const createCustomerAuthConfig = (
           );
           await smsSender.send({
             to,
-            body: `Your verification code is ${code}`,
+            // In the guest's language (one SMS in every language).
+            body: OTP_SMS_COPY[firstLocale(getCustomerOtpContext()?.locale)](
+              code,
+            ),
           });
         },
         // Without this Better Auth skips validation entirely (see

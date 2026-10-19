@@ -5,6 +5,8 @@ import {
   type PushEventKey,
   type PushUrgency,
 } from '@ocopus/domain';
+import { pick, type ServerLocale } from 'src/lib/i18n/locale';
+import { PUSH_COPY, type PushCopy } from './push-copy';
 
 /**
  * What a push says, for every channel (pwa-brief §6.2, §6.6; native-apps-brief
@@ -67,6 +69,8 @@ export interface PushContext {
 export interface PushContent {
   /** `test` for the self-check, `cap_summary` for the cap's summary push. */
   kind: PushEventKey | 'test' | 'cap_summary';
+  /** The recipient's language (`en`, `hi`, `mr`): the copy's and Web Push `lang`. */
+  lang: ServerLocale;
   title: string;
   body: string;
   /** Replaces the displayed notification (tag / thread-id / collapse id). */
@@ -93,39 +97,23 @@ export function pushTopic(seed: string): string {
   return createHash('sha256').update(seed).digest('base64url').slice(0, 22);
 }
 
-function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 function clip(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
-/** Labels are safe to show but are still clipped (lock screens truncate anyway). */
-function tablePart(label: string | null | undefined): string {
-  return label ? clip(label.trim(), 24) : '';
+/**
+ * Labels are safe to show but are still clipped (lock screens truncate
+ * anyway). The fan-out's own "Table 4" takes the recipient's word for table.
+ */
+function tablePart(label: string | null | undefined, t: PushCopy): string {
+  if (!label) return '';
+  const own = /^Table (.+)$/.exec(label.trim());
+  return clip(own ? t.table(own[1]) : label.trim(), 24);
 }
 
 function bizPath(b: PushBusinessRef, rest: string): string {
   return `/${encodeURIComponent(b.type)}/${encodeURIComponent(b.slug)}/${rest}`;
 }
-
-const REQUEST_TITLES: Record<
-  NonNullable<PushContext['requestKind']>,
-  string
-> = {
-  waiter: 'Table needs staff',
-  bill: 'Bill requested',
-  water: 'Water requested',
-};
-
-const DEVICE_BODIES: Record<NonNullable<PushContext['deviceIssue']>, string> = {
-  outbox_needs_review: 'has sales that need review before they sync.',
-  printer_offline: 'lost its printer more than 5 minutes ago.',
-  app_too_old: 'runs an app version that is too old to keep working.',
-  offline_over_limit:
-    'synced an offline discount or approval outside its limits. Check Offline review.',
-};
 
 interface Copy {
   title: string;
@@ -136,24 +124,18 @@ interface Copy {
   badge?: number;
 }
 
-function copyFor(ctx: PushContext): Copy {
+function copyFor(ctx: PushContext, locale: ServerLocale): Copy {
+  const t = pick(PUSH_COPY, locale);
   const b = ctx.business;
-  const order = ctx.orderLabel ? `#${clip(ctx.orderLabel, 12)}` : 'An order';
-  const table = tablePart(ctx.tableLabel);
+  const order = ctx.orderLabel ? `#${clip(ctx.orderLabel, 12)}` : t.anOrder;
+  const table = tablePart(ctx.tableLabel, t) || null;
   switch (ctx.event) {
     case 'qr_waiting': {
       const waiting = ctx.waitingCount ?? 1;
-      const items =
-        ctx.itemCount !== undefined
-          ? ` · ${plural(ctx.itemCount, 'item')}`
-          : '';
-      const queue =
-        waiting > 1
-          ? ` ${waiting} orders waiting to accept.`
-          : ' Waiting to accept.';
+      const items = ctx.itemCount !== undefined ? t.items(ctx.itemCount) : '';
       return {
-        title: table ? `QR order · ${table}` : 'QR order',
-        body: `${order}${items}.${queue}`,
+        title: t.qrTitle(table),
+        body: t.qrBody(order, items, waiting),
         tag: `qr-waiting:${b.id}`,
         topicSeed: `qr:${b.id}`,
         path: bizPath(
@@ -166,11 +148,10 @@ function copyFor(ctx: PushContext): Copy {
     case 'manager_approval': {
       const parts = [order];
       if (table) parts.push(table);
-      if (ctx.waitingMinutes)
-        parts.push(`waiting ${plural(ctx.waitingMinutes, 'min', 'min')}`);
-      else if (ctx.online) parts.push('online order');
+      if (ctx.waitingMinutes) parts.push(t.waitingMinutes(ctx.waitingMinutes));
+      else if (ctx.online) parts.push(t.onlineOrder);
       return {
-        title: 'Waiting for a manager',
+        title: t.approvalTitle,
         body: parts.join(' · '),
         tag: `approval:${ctx.orderId ?? b.id}`,
         topicSeed: `approval:${ctx.orderId ?? b.id}`,
@@ -182,8 +163,8 @@ function copyFor(ctx: PushContext): Copy {
     }
     case 'order_ready':
       return {
-        title: table ? `Ready to serve · ${table}` : 'Ready to serve',
-        body: `${order} is ready at the pass.`,
+        title: t.readyTitle(table),
+        body: t.readyBody(order),
         tag: `ready:${ctx.orderId ?? b.id}`,
         topicSeed: `ready:${ctx.orderId ?? b.id}`,
         path: ctx.orderId
@@ -192,11 +173,8 @@ function copyFor(ctx: PushContext): Copy {
       };
     case 'count_variance':
       return {
-        title:
-          ctx.countNumber !== undefined
-            ? `Count C-${ctx.countNumber} posted`
-            : 'Stock count posted',
-        body: 'Its variance is over your alert limit. Open the variance report.',
+        title: t.countTitle(ctx.countNumber),
+        body: t.countBody,
         tag: `count:${ctx.countId ?? b.id}`,
         topicSeed: `count:${ctx.countId ?? b.id}`,
         path: bizPath(
@@ -210,12 +188,12 @@ function copyFor(ctx: PushContext): Copy {
         .filter(Boolean);
       const shown = items.slice(0, 2);
       const more = items.length - shown.length;
-      const list = shown.join(', ') + (more > 0 ? `, +${more}` : '');
+      const list = shown.join(', ') + (more > 0 ? t.more(more) : '');
       return {
-        title: 'Low stock',
+        title: t.lowStockTitle,
         body: items.length
-          ? `${plural(items.length, 'item is', 'items are')} low: ${list}.`
-          : 'Some items are running low.',
+          ? t.lowStockBody(items.length, list)
+          : t.lowStockNone,
         tag: `stock:${b.id}`,
         topicSeed: `stock:${b.id}`,
         path: bizPath(b, 'inventory?filter=low'),
@@ -223,10 +201,8 @@ function copyFor(ctx: PushContext): Copy {
     }
     case 'waiter_call':
       return {
-        title: REQUEST_TITLES[ctx.requestKind ?? 'waiter'],
-        body: table
-          ? `${table} is asking for you.`
-          : 'A table is asking for you.',
+        title: t.requestTitle[ctx.requestKind ?? 'waiter'],
+        body: t.callBody(table),
         tag: `call:${ctx.requestId ?? b.id}`,
         topicSeed: `call:${ctx.requestId ?? b.id}`,
         path: bizPath(
@@ -237,7 +213,7 @@ function copyFor(ctx: PushContext): Copy {
     case 'daily_summary':
       // The lock-screen text never carries figures (native-apps-brief §6.4).
       return {
-        title: "Yesterday's summary is ready",
+        title: t.summaryTitle,
         body: clip(b.name, 60),
         tag: `summary:${b.id}`,
         topicSeed: `summary:${b.id}`,
@@ -247,8 +223,8 @@ function copyFor(ctx: PushContext): Copy {
       // Never the discount or the amount (native-apps-brief §6.4): what is
       // being approved is shown in the app, after the biometric unlock.
       return {
-        title: 'Approval requested',
-        body: `A till at ${clip(b.name, 40)} is waiting for your approval.`,
+        title: t.approvalRequestTitle,
+        body: t.approvalRequestBody(clip(b.name, 40)),
         tag: `approve:${ctx.requestId ?? b.id}`,
         topicSeed: `approve:${ctx.requestId ?? b.id}`,
         path: bizPath(
@@ -258,8 +234,11 @@ function copyFor(ctx: PushContext): Copy {
       };
     case 'device_attention':
       return {
-        title: 'A device needs attention',
-        body: `${ctx.deviceName ? clip(ctx.deviceName, 40) : 'A device'} ${DEVICE_BODIES[ctx.deviceIssue ?? 'outbox_needs_review']}`,
+        title: t.deviceTitle,
+        body: t.deviceBody(
+          ctx.deviceName ? clip(ctx.deviceName, 40) : t.aDevice,
+          ctx.deviceIssue ?? 'outbox_needs_review',
+        ),
         tag: `device:${b.id}`,
         topicSeed: `device:${b.id}`,
         path: bizPath(
@@ -272,16 +251,21 @@ function copyFor(ctx: PushContext): Copy {
   }
 }
 
-/** The channel-neutral push for one event. `origin` is `primaryFrontendUrl()`. */
+/**
+ * The channel-neutral push for one event, in the recipient's language
+ * (`locale`, default English). `origin` is `primaryFrontendUrl()`.
+ */
 export function buildPushContent(
   ctx: PushContext,
   origin: string,
   now: Date = new Date(),
+  locale: ServerLocale = 'en',
 ): PushContent {
   const info = PUSH_EVENTS[ctx.event];
-  const copy = copyFor(ctx);
+  const copy = copyFor(ctx, locale);
   return {
     kind: ctx.event,
+    lang: locale,
     title: copy.title,
     body: copy.body,
     tag: copy.tag,
@@ -313,12 +297,14 @@ export function buildCapSummaryContent(
   appName: string,
   origin: string,
   now: Date = new Date(),
+  locale: ServerLocale = 'en',
 ): PushContent {
   const path = bizPath(business, 'orders');
   return {
     kind: 'cap_summary',
+    lang: locale,
     title: clip(business.name, 60),
-    body: `More alerts are waiting. Open ${appName} to see them.`,
+    body: pick(PUSH_COPY, locale).capBody(appName),
     tag: `cap:${business.id}`,
     topic: pushTopic(`cap:${business.id}`),
     ttlSeconds: 3600,
@@ -337,11 +323,14 @@ export function buildTestContent(
   appName: string,
   origin: string,
   now: Date = new Date(),
+  locale: ServerLocale = 'en',
 ): PushContent {
+  const t = pick(PUSH_COPY, locale);
   return {
     kind: 'test',
-    title: 'Test alert',
-    body: `Alerts are working on this device. (${appName})`,
+    lang: locale,
+    title: t.testTitle,
+    body: t.testBody(appName),
     tag: 'test',
     topic: pushTopic(`test:${now.getTime()}`),
     ttlSeconds: 300,
