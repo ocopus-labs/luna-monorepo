@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Fails when the database at DATABASE_URL does not match prisma/schema.prisma.
+// Fails when the database the Prisma CLI points at (DIRECT_DATABASE_URL, else
+// DATABASE_URL; see prisma7.config.ts) does not match prisma/schema.prisma.
 //
 // CI runs it right after `prisma migrate deploy` on an empty database, so it
 // proves the migration history builds the schema the client is generated
