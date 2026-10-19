@@ -12,7 +12,8 @@
   } from '@ocopus/client-core';
   import { reachability } from '$lib/offline/reachability.svelte';
   import { QueryClientProvider } from '@ocopus/client-core/svelte';
-  import { Toaster } from '@ocopus/ui';
+  import { ErrorState, Toaster } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain/browser';
   import { browser } from '$app/environment';
   import { page } from '$app/state';
@@ -115,6 +116,13 @@
     <!-- Nothing renders behind the lock while its chunk loads. -->
     {#await import('$lib/device/DeviceLock.svelte') then { default: DeviceLock }}
       <DeviceLock />
+    {:catch}
+      <ErrorState
+        class="min-h-dvh"
+        title={m.error_other_title()}
+        message={m.error_server_body_later()}
+        onRetry={() => location.reload()}
+      />
     {/await}
   {:else}
     {@render children()}
