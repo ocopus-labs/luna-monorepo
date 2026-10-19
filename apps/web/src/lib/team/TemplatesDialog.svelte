@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     createShiftTemplate,
     deleteShiftTemplate,
@@ -30,7 +31,7 @@
     cn,
   } from '@ocopus/ui';
   import { teamErrorMessage } from './errors';
-  import { hoursLabel, refreshSchedule, toneBar, TONE_NAMES } from './schedule';
+  import { hoursLabel, refreshSchedule, toneBar, toneName } from './schedule';
   import type { TeamWorkspace } from './workspace';
 
   /**
@@ -98,21 +99,21 @@
   const breakN = $derived(Number.parseInt(breakMins || '0', 10));
   const errors = $derived({
     name: !name.trim()
-      ? 'Give the template a name.'
+      ? m.team_tpl_err_name()
       : name.trim().length > 100
-        ? 'At most 100 characters.'
+        ? m.team_tpl_err_name_long()
         : null,
     times:
       start === end
-        ? 'A shift needs a start and an end.'
+        ? m.team_err_shift_zero_length()
         : length === null
-          ? 'Give a start and an end time.'
+          ? m.team_shift_err_times()
           : null,
     break:
       !Number.isFinite(breakN) || breakN < 0 || breakN > SHIFT_BREAK_MAX
-        ? `0 to ${SHIFT_BREAK_MAX} minutes.`
+        ? m.team_tpl_err_break_range({ max: SHIFT_BREAK_MAX })
         : length !== null && breakN >= length
-          ? 'Shorter than the shift.'
+          ? m.team_tpl_err_break_long()
           : null,
   });
 
@@ -126,11 +127,11 @@
     try {
       if (editing === 'new') {
         await createShiftTemplate(w.client, w.page.businessId, body);
-        toast.success(`Template “${body.name}” added`);
+        toast.success(m.team_tpl_added({ name: body.name }));
       } else {
         await updateShiftTemplate(w.client, w.page.businessId, editing.id, body);
-        toast.success(`Template “${body.name}” saved`, {
-          description: 'Shifts already on the rota keep their times.',
+        toast.success(m.team_tpl_saved({ name: body.name }), {
+          description: m.team_tpl_saved_desc(),
         });
       }
       editing = null;
@@ -151,9 +152,9 @@
         w.page.businessId,
         deleting.id,
       );
-      toast.success(`Template “${deleting.name}” deleted`, {
+      toast.success(m.team_tpl_deleted({ name: deleting.name }), {
         description: unlinkedShifts
-          ? `${unlinkedShifts} ${unlinkedShifts === 1 ? 'shift keeps' : 'shifts keep'} their times.`
+          ? m.team_tpl_deleted_desc({ count: unlinkedShifts })
           : undefined,
       });
       if (editing !== 'new' && editing?.id === deleting.id) editing = null;
@@ -161,7 +162,7 @@
       await refreshSchedule(queryClient, w.page.businessId);
     } catch (failure) {
       deleteOpen = false;
-      toast.error('Couldn’t delete the template', { description: teamErrorMessage(failure) });
+      toast.error(m.team_tpl_delete_error(), { description: teamErrorMessage(failure) });
     } finally {
       deleteBusy = false;
     }
@@ -173,10 +174,9 @@
     class="flex max-h-[min(44rem,calc(100dvh-2rem))] w-[min(35rem,calc(100%-2rem))] flex-col gap-0 p-0"
   >
     <Dialog.Header class="px-6 pt-6 pb-4">
-      <Dialog.Title>Shift templates</Dialog.Title>
+      <Dialog.Title>{m.team_tpl_title()}</Dialog.Title>
       <Dialog.Description
-        >Reusable times for the rota. Pick one when adding a shift, or apply it to several people at
-        once.</Dialog.Description
+        >{m.team_tpl_desc()}</Dialog.Description
       >
     </Dialog.Header>
 
@@ -191,21 +191,21 @@
         </div>
       {:else if error}
         <div class="px-6 py-5">
-          <Alert tone="destructive" title="Couldn’t load the templates">
-            {#snippet actions()}<Button variant="outline" size="sm" onclick={onretry}>Retry</Button
+          <Alert tone="destructive" title={m.team_tpl_load_error()}>
+            {#snippet actions()}<Button variant="outline" size="sm" onclick={onretry}>{m.common_retry()}</Button
               >{/snippet}
           </Alert>
         </div>
       {:else if templates.length === 0 && editing !== 'new'}
         <EmptyState
           icon="template"
-          title="No templates yet"
-          description="Morning, Evening, Close: save the shifts you use every week."
+          title={m.team_tpl_empty_title()}
+          description={m.team_tpl_empty_desc()}
           align="start"
           class="px-6 py-6"
         />
       {:else}
-        <ul class="divide-y" aria-label="Templates">
+        <ul class="divide-y" aria-label={m.team_tpl_list()}>
           {#each templates as t (t.id)}
             <li
               class={cn(
@@ -225,13 +225,13 @@
                     Math.max(0, (shiftLength(t.startTime, t.endTime) ?? 0) - t.breakMinutes),
                   )}
                   {#if t.breakMinutes}
-                    · {t.breakMinutes} min break{/if}
+                    · {m.team_tpl_break({ minutes: t.breakMinutes })}{/if}
                 </span>
               </span>
               {#if !readOnly}
-                <IconButton label="Edit {t.name}" icon="edit" size="sm" onclick={() => edit(t)} />
+                <IconButton label={m.team_tpl_edit({ name: t.name })} icon="edit" size="sm" onclick={() => edit(t)} />
                 <IconButton
-                  label="Delete {t.name}"
+                  label={m.team_tpl_delete({ name: t.name })}
                   icon="trash"
                   size="sm"
                   class="text-muted-foreground hover:text-destructive"
@@ -252,31 +252,31 @@
           class="flex flex-col gap-4 border-t bg-muted/40 px-6 py-5"
           onsubmit={save}
           novalidate
-          aria-label={editing === 'new' ? 'New template' : `Edit ${editing.name}`}
+          aria-label={editing === 'new' ? m.team_tpl_new() : m.team_tpl_edit({ name: editing.name })}
         >
           <p class="text-[0.875rem] font-semibold text-foreground">
-            {editing === 'new' ? 'New template' : `Edit ${editing.name}`}
+            {editing === 'new' ? m.team_tpl_new() : m.team_tpl_edit({ name: editing.name })}
           </p>
           <Field.Root invalid={touched && !!errors.name} required>
-            <Field.Label>Name</Field.Label>
-            <Input bind:value={name} maxlength={100} placeholder="Morning" />
+            <Field.Label>{m.common_name()}</Field.Label>
+            <Input bind:value={name} maxlength={100} placeholder={m.team_tpl_name_placeholder()} />
             {#if touched && errors.name}<Field.Error>{errors.name}</Field.Error>{/if}
           </Field.Root>
           <div class="flex flex-wrap items-start gap-x-3 gap-y-3">
             <Field.Root invalid={touched && !!errors.times} required class="w-32">
-              <Field.Label>Start</Field.Label>
+              <Field.Label>{m.team_shift_start()}</Field.Label>
               <TimeInput bind:value={start} class="w-full" />
             </Field.Root>
             <Field.Root invalid={touched && !!errors.times} required class="w-32">
-              <Field.Label>End</Field.Label>
+              <Field.Label>{m.team_shift_end()}</Field.Label>
               <TimeInput bind:value={end} class="w-full" />
               {#if touched && errors.times}<Field.Error>{errors.times}</Field.Error
                 >{:else if isOvernight(start, end)}<Field.Description
-                  >Ends the next day.</Field.Description
+                  >{m.team_tpl_ends_next_day()}</Field.Description
                 >{/if}
             </Field.Root>
             <Field.Root invalid={!!errors.break} class="w-28">
-              <Field.Label>Break (min)</Field.Label>
+              <Field.Label>{m.team_tpl_break_label()}</Field.Label>
               <Input
                 type="number"
                 inputmode="numeric"
@@ -290,7 +290,7 @@
             </Field.Root>
           </div>
           <div class="flex flex-col gap-2">
-            <p id="tpl-colour" class="text-sm font-medium text-foreground">Colour</p>
+            <p id="tpl-colour" class="text-sm font-medium text-foreground">{m.team_tpl_colour()}</p>
             <OptionGroup
               mode="single"
               size="round"
@@ -299,17 +299,17 @@
               onChange={(v) => (color = v as ShiftTemplateTone)}
               options={SHIFT_TEMPLATE_TONES.map((t) => ({
                 value: t,
-                label: TONE_NAMES[t],
+                label: toneName(t),
                 swatch: toneBar(t),
               }))}
             />
           </div>
           {#if formError}<Alert tone="destructive">{formError}</Alert>{/if}
           <div class="flex justify-end gap-2">
-            <Button type="button" variant="outline" onclick={() => (editing = null)}>Discard</Button
+            <Button type="button" variant="outline" onclick={() => (editing = null)}>{m.common_discard()}</Button
             >
             <Button type="submit" loading={busy}
-              >{editing === 'new' ? 'Add template' : 'Save template'}</Button
+              >{editing === 'new' ? m.team_tpl_add() : m.team_tpl_save()}</Button
             >
           </div>
         </form>
@@ -319,10 +319,10 @@
     <Dialog.Footer class="flex-row items-center gap-2 border-t px-6 py-4 sm:justify-between">
       {#if !readOnly && editing === null && !loading && !error}
         <Button variant="outline" onclick={() => edit('new')}
-          ><Icon name="plus" size={16} />New template</Button
+          ><Icon name="plus" size={16} />{m.team_tpl_new()}</Button
         >
       {:else}<span></span>{/if}
-      <Button variant="ghost" onclick={() => (open = false)}>Done</Button>
+      <Button variant="ghost" onclick={() => (open = false)}>{m.common_done()}</Button>
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>
@@ -330,9 +330,9 @@
 {#if deleting}
   <ConfirmDialog
     bind:open={deleteOpen}
-    title="Delete “{deleting.name}”?"
-    description="Shifts already on the rota keep their times; they just lose the template’s name and colour."
-    confirmLabel="Delete template"
+    title={m.team_tpl_delete_title({ name: deleting.name })}
+    description={m.team_tpl_delete_desc()}
+    confirmLabel={m.team_tpl_delete_confirm()}
     tone="destructive"
     busy={deleteBusy}
     onConfirm={doDelete}

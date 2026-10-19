@@ -32,15 +32,19 @@ describe('staff sign-up verification is an email code', () => {
     send: jest.fn().mockResolvedValue({}),
     sendVerificationEmail: jest.fn().mockResolvedValue({}),
     sendWelcomeEmail: jest.fn().mockResolvedValue({}),
+    // i18n PR 5: codes go through the localized sender (email, kind, code, language).
+    sendOtpEmail: jest.fn().mockResolvedValue({}),
   };
   const auth = () => createAuthConfig({} as never, mail as never);
 
   const otpFromMail = () => {
-    const call = mail.send.mock.calls.find(
-      ([m]: [{ subject: string }]) => m.subject === 'Verify Your Email',
+    const call = mail.sendOtpEmail.mock.calls.find(
+      ([, type]: [string, string]) => type === 'email-verification',
     );
     expect(call).toBeDefined();
-    return /\b(\d{6})\b/.exec((call![0] as { text: string }).text)![1];
+    // No account language and no business: English.
+    expect(call[3]).toBe('en');
+    return String(call[2]);
   };
 
   it('sign-up emails a 6-digit code, not a link, and the code verifies the account', async () => {

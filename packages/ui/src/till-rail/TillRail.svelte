@@ -21,6 +21,7 @@
   import Icon from '../icons/Icon.svelte';
   import Tooltip from '../tooltip/Tooltip.svelte';
   import { cn } from '../utils';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The till's own 64 px icon rail (pos-redesign-brief §3.1, U03), on the
@@ -37,7 +38,7 @@
     class?: string;
   }
 
-  let { items, footer = [], brand, label = 'Till', class: className }: Props = $props();
+  let { items, footer = [], brand, label, class: className }: Props = $props();
 </script>
 
 {#snippet entry(item: TillRailItem)}
@@ -76,7 +77,7 @@
 {/snippet}
 
 <nav
-  aria-label={label}
+  aria-label={label ?? m.ui_cc_till()}
   class={cn(
     'flex h-full w-16 shrink-0 flex-col items-center gap-2 border-r border-sidebar-border bg-sidebar py-3 text-sidebar-foreground',
     className,

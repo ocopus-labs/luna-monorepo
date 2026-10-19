@@ -20,6 +20,9 @@
   import type { CatalogPage } from '../access';
   import { RecipeForm } from './recipe-form.svelte';
   import RecipeLines from './RecipeLines.svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
 
   /**
    * The Recipe section of the item editor (inventory-brief §5.2, D6, D7,
@@ -83,7 +86,7 @@
    */
   export async function save(itemId: string): Promise<string | null> {
     if (!form || readOnly || !form.dirty) return null;
-    if (!form.validate()) return 'Check the recipe rows marked in red.';
+    if (!form.validate()) return m.catalog_item_recipe_check();
     try {
       const saved: ItemRecipe = await saveItemRecipe(
         client,
@@ -98,17 +101,17 @@
       const presented = toPresentedError(failure);
       const details = failure instanceof ApiError ? failure.details : undefined;
       if (form.applyServerError(details, presented.message)) {
-        return 'The item saved, but a recipe row needs fixing.';
+        return m.catalog_rec_saved_row_fix();
       }
       return presented.message;
     }
   }
 
-  const sizeModes = [
-    { value: 'base', label: 'Base recipe' },
-    { value: 'scale', label: 'Scale' },
-    { value: 'replace', label: 'Own recipe' },
-  ];
+  const sizeModes = $derived([
+    { value: 'base', label: m.catalog_rec_mode_base() },
+    { value: 'scale', label: m.catalog_rec_mode_scale() },
+    { value: 'replace', label: m.catalog_rec_mode_replace() },
+  ]);
   const costDelta = (optionId: string) => {
     const c = costing?.options.find((o) => o.optionId === optionId);
     if (!c) return null;
@@ -117,17 +120,13 @@
   };
 </script>
 
-<SettingsSection
-  id="item-recipe"
-  title="Recipe"
-  description="What one portion takes from stock. Sales use it, and it costs the dish."
->
+<SettingsSection id="item-recipe" title={m.catalog_rec_title()} description={m.catalog_rec_desc()}>
   {#if item && (recipe.isPending || recipe.isError)}
     <SectionView
       state={recipeSection}
-      noun="the recipe"
+      noun={m.catalog_noun_recipe()}
       level={3}
-      featureLabel="Inventory"
+      featureLabel={m.nav_inventory()}
       onRetry={() => recipe.refetch()}
       retrying={recipe.isFetching}
     >
@@ -150,36 +149,45 @@
     {#if seeCost && costing && d.lines.length > 0}
       <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1" aria-live="polite">
         <p class="text-[0.9375rem] text-foreground tabular-nums">
-          Food cost <span class="font-semibold">{formatMoney(costing.foodCost, cur)}</span>
+          <RichText text={m.catalog_rec_food_cost({ amount: slot('amount') })}
+            >{#snippet part()}<span class="font-semibold">{formatMoney(costing.foodCost, cur)}</span
+              >{/snippet}</RichText
+          >
           {#if costing.foodCostPct}
-            · {costing.foodCostPct.replace(/\.0$/, '')} % of {formatMoney(costing.price, cur)}
+            {m.catalog_rec_food_cost_pct({
+              pct: costing.foodCostPct.replace(/\.0$/, ''),
+              price: formatMoney(costing.price, cur),
+            })}
           {/if}
-          {#if costing.high}<Badge tone="warning" class="ml-1.5 align-middle">High</Badge>{/if}
+          {#if costing.high}<Badge tone="warning" class="ml-1.5 align-middle"
+              >{m.catalog_rec_high()}</Badge
+            >{/if}
         </p>
         <p class="text-sm text-muted-foreground tabular-nums">
-          Margin {formatMoney(costing.margin, cur)}
+          {m.catalog_rec_margin({ amount: formatMoney(costing.margin, cur) })}
         </p>
-        {#if form.dirty}<p class="text-sm text-muted-foreground">Save to update the cost.</p>{/if}
+        {#if form.dirty}<p class="text-sm text-muted-foreground">
+            {m.catalog_rec_save_to_update()}
+          </p>{/if}
       </div>
     {/if}
     {#if recipe.data?.needsReview}
-      <Alert tone="warning" title="Check this recipe's units">
-        It came from your old menu with a unit that doesn't match the ingredient. Check each row,
-        then save.
+      <Alert tone="warning" title={m.catalog_rec_units_title()}>
+        {m.catalog_rec_units_body()}
       </Alert>
     {/if}
 
     <div class="flex flex-col gap-2" data-field="recipe.base">
-      <h3 class="text-sm font-medium" id="recipe-base-title">One portion</h3>
+      <h3 class="text-sm font-medium" id="recipe-base-title">{m.catalog_rec_one_portion()}</h3>
       <RecipeLines
         bind:lines={d.lines}
         businessId={catalog.businessId}
         currency={cur}
-        label="Recipe of {item?.name ?? 'this item'}"
+        label={item ? m.catalog_rec_of({ name: item.name }) : m.catalog_rec_of_this_item()}
         {readOnly}
         {seeCost}
         errors={form.errorsFor('base')}
-        emptyText="No recipe. Sales of this item won't use stock and it won't go out of stock on its own."
+        emptyText={m.catalog_rec_empty()}
         onChange={touch}
       />
     </div>
@@ -187,8 +195,8 @@
     {#if d.lines.length > 0}
       {#if sizes.length > 0}
         <div class="flex flex-col gap-3 border-t pt-5">
-          <h3 class="text-sm font-medium">Sizes</h3>
-          <ul class="divide-y border-y" aria-label="Recipe by size">
+          <h3 class="text-sm font-medium">{m.catalog_sizes()}</h3>
+          <ul class="divide-y border-y" aria-label={m.catalog_rec_by_size()}>
             {#each sizes as size (size.id)}
               {@const s = d.sizes[size.id]}
               {#if s}
@@ -196,7 +204,7 @@
                   <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <span class="min-w-24 text-sm font-medium">{size.name}</span>
                     <SegmentedControl
-                      aria-label="Recipe for {size.name}"
+                      aria-label={m.catalog_rec_for({ name: size.name })}
                       value={s.mode}
                       options={sizeModes}
                       disabled={readOnly}
@@ -214,7 +222,7 @@
                           inputmode="decimal"
                           class="w-20 text-right tabular-nums"
                           disabled={readOnly}
-                          aria-label="Scale {size.name} by"
+                          aria-label={m.catalog_rec_scale_by({ name: size.name })}
                           oninput={touch}
                         />
                         {#if err}<Field.Error>{err}</Field.Error>{/if}
@@ -227,16 +235,16 @@
                     {/if}
                   </div>
                   <p class="text-xs text-muted-foreground">
-                    {#if s.mode === 'base'}Uses the recipe above as it is.{:else if s.mode === 'scale'}Uses
-                      the recipe above × {s.scaleFactor || '…'}.{:else}Its own rows, instead of the
-                      recipe above.{/if}
+                    {#if s.mode === 'base'}{m.catalog_rec_uses_base()}{:else if s.mode === 'scale'}{m.catalog_rec_uses_scaled(
+                        { factor: s.scaleFactor || '…' },
+                      )}{:else}{m.catalog_rec_uses_own()}{/if}
                   </p>
                   {#if s.mode === 'replace'}
                     <RecipeLines
                       bind:lines={s.lines}
                       businessId={catalog.businessId}
                       currency={cur}
-                      label="Recipe of {size.name}"
+                      label={m.catalog_rec_of({ name: size.name })}
                       {readOnly}
                       {seeCost}
                       errors={form.errorsFor(size.id)}
@@ -252,9 +260,9 @@
 
       {#if addOns.length > 0}
         <div class="flex flex-col gap-3 border-t pt-5">
-          <h3 class="text-sm font-medium">Add-ons</h3>
-          <p class="text-sm text-muted-foreground">What each add-on adds, on top of any size.</p>
-          <ul class="divide-y border-y" aria-label="Recipe by add-on">
+          <h3 class="text-sm font-medium">{m.catalog_addons()}</h3>
+          <p class="text-sm text-muted-foreground">{m.catalog_rec_addons_hint()}</p>
+          <ul class="divide-y border-y" aria-label={m.catalog_rec_by_addon()}>
             {#each addOns as addOn (addOn.id)}
               {#if d.addOns[addOn.id]}
                 <li class="flex flex-col gap-2 py-3">
@@ -269,11 +277,11 @@
                     bind:lines={d.addOns[addOn.id]!}
                     businessId={catalog.businessId}
                     currency={cur}
-                    label="Recipe of {addOn.name}"
+                    label={m.catalog_rec_of({ name: addOn.name })}
                     {readOnly}
                     {seeCost}
                     errors={form.errorsFor(addOn.id)}
-                    emptyText="Adds nothing to stock."
+                    emptyText={m.catalog_rec_adds_nothing()}
                     onChange={touch}
                   />
                 </li>
@@ -285,7 +293,7 @@
 
       {#if !item}
         <p class="text-sm text-muted-foreground">
-          Save the item to give new sizes and add-ons their own recipes.
+          {m.catalog_rec_save_first()}
         </p>
       {/if}
 
@@ -294,11 +302,9 @@
         class="flex-nowrap items-start justify-between gap-6 border-t pt-5"
       >
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Field.Label>Stop selling when out</Field.Label>
+          <Field.Label>{m.catalog_rec_stop_when_out()}</Field.Label>
           <Field.Description>
-            {d.stopWhenOut
-              ? 'When the stock can’t make another portion, QR and online show it sold out and the POS asks first.'
-              : 'It still uses stock, but never sells out on its own.'}
+            {d.stopWhenOut ? m.catalog_rec_stop_on() : m.catalog_rec_stop_off()}
           </Field.Description>
         </div>
         <Switch bind:checked={d.stopWhenOut} disabled={readOnly} onCheckedChange={touch} />

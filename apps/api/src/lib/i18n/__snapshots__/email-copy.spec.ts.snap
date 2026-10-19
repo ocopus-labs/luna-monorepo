@@ -1,0 +1,307 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`localized emails (en, hi, mr) en: notice emails render with the right lang and words 1`] = `
+{
+  "export_ready": {
+    "subject": "Your data export is ready",
+    "text": "Your data export is ready
+
+Hi Asha, here is the copy of your account data you asked for: a ZIP with one JSON file and a spreadsheet (CSV) for each list.
+The link works for 24 hours, until 20 Oct 2026, 09:00 UTC, and only when you are signed in to this account. After that the file is deleted and you can ask for a new one.
+If you didn't ask for this, sign in and change your password, then tell us.
+
+Download my data: https://app.example.in/x?token=abc",
+  },
+  "invite": {
+    "subject": "Join Apla Adda",
+    "text": "Join Apla Adda
+
+Ravi invited you to join Apla Adda as Manager. The link works for 7 days.
+"See you Monday"
+
+Accept invitation: https://app.example.in/x?token=abc",
+  },
+  "otp_change_email": {
+    "subject": "Confirm Your New Email",
+    "text": "Confirm Your New Email
+
+Your OTP is: 482913
+This OTP will expire in 5 minutes.
+If you didn't ask for it, you can ignore this email.
+",
+  },
+  "otp_reset": {
+    "subject": "Password Reset OTP",
+    "text": "Password Reset OTP
+
+Your OTP is: 482913
+This OTP will expire in 5 minutes.
+If you didn't ask for it, you can ignore this email.
+",
+  },
+  "otp_sign_in": {
+    "subject": "Your Sign-In OTP",
+    "text": "Your Sign-In OTP
+
+Your OTP is: 482913
+This OTP will expire in 5 minutes.
+If you didn't ask for it, you can ignore this email.
+",
+  },
+  "otp_verify": {
+    "subject": "Verify Your Email",
+    "text": "Verify Your Email
+
+Your OTP is: 482913
+This OTP will expire in 5 minutes.
+If you didn't ask for it, you can ignore this email.
+",
+  },
+  "welcome": {
+    "subject": "Welcome to Luna",
+    "text": "Welcome to Luna!
+
+Hi Asha, your account is ready.
+Next: create your business, add your menu and start taking orders.
+
+Go to Dashboard: https://app.example.in/x?token=abc",
+  },
+}
+`;
+
+exports[`localized emails (en, hi, mr) en: the daily summary email 1`] = `
+{
+  "subject": "Apla Adda · Sun 11 Oct: net sales ₹48,250",
+  "text": "Apla Adda: Sun 11 Oct
+
+Net sales: ₹48,250 (↑ 7% vs last Sun)
+Orders: 132 · Avg ₹365.53 · Cancelled 3
+Top items: Misal Pav ×41
+Payments: UPI ₹30,250 · Cash ₹18,000
+Via apps: ₹5,200 from 9 orders (in net sales)
+Cash drawer: Short ₹120 (closed by Sunil 23:10)
+Low stock: Pav, Milk +1 more
+
+Figures are for the business day, net of refunds.
+Open dashboard: https://app.example.in/x?token=abc
+
+Stop these emails: https://app.example.in/dashboard/notifications",
+  "whatsapp": "Daily summary for *Apla Adda*, Sun 11 Oct
+
+Net sales: ₹48,250 (↑ 7% vs last Sun)
+Orders: 132 · Avg ₹365.53 · Cancelled 3
+Top items: Misal Pav ×41
+Payments: UPI ₹30,250 · Cash ₹18,000
+Via apps: ₹5,200 from 9 orders (in net sales)
+Cash drawer: Short ₹120 (closed by Sunil 23:10)
+Low stock: Pav, Milk +1 more
+
+Figures are for the business day, net of refunds.
+
+Reply STOP to stop these messages.",
+}
+`;
+
+exports[`localized emails (en, hi, mr) hi: notice emails render with the right lang and words 1`] = `
+{
+  "export_ready": {
+    "subject": "आपका डेटा एक्सपोर्ट तैयार है",
+    "text": "आपका डेटा एक्सपोर्ट तैयार है
+
+नमस्ते Asha, यह आपके माँगे गए अकाउंट डेटा की कॉपी है: एक ZIP, जिसमें एक JSON फ़ाइल और हर सूची के लिए एक स्प्रेडशीट (CSV) है।
+लिंक 24 घंटे, 20 Oct 2026, 09:00 UTC तक, और सिर्फ़ इसी अकाउंट में साइन इन होने पर चलेगा। उसके बाद फ़ाइल हटा दी जाएगी और आप नई माँग सकते हैं।
+अगर आपने यह नहीं माँगा था, तो साइन इन करके अपना पासवर्ड बदलें और हमें बताएँ।
+
+मेरा डेटा डाउनलोड करें: https://app.example.in/x?token=abc",
+  },
+  "invite": {
+    "subject": "Apla Adda से जुड़ें",
+    "text": "Apla Adda से जुड़ें
+
+Ravi ने आपको Apla Adda में मैनेजर के रूप में जुड़ने का न्योता दिया है। यह लिंक 7 दिन तक चलेगा।
+"See you Monday"
+
+न्योता स्वीकार करें: https://app.example.in/x?token=abc",
+  },
+  "otp_change_email": {
+    "subject": "अपना नया ईमेल कन्फ़र्म करें",
+    "text": "अपना नया ईमेल कन्फ़र्म करें
+
+आपका OTP है: 482913
+यह OTP 5 मिनट में खत्म हो जाएगा।
+अगर आपने यह नहीं माँगा था, तो इस ईमेल को अनदेखा करें।
+",
+  },
+  "otp_reset": {
+    "subject": "पासवर्ड रीसेट OTP",
+    "text": "पासवर्ड रीसेट OTP
+
+आपका OTP है: 482913
+यह OTP 5 मिनट में खत्म हो जाएगा।
+अगर आपने यह नहीं माँगा था, तो इस ईमेल को अनदेखा करें।
+",
+  },
+  "otp_sign_in": {
+    "subject": "आपका साइन-इन OTP",
+    "text": "आपका साइन-इन OTP
+
+आपका OTP है: 482913
+यह OTP 5 मिनट में खत्म हो जाएगा।
+अगर आपने यह नहीं माँगा था, तो इस ईमेल को अनदेखा करें।
+",
+  },
+  "otp_verify": {
+    "subject": "अपना ईमेल वेरिफ़ाई करें",
+    "text": "अपना ईमेल वेरिफ़ाई करें
+
+आपका OTP है: 482913
+यह OTP 5 मिनट में खत्म हो जाएगा।
+अगर आपने यह नहीं माँगा था, तो इस ईमेल को अनदेखा करें।
+",
+  },
+  "welcome": {
+    "subject": "Luna में आपका स्वागत है",
+    "text": "Luna में आपका स्वागत है!
+
+नमस्ते Asha, आपका अकाउंट तैयार है।
+आगे: अपना बिज़नेस बनाएँ, मेन्यू जोड़ें और ऑर्डर लेना शुरू करें।
+
+डैशबोर्ड खोलें: https://app.example.in/x?token=abc",
+  },
+}
+`;
+
+exports[`localized emails (en, hi, mr) hi: the daily summary email 1`] = `
+{
+  "subject": "Apla Adda · रवि 11 अक्टू॰: नेट बिक्री ₹48,250",
+  "text": "Apla Adda: रवि 11 अक्टू॰
+
+नेट बिक्री: ₹48,250 (पिछले रविवार से ↑ 7%)
+ऑर्डर: 132 · औसत ₹365.53 · रद्द 3
+टॉप आइटम: Misal Pav ×41
+भुगतान: UPI ₹30,250 · कैश ₹18,000
+ऐप्स से: 9 ऑर्डर से ₹5,200 (नेट बिक्री में शामिल)
+कैश ड्रॉअर: कम ₹120 (Sunil ने बंद किया, 23:10)
+कम स्टॉक: Pav, Milk +1 और
+
+आँकड़े बिज़नेस डे के हैं, रिफंड घटाकर।
+डैशबोर्ड खोलें: https://app.example.in/x?token=abc
+
+ये ईमेल बंद करें: https://app.example.in/dashboard/notifications",
+  "whatsapp": "*Apla Adda* का रोज़ का सारांश, रवि 11 अक्टू॰
+
+नेट बिक्री: ₹48,250 (पिछले रविवार से ↑ 7%)
+ऑर्डर: 132 · औसत ₹365.53 · रद्द 3
+टॉप आइटम: Misal Pav ×41
+भुगतान: UPI ₹30,250 · कैश ₹18,000
+ऐप्स से: 9 ऑर्डर से ₹5,200 (नेट बिक्री में शामिल)
+कैश ड्रॉअर: कम ₹120 (Sunil ने बंद किया, 23:10)
+कम स्टॉक: Pav, Milk +1 और
+
+आँकड़े बिज़नेस डे के हैं, रिफंड घटाकर।
+
+ये मैसेज बंद करने के लिए STOP लिखकर भेजें।",
+}
+`;
+
+exports[`localized emails (en, hi, mr) mr: notice emails render with the right lang and words 1`] = `
+{
+  "export_ready": {
+    "subject": "तुमचा डेटा एक्सपोर्ट तयार आहे",
+    "text": "तुमचा डेटा एक्सपोर्ट तयार आहे
+
+नमस्कार Asha, तुम्ही मागितलेल्या अकाउंट डेटाची ही प्रत आहे: एक ZIP, ज्यात एक JSON फाइल आणि प्रत्येक यादीसाठी एक स्प्रेडशीट (CSV) आहे.
+लिंक 24 तास, 20 Oct 2026, 09:00 UTC पर्यंत, आणि फक्त याच अकाउंटमध्ये साइन इन असताना चालेल. त्यानंतर फाइल हटवली जाईल आणि तुम्ही नवीन मागू शकता.
+तुम्ही हे मागितले नसेल तर साइन इन करून पासवर्ड बदला आणि आम्हाला कळवा.
+
+माझा डेटा डाउनलोड करा: https://app.example.in/x?token=abc",
+  },
+  "invite": {
+    "subject": "Apla Adda मध्ये सामील व्हा",
+    "text": "Apla Adda मध्ये सामील व्हा
+
+Ravi यांनी तुम्हाला Apla Adda मध्ये मॅनेजर म्हणून सामील होण्याचे आमंत्रण दिले आहे. ही लिंक 7 दिवस चालेल.
+"See you Monday"
+
+आमंत्रण स्वीकारा: https://app.example.in/x?token=abc",
+  },
+  "otp_change_email": {
+    "subject": "तुमचा नवीन ईमेल कन्फर्म करा",
+    "text": "तुमचा नवीन ईमेल कन्फर्म करा
+
+तुमचा OTP आहे: 482913
+हा OTP 5 मिनिटांत संपेल.
+तुम्ही हा मागितला नसेल तर या ईमेलकडे दुर्लक्ष करा.
+",
+  },
+  "otp_reset": {
+    "subject": "पासवर्ड रीसेट OTP",
+    "text": "पासवर्ड रीसेट OTP
+
+तुमचा OTP आहे: 482913
+हा OTP 5 मिनिटांत संपेल.
+तुम्ही हा मागितला नसेल तर या ईमेलकडे दुर्लक्ष करा.
+",
+  },
+  "otp_sign_in": {
+    "subject": "तुमचा साइन-इन OTP",
+    "text": "तुमचा साइन-इन OTP
+
+तुमचा OTP आहे: 482913
+हा OTP 5 मिनिटांत संपेल.
+तुम्ही हा मागितला नसेल तर या ईमेलकडे दुर्लक्ष करा.
+",
+  },
+  "otp_verify": {
+    "subject": "तुमचा ईमेल व्हेरिफाय करा",
+    "text": "तुमचा ईमेल व्हेरिफाय करा
+
+तुमचा OTP आहे: 482913
+हा OTP 5 मिनिटांत संपेल.
+तुम्ही हा मागितला नसेल तर या ईमेलकडे दुर्लक्ष करा.
+",
+  },
+  "welcome": {
+    "subject": "Luna मध्ये तुमचे स्वागत आहे",
+    "text": "Luna मध्ये तुमचे स्वागत आहे!
+
+नमस्कार Asha, तुमचे अकाउंट तयार आहे.
+पुढे: तुमचा बिझनेस तयार करा, मेनू जोडा आणि ऑर्डर घ्यायला सुरुवात करा.
+
+डॅशबोर्ड उघडा: https://app.example.in/x?token=abc",
+  },
+}
+`;
+
+exports[`localized emails (en, hi, mr) mr: the daily summary email 1`] = `
+{
+  "subject": "Apla Adda · रवि 11 ऑक्टो: नेट विक्री ₹48,250",
+  "text": "Apla Adda: रवि 11 ऑक्टो
+
+नेट विक्री: ₹48,250 (मागील रविवार पेक्षा ↑ 7%)
+ऑर्डर: 132 · सरासरी ₹365.53 · रद्द 3
+टॉप आयटम: Misal Pav ×41
+पेमेंट: UPI ₹30,250 · रोख ₹18,000
+ॲप्समधून: 9 ऑर्डरमधून ₹5,200 (नेट विक्रीत समाविष्ट)
+कॅश ड्रॉवर: कमी ₹120 (Sunil यांनी बंद केला, 23:10)
+कमी स्टॉक: Pav, Milk +1 आणखी
+
+आकडे बिझनेस डेचे आहेत, रिफंड वजा करून.
+डॅशबोर्ड उघडा: https://app.example.in/x?token=abc
+
+हे ईमेल बंद करा: https://app.example.in/dashboard/notifications",
+  "whatsapp": "*Apla Adda* चा रोजचा सारांश, रवि 11 ऑक्टो
+
+नेट विक्री: ₹48,250 (मागील रविवार पेक्षा ↑ 7%)
+ऑर्डर: 132 · सरासरी ₹365.53 · रद्द 3
+टॉप आयटम: Misal Pav ×41
+पेमेंट: UPI ₹30,250 · रोख ₹18,000
+ॲप्समधून: 9 ऑर्डरमधून ₹5,200 (नेट विक्रीत समाविष्ट)
+कॅश ड्रॉवर: कमी ₹120 (Sunil यांनी बंद केला, 23:10)
+कमी स्टॉक: Pav, Milk +1 आणखी
+
+आकडे बिझनेस डेचे आहेत, रिफंड वजा करून.
+
+हे मेसेज बंद करण्यासाठी STOP पाठवा.",
+}
+`;

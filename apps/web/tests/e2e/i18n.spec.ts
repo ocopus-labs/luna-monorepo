@@ -153,7 +153,7 @@ test.describe('UI language', () => {
     await page.getByRole('option', { name: 'English' }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByRole('link', { name: 'Profile' }).first()).toBeVisible();
-    await expect.poll(() => savedLanguage(page)).toBe('en-IN');
+    await expect.poll(() => savedLanguage(page)).toBe('en');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   });
@@ -186,7 +186,7 @@ test.describe('UI language', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
     await expect(page.getByRole('link', { name: 'प्रोफ़ाइल' }).first()).toBeVisible();
     // The override didn't touch the second person's account.
-    await expect.poll(() => savedLanguage(page)).toBe('en-IN');
+    await expect.poll(() => savedLanguage(page)).toBe('en');
 
     // Back to following each person.
     await open(page, '/dashboard/device');
@@ -215,7 +215,7 @@ test.describe('UI language', () => {
           user: { language: string };
         }
       ).user.language;
-    expect(await me()).toBe('en-IN');
+    expect(await me()).toBe('en');
     const patched = await fetch(`${API_URL}/api/v1/users/me/preferences`, {
       method: 'PATCH',
       headers,

@@ -26,6 +26,7 @@
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Loyalty promotions (customers-brief §5.4, cu12): every promotion, newest
@@ -61,7 +62,11 @@
       queryClient.setQueryData<LoyaltyPromotion[]>(loyaltyKeys.promotions(p!.businessId), (list) =>
         list?.map((x) => (x.id === saved.id ? saved : x)),
       );
-      toast.success(saved.active ? `${saved.name} is on` : `${saved.name} is off`);
+      toast.success(
+        saved.active
+          ? m.loyalty_promo_on({ name: saved.name })
+          : m.loyalty_promo_off({ name: saved.name }),
+      );
     } catch (e) {
       toast.error(toPresentedError(e).message);
     } finally {
@@ -76,49 +81,53 @@
         ? formatPoints(x.bonusPoints, { signed: true })
         : '—';
   const condition = (x: LoyaltyPromotion) =>
-    x.minOrderAmount ? `orders over ${formatMoney(x.minOrderAmount, p!.currency)}` : 'every order';
+    x.minOrderAmount
+      ? m.loyalty_orders_over({ amount: formatMoney(x.minOrderAmount, p!.currency) })
+      : m.loyalty_every_order();
   const canToggle = (x: LoyaltyPromotion) => !!access?.managePromotions && x.status !== 'ended';
 </script>
 
-<svelte:head><title>Promotions · Loyalty{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title
+    >{p
+      ? m.loyalty_head_sub_business({
+          page: m.loyalty_tab_promotions(),
+          business: p.businessName,
+        })
+      : m.loyalty_head_sub({ page: m.loyalty_tab_promotions() })}</title
+  ></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if access.planLocked}
   <div class="flex flex-col gap-8">
-    <LoyaltyHeader page={p} {access} current="promotions" lead="Extra points for a while." />
+    <LoyaltyHeader page={p} {access} current="promotions" lead={m.loyalty_promo_lead_short()} />
     <PlanLockedNotice
       feature="loyalty"
       tenant={p.tenant}
       owner={access.canEnableFeature}
-      body="Reward repeat customers with points, tiers and promotions."
+      body={m.loyalty_plan_body()}
     />
   </div>
 {:else if !access.featureOn || !access.promotions}
   <div class="flex flex-col gap-8">
-    <LoyaltyHeader page={p} {access} current="promotions" lead="Extra points for a while." />
+    <LoyaltyHeader page={p} {access} current="promotions" lead={m.loyalty_promo_lead_short()} />
     <StateNotice
       icon={!access.featureOn ? 'lock' : 'forbidden'}
-      title={!access.featureOn ? 'Loyalty is turned off' : 'You can’t see promotions'}
-      body={!access.featureOn
-        ? 'Turn on Loyalty in Settings → Features to reward repeat customers with points.'
-        : 'Your role in this business doesn’t include loyalty. Ask an owner if you need access.'}
+      title={!access.featureOn ? m.loyalty_off_title() : m.loyalty_promo_forbidden()}
+      body={!access.featureOn ? m.loyalty_off_owner() : m.loyalty_role_forbidden()}
       href={!access.featureOn && access.canEnableFeature ? `${p.tenant}/settings/features` : null}
-      action="Open Features"
+      action={m.loyalty_open_features()}
     />
   </div>
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <LoyaltyHeader
-      page={p}
-      {access}
-      current="promotions"
-      lead="Extra points on orders for a set window, like a double-points week."
-    >
+    <LoyaltyHeader page={p} {access} current="promotions" lead={m.loyalty_promo_lead()}>
       {#snippet actions()}
         {#if access.managePromotions}
           <Button onclick={() => (creating = true)}
-            ><Icon name="plus" size={16} />New promotion</Button
+            ><Icon name="plus" size={16} />{m.loyalty_new_promotion()}</Button
           >
         {/if}
       {/snippet}
@@ -126,8 +135,8 @@
 
     <SectionView
       state={section}
-      noun="promotions"
-      featureLabel="Loyalty"
+      noun={m.loyalty_noun_promotions()}
+      featureLabel={m.loyalty_title()}
       onRetry={() => promotions.refetch()}
       retrying={promotions.isFetching}
     >
@@ -148,12 +157,12 @@
           icon="loyalty"
           align="start"
           level={2}
-          title="No promotions yet"
-          description="A promotion multiplies the points, or adds a flat bonus, on orders in a date window. Use one to fill a slow week."
+          title={m.loyalty_promo_empty_title()}
+          description={m.loyalty_promo_empty_body()}
         >
           {#snippet actions()}
             {#if access.managePromotions}
-              <Button onclick={() => (creating = true)}>New promotion</Button>
+              <Button onclick={() => (creating = true)}>{m.loyalty_new_promotion()}</Button>
             {/if}
           {/snippet}
         </EmptyState>
@@ -161,16 +170,18 @@
       {#snippet data(list)}
         <div class="overflow-x-auto max-md:hidden">
           <table class="w-full border-collapse text-[0.875rem]">
-            <caption class="sr-only">Loyalty promotions, newest first</caption>
+            <caption class="sr-only">{m.loyalty_promo_caption()}</caption>
             <thead>
               <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                <th scope="col" class="py-2 pr-3 font-medium">Name</th>
-                <th scope="col" class="py-2 pr-3 font-medium">Type</th>
-                <th scope="col" class="py-2 pr-3 font-medium">Window</th>
-                <th scope="col" class="py-2 pr-3 font-medium">Status</th>
-                <th scope="col" class="py-2 pr-3 text-right font-medium">Points awarded</th>
+                <th scope="col" class="py-2 pr-3 font-medium">{m.common_name()}</th>
+                <th scope="col" class="py-2 pr-3 font-medium">{m.loyalty_col_type()}</th>
+                <th scope="col" class="py-2 pr-3 font-medium">{m.loyalty_col_window()}</th>
+                <th scope="col" class="py-2 pr-3 font-medium">{m.loyalty_col_status()}</th>
+                <th scope="col" class="py-2 pr-3 text-right font-medium"
+                  >{m.loyalty_col_awarded()}</th
+                >
                 {#if access.managePromotions}<th scope="col" class="py-2"
-                    ><span class="sr-only">Actions</span></th
+                    ><span class="sr-only">{m.loyalty_col_actions()}</span></th
                   >{/if}
               </tr>
             </thead>
@@ -200,8 +211,10 @@
                           size="sm"
                           disabled={toggling === x.id}
                           onclick={() => toggle(x)}
-                          aria-label="{x.active ? 'Turn off' : 'Turn on'} {x.name}"
-                          >{x.active ? 'Turn off' : 'Turn on'}</Button
+                          aria-label={x.active
+                            ? m.loyalty_turn_off_name({ name: x.name })
+                            : m.loyalty_turn_on_name({ name: x.name })}
+                          >{x.active ? m.loyalty_turn_off() : m.loyalty_turn_on()}</Button
                         >
                       {/if}
                     </td>
@@ -212,7 +225,7 @@
           </table>
         </div>
 
-        <ul class="divide-y border-y md:hidden" aria-label="Loyalty promotions">
+        <ul class="divide-y border-y md:hidden" aria-label={m.loyalty_promotions_label()}>
           {#each list as x (x.id)}
             {@const st = promotionStatus(x.status)}
             <li class="flex flex-col gap-2 py-3">
@@ -223,7 +236,9 @@
                     >{promotionTypeLabel(x.type)} {reward(x)} · {condition(x)}</span
                   >
                   <span class="text-xs text-muted-foreground tabular-nums"
-                    >{promotionWindow(x, p.timezone, today)} · {formatPoints(x.pointsAwarded)} awarded</span
+                    >{promotionWindow(x, p.timezone, today)} · {m.loyalty_awarded({
+                      points: formatPoints(x.pointsAwarded),
+                    })}</span
                   >
                 </span>
                 <StatusBadge tone={st.tone} label={st.label} class="shrink-0" />
@@ -235,8 +250,10 @@
                   class="self-start"
                   disabled={toggling === x.id}
                   onclick={() => toggle(x)}
-                  aria-label="{x.active ? 'Turn off' : 'Turn on'} {x.name}"
-                  >{x.active ? 'Turn off' : 'Turn on'}</Button
+                  aria-label={x.active
+                    ? m.loyalty_turn_off_name({ name: x.name })
+                    : m.loyalty_turn_on_name({ name: x.name })}
+                  >{x.active ? m.loyalty_turn_off() : m.loyalty_turn_on()}</Button
                 >
               {/if}
             </li>

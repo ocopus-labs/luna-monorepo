@@ -19,6 +19,7 @@
     Skeleton,
     toast,
   } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import type { CustomersPage } from './access';
 
   /**
@@ -79,7 +80,7 @@
         ...(withdraw ? {} : { attestation: agreed, noticeVersion: notice.data?.version }),
       });
       await invalidateConsent(queryClient, p.businessId, customerId);
-      toast.success(withdraw ? 'Consent withdrawn' : 'Consent recorded');
+      toast.success(withdraw ? m.cust_consent_toast_withdrawn() : m.cust_consent_toast_recorded());
       open = false;
     } catch (e) {
       failure = toPresentedError(e).message;
@@ -93,15 +94,17 @@
   <Dialog.Content class="w-[min(32rem,calc(100%-2rem))]">
     <Dialog.Header>
       <Dialog.Title
-        >{withdraw ? `Withdraw ${customerName}’s consent?` : 'Record email consent'}</Dialog.Title
+        >{withdraw
+          ? m.cust_consent_withdraw_title({ name: customerName })
+          : m.cust_consent_record_title()}</Dialog.Title
       >
       <Dialog.Description>
         {#if withdraw}
-          They won’t get marketing emails from now on. Receipts and order updates still go out.
+          {m.cust_consent_withdraw_desc()}
         {:else if regrant}
-          {customerName} unsubscribed earlier. Only record this if they agreed again, just now.
+          {m.cust_consent_regrant_desc({ name: customerName })}
         {:else}
-          Read this to {customerName}, or show it, and record it only if they say yes.
+          {m.cust_consent_read_desc({ name: customerName })}
         {/if}
       </Dialog.Description>
     </Dialog.Header>
@@ -115,7 +118,7 @@
             {notice.data.text}
           {:else if notice.isError}
             <ErrorState
-              title="Couldn’t load the notice"
+              title={m.cust_consent_notice_failed()}
               message={notice.error.message}
               onRetry={() => notice.refetch()}
               class="items-start text-left"
@@ -127,32 +130,34 @@
           {/if}
         </blockquote>
         <Field.Root>
-          <Field.Label>How did they tell you?</Field.Label>
+          <Field.Label>{m.cust_consent_how()}</Field.Label>
           <RadioGroup
             bind:value={source}
             options={[
-              { value: 'staff_in_person', label: 'In person' },
-              { value: 'staff_phone', label: 'On a phone call' },
-              { value: 'staff_written', label: 'On a written form' },
+              { value: 'staff_in_person', label: m.cust_consent_how_in_person() },
+              { value: 'staff_phone', label: m.cust_consent_how_phone() },
+              { value: 'staff_written', label: m.cust_consent_how_written() },
             ]}
           />
         </Field.Root>
         <Field.Root orientation="horizontal" class="items-start gap-3">
           <Checkbox bind:checked={agreed} />
           <Field.Label class="text-sm leading-5 font-normal text-foreground"
-            >{customerName} agreed to receive marketing emails from {p.businessName}</Field.Label
+            >{m.cust_consent_agreed({ name: customerName, business: p.businessName })}</Field.Label
           >
         </Field.Root>
       </div>
     {/if}
 
     <Dialog.Footer>
-      <Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
+      <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
       {#if withdraw}
-        <Button variant="destructive" loading={busy} onclick={save}>Withdraw consent</Button>
+        <Button variant="destructive" loading={busy} onclick={save}
+          >{m.cust_consent_withdraw_confirm()}</Button
+        >
       {:else}
         <Button loading={busy} disabled={!agreed || !notice.data} onclick={save}
-          >Record consent</Button
+          >{m.cust_record_consent()}</Button
         >
       {/if}
     </Dialog.Footer>

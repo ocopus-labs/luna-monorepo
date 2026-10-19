@@ -39,6 +39,7 @@
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Loyalty overview (customers-brief §5.4, cu11): what the programme owes
@@ -93,29 +94,29 @@
   const f = $derived(overview.data?.figures);
   const lead = $derived<Figure>({
     id: 'outstanding',
-    label: 'Points outstanding',
-    title: 'Unspent points across all members, and what they are worth at today’s point value.',
+    label: m.loyalty_points_outstanding(),
+    title: m.loyalty_outstanding_title(),
     value: f ? formatCount(f.pointsOutstanding) : null,
-    hint: f ? `${formatMoney(f.liability, cur)} liability` : null,
+    hint: f ? m.loyalty_liability({ amount: formatMoney(f.liability, cur) }) : null,
   });
   const figures = $derived<Figure[]>([
-    { id: 'earned', label: 'Earned', value: f ? formatPoints(f.earned) : null },
+    { id: 'earned', label: m.loyalty_row_earned(), value: f ? formatPoints(f.earned) : null },
     {
       id: 'redeemed',
-      label: 'Redeemed',
-      title: 'Points spent on bills in the period, less points given back.',
+      label: m.loyalty_row_redeemed(),
+      title: m.loyalty_redeemed_title(),
       value: f ? formatPoints(f.redeemed) : null,
     },
     {
       id: 'rate',
-      label: 'Redemption rate',
-      title: 'Redeemed ÷ earned in the period.',
+      label: m.loyalty_rate(),
+      title: m.loyalty_rate_title(),
       value: f ? (f.redemptionRatePct == null ? '—' : `${f.redemptionRatePct} %`) : null,
-      hint: 'A healthy rate is 20–30 %',
+      hint: m.loyalty_rate_hint(),
     },
     {
       id: 'expiring',
-      label: 'Expiring in 30 days',
+      label: m.loyalty_expiring_30(),
       value: f ? formatPoints(f.expiringIn30Days) : null,
       tone: f && f.expiringIn30Days > 0 ? 'warning' : 'default',
     },
@@ -131,7 +132,7 @@
       out.push({
         id: w,
         label: shortDay(w),
-        longLabel: `Week of ${shortDay(w)}`,
+        longLabel: m.loyalty_week_of({ day: shortDay(w) }),
         values: { earned: row?.earned ?? 0, redeemed: row?.redeemed ?? 0 },
         display: {
           earned: formatPoints(row?.earned ?? 0),
@@ -158,66 +159,63 @@
   const presets = PERIOD_PRESETS.filter((x) => x.id !== 'today' && x.id !== 'yesterday');
 </script>
 
-<svelte:head><title>Loyalty{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title
+    >{p
+      ? m.loyalty_head({ page: m.loyalty_title(), business: p.businessName })
+      : m.loyalty_title()}</title
+  ></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if access.planLocked}
   <div class="flex flex-col gap-8">
-    <LoyaltyHeader page={p} {access} current="overview" lead="Points, tiers and promotions." />
+    <LoyaltyHeader page={p} {access} current="overview" lead={m.loyalty_lead_short()} />
     <PlanLockedNotice
       feature="loyalty"
       tenant={p.tenant}
       owner={access.canEnableFeature}
-      body="Reward repeat customers with points, tiers and promotions."
+      body={m.loyalty_plan_body()}
     />
   </div>
 {:else if !access.featureOn}
   <div class="flex flex-col gap-8">
-    <LoyaltyHeader page={p} {access} current="overview" lead="Points, tiers and promotions." />
+    <LoyaltyHeader page={p} {access} current="overview" lead={m.loyalty_lead_short()} />
     <StateNotice
       icon="lock"
-      title="Loyalty is turned off"
-      body={access.canEnableFeature
-        ? 'Turn on Loyalty in Settings → Features to reward repeat customers with points.'
-        : 'An owner can turn on Loyalty in Settings → Features.'}
+      title={m.loyalty_off_title()}
+      body={access.canEnableFeature ? m.loyalty_off_owner() : m.loyalty_off_ask()}
       href={access.canEnableFeature ? `${p.tenant}/settings/features` : null}
-      action="Open Features"
+      action={m.loyalty_open_features()}
     />
   </div>
 {:else if !access.overview}
   <div class="flex flex-col gap-8">
-    <LoyaltyHeader page={p} {access} current="overview" lead="Points, tiers and promotions." />
+    <LoyaltyHeader page={p} {access} current="overview" lead={m.loyalty_lead_short()} />
     <StateNotice
       icon="forbidden"
-      title="The overview is for managers and the accountant"
-      body={access.tiers
-        ? 'You can still see the tiers and the promotions that are running.'
-        : 'Ask an owner if you need access.'}
+      title={m.loyalty_overview_forbidden()}
+      body={access.tiers ? m.loyalty_overview_forbidden_tiers() : m.loyalty_ask_owner()}
       href={access.tiers ? `${p.tenant}/loyalty/tiers` : null}
-      action="See tiers"
+      action={m.loyalty_see_tiers()}
     />
   </div>
 {:else}
   <div class="flex flex-col gap-8 pb-8">
-    <LoyaltyHeader
-      page={p}
-      {access}
-      current="overview"
-      lead="What the programme owes, what moved this period and who comes back most."
-    />
+    <LoyaltyHeader page={p} {access} current="overview" lead={m.loyalty_overview_lead()} />
 
     {#if overview.data && !overview.data.programme.enabled}
       <EmptyState
         icon="loyalty"
         align="start"
         level={2}
-        title="The loyalty programme is off"
-        description="No points are earned or redeemed while it’s off. Balances and history are kept. Turn it on in Settings → Loyalty."
+        title={m.loyalty_programme_off_title()}
+        description={m.loyalty_programme_off_body()}
       >
         {#snippet actions()}
           {#if access.settings}<Button href={`${p.tenant}/settings/loyalty`}
-              >Open Settings → Loyalty</Button
+              >{m.loyalty_open_settings()}</Button
             >{/if}
         {/snippet}
       </EmptyState>
@@ -247,15 +245,15 @@
 
       <SectionView
         state={section}
-        noun="the loyalty overview"
-        featureLabel="Loyalty"
+        noun={m.loyalty_noun_overview()}
+        featureLabel={m.loyalty_title()}
         featureHref={access.canEnableFeature ? `${p.tenant}/settings/features` : null}
         onRetry={() => overview.refetch()}
         retrying={overview.isFetching}
       >
         {#snippet loading()}
           <div class="flex flex-col gap-10">
-            <FigureStrip label="Loyalty" loading {lead} {figures} />
+            <FigureStrip label={m.loyalty_title()} loading {lead} {figures} />
             <div class="grid grid-cols-1 gap-10 lg:grid-cols-2">
               <Skeleton class="h-56 w-full" />
               <div class="divide-y border-y">
@@ -271,45 +269,49 @@
         {#snippet empty()}{/snippet}
         {#snippet data(o)}
           <div class={cn('flex flex-col gap-10', overview.isFetching && 'opacity-70')}>
-            <FigureStrip label="Loyalty, {label}" {lead} {figures} />
+            <FigureStrip label={m.loyalty_strip_label({ period: label })} {lead} {figures} />
 
             <div class="grid grid-cols-1 gap-10 lg:grid-cols-2">
               <section aria-labelledby="weeks-h" class="flex min-w-0 flex-col gap-3">
                 <h2 id="weeks-h" class="text-base font-semibold text-foreground">
-                  Earned and redeemed, by week
+                  {m.loyalty_by_week()}
                 </h2>
                 {#if anyMovement}
                   <BarChart
-                    label="Points earned and redeemed by week, {label}"
+                    label={m.loyalty_by_week_label({ period: label })}
                     data={weeks}
                     series={[
-                      { key: 'earned', label: 'Earned', tone: 1 },
-                      { key: 'redeemed', label: 'Redeemed', tone: 2 },
+                      { key: 'earned', label: m.loyalty_row_earned(), tone: 1 },
+                      { key: 'redeemed', label: m.loyalty_row_redeemed(), tone: 2 },
                     ]}
                     formatTick={compact}
                   />
                 {:else}
                   <p class="text-sm text-muted-foreground">
-                    No points earned or redeemed in this period.
+                    {m.loyalty_no_movement()}
                   </p>
                 {/if}
               </section>
               <section aria-labelledby="tiers-h" class="flex min-w-0 flex-col gap-3">
                 <div class="flex items-baseline justify-between gap-3">
                   <h2 id="tiers-h" class="text-base font-semibold text-foreground">
-                    Members by tier
+                    {m.loyalty_members_by_tier()}
                   </h2>
                   <span class="text-sm text-muted-foreground tabular-nums"
-                    >{formatCount(o.figures.members)} members</span
+                    >{m.loyalty_n_members({ count: formatCount(o.figures.members) })}</span
                   >
                 </div>
                 {#if tiers.length}
-                  <BarList label="Members by tier" items={tiers} total={o.figures.members} />
+                  <BarList
+                    label={m.loyalty_members_by_tier()}
+                    items={tiers}
+                    total={o.figures.members}
+                  />
                 {:else}
                   <p class="text-sm text-muted-foreground">
-                    No tiers yet.{#if access.editTiers}
+                    {m.loyalty_no_tiers_short()}{#if access.editTiers}
                       <Button variant="link" href={`${p.tenant}/loyalty/tiers`} class="h-auto px-1"
-                        >Set up tiers</Button
+                        >{m.loyalty_set_up_tiers()}</Button
                       >{/if}
                   </p>
                 {/if}
@@ -318,33 +320,37 @@
 
             {#if access.topMembers && o.topMembers}
               <section aria-labelledby="top-h" class="flex flex-col gap-3">
-                <h2 id="top-h" class="text-base font-semibold text-foreground">Top members</h2>
+                <h2 id="top-h" class="text-base font-semibold text-foreground">
+                  {m.loyalty_top_members()}
+                </h2>
                 {#if o.topMembers.length}
                   <table class="w-full border-collapse text-[0.875rem]">
-                    <caption class="sr-only">Top members by lifetime points</caption>
+                    <caption class="sr-only">{m.loyalty_top_caption()}</caption>
                     <thead>
                       <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
                         <th scope="col" class="w-10 py-2 pr-3 font-medium">#</th>
-                        <th scope="col" class="py-2 pr-3 font-medium">Name</th>
-                        <th scope="col" class="py-2 pr-3 font-medium">Tier</th>
-                        <th scope="col" class="py-2 text-right font-medium">Lifetime points</th>
+                        <th scope="col" class="py-2 pr-3 font-medium">{m.common_name()}</th>
+                        <th scope="col" class="py-2 pr-3 font-medium">{m.loyalty_tier()}</th>
+                        <th scope="col" class="py-2 text-right font-medium"
+                          >{m.loyalty_lifetime_points()}</th
+                        >
                       </tr>
                     </thead>
                     <tbody class="divide-y">
-                      {#each o.topMembers as m, i (m.customerId)}
+                      {#each o.topMembers as member, i (member.customerId)}
                         <tr>
                           <td class="py-1 pr-3 text-muted-foreground tabular-nums">{i + 1}</td>
                           <td class="py-1 pr-3">
                             <Button
                               variant="ghost"
-                              href={`${p.tenant}/customers?customer=${m.customerId}`}
+                              href={`${p.tenant}/customers?customer=${member.customerId}`}
                               class="-ml-2 h-auto min-h-11 justify-start px-2 font-medium text-foreground"
-                              >{m.customerName}</Button
+                              >{member.customerName}</Button
                             >
                           </td>
-                          <td class="py-1 pr-3 text-muted-foreground">{m.tier ?? '—'}</td>
+                          <td class="py-1 pr-3 text-muted-foreground">{member.tier ?? '—'}</td>
                           <td class="py-1 text-right text-foreground tabular-nums"
-                            >{formatPoints(m.lifetimePoints)}</td
+                            >{formatPoints(member.lifetimePoints)}</td
                           >
                         </tr>
                       {/each}
@@ -352,7 +358,7 @@
                   </table>
                 {:else}
                   <p class="text-sm text-muted-foreground">
-                    No members yet. {p.noun} join when they earn their first points.
+                    {m.loyalty_no_members({ noun: p.noun })}
                   </p>
                 {/if}
               </section>

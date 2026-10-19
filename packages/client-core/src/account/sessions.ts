@@ -1,3 +1,5 @@
+import { m } from '@ocopus/i18n/messages';
+
 /**
  * Signed-in devices (PRD 01 AUTH-FR-21). Better Auth's `list-sessions`
  * returns raw rows; this turns them into what the security page shows and
@@ -105,7 +107,9 @@ export function describeUserAgent(userAgent: string | null | undefined): DeviceD
   const kind = system?.[2] ?? 'unknown';
   const label =
     browser && os
-      ? `${browser} on ${os}`
-      : (browser ?? os ?? (ua ? 'Unknown browser' : 'Unknown device'));
+      ? m.account_cc_device_browser_on_os({ browser, os })
+      : (browser ??
+        os ??
+        (ua ? m.account_cc_device_unknown_browser() : m.account_cc_device_unknown_device()));
   return { browser, os, kind, label };
 }

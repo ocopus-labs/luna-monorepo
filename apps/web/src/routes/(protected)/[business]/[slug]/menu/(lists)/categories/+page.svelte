@@ -32,6 +32,7 @@
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Categories (PRD 08 §5.5): plain rows in POS order. Managers drag a row
@@ -81,9 +82,11 @@
       const saved = await reorderCatalogCategories(client, businessId, order);
       if (saved.length > 0) queryClient.setQueryData(catalogKeys.categories(businessId), saved);
       await invalidateCatalog(queryClient, businessId);
-      toast.success('Order saved. The POS tabs follow it.');
+      toast.success(m.catalog_cats_order_saved());
     } catch (failure) {
-      toast.error("Couldn't save the order", { description: toPresentedError(failure).message });
+      toast.error(m.catalog_cats_order_failed(), {
+        description: toPresentedError(failure).message,
+      });
     } finally {
       savingOrder = false;
     }
@@ -116,30 +119,36 @@
       if (!count) throw failure;
       // CAT-FR-31: guidance, not the raw 400.
       throw new Error(
-        `${count} ${count === '1' ? 'item is' : 'items are'} still in ${deleting.name}. Move ${count === '1' ? 'it' : 'them'} to another category from the item page, then delete.`,
-        { cause: failure },
+        m.catalog_cats_delete_blocked({ count: Number(count), name: deleting.name }),
+        {
+          cause: failure,
+        },
       );
     }
     await invalidateCatalog(queryClient, businessId);
-    toast.success(`${deleting.name} deleted`);
+    toast.success(m.catalog_item_deleted_toast({ name: deleting.name }));
   }
 </script>
 
-<svelte:head><title>Categories · Menu · {catalog.businessName}</title></svelte:head>
+<svelte:head
+  ><title
+    >{m.catalog_head({ page: m.catalog_tab_categories(), business: catalog.businessName })}</title
+  ></svelte:head
+>
 
 <div class="flex min-w-0 flex-col gap-5">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <p class="max-w-xl text-sm text-muted-foreground">
-      This order is the order of the tabs on your POS and the sections of your online menu.
+      {m.catalog_cats_lead()}
     </p>
     {#if access.editCategories && categories.isSuccess && categories.data.length > 0}
-      <Button onclick={openCreate}><Icon name="plus" /> Add category</Button>
+      <Button onclick={openCreate}><Icon name="plus" /> {m.catalog_cat_add()}</Button>
     {/if}
   </div>
 
   <SectionView
     state={section}
-    noun="categories"
+    noun={m.catalog_noun_categories()}
     onRetry={() => categories.refetch()}
     retrying={categories.isFetching}
   >
@@ -162,18 +171,18 @@
       {#if access.editCategories}
         <StateNotice
           icon="layers"
-          title="Add your first category"
-          body="Start with how your menu card is split: Starters, Mains, Breads, Drinks. You can reorder them any time."
+          title={m.catalog_cats_first_title()}
+          body={m.catalog_cats_first_body()}
         >
           {#snippet actions()}
-            <Button onclick={openCreate}><Icon name="plus" /> Add category</Button>
+            <Button onclick={openCreate}><Icon name="plus" /> {m.catalog_cat_add()}</Button>
           {/snippet}
         </StateNotice>
       {:else}
         <StateNotice
           icon="layers"
-          title="No categories yet"
-          body="A manager or owner sets up the menu's categories."
+          title={m.catalog_cats_none_title()}
+          body={m.catalog_cats_none_body()}
         />
       {/if}
     {/snippet}
@@ -185,7 +194,7 @@
           key={(c) => c.id}
           label={(c) => c.name}
           onReorder={(next) => (order = next.map((c) => c.id))}
-          listLabel="Categories in POS order"
+          listLabel={m.catalog_cats_list_label()}
           disabled={!access.reorderCategories || savingOrder}
           class="divide-y"
         >
@@ -209,7 +218,7 @@
                   {:else}
                     <span class="truncate font-medium">{category.name}</span>
                   {/if}
-                  {#if !category.isActive}<Badge>Hidden</Badge>{/if}
+                  {#if !category.isActive}<Badge>{m.catalog_hidden()}</Badge>{/if}
                 </span>
                 {#if !category.requiresKitchen || stationOf.has(category.id) || category.description}
                   {@const st = stationOf.get(category.id)}
@@ -222,42 +231,50 @@
                           class="size-2 rounded-full ring-1 ring-border"
                           style="background-color: {st.displayColor}"
                           aria-hidden="true"
-                        ></span><span class="sr-only">Station: </span>{st.name}
+                        ></span><span class="sr-only">{m.catalog_station_prefix()} </span>{st.name}
                       </span>
                     {/if}
-                    {#if category.description}<span class="truncate">{category.description}</span>{/if}
+                    {#if category.description}<span class="truncate">{category.description}</span
+                      >{/if}
                   </span>
                 {/if}
               </div>
               {#if category.itemCount !== null}
                 <span class="text-sm text-muted-foreground tabular-nums"
-                  >{category.itemCount} {category.itemCount === 1 ? 'item' : 'items'}</span
+                  >{m.catalog_item_count({ count: category.itemCount })}</span
                 >
               {/if}
               <a
                 href="{catalog.base}/items?categoryId={category.id}"
                 class="hidden h-9 items-center rounded-lg px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:inline-flex"
-                >View items</a
+                >{m.catalog_view_items()}</a
               >
               {#if access.editCategories}
                 <DropdownMenu.Root>
                   <DropdownMenu.Trigger>
                     {#snippet child({ props })}
-                      <IconButton {...props} icon="more" label="Actions for {category.name}" />
+                      <IconButton
+                        {...props}
+                        icon="more"
+                        label={m.catalog_actions_for({ name: category.name })}
+                      />
                     {/snippet}
                   </DropdownMenu.Trigger>
                   <DropdownMenu.Content align="end">
                     <DropdownMenu.Item onSelect={() => openEdit(category)}>
-                      <Icon name="edit" /> Edit
+                      <Icon name="edit" />
+                      {m.common_edit()}
                     </DropdownMenu.Item>
                     <DropdownMenu.Item
                       onSelect={() => goto(`${catalog.base}/items?categoryId=${category.id}`)}
                     >
-                      <Icon name="menu" /> View items
+                      <Icon name="menu" />
+                      {m.catalog_view_items()}
                     </DropdownMenu.Item>
                     <DropdownMenu.Separator />
                     <DropdownMenu.Item onSelect={() => askDelete(category)} variant="destructive">
-                      <Icon name="trash" /> Delete
+                      <Icon name="trash" />
+                      {m.common_delete()}
                     </DropdownMenu.Item>
                   </DropdownMenu.Content>
                 </DropdownMenu.Root>
@@ -270,17 +287,18 @@
         <div
           class="sticky bottom-24 z-20 mt-6 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-2 pl-4 shadow-lg md:bottom-4"
           role="region"
-          aria-label="Unsaved order"
+          aria-label={m.catalog_unsaved_order()}
         >
-          <p class="mr-auto text-sm font-medium">The order changed</p>
+          <p class="mr-auto text-sm font-medium">{m.catalog_order_changed()}</p>
           <Button
             variant="ghost"
             size="sm"
             disabled={savingOrder}
-            onclick={() => (order = (categories.data ?? []).map((c) => c.id))}>Undo</Button
+            onclick={() => (order = (categories.data ?? []).map((c) => c.id))}
+            >{m.common_undo()}</Button
           >
           <Button size="sm" loading={savingOrder} onclick={saveOrder}
-            >{savingOrder ? 'Saving…' : 'Save order'}</Button
+            >{savingOrder ? m.common_saving() : m.catalog_save_order()}</Button
           >
         </div>
       {/if}
@@ -292,10 +310,12 @@
   <CategorySheet {catalog} bind:open={sheetOpen} category={editing} />
   <ConfirmDialog
     bind:open={deleteOpen}
-    title="Delete {deleting?.name ?? 'category'}?"
-    description="Only an empty category can be deleted. Move its items to another category first."
-    confirmLabel="Delete category"
-    busyLabel="Deleting…"
+    title={deleting
+      ? m.catalog_delete_named_q({ name: deleting.name })
+      : m.catalog_delete_category_q()}
+    description={m.catalog_delete_category_desc()}
+    confirmLabel={m.catalog_delete_category()}
+    busyLabel={m.catalog_deleting()}
     tone="destructive"
     onConfirm={confirmDelete}
   />

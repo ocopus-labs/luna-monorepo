@@ -1,3 +1,9 @@
+import { EMAIL_COPY } from 'src/lib/i18n/email-copy';
+import { dateLocaleOf, pick } from 'src/lib/i18n/locale';
+import {
+  loadAccountLocale,
+  type AccountLocaleReader,
+} from 'src/lib/i18n/recipients';
 import {
   ConflictException,
   GoneException,
@@ -299,16 +305,27 @@ export class DataExportService implements OnModuleDestroy {
     });
     if (!user?.email) return;
     const url = `${primaryFrontendUrl()}/dashboard/privacy/export/${jobId}?token=${encodeURIComponent(token)}`;
+    // In the person's language (i18n PR 5); the expiry in UTC either way.
+    const lang = await loadAccountLocale(
+      this.prisma as unknown as AccountLocaleReader,
+      { id: userId },
+    ).catch(() => 'en' as const);
+    const until =
+      lang === 'en'
+        ? expiresAt.toUTCString()
+        : `${new Intl.DateTimeFormat(dateLocaleOf(lang), {
+            timeZone: 'UTC',
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          }).format(expiresAt)} UTC`;
     await this.mail.sendBillingNotice(user.email, {
-      subject: 'Your data export is ready',
-      preheader: `The download link works for ${DATA_EXPORT_LINK_HOURS} hours.`,
-      heading: 'Your data export is ready',
-      paragraphs: [
-        `Hi ${user.name || 'there'}, here is the copy of your account data you asked for: a ZIP with one JSON file and a spreadsheet (CSV) for each list.`,
-        `The link works for ${DATA_EXPORT_LINK_HOURS} hours, until ${expiresAt.toUTCString()}, and only when you are signed in to this account. After that the file is deleted and you can ask for a new one.`,
-        "If you didn't ask for this, sign in and change your password, then tell us.",
-      ],
-      actions: [{ label: 'Download my data', url }],
+      ...pick(EMAIL_COPY, lang).exportReady({
+        name: user.name,
+        hours: DATA_EXPORT_LINK_HOURS,
+        until,
+        url,
+      }),
+      lang,
     });
   }
 

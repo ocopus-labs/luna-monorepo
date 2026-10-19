@@ -14,6 +14,7 @@
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import { OPTIONAL_STAFF_CONSENTS, type ConsentType } from '@ocopus/domain/browser';
   import { Button, ErrorState, Field, Skeleton, Switch, toast } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import { CONSENT_VERSION, browserStaffClient } from '$lib/session/staff';
 
@@ -52,28 +53,34 @@
   );
 
   type Optional = (typeof OPTIONAL_STAFF_CONSENTS)[number];
-  const COPY: Record<ConsentType, { label: string; description: string; withdraw?: string }> = {
+  /** Message functions, called at render time so the words follow the UI language. */
+  const COPY: Record<
+    ConsentType,
+    { label: () => string; description: () => string; withdraw?: () => string; withdrawTitle?: () => string }
+  > = {
     essential: {
-      label: 'Essential',
-      description: 'Signing you in and keeping your account secure.',
+      label: m.account_privacy_consent_essential,
+      description: m.account_privacy_consent_essential_description,
     },
     data_processing: {
-      label: 'Running your account',
-      description: 'Processing your business data so orders, bills and reports work.',
+      label: m.account_privacy_consent_processing,
+      description: m.account_privacy_consent_processing_description,
     },
     notice_ack: {
-      label: 'Privacy notice',
-      description: 'You read the privacy notice.',
+      label: m.account_privacy_consent_notice,
+      description: m.account_privacy_consent_notice_description,
     },
     analytics: {
-      label: 'Usage analytics',
-      description: 'How you use the app, to help us improve it.',
-      withdraw: 'We stop collecting usage data from your account.',
+      label: m.account_privacy_consent_analytics,
+      description: m.account_privacy_consent_analytics_description,
+      withdraw: m.account_privacy_consent_analytics_withdraw,
+      withdrawTitle: m.account_privacy_withdraw_title_analytics,
     },
     marketing: {
-      label: 'Marketing email',
-      description: 'Product news and offers. The same choice as on Notifications.',
-      withdraw: 'We stop sending you product news and offers.',
+      label: m.account_privacy_consent_marketing,
+      description: m.account_privacy_consent_marketing_description,
+      withdraw: m.account_privacy_consent_marketing_withdraw,
+      withdrawTitle: m.account_privacy_withdraw_title_marketing,
     },
   };
 
@@ -102,9 +109,11 @@
     try {
       await grantConsent(client, type, CONSENT_VERSION);
       await refresh();
-      toast.success(`${COPY[type].label}: on`);
+      toast.success(m.account_privacy_consent_turned_on({ label: COPY[type].label() }));
     } catch (error) {
-      toast.error('Couldn’t save your choice', { description: toPresentedError(error).message });
+      toast.error(m.account_privacy_save_failed(), {
+        description: toPresentedError(error).message,
+      });
     } finally {
       pending = null;
     }
@@ -114,7 +123,7 @@
     if (!withdrawType) return;
     await revokeConsent(client, withdrawType);
     await refresh();
-    toast.success(`${COPY[withdrawType].label}: withdrawn`);
+    toast.success(m.account_privacy_consent_withdrawn_toast({ label: COPY[withdrawType].label() }));
   }
 
   async function withdrawAssistant() {
@@ -126,14 +135,14 @@
       if ((error as { status?: number }).status !== 404) throw error;
     }
     await queryClient.invalidateQueries({ queryKey: queryKeys.account.assistantConsents() });
-    toast.success(`Assistant consent withdrawn for ${aiTarget.businessName}`);
+    toast.success(m.account_privacy_ai_withdrawn_toast({ business: aiTarget.businessName }));
   }
 
   const shown = $derived(showAll ? (history.data ?? []) : (history.data ?? []).slice(0, 5));
 </script>
 
 {#if stateSection.current.status === 'loading'}
-  <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label="Loading consent">
+  <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label={m.account_privacy_loading()}>
     {#each [0, 1, 2] as i (i)}
       <li class="flex items-center gap-6 py-4">
         <div class="flex flex-1 flex-col gap-2">
@@ -146,7 +155,7 @@
 {:else if stateSection.current.status === 'error'}
   <ErrorState
     level={3}
-    title="Couldn’t load your consent choices"
+    title={m.account_privacy_load_failed()}
     message={stateSection.current.error.message}
     onRetry={() => notice.refetch()}
     retrying={notice.isFetching}
@@ -155,19 +164,22 @@
   <ul class="flex flex-col divide-y border-y">
     <li class="flex items-start justify-between gap-6 py-4">
       <div class="flex min-w-0 flex-col gap-0.5">
-        <p class="text-sm font-medium text-foreground">Privacy notice</p>
+        <p class="text-sm font-medium text-foreground">{m.account_privacy_consent_notice()}</p>
         <p class="text-sm text-muted-foreground">
           {#if notice.data.acknowledgedAt && !notice.data.required}
-            You read version {notice.data.acknowledgedVersion} on
-            {accountDateTime(notice.data.acknowledgedAt)}. Running your account rests on our
-            contract with you, not on consent.
+            {m.account_privacy_notice_read_on({
+              version: String(notice.data.acknowledgedVersion ?? ''),
+              date: accountDateTime(notice.data.acknowledgedAt),
+            })}
           {:else}
-            Version {notice.data.currentVersion} is waiting for you to read it.
+            {m.account_privacy_notice_waiting({ version: String(notice.data.currentVersion) })}
           {/if}
         </p>
       </div>
       <Button variant="outline" size="sm" href="/privacy" target="_blank" rel="noopener"
-        >Read<span class="sr-only"> the privacy notice (opens in a new tab)</span></Button
+        >{m.account_privacy_notice_read()}<span class="sr-only"
+          >{m.account_privacy_notice_read_sr()}</span
+        ></Button
       >
     </li>
     {#each OPTIONAL_STAFF_CONSENTS as type (type)}
@@ -178,9 +190,14 @@
           class="flex-nowrap items-start justify-between gap-6"
         >
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label class="text-sm font-medium text-foreground">{COPY[type].label}</Field.Label
+            <Field.Label class="text-sm font-medium text-foreground"
+              >{COPY[type].label()}</Field.Label
             >
-            <Field.Description>{COPY[type].description} Optional.</Field.Description>
+            <Field.Description
+              >{m.account_privacy_consent_optional_description({
+                description: COPY[type].description(),
+              })}</Field.Description
+            >
           </div>
           <Switch
             bind:checked={() => notice.data?.optional[type] ?? false, (v) => change(type, v)}
@@ -193,16 +210,15 @@
 {/if}
 
 <div class="flex flex-col gap-3">
-  <h3 class="text-sm font-medium text-foreground">Assistant</h3>
+  <h3 class="text-sm font-medium text-foreground">{m.account_privacy_assistant_title()}</h3>
   <p class="text-sm text-muted-foreground">
-    Each business asks, before your first question, that your questions and its data may go to the
-    model provider. Withdraw it here; the assistant asks again next time.
+    {m.account_privacy_assistant_lead()}
   </p>
   {#if assistantSection.current.status === 'loading'}
     <ul
       class="flex flex-col divide-y border-y"
       aria-busy="true"
-      aria-label="Loading assistant consent"
+      aria-label={m.account_privacy_assistant_loading()}
     >
       {#each [0, 1] as i (i)}
         <li class="flex items-center justify-between gap-4 py-2.5">
@@ -213,21 +229,26 @@
   {:else if assistantSection.current.status === 'error'}
     <ErrorState
       level={4}
-      title="Couldn’t load the assistant choices"
+      title={m.account_privacy_assistant_load_failed()}
       message={assistantSection.current.error.message}
       onRetry={() => assistant.refetch()}
       retrying={assistant.isFetching}
     />
   {:else if assistantSection.current.status === 'empty'}
-    <p class="text-sm text-muted-foreground">You haven’t used the assistant in any business.</p>
+    <p class="text-sm text-muted-foreground">{m.account_privacy_assistant_none()}</p>
   {:else}
-    <ul class="flex flex-col divide-y border-y text-sm" aria-label="Assistant consent">
+    <ul
+      class="flex flex-col divide-y border-y text-sm"
+      aria-label={m.account_privacy_assistant_list()}
+    >
       {#each assistant.data ?? [] as entry (entry.businessId)}
         <li class="flex items-center justify-between gap-4 py-2.5">
           <span class="min-w-0 text-foreground">
             {entry.businessName}
             <span class="text-muted-foreground">
-              · agreed {accountDateTime(entry.acknowledgedAt)}</span
+              {m.account_privacy_assistant_agreed({
+                date: accountDateTime(entry.acknowledgedAt),
+              })}</span
             >
           </span>
           <Button
@@ -236,7 +257,10 @@
             onclick={() => {
               aiTarget = entry;
               aiOpen = true;
-            }}>Withdraw<span class="sr-only"> for {entry.businessName}</span></Button
+            }}
+            >{m.account_privacy_withdraw()}<span class="sr-only"
+              >{m.account_privacy_withdraw_for_sr({ business: entry.businessName })}</span
+            ></Button
           >
         </li>
       {/each}
@@ -245,7 +269,7 @@
 </div>
 
 <div class="flex flex-col gap-3">
-  <h3 class="text-sm font-medium text-foreground">History</h3>
+  <h3 class="text-sm font-medium text-foreground">{m.account_privacy_history_title()}</h3>
   {#if historySection.current.status === 'loading'}
     <div class="flex flex-col gap-2" aria-busy="true">
       <Skeleton class="h-4 w-full" /><Skeleton class="h-4 w-2/3" />
@@ -253,26 +277,33 @@
   {:else if historySection.current.status === 'error'}
     <ErrorState
       level={4}
-      title="Couldn’t load the history"
+      title={m.account_privacy_history_load_failed()}
       message={historySection.current.error.message}
       onRetry={() => history.refetch()}
       retrying={history.isFetching}
     />
   {:else if historySection.current.status === 'empty'}
-    <p class="text-sm text-muted-foreground">No changes yet.</p>
+    <p class="text-sm text-muted-foreground">{m.account_privacy_history_none()}</p>
   {:else}
-    <ul class="flex flex-col divide-y border-y text-sm" aria-label="Consent history">
+    <ul
+      class="flex flex-col divide-y border-y text-sm"
+      aria-label={m.account_privacy_history_list()}
+    >
       {#each shown as record (record.id)}
         <li class="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-baseline sm:gap-4">
           <span class="text-foreground sm:order-2 sm:flex-1">
-            {COPY[record.type].label}
-            <span class="text-muted-foreground"> · {record.granted ? 'Given' : 'Withdrawn'}</span>
+            {COPY[record.type].label()}
+            <span class="text-muted-foreground">
+              · {record.granted
+                ? m.account_privacy_history_given()
+                : m.account_privacy_history_withdrawn()}</span
+            >
           </span>
           <span class="text-muted-foreground tabular-nums sm:order-1 sm:w-44 sm:shrink-0"
             >{accountDateTime(record.at)}</span
           >
           <span class="hidden text-xs text-muted-foreground sm:order-3 sm:inline"
-            >Policy {record.version}</span
+            >{m.account_privacy_history_policy({ version: String(record.version) })}</span
           >
         </li>
       {/each}
@@ -280,7 +311,9 @@
     {#if (history.data?.length ?? 0) > 5}
       <div>
         <Button variant="ghost" size="sm" onclick={() => (showAll = !showAll)}>
-          {showAll ? 'Show fewer' : `Show all ${history.data?.length}`}
+          {showAll
+            ? m.account_privacy_history_show_fewer()
+            : m.account_privacy_history_show_all({ count: String(history.data?.length ?? 0) })}
         </Button>
       </div>
     {/if}
@@ -289,22 +322,22 @@
 
 <ConfirmDialog
   bind:open={withdrawOpen}
-  title="Withdraw {withdrawType ? COPY[withdrawType].label.toLowerCase() : ''} consent?"
-  description={withdrawType ? COPY[withdrawType].withdraw : undefined}
-  confirmLabel="Withdraw"
-  busyLabel="Withdrawing…"
+  title={withdrawType ? (COPY[withdrawType].withdrawTitle?.() ?? '') : ''}
+  description={withdrawType ? COPY[withdrawType].withdraw?.() : undefined}
+  confirmLabel={m.account_privacy_withdraw()}
+  busyLabel={m.account_privacy_withdrawing()}
   tone="primary"
   onConfirm={withdraw}
 />
 
 <ConfirmDialog
   bind:open={aiOpen}
-  title="Withdraw assistant consent?"
+  title={m.account_privacy_withdraw_title_ai()}
   description={aiTarget
-    ? `The assistant in ${aiTarget.businessName} stops until you agree again. Past conversations follow the usual retention.`
+    ? m.account_privacy_withdraw_ai_body({ business: aiTarget.businessName })
     : undefined}
-  confirmLabel="Withdraw"
-  busyLabel="Withdrawing…"
+  confirmLabel={m.account_privacy_withdraw()}
+  busyLabel={m.account_privacy_withdrawing()}
   tone="primary"
   onConfirm={withdrawAssistant}
 />

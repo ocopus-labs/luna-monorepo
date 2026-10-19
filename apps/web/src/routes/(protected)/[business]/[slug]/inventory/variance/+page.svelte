@@ -32,6 +32,7 @@
   import { BarChart, BarList, type BarListItem } from '@ocopus/ui/charts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import { categoryLabel } from '$lib/inventory/format';
   import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
@@ -76,10 +77,15 @@
   );
   const label = $derived(
     r?.range.preset === 'since_last_count'
-      ? `Since last count, ${shortDay(r.range.from)}${r.range.from === r.range.to ? '' : ` – ${shortDay(r.range.to)}`}`
+      ? r.range.from === r.range.to
+        ? m.inv_var_since_one({ from: shortDay(r.range.from) })
+        : m.inv_var_since_range({ from: shortDay(r.range.from), to: shortDay(r.range.to) })
       : periodLabel(period, today),
   );
-  const presets = [{ id: 'since_last_count', label: 'Since last count' }, ...PERIOD_PRESETS];
+  const presets = $derived([
+    { id: 'since_last_count', label: m.inv_var_since_preset() },
+    ...PERIOD_PRESETS,
+  ]);
 
   function setPeriod(from: string | null, to: string | null) {
     const url = new URL(page.url);
@@ -103,35 +109,39 @@
   const f = $derived(r?.figures);
   const lead = $derived<Figure>({
     id: 'variance',
-    label: 'Variance',
-    title: 'Counted − expected, at average cost, for counts posted in the period.',
+    label: m.inv_tab_variance(),
+    title: m.inv_var_title(),
     value: f ? signed(f.varianceValue) : null,
     hint: f
       ? f.variancePctOfSales != null
-        ? `${f.variancePctOfSales.replace('-', '−')}% of sales · ${f.withinTarget ? 'within' : 'above'} the ${f.varianceTargetPct}% target`
-        : 'no sales in the period'
+        ? (f.withinTarget ? m.inv_var_hint_within : m.inv_var_hint_above)({
+            pct: f.variancePctOfSales.replace('-', '−'),
+            target: f.varianceTargetPct,
+          })
+        : m.inv_var_no_sales()
       : null,
     tone: f && f.withinTarget === false ? 'destructive' : 'default',
   });
   const figures = $derived<Figure[]>([
     {
       id: 'theoretical',
-      label: 'Theoretical cost',
-      title: 'What the recipes of the dishes sold should have used.',
+      label: m.inv_var_theoretical_cost(),
+      title: m.inv_var_theoretical_title(),
       value: money(f?.theoreticalCost),
     },
     {
       id: 'actual',
-      label: 'Actual cost',
-      title: 'Theoretical cost less the counted variance.',
+      label: m.inv_var_actual_cost(),
+      title: m.inv_var_actual_title(),
       value: money(f?.actualCost),
     },
-    { id: 'waste', label: 'Waste logged', value: money(f?.wasteValue) },
+    { id: 'waste', label: m.inv_waste_logged(), value: money(f?.wasteValue) },
     {
       id: 'norecipe',
-      label: 'Sales without a recipe',
+      label: m.inv_var_no_recipe_sales(),
       value: money(f?.salesWithoutRecipe),
-      hint: f?.recipeCoveragePct != null ? `${f.recipeCoveragePct}% of sales covered` : null,
+      hint:
+        f?.recipeCoveragePct != null ? m.inv_var_sales_covered({ pct: f.recipeCoveragePct }) : null,
       tone: f && Number(f.recipeCoveragePct ?? 100) < 80 ? 'warning' : 'default',
     },
   ]);
@@ -146,7 +156,7 @@
         display: signed(c.varianceValue),
         tone: chartNumber(c.varianceValue) < 0 ? 'destructive' : 1,
         aside: c.pctOfUsage ? `${c.pctOfUsage.replace('-', '−')}%` : null,
-        hint: `of ${formatMoney(c.theoreticalCost, cur)} used`,
+        hint: m.inv_var_of_used({ amount: formatMoney(c.theoreticalCost, cur) }),
       })),
   );
   const compact = (n: number) =>
@@ -160,7 +170,7 @@
     (r?.weekly ?? []).map((w) => ({
       id: w.weekStart,
       label: shortDay(w.weekStart),
-      longLabel: `Week of ${shortDay(w.weekStart)}`,
+      longLabel: m.inv_var_week_of({ day: shortDay(w.weekStart) }),
       values: { theoretical: chartNumber(w.theoreticalCost), actual: chartNumber(w.actualCost) },
       display: {
         theoretical: formatMoney(w.theoreticalCost, cur),
@@ -172,7 +182,10 @@
   const anyData = $derived(!!r && (r.items.length > 0 || chartNumber(r.figures.lineSales) > 0));
 </script>
 
-<svelte:head><title>Variance · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title>{m.inv_tab_variance()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
+  ></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
@@ -181,30 +194,23 @@
     page={p}
     {access}
     current="variance"
-    title="Variance"
-    lead="Theoretical vs actual."
+    title={m.inv_tab_variance()}
+    lead={m.inv_var_lead_short()}
   />
   {#if access.reason === 'plan'}
     <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
   {:else}
     <StateNotice
       icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-      title={access.reason === 'feature_disabled'
-        ? 'Inventory is turned off'
-        : 'Variance is for managers'}
+      title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_var_forbidden_title()}
       body={access.reason === 'feature_disabled'
-        ? 'Turn on Inventory in Settings → Features.'
-        : 'The variance report shows costs. Owners, managers and the accountant can open it.'}
+        ? m.inv_off_body_short()
+        : m.inv_var_forbidden_body()}
     />
   {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-8">
-    <InventoryHeader
-      page={p}
-      {access}
-      current="variance"
-      lead="What the recipes say you used, against what the counts found."
-    />
+    <InventoryHeader page={p} {access} current="variance" lead={m.inv_var_lead()} />
 
     <div class="flex flex-wrap items-center justify-between gap-3">
       <PeriodStepper
@@ -235,13 +241,15 @@
         <p class="text-sm text-muted-foreground">
           {#if r.range.exact}
             {r.counts.length > 1 && r.counts[0]!.date !== r.range.to
-              ? `Exact between the counts on ${shortDay(r.counts[0]!.date)} and ${shortDay(r.range.to)}.`
-              : `Exact: the counts posted on ${shortDay(r.range.to)}.`}
+              ? m.inv_var_exact_between({
+                  from: shortDay(r.counts[0]!.date),
+                  to: shortDay(r.range.to),
+                })
+              : m.inv_var_exact_on({ day: shortDay(r.range.to) })}
           {:else if r.counts.length}
-            {r.counts.length} count{r.counts.length === 1 ? '' : 's'} posted in this range. Items counted
-            on other days use their own dates.
+            {m.inv_var_counts_in_range({ count: r.counts.length })}
           {:else}
-            No count posted in this range: variance shows once one is.
+            {m.inv_var_no_count()}
           {/if}
         </p>
       {/if}
@@ -249,14 +257,14 @@
 
     <SectionView
       state={section}
-      noun="the variance report"
-      featureLabel="Inventory"
+      noun={m.inv_noun_variance_report()}
+      featureLabel={m.inv_title()}
       onRetry={() => report.refetch()}
       retrying={report.isFetching}
     >
       {#snippet loading()}
         <div class="flex flex-col gap-8">
-          <FigureStrip label="Variance" loading {lead} {figures} />
+          <FigureStrip label={m.inv_tab_variance()} loading {lead} {figures} />
           <div class="divide-y border-y">
             {#each [0, 1, 2, 3] as i (i)}
               <div class="flex flex-col gap-2 py-3">
@@ -269,41 +277,47 @@
       {#snippet empty()}{/snippet}
       {#snippet data(d)}
         <div class={cn('flex flex-col gap-10', report.isFetching && 'opacity-70')}>
-          <FigureStrip label="Variance, {label}" loading={false} {lead} {figures} />
+          <FigureStrip label={m.inv_var_strip({ label })} loading={false} {lead} {figures} />
 
           {#if !anyData}
             <EmptyState
               icon="inventory"
               align="start"
-              title="Nothing to compare yet"
-              description="Variance needs sales with recipes and a posted count. Start a count, post it, and this fills in."
+              title={m.inv_var_empty_title()}
+              description={m.inv_var_empty_desc()}
             >
               {#snippet actions()}
                 {#if access.startCount}<Button href={`${p.tenant}/inventory/counts`}
-                    >Go to counts</Button
+                    >{m.inv_go_to_counts()}</Button
                   >{/if}
               {/snippet}
             </EmptyState>
           {:else}
             <div class="grid grid-cols-1 gap-10 lg:grid-cols-2">
               <section aria-labelledby="cat-h" class="flex min-w-0 flex-col gap-3">
-                <h2 id="cat-h" class="text-base font-semibold text-foreground">By category</h2>
+                <h2 id="cat-h" class="text-base font-semibold text-foreground">
+                  {m.inv_by_category()}
+                </h2>
                 {#if categories.length}
-                  <BarList label="Variance by category, {label}" items={categories} diverging />
+                  <BarList
+                    label={m.inv_var_by_category_label({ label })}
+                    items={categories}
+                    diverging
+                  />
                 {:else}
-                  <p class="text-sm text-muted-foreground">No category is off in this period.</p>
+                  <p class="text-sm text-muted-foreground">{m.inv_var_no_category_off()}</p>
                 {/if}
               </section>
               <section aria-labelledby="week-h" class="flex min-w-0 flex-col gap-3">
                 <h2 id="week-h" class="text-base font-semibold text-foreground">
-                  Theoretical vs actual, by week
+                  {m.inv_var_by_week()}
                 </h2>
                 <BarChart
-                  label="Theoretical and actual cost by week, {label}"
+                  label={m.inv_var_by_week_label({ label })}
                   data={weeks}
                   series={[
-                    { key: 'theoretical', label: 'Theoretical', tone: 2 },
-                    { key: 'actual', label: 'Actual', tone: 1 },
+                    { key: 'theoretical', label: m.inv_var_theoretical(), tone: 2 },
+                    { key: 'actual', label: m.inv_actual(), tone: 1 },
                   ]}
                   formatTick={compact}
                 />
@@ -311,30 +325,36 @@
             </div>
 
             <section aria-labelledby="items-h" class="flex flex-col gap-3">
-              <h2 id="items-h" class="text-base font-semibold text-foreground">Items</h2>
+              <h2 id="items-h" class="text-base font-semibold text-foreground">{m.inv_items()}</h2>
               <div class="overflow-x-auto max-md:hidden">
                 <table class="w-full border-collapse text-[0.875rem]">
-                  <caption class="sr-only">Variance by item, largest first</caption>
+                  <caption class="sr-only">{m.inv_var_items_caption()}</caption>
                   <thead>
                     <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                      <th scope="col" class="py-2 pr-3 font-medium">Item</th>
+                      <th scope="col" class="py-2 pr-3 font-medium">{m.inv_item()}</th>
                       <th scope="col" class="py-2 pr-3 text-right font-medium max-xl:hidden"
-                        >Opening</th
+                        >{m.inv_var_opening()}</th
                       >
                       <th scope="col" class="py-2 pr-3 text-right font-medium max-xl:hidden"
-                        >+ Received</th
+                        >{m.inv_var_plus_received()}</th
                       >
-                      <th scope="col" class="py-2 pr-3 text-right font-medium">− Sales</th>
+                      <th scope="col" class="py-2 pr-3 text-right font-medium"
+                        >{m.inv_var_minus_sales()}</th
+                      >
                       <th scope="col" class="py-2 pr-3 text-right font-medium max-lg:hidden"
-                        >− Waste</th
+                        >{m.inv_var_minus_waste()}</th
                       >
                       <th scope="col" class="py-2 pr-3 text-right font-medium max-lg:hidden"
-                        >Expected</th
+                        >{m.inv_expected()}</th
                       >
-                      <th scope="col" class="py-2 pr-3 text-right font-medium">Counted</th>
-                      <th scope="col" class="py-2 pr-3 text-right font-medium">Variance</th>
-                      <th scope="col" class="py-2 pr-3 text-right font-medium">Value</th>
-                      <th scope="col" class="py-2 font-medium">Status</th>
+                      <th scope="col" class="py-2 pr-3 text-right font-medium"
+                        >{m.inv_count_counted()}</th
+                      >
+                      <th scope="col" class="py-2 pr-3 text-right font-medium"
+                        >{m.inv_tab_variance()}</th
+                      >
+                      <th scope="col" class="py-2 pr-3 text-right font-medium">{m.inv_value()}</th>
+                      <th scope="col" class="py-2 font-medium">{m.inv_status()}</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y">
@@ -349,7 +369,7 @@
                             <span>{it.name}</span>
                             <span class="text-xs font-normal text-muted-foreground"
                               >{categoryLabel(it.category)}{it.archived
-                                ? ' · archived, still in recipes'
+                                ? ` · ${m.inv_var_archived_in_recipes()}`
                                 : ''}</span
                             >
                           </Button>
@@ -382,7 +402,9 @@
                           {signedQuantity(it.varianceBase, it.baseUnit, it.displayUnit)}
                           {#if it.pctOfUsage}<span
                               class="block text-xs font-normal text-muted-foreground"
-                              >{it.pctOfUsage.replace('-', '−')}% of usage</span
+                              >{m.inv_var_pct_of_usage({
+                                pct: it.pctOfUsage.replace('-', '−'),
+                              })}</span
                             >{/if}
                         </td>
                         <td class="py-3 pr-3 text-right font-medium text-foreground tabular-nums"
@@ -399,7 +421,7 @@
                   </tbody>
                 </table>
               </div>
-              <ul class="divide-y border-y md:hidden" aria-label="Variance by item">
+              <ul class="divide-y border-y md:hidden" aria-label={m.inv_var_by_item()}>
                 {#each d.items as it (it.inventoryItemId)}
                   <li class="flex items-start justify-between gap-3 py-3">
                     <span class="flex min-w-0 flex-col gap-1">
@@ -407,7 +429,7 @@
                         >{it.name}</span
                       >
                       <span class="text-xs text-muted-foreground tabular-nums"
-                        >sold {qty(it.salesBase, it.baseUnit, it.displayUnit)} · {signedQuantity(
+                        >{m.inv_var_sold({ qty: qty(it.salesBase, it.baseUnit, it.displayUnit) })} · {signedQuantity(
                           it.varianceBase,
                           it.baseUnit,
                           it.displayUnit,
@@ -431,17 +453,16 @@
             <section aria-labelledby="norecipe-h" class="flex flex-col gap-3">
               <div class="flex flex-wrap items-baseline justify-between gap-3">
                 <h2 id="norecipe-h" class="text-base font-semibold text-foreground">
-                  Sales without a recipe
+                  {m.inv_var_no_recipe_sales()}
                 </h2>
                 {#if d.figures.recipeCoveragePct != null}
                   <Badge tone={Number(d.figures.recipeCoveragePct) < 80 ? 'warning' : 'neutral'}
-                    >{d.figures.recipeCoveragePct}% covered</Badge
+                    >{m.inv_var_covered({ pct: d.figures.recipeCoveragePct })}</Badge
                   >
                 {/if}
               </div>
               <p class="text-sm text-muted-foreground">
-                These dishes take nothing from stock, so the report can’t see what they used. Add a
-                recipe to bring them in.
+                {m.inv_var_no_recipe_note()}
               </p>
               {#if d.noRecipe.length}
                 <ul class="divide-y border-y">
@@ -463,26 +484,18 @@
                   {/each}
                 </ul>
               {:else}
-                <p class="text-sm text-muted-foreground">Every dish sold has a recipe.</p>
+                <p class="text-sm text-muted-foreground">{m.inv_var_every_dish_recipe()}</p>
               {/if}
             </section>
 
             <details class="group max-w-2xl text-sm text-muted-foreground">
               <summary class="min-h-11 cursor-pointer py-2 font-medium text-foreground"
-                >How this is calculated</summary
+                >{m.inv_var_how()}</summary
               >
               <div class="flex flex-col gap-2 pb-2">
-                <p>
-                  Expected = opening + received − recipe usage of sales − logged waste ±
-                  adjustments.
-                </p>
-                <p>Actual usage = opening + received − closing. Variance = counted − expected.</p>
-                <p>
-                  A count line inside its band (a share of what was used since the last count, or a
-                  small fixed amount) is absorbed: weighing is never exact. A positive variance
-                  (more on the shelf than expected) usually means a recipe uses too much on paper or
-                  a delivery wasn’t entered.
-                </p>
+                <p>{m.inv_var_how_expected()}</p>
+                <p>{m.inv_var_how_actual()}</p>
+                <p>{m.inv_var_how_band()}</p>
               </div>
             </details>
           {/if}

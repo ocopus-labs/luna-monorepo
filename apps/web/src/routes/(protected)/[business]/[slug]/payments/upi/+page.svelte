@@ -5,6 +5,7 @@
     fetchUpiToVerify,
     formatMoney,
     toPresentedError,
+    uiDateLocale,
     upiVerificationKeys,
     type UpiVerificationItem,
     type UpiVerificationList,
@@ -27,6 +28,7 @@
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Payments › UPI to verify (OFF-06, offline-write-brief §8.2, BE-OFF-11):
@@ -59,7 +61,7 @@
   function when(iso: string | null): string {
     if (!iso || !p) return '';
     try {
-      return new Intl.DateTimeFormat('en-IN', {
+      return new Intl.DateTimeFormat(uiDateLocale(), {
         weekday: 'short',
         day: 'numeric',
         month: 'short',
@@ -81,10 +83,10 @@
     busy = i.paymentId;
     try {
       await confirmUpiPayment(client, p!.businessId, i.paymentId);
-      toast.success(`${money(i.amount, i.currency)} UPI confirmed`);
+      toast.success(m.finance_upi_confirmed_toast({ amount: money(i.amount, i.currency) }));
       await refresh();
     } catch (e) {
-      toast.error("Couldn't confirm it", { description: toPresentedError(e).message });
+      toast.error(m.finance_upi_confirm_failed(), { description: toPresentedError(e).message });
     } finally {
       busy = null;
     }
@@ -104,30 +106,33 @@
         i.paymentId,
         note.trim() || undefined,
       );
-      toast.success('Marked not received', {
-        description: `${money(r.balanceDue, i.currency)} is due on order ${i.orderNumber} again.`,
+      toast.success(m.finance_upi_marked_not_received(), {
+        description: m.finance_upi_due_again({
+          amount: money(r.balanceDue, i.currency),
+          order: i.orderNumber,
+        }),
       });
       disputeOpen = false;
       disputing = null;
       note = '';
       await refresh();
     } catch (e) {
-      toast.error("Couldn't mark it", { description: toPresentedError(e).message });
+      toast.error(m.finance_upi_mark_failed(), { description: toPresentedError(e).message });
     } finally {
       busy = null;
     }
   }
 </script>
 
-<svelte:head><title>UPI to verify · Payments{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head><title>{m.finance_upi_head()}{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.upiVerify}
   <StateNotice
     icon="forbidden"
-    title="Checking UPI is for managers"
-    body="Ask a manager or the owner to confirm UPI payments taken offline."
+    title={m.finance_upi_forbidden()}
+    body={m.finance_upi_forbidden_body()}
   />
 {:else}
   <div class="flex flex-col gap-6 pb-24 sm:pb-8" data-upi-to-verify>
@@ -136,18 +141,17 @@
         <a
           href={`${p.tenant}/payments`}
           class="inline-flex min-h-11 items-center gap-1.5 self-start text-sm text-muted-foreground underline-offset-4 hover:underline"
-          ><Icon name="arrow-left" size={16} />Payments</a
+          ><Icon name="arrow-left" size={16} />{m.finance_pay_payments()}</a
         >
         <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          UPI to verify
+          {m.finance_upi_title()}
         </h1>
         <p class="text-sm text-muted-foreground">
-          UPI the tills recorded while offline. Each already counts toward its order. Check your
-          bank or soundbox, then confirm it, or mark it not received to collect it again.
+          {m.finance_upi_lead()}
         </p>
       </div>
       <SegmentedControl
-        aria-label="Show"
+        aria-label={m.finance_upi_show()}
         size="touch"
         value={status}
         onValueChange={(v) =>
@@ -155,18 +159,18 @@
         options={[
           {
             value: 'unverified',
-            label: 'To check',
+            label: m.finance_upi_to_check(),
             count: list.data ? list.data.openCount : null,
           },
-          { value: 'verified', label: 'Confirmed' },
-          { value: 'disputed', label: 'Not received' },
+          { value: 'verified', label: m.finance_upi_confirmed() },
+          { value: 'disputed', label: m.finance_upi_not_received() },
         ]}
       />
     </header>
 
     <SectionView
       state={section.current}
-      noun="UPI payments"
+      noun={m.finance_upi_noun()}
       onRetry={() => list.refetch()}
       retrying={list.isFetching}
     >
@@ -192,10 +196,10 @@
           align="start"
           icon="check-circle"
           level={3}
-          title={status === 'unverified' ? 'Nothing to check' : 'None yet'}
+          title={status === 'unverified' ? m.finance_upi_nothing() : m.finance_upi_none_yet()}
           description={status === 'unverified'
-            ? 'UPI taken offline shows here once the till syncs.'
-            : 'Decided payments show here.'}
+            ? m.finance_upi_nothing_desc()
+            : m.finance_upi_decided_desc()}
         />
       {/snippet}
       {#snippet data(d)}
@@ -214,12 +218,20 @@
               <div class="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
                 <a
                   class="inline-flex min-h-11 items-center self-start font-medium text-foreground underline-offset-4 hover:underline"
-                  href={`${p.tenant}/orders/${i.orderId}`}>Order {i.orderNumber}</a
+                  href={`${p.tenant}/orders/${i.orderId}`}
+                  >{m.finance_upi_order({ number: i.orderNumber })}</a
                 >
                 <span class="text-muted-foreground">
-                  Taken {when(i.capturedAt ?? i.recordedAt)}{i.deviceName
-                    ? ` on ${i.deviceName}`
-                    : ''}{i.upiReference ? ` · UTR ${i.upiReference}` : ' · no UTR typed'}
+                  {i.deviceName
+                    ? m.finance_upi_taken_on({
+                        when: when(i.capturedAt ?? i.recordedAt),
+                        device: i.deviceName,
+                      })
+                    : m.finance_upi_taken({
+                        when: when(i.capturedAt ?? i.recordedAt),
+                      })}{i.upiReference
+                    ? ` · UTR ${i.upiReference}`
+                    : ` · ${m.finance_upi_no_utr()}`}
                 </span>
               </div>
               <div class="flex shrink-0 items-center gap-2">
@@ -233,22 +245,24 @@
                         disputing = i;
                         note = '';
                         disputeOpen = true;
-                      }}>Not received</Button
+                      }}>{m.finance_upi_not_received()}</Button
                     >
                     <Button
                       size="touch"
                       loading={busy === i.paymentId}
                       disabled={busy !== null}
-                      aria-label={`Confirm ${money(i.amount, i.currency)} UPI`}
-                      onclick={() => void confirm(i)}>Confirm</Button
+                      aria-label={m.finance_upi_confirm_aria({
+                        amount: money(i.amount, i.currency),
+                      })}
+                      onclick={() => void confirm(i)}>{m.finance_upi_confirm()}</Button
                     >
                   {:else}
-                    <StatusBadge tone="warning" label="To check" />
+                    <StatusBadge tone="warning" label={m.finance_upi_to_check()} />
                   {/if}
                 {:else if i.verification === 'verified'}
-                  <StatusBadge tone="success" label="Confirmed" />
+                  <StatusBadge tone="success" label={m.finance_upi_confirmed()} />
                 {:else}
-                  <StatusBadge tone="destructive" label="Not received" />
+                  <StatusBadge tone="destructive" label={m.finance_upi_not_received()} />
                 {/if}
               </div>
             </li>
@@ -260,17 +274,20 @@
 
   <ConfirmDialog
     bind:open={disputeOpen}
-    title="Mark this UPI not received?"
+    title={m.finance_upi_dispute_title()}
     description={disputing
-      ? `${money(disputing.amount, disputing.currency)} on order ${disputing.orderNumber} becomes due again. The tax invoice stays as issued.`
+      ? m.finance_upi_dispute_desc({
+          amount: money(disputing.amount, disputing.currency),
+          order: disputing.orderNumber,
+        })
       : ''}
-    confirmLabel="Mark not received"
+    confirmLabel={m.finance_upi_mark_not_received()}
     tone="destructive"
     busy={busy !== null}
     onConfirm={() => void dispute()}
   >
     <Field.Root>
-      <Field.Label>What you checked (optional)</Field.Label>
+      <Field.Label>{m.finance_upi_checked()}</Field.Label>
       <Textarea bind:value={note} maxlength={200} rows={2} />
     </Field.Root>
   </ConfirmDialog>

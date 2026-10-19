@@ -1,0 +1,39 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`push payloads in Hindi and Marathi (i18n PR 5) golden copy for every event in en, hi and mr 1`] = `
+{
+  "en": {
+    "approval_request": "Approval requested | A till at Spice Route is waiting for your approval.",
+    "count_variance": "Count C-12 posted | Its variance is over your alert limit. Open the variance report.",
+    "daily_summary": "Yesterday's summary is ready | Spice Route",
+    "device_attention": "A device needs attention | Counter 1 lost its printer more than 5 minutes ago.",
+    "low_stock": "Low stock | 3 items are low: Paneer, Milk, +1.",
+    "manager_approval": "Waiting for a manager | #41 · Table 4 · waiting 3 min",
+    "order_ready": "Ready to serve · Table 4 | #41 is ready at the pass.",
+    "qr_waiting": "QR order · Table 4 | #41 · 3 items. 2 orders waiting to accept.",
+    "waiter_call": "Bill requested | Table 4 is asking for you.",
+  },
+  "hi": {
+    "approval_request": "मंज़ूरी माँगी गई | Spice Route का एक काउंटर आपकी मंज़ूरी का इंतज़ार कर रहा है।",
+    "count_variance": "गिनती C-12 पोस्ट हुई | अंतर आपकी अलर्ट सीमा से ज़्यादा है। अंतर रिपोर्ट खोलें।",
+    "daily_summary": "कल का सारांश तैयार है | Spice Route",
+    "device_attention": "एक डिवाइस पर ध्यान दें | Counter 1: 5 मिनट से ज़्यादा समय से प्रिंटर से कनेक्ट नहीं है।",
+    "low_stock": "स्टॉक कम है | 3 आइटम कम हैं: Paneer, Milk, +1।",
+    "manager_approval": "मैनेजर का इंतज़ार | #41 · टेबल 4 · 3 मिनट से इंतज़ार",
+    "order_ready": "सर्व करने को तैयार · टेबल 4 | #41 पास पर तैयार है।",
+    "qr_waiting": "QR ऑर्डर · टेबल 4 | #41 · 3 आइटम। 2 ऑर्डर मंज़ूरी के इंतज़ार में।",
+    "waiter_call": "बिल माँगा गया | टेबल 4 आपको बुला रहा है।",
+  },
+  "mr": {
+    "approval_request": "मंजुरी मागितली | Spice Route मधील एक काउंटर तुमच्या मंजुरीची वाट पाहत आहे.",
+    "count_variance": "मोजणी C-12 पोस्ट झाली | फरक तुमच्या अलर्ट मर्यादेपेक्षा जास्त आहे. फरक रिपोर्ट उघडा.",
+    "daily_summary": "कालचा सारांश तयार आहे | Spice Route",
+    "device_attention": "एका डिव्हाइसकडे लक्ष द्या | Counter 1: 5 मिनिटांपेक्षा जास्त वेळ प्रिंटरशी कनेक्ट नाही.",
+    "low_stock": "स्टॉक कमी आहे | 3 आयटम कमी आहेत: Paneer, Milk, +1.",
+    "manager_approval": "मॅनेजरची प्रतीक्षा | #41 · टेबल 4 · 3 मिनिटांपासून प्रतीक्षा",
+    "order_ready": "सर्व्ह करण्यास तयार · टेबल 4 | #41 पासवर तयार आहे.",
+    "qr_waiting": "QR ऑर्डर · टेबल 4 | #41 · 3 आयटम. 2 ऑर्डर मंजुरीच्या प्रतीक्षेत.",
+    "waiter_call": "बिल मागितले | टेबल 4 तुम्हाला बोलावत आहे.",
+  },
+}
+`;

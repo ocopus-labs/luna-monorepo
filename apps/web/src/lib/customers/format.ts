@@ -1,13 +1,8 @@
-import {
-  consentDisplay,
-  consentSourceLabel,
-  contactText,
-  formatDate,
-  formatPhone,
-  formatMoney,
-} from '@ocopus/client-core';
+import { contactText, formatDate, formatPhone, formatMoney } from '@ocopus/client-core';
 import type { ConsentRowState } from '@ocopus/ui';
+import { m } from '@ocopus/i18n/messages';
 import type { CustomersPage } from './access';
+import { consentDisplay, consentSourceLabel } from './labels';
 
 /** A server money figure in the business currency. */
 export function money(amount: number | string | null | undefined, currency: string): string {
@@ -30,29 +25,42 @@ export function consentDetail(
   c: { updatedAt: string; source: string; updatedByName?: string | null } | null,
   p: Pick<CustomersPage, 'timezone'>,
 ): string {
-  if (!c) return 'Never asked. Record it when the customer agrees.';
-  const by = c.updatedByName ? ` · recorded by ${c.updatedByName}` : '';
-  return `since ${day(c.updatedAt, p)}${by} (${consentSourceLabel(c.source)})`;
+  if (!c) return m.cust_consent_never_asked();
+  const date = day(c.updatedAt, p);
+  const source = consentSourceLabel(c.source);
+  return c.updatedByName
+    ? m.cust_consent_since_by({ date, name: c.updatedByName, source })
+    : m.cust_consent_since({ date, source });
 }
 
 export { consentDisplay, contactText, formatPhone };
 
 /** Phone for a row: full for managers, masked for STAFF, "—" when none. */
 export function phoneCell(row: { phone: string | null; phoneMasked: string }): string {
-  return formatPhone(contactText(row.phone)) ?? (row.phoneMasked || '—');
+  return shownContact(formatPhone(contactText(row.phone))) ?? (row.phoneMasked || '—');
+}
+
+/** `contactText`'s English "Unavailable" sentinel, in the UI language. */
+export function shownContact(value: string | null): string | null {
+  return value === 'Unavailable' ? m.cust_contact_unavailable() : value;
 }
 
 /** An order type in words. */
 export function orderTypeLabel(type: string): string {
-  return (
-    {
-      dine_in: 'Dine-in',
-      takeaway: 'Takeaway',
-      delivery: 'Delivery',
-      online: 'Online',
-      qr: 'QR',
-    } as Record<string, string>
-  )[type] ?? type.replace(/_/g, ' ');
+  switch (type) {
+    case 'dine_in':
+      return m.cust_order_type_dine_in();
+    case 'takeaway':
+      return m.cust_order_type_takeaway();
+    case 'delivery':
+      return m.cust_order_type_delivery();
+    case 'online':
+      return m.cust_order_type_online();
+    case 'qr':
+      return m.cust_order_type_qr();
+    default:
+      return type.replace(/_/g, ' ');
+  }
 }
 
 /** An order status in words, with a badge tone. */
@@ -62,28 +70,33 @@ export function orderStatusLabel(status: string): {
 } {
   switch (status) {
     case 'completed':
-      return { label: 'Completed', tone: 'success' };
+      return { label: m.cust_order_status_completed(), tone: 'success' };
     case 'cancelled':
-      return { label: 'Cancelled', tone: 'neutral' };
+      return { label: m.cust_order_status_cancelled(), tone: 'neutral' };
     case 'refunded':
-      return { label: 'Refunded', tone: 'warning' };
+      return { label: m.cust_order_status_refunded(), tone: 'warning' };
     case 'pending_approval':
-      return { label: 'Awaiting approval', tone: 'warning' };
+      return { label: m.cust_order_status_awaiting_approval(), tone: 'warning' };
     default:
-      return { label: 'Open', tone: 'info' };
+      return { label: m.cust_order_status_open(), tone: 'info' };
   }
 }
 
 /** Payment status in words (refund-aware). */
 export function paymentLabel(status: string): string {
-  return (
-    {
-      paid: 'Paid',
-      partially_paid: 'Part paid',
-      partially_refunded: 'Part refunded',
-      refunded: 'Refunded',
-      pending: 'Unpaid',
-      unpaid: 'Unpaid',
-    } as Record<string, string>
-  )[status] ?? status.replace(/_/g, ' ');
+  switch (status) {
+    case 'paid':
+      return m.cust_payment_paid();
+    case 'partially_paid':
+      return m.cust_payment_part_paid();
+    case 'partially_refunded':
+      return m.cust_payment_part_refunded();
+    case 'refunded':
+      return m.cust_payment_refunded();
+    case 'pending':
+    case 'unpaid':
+      return m.cust_payment_unpaid();
+    default:
+      return status.replace(/_/g, ' ');
+  }
 }

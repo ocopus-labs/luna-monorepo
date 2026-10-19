@@ -11,6 +11,7 @@
   } from '@ocopus/client-core';
   import { UPI_VPA_PATTERN } from '@ocopus/domain/browser';
   import { createQuery } from '@ocopus/client-core/svelte';
+  import { m } from '@ocopus/i18n/messages';
   import { Button, Field, Icon, Input, Switch } from '@ocopus/ui';
   import type { Snippet } from 'svelte';
   import PageHeader from '$lib/account/PageHeader.svelte';
@@ -58,18 +59,22 @@
   }
   const upi = forms.add(
     new SectionForm<Upi>({
-      label: 'UPI',
+      label: m.settings_pay_upi,
       seed: () =>
         upiQuery.data
-          ? { enabled: upiQuery.data.enabled, vpa: upiQuery.data.vpa, merchantName: upiQuery.data.merchantName }
+          ? {
+              enabled: upiQuery.data.enabled,
+              vpa: upiQuery.data.vpa,
+              merchantName: upiQuery.data.merchantName,
+            }
           : null,
       editable: () => access.sections.payments.write,
       validate: (d) => {
         const e: Record<string, string> = {};
         const vpa = d.vpa.trim();
-        if (d.enabled && !vpa) e.vpa = 'Enter your UPI ID to turn UPI on.';
-        else if (vpa && !UPI_VPA_PATTERN.test(vpa)) e.vpa = 'Enter a UPI ID like yourshop@okhdfcbank.';
-        if (d.merchantName.length > 50) e.merchantName = 'Keep it to 50 characters.';
+        if (d.enabled && !vpa) e.vpa = m.settings_pay_err_vpa_required();
+        else if (vpa && !UPI_VPA_PATTERN.test(vpa)) e.vpa = m.settings_pay_err_vpa();
+        if (d.merchantName.length > 50) e.merchantName = m.settings_err_max_chars({ max: 50 });
         return e;
       },
       save: async (d) => {
@@ -98,7 +103,7 @@
   // controls and their payment-path check are gone (WEB-QR-05).
   const qr = forms.add(
     new SectionForm<Qr>({
-      label: 'Table QR ordering',
+      label: m.settings_pay_qr,
       seed: () =>
         qrQuery.data
           ? {
@@ -138,7 +143,7 @@
     testError = null;
     try {
       testQr = (await fetchUpiTestQr(ws.client, ws.businessId)) || null;
-      if (!testQr) testError = 'The test QR could not be drawn.';
+      if (!testQr) testError = m.settings_pay_test_failed();
     } catch (error) {
       testError = toPresentedError(error).message;
     } finally {
@@ -149,11 +154,26 @@
   const ue = $derived(upi.visibleErrors);
 </script>
 
-<svelte:head><title>UPI and QR ordering · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title
+    >{m.settings_head({ section: m.settings_rail_payments(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
+>
 
-{#snippet toggle(label: string, description: string, checked: boolean, set: (v: boolean) => void, disabled = false, extra?: Snippet)}
+{#snippet toggle(
+  label: string,
+  description: string,
+  checked: boolean,
+  set: (v: boolean) => void,
+  disabled = false,
+  extra?: Snippet,
+)}
   <li class="py-4">
-    <Field.Root orientation="horizontal" {disabled} class="flex-nowrap items-start justify-between gap-6">
+    <Field.Root
+      orientation="horizontal"
+      {disabled}
+      class="flex-nowrap items-start justify-between gap-6"
+    >
       <div class="flex min-w-0 flex-1 flex-col gap-0.5">
         <Field.Label class="text-sm font-medium text-foreground">{label}</Field.Label>
         <Field.Description>{description}</Field.Description>
@@ -164,19 +184,12 @@
   </li>
 {/snippet}
 
-<PageHeader
-  title="UPI and QR ordering"
-  lead="Collect UPI payments with your own UPI ID, and set the rules for ordering from a table QR."
-/>
+<PageHeader title={m.settings_rail_payments()} lead={m.settings_pay_lead()} />
 
-<SettingsBlock
-  id="upi"
-  title="UPI"
-  description="Customers pay straight to your UPI ID from any UPI app; staff confirm the payment."
->
+<SettingsBlock id="upi" title={m.settings_pay_upi()} description={m.settings_pay_upi_desc()}>
   {#if upiQuery.isError}
     <SectionError
-      what="UPI settings"
+      what={m.settings_pay_noun_upi()}
       message={toPresentedError(upiQuery.error).message}
       onRetry={() => upiQuery.refetch()}
       retrying={upiQuery.isFetching}
@@ -187,15 +200,15 @@
     <ConflictAlert form={upi} />
     <ul class="flex flex-col divide-y border-y">
       {@render toggle(
-        'Accept UPI',
-        upi.draft.enabled ? 'On. The till and QR orders can show your UPI QR.' : 'Off. No UPI QR is shown.',
+        m.settings_pay_accept(),
+        upi.draft.enabled ? m.settings_pay_upi_on() : m.settings_pay_upi_off(),
         upi.draft.enabled,
         (v) => (upi.draft!.enabled = v),
         !upi.editable,
       )}
     </ul>
     <Field.Root invalid={!!ue.vpa} disabled={!upi.editable}>
-      <Field.Label>UPI ID</Field.Label>
+      <Field.Label>{m.settings_pay_upi_id()}</Field.Label>
       <Input
         bind:value={upi.draft.vpa}
         placeholder="yourshop@okhdfcbank"
@@ -204,26 +217,43 @@
         class="max-w-md"
         disabled={!upi.editable}
       />
-      <Field.Description>The UPI ID payments go to. Check it with a {formatMoney('1.00', ws.currency)} test before turning UPI on.</Field.Description>
+      <Field.Description
+        >{m.settings_pay_upi_id_hint({
+          amount: formatMoney('1.00', ws.currency),
+        })}</Field.Description
+      >
       <Field.Error message={ue.vpa} />
     </Field.Root>
     <Field.Root invalid={!!ue.merchantName} disabled={!upi.editable}>
-      <Field.Label>Name shown to customers</Field.Label>
-      <Input bind:value={upi.draft.merchantName} maxlength={50} class="max-w-md" disabled={!upi.editable} />
+      <Field.Label>{m.settings_pay_merchant()}</Field.Label>
+      <Input
+        bind:value={upi.draft.merchantName}
+        maxlength={50}
+        class="max-w-md"
+        disabled={!upi.editable}
+      />
       <Field.Error message={ue.merchantName} />
     </Field.Root>
     {#if upiQuery.data?.enabled && upiQuery.data.vpa && !upi.dirty}
       <div class="flex flex-col items-start gap-3">
         {#if testQr}
           <figure class="flex flex-col items-start gap-2">
-            <img src={testQr} alt="UPI test QR for {formatMoney('1.00', ws.currency)} to {upiQuery.data.vpa}" class="size-44 rounded-lg border" />
+            <img
+              src={testQr}
+              alt={m.settings_pay_test_qr_alt({
+                amount: formatMoney('1.00', ws.currency),
+                vpa: upiQuery.data.vpa,
+              })}
+              class="size-44 rounded-lg border"
+            />
             <figcaption class="text-sm text-muted-foreground">
-              Test amount {formatMoney('1.00', ws.currency)}. Scan it with your phone to check the UPI ID.
+              {m.settings_pay_test_caption({ amount: formatMoney('1.00', ws.currency) })}
             </figcaption>
           </figure>
         {:else}
           <Button variant="outline" size="sm" loading={testBusy} onclick={showTestQr}>
-            <Icon name="qr" size={16} /> Show test QR
+            <Icon name="qr" size={16} />
+            {m.settings_pay_show_test()}
           </Button>
         {/if}
         {#if testError}<p class="text-sm text-destructive" role="alert">{testError}</p>{/if}
@@ -233,23 +263,21 @@
   {/if}
 </SettingsBlock>
 
-<SettingsBlock
-  id="qr-ordering"
-  title="Table QR ordering"
-  description="Rules for orders placed by scanning a table's QR code. QR orders carry no service charge."
->
+<SettingsBlock id="qr-ordering" title={m.settings_pay_qr()} description={m.settings_pay_qr_desc()}>
   {#if !access.qrOrdering.read}
     <div class="flex flex-col items-start gap-3">
       <p class="text-sm leading-6 text-muted-foreground">
-        QR ordering is turned off for this business.
+        {m.settings_pay_qr_off()}
       </p>
       {#if access.sections.features.read}
-        <Button variant="outline" size="sm" href="{ws.base}/features">Open Features</Button>
+        <Button variant="outline" size="sm" href="{ws.base}/features"
+          >{m.settings_pay_open_features()}</Button
+        >
       {/if}
     </div>
   {:else if qrQuery.isError}
     <SectionError
-      what="QR ordering settings"
+      what={m.settings_pay_noun_qr()}
       message={toPresentedError(qrQuery.error).message}
       onRetry={() => qrQuery.refetch()}
       retrying={qrQuery.isFetching}
@@ -260,38 +288,36 @@
     <ConflictAlert form={qr} />
     <ul class="flex flex-col divide-y border-y">
       {@render toggle(
-        'Take orders from table QRs',
-        qr.draft.selfOrderEnabled
-          ? 'On. Guests can order from the QR on their table.'
-          : 'Off. Table QRs show the menu only.',
+        m.settings_pay_qr_take(),
+        qr.draft.selfOrderEnabled ? m.settings_pay_qr_take_on() : m.settings_pay_qr_take_off(),
         qr.draft.selfOrderEnabled,
         (v) => (qr.draft!.selfOrderEnabled = v),
         !qr.editable,
       )}
       {@render toggle(
-        'Only seated tables can order',
-        'Only take QR orders once staff have seated the table. Off: guests can order straight away; you still approve every order.',
+        m.settings_pay_qr_seated(),
+        m.settings_pay_qr_seated_desc(),
         qr.draft.qrRequireSeated,
         (v) => (qr.draft!.qrRequireSeated = v),
         !qr.editable,
       )}
       {@render toggle(
-        'Ask for the table PIN',
-        'A 4-digit PIN per table session, given by staff, once per phone.',
+        m.settings_pay_qr_pin(),
+        m.settings_pay_qr_pin_desc(),
         qr.draft.qrTablePin,
         (v) => (qr.draft!.qrTablePin = v),
         !qr.editable,
       )}
       {@render toggle(
-        'Guests can call staff from the table QR',
-        'A Call staff button on the table page: Call waiter, Bring the bill, Water. Staff see it on the floor, the till and as an alert.',
+        m.settings_pay_qr_call(),
+        m.settings_pay_qr_call_desc(),
         qr.draft.serviceRequestsEnabled,
         (v) => (qr.draft!.serviceRequestsEnabled = v),
         !qr.editable,
       )}
     </ul>
     <p class="text-sm text-muted-foreground">
-      Staff accept each QR order before it reaches the kitchen. Guests pay at the end, like any table: UPI on the bill, card, or at the counter.
+      {m.settings_pay_qr_footnote()}
     </p>
     {#if !qr.editable}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
   {/if}

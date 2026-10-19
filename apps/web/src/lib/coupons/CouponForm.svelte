@@ -32,6 +32,7 @@
     type RadioOption,
   } from '@ocopus/ui';
   import { tick } from 'svelte';
+  import { m } from '@ocopus/i18n/messages';
   import type { CouponsAccess, CouponsPage } from './access';
   import {
     COUPON_CHANNELS,
@@ -61,6 +62,8 @@
   }
   let { page: p, access, client, coupon = null, onSaved }: Props = $props();
   const queryClient = useQueryClient();
+  /** An example code (a code, not a word: the same in every language). */
+  const CODE_EXAMPLE = 'DIWALI10';
 
   interface Draft {
     code: string;
@@ -128,22 +131,22 @@
   const dirty = $derived(JSON.stringify(d) !== initial);
 
   const typeOptions = $derived<RadioOption[]>([
-    { value: 'percent', label: 'Percentage' },
-    { value: 'flat', label: 'Fixed amount' },
+    { value: 'percent', label: m.coupons_type_percent() },
+    { value: 'flat', label: m.coupons_type_flat() },
     ...(access.delivery || coupon?.discountType === 'free_delivery'
       ? [
           {
             value: 'free_delivery',
-            label: 'Free delivery',
-            description: 'Takes the delivery fee off delivery orders.',
+            label: m.coupons_rule_free_delivery(),
+            description: m.coupons_type_free_delivery_desc(),
           },
         ]
       : []),
   ]);
-  const minimumOptions: RadioOption[] = [
-    { value: 'none', label: 'No minimum' },
-    { value: 'amount', label: 'Minimum order amount' },
-  ];
+  const minimumOptions = $derived<RadioOption[]>([
+    { value: 'none', label: m.coupons_min_none() },
+    { value: 'amount', label: m.coupons_min_amount() },
+  ]);
 
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 7);
   const decimal = (v: string) => {
@@ -157,24 +160,24 @@
   const errors = $derived.by(() => {
     const e: Partial<Record<string, string>> = {};
     if (codeTaken) e.code = codeTaken;
-    else if (!d.code) e.code = 'Enter a code, or generate one.';
+    else if (!d.code) e.code = m.coupons_err_code();
     if (d.type === 'percent') {
-      if (!positive(d.value)) e.value = 'Enter a percentage above 0.';
-      else if (Number(d.value) > 100) e.value = 'A percentage can’t be more than 100.';
-      if (d.cap.trim() !== '' && !positive(d.cap))
-        e.cap = 'Enter a cap above 0, or leave it empty.';
+      if (!positive(d.value)) e.value = m.coupons_err_percent();
+      else if (Number(d.value) > 100) e.value = m.coupons_err_percent_max();
+      if (d.cap.trim() !== '' && !positive(d.cap)) e.cap = m.coupons_err_cap();
     } else if (d.type === 'flat' && !positive(d.value)) {
-      e.value = 'Enter an amount above 0.';
+      e.value = m.coupons_err_amount();
     }
-    if (d.minimum === 'amount' && !positive(d.minAmount)) e.minAmount = 'Enter the minimum order.';
-    if (d.limitTotal && !(Number(d.totalLimit) >= 1)) e.totalLimit = 'Enter at least 1 use.';
+    if (d.minimum === 'amount' && !positive(d.minAmount)) e.minAmount = m.coupons_err_min();
+    if (d.limitTotal && !(Number(d.totalLimit) >= 1)) e.totalLimit = m.coupons_err_total();
     if (d.limitTotal && coupon && Number(d.totalLimit) < coupon.redemptionCount) {
-      e.totalLimit = `It has been used ${coupon.redemptionCount} times already.`;
+      e.totalLimit = m.coupons_err_total_used({ count: coupon.redemptionCount });
     }
-    if (d.limitPerCustomer && !(Number(d.perCustomer) >= 1)) e.perCustomer = 'Enter at least 1.';
-    if (d.hasEnd && !d.end) e.end = 'Pick the last day.';
-    else if (d.hasEnd && d.start && d.end < d.start) e.end = 'The end can’t be before the start.';
-    if (d.channels.length === 0) e.channels = 'Pick at least one place to accept it.';
+    if (d.limitPerCustomer && !(Number(d.perCustomer) >= 1))
+      e.perCustomer = m.coupons_err_per_customer();
+    if (d.hasEnd && !d.end) e.end = m.coupons_err_end();
+    else if (d.hasEnd && d.start && d.end < d.start) e.end = m.coupons_err_end_before();
+    if (d.channels.length === 0) e.channels = m.coupons_err_channels();
     return e;
   });
   const shown = $derived(touched ? errors : codeTaken ? { code: codeTaken } : {});
@@ -222,12 +225,16 @@
         ? await updateCoupon(client, p.businessId, coupon.id, body())
         : await createCoupon(client, p.businessId, createBody());
       await invalidateCoupons(queryClient, p.businessId);
-      toast.success(coupon ? `${saved.code} saved` : `${saved.code} created`);
+      toast.success(
+        coupon
+          ? m.coupons_saved_toast({ code: saved.code })
+          : m.coupons_created_toast({ code: saved.code }),
+      );
       touched = false;
       onSaved?.(saved);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'COUPON_CODE_EXISTS') {
-        codeTaken = `${d.code} is already a coupon here. Pick another code.`;
+        codeTaken = m.coupons_code_taken({ code: d.code });
         await tick();
         document.querySelector<HTMLElement>('input[aria-invalid="true"]')?.focus();
       } else {
@@ -249,8 +256,8 @@
   const rule = $derived(
     d.type !== 'free_delivery' && !positive(d.value)
       ? d.type === 'percent'
-        ? 'Percentage off'
-        : 'Amount off'
+        ? m.coupons_rule_percent_off()
+        : m.coupons_rule_amount_off()
       : ruleInWords(
           {
             discountType: d.type,
@@ -263,36 +270,34 @@
   const summary = $derived.by(() => {
     const lines: string[] = [];
     lines.push(
-      d.type === 'free_delivery'
-        ? 'Delivery orders only'
-        : 'Off the subtotal, before service charge and tax',
+      d.type === 'free_delivery' ? m.coupons_sum_delivery_only() : m.coupons_sum_subtotal(),
     );
     lines.push(
       d.minimum === 'amount' && positive(d.minAmount)
-        ? `Orders of ${formatMoney(d.minAmount, p.currency)} or more`
-        : 'No minimum order',
+        ? m.coupons_sum_min({ amount: formatMoney(d.minAmount, p.currency) })
+        : m.coupons_sum_no_min(),
     );
-    lines.push(d.firstOrderOnly ? 'A customer’s first order only' : 'All customers');
+    lines.push(d.firstOrderOnly ? m.coupons_first_order_only() : m.coupons_all_customers());
     lines.push(
       d.limitTotal && Number(d.totalLimit) >= 1
-        ? `Up to ${formatCount(Number(d.totalLimit))} uses in total`
-        : 'No limit on total uses',
+        ? m.coupons_sum_total({ count: formatCount(Number(d.totalLimit)) })
+        : m.coupons_sum_no_total(),
     );
     if (d.limitPerCustomer && Number(d.perCustomer) >= 1) {
       const n = Number(d.perCustomer);
-      lines.push(n === 1 ? 'Once per customer' : `Up to ${n} uses per customer`);
+      lines.push(n === 1 ? m.coupons_sum_once_per() : m.coupons_sum_per({ count: n }));
     }
     const start = !d.start
-      ? 'Active now'
+      ? m.coupons_sum_active_now()
       : d.start === todayKey
-        ? 'Active from today'
+        ? m.coupons_sum_active_today()
         : d.start < todayKey
-          ? `Active since ${day(d.start)}`
-          : `Starts ${day(d.start)}`;
+          ? m.coupons_sum_active_since({ day: day(d.start) })
+          : m.coupons_sum_starts({ day: day(d.start) });
     lines.push(
       d.hasEnd && d.end
-        ? `${start} until ${day(d.end)}, 23:59 ${zoneLabel}`
-        : `${start}, no end date`,
+        ? m.coupons_sum_until({ start, day: day(d.end), zone: zoneLabel })
+        : m.coupons_sum_no_end({ start }),
     );
     lines.push(channelsInWords(d.channels));
     return lines;
@@ -314,22 +319,22 @@
 >
   <div class="flex min-w-0 flex-col">
     {#if formError}
-      <Alert tone="destructive" title="Couldn’t save the coupon" class="mb-6">{formError}</Alert>
+      <Alert tone="destructive" title={m.coupons_save_error()} class="mb-6">{formError}</Alert>
     {/if}
     {#if coupon && editable}
       <p class="mb-6 text-sm leading-6 text-muted-foreground">
-        Changes apply to new uses only.{coupon.redemptionCount > 0
-          ? ` Orders that already used ${coupon.code} keep the discount they were given.`
+        {m.coupons_changes_new_only()}{coupon.redemptionCount > 0
+          ? ` ${m.coupons_changes_keep({ code: coupon.code })}`
           : ''}
       </p>
     {/if}
 
     <fieldset disabled={!editable || busy} class="flex min-w-0 flex-col">
-      <legend class="sr-only">Coupon rules</legend>
+      <legend class="sr-only">{m.coupons_rules_legend()}</legend>
 
       <section class="flex flex-col gap-5 pb-8">
         <Field.Root invalid={!!shown.code} required>
-          <Field.Label>Code</Field.Label>
+          <Field.Label>{m.coupons_code()}</Field.Label>
           <div class="flex gap-2">
             <Input
               bind:value={
@@ -344,7 +349,7 @@
               spellcheck={false}
               maxlength={40}
               class="font-mono tracking-wide uppercase"
-              placeholder="DIWALI10"
+              placeholder={CODE_EXAMPLE}
             />
             <Button
               type="button"
@@ -352,29 +357,31 @@
               onclick={() => {
                 d.code = generateCouponCode();
                 codeTaken = null;
-              }}><Icon name="surprise" size={16} />Generate</Button
+              }}><Icon name="surprise" size={16} />{m.coupons_generate()}</Button
             >
           </div>
-          <Field.Description
-            >Letters, numbers, hyphens and underscores. Customers type it at checkout or say it at
-            the till.</Field.Description
-          >
+          <Field.Description>{m.coupons_code_hint()}</Field.Description>
           <Field.Error message={shown.code} />
         </Field.Root>
         <Field.Root>
           <Field.Label
-            >Note for staff <span class="font-normal text-muted-foreground">(optional)</span
+            >{m.coupons_note_label()}
+            <span class="font-normal text-muted-foreground">{m.coupons_optional_paren()}</span
             ></Field.Label
           >
-          <Input bind:value={d.description} maxlength={160} placeholder="Diwali week, regulars" />
-          <Field.Description>Shown beside the code in the till’s coupon picker.</Field.Description>
+          <Input
+            bind:value={d.description}
+            maxlength={160}
+            placeholder={m.coupons_note_placeholder()}
+          />
+          <Field.Description>{m.coupons_note_hint()}</Field.Description>
         </Field.Root>
       </section>
 
       <section aria-labelledby="cp-value" class="flex flex-col gap-5 border-t py-8">
-        {@render section('cp-value', 'Discount', null)}
+        {@render section('cp-value', m.coupons_discount(), null)}
         <Field.Root>
-          <Field.Label>Type</Field.Label>
+          <Field.Label>{m.coupons_type()}</Field.Label>
           <RadioGroup
             options={typeOptions}
             bind:value={() => d.type, (v) => (d.type = v as DiscountType)}
@@ -383,7 +390,7 @@
         {#if d.type === 'percent'}
           <div class="grid gap-5 sm:grid-cols-2">
             <Field.Root invalid={!!shown.value} required>
-              <Field.Label>Percentage off</Field.Label>
+              <Field.Label>{m.coupons_rule_percent_off()}</Field.Label>
               <div class="relative">
                 <Input
                   bind:value={() => d.value, (v) => (d.value = decimal(v ?? ''))}
@@ -400,27 +407,29 @@
             </Field.Root>
             <Field.Root invalid={!!shown.cap}>
               <Field.Label
-                >Cap <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+                >{m.coupons_cap()}
+                <span class="font-normal text-muted-foreground">{m.coupons_optional_paren()}</span
+                ></Field.Label
               >
               <MoneyInput bind:value={d.cap} currency={p.currency} />
-              <Field.Description>The most it takes off one order.</Field.Description>
+              <Field.Description>{m.coupons_cap_hint()}</Field.Description>
               <Field.Error message={shown.cap} />
             </Field.Root>
           </div>
         {:else if d.type === 'flat'}
           <Field.Root invalid={!!shown.value} required class="sm:max-w-[calc(50%-0.625rem)]">
-            <Field.Label>Amount off</Field.Label>
+            <Field.Label>{m.coupons_rule_amount_off()}</Field.Label>
             <MoneyInput bind:value={d.value} currency={p.currency} />
-            <Field.Description>Never more than the order subtotal.</Field.Description>
+            <Field.Description>{m.coupons_amount_hint()}</Field.Description>
             <Field.Error message={shown.value} />
           </Field.Root>
         {/if}
       </section>
 
       <section aria-labelledby="cp-min" class="flex flex-col gap-5 border-t py-8">
-        {@render section('cp-min', 'Minimum order', 'Checked against the subtotal before tax.')}
+        {@render section('cp-min', m.coupons_min_order(), m.coupons_min_order_hint())}
         <Field.Root>
-          <Field.Label class="sr-only">Minimum order</Field.Label>
+          <Field.Label class="sr-only">{m.coupons_min_order()}</Field.Label>
           <RadioGroup
             options={minimumOptions}
             bind:value={() => d.minimum, (v) => (d.minimum = v as Draft['minimum'])}
@@ -428,7 +437,7 @@
         </Field.Root>
         {#if d.minimum === 'amount'}
           <Field.Root invalid={!!shown.minAmount} required class="sm:max-w-[calc(50%-0.625rem)]">
-            <Field.Label>Minimum subtotal</Field.Label>
+            <Field.Label>{m.coupons_min_subtotal()}</Field.Label>
             <MoneyInput bind:value={d.minAmount} currency={p.currency} />
             <Field.Error message={shown.minAmount} />
           </Field.Root>
@@ -436,15 +445,15 @@
       </section>
 
       <section aria-labelledby="cp-limits" class="flex flex-col gap-4 border-t py-8">
-        {@render section('cp-limits', 'Limits', null)}
+        {@render section('cp-limits', m.coupons_limits(), null)}
         <div class="flex flex-col gap-3">
           <Field.Root orientation="horizontal" class="min-h-11 items-center gap-3">
             <Checkbox bind:checked={d.limitTotal} />
-            <Field.Label class="font-normal">Limit the total number of uses</Field.Label>
+            <Field.Label class="font-normal">{m.coupons_limit_total()}</Field.Label>
           </Field.Root>
           {#if d.limitTotal}
             <Field.Root invalid={!!shown.totalLimit} class="pl-8 sm:max-w-64">
-              <Field.Label class="sr-only">Total uses</Field.Label>
+              <Field.Label class="sr-only">{m.coupons_total_uses()}</Field.Label>
               <Input
                 bind:value={() => d.totalLimit, (v) => (d.totalLimit = digits(v ?? ''))}
                 inputmode="numeric"
@@ -452,18 +461,18 @@
                 placeholder="100"
               />
               {#if coupon}<Field.Description
-                  >Used {coupon.redemptionCount} times so far.</Field.Description
+                  >{m.coupons_used_so_far({ count: coupon.redemptionCount })}</Field.Description
                 >{/if}
               <Field.Error message={shown.totalLimit} />
             </Field.Root>
           {/if}
           <Field.Root orientation="horizontal" class="min-h-11 items-center gap-3">
             <Checkbox bind:checked={d.limitPerCustomer} />
-            <Field.Label class="font-normal">Limit uses per customer</Field.Label>
+            <Field.Label class="font-normal">{m.coupons_limit_per_customer()}</Field.Label>
           </Field.Root>
           {#if d.limitPerCustomer}
             <Field.Root invalid={!!shown.perCustomer} class="pl-8 sm:max-w-64">
-              <Field.Label class="sr-only">Uses per customer</Field.Label>
+              <Field.Label class="sr-only">{m.coupons_uses_per_customer()}</Field.Label>
               <Input
                 bind:value={() => d.perCustomer, (v) => (d.perCustomer = digits(v ?? ''))}
                 inputmode="numeric"
@@ -474,16 +483,13 @@
           {/if}
           <Field.Root orientation="horizontal" class="min-h-11 items-center gap-3">
             <Checkbox bind:checked={d.firstOrderOnly} />
-            <Field.Label class="font-normal">A customer’s first order only</Field.Label>
+            <Field.Label class="font-normal">{m.coupons_first_order_only()}</Field.Label>
           </Field.Root>
         </div>
         {#if needsCustomer}
           <p class="flex items-start gap-2 text-sm leading-6 text-muted-foreground">
             <Icon name="info" size={16} class="mt-1 shrink-0" />
-            <span
-              >Needs a known customer at the till; online customers must sign in. Guests can’t use
-              it.</span
-            >
+            <span>{m.coupons_needs_customer_hint()}</span>
           </p>
         {/if}
       </section>
@@ -491,18 +497,18 @@
       <section aria-labelledby="cp-dates" class="flex flex-col gap-5 border-t py-8">
         {@render section(
           'cp-dates',
-          'Active dates',
-          `Days in ${p.businessName}’s time zone (${zoneLabel}). It ends at 23:59 on the end date.`,
+          m.coupons_active_dates(),
+          m.coupons_dates_hint({ business: p.businessName, zone: zoneLabel }),
         )}
         <div class="grid gap-5 sm:grid-cols-2">
           <Field.Root>
-            <Field.Label>Start date</Field.Label>
+            <Field.Label>{m.coupons_start_date()}</Field.Label>
             <Input type="date" bind:value={d.start} min={coupon ? undefined : todayKey} />
-            {#if !d.start}<Field.Description>Empty: active straight away.</Field.Description>{/if}
+            {#if !d.start}<Field.Description>{m.coupons_start_empty()}</Field.Description>{/if}
           </Field.Root>
           {#if d.hasEnd}
             <Field.Root invalid={!!shown.end}>
-              <Field.Label>End date</Field.Label>
+              <Field.Label>{m.coupons_end_date()}</Field.Label>
               <Input type="date" bind:value={d.end} min={d.start || todayKey} />
               <Field.Error message={shown.end} />
             </Field.Root>
@@ -518,14 +524,14 @@
               }
             }
           />
-          <Field.Label class="font-normal">Set an end date</Field.Label>
+          <Field.Label class="font-normal">{m.coupons_set_end()}</Field.Label>
         </Field.Root>
       </section>
 
       <section aria-labelledby="cp-channels" class="flex flex-col gap-4 border-t py-8">
-        {@render section('cp-channels', 'Where it works', null)}
+        {@render section('cp-channels', m.coupons_where(), null)}
         <Field.Root invalid={!!shown.channels}>
-          <Field.Label class="sr-only">Channels</Field.Label>
+          <Field.Label class="sr-only">{m.coupons_channels()}</Field.Label>
           <div class="flex flex-wrap gap-x-8 gap-y-1">
             {#each COUPON_CHANNELS as c (c.value)}
               <Field.Root orientation="horizontal" class="min-h-11 items-center gap-3">
@@ -542,14 +548,14 @@
       </section>
 
       <section aria-labelledby="cp-status" class="border-t pt-8">
-        <h2 id="cp-status" class="sr-only">Status</h2>
+        <h2 id="cp-status" class="sr-only">{m.coupons_status()}</h2>
         <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label class="text-sm font-medium text-foreground">Active</Field.Label>
+            <Field.Label class="text-sm font-medium text-foreground"
+              >{m.coupons_status_active()}</Field.Label
+            >
             <Field.Description>
-              {d.active
-                ? 'On. The code works within its dates.'
-                : 'Off. The code is refused until you switch it back on.'}
+              {d.active ? m.coupons_active_on() : m.coupons_active_off()}
             </Field.Description>
           </div>
           <Switch bind:checked={d.active} class="mt-0.5" />
@@ -562,7 +568,9 @@
     aria-labelledby="cp-summary"
     class="flex flex-col gap-4 rounded-xl border bg-card p-5 lg:sticky lg:top-6"
   >
-    <h2 id="cp-summary" class="text-sm font-medium text-muted-foreground">Summary</h2>
+    <h2 id="cp-summary" class="text-sm font-medium text-muted-foreground">
+      {m.coupons_summary()}
+    </h2>
     <div class="flex flex-col gap-1">
       <p
         class={cn(
@@ -570,7 +578,7 @@
           d.code ? 'text-foreground' : 'text-muted-foreground',
         )}
       >
-        {d.code || 'No code yet'}
+        {d.code || m.coupons_no_code()}
       </p>
       <p class="text-[0.9375rem] text-foreground tabular-nums">{rule}</p>
     </div>
@@ -584,7 +592,7 @@
       {#if needsCustomer}
         <li class="flex gap-2.5">
           <span aria-hidden="true" class="mt-2.5 size-1 shrink-0 rounded-full bg-muted-foreground"
-          ></span>Needs a known customer
+          ></span>{m.coupons_needs_customer()}
         </li>
       {/if}
     </ul>
@@ -593,18 +601,20 @@
       role="list"
     >
       <li class="flex gap-2.5">
-        <Icon name="x-circle" size={16} class="mt-1 shrink-0" />Can’t be combined with a manual
-        discount
+        <Icon name="x-circle" size={16} class="mt-1 shrink-0" />{m.coupons_no_combine()}
       </li>
       {#if access.loyalty}
         <li class="flex gap-2.5">
-          <Icon name="check-circle" size={16} class="mt-1 shrink-0" />Points can be redeemed on top
+          <Icon name="check-circle" size={16} class="mt-1 shrink-0" />{m.coupons_points_on_top()}
         </li>
       {/if}
       {#if !d.active}
         <li class="flex gap-2.5 text-foreground">
-          <Icon name="pending" size={16} class="mt-1 shrink-0 text-warning" />Switched off: the code
-          won’t work yet
+          <Icon
+            name="pending"
+            size={16}
+            class="mt-1 shrink-0 text-warning"
+          />{m.coupons_switched_off()}
         </li>
       {/if}
     </ul>
@@ -614,7 +624,11 @@
         size="lg"
         class="w-full max-lg:hidden"
         disabled={busy || (!!coupon && !dirty)}
-        >{busy ? 'Saving…' : coupon ? 'Save changes' : 'Save coupon'}</Button
+        >{busy
+          ? m.common_saving()
+          : coupon
+            ? m.coupons_save_changes()
+            : m.coupons_save_coupon()}</Button
       >
     {/if}
   </aside>
@@ -628,7 +642,11 @@
         size="lg"
         class="w-full sm:w-auto"
         disabled={busy || (!!coupon && !dirty)}
-        >{busy ? 'Saving…' : coupon ? 'Save changes' : 'Save coupon'}</Button
+        >{busy
+          ? m.common_saving()
+          : coupon
+            ? m.coupons_save_changes()
+            : m.coupons_save_coupon()}</Button
       >
     </div>
   {/if}

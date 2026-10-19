@@ -25,6 +25,7 @@
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The POS tabs (PRD 08 CAT-FR-36): which categories and quick groups the
@@ -109,27 +110,32 @@
         saved.length ? saved : tabs.map((t, i) => ({ ...t, sortOrder: i })),
       );
       await invalidateCatalog(queryClient, businessId);
-      toast.success('POS tabs saved');
+      toast.success(m.catalog_pos_saved());
     } catch (failure) {
-      toast.error("Couldn't save the tabs", { description: toPresentedError(failure).message });
+      toast.error(m.catalog_pos_save_failed(), {
+        description: toPresentedError(failure).message,
+      });
     } finally {
       saving = false;
     }
   }
 </script>
 
-<svelte:head><title>POS layout · Menu · {catalog.businessName}</title></svelte:head>
+<svelte:head
+  ><title
+    >{m.catalog_head({ page: m.catalog_tab_pos_layout(), business: catalog.businessName })}</title
+  ></svelte:head
+>
 
 <div class="flex min-w-0 flex-col gap-5">
   <p class="max-w-2xl text-sm text-muted-foreground">
-    The tabs across the top of the POS, left to right. Staff see these on every till; the same order
-    shows when you edit from the POS.
+    {m.catalog_pos_lead()}
   </p>
 
   {#if failed}
     <ErrorState
       level={2}
-      title="Couldn't load the POS tabs"
+      title={m.catalog_pos_load_failed()}
       message={toPresentedError(layout.error ?? categories.error ?? groups.error).message}
       onRetry={() => {
         void layout.refetch();
@@ -140,7 +146,7 @@
     />
   {:else if !ready}
     <div aria-busy="true">
-      <span class="sr-only">Loading POS tabs…</span>
+      <span class="sr-only">{m.catalog_pos_loading()}</span>
       <div class="flex flex-col divide-y border-y">
         {#each Array.from({ length: 5 }, (_, i) => i) as i (i)}
           <div class="flex h-14 items-center gap-3">
@@ -154,32 +160,32 @@
   {:else if entries.length === 0 && hidden.length === 0}
     <StateNotice
       icon="pos"
-      title="No tabs to arrange yet"
-      body="Tabs come from your categories. Add a category and it appears here."
+      title={m.catalog_pos_none_title()}
+      body={m.catalog_pos_none_body()}
       href="{catalog.base}/categories?new=1"
-      action={access.editCategories ? 'Add a category' : undefined}
+      action={access.editCategories ? m.catalog_add_a_category() : undefined}
     />
   {:else}
     {#if isDefault}
       <p class="flex items-start gap-2 text-sm text-muted-foreground">
         <Icon name="info" class="mt-0.5 shrink-0" />
-        <span>No custom layout yet: the POS shows every visible category in category order.</span>
+        <span>{m.catalog_pos_default()}</span>
       </p>
     {/if}
     <section aria-labelledby="pos-tabs-title" class="flex flex-col gap-2">
-      <h2 id="pos-tabs-title" class="text-sm font-medium">On the POS</h2>
+      <h2 id="pos-tabs-title" class="text-sm font-medium">{m.catalog_pos_on()}</h2>
       {#if entries.length === 0}
         <p class="border-y py-4 text-sm text-muted-foreground">
-          No tabs. Add at least one below, or the POS has nothing to show.
+          {m.catalog_pos_no_tabs()}
         </p>
       {:else}
         <div class="border-y">
           <ReorderList
             items={entries}
             key={(e) => ref(e)}
-            label={(e) => names.get(ref(e)) ?? 'Deleted tab'}
+            label={(e) => names.get(ref(e)) ?? m.catalog_pos_deleted_tab()}
             onReorder={(next) => (entries = next)}
-            listLabel="POS tabs, left to right"
+            listLabel={m.catalog_pos_list_label()}
             disabled={!access.editPosLayout || saving}
             class="divide-y"
           >
@@ -193,18 +199,21 @@
                 <span
                   class="min-w-0 flex-1 truncate font-medium {name
                     ? ''
-                    : 'text-muted-foreground line-through'}">{name ?? 'Deleted'}</span
+                    : 'text-muted-foreground line-through'}">{name ?? m.catalog_deleted()}</span
                 >
                 {#if !name}
-                  <Badge tone="warning">Removed on save</Badge>
+                  <Badge tone="warning">{m.catalog_pos_removed_on_save()}</Badge>
                 {:else}
-                  <Badge tone="outline">{entry.type === 'group' ? 'Quick group' : 'Category'}</Badge
+                  <Badge tone="outline"
+                    >{entry.type === 'group'
+                      ? m.catalog_pos_quick_group()
+                      : m.catalog_col_category()}</Badge
                   >
                 {/if}
                 {#if access.editPosLayout}
                   <IconButton
                     icon="minus"
-                    label="Take {name ?? 'this tab'} off the POS"
+                    label={name ? m.catalog_pos_take_off({ name }) : m.catalog_pos_take_off_this()}
                     onclick={() => (entries = entries.filter((e) => ref(e) !== ref(entry)))}
                   />
                 {/if}
@@ -217,16 +226,20 @@
 
     {#if hidden.length > 0}
       <section aria-labelledby="pos-hidden-title" class="flex flex-col gap-2 pt-4">
-        <h2 id="pos-hidden-title" class="text-sm font-medium">Not on the POS</h2>
+        <h2 id="pos-hidden-title" class="text-sm font-medium">{m.catalog_pos_not_on()}</h2>
         <ul class="divide-y border-y">
           {#each hidden as option (ref(option))}
             <li class="flex min-h-14 items-center gap-3 py-1.5">
               <span class="min-w-0 flex-1 truncate text-muted-foreground">{option.name}</span>
-              <Badge tone="outline">{option.type === 'group' ? 'Quick group' : 'Category'}</Badge>
+              <Badge tone="outline"
+                >{option.type === 'group'
+                  ? m.catalog_pos_quick_group()
+                  : m.catalog_col_category()}</Badge
+              >
               {#if access.editPosLayout}
                 <IconButton
                   icon="plus"
-                  label="Add {option.name} to the POS"
+                  label={m.catalog_pos_add_to({ name: option.name })}
                   onclick={() =>
                     (entries = [
                       ...entries,
@@ -248,21 +261,21 @@
       <div
         class="sticky bottom-24 z-20 mt-6 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-2 pl-4 shadow-lg md:bottom-4"
         role="region"
-        aria-label="Unsaved POS tabs"
+        aria-label={m.catalog_pos_unsaved()}
       >
         <p class="mr-auto text-sm font-medium">
-          {changed ? 'The tabs changed' : 'Save to keep this order even as categories change'}
+          {changed ? m.catalog_pos_changed() : m.catalog_pos_save_to_keep()}
         </p>
         {#if changed}
           <Button
             variant="ghost"
             size="sm"
             disabled={saving}
-            onclick={() => (entries = savedEntries)}>Undo</Button
+            onclick={() => (entries = savedEntries)}>{m.common_undo()}</Button
           >
         {/if}
         <Button size="sm" loading={saving} disabled={entries.length === 0} onclick={save}
-          >{saving ? 'Saving…' : 'Save tabs'}</Button
+          >{saving ? m.common_saving() : m.catalog_pos_save_tabs()}</Button
         >
       </div>
     {/if}

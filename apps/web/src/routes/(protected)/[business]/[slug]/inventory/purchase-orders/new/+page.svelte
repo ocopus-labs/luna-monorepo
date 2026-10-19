@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Button, Icon } from '@ocopus/ui';
   import { page } from '$app/state';
+  import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import PoForm from '$lib/inventory/PoForm.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
@@ -27,7 +28,8 @@
 </script>
 
 <svelte:head
-  ><title>New purchase order · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head
+  ><title>{m.inv_new_po_title()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
+  ></svelte:head
 >
 
 {#if !p || !access}
@@ -40,14 +42,14 @@
         size="sm"
         href={`${p.tenant}/inventory/purchase-orders`}
         class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="arrow-left" size={16} />Purchase orders</Button
+        ><Icon name="arrow-left" size={16} />{m.inv_purchase_orders_back()}</Button
       >
       <div class="flex flex-col gap-1">
         <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          New purchase order
+          {m.inv_new_po_title()}
         </h1>
         <p class="text-[0.875rem] leading-6 text-muted-foreground">
-          Save it as a draft to finish later, or send it when it’s ready.
+          {m.inv_new_po_lead()}
         </p>
       </div>
     </header>
@@ -58,11 +60,11 @@
         <StateNotice
           icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
           title={access.reason === 'feature_disabled'
-            ? 'Inventory is turned off'
-            : 'Only a manager can raise a purchase order'}
+            ? m.inv_off_title()
+            : m.inv_new_po_forbidden()}
           body={access.reason === 'feature_disabled'
-            ? 'Turn on Inventory in Settings → Features to order stock.'
-            : 'Ask a manager or the owner to order it.'}
+            ? m.inv_po_off_body()
+            : m.inv_new_po_forbidden_body()}
         />
       {/if}
     {:else}

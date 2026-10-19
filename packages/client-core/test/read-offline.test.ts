@@ -41,6 +41,7 @@ const context: BusinessContext = {
     featureGraceExpiresAt: null,
     gst: true,
     fyStartMonth: 4,
+    staffLanguage: null,
     palette: 'luna',
   },
   role: 'staff',

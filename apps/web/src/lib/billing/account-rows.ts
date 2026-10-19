@@ -7,6 +7,7 @@ import {
 } from '@ocopus/client-core';
 import type { IconName } from '@ocopus/ui';
 import { billingDate, paise, typeIcon } from './copy';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * pa21 rows as plain values, so every state is unit-tested: the status pill,
@@ -25,14 +26,17 @@ export function accountRowView(row: AccountBillingRow, now: Date = new Date()): 
   const status = billingStatusView(row, now);
   let next: AccountRowView['next'] = null;
   if (row.entitled === 'trial' && row.trialEndsAt) {
-    next = { label: 'Trial ends', date: billingDate(row.trialEndsAt) };
+    next = { label: m.billing_row_trial_ends(), date: billingDate(row.trialEndsAt) };
   } else if (row.entitled === 'comp' && row.compUntil) {
-    next = { label: 'Free until', date: billingDate(row.compUntil) };
+    next = { label: m.billing_row_free_until(), date: billingDate(row.compUntil) };
   } else if (row.status === 'past_due' && row.pastDueEndsAt) {
-    next = { label: 'Access until', date: billingDate(row.pastDueEndsAt) };
+    next = { label: m.billing_row_access_until(), date: billingDate(row.pastDueEndsAt) };
   } else if (row.currentPeriodEnd && row.entitled === 'paid') {
     next = {
-      label: row.cancelAtPeriodEnd || row.status === 'canceled' ? 'Ends' : 'Renews',
+      label:
+        row.cancelAtPeriodEnd || row.status === 'canceled'
+          ? m.billing_row_ends()
+          : m.billing_row_renews(),
       date: billingDate(row.currentPeriodEnd),
     };
   }
@@ -40,12 +44,13 @@ export function accountRowView(row: AccountBillingRow, now: Date = new Date()): 
     icon: typeIcon(row.type),
     status,
     next,
-    price: row.monthlyPaise > 0 ? paise(row.monthlyPaise, row.currency) : 'Free',
+    price: row.monthlyPaise > 0 ? paise(row.monthlyPaise, row.currency) : m.billing_price_free(),
     pending:
       row.pendingPlan && (row.pendingPlanEffectiveAt ?? row.currentPeriodEnd)
-        ? `Changes to ${row.pendingPlan.displayName} on ${billingDate(
-            (row.pendingPlanEffectiveAt ?? row.currentPeriodEnd) as string,
-          )}`
+        ? m.billing_changes_to_on({
+            plan: row.pendingPlan.displayName,
+            date: billingDate((row.pendingPlanEffectiveAt ?? row.currentPeriodEnd) as string),
+          })
         : null,
   };
 }
@@ -59,20 +64,29 @@ export function trialLine(trial: AccountTrial): { text: string; available: boole
   if (trial.used && trial.businessName && trial.endsAt) {
     return {
       text: trial.ended
-        ? `used on ${trial.businessName}, ended ${billingDate(trial.endsAt)}.`
-        : `on ${trial.businessName}, ends ${billingDate(trial.endsAt)}.`,
+        ? m.billing_trial_used_ended({
+            business: trial.businessName,
+            date: billingDate(trial.endsAt),
+          })
+        : m.billing_trial_on_ends({
+            business: trial.businessName,
+            date: billingDate(trial.endsAt),
+          }),
       available: false,
     };
   }
-  if (trial.used) return { text: 'already used.', available: false };
+  if (trial.used) return { text: m.billing_trial_already_used(), available: false };
   if (trial.available) {
     return {
-      text: `available. Your next business starts with ${trial.trialDays} days of ${trial.trialPlanName}.`,
+      text: m.billing_trial_available({ days: trial.trialDays, plan: trial.trialPlanName ?? '' }),
       available: true,
     };
   }
   if (trial.reason) {
-    return { text: `not available. ${TRIAL_INELIGIBLE_COPY[trial.reason]}`, available: false };
+    return {
+      text: m.billing_trial_not_available({ reason: TRIAL_INELIGIBLE_COPY[trial.reason] }),
+      available: false,
+    };
   }
   return null;
 }

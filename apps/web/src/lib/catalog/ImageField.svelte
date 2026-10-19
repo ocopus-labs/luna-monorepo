@@ -8,6 +8,7 @@
   } from '@ocopus/client-core';
   import { Button, FileButton, Icon, Spinner } from '@ocopus/ui';
   import { browserStaffClient } from '$lib/session/staff';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * An item photo (CAT-FR-12/13): picked, re-encoded in the browser as a WebP
@@ -33,7 +34,7 @@
     if (!file) return;
     error = null;
     if (!(PROFILE_IMAGE_TYPES as readonly string[]).includes(file.type)) {
-      error = 'Choose a JPEG, PNG or WebP image.';
+      error = m.catalog_image_type();
       return;
     }
     busy = true;
@@ -41,7 +42,7 @@
     try {
       const webp = await compressToWebp(file);
       if (webp.size > PROFILE_IMAGE_MAX_BYTES) {
-        error = 'Image must be under 5 MB.';
+        error = m.catalog_image_size();
         return;
       }
       value = await uploadCatalogImage(browserStaffClient(), webp);
@@ -59,9 +60,13 @@
     class="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted text-muted-foreground"
   >
     {#if busy}
-      <Spinner label="Uploading photo" />
+      <Spinner label={m.catalog_uploading_photo_label()} />
     {:else if value}
-      <img src={value} alt="Photo of {name || 'this item'}" class="size-full object-cover" />
+      <img
+        src={value}
+        alt={name ? m.catalog_photo_of({ name }) : m.catalog_photo_of_this_item()}
+        class="size-full object-cover"
+      />
     {:else}
       <Icon name="image" variant="duotone" size={24} />
     {/if}
@@ -76,17 +81,17 @@
           size="sm"
           aria-describedby={hintId}
         >
-          {value ? 'Replace photo' : 'Upload photo'}
+          {value ? m.catalog_replace_photo() : m.catalog_upload_photo()}
         </FileButton>
         {#if value}
           <Button variant="ghost" size="sm" disabled={busy} onclick={() => (value = null)}
-            >Remove</Button
+            >{m.common_remove()}</Button
           >
         {/if}
       </div>
     {/if}
     <p id={hintId} class="text-sm text-muted-foreground">
-      JPEG, PNG or WebP. We resize it to 1600 px before it uploads.
+      {m.catalog_photo_hint()}
     </p>
     {#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
   </div>

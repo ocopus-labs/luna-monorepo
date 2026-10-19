@@ -114,7 +114,7 @@
       <div class="flex justify-between" data-receipt-points>
         <dt class="text-muted-foreground">
           Points redeemed{receipt.pointsRedeemed > 0
-            ? ` (${formatPoints(receipt.pointsRedeemed)})`
+            ? ` (${formatPoints(receipt.pointsRedeemed, { locale: 'en-IN' })})`
             : ''}
         </dt>
         <dd class="tabular-nums">−{m(receipt.pointsDiscountMinor)}</dd>

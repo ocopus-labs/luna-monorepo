@@ -8,6 +8,7 @@ import {
   type SegmentRules,
 } from '@ocopus/client-core';
 import type { BadgeTone } from '@ocopus/ui';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * Campaign words (customers-brief §5.6-5.7): status with the word beside the
@@ -25,19 +26,20 @@ export type CampaignStatus =
   | 'paused'
   | 'cancelled';
 
-const STATUS: Record<CampaignStatus, { label: string; tone: BadgeTone }> = {
-  draft: { label: 'Draft', tone: 'neutral' },
-  scheduled: { label: 'Scheduled', tone: 'info' },
-  sending: { label: 'Sending', tone: 'primary' },
-  sent: { label: 'Sent', tone: 'success' },
-  partially_failed: { label: 'Partially failed', tone: 'warning' },
-  failed: { label: 'Failed', tone: 'destructive' },
-  paused: { label: 'Paused', tone: 'warning' },
-  cancelled: { label: 'Cancelled', tone: 'outline' },
+const STATUS: Record<CampaignStatus, { label: () => string; tone: BadgeTone }> = {
+  draft: { label: m.campaigns_status_draft, tone: 'neutral' },
+  scheduled: { label: m.campaigns_status_scheduled, tone: 'info' },
+  sending: { label: m.campaigns_status_sending, tone: 'primary' },
+  sent: { label: m.campaigns_status_sent, tone: 'success' },
+  partially_failed: { label: m.campaigns_status_partially_failed, tone: 'warning' },
+  failed: { label: m.campaigns_status_failed, tone: 'destructive' },
+  paused: { label: m.campaigns_status_paused, tone: 'warning' },
+  cancelled: { label: m.campaigns_status_cancelled, tone: 'outline' },
 };
 
 export function campaignStatus(status: string): { label: string; tone: BadgeTone } {
-  return STATUS[status as CampaignStatus] ?? { label: status, tone: 'neutral' };
+  const s = STATUS[status as CampaignStatus];
+  return s ? { label: s.label(), tone: s.tone } : { label: status, tone: 'neutral' };
 }
 
 /** Statuses that will not change again. */
@@ -55,8 +57,8 @@ export function statusDetail(c: CampaignView, timezone: string): string | null {
     }
     case 'paused':
       return c.resumeAt
-        ? `resumes ${formatDateTime(c.resumeAt, { timeZone: timezone })}`
-        : 'until resumed';
+        ? m.campaigns_detail_resumes({ time: formatDateTime(c.resumeAt, { timeZone: timezone }) })
+        : m.campaigns_detail_until_resumed();
     default:
       return null;
   }
@@ -67,15 +69,15 @@ export function pauseReason(c: CampaignView, timezone: string): string {
   const at = c.resumeAt ? formatDateTime(c.resumeAt, { timeZone: timezone }) : null;
   switch (c.pausedReason) {
     case 'FEATURE_DISABLED':
-      return 'Campaigns were turned off for this business. Nothing more goes out until you resume it.';
+      return m.campaigns_pause_feature_disabled();
     case 'CAMPAIGN_DAILY_CAP_REACHED':
-      return `Today’s email limit is used up. It carries on ${at ?? 'tomorrow'} with the people still waiting.`;
+      return at ? m.campaigns_pause_daily_cap_at({ time: at }) : m.campaigns_pause_daily_cap();
     case 'CAMPAIGN_OUTSIDE_SEND_WINDOW':
-      return `The send window closed. It carries on ${at ?? 'when it opens'}.`;
+      return at ? m.campaigns_pause_window_at({ time: at }) : m.campaigns_pause_window();
     case 'MAIL_QUOTA_PAUSED':
-      return `Our email provider paused sending. Nobody was skipped; it carries on ${at ?? 'shortly'}.`;
+      return at ? m.campaigns_pause_quota_at({ time: at }) : m.campaigns_pause_quota();
     default:
-      return 'Paused.';
+      return m.campaigns_pause_other();
   }
 }
 
@@ -91,14 +93,14 @@ export function exclusionRows(
   frequency: { count: number; days: number } | null,
 ) {
   return [
-    { id: 'noConsent', label: 'No email consent', value: e.noConsent },
-    { id: 'unsubscribed', label: 'Unsubscribed', value: e.unsubscribed },
-    { id: 'noEmail', label: 'No email address', value: e.noEmail },
+    { id: 'noConsent', label: m.campaigns_excl_no_consent(), value: e.noConsent },
+    { id: 'unsubscribed', label: m.campaigns_excl_unsubscribed(), value: e.unsubscribed },
+    { id: 'noEmail', label: m.campaigns_excl_no_email(), value: e.noEmail },
     {
       id: 'frequencyCap',
       label: frequency
-        ? `Contacted ${frequency.count === 1 ? 'once' : `${frequency.count} times`} in ${frequency.days} days`
-        : 'Contacted recently',
+        ? m.campaigns_excl_contacted({ count: frequency.count, days: frequency.days })
+        : m.campaigns_excl_contacted_recently(),
       value: e.frequencyCap,
     },
   ];
@@ -112,20 +114,29 @@ export function rulesInWords(
 ): string {
   const parts: string[] = [];
   if (rules.minOrders)
-    parts.push(`${formatCount(rules.minOrders)}+ order${rules.minOrders === 1 ? '' : 's'}`);
-  if (rules.minSpend) parts.push(`spent ${formatMoney(rules.minSpend, currency)}+`);
+    parts.push(
+      m.campaigns_rule_min_orders({
+        count: rules.minOrders,
+        shown: formatCount(rules.minOrders),
+      }),
+    );
+  if (rules.minSpend)
+    parts.push(m.campaigns_rule_min_spend({ amount: formatMoney(rules.minSpend, currency) }));
   if (rules.lastVisitDays) {
     parts.push(
       rules.lastVisitDays === 1
-        ? 'visited today'
-        : `visited in the last ${rules.lastVisitDays} days`,
+        ? m.campaigns_rule_visited_today()
+        : m.campaigns_rule_visited_days({ days: rules.lastVisitDays }),
     );
   }
   if (rules.tags?.length)
-    parts.push(`${rules.tags.length === 1 ? 'tag' : 'tags'} ${rules.tags.join(', ')}`);
-  if (rules.status === 'inactive') parts.push('inactive');
-  if (rules.tierId) parts.push(`tier ${tierName?.(rules.tierId) ?? 'set'}`);
-  return parts.length ? parts.join(' · ') : 'All active customers';
+    parts.push(m.campaigns_rule_tags({ count: rules.tags.length, tags: rules.tags.join(', ') }));
+  if (rules.status === 'inactive') parts.push(m.campaigns_rule_inactive());
+  if (rules.tierId) {
+    const tier = tierName?.(rules.tierId) ?? null;
+    parts.push(tier !== null ? m.campaigns_rule_tier({ name: tier }) : m.campaigns_rule_tier_set());
+  }
+  return parts.length ? parts.join(' · ') : m.campaigns_all_active();
 }
 
 /** "10:00–21:00". */
@@ -146,6 +157,6 @@ export function wallClockOf(
 
 /** `HH:mm` → minutes, or null. */
 export function minutesOf(hhmm: string): number | null {
-  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm);
-  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 }

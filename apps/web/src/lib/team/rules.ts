@@ -1,5 +1,6 @@
 import { isOwnerRole, manageRefusal, type TeamRefusal } from '@ocopus/domain/browser';
 import type { TeamMember } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
 import type { TeamAccess } from './access';
 
 /**
@@ -23,11 +24,11 @@ export interface MemberActions {
   readonly lastOwner: boolean;
 }
 
-const REFUSAL_WORDS: Record<TeamRefusal, string> = {
-  TEAM_SELF_EDIT: "You can't change your own role or access.",
-  TEAM_TARGET_SENIOR: 'They rank above you here.',
-  TEAM_OWNER_REQUIRED: 'Only an owner can change a manager.',
-  TEAM_OWNER_FIXED: 'An owner has every permission. Change their role to narrow it.',
+const REFUSAL_WORDS: Record<TeamRefusal, () => string> = {
+  TEAM_SELF_EDIT: m.team_err_self_edit,
+  TEAM_TARGET_SENIOR: m.team_err_target_senior,
+  TEAM_OWNER_REQUIRED: m.team_err_owner_required,
+  TEAM_OWNER_FIXED: m.team_err_owner_fixed,
 };
 
 export function memberActions(
@@ -61,7 +62,7 @@ export function memberActions(
     remove: access.remove && !own && may('remove'),
     leave: own && access.leave,
     resetPin: access.pinReset && !own && may('status'),
-    reason: !write || own ? null : refusal ? REFUSAL_WORDS[refusal] : null,
+    reason: !write || own ? null : refusal ? REFUSAL_WORDS[refusal]() : null,
     lastOwner,
   };
 }

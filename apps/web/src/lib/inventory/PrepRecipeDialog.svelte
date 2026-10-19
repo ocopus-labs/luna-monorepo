@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lineProblemText } from '$lib/catalog/recipe/line-problem';
   import {
     ApiError,
     entryUnitsFor,
@@ -8,7 +9,6 @@
     inUnit,
     invalidatePurchasing,
     lineDraftFrom,
-    lineProblem,
     purchasingKeys,
     qtyForWire,
     recipeLineBody,
@@ -26,6 +26,7 @@
   import { Alert, Button, ConfirmDialog, Dialog, Skeleton, toast } from '@ocopus/ui';
   import RecipeLines from '$lib/catalog/recipe/RecipeLines.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
+  import { m } from '@ocopus/i18n/messages';
   import QtyUnitField from './QtyUnitField.svelte';
 
   /**
@@ -104,22 +105,20 @@
   function validate(): boolean {
     const e: Record<number, string> = {};
     lines.forEach((l, i) => {
-      const p = lineProblem(l);
+      const p = lineProblemText(l);
       if (p) e[i] = p;
     });
     errors = e;
     const y = yieldQty.trim();
     yieldError =
-      !/^\d+(\.\d{1,3})?$/.test(y) || (toMilli(y) ?? 0n) <= 0n
-        ? 'Enter how much one batch makes.'
-        : null;
+      !/^\d+(\.\d{1,3})?$/.test(y) || (toMilli(y) ?? 0n) <= 0n ? m.inv_prep_err_yield() : null;
     return Object.keys(e).length === 0 && !yieldError;
   }
 
   async function save(remove = false) {
     if (busy) return;
     if (!remove && !lines.length) {
-      error = 'Add at least one ingredient, or remove the recipe.';
+      error = m.inv_prep_err_no_lines();
       return;
     }
     if (!remove && !validate()) return;
@@ -132,7 +131,11 @@
         lines: remove ? [] : lines.map(recipeLineBody),
       });
       await invalidatePurchasing(queryClient, businessId);
-      toast.success(remove ? `${item.name}’s recipe removed` : `${item.name}’s recipe saved`);
+      toast.success(
+        remove
+          ? m.inv_prep_toast_removed({ name: item.name })
+          : m.inv_prep_toast_saved({ name: item.name }),
+      );
       removeOpen = false;
       open = false;
     } catch (e) {
@@ -140,7 +143,7 @@
         const d = (e.details ?? {}) as { lineIndex?: unknown; field?: unknown };
         if (typeof d.lineIndex === 'number') {
           errors = { ...errors, [d.lineIndex]: e.message };
-          error = 'Fix the marked row.';
+          error = m.inv_fix_marked_row();
         } else if (d.field === 'yieldUnit' || d.field === 'yieldQty') {
           yieldError = e.message;
         } else error = e.code === 'RECIPE_CYCLE' ? e.message : toPresentedError(e).message;
@@ -155,16 +158,13 @@
   <Dialog.Content class="max-w-2xl">
     <div class="flex flex-col gap-5">
       <Dialog.Header>
-        <Dialog.Title>{item.name}: batch recipe</Dialog.Title>
-        <Dialog.Description>
-          What one batch is made from. Producing a batch takes this from stock and puts the actual
-          yield on the shelf.
-        </Dialog.Description>
+        <Dialog.Title>{m.inv_prep_recipe_title({ name: item.name })}</Dialog.Title>
+        <Dialog.Description>{m.inv_prep_recipe_lead()}</Dialog.Description>
       </Dialog.Header>
 
       <SectionView
         state={recipeSection}
-        noun="the recipe"
+        noun={m.inv_noun_the_recipe()}
         level={3}
         onRetry={() => recipeQ.refetch()}
         retrying={recipeQ.isFetching}
@@ -180,13 +180,15 @@
           {#if readOnly}
             <p class="text-sm text-foreground tabular-nums">
               {r
-                ? `One batch makes ${formatQuantity(r.yieldBase, item.baseUnit, item.displayUnit)}`
-                : 'No recipe yet.'}
+                ? m.inv_prep_one_batch_makes_qty({
+                    qty: formatQuantity(r.yieldBase, item.baseUnit, item.displayUnit),
+                  })
+                : m.inv_prep_no_recipe()}
             </p>
           {:else}
             <div class="max-w-sm">
               <QtyUnitField
-                label="One batch makes"
+                label={m.inv_prep_one_batch_makes()}
                 bind:qty={yieldQty}
                 bind:unit={yieldUnit}
                 {units}
@@ -198,15 +200,20 @@
 
           <section aria-labelledby="made-h" class="flex flex-col gap-2">
             <div class="flex items-baseline justify-between gap-3">
-              <h3 id="made-h" class="text-sm font-medium text-foreground">Made from</h3>
+              <h3 id="made-h" class="text-sm font-medium text-foreground">
+                {m.inv_prep_made_from()}
+              </h3>
               {#if seeCost && r?.batchCost}
                 <span class="text-sm text-muted-foreground tabular-nums"
-                  >{formatMoney(r.batchCost, currency)} a batch · {unitCostLabel(
-                    r.plannedUnitCostBase ?? null,
-                    item.displayUnit,
-                    item.baseUnit,
-                    currency,
-                  )}</span
+                  >{m.inv_prep_batch_cost({
+                    amount: formatMoney(r.batchCost, currency),
+                    unitCost: unitCostLabel(
+                      r.plannedUnitCostBase ?? null,
+                      item.displayUnit,
+                      item.baseUnit,
+                      currency,
+                    ),
+                  })}</span
                 >
               {/if}
             </div>
@@ -214,17 +221,15 @@
               bind:lines
               {businessId}
               {currency}
-              label="{item.name} ingredients"
+              label={m.inv_prep_ingredients_of({ name: item.name })}
               {readOnly}
               {seeCost}
               {errors}
-              emptyText={readOnly
-                ? 'No ingredients yet.'
-                : 'No ingredients yet. Add what goes into one batch.'}
+              emptyText={readOnly ? m.inv_prep_no_ingredients() : m.inv_prep_no_ingredients_add()}
             />
             {#if seeCost && r && !readOnly}
               <p class="text-xs text-muted-foreground">
-                Costs are at today’s average and update when you save.
+                {m.inv_prep_costs_note()}
               </p>
             {/if}
           </section>
@@ -236,16 +241,16 @@
       <Dialog.Footer class="sm:justify-between">
         {#if !readOnly && r}
           <Button variant="destructive-ghost" onclick={() => (removeOpen = true)}
-            >Remove recipe</Button
+            >{m.inv_prep_remove_recipe()}</Button
           >
         {:else}<span></span>{/if}
         <span class="flex gap-2 max-sm:flex-col-reverse">
           <Button variant="outline" onclick={() => (open = false)}
-            >{readOnly ? 'Close' : 'Cancel'}</Button
+            >{readOnly ? m.common_close() : m.common_cancel()}</Button
           >
           {#if !readOnly}
             <Button loading={busy} disabled={recipeQ.isPending} onclick={() => save()}
-              >Save recipe</Button
+              >{m.inv_prep_save_recipe()}</Button
             >
           {/if}
         </span>
@@ -256,9 +261,9 @@
 
 <ConfirmDialog
   bind:open={removeOpen}
-  title="Remove {item.name}’s recipe?"
-  description="It can’t be produced until it has a recipe again. Stock and past batches stay."
-  confirmLabel="Remove"
+  title={m.inv_prep_remove_title({ name: item.name })}
+  description={m.inv_prep_remove_desc()}
+  confirmLabel={m.common_remove()}
   tone="destructive"
   {busy}
   onConfirm={() => save(true)}

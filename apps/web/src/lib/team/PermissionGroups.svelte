@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Switch, cn } from '@ocopus/ui';
   import type { PermissionGroupView } from './permissions';
 
@@ -39,7 +40,7 @@
       >
         {group.label}
         <span class="text-[0.8125rem] font-normal text-muted-foreground tabular-nums"
-          >{on} of {group.rows.length}</span
+          >{m.team_perm_count({ on, total: group.rows.length })}</span
         >
       </h3>
       <ul class="flex flex-col divide-y border-y">
@@ -50,12 +51,12 @@
             <div class="flex min-w-0 flex-1 flex-col">
               <span id="perm-{row.key}" class="text-[0.875rem] text-foreground">
                 {row.label}
-                {#if !isOn}<span class="ml-1.5 text-[0.75rem] text-muted-foreground">Revoked</span
+                {#if !isOn}<span class="ml-1.5 text-[0.75rem] text-muted-foreground">{m.team_perm_revoked()}</span
                   >{/if}
               </span>
               {#if !canGrant}
                 <span class="text-[0.75rem] text-muted-foreground"
-                  >You don’t have this yourself</span
+                  >{m.team_perm_not_held()}</span
                 >
               {:else if row.description}
                 <span class="text-[0.75rem] leading-5 text-muted-foreground">{row.description}</span

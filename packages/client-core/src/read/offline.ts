@@ -1,3 +1,4 @@
+import type { StaffLanguage } from '@ocopus/domain/browser';
 import type { UiCapabilityId, UiCapabilitySet, CapabilityReason } from '@ocopus/domain/browser';
 import type { BusinessContext, BusinessPlanSummary } from '../business/context';
 import { assertPersistable } from '../query/classes';
@@ -151,6 +152,8 @@ export interface PersistedContext {
     readonly gst: boolean;
     readonly fyStartMonth: number;
     readonly palette: string | null;
+    /** Default staff language (i18n PR 5); absent in older snapshots. */
+    readonly staffLanguage?: StaffLanguage | null;
   };
   readonly role: string;
   readonly tier: string;
@@ -189,6 +192,7 @@ export function toPersistedContext(context: BusinessContext): PersistedContext {
       gst: b.gst,
       fyStartMonth: b.fyStartMonth,
       palette: b.palette ?? null,
+      staffLanguage: b.staffLanguage,
     },
     role: context.role,
     tier: context.tier,
@@ -228,7 +232,11 @@ export function fromPersistedContext(p: PersistedContext): BusinessContext {
     graceExpiresAt: null,
   } as unknown as BusinessPlanSummary;
   return {
-    business: { ...p.business, palette: (p.business.palette ?? undefined) as never },
+    business: {
+      ...p.business,
+      palette: (p.business.palette ?? undefined) as never,
+      staffLanguage: p.business.staffLanguage ?? null,
+    },
     role: p.role,
     tier: p.tier as BusinessContext['tier'],
     graceActive: p.graceActive,

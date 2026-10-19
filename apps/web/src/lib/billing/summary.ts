@@ -11,6 +11,7 @@ import {
 } from '@ocopus/client-core';
 import { METRIC_COPY, billingDate, gstSuffix, paise, planPrice } from './copy';
 import { tierFeatures } from './plan-features';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * pa22 as plain values (platform-admin §4), so every state is unit-tested:
@@ -27,11 +28,11 @@ export interface SummaryFact {
 
 /** What the plan includes, as one phrase ("2 team members, 300 bills a month"). */
 export function planIncludes(plan: Plan): string {
-  return USAGE_METRICS.map((m) => {
-    const limit = plan.limits[USAGE_METRIC_LIMIT[m]];
+  return USAGE_METRICS.map((metric) => {
+    const limit = plan.limits[USAGE_METRIC_LIMIT[metric]];
     return limit.kind === 'not-included'
       ? null
-      : METRIC_COPY[m].limit(limit.kind === 'unlimited' ? null : limit.max);
+      : METRIC_COPY[metric].limit(limit.kind === 'unlimited' ? null : limit.max);
   })
     .filter(Boolean)
     .join(', ');
@@ -69,59 +70,70 @@ export function summaryFacts(
 
   if (b.status === 'on_hold') {
     list.push({
-      label: 'Payment',
-      value: `Renewals of ${b.billedPlan.displayName} stopped after failed charges`,
+      label: m.billing_fact_payment(),
+      value: m.billing_fact_renewals_stopped({ plan: b.billedPlan.displayName }),
     });
-    list.push({ label: 'Now', value: 'Free plan; paid features are read-only' });
+    list.push({ label: m.billing_fact_now(), value: m.billing_fact_now_free() });
     if (b.graceExpiresAt) {
-      list.push({ label: 'Read-only until', value: billingDate(b.graceExpiresAt) });
+      list.push({ label: m.billing_fact_read_only_until(), value: billingDate(b.graceExpiresAt) });
     }
   } else if (b.status === 'past_due') {
-    list.push({ label: 'Payment', value: 'The last charge failed' });
+    list.push({ label: m.billing_fact_payment(), value: m.billing_fact_last_failed() });
     if (b.pastDueEndsAt) {
-      list.push({ label: 'Full access until', value: billingDate(b.pastDueEndsAt) });
+      list.push({ label: m.billing_fact_full_access_until(), value: billingDate(b.pastDueEndsAt) });
     }
   } else if (b.entitled === 'trial' && b.trialEndsAt) {
     const approved = b.razorpay?.checkout?.state === 'authorized' ? b.razorpay.checkout : null;
     const approvedPlan = approved
       ? (plans.find((p) => p.slug === approved.planSlug)?.name ?? approved.planSlug)
       : null;
-    list.push({ label: 'Trial ends', value: billingDate(b.trialEndsAt) });
+    list.push({ label: m.billing_fact_trial_ends(), value: billingDate(b.trialEndsAt) });
     if (approved && approvedPlan) {
       list.push({
-        label: 'Then',
-        value: `${approvedPlan} on AutoPay, first debit ${billingDate(approved.firstChargeAt ?? b.trialEndsAt)}`,
+        label: m.billing_fact_then(),
+        value: m.billing_fact_then_autopay({
+          plan: approvedPlan,
+          date: billingDate(approved.firstChargeAt ?? b.trialEndsAt),
+        }),
       });
     } else {
-      list.push({ label: 'Then', value: 'Free, unless you choose a plan' });
-      list.push({ label: 'Card', value: 'Not needed for the trial' });
+      list.push({ label: m.billing_fact_then(), value: m.billing_fact_then_free_choose() });
+      list.push({ label: m.billing_fact_card(), value: m.billing_fact_card_not_needed() });
     }
   } else if (b.entitled === 'comp' && b.compUntil) {
-    list.push({ label: 'Free until', value: billingDate(b.compUntil) });
-    list.push({ label: 'Then', value: 'Free, unless you choose a plan' });
+    list.push({ label: m.billing_fact_free_until(), value: billingDate(b.compUntil) });
+    list.push({ label: m.billing_fact_then(), value: m.billing_fact_then_free_choose() });
   } else if (b.cancelAtPeriodEnd && end) {
-    list.push({ label: 'Ends on', value: end });
-    list.push({ label: 'Then', value: 'Free, unless you keep the plan' });
+    list.push({ label: m.billing_fact_ends_on(), value: end });
+    list.push({ label: m.billing_fact_then(), value: m.billing_fact_then_free_keep() });
   } else if (b.pendingPlan && b.pendingPlanEffectiveAt) {
     list.push({
-      label: 'Scheduled',
-      value: `Changes to ${b.pendingPlan.displayName} on ${billingDate(b.pendingPlanEffectiveAt)}`,
+      label: m.billing_fact_scheduled(),
+      value: m.billing_changes_to_on({
+        plan: b.pendingPlan.displayName,
+        date: billingDate(b.pendingPlanEffectiveAt),
+      }),
     });
-    if (start && end) list.push({ label: 'This period', value: `${start} – ${end}` });
+    if (start && end)
+      list.push({ label: m.billing_fact_this_period(), value: `${start} – ${end}` });
   } else if (b.hasPaidSubscription) {
     if (end) {
       list.push({
-        label: b.gateway === 'razorpay' ? 'Next debit' : 'Renews on',
+        label: b.gateway === 'razorpay' ? m.billing_fact_next_debit() : m.billing_fact_renews_on(),
         value: end,
       });
     }
-    if (start && end) list.push({ label: 'This period', value: `${start} – ${end}` });
+    if (start && end)
+      list.push({ label: m.billing_fact_this_period(), value: `${start} – ${end}` });
   }
 
   if (free && current) {
-    list.push({ label: 'Includes', value: planIncludes(current) });
+    list.push({ label: m.billing_fact_includes(), value: planIncludes(current) });
     if (b.trialIneligibleReason && b.status !== 'on_hold') {
-      list.push({ label: 'No free trial', value: TRIAL_INELIGIBLE_COPY[b.trialIneligibleReason] });
+      list.push({
+        label: m.billing_fact_no_trial(),
+        value: TRIAL_INELIGIBLE_COPY[b.trialIneligibleReason],
+      });
     }
     const next =
       plans.find((p) => p.sortOrder > current.sortOrder && !isFreePlan(p) && !p.contactSales) ??
@@ -129,20 +141,29 @@ export function summaryFacts(
     if (next) {
       const suffix = gstSuffix(gst);
       list.push({
-        label: `${next.name} adds`,
-        value: `${planAdds(next, businessType)}, for ${planPrice(next)} a month${suffix ? ` ${suffix}` : ''}`,
+        label: m.billing_fact_adds({ plan: next.name }),
+        value: suffix
+          ? m.billing_fact_adds_value_gst({
+              adds: planAdds(next, businessType),
+              price: planPrice(next),
+              gst: suffix,
+            })
+          : m.billing_fact_adds_value({
+              adds: planAdds(next, businessType),
+              price: planPrice(next),
+            }),
       });
     }
   } else if (b.hasPaidSubscription && b.status !== 'on_hold') {
     if (b.gateway === 'razorpay') {
       list.push({
-        label: 'Pays with',
+        label: m.billing_fact_pays_with(),
         value: b.razorpay?.mandateMasked
-          ? `${b.razorpay.mandateMasked}, AutoPay`
-          : 'AutoPay through Razorpay',
+          ? m.billing_fact_mandate_autopay({ mandate: b.razorpay.mandateMasked })
+          : m.billing_fact_autopay_razorpay(),
       });
     } else {
-      list.push({ label: 'Billed by', value: 'Dodo Payments' });
+      list.push({ label: m.billing_fact_billed_by(), value: 'Dodo Payments' });
     }
   }
   return list;
@@ -167,10 +188,10 @@ function checkoutNote(b: BusinessBilling, now = Date.now()): string {
   if (b.entitled === 'trial' && b.trialEndsAt) {
     const end = new Date(b.trialEndsAt).getTime();
     return end - now >= TRIAL_START_MIN_MS
-      ? `Approve AutoPay now; the first debit is on ${billingDate(b.trialEndsAt)}, when the trial ends.`
-      : 'Billing starts today; the trial ends.';
+      ? m.billing_checkout_note_trial({ date: billingDate(b.trialEndsAt) })
+      : m.billing_checkout_note_today_trial();
   }
-  return 'Pay by UPI AutoPay or card. Billing starts today.';
+  return m.billing_checkout_note();
 }
 
 /** What one plan card offers this business, in words (pa22, §4). */
@@ -183,51 +204,58 @@ export function planChoice(b: BusinessBilling, plan: Plan, plans: readonly Plan[
   const currentOrder =
     plans.find((p) => p.slug === (b.hasPaidSubscription ? b.billedPlan : b.plan).slug)?.sortOrder ??
     0;
-  const move = plan.sortOrder > currentOrder ? `Upgrade to ${plan.name}` : `Switch to ${plan.name}`;
+  const move =
+    plan.sortOrder > currentOrder
+      ? m.billing_upgrade_to({ plan: plan.name })
+      : m.billing_switch_to({ plan: plan.name });
 
   let label = move;
   let note: string | null = null;
   switch (action.kind) {
     case 'current':
       note = provisional
-        ? `Where this business goes${provisionalAt ? ` after ${billingDate(provisionalAt)}` : ''}, unless you choose a plan.`
-        : 'This business is on this plan.';
+        ? provisionalAt
+          ? m.billing_choice_where_goes_after({ date: billingDate(provisionalAt) })
+          : m.billing_choice_where_goes()
+        : m.billing_choice_on_plan();
       break;
     case 'checkout':
       label =
         b.entitled === 'trial' && b.plan.slug === plan.slug
-          ? `Keep ${plan.name}`
-          : `Choose ${plan.name}`;
+          ? m.billing_keep_plan({ plan: plan.name })
+          : m.billing_choose_plan({ plan: plan.name });
       note = checkoutNote(b);
       break;
     case 'upgrade':
-      label = `Upgrade to ${plan.name}`;
-      note = 'Starts now. The difference for this period is charged now.';
+      label = m.billing_upgrade_to({ plan: plan.name });
+      note = m.billing_choice_upgrade_note();
       break;
     case 'downgrade':
-      label = `Switch to ${plan.name}`;
-      note = end ? `From ${end}, the next billing date.` : 'From the next billing date.';
+      label = m.billing_switch_to({ plan: plan.name });
+      note = end ? m.billing_choice_from_date({ date: end }) : m.billing_choice_from_next();
       break;
     case 'cancel':
-      label = `Move to ${plan.name}`;
-      note = end ? `At the end of this period, ${end}.` : 'At the end of this period.';
+      label = m.billing_move_to({ plan: plan.name });
+      note = end ? m.billing_choice_end_period_date({ date: end }) : m.billing_choice_end_period();
       break;
     case 'scheduled':
       note = action.effectiveAt
-        ? `Changes to ${plan.name} on ${billingDate(action.effectiveAt)}.`
-        : `Moves to ${plan.name}${end ? ` on ${end}` : ' when this period ends'}.`;
+        ? m.billing_changes_to_on_dot({ plan: plan.name, date: billingDate(action.effectiveAt) })
+        : end
+          ? m.billing_moves_to_on({ plan: plan.name, date: end })
+          : m.billing_moves_to_period_end({ plan: plan.name });
       break;
     case 'contact':
-      label = 'Talk to us';
-      note = 'Custom pricing for groups, franchises and integrations.';
+      label = m.billing_talk_to_us();
+      note = m.billing_contact_note();
       break;
     case 'soon':
       // The why is said once above the cards (`plansNotice`); the trial
       // card adds when the trial runs to.
-      label = 'Upgrades open soon';
+      label = m.billing_upgrades_soon();
       note =
         b.entitled === 'trial' && b.plan.slug === plan.slug && provisionalAt
-          ? `Your trial runs until ${billingDate(provisionalAt)}, then Free.`
+          ? m.billing_trial_runs_until({ date: billingDate(provisionalAt) })
           : null;
       break;
     case 'blocked':
@@ -239,10 +267,10 @@ export function planChoice(b: BusinessBilling, plan: Plan, plans: readonly Plan[
     marked,
     badge: marked
       ? b.entitled === 'trial'
-        ? 'On trial'
+        ? m.billing_badge_on_trial()
         : b.entitled === 'comp'
-          ? 'Free for now'
-          : 'Current plan'
+          ? m.billing_badge_free_now()
+          : m.billing_badge_current()
       : null,
     label,
     note,
@@ -265,13 +293,11 @@ export function plansNotice(
   const yearlyClosed = interval === 'yearly' && paid.every((p) => p.priceYearly === null);
   // A business already paying keeps its billing; only say "nothing is
   // charged" where nothing is.
-  const free = b.hasPaidSubscription ? '' : ' Nothing is charged until then.';
+  const free = !b.hasPaidSubscription;
   if (soon && yearlyClosed) {
-    return `Paid plans go on sale soon, with our new payment provider, and yearly billing opens then too.${free}`;
+    return free ? m.billing_notice_soon_yearly_free() : m.billing_notice_soon_yearly();
   }
-  if (soon) return `Paid plans go on sale soon, with our new payment provider.${free}`;
-  if (yearlyClosed) {
-    return 'Yearly billing opens with our new payment provider. Until then every plan is billed monthly.';
-  }
+  if (soon) return free ? m.billing_notice_soon_free() : m.billing_notice_soon();
+  if (yearlyClosed) return m.billing_notice_yearly_closed();
   return null;
 }

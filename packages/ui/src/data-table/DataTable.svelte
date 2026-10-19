@@ -7,6 +7,7 @@
     observeElementRect,
   } from '@tanstack/virtual-core';
   import type { Snippet } from 'svelte';
+  import { m } from '@ocopus/i18n/messages';
   import Button from '../button/Button.svelte';
   import Checkbox from '../checkbox/Checkbox.svelte';
   import ErrorState from '../error-state/ErrorState.svelte';
@@ -90,7 +91,7 @@
     model,
     label,
     status = 'data',
-    errorMessage = "Couldn't load this.",
+    errorMessage,
     onRetry,
     retrying = false,
     empty,
@@ -247,7 +248,7 @@
   {#if id === SELECT_COLUMN_ID}
     <Checkbox
       data-row-select
-      aria-label="Select {nameOf(row)}"
+      aria-label={m.ui_datatable_select_row({ name: nameOf(row) })}
       checked={row.getIsSelected()}
       indeterminate={row.getIsSomeSelected()}
       disabled={!row.getCanSelect()}
@@ -258,7 +259,9 @@
       <IconButton
         icon="chevron-right"
         size="sm"
-        label="{row.getIsExpanded() ? 'Collapse' : 'Expand'} {nameOf(row)}"
+        label={row.getIsExpanded()
+          ? m.ui_datatable_collapse_row({ name: nameOf(row) })
+          : m.ui_datatable_expand_row({ name: nameOf(row) })}
         aria-expanded={row.getIsExpanded()}
         class={cn('size-8 transition-transform', row.getIsExpanded() && 'rotate-90')}
         onclick={() => row.toggleExpanded()}
@@ -269,7 +272,9 @@
       <IconButton
         icon="chevron-right"
         size="sm"
-        label="{row.getIsExpanded() ? 'Collapse' : 'Expand'} group {String(cell.getValue())}"
+        label={row.getIsExpanded()
+          ? m.ui_datatable_collapse_group({ name: String(cell.getValue()) })
+          : m.ui_datatable_expand_group({ name: String(cell.getValue()) })}
         aria-expanded={row.getIsExpanded()}
         class={cn('size-8 transition-transform', row.getIsExpanded() && 'rotate-90')}
         onclick={() => row.toggleExpanded()}
@@ -335,15 +340,15 @@
               <span></span>
             {:else if h.column.id === SELECT_COLUMN_ID}
               <Checkbox
-                aria-label="Select all rows on this page"
+                aria-label={m.ui_datatable_select_page()}
                 checked={table.getIsAllPageRowsSelected()}
                 indeterminate={table.getIsSomePageRowsSelected()}
                 onCheckedChange={(on) => table.toggleAllPageRowsSelected(on)}
               />
             {:else if h.column.id === EXPAND_COLUMN_ID}
-              <span class="sr-only">Expand</span>
+              <span class="sr-only">{m.ui_datatable_expand()}</span>
             {:else if h.column.id === ACTIONS_COLUMN_ID}
-              <span class="sr-only">Actions</span>
+              <span class="sr-only">{m.ui_datatable_actions()}</span>
             {:else}
               <DataTableColumnHeader
                 header={h}
@@ -368,7 +373,7 @@
 
   {#if status === 'loading'}
     <div aria-busy="true">
-      <span class="sr-only">Loading {label}…</span>
+      <span class="sr-only">{m.ui_datatable_loading({ label })}</span>
       <div class="w-full min-w-0 overflow-x-hidden" aria-hidden="true">
         <table class="w-full border-collapse text-sm">
           <thead class="border-b">
@@ -414,8 +419,8 @@
   {:else if status === 'error'}
     <ErrorState
       level={2}
-      title="Couldn't load {label.toLowerCase()}"
-      message={errorMessage}
+      title={m.ui_datatable_error_title({ label: label.toLowerCase() })}
+      message={errorMessage ?? m.ui_datatable_error_message()}
       {onRetry}
       {retrying}
       class="items-start text-left"
@@ -431,10 +436,12 @@
           <Icon name="search" variant="duotone" size={24} />
         </span>
         <div class="flex flex-col gap-1">
-          <h2 class="text-lg font-semibold tracking-tight">Nothing matches these filters</h2>
-          <p class="text-sm text-muted-foreground">Change or clear them to see every row.</p>
+          <h2 class="text-lg font-semibold tracking-tight">{m.ui_datatable_no_results_title()}</h2>
+          <p class="text-sm text-muted-foreground">{m.ui_datatable_no_results_body()}</p>
         </div>
-        <Button variant="outline" onclick={() => model.resetFilters()}>Clear filters</Button>
+        <Button variant="outline" onclick={() => model.resetFilters()}
+          >{m.ui_datatable_clear_filters()}</Button
+        >
       </div>
     {/if}
   {:else if status === 'empty' || noRows}
@@ -511,15 +518,15 @@
     <div
       class="sticky bottom-24 z-20 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2 pl-4 shadow-lg md:bottom-4"
       role="region"
-      aria-label="Selected rows"
+      aria-label={m.ui_datatable_selected_rows()}
       data-selection-bar
     >
       <p class="mr-auto text-sm font-medium tabular-nums" aria-live="polite">
-        {model.selectedCount} selected
+        {m.ui_datatable_selected_count({ count: model.selectedCount })}
       </p>
       {#if model.canSelectAllMatching && model.selectedCount < model.total}
         <Button variant="ghost" size="sm" onclick={() => model.selectAllMatching()}>
-          Select all {model.total}
+          {m.ui_datatable_select_all_count({ count: model.total })}
         </Button>
       {/if}
       {@render selectionBar?.({
@@ -528,7 +535,9 @@
         rows: model.selectedRows,
         clear: () => model.clearSelection(),
       })}
-      <Button variant="ghost" size="sm" onclick={() => model.clearSelection()}>Clear</Button>
+      <Button variant="ghost" size="sm" onclick={() => model.clearSelection()}
+        >{m.common_clear()}</Button
+      >
     </div>
   {/if}
 </div>

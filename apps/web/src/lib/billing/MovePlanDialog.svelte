@@ -7,6 +7,7 @@
   } from '@ocopus/client-core';
   import { Button, Dialog, Field, RadioGroup, toast } from '@ocopus/ui';
   import FormAlert from '$lib/auth/FormAlert.svelte';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * "Move this plan to…" (platform-admin §3.2, pa21): once, before the comp
@@ -37,7 +38,8 @@
       .map((b) => ({ value: b.businessId, label: b.name })),
   );
   const primaryName = $derived(
-    businesses.find((b) => b.businessId === primaryBusinessId)?.name ?? 'this business',
+    businesses.find((b) => b.businessId === primaryBusinessId)?.name ??
+      m.billing_move_this_business(),
   );
 
   let choice = $state('');
@@ -46,16 +48,16 @@
 
   async function move() {
     if (!choice) {
-      error = 'Choose the business that should keep the plan.';
+      error = m.billing_move_choose_error();
       return;
     }
     busy = true;
     error = null;
     try {
       await moveMigratedPlan(client, choice);
-      const name = options.find((o) => o.value === choice)?.label ?? 'that business';
-      toast.success(`${planName} moved to ${name}`, {
-        description: `${primaryName} stays on ${planName} for free until the comp period ends.`,
+      const name = options.find((o) => o.value === choice)?.label ?? m.billing_move_that_business();
+      toast.success(m.billing_move_done({ plan: planName, business: name }), {
+        description: m.billing_move_done_desc({ primary: primaryName, plan: planName }),
       });
       open = false;
       onMoved();
@@ -70,24 +72,25 @@
 <Dialog.Root bind:open onOpenChange={(next) => next && ((error = null), (choice = ''))}>
   <Dialog.Content>
     <Dialog.Header>
-      <Dialog.Title>Move {planName} to another business</Dialog.Title>
+      <Dialog.Title>{m.billing_move_title({ plan: planName })}</Dialog.Title>
       <Dialog.Description>
-        The plan and its billing move to the business you choose. {primaryName} then stays on
-        {planName} for free until the comp period ends. You can do this once.
+        {m.billing_move_desc({ primary: primaryName, plan: planName })}
       </Dialog.Description>
     </Dialog.Header>
     {#if options.length === 0}
-      <p class="text-sm text-muted-foreground">None of your other businesses can take the plan.</p>
+      <p class="text-sm text-muted-foreground">{m.billing_move_none()}</p>
     {:else}
       <Field.Root>
-        <Field.Label>Business</Field.Label>
+        <Field.Label>{m.billing_move_business()}</Field.Label>
         <RadioGroup {options} bind:value={choice} variant="card" />
       </Field.Root>
     {/if}
     <FormAlert message={error} />
     <Dialog.Footer>
-      <Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
-      <Button loading={busy} disabled={options.length === 0} onclick={move}>Move the plan</Button>
+      <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+      <Button loading={busy} disabled={options.length === 0} onclick={move}
+        >{m.billing_move_submit()}</Button
+      >
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>

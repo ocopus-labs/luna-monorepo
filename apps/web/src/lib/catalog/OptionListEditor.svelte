@@ -2,6 +2,7 @@
   import type { OptionDraft } from '@ocopus/validation';
   import { Button, Checkbox, Field, IconButton, Input, MoneyInput, ReorderList } from '@ocopus/ui';
   import { rowKey } from './row-key';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * One list of options (sizes, add-ons, a modifier group's choices): name,
@@ -32,8 +33,8 @@
     pickOne = false,
     errors = {},
     disabled = false,
-    addLabel = 'Add option',
-    example = 'Name',
+    addLabel,
+    example,
   }: Props = $props();
 
   function add() {
@@ -56,15 +57,15 @@
   {#if options.length > 0}
     <div class="flex gap-2 text-xs font-medium text-muted-foreground" aria-hidden="true">
       <span class="w-11 shrink-0"></span>
-      <span class="min-w-0 flex-1">Name</span>
-      <span class="w-32 shrink-0 sm:w-36">Extra price</span>
-      {#if pickOne}<span class="w-16 shrink-0 text-center">Default</span>{/if}
+      <span class="min-w-0 flex-1">{m.common_name()}</span>
+      <span class="w-32 shrink-0 sm:w-36">{m.catalog_opt_extra_price()}</span>
+      {#if pickOne}<span class="w-16 shrink-0 text-center">{m.catalog_opt_default()}</span>{/if}
       <span class="w-11 shrink-0"></span>
     </div>
     <ReorderList
       items={options}
       key={rowKey}
-      label={(o) => o.name || 'new option'}
+      label={(o) => o.name || m.catalog_opt_new_option()}
       onReorder={(next) => (options = next)}
       listLabel={label}
       {disabled}
@@ -75,12 +76,21 @@
         <div class="flex items-start gap-2 py-1.5">
           <div class="w-11 shrink-0">{@render handle()}</div>
           <Field.Root invalid={!!nameError} class="min-w-0 flex-1 gap-1">
-            <Field.Label class="sr-only">{label} {index + 1} name</Field.Label>
-            <Input bind:value={item.name} placeholder={example} maxlength={100} {disabled} />
+            <Field.Label class="sr-only"
+              >{m.catalog_opt_row_name({ list: label, n: index + 1 })}</Field.Label
+            >
+            <Input
+              bind:value={item.name}
+              placeholder={example ?? m.common_name()}
+              maxlength={100}
+              {disabled}
+            />
             {#if nameError}<Field.Error>{nameError}</Field.Error>{/if}
           </Field.Root>
           <Field.Root invalid={!!priceError} class="w-32 shrink-0 gap-1 sm:w-36">
-            <Field.Label class="sr-only">{label} {index + 1} extra price</Field.Label>
+            <Field.Label class="sr-only"
+              >{m.catalog_opt_row_price({ list: label, n: index + 1 })}</Field.Label
+            >
             <MoneyInput bind:value={item.price} {currency} {disabled} />
             {#if priceError}<Field.Error>{priceError}</Field.Error>{/if}
           </Field.Root>
@@ -92,13 +102,17 @@
                 {disabled}
               />
               <Field.Label class="sr-only"
-                >Default: {item.name || `option ${index + 1}`}</Field.Label
+                >{m.catalog_opt_default_for({
+                  name: item.name || m.catalog_opt_option_n({ n: index + 1 }),
+                })}</Field.Label
               >
             </Field.Root>
           {/if}
           <IconButton
             icon="trash"
-            label="Remove {item.name || `option ${index + 1}`}"
+            label={m.catalog_remove_named({
+              name: item.name || m.catalog_opt_option_n({ n: index + 1 }),
+            })}
             onclick={() => remove(index)}
             class="shrink-0"
             {disabled}
@@ -111,7 +125,7 @@
   {#if !disabled}
     <div>
       <Button variant="ghost" size="sm" class="-ml-2" onclick={add}>
-        {addLabel}
+        {addLabel ?? m.catalog_add_option()}
       </Button>
     </div>
   {/if}

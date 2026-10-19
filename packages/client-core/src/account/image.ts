@@ -1,3 +1,5 @@
+import { m } from '@ocopus/i18n/messages';
+
 /**
  * Profile photo preparation (PRD 01 AUTH-FR-23, Q18/Q70): the picked file is
  * checked before anything is sent, then re-encoded in the browser as a WebP
@@ -11,9 +13,9 @@ export const PROFILE_IMAGE_MAX_EDGE = 1600;
 /** `null` when the file may be uploaded, otherwise the message for the field. */
 export function validateImageFile(file: { type: string; size: number }): string | null {
   if (!(PROFILE_IMAGE_TYPES as readonly string[]).includes(file.type)) {
-    return 'Choose a JPEG, PNG or WebP image.';
+    return m.account_cc_image_type();
   }
-  if (file.size > PROFILE_IMAGE_MAX_BYTES) return 'Choose an image of 5 MB or less.';
+  if (file.size > PROFILE_IMAGE_MAX_BYTES) return m.account_cc_image_size();
   return null;
 }
 

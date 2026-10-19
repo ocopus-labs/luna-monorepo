@@ -8,7 +8,8 @@
     type RazorpaySubscriptionResponse,
   } from '@ocopus/client-core';
   import { Alert, Button, Dialog, Icon, Spinner } from '@ocopus/ui';
-  import { AUTOPAY_DECLINED, approveAutopay } from './autopay';
+  import { approveAutopay, autopayDeclined } from './autopay';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The step before Razorpay opens (WEB-RZP-01/-02): what the owner is about
@@ -62,7 +63,7 @@
   $effect(() => {
     if (open) {
       step = initialStep;
-      failure = initialStep === 'failed' ? AUTOPAY_DECLINED : null;
+      failure = initialStep === 'failed' ? autopayDeclined() : null;
       fallbackUrl = null;
     }
   });
@@ -124,7 +125,7 @@
   }
 
   function declineTest() {
-    failure = AUTOPAY_DECLINED;
+    failure = autopayDeclined();
     step = 'failed';
   }
 </script>
@@ -146,16 +147,16 @@
       <Dialog.Header>
         <Dialog.Title>
           {#if step === 'failed'}
-            AutoPay wasn’t approved
+            {m.billing_autopay_not_approved()}
           {:else if step === 'unverified'}
-            We couldn’t confirm that approval
+            {m.billing_autopay_unverified()}
           {:else}
-            {session.planName} for {businessName}
+            {m.billing_autopay_plan_for({ plan: session.planName, business: businessName })}
           {/if}
         </Dialog.Title>
         <Dialog.Description>
           {#if step === 'failed' || step === 'unverified'}
-            {businessName} stays on its current plan unless Razorpay confirms the payment.
+            {m.billing_autopay_stays({ business: businessName })}
           {:else}
             {copy.approval}
           {/if}
@@ -163,29 +164,38 @@
       </Dialog.Header>
 
       {#if step === 'review' || step === 'failed'}
-        <dl class="flex flex-col divide-y border-y text-sm" aria-label="What you’re approving">
+        <dl
+          class="flex flex-col divide-y border-y text-sm"
+          aria-label={m.billing_autopay_approving()}
+        >
           <div class="flex items-baseline justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">{session.planName} plan</dt>
+            <dt class="text-muted-foreground">
+              {m.billing_autopay_plan_line({ plan: session.planName })}
+            </dt>
             <dd class="tabular-nums">{rupees(session.pricePaise)}</dd>
           </div>
           <div class="flex items-baseline justify-between gap-4 py-3">
+            <!-- i18n-ignore-start -->
             <dt class="text-muted-foreground">GST {rate}%</dt>
+            <!-- i18n-ignore-end -->
             <dd class="tabular-nums">{rupees(session.taxPaise)}</dd>
           </div>
           <div class="flex items-baseline justify-between gap-4 py-3">
             <dt class="font-medium text-foreground">
-              AutoPay, {session.interval === 'year' ? 'every year' : 'every month'}
+              {session.interval === 'year'
+                ? m.billing_autopay_every_year()
+                : m.billing_autopay_every_month()}
             </dt>
             <dd class="font-semibold tabular-nums">{rupees(session.amountPaise)}</dd>
           </div>
           <div class="flex items-baseline justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Starts</dt>
+            <dt class="text-muted-foreground">{m.billing_autopay_starts()}</dt>
             <dd>{copy.firstDebit}</dd>
           </div>
         </dl>
         <p class="flex items-start gap-2 text-xs leading-5 text-muted-foreground">
           <Icon name="lock" size={16} class="mt-0.5 shrink-0" />
-          Pay with UPI AutoPay or a card through Razorpay. A GST tax invoice is emailed after each debit.
+          {m.billing_autopay_how()}
         </p>
       {/if}
 
@@ -197,9 +207,7 @@
         <div class="flex items-center gap-3 border-y py-5 text-sm" role="status" aria-live="polite">
           <Spinner label={null} />
           <span>
-            {step === 'waiting'
-              ? 'Finish in the Razorpay window. Approve the AutoPay in your UPI app or with your card’s OTP.'
-              : 'Confirming your approval…'}
+            {step === 'waiting' ? m.billing_autopay_waiting() : m.billing_autopay_confirming()}
           </span>
         </div>
       {/if}
@@ -208,45 +216,49 @@
         <div
           class="flex flex-col gap-3 border-y py-4 text-sm"
           role="group"
-          aria-label="Test approval"
+          aria-label={m.billing_autopay_test()}
         >
           <p class="flex items-start gap-2 text-muted-foreground">
             <Icon name="security" size={16} class="mt-0.5 shrink-0" />
-            Test mode: no real payment. Answer as the bank or UPI app would.
+            {m.billing_autopay_test_mode()}
           </p>
           <p class="font-medium text-foreground tabular-nums">
-            AutoPay {copy.recurring} · {copy.firstDebit}
+            {m.billing_autopay_test_line({ recurring: copy.recurring, first: copy.firstDebit })}
           </p>
         </div>
       {/if}
 
       <Dialog.Footer>
         {#if step === 'unverified'}
-          <Button onclick={() => (open = false)}>Close</Button>
+          <Button onclick={() => (open = false)}>{m.common_close()}</Button>
         {:else if step === 'test-approval'}
-          <Button variant="outline" onclick={declineTest}>Decline</Button>
-          <Button onclick={approveTest}>Approve AutoPay</Button>
+          <Button variant="outline" onclick={declineTest}>{m.billing_autopay_decline()}</Button>
+          <Button onclick={approveTest}>{m.billing_autopay_approve()}</Button>
         {:else if step === 'failed'}
-          <Button variant="outline" onclick={() => (open = false)}>Close</Button>
+          <Button variant="outline" onclick={() => (open = false)}>{m.common_close()}</Button>
           {#if fallbackUrl}
             <Button variant="outline" href={fallbackUrl}>
-              Continue on Razorpay <Icon name="arrow-up-right" size={16} />
+              {m.billing_autopay_continue_razorpay()}
+              <Icon name="arrow-up-right" size={16} />
             </Button>
           {/if}
-          <Button onclick={begin}><Icon name="refresh" size={16} /> Try again</Button>
+          <Button onclick={begin}><Icon name="refresh" size={16} /> {m.common_try_again()}</Button>
         {:else}
           {#if step === 'review' && gateway !== 'fake' && session.shortUrl}
             <Button variant="ghost" href={session.shortUrl}>
-              Use Razorpay’s page <Icon name="arrow-up-right" size={16} />
+              {m.billing_autopay_use_page()}
+              <Icon name="arrow-up-right" size={16} />
             </Button>
           {/if}
-          <Button variant="outline" disabled={busy} onclick={() => (open = false)}>Not now</Button>
+          <Button variant="outline" disabled={busy} onclick={() => (open = false)}
+            >{m.billing_not_now()}</Button
+          >
           <Button loading={busy} onclick={begin}>
             {step === 'confirming'
-              ? 'Confirming…'
+              ? m.billing_autopay_confirming_short()
               : busy
-                ? 'Waiting…'
-                : `Approve ${rupees(session.amountPaise)} AutoPay`}
+                ? m.billing_autopay_waiting_short()
+                : m.billing_autopay_approve_amount({ amount: rupees(session.amountPaise) })}
           </Button>
         {/if}
       </Dialog.Footer>

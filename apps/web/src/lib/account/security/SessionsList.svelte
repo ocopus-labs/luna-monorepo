@@ -7,6 +7,7 @@
     type StaffDeviceSession,
   } from '@ocopus/client-core';
   import { Badge, Button, Icon, type IconName } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Signed-in devices (PRD 01 AUTH-FR-21) as dense rows (design brief §5b):
@@ -31,10 +32,12 @@
   /** "Active 2 hours ago · Signed in 06/10/2026, 9:16 pm · Expires 13/10/2026". */
   function meta(s: StaffDeviceSession, isCurrent: boolean): string {
     const parts: string[] = [];
-    if (isCurrent) parts.push('Active now');
-    else if (s.updatedAt) parts.push(`Active ${formatRelative(s.updatedAt)}`);
-    if (s.createdAt) parts.push(`Signed in ${accountDateTime(s.createdAt)}`);
-    if (s.expiresAt) parts.push(`Expires ${accountDate(s.expiresAt)}`);
+    if (isCurrent) parts.push(m.account_sessions_active_now());
+    else if (s.updatedAt)
+      parts.push(m.account_sessions_active_when({ when: formatRelative(s.updatedAt) }));
+    if (s.createdAt)
+      parts.push(m.account_sessions_signed_in({ date: accountDateTime(s.createdAt) }));
+    if (s.expiresAt) parts.push(m.account_sessions_expires({ date: accountDate(s.expiresAt) }));
     return parts.join(' · ');
   }
 
@@ -46,7 +49,7 @@
   };
 </script>
 
-<ul class="flex flex-col divide-y border-y" aria-label="Signed-in devices">
+<ul class="flex flex-col divide-y border-y" aria-label={m.account_sessions_list()}>
   {#each rows as row (row.session.id)}
     {@const device = describeUserAgent(row.session.userAgent)}
     <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
@@ -61,8 +64,10 @@
       <div class="min-w-0 flex-1">
         <p class="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
           {device.label}
-          {#if row.current}<Badge tone="success">This device</Badge>{/if}
-          {#if row.session.impersonatedBy}<Badge tone="warning">Support access</Badge>{/if}
+          {#if row.current}<Badge tone="success">{m.account_sessions_this_device()}</Badge>{/if}
+          {#if row.session.impersonatedBy}<Badge tone="warning"
+              >{m.account_sessions_support()}</Badge
+            >{/if}
         </p>
         <p class="text-sm text-muted-foreground">
           {meta(row.session, row.current)}
@@ -70,16 +75,17 @@
       </div>
       {#if row.current}
         <Button variant="ghost" size="sm" loading={signingOut} onclick={onSignOutHere}>
-          <Icon name="logout" size={16} /> Sign out
+          <Icon name="logout" size={16} />
+          {m.account_sessions_sign_out()}
         </Button>
       {:else}
         <Button
           variant="ghost"
           size="sm"
-          aria-label="Sign out {device.label}"
+          aria-label={m.account_sessions_sign_out_aria({ device: device.label })}
           onclick={() => onRevoke(row.session, device.label)}
         >
-          Sign out
+          {m.account_sessions_sign_out()}
         </Button>
       {/if}
     </li>
@@ -88,7 +94,9 @@
 {#if all.length > 5}
   <div>
     <Button variant="ghost" size="sm" onclick={() => (showAll = !showAll)}>
-      {showAll ? 'Show fewer' : `Show all ${all.length} devices`}
+      {showAll
+        ? m.account_privacy_history_show_fewer()
+        : m.account_sessions_show_all({ count: String(all.length) })}
     </Button>
   </div>
 {/if}

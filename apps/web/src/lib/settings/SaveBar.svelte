@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Button, ConfirmDialog, toast } from '@ocopus/ui';
   import { beforeNavigate, goto } from '$app/navigation';
   import type { PageForms } from './form.svelte';
@@ -23,17 +24,20 @@
   const conflicts = $derived(forms.conflicts);
   const message = $derived.by(() => {
     if (conflicts.length > 0) {
-      return `Someone else saved ${conflicts.map((f) => f.label.toLowerCase()).join(' and ')} since you opened it. Reload that section to see their changes.`;
+      const sections = conflicts
+        .map((f) => f.label.toLowerCase())
+        .reduce((first, second) => m.settings_list_and({ first, second }));
+      return m.settings_save_conflict({ sections });
     }
     if (blockedReason) return blockedReason;
-    if (dirty) return 'You have unsaved changes.';
+    if (dirty) return m.settings_save_unsaved();
     return '';
   });
 
   async function save() {
     const ok = await forms.saveAll();
     if (ok) {
-      toast.success('Settings saved');
+      toast.success(m.settings_saved_toast());
       await onSaved?.();
     }
   }
@@ -80,7 +84,7 @@
       {message}
     </p>
     {#if dirty && !saving}
-      <Button variant="ghost" onclick={() => forms.discardAll()}>Discard</Button>
+      <Button variant="ghost" onclick={() => forms.discardAll()}>{m.common_discard()}</Button>
     {/if}
     <Button
       onclick={save}
@@ -88,17 +92,17 @@
       disabled={!dirty || saving || conflicts.length > 0}
       data-testid="settings-save"
     >
-      {saving ? 'Saving…' : 'Save changes'}
+      {saving ? m.common_saving() : m.settings_save_changes()}
     </Button>
   </div>
 {/if}
 
 <ConfirmDialog
   bind:open={leaving}
-  title="Leave without saving?"
-  description="Your changes on this page haven't been saved. If you leave now they're lost."
-  cancelLabel="Stay on this page"
-  confirmLabel="Discard and leave"
+  title={m.settings_leave_title()}
+  description={m.settings_leave_body()}
+  cancelLabel={m.settings_leave_stay()}
+  confirmLabel={m.settings_leave_discard()}
   tone="destructive"
   onConfirm={discardAndLeave}
   onCancel={() => (target = null)}

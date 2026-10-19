@@ -1,7 +1,8 @@
 import { unwrap, type Schema } from '@ocopus/contract';
 import { GSTIN_PATTERN, INDIAN_STATES } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
-import { formatDate } from '../format/date';
+import { m } from '@ocopus/i18n/messages';
+import { formatDate, uiDateLocale } from '../format/date';
 import { parseBusinessUsage, type BusinessUsageView, type Plan } from '../account/model';
 import { isFreePlan } from '../account/billing';
 import { queryKeys } from '../query/keys';
@@ -124,8 +125,10 @@ export type BillingDetailsField = keyof BillingDetailsFormValues;
 
 /** "Your GSTIN is registered in Karnataka; choose Karnataka." (as the API says it). */
 export function gstinStateMismatch(gstinStateCode: string): string {
-  const name = INDIAN_STATES.find((s) => s.gstCode === gstinStateCode)?.name ?? `state ${gstinStateCode}`;
-  return `Your GSTIN is registered in ${name}; choose ${name}.`;
+  const name =
+    INDIAN_STATES.find((s) => s.gstCode === gstinStateCode)?.name ??
+    m.billing_cc_form_state_code({ code: gstinStateCode });
+  return m.billing_cc_form_state_mismatch({ state: name });
 }
 
 /**
@@ -139,22 +142,22 @@ export function validateBillingDetailsForm(
 ): Partial<Record<BillingDetailsField, string>> {
   const e: Partial<Record<BillingDetailsField, string>> = {};
   const name = f.legalName.trim();
-  if (name && name.length < 2) e.legalName = 'Enter the name on your GST registration or PAN.';
+  if (name && name.length < 2) e.legalName = m.billing_cc_form_legal_name();
   const gstin = f.gstin.replace(/\s+/g, '').toUpperCase();
   if (gstin && !GSTIN_PATTERN.test(gstin)) {
-    e.gstin = 'A GSTIN is 15 characters, like 27AAPFU0939F1ZV.';
+    e.gstin = m.billing_cc_form_gstin();
   }
   if (!f.stateCode) {
-    e.stateCode = 'Choose the state the business is registered in.';
+    e.stateCode = m.billing_cc_form_state();
   } else if (gstin && !e.gstin && gstin.slice(0, 2) !== f.stateCode) {
     e.stateCode = gstinStateMismatch(gstin.slice(0, 2));
   }
   if (gstin && !f.addressLine1.trim()) {
-    e.addressLine1 = 'Enter the address on the GST registration. It goes on the tax invoice.';
+    e.addressLine1 = m.billing_cc_form_address();
   }
-  if (gstin && !f.city.trim()) e.city = 'Enter the city on the GST registration.';
+  if (gstin && !f.city.trim()) e.city = m.billing_cc_form_city();
   if (f.pincode.trim() && !/^[1-9]\d{5}$/.test(f.pincode.trim())) {
-    e.pincode = 'A pincode is six digits.';
+    e.pincode = m.billing_cc_form_pincode();
   }
   return e;
 }
@@ -299,21 +302,25 @@ export function mandateCopy(
   gstRatePercent: number,
   timeZone = 'Asia/Kolkata',
 ): MandateCopy {
-  const per = s.interval === 'year' ? 'a year' : 'a month';
-  const recurring = `${rupees(s.amountPaise)} ${per}`;
+  const amount = rupees(s.amountPaise);
+  const recurring =
+    s.interval === 'year' ? m.billing_cc_per_year({ amount }) : m.billing_cc_per_month({ amount });
+  const price = rupees(s.pricePaise);
   const breakdown =
     s.taxPaise > 0
-      ? `${rupees(s.pricePaise)} + ${gstRatePercent}% GST`
-      : `${rupees(s.pricePaise)}, GST included`;
+      ? m.billing_cc_breakdown_gst({ price, rate: String(gstRatePercent) })
+      : m.billing_cc_breakdown_gst_included({ price });
   const first = s.firstChargeAt
-    ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long', timeZone }).format(
+    ? new Intl.DateTimeFormat(uiDateLocale(), { day: 'numeric', month: 'long', timeZone }).format(
         new Date(s.firstChargeAt),
       )
     : null;
-  const firstDebit = first ? `First debit on ${first}` : 'First debit today';
+  const firstDebit = first
+    ? m.billing_cc_first_debit_on({ date: first })
+    : m.billing_cc_first_debit_today();
   const approval = first
-    ? `You’ll approve AutoPay of ${recurring} (${breakdown}). Nothing is charged until ${first}, when your trial ends. Your bank or UPI app tells you before each debit, and you can cancel any time.`
-    : `You’ll approve AutoPay of ${recurring} (${breakdown}), starting today. Your bank or UPI app tells you before each debit, and you can cancel any time.`;
+    ? m.billing_cc_approval_later({ recurring, breakdown, date: first })
+    : m.billing_cc_approval_today({ recurring, breakdown });
   return { recurring, breakdown, firstDebit, approval };
 }
 
@@ -391,23 +398,25 @@ export function billingStatusView(
   now: Date = new Date(),
 ): { label: string; tone: BillingTone } {
   const short = (iso: string) => formatDate(iso);
-  if (s.status === 'past_due') return { label: 'Payment failed', tone: 'destructive' };
-  if (s.status === 'on_hold') return { label: 'On hold', tone: 'destructive' };
+  if (s.status === 'past_due') {
+    return { label: m.billing_cc_status_payment_failed(), tone: 'destructive' };
+  }
+  if (s.status === 'on_hold') return { label: m.billing_cc_status_on_hold(), tone: 'destructive' };
   if (s.entitled === 'trial' && s.trialEndsAt) {
     const d = daysLeft(s.trialEndsAt, now);
-    return { label: `Trial · ${d} ${d === 1 ? 'day' : 'days'} left`, tone: 'info' };
+    return { label: m.billing_cc_status_trial_days_left({ count: d }), tone: 'info' };
   }
   if (s.entitled === 'comp' && s.compUntil) {
-    return { label: `Free until ${short(s.compUntil)}`, tone: 'info' };
+    return { label: m.billing_cc_status_free_until({ date: short(s.compUntil) }), tone: 'info' };
   }
   if (s.entitled === 'paid' && s.cancelAtPeriodEnd && s.currentPeriodEnd) {
-    return { label: `Cancels ${short(s.currentPeriodEnd)}`, tone: 'warning' };
+    return { label: m.billing_cc_status_cancels({ date: short(s.currentPeriodEnd) }), tone: 'warning' };
   }
   if (s.status === 'canceled' && s.entitled === 'paid' && s.currentPeriodEnd) {
-    return { label: `Ends ${short(s.currentPeriodEnd)}`, tone: 'warning' };
+    return { label: m.billing_cc_status_ends({ date: short(s.currentPeriodEnd) }), tone: 'warning' };
   }
-  if (s.entitled === 'paid') return { label: 'Active', tone: 'success' };
-  return { label: 'Free', tone: 'neutral' };
+  if (s.entitled === 'paid') return { label: m.billing_cc_status_active(), tone: 'success' };
+  return { label: m.billing_cc_status_free(), tone: 'neutral' };
 }
 
 export type BusinessPlanAction =
@@ -451,26 +460,26 @@ export function businessPlanAction(
   const current = b.hasPaidSubscription ? b.billedPlan : b.plan;
   const paid = b.hasPaidSubscription && b.entitled !== 'free';
   if (target.slug === current.slug && (paid || isFreePlan(target))) return { kind: 'current' };
-  if (!b.canManage) return { kind: 'blocked', reason: 'Only the owner can change the plan.' };
+  if (!b.canManage) return { kind: 'blocked', reason: m.billing_cc_blocked_owner_only() };
   // AutoPay already approved for a later start (trial conversion, D5).
   if (b.razorpay?.checkout?.state === 'authorized') {
     return {
       kind: 'blocked',
       reason:
         b.razorpay.checkout.planSlug === target.slug
-          ? 'AutoPay is approved for this plan; it starts when the trial ends.'
-          : 'AutoPay is already approved for this business; it starts when the trial ends.',
+          ? m.billing_cc_blocked_autopay_this_plan()
+          : m.billing_cc_blocked_autopay_business(),
     };
   }
   // Changing or cancelling an AutoPay (Razorpay) plan opens in phase C.
   if (paid && b.gateway === 'razorpay') {
     return {
       kind: 'blocked',
-      reason: 'Changing an AutoPay plan here opens soon. Email support and we’ll switch it for you.',
+      reason: m.billing_cc_blocked_autopay_change(),
     };
   }
   if (b.status === 'past_due' || b.status === 'on_hold') {
-    return { kind: 'blocked', reason: 'Update the payment method before changing plans.' };
+    return { kind: 'blocked', reason: m.billing_cc_blocked_past_due() };
   }
   if (b.pendingPlan && b.pendingPlan.slug === target.slug) {
     return { kind: 'scheduled', effectiveAt: b.pendingPlanEffectiveAt };
@@ -483,7 +492,7 @@ export function businessPlanAction(
   if (target.purchasable === false) return { kind: 'soon' };
   if (!paid) return { kind: 'checkout' };
   if (b.cancelAtPeriodEnd) {
-    return { kind: 'blocked', reason: 'Keep the plan first, then change it.' };
+    return { kind: 'blocked', reason: m.billing_cc_blocked_keep_first() };
   }
   const billed = plans.find((p) => p.slug === b.billedPlan.slug);
   // Unknown current price (a retired plan): treat a change as an upgrade, so
@@ -527,29 +536,29 @@ export function billingBanner(s: BannerInput, now: Date = new Date()): BillingBa
     return {
       kind: 'on-hold',
       tone: 'destructive',
-      title: 'The plan is on hold',
-      body: "We couldn't collect the payment, so this business is on the Free plan. Paid features are read-only for now.",
-      action: 'Choose a plan',
+      title: m.billing_cc_banner_on_hold_title(),
+      body: m.billing_cc_banner_on_hold_body(),
+      action: m.billing_cc_banner_choose_plan(),
     };
   }
   if (s.status === 'past_due') {
     return {
       kind: 'past-due',
       tone: 'destructive',
-      title: 'Payment failed',
+      title: m.billing_cc_status_payment_failed(),
       body: s.pastDueEndsAt
-        ? `Everything keeps working until ${date(s.pastDueEndsAt)}. Update the payment method to keep ${s.planName}.`
-        : `Update the payment method to keep ${s.planName}.`,
-      action: 'Update payment method',
+        ? m.billing_cc_banner_past_due_body_until({ date: date(s.pastDueEndsAt), plan: s.planName })
+        : m.billing_cc_banner_past_due_body({ plan: s.planName }),
+      action: m.billing_cc_banner_update_payment(),
     };
   }
   if (s.graceExpiresAt && Date.parse(s.graceExpiresAt) > now.getTime()) {
     return {
       kind: 'grace',
       tone: 'warning',
-      title: 'Some features are read-only',
-      body: `Features this plan doesn't include switch off on ${date(s.graceExpiresAt)}.`,
-      action: 'Choose a plan',
+      title: m.billing_cc_banner_grace_title(),
+      body: m.billing_cc_banner_grace_body({ date: date(s.graceExpiresAt) }),
+      action: m.billing_cc_banner_choose_plan(),
     };
   }
   if (s.entitled === 'trial' && s.trialEndsAt && daysLeft(s.trialEndsAt, now) <= 3) {
@@ -557,27 +566,28 @@ export function billingBanner(s: BannerInput, now: Date = new Date()): BillingBa
     return {
       kind: 'trial-ending',
       tone: 'info',
-      title: d <= 0 ? 'Your trial ends today' : `Your trial ends in ${d} ${d === 1 ? 'day' : 'days'}`,
-      body: `After ${date(s.trialEndsAt)} this business moves to the Free plan unless you choose a plan.`,
-      action: `Keep ${s.planName}`,
+      title:
+        d <= 0 ? m.billing_cc_banner_trial_today() : m.billing_cc_banner_trial_in({ count: d }),
+      body: m.billing_cc_banner_trial_body({ date: date(s.trialEndsAt) }),
+      action: m.billing_cc_banner_keep_plan_named({ plan: s.planName }),
     };
   }
   if (s.entitled === 'comp' && s.compUntil && daysLeft(s.compUntil, now) <= 14) {
     return {
       kind: 'comp-ending',
       tone: 'info',
-      title: `Free ${s.planName} ends ${date(s.compUntil)}`,
-      body: 'Choose a plan for this business to keep it, or it moves to the Free plan.',
-      action: `Keep ${s.planName}`,
+      title: m.billing_cc_banner_comp_title({ plan: s.planName, date: date(s.compUntil) }),
+      body: m.billing_cc_banner_comp_body(),
+      action: m.billing_cc_banner_keep_plan_named({ plan: s.planName }),
     };
   }
   if (s.cancelAtPeriodEnd && s.currentPeriodEnd && s.entitled === 'paid') {
     return {
       kind: 'cancel-scheduled',
       tone: 'warning',
-      title: `${s.planName} ends ${date(s.currentPeriodEnd)}`,
-      body: 'After that this business moves to the Free plan.',
-      action: 'Keep the plan',
+      title: m.billing_cc_banner_cancel_title({ plan: s.planName, date: date(s.currentPeriodEnd) }),
+      body: m.billing_cc_banner_cancel_body(),
+      action: m.billing_cc_banner_keep_the_plan(),
     };
   }
   return null;
@@ -707,9 +717,18 @@ export function accountRowBanner(row: AccountBillingRow, now: Date = new Date())
 
 export type TrialIneligibleReason = NonNullable<BusinessBilling['trialIneligibleReason']>;
 
-/** pa25 and pa21: why a business started on Free instead of the trial. */
+/**
+ * pa25 and pa21: why a business started on Free instead of the trial.
+ * Getters: each read is in the current UI language.
+ */
 export const TRIAL_INELIGIBLE_COPY: Readonly<Record<TrialIneligibleReason, string>> = {
-  trial_used: 'You have already used your free trial on another business.',
-  gstin_used: 'That GSTIN has already had a free trial.',
-  unverified_new_account: 'Verify your email first to get the free trial on your next business.',
+  get trial_used() {
+    return m.billing_cc_trial_used();
+  },
+  get gstin_used() {
+    return m.billing_cc_trial_gstin_used();
+  },
+  get unverified_new_account() {
+    return m.billing_cc_trial_unverified();
+  },
 };

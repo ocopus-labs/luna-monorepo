@@ -14,7 +14,10 @@
   import ModePicker from '$lib/device/ModePicker.svelte';
   import { PairError, canPairHere, pairThisDevice, setSharedMode } from '$lib/device/pairing';
   import type { SharedDeviceProfile } from '$lib/device/profile.svelte';
+  import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { bearerTransport } from '$lib/session/transport';
   import AppFrame from '$lib/shell/AppFrame.svelte';
   import Brand from '$lib/shell/Brand.svelte';
@@ -28,6 +31,8 @@
    */
   const appName = publicEnv().PUBLIC_APP_NAME;
   const supported = canPairHere();
+  /** The code's shape, not words: the same in every language. */
+  const CODE_EXAMPLE = 'ABCD-EFGH';
 
   /**
    * `abcdefgh` / `ABCD EFGH` → `ABCD-EFGH` while typing. A pasted or scanned
@@ -62,7 +67,7 @@
     if (busy) return;
     error = null;
     if (!normalizePairingCode(code)) {
-      error = 'A code has 8 letters and numbers, like ABCD-EFGH.';
+      error = m.device_pair_code_shape();
       return;
     }
     busy = true;
@@ -71,7 +76,7 @@
       mode = paired.mode;
     } catch (failure) {
       error =
-        failure instanceof PairError ? failure.message : "Couldn't pair this device. Try again.";
+        failure instanceof PairError ? failure.message : m.device_pair_failed();
     } finally {
       busy = false;
     }
@@ -85,43 +90,46 @@
       if (mode !== paired.mode) await setSharedMode(mode);
       await goto('/login?returnTo=%2Fstart', { replaceState: true });
     } catch {
-      saveError = "Couldn't save that. Try again, or continue and change it later.";
+      saveError = m.device_pair_save_failed();
     } finally {
       saving = false;
     }
   }
 </script>
 
-<svelte:head><title>Pair this device · {appName}</title></svelte:head>
+<svelte:head><title>{m.device_pair_page_title({ app: appName })}</title></svelte:head>
 
 <AppFrame class="px-6 py-6 sm:px-10 sm:py-8">
   <Brand name={appName} />
   <main class="flex flex-1 items-start justify-center pt-10 pb-6 sm:items-center sm:pt-0">
     <section aria-labelledby="pair-title" class="flex w-full max-w-md flex-col gap-6">
       {#if paired}
-        <Alert tone="success">Paired to {paired.business.name} as “{paired.name}”.</Alert>
+        <Alert tone="success"
+          >{m.device_pair_paired({ business: paired.business.name, name: paired.name })}</Alert
+        >
         <div class="flex flex-col gap-2">
           <h1
             id="pair-title"
             class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-balance text-foreground"
           >
-            What is this device for?
+            {m.device_pair_what_for()}
           </h1>
           <p id="pair-mode-lead" class="text-sm leading-6 text-pretty text-muted-foreground">
-            It opens on this screen for everyone who signs in here. What each person can do still
-            depends on their own role.
+            {m.device_pair_mode_lead()}
           </p>
         </div>
         <ModePicker
           modes={DEVICE_MODES}
           value={mode}
-          onValueChange={(m: AppMode) => (mode = m as DeviceMode)}
+          onValueChange={(next: AppMode) => (mode = next as DeviceMode)}
           disabled={saving}
           aria-labelledby="pair-title"
           aria-describedby="pair-mode-lead"
         />
         {#if saveError}<Alert tone="destructive">{saveError}</Alert>{/if}
-        <Button size="lg" block loading={saving} onclick={finish}>Continue to sign in</Button>
+        <Button size="lg" block loading={saving} onclick={finish}
+          >{m.device_pair_continue()}</Button
+        >
       {:else if !supported}
         <div class="flex flex-col gap-3">
           <span
@@ -134,37 +142,37 @@
             id="pair-title"
             class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground"
           >
-            Pair in the {appName} app
+            {m.device_pair_in_app_title({ app: appName })}
           </h1>
           <p class="text-sm leading-6 text-pretty text-muted-foreground">
-            Pairing turns a till, kitchen screen or waiter phone into one of your business’s
-            devices. Install the {appName} app on that device, open it and choose
-            <span class="font-medium text-foreground">Pair with a code</span>.
+            <RichText text={m.device_pair_in_app_body({ app: appName, action: slot('action') })}
+              >{#snippet part()}<span class="font-medium text-foreground"
+                  >{m.device_pair_with_code()}</span
+                >{/snippet}</RichText
+            >
           </p>
         </div>
-        <Button href="/login" variant="outline" size="lg" block>Go to sign in</Button>
+        <Button href="/login" variant="outline" size="lg" block>{m.device_pair_go_sign_in()}</Button>
       {:else}
         <div class="flex flex-col gap-2">
           <h1
             id="pair-title"
             class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground"
           >
-            Pair this device
+            {m.device_pair_title()}
           </h1>
           <p class="text-sm leading-6 text-pretty text-muted-foreground">
-            A manager gets a code in Settings › Devices › Pair a device. Type it, or paste the
-            pairing link. It works once, for 10 minutes.
+            {m.device_pair_lead()}
           </p>
         </div>
         {#if signedIn}
-          <Alert tone="info" title="You’re signed in on this device">
-            Pairing signs you out first. Then anyone on the team signs in here with their own
-            account.
+          <Alert tone="info" title={m.device_pair_signed_in_title()}>
+            {m.device_pair_signed_in_body()}
           </Alert>
         {/if}
         <form class="flex flex-col gap-5" onsubmit={pair} novalidate>
           <Field.Root invalid={!!error}>
-            <Field.Label>Pairing code</Field.Label>
+            <Field.Label>{m.device_pair_code_label()}</Field.Label>
             <Input
               value={code}
               oninput={(e) => (code = display((e.currentTarget as HTMLInputElement).value))}
@@ -173,20 +181,21 @@
               autocapitalize="characters"
               spellcheck={false}
               enterkeyhint="go"
-              placeholder="ABCD-EFGH"
+              placeholder={CODE_EXAMPLE}
               class="h-14 text-center font-mono text-2xl tracking-[0.2em] uppercase placeholder:tracking-[0.2em]"
             />
             <Field.Error message={error} />
           </Field.Root>
           <Button type="submit" size="lg" block loading={busy}>
-            {busy ? 'Pairing…' : 'Pair'}
+            {busy ? m.device_pair_pairing() : m.device_pair_submit()}
           </Button>
         </form>
         <a
           href="/login"
           class="-my-2 inline-flex min-h-11 items-center self-start rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline"
         >
-          <Icon name="arrow-left" size={16} class="mr-1.5" />Back to sign in
+          <Icon name="arrow-left" size={16} class="mr-1.5" />{m.auth_back_to_sign_in()}
+
         </a>
       {/if}
     </section>

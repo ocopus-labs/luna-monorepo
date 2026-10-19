@@ -8,7 +8,9 @@
     type StockCountDetail,
     type StockCountLine,
   } from '@ocopus/client-core';
-  import { COUNT_VARIANCE_REASON_LABELS, COUNT_VARIANCE_REASONS } from '@ocopus/domain/browser';
+  import { COUNT_VARIANCE_REASONS } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
+  import { countVarianceReasonLabel } from './labels';
   import { Button, Field, Icon, Input, Select, ToleranceVerdict, cn } from '@ocopus/ui';
 
   /**
@@ -43,13 +45,18 @@
   let withinOpen = $state(false);
   const buckets = $derived(reviewBuckets(count.lines));
   const missing = $derived(new Set(missingReasons(buckets.outside, reasons)));
-  const reasonOptions = COUNT_VARIANCE_REASONS.map((r) => ({
-    value: r,
-    label: COUNT_VARIANCE_REASON_LABELS[r],
-  }));
+  const reasonOptions = $derived(
+    COUNT_VARIANCE_REASONS.map((r) => ({ value: r, label: countVarianceReasonLabel(r) })),
+  );
   /** A dot separator that keeps its spaces next to an interpolation. */
   const SEP = ' · ';
   const posted = $derived(count.status === 'posted');
+  const uncountedNames = $derived(
+    buckets.uncounted
+      .slice(0, 6)
+      .map((l) => l.name)
+      .join(', '),
+  );
 
   const qty = (b: string | null | undefined, l: StockCountLine) =>
     formatQuantity(b ?? null, l.baseUnit, l.displayUnit);
@@ -65,15 +72,15 @@
 {#snippet figures(l: StockCountLine)}
   <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
     <div class="flex flex-col">
-      <dt class="text-xs text-muted-foreground">Expected</dt>
+      <dt class="text-xs text-muted-foreground">{m.inv_expected()}</dt>
       <dd class="text-foreground tabular-nums">{qty(l.expectedBase, l)}</dd>
     </div>
     <div class="flex flex-col">
-      <dt class="text-xs text-muted-foreground">Counted</dt>
+      <dt class="text-xs text-muted-foreground">{m.inv_count_counted()}</dt>
       <dd class="font-medium text-foreground tabular-nums">{qty(l.countedBase, l)}</dd>
     </div>
     <div class="flex flex-col">
-      <dt class="text-xs text-muted-foreground">Variance</dt>
+      <dt class="text-xs text-muted-foreground">{m.inv_tab_variance()}</dt>
       <dd class="font-medium text-foreground tabular-nums">
         {signed(l.varianceBase, l)}{#if seeCost}<span class="text-muted-foreground"
             >{SEP}{money(l.varianceValue)}</span
@@ -81,7 +88,7 @@
       </dd>
     </div>
     <div class="flex flex-col">
-      <dt class="text-xs text-muted-foreground">Used since last count</dt>
+      <dt class="text-xs text-muted-foreground">{m.inv_review_used_since()}</dt>
       <dd class="text-muted-foreground tabular-nums">
         {qty(l.usageBase, l)}{#if l.variancePctOfUsage}<span>{SEP}{l.variancePctOfUsage}%</span
           >{/if}
@@ -94,9 +101,8 @@
   <section aria-labelledby="outside-h" class="flex flex-col gap-3">
     <div class="flex items-baseline justify-between gap-4 border-b pb-2">
       <h2 id="outside-h" class="text-base font-semibold text-foreground">
-        Outside tolerance <span class="font-normal text-muted-foreground tabular-nums"
-          >{buckets.outside.length}</span
-        >
+        {m.inv_review_outside()}
+        <span class="font-normal text-muted-foreground tabular-nums">{buckets.outside.length}</span>
       </h2>
       {#if seeCost && count.totals?.outsideValue}
         <span class="text-sm font-medium text-foreground tabular-nums"
@@ -106,7 +112,7 @@
     </div>
     {#if !buckets.outside.length}
       <p class="text-sm text-muted-foreground">
-        Every counted line is inside its band. Posting takes them all as counted.
+        {m.inv_review_all_inside()}
       </p>
     {:else}
       <ul class="divide-y">
@@ -116,34 +122,38 @@
           <li class="flex flex-col gap-4 py-5" data-line={l.inventoryItemId}>
             <div class="flex flex-wrap items-center justify-between gap-3">
               <span class="text-[0.9375rem] font-medium text-foreground">{l.name}</span>
-              <ToleranceVerdict verdict="outside" detail="band {band(l)}" />
+              <ToleranceVerdict verdict="outside" detail={m.inv_review_band({ band: band(l) })} />
             </div>
             {@render figures(l)}
             {#if posted}
               <p class="text-sm text-muted-foreground">
                 {l.reasonCode
-                  ? (COUNT_VARIANCE_REASON_LABELS[
-                      l.reasonCode as keyof typeof COUNT_VARIANCE_REASON_LABELS
-                    ] ?? l.reasonCode)
-                  : 'No reason'}{l.note ? ` · ${l.note}` : ''}
+                  ? countVarianceReasonLabel(l.reasonCode)
+                  : m.inv_review_no_reason()}{l.note ? ` · ${l.note}` : ''}
               </p>
             {:else if editable}
               <div class="grid gap-3 sm:grid-cols-[16rem_1fr]">
                 <Field.Root invalid={needs && !r.reasonCode} required>
-                  <Field.Label>Reason</Field.Label>
+                  <Field.Label>{m.common_reason()}</Field.Label>
                   <Select
                     value={r.reasonCode ?? ''}
                     options={reasonOptions}
-                    placeholder="Pick a reason"
+                    placeholder={m.inv_pick_reason()}
                     onValueChange={(v) => setReason(l.inventoryItemId, { reasonCode: v })}
                   />
-                  <Field.Error message={needs && !r.reasonCode ? 'Pick a reason.' : undefined} />
+                  <Field.Error
+                    message={needs && !r.reasonCode ? m.inv_err_pick_reason() : undefined}
+                  />
                 </Field.Root>
                 <Field.Root
                   invalid={needs && r.reasonCode === 'other'}
                   required={r.reasonCode === 'other'}
                 >
-                  <Field.Label>Note{r.reasonCode === 'other' ? '' : ' (optional)'}</Field.Label>
+                  <Field.Label
+                    >{r.reasonCode === 'other'
+                      ? m.common_note()
+                      : m.inv_note_optional()}</Field.Label
+                  >
                   <Input
                     value={r.note ?? ''}
                     oninput={(e) => setReason(l.inventoryItemId, { note: e.currentTarget.value })}
@@ -151,13 +161,15 @@
                     autocomplete="off"
                   />
                   <Field.Error
-                    message={needs && r.reasonCode === 'other' ? 'Say what happened.' : undefined}
+                    message={needs && r.reasonCode === 'other'
+                      ? m.inv_err_say_what_happened()
+                      : undefined}
                   />
                 </Field.Root>
               </div>
               {#if r.reasonCode === 'recipe_wrong'}
                 <Button variant="link" href={itemHref(l.inventoryItemId)} class="self-start px-0"
-                  >Fix the recipe: see where {l.name} is used<Icon
+                  >{m.inv_review_fix_recipe({ name: l.name })}<Icon
                     name="chevron-right"
                     size={16}
                   /></Button
@@ -171,7 +183,7 @@
   </section>
 
   <section aria-labelledby="within-h" class="flex flex-col gap-2">
-    <h2 id="within-h" class="sr-only">Within tolerance</h2>
+    <h2 id="within-h" class="sr-only">{m.inv_verdict_within()}</h2>
     <Button
       variant="ghost"
       class="h-auto min-h-12 justify-between gap-3 rounded-none border-y px-1 py-3 text-left font-normal"
@@ -182,9 +194,9 @@
       <span class="flex items-center gap-3">
         <ToleranceVerdict verdict="within" compact />
         <span class="text-sm text-foreground tabular-nums">
-          {buckets.within.length} absorbed{#if seeCost && count.totals?.withinValue}{SEP}{money(
-              count.totals.withinValue,
-            )}{/if}
+          {m.inv_review_absorbed({
+            count: buckets.within.length,
+          })}{#if seeCost && count.totals?.withinValue}{SEP}{money(count.totals.withinValue)}{/if}
         </span>
       </span>
       <Icon
@@ -199,7 +211,9 @@
           <li class="flex flex-col gap-3 py-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <span class="text-sm font-medium text-foreground">{l.name}</span>
-              <span class="text-xs text-muted-foreground tabular-nums">band {band(l)}</span>
+              <span class="text-xs text-muted-foreground tabular-nums"
+                >{m.inv_review_band({ band: band(l) })}</span
+              >
             </div>
             {@render figures(l)}
           </li>
@@ -211,20 +225,16 @@
   {#if buckets.uncounted.length}
     <section aria-labelledby="uncounted-h" class="flex flex-col gap-2">
       <h2 id="uncounted-h" class="text-sm font-medium text-foreground">
-        Not counted <span class="font-normal text-muted-foreground tabular-nums"
+        {m.inv_count_not_counted()}
+        <span class="font-normal text-muted-foreground tabular-nums"
           >{buckets.uncounted.length}</span
         >
       </h2>
       <p class="text-sm text-muted-foreground">
-        {posted
-          ? 'Left out of the post. Their stock didn’t change.'
-          : 'Left out of the post, not set to zero.'}
-        {buckets.uncounted
-          .slice(0, 6)
-          .map((l) => l.name)
-          .join(', ')}{buckets.uncounted.length > 6
-          ? ` and ${buckets.uncounted.length - 6} more`
-          : ''}.
+        {posted ? m.inv_review_left_out_posted() : m.inv_review_left_out()}
+        {buckets.uncounted.length > 6
+          ? m.inv_review_names_more({ names: uncountedNames, count: buckets.uncounted.length - 6 })
+          : m.inv_review_names({ names: uncountedNames })}
       </p>
     </section>
   {/if}

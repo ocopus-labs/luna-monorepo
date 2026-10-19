@@ -7,14 +7,17 @@ import {
   type OverviewData,
 } from '@ocopus/client-core';
 import { USER_ROLES } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
 import type { LiveListItem } from '@ocopus/ui';
+import { resourceNoun, resourceWord } from './labels';
 
 /**
  * The home's "Now" rows (analytics-brief §6.1, M27–M30), from the server's
  * live block. A line is absent when its feature is off or the role doesn't
  * see it (the server sends `null`), never zero-filled; a line that failed
  * on the server is `value: null` with Retry. Money (the drawer's expected
- * cash) only comes from `overview`, which STAFF never request.
+ * cash) only comes from `overview`, which STAFF never request. Words are
+ * messages: call `nowRows` in a `$derived` so they follow the language.
  */
 export interface NowContext {
   base: string;
@@ -46,8 +49,6 @@ export interface NowRows {
 
 const URGENT = ['kitchen', 'drawer', 'approvals', 'lowStock'];
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 export function nowRows(
   home: HomeData,
   overview: OverviewData | null | undefined,
@@ -66,13 +67,14 @@ export function nowRows(
     rows.push({
       id: 'kitchen',
       icon: 'kitchen',
-      label: 'In the kitchen',
-      value: k.tickets === 0 ? 'Nothing waiting' : plural(k.tickets, 'ticket', 'tickets'),
+      label: m.dash_in_kitchen(),
+      value:
+        k.tickets === 0 ? m.dash_now_nothing_waiting() : m.dash_now_tickets({ count: k.tickets }),
       hint:
         k.tickets > 0 && k.oldestMinutes !== null
-          ? `Oldest ${minutesWords(k.oldestMinutes)}`
+          ? m.dash_now_oldest({ age: minutesWords(k.oldestMinutes) })
           : null,
-      status: late ? { word: 'Running late', tone: 'warning' } : null,
+      status: late ? { word: m.dash_now_running_late(), tone: 'warning' } : null,
       href: href(ctx.links.kitchen, '/kitchen-display/orders'),
     });
   }
@@ -80,7 +82,7 @@ export function nowRows(
   rows.push({
     id: 'openOrders',
     icon: 'open-orders',
-    label: `Open ${ctx.labels.orders.toLowerCase()}`,
+    label: m.dash_now_open_noun({ noun: resourceNoun(ctx.labels.orders) }),
     value: String(live.openOrders),
     href: href(ctx.links.orders, '/orders'),
     ...retry('orders'),
@@ -91,9 +93,12 @@ export function nowRows(
     rows.push({
       id: 'tables',
       icon: 'tables',
-      label: ctx.labels.tables,
-      value: t ? `${t.occupied} of ${t.total} occupied` : null,
-      hint: t && t.totalSeats > 0 ? `${t.occupiedSeats} of ${t.totalSeats} seats` : null,
+      label: resourceWord(ctx.labels.tables),
+      value: t ? m.dash_now_tables_occupied({ occupied: t.occupied, total: t.total }) : null,
+      hint:
+        t && t.totalSeats > 0
+          ? m.dash_now_seats({ occupied: t.occupiedSeats, total: t.totalSeats })
+          : null,
       href: href(ctx.links.tables, '/tables'),
       ...retry('tables'),
     });
@@ -105,23 +110,25 @@ export function nowRows(
     rows.push({
       id: 'drawer',
       icon: 'cash',
-      label: 'Cash drawer',
+      label: m.dash_now_cash_drawer(),
       value: d
         ? d.status === 'open'
-          ? `Open since ${d.openedAt ? formatTime(d.openedAt, { timeZone: ctx.timeZone }) : '—'}`
-          : 'Closed'
+          ? m.dash_now_open_since({
+              time: d.openedAt ? formatTime(d.openedAt, { timeZone: ctx.timeZone }) : '—',
+            })
+          : m.dash_now_closed()
         : null,
       hint: d
         ? d.status === 'open'
           ? expected !== undefined
-            ? `Expected ${formatMoney(expected, ctx.currency)}`
+            ? m.dash_now_expected({ amount: formatMoney(expected, ctx.currency) })
             : d.openedBy
-              ? `Opened by ${d.openedBy}`
+              ? m.dash_now_opened_by({ name: d.openedBy })
               : null
           : ctx.links.openDrawer
-            ? 'Open the drawer to take cash'
+            ? m.dash_now_open_drawer_hint()
             : d.closedAt
-              ? `Closed at ${formatTime(d.closedAt, { timeZone: ctx.timeZone })}`
+              ? m.dash_now_closed_at({ time: formatTime(d.closedAt, { timeZone: ctx.timeZone }) })
               : null
         : null,
       href: href(ctx.links.drawer, '/cash-drawer'),
@@ -134,9 +141,13 @@ export function nowRows(
     rows.push({
       id: 'approvals',
       icon: 'approval',
-      label: 'Expense approvals',
-      value: live.approvals ? (n === 0 ? 'None waiting' : `${n} waiting`) : null,
-      status: n > 0 ? { word: 'Needs you', tone: 'warning' } : null,
+      label: m.dash_now_expense_approvals(),
+      value: live.approvals
+        ? n === 0
+          ? m.dash_now_none_waiting()
+          : m.dash_now_waiting({ count: n })
+        : null,
+      status: n > 0 ? { word: m.dash_now_needs_you(), tone: 'warning' } : null,
       href: href(ctx.links.approvals, '/expenses/approvals'),
       ...retry('approvals'),
     });
@@ -147,10 +158,14 @@ export function nowRows(
     rows.push({
       id: 'lowStock',
       icon: 'inventory',
-      label: 'Low stock',
-      value: s ? (s.count === 0 ? 'All stocked' : plural(s.count, 'item', 'items')) : null,
+      label: m.dash_now_low_stock(),
+      value: s
+        ? s.count === 0
+          ? m.dash_now_all_stocked()
+          : m.dash_now_items({ count: s.count })
+        : null,
       hint: s && s.count > 0 ? lowStockWords(s.items) : null,
-      status: s && s.count > 0 ? { word: 'Reorder', tone: 'warning' } : null,
+      status: s && s.count > 0 ? { word: m.dash_now_reorder(), tone: 'warning' } : null,
       href: href(ctx.links.inventory, '/inventory?status=low'),
       ...retry('lowStock'),
     });
@@ -162,15 +177,16 @@ export function nowRows(
     rows.push({
       id: 'reservations',
       icon: 'reservations',
-      label: 'Next booking',
+      label: m.dash_now_next_booking(),
       value: r
         ? next
-          ? [next.time, plural(next.partySize, 'guest', 'guests'), next.tableNumber]
+          ? [next.time, m.dash_now_guests({ count: next.partySize }), next.tableNumber]
               .filter(Boolean)
               .join(' · ')
-          : 'No more today'
+          : m.dash_now_no_more_today()
         : null,
-      hint: r && r.remainingToday > 1 ? `${r.remainingToday - 1} more after this today` : null,
+      hint:
+        r && r.remainingToday > 1 ? m.dash_now_more_after({ count: r.remainingToday - 1 }) : null,
       href: href(ctx.links.reservations, '/tables/reservations'),
       ...retry('reservations'),
     });
@@ -180,10 +196,10 @@ export function nowRows(
     rows.push({
       id: 'onDuty',
       icon: 'team',
-      label: 'On duty',
+      label: m.dash_now_on_duty(),
       value: live.onDuty
         ? live.onDuty.count === 0
-          ? 'Nobody clocked in'
+          ? m.dash_now_nobody_in()
           : String(live.onDuty.count)
         : null,
       href: href(ctx.links.team, '/team/attendance'),
@@ -195,8 +211,8 @@ export function nowRows(
     rows.push({
       id: 'reports',
       icon: 'reports',
-      label: 'Reports',
-      value: ctx.reports.gst ? 'GST return and exports' : 'Exports',
+      label: m.dash_reports(),
+      value: ctx.reports.gst ? m.dash_now_gst_and_exports() : m.dash_now_exports(),
       href: ctx.reports.gst ? `${ctx.base}/gst` : `${ctx.base}/exports`,
     });
   }

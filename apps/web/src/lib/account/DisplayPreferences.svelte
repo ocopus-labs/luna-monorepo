@@ -12,6 +12,7 @@
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import { USER_DATE_FORMATS, USER_TIME_FORMATS } from '@ocopus/domain/browser';
   import { Button, Combobox, ErrorState, Field, Select, Skeleton, toast } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { setAccountDateStyle } from './time.svelte';
@@ -55,7 +56,7 @@
   const timeOptions = $derived(
     USER_TIME_FORMATS.map((f) => ({
       value: f,
-      label: `${formatUserTime(sample, { ...style, timeFormat: f })}  (${f === '12h' ? '12-hour' : '24-hour'})`,
+      label: `${formatUserTime(sample, { ...style, timeFormat: f })}  (${f === '12h' ? m.account_region_12h() : m.account_region_24h()})`,
     })),
   );
   const dirty = $derived(
@@ -87,7 +88,7 @@
           timeFormat: saved.display.timeFormat,
         });
       }
-      toast.success('Saved', { description: 'Dates in your account now use these settings.' });
+      toast.success(m.common_save(), { description: m.account_region_saved_body() });
     } catch (error) {
       failure = toPresentedError(error).message;
     } finally {
@@ -97,14 +98,14 @@
 </script>
 
 {#if section.current.status === 'loading'}
-  <div class="flex flex-col gap-4" aria-busy="true" aria-label="Loading your region settings">
+  <div class="flex flex-col gap-4" aria-busy="true" aria-label={m.account_region_loading()}>
     <Skeleton class="h-4 w-24" /><Skeleton class="h-11 w-full max-w-md" />
     <Skeleton class="h-4 w-24" /><Skeleton class="h-24 w-full max-w-md" />
   </div>
 {:else if section.current.status === 'error'}
   <ErrorState
     level={3}
-    title="Couldn’t load your region settings"
+    title={m.account_region_load_failed()}
     message={section.current.error.message}
     onRetry={() => prefs.refetch()}
     retrying={prefs.isFetching}
@@ -113,29 +114,33 @@
   <form class="flex flex-col gap-6" novalidate onsubmit={save}>
     <FormAlert message={failure} />
     <Field.Root>
-      <Field.Label>Time zone</Field.Label>
+      <Field.Label>{m.account_region_time_zone()}</Field.Label>
       <Combobox
         options={zones}
         bind:value={() => timezone, (v) => (timezone = v)}
-        placeholder="Search time zones…"
+        placeholder={m.account_region_search_zones()}
         limit={60}
         class="max-w-md"
       />
-      <Field.Description>Business screens use the business’s own time zone.</Field.Description>
+      <Field.Description>{m.account_region_zone_hint()}</Field.Description>
     </Field.Root>
     <div class="grid max-w-md gap-5 sm:grid-cols-2">
       <Field.Root>
-        <Field.Label>Date format</Field.Label>
+        <Field.Label>{m.account_region_date_format()}</Field.Label>
         <Select options={dateOptions} bind:value={() => dateFormat, (v) => (dateFormat = v)} />
       </Field.Root>
       <Field.Root>
-        <Field.Label>Time format</Field.Label>
+        <Field.Label>{m.account_region_time_format()}</Field.Label>
         <Select options={timeOptions} bind:value={() => timeFormat, (v) => (timeFormat = v)} />
       </Field.Root>
     </div>
     <div class="flex items-center gap-3">
-      <Button type="submit" loading={saving}>{saving ? 'Saving…' : 'Save region settings'}</Button>
-      {#if dirty && !saving}<span class="text-sm text-muted-foreground">Unsaved changes</span>{/if}
+      <Button type="submit" loading={saving}
+        >{saving ? m.common_saving() : m.account_region_save()}</Button
+      >
+      {#if dirty && !saving}<span class="text-sm text-muted-foreground"
+          >{m.account_unsaved_changes()}</span
+        >{/if}
     </div>
   </form>
 {/if}

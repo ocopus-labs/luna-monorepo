@@ -1,6 +1,5 @@
 <script lang="ts">
   import {
-    daysLeftLabel,
     fetchPrepItems,
     fetchProductionBatches,
     formatDateTime,
@@ -15,7 +14,9 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { inventoryPage } from '$lib/inventory/access';
+  import { m } from '@ocopus/i18n/messages';
   import { stockStatus } from '$lib/inventory/format';
+  import { daysText } from '$lib/inventory/labels';
   import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
   import PrepRecipeDialog from '$lib/inventory/PrepRecipeDialog.svelte';
   import ProduceDialog from '$lib/inventory/ProduceDialog.svelte';
@@ -90,43 +91,46 @@
   const canProduce = (row: PrepItemSummary) =>
     !!access?.produce && !!row.yieldBase && row.ingredientCount > 0 && row.item.trackStock;
   const whyNot = (row: PrepItemSummary) =>
-    !row.item.trackStock
-      ? 'This item doesn’t track stock.'
-      : 'Add a batch recipe before producing it.';
+    !row.item.trackStock ? m.inv_prep_why_untracked() : m.inv_prep_why_no_recipe();
 </script>
 
-<svelte:head><title>Prep · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title>{m.inv_tab_prep()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.prep}
-  <InventoryHeader page={p} {access} current="prep" title="Prep" lead="What the kitchen makes." />
+  <InventoryHeader
+    page={p}
+    {access}
+    current="prep"
+    title={m.inv_tab_prep()}
+    lead={m.inv_prep_lead_short()}
+  />
   {#if access.reason === 'plan'}
     <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
   {:else}
     <StateNotice
       icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-      title={access.reason === 'feature_disabled' ? 'Inventory is turned off' : 'You can’t open prep'}
+      title={access.reason === 'feature_disabled'
+        ? m.inv_off_title()
+        : m.inv_prep_forbidden_title()}
       body={access.reason === 'feature_disabled'
-        ? 'Turn on Inventory in Settings → Features.'
-        : `Your role in ${p.businessName} doesn’t include stock.`}
+        ? m.inv_off_body_short()
+        : m.inv_forbidden_body_short({ business: p.businessName })}
     />
   {/if}
 {:else}
   <div class="flex flex-col gap-10 pb-24 sm:pb-8">
-    <InventoryHeader
-      page={p}
-      {access}
-      current="prep"
-      lead="Gravies, doughs and stocks the kitchen makes: produce a batch to turn ingredients into prep."
-    />
+    <InventoryHeader page={p} {access} current="prep" lead={m.inv_prep_lead()} />
 
     <section aria-labelledby="prep-h" class="flex flex-col gap-3">
-      <h2 id="prep-h" class="text-base font-semibold text-foreground">Prep items</h2>
+      <h2 id="prep-h" class="text-base font-semibold text-foreground">{m.inv_tol_prep()}</h2>
       <SectionView
         state={itemsSection}
-        noun="prep items"
-        featureLabel="Inventory"
+        noun={m.inv_noun_prep_items()}
+        featureLabel={m.inv_title()}
         onRetry={() => items.refetch()}
         retrying={items.isFetching}
       >
@@ -145,13 +149,13 @@
           <EmptyState
             icon="kitchen"
             align="start"
-            title="No prep items yet"
-            description="A prep item is something the kitchen makes and dishes use: makhani gravy, pizza dough, a stock. Add one with the kind Prep, give it a batch recipe, then produce it here."
+            title={m.inv_prep_empty_title()}
+            description={m.inv_prep_empty_desc()}
           >
             {#snippet actions()}
               {#if access.manage}
                 <Button variant="outline" href="{p.tenant}/inventory?new=1"
-                  ><Icon name="plus" size={16} />Add a prep item</Button
+                  ><Icon name="plus" size={16} />{m.inv_prep_add_item()}</Button
                 >
               {/if}
             {/snippet}
@@ -162,19 +166,25 @@
             <table
               class={cn('w-full border-collapse text-[0.875rem]', items.isFetching && 'opacity-70')}
             >
-              <caption class="sr-only">Prep items</caption>
+              <caption class="sr-only">{m.inv_tol_prep()}</caption>
               <thead>
                 <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                  <th scope="col" class="py-2 pr-3 font-medium">Name</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">On hand</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.common_name()}</th>
+                  <th scope="col" class="py-2 pr-3 text-right font-medium">{m.inv_on_hand()}</th>
                   <th scope="col" class="py-2 pr-3 text-right font-medium max-lg:hidden"
-                    >Low below</th
+                    >{m.inv_item_low_below()}</th
                   >
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">Days left</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">Batch</th>
-                  <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden">Last made</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Status</th>
-                  <th scope="col" class="py-2 font-medium"><span class="sr-only">Actions</span></th>
+                  <th scope="col" class="py-2 pr-3 text-right font-medium"
+                    >{m.inv_days_left_col()}</th
+                  >
+                  <th scope="col" class="py-2 pr-3 text-right font-medium">{m.inv_batch()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden"
+                    >{m.inv_last_made()}</th
+                  >
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_status()}</th>
+                  <th scope="col" class="py-2 font-medium"
+                    ><span class="sr-only">{m.inv_actions()}</span></th
+                  >
                 </tr>
               </thead>
               <tbody class="divide-y">
@@ -198,7 +208,7 @@
                       >{q(it.parBase, it.baseUnit, it.displayUnit)}</td
                     >
                     <td class="py-3 pr-3 text-right text-muted-foreground tabular-nums"
-                      >{daysLeftLabel(it.daysLeft)}</td
+                      >{daysText(it.daysLeft)}</td
                     >
                     <td class="py-3 pr-3 text-right tabular-nums">
                       {#if row.yieldBase}
@@ -206,14 +216,12 @@
                           >{q(row.yieldBase, it.baseUnit, it.displayUnit)}</span
                         >
                         <span class="block text-xs text-muted-foreground"
-                          >{row.ingredientCount} ingredient{row.ingredientCount === 1
-                            ? ''
-                            : 's'}</span
+                          >{m.inv_ingredients_count({ count: row.ingredientCount })}</span
                         >
-                      {:else}<span class="text-muted-foreground">No recipe</span>{/if}
+                      {:else}<span class="text-muted-foreground">{m.inv_no_recipe()}</span>{/if}
                     </td>
                     <td class="py-3 pr-3 text-muted-foreground tabular-nums max-xl:hidden"
-                      >{row.lastProducedAt ? clock(row.lastProducedAt) : 'Never'}</td
+                      >{row.lastProducedAt ? clock(row.lastProducedAt) : m.inv_never()}</td
                     >
                     <td class="py-3 pr-3"><Badge tone={st.tone}>{st.label}</Badge></td>
                     <td class="py-2">
@@ -221,14 +229,14 @@
                         <Button variant="ghost" onclick={() => openRecipe(row)}
                           >{access.editPrepRecipe
                             ? row.yieldBase
-                              ? 'Recipe'
-                              : 'Add recipe'
-                            : 'Recipe'}</Button
+                              ? m.inv_recipe()
+                              : m.inv_add_recipe()
+                            : m.inv_recipe()}</Button
                         >
                         {#if access.produce}
                           {#if canProduce(row)}
                             <Button variant="outline" onclick={() => produce(row)}
-                              ><Icon name="kitchen" size={16} />Produce</Button
+                              ><Icon name="kitchen" size={16} />{m.inv_produce()}</Button
                             >
                           {:else}
                             <Tooltip content={whyNot(row)}>
@@ -237,8 +245,10 @@
                                   variant="outline"
                                   aria-disabled="true"
                                   class="opacity-60"
-                                  aria-label="Produce {it.name}: {whyNot(row)}"
-                                  ><Icon name="kitchen" size={16} />Produce</Button
+                                  aria-label={m.inv_prep_produce_why({
+                                    name: it.name,
+                                    why: whyNot(row),
+                                  })}><Icon name="kitchen" size={16} />{m.inv_produce()}</Button
                                 >{/snippet}
                             </Tooltip>
                           {/if}
@@ -250,7 +260,7 @@
               </tbody>
             </table>
           </div>
-          <ul class="divide-y border-y md:hidden" aria-label="Prep items">
+          <ul class="divide-y border-y md:hidden" aria-label={m.inv_tol_prep()}>
             {#each rows as row (row.item.id)}
               {@const it = row.item}
               {@const st = stockStatus(it.status, it.trackStock)}
@@ -262,21 +272,23 @@
                     >
                     <span class="text-xs text-muted-foreground tabular-nums"
                       >{row.yieldBase
-                        ? `Batch ${q(row.yieldBase, it.baseUnit, it.displayUnit)}`
-                        : 'No recipe'} · {row.lastProducedAt
-                        ? `made ${clock(row.lastProducedAt)}`
-                        : 'never made'}</span
+                        ? m.inv_prep_batch_qty({
+                            qty: q(row.yieldBase, it.baseUnit, it.displayUnit),
+                          })
+                        : m.inv_no_recipe()} · {row.lastProducedAt
+                        ? m.inv_prep_made_at({ when: clock(row.lastProducedAt) })
+                        : m.inv_prep_never_made()}</span
                     >
                   </span>
                   <Badge tone={st.tone} class="shrink-0">{st.label}</Badge>
                 </div>
                 <div class="flex gap-2">
                   <Button variant="outline" class="flex-1" onclick={() => openRecipe(row)}
-                    >Recipe</Button
+                    >{m.inv_recipe()}</Button
                   >
                   {#if access.produce}
                     <Button class="flex-1" disabled={!canProduce(row)} onclick={() => produce(row)}
-                      ><Icon name="kitchen" size={16} />Produce</Button
+                      ><Icon name="kitchen" size={16} />{m.inv_produce()}</Button
                     >
                   {/if}
                 </div>
@@ -291,11 +303,13 @@
     </section>
 
     <section aria-labelledby="batches-h" class="flex flex-col gap-3">
-      <h2 id="batches-h" class="text-base font-semibold text-foreground">Recent batches</h2>
+      <h2 id="batches-h" class="text-base font-semibold text-foreground">
+        {m.inv_recent_batches()}
+      </h2>
       <SectionView
         state={batchesSection}
-        noun="batches"
-        featureLabel="Inventory"
+        noun={m.inv_noun_batches()}
+        featureLabel={m.inv_title()}
         onRetry={() => batches.refetch()}
         retrying={batches.isFetching}
       >
@@ -312,23 +326,24 @@
         {/snippet}
         {#snippet empty()}
           <p class="text-sm text-muted-foreground">
-            No batches yet. Each one you produce shows here with its yield against the recipe.
+            {m.inv_batches_empty()}
           </p>
         {/snippet}
         {#snippet data(d)}
           <div class="overflow-x-auto max-md:hidden">
             <table class="w-full border-collapse text-[0.875rem]">
-              <caption class="sr-only">Recent batches, newest first</caption>
+              <caption class="sr-only">{m.inv_batches_caption()}</caption>
               <thead>
                 <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                  <th scope="col" class="py-2 pr-3 font-medium">Time</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Item</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">Batches</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">Planned</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">Actual</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Yield</th>
-                  <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden">By</th>
-                  {#if access.seeCost}<th scope="col" class="py-2 text-right font-medium">Cost</th
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_time()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_item()}</th>
+                  <th scope="col" class="py-2 pr-3 text-right font-medium">{m.inv_batches()}</th>
+                  <th scope="col" class="py-2 pr-3 text-right font-medium">{m.inv_planned()}</th>
+                  <th scope="col" class="py-2 pr-3 text-right font-medium">{m.inv_actual()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_batch_yield()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden">{m.inv_by()}</th>
+                  {#if access.seeCost}<th scope="col" class="py-2 text-right font-medium"
+                      >{m.inv_cost()}</th
                     >{/if}
                 </tr>
               </thead>
@@ -356,7 +371,7 @@
                     <td class="py-3 pr-3 tabular-nums">
                       <span class="flex items-center gap-2">
                         <Badge tone={b.outsideTolerance ? 'warning' : 'success'}
-                          >{b.outsideTolerance ? 'Outside band' : 'Within band'}</Badge
+                          >{b.outsideTolerance ? m.inv_outside_band() : m.inv_within_band()}</Badge
                         >
                         <span class="text-muted-foreground">{pctLabel(b.yieldVariancePct)}</span>
                       </span>
@@ -374,7 +389,7 @@
               </tbody>
             </table>
           </div>
-          <ul class="divide-y border-y md:hidden" aria-label="Recent batches">
+          <ul class="divide-y border-y md:hidden" aria-label={m.inv_recent_batches()}>
             {#each d.batches as b (b.id)}
               <li class="flex items-start justify-between gap-3 py-3">
                 <span class="flex min-w-0 flex-col gap-1">
@@ -382,17 +397,16 @@
                     >{b.prepItemName} · {q(b.actualYieldBase, b.baseUnit, b.displayUnit)}</span
                   >
                   <span class="text-xs text-muted-foreground tabular-nums"
-                    >{pctLabel(b.yieldVariancePct)} against {q(
-                      b.plannedYieldBase,
-                      b.baseUnit,
-                      b.displayUnit,
-                    )} · {clock(b.producedAt)}</span
+                    >{m.inv_prep_batch_against({
+                      pct: pctLabel(b.yieldVariancePct),
+                      qty: q(b.plannedYieldBase, b.baseUnit, b.displayUnit),
+                    })} · {clock(b.producedAt)}</span
                   >
                   {#if b.note}<span class="text-xs text-muted-foreground">{b.note}</span>{/if}
                 </span>
                 <span class="flex shrink-0 flex-col items-end gap-1">
                   <Badge tone={b.outsideTolerance ? 'warning' : 'success'}
-                    >{b.outsideTolerance ? 'Outside band' : 'Within band'}</Badge
+                    >{b.outsideTolerance ? m.inv_outside_band() : m.inv_within_band()}</Badge
                   >
                   {#if access.seeCost && b.ingredientsValue}
                     <span class="text-sm text-foreground tabular-nums"

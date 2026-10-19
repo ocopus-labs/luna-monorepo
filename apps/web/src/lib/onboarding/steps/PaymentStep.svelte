@@ -5,7 +5,6 @@
     INDIAN_STATES,
     LAUNCH_CONFIG,
     PAYMENT_TENDERS,
-    PAYMENT_TENDER_LABELS,
     UPI_VPA_PATTERN,
     findIndianState,
     suggestedGstRate,
@@ -39,6 +38,8 @@
   import { browserStaffClient } from '$lib/session/staff';
   import FormSection from '../FormSection.svelte';
   import type { Wizard } from '../wizard.svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import { tenderLabel } from '$lib/settings/money-labels';
 
   /**
    * Step 5 (PRD 02 §5.6, ONB-FR-19..23): payment methods, UPI and GST, saved
@@ -68,18 +69,16 @@
 
   // Methods (ONB-FR-19)
   const savedMethods =
-    business.paymentMethods?.filter((m) => (PAYMENT_TENDERS as readonly string[]).includes(m)) ??
+    business.paymentMethods?.filter((t) => (PAYMENT_TENDERS as readonly string[]).includes(t)) ??
     [];
   let methods = $state<string[]>(savedMethods.length ? savedMethods : ['cash']);
 
   // UPI (ONB-FR-20)
   let upiEnabled = $state(false);
   const vpa = new FormField('', (v) =>
-    upiEnabled && !UPI_VPA_PATTERN.test(v.trim())
-      ? 'Enter a UPI ID like yourshop@okhdfcbank.'
-      : null,
+    upiEnabled && !UPI_VPA_PATTERN.test(v.trim()) ? m.onboarding_pay_upi_rule() : null,
   );
-  const merchant = new FormField('', (v) => (v.length > 50 ? 'Use 50 characters or fewer.' : null));
+  const merchant = new FormField('', (v) => (v.length > 50 ? m.onboarding_pay_max_50() : null));
 
   // Tax (ONB-FR-21)
   const suggested = suggestedRegimeFor(business.address.country || LAUNCH_CONFIG.defaultCountry);
@@ -88,7 +87,7 @@
   let rate = $state(String(suggestedGstRate(business.type)));
   const gstin = new FormField('', (v) => {
     const t = v.trim().toUpperCase();
-    return !t || GSTIN_PATTERN.test(t) ? null : 'A GSTIN has 15 characters, like 29ABCDE1234F1Z5.';
+    return !t || GSTIN_PATTERN.test(t) ? null : m.onboarding_pay_gstin_rule();
   });
   let gstinCheck = $state<{ ok: boolean; text: string } | null>(null);
   let checking = $state(false);
@@ -110,14 +109,16 @@
     (regime?.standardRates ?? [0, 5, 12, 18, 28]).map((r) => ({
       value: String(r),
       label: `${r}%`,
-      ...(r === 5 ? { hint: 'Most standalone restaurants (no input tax credit)' } : {}),
+      ...(r === 5 ? { hint: m.onboarding_pay_rate_hint() } : {}),
     })),
   );
-  const stateOptions = INDIAN_STATES.map((s) => ({
-    value: s.gstCode,
-    label: s.name,
-    hint: `GST code ${s.gstCode}`,
-  }));
+  const stateOptions = $derived(
+    INDIAN_STATES.map((s) => ({
+      value: s.gstCode,
+      label: s.name,
+      hint: m.onboarding_pay_gst_code({ code: s.gstCode }),
+    })),
+  );
 
   async function read() {
     load = { status: 'loading' };
@@ -152,7 +153,7 @@
   });
 
   function toggleMethod(method: string, on: boolean) {
-    methods = on ? [...new Set([...methods, method])] : methods.filter((m) => m !== method);
+    methods = on ? [...new Set([...methods, method])] : methods.filter((t) => t !== method);
     if (method === 'upi' && !on) upiEnabled = false;
   }
 
@@ -167,8 +168,8 @@
         registrationNumber: gstin.value.trim().toUpperCase(),
       });
       gstinCheck = result.valid
-        ? { ok: true, text: 'GSTIN format and checksum look right.' }
-        : { ok: false, text: result.error ?? 'That GSTIN is not valid.' };
+        ? { ok: true, text: m.onboarding_pay_gstin_ok() }
+        : { ok: false, text: result.error ?? m.onboarding_pay_gstin_bad() };
       if (result.valid) {
         const code = gstin.value.trim().slice(0, 2);
         if (!placeOfSupply && INDIAN_STATES.some((s) => s.gstCode === code)) placeOfSupply = code;
@@ -183,7 +184,7 @@
   export async function submit(): Promise<void> {
     errors = {};
     if (methods.length === 0) {
-      errors.methods = 'Choose at least one way to get paid.';
+      errors.methods = m.onboarding_pay_need_method();
       return;
     }
     vpa.touched = true;
@@ -193,7 +194,7 @@
       return;
     }
     if (collectTax && (gstin.error || !placeOfSupply)) {
-      if (!placeOfSupply) errors.tax = 'Choose the place of supply.';
+      if (!placeOfSupply) errors.tax = m.onboarding_pay_need_place();
       gstin.ref?.focus();
       return;
     }
@@ -265,15 +266,17 @@
     busy = false;
     if (Object.values(errors).some(Boolean)) return;
     const tender = finalMethods
-      .map((m) => PAYMENT_TENDER_LABELS[m as keyof typeof PAYMENT_TENDER_LABELS] ?? m)
+      .map((t) =>
+        (PAYMENT_TENDERS as readonly string[]).includes(t) ? tenderLabel(t as PaymentTender) : t,
+      )
       .join(', ');
-    const tax = collectTax ? `GST ${rate}%` : 'No GST';
+    const tax = collectTax ? m.onboarding_pay_gst_rate({ rate }) : m.onboarding_pay_no_gst();
     await wizard.complete(`${tender} · ${tax}`);
   }
 </script>
 
 {#if load.status === 'loading'}
-  <div class="flex flex-col gap-6" aria-busy="true" aria-label="Loading payment and tax settings">
+  <div class="flex flex-col gap-6" aria-busy="true" aria-label={m.onboarding_pay_loading()}>
     {#each [0, 1, 2] as i (i)}
       <div class="flex flex-col gap-3">
         <Skeleton class="h-4 w-36" /><Skeleton class="h-11 w-full" /><Skeleton class="h-11 w-2/3" />
@@ -281,23 +284,19 @@
     {/each}
   </div>
 {:else if load.status === 'error'}
-  <ErrorState
-    title="Couldn't load payment and tax settings"
-    message={load.message}
-    onRetry={read}
-  />
+  <ErrorState title={m.onboarding_pay_load_failed()} message={load.message} onRetry={read} />
 {:else}
   {#snippet saved(state: SectionStatus)}
     {#if state === 'saved'}<span
         class="inline-flex items-center gap-1 text-xs font-medium text-success"
-        ><Icon name="check-circle" class="size-3.5" /> Saved</span
+        ><Icon name="check-circle" class="size-3.5" /> {m.onboarding_saved()}</span
       >{/if}
   {/snippet}
   <div class="flex flex-col">
     <FormSection
       id="pay-methods"
-      title="How customers pay"
-      description="These show as buttons at the till."
+      title={m.onboarding_pay_methods()}
+      description={m.onboarding_pay_methods_desc()}
     >
       {#snippet aside()}{@render saved(status.methods)}{/snippet}
       {#if errors.methods}<Alert tone="destructive">{errors.methods}</Alert>{/if}
@@ -308,20 +307,20 @@
               checked={methods.includes(method) || (method === 'upi' && upiEnabled)}
               onCheckedChange={(v) => toggleMethod(method, v === true)}
             />
-            <Field.Label class="font-normal">{PAYMENT_TENDER_LABELS[method]}</Field.Label>
+            <Field.Label class="font-normal">{tenderLabel(method)}</Field.Label>
           </Field.Root>
         {/each}
       </div>
       <p class="text-sm text-muted-foreground">
-        Card machines and online gateways are connected later in Settings.
+        {m.onboarding_pay_card_later()}
       </p>
     </FormSection>
 
     {#if isInr}
       <FormSection
         id="pay-upi"
-        title="UPI QR on bills"
-        description="Customers scan the code on the bill and pay from any UPI app."
+        title={m.onboarding_pay_upi()}
+        description={m.onboarding_pay_upi_desc()}
       >
         {#snippet aside()}{@render saved(status.upi)}{/snippet}
         {#if errors.upi}<Alert tone="destructive">{errors.upi}</Alert>{/if}
@@ -330,14 +329,12 @@
             bind:checked={upiEnabled}
             onCheckedChange={(v) => v && toggleMethod('upi', true)}
           />
-          <Field.Label class="font-normal"
-            >Show a UPI QR code so customers can scan and pay</Field.Label
-          >
+          <Field.Label class="font-normal">{m.onboarding_pay_upi_toggle()}</Field.Label>
         </Field.Root>
         {#if upiEnabled}
           <div class="grid gap-4 sm:grid-cols-2">
             <Field.Root required disabled={!can.saveUpi || busy}>
-              <Field.Label>UPI ID</Field.Label>
+              <Field.Label>{m.onboarding_pay_upi_id()}</Field.Label>
               <Input
                 autocapitalize="off"
                 spellcheck={false}
@@ -349,7 +346,7 @@
               <Field.Error message={vpa.error} />
             </Field.Root>
             <Field.Root disabled={!can.saveUpi || busy}>
-              <Field.Label>Name shown in the UPI app</Field.Label>
+              <Field.Label>{m.onboarding_pay_upi_name()}</Field.Label>
               <Input maxlength={50} bind:value={merchant.value} onblur={merchant.blur} />
               <Field.Error message={merchant.error} />
             </Field.Root>
@@ -360,33 +357,34 @@
 
     <FormSection
       id="pay-tax"
-      title="GST"
-      description="The server works out tax on every order; you set the regime and rate here."
+      title={m.onboarding_pay_gst()}
+      description={m.onboarding_pay_gst_desc()}
     >
       {#snippet aside()}{@render saved(status.tax)}{/snippet}
       {#if errors.tax}<Alert tone="destructive">{errors.tax}</Alert>{/if}
       <Field.Root orientation="horizontal" disabled={!can.saveTax || busy}>
         <Switch bind:checked={collectTax} />
-        <Field.Label class="font-normal">Charge GST on bills</Field.Label>
+        <Field.Label class="font-normal">{m.onboarding_pay_charge_gst()}</Field.Label>
       </Field.Root>
       {#if collectTax}
         <div class="grid gap-5 sm:grid-cols-2">
           <Field.Root>
-            <Field.Label>Tax regime</Field.Label>
+            <Field.Label>{m.onboarding_pay_regime()}</Field.Label>
             <Input
-              value={regime ? `${regime.name}` : 'India GST'}
+              value={regime ? `${regime.name}` : m.onboarding_pay_regime_fallback()}
               readonly
               aria-readonly="true"
               class="bg-muted/60"
             />
           </Field.Root>
           <Field.Root required disabled={!can.saveTax || busy}>
-            <Field.Label>Default GST rate</Field.Label>
+            <Field.Label>{m.onboarding_pay_default_rate()}</Field.Label>
             <Select options={rateOptions} bind:value={rate} />
           </Field.Root>
           <Field.Root disabled={!can.saveTax || busy}>
             <Field.Label>{regime?.registrationLabel ?? 'GSTIN'}</Field.Label>
             <div class="flex gap-2">
+              <!-- i18n-ignore-start -->
               <Input
                 autocapitalize="characters"
                 spellcheck={false}
@@ -398,11 +396,12 @@
                 onblur={gstin.blur}
                 oninput={() => (gstinCheck = null)}
               />
+              <!-- i18n-ignore-end -->
               <Button
                 variant="outline"
                 loading={checking}
                 disabled={!gstin.value.trim()}
-                onclick={checkGstin}>Check</Button
+                onclick={checkGstin}>{m.onboarding_pay_check()}</Button
               >
             </div>
             {#if gstin.error}
@@ -417,35 +416,32 @@
                 {gstinCheck.text}
               </p>
             {:else}
-              <Field.Description>Optional. Printed on tax invoices.</Field.Description>
+              <Field.Description>{m.onboarding_pay_gstin_hint()}</Field.Description>
             {/if}
           </Field.Root>
           <Field.Root required disabled={!can.saveTax || busy}>
-            <Field.Label>Place of supply</Field.Label>
+            <Field.Label>{m.onboarding_pay_place()}</Field.Label>
             <Select
               options={stateOptions}
-              placeholder="Choose a state…"
+              placeholder={m.onboarding_pay_choose_state()}
               bind:value={placeOfSupply}
             />
-            <Field.Description>Decides CGST + SGST or IGST on each bill.</Field.Description>
+            <Field.Description>{m.onboarding_pay_place_hint()}</Field.Description>
           </Field.Root>
         </div>
         <div class="flex flex-col gap-1">
           <Field.Root orientation="horizontal" disabled={!can.saveTax || busy}>
             <Switch bind:checked={composition} />
-            <Field.Label class="font-normal"
-              >I'm registered under the composition scheme</Field.Label
-            >
+            <Field.Label class="font-normal">{m.onboarding_pay_composition()}</Field.Label>
           </Field.Root>
           <Field.Root orientation="horizontal" disabled={!can.saveTax || busy}>
             <Switch bind:checked={eInvoice} />
-            <Field.Label class="font-normal">Generate e-invoices</Field.Label>
+            <Field.Label class="font-normal">{m.onboarding_pay_einvoice()}</Field.Label>
           </Field.Root>
         </div>
       {/if}
       <p class="rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">
-        Tax is calculated by the server on every order: discounts first, then service charge, then
-        tax. Service charge is set in Settings → Tax &amp; charges.
+        {m.onboarding_pay_server_note()}
       </p>
     </FormSection>
   </div>

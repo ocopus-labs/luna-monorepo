@@ -1,4 +1,5 @@
 import { unwrap, type Schema } from '@ocopus/contract';
+import { m } from '@ocopus/i18n/messages';
 import type { QueryClient } from '@tanstack/query-core';
 import type { PolicyClient } from '../http/clients';
 
@@ -219,30 +220,32 @@ export async function updateLoyaltyPromotion(
   return r.promotion;
 }
 
-/** What a ledger row says, in words (no PII; the order number at most). */
+/** What a ledger row says, in words, in the UI language (no PII; the order number at most). */
 export function loyaltyRowLabel(row: LoyaltyLedgerRow): string {
-  const order = row.orderNumber ? ` · Order ${row.orderNumber}` : '';
+  const withOrder = (label: string) =>
+    row.orderNumber ? m.loyalty_row_with_order({ label, order: row.orderNumber }) : label;
+  const refund = /refund/i.test(row.description);
   switch (row.type) {
     case 'earn':
-      if (row.sourceType === 'promotion') return `Bonus${order}`;
-      if (row.sourceType === 'referral') return 'Referral bonus';
-      return `Earned${order}`;
+      if (row.sourceType === 'promotion') return withOrder(m.loyalty_row_bonus());
+      if (row.sourceType === 'referral') return m.loyalty_row_referral();
+      return withOrder(m.loyalty_row_earned());
     case 'redeem':
-      return `Redeemed${order}`;
+      return withOrder(m.loyalty_row_redeemed());
     case 'redeem_release':
-      return /refund/i.test(row.description) ? `Returned · refund${order}` : `Returned${order}`;
+      return withOrder(refund ? m.loyalty_row_returned_refund() : m.loyalty_row_returned());
     case 'reverse':
-      return /refund/i.test(row.description) ? `Reversed · refund${order}` : `Reversed${order}`;
+      return withOrder(refund ? m.loyalty_row_reversed_refund() : m.loyalty_row_reversed());
     case 'expire':
-      return 'Expired';
+      return m.loyalty_row_expired();
     case 'adjust':
-      return row.actorName ? `Adjusted by ${row.actorName}` : 'Adjusted';
+      return row.actorName ? m.loyalty_row_adjusted_by({ name: row.actorName }) : m.loyalty_row_adjusted();
     case 'merge_in':
-      return 'Merged from duplicate';
+      return m.loyalty_row_merge_in();
     case 'merge_out':
-      return 'Merged into another customer';
+      return m.loyalty_row_merge_out();
     case 'erase':
-      return 'Customer erased';
+      return m.loyalty_row_erased();
     default:
       return row.description;
   }

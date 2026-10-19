@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     cancelShift,
     checkShiftConflicts,
@@ -123,18 +124,18 @@
   const breakN = $derived(Number.parseInt(breakMins || '0', 10));
   const timesError = $derived.by(() => {
     if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end))
-      return 'Give a start and an end time.';
-    if (start === end) return 'A shift needs a start and an end.';
+      return m.team_shift_err_times();
+    if (start === end) return m.team_err_shift_zero_length();
     return null;
   });
   const breakError = $derived.by(() => {
     if (!Number.isFinite(breakN) || breakN < 0 || breakN > SHIFT_BREAK_MAX)
-      return `A break is 0 to ${SHIFT_BREAK_MAX} minutes.`;
-    if (length !== null && breakN >= length) return 'The break must be shorter than the shift.';
+      return m.team_shift_err_break_range({ max: SHIFT_BREAK_MAX });
+    if (length !== null && breakN >= length) return m.team_shift_err_break_long();
     return null;
   });
-  const memberError = $derived(touched && !memberId ? 'Choose who works this shift.' : null);
-  const dateError = $derived(touched && !/^\d{4}-\d{2}-\d{2}$/.test(date) ? 'Choose a day.' : null);
+  const memberError = $derived(touched && !memberId ? m.team_shift_err_member() : null);
+  const dateError = $derived(touched && !/^\d{4}-\d{2}-\d{2}$/.test(date) ? m.team_shift_err_day() : null);
 
   // ── Conflict pre-check, debounced 300 ms ──
   let seq = 0;
@@ -188,13 +189,13 @@
           templateId: templateId || null,
           notes: notes.trim(),
         });
-        toast.success('Shift saved');
+        toast.success(m.team_shift_saved());
       } else {
         await createShift(w.client, w.page.businessId, {
           ...body,
           ...(templateId ? { templateId } : {}),
         });
-        toast.success('Shift added', {
+        toast.success(m.team_shift_added(), {
           description: `${formatDayKey(date)} · ${shiftTimesLong(start, end)}`,
         });
       }
@@ -214,7 +215,7 @@
     cancelling = true;
     try {
       await cancelShift(w.client, w.page.businessId, editing.id);
-      toast.success('Shift cancelled', {
+      toast.success(m.team_shift_cancelled(), {
         description: `${formatDayKey(editing.date)} · ${shiftTimesLong(editing.startTime, editing.endTime)}`,
       });
       confirmCancel = false;
@@ -230,12 +231,14 @@
   }
 
   const templateOptions = $derived([
-    { value: '', label: 'No template' },
+    { value: '', label: m.team_shift_no_template() },
     ...templates.map((t) => ({ value: t.id, label: `${t.name} · ${t.startTime}–${t.endTime}` })),
   ]);
-  const title = $derived(readOnly ? 'Shift' : editing ? 'Edit shift' : 'Add shift');
+  const title = $derived(
+    readOnly ? m.team_shift_title() : editing ? m.team_shift_edit() : m.team_shift_add(),
+  );
   const memberName = $derived(
-    members.find((m) => m.value === memberId)?.label ??
+    members.find((x) => x.value === memberId)?.label ??
       (draft?.kind === 'edit' ? draft.memberName : ''),
   );
 </script>
@@ -246,8 +249,7 @@
       <Sheet.Header class="border-b px-6 pt-6 pb-4">
         <Sheet.Title>{title}</Sheet.Title>
         <Sheet.Description>
-          {#if readOnly && editing}{memberName} · {formatDayKey(editing.date)}{:else}Times are in
-            the business’s time zone.{/if}
+          {#if readOnly && editing}{memberName} · {formatDayKey(editing.date)}{:else}{m.team_shift_tz_note()}{/if}
         </Sheet.Description>
       </Sheet.Header>
 
@@ -255,7 +257,7 @@
         {#if readOnly && editing}
           <dl class="flex flex-col divide-y text-[0.875rem]">
             <div class="flex items-center justify-between gap-4 py-3">
-              <dt class="text-muted-foreground">Time</dt>
+              <dt class="text-muted-foreground">{m.team_shift_time()}</dt>
               <dd class="font-semibold text-foreground tabular-nums">
                 {shiftTimesLong(editing.startTime, editing.endTime)}{#if editing.overnight}<span
                     class="ml-1 text-muted-foreground">+1</span
@@ -264,7 +266,7 @@
             </div>
             {#if editing.template}
               <div class="flex items-center justify-between gap-4 py-3">
-                <dt class="text-muted-foreground">Template</dt>
+                <dt class="text-muted-foreground">{m.team_apply_template()}</dt>
                 <dd class="flex items-center gap-2 text-foreground">
                   <span
                     class={cn('h-3.5 w-0.75 rounded-full', toneBar(editing.template.color))}
@@ -274,13 +276,15 @@
               </div>
             {/if}
             <div class="flex items-center justify-between gap-4 py-3">
-              <dt class="text-muted-foreground">Break</dt>
+              <dt class="text-muted-foreground">{m.team_shift_break()}</dt>
               <dd class="text-foreground tabular-nums">
-                {editing.breakMinutes ? `${editing.breakMinutes} min` : 'None'}
+                {editing.breakMinutes
+                  ? m.team_shift_break_min({ minutes: editing.breakMinutes })
+                  : m.common_none()}
               </dd>
             </div>
             <div class="flex items-center justify-between gap-4 py-3">
-              <dt class="text-muted-foreground">Scheduled</dt>
+              <dt class="text-muted-foreground">{m.team_roster_scheduled()}</dt>
               <dd class="text-foreground tabular-nums">
                 {hoursLabel(
                   Math.max(
@@ -293,32 +297,32 @@
             </div>
             {#if editing.notes}
               <div class="flex flex-col gap-1 py-3">
-                <dt class="text-muted-foreground">Notes</dt>
+                <dt class="text-muted-foreground">{m.team_shift_notes()}</dt>
                 <dd class="whitespace-pre-line text-foreground">{editing.notes}</dd>
               </div>
             {/if}
           </dl>
           {#if manage && w.page.access.schedule.graceReadOnly}
             <p class="text-[0.8125rem] text-muted-foreground">
-              The rota is read-only while the plan is in its grace period.
+              {m.team_rota_grace()}
             </p>
           {/if}
         {:else}
           <Field.Root invalid={!!memberError} required>
-            <Field.Label>Who</Field.Label>
+            <Field.Label>{m.team_shift_who()}</Field.Label>
             {#key formKey}
               <Combobox
                 bind:value={memberId}
                 options={members}
-                placeholder="Search the team…"
-                emptyText="Nobody by that name"
+                placeholder={m.team_shift_search()}
+                emptyText={m.team_shift_search_empty()}
               />
             {/key}
             {#if memberError}<Field.Error>{memberError}</Field.Error>{/if}
           </Field.Root>
 
           <Field.Root invalid={!!dateError} required>
-            <Field.Label>Day</Field.Label>
+            <Field.Label>{m.team_shift_day()}</Field.Label>
             <Input type="date" bind:value={date} />
             {#if dateError}<Field.Error>{dateError}</Field.Error>{:else if date}<Field.Description
                 >{formatDayKey(date)}</Field.Description
@@ -327,21 +331,21 @@
 
           {#if templates.length > 0}
             <Field.Root>
-              <Field.Label>Template</Field.Label>
+              <Field.Label>{m.team_apply_template()}</Field.Label>
               <Select value={templateId} options={templateOptions} onValueChange={pickTemplate} />
-              <Field.Description>Copies its times and break.</Field.Description>
+              <Field.Description>{m.team_shift_template_hint()}</Field.Description>
             </Field.Root>
           {/if}
 
           <div class="flex flex-col gap-2">
             <div class="grid grid-cols-[1fr_auto_1fr_3.5rem] items-end gap-2">
               <Field.Root invalid={touched && !!timesError} required>
-                <Field.Label>Start</Field.Label>
+                <Field.Label>{m.team_shift_start()}</Field.Label>
                 <TimeInput bind:value={start} class="w-full" />
               </Field.Root>
               <span class="pb-3 text-muted-foreground" aria-hidden="true">–</span>
               <Field.Root invalid={touched && !!timesError} required>
-                <Field.Label>End</Field.Label>
+                <Field.Label>{m.team_shift_end()}</Field.Label>
                 <TimeInput bind:value={end} class="w-full" />
               </Field.Root>
               <span class="pb-3 text-right text-[0.8125rem] text-muted-foreground tabular-nums">
@@ -351,12 +355,12 @@
             {#if timesError && touched}
               <p role="alert" class="text-[0.8125rem] text-destructive">{timesError}</p>
             {:else if overnight}
-              <Alert tone="warning" role="status">Overnight shift: it ends the next day.</Alert>
+              <Alert tone="warning" role="status">{m.team_shift_overnight()}</Alert>
             {/if}
           </div>
 
           <Field.Root invalid={!!breakError}>
-            <Field.Label>Break (minutes)</Field.Label>
+            <Field.Label>{m.team_shift_break_minutes()}</Field.Label>
             <Input
               type="number"
               inputmode="numeric"
@@ -367,36 +371,34 @@
               class="w-28 tabular-nums"
             />
             {#if breakError}<Field.Error>{breakError}</Field.Error>{:else}<Field.Description
-                >Unpaid, up to {SHIFT_BREAK_MAX}.</Field.Description
+                >{m.team_shift_break_hint({ max: SHIFT_BREAK_MAX })}</Field.Description
               >{/if}
           </Field.Root>
 
           <Field.Root>
-            <Field.Label>Notes</Field.Label>
+            <Field.Label>{m.team_shift_notes()}</Field.Label>
             <Textarea
               bind:value={notes}
               rows={2}
               maxlength={TEAM_TEXT_MAX}
-              placeholder="Opening, cover the bar"
+              placeholder={m.team_shift_notes_placeholder()}
             />
-            <Field.Description>Only managers and this person see notes.</Field.Description>
+            <Field.Description>{m.team_shift_notes_hint()}</Field.Description>
           </Field.Root>
 
           {#if conflicts.length > 0}
             <Alert
               tone="destructive"
-              title="Clashes with {conflicts.length === 1
-                ? 'a shift'
-                : `${conflicts.length} shifts`}"
+              title={m.team_shift_clashes({ count: conflicts.length })}
             >
               <ul class="mt-1 flex flex-col gap-0.5 tabular-nums">
                 {#each conflicts as c (c.shiftId)}<li>{conflictLabel(c)}</li>{/each}
               </ul>
-              <p class="mt-1.5">Change the times or the day; overlapping shifts can’t be saved.</p>
+              <p class="mt-1.5">{m.team_shift_clashes_hint()}</p>
             </Alert>
           {:else if checking}
             <p class="flex items-center gap-2 text-[0.8125rem] text-muted-foreground" role="status">
-              <Spinner class="size-3.5" />Checking for clashes…
+              <Spinner class="size-3.5" />{m.team_shift_checking()}
             </p>
           {/if}
           {#if formError}<Alert tone="destructive">{formError}</Alert>{/if}
@@ -406,7 +408,7 @@
       <div class="flex items-center gap-2 border-t px-6 py-4">
         {#if readOnly}
           <Button type="button" variant="outline" class="ml-auto" onclick={() => (open = false)}
-            >Close</Button
+            >{m.common_close()}</Button
           >
         {:else}
           {#if editing}
@@ -416,14 +418,14 @@
               class="-ml-3"
               onclick={() => (confirmCancel = true)}
             >
-              <Icon name="trash" size={16} />Cancel shift
+              <Icon name="trash" size={16} />{m.team_shift_cancel()}
             </Button>
           {/if}
           <Button type="button" variant="outline" class="ml-auto" onclick={() => (open = false)}
-            >Close</Button
+            >{m.common_close()}</Button
           >
           <Button type="submit" loading={busy} disabled={conflicts.length > 0}
-            >{editing ? 'Save' : 'Add shift'}</Button
+            >{editing ? m.common_save() : m.team_shift_add()}</Button
           >
         {/if}
       </div>
@@ -434,13 +436,14 @@
 {#if editing}
   <ConfirmDialog
     bind:open={confirmCancel}
-    title="Cancel this shift?"
-    description="{memberName} · {formatDayKey(editing.date)} · {shiftTimesLong(
-      editing.startTime,
-      editing.endTime,
-    )}. It leaves the rota; the record is kept."
-    confirmLabel="Cancel shift"
-    cancelLabel="Keep it"
+    title={m.team_shift_cancel_title()}
+    description={m.team_shift_cancel_desc({
+      name: memberName,
+      day: formatDayKey(editing.date),
+      times: shiftTimesLong(editing.startTime, editing.endTime),
+    })}
+    confirmLabel={m.team_shift_cancel()}
+    cancelLabel={m.team_keep_it()}
     tone="destructive"
     busy={cancelling}
     onConfirm={doCancel}

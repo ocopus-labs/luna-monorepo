@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import type { CatalogPage } from './access';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The catalog's own sections (Square's item library / categories /
@@ -12,20 +13,24 @@
 
   const tabs = $derived(
     [
-      { href: `${catalog.base}/items`, label: 'Items', show: true },
-      { href: `${catalog.base}/categories`, label: 'Categories', show: true },
+      { href: `${catalog.base}/items`, label: m.catalog_tab_items(), show: true },
+      { href: `${catalog.base}/categories`, label: m.catalog_tab_categories(), show: true },
       {
         href: `${catalog.base}/modifiers`,
-        label: 'Modifier groups',
+        label: m.catalog_tab_modifiers(),
         show: catalog.access.modifierLibrary,
       },
-      { href: `${catalog.base}/pos-layout`, label: 'POS layout', show: catalog.access.posLayout },
+      {
+        href: `${catalog.base}/pos-layout`,
+        label: m.catalog_tab_pos_layout(),
+        show: catalog.access.posLayout,
+      },
     ].filter((t) => t.show),
   );
   const current = $derived(page.url.pathname.replace(/\/+$/, ''));
 </script>
 
-<nav aria-label="Menu sections" class="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+<nav aria-label={m.catalog_sections_label()} class="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
   <ul class="flex min-w-max gap-6 border-b">
     {#each tabs as tab (tab.href)}
       {@const active = current === tab.href}

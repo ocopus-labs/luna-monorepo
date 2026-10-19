@@ -12,6 +12,31 @@ import { PALETTE_HEX } from './colors.generated';
  * can't use `packages/ui`. The Retry button copies the `Button` look.
  */
 
+/**
+ * The page's words in each launch language (i18n PR 5). The page is
+ * precached once for every language, so it carries all three and an inline
+ * script picks the device's (the same storage keys as `src/app.html`:
+ * device override → person → business default), else English. `{app}` is
+ * the escaped app name. First drafts for native-speaker review.
+ */
+export const OFFLINE_COPY = {
+  en: {
+    title: "You're offline",
+    body: "{app} can't reach the internet. A sale you already started in the POS is saved on this device, so you can finish it when you're back.",
+    retry: 'Retry',
+  },
+  hi: {
+    title: 'आप ऑफ़लाइन हैं',
+    body: '{app} इंटरनेट से कनेक्ट नहीं हो पा रहा। POS में शुरू की गई बिक्री इस डिवाइस पर सेव है, इंटरनेट लौटने पर उसे पूरा कर सकते हैं।',
+    retry: 'फिर से कोशिश करें',
+  },
+  mr: {
+    title: 'तुम्ही ऑफलाइन आहात',
+    body: '{app} इंटरनेटशी कनेक्ट होऊ शकत नाही. POS मध्ये सुरू केलेली विक्री या डिव्हाइसवर सेव्ह आहे, इंटरनेट परत आल्यावर ती पूर्ण करू शकता.',
+    retry: 'पुन्हा प्रयत्न करा',
+  },
+} as const;
+
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // Solar wi-fi-off, linear (packages/ui glyphs.generated.ts).
@@ -22,6 +47,17 @@ export function offlinePage(appName: string): string {
   const light = PALETTE_HEX[DEFAULT_BUSINESS_PALETTE].light;
   const dark = PALETTE_HEX[DEFAULT_BUSINESS_PALETTE].dark;
   const name = escape(appName);
+  const wordsIn = (t: (typeof OFFLINE_COPY)[keyof typeof OFFLINE_COPY]) => ({
+    // Our own constant copy (no markup); only the app name is outside text.
+    title: t.title,
+    body: t.body.replace('{app}', name),
+    retry: t.retry,
+  });
+  const words = {
+    en: wordsIn(OFFLINE_COPY.en),
+    hi: wordsIn(OFFLINE_COPY.hi),
+    mr: wordsIn(OFFLINE_COPY.mr),
+  };
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -31,7 +67,7 @@ export function offlinePage(appName: string): string {
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="${light.background}">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="${dark.background}">
 <meta name="robots" content="noindex">
-<title>You're offline · ${name}</title>
+<title>${words.en.title} · ${name}</title>
 <style>
 :root{--bg:${light.background};--fg:${light.foreground};--muted:${light['muted-foreground']};--primary:${light.primary};--on-primary:${light['primary-foreground']};--ring:${light.ring};color-scheme:light dark}
 @media (prefers-color-scheme: dark){:root{--bg:${dark.background};--fg:${dark.foreground};--muted:${dark['muted-foreground']};--primary:${dark.primary};--on-primary:${dark['primary-foreground']};--ring:${dark.ring}}}
@@ -49,11 +85,16 @@ button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 <body>
 <main>
 <svg viewBox="0 0 24 24" aria-hidden="true">${WIFI_OFF}</svg>
-<h1>You're offline</h1>
-<p>${name} can't reach the internet. A sale you already started in the POS is saved on this device, so you can finish it when you're back.</p>
-<button type="button" onclick="location.reload()">Retry</button>
+<h1 id="t">${words.en.title}</h1>
+<p id="b">${words.en.body}</p>
+<button id="r" type="button" onclick="location.reload()">${words.en.retry}</button>
 </main>
-<script>addEventListener('online',function(){location.reload()})</script>
+<script>
+(function(){var W=${JSON.stringify(words).replace(/</g, '\u003c')};var l;try{l=localStorage.getItem('ocopus:device-locale')||localStorage.getItem('ocopus:locale')||localStorage.getItem('ocopus:business-locale')}catch(e){}
+var w=W[l];if(!w||l==='en')return;document.documentElement.lang=l;document.title=w.title+document.title.slice(document.title.indexOf(' · '));
+['t','b','r'].forEach(function(id,i){document.getElementById(id).innerHTML=w[['title','body','retry'][i]]})})();
+addEventListener('online',function(){location.reload()})
+</script>
 </body>
 </html>
 `;

@@ -28,6 +28,25 @@
   {/snippet}
 </Story>
 
+<Story name="Language picker">
+  {#snippet template()}
+    <div class="max-w-sm">
+      <Field.Root>
+        <Field.Label>App language</Field.Label>
+        <Select
+          value="mr"
+          options={[
+            { value: 'business', label: 'Business default', hint: 'Now मराठी', hintLang: 'mr' },
+            { value: 'en', label: 'English', lang: 'en' },
+            { value: 'hi', label: 'हिन्दी', lang: 'hi' },
+            { value: 'mr', label: 'मराठी', lang: 'mr' },
+          ]}
+        />
+      </Field.Root>
+    </div>
+  {/snippet}
+</Story>
+
 <Story name="Combobox">
   {#snippet template()}
     <div class="max-w-sm">

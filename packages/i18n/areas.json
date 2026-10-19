@@ -82,20 +82,68 @@
       "description": "Printed tickets and bills (KOT in the station's language, the local line on bills) and the printer language settings."
     },
     "store": {
-      "shipped": false,
-      "description": "Guest pages (QR table menu, online store, tracker): the owner's look, announcement, info sheet, featured row and links (GC2). The rest of the guest copy converts in i18n PR 4."
+      "shipped": true,
+      "description": "Guest pages (QR table menu, online store, tracker, waitlist tracker): every guest word (i18n PR 4, the waitlist tracker in PR 5)."
     },
     "settings": {
-      "shipped": false,
-      "description": "Business settings screens (Settings › Guest pages first; the other settings screens convert later)."
+      "shipped": true,
+      "description": "Business settings screens (general, devices, API keys, features, offline, notifications, tax, payments, kitchen stations, online ordering, guest pages, …) and the business default language."
     },
     "catalog": {
-      "shipped": false,
-      "description": "The catalog editor (items, categories, modifier groups). i18n PR 4 adds the names-in-other-languages fields; the rest of the editor converts in PR 5."
+      "shipped": true,
+      "description": "Menu management: the catalog editor (items, categories, modifier groups, recipes, bulk actions) and the menu lists."
     },
     "err": {
       "shipped": true,
       "description": "API error codes as sentences (err_<code>), shown by toPresentedError when the UI is not English or the server sent no message."
+    },
+    "dash": {
+      "shipped": true,
+      "description": "Dashboard, analytics, reports and the owner screen (KPIs, charts, outlets strip, approvals)."
+    },
+    "finance": {
+      "shipped": true,
+      "description": "Finance: cash drawer, expenses, GST, payments, UPI, exports."
+    },
+    "billing": {
+      "shipped": true,
+      "description": "The Luna subscription: plans, usage, invoices, autopay, billing details."
+    },
+    "inv": {
+      "shipped": true,
+      "description": "Inventory: stock, items, purchase orders, suppliers, counts, prep, wastage, variance."
+    },
+    "cust": {
+      "shipped": true,
+      "description": "Customers: list, profile, merge, duplicates, erase, consent."
+    },
+    "loyalty": {
+      "shipped": true,
+      "description": "Loyalty: tiers, points, promotions."
+    },
+    "coupons": {
+      "shipped": true,
+      "description": "Coupons: list and editor."
+    },
+    "campaigns": {
+      "shipped": true,
+      "description": "Campaigns: composer, segments, audience, settings."
+    },
+    "privacy": {
+      "shipped": true,
+      "description": "Privacy requests (DSR ledger), the public privacy request form and consent screens."
+    },
+    "team": {
+      "shipped": true,
+      "description": "Team: members, invites, roles and permissions, schedule, shifts, attendance, leave, PINs."
+    },
+    "onboarding": {
+      "shipped": true,
+      "description": "Business setup and onboarding steps."
+    },
+    "section": {
+      "shipped": true,
+      "description": "Shared section views (SectionView nouns, plan-locked sections)."
     }
   },
   "dynamic": []

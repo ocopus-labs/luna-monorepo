@@ -3,9 +3,7 @@
   import {
     FEATURE_REGISTRY,
     FREE_PICK_SLUGS,
-    TIER_LABELS,
     TIER_ORDER,
-    getFeatureLabel,
     getFeatureTypeConfig,
     isDeferredFeature,
   } from '@ocopus/domain/browser';
@@ -21,6 +19,10 @@
   import { pickList } from '$lib/billing/plan-features';
   import { featureCopy } from '../feature-copy';
   import type { Wizard } from '../wizard.svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
+  import { featureLabel, tierLabel } from '$lib/settings/feature-labels';
 
   /**
    * Step 2 (PRD 02 §5.3, ONB-FR-09..12). The list comes only from
@@ -78,8 +80,9 @@
 
   const data = $derived(load.status === 'data' ? load.data : null);
   const extras = $derived(data ? data.availableFeatures.filter((f) => !f.isCore) : []);
-  const labelOf = (slug: string) =>
-    extras.find((f) => f.slug === slug)?.label ?? getFeatureLabel(slug, businessType);
+  // The registry's words for a feature in the UI language (the server's label in English).
+  const labelOf = (slug: string) => featureLabel(slug, businessType);
+  const andList = (labels: string[]) => labels.join(m.onboarding_list_and());
 
   /** Above-tier extras for this type, shown locked (minus features deferred at launch). */
   const locked = $derived.by(() => {
@@ -120,25 +123,34 @@
       ];
       const picks = adding.filter(isPick).length;
       if (showSlots && picks > 0 && slotsUsed + picks > data.extraSlots) {
-        slotWarning = `Free includes ${data.extraSlots} of ${pickList(businessType)}. Turn one off first, or choose Starter for all three.`;
+        slotWarning = m.onboarding_feat_slots_full({
+          slots: data.extraSlots,
+          picks: pickList(businessType),
+        });
         return;
       }
       selected = [...selected, ...adding.filter((a) => !selected.includes(a))];
       if (adding.length > 1) {
-        notice = `${adding.slice(1).map(labelOf).join(' and ')} turned on too, because ${labelOf(slug)} needs it.`;
+        notice = m.onboarding_feat_cascade_on({
+          names: andList(adding.slice(1).map(labelOf)),
+          feature: labelOf(slug),
+        });
       }
     } else {
       const removing = [slug, ...dependentsOf(slug).filter((d) => selected.includes(d))];
       selected = selected.filter((s) => !removing.includes(s));
       if (removing.length > 1) {
-        notice = `${removing.slice(1).map(labelOf).join(' and ')} turned off too, because it needs ${labelOf(slug)}.`;
+        notice = m.onboarding_feat_cascade_off({
+          names: andList(removing.slice(1).map(labelOf)),
+          feature: labelOf(slug),
+        });
       }
     }
   }
 
   function summaryFor(enabled: readonly string[], core: readonly string[]): string {
     const count = enabled.filter((f) => !core.includes(f)).length;
-    return count === 0 ? 'Core features only' : `${count} extra${count === 1 ? '' : 's'} on`;
+    return count === 0 ? m.onboarding_feat_core_only() : m.onboarding_feat_extras_on({ count });
   }
 
   /** ONB-FR-11: disables first, then enables, one call at a time; then re-read. */
@@ -204,7 +216,7 @@
 </script>
 
 {#if load.status === 'loading'}
-  <div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading features">
+  <div class="flex flex-col gap-3" aria-busy="true" aria-label={m.onboarding_feat_loading()}>
     <Skeleton class="h-5 w-40" />
     {#each [0, 1, 2, 3, 4] as i (i)}
       <div class="flex items-start gap-3 border-b py-4">
@@ -217,7 +229,7 @@
   </div>
 {:else if load.status === 'error'}
   <ErrorState
-    title="Couldn't load features"
+    title={m.onboarding_feat_load_failed()}
     message={load.error.message}
     retrying={reloading}
     onRetry={async () => {
@@ -230,13 +242,17 @@
 {:else if data}
   <div class="flex flex-col gap-6">
     {#if results}
-      <Alert tone="warning" title="Some changes didn't apply">
+      <Alert tone="warning" title={m.onboarding_feat_partial_title()}>
         <ul class="mt-1 flex flex-col gap-1.5">
           {#each results as r (r.slug)}
             <li class="flex items-start gap-2">
               {#if r.ok}
                 <Icon name="check-circle" class="mt-0.5 size-4 shrink-0 text-success" />
-                <span>{r.label} {r.enabled ? 'turned on' : 'turned off'}</span>
+                <span
+                  >{r.enabled
+                    ? m.onboarding_feat_turned_on({ label: r.label })
+                    : m.onboarding_feat_turned_off({ label: r.label })}</span
+                >
               {:else}
                 <Icon name="x-circle" class="mt-0.5 size-4 shrink-0 text-destructive" />
                 <span><span class="font-medium">{r.label}:</span> {r.message}</span>
@@ -246,10 +262,10 @@
         </ul>
         {#snippet actions()}
           <Button size="sm" variant="outline" onclick={() => ((results = null), submit())}
-            >Retry</Button
+            >{m.common_retry()}</Button
           >
           <Button size="sm" variant="ghost" onclick={continueWithApplied}
-            >Continue with what was applied</Button
+            >{m.onboarding_feat_continue_applied()}</Button
           >
         {/snippet}
       </Alert>
@@ -257,21 +273,28 @@
 
     {#if !canToggle}
       <Alert tone="info" role="none">
-        An owner of this location can change features in Settings → Features. Here's what's on.
+        {m.onboarding_feat_owner_only()}
       </Alert>
     {/if}
 
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <span>Always included:</span>
+        <span>{m.onboarding_feat_always()}</span>
         {#each data.coreFeatures as slug (slug)}
-          <Badge tone="neutral">{getFeatureLabel(slug, businessType)}</Badge>
+          <Badge tone="neutral">{featureLabel(slug, businessType)}</Badge>
         {/each}
       </div>
       {#if showSlots}
         <p class="text-sm text-muted-foreground tabular-nums" aria-live="polite">
-          <span class="font-medium text-foreground">{slotsUsed} of {data.extraSlots} picks</span> used:
-          {pickList(businessType)}
+          <RichText
+            text={m.onboarding_feat_picks_used_line({
+              count: slot('count'),
+              picks: pickList(businessType),
+            })}
+            >{#snippet part()}<span class="font-medium text-foreground"
+                >{m.onboarding_feat_picks_used({ used: slotsUsed, slots: data.extraSlots })}</span
+              >{/snippet}</RichText
+          >
         </p>
       {/if}
     </div>
@@ -279,7 +302,9 @@
     {#if slotWarning}
       <Alert tone="warning">
         {slotWarning}
-        <Button variant="link" size="sm" href="/dashboard/billing">See plans</Button>
+        <Button variant="link" size="sm" href="/dashboard/billing"
+          >{m.onboarding_see_plans()}</Button
+        >
       </Alert>
     {:else if notice}
       <Alert tone="info">{notice}</Alert>
@@ -301,14 +326,18 @@
             />
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
               <span class="flex flex-wrap items-center gap-2">
-                <Field.Label>{feature.label}</Field.Label>
-                {#if isPick(feature.slug)}<Badge tone="neutral">Free pick</Badge>{/if}
+                <Field.Label>{labelOf(feature.slug)}</Field.Label>
+                {#if isPick(feature.slug)}<Badge tone="neutral"
+                    >{m.onboarding_feat_free_pick()}</Badge
+                  >{/if}
               </span>
               <Field.Description>
                 {featureCopy(feature.slug, feature.description)}{#if feature.dependsOn.length}<span
                     class="px-1"
                     aria-hidden="true">·</span
-                  >Needs {feature.dependsOn.map(labelOf).join(', ')}{/if}
+                  >{m.onboarding_feat_needs({
+                    names: feature.dependsOn.map(labelOf).join(', '),
+                  })}{/if}
               </Field.Description>
             </div>
           </Field.Root>
@@ -322,21 +351,23 @@
           ></span>
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <span class="text-sm font-medium text-muted-foreground"
-              >{getFeatureLabel(feature.slug, businessType)}</span
+              >{featureLabel(feature.slug, businessType)}</span
             >
             <span class="text-sm text-muted-foreground"
               >{featureCopy(feature.slug, feature.description)}</span
             >
           </div>
           <div class="flex shrink-0 flex-col items-end gap-1">
-            <Badge tone="outline">{TIER_LABELS[feature.minimumTier]}</Badge>
-            <Button variant="link" size="sm" href="/dashboard/billing">See plans</Button>
+            <Badge tone="outline">{tierLabel(feature.minimumTier)}</Badge>
+            <Button variant="link" size="sm" href="/dashboard/billing"
+              >{m.onboarding_see_plans()}</Button
+            >
           </div>
         </li>
       {/each}
     </ul>
     <p class="text-sm text-muted-foreground">
-      You can change these any time in Settings → Features.
+      {m.onboarding_feat_change_later()}
     </p>
   </div>
 {/if}

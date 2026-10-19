@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     ApiError,
     clockIn,
@@ -123,7 +124,7 @@
     try {
       const started = await clockIn(client, businessId);
       patch({ shift: started });
-      toast.success(`Clocked in at ${clockTime(started.clockInAt, timezone)}`);
+      toast.success(m.team_clock_in_toast({ time: clockTime(started.clockInAt, timezone) }));
     } catch (failure) {
       if (raced(failure)) await current.refetch();
       else toast.error(teamErrorMessage(failure));
@@ -140,9 +141,9 @@
       patch({ shift: null });
       open = false;
       notes = '';
-      toast.success(`Clocked out · ${formatDuration(done.durationMins)} worked`, {
+      toast.success(m.team_clock_out_toast({ duration: formatDuration(done.durationMins) }), {
         description: done.autoClosed
-          ? 'Over 16 hours: capped and flagged for a manager to check.'
+          ? m.team_clock_out_capped()
           : undefined,
       });
       void queryClient.invalidateQueries({ queryKey: teamKeys.clock(businessId) });
@@ -179,20 +180,20 @@
         variant="outline"
         class={pill}
         onclick={() => current.refetch()}
-        aria-label="Clock unavailable. Retry"
+        aria-label={m.team_clock_unavailable_retry()}
       >
         <Icon name="warning" size={16} class="text-warning" />
-        <span data-rail-text>Clock unavailable</span>
+        <span data-rail-text>{m.team_clock_unavailable()}</span>
       </Button>
     {:else if !online && !shift}
       <Button
         variant="outline"
         class={pill}
         disabled
-        title="Offline: clock in when you’re back online"
+        title={m.team_clock_in_offline_hint()}
       >
         <Icon name="wifi-off" size={16} />
-        <span data-rail-text>Clock in · offline</span>
+        <span data-rail-text>{m.team_clock_in_offline()}</span>
       </Button>
     {:else if !shift}
       <Button
@@ -200,11 +201,11 @@
         class={pill}
         loading={busy}
         onclick={doClockIn}
-        aria-label={variant === 'bar' ? 'Clock in' : undefined}
+        aria-label={variant === 'bar' ? m.team_clock_in() : undefined}
       >
         <Icon name="clock-in" size={big ? 20 : 16} class="text-primary" />
         <span data-rail-text class={cn(variant === 'bar' && 'max-sm:sr-only')}
-          >{busy ? 'Clocking in…' : 'Clock in'}</span
+          >{busy ? m.team_clock_clocking_in() : m.team_clock_in()}</span
         >
       </Button>
     {:else}
@@ -215,7 +216,7 @@
               {...props}
               variant="outline"
               class={cn(pill, 'border-primary/30 bg-primary/5 hover:bg-primary/10')}
-              aria-label="On shift for {elapsed}. Open the clock"
+              aria-label={m.team_clock_on_shift_aria({ elapsed })}
             >
               <span class="relative flex size-2.5 shrink-0" aria-hidden="true">
                 <span
@@ -224,7 +225,7 @@
                 <span class="relative size-2.5 rounded-full bg-primary-ink"></span>
               </span>
               <span data-rail-text class="text-foreground">
-                <span class={cn(variant === 'bar' && 'max-sm:hidden')}>On shift ·&nbsp;</span
+                <span class={cn(variant === 'bar' && 'max-sm:hidden')}>{m.team_clock_on_shift()}&nbsp;</span
                 >{elapsed}
               </span>
             </Button>
@@ -235,11 +236,14 @@
           align={variant === 'rail' ? 'start' : 'end'}
           sideOffset={variant === 'rail' ? 12 : 6}
           class="max-h-[min(40rem,calc(100dvh-2rem))] w-80 overflow-y-auto p-0"
-          aria-label="Your shift"
+          aria-label={m.team_clock_your_shift()}
         >
           <div class="flex flex-col gap-1 px-5 pt-5">
             <p class="text-[0.8125rem] text-muted-foreground">
-              Started {clockTime(shift.clockInAt, timezone)} · {dayLabel(shift.clockInAt, timezone)}
+              {m.team_clock_started({
+                time: clockTime(shift.clockInAt, timezone),
+                day: dayLabel(shift.clockInAt, timezone),
+              })}
             </p>
             <p
               class="text-[2rem] leading-10 font-semibold tracking-[-0.02em] text-foreground tabular-nums"
@@ -250,9 +254,10 @@
           {#if notice}
             <div class="px-5 pt-3">
               <Alert tone="warning">
-                Your shift on {dayLabel(notice.clockInAt, timezone)} was closed automatically at
-                {notice.clockOutAt ? clockTime(notice.clockOutAt, timezone) : '—'}. Ask a manager to
-                correct it.
+                {m.team_clock_auto_closed({
+                  day: dayLabel(notice.clockInAt, timezone),
+                  time: notice.clockOutAt ? clockTime(notice.clockOutAt, timezone) : '—',
+                })}
               </Alert>
             </div>
           {/if}
@@ -265,8 +270,8 @@
           >
             <Field.Root>
               <Field.Label
-                >Notes for this shift <span class="font-normal text-muted-foreground"
-                  >(optional)</span
+                >{m.team_clock_notes()}
+                <span class="font-normal text-muted-foreground">{m.team_optional_paren()}</span
                 ></Field.Label
               >
               <Textarea bind:value={notes} rows={2} maxlength={TEAM_TEXT_MAX} />
@@ -274,29 +279,29 @@
             <Button type="submit" size="touch" block loading={busy} disabled={!online}>
               <Icon name="clock-out" size={20} />
               {busy
-                ? 'Clocking out…'
+                ? m.team_clock_clocking_out()
                 : online
-                  ? 'Clock out'
-                  : 'Offline: clock out when you’re back online'}
+                  ? m.team_clock_out()
+                  : m.team_clock_out_offline_hint()}
             </Button>
           </form>
           {#if showRecent && access.history}
             <div class="border-t px-5 py-4">
-              <h3 class="text-[0.8125rem] font-medium text-muted-foreground">Your last 5 shifts</h3>
+              <h3 class="text-[0.8125rem] font-medium text-muted-foreground">{m.team_clock_last_five()}</h3>
               {#if recent.isPending}
                 <div class="mt-3 flex flex-col gap-2.5">
                   {#each [0, 1, 2] as i (i)}<Skeleton class="h-4 w-full" />{/each}
                 </div>
               {:else if recent.isError}
                 <p class="mt-2 text-[0.8125rem] text-muted-foreground">
-                  Couldn’t load your shifts.
+                  {m.team_clock_recent_error()}
                   <Button variant="link" class="h-auto p-0" onclick={() => recent.refetch()}
-                    >Retry</Button
+                    >{m.common_retry()}</Button
                   >
                 </p>
               {:else if (recent.data ?? []).filter((s) => s.status !== 'active').length === 0}
                 <p class="mt-2 text-[0.8125rem] text-muted-foreground">
-                  This is your first shift here.
+                  {m.team_clock_first_shift()}
                 </p>
               {:else}
                 <ul class="mt-2 flex flex-col divide-y text-[0.8125rem]">

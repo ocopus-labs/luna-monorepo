@@ -26,10 +26,10 @@
     toast,
   } from '@ocopus/ui';
   import { page } from '$app/state';
+  import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import {
     PO_STATUS_TONE,
-    VERDICT_LABELS,
     VERDICT_TONE,
     isPackUnit,
     lineState,
@@ -39,6 +39,7 @@
     receiveReasonLabel,
     receivedProgress,
     trimQty,
+    verdictLabel,
   } from '$lib/inventory/purchasing';
   import ReceiveSheet from '$lib/inventory/ReceiveSheet.svelte';
   import SupplierPicker from '$lib/inventory/SupplierPicker.svelte';
@@ -107,7 +108,7 @@
     }
     const ok = await run(
       () => sendPurchaseOrder(client, p!.businessId, d.id, sendSupplier || undefined),
-      `${d.orderNumber} sent`,
+      m.inv_po_toast_sent({ number: d.orderNumber }),
     );
     if (ok) sending = false;
   }
@@ -115,7 +116,9 @@
 
 <svelte:head
   ><title
-    >{po.data?.orderNumber ?? 'Purchase order'} · Inventory{p ? ` · ${p.businessName}` : ''}</title
+    >{po.data?.orderNumber ?? m.inv_purchase_order()} · {m.inv_title()}{p
+      ? ` · ${p.businessName}`
+      : ''}</title
   ></svelte:head
 >
 
@@ -127,12 +130,10 @@
   {:else}
     <StateNotice
       icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-      title={access.reason === 'feature_disabled'
-        ? 'Inventory is turned off'
-        : 'You can’t open purchase orders'}
+      title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_po_forbidden_title()}
       body={access.reason === 'feature_disabled'
-        ? 'Turn on Inventory in Settings → Features to order stock.'
-        : `Your role in ${p.businessName} doesn’t include purchasing.`}
+        ? m.inv_po_off_body()
+        : m.inv_po_forbidden_body({ business: p.businessName })}
     />
   {/if}
 {:else}
@@ -142,12 +143,12 @@
       size="sm"
       href={`${p.tenant}/inventory/purchase-orders`}
       class="-mb-4 -ml-3 self-start text-muted-foreground"
-      ><Icon name="arrow-left" size={16} />Purchase orders</Button
+      ><Icon name="arrow-left" size={16} />{m.inv_purchase_orders_back()}</Button
     >
     <SectionView
       state={section}
-      noun="the purchase order"
-      featureLabel="Inventory"
+      noun={m.inv_noun_the_purchase_order()}
+      featureLabel={m.inv_title()}
       onRetry={() => po.refetch()}
       retrying={po.isFetching}
     >
@@ -182,7 +183,8 @@
                   {d.orderNumber}
                 </h1>
                 <Badge tone={PO_STATUS_TONE[d.status]}>{poStatusLabel(d.status)}</Badge>
-                {#if d.source === 'auto_reorder'}<Badge tone="outline">Auto-reorder</Badge>{/if}
+                {#if d.source === 'auto_reorder'}<Badge tone="outline">{m.inv_auto_reorder()}</Badge
+                  >{/if}
               </div>
               <p class="text-[0.875rem] leading-6 text-muted-foreground">
                 {#if d.supplier}
@@ -192,12 +194,12 @@
                     href={`${p.tenant}/inventory/suppliers?supplier=${d.supplier.id}`}
                     >{d.supplier.name}</Button
                   >{#if d.supplier.status === 'inactive'}
-                    (archived){/if}
+                    {m.inv_archived_paren()}{/if}
                 {:else}
-                  No supplier yet
+                  {m.inv_no_supplier_yet()}
                 {/if}
                 {#if d.status !== 'draft' && d.status !== 'cancelled'}
-                  · {receivedProgress(d)} received
+                  · {m.inv_progress_received({ progress: receivedProgress(d) })}
                 {/if}
               </p>
             </div>
@@ -206,22 +208,24 @@
                 <Button
                   variant="outline"
                   href={`${p.tenant}/inventory/purchase-orders/${d.id}/edit`}
-                  ><Icon name="edit" size={16} />Edit</Button
+                  ><Icon name="edit" size={16} />{m.common_edit()}</Button
                 >
               {/if}
               {#if cancellable(d) && access.managePurchasing}
-                <Button variant="ghost" onclick={() => (cancelling = true)}>Cancel order</Button>
+                <Button variant="ghost" onclick={() => (cancelling = true)}
+                  >{m.inv_cancel_order()}</Button
+                >
               {/if}
               {#if d.status === 'draft' && access.managePurchasing}
                 <Button
                   disabled={busy}
                   onclick={() => (d.supplier ? (confirmSend = true) : (sending = true))}
-                  ><Icon name="check" size={16} />Mark as sent</Button
+                  ><Icon name="check" size={16} />{m.inv_mark_sent()}</Button
                 >
               {/if}
               {#if receivable(d) && access.receive}
                 <Button size="lg" onclick={() => (receiving = true)} class="max-sm:hidden"
-                  ><Icon name="delivery" size={20} />Receive delivery</Button
+                  ><Icon name="delivery" size={20} />{m.inv_receive_delivery()}</Button
                 >
               {/if}
             </div>
@@ -231,31 +235,31 @@
 
           <dl class="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
             <div class="flex flex-col gap-1">
-              <dt class="text-xs text-muted-foreground">Ordered</dt>
+              <dt class="text-xs text-muted-foreground">{m.inv_ordered()}</dt>
               <dd class="text-sm font-medium text-foreground tabular-nums">{day(d.orderDate)}</dd>
             </div>
             <div class="flex flex-col gap-1">
-              <dt class="text-xs text-muted-foreground">Expected</dt>
+              <dt class="text-xs text-muted-foreground">{m.inv_expected()}</dt>
               <dd class="text-sm font-medium text-foreground tabular-nums">
                 {day(d.expectedDate)}
               </dd>
             </div>
             {#if access.seeCost}
               <div class="flex flex-col gap-1">
-                <dt class="text-xs text-muted-foreground">Order total</dt>
+                <dt class="text-xs text-muted-foreground">{m.inv_order_total()}</dt>
                 <dd class="text-sm font-medium text-foreground tabular-nums">
                   {money(d.totalAmount)}
                 </dd>
               </div>
               <div class="flex flex-col gap-1">
-                <dt class="text-xs text-muted-foreground">Received value</dt>
+                <dt class="text-xs text-muted-foreground">{m.inv_received_value()}</dt>
                 <dd class="text-sm font-medium text-foreground tabular-nums">
                   {d.receipts.length ? money(d.receivedValue) : '—'}
                 </dd>
               </div>
             {:else}
               <div class="flex flex-col gap-1">
-                <dt class="text-xs text-muted-foreground">Lines</dt>
+                <dt class="text-xs text-muted-foreground">{m.inv_lines()}</dt>
                 <dd class="text-sm font-medium text-foreground tabular-nums">{d.lineCount}</dd>
               </div>
             {/if}
@@ -267,25 +271,29 @@
           {/if}
 
           <section aria-labelledby="lines-h" class="flex flex-col gap-3">
-            <h2 id="lines-h" class="text-base font-semibold text-foreground">Lines</h2>
+            <h2 id="lines-h" class="text-base font-semibold text-foreground">{m.inv_lines()}</h2>
             <div class="overflow-x-auto max-md:hidden">
               <table class="w-full border-collapse text-[0.875rem]">
-                <caption class="sr-only">Lines on {d.orderNumber}</caption>
+                <caption class="sr-only">{m.inv_lines_on({ number: d.orderNumber })}</caption>
                 <thead>
                   <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                    <th scope="col" class="py-2 pr-3 font-medium">Item</th>
-                    <th scope="col" class="py-2 pr-3 text-right font-medium">Ordered</th>
-                    <th scope="col" class="py-2 pr-3 text-right font-medium">Received</th>
+                    <th scope="col" class="py-2 pr-3 font-medium">{m.inv_item()}</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">{m.inv_ordered()}</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium"
+                      >{m.inv_po_status_received()}</th
+                    >
                     <th scope="col" class="py-2 pr-3 text-right font-medium max-lg:hidden"
-                      >Remaining</th
+                      >{m.inv_remaining()}</th
                     >
                     {#if access.seeCost}
                       <th scope="col" class="py-2 pr-3 text-right font-medium max-lg:hidden"
-                        >Price</th
+                        >{m.inv_price()}</th
                       >
-                      <th scope="col" class="py-2 pr-3 text-right font-medium">Line total</th>
+                      <th scope="col" class="py-2 pr-3 text-right font-medium"
+                        >{m.inv_line_total()}</th
+                      >
                     {/if}
-                    <th scope="col" class="py-2 font-medium">State</th>
+                    <th scope="col" class="py-2 font-medium">{m.inv_state()}</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y">
@@ -295,7 +303,7 @@
                       <td class="py-3 pr-3">
                         <span class="font-medium text-foreground">{l.name}</span>
                         {#if !l.itemActive}<span class="text-xs text-muted-foreground">
-                            · archived</span
+                            · {m.inv_archived_lower()}</span
                           >{/if}
                       </td>
                       <td class="py-3 pr-3 text-right whitespace-nowrap tabular-nums">
@@ -348,7 +356,10 @@
                 </tbody>
               </table>
             </div>
-            <ul class="divide-y border-y md:hidden" aria-label="Lines on {d.orderNumber}">
+            <ul
+              class="divide-y border-y md:hidden"
+              aria-label={m.inv_lines_on({ number: d.orderNumber })}
+            >
               {#each d.lines as l (l.id)}
                 {@const st = lineState(l)}
                 <li class="flex items-start justify-between gap-3 py-3">
@@ -357,10 +368,11 @@
                       >{l.name}</span
                     >
                     <span class="text-xs text-muted-foreground tabular-nums">
-                      {formatQuantity(l.receivedBase, l.baseUnit, l.displayUnit)} of {trimQty(
-                        l.quantity,
-                      )}
-                      {poUnit(l)}{access.seeCost && l.lineTotal ? ` · ${money(l.lineTotal)}` : ''}
+                      {m.inv_po_line_received_of({
+                        received: formatQuantity(l.receivedBase, l.baseUnit, l.displayUnit),
+                        ordered: trimQty(l.quantity),
+                        unit: poUnit(l),
+                      })}{access.seeCost && l.lineTotal ? ` · ${money(l.lineTotal)}` : ''}
                     </span>
                     {#if l.closeReason}
                       <span class="text-xs text-muted-foreground"
@@ -375,14 +387,16 @@
           </section>
 
           <section aria-labelledby="receipts-h" class="flex flex-col gap-3">
-            <h2 id="receipts-h" class="text-base font-semibold text-foreground">Receipts</h2>
+            <h2 id="receipts-h" class="text-base font-semibold text-foreground">
+              {m.inv_receipts()}
+            </h2>
             {#if !d.receipts.length}
               <p class="border-y py-6 text-sm text-muted-foreground">
                 {d.status === 'draft'
-                  ? 'Nothing is received on a draft. Send it first.'
+                  ? m.inv_receipts_draft()
                   : d.status === 'cancelled'
-                    ? 'Nothing was received before it was cancelled.'
-                    : 'Nothing has arrived yet.'}
+                    ? m.inv_receipts_cancelled()
+                    : m.inv_receipts_none()}
               </p>
             {:else}
               <ol class="divide-y border-y">
@@ -407,7 +421,7 @@
                             >{rl.name} · {trimQty(rl.qty)}
                             {line ? poUnit(line) : rl.unit}
                             {#if access.seeCost && rl.unitCost}<span class="text-muted-foreground">
-                                at {money(rl.unitCost)}</span
+                                {m.inv_at_price({ amount: money(rl.unitCost) })}</span
                               >{/if}</span
                           >
                           <span class="flex items-center gap-2">
@@ -416,8 +430,7 @@
                                 ? ` · ${receiveReasonLabel(rl.reasonCode)}`
                                 : ''}</span
                             >
-                            <Badge tone={VERDICT_TONE[rl.verdict]}
-                              >{VERDICT_LABELS[rl.verdict]}</Badge
+                            <Badge tone={VERDICT_TONE[rl.verdict]}>{verdictLabel(rl.verdict)}</Badge
                             >
                           </span>
                         </li>
@@ -433,7 +446,7 @@
         {#if receivable(d) && access.receive}
           <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
             <Button class="w-full" size="touch" onclick={() => (receiving = true)}
-              ><Icon name="delivery" size={16} />Receive delivery</Button
+              ><Icon name="delivery" size={16} />{m.inv_receive_delivery()}</Button
             >
           </div>
           <ReceiveSheet bind:open={receiving} po={d} page={p} {access} {client} />
@@ -441,19 +454,19 @@
 
         <ConfirmDialog
           bind:open={cancelling}
-          title="Cancel {d.orderNumber}?"
+          title={m.inv_po_cancel_title({ number: d.orderNumber })}
           description={d.status === 'partially_received'
-            ? 'Nothing more will be received on it. What has already arrived stays in stock.'
-            : 'The supplier order is called off. You can’t reopen it.'}
-          confirmLabel="Cancel order"
-          cancelLabel="Keep it"
+            ? m.inv_po_cancel_desc_partial()
+            : m.inv_po_cancel_desc()}
+          confirmLabel={m.inv_cancel_order()}
+          cancelLabel={m.inv_keep_it()}
           tone="destructive"
           {busy}
           onConfirm={async () => {
             if (
               await run(
                 () => cancelPurchaseOrder(client, p.businessId, d.id),
-                `${d.orderNumber} cancelled`,
+                m.inv_po_toast_cancelled({ number: d.orderNumber }),
               )
             )
               cancelling = false;
@@ -462,9 +475,9 @@
 
         <ConfirmDialog
           bind:open={confirmSend}
-          title="Mark {d.orderNumber} as sent?"
-          description="It can’t go back to draft. Receive it when the delivery arrives, or cancel it."
-          confirmLabel="Mark as sent"
+          title={m.inv_po_mark_sent_title({ number: d.orderNumber })}
+          description={m.inv_po_mark_sent_desc()}
+          confirmLabel={m.inv_mark_sent()}
           {busy}
           onConfirm={async () => {
             await send(d);
@@ -475,13 +488,13 @@
         <Dialog.Root bind:open={sending}>
           <Dialog.Content class="max-w-lg">
             <Dialog.Header>
-              <Dialog.Title>Who is it going to?</Dialog.Title>
+              <Dialog.Title>{m.inv_po_who_to()}</Dialog.Title>
               <Dialog.Description
-                >{d.orderNumber} has no supplier yet. Pick one to send it.</Dialog.Description
+                >{m.inv_po_no_supplier_pick({ number: d.orderNumber })}</Dialog.Description
               >
             </Dialog.Header>
             <Field.Root>
-              <Field.Label>Supplier</Field.Label>
+              <Field.Label>{m.inv_supplier()}</Field.Label>
               <SupplierPicker
                 bind:value={sendSupplier}
                 businessId={p.businessId}
@@ -491,9 +504,11 @@
             </Field.Root>
             {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
             <Dialog.Footer>
-              <Button variant="outline" onclick={() => (sending = false)}>Cancel</Button>
+              <Button variant="outline" onclick={() => (sending = false)}
+                >{m.common_cancel()}</Button
+              >
               <Button disabled={!sendSupplier || busy} onclick={() => send(d)}
-                >{busy ? 'Sending…' : 'Mark as sent'}</Button
+                >{busy ? m.inv_sending() : m.inv_mark_sent()}</Button
               >
             </Dialog.Footer>
           </Dialog.Content>

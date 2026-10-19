@@ -117,11 +117,13 @@
     busy = `test:${p.id}`;
     try {
       const r = await till().testPrint(p, appName);
-      toast.success(`Test page sent to ${p.name}`, {
-        description: `${r.bytes} bytes in ${r.ms} ms`,
+      toast.success(m.device_printers_test_sent({ name: p.name }), {
+        description: m.device_printers_test_stats({ bytes: String(r.bytes), ms: String(r.ms) }),
       });
     } catch (e) {
-      toast.error(`Couldn’t print on ${p.name}`, { description: failureMessage(e) });
+      toast.error(m.device_printers_test_failed({ name: p.name }), {
+        description: failureMessage(e),
+      });
     } finally {
       busy = null;
     }
@@ -133,9 +135,9 @@
     busy = 'drawer';
     try {
       await till().testDrawer(p);
-      toast.success('Drawer pulse sent');
+      toast.success(m.device_printers_drawer_sent());
     } catch (e) {
-      toast.error('The drawer didn’t open', { description: failureMessage(e) });
+      toast.error(m.device_printers_drawer_failed(), { description: failureMessage(e) });
     } finally {
       busy = null;
     }
@@ -154,12 +156,12 @@
   function saved(p: ConfiguredPrinter) {
     const same = findSamePrinter(cfg, p);
     if (same && same.id !== p.id) {
-      toast.error(`That printer is already set up as “${same.name}”`);
+      toast.error(m.device_printers_duplicate({ name: same.name }));
       return;
     }
     save(upsertPrinter(cfg, p));
     dialogOpen = false;
-    toast.success(editing ? 'Printer saved' : `${p.name} added`);
+    toast.success(editing ? m.device_printers_saved() : m.device_printers_added({ name: p.name }));
     void check(p);
   }
 
@@ -168,7 +170,7 @@
     const name = removing.name;
     save(removePrinter(cfg, removing.id));
     removing = null;
-    toast.success(`${name} removed`);
+    toast.success(m.device_printers_removed({ name }));
   }
 
   const setReceipt = (v: string) => save({ ...cfg, receiptPrinterId: v || null });
@@ -178,36 +180,35 @@
 
   const NONE = '';
   const receiptOptions = $derived([
-    { value: NONE, label: 'Print dialog (no printer)' },
+    { value: NONE, label: m.device_printers_print_dialog() },
     ...printerOptions,
   ]);
   const kotOptions = $derived([
-    { value: NONE, label: 'Print dialog (no printer)' },
+    { value: NONE, label: m.device_printers_print_dialog() },
     ...printerOptions,
   ]);
   const stationOptions = $derived([
-    { value: NONE, label: 'Same as kitchen tickets' },
+    { value: NONE, label: m.device_printers_same_as_kitchen() },
     ...printerOptions,
   ]);
 </script>
 
-<svelte:head><title>Printers · {appName}</title></svelte:head>
+<svelte:head><title>{m.device_printers_page_title({ app: appName })}</title></svelte:head>
 
 <AccountShell user={data.user} deletion={data.deletion}>
   <a
     href="/dashboard/device"
     class="-mt-2 mb-4 inline-flex min-h-11 items-center gap-1.5 self-start rounded-md text-sm font-medium text-muted-foreground hover:text-foreground"
   >
-    <Icon name="arrow-left" size={16} />This device
+    <Icon name="arrow-left" size={16} />{m.device_page_title()}
   </a>
 
-  <PageHeader
-    title="Printers"
-    lead="Receipt and kitchen printers this device prints to directly, without the print dialog. Saved on this device."
-  >
+  <PageHeader title={m.device_page_printers()} lead={m.device_printers_lead()}>
     {#snippet actions()}
       {#if transport && ready}
-        <Button size="touch" onclick={add}><Icon name="plus" size={20} />Add printer</Button>
+        <Button size="touch" onclick={add}
+          ><Icon name="plus" size={20} />{m.device_printers_add()}</Button
+        >
       {/if}
     {/snippet}
   </PageHeader>
@@ -215,8 +216,8 @@
   {#if !data.app || !runtime}
     <StateNotice
       icon="printer"
-      title="Receipt printers connect to the {appName} app"
-      body="Here, receipts and kitchen tickets print through your browser’s print dialog. Install the app on the till to print straight to a network, Bluetooth, USB or built-in printer."
+      title={m.device_printers_web_title({ app: appName })}
+      body={m.device_printers_web_body()}
     />
   {:else if !ready}
     <ul class="divide-y" aria-hidden="true">
@@ -234,20 +235,22 @@
   {:else}
     <SettingsSection
       id="printers-list"
-      title="Printers"
+      title={m.device_page_printers()}
       description={runtime === 'tauri'
-        ? 'Network printers are best for kitchens. A USB printer at the counter is used through its Windows driver.'
-        : 'Network printers are best for kitchens. Bluetooth suits a small printer next to a phone or tablet.'}
+        ? m.device_printers_list_desktop()
+        : m.device_printers_list_mobile()}
     >
       {#if cfg.printers.length === 0}
         <StateNotice
           level={3}
           icon="printer"
-          title="No printers yet"
-          body="Until you add one, receipts and kitchen tickets open the print dialog."
+          title={m.device_printers_none_title()}
+          body={m.device_printers_none_body()}
         >
           {#snippet actions()}
-            <Button size="touch" onclick={add}><Icon name="plus" size={20} />Add printer</Button>
+            <Button size="touch" onclick={add}
+              ><Icon name="plus" size={20} />{m.device_printers_add()}</Button
+            >
           {/snippet}
         </StateNotice>
       {:else}
@@ -273,7 +276,9 @@
                     {describeTarget(p.target)} · {paperLabel(p)}
                   </p>
                   {#if roles.length}
-                    <p class="text-sm text-muted-foreground">Prints {roles.join(', ')}</p>
+                    <p class="text-sm text-muted-foreground">
+                      {m.device_printers_prints({ roles: roles.join(', ') })}
+                    </p>
                   {/if}
                   {#if raw && raw !== 'checking' && !raw.online && raw.message}
                     <p class="text-sm text-pretty text-destructive">{raw.message}</p>
@@ -287,30 +292,32 @@
                   loading={busy === `test:${p.id}`}
                   onclick={() => testPrint(p)}
                 >
-                  Test print
+                  {m.device_printers_test_print()}
                 </Button>
                 <Button
                   variant="ghost"
                   size="touch"
-                  aria-label="Edit {p.name}"
+                  aria-label={m.device_printers_edit_aria({ name: p.name })}
                   onclick={() => edit(p)}
                 >
-                  <Icon name="edit" size={20} />Edit
+                  <Icon name="edit" size={20} />{m.common_edit()}
                 </Button>
                 <Button
                   variant="ghost"
                   size="touch"
-                  aria-label="Remove {p.name}"
+                  aria-label={m.device_printers_remove_aria({ name: p.name })}
                   onclick={() => (removing = p)}
                 >
-                  <Icon name="trash" size={20} /><span class="sr-only sm:not-sr-only">Remove</span>
+                  <Icon name="trash" size={20} /><span class="sr-only sm:not-sr-only"
+                    >{m.common_remove()}</span
+                  >
                 </Button>
               </div>
             </li>
           {/each}
         </ul>
         <Button variant="ghost" size="touch" class="self-start" onclick={() => void checkAll()}>
-          <Icon name="refresh" size={20} />Check printers
+          <Icon name="refresh" size={20} />{m.device_printers_check()}
         </Button>
       {/if}
     </SettingsSection>
@@ -318,11 +325,11 @@
     {#if cfg.printers.length > 0}
       <SettingsSection
         id="printers-routing"
-        title="What prints where"
-        description="Each kitchen station’s tickets carry only its own items. A station without a printer here uses the kitchen tickets printer."
+        title={m.device_printers_routing_title()}
+        description={m.device_printers_routing_description()}
       >
         <Field.Root>
-          <Field.Label>Receipts</Field.Label>
+          <Field.Label>{m.device_printers_receipts()}</Field.Label>
           <Select
             value={cfg.receiptPrinterId ?? NONE}
             options={receiptOptions}
@@ -342,9 +349,9 @@
           <Switch bind:checked={() => cfg.billLocalLine, setBillLocal} class="mt-0.5" />
         </Field.Root>
         <Field.Root>
-          <Field.Label>Kitchen tickets</Field.Label>
+          <Field.Label>{m.device_printers_kitchen_tickets()}</Field.Label>
           <Field.Description>
-            Items no station below takes, or the whole ticket when there are no stations.
+            {m.device_printers_kitchen_hint()}
           </Field.Description>
           <Select
             value={cfg.kotPrinterId ?? NONE}
@@ -356,21 +363,23 @@
 
         {#if data.stationsError}
           <Alert tone="destructive">
-            Couldn’t load the kitchen stations. {data.stationsError}
+            {m.device_printers_stations_failed({ error: data.stationsError })}
             <Button
               variant="link"
               class="h-auto px-1"
-              onclick={() => invalidate('app:printer-stations')}>Try again</Button
+              onclick={() => invalidate('app:printer-stations')}>{m.common_try_again()}</Button
             >
           </Alert>
         {:else if !data.business}
           <p class="text-sm text-pretty text-muted-foreground">
-            Open a business on this device once to send each kitchen station to its own printer.
+            {m.device_printers_open_business()}
           </p>
         {:else if data.stations.length > 0}
           <div class="flex flex-col gap-1 border-t pt-5">
-            <h3 class="text-sm font-semibold text-foreground">Kitchen stations</h3>
-            <p class="text-sm text-muted-foreground">At {data.business.name}.</p>
+            <h3 class="text-sm font-semibold text-foreground">{m.device_printers_stations()}</h3>
+            <p class="text-sm text-muted-foreground">
+              {m.device_printers_at_business({ business: data.business.name })}
+            </p>
           </div>
           <ul class="-mt-2 divide-y">
             {#each data.stations as s (s.id)}
@@ -395,8 +404,8 @@
 
       <SettingsSection
         id="printers-drawer"
-        title="Cash drawer"
-        description="A drawer plugged into the receipt printer’s drawer port."
+        title={m.device_printers_drawer_title()}
+        description={m.device_printers_drawer_description()}
       >
         <Field.Root
           orientation="horizontal"
@@ -404,11 +413,11 @@
           class="flex-nowrap items-start justify-between gap-6"
         >
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>Open the drawer on cash payments</Field.Label>
+            <Field.Label>{m.device_printers_drawer_label()}</Field.Label>
             <Field.Description>
               {cfg.receiptPrinterId
-                ? 'Managers can also open it from the till menu. Each of those opens is recorded with their name.'
-                : 'Choose a receipt printer first.'}
+                ? m.device_printers_drawer_managers()
+                : m.device_printers_drawer_choose()}
             </Field.Description>
           </div>
           <Switch bind:checked={() => cfg.cashDrawer, setDrawer} class="mt-0.5" />
@@ -421,7 +430,7 @@
             loading={busy === 'drawer'}
             onclick={testDrawer}
           >
-            <Icon name="cash" size={20} />Test the drawer
+            <Icon name="cash" size={20} />{m.device_printers_drawer_test()}
           </Button>
         {/if}
       </SettingsSection>
@@ -442,9 +451,12 @@
 
     <ConfirmDialog
       open={!!removing}
-      title="Remove {removing?.name ?? 'printer'}?"
-      description="Its receipts and stations go back to the print dialog until you choose another printer."
-      confirmLabel="Remove printer"
+      title={removing?.name
+        ? m.device_printers_remove_title({ name: removing.name })
+        : m.device_printers_remove_title_generic()}
+      description={m.device_printers_remove_body()}
+      confirmLabel={m.device_printers_remove_confirm()}
+
       tone="destructive"
       onConfirm={confirmRemove}
       onCancel={() => (removing = null)}

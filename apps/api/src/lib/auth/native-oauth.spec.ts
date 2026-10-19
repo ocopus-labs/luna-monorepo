@@ -411,7 +411,10 @@ describe('nativeCallbackAllowList', () => {
     expect(list.schemes).toEqual(
       expect.arrayContaining(['ocopus', 'com.ocopuslabs.luna']),
     );
-    expect([...list.hosts].sort()).toEqual(['app.luna.test', 'links.luna.test']);
+    expect([...list.hosts].sort()).toEqual([
+      'app.luna.test',
+      'links.luna.test',
+    ]);
   });
 
   it('NATIVE_AUTH_SCHEMES replaces the default schemes', () => {

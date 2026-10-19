@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     bulkCreateShifts,
     copyWeekPayload,
@@ -37,6 +38,8 @@
     cn,
   } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { MediaQuery } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -50,6 +53,7 @@
     hoursLabel,
     leaveQuery,
     leaveSpanLabel,
+    leaveTypeLabel,
     refreshSchedule,
     rosterQuery,
     templatesQuery,
@@ -100,7 +104,7 @@
     }
     void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
   }
-  const goWeek = (m: string) => setParams({ week: m === weekStartKey(today) ? null : m, day: null });
+  const goWeek = (mb: string) => setParams({ week: mb === weekStartKey(today) ? null : mb, day: null });
 
   // ── Data ──
   const allowed = $derived(access.rota);
@@ -118,13 +122,13 @@
 
   const members = $derived(
     (team.data?.members ?? [])
-      .filter((m) => m.status === 'active')
+      .filter((mb) => mb.status === 'active')
       .sort((a, b) => getRoleRank(b.role) - getRoleRank(a.role) || displayName(a.user.name, a.user.email).localeCompare(displayName(b.user.name, b.user.email))),
   );
-  const me = $derived(members.find((m) => m.userId === w.page.userId) ?? null);
+  const me = $derived(members.find((mb) => mb.userId === w.page.userId) ?? null);
   const nameOf = (id: string) => {
-    const m = (team.data?.members ?? []).find((x) => x.id === id);
-    return m ? displayName(m.user.name, m.user.email) : 'Former member';
+    const mb = (team.data?.members ?? []).find((x) => x.id === id);
+    return mb ? displayName(mb.user.name, mb.user.email) : m.team_former_member();
   };
 
   const firstIn = $derived.by(() => {
@@ -142,12 +146,12 @@
   const rows = $derived.by<RosterRow[]>(() => {
     const byMember = new Map((roster.data ?? []).map((e) => [e.businessUserId, e]));
     const minutes = scheduledByMember(roster.data ?? []);
-    return members.map((m) => {
-      const entry = byMember.get(m.id);
+    return members.map((mb) => {
+      const entry = byMember.get(mb.id);
       const shifts: Record<string, RosterShift[]> = {};
       for (const s of entry?.shifts ?? []) (shifts[s.date] ??= []).push(s);
       const bands: RosterRow['leave'] = {};
-      const mine = visibleLeave.filter((l) => l.businessUserId === m.id);
+      const mine = visibleLeave.filter((l) => l.businessUserId === mb.id);
       for (const [i, d] of days.entries()) {
         const l = mine.find((x) => leaveCovers(x, d));
         if (l) {
@@ -158,14 +162,14 @@
           };
         }
       }
-      const inAt = firstIn.get(m.userId);
+      const inAt = firstIn.get(mb.userId);
       return {
-        id: m.id,
-        name: displayName(m.user.name, m.user.email),
-        image: m.user.image ?? null,
-        roleLabel: roleLabel(m.role),
-        minutes: minutes.get(m.id) ?? 0,
-        mine: m.userId === w.page.userId,
+        id: mb.id,
+        name: displayName(mb.user.name, mb.user.email),
+        image: mb.user.image ?? null,
+        roleLabel: roleLabel(mb.role),
+        minutes: minutes.get(mb.id) ?? 0,
+        mine: mb.userId === w.page.userId,
         shifts,
         leave: bands,
         inAt: inAt ? clockTime(inAt, tz) : null,
@@ -181,14 +185,14 @@
   }
 
   // Totals over the rows on screen (active members), not the raw roster.
-  const totalShifts = $derived(rows.reduce((n, r) => n + Object.values(r.shifts).reduce((m, l) => m + l.length, 0), 0));
+  const totalShifts = $derived(rows.reduce((n, r) => n + Object.values(r.shifts).reduce((mb, l) => mb + l.length, 0), 0));
   const totalMinutes = $derived(rows.reduce((n, r) => n + r.minutes, 0));
   const onLeave = $derived(new Set(visibleLeave.map((l) => l.businessUserId)).size);
 
   // ── Shift sheet ──
   let sheetOpen = $state(false);
   let draft = $state<ShiftDraft | null>(null);
-  const memberOptions = $derived(members.map((m) => ({ value: m.id, label: displayName(m.user.name, m.user.email), hint: roleLabel(m.role) })));
+  const memberOptions = $derived(members.map((mb) => ({ value: mb.id, label: displayName(mb.user.name, mb.user.email), hint: roleLabel(mb.role) })));
 
   function openAdd(memberId?: string, date?: string) {
     if (!manage) return;
@@ -206,15 +210,19 @@
     try {
       await updateShift(w.client, w.page.businessId, shift.id, { businessUserId: memberId, date });
       await refreshSchedule(queryClient, w.page.businessId);
-      toast.success(`Moved to ${formatDayKey(date)}${memberId !== shift.businessUserId ? ` · ${nameOf(memberId)}` : ''}`, {
+      toast.success(
+        memberId !== shift.businessUserId
+          ? m.team_moved_to_person({ day: formatDayKey(date), name: nameOf(memberId) })
+          : m.team_moved_to({ day: formatDayKey(date) }),
+        {
         description: shiftTimesLong(shift.startTime, shift.endTime),
         action: {
-          label: 'Undo',
+          label: m.common_undo(),
           onClick: async () => {
             try {
               await updateShift(w.client, w.page.businessId, shift.id, before);
             } catch (failure) {
-              toast.error('Couldn’t undo the move', { description: teamErrorMessage(failure) });
+              toast.error(m.team_move_undo_error(), { description: teamErrorMessage(failure) });
             }
             await refreshSchedule(queryClient, w.page.businessId);
           },
@@ -226,7 +234,7 @@
         draft = { kind: 'edit', shift: { ...shift, businessUserId: memberId, date }, memberName: nameOf(memberId) };
         sheetOpen = true;
       } else {
-        toast.error('Couldn’t move the shift', { description: teamErrorMessage(failure) });
+        toast.error(m.team_move_error(), { description: teamErrorMessage(failure) });
         await refreshSchedule(queryClient, w.page.businessId);
       }
     }
@@ -261,7 +269,7 @@
     copyOpen = true;
     try {
       const source = await queryClient.fetchQuery(rosterQuery(w, weekRange(prevMonday)));
-      copyPlan = copyWeekPayload(source, prevMonday, monday, new Set(members.map((m) => m.id)));
+      copyPlan = copyWeekPayload(source, prevMonday, monday, new Set(members.map((mb) => mb.id)));
     } catch (failure) {
       copyError = teamErrorMessage(failure);
     }
@@ -273,7 +281,7 @@
     try {
       const r = await bulkCreateShifts(w.client, w.page.businessId, copyPlan.shifts);
       copyOpen = false;
-      showResult(`Copied from ${weekRangeLabel(prevMonday)}`, r, copyPlan.shifts, copyPlan.skipped);
+      showResult(m.team_copied_from({ week: weekRangeLabel(prevMonday) }), r, copyPlan.shifts, copyPlan.skipped);
       await refreshSchedule(queryClient, w.page.businessId);
     } catch (failure) {
       copyError = teamErrorMessage(failure);
@@ -335,15 +343,25 @@
   {#if access.rotaReason === 'feature_disabled' || access.rotaReason === 'feature_unavailable_for_type'}
     <StateNotice
       icon="rota"
-      title="The rota is turned off"
-      body={ownerLink ? 'Turn on Scheduling in Settings to plan shifts and take leave requests. The time clock works either way.' : 'An owner can turn on Scheduling in Settings. The time clock works either way.'}
+      title={m.team_rota_off_title()}
+      body={ownerLink ? m.team_rota_off_body_owner() : m.team_rota_off_body()}
       href={ownerLink}
-      action="Open Settings"
+      action={m.section_open_settings()}
     />
   {:else if access.rotaReason === 'plan'}
-    <StateNotice icon="lock" title="Not on your plan" body="Your plan doesn’t include shift scheduling." href="/dashboard/billing" action="See plans" />
+    <StateNotice
+      icon="lock"
+      title={m.team_plan_title()}
+      body={m.team_plan_scheduling_body()}
+      href="/dashboard/billing"
+      action={m.section_see_plans()}
+    />
   {:else}
-    <StateNotice icon="forbidden" title="The rota isn’t part of your role" body="Accountants see the books, not the shift plan. Ask an owner if you need it." />
+    <StateNotice
+      icon="forbidden"
+      title={m.team_rota_forbidden_title()}
+      body={m.team_rota_forbidden_body()}
+    />
   {/if}
 {:else}
   <div class="flex flex-col gap-3">
@@ -354,28 +372,28 @@
         {#if phone.current}
           <DateStepper value={day} {today} format={(k) => formatDayKey(k)} onchange={(k) => setParams({ day: k === today ? null : k, week: null })} />
         {:else}
-          <div class="flex items-center gap-1" role="group" aria-label="Week">
-            <IconButton label="Previous week" title="Previous week ([)" aria-keyshortcuts="[" icon="chevron-left" variant="ghost" onclick={() => goWeek(shiftDayKey(monday, -7))} />
+          <div class="flex items-center gap-1" role="group" aria-label={m.team_att_week()}>
+            <IconButton label={m.team_prev_week()} title={m.team_prev_week_key()} aria-keyshortcuts="[" icon="chevron-left" variant="ghost" onclick={() => goWeek(shiftDayKey(monday, -7))} />
             <span class="min-w-[9.5rem] text-center text-[0.9375rem] font-semibold text-foreground tabular-nums" aria-live="polite">{weekRangeLabel(monday)}</span>
-            <IconButton label="Next week" title="Next week (])" aria-keyshortcuts="]" icon="chevron-right" variant="ghost" onclick={() => goWeek(shiftDayKey(monday, 7))} />
+            <IconButton label={m.team_next_week()} title={m.team_next_week_key()} aria-keyshortcuts="]" icon="chevron-right" variant="ghost" onclick={() => goWeek(shiftDayKey(monday, 7))} />
             {#if weekStartKey(today) !== monday}
-              <Button variant="outline" size="sm" class="ml-1" onclick={() => goWeek(weekStartKey(today))} title="This week (T)" aria-keyshortcuts="T">This week</Button>
+              <Button variant="outline" size="sm" class="ml-1" onclick={() => goWeek(weekStartKey(today))} title={m.team_this_week_key()} aria-keyshortcuts="T">{m.team_this_week()}</Button>
             {/if}
           </div>
         {/if}
       {:else}
-        <h2 class="text-[0.9375rem] font-semibold text-foreground">Your next four weeks</h2>
+        <h2 class="text-[0.9375rem] font-semibold text-foreground">{m.team_rota_next_four()}</h2>
       {/if}
 
       {#if me}
         <SegmentedControl
           value={view}
           options={[
-            { value: 'week', label: phone.current ? 'Day' : 'Week' },
-            { value: 'mine', label: 'My shifts' },
+            { value: 'week', label: phone.current ? m.team_shift_day() : m.team_att_week() },
+            { value: 'mine', label: m.team_rota_my_shifts() },
           ]}
           onValueChange={(v) => setParams({ view: v === 'mine' ? 'mine' : null })}
-          aria-label="View"
+          aria-label={m.team_att_view()}
         />
       {/if}
 
@@ -386,57 +404,70 @@
               <DropdownMenu.Trigger>
                 {#snippet child({ props })}
                   <Button {...props} variant="outline" class="max-sm:w-11 max-sm:px-0">
-                    <Icon name="template" size={16} /><span class="max-sm:sr-only">Templates</span>
+                    <Icon name="template" size={16} /><span class="max-sm:sr-only">{m.team_tpl_list()}</span>
                     <Icon name="chevron-down" size={16} class="-mr-1 text-muted-foreground max-sm:hidden" />
                   </Button>
                 {/snippet}
               </DropdownMenu.Trigger>
               <DropdownMenu.Content align="end" class="w-60">
                 <DropdownMenu.Item disabled={!manage || (templates.data ?? []).length === 0 || members.length === 0} onSelect={() => (applyOpen = true)}>
-                  <Icon name="calendar-add" size={16} />Apply a template…
+                  <Icon name="calendar-add" size={16} />{m.team_rota_apply_template()}
                 </DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => (templatesOpen = true)}><Icon name="edit" size={16} />Edit templates</DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => (templatesOpen = true)}><Icon name="edit" size={16} />{m.team_rota_edit_templates()}</DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Root>
           {/if}
-          <Button variant="outline" disabled={!manage} class="@max-[58rem]:hidden" onclick={prepareCopy}><Icon name="copy-week" size={16} />Copy previous week</Button>
-          <IconButton label="Copy previous week" icon="copy-week" variant="outline" disabled={!manage} class="@min-[58rem]:hidden" onclick={prepareCopy} />
-          <Button disabled={!manage || members.length === 0} onclick={() => openAdd()} aria-keyshortcuts="N" title="Add shift (N)" class="max-sm:hidden">
-            <Icon name="plus" size={16} />Add shift
+          <Button variant="outline" disabled={!manage} class="@max-[58rem]:hidden" onclick={prepareCopy}><Icon name="copy-week" size={16} />{m.team_rota_copy_prev()}</Button>
+          <IconButton label={m.team_rota_copy_prev()} icon="copy-week" variant="outline" disabled={!manage} class="@min-[58rem]:hidden" onclick={prepareCopy} />
+          <Button disabled={!manage || members.length === 0} onclick={() => openAdd()} aria-keyshortcuts="N" title={m.team_rota_add_key()} class="max-sm:hidden">
+            <Icon name="plus" size={16} />{m.team_shift_add()}
           </Button>
-          <IconButton label="Add shift" icon="plus" variant="primary" disabled={!manage || members.length === 0} class="sm:hidden" onclick={() => openAdd()} />
+          <IconButton label={m.team_shift_add()} icon="plus" variant="primary" disabled={!manage || members.length === 0} class="sm:hidden" onclick={() => openAdd()} />
         </div>
       {/if}
     </div>
     </div>
 
     {#if access.graceReadOnly}
-      <p class="text-[0.8125rem] text-muted-foreground">The rota is read-only while the plan is in its grace period.</p>
+      <p class="text-[0.8125rem] text-muted-foreground">{m.team_rota_grace()}</p>
     {/if}
 
     {#if view === 'week'}
       {#if !loading && !roster.isError && !team.isError}
         <p class="flex flex-wrap items-center gap-x-1.5 text-[0.8125rem] text-muted-foreground tabular-nums">
-          <span><span class="font-medium text-foreground">{totalShifts}</span> {totalShifts === 1 ? 'shift' : 'shifts'}</span>
+          <span
+            ><RichText text={m.team_rota_sum_shifts({ count: totalShifts, n: slot('n') })}
+              >{#snippet part()}<span class="font-medium text-foreground">{totalShifts}</span>{/snippet}</RichText
+            ></span
+          >
           <span aria-hidden="true">·</span>
-          <span><span class="font-medium text-foreground">{hoursLabel(totalMinutes)}</span> scheduled</span>
+          <span
+            ><RichText text={m.team_rota_sum_scheduled({ hours: slot('hours') })}
+              >{#snippet part()}<span class="font-medium text-foreground">{hoursLabel(totalMinutes)}</span
+                >{/snippet}</RichText
+            ></span
+          >
           {#if onLeave > 0}
-            <span aria-hidden="true">·</span><span><span class="font-medium text-foreground">{onLeave}</span> on leave</span>
+            <span aria-hidden="true">·</span><span
+              ><RichText text={m.team_rota_sum_on_leave({ n: slot('n') })}
+                >{#snippet part()}<span class="font-medium text-foreground">{onLeave}</span>{/snippet}</RichText
+              ></span
+            >
           {/if}
           {#if manage && !phone.current}
-            <span class="ml-auto hidden text-[0.75rem] lg:inline">Drag a shift to move it · arrows move · Enter opens</span>
+            <span class="ml-auto hidden text-[0.75rem] lg:inline">{m.team_rota_hint()}</span>
           {/if}
         </p>
       {/if}
 
       {#if team.isError && !team.data}
-        <ErrorState title="Couldn’t load members" message={teamErrorMessage(team.error)} onRetry={() => team.refetch()} class="items-start text-left" />
+        <ErrorState title={m.team_rota_members_error()} message={teamErrorMessage(team.error)} onRetry={() => team.refetch()} class="items-start text-left" />
       {:else if roster.isError && !roster.data}
-        <ErrorState title="Couldn’t load the rota" message={teamErrorMessage(roster.error)} onRetry={() => roster.refetch()} class="items-start text-left" />
+        <ErrorState title={m.team_rota_error()} message={teamErrorMessage(roster.error)} onRetry={() => roster.refetch()} class="items-start text-left" />
       {:else if loading}
         {#if phone.current}
           <div class="divide-y border-y" aria-busy="true">
-            <span class="sr-only">Loading the rota…</span>
+            <span class="sr-only">{m.team_rota_loading()}</span>
             {#each [0, 1, 2, 3, 4] as i (i)}
               <div class="flex gap-3 py-3">
                 <Skeleton class="size-8 rounded-full" />
@@ -446,7 +477,7 @@
           </div>
         {:else}
           <div class="overflow-hidden border-y" aria-busy="true">
-            <span class="sr-only">Loading the rota…</span>
+            <span class="sr-only">{m.team_rota_loading()}</span>
             {#each [-1, 0, 1, 2, 3, 4, 5, 6, 7] as r (r)}
               <div class="grid grid-cols-[8.75rem_repeat(7,minmax(0,1fr))] border-b last:border-b-0 xl:grid-cols-[11rem_repeat(7,minmax(0,1fr))] min-[90rem]:grid-cols-[13rem_repeat(7,minmax(0,1fr))]">
                 {#if r < 0}
@@ -467,13 +498,15 @@
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-y py-3">
             <Icon name="rota" variant="duotone" size={20} class="text-muted-foreground" />
             <p class="text-[0.875rem] text-foreground">
-              No shifts this week.
-              <span class="text-muted-foreground">{manage ? 'Copy last week, apply a template or add shifts in the grid.' : 'Your manager hasn’t planned this week yet.'}</span>
+              {m.team_rota_empty_week()}
+              <span class="text-muted-foreground"
+                >{manage ? m.team_rota_empty_week_manage() : m.team_rota_empty_week_staff()}</span
+              >
             </p>
             {#if manage}
               <div class="ml-auto flex gap-2">
-                <Button variant="outline" size="sm" onclick={prepareCopy}>Copy previous week</Button>
-                <Button size="sm" onclick={() => openAdd()}>Add shift</Button>
+                <Button variant="outline" size="sm" onclick={prepareCopy}>{m.team_rota_copy_prev()}</Button>
+                <Button size="sm" onclick={() => openAdd()}>{m.team_shift_add()}</Button>
               </div>
             {/if}
           </div>
@@ -482,22 +515,27 @@
         {#if phone.current}
           <!-- Day view (D9) -->
           {#if dayRows.length === 0}
-            <EmptyState icon="rota" title="Nobody’s on for {formatDayKey(day)}" description={manage ? 'Add a shift with + above.' : 'Nothing on the rota for this day.'} align="start" />
+            <EmptyState
+              icon="rota"
+              title={m.team_rota_day_empty({ day: formatDayKey(day) })}
+              description={manage ? m.team_rota_day_empty_manage() : m.team_rota_day_empty_staff()}
+              align="start"
+            />
           {:else}
-            <ul class="divide-y border-y" aria-label="Shifts on {formatDayKey(day)}">
+            <ul class="divide-y border-y" aria-label={m.team_rota_day_list({ day: formatDayKey(day) })}>
               {#each dayRows as row (row.id)}
                 {@const band = row.leave[day]}
                 <li class="flex gap-3 py-3">
                   <Avatar name={row.name} src={cloudImage(row.image, 'avatar')} size="sm" />
                   <div class="flex min-w-0 flex-1 flex-col gap-1.5">
                     <p class="flex items-baseline justify-between gap-2">
-                      <span class="truncate text-[0.9375rem] font-medium text-foreground">{row.name}{#if row.mine}<span class="ml-1.5 text-[0.75rem] font-normal text-muted-foreground">You</span>{/if}</span>
+                      <span class="truncate text-[0.9375rem] font-medium text-foreground">{row.name}{#if row.mine}<span class="ml-1.5 text-[0.75rem] font-normal text-muted-foreground">{m.team_you()}</span>{/if}</span>
                       <span class="shrink-0 text-[0.75rem] text-muted-foreground">{row.roleLabel}</span>
                     </p>
                     {#if band}
                       <p class={cn('hatch flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[0.8125rem]', band.leave.status === 'pending' ? 'bg-warning-soft/70 text-warning/45' : 'bg-muted text-muted-foreground/25')}>
                         <span class="inline-flex items-center gap-1.5 rounded-md bg-card/90 px-1.5 py-0.5 font-medium text-foreground shadow-xs">
-                          <Icon name="leave" size={16} class="text-muted-foreground" />{band.leave.type} leave{#if band.leave.status === 'pending'}<span class="text-warning-soft-foreground">· Pending</span>{/if}
+                          <Icon name="leave" size={16} class="text-muted-foreground" />{m.team_leave_type_leave({ type: leaveTypeLabel(band.leave.type) })}{#if band.leave.status === 'pending'}<span class="text-warning-soft-foreground">· {m.team_leave_status_pending()}</span>{/if}
                         </span>
                       </p>
                     {/if}
@@ -511,7 +549,7 @@
           {/if}
           {#if offToday.length > 0}
             <p class="text-[0.8125rem] text-muted-foreground">
-              Off: {offToday.map((r) => r.name.split(' ')[0]).join(', ')}
+              {m.team_rota_off_list({ names: offToday.map((r) => r.name.split(' ')[0]).join(', ') })}
             </p>
           {/if}
         {:else}
@@ -527,29 +565,37 @@
           />
         {/if}
         {#if leave.isError}
-          <p class="text-[0.8125rem] text-muted-foreground">Leave couldn’t be loaded, so it isn’t shown. <Button variant="link" class="h-auto p-0" onclick={() => leave.refetch()}>Retry</Button></p>
+          <p class="text-[0.8125rem] text-muted-foreground">
+            {m.team_rota_leave_error()}
+            <Button variant="link" class="h-auto p-0" onclick={() => leave.refetch()}>{m.common_retry()}</Button>
+          </p>
         {/if}
       {/if}
     {:else}
       <!-- My shifts -->
       {#if mineRoster.isPending}
         <div class="divide-y border-y" aria-busy="true">
-          <span class="sr-only">Loading your shifts…</span>
+          <span class="sr-only">{m.team_rota_mine_loading()}</span>
           {#each [0, 1, 2, 3, 4] as i (i)}<div class="flex items-center gap-4 py-3"><Skeleton class="h-4 w-24" /><Skeleton class="h-12 w-56 rounded-xl" /></div>{/each}
         </div>
       {:else if mineRoster.isError}
-        <ErrorState title="Couldn’t load your shifts" message={teamErrorMessage(mineRoster.error)} onRetry={() => mineRoster.refetch()} class="items-start text-left" />
+        <ErrorState title={m.team_rota_mine_error()} message={teamErrorMessage(mineRoster.error)} onRetry={() => mineRoster.refetch()} class="items-start text-left" />
       {:else if myShifts.length === 0 && myLeave.length === 0}
-        <EmptyState icon="rota" title="No shifts in the next four weeks" description="When your manager puts you on the rota, your shifts show here." align="start" />
+        <EmptyState
+          icon="rota"
+          title={m.team_rota_mine_empty()}
+          description={m.team_rota_mine_empty_body()}
+          align="start"
+        />
       {:else}
         {#if myLeave.length > 0}
-          <ul class="flex flex-col gap-1" aria-label="Your leave">
+          <ul class="flex flex-col gap-1" aria-label={m.team_rota_your_leave()}>
             {#each myLeave as l (l.id)}
               <li class="flex items-center gap-2 text-[0.8125rem] text-foreground">
                 <Icon name="leave" size={16} class="text-muted-foreground" />
-                <span class="font-medium">{l.type} leave</span>
+                <span class="font-medium">{m.team_leave_type_leave({ type: leaveTypeLabel(l.type) })}</span>
                 <span class="text-muted-foreground tabular-nums">{leaveSpanLabel(l)}</span>
-                {#if l.status === 'pending'}<span class="text-warning-soft-foreground">· Pending</span>{/if}
+                {#if l.status === 'pending'}<span class="text-warning-soft-foreground">· {m.team_leave_status_pending()}</span>{/if}
               </li>
             {/each}
           </ul>
@@ -557,13 +603,19 @@
         {#each myWeeks as [wk, list] (wk)}
           <section aria-labelledby="wk-{wk}" class="flex flex-col">
             <h3 id="wk-{wk}" class="flex items-baseline justify-between border-b pt-3 pb-1.5 text-[0.75rem] font-medium text-muted-foreground">
-              <span>{wk === weekStartKey(today) ? 'This week' : wk === shiftDayKey(weekStartKey(today), 7) ? 'Next week' : weekRangeLabel(wk)}</span>
+              <span
+                >{wk === weekStartKey(today)
+                  ? m.team_this_week()
+                  : wk === shiftDayKey(weekStartKey(today), 7)
+                    ? m.team_next_week()
+                    : weekRangeLabel(wk)}</span
+              >
               <span class="tabular-nums">{hoursLabel(list.reduce((n, s) => n + scheduledMinutes(s), 0))}</span>
             </h3>
             <ul class="divide-y">
               {#each list as s (s.id)}
                 <li class="grid grid-cols-[5.5rem_1fr] items-center gap-3 py-2 sm:grid-cols-[7rem_minmax(0,22rem)_1fr]">
-                  <span class={cn('text-[0.875rem] tabular-nums', s.date === today ? 'font-semibold text-primary' : 'text-foreground')}>{s.date === today ? 'Today' : formatDayKey(s.date)}</span>
+                  <span class={cn('text-[0.875rem] tabular-nums', s.date === today ? 'font-semibold text-primary' : 'text-foreground')}>{s.date === today ? m.common_today() : formatDayKey(s.date)}</span>
                   <ShiftChip shift={s} wide onclick={() => openShift(s, me ? displayName(me.user.name, me.user.email) : '')} />
                   {#if s.notes}<span class="col-start-2 truncate text-[0.8125rem] text-muted-foreground sm:col-start-3">{s.notes}</span>{/if}
                 </li>
@@ -593,19 +645,31 @@
       templates={templates.data ?? []}
       members={rows.map((r) => ({ id: r.id, name: r.name, image: r.image, roleLabel: r.roleLabel }))}
       {days}
-      onresult={(r, rowsSent) => showResult('Template applied', r, rowsSent)}
+      onresult={(r, rowsSent) => showResult(m.team_rota_template_applied(), r, rowsSent)}
     />
     <ConfirmDialog
       bind:open={copyOpen}
-      title="Copy the previous week?"
+      title={m.team_rota_copy_title()}
       description={copyError
         ? copyError
         : !copyPlan
-          ? `Reading ${weekRangeLabel(prevMonday)}…`
+          ? m.team_rota_copy_reading({ week: weekRangeLabel(prevMonday) })
           : copyPlan.shifts.length === 0
-            ? `${weekRangeLabel(prevMonday)} has no shifts to copy.`
-            : `Copies ${copyPlan.shifts.length} ${copyPlan.shifts.length === 1 ? 'shift' : 'shifts'} from ${weekRangeLabel(prevMonday)} to ${weekRangeLabel(monday)}.${copyPlan.skipped ? ` ${copyPlan.skipped} for people no longer on the team are skipped.` : ' Shifts for suspended members are skipped.'} Clashes with shifts already here are listed, not saved.`}
-      confirmLabel={copyPlan?.shifts.length ? `Copy ${copyPlan.shifts.length} ${copyPlan.shifts.length === 1 ? 'shift' : 'shifts'}` : 'Copy'}
+            ? m.team_rota_copy_none({ week: weekRangeLabel(prevMonday) })
+            : [
+                m.team_rota_copy_body({
+                  count: copyPlan.shifts.length,
+                  from: weekRangeLabel(prevMonday),
+                  to: weekRangeLabel(monday),
+                }),
+                copyPlan.skipped
+                  ? m.team_rota_copy_skipped({ count: copyPlan.skipped })
+                  : m.team_rota_copy_suspended(),
+                m.team_rota_copy_clashes(),
+              ].join(' ')}
+      confirmLabel={copyPlan?.shifts.length
+        ? m.team_rota_copy_n({ count: copyPlan.shifts.length })
+        : m.common_copy()}
       busy={copyBusy}
       confirmDisabled={!copyPlan || copyPlan.shifts.length === 0}
       onConfirm={runCopy}

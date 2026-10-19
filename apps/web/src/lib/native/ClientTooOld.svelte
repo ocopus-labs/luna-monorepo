@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Button } from '@ocopus/ui';
   import { detectRuntime } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
   import StatusScreen from '$lib/shell/StatusScreen.svelte';
   import { clientUpdate } from './client-update.svelte';
@@ -30,12 +31,12 @@
       const { updates } = await import('./tauri');
       const found = await updates.check();
       if (!found) {
-        problem = 'No update is available yet. Try again in a while.';
+        problem = m.device_client_old_none();
         return;
       }
       await updates.install();
     } catch {
-      problem = 'The update couldn’t be downloaded. Check the connection and try again.';
+      problem = m.device_client_old_download_failed();
     } finally {
       updating = false;
     }
@@ -46,15 +47,16 @@
   <div class="fixed inset-0 z-100">
     <StatusScreen
       icon="refresh"
-      title={`Update ${appName} to keep going`}
-      message={problem ??
-        'This version of the app is no longer supported. Install the update, then open the app again. Nothing on this device is lost.'}
+      title={m.device_client_old_title({ app: appName })}
+      message={problem ?? m.device_client_old_body()}
     >
       {#snippet actions()}
         {#if android}
-          <Button size="lg" onclick={openStore}>Open the store</Button>
+          <Button size="lg" onclick={openStore}>{m.device_client_old_store()}</Button>
         {:else if desktop}
-          <Button size="lg" loading={updating} onclick={updateDesktop}>Update and restart</Button>
+          <Button size="lg" loading={updating} onclick={updateDesktop}
+            >{m.device_client_old_update()}</Button
+          >
         {/if}
       {/snippet}
     </StatusScreen>

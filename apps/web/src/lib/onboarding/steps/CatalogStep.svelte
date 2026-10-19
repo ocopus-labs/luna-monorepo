@@ -17,6 +17,10 @@
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { Wizard } from '../wizard.svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
+  import { csvErrorText, templateLabel } from '../labels';
 
   /**
    * Step 3, the menu (PRD 02 §5.4, ONB-FR-14..17): a template, a spreadsheet
@@ -54,11 +58,13 @@
   const badRows = $derived(preview ? preview.rows.length - validRows.length : 0);
 
   // Manual mode
-  const itemName = new FormField('', (v) => (v.trim() ? null : 'Enter the item name.'));
+  const itemName = new FormField('', (v) => (v.trim() ? null : m.onboarding_cat_rule_name()));
   const itemPrice = new FormField('', (v) =>
-    parsePrice(v) === null ? 'Enter a price above 0, like 120 or 99.50.' : null,
+    parsePrice(v) === null ? m.onboarding_cat_rule_price() : null,
   );
-  const itemCategory = new FormField('', (v) => (v.trim() ? null : 'Enter or pick a category.'));
+  const itemCategory = new FormField('', (v) =>
+    v.trim() ? null : m.onboarding_cat_rule_category(),
+  );
   let categories = $state<MenuCategory[]>([]);
   let manualAdded = $state<string[]>([]);
 
@@ -75,7 +81,10 @@
   }
 
   function summaryText(items: number, cats: number): string {
-    return `${items} item${items === 1 ? '' : 's'} in ${cats} categor${cats === 1 ? 'y' : 'ies'}`;
+    return m.onboarding_cat_summary({
+      items: m.onboarding_cat_items({ count: items }),
+      categories: m.onboarding_cat_categories({ count: cats }),
+    });
   }
 
   function record(result: { items: number; categories: number }) {
@@ -100,7 +109,7 @@
   async function importCsv() {
     failure = null;
     if (validRows.length === 0) {
-      failure = 'No valid rows to import. Fix the rows marked below.';
+      failure = m.onboarding_cat_no_valid_rows();
       return;
     }
     busy = true;
@@ -163,7 +172,7 @@
 
   function presentCatalogError(error: unknown): string {
     const presented = toPresentedError(error);
-    if (presented.kind === 'feature-disabled') return 'Turn on Menu in the features step first.';
+    if (presented.kind === 'feature-disabled') return m.onboarding_cat_menu_off();
     return presented.message;
   }
 
@@ -171,7 +180,7 @@
     const file = files[0];
     if (!file) return;
     if (file.size > 1024 * 1024) {
-      failure = 'That file is over 1 MB. Split it into smaller files.';
+      failure = m.onboarding_cat_file_big();
       return;
     }
     csvText = await file.text();
@@ -179,7 +188,7 @@
 
   export async function submit(): Promise<void> {
     if (!added && !alreadyDone) {
-      failure = 'Add at least one item, or skip this step for now.';
+      failure = m.onboarding_cat_need_item();
       return;
     }
     const previous = wizard.server.summaries?.catalog ?? null;
@@ -187,22 +196,28 @@
     await wizard.complete(summary);
   }
 
-  const modeOptions = [
+  const modeOptions = $derived([
     {
       value: 'template',
-      label: 'Start from a template',
-      description: 'A sample menu you edit later',
+      label: m.onboarding_cat_mode_template(),
+      description: m.onboarding_cat_mode_template_desc(),
     },
-    { value: 'csv', label: 'Import a spreadsheet', description: 'Paste or upload a CSV file' },
-    { value: 'manual', label: 'Add items by hand', description: 'One at a time, with prices' },
-  ];
+    {
+      value: 'csv',
+      label: m.onboarding_cat_mode_csv(),
+      description: m.onboarding_cat_mode_csv_desc(),
+    },
+    {
+      value: 'manual',
+      label: m.onboarding_cat_mode_manual(),
+      description: m.onboarding_cat_mode_manual_desc(),
+    },
+  ]);
 </script>
 
 <div class="flex flex-col gap-6">
   {#if !canWrite}
-    <Alert tone="info" role="none"
-      >Only an owner or manager can add menu items. You can skip this step.</Alert
-    >
+    <Alert tone="info" role="none">{m.onboarding_cat_no_write()}</Alert>
   {/if}
   {#if failure}<Alert tone="destructive">{failure}</Alert>{/if}
 
@@ -214,54 +229,58 @@
       <div class="flex flex-col gap-0.5 text-sm" role="status">
         <p class="font-medium">
           {added
-            ? `Added ${summaryText(added.items, added.categories)}`
-            : `Menu added: ${wizard.server.summaries?.catalog ?? 'done'}`}
+            ? m.onboarding_cat_added({ summary: summaryText(added.items, added.categories) })
+            : m.onboarding_cat_menu_added({
+                summary: wizard.server.summaries?.catalog ?? m.onboarding_cat_done(),
+              })}
         </p>
-        <p>You can edit items, prices and photos any time from Menu.</p>
+        <p>{m.onboarding_cat_edit_later()}</p>
       </div>
     </div>
   {/if}
 
   <Field.Root disabled={!canWrite}>
-    <Field.Label>How do you want to add your menu?</Field.Label>
+    <Field.Label>{m.onboarding_cat_how()}</Field.Label>
     <RadioGroup options={modeOptions} bind:value={mode} />
   </Field.Root>
 
   {#if mode === 'template'}
-    <section class="flex flex-col gap-4" aria-label="Templates">
+    <section class="flex flex-col gap-4" aria-label={m.onboarding_cat_templates()}>
       {#if closed}
         <p class="text-sm text-muted-foreground">
-          Templates are closed once your menu has items, so nothing is added twice. Use “Add items
-          by hand” for more.
+          {m.onboarding_cat_templates_closed()}
         </p>
       {:else}
         <Field.Root disabled={!canWrite || busy}>
-          <Field.Label>Template</Field.Label>
+          <Field.Label>{m.onboarding_cat_template()}</Field.Label>
           <RadioGroup
             options={templates.map((t) => ({
               value: t.key,
-              label: t.label,
-              description: `${t.items} items in ${t.categories} categories`,
+              label: templateLabel(t.key, t.label),
+              description: m.onboarding_cat_template_desc({
+                items: t.items,
+                categories: t.categories,
+              }),
             }))}
             bind:value={template}
           />
         </Field.Root>
         <div>
           <Button variant="secondary" loading={busy} disabled={!canWrite} onclick={addTemplate}
-            >Add this menu</Button
+            >{m.onboarding_cat_add_menu()}</Button
           >
         </div>
       {/if}
     </section>
   {:else if mode === 'csv'}
-    <section class="flex flex-col gap-4" aria-label="Spreadsheet import">
+    <section class="flex flex-col gap-4" aria-label={m.onboarding_cat_csv_label()}>
       {#if closed}
         <p class="text-sm text-muted-foreground">
-          Import is closed once your menu has items. Use “Add items by hand” for more.
+          {m.onboarding_cat_import_closed()}
         </p>
       {:else}
         <Field.Root disabled={!canWrite || busy}>
-          <Field.Label>Paste rows</Field.Label>
+          <Field.Label>{m.onboarding_cat_paste_rows()}</Field.Label>
           <Textarea
             rows={6}
             showCount={false}
@@ -271,8 +290,7 @@
             bind:value={csvText}
           />
           <Field.Description>
-            Columns: name, price, category, description. Only name and price are required; rows
-            without a category go into General.
+            {m.onboarding_cat_columns_hint()}
           </Field.Description>
         </Field.Root>
         <div class="flex flex-wrap items-center gap-2">
@@ -282,24 +300,37 @@
             disabled={!canWrite || busy}
             onSelect={readCsvFile}
           >
-            Upload a .csv file
+            {m.onboarding_cat_upload_csv()}
           </FileButton>
         </div>
         {#if preview}
           <div class="flex flex-col gap-2">
             <p class="text-sm text-muted-foreground" aria-live="polite">
-              <span class="font-medium text-foreground">{validRows.length}</span> ready to import{#if badRows},
-                <span class="font-medium text-destructive">{badRows}</span> with problems{/if}.
+              {#if badRows}<RichText
+                  text={m.onboarding_cat_ready_bad({ count: slot('count'), bad: slot('bad') })}
+                  >{#snippet part(name)}{#if name === 'bad'}<span
+                        class="font-medium text-destructive">{badRows}</span
+                      >{:else}<span class="font-medium text-foreground">{validRows.length}</span
+                      >{/if}{/snippet}</RichText
+                >{:else}<RichText text={m.onboarding_cat_ready({ count: slot('count') })}
+                  >{#snippet part()}<span class="font-medium text-foreground"
+                      >{validRows.length}</span
+                    >{/snippet}</RichText
+                >{/if}
             </p>
             <div class="max-h-72 overflow-auto border-y">
               <table class="w-full text-sm">
-                <caption class="sr-only">Rows to import</caption>
+                <caption class="sr-only">{m.onboarding_cat_rows_caption()}</caption>
                 <thead class="sticky top-0 bg-muted text-left text-xs text-muted-foreground">
                   <tr>
-                    <th scope="col" class="px-3 py-2 font-medium">Row</th>
-                    <th scope="col" class="px-3 py-2 font-medium">Name</th>
-                    <th scope="col" class="px-3 py-2 text-right font-medium">Price</th>
-                    <th scope="col" class="px-3 py-2 font-medium">Category</th>
+                    <th scope="col" class="px-3 py-2 font-medium">{m.onboarding_cat_col_row()}</th>
+                    <th scope="col" class="px-3 py-2 font-medium">{m.onboarding_cat_col_name()}</th>
+                    <th scope="col" class="px-3 py-2 text-right font-medium"
+                      >{m.onboarding_cat_col_price()}</th
+                    >
+                    <th scope="col" class="px-3 py-2 font-medium"
+                      >{m.onboarding_cat_col_category()}</th
+                    >
                   </tr>
                 </thead>
                 <tbody class="divide-y">
@@ -314,7 +345,7 @@
                         {row.name || '—'}
                         {#if row.errors.length}
                           <span class="block text-xs font-medium text-destructive"
-                            >{row.errors.join('. ')}</span
+                            >{row.errors.map(csvErrorText).join('. ')}</span
                           >
                         {/if}
                       </td>
@@ -332,20 +363,20 @@
           </div>
           <div>
             <Button variant="secondary" loading={busy} disabled={!canWrite} onclick={importCsv}>
-              Import {validRows.length} item{validRows.length === 1 ? '' : 's'}
+              {m.onboarding_cat_import_n({ count: validRows.length })}
             </Button>
           </div>
         {/if}
       {/if}
     </section>
   {:else}
-    <section class="flex flex-col gap-4" aria-label="Add an item">
+    <section class="flex flex-col gap-4" aria-label={m.onboarding_cat_add_item_label()}>
       <form class="flex flex-col gap-4" onsubmit={addItem} novalidate>
         <div class="grid gap-4 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <Field.Root required disabled={!canWrite || busy}>
-            <Field.Label>Item name</Field.Label>
+            <Field.Label>{m.onboarding_cat_item_name()}</Field.Label>
             <Input
-              placeholder="Masala dosa"
+              placeholder={m.onboarding_cat_example_item()}
               maxlength={100}
               bind:value={itemName.value}
               bind:ref={itemName.ref}
@@ -354,7 +385,7 @@
             <Field.Error message={itemName.error} />
           </Field.Root>
           <Field.Root required disabled={!canWrite || busy}>
-            <Field.Label>Price (₹)</Field.Label>
+            <Field.Label>{m.onboarding_cat_price_rupees()}</Field.Label>
             <Input
               inputmode="decimal"
               placeholder="120"
@@ -367,9 +398,9 @@
           </Field.Root>
         </div>
         <Field.Root required disabled={!canWrite || busy}>
-          <Field.Label>Category</Field.Label>
+          <Field.Label>{m.onboarding_cat_col_category()}</Field.Label>
           <Input
-            placeholder="Breakfast"
+            placeholder={m.onboarding_cat_example_category()}
             maxlength={50}
             bind:value={itemCategory.value}
             bind:ref={itemCategory.ref}
@@ -378,12 +409,11 @@
           {#if itemCategory.error}
             <Field.Error message={itemCategory.error} />
           {:else}
-            <Field.Description>Type a new category, or pick one you already have.</Field.Description
-            >
+            <Field.Description>{m.onboarding_cat_category_hint()}</Field.Description>
           {/if}
         </Field.Root>
         {#if categories.length}
-          <div class="flex flex-wrap gap-2" aria-label="Your categories">
+          <div class="flex flex-wrap gap-2" aria-label={m.onboarding_cat_your_categories()}>
             {#each categories as c (c.id)}
               <Button
                 size="sm"
@@ -400,13 +430,13 @@
         {/if}
         <div>
           <Button type="submit" variant="secondary" loading={busy} disabled={!canWrite}>
-            {manualAdded.length ? 'Add another item' : 'Add item'}
+            {manualAdded.length ? m.onboarding_cat_add_another() : m.onboarding_cat_add_item()}
           </Button>
         </div>
       </form>
       {#if manualAdded.length}
         <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <span>Added:</span>
+          <span>{m.onboarding_cat_added_label()}</span>
           {#each manualAdded as item, i (i)}<Badge tone="success">{item}</Badge>{/each}
         </div>
       {/if}

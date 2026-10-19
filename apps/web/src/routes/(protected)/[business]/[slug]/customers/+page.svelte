@@ -41,6 +41,8 @@
   import CustomerSheet from '$lib/customers/CustomerSheet.svelte';
   import CustomerFormDialog from '$lib/customers/CustomerFormDialog.svelte';
   import DuplicatesDialog from '$lib/customers/DuplicatesDialog.svelte';
+  import { nounLabel, nounLower } from '$lib/customers/labels';
+  import { m } from '@ocopus/i18n/messages';
   import type { PageProps } from './$types';
 
   /**
@@ -124,55 +126,61 @@
   }
 
   const s = $derived(stats.data ?? null);
-  const noun = $derived(p?.noun ?? 'Customers');
+  // `p.noun` is the vertical's id word; these are its words in the UI language.
+  const noun = $derived(nounLabel(p?.noun ?? 'Customers'));
+  const nounLow = $derived(nounLower(p?.noun ?? 'Customers'));
   const lead = $derived<Figure>({
     id: 'total',
     label: noun,
     value: s ? formatCount(s.total) : null,
-    hint: s ? (s.inactive ? `${formatCount(s.inactive)} inactive` : 'All active') : null,
+    hint: s
+      ? s.inactive
+        ? m.cust_list_inactive_count({ count: formatCount(s.inactive) })
+        : m.cust_list_all_active()
+      : null,
   });
   const figures = $derived<Figure[]>([
     {
       id: 'new',
-      label: 'New this month',
+      label: m.cust_list_new_this_month(),
       value: s ? formatCount(s.newThisMonth) : null,
-      title: 'Added since the 1st, in the business timezone.',
+      title: m.cust_list_new_this_month_hint(),
     },
     {
       id: 'returning',
-      label: 'Returning in 90 days',
-      value: s ? `${s.returning90dPct} %` : null,
-      title: 'Of the customers who ordered in the last 90 days, the share who came back.',
+      label: m.cust_list_returning(),
+      value: s ? m.cust_list_percent({ value: String(s.returning90dPct) }) : null,
+      title: m.cust_list_returning_hint(),
     },
     {
       id: 'subscribers',
-      label: 'Subscribed to email',
+      label: m.cust_list_subscribed(),
       value: s ? formatCount(s.emailSubscribers) : null,
-      hint: 'Marketing consent given',
+      hint: m.cust_list_subscribed_hint(),
     },
     ...(s && s.loyaltyMembers !== null
       ? [
           {
             id: 'loyalty',
-            label: 'Loyalty members',
+            label: m.cust_list_loyalty_members(),
             value: formatCount(s.loyaltyMembers),
           },
         ]
       : []),
   ]);
 
-  const statusOptions = [
-    { value: '', label: 'Active and inactive' },
-    { value: 'active', label: 'Active' },
-    { value: 'inactive', label: 'Inactive' },
-    { value: 'erased', label: 'Erased' },
-  ];
-  const consentOptions = [
-    { value: '', label: 'Any consent' },
-    { value: 'subscribed', label: 'Subscribed' },
-    { value: 'none', label: 'No consent' },
-    { value: 'unsubscribed', label: 'Unsubscribed' },
-  ];
+  const statusOptions = $derived([
+    { value: '', label: m.cust_status_active_and_inactive() },
+    { value: 'active', label: m.cust_status_active() },
+    { value: 'inactive', label: m.cust_status_inactive() },
+    { value: 'erased', label: m.cust_status_erased() },
+  ]);
+  const consentOptions = $derived([
+    { value: '', label: m.cust_consent_any() },
+    { value: 'subscribed', label: m.cust_consent_subscribed() },
+    { value: 'none', label: m.cust_consent_none() },
+    { value: 'unsubscribed', label: m.cust_consent_unsubscribed() },
+  ]);
 
   const total = $derived(list.data?.total ?? 0);
   const firstRow = $derived(total === 0 ? 0 : (pageNo - 1) * PAGE_SIZE + 1);
@@ -203,7 +211,10 @@
   }
 </script>
 
-<svelte:head><title>{noun}{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title>{p ? m.cust_list_head_title({ noun, business: p.businessName }) : noun}</title
+  ></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
@@ -215,12 +226,17 @@
           {noun}
         </h1>
       </header>
-      <FigureStrip label="{noun} at a glance" loading={stats.isPending} {lead} {figures} />
+      <FigureStrip
+        label={m.cust_list_at_a_glance({ noun })}
+        loading={stats.isPending}
+        {lead}
+        {figures}
+      />
     {/if}
     <StateNotice
       icon="forbidden"
-      title="Customer details are limited to managers and staff"
-      body="Your role sees the figures only. Ask an owner if you need the list."
+      title={m.cust_list_limited_title()}
+      body={m.cust_list_limited_body()}
     />
   </div>
 {:else}
@@ -231,7 +247,7 @@
           {noun}
         </h1>
         <p class="text-[0.875rem] leading-6 text-muted-foreground">
-          Who they are, what they’ve had, and whether they said yes to hearing from you.
+          {m.cust_list_lead()}
         </p>
       </div>
       <div class="flex shrink-0 items-center gap-2">
@@ -239,18 +255,26 @@
           <DropdownMenu.Root>
             <DropdownMenu.Trigger>
               {#snippet child({ props })}
-                <IconButton {...props} icon="more" label="More customer actions" variant="outline" />
+                <IconButton
+                  {...props}
+                  icon="more"
+                  label={m.cust_list_more_actions()}
+                  variant="outline"
+                />
               {/snippet}
             </DropdownMenu.Trigger>
             <DropdownMenu.Content align="end">
               {#if exportHref}
                 <DropdownMenu.Item onSelect={() => void downloadApiFileOrToast(exportHref!)}
-                  ><Icon name="download" size={16} />Export CSV</DropdownMenu.Item
+                  ><Icon name="download" size={16} />{m.cust_list_export_csv()}</DropdownMenu.Item
                 >
               {/if}
               {#if access.duplicates}
                 <DropdownMenu.Item onSelect={() => (duplicatesOpen = true)}
-                  ><Icon name="merge" size={16} />Review duplicates</DropdownMenu.Item
+                  ><Icon
+                    name="merge"
+                    size={16}
+                  />{m.cust_list_review_duplicates()}</DropdownMenu.Item
                 >
               {/if}
             </DropdownMenu.Content>
@@ -258,7 +282,9 @@
         {/if}
         {#if access.create}
           <Button onclick={() => setParams({ new: '1', customer: null }, false)}
-            ><Icon name="user-add" size={16} /><span class="max-sm:sr-only">New customer</span></Button
+            ><Icon name="user-add" size={16} /><span class="max-sm:sr-only"
+              >{m.cust_new_customer()}</span
+            ></Button
           >
         {/if}
       </div>
@@ -267,13 +293,18 @@
     {#if access.stats}
       {#if stats.isError && !stats.data}
         <ErrorState
-          title="Couldn’t load the figures"
+          title={m.cust_list_figures_failed()}
           message={stats.error.message}
           onRetry={() => stats.refetch()}
           class="items-start text-left"
         />
       {:else}
-        <FigureStrip label="{noun} at a glance" loading={stats.isPending} {lead} {figures} />
+        <FigureStrip
+          label={m.cust_list_at_a_glance({ noun })}
+          loading={stats.isPending}
+          {lead}
+          {figures}
+        />
       {/if}
     {/if}
 
@@ -284,13 +315,13 @@
         <p class="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
           <Icon name="merge" size={16} />
           <span class="tabular-nums"
-            >{s!.possibleDuplicates} possible duplicate{s!.possibleDuplicates === 1 ? '' : 's'}</span
+            >{m.cust_list_possible_duplicates({ count: s!.possibleDuplicates })}</span
           >
           <span aria-hidden="true">·</span>
           <Button
             variant="link"
             class="h-auto min-h-11 px-0"
-            onclick={() => (duplicatesOpen = true)}>Review</Button
+            onclick={() => (duplicatesOpen = true)}>{m.cust_list_review()}</Button
           >
         </p>
       {/if}
@@ -306,8 +337,8 @@
             type="search"
             value={searchInput}
             oninput={(e) => onSearch(e.currentTarget.value)}
-            placeholder="Name, or full phone number or email"
-            aria-label="Search {noun.toLowerCase()}"
+            placeholder={m.cust_search_placeholder()}
+            aria-label={m.cust_list_search_label({ noun: nounLow })}
             autocomplete="off"
             spellcheck={false}
             class="pl-9"
@@ -318,7 +349,9 @@
             value={status ?? ''}
             options={statusOptions}
             onValueChange={(v) => setParams({ status: v || null })}
-            aria-label="Status: {statusOptions.find((o) => o.value === (status ?? ''))?.label}"
+            aria-label={m.cust_list_status_label({
+              value: statusOptions.find((o) => o.value === (status ?? ''))?.label ?? '',
+            })}
             class="w-full sm:w-48"
           />
           {#if access.manage}
@@ -326,13 +359,16 @@
               value={consent ?? ''}
               options={consentOptions}
               onValueChange={(v) => setParams({ consent: v || null })}
-              aria-label="Email consent: {consentOptions.find((o) => o.value === (consent ?? ''))?.label}"
+              aria-label={m.cust_list_consent_label({
+                value: consentOptions.find((o) => o.value === (consent ?? ''))?.label ?? '',
+              })}
               class="w-full sm:w-44"
             />
           {/if}
           {#if tag}
             <Button variant="outline" size="sm" onclick={() => setParams({ tag: null })}
-              >Tag: {tag}<Icon name="close" size={16} /><span class="sr-only">, remove filter</span
+              >{m.cust_list_tag_chip({ tag })}<Icon name="close" size={16} /><span class="sr-only"
+                >{m.cust_list_remove_filter()}</span
               ></Button
             >
           {/if}
@@ -341,13 +377,13 @@
 
       {#if masked}
         <p class="text-[0.8125rem] text-muted-foreground">
-          Phone numbers and emails are partly hidden in the list. Open a customer to see theirs.
+          {m.cust_list_masked()}
         </p>
       {/if}
 
       <SectionView
         state={listSection}
-        noun={noun.toLowerCase()}
+        noun={nounLow}
         onRetry={() => list.refetch()}
         retrying={list.isFetching}
       >
@@ -367,21 +403,23 @@
             <EmptyState
               icon="search"
               align="start"
-              title="No match"
-              description="Phone and email need the full number or address. Names can be partial."
+              title={m.cust_list_no_match()}
+              description={m.cust_list_no_match_desc()}
             />
           {:else if filtered}
             <EmptyState
               icon="customers"
               align="start"
-              title="Nobody matches"
-              description="Try another spelling, the full number, or clear the filters."
+              title={m.cust_list_nobody()}
+              description={m.cust_list_nobody_desc()}
             >
               {#snippet actions()}
                 <Button
                   variant="outline"
-                  onclick={() => (clearSearch(), setParams({ status: null, consent: null, tag: null }))}
-                  >Clear search and filters</Button
+                  onclick={() => (
+                    clearSearch(),
+                    setParams({ status: null, consent: null, tag: null })
+                  )}>{m.cust_list_clear_all()}</Button
                 >
               {/snippet}
             </EmptyState>
@@ -389,12 +427,12 @@
             <EmptyState
               icon="customers"
               align="start"
-              title="No {noun.toLowerCase()} yet"
-              description="They’re added when you attach a phone number to an order, or here."
+              title={m.cust_list_empty_title({ noun: nounLow })}
+              description={m.cust_list_empty_desc()}
             >
               {#snippet actions()}
                 {#if access.create}<Button onclick={() => setParams({ new: '1' }, false)}
-                    ><Icon name="user-add" size={16} />New customer</Button
+                    ><Icon name="user-add" size={16} />{m.cust_new_customer()}</Button
                   >{/if}
               {/snippet}
             </EmptyState>
@@ -408,18 +446,26 @@
               <caption class="sr-only">{noun}</caption>
               <thead>
                 <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                  <th scope="col" class="py-2 pr-3 font-medium">Name</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Phone</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Last visit</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium max-lg:hidden">Visits</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.common_name()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.common_phone()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.cust_field_last_visit()}</th>
+                  <th scope="col" class="py-2 pr-3 text-right font-medium max-lg:hidden"
+                    >{m.cust_field_visits()}</th
+                  >
                   {#if access.money}
-                    <th scope="col" class="py-2 pr-6 text-right font-medium">Spend</th>
+                    <th scope="col" class="py-2 pr-6 text-right font-medium"
+                      >{m.cust_field_spend()}</th
+                    >
                   {/if}
                   {#if d.loyaltyOn}
-                    <th scope="col" class="py-2 pr-3 text-right font-medium">Points</th>
-                    <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">Tier</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium"
+                      >{m.cust_field_points()}</th
+                    >
+                    <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden"
+                      >{m.cust_field_tier()}</th
+                    >
                   {/if}
-                  <th scope="col" class="py-2 font-medium max-lg:hidden">Email</th>
+                  <th scope="col" class="py-2 font-medium max-lg:hidden">{m.cust_field_email()}</th>
                 </tr>
               </thead>
               <tbody class="divide-y">
@@ -441,14 +487,18 @@
                         onclick={() => open(row.id)}
                       >
                         <span class={erased ? 'text-muted-foreground' : ''}
-                          >{erased ? `Erased customer · ${day(row.erasedAt, p)}` : row.name}</span
+                          >{erased
+                            ? m.cust_erased_customer_on({ date: day(row.erasedAt, p) })
+                            : row.name}</span
                         >
                         {#if row.tags.length && !erased}
                           <span class="text-xs font-normal text-muted-foreground max-lg:hidden"
                             >{row.tags.join(' · ')}</span
                           >
                         {:else if row.status === 'inactive'}
-                          <span class="text-xs font-normal text-muted-foreground">Inactive</span>
+                          <span class="text-xs font-normal text-muted-foreground"
+                            >{m.cust_status_inactive()}</span
+                          >
                         {/if}
                       </Button>
                     </td>
@@ -456,7 +506,8 @@
                     <td class="py-3 pr-3 text-muted-foreground tabular-nums"
                       >{day(row.lastVisitAt, p)}</td
                     >
-                    <td class="py-3 pr-3 text-right text-muted-foreground tabular-nums max-lg:hidden"
+                    <td
+                      class="py-3 pr-3 text-right text-muted-foreground tabular-nums max-lg:hidden"
                       >{row.visits}</td
                     >
                     {#if access.money}
@@ -474,7 +525,11 @@
                     {/if}
                     <td class="py-3 max-lg:hidden">
                       {#if row.hasEmail}
-                        <ConsentRow compact channel="Email" state={consentRowState(row.emailConsent)} />
+                        <ConsentRow
+                          compact
+                          channel={m.cust_field_email()}
+                          state={consentRowState(row.emailConsent)}
+                        />
                       {:else}
                         <span class="text-muted-foreground">—</span>
                       {/if}
@@ -498,7 +553,7 @@
                       class={cn(
                         'truncate text-[0.9375rem] font-medium',
                         erased ? 'text-muted-foreground' : 'text-foreground',
-                      )}>{erased ? 'Erased customer' : row.name}</span
+                      )}>{erased ? m.cust_erased_customer() : row.name}</span
                     >
                     <span class="text-sm text-muted-foreground tabular-nums">{phoneCell(row)}</span>
                   </span>
@@ -517,9 +572,11 @@
           {#if total > PAGE_SIZE}
             <nav
               class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-              aria-label="Pages"
+              aria-label={m.cust_list_pages()}
             >
-              <span class="tabular-nums" role="status">{firstRow}–{lastRow} of {total}</span>
+              <span class="tabular-nums" role="status"
+                >{m.cust_list_range({ first: firstRow, last: lastRow, total })}</span
+              >
               <span class="flex gap-2">
                 <Button
                   variant="outline"
@@ -527,14 +584,14 @@
                   disabled={pageNo <= 1}
                   onclick={() =>
                     setParams({ page: pageNo - 1 > 1 ? String(pageNo - 1) : null }, false)}
-                  ><Icon name="chevron-left" size={16} />Previous</Button
+                  ><Icon name="chevron-left" size={16} />{m.cust_list_previous()}</Button
                 >
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={lastRow >= total}
                   onclick={() => setParams({ page: String(pageNo + 1) }, false)}
-                  >Next<Icon name="chevron-right" size={16} /></Button
+                  >{m.cust_list_next()}<Icon name="chevron-right" size={16} /></Button
                 >
               </span>
             </nav>

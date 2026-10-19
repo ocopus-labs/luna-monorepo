@@ -7,18 +7,35 @@ import {
 } from '@ocopus/client-core';
 import { TEAM_STATUS_META, USER_ROLES } from '@ocopus/domain/browser';
 import type { BadgeTone } from '@ocopus/ui';
+import { m } from '@ocopus/i18n/messages';
 
 /** Role display names in the team's words (team-brief §12). Raw keys never show. */
-const ROLE_LABELS: Record<string, string> = {
-  [USER_ROLES.SUPER_ADMIN]: 'Platform admin',
-  [USER_ROLES.FRANCHISE_OWNER]: 'Franchise owner',
-  [USER_ROLES.RESTAURANT_OWNER]: 'Owner',
-  [USER_ROLES.MANAGER]: 'Manager',
-  [USER_ROLES.STAFF]: 'Staff',
-  [USER_ROLES.ACCOUNTANT]: 'Accountant',
+const ROLE_LABELS: Record<string, () => string> = {
+  [USER_ROLES.SUPER_ADMIN]: m.team_role_platform_admin,
+  [USER_ROLES.FRANCHISE_OWNER]: m.team_role_franchise_owner,
+  [USER_ROLES.RESTAURANT_OWNER]: m.team_role_owner,
+  [USER_ROLES.MANAGER]: m.shell_role_manager,
+  [USER_ROLES.STAFF]: m.shell_role_staff,
+  [USER_ROLES.ACCOUNTANT]: m.shell_role_accountant,
 };
 
-export const roleLabel = (role: string): string => ROLE_LABELS[role] ?? 'Member';
+export const roleLabel = (role: string): string => (ROLE_LABELS[role] ?? m.team_role_member)();
+
+/** The invite dialog's one-line description of an assignable role. */
+const ROLE_DESCRIPTIONS: Record<string, () => string> = {
+  manager: m.team_role_desc_manager,
+  staff: m.team_role_desc_staff,
+  accountant: m.team_role_desc_accountant,
+};
+
+export const roleDescription = (role: string): string | undefined => ROLE_DESCRIPTIONS[role]?.();
+
+const STATUS_WORDS: Record<string, () => string> = {
+  active: m.team_status_active,
+  suspended: m.team_status_suspended,
+  inactive: m.team_status_inactive,
+  removed: m.team_status_removed,
+};
 
 export interface StatusMeta {
   readonly label: string;
@@ -36,7 +53,7 @@ export function statusMeta(status: string): StatusMeta {
       : meta.tone === 'warning'
         ? 'bg-warning'
         : 'bg-muted-foreground/50';
-  return { label: meta.label, dot };
+  return { label: (STATUS_WORDS[status] ?? STATUS_WORDS.inactive)?.() ?? meta.label, dot };
 }
 
 export const inviteTone = (status: string): Exclude<BadgeTone, 'outline'> =>
@@ -52,7 +69,7 @@ export const dayLabel = (instant: string, timeZone: string): string =>
 
 /** `Joined 3 Mar 2026`. */
 export const joinedLabel = (instant: string, timeZone: string): string =>
-  `Joined ${formatDateKey(dateKey(instant, { timeZone }))}`;
+  m.team_member_joined({ date: formatDateKey(dateKey(instant, { timeZone })) });
 
 /** `+1` when a shift ends on a later business day than it starts. */
 export function nextDayMark(start: string, end: string | null, timeZone: string): string {
@@ -78,12 +95,30 @@ export function initialsOf(name: string | null | undefined, fallback = '?'): str
 }
 
 export const displayName = (name: string | null | undefined, email?: string): string =>
-  name?.trim() || email?.split('@')[0] || 'Unnamed member';
+  name?.trim() || email?.split('@')[0] || m.team_member_unnamed();
 
-/** "2 days ago", "today" — for "Invited 2 days ago by Asha". */
-export function daysAgo(instant: string, now = Date.now()): string {
-  const days = Math.floor((now - Date.parse(instant)) / 86_400_000);
-  if (days <= 0) return 'today';
-  if (days === 1) return 'yesterday';
-  return `${days} days ago`;
+/** Whole days since an instant (0 = today, 1 = yesterday). */
+function daysSince(instant: string, now: number): number {
+  return Math.max(0, Math.floor((now - Date.parse(instant)) / 86_400_000));
+}
+
+/** "Invited 2 days ago by Asha", "Invited today". */
+export function invitedAgo(instant: string, by?: string | null, now = Date.now()): string {
+  const count = daysSince(instant, now);
+  if (by) {
+    if (count === 0) return m.team_invited_today_by({ name: by });
+    if (count === 1) return m.team_invited_yesterday_by({ name: by });
+    return m.team_invited_days_by({ count, name: by });
+  }
+  if (count === 0) return m.team_invited_today();
+  if (count === 1) return m.team_invited_yesterday();
+  return m.team_invited_days({ count });
+}
+
+/** "Requested 2 days ago", "Requested today". */
+export function requestedAgo(instant: string, now = Date.now()): string {
+  const count = daysSince(instant, now);
+  if (count === 0) return m.team_requested_today();
+  if (count === 1) return m.team_requested_yesterday();
+  return m.team_requested_days({ count });
 }

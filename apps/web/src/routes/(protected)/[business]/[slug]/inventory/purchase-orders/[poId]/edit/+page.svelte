@@ -3,6 +3,7 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import { Alert, Button, Icon, Skeleton } from '@ocopus/ui';
   import { page } from '$app/state';
+  import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import PoForm from '$lib/inventory/PoForm.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
@@ -26,7 +27,8 @@
 </script>
 
 <svelte:head
-  ><title>Edit purchase order · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head
+  ><title>{m.inv_edit_po_title()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
+  ></svelte:head
 >
 
 {#if !p || !access}
@@ -39,22 +41,23 @@
         size="sm"
         href={`${p.tenant}/inventory/purchase-orders/${poId}`}
         class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="arrow-left" size={16} />{po.data?.orderNumber ?? 'Purchase order'}</Button
+        ><Icon name="arrow-left" size={16} />{po.data?.orderNumber ??
+          m.inv_purchase_order()}</Button
       >
       <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-        Edit {po.data?.orderNumber ?? 'draft'}
+        {m.inv_edit_name({ name: po.data?.orderNumber ?? m.inv_draft_word() })}
       </h1>
     </header>
     {#if !access.managePurchasing}
       <StateNotice
         icon="forbidden"
-        title="Only a manager can edit a purchase order"
-        body="Ask a manager or the owner to change it."
+        title={m.inv_edit_po_forbidden()}
+        body={m.inv_edit_po_forbidden_body()}
       />
     {:else}
       <SectionView
         state={section}
-        noun="the purchase order"
+        noun={m.inv_noun_the_purchase_order()}
         onRetry={() => po.refetch()}
         retrying={po.isFetching}
       >
@@ -69,8 +72,7 @@
         {#snippet data(d)}
           {#if d.status !== 'draft'}
             <Alert tone="info" class="max-w-2xl"
-              >{d.orderNumber} has been sent, so it can’t be edited. Cancel it and raise a new one if
-              the order changed.</Alert
+              >{m.inv_po_sent_no_edit({ number: d.orderNumber })}</Alert
             >
           {:else}
             <PoForm page={p} {access} {client} draft={d} />

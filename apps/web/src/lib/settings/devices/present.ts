@@ -6,16 +6,42 @@ import {
   type DeviceMode,
   type DevicePlatform,
 } from '@ocopus/domain/browser';
-import { deviceState, relativeSeen, type DeviceRow } from '@ocopus/client-core';
+import { deviceState, formatRelative, relativeSeen, type DeviceRow } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
+import { getLocale } from '@ocopus/i18n/runtime';
 import type { IconName } from '@ocopus/ui';
 
 /** Settings › Devices presentation (TAURI-03). Pure, so it is unit-tested. */
 
+const MODE_WORDS: Record<DeviceMode, { label: () => string; description: () => string }> = {
+  counter: { label: m.settings_dev_mode_counter, description: m.settings_dev_mode_counter_desc },
+  captain: { label: m.settings_dev_mode_captain, description: m.settings_dev_mode_captain_desc },
+  kitchen: { label: m.settings_dev_mode_kitchen, description: m.settings_dev_mode_kitchen_desc },
+};
+
+/** English keeps the domain's words; other languages read `MODE_WORDS`. */
+const english = () => getLocale() === 'en';
+
+/** Labels read the UI language when read (getters). */
 export const MODE_OPTIONS = DEVICE_MODES.map((mode) => ({
   value: mode,
-  label: DEVICE_MODE_LABELS[mode],
-  description: DEVICE_MODE_DESCRIPTIONS[mode],
+  get label() {
+    return english()
+      ? DEVICE_MODE_LABELS[mode]
+      : (MODE_WORDS[mode]?.label() ?? DEVICE_MODE_LABELS[mode]);
+  },
+  get description() {
+    return english()
+      ? DEVICE_MODE_DESCRIPTIONS[mode]
+      : (MODE_WORDS[mode]?.description() ?? DEVICE_MODE_DESCRIPTIONS[mode]);
+  },
 }));
+
+/** "2 days ago" in a sentence: the client-core English form, else the UI language's relative time. */
+function ago(iso: string | null, now: number): string {
+  if (english() || !iso) return relativeSeen(iso, now).toLowerCase();
+  return formatRelative(iso, now);
+}
 
 const DESKTOP: readonly string[] = ['windows', 'macos', 'linux'];
 
@@ -27,7 +53,10 @@ export function deviceIcon(d: Pick<DeviceRow, 'platform' | 'mode'>): IconName {
 }
 
 export function modeLabel(mode: string | null): string {
-  return mode && mode in DEVICE_MODE_LABELS ? DEVICE_MODE_LABELS[mode as DeviceMode] : 'Personal';
+  if (!mode || !(mode in DEVICE_MODE_LABELS)) return m.settings_dev_personal();
+  return english()
+    ? DEVICE_MODE_LABELS[mode as DeviceMode]
+    : MODE_WORDS[mode as DeviceMode].label();
 }
 
 export function platformLabel(platform: string): string {
@@ -48,15 +77,15 @@ export interface SeenText {
 
 export function seenText(d: DeviceRow, now: number = Date.now()): SeenText {
   const state = deviceState(d, now);
-  if (state === 'online') return { text: 'Online', tone: 'success' };
-  if (state === 'never') return { text: 'Not connected yet', tone: 'warning' };
-  return { text: `Seen ${relativeSeen(d.lastSeenAt, now).toLowerCase()}`, tone: 'neutral' };
+  if (state === 'online') return { text: m.settings_dev_online(), tone: 'success' };
+  if (state === 'never') return { text: m.settings_dev_never_connected(), tone: 'warning' };
+  return { text: m.settings_dev_seen({ when: ago(d.lastSeenAt, now) }), tone: 'neutral' };
 }
 
 export function signedInText(d: DeviceRow): string {
-  if (!d.signedIn) return 'No one signed in';
-  const who = d.signedIn.name || 'A team member';
-  return d.activeSessions > 1 ? `${who} and ${d.activeSessions - 1} more` : who;
+  if (!d.signedIn) return m.settings_dev_no_one();
+  const who = d.signedIn.name || m.settings_dev_team_member();
+  return d.activeSessions > 1 ? m.settings_dev_and_more({ who, count: d.activeSessions - 1 }) : who;
 }
 
 // ── LAN hub (LAN-01) ──────────────────────────────────────────────────────
@@ -77,24 +106,29 @@ export interface HubText {
 /** "Running · 3 devices connected" / "Last report 2 hours ago", from the hub's heartbeat. */
 export function hubStatusText(d: Pick<DeviceRow, 'hubStatus'>, now: number = Date.now()): HubText {
   const s = d.hubStatus;
-  if (!s) return { text: 'Waiting for the hub PC to start', tone: 'warning' };
+  if (!s) return { text: m.settings_dev_hub_waiting(), tone: 'warning' };
   if (now - Date.parse(s.reportedAt) > HUB_REPORT_FRESH_MS) {
     return {
-      text: `Last report ${relativeSeen(s.reportedAt, now).toLowerCase()}`,
+      text: m.settings_dev_hub_last_report({ when: ago(s.reportedAt, now) }),
       tone: 'warning',
     };
   }
-  if (!s.running) return { text: 'Stopped', tone: 'warning' };
-  const clients =
-    s.clients === 0
-      ? 'no devices connected'
-      : `${s.clients} ${s.clients === 1 ? 'device' : 'devices'} connected`;
-  return { text: `Running · ${clients}`, tone: 'success' };
+  if (!s.running) return { text: m.settings_dev_hub_stopped(), tone: 'warning' };
+  return {
+    text:
+      s.clients === 0
+        ? m.settings_dev_hub_running_none()
+        : m.settings_dev_hub_running({ count: s.clients }),
+    tone: 'success',
+  };
 }
 
 /** "Removed 2 days ago by Asha · erase requested" */
 export function revokedText(d: DeviceRow, now: number = Date.now()): string {
-  const when = relativeSeen(d.revokedAt, now).toLowerCase();
-  const by = d.revokedBy?.name ? ` by ${d.revokedBy.name}` : '';
-  return `Removed ${when}${by}${d.wipeRequested ? ' · data erase requested' : ''}`;
+  const when = ago(d.revokedAt, now);
+  const name = d.revokedBy?.name;
+  const removed = name
+    ? m.settings_dev_removed_by({ when, name })
+    : m.settings_dev_removed({ when });
+  return d.wipeRequested ? `${removed} · ${m.settings_dev_erase_requested()}` : removed;
 }

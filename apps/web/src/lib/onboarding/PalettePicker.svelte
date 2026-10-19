@@ -9,6 +9,7 @@
   import { browserStaffClient } from '$lib/session/staff';
   import PaletteSwatch from '$lib/settings/PaletteSwatch.svelte';
   import { PALETTE_OPTIONS as options } from '$lib/settings/palettes';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The business's palette (owner setting; ONB-FR-32). Each option is a
@@ -45,7 +46,7 @@
 </script>
 
 <Field.Root disabled={saving}>
-  <Field.Label>Palette</Field.Label>
+  <Field.Label>{m.onboarding_palette()}</Field.Label>
   <RadioGroup variant="card" columns={2} {options} bind:value onValueChange={choose}>
     {#snippet trailing(option)}
       <PaletteSwatch palette={option.value} />
@@ -55,7 +56,7 @@
     <Field.Error message={error} />
   {:else}
     <Field.Description>
-      Everyone on your team sees this palette. Light or dark mode is each person's own choice.
+      {m.onboarding_palette_hint()}
     </Field.Description>
   {/if}
 </Field.Root>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marathi (i18n PR 5). First draft: needs native-speaker review. Android picks it from the system language. -->
+<resources>
+    <string name="webview_gate_title">या डिव्हाइसचे वेब इंजिन खूप जुने आहे</string>
+    <string name="webview_gate_body">%1$s चालवण्यासाठी Android System WebView %2$d किंवा नवीन लागते. या डिव्हाइसवर %3$s आहे.</string>
+    <string name="webview_gate_unknown_version">अज्ञात व्हर्जन</string>
+    <string name="webview_gate_steps">Play Store वरून Android System WebView (किंवा Chrome) अपडेट करा, मग %1$s पुन्हा उघडा. Play Store नसलेल्या बिलिंग टर्मिनलवर, तुमच्या टर्मिनल सप्लायरकडे फर्मवेअर अपडेट मागा.</string>
+    <string name="webview_gate_update">वेब इंजिन अपडेट करा</string>
+    <string name="webview_gate_retry">पुन्हा प्रयत्न करा</string>
+</resources>

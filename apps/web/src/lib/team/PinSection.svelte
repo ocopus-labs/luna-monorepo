@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { resetMemberPin, setOwnPin, teamKeys, type TeamMember } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { formatDayKey, dateKey } from '@ocopus/client-core';
@@ -61,10 +62,10 @@
 
   function validate(): boolean {
     const e: typeof errors = {};
-    if (changing && !/^\d{4,8}$/.test(current)) e.current = 'Enter your current PIN.';
-    if (!PIN_PATTERN.test(pin)) e.pin = `A PIN is ${PIN_LENGTH.min} to ${PIN_LENGTH.max} digits.`;
-    else if (isWeakPin(pin)) e.pin = 'Choose a less predictable PIN.';
-    else if (again !== pin) e.again = 'The PINs don’t match.';
+    if (changing && !/^\d{4,8}$/.test(current)) e.current = m.team_pin_err_current();
+    if (!PIN_PATTERN.test(pin)) e.pin = m.team_pin_err_length({ min: PIN_LENGTH.min, max: PIN_LENGTH.max });
+    else if (isWeakPin(pin)) e.pin = m.team_err_pin_weak();
+    else if (again !== pin) e.again = m.team_pin_err_match();
     errors = e;
     return Object.keys(e).length === 0;
   }
@@ -76,8 +77,8 @@
     try {
       await setOwnPin(w.client, w.page.businessId, pin, changing ? current : undefined);
       dialogOpen = false;
-      toast.success(changing ? 'PIN changed' : 'PIN set', {
-        description: 'Use it to approve discounts at the till.',
+      toast.success(changing ? m.team_pin_changed() : m.team_pin_set_toast(), {
+        description: m.team_pin_toast_desc(),
       });
       await queryClient.invalidateQueries({ queryKey: teamKeys.pinStatus(w.page.businessId) });
     } catch (failure) {
@@ -99,7 +100,7 @@
     try {
       await resetMemberPin(w.client, w.page.businessId, member.id);
       resetOpen = false;
-      toast.success(`${displayName(member.user.name)}’s PIN was reset`);
+      toast.success(m.team_pin_reset_toast({ name: displayName(member.user.name) }));
       await refreshTeam(queryClient, w.page.businessId);
     } catch (failure) {
       toast.error(teamErrorMessage(failure));
@@ -111,25 +112,24 @@
 
 {#if showOwn || showOther}
   <section class="flex flex-col gap-3 border-t px-6 py-5" aria-labelledby="pin-heading">
-    <h3 id="pin-heading" class="text-[0.875rem] font-semibold text-foreground">Approval PIN</h3>
+    <h3 id="pin-heading" class="text-[0.875rem] font-semibold text-foreground">{m.team_pin_heading()}</h3>
     {#if showOwn}
       {#if status.isPending}
         <Skeleton class="h-5 w-48" />
       {:else if status.isError}
         <p class="text-[0.8125rem] text-muted-foreground">
-          Couldn’t load your PIN.
-          <Button variant="link" class="h-auto p-0" onclick={() => status.refetch()}>Retry</Button>
+          {m.team_pin_load_error()}
+          <Button variant="link" class="h-auto p-0" onclick={() => status.refetch()}>{m.common_retry()}</Button>
         </p>
       {:else}
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-[0.8125rem] text-muted-foreground">
             {#if status.data?.locked}
-              Locked after too many wrong PINs. Try again in 15 minutes, or ask an owner to reset
-              it.
+              {m.team_pin_locked()}
             {:else if status.data?.set}
-              PIN set on {setOn(status.data.setAt)}.
+              {m.team_pin_set_on({ date: setOn(status.data.setAt) })}
             {:else}
-              No PIN: you can’t approve discounts at the till.
+              {m.team_pin_none_own()}
             {/if}
           </p>
           <Button
@@ -138,7 +138,7 @@
             onclick={() => (dialogOpen = true)}
             disabled={access.graceReadOnly}
           >
-            {status.data?.set ? 'Change PIN' : 'Set PIN'}
+            {status.data?.set ? m.team_pin_change() : m.team_pin_set()}
           </Button>
         </div>
       {/if}
@@ -146,9 +146,11 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-[0.8125rem] text-muted-foreground">
           {#if member.pin.set}
-            PIN set on {setOn(member.pin.setAt)}{member.pin.locked ? ' · locked' : ''}.
+            {member.pin.locked
+              ? m.team_pin_set_on_locked({ date: setOn(member.pin.setAt) })
+              : m.team_pin_set_on({ date: setOn(member.pin.setAt) })}
           {:else}
-            No PIN yet.
+            {m.team_pin_none_yet()}
           {/if}
         </p>
         {#if canReset && member.pin.set}
@@ -156,7 +158,7 @@
             variant="outline"
             size="sm"
             onclick={() => (resetOpen = true)}
-            disabled={access.graceReadOnly}>Reset PIN</Button
+            disabled={access.graceReadOnly}>{m.team_pin_reset()}</Button
           >
         {/if}
       </div>
@@ -168,14 +170,14 @@
   <Dialog.Content class="w-[min(26rem,calc(100%-2rem))]">
     <form class="flex flex-col gap-5" onsubmit={save} novalidate autocomplete="off">
       <Dialog.Header>
-        <Dialog.Title>{changing ? 'Change your PIN' : 'Set your approval PIN'}</Dialog.Title>
+        <Dialog.Title>{changing ? m.team_pin_change_title() : m.team_pin_set_title()}</Dialog.Title>
         <Dialog.Description
-          >{PIN_LENGTH.min} to {PIN_LENGTH.max} digits. You enter it on the till to approve discounts.</Dialog.Description
+          >{m.team_pin_dialog_desc({ min: PIN_LENGTH.min, max: PIN_LENGTH.max })}</Dialog.Description
         >
       </Dialog.Header>
       {#if changing}
         <Field.Root invalid={!!errors.current}>
-          <Field.Label>Current PIN</Field.Label>
+          <Field.Label>{m.team_pin_current()}</Field.Label>
           <Input
             type="password"
             inputmode="numeric"
@@ -188,7 +190,7 @@
         </Field.Root>
       {/if}
       <Field.Root invalid={!!errors.pin}>
-        <Field.Label>New PIN</Field.Label>
+        <Field.Label>{m.team_pin_new()}</Field.Label>
         <Input
           type="password"
           inputmode="numeric"
@@ -198,11 +200,11 @@
           oninput={(e) => (pin = digits(e.currentTarget.value))}
         />
         {#if errors.pin}<Field.Error>{errors.pin}</Field.Error>{:else}<Field.Description
-            >Not 1111 or 1234: pick digits that aren’t a run.</Field.Description
+            >{m.team_pin_hint()}</Field.Description
           >{/if}
       </Field.Root>
       <Field.Root invalid={!!errors.again}>
-        <Field.Label>New PIN again</Field.Label>
+        <Field.Label>{m.team_pin_again()}</Field.Label>
         <Input
           type="password"
           inputmode="numeric"
@@ -219,10 +221,10 @@
           type="button"
           variant="outline"
           class="max-sm:flex-1"
-          onclick={() => (dialogOpen = false)}>Cancel</Button
+          onclick={() => (dialogOpen = false)}>{m.common_cancel()}</Button
         >
         <Button type="submit" class="max-sm:flex-1" loading={busy}
-          >{changing ? 'Change PIN' : 'Set PIN'}</Button
+          >{changing ? m.team_pin_change() : m.team_pin_set()}</Button
         >
       </Dialog.Footer>
     </form>
@@ -231,9 +233,9 @@
 
 <ConfirmDialog
   bind:open={resetOpen}
-  title="Reset {displayName(member.user.name)}’s PIN?"
-  description="{displayName(member.user.name)} must set a new PIN before approving discounts."
-  confirmLabel="Reset PIN"
+  title={m.team_pin_reset_title({ name: displayName(member.user.name) })}
+  description={m.team_pin_reset_desc({ name: displayName(member.user.name) })}
+  confirmLabel={m.team_pin_reset()}
   tone="destructive"
   {busy}
   onConfirm={reset}

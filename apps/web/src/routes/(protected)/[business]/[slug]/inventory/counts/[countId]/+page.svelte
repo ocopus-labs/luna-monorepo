@@ -15,7 +15,8 @@
     toSectionState,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { STOCK_COUNT_STATUS_LABELS, STOCK_COUNT_TYPE_LABELS } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
+  import { countStatusLabel, countTypeLabel } from '$lib/inventory/labels';
   import {
     Alert,
     Badge,
@@ -115,7 +116,7 @@
       await submitCount(client, p!.businessId, countId);
       await refresh();
       confirmSubmit = false;
-      toast.success('Count submitted');
+      toast.success(m.inv_count_toast_submitted());
       if (canReview) goStep('review');
     } catch (e) {
       error = toPresentedError(e).message;
@@ -127,10 +128,7 @@
   function askPost() {
     showMissing = true;
     if (missing.length) {
-      error =
-        missing.length === 1
-          ? 'One line outside tolerance still needs a reason.'
-          : `${missing.length} lines outside tolerance still need a reason.`;
+      error = m.inv_count_missing_reasons({ count: missing.length });
       return;
     }
     error = null;
@@ -154,13 +152,13 @@
       });
       await refresh();
       confirmPost = false;
-      toast.success(`Count ${c.number} posted. Stock is what you counted.`);
+      toast.success(m.inv_count_toast_posted({ number: c.number }));
     } catch (e) {
       confirmPost = false;
       if (e instanceof ApiError && e.code === 'COUNT_STATUS_CHANGED') await refresh();
       error =
         e instanceof ApiError && e.code === 'COUNT_SELF_APPROVAL'
-          ? 'You entered every line outside tolerance yourself. Another manager or the owner needs to post it.'
+          ? m.inv_count_self_approval()
           : toPresentedError(e).message;
       // A fresh key only after a definite refusal, so a lost reply retries the same post.
       if (e instanceof ApiError && e.status && e.status < 500) postKey = crypto.randomUUID();
@@ -176,7 +174,7 @@
       await cancelCount(client, p!.businessId, countId);
       await refresh();
       confirmCancel = false;
-      toast.success('Count cancelled. Nothing was posted.');
+      toast.success(m.inv_count_toast_cancelled());
     } catch (e) {
       error = toPresentedError(e).message;
     } finally {
@@ -194,45 +192,49 @@
     v == null ? null : signedMoneyLabel(v, p?.currency ?? 'INR');
   const lead = $derived<Figure>({
     id: 'variance',
-    label: c?.status === 'posted' ? 'Variance posted' : 'Variance if posted',
+    label:
+      c?.status === 'posted' ? m.inv_count_variance_posted() : m.inv_count_variance_if_posted(),
     value: access?.seeCost
       ? money(c?.totals?.varianceValue ?? c?.varianceValue)
       : String(buckets.outside.length),
-    hint: access?.seeCost ? 'counted − expected, at average cost' : 'lines outside tolerance',
+    hint: access?.seeCost ? m.inv_count_variance_hint_cost() : m.inv_count_variance_hint(),
     tone: 'default',
   });
   const figures = $derived<Figure[]>([
     {
       id: 'outside',
-      label: 'Outside tolerance',
+      label: m.inv_review_outside(),
       value: c?.totals ? String(c.totals.outsideCount) : null,
       hint: access?.seeCost ? money(c?.totals?.outsideValue) : null,
       tone: (c?.totals?.outsideCount ?? 0) > 0 ? 'destructive' : 'default',
     },
     {
       id: 'within',
-      label: 'Absorbed',
-      title: 'Inside the band: max(% of usage since the last count, an absolute amount).',
+      label: m.inv_count_absorbed(),
+      title: m.inv_count_absorbed_title(),
       value: c?.totals ? String(c.totals.withinCount) : null,
       hint: access?.seeCost ? money(c?.totals?.withinValue) : null,
     },
     {
       id: 'uncounted',
-      label: 'Not counted',
+      label: m.inv_count_not_counted(),
       value: c?.totals ? String(c.totals.uncountedCount) : null,
-      hint: 'left out, not zero',
+      hint: m.inv_count_left_out_hint(),
     },
   ]);
   const steps = $derived([
-    { id: 'enter' as const, label: 'Enter', done: !!c && c.countedCount > 0 },
-    { id: 'review' as const, label: 'Review', done: c?.status === 'posted' },
-    { id: 'post' as const, label: 'Post', done: c?.status === 'posted' },
+    { id: 'enter' as const, label: m.inv_step_enter(), done: !!c && c.countedCount > 0 },
+    { id: 'review' as const, label: m.inv_step_review(), done: c?.status === 'posted' },
+    { id: 'post' as const, label: m.inv_step_post(), done: c?.status === 'posted' },
   ]);
   const clock = (iso: string) => formatDateTime(iso, { timeZone: p?.timezone });
 </script>
 
 <svelte:head
-  ><title>{c ? `Count ${c.number}` : 'Count'} · Inventory{p ? ` · ${p.businessName}` : ''}</title
+  ><title
+    >{c ? m.inv_count_number({ number: c.number }) : m.inv_move_count_variance()} · {m.inv_title()}{p
+      ? ` · ${p.businessName}`
+      : ''}</title
   ></svelte:head
 >
 
@@ -241,8 +243,8 @@
 {:else if !access.counts}
   <StateNotice
     icon="forbidden"
-    title="You can’t open counts"
-    body="Your role in {p.businessName} doesn’t include stock counts."
+    title={m.inv_counts_forbidden_title()}
+    body={m.inv_counts_forbidden_body({ business: p.businessName })}
   />
 {:else}
   <div class="flex flex-col gap-8 pb-28 sm:pb-8">
@@ -251,12 +253,12 @@
         variant="ghost"
         href={`${p.tenant}/inventory/counts`}
         class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="chevron-left" size={16} />Counts</Button
+        ><Icon name="chevron-left" size={16} />{m.inv_tab_counts()}</Button
       >
       <SectionView
         state={section}
-        noun="the count"
-        featureLabel="Inventory"
+        noun={m.inv_noun_the_count()}
+        featureLabel={m.inv_title()}
         onRetry={() => count.refetch()}
         retrying={count.isFetching}
       >
@@ -283,25 +285,28 @@
                   <h1
                     class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground"
                   >
-                    Count {d.number}
+                    {m.inv_count_number({ number: d.number })}
                   </h1>
-                  <Badge tone={STATUS_TONE[d.status]}>{STOCK_COUNT_STATUS_LABELS[d.status]}</Badge>
+                  <Badge tone={STATUS_TONE[d.status]}>{countStatusLabel(d.status)}</Badge>
                 </div>
                 <p class="text-[0.875rem] leading-6 text-muted-foreground">
-                  {STOCK_COUNT_TYPE_LABELS[d.type].label} · {d.lineCount} items{d.blind
-                    ? ' · blind'
-                    : ''} · started by {d.startedBy}, {clock(d.startedAt)}
+                  {(d.blind ? m.inv_count_meta_blind : m.inv_count_meta)({
+                    type: countTypeLabel(d.type),
+                    count: d.lineCount,
+                    who: d.startedBy,
+                    when: clock(d.startedAt),
+                  })}
                 </p>
               </div>
               {#if open && access.startCount}
                 <Button variant="destructive-ghost" onclick={() => (confirmCancel = true)}
-                  >Cancel count</Button
+                  >{m.inv_cancel_count()}</Button
                 >
               {/if}
             </header>
 
             {#if canReview || d.status === 'posted'}
-              <ol class="flex items-center gap-2 text-sm" aria-label="Steps">
+              <ol class="flex items-center gap-2 text-sm" aria-label={m.inv_steps()}>
                 {#each steps as s, i (s.id)}
                   {@const current =
                     (s.id === 'enter' && step === 'enter') ||
@@ -347,20 +352,25 @@
             {/if}
 
             {#if d.status === 'cancelled'}
-              <Alert tone="info">This count was cancelled. Nothing was posted.</Alert>
+              <Alert tone="info">{m.inv_count_was_cancelled()}</Alert>
             {:else if d.status === 'posted'}
-              <Alert tone="success" title="Posted">
-                {d.postedBy} posted it {d.postedAt ? clock(d.postedAt) : ''}. Stock became what was
-                counted; sales since each line was counted still apply.{d.ownerNotified
-                  ? ' The owner was told: the total crossed the alert amount.'
-                  : ''}
+              <Alert tone="success" title={m.inv_count_status_posted()}>
+                {(d.ownerNotified ? m.inv_count_posted_body_notified : m.inv_count_posted_body)({
+                  who: d.postedBy ?? '',
+                  when: d.postedAt ? clock(d.postedAt) : '',
+                })}
               </Alert>
             {:else if d.status === 'submitted' && !canReview}
-              <Alert tone="info">Submitted. A manager reviews and posts it.</Alert>
+              <Alert tone="info">{m.inv_count_submitted_note()}</Alert>
             {/if}
 
             {#if step === 'review' && d.canSeeExpected}
-              <FigureStrip label="Count {d.number} review" loading={false} {lead} {figures} />
+              <FigureStrip
+                label={m.inv_count_review_label({ number: d.number })}
+                loading={false}
+                {lead}
+                {figures}
+              />
               <CountReview
                 count={d}
                 currency={p.currency}
@@ -393,7 +403,7 @@
                       size="touch"
                       class="max-sm:flex-1"
                       onclick={() => goStep('review')}
-                      >Review<Icon name="chevron-right" size={16} /></Button
+                      >{m.inv_step_review()}<Icon name="chevron-right" size={16} /></Button
                     >
                   {/if}
                   {#if d.status === 'counting' && access.enterCount}
@@ -402,7 +412,7 @@
                       class="max-sm:flex-1"
                       disabled={busy || d.countedCount === 0}
                       onclick={() => (uncounted > 0 ? (confirmSubmit = true) : doSubmit())}
-                      >Submit count</Button
+                      >{m.inv_submit_count()}</Button
                     >
                   {/if}
                 {:else if access.postCount}
@@ -411,20 +421,19 @@
                     size="touch"
                     class="max-sm:flex-1"
                     onclick={() => goStep('enter')}
-                    ><Icon name="chevron-left" size={16} />Back to entry</Button
+                    ><Icon name="chevron-left" size={16} />{m.inv_back_to_entry()}</Button
                   >
                   <Button
                     size="touch"
                     class="max-sm:flex-1"
                     disabled={busy || !d.canPost}
-                    onclick={askPost}>Post count</Button
+                    onclick={askPost}>{m.inv_post_count()}</Button
                   >
                 {/if}
               </div>
               {#if step === 'review' && d.postBlockedCode === 'COUNT_SELF_APPROVAL'}
                 <p class="text-sm text-muted-foreground sm:text-right">
-                  You entered every line outside tolerance yourself, so another manager or the owner
-                  posts this one.
+                  {m.inv_count_self_approval_note()}
                 </p>
               {/if}
             {/if}
@@ -432,32 +441,31 @@
 
           <ConfirmDialog
             bind:open={confirmSubmit}
-            title="Submit count {d.number}?"
-            description="{uncounted} item{uncounted === 1
-              ? ''
-              : 's'} not counted. They’re left out of the post, not set to zero."
-            confirmLabel="Submit anyway"
+            title={m.inv_count_submit_title({ number: d.number })}
+            description={m.inv_count_submit_desc({ count: uncounted })}
+            confirmLabel={m.inv_submit_anyway()}
             {busy}
             onConfirm={doSubmit}
           />
           <ConfirmDialog
             bind:open={confirmPost}
-            title="Post count {d.number}?"
-            description="Posts {d.countedCount} line{d.countedCount === 1
-              ? ''
-              : 's'}. Stock becomes what you counted.{access.seeCost && d.totals?.varianceValue
-              ? ` ${money(d.totals.varianceValue)} total variance.`
-              : ''}"
-            confirmLabel="Post count"
+            title={m.inv_count_post_title({ number: d.number })}
+            description={access.seeCost && d.totals?.varianceValue
+              ? m.inv_count_post_desc_money({
+                  count: d.countedCount,
+                  amount: money(d.totals.varianceValue) ?? '',
+                })
+              : m.inv_count_post_desc({ count: d.countedCount })}
+            confirmLabel={m.inv_post_count()}
             {busy}
             onConfirm={doPost}
           />
           <ConfirmDialog
             bind:open={confirmCancel}
-            title="Cancel count {d.number}?"
-            description="Nothing is posted and the lines entered so far are kept on the cancelled count."
-            confirmLabel="Cancel count"
-            cancelLabel="Keep counting"
+            title={m.inv_count_cancel_title({ number: d.number })}
+            description={m.inv_count_cancel_desc()}
+            confirmLabel={m.inv_cancel_count()}
+            cancelLabel={m.inv_keep_counting()}
             tone="destructive"
             {busy}
             onConfirm={doCancel}

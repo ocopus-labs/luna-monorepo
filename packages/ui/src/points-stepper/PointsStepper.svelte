@@ -3,6 +3,7 @@
   import Input from '../input/Input.svelte';
   import { getFieldContext } from '../field/context';
   import { cn } from '../utils';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * A − [points] + control for paying with loyalty points (customers-brief
@@ -29,12 +30,13 @@
     min = 0,
     max,
     step = 10,
-    label = 'Points',
+    label: labelProp,
     disabled = false,
     onValueChange,
     class: className,
   }: Props = $props();
 
+  const label = $derived(labelProp ?? m.ui_cc_points());
   const field = getFieldContext();
   // A disabled Field disables the whole stepper.
   const off = $derived(disabled || !!field?.disabled);
@@ -97,7 +99,7 @@
   <button
     type="button"
     class={cn(buttonClass, 'rounded-l-lg border-r')}
-    aria-label="Fewer {label.toLowerCase()}"
+    aria-label={m.ui_cc_points_fewer({ what: label.toLowerCase() })}
     disabled={off || value <= lo}
     onclick={() => set(value - step)}
   >
@@ -127,7 +129,7 @@
   <button
     type="button"
     class={cn(buttonClass, 'rounded-r-lg border-l')}
-    aria-label="More {label.toLowerCase()}"
+    aria-label={m.ui_cc_points_more({ what: label.toLowerCase() })}
     disabled={off || value >= hi}
     onclick={() => set(value + step)}
   >

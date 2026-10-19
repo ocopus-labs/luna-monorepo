@@ -24,6 +24,7 @@
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /** Edit one item (PRD 08 §5.3). Readers see the same page with every field read-only. */
   let { data }: PageProps = $props();
@@ -71,14 +72,25 @@
   const recipeUnsaved = $derived(page.url.searchParams.get('recipe'));
 </script>
 
-<svelte:head><title>{item.data?.name ?? 'Item'} · Menu · {catalog.businessName}</title></svelte:head
+<svelte:head
+  ><title
+    >{m.catalog_head({
+      page: item.data?.name ?? m.catalog_item(),
+      business: catalog.businessName,
+    })}</title
+  ></svelte:head
 >
 
-<EditorHeader title={item.data?.name ?? 'Item'} backHref="{catalog.base}/items" backLabel="Items">
+<EditorHeader
+  title={item.data?.name ?? m.catalog_item()}
+  backHref="{catalog.base}/items"
+  backLabel={m.catalog_tab_items()}
+>
   {#snippet actions()}
     {#if item.data && catalog.access.editItems}
       <Button variant="outline" href="{catalog.base}/items/new?from={item.data.id}">
-        <Icon name="copy" /> Duplicate
+        <Icon name="copy" />
+        {m.catalog_duplicate()}
       </Button>
     {/if}
   {/snippet}
@@ -87,15 +99,15 @@
 {#if notFound}
   <StateNotice
     icon="not-found"
-    title="This item is gone"
-    body="It was deleted, maybe by someone else. Nothing else changed."
+    title={m.catalog_item_gone_title()}
+    body={m.catalog_item_gone_body()}
     href="{catalog.base}/items"
-    action="Back to items"
+    action={m.catalog_back_to_items()}
   />
 {:else}
   <SectionView
     state={section}
-    noun="this item"
+    noun={m.catalog_noun_this_item()}
     onRetry={() => item.refetch()}
     retrying={item.isFetching}
   >
@@ -117,11 +129,13 @@
       {:else if categories.isError}
         <StateNotice
           icon="error"
-          title="Couldn't load your categories"
-          body="The editor needs them to save. Try again."
+          title={m.catalog_categories_failed()}
+          body={m.catalog_editor_needs()}
         >
           {#snippet actions()}
-            <Button variant="outline" onclick={() => categories.refetch()}>Retry</Button>
+            <Button variant="outline" onclick={() => categories.refetch()}
+              >{m.common_retry()}</Button
+            >
           {/snippet}
         </StateNotice>
       {:else}

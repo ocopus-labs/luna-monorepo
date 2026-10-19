@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     formatDayKey,
     shiftTimesLong,
@@ -37,9 +38,9 @@
       {#if result}
         <Sheet.Description class="tabular-nums">
           {[
-            `${result.created.length} added`,
-            result.errors.length ? `${result.errors.length} not added` : null,
-            skipped ? `${skipped} skipped (not on the team)` : null,
+            m.team_bulk_added({ count: result.created.length }),
+            result.errors.length ? m.team_bulk_not_added_count({ count: result.errors.length }) : null,
+            skipped ? m.team_bulk_skipped({ count: skipped }) : null,
           ]
             .filter(Boolean)
             .join(' · ')}
@@ -54,7 +55,7 @@
               id="bulk-failed"
               class="flex items-center gap-2 text-[0.8125rem] font-semibold text-foreground"
             >
-              <Icon name="warning" size={16} class="text-warning-soft-foreground" />Not added
+              <Icon name="warning" size={16} class="text-warning-soft-foreground" />{m.team_bulk_not_added()}
             </h3>
             <ul class="mt-2 divide-y border-y text-[0.8125rem]">
               {#each result.errors as e (e.index)}
@@ -72,9 +73,9 @@
                     </span>
                   {/if}
                   <span class="text-muted-foreground">
-                    {#if e.conflicts?.length}Clashes with {e.conflicts
-                        .map(conflictLabel)
-                        .join(', ')}{:else}{reason(e)}{/if}
+                    {#if e.conflicts?.length}{m.team_bulk_clashes({
+                        list: e.conflicts.map(conflictLabel).join(', '),
+                      })}{:else}{reason(e)}{/if}
                   </span>
                 </li>
               {/each}
@@ -86,10 +87,10 @@
             id="bulk-created"
             class="flex items-center gap-2 text-[0.8125rem] font-semibold text-foreground"
           >
-            <Icon name="check-circle" size={16} class="text-success-soft-foreground" />Added
+            <Icon name="check-circle" size={16} class="text-success-soft-foreground" />{m.team_bulk_added_title()}
           </h3>
           {#if result.created.length === 0}
-            <p class="mt-2 text-[0.8125rem] text-muted-foreground">Nothing was added.</p>
+            <p class="mt-2 text-[0.8125rem] text-muted-foreground">{m.team_bulk_nothing()}</p>
           {:else}
             <ul class="mt-2 divide-y border-y text-[0.8125rem]">
               {#each result.created as s (s.id)}
@@ -106,7 +107,7 @@
       </div>
     {/if}
     <div class="flex border-t px-6 py-4">
-      <Button class="ml-auto" onclick={() => (open = false)}>Done</Button>
+      <Button class="ml-auto" onclick={() => (open = false)}>{m.common_done()}</Button>
     </div>
   </Sheet.Content>
 </Sheet.Root>

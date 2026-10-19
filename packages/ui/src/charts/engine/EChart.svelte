@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { EChartsCoreOption, EChartsType } from 'echarts/core';
   import { onMount, untrack } from 'svelte';
+  import { m } from '@ocopus/i18n/messages';
   import { cn } from '../../utils';
   import Skeleton from '../../skeleton/Skeleton.svelte';
   import { createTheme, signature, type ChartTheme } from './theme';
@@ -120,7 +121,7 @@
   <div bind:this={host} class="absolute inset-0"></div>
   {#if failed}
     <p class="absolute inset-0 grid place-items-center text-xs text-muted-foreground">
-      Chart unavailable
+      {m.ui_chart_unavailable()}
     </p>
   {:else if placeholder && !drawn}
     <Skeleton class="absolute inset-0" />

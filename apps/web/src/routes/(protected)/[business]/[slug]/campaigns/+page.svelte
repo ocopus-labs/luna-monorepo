@@ -16,6 +16,7 @@
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Campaigns (customers-brief §5.7): one hairline table, newest first. The
@@ -44,7 +45,11 @@
 
   const href = (c: CampaignView) => `${p!.tenant}/campaigns/${c.id}`;
   const audience = (c: CampaignView) =>
-    c.segmentDeleted ? 'Segment deleted' : c.segment ? c.segment.name : 'All customers';
+    c.segmentDeleted
+      ? m.campaigns_seg_deleted()
+      : c.segment
+        ? c.segment.name
+        : m.campaigns_all_customers();
   const when = (c: CampaignView) => {
     const at = c.sentAt ?? c.sendStartedAt ?? c.scheduledAt ?? c.createdAt;
     return formatDate(at, { timeZone: p!.timezone });
@@ -53,22 +58,23 @@
   const failed = (c: CampaignView) => (c.sendStartedAt ? formatCount(c.figures.failed) : '—');
 </script>
 
-<svelte:head><title>Campaigns{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title
+    >{p
+      ? m.campaigns_head({ page: m.campaigns_title(), business: p.businessName })
+      : m.campaigns_title()}</title
+  ></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else}
   <div class="flex flex-col gap-6 pb-40 sm:pb-8">
-    <CampaignsHeader
-      page={p}
-      {access}
-      current="campaigns"
-      lead="Email offers and news to customers who agreed to hear from you."
-    >
+    <CampaignsHeader page={p} {access} current="campaigns" lead={m.campaigns_list_lead()}>
       {#snippet actions()}
         {#if access.read && access.create}
           <Button href={`${p.tenant}/campaigns/new`} class="max-sm:hidden"
-            ><Icon name="plus" size={16} />New campaign</Button
+            ><Icon name="plus" size={16} />{m.campaigns_new()}</Button
           >
         {/if}
       {/snippet}
@@ -78,14 +84,14 @@
       <CampaignsNotice page={p} {access} />
     {:else}
       {#if access.graceReadOnly}
-        <Alert tone="warning" title="Campaigns are read-only">
-          Scheduled campaigns still go out, but new ones wait until the plan is upgraded.
+        <Alert tone="warning" title={m.campaigns_read_only_title()}>
+          {m.campaigns_read_only_body()}
         </Alert>
       {/if}
       <SectionView
         state={section}
-        noun="campaigns"
-        featureLabel="Campaigns"
+        noun={m.campaigns_noun_campaigns()}
+        featureLabel={m.campaigns_title()}
         {featureHref}
         onRetry={() => list.refetch()}
         retrying={list.isFetching}
@@ -105,13 +111,13 @@
           <EmptyState
             icon="campaigns"
             align="start"
-            title="No campaigns yet"
-            description="Write one email and send it to everyone who said yes to hearing from you, or to a segment such as regulars. Customers without email consent never get it, and every email carries an unsubscribe link."
+            title={m.campaigns_empty_title()}
+            description={m.campaigns_empty_body()}
           >
             {#snippet actions()}
               {#if access.create}
                 <Button href={`${p.tenant}/campaigns/new`}
-                  ><Icon name="plus" size={16} />New campaign</Button
+                  ><Icon name="plus" size={16} />{m.campaigns_new()}</Button
                 >
               {/if}
             {/snippet}
@@ -122,15 +128,19 @@
             <table
               class={cn('w-full border-collapse text-[0.875rem]', list.isFetching && 'opacity-90')}
             >
-              <caption class="sr-only">Campaigns, newest first</caption>
+              <caption class="sr-only">{m.campaigns_list_caption()}</caption>
               <thead>
                 <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                  <th scope="col" class="py-2 pr-3 font-medium">Name</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Audience</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">Status</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">Sent</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">Failed</th>
-                  <th scope="col" class="py-2 text-right font-medium">Date</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.common_name()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.campaigns_audience()}</th>
+                  <th scope="col" class="py-2 pr-3 font-medium">{m.campaigns_seg_rule_status()}</th>
+                  <th scope="col" class="py-2 pr-3 text-right font-medium"
+                    >{m.campaigns_status_sent()}</th
+                  >
+                  <th scope="col" class="py-2 pr-3 text-right font-medium"
+                    >{m.campaigns_status_failed()}</th
+                  >
+                  <th scope="col" class="py-2 text-right font-medium">{m.campaigns_date()}</th>
                 </tr>
               </thead>
               <tbody class="divide-y">
@@ -176,7 +186,7 @@
               </tbody>
             </table>
           </div>
-          <ul class="divide-y border-y md:hidden" aria-label="Campaigns">
+          <ul class="divide-y border-y md:hidden" aria-label={m.campaigns_title()}>
             {#each d.campaigns as c (c.id)}
               {@const s = campaignStatus(c.status)}
               <li>
@@ -197,7 +207,7 @@
                     <Badge tone={s.tone}>{s.label}</Badge>
                     {#if c.sendStartedAt}
                       <span class="text-xs text-muted-foreground tabular-nums"
-                        >{formatCount(c.figures.sent)} sent</span
+                        >{m.campaigns_count_sent({ count: formatCount(c.figures.sent) })}</span
                       >
                     {/if}
                   </span>
@@ -213,7 +223,7 @@
   {#if access.read && access.create}
     <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
       <Button class="w-full" size="lg" href={`${p.tenant}/campaigns/new`}
-        ><Icon name="plus" size={16} />New campaign</Button
+        ><Icon name="plus" size={16} />{m.campaigns_new()}</Button
       >
     </div>
   {/if}

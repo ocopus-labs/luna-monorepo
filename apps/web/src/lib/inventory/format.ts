@@ -1,45 +1,30 @@
-import {
-  INVENTORY_CATEGORIES,
-  INVENTORY_KIND_LABELS,
-  RECEIVE_REASON_LABELS,
-  STOCK_MOVEMENT_LABELS,
-  STOCK_REASON_LABELS,
-  STOCK_STATUS_LABELS,
-  type InventoryKind,
-  type StockStatus,
-} from '@ocopus/domain/browser';
+import { INVENTORY_CATEGORIES, type StockStatus } from '@ocopus/domain/browser';
 import type { BadgeTone } from '@ocopus/ui';
 import type { StockMovementRow } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
+import {
+  categoryWord,
+  kindWord,
+  movementKindLabel,
+  stockReasonLabel,
+  stockStatusWord,
+} from './labels';
 
-/** Words for the stock screens (inventory-brief §5.1). Never colour alone. */
+/**
+ * Words for the stock screens (inventory-brief §5.1). Never colour alone.
+ * Every helper translates when called: call it in markup or a `$derived`.
+ */
 
-export const CATEGORY_LABELS: Readonly<Record<string, string>> = {
-  raw_materials: 'Raw materials',
-  beverages: 'Beverages',
-  dairy: 'Dairy',
-  meat: 'Meat',
-  seafood: 'Seafood',
-  vegetables: 'Vegetables',
-  fruits: 'Fruits',
-  spices: 'Spices',
-  condiments: 'Condiments',
-  packaging: 'Packaging',
-  cleaning: 'Cleaning',
-  equipment: 'Equipment',
-  retail: 'Retail products',
-  professional: 'Professional use',
-  consumables: 'Consumables',
-  other: 'Other',
-};
+export const categoryLabel = (c: string) => categoryWord(c);
 
-export const categoryLabel = (c: string) => CATEGORY_LABELS[c] ?? c;
+/** The category picker's options, in the current language. */
+export const categoryOptions = () =>
+  INVENTORY_CATEGORIES.map((c) => ({ value: c, label: categoryLabel(c) }));
 
-export const CATEGORY_OPTIONS = INVENTORY_CATEGORIES.map((c) => ({
-  value: c,
-  label: categoryLabel(c),
-}));
+/** Whether a `?category=` value is a known category. */
+export const isCategory = (c: string) => (INVENTORY_CATEGORIES as readonly string[]).includes(c);
 
-export const kindLabel = (k: string) => INVENTORY_KIND_LABELS[k as InventoryKind]?.label ?? k;
+export const kindLabel = (k: string) => kindWord(k);
 
 export interface StatusView {
   readonly label: string;
@@ -48,40 +33,37 @@ export interface StatusView {
 }
 
 export function stockStatus(status: StockStatus | string, trackStock = true): StatusView {
-  if (!trackStock) return { label: 'Not tracked', tone: 'neutral' };
-  const label = STOCK_STATUS_LABELS[status as StockStatus] ?? status;
+  if (!trackStock) return { label: m.inv_status_not_tracked(), tone: 'neutral' };
+  const label = stockStatusWord(status);
   switch (status) {
     case 'in_stock':
       return { label, tone: 'success' };
     case 'low_stock':
       return { label, tone: 'warning' };
     case 'count_needed':
-      return {
-        label,
-        tone: 'destructive',
-        hint: 'Sales used more than the last count. Count it to correct.',
-      };
+      return { label, tone: 'destructive', hint: m.inv_status_count_needed_hint() };
     default:
       return { label, tone: 'destructive' };
   }
 }
 
 /** "Sale · Order 1042 · 2 lines", "Waste · Spoiled", "Returned · void before prep". */
-export function movementWhat(m: StockMovementRow): string {
-  const kind = STOCK_MOVEMENT_LABELS[m.kind] ?? m.kind;
-  const parts: string[] = [m.reasonCode === 'void_after_prep' ? 'Void after prep' : kind];
-  if (m.orderNumber) parts.push(`Order ${m.orderNumber}`);
-  if (m.lineCount > 1) parts.push(`${m.lineCount} lines`);
+export function movementWhat(mv: StockMovementRow): string {
+  const kind = movementKindLabel(mv.kind);
+  const parts: string[] = [
+    mv.reasonCode === 'void_after_prep' ? m.inv_reason_void_after_prep() : kind,
+  ];
+  if (mv.orderNumber) parts.push(m.inv_move_order({ number: mv.orderNumber }));
+  if (mv.lineCount > 1) parts.push(m.inv_move_lines({ count: mv.lineCount }));
   // "Received · PO-0001", "Used in prep · Makhani gravy" (ledger reasons).
-  const ref = movementRef(m);
+  const ref = movementRef(mv);
   if (ref) parts.push(ref);
-  if (m.reasonCode && m.reasonCode !== 'void_after_prep') parts.push(reasonLabel(m.reasonCode));
-  if (m.stockOverride) parts.push('sold over stock');
+  if (mv.reasonCode && mv.reasonCode !== 'void_after_prep') parts.push(reasonLabel(mv.reasonCode));
+  if (mv.stockOverride) parts.push(m.inv_move_sold_over_stock());
   return parts.join(' · ');
 }
 
-export const reasonLabel = (code: string) =>
-  STOCK_REASON_LABELS[code] ?? RECEIVE_REASON_LABELS[code] ?? code;
+export const reasonLabel = (code: string) => stockReasonLabel(code);
 
 /** The PO or prep item a receive / production row names, from its ledger reason. */
 export function movementRef(m: Pick<StockMovementRow, 'kind' | 'note'>): string | null {

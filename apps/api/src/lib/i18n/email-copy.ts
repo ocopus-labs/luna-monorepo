@@ -1,0 +1,312 @@
+import type { ServerLocale } from './locale';
+
+/**
+ * Words of the emails Luna sends to staff and guests, per recipient
+ * language (i18n PR 5). Typed per locale, so a missing Hindi or Marathi
+ * text is a compile error. First drafts for native-speaker review.
+ *
+ * Not here on purpose (they stay English): the emailed receipt (a bill:
+ * English, decision D1, like the printed one), platform billing notices and
+ * invoices (Luna's tax documents to the owner; plan R6), privacy-request,
+ * retention, breach and sub-processor notices (legal text that needs a
+ * professional translator first), and campaign emails (the owner's own
+ * words).
+ */
+
+/** Better Auth's email OTP kinds. */
+export type OtpEmailType =
+  'sign-in' | 'email-verification' | 'forget-password' | 'change-email';
+
+/** A notice email: heading, paragraphs, one or more buttons. */
+export interface NoticeCopy {
+  subject: string;
+  preheader: string;
+  heading: string;
+  paragraphs: string[];
+  actions: { label: string; url: string }[];
+}
+
+export interface EmailCopy {
+  /** The footer line: "Luna by Ocopus Labs · © 2026 Ocopus Labs. All rights reserved." */
+  footer: (app: string, company: string, year: number) => string;
+  otp: (type: OtpEmailType, otp: string, app: string) => NoticeCopy;
+  welcome: (p: {
+    app: string;
+    name: string;
+    dashboardUrl: string;
+  }) => NoticeCopy;
+  invite: (p: {
+    business: string;
+    inviter: string;
+    role: string;
+    days: number;
+    note: string | null;
+    url: string;
+  }) => NoticeCopy;
+  exportReady: (p: {
+    name: string | null;
+    hours: number;
+    until: string;
+    url: string;
+  }) => NoticeCopy;
+  /** Role names in an invitation. */
+  roles: Record<string, string>;
+  /** Fallback names when a business or person has none. */
+  aBusiness: string;
+  aTeamAdmin: string;
+  summary: {
+    lede: (day: string, quiet: boolean) => string;
+    figuresNote: string;
+    figuresNoteText: string;
+    open: string;
+    stop: string;
+    because: (business: string) => string;
+    fallbackPlan: string;
+    fallbackFailed: string;
+  };
+}
+
+const en: EmailCopy = {
+  footer: (app, company, year) =>
+    `${app} by ${company} · © ${year} ${company}. All rights reserved.`,
+  otp: (type, otp, app) => {
+    const subject =
+      type === 'sign-in'
+        ? 'Your Sign-In OTP'
+        : type === 'email-verification'
+          ? 'Verify Your Email'
+          : type === 'change-email'
+            ? 'Confirm Your New Email'
+            : 'Password Reset OTP';
+    return {
+      subject,
+      preheader: `Your ${app} code is ${otp}`,
+      heading: subject,
+      paragraphs: [
+        `Your OTP is: ${otp}`,
+        'This OTP will expire in 5 minutes.',
+        "If you didn't ask for it, you can ignore this email.",
+      ],
+      actions: [],
+    };
+  },
+  welcome: ({ app, name, dashboardUrl }) => ({
+    subject: `Welcome to ${app}`,
+    preheader: `Welcome to ${app}, ${name}! Let's get started.`,
+    heading: `Welcome to ${app}!`,
+    paragraphs: [
+      `Hi ${name}, your account is ready.`,
+      'Next: create your business, add your menu and start taking orders.',
+    ],
+    actions: [{ label: 'Go to Dashboard', url: dashboardUrl }],
+  }),
+  invite: ({ business, inviter, role, days, note, url }) => ({
+    subject: `Join ${business}`,
+    preheader: `${inviter} invited you to join ${business}`,
+    heading: `Join ${business}`,
+    paragraphs: [
+      `${inviter} invited you to join ${business} as ${role}. The link works for ${days} days.`,
+      ...(note ? [`"${note}"`] : []),
+    ],
+    actions: [{ label: 'Accept invitation', url }],
+  }),
+  exportReady: ({ name, hours, until, url }) => ({
+    subject: 'Your data export is ready',
+    preheader: `The download link works for ${hours} hours.`,
+    heading: 'Your data export is ready',
+    paragraphs: [
+      `Hi ${name || 'there'}, here is the copy of your account data you asked for: a ZIP with one JSON file and a spreadsheet (CSV) for each list.`,
+      `The link works for ${hours} hours, until ${until}, and only when you are signed in to this account. After that the file is deleted and you can ask for a new one.`,
+      "If you didn't ask for this, sign in and change your password, then tell us.",
+    ],
+    actions: [{ label: 'Download my data', url }],
+  }),
+  roles: {
+    owner: 'Owner',
+    manager: 'Manager',
+    staff: 'Staff',
+    accountant: 'Accountant',
+  },
+  aBusiness: 'a business',
+  aTeamAdmin: 'A team admin',
+  summary: {
+    lede: (day, quiet) =>
+      quiet ? `No sales recorded on ${day}.` : `How ${day} went.`,
+    figuresNote:
+      'Figures are for the business day, net of refunds, and match Analytics in the app.',
+    figuresNoteText: 'Figures are for the business day, net of refunds.',
+    open: 'Open dashboard',
+    stop: 'Stop these emails',
+    because: (b) =>
+      `You get this because you receive the daily summary for ${b}.`,
+    fallbackPlan:
+      "WhatsApp summaries aren't on this business's plan, so this one came by email.",
+    fallbackFailed:
+      "We couldn't reach you on WhatsApp today, so this one came by email.",
+  },
+};
+
+const hi: EmailCopy = {
+  footer: (app, company, year) =>
+    `${app} by ${company} · © ${year} ${company}. सर्वाधिकार सुरक्षित।`,
+  otp: (type, otp, app) => {
+    const subject =
+      type === 'sign-in'
+        ? 'आपका साइन-इन OTP'
+        : type === 'email-verification'
+          ? 'अपना ईमेल वेरिफ़ाई करें'
+          : type === 'change-email'
+            ? 'अपना नया ईमेल कन्फ़र्म करें'
+            : 'पासवर्ड रीसेट OTP';
+    return {
+      subject,
+      preheader: `आपका ${app} कोड ${otp} है`,
+      heading: subject,
+      paragraphs: [
+        `आपका OTP है: ${otp}`,
+        'यह OTP 5 मिनट में खत्म हो जाएगा।',
+        'अगर आपने यह नहीं माँगा था, तो इस ईमेल को अनदेखा करें।',
+      ],
+      actions: [],
+    };
+  },
+  welcome: ({ app, name, dashboardUrl }) => ({
+    subject: `${app} में आपका स्वागत है`,
+    preheader: `${app} में आपका स्वागत है, ${name}! चलिए शुरू करें।`,
+    heading: `${app} में आपका स्वागत है!`,
+    paragraphs: [
+      `नमस्ते ${name}, आपका अकाउंट तैयार है।`,
+      'आगे: अपना बिज़नेस बनाएँ, मेन्यू जोड़ें और ऑर्डर लेना शुरू करें।',
+    ],
+    actions: [{ label: 'डैशबोर्ड खोलें', url: dashboardUrl }],
+  }),
+  invite: ({ business, inviter, role, days, note, url }) => ({
+    subject: `${business} से जुड़ें`,
+    preheader: `${inviter} ने आपको ${business} से जुड़ने का न्योता दिया है`,
+    heading: `${business} से जुड़ें`,
+    paragraphs: [
+      `${inviter} ने आपको ${business} में ${role} के रूप में जुड़ने का न्योता दिया है। यह लिंक ${days} दिन तक चलेगा।`,
+      ...(note ? [`"${note}"`] : []),
+    ],
+    actions: [{ label: 'न्योता स्वीकार करें', url }],
+  }),
+  exportReady: ({ name, hours, until, url }) => ({
+    subject: 'आपका डेटा एक्सपोर्ट तैयार है',
+    preheader: `डाउनलोड लिंक ${hours} घंटे तक चलेगा।`,
+    heading: 'आपका डेटा एक्सपोर्ट तैयार है',
+    paragraphs: [
+      `नमस्ते${name ? ` ${name}` : ''}, यह आपके माँगे गए अकाउंट डेटा की कॉपी है: एक ZIP, जिसमें एक JSON फ़ाइल और हर सूची के लिए एक स्प्रेडशीट (CSV) है।`,
+      `लिंक ${hours} घंटे, ${until} तक, और सिर्फ़ इसी अकाउंट में साइन इन होने पर चलेगा। उसके बाद फ़ाइल हटा दी जाएगी और आप नई माँग सकते हैं।`,
+      'अगर आपने यह नहीं माँगा था, तो साइन इन करके अपना पासवर्ड बदलें और हमें बताएँ।',
+    ],
+    actions: [{ label: 'मेरा डेटा डाउनलोड करें', url }],
+  }),
+  roles: {
+    owner: 'मालिक',
+    manager: 'मैनेजर',
+    staff: 'स्टाफ़',
+    accountant: 'अकाउंटेंट',
+  },
+  aBusiness: 'एक बिज़नेस',
+  aTeamAdmin: 'टीम के एक एडमिन',
+  summary: {
+    lede: (day, quiet) =>
+      quiet ? `${day} को कोई बिक्री दर्ज नहीं हुई।` : `${day} का हाल।`,
+    figuresNote:
+      'आँकड़े बिज़नेस डे के हैं, रिफंड घटाकर, और ऐप के एनालिटिक्स से मेल खाते हैं।',
+    figuresNoteText: 'आँकड़े बिज़नेस डे के हैं, रिफंड घटाकर।',
+    open: 'डैशबोर्ड खोलें',
+    stop: 'ये ईमेल बंद करें',
+    because: (b) =>
+      `आपको यह इसलिए मिला क्योंकि आप ${b} का रोज़ का सारांश पाते हैं।`,
+    fallbackPlan:
+      'इस बिज़नेस के प्लान में WhatsApp सारांश नहीं है, इसलिए यह ईमेल से आया।',
+    fallbackFailed:
+      'आज हम आप तक WhatsApp पर नहीं पहुँच सके, इसलिए यह ईमेल से आया।',
+  },
+};
+
+const mr: EmailCopy = {
+  footer: (app, company, year) =>
+    `${app} by ${company} · © ${year} ${company}. सर्व हक्क राखीव.`,
+  otp: (type, otp, app) => {
+    const subject =
+      type === 'sign-in'
+        ? 'तुमचा साइन-इन OTP'
+        : type === 'email-verification'
+          ? 'तुमचा ईमेल व्हेरिफाय करा'
+          : type === 'change-email'
+            ? 'तुमचा नवीन ईमेल कन्फर्म करा'
+            : 'पासवर्ड रीसेट OTP';
+    return {
+      subject,
+      preheader: `तुमचा ${app} कोड ${otp} आहे`,
+      heading: subject,
+      paragraphs: [
+        `तुमचा OTP आहे: ${otp}`,
+        'हा OTP 5 मिनिटांत संपेल.',
+        'तुम्ही हा मागितला नसेल तर या ईमेलकडे दुर्लक्ष करा.',
+      ],
+      actions: [],
+    };
+  },
+  welcome: ({ app, name, dashboardUrl }) => ({
+    subject: `${app} मध्ये तुमचे स्वागत आहे`,
+    preheader: `${app} मध्ये तुमचे स्वागत आहे, ${name}! चला सुरू करूया.`,
+    heading: `${app} मध्ये तुमचे स्वागत आहे!`,
+    paragraphs: [
+      `नमस्कार ${name}, तुमचे अकाउंट तयार आहे.`,
+      'पुढे: तुमचा बिझनेस तयार करा, मेनू जोडा आणि ऑर्डर घ्यायला सुरुवात करा.',
+    ],
+    actions: [{ label: 'डॅशबोर्ड उघडा', url: dashboardUrl }],
+  }),
+  invite: ({ business, inviter, role, days, note, url }) => ({
+    subject: `${business} मध्ये सामील व्हा`,
+    preheader: `${inviter} यांनी तुम्हाला ${business} मध्ये सामील होण्याचे आमंत्रण दिले आहे`,
+    heading: `${business} मध्ये सामील व्हा`,
+    paragraphs: [
+      `${inviter} यांनी तुम्हाला ${business} मध्ये ${role} म्हणून सामील होण्याचे आमंत्रण दिले आहे. ही लिंक ${days} दिवस चालेल.`,
+      ...(note ? [`"${note}"`] : []),
+    ],
+    actions: [{ label: 'आमंत्रण स्वीकारा', url }],
+  }),
+  exportReady: ({ name, hours, until, url }) => ({
+    subject: 'तुमचा डेटा एक्सपोर्ट तयार आहे',
+    preheader: `डाउनलोड लिंक ${hours} तास चालेल.`,
+    heading: 'तुमचा डेटा एक्सपोर्ट तयार आहे',
+    paragraphs: [
+      `नमस्कार${name ? ` ${name}` : ''}, तुम्ही मागितलेल्या अकाउंट डेटाची ही प्रत आहे: एक ZIP, ज्यात एक JSON फाइल आणि प्रत्येक यादीसाठी एक स्प्रेडशीट (CSV) आहे.`,
+      `लिंक ${hours} तास, ${until} पर्यंत, आणि फक्त याच अकाउंटमध्ये साइन इन असताना चालेल. त्यानंतर फाइल हटवली जाईल आणि तुम्ही नवीन मागू शकता.`,
+      'तुम्ही हे मागितले नसेल तर साइन इन करून पासवर्ड बदला आणि आम्हाला कळवा.',
+    ],
+    actions: [{ label: 'माझा डेटा डाउनलोड करा', url }],
+  }),
+  roles: {
+    owner: 'मालक',
+    manager: 'मॅनेजर',
+    staff: 'स्टाफ',
+    accountant: 'अकाउंटंट',
+  },
+  aBusiness: 'एक बिझनेस',
+  aTeamAdmin: 'टीमचे एक ॲडमिन',
+  summary: {
+    lede: (day, quiet) =>
+      quiet ? `${day} रोजी कोणतीही विक्री नोंदली नाही.` : `${day} कसा गेला.`,
+    figuresNote:
+      'आकडे बिझनेस डेचे आहेत, रिफंड वजा करून, आणि ॲपमधील ॲनालिटिक्सशी जुळतात.',
+    figuresNoteText: 'आकडे बिझनेस डेचे आहेत, रिफंड वजा करून.',
+    open: 'डॅशबोर्ड उघडा',
+    stop: 'हे ईमेल बंद करा',
+    because: (b) => `तुम्हाला हे मिळाले कारण तुम्ही ${b} चा रोजचा सारांश घेता.`,
+    fallbackPlan:
+      'या बिझनेसच्या प्लॅनमध्ये WhatsApp सारांश नाही, म्हणून हा ईमेलने आला.',
+    fallbackFailed:
+      'आज आम्ही तुमच्यापर्यंत WhatsApp वर पोहोचू शकलो नाही, म्हणून हा ईमेलने आला.',
+  },
+};
+
+export const EMAIL_COPY: Readonly<Record<ServerLocale, EmailCopy>> = {
+  en,
+  hi,
+  mr,
+};

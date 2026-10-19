@@ -11,7 +11,8 @@
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { GSTIN_PATTERN, SUPPLIER_LIMITS } from '@ocopus/domain/browser';
   import { Alert, Button, Checkbox, Dialog, Field, Input, Textarea, toast } from '@ocopus/ui';
-  import { CATEGORY_OPTIONS } from './format';
+  import { m } from '@ocopus/i18n/messages';
+  import { categoryOptions } from './format';
 
   /**
    * Create or edit a supplier (PRD 09 INV-FR-18): one schema for both, name
@@ -72,17 +73,17 @@
   });
 
   const nameError = $derived(
-    nameTaken ?? (touched && !name.trim() ? 'Enter the supplier’s name.' : null),
+    nameTaken ?? (touched && !name.trim() ? m.inv_supplier_err_name() : null),
   );
   const emailError = $derived(
     touched && email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
-      ? 'Enter an email like orders@supplier.in.'
+      ? m.inv_supplier_err_email()
       : null,
   );
   const taxError = $derived(
     taxServerError ??
       (touched && taxId.trim() && !GSTIN_PATTERN.test(taxId.trim().toUpperCase())
-        ? 'Enter a valid 15-character GSTIN.'
+        ? m.inv_supplier_err_gstin()
         : null),
   );
 
@@ -115,13 +116,17 @@
         : await createSupplier(client, businessId, body);
       await invalidatePurchasing(queryClient, businessId);
       open = false;
-      toast.success(supplier ? `${saved.name} saved` : `${saved.name} added`);
+      toast.success(
+        supplier
+          ? m.inv_toast_saved({ name: saved.name })
+          : m.inv_toast_added({ name: saved.name }),
+      );
       onSaved?.(saved);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'SUPPLIER_NAME_TAKEN') {
-        nameTaken = `A supplier named ${name.trim()} already exists.`;
+        nameTaken = m.inv_supplier_name_taken({ name: name.trim() });
       } else if (e instanceof ApiError && e.code === 'TAX_REGISTRATION_INVALID') {
-        taxServerError = 'Enter a valid 15-character GSTIN.';
+        taxServerError = m.inv_supplier_err_gstin();
       } else {
         error = toPresentedError(e).message;
       }
@@ -135,12 +140,16 @@
   <Dialog.Content class="max-h-[calc(100dvh-2rem)] max-w-xl overflow-y-auto">
     <form class="flex flex-col gap-5" onsubmit={submit} novalidate>
       <Dialog.Header>
-        <Dialog.Title>{supplier ? `Edit ${supplier.name}` : 'New supplier'}</Dialog.Title>
-        <Dialog.Description>Who you buy from, and how to reach them.</Dialog.Description>
+        <Dialog.Title
+          >{supplier
+            ? m.inv_edit_name({ name: supplier.name })
+            : m.inv_new_supplier()}</Dialog.Title
+        >
+        <Dialog.Description>{m.inv_supplier_form_lead()}</Dialog.Description>
       </Dialog.Header>
 
       <Field.Root invalid={!!nameError} required>
-        <Field.Label>Name</Field.Label>
+        <Field.Label>{m.common_name()}</Field.Label>
         <Input
           bind:value={() => name, (v) => ((name = v), (nameTaken = null))}
           maxlength={SUPPLIER_LIMITS.name}
@@ -151,7 +160,7 @@
 
       <div class="grid gap-5 sm:grid-cols-2">
         <Field.Root>
-          <Field.Label>Contact person</Field.Label>
+          <Field.Label>{m.inv_contact_person()}</Field.Label>
           <Input
             bind:value={contactPerson}
             maxlength={SUPPLIER_LIMITS.contactPerson}
@@ -159,7 +168,7 @@
           />
         </Field.Root>
         <Field.Root>
-          <Field.Label>Phone</Field.Label>
+          <Field.Label>{m.common_phone()}</Field.Label>
           <Input
             bind:value={phone}
             type="tel"
@@ -169,19 +178,19 @@
         </Field.Root>
       </div>
       <Field.Root invalid={!!emailError}>
-        <Field.Label>Email</Field.Label>
+        <Field.Label>{m.inv_email()}</Field.Label>
         <Input bind:value={email} type="email" maxlength={SUPPLIER_LIMITS.email} />
         <Field.Error message={emailError ?? undefined} />
       </Field.Root>
       <Field.Root>
-        <Field.Label>Address</Field.Label>
+        <Field.Label>{m.inv_address()}</Field.Label>
         <Textarea bind:value={address} rows={2} maxlength={SUPPLIER_LIMITS.address} />
       </Field.Root>
 
       <fieldset class="flex flex-col gap-3">
-        <legend class="mb-2 text-sm font-medium text-foreground">What they supply</legend>
+        <legend class="mb-2 text-sm font-medium text-foreground">{m.inv_supplier_what()}</legend>
         <div class="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3">
-          {#each CATEGORY_OPTIONS as c (c.value)}
+          {#each categoryOptions() as c (c.value)}
             <Field.Root orientation="horizontal" class="min-h-11 items-center gap-2.5">
               <Checkbox
                 checked={categories.includes(c.value)}
@@ -195,15 +204,15 @@
 
       <div class="grid gap-5 sm:grid-cols-2">
         <Field.Root>
-          <Field.Label>Payment terms</Field.Label>
+          <Field.Label>{m.inv_payment_terms()}</Field.Label>
           <Input
             bind:value={paymentTerms}
             maxlength={SUPPLIER_LIMITS.paymentTerms}
-            placeholder="Net 15"
+            placeholder={m.inv_payment_terms_placeholder()}
           />
         </Field.Root>
         <Field.Root invalid={!!taxError}>
-          <Field.Label>GSTIN</Field.Label>
+          <Field.Label>{m.inv_gstin()}</Field.Label>
           <Input
             bind:value={() => taxId, (v) => ((taxId = v.toUpperCase()), (taxServerError = null))}
             maxlength={15}
@@ -214,14 +223,16 @@
         </Field.Root>
       </div>
       <Field.Root>
-        <Field.Label>Notes</Field.Label>
+        <Field.Label>{m.inv_notes()}</Field.Label>
         <Textarea bind:value={notes} rows={2} maxlength={SUPPLIER_LIMITS.notes} />
       </Field.Root>
 
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       <Dialog.Footer>
-        <Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
-        <Button type="submit" loading={busy}>{supplier ? 'Save supplier' : 'Add supplier'}</Button>
+        <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+        <Button type="submit" loading={busy}
+          >{supplier ? m.inv_save_supplier() : m.inv_add_supplier()}</Button
+        >
       </Dialog.Footer>
     </form>
   </Dialog.Content>

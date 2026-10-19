@@ -8,21 +8,7 @@
     "src/assistant/MessageText.svelte": 1,
     "src/assistant/ToolSteps.svelte": 2,
     "src/assistant/UsageMeter.svelte": 2,
-    "src/charts/BarChart.svelte": 1,
-    "src/charts/DeltaText.svelte": 1,
-    "src/charts/engine/EChart.svelte": 1,
-    "src/charts/Heatmap.svelte": 1,
-    "src/data-table/DataTable.svelte": 11,
-    "src/data-table/DataTableColumnHeader.svelte": 9,
     "src/data-table/DataTableDemo.svelte": 7,
-    "src/data-table/DataTableFilter.svelte": 1,
-    "src/data-table/DataTablePagination.svelte": 7,
-    "src/data-table/DataTableToolbar.svelte": 8,
-    "src/finance/FigureStrip.svelte": 2,
-    "src/finance/LedgerTable.svelte": 3,
-    "src/finance/PeriodStepper.svelte": 9,
-    "src/reorder-list/ReorderList.svelte": 1,
-    "src/stat-strip/StatStrip.svelte": 2,
     "src/table/DataTableStory.svelte": 7
   }
 }

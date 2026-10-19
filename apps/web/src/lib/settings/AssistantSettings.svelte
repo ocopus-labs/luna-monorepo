@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     ApiError,
     agentKeys,
@@ -95,7 +96,7 @@
       // Status (providers, consent) and the meter read these settings.
       void ws.queryClient.invalidateQueries({ queryKey: agentKeys.status(ws.businessId) });
       attempted = false;
-      toast.success('Assistant settings saved');
+      toast.success(m.settings_assistant_saved());
     } catch (error) {
       if (error instanceof ApiError && error.code === 'SETTINGS_CONFLICT') conflict = true;
       else saveError = toPresentedError(error).message;
@@ -119,12 +120,12 @@
 
 <SettingsBlock
   id="assistant"
-  title="Assistant"
-  description="How much the assistant can be used here, by whom, and which AI services it may send data to."
+  title={m.settings_feature_ai_assistant()}
+  description={m.settings_assistant_desc()}
 >
   {#if query.isError}
     <SectionError
-      what="assistant settings"
+      what={m.settings_assistant_noun()}
       message={toPresentedError(query.error).message}
       onRetry={() => query.refetch()}
       retrying={query.isFetching}
@@ -135,7 +136,7 @@
       aria-busy="true"
       data-testid="assistant-settings-loading"
     >
-      <span class="sr-only">Loading assistant settings…</span>
+      <span class="sr-only">{m.settings_assistant_loading()}</span>
       {#each [0, 1, 2, 3] as i (i)}
         <div class="flex flex-col gap-2 py-4" aria-hidden="true">
           <Skeleton class="h-4 w-40" />
@@ -148,7 +149,8 @@
       <!-- Monthly allowance (read-only, from the plan) -->
       <div class="flex flex-col gap-1 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div class="flex min-w-0 flex-col gap-0.5">
-          <span class="text-sm font-medium text-foreground">Monthly allowance</span>
+          <span class="text-sm font-medium text-foreground">{m.settings_assistant_allowance()}</span
+          >
           <span class="text-sm leading-6 text-muted-foreground" data-testid="assistant-allowance">
             {allowanceSummary(settings.allowance, ws.timezone)}
           </span>
@@ -159,21 +161,22 @@
           class="self-start"
           href={`${ws.tenant}/settings/assistant-usage`}
         >
-          Assistant usage <Icon name="arrow-right" size={16} />
+          {m.settings_rail_assistant_usage()}
+          <Icon name="arrow-right" size={16} />
         </Button>
       </div>
 
       <!-- Daily limit per person -->
       <div class="py-4">
         <Field.Root class="max-w-sm">
-          <Field.Label>Daily limit per person</Field.Label>
+          <Field.Label>{m.settings_assistant_daily_limit()}</Field.Label>
           <Field.Description>
-            Stops one person using the whole month's allowance. Leave it blank for no extra limit.
+            {m.settings_assistant_daily_limit_hint()}
           </Field.Description>
           <Input
             bind:value={form.dailyLimit}
             inputmode="numeric"
-            placeholder="No limit"
+            placeholder={m.settings_assistant_no_limit()}
             class="max-w-40"
             data-testid="assistant-daily-limit"
           />
@@ -183,18 +186,18 @@
 
       <!-- Who can use it -->
       <fieldset class="flex flex-col gap-2 py-4">
-        <legend class="text-sm font-medium text-foreground">Who can use it</legend>
+        <legend class="text-sm font-medium text-foreground">{m.settings_assistant_who()}</legend>
         <p class="text-sm leading-6 text-muted-foreground">
-          Owners always can. Accountants never do.
+          {m.settings_assistant_who_hint()}
         </p>
         <div class="flex flex-wrap gap-x-8 gap-y-1">
           <Field.Root orientation="horizontal" class="min-h-11 items-center gap-2">
             <Checkbox bind:checked={form.manager} data-testid="assistant-role-manager" />
-            <Field.Label class="text-sm font-normal">Managers</Field.Label>
+            <Field.Label class="text-sm font-normal">{m.settings_assistant_managers()}</Field.Label>
           </Field.Root>
           <Field.Root orientation="horizontal" class="min-h-11 items-center gap-2">
             <Checkbox bind:checked={form.staff} data-testid="assistant-role-staff" />
-            <Field.Label class="text-sm font-normal">Staff</Field.Label>
+            <Field.Label class="text-sm font-normal">{m.settings_assistant_staff()}</Field.Label>
           </Field.Root>
         </div>
       </fieldset>
@@ -203,11 +206,10 @@
       {#if settings.providers.length}
         <div class="flex flex-col gap-1 py-4">
           <span class="text-sm font-medium text-foreground" id="assistant-providers"
-            >AI services</span
+            >{m.settings_assistant_services()}</span
           >
           <p class="text-sm leading-6 text-pretty text-muted-foreground">
-            Questions and the data the assistant reads go to these services. Switching one off asks
-            everyone to read the notice again.
+            {m.settings_assistant_services_hint()}
           </p>
           <ul class="mt-1 flex flex-col divide-y" aria-labelledby="assistant-providers">
             {#each settings.providers as p (p.slug)}
@@ -227,7 +229,7 @@
           </ul>
           {#if form.enabledProviders.length === 1}
             <p id="assistant-provider-last" class="text-sm text-muted-foreground">
-              The assistant needs at least one service, so the last one can't be switched off.
+              {m.settings_assistant_last_service()}
             </p>
           {/if}
           {#if attempted && errors.providers}
@@ -239,7 +241,7 @@
       <!-- Disclosure (read-only) -->
       <div class="flex flex-col gap-2 py-4" data-testid="assistant-disclosure">
         <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <span class="text-sm font-medium text-foreground">What people agree to</span>
+          <span class="text-sm font-medium text-foreground">{m.settings_assistant_agree()}</span>
           <span class="text-sm text-muted-foreground" data-testid="assistant-acknowledged">
             {acknowledgedLine(settings.consent)}
           </span>
@@ -249,17 +251,19 @@
         {/each}
         {#if enabledLabels.join() !== savedLabels.join()}
           <p class="text-sm text-muted-foreground">
-            After you save, the notice names {enabledLabels.join(', ') || 'no services'}.
+            {m.settings_assistant_after_save({
+              list: enabledLabels.join(', ') || m.settings_assistant_no_services(),
+            })}
           </p>
         {/if}
       </div>
     </div>
 
     {#if conflict}
-      <Alert tone="warning" title="Someone else saved these settings">
-        Reload to see their changes, then make yours again.
+      <Alert tone="warning" title={m.settings_assistant_conflict_title()}>
+        {m.settings_assistant_conflict_body()}
         {#snippet actions()}
-          <Button variant="outline" size="sm" onclick={reload}>Reload</Button>
+          <Button variant="outline" size="sm" onclick={reload}>{m.common_reload()}</Button>
         {/snippet}
       </Alert>
     {/if}
@@ -272,10 +276,12 @@
         disabled={!changed || saving}
         data-testid="assistant-save"
       >
-        Save
+        {m.common_save()}
       </Button>
       {#if changed}
-        <Button variant="ghost" onclick={reset} disabled={saving}>Discard changes</Button>
+        <Button variant="ghost" onclick={reset} disabled={saving}
+          >{m.settings_discard_changes()}</Button
+        >
       {/if}
     </div>
   {/if}

@@ -77,6 +77,17 @@ interface World {
 /** A pos_test-shaped world: subscriptions with devices and business rows, members with users. */
 function prismaOf(world: World, over: any = {}) {
   const prisma: any = {
+    // i18n PR 5: each recipient's language (`over.languages`: userId → tag).
+    user: {
+      findMany: jest.fn(async ({ where }: any) =>
+        (where.id.in as string[]).map((id) => ({
+          id,
+          preferences: over.languages?.[id]
+            ? { language: over.languages[id] }
+            : {},
+        })),
+      ),
+    },
     restaurant: {
       findUnique: jest.fn(async () => ({
         id: BIZ,

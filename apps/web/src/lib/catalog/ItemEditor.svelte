@@ -110,22 +110,22 @@
   const kitchenOptions = $derived([
     {
       value: 'inherit',
-      label: 'Same as its category',
+      label: m.catalog_item_kitchen_inherit(),
       description: d.categoryId
         ? categoryReady
-          ? 'Ready to serve, like the rest of the category.'
-          : 'Goes to the kitchen, like the rest of the category.'
-        : 'Follows the category you choose.',
+          ? m.catalog_item_kitchen_inherit_ready()
+          : m.catalog_item_kitchen_inherit_prep()
+        : m.catalog_item_kitchen_inherit_none(),
     },
     {
       value: 'ready',
-      label: 'Ready to serve',
-      description: 'Skips the kitchen (e.g. bottled water, packaged snacks).',
+      label: m.catalog_item_kitchen_ready(),
+      description: m.catalog_item_kitchen_ready_desc(),
     },
     {
       value: 'prep',
-      label: 'Needs the kitchen',
-      description: 'Always on the kitchen ticket and screen.',
+      label: m.catalog_item_kitchen_prep(),
+      description: m.catalog_item_kitchen_prep_desc(),
     },
   ]);
 
@@ -133,17 +133,18 @@
     categories.map((c) => ({
       value: c.id,
       label: c.name,
-      hint: c.isActive ? undefined : 'Hidden from POS',
+      hint: c.isActive ? undefined : m.catalog_hidden_from_pos(),
     })),
   );
 
   // ── Rate in effect (CAT-FR-18): never computes the CGST/SGST split ─────
   const rateInEffect = $derived.by(() => {
     const custom = d.customTaxRate.trim();
-    if (custom !== '' && /^\d+(\.\d{1,2})?$/.test(custom)) return `${custom}% GST on this item`;
+    if (custom !== '' && /^\d+(\.\d{1,2})?$/.test(custom))
+      return m.catalog_item_rate_custom({ rate: custom });
     return defaultTaxRate === null || defaultTaxRate <= 0
-      ? 'No GST yet: the business has no GST rate set up.'
-      : `${defaultTaxRate}% GST, the business rate`;
+      ? m.catalog_item_rate_none()
+      : m.catalog_item_rate_business({ rate: defaultTaxRate });
   });
 
   // ── Barcode (CAT-FR-19): warn on a duplicate before saving ─────────────
@@ -153,7 +154,7 @@
     try {
       const owner = await lookupBarcode(client, catalog.businessId, code);
       if (owner && owner.id !== item?.id) {
-        form.setServerError('barcode', `Already used by ${owner.name}.`);
+        form.setServerError('barcode', m.catalog_item_barcode_used({ name: owner.name }));
         return false;
       }
     } catch {
@@ -201,10 +202,11 @@
   let groupPick = $state('');
   function ruleText(g: ModifierGroup): string {
     const n = g.options.length;
-    if (!g.multiSelect) return g.required ? 'Pick 1, required' : 'Pick up to 1';
+    if (!g.multiSelect)
+      return g.required ? m.catalog_rule_pick_one_required() : m.catalog_rule_pick_up_to_one();
     const max = g.maxSelections ?? n;
     const min = g.minSelections;
-    return min > 0 ? `Pick ${min}–${max}` : `Pick up to ${max}`;
+    return min > 0 ? m.catalog_rule_pick_range({ min, max }) : m.catalog_rule_pick_up_to({ max });
   }
 
   // ── Removals: plain text rows ──────────────────────────────────────────
@@ -226,7 +228,7 @@
     for (const c of d.comboComponents) if (isDeleted(c.menuItemId)) c.deleted = true;
     const recipeOk = recipeSection?.validate() ?? true;
     if (!form.validate(formRef) || !recipeOk) {
-      if (!recipeOk) form.formError = 'Check the recipe rows marked in red.';
+      if (!recipeOk) form.formError = m.catalog_item_recipe_check();
       return;
     }
     if (!(await checkBarcode())) {
@@ -253,11 +255,11 @@
         form.rebase(draft);
         const recipeError = await recipeSection?.save(item.id);
         if (lost.length > 0) {
-          form.formError = `Saved, but these weren't stored: ${lost.join(', ')}. Try again or contact support.`;
+          form.formError = m.catalog_item_saved_lost({ fields: lost.join(', ') });
         } else if (recipeError) {
           form.formError = recipeError;
         } else {
-          toast.success(`${name} saved`);
+          toast.success(m.catalog_item_saved_toast({ name }));
         }
       } else {
         const body = createItemBody(draft, flags);
@@ -274,7 +276,8 @@
         ]
           .join('&')
           .replace(/^(?=.)/, '?');
-        if (!lost.length && !recipeError) toast.success(`${saved.name} added`);
+        if (!lost.length && !recipeError)
+          toast.success(m.catalog_item_added_toast({ name: saved.name }));
         await goto(`${catalog.base}/items/${saved.id}${query}`, { replaceState: true });
       }
     } catch (failure) {
@@ -294,14 +297,14 @@
     await deleteCatalogItem(client, catalog.businessId, item.id);
     form.rebase(form.snapshot());
     await invalidateCatalog(queryClient, catalog.businessId);
-    toast.success(`${item.name} deleted`);
+    toast.success(m.catalog_item_deleted_toast({ name: item.name }));
     await goto(`${catalog.base}/items`);
   }
 
   // Leaving with unsaved changes asks first (account-area brief §4).
   beforeNavigate((navigation) => {
     if ((form.dirty || recipeDirty()) && !form.busy && !readOnly && navigation.type !== 'leave') {
-      if (!confirm('Discard your unsaved changes?')) navigation.cancel();
+      if (!confirm(m.catalog_discard_confirm())) navigation.cancel();
     }
   });
 </script>
@@ -318,13 +321,13 @@
     form.touch((event.target as HTMLElement).closest<HTMLElement>('[data-field]')?.dataset.field)}
 >
   {#if dropped.length > 0}
-    <Alert tone="destructive" title="Some fields weren't stored" class="mb-6">
-      Saved, but these weren't stored: {dropped.join(', ')}. Edit them again or contact support.
+    <Alert tone="destructive" title={m.catalog_item_dropped_title()} class="mb-6">
+      {m.catalog_item_dropped_body({ fields: dropped.join(', ') })}
     </Alert>
   {/if}
   {#if recipeUnsaved}
-    <Alert tone="destructive" title="The item was added, but its recipe wasn't saved" class="mb-6">
-      {recipeUnsaved} Add the ingredients again in Recipe and save.
+    <Alert tone="destructive" title={m.catalog_item_recipe_unsaved_title()} class="mb-6">
+      {m.catalog_item_recipe_unsaved_body({ reason: recipeUnsaved })}
     </Alert>
   {/if}
   <div class="mb-6 empty:hidden"><FormAlert message={form.formError} /></div>
@@ -332,37 +335,37 @@
   <fieldset disabled={readOnly || form.busy} class="contents">
     <SettingsSection
       id="item-basics"
-      title="Basics"
-      description="What guests and staff see on the POS, the bill and your online menu."
+      title={m.catalog_item_basics()}
+      description={m.catalog_item_basics_desc()}
     >
       <Field.Root required invalid={!!errors.name} data-field="name">
-        <Field.Label>Name</Field.Label>
+        <Field.Label>{m.common_name()}</Field.Label>
         <Input bind:value={d.name} maxlength={100} autocomplete="off" />
         {#if errors.name}<Field.Error>{errors.name}</Field.Error>{/if}
       </Field.Root>
       <div class="grid gap-5 sm:grid-cols-2">
         <Field.Root required invalid={!!errors.categoryId} data-field="categoryId">
-          <Field.Label>Category</Field.Label>
+          <Field.Label>{m.catalog_category()}</Field.Label>
           <Select
             options={categoryOptions}
             bind:value={d.categoryId}
-            placeholder="Choose a category"
+            placeholder={m.catalog_choose_category()}
             disabled={readOnly}
           />
           {#if errors.categoryId}<Field.Error>{errors.categoryId}</Field.Error>{/if}
         </Field.Root>
         <Field.Root required invalid={!!errors.price} data-field="price">
-          <Field.Label>Price</Field.Label>
+          <Field.Label>{m.catalog_price()}</Field.Label>
           <MoneyInput bind:value={d.price} currency={catalog.currency} disabled={readOnly} />
           {#if errors.price}<Field.Error>{errors.price}</Field.Error>{:else}<Field.Description
-              >Before tax. 0 is allowed for a free item.</Field.Description
+              >{m.catalog_item_price_hint()}</Field.Description
             >{/if}
         </Field.Root>
       </div>
       <Field.Root invalid={!!errors.description} data-field="description">
         <Field.Label
-          >Description <span class="font-normal text-muted-foreground">(optional)</span
-          ></Field.Label
+          >{m.catalog_description()}
+          <span class="font-normal text-muted-foreground">{m.catalog_optional()}</span></Field.Label
         >
         <Textarea bind:value={d.description} rows={3} maxlength={500} />
         {#if errors.description}<Field.Error>{errors.description}</Field.Error>{/if}
@@ -371,36 +374,44 @@
 
     <SettingsSection
       id="item-food"
-      title="Food type"
-      description="The veg or non-veg mark printed beside the name, as the FSSAI rules ask."
+      title={m.catalog_food_type()}
+      description={m.catalog_food_type_desc()}
     >
       <RadioGroup
-        aria-label="Food type"
+        aria-label={m.catalog_food_type()}
         value={d.foodType}
         onValueChange={(v) => (d.foodType = v as MenuItemDraft['foodType'])}
         disabled={readOnly}
         options={[
-          { value: 'veg', label: 'Veg', description: 'Green dot' },
-          { value: 'non_veg', label: 'Non-veg', description: 'Brown triangle' },
-          { value: 'unmarked', label: 'Not marked', description: 'Drinks, packaged goods' },
+          { value: 'veg', label: m.catalog_food_veg(), description: m.catalog_food_veg_desc() },
+          {
+            value: 'non_veg',
+            label: m.catalog_food_non_veg(),
+            description: m.catalog_food_non_veg_desc(),
+          },
+          {
+            value: 'unmarked',
+            label: m.catalog_food_unmarked(),
+            description: m.catalog_food_unmarked_desc(),
+          },
         ]}
       />
       <div class="flex flex-wrap gap-x-8 gap-y-3">
         <Field.Root orientation="horizontal">
           <Checkbox bind:checked={d.isVegan} />
-          <Field.Label>Vegan</Field.Label>
+          <Field.Label>{m.catalog_vegan()}</Field.Label>
         </Field.Root>
         <Field.Root orientation="horizontal">
           <Checkbox bind:checked={d.isGlutenFree} />
-          <Field.Label>Gluten-free</Field.Label>
+          <Field.Label>{m.catalog_gluten_free()}</Field.Label>
         </Field.Root>
       </div>
     </SettingsSection>
 
     <SettingsSection
       id="item-photo"
-      title="Photo"
-      description="Shown on your online menu and the POS tile. Square photos look best."
+      title={m.catalog_photo()}
+      description={m.catalog_item_photo_desc()}
     >
       <ImageField
         bind:value={d.image}
@@ -412,52 +423,52 @@
 
     <SettingsSection
       id="item-options"
-      title="Options"
-      description="Choices for this item only. Prices are added to the item price."
+      title={m.catalog_item_options()}
+      description={m.catalog_item_options_desc()}
     >
       <div class="flex flex-col gap-1.5" data-field="modifiers.sizes">
-        <h3 class="text-sm font-medium">Sizes</h3>
-        <p class="text-sm text-muted-foreground">Guests pick one, such as Half or Full.</p>
+        <h3 class="text-sm font-medium">{m.catalog_sizes()}</h3>
+        <p class="text-sm text-muted-foreground">{m.catalog_sizes_hint()}</p>
         <OptionListEditor
-          label="Sizes"
+          label={m.catalog_sizes()}
           bind:options={d.modifiers.sizes}
           currency={catalog.currency}
           pickOne
           errors={form.errorsUnder('modifiers.sizes')}
           disabled={readOnly}
-          addLabel="Add size"
-          example="Full"
+          addLabel={m.catalog_add_size()}
+          example={m.catalog_example_full()}
         />
       </div>
       <div class="flex flex-col gap-1.5 border-t pt-5" data-field="modifiers.addOns">
-        <h3 class="text-sm font-medium">Add-ons</h3>
-        <p class="text-sm text-muted-foreground">Guests pick any, such as extra cheese.</p>
+        <h3 class="text-sm font-medium">{m.catalog_addons()}</h3>
+        <p class="text-sm text-muted-foreground">{m.catalog_addons_hint()}</p>
         <OptionListEditor
-          label="Add-ons"
+          label={m.catalog_addons()}
           bind:options={d.modifiers.addOns}
           currency={catalog.currency}
           errors={form.errorsUnder('modifiers.addOns')}
           disabled={readOnly}
-          addLabel="Add add-on"
-          example="Extra cheese"
+          addLabel={m.catalog_add_addon()}
+          example={m.catalog_example_extra_cheese()}
         />
       </div>
       <div class="flex flex-col gap-1.5 border-t pt-5" data-field="modifiers.spiceLevels">
-        <h3 class="text-sm font-medium">Spice levels</h3>
-        <p class="text-sm text-muted-foreground">Guests pick one; usually free.</p>
+        <h3 class="text-sm font-medium">{m.catalog_spice_levels()}</h3>
+        <p class="text-sm text-muted-foreground">{m.catalog_spice_hint()}</p>
         <OptionListEditor
-          label="Spice levels"
+          label={m.catalog_spice_levels()}
           bind:options={d.modifiers.spiceLevels}
           currency={catalog.currency}
           pickOne
           errors={form.errorsUnder('modifiers.spiceLevels')}
           disabled={readOnly}
-          addLabel="Add spice level"
-          example="Medium"
+          addLabel={m.catalog_add_spice()}
+          example={m.catalog_example_medium()}
         />
       </div>
       <div class="flex flex-col gap-2 border-t pt-5">
-        <h3 class="text-sm font-medium" id="removals-title">Can be left out</h3>
+        <h3 class="text-sm font-medium" id="removals-title">{m.catalog_removals()}</h3>
         {#if d.modifiers.removals.length > 0}
           <ul class="flex flex-wrap gap-2" aria-labelledby="removals-title">
             {#each d.modifiers.removals as removal, i (removal)}
@@ -468,7 +479,7 @@
                     <IconButton
                       icon="close"
                       size="sm"
-                      label="Remove {removal}"
+                      label={m.catalog_remove_named({ name: removal })}
                       class="size-6"
                       onclick={() => d.modifiers.removals.splice(i, 1)}
                     />
@@ -478,15 +489,15 @@
             {/each}
           </ul>
         {:else}
-          <p class="text-sm text-muted-foreground">Nothing yet, such as onion or garlic.</p>
+          <p class="text-sm text-muted-foreground">{m.catalog_removals_empty()}</p>
         {/if}
         {#if !readOnly}
           <div class="flex max-w-sm gap-2">
             <Field.Root class="flex-1">
-              <Field.Label class="sr-only">Ingredient that can be left out</Field.Label>
+              <Field.Label class="sr-only">{m.catalog_removal_label()}</Field.Label>
               <Input
                 bind:value={removalText}
-                placeholder="Onion"
+                placeholder={m.catalog_example_onion()}
                 maxlength={100}
                 onkeydown={(event) => {
                   if (event.key === 'Enter') {
@@ -496,7 +507,7 @@
                 }}
               />
             </Field.Root>
-            <Button variant="outline" onclick={addRemoval}>Add</Button>
+            <Button variant="outline" onclick={addRemoval}>{m.common_add()}</Button>
           </div>
         {/if}
       </div>
@@ -535,16 +546,16 @@
     {#if modifierGroups}
       <SettingsSection
         id="item-groups"
-        title="Modifier groups"
-        description="Shared choices from your library, asked in this order at the POS and online."
+        title={m.catalog_item_groups()}
+        description={m.catalog_item_groups_desc()}
       >
         {#if d.modifierGroupIds.length > 0}
           <ReorderList
             items={d.modifierGroupIds}
             key={(id) => id}
-            label={(id) => groupsById.get(id)?.name ?? 'Deleted group'}
+            label={(id) => groupsById.get(id)?.name ?? m.catalog_deleted_group()}
             onReorder={(next) => (d.modifierGroupIds = next)}
-            listLabel="Linked modifier groups"
+            listLabel={m.catalog_linked_groups()}
             disabled={readOnly}
           >
             {#snippet row({ item: groupId, index, handle })}
@@ -553,17 +564,24 @@
                 {@render handle()}
                 <span class="w-5 text-sm text-muted-foreground tabular-nums">{index + 1}</span>
                 <div class="flex min-w-0 flex-1 flex-col">
-                  <span class="truncate text-sm font-medium">{group?.name ?? 'Deleted group'}</span>
+                  <span class="truncate text-sm font-medium"
+                    >{group?.name ?? m.catalog_deleted_group()}</span
+                  >
                   <span class="text-xs text-muted-foreground"
                     >{group
-                      ? `${ruleText(group)} · ${group.options.length} options`
-                      : 'Remove it to save'}</span
+                      ? m.catalog_group_rule_options({
+                          rule: ruleText(group),
+                          count: group.options.length,
+                        })
+                      : m.catalog_remove_to_save()}</span
                   >
                 </div>
                 {#if !readOnly}
                   <IconButton
                     icon="close"
-                    label="Unlink {group?.name ?? 'deleted group'}"
+                    label={group
+                      ? m.catalog_unlink_named({ name: group.name })
+                      : m.catalog_unlink_deleted()}
                     onclick={() =>
                       (d.modifierGroupIds = d.modifierGroupIds.filter((g) => g !== groupId))}
                   />
@@ -572,15 +590,15 @@
             {/snippet}
           </ReorderList>
         {:else}
-          <p class="text-sm text-muted-foreground">No groups linked.</p>
+          <p class="text-sm text-muted-foreground">{m.catalog_no_groups_linked()}</p>
         {/if}
         {#if !readOnly && unlinkedGroups.length > 0}
           <Field.Root class="max-w-sm">
-            <Field.Label>Link a group</Field.Label>
+            <Field.Label>{m.catalog_link_group()}</Field.Label>
             <Select
               options={unlinkedGroups}
               bind:value={groupPick}
-              placeholder="Choose a group"
+              placeholder={m.catalog_choose_group()}
               onValueChange={(v) => {
                 if (v) d.modifierGroupIds = [...d.modifierGroupIds, v];
                 groupPick = '';
@@ -591,19 +609,15 @@
       </SettingsSection>
     {/if}
 
-    <SettingsSection
-      id="item-combo"
-      title="Combo"
-      description="Sell several items together at one price. Each part still goes to the kitchen."
-    >
+    <SettingsSection id="item-combo" title={m.catalog_combo()} description={m.catalog_combo_desc()}>
       <Field.Root orientation="horizontal">
         <Switch bind:checked={d.isCombo} />
-        <Field.Label>This item is a combo</Field.Label>
+        <Field.Label>{m.catalog_combo_toggle()}</Field.Label>
       </Field.Root>
       {#if d.isCombo}
         <div class="flex flex-col gap-3" data-field="comboComponents">
           {#if d.comboComponents.length > 0}
-            <ul class="divide-y border-y" aria-label="Combo items">
+            <ul class="divide-y border-y" aria-label={m.catalog_combo_items()}>
               {#each d.comboComponents as component, i (component.menuItemId)}
                 {@const qtyError = errors[`comboComponents.${i}.quantity`]}
                 {@const idError = errors[`comboComponents.${i}.menuItemId`]}
@@ -611,13 +625,15 @@
                   <div class="flex min-w-0 flex-1 flex-col">
                     <span class="truncate text-sm font-medium">{component.name}</span>
                     {#if component.deleted || isDeleted(component.menuItemId)}<span
-                        class="text-xs text-destructive">Deleted item</span
+                        class="text-xs text-destructive">{m.catalog_deleted_item()}</span
                       >{/if}
                     {#if idError}<span class="text-xs text-destructive" role="alert">{idError}</span
                       >{/if}
                   </div>
                   <Field.Root invalid={!!qtyError} class="w-24 gap-1">
-                    <Field.Label class="sr-only">Quantity of {component.name}</Field.Label>
+                    <Field.Label class="sr-only"
+                      >{m.catalog_quantity_of({ name: component.name })}</Field.Label
+                    >
                     <Input
                       inputmode="numeric"
                       bind:value={component.quantity}
@@ -628,7 +644,7 @@
                   {#if !readOnly}
                     <IconButton
                       icon="trash"
-                      label="Remove {component.name}"
+                      label={m.catalog_remove_named({ name: component.name })}
                       onclick={() => d.comboComponents.splice(i, 1)}
                     />
                   {/if}
@@ -641,12 +657,12 @@
             </p>{/if}
           {#if !readOnly}
             <Field.Root class="max-w-sm">
-              <Field.Label>Add an item</Field.Label>
+              <Field.Label>{m.catalog_add_an_item()}</Field.Label>
               <Combobox
                 options={comboOptions}
                 bind:value={comboPick}
-                placeholder="Search your menu"
-                emptyText={comboCandidates.isPending ? 'Loading…' : 'No items'}
+                placeholder={m.catalog_search_menu()}
+                emptyText={comboCandidates.isPending ? m.catalog_loading() : m.catalog_no_items()}
                 onSearch={access.search ? (q) => (comboQuery = q.trim()) : undefined}
                 onValueChange={(v) => v && addComponent(v)}
               />
@@ -656,45 +672,42 @@
       {/if}
     </SettingsSection>
 
-    <SettingsSection
-      id="item-tax"
-      title="Tax"
-      description="GST for this item. The bill splits it into CGST and SGST or IGST."
-    >
+    <SettingsSection id="item-tax" title={m.catalog_tax()} description={m.catalog_tax_desc()}>
       <div class="grid gap-5 sm:grid-cols-2">
         <Field.Root invalid={!!errors.taxCode} data-field="taxCode">
           <Field.Label
-            >HSN/SAC code <span class="font-normal text-muted-foreground">(optional)</span
+            >{m.catalog_hsn_code()}
+            <span class="font-normal text-muted-foreground">{m.catalog_optional()}</span
             ></Field.Label
           >
           <Input bind:value={d.taxCode} inputmode="numeric" maxlength={8} class="tabular-nums" />
           {#if errors.taxCode}<Field.Error>{errors.taxCode}</Field.Error>{:else}<Field.Description
-              >Restaurant service is usually 996331.</Field.Description
+              >{m.catalog_hsn_hint()}</Field.Description
             >{/if}
         </Field.Root>
         <Field.Root invalid={!!errors.customTaxRate} data-field="customTaxRate">
           <Field.Label
-            >GST rate (%) <span class="font-normal text-muted-foreground">(optional)</span
+            >{m.catalog_gst_rate()}
+            <span class="font-normal text-muted-foreground">{m.catalog_optional()}</span
             ></Field.Label
           >
           <Input bind:value={d.customTaxRate} inputmode="decimal" class="tabular-nums" />
           {#if errors.customTaxRate}<Field.Error>{errors.customTaxRate}</Field.Error
-            >{:else}<Field.Description>Leave empty to use the business rate.</Field.Description
-            >{/if}
+            >{:else}<Field.Description>{m.catalog_gst_rate_hint()}</Field.Description>{/if}
         </Field.Root>
       </div>
       <p class="text-sm text-muted-foreground" aria-live="polite">
-        In effect: <span class="font-medium text-foreground">{rateInEffect}</span>
+        {m.catalog_in_effect()} <span class="font-medium text-foreground">{rateInEffect}</span>
       </p>
     </SettingsSection>
 
     <SettingsSection
       id="item-kitchen"
-      title="Kitchen and stock"
-      description="Prep time sets the kitchen's timer. A barcode lets the POS scan packaged goods."
+      title={m.catalog_item_kitchen_stock()}
+      description={m.catalog_item_kitchen_stock_desc()}
     >
       <Field.Root data-field="kitchen">
-        <Field.Label>Kitchen</Field.Label>
+        <Field.Label>{m.catalog_kitchen()}</Field.Label>
         <RadioGroup
           options={kitchenOptions}
           value={d.kitchen}
@@ -705,7 +718,8 @@
       <div class="grid gap-5 sm:grid-cols-2">
         <Field.Root invalid={!!errors.preparationTime} data-field="preparationTime">
           <Field.Label
-            >Prep time (minutes) <span class="font-normal text-muted-foreground">(optional)</span
+            >{m.catalog_prep_time()}
+            <span class="font-normal text-muted-foreground">{m.catalog_optional()}</span
             ></Field.Label
           >
           <Input bind:value={d.preparationTime} inputmode="numeric" class="tabular-nums" />
@@ -713,7 +727,9 @@
         </Field.Root>
         <Field.Root invalid={!!errors.barcode} data-field="barcode">
           <Field.Label
-            >Barcode <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+            >{m.catalog_barcode()}
+            <span class="font-normal text-muted-foreground">{m.catalog_optional()}</span
+            ></Field.Label
           >
           <Input
             bind:value={d.barcode}
@@ -729,24 +745,24 @@
 
     <SettingsSection
       id="item-availability"
-      title="Availability"
-      description="Sold-out items stay on the menu but can't be ordered."
+      title={m.catalog_availability()}
+      description={m.catalog_availability_desc()}
     >
       <Field.Root orientation="horizontal">
         <Switch bind:checked={d.isAvailable} />
-        <Field.Label>Available to order</Field.Label>
+        <Field.Label>{m.catalog_available_to_order()}</Field.Label>
       </Field.Root>
     </SettingsSection>
 
     {#if item && !readOnly}
       <SettingsSection
         id="item-delete"
-        title="Delete item"
-        description="Removes it from the menu, the POS and your online store. Past orders keep it."
+        title={m.catalog_delete_item()}
+        description={m.catalog_delete_item_desc()}
       >
         <div>
           <Button variant="outline" class="text-destructive" onclick={() => (deleteOpen = true)}
-            >Delete {item.name}…</Button
+            >{m.catalog_delete_named_ellipsis({ name: item.name })}</Button
           >
         </div>
       </SettingsSection>
@@ -758,12 +774,11 @@
       class="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-4 flex items-center justify-end gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8 md:bottom-0 lg:-mx-12 lg:px-12"
     >
       <p class="mr-auto text-sm text-muted-foreground" aria-live="polite">
-        {#if uploading}Uploading photo…{:else if form.dirty || recipeSection?.isDirty()}Unsaved
-          changes{:else if item}All changes saved{/if}
+        {#if uploading}{m.catalog_uploading_photo()}{:else if form.dirty || recipeSection?.isDirty()}{m.catalog_unsaved_changes()}{:else if item}{m.catalog_all_saved()}{/if}
       </p>
-      <Button variant="ghost" href="{catalog.base}/items">Cancel</Button>
+      <Button variant="ghost" href="{catalog.base}/items">{m.common_cancel()}</Button>
       <Button type="submit" loading={form.busy} disabled={uploading}>
-        {form.busy ? 'Saving…' : item ? 'Save changes' : 'Add item'}
+        {form.busy ? m.common_saving() : item ? m.catalog_save_changes() : m.catalog_add_item()}
       </Button>
     </div>
   {/if}
@@ -772,10 +787,10 @@
 {#if item}
   <ConfirmDialog
     bind:open={deleteOpen}
-    title="Delete {item.name}?"
-    description="It goes from the menu, the POS tabs, combos and favourites. Orders already taken keep it."
-    confirmLabel="Delete item"
-    busyLabel="Deleting…"
+    title={m.catalog_delete_named_q({ name: item.name })}
+    description={m.catalog_delete_item_confirm()}
+    confirmLabel={m.catalog_delete_item()}
+    busyLabel={m.catalog_deleting()}
     tone="destructive"
     onConfirm={remove}
   />

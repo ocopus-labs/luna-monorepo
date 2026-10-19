@@ -1,4 +1,5 @@
-import { formattingLocale } from '@ocopus/i18n';
+import { formattingLocale, toLunaLocale } from '@ocopus/i18n';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * Money formatting (PRD 00 `FND-FR-56`, `FND-FR-81`). Amounts stay decimal
@@ -110,7 +111,9 @@ export function fromMinorUnits(minor: bigint, currency: string): string {
 /**
  * Loyalty points: an integer with `en-IN` grouping and the unit, and a true
  * minus for negatives (`1,250 pts`, `−200 pts`), never colour alone
- * (customers-brief, rules that don't bend).
+ * (customers-brief, rules that don't bend). The unit is in the UI language
+ * (`1,250 पॉइंट्स`), or in `locale`'s when given (a printed bill passes
+ * `en-IN`); the digits are always `en-IN`.
  */
 export function formatPoints(points: number, options: { locale?: string; signed?: boolean } = {}): string {
   if (!Number.isFinite(points)) return '—';
@@ -119,7 +122,8 @@ export function formatPoints(points: number, options: { locale?: string; signed?
     maximumFractionDigits: 0,
   }).format(Math.abs(n));
   const sign = n < 0 ? '−' : options.signed && n > 0 ? '+' : '';
-  return `${sign}${grouped} pts`;
+  const language = toLunaLocale(options.locale);
+  return m.format_cc_points({ points: `${sign}${grouped}` }, language ? { locale: language } : {});
 }
 
 /** A count with `en-IN` grouping (`2,418`, `1,84,300`). */

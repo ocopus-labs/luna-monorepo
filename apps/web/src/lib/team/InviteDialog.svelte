@@ -1,9 +1,9 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { inviteMember, teamKeys } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     getRolePermissions,
-    ROLE_DESCRIPTIONS,
     TEAM_TEXT_MAX,
     type AssignableRole,
     type UserRole,
@@ -22,7 +22,7 @@
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { errorCode, teamErrorMessage } from './errors';
-  import { roleLabel } from './format';
+  import { roleDescription, roleLabel } from './format';
   import PermissionGroups from './PermissionGroups.svelte';
   import { permissionGroups, permissionLabeller } from './permissions';
   import { permissionTreeQuery, refreshTeam, type TeamWorkspace } from './workspace';
@@ -74,7 +74,7 @@
   let selected = $derived(getRolePermissions(role as UserRole).filter((p) => grantable.has(p)));
 
   const options = $derived(
-    roles.map((r) => ({ value: r, label: roleLabel(r), description: ROLE_DESCRIPTIONS[r] })),
+    roles.map((r) => ({ value: r, label: roleLabel(r), description: roleDescription(r) })),
   );
   const defaults = $derived(getRolePermissions(role as UserRole));
   const narrowed = $derived(customise && selected.length < defaults.length);
@@ -82,10 +82,10 @@
   function validate(): boolean {
     const e: typeof errors = {};
     const value = email.trim().toLowerCase();
-    if (!value) e.email = 'Enter their email address.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) e.email = 'Enter a valid email address.';
+    if (!value) e.email = m.team_invite_err_email_empty();
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) e.email = m.team_invite_err_email_invalid();
     if (customise && selected.length === 0)
-      e.form = 'Leave at least one permission on, or turn off "Customise access".';
+      e.form = m.team_invite_err_none_on();
     errors = e;
     if (e.email) emailRef?.focus();
     return Object.keys(e).length === 0;
@@ -103,7 +103,9 @@
         ...(narrowed ? { customPermissions: [...selected] } : {}),
         ...(message.trim() ? { message: message.trim() } : {}),
       });
-      toast.success(`Invitation sent to ${to}`, { description: 'The link works for 7 days.' });
+      toast.success(m.team_invite_sent_toast({ email: to }), {
+        description: m.team_invite_sent_desc(),
+      });
       open = false;
       await refreshTeam(queryClient, w.page.businessId);
       void queryClient.invalidateQueries({ queryKey: teamKeys.invitations(w.page.businessId) });
@@ -132,14 +134,14 @@
   >
     <form class="flex min-h-0 flex-1 flex-col" onsubmit={submit} novalidate>
       <Dialog.Header class="px-6 pt-6 pb-2">
-        <Dialog.Title>Invite to {w.page.businessName}</Dialog.Title>
+        <Dialog.Title>{m.team_invite_title({ business: w.page.businessName })}</Dialog.Title>
         <Dialog.Description
-          >They get an email with a link to join. It works for 7 days.</Dialog.Description
+          >{m.team_invite_desc()}</Dialog.Description
         >
       </Dialog.Header>
       <div class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-4">
         <Field.Root invalid={!!errors.email}>
-          <Field.Label>Email</Field.Label>
+          <Field.Label>{m.team_invite_email()}</Field.Label>
           <Input
             bind:ref={emailRef}
             bind:value={email}
@@ -148,17 +150,17 @@
             autocomplete="off"
             autocapitalize="off"
             spellcheck={false}
-            placeholder="name@example.com"
+            placeholder={m.team_invite_email_placeholder()}
             maxlength={254}
           />
           {#if errors.email}<Field.Error>{errors.email}</Field.Error>{/if}
         </Field.Root>
 
         <Field.Root invalid={!!errors.role}>
-          <Field.Label>Role</Field.Label>
+          <Field.Label>{m.team_invite_role()}</Field.Label>
           {#if options.length === 1}
             <Field.Description
-              >Managers can invite staff. An owner invites managers and accountants.</Field.Description
+              >{m.team_invite_role_hint()}</Field.Description
             >
           {/if}
           <RadioGroup bind:value={role} {options} variant="card" />
@@ -167,13 +169,14 @@
 
         <Field.Root>
           <Field.Label
-            >Message <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+            >{m.team_invite_message()}
+            <span class="font-normal text-muted-foreground">{m.team_optional_paren()}</span></Field.Label
           >
           <Textarea
             bind:value={message}
             rows={3}
             maxlength={TEAM_TEXT_MAX}
-            placeholder="See you on Monday at 9."
+            placeholder={m.team_invite_message_placeholder()}
           />
         </Field.Root>
 
@@ -187,11 +190,15 @@
               onclick={() => (customise = !customise)}
             >
               <span class="flex flex-col items-start">
-                <span class="text-[0.875rem] font-medium text-foreground">Customise access</span>
+                <span class="text-[0.875rem] font-medium text-foreground">{m.team_invite_customise()}</span>
                 <span class="text-[0.75rem] font-normal text-muted-foreground">
                   {narrowed
-                    ? `${selected.length} of ${defaults.length} ${roleLabel(role)} permissions`
-                    : `All ${roleLabel(role)} permissions`}
+                    ? m.team_invite_customise_some({
+                        selected: selected.length,
+                        total: defaults.length,
+                        role: roleLabel(role),
+                      })
+                    : m.team_invite_customise_all({ role: roleLabel(role) })}
                 </span>
               </span>
               <Icon name={customise ? 'chevron-down' : 'chevron-right'} size={16} />
@@ -202,12 +209,12 @@
                   {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-12 w-full" />{/each}
                 </div>
               {:else if tree.isError}
-                <Alert tone="destructive" title="Couldn’t load the permissions">
+                <Alert tone="destructive" title={m.team_perm_load_error()}>
                   {#snippet actions()}<Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      onclick={() => tree.refetch()}>Retry</Button
+                      onclick={() => tree.refetch()}>{m.common_retry()}</Button
                     >{/snippet}
                 </Alert>
               {:else}
@@ -230,7 +237,7 @@
             {errors.form}
             {#snippet actions()}
               {#if errors.plan && access.ownerPath}
-                <Button href="/dashboard/billing" variant="outline" size="sm">Upgrade plan</Button>
+                <Button href="/dashboard/billing" variant="outline" size="sm">{m.team_upgrade_plan()}</Button>
               {/if}
             {/snippet}
           </Alert>
@@ -238,9 +245,9 @@
       </div>
       <Dialog.Footer class="flex-row gap-2 border-t px-6 py-4 sm:justify-end">
         <Button type="button" variant="outline" class="max-sm:flex-1" onclick={() => (open = false)}
-          >Cancel</Button
+          >{m.common_cancel()}</Button
         >
-        <Button type="submit" class="max-sm:flex-1" loading={busy}>Send invite</Button>
+        <Button type="submit" class="max-sm:flex-1" loading={busy}>{m.team_invite_send()}</Button>
       </Dialog.Footer>
     </form>
   </Dialog.Content>

@@ -6,16 +6,15 @@
   import {
     ApiError,
     fetchWaitlistTracker,
-    ordinal,
     waitlistClock,
-    waitlistDetail,
     waitlistEnded,
-    waitlistHeadline,
     waitlistPollMs,
     type WaitlistTracker,
   } from '@ocopus/client-core';
   import { publicTrackerClient } from '$lib/display/public-client';
   import GuestNotice from '$lib/store/GuestNotice.svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import { waitlistDetailText, waitlistHeadlineText, waitlistTitle } from './words';
   import type { PageProps } from './$types';
 
   /**
@@ -51,18 +50,10 @@
   const zone = $derived(tracker?.business.timezone ?? 'Asia/Kolkata');
   const clock = (iso: string) => waitlistClock(iso, zone);
 
-  const title = $derived.by(() => {
-    if (!tracker) return block === 'expired' ? 'Waitlist link expired' : 'Your place in line';
-    const name = tracker.business.name;
-    const { status, position } = tracker.entry;
-    if (status === 'notified') return `Table ready · ${name}`;
-    if (status === 'waiting')
-      return `${position <= 1 ? 'Next' : `${ordinal(position)} in line`} · ${name}`;
-    return `Waitlist · ${name}`;
-  });
+  const title = $derived(waitlistTitle(tracker, block === 'expired'));
 
   function tableReady() {
-    announce = 'Your table is ready. Please come to the host stand.';
+    announce = m.store_waitlist_ready_announce();
     try {
       navigator.vibrate?.([200, 100, 200]);
     } catch {
@@ -76,7 +67,7 @@
       const next = await fetchWaitlistTracker(publicTrackerClient(), token);
       if (next.entry.status !== lastStatus) {
         if (next.entry.status === 'notified' && lastStatus !== '') tableReady();
-        else if (lastStatus !== '') announce = waitlistHeadline(next);
+        else if (lastStatus !== '') announce = waitlistHeadlineText(next);
         lastStatus = next.entry.status;
       }
       tracker = next;
@@ -156,22 +147,24 @@
       {#if block === 'expired'}
         <EmptyState
           icon="history"
-          title="This link has expired"
-          description={`${expiredName ?? 'The restaurant'} keeps a waitlist link for a day after the spot ends. Ask the host if you’d like to join again.`}
+          title={m.store_waitlist_expired_title()}
+          description={m.store_waitlist_expired_body({
+            name: expiredName ?? m.store_waitlist_the_restaurant(),
+          })}
           level={2}
         />
       {:else if block === 'missing'}
         <EmptyState
           icon="not-found"
-          title="We couldn’t find this waitlist spot"
-          description="Check the link, or ask the host."
+          title={m.store_waitlist_missing_title()}
+          description={m.store_waitlist_missing_body()}
           level={2}
         />
       {:else}
         <EmptyState
           icon="suspend"
-          title="This waitlist is unavailable"
-          description="Please ask the host about your table."
+          title={m.store_waitlist_unavailable_title()}
+          description={m.store_waitlist_unavailable_body()}
           level={2}
         />
       {/if}
@@ -181,8 +174,8 @@
   <main class="flex min-h-dvh items-center justify-center bg-background px-6">
     <div class="w-full max-w-sm">
       <ErrorState
-        title="We can’t load your place in line"
-        message="Check your connection and try again."
+        title={m.store_waitlist_load_failed()}
+        message={m.store_waitlist_load_failed_body()}
         onRetry={retryNow}
         level={2}
       />
@@ -201,7 +194,7 @@
             <Skeleton class="h-4 w-32 bg-background/15 dark:bg-foreground/10" />
             <Skeleton class="size-9 rounded-xl bg-background/15 dark:bg-foreground/10" />
           </div>
-          <h1 id="spot-title" class="sr-only">Loading your place in line</h1>
+          <h1 id="spot-title" class="sr-only">{m.store_waitlist_loading()}</h1>
           <Skeleton class="mt-4 h-8 w-56 bg-background/15 dark:bg-foreground/10" />
           <Skeleton class="mt-2 h-4 w-40 bg-background/15 dark:bg-foreground/10" />
           <Skeleton class="mt-7 h-24 w-20 bg-background/15 dark:bg-foreground/10" />
@@ -223,11 +216,11 @@
             id="spot-title"
             class="mt-2 text-[1.5rem] leading-8 font-semibold tracking-[-0.01em] text-pretty"
           >
-            {waitlistHeadline(t)}
+            {waitlistHeadlineText(t)}
           </h1>
-          {#if waitlistDetail(t)}
+          {#if waitlistDetailText(t)}
             <p class="mt-1 text-sm text-background/70 dark:text-muted-foreground">
-              {waitlistDetail(t)}
+              {waitlistDetailText(t)}
             </p>
           {/if}
 
@@ -236,12 +229,12 @@
             <p
               class="mt-6 text-[6rem] leading-none font-bold tracking-[-0.04em] tabular-nums dark:text-primary"
             >
-              <span class="sr-only">Position&nbsp;</span>{t.entry.position}
+              <span class="sr-only">{m.store_waitlist_position_sr()}&nbsp;</span>{t.entry.position}
             </p>
             <p
               class="mt-3 text-[0.8125rem] text-background/60 tabular-nums dark:text-muted-foreground"
             >
-              Joined {clock(t.entry.joinedAt)}
+              {m.store_waitlist_joined({ time: clock(t.entry.joinedAt) })}
             </p>
           {:else if t.entry.status === 'notified'}
             <div
@@ -254,14 +247,14 @@
               <p
                 class="mt-4 text-[0.8125rem] text-background/60 tabular-nums dark:text-muted-foreground"
               >
-                Ready since {clock(t.entry.notifiedAt)}
+                {m.store_waitlist_ready_since({ time: clock(t.entry.notifiedAt) })}
               </p>
             {/if}
           {:else if t.entry.status === 'seated' && t.entry.seatedAt}
             <p
               class="mt-4 text-[0.8125rem] text-background/60 tabular-nums dark:text-muted-foreground"
             >
-              Seated {clock(t.entry.seatedAt)}
+              {m.store_waitlist_seated({ time: clock(t.entry.seatedAt) })}
             </p>
           {/if}
         {/if}
@@ -270,8 +263,8 @@
       <div class="flex flex-col divide-y divide-border px-6 pb-16">
         {#if !online}
           <div class="py-5">
-            <Alert tone="warning" title="You’re offline"
-              >This page will update when you’re back.</Alert
+            <Alert tone="warning" title={m.store_track_offline()}
+              >{m.store_track_offline_body()}</Alert
             >
           </div>
         {/if}
@@ -281,27 +274,30 @@
               class="flex items-center justify-between gap-3 py-3 text-[0.8125rem] text-muted-foreground"
             >
               {#if failed}
-                <p role="status">Can’t refresh right now. Retrying…</p>
+                <p role="status">{m.store_track_stale()}</p>
               {:else if updatedAt !== null}
-                <p class="tabular-nums">Updated {clock(new Date(updatedAt).toISOString())}</p>
+                <p class="tabular-nums">
+                  {m.store_track_updated({ time: clock(new Date(updatedAt).toISOString()) })}
+                </p>
               {/if}
               <Button
                 variant="link"
                 size="sm"
                 class="h-11 px-0 text-muted-foreground"
-                onclick={retryNow}>Refresh</Button
+                onclick={retryNow}>{m.store_track_refresh()}</Button
               >
             </div>
           {/if}
           <p class="py-5 text-[0.9375rem] text-pretty">
             {#if t.entry.status === 'waiting'}
-              Stay nearby. We’ll update this page when your table is ready.
+              {m.store_waitlist_stay_nearby()}
             {:else if t.entry.status === 'notified'}
-              Show this page to the host.
+              {m.store_waitlist_show_host()}
             {:else if t.entry.status === 'seated'}
-              Thanks for waiting with us.
+              {m.store_waitlist_thanks()}
             {:else}
-              You can close this page.
+              {m.store_waitlist_close_page()}
+
             {/if}
           </p>
           <GuestNotice

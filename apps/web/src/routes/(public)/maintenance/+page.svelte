@@ -12,8 +12,11 @@
   import { Button, Icon } from '@ocopus/ui';
   import { untrack } from 'svelte';
   import { page } from '$app/state';
+  import { m } from '@ocopus/i18n/messages';
   import { publicClient } from '$lib/display/public-client';
   import StatusScreen from '$lib/shell/StatusScreen.svelte';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import type { PageProps } from './$types';
 
   /**
@@ -109,18 +112,17 @@
     return sameDay ? time : `${formatDate(iso, { timeZone: IST })}, ${time}`;
   }
 
-  const DEFAULT_MESSAGE = 'We’re doing some planned maintenance. Your orders and data are safe.';
 </script>
 
 <svelte:head>
-  <title>{over ? 'We’re back' : 'We’ll be right back'}</title>
+  <title>{over ? m.pwa_maintenance_back() : m.pwa_maintenance_right_back()}</title>
   <meta name="robots" content="noindex" />
 </svelte:head>
 
 <StatusScreen
   icon={over ? 'check-circle' : 'maintenance'}
-  title={over ? 'We’re back' : 'We’ll be right back'}
-  message={over ? null : (status?.message ?? DEFAULT_MESSAGE)}
+  title={over ? m.pwa_maintenance_back() : m.pwa_maintenance_right_back()}
+  message={over ? null : (status?.message ?? m.pwa_maintenance_default())}
 >
   <div class="flex flex-col items-center gap-2">
     <!-- Only state changes are announced: not the ticking countdown or the
@@ -128,39 +130,46 @@
     <div aria-live="polite" class="contents">
       {#if over}
         <p class="text-muted-foreground">
-          <span class="sr-only">Maintenance is over. Taking you back.</span>
+          <span class="sr-only">{m.pwa_maintenance_over_sr()}</span>
           <span aria-hidden="true"
-            >Taking you back in <span class="font-medium text-foreground tabular-nums"
-              >{Math.max(secondsLeft, 0)}</span
-            >…</span
+            ><RichText text={m.pwa_maintenance_taking_back({ seconds: slot('seconds') })}
+              >{#snippet part()}<span class="font-medium text-foreground tabular-nums"
+                  >{Math.max(secondsLeft, 0)}</span
+                >{/snippet}</RichText
+            ></span
           >
         </p>
       {:else if overrun}
         <p class="text-sm text-pretty text-foreground">
-          Taking a little longer than expected. This page checks by itself.
+          {m.pwa_maintenance_overrun()}
         </p>
       {:else if status?.until}
+        {@const until = status.until}
         <p class="text-sm text-muted-foreground">
-          Expected back around <span class="font-medium text-foreground tabular-nums"
-            >{expectedBack(status.until)}</span
-          > (IST)
+          <RichText text={m.pwa_maintenance_expected({ time: slot('time') })}
+            >{#snippet part()}<span class="font-medium text-foreground tabular-nums"
+                >{expectedBack(until)}</span
+              >{/snippet}</RichText
+          >
         </p>
       {:else}
-        <p class="text-sm text-muted-foreground">This page checks by itself.</p>
+        <p class="text-sm text-muted-foreground">{m.pwa_maintenance_checks()}</p>
       {/if}
     </div>
     {#if checkedAt && !over}
       <p class="text-[0.8125rem] text-muted-foreground tabular-nums" data-testid="last-checked">
-        Last checked {formatClockTime(checkedAt, { timeZone: IST, seconds: true })}
+        {m.pwa_maintenance_last_checked({
+          time: formatClockTime(checkedAt, { timeZone: IST, seconds: true }),
+        })}
       </p>
     {/if}
   </div>
   {#snippet actions()}
     {#if over}
-      <Button onclick={goBack}>Continue now</Button>
+      <Button onclick={goBack}>{m.pwa_maintenance_continue()}</Button>
     {:else}
       <Button variant="outline" loading={checking} onclick={checkNow}
-        ><Icon name="refresh" size={16} /> Check again</Button
+        ><Icon name="refresh" size={16} /> {m.pwa_maintenance_check_again()}</Button
       >
     {/if}
   {/snippet}

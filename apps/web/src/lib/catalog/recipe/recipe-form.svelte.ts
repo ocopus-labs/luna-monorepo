@@ -1,5 +1,4 @@
 import {
-  lineProblem,
   recipeDraftFrom,
   recipeFingerprint,
   recipeSaveBody,
@@ -7,6 +6,8 @@ import {
   type RecipeDraft,
   type RecipeLineDraft,
 } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
+import { lineProblemText } from './line-problem';
 
 /**
  * The Recipe section's form state, created once per loaded recipe (never
@@ -53,14 +54,14 @@ export class RecipeForm {
     const errors: Record<string, string> = {};
     const check = (scope: string, lines: readonly RecipeLineDraft[]) =>
       lines.forEach((l, i) => {
-        const p = lineProblem(l);
+        const p = lineProblemText(l);
         if (p) errors[`${scope}:${i}`] = p;
       });
     check('base', this.draft.lines);
     for (const [id, s] of Object.entries(this.draft.sizes)) {
       if (s.mode === 'replace') check(id, s.lines);
       if (s.mode === 'scale' && !/^\d+(\.\d{1,3})?$/.test(s.scaleFactor.trim())) {
-        errors[`${id}:scale`] = 'Enter a factor such as 1.5';
+        errors[`${id}:scale`] = m.catalog_rec_scale_factor();
       }
     }
     for (const [id, lines] of Object.entries(this.draft.addOns)) check(id, lines);
@@ -76,9 +77,9 @@ export class RecipeForm {
     const d = (details ?? {}) as { path?: unknown; lineIndex?: unknown };
     if (typeof d.path !== 'string') return false;
     let scope = 'base';
-    const m = /^options\.(\d+)$/.exec(d.path);
-    if (m) {
-      const option = this.body().options?.[Number(m[1])];
+    const match = /^options\.(\d+)$/.exec(d.path);
+    if (match) {
+      const option = this.body().options?.[Number(match[1])];
       if (!option) return false;
       scope = option.optionId;
     } else if (d.path !== 'base') {

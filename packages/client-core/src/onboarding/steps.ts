@@ -6,6 +6,22 @@ import {
   type OnboardingStepId,
 } from '@ocopus/domain/browser';
 import type { OnboardingState } from './model';
+import { m } from '@ocopus/i18n/messages';
+
+/**
+ * A step's name in the UI language (i18n PR 5); English is the domain's own
+ * `ONBOARDING_STEP_LABELS`. Read at call time, so callers in markup follow a
+ * language change.
+ */
+const STEP_WORDS = {
+  essentials: m.onboarding_step_essentials,
+  features: m.onboarding_step_features,
+  catalog: m.onboarding_step_catalog,
+  tables: m.onboarding_step_tables,
+  payment: m.onboarding_step_payment,
+  launch: m.onboarding_step_launch,
+} as const satisfies Record<keyof typeof ONBOARDING_STEP_LABELS, () => string>;
+const stepWord = (id: keyof typeof ONBOARDING_STEP_LABELS): string => STEP_WORDS[id]();
 
 /**
  * The wizard's step model (PRD 02 ONB-FR-03, -29, -30). Pure functions over
@@ -98,7 +114,7 @@ export function deriveSteps(
     } else stepState = 'upcoming';
     return {
       id,
-      label: ONBOARDING_STEP_LABELS[id],
+      label: stepWord(id),
       state: stepState,
       summary: state.summaries?.[id] ?? null,
       reachable: order <= furthestOrder,
@@ -115,7 +131,7 @@ export interface StepProgress {
 
 export function stepProgress(steps: readonly DerivedStep[]): StepProgress {
   const done = steps.filter((s) => s.state === 'done').length;
-  return { done, total: steps.length, label: `${done} of ${steps.length} steps done` };
+  return { done, total: steps.length, label: m.onboarding_steps_done({ done, total: steps.length }) };
 }
 
 export interface ResumeSummary {
@@ -133,11 +149,11 @@ export function resumeSummary(state: OnboardingState): ResumeSummary {
   const skippedLabels = (state.skippedStepIds ?? [])
     .filter(isOnboardingStepId)
     .sort((a, b) => STEP_ORDER(a) - STEP_ORDER(b))
-    .map((id) => ONBOARDING_STEP_LABELS[id]);
+    .map((id) => stepWord(id));
   if (!features) {
     return {
       progress: null,
-      currentLabel: ONBOARDING_STEP_LABELS[current],
+      currentLabel: stepWord(current),
       skippedLabels,
       steps: null,
     };
@@ -146,7 +162,7 @@ export function resumeSummary(state: OnboardingState): ResumeSummary {
   const steps = deriveSteps(state, visible);
   return {
     progress: stepProgress(steps),
-    currentLabel: ONBOARDING_STEP_LABELS[resolveVisible(current, visible)],
+    currentLabel: stepWord(resolveVisible(current, visible)),
     skippedLabels,
     steps,
   };

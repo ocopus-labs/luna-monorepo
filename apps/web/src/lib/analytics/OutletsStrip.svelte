@@ -8,6 +8,9 @@
     type PolicyClient,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { persisted } from '$lib/local/persisted';
   import { Button, Icon, Skeleton } from '@ocopus/ui';
   import { tenantBase } from '$lib/tenant/paths';
@@ -49,14 +52,15 @@
   );
   const shown = $derived((outlets.data?.outlets.length ?? 0) >= 2 && others.length > 0);
   const n = (v: number) => v.toLocaleString('en-IN');
-  const ordersWords = (o: OutletToday) => `${n(o.orders)} ${o.orders === 1 ? 'order' : 'orders'}`;
+  const ordersWords = (o: OutletToday) =>
+    m.dash_outlets_orders({ count: o.orders, shown: n(o.orders) });
 </script>
 
 {#if outletCount < 2}
   <!-- A single outlet: no strip, no request. -->
 {:else if outlets.isPending}
   <div class="flex flex-col gap-3" aria-busy="true">
-    <span class="sr-only">Loading your other outlets…</span>
+    <span class="sr-only">{m.dash_outlets_loading()}</span>
     <Skeleton class="h-5 w-48" />
     <div class="flex flex-col divide-y border-y">
       {#each Array.from({ length: Math.min(outletCount - 1, 3) }, (_, i) => i) as i (i)}
@@ -72,13 +76,15 @@
   <section aria-labelledby="outlets-title" class="flex flex-col gap-3" data-section="outlets">
     <div class="flex flex-wrap items-baseline justify-between gap-2">
       <h2 id="outlets-title" class="text-[0.9375rem] font-semibold text-foreground">
-        Your other outlets today
+        {m.dash_outlets_title()}
       </h2>
       {#if outlets.data?.total}
         <p class="text-[0.8125rem] text-muted-foreground">
-          All outlets, including this one: <span class="font-medium text-foreground tabular-nums"
-            >{formatMoney(outlets.data.total.netSales, outlets.data.total.currency)}</span
-          > net sales
+          <RichText text={m.dash_outlets_total({ amount: slot('amount') })}>
+            {#snippet part()}<span class="font-medium text-foreground tabular-nums"
+                >{formatMoney(outlets.data!.total!.netSales, outlets.data!.total!.currency)}</span
+              >{/snippet}
+          </RichText>
         </p>
       {/if}
     </div>
@@ -94,13 +100,15 @@
                 class="size-1.5 rounded-full {o.isOpenNow ? 'bg-success' : 'bg-muted-foreground'}"
                 aria-hidden="true"
               ></span>
-              {o.isOpenNow ? 'Open' : 'Closed'} · {ordersWords(o)} ·
+              {o.isOpenNow ? m.dash_outlets_open() : m.dash_outlets_closed()} · {ordersWords(o)} ·
               {#if o.netSales !== null}
-                <span class="font-medium text-foreground"
-                  >{formatMoney(o.netSales, o.currency)}</span
-                > net sales
+                <RichText text={m.dash_outlets_net_sales({ amount: slot('amount') })}>
+                  {#snippet part()}<span class="font-medium text-foreground"
+                      >{formatMoney(o.netSales!, o.currency)}</span
+                    >{/snippet}
+                </RichText>
               {:else}
-                sales not shown for your role
+                {m.dash_outlets_sales_hidden()}
               {/if}
             </span>
           </div>
@@ -108,9 +116,9 @@
             href="{tenantBase(o.type, o.slug)}/dashboard"
             variant="ghost"
             size="sm"
-            aria-label="Switch to {o.name}"
+            aria-label={m.dash_outlets_switch_to({ name: o.name })}
           >
-            Switch<Icon name="arrow-right" size={16} />
+            {m.dash_outlets_switch()}<Icon name="arrow-right" size={16} />
           </Button>
         </li>
       {/each}

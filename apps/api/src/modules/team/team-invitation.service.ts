@@ -29,6 +29,9 @@ import { AuditLogService } from 'src/lib/common/services/audit-log.service';
 import type { AuditContext } from 'src/lib/common/services/audit-log.service';
 import { invalidateMemberAccess } from 'src/lib/common/utils/access-cache.util';
 import { primaryFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
+import { EMAIL_COPY } from 'src/lib/i18n/email-copy';
+import { billingNoticeTemplate } from 'src/modules/mail/templates/billing-notice.template';
+import { pick, staffLocale } from 'src/lib/i18n/locale';
 import type {
   InvitationAcceptResponseDto,
   InvitationPreviewDto,
@@ -41,14 +44,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const hashToken = (token: string) =>
   createHash('sha256').update(token).digest('hex');
-
-const escapeHtml = (value: string) =>
-  value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 
 type InvitationRow = TeamInvitation & {
   invitedBy?: { id: string; name: string | null } | null;
@@ -145,33 +140,44 @@ export class TeamInvitationService {
     token: string,
     inviterId: string,
   ): Promise<void> {
-    const [business, inviter] = await Promise.all([
+    const [business, inviter, invitee] = await Promise.all([
       this.prisma.restaurant.findUnique({
         where: { id: restaurantId },
-        select: { name: true },
+        select: { name: true, settings: true },
       }),
       this.prisma.user.findUnique({
         where: { id: inviterId },
         select: { name: true },
       }),
+      // An invitee who already has an account reads it in their language;
+      // a new one in the business's default staff language (i18n PR 5).
+      this.prisma.user.findUnique({
+        where: { email: row.email },
+        select: { preferences: true },
+      }),
     ]);
-    const plainName = business?.name || 'a business';
-    const businessName = escapeHtml(plainName);
-    const inviterName = escapeHtml(inviter?.name || 'A team admin');
-    const roleName = escapeHtml(
-      getRoleDisplayName(row.role as UserRole) || row.role,
-    );
-    const note = row.message ? `\n\n"${escapeHtml(row.message)}"` : '';
+    const lang = staffLocale(invitee?.preferences, business?.settings ?? null);
+    const t = pick(EMAIL_COPY, lang);
     try {
-      await this.emailQueue.sendNotification(row.email, {
-        userName: row.email,
-        // The subject is a header (encoded by the mailer), not HTML.
-        subject: `Join ${plainName}`,
-        title: `Join ${businessName}`,
-        message: `${inviterName} invited you to join ${businessName} as ${roleName}. The link works for ${INVITATION_TTL_DAYS} days.${note}`,
-        actionUrl: `${primaryFrontendUrl()}/invite/${token}`,
-        actionText: 'Accept invitation',
-        type: 'info',
+      // The template escapes every field; the subject is a header.
+      const notice = billingNoticeTemplate({
+        ...t.invite({
+          business: business?.name || t.aBusiness,
+          inviter: inviter?.name || t.aTeamAdmin,
+          role:
+            t.roles[row.role] ??
+            (getRoleDisplayName(row.role as UserRole) || row.role),
+          days: INVITATION_TTL_DAYS,
+          note: row.message || null,
+          url: `${primaryFrontendUrl()}/invite/${token}`,
+        }),
+        lang,
+      });
+      await this.emailQueue.send({
+        to: row.email,
+        subject: notice.subject,
+        html: notice.html,
+        text: notice.text,
       });
     } catch (error) {
       this.logger.warn(

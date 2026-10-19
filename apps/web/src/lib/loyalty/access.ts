@@ -1,5 +1,6 @@
 import type { CapabilityReason } from '@ocopus/domain/browser';
 import { tenantBase } from '$lib/tenant/paths';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * Loyalty (customers-brief §3, §5.4) as plain flags computed on the server
@@ -71,6 +72,11 @@ export function loyaltyPage(data: {
     timezone: b.timezone,
     currency: b.currency,
     role: data.context.role,
-    noun: b.type === 'gym' ? 'Members' : b.type === 'clinic' ? 'Patients' : 'Customers',
+    noun:
+      b.type === 'gym'
+        ? m.loyalty_noun_members()
+        : b.type === 'clinic'
+          ? m.loyalty_noun_patients()
+          : m.loyalty_noun_customers(),
   };
 }

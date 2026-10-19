@@ -7,6 +7,7 @@
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /** New coupon (customers-brief §5.5): the builder with its summary rail. */
   let { data }: PageProps = $props();
@@ -15,7 +16,13 @@
   const client = browserStaffClient();
 </script>
 
-<svelte:head><title>New coupon · Coupons{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title
+    >{p
+      ? m.coupons_head_sub_business({ page: m.coupons_new(), business: p.businessName })
+      : m.coupons_head_sub({ page: m.coupons_new() })}</title
+  ></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
@@ -27,14 +34,14 @@
         size="sm"
         href={`${p.tenant}/coupons`}
         class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="arrow-left" size={16} />Coupons</Button
+        ><Icon name="arrow-left" size={16} />{m.coupons_title()}</Button
       >
       <div class="flex flex-col gap-1">
         <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          New coupon
+          {m.coupons_new()}
         </h1>
         <p class="text-[0.875rem] leading-6 text-muted-foreground">
-          Set the code and its rules; the summary says exactly what it will do.
+          {m.coupons_new_lead()}
         </p>
       </div>
     </header>
@@ -43,8 +50,8 @@
     {:else if !access.create}
       <StateNotice
         icon="lock"
-        title="New coupons wait for the plan"
-        body="Coupons are read-only during the plan grace period. Existing codes keep working."
+        title={m.coupons_new_wait_title()}
+        body={m.coupons_new_wait_body()}
       />
     {:else}
       <CouponForm

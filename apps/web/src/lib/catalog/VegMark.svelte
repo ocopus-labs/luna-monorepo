@@ -1,5 +1,6 @@
 <script lang="ts">
   import { cn } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The Indian food-type symbol (FSSAI): a square outline with a filled dot
@@ -20,7 +21,7 @@
   <svg
     viewBox="0 0 16 16"
     role="img"
-    aria-label={veg ? 'Veg' : 'Non-veg'}
+    aria-label={veg ? m.catalog_food_veg() : m.catalog_food_non_veg()}
     class={cn('size-3.5 shrink-0', veg ? 'text-success' : 'text-destructive', className)}
   >
     <rect

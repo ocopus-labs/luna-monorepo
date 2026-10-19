@@ -13,6 +13,7 @@
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import { Button, ErrorState, Field, Skeleton, Switch, toast } from '@ocopus/ui';
   import { beforeNavigate } from '$app/navigation';
+  import { m } from '@ocopus/i18n/messages';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
@@ -51,36 +52,36 @@
   );
 
   type Alerts = Exclude<NotificationPreferenceKey, 'marketingEmails'>;
+  // Message functions, called at render time so the words follow the UI language.
   const ALERTS: {
     key: Exclude<Alerts, 'emailNotifications'>;
-    label: string;
-    description: string;
+    label: () => string;
+    description: () => string;
   }[] = [
     {
       key: 'orderAlerts',
-      label: 'Order alerts',
-      description: 'Orders that need your attention, such as ones waiting for approval.',
+      label: m.account_notif_order_alerts,
+      description: m.account_notif_order_alerts_description,
     },
     {
       key: 'paymentAlerts',
-      label: 'Payment alerts',
-      description: 'Payments and refunds across your businesses.',
+      label: m.account_notif_payment_alerts,
+      description: m.account_notif_payment_alerts_description,
     },
     {
       key: 'securityAlerts',
-      label: 'Security alerts',
-      description: 'Sign-ins and changes to your password or two-step verification.',
+      label: m.account_notif_security_alerts,
+      description: m.account_notif_security_alerts_description,
     },
     {
       key: 'weeklyDigest',
-      label: 'Weekly summary',
-      description: 'A short summary of how your businesses did that week.',
+      label: m.account_notif_weekly,
+      description: m.account_notif_weekly_description,
     },
     {
       key: 'subprocessorNotices',
-      label: 'Sub-processor changes',
-      description:
-        'For business owners: 30 days’ notice before we add or change a service that handles your business’s data.',
+      label: m.account_notif_subprocessors,
+      description: m.account_notif_subprocessors_description,
     },
   ];
 
@@ -135,7 +136,7 @@
         queryClient.invalidateQueries({ queryKey: queryKeys.account.consent() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.account.consentHistory() }),
       ]);
-      toast.success('Notification settings saved');
+      toast.success(m.account_notif_saved());
     } catch (error) {
       failure = toPresentedError(error).message;
     } finally {
@@ -154,17 +155,17 @@
       dirty &&
       !saving &&
       navigation.type !== 'leave' &&
-      !confirm('Leave without saving your notification changes?')
+      !confirm(m.account_notif_leave_confirm())
     ) {
       navigation.cancel();
     }
   });
 </script>
 
-<svelte:head><title>Notifications · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head><title>{m.account_notif_page_title({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
 {#snippet rowSkeleton(count: number)}
-  <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label="Loading">
+  <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label={m.common_loading()}>
     {#each Array.from({ length: count }, (_, i) => i) as i (i)}
       <li class="flex items-center gap-6 py-4">
         <div class="flex flex-1 flex-col gap-2">
@@ -200,8 +201,8 @@
 
 <form class="flex flex-col" novalidate onsubmit={save}>
   <PageHeader
-    title="Notifications"
-    lead="Alerts on this device, and the email we send to {data.user.email}."
+    title={m.account_notif_title()}
+    lead={m.account_notif_lead({ email: data.user.email })}
   />
 
   <FormAlert message={failure} />
@@ -211,14 +212,14 @@
 
   <SettingsSection
     id="email-alerts"
-    title="Email alerts"
-    description="About your businesses and your account. Turning email off pauses every alert below."
+    title={m.account_notif_email_title()}
+    description={m.account_notif_email_description()}
   >
     {#if prefsSection.current.status === 'loading' || !draft}
       {#if prefsSection.current.status === 'error'}
         <ErrorState
           level={3}
-          title="Couldn’t load your notification settings"
+          title={m.account_notif_load_failed()}
           message={prefsSection.current.error.message}
           onRetry={() => prefs.refetch()}
           retrying={prefs.isFetching}
@@ -229,19 +230,20 @@
     {:else}
       <ul class="flex flex-col divide-y border-y">
         {@render toggleRow(
-          'Email notifications',
-          draft.emailNotifications
-            ? 'On. Choose which alerts below.'
-            : 'Off. Nothing below is sent; your choices are kept.',
+          m.account_notif_email_label(),
+          draft.emailNotifications ? m.account_notif_email_on() : m.account_notif_email_off(),
           draft.emailNotifications,
           (v) => setAlert('emailNotifications', v),
         )}
       </ul>
-      <ul class="-mt-5 flex flex-col divide-y border-b pl-0 sm:pl-6" aria-label="Alerts">
+      <ul
+        class="-mt-5 flex flex-col divide-y border-b pl-0 sm:pl-6"
+        aria-label={m.account_notif_alerts_list()}
+      >
         {#each ALERTS as alert (alert.key)}
           {@render toggleRow(
-            alert.label,
-            alert.description,
+            alert.label(),
+            alert.description(),
             draft[alert.key],
             (v) => setAlert(alert.key, v),
             !draft.emailNotifications,
@@ -253,13 +255,13 @@
 
   <SettingsSection
     id="marketing"
-    title="News and offers"
-    description="Product updates and offers from us. Changing this also updates your marketing consent."
+    title={m.account_notif_marketing_title()}
+    description={m.account_notif_marketing_description()}
   >
     {#if consentSection.current.status === 'error'}
       <ErrorState
         level={3}
-        title="Couldn’t load your marketing choice"
+        title={m.account_notif_marketing_failed()}
         message={consentSection.current.error.message}
         onRetry={() => consent.refetch()}
         retrying={consent.isFetching}
@@ -269,8 +271,8 @@
     {:else}
       <ul class="flex flex-col divide-y border-y">
         {@render toggleRow(
-          'Product news and offers',
-          'Occasional product updates and offers.',
+          m.account_notif_marketing_label(),
+          m.account_notif_marketing_row(),
           marketing,
           (v) => (marketing = v),
         )}
@@ -283,14 +285,16 @@
   >
     <p class="mr-auto text-sm text-muted-foreground" aria-live="polite">
       {#if !canSave && (prefsSection.current.status === 'error' || consentSection.current.status === 'error')}
-        Saving is off until your settings load.
+        {m.account_notif_save_off()}
       {:else if dirty}
-        You have unsaved changes.
+        {m.account_notif_unsaved()}
       {/if}
     </p>
-    {#if dirty}<Button variant="ghost" onclick={discard} disabled={saving}>Discard</Button>{/if}
+    {#if dirty}<Button variant="ghost" onclick={discard} disabled={saving}
+        >{m.common_discard()}</Button
+      >{/if}
     <Button type="submit" loading={saving} disabled={!canSave}
-      >{saving ? 'Saving…' : 'Save changes'}</Button
+      >{saving ? m.common_saving() : m.account_save_changes()}</Button
     >
   </div>
 </form>

@@ -1,6 +1,7 @@
 import { denominationsFor } from '@ocopus/domain/browser';
 import type { DrawerTotals } from '@ocopus/client-core';
 import type { LedgerRow } from '@ocopus/ui';
+import { m } from '@ocopus/i18n/messages';
 import { minus, money, signed } from './format';
 
 /**
@@ -10,16 +11,16 @@ import { minus, money, signed } from './format';
  */
 export function ledgerRows(t: DrawerTotals, currency: string): LedgerRow[] {
   return [
-    { id: 'opening', label: 'Opening float', amount: money(t.openingAmount, currency) },
+    { id: 'opening', label: m.finance_ledger_opening(), amount: money(t.openingAmount, currency) },
     {
       id: 'sales',
-      label: 'Cash sales',
+      label: m.finance_ledger_cash_sales(),
       count: String(t.salesCount),
       amount: signed(t.salesTotal, currency),
     },
     {
       id: 'refunds',
-      label: 'Cash refunds',
+      label: m.finance_ledger_cash_refunds(),
       count: String(t.refundsCount),
       amount: t.refundsTotal > 0 ? minus(t.refundsTotal, currency) : money(0, currency),
     },
@@ -27,7 +28,7 @@ export function ledgerRows(t: DrawerTotals, currency: string): LedgerRow[] {
       ? [
           {
             id: 'payouts',
-            label: 'Paid out',
+            label: m.finance_ledger_paid_out(),
             count: String(t.payoutsCount),
             amount: minus(t.payoutsTotal, currency),
           },
@@ -37,7 +38,7 @@ export function ledgerRows(t: DrawerTotals, currency: string): LedgerRow[] {
       ? [
           {
             id: 'adjustments',
-            label: 'Adjustments',
+            label: m.finance_ledger_adjustments(),
             count: String(t.adjustmentsCount),
             amount: signed(t.adjustmentsTotal, currency),
           },
@@ -57,7 +58,9 @@ export function countLines(
     .filter((d) => (denominations[d.key] ?? 0) > 0)
     .map((d) => ({
       key: d.key,
-      label: `${money(d.value, currency).replace(/\.00$/, '')} ${d.kind === 'coin' ? 'coin' : 'note'}`,
+      label: (d.kind === 'coin' ? m.finance_denom_coin : m.finance_denom_note)({
+        value: money(d.value, currency).replace(/\.00$/, ''),
+      }),
       count: denominations[d.key] ?? 0,
       amount: money(d.value * (denominations[d.key] ?? 0), currency),
     }));

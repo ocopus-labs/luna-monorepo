@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     ApiError,
     changeBusinessType,
@@ -18,13 +19,10 @@
     FREE_PICK_LIMIT,
     FREE_PICK_SLUGS,
     LAUNCH_CONFIG,
-    TIER_LABELS as TIER,
     featureGranted,
-    getBusinessTypeConfig,
     getDependencies,
     getDependents,
     getFeatureBySlug,
-    getFeatureLabel,
     getFeatureTypeConfig,
   } from '@ocopus/domain/browser';
   import {
@@ -48,7 +46,15 @@
   import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import { FEATURES_OWNERS } from '$lib/settings/access';
-  import { PICK_SLUGS, pickList } from '$lib/billing/plan-features';
+  import { PICK_SLUGS } from '$lib/billing/plan-features';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
+  import {
+    businessTypeLabel,
+    featureDescription,
+    featureLabel,
+    tierLabel,
+  } from '$lib/settings/feature-labels';
   import SectionError from '$lib/settings/SectionError.svelte';
   import AssistantSettings from '$lib/settings/AssistantSettings.svelte';
 
@@ -73,13 +79,17 @@
   }));
 
   const HIDDEN = new Set<string>([...LAUNCH_CONFIG.deferredFeatures, 'delivery']);
-  const label = (slug: string) => getFeatureLabel(slug, ws.type);
+  const label = (slug: string) => featureLabel(slug, ws.type);
   const list = (slugs: readonly string[]) => slugs.map(label).join(', ');
+  /** "coupons, reservations, expenses": the Free picks, as a sentence reads them. */
+  const pickList = () => PICK_SLUGS.map((s) => label(s).toLowerCase()).join(', ');
 
   const view = $derived(features.data ?? null);
   const enabled = $derived(new Set(view?.enabledFeatures ?? []));
   const core = $derived((view?.coreFeatures ?? []).filter((s) => !HIDDEN.has(s)));
-  const optional = $derived((view?.available ?? []).filter((f) => !f.isCore && !HIDDEN.has(f.slug)));
+  const optional = $derived(
+    (view?.available ?? []).filter((f) => !f.isCore && !HIDDEN.has(f.slug)),
+  );
   // Plan-only features (full analytics) have no switch: the plan grants them.
   const planOnly = FEATURE_REGISTRY.filter((f) => f.planOnly && !HIDDEN.has(f.slug));
   const included = $derived(
@@ -96,7 +106,16 @@
     ]
       .flatMap((s) => {
         const f = getFeatureBySlug(s);
-        return f ? [{ slug: s, label: label(s), description: f.description, tier: f.minimumTier }] : [];
+        return f
+          ? [
+              {
+                slug: s,
+                label: label(s),
+                description: featureDescription(s, f.description),
+                tier: f.minimumTier,
+              },
+            ]
+          : [];
       })
       .sort((a, b) => FEATURE_TIERS.indexOf(a.tier) - FEATURE_TIERS.indexOf(b.tier));
   });
@@ -104,18 +123,22 @@
   /** On Free only the picks count (plans v2); paid plans have no limit. */
   const isPick = (slug: string) => free && FREE_PICK_SLUGS.includes(slug);
   const picksOn = $derived(PICK_SLUGS.filter((s) => enabled.has(s)));
-  const pickLimit = $derived(view?.extraSlots && view.extraSlots < 999 ? view.extraSlots : FREE_PICK_LIMIT);
+  const pickLimit = $derived(
+    view?.extraSlots && view.extraSlots < 999 ? view.extraSlots : FREE_PICK_LIMIT,
+  );
   const picksUsed = $derived(view?.extraSlotsUsed ?? picksOn.length);
   const slotsFull = $derived(!!view && free && picksUsed >= pickLimit);
   const billingHref = $derived(`${ws.base}/billing`);
 
-  const sentence = (d: string) => (d.trim() && !/[.!?]$/.test(d.trim()) ? `${d.trim()}.` : d.trim());
+  /** A description as a sentence: the UI language's full stop when it has none. */
+  const stop = (d: string) => (d && !/[.!?।]$/.test(d) ? `${d}${m.settings_full_stop()}` : d);
+  const sentence = (d: string) => stop(d.trim());
 
-  function describe(f: { description: string; dependsOn: readonly string[] }) {
-    const d = f.description.trim();
-    const bits = [d && !/[.!?]$/.test(d) ? `${d}.` : d];
+  function describe(f: { slug: string; description: string; dependsOn: readonly string[] }) {
+    const d = featureDescription(f.slug, f.description).trim();
+    const bits = [stop(d)];
     const deps = f.dependsOn.filter((d) => !HIDDEN.has(d));
-    if (deps.length) bits.push(`Needs ${list(deps)}.`);
+    if (deps.length) bits.push(m.settings_features_needs({ list: list(deps) }));
     return bits.filter(Boolean).join(' ');
   }
 
@@ -144,13 +167,17 @@
   const swapOptions = $derived(
     pending
       ? (view?.enabledFeatures ?? [])
-          .filter((s) => isPick(s) && s !== pending!.slug && !getDependencies(pending!.slug).includes(s))
+          .filter(
+            (s) => isPick(s) && s !== pending!.slug && !getDependencies(pending!.slug).includes(s),
+          )
           .map((s) => {
             const dependents = getDependents(s).filter((d) => enabled.has(d));
             return {
               value: s,
               label: label(s),
-              description: dependents.length ? `Also turns off ${list(dependents)}` : undefined,
+              description: dependents.length
+                ? m.settings_features_also_turns_off_short({ list: list(dependents) })
+                : undefined,
             };
           })
       : [],
@@ -158,8 +185,11 @@
 
   function ask(slug: string, enable: boolean) {
     if (!canToggle) return;
-    const needed = enable ? [slug, ...getDependencies(slug).filter((d) => !enabled.has(d))].filter(isPick).length : 0;
-    const mode = enable && free && needed > 0 && picksUsed + needed > pickLimit ? 'swap' : 'confirm';
+    const needed = enable
+      ? [slug, ...getDependencies(slug).filter((d) => !enabled.has(d))].filter(isPick).length
+      : 0;
+    const mode =
+      enable && free && needed > 0 && picksUsed + needed > pickLimit ? 'swap' : 'confirm';
     pending = { slug, enable, swapFor: '', mode, message: null };
     dialogOpen = true;
   }
@@ -177,10 +207,13 @@
       const on = change.enabled.map(label);
       const off = change.disabled.map(label);
       toast.success(
-        [on.length ? `Turned on ${on.join(', ')}` : '', off.length ? `turned off ${off.join(', ')}` : '']
-          .filter(Boolean)
-          .join('; ')
-          .replace(/^t/, 'T') || 'Features updated',
+        on.length && off.length
+          ? m.settings_features_toast_both({ on: on.join(', '), off: off.join(', ') })
+          : on.length
+            ? m.settings_features_toast_on({ list: on.join(', ') })
+            : off.length
+              ? m.settings_features_toast_off({ list: off.join(', ') })
+              : m.settings_features_updated(),
       );
       await ws.queryClient.invalidateQueries({ queryKey: settingsKeys.features(ws.businessId) });
       await ws.refreshContext();
@@ -188,7 +221,7 @@
       const code = error instanceof ApiError ? error.code : undefined;
       if (code === 'FEATURE_SLOTS_EXHAUSTED' && pending.enable && pending.mode !== 'swap') {
         pending.mode = 'swap';
-        pending.message = `Both Free picks are in use. Choose one to replace.`;
+        pending.message = m.settings_features_picks_full_choose();
       } else if (code === 'PLAN_FEATURE_REQUIRED' || code === 'FEATURE_NOT_IN_PLAN') {
         pending.mode = 'plan';
         pending.message = planMessage(pending.slug);
@@ -207,24 +240,25 @@
   /** Why a feature can't be switched on here: the tier that has it. */
   function planMessage(slug: string): string {
     const def = getFeatureBySlug(slug);
-    const tierName = def ? TIER[def.minimumTier] : 'a higher plan';
+    const tier = def ? tierLabel(def.minimumTier) : m.settings_features_higher_plan();
     return access.isOwner
-      ? `${label(slug)} is part of ${tierName} and above. Compare the plans to add it.`
-      : `${label(slug)} is part of ${tierName} and above. Ask the owner to upgrade.`;
+      ? m.settings_features_plan_owner({ feature: label(slug), tier })
+      : m.settings_features_plan_other({ feature: label(slug), tier });
   }
 
   const dialogTitle = $derived.by(() => {
     if (!pending) return '';
     const name = label(pending.slug);
-    if (pending.mode === 'swap') return `Swap a feature for ${name}`;
-    if (pending.mode === 'plan') return `${name} isn't on your plan`;
-    return pending.enable ? `Turn on ${name}?` : `Turn off ${name}?`;
+    if (pending.mode === 'swap') return m.settings_features_swap_title({ name });
+    if (pending.mode === 'plan') return m.settings_layout_plan_title({ section: name });
+    return pending.enable
+      ? m.settings_features_turn_on_q({ name })
+      : m.settings_features_turn_off_q({ name });
   });
 
   // ── Business type ─────────────────────────────────────────────────────
   type LaunchType = (typeof LAUNCH_CONFIG.launchBusinessTypes)[number];
-  const typeLabel = (t: string) =>
-    getBusinessTypeConfig(t as LaunchType)?.label ?? t.replace(/_/g, ' ');
+  const typeLabel = (t: LaunchType | string) => businessTypeLabel(t);
   const typeOptions = $derived(
     LAUNCH_CONFIG.launchBusinessTypes
       .filter((t) => t !== ws.type)
@@ -237,7 +271,9 @@
   let typeOpen = $state(false);
   let typed = $state('');
   let changing = $state(false);
-  const typePhrase = $derived(newType ? `Change to ${typeLabel(newType)}` : '');
+  const typePhrase = $derived(
+    newType ? m.settings_features_change_to_type({ type: typeLabel(newType) }) : '',
+  );
 
   async function startTypeChange() {
     if (!newType) return;
@@ -260,7 +296,9 @@
     try {
       await changeBusinessType(ws.client, ws.businessId, newType);
       typeOpen = false;
-      toast.success(`${ws.name} is now a ${typeLabel(newType).toLowerCase()}`);
+      toast.success(
+        m.settings_features_type_changed({ name: ws.name, type: typeLabel(newType).toLowerCase() }),
+      );
       const target = `/${encodeURIComponent(newType)}/${encodeURIComponent(ws.slug)}/settings/features`;
       await ws.refreshContext();
       await goto(target, { replaceState: true });
@@ -277,13 +315,17 @@
   );
 </script>
 
-<svelte:head><title>Features · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title
+    >{m.settings_head({ section: m.settings_rail_features(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
+>
 
-<PageHeader title="Features" lead="Turn on what {ws.name} runs. The app's menu follows straight away." />
+<PageHeader title={m.settings_rail_features()} lead={m.settings_features_lead({ name: ws.name })} />
 
 {#if features.isError}
   <SectionError
-    what="features"
+    what={m.settings_features_noun()}
     message={toPresentedError(features.error).message}
     onRetry={() => features.refetch()}
     retrying={features.isFetching}
@@ -293,11 +335,13 @@
 {:else}
   {#if view.graceActive}
     <div class="mb-8">
-      <Alert tone="warning" title="Some features are read-only">
-        Features your plan no longer includes are read-only until {graceDate}, then they turn off.
-        {access.isOwner ? 'Choose a plan to keep them.' : 'Ask the owner to choose a plan to keep them.'}
+      <Alert tone="warning" title={m.settings_features_grace_title()}>
+        {m.settings_features_grace_body({ date: graceDate ?? '' })}
+        {access.isOwner ? m.settings_features_grace_owner() : m.settings_features_grace_other()}
         {#snippet actions()}
-          {#if access.isOwner}<Button variant="outline" size="sm" href={billingHref}>See plans</Button>{/if}
+          {#if access.isOwner}<Button variant="outline" size="sm" href={billingHref}
+              >{m.settings_see_plans()}</Button
+            >{/if}
         {/snippet}
       </Alert>
     </div>
@@ -305,17 +349,18 @@
 
   <SettingsBlock
     id="plan"
-    title="Your plan"
+    title={m.settings_features_your_plan()}
     description={free
-      ? `Core features are always on. Free includes ${pickLimit} of ${pickList(ws.type)}: your picks.`
-      : 'Core features are always on, and every extra on your plan has no limit.'}
+      ? m.settings_features_plan_desc_free({ count: pickLimit, picks: pickList() })
+      : m.settings_features_plan_desc_paid()}
   >
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <Badge tone="primary">{TIER[view.tier]}</Badge>
+      <Badge tone="primary">{tierLabel(view.tier)}</Badge>
       {#if free}
         <p class="text-sm text-foreground tabular-nums" data-testid="feature-slots">
-          <span class="font-medium">{picksUsed} of {pickLimit} picks used</span><span
-            class="text-muted-foreground"
+          <span class="font-medium"
+            >{m.settings_features_picks_used({ used: picksUsed, limit: pickLimit })}</span
+          ><span class="text-muted-foreground"
             >{picksOn.length ? `: ${list(picksOn).toLowerCase()}` : ''}</span
           >
         </p>
@@ -323,29 +368,33 @@
           <a
             href={billingHref}
             class="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
-            >Starter has all three</a
+            >{m.settings_features_starter_all()}</a
           >
         {/if}
       {:else}
-        <p class="text-sm text-muted-foreground">No limit on extras.</p>
+        <p class="text-sm text-muted-foreground">{m.settings_features_no_limit()}</p>
       {/if}
     </div>
     <div class="flex flex-col gap-1">
-      <p class="text-sm font-medium text-foreground">Always on</p>
+      <p class="text-sm font-medium text-foreground">{m.settings_features_always_on()}</p>
       <p class="text-sm text-muted-foreground">{list([...core, ...included])}</p>
     </div>
     {#if !canToggle}<ReadOnlyNote text={FEATURES_OWNERS} />{/if}
   </SettingsBlock>
 
-  <SettingsBlock id="extras" title="Extras">
+  <SettingsBlock id="extras" title={m.settings_features_extras()}>
     <ul class="flex flex-col divide-y border-y" data-testid="feature-list">
       {#each optional as f (f.slug)}
         {@const on = enabled.has(f.slug)}
         <li class="flex items-start justify-between gap-6 py-4" data-feature={f.slug}>
           <div class="flex min-w-0 flex-col gap-0.5">
             <span class="flex flex-wrap items-center gap-2">
-              <span class="text-sm font-medium text-foreground" id="feature-{f.slug}">{label(f.slug)}</span>
-              {#if isPick(f.slug)}<Badge tone={on ? 'primary' : 'neutral'}>{on ? 'Your pick' : 'Free pick'}</Badge>{/if}
+              <span class="text-sm font-medium text-foreground" id="feature-{f.slug}"
+                >{label(f.slug)}</span
+              >
+              {#if isPick(f.slug)}<Badge tone={on ? 'primary' : 'neutral'}
+                  >{on ? m.settings_features_your_pick() : m.settings_features_free_pick()}</Badge
+                >{/if}
             </span>
             <span class="text-sm leading-6 text-pretty text-muted-foreground">{describe(f)}</span>
           </div>
@@ -356,7 +405,9 @@
               class="mt-0.5"
             />
           {:else}
-            <Badge tone={on ? 'success' : 'neutral'}>{on ? 'On' : 'Off'}</Badge>
+            <Badge tone={on ? 'success' : 'neutral'}
+              >{on ? m.settings_on() : m.settings_off()}</Badge
+            >
           {/if}
         </li>
       {/each}
@@ -366,17 +417,18 @@
             <span class="flex flex-wrap items-center gap-2">
               <Icon name="lock" size={16} class="shrink-0 text-muted-foreground" />
               <span class="text-sm font-medium text-foreground">{f.label}</span>
-              <Badge tone="outline">{TIER[f.tier]}</Badge>
+              <Badge tone="outline">{tierLabel(f.tier)}</Badge>
             </span>
             <span class="text-sm leading-6 text-pretty text-muted-foreground"
-              >{sentence(f.description)} {access.isOwner
-                ? `Part of ${TIER[f.tier]} and above.`
-                : `Part of ${TIER[f.tier]} and above. Ask the owner to upgrade.`}</span
+              >{sentence(f.description)}
+              {access.isOwner
+                ? m.settings_features_part_of({ tier: tierLabel(f.tier) })
+                : m.settings_features_part_of_ask({ tier: tierLabel(f.tier) })}</span
             >
           </div>
           {#if access.isOwner}
             <Button variant="ghost" size="sm" href={billingHref} class="shrink-0"
-              >See plans</Button
+              >{m.settings_see_plans()}</Button
             >
           {/if}
         </li>
@@ -384,7 +436,7 @@
     </ul>
     {#if slotsFull && canToggle}
       <p class="text-sm text-muted-foreground">
-        Both Free picks are in use. Turning on the third lets you swap it for one you have.
+        {m.settings_features_picks_full_hint()}
       </p>
     {/if}
   </SettingsBlock>
@@ -397,20 +449,28 @@
   {#if access.typeChange}
     <SettingsBlock
       id="business-type"
-      title="Business type"
-      description="Decides which features are offered. Features the new type doesn't offer are turned off."
+      title={m.settings_general_type()}
+      description={m.settings_features_type_desc()}
     >
-      <p class="text-sm text-foreground">Currently: {typeLabel(ws.type)}</p>
+      <p class="text-sm text-foreground">
+        {m.settings_features_currently({ type: typeLabel(ws.type) })}
+      </p>
       <div class="flex flex-wrap items-end gap-3">
         <Field.Root class="w-full max-w-xs">
-          <Field.Label>Change to</Field.Label>
-          <Select options={typeOptions} placeholder="Choose a type" bind:value={newType} />
+          <Field.Label>{m.settings_features_change_to()}</Field.Label>
+          <Select
+            options={typeOptions}
+            placeholder={m.settings_features_choose_type()}
+            bind:value={newType}
+          />
         </Field.Root>
         <Button variant="outline" disabled={!newType} loading={previewing} onclick={startTypeChange}
-          >Preview the change</Button
+          >{m.settings_features_preview_change()}</Button
         >
       </div>
-      {#if typeError}<p class="text-sm font-medium text-destructive" role="alert">{typeError}</p>{/if}
+      {#if typeError}<p class="text-sm font-medium text-destructive" role="alert">
+          {typeError}
+        </p>{/if}
     </SettingsBlock>
   {/if}
 {/if}
@@ -419,12 +479,12 @@
   bind:open={dialogOpen}
   title={dialogTitle}
   confirmLabel={pending?.mode === 'swap'
-    ? 'Swap'
+    ? m.settings_features_swap()
     : pending?.mode === 'plan'
-      ? 'Close'
+      ? m.common_close()
       : pending?.enable
-        ? 'Turn on'
-        : 'Turn off'}
+        ? m.settings_features_turn_on()
+        : m.settings_features_turn_off()}
   tone={pending && !pending.enable ? 'destructive' : 'primary'}
   {busy}
   confirmDisabled={pending?.mode === 'swap' && !pending.swapFor}
@@ -435,40 +495,52 @@
     <div class="flex flex-col gap-3 text-sm leading-6 text-foreground">
       {#if pending.mode === 'swap'}
         <p class="text-muted-foreground">
-          Free includes {pickLimit} of {pickList(ws.type)}, and both picks are in use. Choose one to turn
-          off; both changes happen together. Starter has all three.
+          {m.settings_features_swap_body({ count: pickLimit, picks: pickList() })}
         </p>
         {#if swapOptions.length}
           <RadioGroup
             options={swapOptions}
             bind:value={pending.swapFor}
-            aria-label="Feature to replace"
+            aria-label={m.settings_features_replace_label()}
           />
         {:else}
-          <p>Nothing can be swapped out for this one.</p>
+          <p>{m.settings_features_nothing_swap()}</p>
         {/if}
       {:else if pending.mode === 'plan'}
         <p>{pending.message}</p>
-        {#if access.isOwner}<Button variant="outline" size="sm" href={billingHref}>See plans</Button>{/if}
+        {#if access.isOwner}<Button variant="outline" size="sm" href={billingHref}
+            >{m.settings_see_plans()}</Button
+          >{/if}
       {:else if pending.enable}
         {#if turnsOn.length}
-          <p>This also turns on <strong>{list(turnsOn)}</strong>.</p>
+          <p>
+            <RichText text={m.settings_features_also_on({ list: slot('list') })}
+              >{#snippet part()}<strong>{list(turnsOn)}</strong>{/snippet}</RichText
+            >
+          </p>
         {/if}
         {#if free && slotsNeeded > 0}
           <p class="text-muted-foreground">
-            Uses {slotsNeeded === 1 ? 'one' : slotsNeeded} of your Free picks ({picksUsed + slotsNeeded} of
-            {pickLimit}).
+            {m.settings_features_uses_picks({
+              count: slotsNeeded,
+              after: picksUsed + slotsNeeded,
+              limit: pickLimit,
+            })}
           </p>
         {/if}
         {#if !turnsOn.length && !(free && slotsNeeded > 0)}
-          <p class="text-muted-foreground">It appears in the menu for everyone who can use it.</p>
+          <p class="text-muted-foreground">{m.settings_features_appears()}</p>
         {/if}
       {:else}
         {#if turnsOff.length}
-          <p>This also turns off <strong>{list(turnsOff)}</strong>, which need it.</p>
+          <p>
+            <RichText text={m.settings_features_also_off({ list: slot('list') })}
+              >{#snippet part()}<strong>{list(turnsOff)}</strong>{/snippet}</RichText
+            >
+          </p>
         {/if}
         <p class="text-muted-foreground">
-          Its pages leave the menu. Nothing is deleted; turning it back on brings it all back.
+          {m.settings_features_leaves_menu()}
         </p>
       {/if}
       {#if pending.message && pending.mode !== 'plan'}
@@ -480,8 +552,8 @@
 
 <ConfirmDialog
   bind:open={typeOpen}
-  title={typePhrase ? `${typePhrase}?` : 'Change business type?'}
-  confirmLabel={typePhrase || 'Change'}
+  title={typePhrase ? `${typePhrase}?` : m.settings_features_change_type_q()}
+  confirmLabel={typePhrase || m.settings_features_change()}
   tone="destructive"
   busy={changing}
   confirmDisabled={typed.trim() !== typePhrase}
@@ -490,17 +562,31 @@
   {#if preview}
     <div class="flex flex-col gap-3 text-sm leading-6">
       {#if preview.willBeDisabled.length}
-        <p>Turns off: <strong>{preview.willBeDisabled.map((f) => label(f.slug)).join(', ')}</strong></p>
+        <p>
+          <RichText text={m.settings_features_turns_off_list({ list: slot('list') })}
+            >{#snippet part()}<strong
+                >{preview!.willBeDisabled.map((f) => label(f.slug)).join(', ')}</strong
+              >{/snippet}</RichText
+          >
+        </p>
       {/if}
       {#if preview.willBeAdded.length}
-        <p>Turns on: <strong>{preview.willBeAdded.map((f) => label(f.slug)).join(', ')}</strong></p>
+        <p>
+          <RichText text={m.settings_features_turns_on_list({ list: slot('list') })}
+            >{#snippet part()}<strong
+                >{preview!.willBeAdded.map((f) => label(f.slug)).join(', ')}</strong
+              >{/snippet}</RichText
+          >
+        </p>
       {/if}
       {#if !preview.willBeDisabled.length && !preview.willBeAdded.length}
-        <p class="text-muted-foreground">No features change.</p>
+        <p class="text-muted-foreground">{m.settings_features_no_change()}</p>
       {/if}
-      <p class="text-muted-foreground">Free picks for this type: {preview.newSlotLimit}.</p>
+      <p class="text-muted-foreground">
+        {m.settings_features_type_picks({ count: preview.newSlotLimit })}
+      </p>
       <Field.Root>
-        <Field.Label>Type “{typePhrase}” to confirm</Field.Label>
+        <Field.Label>{m.settings_features_type_confirm({ phrase: typePhrase })}</Field.Label>
         <Input bind:value={typed} autocomplete="off" />
       </Field.Root>
     </div>

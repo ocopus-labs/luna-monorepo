@@ -9,9 +9,17 @@
     isValidPeriod,
     periodLabel,
     stepPeriod,
+    uiDateLocale,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { EmptyState, ErrorState, FigureStrip, PeriodStepper, Skeleton, type Figure } from '@ocopus/ui';
+  import {
+    EmptyState,
+    ErrorState,
+    FigureStrip,
+    PeriodStepper,
+    Skeleton,
+    type Figure,
+  } from '@ocopus/ui';
   import { BarChart } from '@ocopus/ui/charts';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
@@ -22,6 +30,7 @@
   import CategoryBreakdown from '$lib/finance/expenses/CategoryBreakdown.svelte';
   import { setQuery } from '$lib/finance/expenses/url';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Expenses over a range (finance-brief §5.3, FIN-FR-40): presets 7 / 30 /
@@ -34,12 +43,12 @@
   const access = $derived(data.expenses);
   const client = browserStaffClient();
 
-  const PRESETS = [
-    { id: '7d', label: 'Last 7 days', days: 7 },
-    { id: '30d', label: 'Last 30 days', days: 30 },
-    { id: '90d', label: 'Last 90 days', days: 90 },
-    { id: '1y', label: 'Last 12 months', days: 365 },
-  ] as const;
+  const PRESETS = $derived([
+    { id: '7d', label: m.finance_preset_7d(), days: 7 },
+    { id: '30d', label: m.finance_preset_30d(), days: 30 },
+    { id: '90d', label: m.finance_preset_90d(), days: 90 },
+    { id: '1y', label: m.finance_preset_1y(), days: 365 },
+  ] as const);
 
   const today = $derived(p ? dateKey(Date.now(), { timeZone: p.timezone }) : '');
   const params = $derived(page.url.searchParams);
@@ -50,7 +59,8 @@
     return { from: today ? addDays(today, -89) : '', to: today };
   });
   const activePreset = $derived(
-    PRESETS.find((x) => range.to === today && range.from === addDays(today, -(x.days - 1)))?.id ?? null,
+    PRESETS.find((x) => range.to === today && range.from === addDays(today, -(x.days - 1)))?.id ??
+      null,
   );
   const label = $derived(
     activePreset
@@ -71,36 +81,44 @@
 
   const lead = $derived<Figure>({
     id: 'spent',
-    label: 'Spent',
-    title: 'Pending + approved + paid. Rejected spend never counts.',
+    label: m.finance_fig_spent(),
+    title: m.finance_fig_spent_title(),
     value: s ? money(s.totalAmount, cur) : null,
     hint: label,
   });
   const figures = $derived<Figure[]>([
     {
       id: 'pending',
-      label: 'Pending',
+      label: m.finance_expense_status_pending(),
       value: s ? money(s.pendingAmount, cur) : null,
-      hint: s ? `${s.counts.pending} waiting` : null,
+      hint: s ? m.finance_fig_waiting({ count: s.counts.pending }) : null,
       pending: !!s && s.pendingAmount > 0,
     },
-    { id: 'approved', label: 'Approved', value: s ? money(s.approvedAmount, cur) : null },
-    { id: 'paid', label: 'Paid', value: s ? money(s.paidAmount, cur) : null },
+    {
+      id: 'approved',
+      label: m.finance_expense_status_approved(),
+      value: s ? money(s.approvedAmount, cur) : null,
+    },
+    {
+      id: 'paid',
+      label: m.finance_expense_status_paid(),
+      value: s ? money(s.paidAmount, cur) : null,
+    },
     {
       id: 'rejected',
-      label: 'Rejected',
+      label: m.finance_expense_status_rejected(),
       value: s ? money(s.rejectedAmount, cur) : null,
-      hint: 'not counted',
+      hint: m.finance_fig_not_counted(),
       tone: 'muted',
     },
   ]);
 
-  const monthName = (m: string, long = false) =>
-    new Intl.DateTimeFormat('en-IN', {
+  const monthName = (ym: string, long = false) =>
+    new Intl.DateTimeFormat(uiDateLocale(), {
       timeZone: 'UTC',
       month: long ? 'long' : 'short',
       ...(long ? { year: 'numeric' } : {}),
-    }).format(new Date(`${m}-01T00:00:00Z`));
+    }).format(new Date(`${ym}-01T00:00:00Z`));
   const compact = (n: number) =>
     formatMoney(n, cur).replace(/\.00$/, '').length > 8
       ? new Intl.NumberFormat('en-IN', {
@@ -112,15 +130,15 @@
       : formatMoney(n, cur).replace(/\.00$/, '');
 
   const trend = $derived(
-    (s?.monthlyTrend ?? []).map((m) => ({
-      id: m.month,
-      label: monthName(m.month),
-      longLabel: monthName(m.month, true),
-      values: { paid: m.paidAmount, approved: m.approvedAmount, pending: m.pendingAmount },
+    (s?.monthlyTrend ?? []).map((t) => ({
+      id: t.month,
+      label: monthName(t.month),
+      longLabel: monthName(t.month, true),
+      values: { paid: t.paidAmount, approved: t.approvedAmount, pending: t.pendingAmount },
       display: {
-        paid: money(m.paidAmount, cur),
-        approved: money(m.approvedAmount, cur),
-        pending: money(m.pendingAmount, cur),
+        paid: money(t.paidAmount, cur),
+        approved: money(t.approvedAmount, cur),
+        pending: money(t.pendingAmount, cur),
       },
     })),
   );
@@ -139,7 +157,7 @@
   current="range"
   {today}
   defaultDate={today}
-  lead="Spend over a stretch of time, by category and month."
+  lead={m.finance_range_lead()}
   {exportHref}
 >
   {#snippet controls()}
@@ -162,7 +180,13 @@
         }}
         onPreset={(id) => {
           const x = PRESETS.find((y) => y.id === id);
-          if (x) setQuery(page.url, id === '90d' ? { from: null, to: null } : { from: addDays(today, -(x.days - 1)), to: today });
+          if (x)
+            setQuery(
+              page.url,
+              id === '90d'
+                ? { from: null, to: null }
+                : { from: addDays(today, -(x.days - 1)), to: today },
+            );
         }}
         onCustom={(from, to) => setQuery(page.url, { from, to })}
       />
@@ -170,26 +194,49 @@
   {/snippet}
 
   {#if summary.isError && !summary.data}
-    <ErrorState title="Couldn’t load the range" message={summary.error.message} onRetry={() => summary.refetch()} class="items-start text-left" />
+    <ErrorState
+      title={m.finance_range_error()}
+      message={summary.error.message}
+      onRetry={() => summary.refetch()}
+      class="items-start text-left"
+    />
   {:else}
-    <FigureStrip label="Expenses, {label}" caption={periodLabel(range, today || range.to)} loading={summary.isPending} {lead} {figures} />
+    <FigureStrip
+      label={m.finance_expenses_on({ period: label })}
+      caption={periodLabel(range, today || range.to)}
+      loading={summary.isPending}
+      {lead}
+      {figures}
+    />
   {/if}
 
   <section aria-labelledby="trend-h" class="flex flex-col gap-3">
-    <h2 id="trend-h" class="text-[0.9375rem] font-semibold text-foreground">By month</h2>
+    <h2 id="trend-h" class="text-[0.9375rem] font-semibold text-foreground">
+      {m.finance_by_month()}
+    </h2>
     {#if summary.isPending}
       <Skeleton class="h-56 w-full rounded-lg" />
     {:else if s && trend.length === 0}
-      <EmptyState icon="receipts" align="start" title="No spend in this range" description="Try a longer range." />
+      <EmptyState
+        icon="receipts"
+        align="start"
+        title={m.finance_range_empty()}
+        description={m.finance_range_empty_desc()}
+      />
     {:else if s}
       <BarChart
-        label="Spend by month, {label}"
+        label={m.finance_spend_by_month({ period: label })}
         data={trend}
         stacked
         series={[
-          { key: 'paid', label: 'Paid', tone: 1 },
-          { key: 'approved', label: 'Approved', tone: 3 },
-          { key: 'pending', label: 'Pending', tone: 'warning', pending: true },
+          { key: 'paid', label: m.finance_expense_status_paid(), tone: 1 },
+          { key: 'approved', label: m.finance_expense_status_approved(), tone: 3 },
+          {
+            key: 'pending',
+            label: m.finance_expense_status_pending(),
+            tone: 'warning',
+            pending: true,
+          },
         ]}
         formatTick={compact}
       />
@@ -197,7 +244,7 @@
   </section>
 
   <CategoryBreakdown
-    label="Spend by category, {label}"
+    label={m.finance_spend_by_category({ period: label })}
     summary={summary.data}
     pending={summary.isPending}
     error={summary.error}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import { cn } from '../utils';
 
@@ -36,14 +37,14 @@
   <span class={cn('inline-flex items-center gap-0.5 font-medium tabular-nums', toneClass)}>
     {#if direction === 'up'}
       <Icon name="arrow-up" size={16} />
-      <span class="sr-only">{'Up by '}</span>{amount}
+      <span class="sr-only">{m.ui_delta_up_by()}</span>{amount}
     {:else if direction === 'down'}
       <Icon name="arrow-down" size={16} />
-      <span class="sr-only">{'Down by '}</span>{amount}
+      <span class="sr-only">{m.ui_delta_down_by()}</span>{amount}
     {:else if direction === 'new'}
-      New
+      {m.ui_delta_new()}
     {:else}
-      No change
+      {m.ui_delta_no_change()}
     {/if}
   </span>
   {#if context}<span class="text-muted-foreground">{context}</span>{/if}

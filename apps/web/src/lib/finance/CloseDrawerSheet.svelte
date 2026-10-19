@@ -4,6 +4,7 @@
     closeDrawer,
     toMinorUnits,
     toPresentedError,
+    uiDateLocale,
     type DrawerDeviceWarning,
     type DrawerSessionDetail,
     type PolicyClient,
@@ -27,6 +28,7 @@
     cn,
   } from '@ocopus/ui';
   import { differenceView, money } from './format';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Close the drawer (finance-brief §5.2, FIN-FR-25/-26). Two modes, each
@@ -71,7 +73,7 @@
   const seen = (iso: string | null) => {
     if (!iso) return '';
     try {
-      return new Intl.DateTimeFormat('en-IN', {
+      return new Intl.DateTimeFormat(uiDateLocale(), {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
@@ -150,8 +152,7 @@
   function review() {
     error = null;
     if (countedMinor === null) {
-      error =
-        mode === 'count' ? 'Count at least one note or coin.' : 'Enter the total you counted.';
+      error = mode === 'count' ? m.finance_close_count_error() : m.finance_close_total_error();
       return;
     }
     if (needsNote && !notes.trim()) {
@@ -204,14 +205,16 @@
   <Sheet.Content side="right" class="flex w-[min(30rem,100%)] flex-col gap-0 p-0 max-sm:w-full">
     <header class="flex flex-col gap-1 border-b px-6 pt-6 pb-4">
       <Sheet.Title class="text-[1.25rem] leading-7 font-semibold tracking-tight">
-        {step === 'confirm' ? 'Close the drawer?' : 'Close drawer'}
+        {step === 'confirm' ? m.finance_close_confirm_title() : m.finance_close_title()}
       </Sheet.Title>
       <Sheet.Description class="text-[0.8125rem] text-muted-foreground">
         {#if step === 'confirm'}{blind
-            ? 'Check your count. Closing can’t be undone.'
-            : 'Check the figures. Closing can’t be undone.'}
-        {:else if expectedMinor === null}Count what’s in the drawer. A manager reviews the count.
-        {:else}Expected {money(expectedMinor / 100, currency)} from the ledger.{/if}
+            ? m.finance_close_check_count()
+            : m.finance_close_check_figures()}
+        {:else if expectedMinor === null}{m.finance_close_blind_desc()}
+        {:else}{m.finance_close_expected_desc({
+            amount: money(expectedMinor / 100, currency),
+          })}{/if}
       </Sheet.Description>
     </header>
 
@@ -219,19 +222,19 @@
       <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
         {#if devices.length > 0}
           <div data-drawer-devices>
-            <Alert tone="warning" role="none" title="Some tills may hold offline sales">
+            <Alert tone="warning" role="none" title={m.finance_close_devices_title()}>
               <ul class="mt-1 flex flex-col gap-0.5">
                 {#each devices as d (d.id)}
+                  {@const device = `${d.name}${d.code ? ` (${d.code})` : ''}`}
                   <li>
-                    {d.name}{d.code ? ` (${d.code})` : ''}: {d.reason === 'unsynced'
-                      ? `${d.outboxPending ?? 0} not sent yet`
-                      : `last seen ${seen(d.lastSeenAt)}`}
+                    {d.reason === 'unsynced'
+                      ? m.finance_close_device_unsent({ device, count: d.outboxPending ?? 0 })
+                      : m.finance_close_device_seen({ device, time: seen(d.lastSeenAt) })}
                   </li>
                 {/each}
               </ul>
               <p class="mt-1">
-                Their cash joins this count when they sync. Cash that arrives after you close is
-                added to this session as late cash.
+                {m.finance_close_devices_note()}
               </p>
             </Alert>
           </div>
@@ -242,11 +245,11 @@
             size="touch"
             block
             options={[
-              { value: 'count', label: 'Count notes and coins' },
-              { value: 'total', label: 'Enter total' },
+              { value: 'count', label: m.finance_close_mode_count() },
+              { value: 'total', label: m.finance_close_mode_total() },
             ]}
             onValueChange={(v) => (mode = v === 'total' ? 'total' : 'count')}
-            aria-label="How to count"
+            aria-label={m.finance_close_mode_aria()}
           />
         {/if}
         {#if mode === 'count' && set}
@@ -257,27 +260,29 @@
           />
         {:else}
           <Field.Root required>
-            <Field.Label>Counted total</Field.Label>
+            <Field.Label>{m.finance_close_counted_total()}</Field.Label>
             <MoneyInput bind:value={totalText} {currency} class="h-12 text-lg" />
             {#if !set}<Field.Description
-                >{currency} has no note and coin list, so enter the total.</Field.Description
+                >{m.finance_close_no_denoms({ currency })}</Field.Description
               >{/if}
           </Field.Root>
         {/if}
 
         <Field.Root invalid={noteError && needsNote && !notes.trim()} required={needsNote}>
-          <Field.Label>Notes{needsNote ? '' : ' (optional)'}</Field.Label>
+          <Field.Label
+            >{needsNote ? m.finance_close_notes() : m.finance_close_notes_optional()}</Field.Label
+          >
           <Textarea
             bind:value={notes}
             rows={3}
             maxlength={DRAWER_NOTE_MAX_LENGTH}
-            placeholder="Say what happened (e.g. change given from tips)"
+            placeholder={m.finance_close_notes_placeholder()}
           />
           {#if noteError && needsNote && !notes.trim()}
             <Field.Error
               >{blind
-                ? 'This count needs a note. Say what happened before you close.'
-                : `A difference of ${money(100, currency)} or more needs a note.`}</Field.Error
+                ? m.finance_close_note_needed_blind()
+                : m.finance_close_note_needed({ amount: money(100, currency) })}</Field.Error
             >
           {:else}
             <Field.Description>{notes.length}/{DRAWER_NOTE_MAX_LENGTH}</Field.Description>
@@ -291,7 +296,8 @@
           class="flex flex-wrap items-baseline justify-between gap-2 text-[0.9375rem] tabular-nums"
         >
           <span class="text-muted-foreground"
-            >Counted <span class="font-semibold text-foreground"
+            >{m.finance_close_counted_label()}
+            <span class="font-semibold text-foreground"
               >{countedMinor === null ? '—' : money(countedMinor / 100, currency)}</span
             ></span
           >
@@ -302,8 +308,10 @@
           {/if}
         </p>
         <div class="flex justify-end gap-2">
-          <Button variant="outline" size="touch" onclick={() => (open = false)}>Cancel</Button>
-          <Button size="touch" onclick={review}>Close drawer</Button>
+          <Button variant="outline" size="touch" onclick={() => (open = false)}
+            >{m.common_cancel()}</Button
+          >
+          <Button size="touch" onclick={review}>{m.finance_close_title()}</Button>
         </div>
       </footer>
     {:else}
@@ -311,16 +319,16 @@
         <dl class="divide-y border-y text-[0.9375rem] tabular-nums">
           {#if expectedMinor !== null}
             <div class="flex justify-between py-3">
-              <dt class="text-muted-foreground">Expected</dt>
+              <dt class="text-muted-foreground">{m.finance_close_expected()}</dt>
               <dd class="text-foreground">{money(expectedMinor / 100, currency)}</dd>
             </div>
           {/if}
           <div class="flex justify-between py-3">
-            <dt class="text-muted-foreground">Counted</dt>
+            <dt class="text-muted-foreground">{m.finance_close_counted_label()}</dt>
             <dd class="text-foreground">{money((countedMinor ?? 0) / 100, currency)}</dd>
           </div>
           {#if diff}<div class="flex justify-between py-3">
-              <dt class="font-medium text-foreground">Difference</dt>
+              <dt class="font-medium text-foreground">{m.finance_difference()}</dt>
               <dd
                 class={cn(
                   'inline-flex items-center gap-1 font-semibold',
@@ -333,29 +341,31 @@
         </dl>
         {#if blind && needsNote}
           <Field.Root invalid={noteError && !notes.trim()} required>
-            <Field.Label>Notes</Field.Label>
+            <Field.Label>{m.finance_close_notes()}</Field.Label>
             <Textarea
               bind:value={notes}
               bind:ref={noteRef}
               rows={3}
               maxlength={DRAWER_NOTE_MAX_LENGTH}
-              placeholder="Say what happened (e.g. change given from tips)"
+              placeholder={m.finance_close_notes_placeholder()}
             />
             {#if noteError && !notes.trim()}<Field.Error
-                >This count needs a note. Say what happened before you close.</Field.Error
+                >{m.finance_close_note_needed_blind()}</Field.Error
               >{/if}
           </Field.Root>
         {:else if notes.trim()}
-          <p class="text-[0.875rem] text-muted-foreground">Note: {notes.trim()}</p>
+          <p class="text-[0.875rem] text-muted-foreground">
+            {m.finance_close_note_line({ note: notes.trim() })}
+          </p>
         {/if}
         {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       </div>
       <footer class="flex justify-end gap-2 border-t px-6 py-4">
         <Button bind:ref={cancelRef} variant="outline" size="touch" onclick={() => (step = 'count')}
-          >Back</Button
+          >{m.common_back()}</Button
         >
         <Button size="touch" disabled={busy} onclick={submit}
-          >{busy ? 'Closing…' : 'Close drawer'}</Button
+          >{busy ? m.finance_close_busy() : m.finance_close_title()}</Button
         >
       </footer>
     {/if}

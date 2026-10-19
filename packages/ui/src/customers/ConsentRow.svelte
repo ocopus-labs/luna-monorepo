@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import { cn } from '../utils';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * One marketing-consent line (customers-brief §5.2, Shopify's "Email
@@ -26,12 +27,12 @@
 
   const word = $derived(
     state === 'granted'
-      ? 'Subscribed'
+      ? m.ui_cc_consent_subscribed()
       : state === 'withdrawn'
-        ? 'Withdrawn'
+        ? m.ui_cc_consent_withdrawn()
         : state === 'unsubscribed'
-          ? 'Unsubscribed'
-          : 'No consent',
+          ? m.ui_cc_consent_unsubscribed()
+          : m.ui_cc_consent_none(),
   );
   const dot = $derived(
     state === 'granted'

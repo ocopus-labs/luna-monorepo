@@ -20,6 +20,8 @@
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { browserStaffAuth } from '$lib/session/staff';
   import { setThemeMode, themeMode, type ThemeMode } from '$lib/shell/theme';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import type { PageProps } from './$types';
 
   // PRD 01 AUTH-FR-23/24. The form seeds from the session and follows it
@@ -49,7 +51,7 @@
     try {
       await browserStaffAuth().updateUser({ name: name.value.trim() });
       await invalidate('app:session');
-      toast.success('Name saved');
+      toast.success(m.account_profile_name_saved());
     } catch (error) {
       failure = toPresentedAuthError(error);
     } finally {
@@ -64,26 +66,26 @@
   let mounted = $state(false);
   onMount(() => (mounted = true));
   let theme = $derived<ThemeMode>(mounted ? themeMode() : 'system');
-  const THEME_OPTIONS = [
+  const THEME_OPTIONS = $derived([
     {
       value: 'system',
-      label: 'Match this device',
-      description: 'Light or dark, as your system is set.',
+      label: m.account_profile_theme_system(),
+      description: m.account_profile_theme_system_desc(),
     },
-    { value: 'light', label: 'Light' },
-    { value: 'dark', label: 'Dark' },
-  ];
+    { value: 'light', label: m.account_profile_theme_light() },
+    { value: 'dark', label: m.account_profile_theme_dark() },
+  ]);
 </script>
 
-<svelte:head><title>Profile · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head><title>{m.account_profile_head({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
 <div class="flex flex-col">
-  <PageHeader title="Profile" lead="How you appear to your team, and how this app looks to you." />
+  <PageHeader title={m.account_profile_title()} lead={m.account_profile_lead()} />
 
   <SettingsSection
     id="identity"
-    title="Name and photo"
-    description="Your team sees this on orders, shifts and the activity log."
+    title={m.account_profile_identity()}
+    description={m.account_profile_identity_desc()}
   >
     <form class="flex flex-col gap-5" novalidate onsubmit={saveName}>
       <FormAlert message={failure?.message} />
@@ -97,14 +99,12 @@
             size="xl"
           />
           <p class="max-w-xs text-sm leading-6 text-muted-foreground">
-            {data.user.image
-              ? 'Your photo comes from your Google account.'
-              : 'Your initial stands in for a photo.'}
+            {data.user.image ? m.account_profile_photo_google() : m.account_profile_photo_initial()}
           </p>
         {/if}
       </div>
       <Field.Root required>
-        <Field.Label>Full name</Field.Label>
+        <Field.Label>{m.account_profile_full_name()}</Field.Label>
         <Input
           name="name"
           autocomplete="name"
@@ -116,9 +116,13 @@
         <Field.Error message={name.error} />
       </Field.Root>
       <div class="flex items-center gap-3">
-        <Button type="submit" loading={saving}>{saving ? 'Saving…' : 'Save name'}</Button>
+        <Button type="submit" loading={saving}
+          >{saving ? m.common_saving() : m.account_profile_save_name()}</Button
+        >
         {#if dirty && !saving}
-          <Button variant="ghost" onclick={() => name.reset(data.user.name)}>Discard</Button>
+          <Button variant="ghost" onclick={() => name.reset(data.user.name)}
+            >{m.common_discard()}</Button
+          >
         {/if}
       </div>
     </form>
@@ -126,22 +130,31 @@
 
   <SettingsSection
     id="email"
-    title="Email"
-    description="You sign in with this address, and receipts and alerts go to it."
+    title={m.account_profile_email()}
+    description={m.account_profile_email_desc()}
   >
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
       <span class="text-base font-medium break-all text-foreground">{data.user.email}</span>
       {#if data.user.emailVerified}
-        <Badge tone="success"><Icon name="check-circle" size={16} /> Verified</Badge>
+        <Badge tone="success"
+          ><Icon name="check-circle" size={16} />
+          {m.account_profile_verified()}</Badge
+        >
       {:else}
-        <Badge tone="warning"><Icon name="warning" size={16} /> Not verified</Badge>
+        <Badge tone="warning"
+          ><Icon name="warning" size={16} />
+          {m.account_profile_not_verified()}</Badge
+        >
       {/if}
     </div>
     <p class="text-sm leading-6 text-muted-foreground">
-      To change it, <a
-        class="font-medium text-primary underline-offset-4 hover:underline"
-        href="mailto:{supportEmail}?subject=Change%20my%20sign-in%20email">email {supportEmail}</a
-      > from this address. We check it's you before switching.
+      <RichText text={m.account_profile_email_change({ link: slot('link') })}
+        >{#snippet part()}<a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="mailto:{supportEmail}?subject=Change%20my%20sign-in%20email"
+            >{m.account_profile_email_link({ address: supportEmail })}</a
+          >{/snippet}</RichText
+      >
     </p>
   </SettingsSection>
 
@@ -156,8 +169,8 @@
 
     <SettingsSection
       id="region"
-      title="Time zone and formats"
-      description="How dates and times appear across your account."
+      title={m.account_profile_region()}
+      description={m.account_profile_region_desc()}
     >
       <DisplayPreferences />
     </SettingsSection>
@@ -165,11 +178,11 @@
 
   <SettingsSection
     id="appearance"
-    title="Appearance"
-    description="Saved on this device only, so a shared counter tablet keeps its own setting."
+    title={m.account_profile_appearance()}
+    description={m.account_profile_appearance_desc()}
   >
     <RadioGroup
-      aria-label="Theme"
+      aria-label={m.account_profile_theme()}
       options={THEME_OPTIONS}
       bind:value={
         () => theme,

@@ -1,4 +1,5 @@
 import { ApiError, toPresentedError } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
 import { roleLabel } from './format';
 
 /**
@@ -18,79 +19,82 @@ export function teamErrorMessage(
     };
     switch (failure.code) {
       case 'TEAM_FRANCHISE_OUTRANKS':
-        return 'This person already has a higher franchise role here; they don’t need a separate role.';
+        return m.team_err_franchise_outranks();
       case 'TEAM_ALREADY_MEMBER':
-        return 'Already on the team.';
+        return m.team_err_already_member();
       case 'TEAM_INVITATION_EXISTS':
-        return 'Already invited. Resend the invitation from Pending invites.';
+        return m.team_err_invitation_exists();
       case 'PLAN_LIMIT_REACHED':
         return typeof details.limit === 'number'
-          ? `Team member limit reached (${details.current ?? details.limit}/${details.limit}).`
-          : 'Team member limit reached.';
+          ? m.team_err_limit_count({
+              current: String(details.current ?? details.limit),
+              limit: String(details.limit),
+            })
+          : m.team_err_limit();
       case 'TEAM_ROLE_ESCALATION':
         return options.role
-          ? `You can’t assign the ${roleLabel(options.role)} role.`
-          : 'You can’t assign that role.';
+          ? m.team_err_role_escalation_named({ role: roleLabel(options.role) })
+          : m.team_err_role_escalation();
       case 'TEAM_PERMISSION_ESCALATION': {
         const raw = details.permissions;
         const keys = Array.isArray(raw) ? (raw as string[]) : [];
         const label = options.permissionLabel ?? ((k: string) => k);
         return keys.length
-          ? `You can’t grant: ${keys.map(label).join(', ')}.`
-          : 'You can’t grant access you don’t have yourself.';
+          ? m.team_err_permission_escalation_named({ permissions: keys.map(label).join(', ') })
+          : m.team_err_permission_escalation();
       }
       case 'TEAM_SELF_EDIT':
-        return 'You can’t change your own role or access.';
+        return m.team_err_self_edit();
       case 'TEAM_TARGET_SENIOR':
-        return 'They rank above you here.';
+        return m.team_err_target_senior();
       case 'TEAM_OWNER_REQUIRED':
-        return 'Only an owner can change a manager.';
+        return m.team_err_owner_required();
       case 'TEAM_OWNER_FIXED':
-        return 'An owner has every permission. Change their role to narrow it.';
+        return m.team_err_owner_fixed();
       case 'LAST_OWNER':
-        return 'Add another owner first.';
+        return m.team_err_last_owner();
       case 'TEAM_NO_MEMBERSHIP':
-        return 'Your access here comes from the franchise, so there’s no membership for that.';
+        return m.team_err_no_membership();
       case 'SHIFT_ALREADY_OPEN':
-        return 'You’re already clocked in.';
+        return m.team_err_shift_already_open();
       case 'NO_OPEN_SHIFT':
-        return 'You’re not clocked in.';
+        return m.team_err_no_open_shift();
       case 'CLOCK_SELF_CORRECTION':
-        return 'Ask another manager or an owner to correct your own entry.';
+        return m.team_err_clock_self_correction();
       case 'CLOCK_CORRECTION_INVALID':
-        return 'The entry must end after it starts, not in the future, and last at most 24 hours.';
+        return m.team_err_clock_correction_invalid();
       case 'CLOCK_SHIFT_OPEN':
-        return 'This shift is still open: give a clock-out time.';
+        return m.team_err_clock_shift_open();
       case 'MANAGER_PIN_WEAK':
-        return 'Choose a less predictable PIN.';
+        return m.team_err_pin_weak();
       case 'MANAGER_PIN_INVALID':
-        return 'That isn’t your current PIN.';
+        return m.team_err_pin_invalid();
       case 'MANAGER_PIN_LOCKED':
-        return 'Too many wrong PINs. Try again in 15 minutes, or ask an owner to reset it.';
+        return m.team_err_pin_locked();
       case 'SHIFT_MEMBER_INVALID':
-        return 'That person isn’t an active member of the team any more.';
+        return m.team_err_shift_member_invalid();
       case 'SHIFT_CONFLICT':
-        return 'This overlaps another shift for the same person.';
+        return m.team_err_shift_conflict();
       case 'SHIFT_ZERO_LENGTH':
-        return 'A shift needs a start and an end.';
+        return m.team_err_shift_zero_length();
       case 'SHIFT_BREAK_TOO_LONG':
-        return 'The break must be shorter than the shift, and at most 120 minutes.';
+        return m.team_err_shift_break_too_long();
       case 'SHIFT_NOT_EDITABLE':
-        return 'This shift was cancelled meanwhile.';
+        return m.team_err_shift_not_editable();
       case 'LEAVE_NOT_PENDING': {
         const status = (details as { status?: string }).status;
         return status === 'approved'
-          ? 'Already approved.'
+          ? m.team_err_leave_approved()
           : status === 'rejected'
-            ? 'Already rejected.'
+            ? m.team_err_leave_rejected()
             : status === 'cancelled'
-              ? 'Withdrawn by the person who asked.'
-              : 'This request was already decided.';
+              ? m.team_err_leave_withdrawn()
+              : m.team_err_leave_decided();
       }
       case 'LEAVE_SELF_APPROVAL':
-        return 'Ask another manager or an owner to decide your own leave.';
+        return m.team_err_leave_self_approval();
       case 'INVITATION_NOT_PENDING':
-        return 'This invitation is no longer pending.';
+        return m.team_err_invitation_not_pending();
       default:
         break;
     }

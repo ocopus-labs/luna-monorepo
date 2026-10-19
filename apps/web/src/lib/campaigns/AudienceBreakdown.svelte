@@ -2,6 +2,7 @@
   import { formatCount, type CampaignAudience } from '@ocopus/client-core';
   import { Skeleton } from '@ocopus/ui';
   import { BarList, type BarListItem } from '@ocopus/ui/charts';
+  import { m } from '@ocopus/i18n/messages';
   import { exclusionRows } from './format';
 
   /**
@@ -16,7 +17,8 @@
     /** "Members" for a gym; "customers" by default. */
     noun?: string;
   }
-  let { audience, loading = false, frequency, noun = 'customers' }: Props = $props();
+  let { audience, loading = false, frequency, noun: nounProp }: Props = $props();
+  const noun = $derived(nounProp ?? m.campaigns_noun_customers());
 
   const excluded = $derived(audience ? audience.total - audience.willReceive : 0);
   const items = $derived<BarListItem[]>(
@@ -36,7 +38,7 @@
 
 <div class="flex flex-col gap-5" aria-live="polite">
   <div class="flex flex-col gap-1">
-    <span class="text-[0.8125rem] text-muted-foreground">Will receive</span>
+    <span class="text-[0.8125rem] text-muted-foreground">{m.campaigns_will_receive()}</span>
     {#if loading || !audience}
       <Skeleton class="h-10 w-28" />
       <Skeleton class="h-4 w-56" />
@@ -46,15 +48,20 @@
         data-testid="will-receive">{formatCount(audience.willReceive)}</span
       >
       <span class="text-sm text-muted-foreground tabular-nums">
-        of {formatCount(audience.total)}
-        {noun} in this audience{excluded > 0 ? ` · ${formatCount(excluded)} won’t get it` : ''}
+        {excluded > 0
+          ? m.campaigns_audience_of_excluded({
+              total: formatCount(audience.total),
+              noun,
+              excluded: formatCount(excluded),
+            })
+          : m.campaigns_audience_of({ total: formatCount(audience.total), noun })}
       </span>
     {/if}
   </div>
   {#if audience && items.length > 0}
     <div class="flex flex-col gap-2">
-      <h3 class="text-sm font-medium text-foreground">Not sent to</h3>
-      <BarList label="Excluded from this campaign, by reason" {items} total={audience.total} />
+      <h3 class="text-sm font-medium text-foreground">{m.campaigns_not_sent_to()}</h3>
+      <BarList label={m.campaigns_excluded_label()} {items} total={audience.total} />
     </div>
   {/if}
 </div>

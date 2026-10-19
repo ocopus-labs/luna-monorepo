@@ -1,18 +1,15 @@
 <script lang="ts">
-  import {
-    fetchMaskedCredentials,
-    readinessSentence,
-    settingsKeys,
-    toPresentedError,
-  } from '@ocopus/client-core';
+  import { fetchMaskedCredentials, settingsKeys, toPresentedError } from '@ocopus/client-core';
   import { BUSINESS_GATEWAYS } from '@ocopus/domain/browser';
   import { createQuery } from '@ocopus/client-core/svelte';
+  import { m } from '@ocopus/i18n/messages';
   import { Alert } from '@ocopus/ui';
   import { browser } from '$app/environment';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import { readinessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
   import { PageForms } from '$lib/settings/form.svelte';
+  import { readinessText } from '$lib/settings/money-labels';
   import GatewaySection from '$lib/settings/payments/GatewaySection.svelte';
   import SaveBar from '$lib/settings/SaveBar.svelte';
   import SectionError from '$lib/settings/SectionError.svelte';
@@ -45,30 +42,31 @@
   );
 </script>
 
-<svelte:head><title>Payment gateways · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title
+    >{m.settings_head({ section: m.settings_rail_credentials(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
+>
 
-<PageHeader
-  title="Payment gateways"
-  lead="Connect your own Razorpay or Stripe account to take online and prepaid QR payments."
-/>
+<PageHeader title={m.settings_rail_credentials()} lead={m.settings_pay_gw_lead()} />
 
 {#if missingWebhook}
   <div class="mb-6" data-testid="readiness-strip">
-    <Alert tone="warning" title={readinessSentence('webhook_secret_missing')} role="alert">
-      Paste the webhook signing secret below. Without it, gateway payments are never confirmed.
+    <Alert tone="warning" title={readinessText('webhook_secret_missing')} role="alert">
+      {m.settings_pay_gw_webhook_body()}
     </Alert>
   </div>
 {:else if readiness.data && !readiness.data.ready}
   <div class="mb-6" data-testid="readiness-strip">
-    <Alert tone="info" title={readinessSentence(readiness.data.status)} role="status">
-      Customers can't pay online until a gateway is connected. Cash and counter payments still work.
+    <Alert tone="info" title={readinessText(readiness.data.status)} role="status">
+      {m.settings_pay_gw_not_ready_body()}
     </Alert>
   </div>
 {/if}
 
 {#if credentials.isError}
   <SectionError
-    what="your gateway keys"
+    what={m.settings_pay_gw_noun_keys()}
     message={toPresentedError(credentials.error).message}
     onRetry={() => credentials.refetch()}
     retrying={credentials.isFetching}

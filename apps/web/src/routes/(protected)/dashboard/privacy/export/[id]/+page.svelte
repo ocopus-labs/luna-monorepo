@@ -3,6 +3,7 @@
   import { Alert, Button, Icon } from '@ocopus/ui';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
+  import { m } from '@ocopus/i18n/messages';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { saveFile } from '$lib/files/save';
   import { publicEnv } from '$lib/env';
@@ -49,38 +50,44 @@
   });
 </script>
 
-<svelte:head><title>Your data export · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title>{m.account_privacy_export_page_title({ app: env.PUBLIC_APP_NAME })}</title></svelte:head
+>
 
 <div class="flex max-w-xl flex-col gap-6">
-  <PageHeader title="Your data export" />
+  <PageHeader title={m.account_privacy_export_title()} />
 
   {#if phase === 'working'}
     <p class="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
-      <Icon name="download" size={16} /> Downloading your copy…
+      <Icon name="download" size={16} />
+      {m.account_privacy_export_downloading()}
     </p>
   {:else if phase === 'done'}
-    <Alert tone="success" title="Downloaded">
-      A ZIP with one JSON file and a spreadsheet for each list. Keep it somewhere safe: it holds
-      your personal data.
+    <Alert tone="success" title={m.account_privacy_export_downloaded()}>
+      {m.account_privacy_export_downloaded_body()}
     </Alert>
-    <div><Button variant="outline" onclick={download}>Download again</Button></div>
+    <div>
+      <Button variant="outline" onclick={download}>{m.account_privacy_export_again()}</Button>
+    </div>
   {:else if phase === 'expired'}
-    <Alert tone="warning" title="This link has expired">
-      The file was deleted when the link ran out. Ask for a new copy.
+    <Alert tone="warning" title={m.account_privacy_export_link_expired()}>
+      {m.account_privacy_export_link_expired_body()}
     </Alert>
-    <div><Button href="/dashboard/privacy#export">Ask for a new copy</Button></div>
+    <div><Button href="/dashboard/privacy#export">{m.account_privacy_export_ask_new()}</Button></div>
   {:else if phase === 'not_found'}
-    <Alert tone="destructive" title="This link doesn’t work here">
-      It may be incomplete, or for a different account. Sign in with the account that asked for the
-      copy and open the link from the email again.
+    <Alert tone="destructive" title={m.account_privacy_export_not_found()}>
+      {m.account_privacy_export_not_found_body()}
     </Alert>
-    <div><Button variant="outline" href="/dashboard/privacy#export">Privacy and data</Button></div>
+    <div>
+      <Button variant="outline" href="/dashboard/privacy#export">{m.account_privacy_title()}</Button>
+    </div>
   {:else if phase === 'not_ready'}
-    <Alert tone="info" title="Still being prepared">
-      We’ll email you again when it’s ready. You can also check on Privacy and data.
+    <Alert tone="info" title={m.account_privacy_export_not_ready()}>
+      {m.account_privacy_export_not_ready_body()}
     </Alert>
   {:else}
-    <Alert tone="destructive" title="That didn’t work">{message}</Alert>
-    <div><Button variant="outline" onclick={download}>Try again</Button></div>
+    <Alert tone="destructive" title={m.account_privacy_export_error()}>{message}</Alert>
+    <div><Button variant="outline" onclick={download}>{m.common_try_again()}</Button></div>
+
   {/if}
 </div>

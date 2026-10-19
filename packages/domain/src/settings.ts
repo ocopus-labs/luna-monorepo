@@ -14,7 +14,7 @@ import { RETENTION } from './retention';
 export const SETTINGS_SECTIONS = [
   /** Name, description, address, contact (`PATCH /business/:businessId`). */
   'identity',
-  /** Time zone, currency, flat tax rate (`PATCH …/settings`). */
+  /** Time zone, currency, flat tax rate, staff language (`PATCH …/settings`). */
   'defaults',
   /** `settings.businessHours`. */
   'hours',
@@ -58,6 +58,7 @@ export const BUSINESS_SETTINGS_FIELD_SECTIONS = {
   timezone: 'defaults',
   currency: 'defaults',
   taxRate: 'defaults',
+  language: 'defaults',
   businessHours: 'hours',
   paymentMethods: 'paymentMethods',
   serviceCharge: 'serviceCharge',
@@ -66,6 +67,20 @@ export const BUSINESS_SETTINGS_FIELD_SECTIONS = {
   privacy: 'privacy',
 } as const satisfies Record<string, SettingsSection>;
 export type BusinessSettingsField = keyof typeof BUSINESS_SETTINGS_FIELD_SECTIONS;
+
+/**
+ * The business's default staff language (`settings.language`, i18n PR 5):
+ * the app language for a member who never chose one, and the language of
+ * server messages (emails, push, WhatsApp) to them. Absent = English.
+ */
+export const STAFF_LANGUAGES = ['en', 'hi', 'mr'] as const;
+export type StaffLanguage = (typeof STAFF_LANGUAGES)[number];
+
+/** `settings.language` read leniently: a launch language or null. */
+export function staffLanguageOf(settings: unknown): StaffLanguage | null {
+  const v = (settings as { language?: unknown } | null | undefined)?.language;
+  return (STAFF_LANGUAGES as readonly unknown[]).includes(v) ? (v as StaffLanguage) : null;
+}
 
 /** `settings.versions`: missing or malformed = 0 (never saved through a versioned write). */
 export function settingsVersionOf(

@@ -7,6 +7,7 @@
   } from '@ocopus/client-core';
   import { Badge, Button, Progress } from '@ocopus/ui';
   import { METRIC_COPY, billingDate, count } from './copy';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * One business's usage against its plan (PRD 18 BIL-FR-13, platform-admin
@@ -30,7 +31,7 @@
   );
 </script>
 
-<ul class="flex flex-col divide-y border-y" aria-label="Usage">
+<ul class="flex flex-col divide-y border-y" aria-label={m.billing_usage()}>
   {#each rows as { metric, view } (metric)}
     <li
       class="grid items-center gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto]"
@@ -46,7 +47,7 @@
             max={view.bar.max}
             hatched
             label={METRIC_COPY[metric].label}
-            valueText="{count(view.used)} of {count(view.bar.max)}"
+            valueText={m.billing_usage_of({ used: count(view.used), max: count(view.bar.max) })}
           />
           <span
             class="w-20 shrink-0 text-right text-sm font-medium whitespace-nowrap text-foreground tabular-nums"
@@ -58,22 +59,22 @@
       {:else if view.kind === 'unlimited'}
         <p class="text-sm text-foreground tabular-nums">
           <span class="font-medium">{count(view.used)}</span>
-          <span class="text-muted-foreground"> · no limit on this plan</span>
+          <span class="text-muted-foreground"> · {m.billing_usage_no_limit()}</span>
         </p>
       {:else}
-        <p class="text-sm text-muted-foreground">Not included in this plan</p>
+        <p class="text-sm text-muted-foreground">{m.billing_usage_not_included()}</p>
       {/if}
       <div class="justify-self-start sm:justify-self-end">
         {#if view.kind === 'not-included' && upgradeHref}
-          <Button href={upgradeHref} variant="outline" size="sm">See plans</Button>
+          <Button href={upgradeHref} variant="outline" size="sm">{m.billing_see_plans()}</Button>
         {:else if view.state === 'over'}
-          <Badge tone="destructive">Over the limit</Badge>
+          <Badge tone="destructive">{m.billing_usage_over()}</Badge>
         {:else if view.state === 'at'}
-          <Badge tone="warning">At the limit</Badge>
+          <Badge tone="warning">{m.billing_usage_at()}</Badge>
         {:else if view.state === 'near'}
-          <Badge tone="warning">Almost full</Badge>
+          <Badge tone="warning">{m.billing_usage_near()}</Badge>
         {:else if view.kind === 'unlimited'}
-          <Badge>Unlimited</Badge>
+          <Badge>{m.billing_usage_unlimited()}</Badge>
         {/if}
       </div>
     </li>
@@ -81,8 +82,9 @@
 </ul>
 {#if usage.periodStart && usage.periodEnd}
   <p class="text-xs text-muted-foreground">
-    Bills are counted per calendar month, {billingDate(usage.periodStart)} to {billingDate(
-      usage.periodEnd,
-    )}, not per billing period.
+    {m.billing_usage_period({
+      start: billingDate(usage.periodStart),
+      end: billingDate(usage.periodEnd),
+    })}
   </p>
 {/if}

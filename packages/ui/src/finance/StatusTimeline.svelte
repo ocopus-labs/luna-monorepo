@@ -16,6 +16,7 @@
 <script lang="ts">
   import Icon from '../icons/Icon.svelte';
   import { cn } from '../utils';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * A record's status history (finance-brief §5.3, Mercury): one row per
@@ -29,7 +30,7 @@
     class?: string;
   }
 
-  let { steps, label = 'Status history', class: className }: Props = $props();
+  let { steps, label, class: className }: Props = $props();
 
   const dot = (tone: StatusStepTone | undefined) =>
     tone === 'success'
@@ -41,7 +42,7 @@
           : 'bg-foreground/70';
 </script>
 
-<ol aria-label={label} class={cn('flex flex-col', className)}>
+<ol aria-label={label ?? m.ui_cc_status_history()} class={cn('flex flex-col', className)}>
   {#each steps as step, i (step.id)}
     <li class="relative flex gap-3 pb-5 last:pb-0">
       {#if i < steps.length - 1}

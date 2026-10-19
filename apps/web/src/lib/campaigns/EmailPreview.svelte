@@ -1,5 +1,8 @@
 <script lang="ts">
   import { Skeleton } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
 
   /**
    * The email exactly as the server renders it, footer included (§5.7 step
@@ -16,16 +19,23 @@
   let { html, subject, fromName, loading = false }: Props = $props();
 </script>
 
-<figure class="flex flex-col overflow-hidden rounded-xl border bg-card" aria-label="Email preview">
+<figure
+  class="flex flex-col overflow-hidden rounded-xl border bg-card"
+  aria-label={m.campaigns_preview_label()}
+>
   <figcaption class="flex flex-col gap-0.5 border-b px-4 py-3">
     <span class="text-xs text-muted-foreground"
-      >From <span class="text-foreground">{fromName}</span></span
+      ><RichText text={m.campaigns_preview_from({ name: slot('name') })}
+        >{#snippet part()}<span class="text-foreground">{fromName}</span>{/snippet}</RichText
+      ></span
     >
-    <span class="truncate text-sm font-medium text-foreground">{subject || 'No subject yet'}</span>
+    <span class="truncate text-sm font-medium text-foreground"
+      >{subject || m.campaigns_preview_no_subject()}</span
+    >
   </figcaption>
   {#if html}
     <iframe
-      title="Email preview"
+      title={m.campaigns_preview_label()}
       sandbox=""
       srcdoc={html}
       class="h-[30rem] w-full bg-muted"

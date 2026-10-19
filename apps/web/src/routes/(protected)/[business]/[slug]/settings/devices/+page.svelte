@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     clearHub,
     designateHub,
@@ -49,6 +50,8 @@
     seenText,
     signedInText,
   } from '$lib/settings/devices/present';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
 
   /**
    * Settings › Devices (TAURI-03, tauri-offline-brief §5.1): the tills,
@@ -133,7 +136,9 @@
       else await designateHub(ws.client, ws.businessId, hubTarget.id);
       hubOpen = false;
       toast.success(
-        hubClearing ? `${hubTarget.name} is no longer the hub` : `${hubTarget.name} is now the hub`,
+        hubClearing
+          ? m.settings_dev_hub_cleared_toast({ name: hubTarget.name })
+          : m.settings_dev_hub_set_toast({ name: hubTarget.name }),
       );
       await refresh();
       // The tills and the hub PC itself pick the change up (this PC too).
@@ -167,10 +172,12 @@
     addressError = null;
     try {
       await hubLink.setAddress(typedAddress.trim() || null);
-      toast.success(typedAddress.trim() ? 'Hub address saved' : 'Hub address cleared');
+      toast.success(
+        typedAddress.trim() ? m.settings_dev_address_saved() : m.settings_dev_address_cleared(),
+      );
     } catch (error) {
       const e = error as { message?: string };
-      addressError = e?.message || 'That address can’t be used.';
+      addressError = e?.message || m.settings_dev_address_bad();
     } finally {
       addressSaving = false;
     }
@@ -180,43 +187,52 @@
     if (!link || link.state === 'none') return null;
     if (link.state === 'self') {
       if (serving?.running) {
-        const where = serving.addresses.length ? ` at ${serving.addresses.join(', ')}` : '';
         const n = serving.clients;
-        // LAN-02: who is in charge while the internet is down, and the drain.
-        const authority =
+        const queued = serving.queued;
+        return [
+          serving.addresses.length
+            ? m.settings_dev_link_self_at({ addresses: serving.addresses.join(', ') })
+            : m.settings_dev_link_self(),
+          n === 0 ? m.settings_dev_link_no_clients() : m.settings_dev_link_clients({ count: n }),
+          // LAN-02: who is in charge while the internet is down, and the drain.
           serving.authority === 'hub'
-            ? ` The internet is down, so every till sends orders through this PC${serving.queued ? `. ${serving.queued} ${serving.queued === 1 ? 'change' : 'changes'} will send when the internet is back` : ''}.`
+            ? queued
+              ? m.settings_dev_link_self_hub_queued({ count: queued })
+              : m.settings_dev_link_self_hub()
             : serving.authority === 'draining'
-              ? ` The internet is back. Sending what was kept during the outage (${serving.queued} left).`
-              : '';
-        return `This PC is the hub${where}. ${n === 0 ? 'No devices' : n === 1 ? '1 device' : `${n} devices`} connected.${authority}`;
+              ? m.settings_dev_link_self_draining({ count: queued })
+              : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
       }
       return hubLink.serveError === 'HUB_UNSUPPORTED'
-        ? 'This device can’t be the hub. Make a wired Windows PC the hub instead.'
+        ? m.settings_dev_link_unsupported()
         : hubLink.serveError === 'HUB_PORT_BUSY'
-          ? 'This PC is the hub, but port 47800 is in use, so it can’t start.'
+          ? m.settings_dev_link_port_busy()
           : hubLink.serveError === 'HUB_NO_NETWORK'
-            ? 'This PC is the hub, but it isn’t on the shop’s network.'
-            : 'This PC is the hub. Starting…';
+            ? m.settings_dev_link_no_network()
+            : m.settings_dev_link_starting();
     }
     if (link.state === 'connected') {
-      const how =
-        link.source === 'mdns'
-          ? 'found on the network'
-          : link.source === 'typed'
-            ? 'at the address you typed'
-            : 'at its last address';
+      const address = link.address ?? '';
+      const where =
+        link.source === 'local'
+          ? m.settings_dev_link_local()
+          : link.source === 'mdns'
+            ? m.settings_dev_link_connected_mdns({ address })
+            : link.source === 'typed'
+              ? m.settings_dev_link_connected_typed({ address })
+              : m.settings_dev_link_connected_last({ address });
       const authority =
         hubLink.authority === 'hub'
-          ? ' The internet is down, so orders go through the hub.'
+          ? m.settings_dev_link_via_hub()
           : hubLink.authority === 'draining'
-            ? ' The internet is back. The hub is sending what it kept.'
+            ? m.settings_dev_link_hub_draining()
             : '';
-      return link.source === 'local'
-        ? `This PC runs the hub and its screens use it.${authority}`
-        : `This device is connected to the hub (${link.address}, ${how}).${authority}`;
+      return authority ? `${where} ${authority}` : where;
     }
-    return 'This device is looking for the hub on the shop’s network.';
+    return m.settings_dev_link_looking();
   });
 
   async function remove() {
@@ -226,7 +242,7 @@
     try {
       await revokeDevice(ws.client, ws.businessId, removing.id, wipe);
       removeOpen = false;
-      toast.success(`Removed ${removing.name}`);
+      toast.success(m.settings_dev_removed_toast({ name: removing.name }));
       await refresh();
     } catch (error) {
       removeError = toPresentedError(error).message;
@@ -236,16 +252,16 @@
   }
 </script>
 
-<svelte:head><title>Devices · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
-
-<PageHeader
-  title="Devices"
-  lead="Tills, kitchen screens and waiter phones running the app for {ws.name}. Pair a device once; after that, your team signs in on it with their own accounts."
+<svelte:head
+  ><title>{m.settings_head({ section: m.settings_rail_devices(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
 >
+
+<PageHeader title={m.settings_rail_devices()} lead={m.settings_dev_lead({ name: ws.name })}>
   {#snippet actions()}
     {#if canManage && list}
       <Button onclick={() => (pairOpen = true)} disabled={atCap} data-testid="pair-device">
-        <Icon name="plus" size={16} />Pair a device
+        <Icon name="plus" size={16} />{m.settings_dev_pair()}
       </Button>
     {/if}
   {/snippet}
@@ -253,23 +269,27 @@
 
 {#if atCap}
   <div class="pb-6">
-    <Alert tone="info" title="Device limit reached">
-      {ws.name} has {list?.activeCount} of {list?.limit} devices. Remove one to pair another.
+    <Alert tone="info" title={m.settings_dev_limit_title()}>
+      {m.settings_dev_limit_body({
+        name: ws.name,
+        active: list?.activeCount ?? 0,
+        limit: list?.limit ?? 0,
+      })}
     </Alert>
   </div>
 {/if}
 
 {#if devices.isError}
   <SectionError
-    what="devices"
+    what={m.settings_dev_noun()}
     message={toPresentedError(devices.error).message}
     onRetry={() => devices.refetch()}
     retrying={devices.isFetching}
   />
 {:else if !list}
-  <SettingsBlock id="paired-devices" title="Paired devices" stacked>
+  <SettingsBlock id="paired-devices" title={m.settings_dev_paired_devices()} stacked>
     <div class="flex flex-col divide-y border-y" aria-busy="true">
-      <span class="sr-only">Loading devices…</span>
+      <span class="sr-only">{m.settings_dev_loading()}</span>
       {#each [0, 1, 2] as i (i)}
         <div class="flex items-center gap-4 py-4" aria-hidden="true">
           <Skeleton class="size-10 rounded-lg" />
@@ -286,10 +306,10 @@
 {:else}
   <SettingsBlock
     id="paired-devices"
-    title="Paired devices"
+    title={m.settings_dev_paired_devices()}
     stacked
     description={active.length
-      ? `${list.activeCount} of ${list.limit}. Online means it checked in within the last 5 minutes.`
+      ? m.settings_dev_count_desc({ active: list.activeCount, limit: list.limit })
       : undefined}
   >
     {#if active.length === 0}
@@ -297,26 +317,28 @@
         level={3}
         align="start"
         icon="device-tablet"
-        title="No devices yet"
-        description="Pair the billing counter, a kitchen screen or a waiter’s phone. You’ll get a code to enter in the app on that device."
+        title={m.settings_dev_empty_title()}
+        description={m.settings_dev_empty_desc()}
         class="py-6"
       >
         {#snippet actions()}
           {#if canManage}
-            <Button onclick={() => (pairOpen = true)}>Pair a device</Button>
+            <Button onclick={() => (pairOpen = true)}>{m.settings_dev_pair()}</Button>
           {/if}
         {/snippet}
       </EmptyState>
     {:else}
       <div class="hidden md:block" data-testid="device-table">
-        <Table.Root label="Paired devices">
+        <Table.Root label={m.settings_dev_paired_devices()}>
           <Table.Header>
             <Table.Row>
-              <Table.Head>Device</Table.Head>
-              <Table.Head>Status</Table.Head>
-              <Table.Head>Signed in</Table.Head>
-              <Table.Head>Paired</Table.Head>
-              <Table.Head class="w-12"><span class="sr-only">Actions</span></Table.Head>
+              <Table.Head>{m.settings_dev_device()}</Table.Head>
+              <Table.Head>{m.settings_dev_status()}</Table.Head>
+              <Table.Head>{m.settings_dev_signed_in()}</Table.Head>
+              <Table.Head>{m.settings_dev_paired()}</Table.Head>
+              <Table.Head class="w-12"
+                ><span class="sr-only">{m.settings_keys_actions()}</span></Table.Head
+              >
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -333,7 +355,7 @@
                     <div class="flex min-w-0 flex-col gap-0.5">
                       <span class="flex min-w-0 items-center gap-2">
                         <span class="truncate font-medium text-foreground">{d.name}</span>
-                        {#if d.isHub}<Badge tone="info">Hub</Badge>{/if}
+                        {#if d.isHub}<Badge tone="info">{m.settings_dev_hub()}</Badge>{/if}
                       </span>
                       <span class="truncate text-xs text-muted-foreground">{deviceSummary(d)}</span>
                     </div>
@@ -348,7 +370,8 @@
                 <Table.Cell class="py-3 text-sm text-muted-foreground">
                   <span class="flex flex-col gap-0.5">
                     <span>{date(d.createdAt)}</span>
-                    {#if d.registeredBy?.name}<span class="text-xs">by {d.registeredBy.name}</span
+                    {#if d.registeredBy?.name}<span class="text-xs"
+                        >{m.settings_dev_by({ name: d.registeredBy.name })}</span
                       >{/if}
                   </span>
                 </Table.Cell>
@@ -373,7 +396,7 @@
             <div class="flex min-w-0 flex-1 flex-col gap-1">
               <span class="flex min-w-0 items-center gap-2">
                 <span class="truncate text-sm font-medium text-foreground">{d.name}</span>
-                {#if d.isHub}<Badge tone="info">Hub</Badge>{/if}
+                {#if d.isHub}<Badge tone="info">{m.settings_dev_hub()}</Badge>{/if}
               </span>
               <span class="truncate text-xs text-muted-foreground">{deviceSummary(d)}</span>
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
@@ -396,33 +419,31 @@
           size={16}
           class="transition-transform group-open:rotate-90 motion-reduce:transition-none"
         />
-        How pairing works
+        {m.settings_dev_how()}
       </summary>
       <ol
         class="ml-6 flex list-decimal flex-col gap-1.5 pb-2 text-muted-foreground marker:text-muted-foreground"
       >
-        <li>Install the app on the device and open it.</li>
+        <li>{m.settings_dev_how_1()}</li>
         <li>
-          Here, choose <span class="text-foreground">Pair a device</span> and pick what it’s for.
+          <RichText text={m.settings_dev_how_2({ pair: slot('pair') })}
+            >{#snippet part()}<span class="text-foreground">{m.settings_dev_pair()}</span
+              >{/snippet}</RichText
+          >
         </li>
-        <li>
-          Enter the 8-character code on the device, or scan it. Codes work once, for 10 minutes.
-        </li>
-        <li>
-          Staff then sign in on it with their own accounts. A paired device only reaches {ws.name}.
-        </li>
+        <li>{m.settings_dev_how_3()}</li>
+        <li>{m.settings_dev_how_4({ name: ws.name })}</li>
       </ol>
       <p class="ml-6 pb-2 text-muted-foreground">
-        Removing a device signs everyone out of it and stops it receiving orders straight away.
-        Personal phones that people sign in on are managed from their own account.
+        {m.settings_dev_how_remove()}
       </p>
     </details>
   </SettingsBlock>
 
   <SettingsBlock
     id="lan-hub"
-    title="Kitchen hub"
-    description="A Windows PC in the shop that stays on, wired to the router. Tills and kitchen screens in the app send and receive orders through it over the shop’s network. Browsers don’t use it."
+    title={m.settings_dev_kitchen_hub()}
+    description={m.settings_dev_kitchen_hub_desc()}
   >
     <div class="flex flex-col divide-y border-y" data-testid="hub-section">
       <div class="flex flex-col gap-1 py-4">
@@ -433,14 +454,12 @@
             <StatusBadge tone={status.tone} label={status.text} />
           </span>
           <span class="text-xs text-muted-foreground">
-            {canManage ? 'Change it from a device’s actions menu.' : 'A manager can change it.'}
+            {canManage ? m.settings_dev_hub_change_manage() : m.settings_dev_hub_change_other()}
           </span>
         {:else}
-          <span class="text-sm text-foreground">No hub</span>
+          <span class="text-sm text-foreground">{m.settings_dev_no_hub()}</span>
           <span class="text-xs text-muted-foreground">
-            {canManage
-              ? 'Make a wired Windows till or kitchen PC the hub from its actions menu. Without one, every device talks to the cloud directly, as now.'
-              : 'Every device talks to the cloud directly.'}
+            {canManage ? m.settings_dev_no_hub_manage() : m.settings_dev_no_hub_other()}
           </span>
         {/if}
       </div>
@@ -454,12 +473,8 @@
               data-testid="hub-kot-at-till"
             >
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Field.Label>Also print kitchen tickets here when offline</Field.Label>
-                <Field.Description
-                  >When the internet is down, the kitchen screens still get every order through the
-                  hub. Turn this on to also print a paper ticket on this device’s printer. If the
-                  hub can’t be reached, tickets always print at the till.</Field.Description
-                >
+                <Field.Label>{m.settings_dev_kot_here()}</Field.Label>
+                <Field.Description>{m.settings_dev_kot_here_desc()}</Field.Description>
               </div>
               <Switch
                 bind:checked={() => kotsWithHub, (v) => changeKotsWithHub(v)}
@@ -469,10 +484,9 @@
           {/if}
           {#if link && link.state !== 'self' && link.source !== 'local'}
             <Field.Root>
-              <Field.Label>Hub address</Field.Label>
+              <Field.Label>{m.settings_dev_hub_address()}</Field.Label>
               <Field.Description>
-                Only if this device can’t find the hub by itself: the hub PC’s local address, like
-                192.168.1.20.
+                {m.settings_dev_hub_address_hint()}
               </Field.Description>
               <form
                 class="flex max-w-md gap-2"
@@ -489,7 +503,9 @@
                   autocapitalize="off"
                   spellcheck={false}
                 />
-                <Button type="submit" variant="outline" loading={addressSaving}>Save</Button>
+                <Button type="submit" variant="outline" loading={addressSaving}
+                  >{m.common_save()}</Button
+                >
               </form>
               <Field.Error message={addressError} />
             </Field.Root>
@@ -502,9 +518,9 @@
   {#if removed.length}
     <SettingsBlock
       id="removed-devices"
-      title="Removed"
+      title={m.settings_dev_removed_title()}
       stacked
-      description="Devices removed in the last 30 days. Pair one again with a new code to use it."
+      description={m.settings_dev_removed_desc()}
     >
       <ul class="flex flex-col divide-y border-y" data-testid="removed-device-list">
         {#each removed as d (d.id)}
@@ -529,25 +545,31 @@
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
       {#snippet child({ props })}
-        <IconButton {...props} icon="more" size="sm" variant="ghost" label="Actions for {d.name}" />
+        <IconButton
+          {...props}
+          icon="more"
+          size="sm"
+          variant="ghost"
+          label={m.settings_keys_actions_for({ name: d.name })}
+        />
       {/snippet}
     </DropdownMenu.Trigger>
     <DropdownMenu.Content align="end">
       <DropdownMenu.Item onSelect={() => (editing = d)}
-        ><Icon name="edit" size={16} />Edit</DropdownMenu.Item
+        ><Icon name="edit" size={16} />{m.common_edit()}</DropdownMenu.Item
       >
       {#if d.isHub}
         <DropdownMenu.Item onSelect={() => askHub(d, true)}
-          ><Icon name="close" size={16} />Stop using as the hub</DropdownMenu.Item
+          ><Icon name="close" size={16} />{m.settings_dev_stop_hub()}</DropdownMenu.Item
         >
       {:else if canBeHub(d)}
         <DropdownMenu.Item onSelect={() => askHub(d, false)}
-          ><Icon name="printer-network" size={16} />Make this the hub</DropdownMenu.Item
+          ><Icon name="printer-network" size={16} />{m.settings_dev_make_hub()}</DropdownMenu.Item
         >
       {/if}
       <DropdownMenu.Separator />
       <DropdownMenu.Item onSelect={() => askRemove(d)} class="text-destructive"
-        ><Icon name="trash" size={16} />Remove</DropdownMenu.Item
+        ><Icon name="trash" size={16} />{m.common_remove()}</DropdownMenu.Item
       >
     </DropdownMenu.Content>
   </DropdownMenu.Root>
@@ -559,7 +581,7 @@
   bind:target={editing}
   {ws}
   onSaved={(d) => {
-    toast.success(`Saved ${d.name}`);
+    toast.success(m.settings_dev_saved_toast({ name: d.name }));
     void refresh();
   }}
 />
@@ -568,57 +590,54 @@
   bind:open={hubOpen}
   title={hubTarget
     ? hubClearing
-      ? `Stop using ${hubTarget.name} as the hub?`
-      : `Make ${hubTarget.name} the hub?`
-    : 'Kitchen hub'}
-  description={hubClearing
-    ? 'Tills and kitchen screens go back to talking to the cloud directly.'
-    : 'Use a PC that stays on and is plugged into the router with a cable. Tills and kitchen screens on the shop’s network connect to it.'}
-  confirmLabel={hubClearing ? 'Stop using as the hub' : 'Make this the hub'}
+      ? m.settings_dev_stop_hub_q({ name: hubTarget.name })
+      : m.settings_dev_make_hub_q({ name: hubTarget.name })
+    : m.settings_dev_kitchen_hub()}
+  description={hubClearing ? m.settings_dev_stop_hub_desc() : m.settings_dev_make_hub_desc()}
+  confirmLabel={hubClearing ? m.settings_dev_stop_hub() : m.settings_dev_make_hub()}
   busy={hubBusy}
   onConfirm={saveHub}
 >
   {#if !hubClearing && hub && hubTarget && hub.id !== hubTarget.id}
-    <p class="text-sm text-muted-foreground">{hub.name} stops being the hub.</p>
+    <p class="text-sm text-muted-foreground">{m.settings_dev_old_hub({ name: hub.name })}</p>
   {/if}
   {#if hubError}<Alert tone="destructive">{hubError}</Alert>{/if}
 </ConfirmDialog>
 
 <ConfirmDialog
   bind:open={removeOpen}
-  title={removing ? `Remove ${removing.name}?` : 'Remove device?'}
-  description="Everyone signed in on it is signed out and it stops receiving orders right away. To use it again, pair it with a new code."
-  confirmLabel="Remove device"
+  title={removing
+    ? m.settings_dev_remove_q({ name: removing.name })
+    : m.settings_dev_remove_device_q()}
+  description={m.settings_dev_remove_desc()}
+  confirmLabel={m.settings_dev_remove_device()}
   tone="destructive"
   {busy}
   confirmDisabled={unsentHere > 0 && !loseUnsent}
   onConfirm={remove}
 >
   {#if unsentHere > 0}
-    <Alert tone="warning" role="none" title="This till has sales it hasn't sent">
-      {unsentHere}
-      {unsentHere === 1 ? 'action is' : 'actions are'} still waiting to reach the server. Connect and
-      let them send first: once the till is removed, they can't.
+    <Alert tone="warning" role="none" title={m.settings_dev_unsent_title()}>
+      {m.settings_dev_unsent_body({ count: unsentHere })}
     </Alert>
     <Field.Root orientation="horizontal" class="items-start">
       <Checkbox bind:checked={loseUnsent} class="mt-0.5" />
       <div class="flex flex-col gap-0.5">
-        <Field.Label>Remove it anyway and lose them</Field.Label>
-        <Field.Description>Recorded with your name.</Field.Description>
+        <Field.Label>{m.settings_dev_lose_them()}</Field.Label>
+        <Field.Description>{m.settings_dev_recorded()}</Field.Description>
       </div>
     </Field.Root>
   {:else}
     <p class="text-sm text-muted-foreground">
-      If it was used offline, connect it first so its sales send.
+      {m.settings_dev_offline_first()}
     </p>
   {/if}
   <Field.Root orientation="horizontal" class="items-start">
     <Checkbox bind:checked={wipe} class="mt-0.5" />
     <div class="flex flex-col gap-0.5">
-      <Field.Label>Also erase its saved data</Field.Label>
+      <Field.Label>{m.settings_dev_erase()}</Field.Label>
       <Field.Description>
-        For a lost or sold device. It deletes the menu and orders kept on the device, after sending
-        anything not yet synced.
+        {m.settings_dev_erase_desc()}
       </Field.Description>
     </div>
   </Field.Root>

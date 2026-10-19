@@ -10,12 +10,13 @@
     type StockCountSummary,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { STOCK_COUNT_STATUS_LABELS, STOCK_COUNT_TYPE_LABELS } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
   import { Badge, Button, EmptyState, Icon, Skeleton, cn, type BadgeTone } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { inventoryPage } from '$lib/inventory/access';
   import { categoryLabel } from '$lib/inventory/format';
+  import { countStatusLabel, countTypeLabel } from '$lib/inventory/labels';
   import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
   import StartCountDialog from '$lib/inventory/StartCountDialog.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
@@ -61,52 +62,56 @@
     cancelled: 'neutral',
   };
   function scopeOf(c: StockCountSummary): string {
-    if (c.type === 'full') return 'Every stock item';
+    if (c.type === 'full') return m.inv_counts_every_item();
     const parts: string[] = [];
     if (c.scope.categories?.length) parts.push(c.scope.categories.map(categoryLabel).join(', '));
-    if (c.scope.notCountedDays) parts.push(`not counted in ${c.scope.notCountedDays} days`);
-    if (c.scope.itemIds?.length)
-      parts.push(`${c.scope.itemIds.length} item${c.scope.itemIds.length === 1 ? '' : 's'}`);
-    return parts.join(' · ') || `${c.lineCount} items`;
+    if (c.scope.notCountedDays)
+      parts.push(m.inv_counts_not_counted_in({ days: c.scope.notCountedDays }));
+    if (c.scope.itemIds?.length) parts.push(m.inv_items_plural({ count: c.scope.itemIds.length }));
+    return parts.join(' · ') || m.inv_items_count({ count: c.lineCount });
   }
   const day = (iso: string) => formatDate(iso, { timeZone: p?.timezone });
   const open = (c: StockCountSummary) => goto(`${p!.tenant}/inventory/counts/${c.id}`);
   const total = $derived(counts.data?.total ?? 0);
 </script>
 
-<svelte:head><title>Counts · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title>{m.inv_tab_counts()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
+  ></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.counts}
-  <InventoryHeader page={p} {access} current="counts" title="Counts" lead="Stock counts." />
+  <InventoryHeader
+    page={p}
+    {access}
+    current="counts"
+    title={m.inv_tab_counts()}
+    lead={m.inv_counts_lead_short()}
+  />
   {#if access.reason === 'plan'}
     <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
   {:else}
     <StateNotice
       icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
       title={access.reason === 'feature_disabled'
-        ? 'Inventory is turned off'
-        : 'You can’t open counts'}
+        ? m.inv_off_title()
+        : m.inv_counts_forbidden_title()}
       body={access.reason === 'feature_disabled'
-        ? 'Turn on Inventory in Settings → Features to count stock.'
-        : `Your role in ${p.businessName} doesn’t include stock counts.`}
+        ? m.inv_counts_off_body()
+        : m.inv_counts_forbidden_body({ business: p.businessName })}
       href={featureHref}
-      action="Open Features"
+      action={m.inv_open_features()}
     />
   {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader
-      page={p}
-      {access}
-      current="counts"
-      lead="Count the shelf. Small differences are absorbed; real gaps ask for a reason."
-    >
+    <InventoryHeader page={p} {access} current="counts" lead={m.inv_counts_lead()}>
       {#snippet actions()}
         {#if access.startCount}
           <Button onclick={() => (starting = true)} class="max-sm:hidden"
-            ><Icon name="plus" size={16} />Start count</Button
+            ><Icon name="plus" size={16} />{m.inv_start_count()}</Button
           >
         {/if}
       {/snippet}
@@ -114,8 +119,8 @@
 
     <SectionView
       state={section}
-      noun="counts"
-      featureLabel="Inventory"
+      noun={m.inv_noun_counts()}
+      featureLabel={m.inv_title()}
       {featureHref}
       onRetry={() => counts.refetch()}
       retrying={counts.isFetching}
@@ -135,13 +140,13 @@
         <EmptyState
           icon="inventory"
           align="start"
-          title="No counts yet"
-          description="A count sets on hand to what is really on the shelf, and shows where stock went. Start with a full count, then count the costly things weekly."
+          title={m.inv_counts_empty_title()}
+          description={m.inv_counts_empty_desc()}
         >
           {#snippet actions()}
             {#if access.startCount}
               <Button onclick={() => (starting = true)}
-                ><Icon name="plus" size={16} />Start count</Button
+                ><Icon name="plus" size={16} />{m.inv_start_count()}</Button
               >
             {/if}
           {/snippet}
@@ -152,18 +157,22 @@
           <table
             class={cn('w-full border-collapse text-[0.875rem]', counts.isFetching && 'opacity-70')}
           >
-            <caption class="sr-only">Stock counts</caption>
+            <caption class="sr-only">{m.inv_stock_counts()}</caption>
             <thead>
               <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                <th scope="col" class="py-2 pr-3 font-medium">Count</th>
-                <th scope="col" class="py-2 pr-3 font-medium">Scope</th>
-                <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">Started</th>
-                <th scope="col" class="py-2 pr-3 font-medium">Status</th>
-                <th scope="col" class="py-2 pr-3 text-right font-medium">Outside</th>
+                <th scope="col" class="py-2 pr-3 font-medium">{m.inv_move_count_variance()}</th>
+                <th scope="col" class="py-2 pr-3 font-medium">{m.inv_scope()}</th>
+                <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">{m.inv_started()}</th>
+                <th scope="col" class="py-2 pr-3 font-medium">{m.inv_status()}</th>
+                <th scope="col" class="py-2 pr-3 text-right font-medium">{m.inv_outside()}</th>
                 {#if access.seeCost}
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">Variance</th>
+                  <th scope="col" class="py-2 pr-3 text-right font-medium"
+                    >{m.inv_tab_variance()}</th
+                  >
                 {/if}
-                <th scope="col" class="py-2 text-right font-medium max-lg:hidden">Posted</th>
+                <th scope="col" class="py-2 text-right font-medium max-lg:hidden"
+                  >{m.inv_count_status_posted()}</th
+                >
               </tr>
             </thead>
             <tbody class="divide-y">
@@ -175,9 +184,11 @@
                       href={`${p.tenant}/inventory/counts/${c.id}`}
                       class="h-auto min-h-11 flex-col items-start justify-center gap-0 px-2 py-1.5 text-left font-medium text-foreground"
                     >
-                      <span>Count {c.number}</span>
+                      <span>{m.inv_count_number({ number: c.number })}</span>
                       <span class="text-xs font-normal text-muted-foreground"
-                        >{STOCK_COUNT_TYPE_LABELS[c.type].label}{c.blind ? ' · blind' : ''}</span
+                        >{c.blind
+                          ? m.inv_count_type_blind({ type: countTypeLabel(c.type) })
+                          : countTypeLabel(c.type)}</span
                       >
                     </Button>
                   </td>
@@ -188,11 +199,10 @@
                     {day(c.startedAt)} · {c.startedBy}
                   </td>
                   <td class="py-3 pr-3">
-                    <Badge tone={STATUS_TONE[c.status]}>{STOCK_COUNT_STATUS_LABELS[c.status]}</Badge
-                    >
+                    <Badge tone={STATUS_TONE[c.status]}>{countStatusLabel(c.status)}</Badge>
                     {#if c.status === 'counting'}
                       <span class="ml-1 text-xs text-muted-foreground tabular-nums"
-                        >{c.countedCount} of {c.lineCount}</span
+                        >{m.inv_count_of({ counted: c.countedCount, total: c.lineCount })}</span
                       >
                     {/if}
                   </td>
@@ -223,7 +233,7 @@
             </tbody>
           </table>
         </div>
-        <ul class="divide-y border-y md:hidden" aria-label="Stock counts">
+        <ul class="divide-y border-y md:hidden" aria-label={m.inv_stock_counts()}>
           {#each d.counts as c (c.id)}
             <li>
               <Button
@@ -233,14 +243,14 @@
               >
                 <span class="flex min-w-0 flex-col gap-1">
                   <span class="text-[0.9375rem] font-medium text-foreground">
-                    Count {c.number} · {STOCK_COUNT_TYPE_LABELS[c.type].label}
+                    {m.inv_count_number({ number: c.number })} · {countTypeLabel(c.type)}
                   </span>
                   <span class="truncate text-xs text-muted-foreground">
                     {scopeOf(c)} · {day(c.startedAt)}
                   </span>
                 </span>
                 <span class="flex shrink-0 flex-col items-end gap-1">
-                  <Badge tone={STATUS_TONE[c.status]}>{STOCK_COUNT_STATUS_LABELS[c.status]}</Badge>
+                  <Badge tone={STATUS_TONE[c.status]}>{countStatusLabel(c.status)}</Badge>
                   {#if access.seeCost && c.varianceValue}
                     <span class="text-sm text-foreground tabular-nums"
                       >{signedMoneyLabel(c.varianceValue, p.currency)}</span
@@ -254,21 +264,23 @@
         {#if total > PAGE_SIZE}
           <nav
             class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-            aria-label="Pages"
+            aria-label={m.inv_pages()}
           >
-            <span class="tabular-nums" role="status">Page {pageNo}</span>
+            <span class="tabular-nums" role="status">{m.inv_page_n({ page: pageNo })}</span>
             <span class="flex gap-2">
               <Button
                 variant="outline"
                 size="sm"
                 disabled={pageNo <= 1}
-                href={`?page=${pageNo - 1}`}><Icon name="chevron-left" size={16} />Previous</Button
+                href={`?page=${pageNo - 1}`}
+                ><Icon name="chevron-left" size={16} />{m.inv_previous()}</Button
               >
               <Button
                 variant="outline"
                 size="sm"
                 disabled={pageNo * PAGE_SIZE >= total}
-                href={`?page=${pageNo + 1}`}>Next<Icon name="chevron-right" size={16} /></Button
+                href={`?page=${pageNo + 1}`}
+                >{m.inv_next()}<Icon name="chevron-right" size={16} /></Button
               >
             </span>
           </nav>
@@ -280,7 +292,7 @@
   {#if access.startCount}
     <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
       <Button class="w-full" size="touch" onclick={() => (starting = true)}
-        ><Icon name="plus" size={16} />Start count</Button
+        ><Icon name="plus" size={16} />{m.inv_start_count()}</Button
       >
     </div>
     <StartCountDialog

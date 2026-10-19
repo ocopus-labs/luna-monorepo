@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Alert, Button } from '@ocopus/ui';
   import type { SectionForm } from './form.svelte';
 
@@ -16,9 +17,8 @@
 </script>
 
 {#if form.conflict}
-  <Alert tone="warning" title="Updated elsewhere" role="alert">
-    Someone else saved {form.label.toLowerCase()} after you opened it. Your edits are still below; reload
-    to see their version, then make your changes again.
+  <Alert tone="warning" title={m.settings_conflict_title()} role="alert">
+    {m.settings_conflict_body({ section: form.label.toLowerCase() })}
     {#snippet actions()}
       <Button
         variant="outline"
@@ -28,7 +28,7 @@
           reloading = true;
           await form.reload();
           reloading = false;
-        }}>Reload {form.label.toLowerCase()}</Button
+        }}>{m.settings_conflict_reload({ section: form.label.toLowerCase() })}</Button
       >
     {/snippet}
   </Alert>

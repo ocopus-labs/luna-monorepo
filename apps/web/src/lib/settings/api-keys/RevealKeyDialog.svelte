@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Alert, Button, CopyButton, Dialog, Field, IconButton, Input } from '@ocopus/ui';
   import McpSnippet from './McpSnippet.svelte';
 
@@ -54,15 +55,16 @@
     data-testid="reveal-dialog"
   >
     <Dialog.Header>
-      <Dialog.Title>Copy your key now</Dialog.Title>
+      <Dialog.Title>{m.settings_keys_reveal_title()}</Dialog.Title>
       <Dialog.Description>
-        {event === 'rotated' ? `“${keyName}” was rotated. ` : `“${keyName}” is ready. `}This is the
-        only time it’s shown. Store it somewhere safe; if you lose it, rotate the key.
+        {event === 'rotated'
+          ? m.settings_keys_reveal_rotated({ name: keyName })
+          : m.settings_keys_reveal_created({ name: keyName })}
       </Dialog.Description>
     </Dialog.Header>
 
     <Field.Root>
-      <Field.Label>Key</Field.Label>
+      <Field.Label>{m.settings_keys_key()}</Field.Label>
       <div class="flex items-center gap-2">
         <Input
           value={shown ? secret : masked}
@@ -73,7 +75,7 @@
           data-testid="api-key-value"
         />
         <IconButton
-          label={shown ? 'Hide key' : 'Show key'}
+          label={shown ? m.settings_keys_hide() : m.settings_keys_show()}
           icon={shown ? 'eye-off' : 'eye'}
           variant="outline"
           onclick={() => (shown = !shown)}
@@ -82,7 +84,7 @@
     </Field.Root>
     <CopyButton
       value={secret}
-      label="Copy key"
+      label={m.settings_keys_copy_key()}
       variant="primary"
       size="md"
       class="self-start"
@@ -93,26 +95,30 @@
     />
 
     <div class="flex flex-col gap-2 border-t pt-4">
-      <p class="text-sm font-medium text-foreground">Connect an AI tool</p>
+      <p class="text-sm font-medium text-foreground">{m.settings_keys_connect_ai()}</p>
       <McpSnippet {url} {serverName} secret={shown ? secret : null} compact />
       {#if !shown}
-        <p class="text-xs text-muted-foreground">Choose Show to put the real key in the snippet.</p>
+        <p class="text-xs text-muted-foreground">{m.settings_keys_show_hint()}</p>
       {/if}
     </div>
 
     {#if confirming}
-      <Alert tone="warning" title="You haven’t copied the key" class="scroll-mb-24">
-        Close anyway? It can’t be shown again.
+      <Alert tone="warning" title={m.settings_keys_not_copied()} class="scroll-mb-24">
+        {m.settings_keys_close_anyway_q()}
         {#snippet actions()}
-          <Button variant="outline" size="sm" onclick={() => (confirming = false)}>Go back</Button>
-          <Button variant="destructive" size="sm" onclick={requestClose}>Close anyway</Button>
+          <Button variant="outline" size="sm" onclick={() => (confirming = false)}
+            >{m.settings_keys_go_back()}</Button
+          >
+          <Button variant="destructive" size="sm" onclick={requestClose}
+            >{m.settings_keys_close_anyway()}</Button
+          >
         {/snippet}
       </Alert>
     {/if}
 
     <Dialog.Footer>
       <Button variant={copied ? 'primary' : 'secondary'} onclick={requestClose}
-        >I’ve copied it</Button
+        >{m.settings_keys_copied_it()}</Button
       >
     </Dialog.Footer>
   </Dialog.Content>

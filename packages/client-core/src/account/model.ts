@@ -211,7 +211,8 @@ export interface UserPreferences {
 }
 
 export interface DisplayPreferences {
-  readonly language: string;
+  /** BCP 47; null = not chosen (the business default, then English). */
+  readonly language: string | null;
   readonly timezone: string;
   readonly dateFormat: UserDateFormat;
   readonly timeFormat: UserTimeFormat;
@@ -235,9 +236,9 @@ export function parsePreferences(raw: unknown): UserPreferences {
     NOTIFICATION_PREFERENCE_KEYS.map((k) => [k, bool(p[k], NOTIFICATION_DEFAULTS[k])]),
   ) as Record<NotificationPreferenceKey, boolean>;
   const display =
-    typeof p.language === 'string' && typeof p.timezone === 'string'
+    typeof p.timezone === 'string'
       ? {
-          language: p.language,
+          language: strOrNull(p.language),
           timezone: p.timezone,
           dateFormat: (str(p.dateFormat) || 'DD/MM/YYYY') as UserDateFormat,
           timeFormat: (str(p.timeFormat) || '12h') as UserTimeFormat,

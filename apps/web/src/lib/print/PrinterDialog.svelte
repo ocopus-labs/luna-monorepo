@@ -29,7 +29,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { i18n } from '$lib/i18n/locale.svelte';
   import { failureMessage } from './till';
-  import { TRANSPORT_ICONS, TRANSPORT_LABELS, offeredTransports } from './setup';
+  import { TRANSPORT_ICONS, offeredTransports } from './setup';
 
   /**
    * Add or edit one printer (TAURI-05 / NAT-05): how it's connected (network
@@ -62,6 +62,22 @@
   }: Props = $props();
 
   const offered = $derived(offeredTransports(availability));
+
+  /** How a printer is connected, in the UI language (Bluetooth and USB stay as they are). */
+  function transportLabel(t: PrinterTransport): string {
+    switch (t) {
+      case 'lan':
+        return m.print_dialog_transport_network();
+      case 'system':
+        return m.print_dialog_transport_installed();
+      case 'bluetooth':
+        return 'Bluetooth';
+      case 'usb':
+        return 'USB';
+      default:
+        return m.print_dialog_transport_builtin();
+    }
+  }
 
   let kind = $state<PrinterTransport>('lan');
   let name = $state('');
@@ -171,7 +187,7 @@
       value: keyOf(p.target),
       label: p.name,
       description: p.needsPermission
-        ? `${p.detail ?? ''} · asks for access when saved`.replace(/^ · /, '')
+        ? `${p.detail ?? ''} · ${m.print_dialog_asks_access()}`.replace(/^ · /, '')
         : (p.detail ?? undefined),
     })),
   );
@@ -179,20 +195,17 @@
   /** The printer the form describes, or a sentence saying what's missing. */
   function targetOf(): PrinterTarget | string {
     if (kind === 'lan') {
-      return (
-        parseLanAddress(host, port) ??
-        'Enter the printer’s IP address (like 192.168.1.50) and port.'
-      );
+      return parseLanAddress(host, port) ?? m.print_dialog_err_lan();
     }
     if (kind === 'sunmi' || kind === 'imin') return { transport: kind };
     const listed = (found ?? []).find((p) => keyOf(p.target) === picked)?.target;
     if (listed) return listed;
     if (editing && keyOf(editing.target) === picked) return editing.target;
     return kind === 'bluetooth'
-      ? 'Choose a paired printer.'
+      ? m.print_dialog_err_paired()
       : kind === 'system'
-        ? 'Choose a printer.'
-        : 'Choose a USB printer.';
+        ? m.print_dialog_err_printer()
+        : m.print_dialog_err_usb();
   }
 
   function draft(): ConfiguredPrinter | string {
@@ -200,7 +213,9 @@
     if (typeof target === 'string') return target;
     return {
       id: editing?.id ?? crypto.randomUUID(),
-      name: name.trim().slice(0, 40) || TRANSPORT_LABELS[kind] + ' printer',
+      name:
+        name.trim().slice(0, 40) ||
+        m.print_dialog_default_name({ transport: transportLabel(kind) }),
       target,
       paperWidth: paper,
       mode: raster ? 'raster' : 'text',
@@ -226,7 +241,7 @@
     testing = true;
     try {
       if (!(await ensureAccess(p))) {
-        error = 'Android didn’t allow access to the USB printer.';
+        error = m.print_dialog_err_usb_denied();
         return;
       }
       await onTest(p);
@@ -243,40 +258,45 @@
       return;
     }
     if (!(await ensureAccess(p))) {
-      error = 'Android didn’t allow access to the USB printer.';
+      error = m.print_dialog_err_usb_denied();
       return;
     }
     onSave(p);
   }
 
-  const CODEPAGE_LABELS: Record<CodepageMapping, string> = {
-    epson: 'Most printers (Epson compatible)',
+  // Brand and model names stay as they are; only the two descriptive ones are words.
+  const CODEPAGE_LABELS: Record<CodepageMapping, string | (() => string)> = {
+    epson: m.print_dialog_codepage_epson,
     xprinter: 'Xprinter',
     sunmi: 'Sunmi',
     'pos-5890': 'POS-5890 / Goojprt',
     'pos-8360': 'POS-8360',
     bixolon: 'Bixolon',
     citizen: 'Citizen',
-    star: 'Star (ESC/POS mode)',
+    star: m.print_dialog_codepage_star,
     hp: 'HP',
     mpt: 'MPT',
     youku: 'Youku',
+  };
+  const codepageLabel = (c: CodepageMapping): string => {
+    const label = CODEPAGE_LABELS[c];
+    return typeof label === 'function' ? label() : label;
   };
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
   <Dialog.Content class="max-w-lg">
     <Dialog.Header>
-      <Dialog.Title>{editing ? 'Edit printer' : 'Add a printer'}</Dialog.Title>
-      <Dialog.Description>
-        Tickets go straight to the printer, without the print dialog.
-      </Dialog.Description>
+      <Dialog.Title
+        >{editing ? m.print_dialog_edit_title() : m.print_dialog_add_title()}</Dialog.Title
+      >
+      <Dialog.Description>{m.print_dialog_desc()}</Dialog.Description>
     </Dialog.Header>
 
     <form class="flex flex-col gap-6" onsubmit={save} novalidate>
       {#if offered.length > 1}
         <Field.Root>
-          <Field.Label>Connected by</Field.Label>
+          <Field.Label>{m.print_dialog_connected_by()}</Field.Label>
           <SegmentedControl
             size="touch"
             block
@@ -284,7 +304,7 @@
             onValueChange={switchKind}
             options={offered.map((t) => ({
               value: t,
-              label: TRANSPORT_LABELS[t],
+              label: transportLabel(t),
               icon: TRANSPORT_ICONS[t],
             }))}
           />
@@ -294,7 +314,7 @@
       {#if kind === 'lan'}
         <div class="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-3">
           <Field.Root required>
-            <Field.Label>IP address</Field.Label>
+            <Field.Label>{m.print_dialog_ip()}</Field.Label>
             <Input
               bind:value={host}
               inputmode="decimal"
@@ -306,46 +326,44 @@
             />
           </Field.Root>
           <Field.Root>
-            <Field.Label>Port</Field.Label>
+            <Field.Label>{m.print_dialog_port()}</Field.Label>
             <Input bind:value={port} inputmode="numeric" autocomplete="off" class="h-12" />
           </Field.Root>
         </div>
         <p class="-mt-3 text-sm text-pretty text-muted-foreground">
-          Print the printer’s self-test page (hold the feed button while switching it on) to see its
-          address. Give it a fixed address on the router so it doesn’t change.
+          {m.print_dialog_lan_help()}
         </p>
       {:else if kind === 'sunmi'}
         <div class="flex items-start gap-3">
           <Icon name="printer" class="mt-0.5 shrink-0 text-muted-foreground" />
           <p class="text-sm text-pretty text-muted-foreground">
-            The printer built into this Sunmi terminal. Nothing to connect.
+            {m.print_dialog_sunmi()}
           </p>
         </div>
       {:else if needsBluetoothPermission}
         <div class="flex flex-col items-start gap-3">
           <p class="text-sm text-pretty text-muted-foreground">
-            To list your Bluetooth printers, allow Nearby devices. It’s only used to connect to
-            printers you’ve paired.
+            {m.print_dialog_bt_perm()}
           </p>
           <Button variant="outline" size="touch" onclick={allowBluetooth}>
-            <Icon name="bluetooth" size={20} />Allow Nearby devices
+            <Icon name="bluetooth" size={20} />{m.print_dialog_allow_nearby()}
           </Button>
         </div>
       {:else}
         <Field.Root required>
           <Field.Label
             >{kind === 'bluetooth'
-              ? 'Paired printer'
+              ? m.print_dialog_paired()
               : kind === 'system'
-                ? 'Printer in Windows'
-                : 'USB printer'}</Field.Label
+                ? m.print_dialog_windows()
+                : m.print_dialog_usb()}</Field.Label
           >
           <Field.Description>
             {kind === 'bluetooth'
-              ? 'Pair it first in Android Settings › Bluetooth (the PIN is usually 0000 or 1234).'
+              ? m.print_dialog_bt_hint()
               : kind === 'system'
-                ? 'A USB receipt printer installed with its Windows driver (or “Generic / Text Only”). Tickets go to it as raw ESC/POS.'
-                : 'Plug it in with an OTG cable. Android asks once to allow access.'}
+                ? m.print_dialog_windows_hint()
+                : m.print_dialog_usb_hint()}
           </Field.Description>
           {#if finding && !found}
             <div class="flex flex-col gap-2" aria-hidden="true">
@@ -357,10 +375,10 @@
           {:else if options.length === 0}
             <p class="text-sm text-muted-foreground">
               {kind === 'bluetooth'
-                ? 'No paired Bluetooth devices yet.'
+                ? m.print_dialog_none_bt()
                 : kind === 'system'
-                  ? 'No printers are installed in Windows. Install the printer’s driver, then look again.'
-                  : 'No USB printer is plugged in.'}
+                  ? m.print_dialog_none_windows()
+                  : m.print_dialog_none_usb()}
             </p>
           {:else}
             <RadioGroup
@@ -381,38 +399,38 @@
           loading={finding}
           onclick={() => find(kind)}
         >
-          <Icon name="refresh" size={20} />Look again
+          <Icon name="refresh" size={20} />{m.print_dialog_look_again()}
         </Button>
       {/if}
 
       <div class="flex flex-col gap-5 border-t pt-5">
         <Field.Root>
-          <Field.Label>Name</Field.Label>
-          <Field.Description>How it shows in the till (“Kitchen”, “Counter”).</Field.Description>
+          <Field.Label>{m.common_name()}</Field.Label>
+          <Field.Description>{m.print_dialog_name_hint()}</Field.Description>
           <Input bind:value={name} maxlength={40} autocomplete="off" class="h-12" />
         </Field.Root>
 
         <Field.Root>
-          <Field.Label>Paper width</Field.Label>
+          <Field.Label>{m.print_dialog_paper()}</Field.Label>
           <SegmentedControl
             size="touch"
             block
             value={String(paper)}
             onValueChange={(v) => (paper = Number(v) as PaperWidth)}
             options={[
-              { value: '58', label: '58 mm' },
-              { value: '80', label: '80 mm' },
+              { value: '58', label: m.print_dialog_mm({ width: 58 }) },
+              { value: '80', label: m.print_dialog_mm({ width: 80 }) },
             ]}
           />
         </Field.Root>
 
         <Field.Root>
-          <Field.Label>Character set</Field.Label>
-          <Field.Description>Change it only if accents or symbols print wrong.</Field.Description>
+          <Field.Label>{m.print_dialog_charset()}</Field.Label>
+          <Field.Description>{m.print_dialog_charset_hint()}</Field.Description>
           <Select
             value={codepage}
             onValueChange={(v) => (codepage = v as CodepageMapping)}
-            options={CODEPAGE_MAPPINGS.map((c) => ({ value: c, label: CODEPAGE_LABELS[c] }))}
+            options={CODEPAGE_MAPPINGS.map((c) => ({ value: c, label: codepageLabel(c) }))}
             class="h-12"
           />
         </Field.Root>
@@ -444,9 +462,11 @@
 
       <Dialog.Footer>
         <Button variant="outline" size="touch" loading={testing} onclick={test}>
-          <Icon name="printer" size={20} />Test print
+          <Icon name="printer" size={20} />{m.print_dialog_test()}
         </Button>
-        <Button type="submit" size="touch">{editing ? 'Save' : 'Add printer'}</Button>
+        <Button type="submit" size="touch"
+          >{editing ? m.common_save() : m.print_dialog_add_printer()}</Button
+        >
       </Dialog.Footer>
     </form>
   </Dialog.Content>

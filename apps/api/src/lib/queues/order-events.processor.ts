@@ -18,9 +18,7 @@ export interface OrderEventJobData {
 export class OrderEventsProcessor extends WorkerHost {
   private readonly logger = new Logger(OrderEventsProcessor.name);
 
-  constructor(
-    private readonly loyaltyService: LoyaltyService,
-  ) {
+  constructor(private readonly loyaltyService: LoyaltyService) {
     super();
   }
 

@@ -1,7 +1,8 @@
-import { formatDateTime, formatMoney, type ExpenseRow } from '@ocopus/client-core';
+import { formatDateTime, formatMoney, uiDateLocale, type ExpenseRow } from '@ocopus/client-core';
 import { toneOfColor, type ChartTone } from '@ocopus/ui/charts';
 import type { BadgeTone } from '@ocopus/ui';
 import type { StatusStep } from '@ocopus/ui';
+import { m } from '@ocopus/i18n/messages';
 
 /**
  * Display helpers for expenses (finance-brief §5.3). Every amount is a server
@@ -16,39 +17,49 @@ export interface ExpenseStatusView {
 export function expenseStatus(status: string): ExpenseStatusView {
   switch (status) {
     case 'pending':
-      return { label: 'Pending', tone: 'warning' };
+      return { label: m.finance_expense_status_pending(), tone: 'warning' };
     case 'approved':
-      return { label: 'Approved', tone: 'info' };
+      return { label: m.finance_expense_status_approved(), tone: 'info' };
     case 'paid':
-      return { label: 'Paid', tone: 'success' };
+      return { label: m.finance_expense_status_paid(), tone: 'success' };
     case 'rejected':
-      return { label: 'Rejected', tone: 'destructive' };
+      return { label: m.finance_expense_status_rejected(), tone: 'destructive' };
     default:
       return { label: status, tone: 'neutral' };
   }
 }
 
-export const EXPENSE_METHOD_LABELS: Record<string, string> = {
-  cash: 'Cash',
-  card: 'Card',
-  upi: 'UPI',
-  bank_transfer: 'Bank transfer',
-  cheque: 'Cheque',
-  other: 'Other',
+/** Expense payment method words; call the function at render time. */
+export const EXPENSE_METHOD_LABELS: Record<string, () => string> = {
+  cash: m.finance_method_cash,
+  card: m.finance_method_card,
+  upi: m.finance_method_upi,
+  bank_transfer: m.finance_method_bank_transfer,
+  cheque: m.finance_method_cheque,
+  other: m.finance_method_other,
 };
-export const expenseMethodLabel = (m: string) => EXPENSE_METHOD_LABELS[m] ?? 'Other';
+export const expenseMethodLabel = (method: string) =>
+  (EXPENSE_METHOD_LABELS[method] ?? m.finance_method_other)();
 
-export const FREQUENCY_LABELS: Record<string, string> = {
-  daily: 'Daily',
-  weekly: 'Weekly',
-  monthly: 'Monthly',
-  yearly: 'Yearly',
+/** Repeat frequency words; call the function at render time. */
+export const FREQUENCY_LABELS: Record<string, () => string> = {
+  daily: m.finance_freq_daily,
+  weekly: m.finance_freq_weekly,
+  monthly: m.finance_freq_monthly,
+  yearly: m.finance_freq_yearly,
+};
+
+const REPEAT_LABELS: Record<string, () => string> = {
+  daily: m.finance_repeat_daily,
+  weekly: m.finance_repeat_weekly,
+  monthly: m.finance_repeat_monthly,
+  yearly: m.finance_repeat_yearly,
 };
 
 /** Short date of a key without any zone shift: "31 Mar" (same year) or "31 Mar 2027". */
 export function keyShort(key: string, today: string): string {
   const d = new Date(`${key}T00:00:00Z`);
-  return new Intl.DateTimeFormat('en-IN', {
+  return new Intl.DateTimeFormat(uiDateLocale(), {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'short',
@@ -59,10 +70,10 @@ export function keyShort(key: string, today: string): string {
 /** "Recurring · Monthly · until 31 Mar" for a template. */
 export function repeatLabel(e: ExpenseRow, today: string): string | null {
   if (!e.isRecurring || !e.recurringFrequency) return null;
-  const freq = FREQUENCY_LABELS[e.recurringFrequency] ?? e.recurringFrequency;
+  const repeat = REPEAT_LABELS[e.recurringFrequency]?.() ?? e.recurringFrequency;
   return e.recurringEndDate
-    ? `Repeats ${freq.toLowerCase()} · until ${keyShort(e.recurringEndDate, today)}`
-    : `Repeats ${freq.toLowerCase()}`;
+    ? m.finance_repeat_until({ repeat, date: keyShort(e.recurringEndDate, today) })
+    : repeat;
 }
 
 /**
@@ -82,25 +93,35 @@ export function categoryTone(color: string | null | undefined, id: string): Char
  * No delta is computed here (every figure is a server aggregate); the
  * reader compares the two server figures.
  */
-export function compareHint(before: number, currency: string, vs: string): string {
-  return `${formatMoney(before, currency)} ${vs}`;
+export function compareHint(
+  before: number,
+  currency: string,
+  when: { on: string } | { in: string },
+): string {
+  const amount = formatMoney(before, currency);
+  return 'on' in when
+    ? m.finance_compare_on({ amount, date: when.on })
+    : m.finance_compare_in({ amount, period: when.in });
 }
 
 /** Who a pending expense waits for (D8): "Waiting for an owner". */
 export function waitingLabel(e: Pick<ExpenseRow, 'status' | 'pendingApprover'>): string | null {
   if (e.status !== 'pending') return null;
-  return e.pendingApprover === 'owner' ? 'Waiting for an owner' : 'Waiting for a manager or owner';
+  return e.pendingApprover === 'owner' ? m.finance_waiting_owner() : m.finance_waiting_manager();
 }
 
 /** The status timeline (Mercury): added → approved/rejected → paid, or waiting. */
 export function expenseTimeline(e: ExpenseRow, timeZone: string): StatusStep[] {
   const at = (iso: string | null | undefined) => (iso ? formatDateTime(iso, { timeZone }) : '');
-  const by = (name: string | null | undefined) => (name ? ` by ${name}` : '');
+  const by = (iso: string | null | undefined, name: string | null | undefined) =>
+    name ? m.finance_timeline_at_by({ at: at(iso), name }) : at(iso);
   const steps: StatusStep[] = [
     {
       id: 'added',
-      label: e.recurringSourceId ? 'Added automatically' : 'Added',
-      detail: `${at(e.createdAt)}${e.recurringSourceId ? ' from a repeating expense' : by(e.createdBy.name)}`,
+      label: e.recurringSourceId ? m.finance_timeline_added_auto() : m.finance_timeline_added(),
+      detail: e.recurringSourceId
+        ? m.finance_timeline_from_repeat({ at: at(e.createdAt) })
+        : by(e.createdAt, e.createdBy.name),
       at: e.createdAt,
       tone: 'done',
     },
@@ -108,14 +129,16 @@ export function expenseTimeline(e: ExpenseRow, timeZone: string): StatusStep[] {
   if (e.status === 'pending') {
     steps.push({
       id: 'waiting',
-      label: waitingLabel(e) ?? 'Waiting for approval',
+      label: waitingLabel(e) ?? m.finance_waiting_approval(),
       tone: 'waiting',
     });
   } else if (e.status === 'rejected') {
     steps.push({
       id: 'rejected',
-      label: e.rejectionReason ? `Rejected: ${e.rejectionReason}` : 'Rejected',
-      detail: `${at(e.approvedAt)}${by(e.approvedBy?.name)}`,
+      label: e.rejectionReason
+        ? m.finance_timeline_rejected_reason({ reason: e.rejectionReason })
+        : m.finance_expense_status_rejected(),
+      detail: by(e.approvedAt, e.approvedBy?.name),
       at: e.approvedAt,
       tone: 'destructive',
     });
@@ -123,8 +146,8 @@ export function expenseTimeline(e: ExpenseRow, timeZone: string): StatusStep[] {
     const self = e.approvedBy?.id === e.createdBy.id;
     steps.push({
       id: 'approved',
-      label: self ? 'Approved when added' : 'Approved',
-      detail: `${at(e.approvedAt)}${by(e.approvedBy?.name)}`,
+      label: self ? m.finance_timeline_approved_when_added() : m.finance_expense_status_approved(),
+      detail: by(e.approvedAt, e.approvedBy?.name),
       at: e.approvedAt,
       tone: 'success',
     });
@@ -132,12 +155,12 @@ export function expenseTimeline(e: ExpenseRow, timeZone: string): StatusStep[] {
       e.status === 'paid'
         ? {
             id: 'paid',
-            label: 'Marked paid',
-            detail: `${at(e.paidAt)}${by(e.paidBy?.name)}`,
+            label: m.finance_timeline_marked_paid(),
+            detail: by(e.paidAt, e.paidBy?.name),
             at: e.paidAt,
             tone: 'success',
           }
-        : { id: 'unpaid', label: 'Not paid yet', tone: 'waiting' },
+        : { id: 'unpaid', label: m.finance_timeline_not_paid(), tone: 'waiting' },
     );
   }
   return steps;

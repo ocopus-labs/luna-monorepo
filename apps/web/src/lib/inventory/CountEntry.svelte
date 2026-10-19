@@ -29,6 +29,9 @@
     Switch,
     cn,
   } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { categoryLabel } from './format';
 
   /**
@@ -154,33 +157,39 @@
   <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
     <div class="flex min-w-60 flex-1 flex-col gap-2">
       <p class="text-sm text-muted-foreground tabular-nums" role="status">
-        <span class="font-medium text-foreground">{counted} of {count.lines.length}</span> counted
+        <RichText text={m.inv_count_progress_rich({ progress: slot('progress') })}
+          >{#snippet part()}<span class="font-medium text-foreground"
+              >{m.inv_count_of({ counted, total: count.lines.length })}</span
+            >{/snippet}</RichText
+        >
       </p>
       <Progress
         value={counted}
         max={Math.max(1, count.lines.length)}
-        label="Lines counted"
-        valueText="{counted} of {count.lines.length}"
+        label={m.inv_count_lines_counted()}
+        valueText={m.inv_count_of({ counted, total: count.lines.length })}
         class="max-w-md"
       />
     </div>
     {#if count.canSeeExpected && editable}
       <Field.Root orientation="horizontal" class="items-center gap-3">
-        <Field.Label class="text-sm font-normal text-muted-foreground">Show expected</Field.Label>
+        <Field.Label class="text-sm font-normal text-muted-foreground"
+          >{m.inv_count_show_expected()}</Field.Label
+        >
         <Switch bind:checked={showExpected} />
       </Field.Root>
     {/if}
   </div>
   {#if !count.canSeeExpected}
     <p class="text-sm text-muted-foreground">
-      This is a blind count: count what is on the shelf. The numbers are compared after you submit.
+      {m.inv_count_blind_note()}
     </p>
   {/if}
   {#if error}
-    <Alert tone="destructive" title="Not saved">
+    <Alert tone="destructive" title={m.inv_not_saved()}>
       {error}
       {#snippet actions()}<Button variant="outline" size="sm" onclick={() => flush()}
-          >Try again</Button
+          >{m.common_try_again()}</Button
         >{/snippet}
     </Alert>
   {/if}
@@ -206,12 +215,14 @@
               >
               <span class="text-xs text-muted-foreground tabular-nums">
                 {#if l.countedAt}
-                  {l.countedBy ?? 'Counted'} · {formatTime(l.countedAt, { timeZone: timezone })}
+                  {l.countedBy ?? m.inv_count_counted()} · {formatTime(l.countedAt, {
+                    timeZone: timezone,
+                  })}
                 {:else}
-                  Not counted
+                  {m.inv_count_not_counted()}
                 {/if}
                 {#if showExpected && count.canSeeExpected && l.expectedBase}
-                  · expected {show(l.expectedBase, l)}
+                  · {m.inv_count_expected_qty({ qty: show(l.expectedBase, l) })}
                 {/if}
               </span>
             </div>
@@ -223,7 +234,9 @@
                   <div class="flex items-end gap-1.5">
                     <Field.Root class="w-28">
                       <Field.Label class={cn(i > 0 && 'sr-only')}>
-                        {i === 0 ? 'Counted' : 'and'}<span class="sr-only"> {l.name}</span>
+                        {i === 0 ? m.inv_count_counted() : m.inv_count_and()}<span class="sr-only">
+                          {l.name}</span
+                        >
                       </Field.Label>
                       <Input
                         value={part.qty}
@@ -237,7 +250,9 @@
                       />
                     </Field.Root>
                     <Field.Root class="w-28">
-                      <Field.Label class="sr-only">Unit for {l.name}</Field.Label>
+                      <Field.Label class="sr-only"
+                        >{m.inv_count_unit_for({ name: l.name })}</Field.Label
+                      >
                       <Select
                         value={part.unit}
                         options={unitsOf(l)}
@@ -249,7 +264,7 @@
                     {#if editable && d.length > 1}
                       <IconButton
                         icon="close"
-                        label="Remove {part.unit} from {l.name}"
+                        label={m.inv_count_remove_unit({ unit: part.unit, name: l.name })}
                         variant="ghost"
                         onclick={() => removePart(l, i)}
                       />
@@ -261,8 +276,8 @@
                     variant="ghost"
                     size="touch"
                     class="text-muted-foreground"
-                    aria-label="Add a unit for {l.name}"
-                    onclick={() => addPart(l)}><Icon name="plus" size={16} />Unit</Button
+                    aria-label={m.inv_count_add_unit_for({ name: l.name })}
+                    onclick={() => addPart(l)}><Icon name="plus" size={16} />{m.inv_unit()}</Button
                   >
                 {/if}
               </div>
@@ -273,12 +288,14 @@
                 {#if total !== null}
                   <span>= <span class="font-medium text-foreground">{show(total, l)}</span></span>
                 {:else if d.some((p) => p.qty.trim())}
-                  <span class="text-destructive">Enter a number</span>
+                  <span class="text-destructive">{m.inv_err_enter_number()}</span>
                 {/if}
-                {#if state === 'saving'}<span>Saving…</span>{:else if state === 'saved'}<span
-                    class="inline-flex items-center gap-1"
-                    ><Icon name="check" size={16} />Saved</span
-                  >{:else if state === 'error'}<span class="text-destructive">Not saved</span>{/if}
+                {#if state === 'saving'}<span>{m.common_saving()}</span
+                  >{:else if state === 'saved'}<span class="inline-flex items-center gap-1"
+                    ><Icon name="check" size={16} />{m.inv_saved()}</span
+                  >{:else if state === 'error'}<span class="text-destructive"
+                    >{m.inv_not_saved()}</span
+                  >{/if}
               </p>
             </div>
           </li>

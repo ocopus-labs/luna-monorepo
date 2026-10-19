@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getFeatureLabel } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
+  import { featureLabel } from '$lib/settings/feature-labels';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import type { LayoutProps } from './$types';
@@ -9,7 +10,7 @@
   let { data, children }: LayoutProps = $props();
   const access = $derived(data.catalog);
   const business = $derived(data.outcome === 'ok' ? (data.context?.business ?? null) : null);
-  const label = $derived(business ? getFeatureLabel('menu', business.type) : 'Menu');
+  const label = $derived(business ? featureLabel('menu', business.type) : m.catalog_menu());
 </script>
 
 <svelte:head>
@@ -21,26 +22,26 @@
   {#if access.reason === 'feature_disabled' || access.reason === 'feature_unavailable_for_type'}
     <StateNotice
       icon="lock"
-      title="{label} is turned off"
+      title={m.catalog_gate_off_title({ label })}
       body={access.canEnableFeature
-        ? `Turn on ${label} in Settings to build your menu and sell from it.`
-        : `An owner can turn on ${label} in Settings.`}
+        ? m.catalog_gate_off_can({ label })
+        : m.catalog_gate_off_owner({ label })}
       href={access.canEnableFeature ? `/${business.type}/${business.slug}/settings` : null}
-      action="Open Settings"
+      action={m.catalog_open_settings()}
     />
   {:else if access.reason === 'plan'}
     <StateNotice
       icon="lock"
-      title="Not on your plan"
-      body="Your plan doesn't include {label}."
+      title={m.catalog_gate_plan_title()}
+      body={m.catalog_gate_plan_body({ label })}
       href="/dashboard/billing"
-      action="See plans"
+      action={m.catalog_see_plans()}
     />
   {:else}
     <StateNotice
       icon="forbidden"
-      title="You can't open {label}"
-      body="Your role in {business.name} doesn't include the menu. Ask an owner if you need it."
+      title={m.catalog_gate_role_title({ label })}
+      body={m.catalog_gate_role_body({ business: business.name })}
     />
   {/if}
 {:else}

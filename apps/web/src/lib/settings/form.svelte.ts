@@ -17,8 +17,11 @@ import { ApiError, toPresentedError } from '@ocopus/client-core';
 export type FieldErrors = Record<string, string>;
 
 export interface SectionFormOptions<T> {
-  /** A label for messages ("Identity", "Opening hours"). */
-  readonly label: string;
+  /**
+   * A label for messages ("Identity", "Opening hours"). Pass a message
+   * function (`m.settings_…`) so it follows a language change.
+   */
+  readonly label: string | (() => string);
   /** The loaded value, or null while loading / after a failed load. */
   readonly seed: () => T | null;
   /** Whether the user may edit it (read-only viewers never get a draft change). */
@@ -37,7 +40,6 @@ const clone = <T>(v: T): T =>
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export class SectionForm<T> {
-  readonly label: string;
   draft = $state<T | null>(null);
   baseline = $state.raw<T | null>(null);
   saving = $state(false);
@@ -51,7 +53,6 @@ export class SectionForm<T> {
 
   constructor(opts: SectionFormOptions<T>) {
     this.#opts = opts;
-    this.label = opts.label;
     $effect(() => {
       const next = opts.seed();
       untrack(() => {
@@ -63,6 +64,11 @@ export class SectionForm<T> {
         }
       });
     });
+  }
+
+  get label(): string {
+    const label = this.#opts.label;
+    return typeof label === 'function' ? label() : label;
   }
 
   get loaded(): boolean {

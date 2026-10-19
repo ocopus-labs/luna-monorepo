@@ -1,17 +1,13 @@
 <script lang="ts">
   import {
     ApiError,
-    readinessSentence,
     saveOnlineStore,
     settingsKeys,
     toPresentedError,
     type OnlineStoreSettings,
   } from '@ocopus/client-core';
-  import {
-    ONLINE_PAYMENT_METHODS,
-    ONLINE_PAYMENT_METHOD_LABELS,
-    type OnlinePaymentMethod,
-  } from '@ocopus/domain/browser';
+  import { ONLINE_PAYMENT_METHODS, type OnlinePaymentMethod } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
   import {
     Alert,
     Button,
@@ -41,6 +37,7 @@
   } from '$lib/settings/context.svelte';
   import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
+  import { onlineMethodLabel, readinessText } from '$lib/settings/money-labels';
   import { downloadQrPng } from '$lib/settings/online/qr-png';
   import RateInEffect from '$lib/settings/RateInEffect.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
@@ -84,17 +81,19 @@
 
   const form = forms.add(
     new SectionForm<Draft>({
-      label: 'Online store',
+      label: m.settings_rail_online_ordering,
       seed: () => (store.data ? toDraft(store.data) : null),
       editable: () => access.sections['online-ordering'].write,
       validate: (d) => {
         const e: Record<string, string> = {};
         const min = d.minOrderAmount.trim() ? Number(d.minOrderAmount) : 0;
-        if (!Number.isFinite(min) || min < 0 || min > 100000) e.minOrderAmount = 'Enter an amount up to 1,00,000.';
+        if (!Number.isFinite(min) || min < 0 || min > 100000)
+          e.minOrderAmount = m.settings_online_err_min();
         const prep = Number(d.estimatedPrepTime);
-        if (!Number.isInteger(prep) || prep < 1 || prep > 300) e.estimatedPrepTime = 'Enter whole minutes from 1 to 300.';
-        if (d.enabled && !d.acceptsTakeaway) e.acceptsTakeaway = 'Turn on takeaway to open the store.';
-        if (d.enabled && d.methods.length === 0) e.methods = 'Choose at least one way to pay.';
+        if (!Number.isInteger(prep) || prep < 1 || prep > 300)
+          e.estimatedPrepTime = m.settings_online_err_prep();
+        if (d.enabled && !d.acceptsTakeaway) e.acceptsTakeaway = m.settings_online_err_takeaway();
+        if (d.enabled && d.methods.length === 0) e.methods = m.settings_online_err_methods();
         return e;
       },
       save: async (d) => {
@@ -116,10 +115,12 @@
     }),
   );
 
-  function setMethod(m: OnlinePaymentMethod, on: boolean) {
+  function setMethod(method: OnlinePaymentMethod, on: boolean) {
     if (!form.draft) return;
     const current = form.draft.methods;
-    form.draft.methods = ONLINE_PAYMENT_METHODS.filter((x) => (x === m ? on : current.includes(x)));
+    form.draft.methods = ONLINE_PAYMENT_METHODS.filter((x) =>
+      x === method ? on : current.includes(x),
+    );
   }
 
   const storedOnlineBroken = $derived(
@@ -143,34 +144,44 @@
   }
 
   const fe = $derived(form.visibleErrors);
-  const AUTH_OPTIONS = [
-    { value: 'guest', label: 'Guest checkout', description: 'Customers give a name and phone number; no account.' },
+  const authOptions = $derived([
+    {
+      value: 'guest',
+      label: m.settings_online_guest(),
+      description: m.settings_online_guest_desc(),
+    },
     {
       value: 'google',
-      label: 'Google sign-in',
-      description: 'Customers sign in with Google so they can see past orders and reorder.',
+      label: m.settings_online_google(),
+      description: m.settings_online_google_desc(),
     },
-  ];
-  const METHOD_HINT: Record<OnlinePaymentMethod, string> = {
-    cash: 'Paid at the counter when the order is picked up.',
-    online: 'Paid on the storefront through your payment gateway.',
-    card: 'Card at the counter on pickup.',
+  ]);
+  const METHOD_HINT: Record<OnlinePaymentMethod, () => string> = {
+    cash: m.settings_online_hint_cash,
+    online: m.settings_online_hint_online,
+    card: m.settings_online_hint_card,
   };
 </script>
 
-<svelte:head><title>Online store · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title
+    >{m.settings_head({
+      section: m.settings_rail_online_ordering(),
+      app: env.PUBLIC_APP_NAME,
+    })}</title
+  ></svelte:head
+>
 
-<PageHeader
-  title="Online store"
-  lead="Your own takeaway storefront: customers order ahead and pick up from the counter."
-/>
+<PageHeader title={m.settings_rail_online_ordering()} lead={m.settings_online_lead()} />
 
 {#if storedOnlineBroken && readiness.data}
   <div class="mb-6" data-testid="readiness-strip">
-    <Alert tone="warning" title={readinessSentence(readiness.data.status)} role="alert">
-      Pay online is on but no payment gateway is ready, so customers can't finish paying online.
+    <Alert tone="warning" title={readinessText(readiness.data.status)} role="alert">
+      {m.settings_online_broken_body()}
       {#snippet actions()}
-        <Button variant="outline" size="sm" href="{ws.base}/payments/credentials">Payment gateways</Button>
+        <Button variant="outline" size="sm" href="{ws.base}/payments/credentials"
+          >{m.settings_rail_credentials()}</Button
+        >
       {/snippet}
     </Alert>
   </div>
@@ -178,7 +189,7 @@
 
 {#if store.isError}
   <SectionError
-    what="the online store settings"
+    what={m.settings_online_noun()}
     message={toPresentedError(store.error).message}
     onRetry={() => store.refetch()}
     retrying={store.isFetching}
@@ -190,17 +201,21 @@
   {@const ro = !form.editable}
   <SettingsBlock
     id="store"
-    title="Store"
-    description="Open the storefront and choose how customers check out."
+    title={m.settings_online_store()}
+    description={m.settings_online_store_desc()}
   >
     <ConflictAlert {form} />
     <ul class="flex flex-col divide-y border-y">
       <li class="py-4">
-        <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start justify-between gap-6">
+        <Field.Root
+          orientation="horizontal"
+          disabled={ro}
+          class="flex-nowrap items-start justify-between gap-6"
+        >
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>Take online orders</Field.Label>
+            <Field.Label>{m.settings_online_take_orders()}</Field.Label>
             <Field.Description>
-              {d.enabled ? 'Open. Customers can order from your store link.' : 'Closed. The store link says you are not taking orders.'}
+              {d.enabled ? m.settings_online_open_desc() : m.settings_online_closed_desc()}
             </Field.Description>
           </div>
           <Switch bind:checked={d.enabled} disabled={ro} class="mt-0.5" />
@@ -214,8 +229,8 @@
           class="flex-nowrap items-start justify-between gap-6"
         >
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>Takeaway</Field.Label>
-            <Field.Description>Customers pick their order up from the counter.</Field.Description>
+            <Field.Label>{m.settings_online_takeaway()}</Field.Label>
+            <Field.Description>{m.settings_online_takeaway_desc()}</Field.Description>
             <Field.Error message={fe.acceptsTakeaway} />
           </div>
           <Switch bind:checked={d.acceptsTakeaway} disabled={ro} class="mt-0.5" />
@@ -224,25 +239,27 @@
     </ul>
 
     <Field.Root disabled={ro}>
-      <Field.Label>Customer sign-in</Field.Label>
+      <Field.Label>{m.settings_online_sign_in()}</Field.Label>
       <RadioGroup
-        options={AUTH_OPTIONS}
-        bind:value={() => (d.authEnabled ? 'google' : 'guest'), (v) => (d.authEnabled = v === 'google')}
+        options={authOptions}
+        bind:value={
+          () => (d.authEnabled ? 'google' : 'guest'), (v) => (d.authEnabled = v === 'google')
+        }
         disabled={ro}
       />
     </Field.Root>
 
     <div class="grid gap-5 sm:grid-cols-2">
       <Field.Root invalid={!!fe.minOrderAmount} disabled={ro}>
-        <Field.Label>Minimum order</Field.Label>
+        <Field.Label>{m.settings_online_min_order()}</Field.Label>
         <MoneyInput bind:value={d.minOrderAmount} currency={ws.currency} disabled={ro} />
-        <Field.Description>Leave empty for no minimum.</Field.Description>
+        <Field.Description>{m.settings_online_min_hint()}</Field.Description>
         <Field.Error message={fe.minOrderAmount} />
       </Field.Root>
       <Field.Root invalid={!!fe.estimatedPrepTime} disabled={ro}>
-        <Field.Label>Preparation time</Field.Label>
+        <Field.Label>{m.settings_online_prep()}</Field.Label>
         <Input bind:value={d.estimatedPrepTime} inputmode="numeric" maxlength={3} disabled={ro} />
-        <Field.Description>Minutes, shown to customers as the pickup estimate.</Field.Description>
+        <Field.Description>{m.settings_online_prep_hint()}</Field.Description>
         <Field.Error message={fe.estimatedPrepTime} />
       </Field.Root>
     </div>
@@ -251,76 +268,95 @@
 
   <SettingsBlock
     id="payments"
-    title="Payment methods"
-    description="How customers can pay for an online order."
+    title={m.settings_rail_payment_methods()}
+    description={m.settings_online_methods_desc()}
   >
     <fieldset aria-describedby={fe.methods ? 'online-methods-error' : undefined}>
-      <legend class="sr-only">Payment methods</legend>
-    <ul class="flex flex-col divide-y border-y">
-      {#each ONLINE_PAYMENT_METHODS as m (m)}
-        {@const blocked = m === 'online' && !gatewayReady && !d.methods.includes('online')}
-        <li class="py-4">
-          <Field.Root orientation="horizontal" disabled={ro || blocked} class="flex-nowrap items-start gap-3">
-            <Checkbox
-              checked={d.methods.includes(m)}
-              onCheckedChange={(v) => setMethod(m, v === true)}
+      <legend class="sr-only">{m.settings_rail_payment_methods()}</legend>
+      <ul class="flex flex-col divide-y border-y">
+        {#each ONLINE_PAYMENT_METHODS as method (method)}
+          {@const blocked = method === 'online' && !gatewayReady && !d.methods.includes('online')}
+          <li class="py-4">
+            <Field.Root
+              orientation="horizontal"
               disabled={ro || blocked}
-              class="mt-0.5"
-            />
-            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-              <Field.Label>{ONLINE_PAYMENT_METHOD_LABELS[m]}</Field.Label>
-              <Field.Description>{METHOD_HINT[m]}</Field.Description>
-              {#if m === 'online' && !gatewayReady && readiness.data}
-                <p class="text-sm text-warning-soft-foreground" data-testid="online-blocked">
-                  {readiness.data.status === 'webhook_secret_missing' ? 'Webhook secret missing' : 'No payment gateway ready'}.
-                  <a href="{ws.base}/payments/credentials" class="text-primary underline underline-offset-4"
-                    >Payment gateways</a
-                  >
-                </p>
-              {/if}
-            </div>
-          </Field.Root>
-        </li>
-      {/each}
-    </ul>
+              class="flex-nowrap items-start gap-3"
+            >
+              <Checkbox
+                checked={d.methods.includes(method)}
+                onCheckedChange={(v) => setMethod(method, v === true)}
+                disabled={ro || blocked}
+                class="mt-0.5"
+              />
+              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <Field.Label>{onlineMethodLabel(method)}</Field.Label>
+                <Field.Description>{METHOD_HINT[method]()}</Field.Description>
+                {#if method === 'online' && !gatewayReady && readiness.data}
+                  <p class="text-sm text-warning-soft-foreground" data-testid="online-blocked">
+                    {readiness.data.status === 'webhook_secret_missing'
+                      ? m.settings_online_webhook_missing()
+                      : m.settings_online_no_gateway()}
+                    <a
+                      href="{ws.base}/payments/credentials"
+                      class="text-primary underline underline-offset-4"
+                      >{m.settings_rail_credentials()}</a
+                    >
+                  </p>
+                {/if}
+              </div>
+            </Field.Root>
+          </li>
+        {/each}
+      </ul>
     </fieldset>
-    {#if fe.methods}<p id="online-methods-error" class="text-sm font-medium text-destructive" role="alert">
+    {#if fe.methods}<p
+        id="online-methods-error"
+        class="text-sm font-medium text-destructive"
+        role="alert"
+      >
         {fe.methods}
       </p>{/if}
   </SettingsBlock>
 
   <SettingsBlock
     id="pricing"
-    title="Pricing"
-    description="Online prices are your menu prices."
+    title={m.settings_online_pricing()}
+    description={m.settings_online_pricing_desc()}
   >
     <RateInEffect
       tax={tax.data ?? null}
       flatRate={business.data?.taxRate}
       href={access.sections.tax.read ? `${ws.base}/tax` : null}
     />
-    <p class="text-sm text-muted-foreground">Online orders carry no service charge.</p>
+    <p class="text-sm text-muted-foreground">{m.settings_online_no_service()}</p>
   </SettingsBlock>
 
   <SettingsBlock
     id="share"
-    title="Share your store"
-    description="Put the link on social profiles and the QR on flyers and the counter."
+    title={m.settings_online_share()}
+    description={m.settings_online_share_desc()}
   >
     <code
       class="block w-full rounded-lg border bg-muted px-3 py-2.5 font-mono text-xs break-all text-foreground"
       data-testid="store-url">{storeUrl}</code
     >
     <div class="flex flex-wrap items-center gap-2">
-      <CopyButton value={storeUrl} label="Copy link" size="sm" variant="outline" />
+      <CopyButton
+        value={storeUrl}
+        label={m.settings_online_copy_link()}
+        size="sm"
+        variant="outline"
+      />
       <Button variant="outline" size="sm" href={storeUrl} target="_blank" rel="noopener">
-        <Icon name="arrow-up-right" size={16} /> Open store <span class="sr-only">(opens in a new tab)</span>
+        <Icon name="arrow-up-right" size={16} />
+        {m.settings_online_open_store()} <span class="sr-only">{m.settings_new_tab()}</span>
       </Button>
     </div>
     <div class="flex flex-wrap items-end gap-4" bind:this={qrWrap}>
-      <QrCode value={storeUrl} label="QR code for {ws.name}'s online store" size={152} />
+      <QrCode value={storeUrl} label={m.settings_online_qr_label({ name: ws.name })} size={152} />
       <Button variant="outline" size="sm" onclick={downloadQr}>
-        <Icon name="download" size={16} /> Download PNG
+        <Icon name="download" size={16} />
+        {m.settings_online_download()}
       </Button>
     </div>
   </SettingsBlock>

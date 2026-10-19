@@ -17,6 +17,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { cn } from '../utils';
   import { chartToneClass, type ChartTone } from './tones';
 
@@ -57,11 +58,14 @@
     columns,
     cells,
     tone = 1,
-    emptyLabel = 'None',
+    emptyLabel: emptyLabelProp,
     formatLegend = (v: number) => String(Math.round(v)),
-    rowLabel = 'Day',
+    rowLabel: rowLabelProp,
     class: className,
   }: Props = $props();
+
+  const emptyLabel = $derived(emptyLabelProp ?? m.ui_heatmap_none());
+  const rowLabel = $derived(rowLabelProp ?? m.ui_heatmap_day());
 
   const STEPS = 8;
   const uid = $props.id();
@@ -252,7 +256,7 @@
       {emptyLabel}
     </span>
     {#if legend.length}
-      <span class="flex items-center gap-1" role="group" aria-label="Scale from fewer to more">
+      <span class="flex items-center gap-1" role="group" aria-label={m.ui_heatmap_scale()}>
         {#each legend as l (l.step)}
           <span class="flex flex-col items-center gap-0.5">
             <span

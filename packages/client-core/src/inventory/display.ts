@@ -1,4 +1,5 @@
 import type { BaseUnit } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
 import { formatMoney } from '../format/money';
 import { formatQuantity, unitFactorMilli, unitLabel } from './quantity';
 
@@ -110,15 +111,29 @@ export function signedQuantity(
   return /^0(\D|$)/.test(s) ? s : `+${s}`;
 }
 
-/** "4.7 days" / "Under a day" / "—". */
-export function daysLeftLabel(daysLeft: string | null | undefined): string {
-  if (!daysLeft) return '—';
+export type DaysLeftParts =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'under' }
+  /** `days` is the figure as shown ("4.7"); `count` the same as a number, for plurals. */
+  | { readonly kind: 'days'; readonly days: string; readonly count: number };
+
+/** The days-of-cover figure as parts, for a caller that wraps it in its own sentence. */
+export function daysLeftParts(daysLeft: string | null | undefined): DaysLeftParts {
+  if (!daysLeft) return { kind: 'none' };
   const d = toScaled(daysLeft, 1);
-  if (d === null) return '—';
-  if (d < 10n) return 'Under a day';
+  if (d === null) return { kind: 'none' };
+  if (d < 10n) return { kind: 'under' };
   const whole = d % 10n === 0n;
-  const text = fromScaled(d, 1, whole ? 0 : 1);
-  return `${text} ${text === '1' ? 'day' : 'days'}`;
+  const days = fromScaled(d, 1, whole ? 0 : 1);
+  return { kind: 'days', days, count: Number(days) };
+}
+
+/** "4.7 days" / "Under a day" / "—", in the UI language. */
+export function daysLeftLabel(daysLeft: string | null | undefined): string {
+  const p = daysLeftParts(daysLeft);
+  if (p.kind === 'none') return '—';
+  if (p.kind === 'under') return m.inv_cc_days_under();
+  return m.inv_cc_days({ count: p.count, days: p.days });
 }
 
 /**

@@ -27,6 +27,7 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { m } from '@ocopus/i18n/messages';
   import Button from '../button/Button.svelte';
   import DeltaText from '../charts/DeltaText.svelte';
   import Skeleton from '../skeleton/Skeleton.svelte';
@@ -99,7 +100,7 @@
           )}
         >
           {#if lead.value === null}
-            <span aria-label="Couldn’t load">—</span>
+            <span aria-label={m.ui_figure_failed()}>—</span>
           {:else}
             {lead.value}
           {/if}
@@ -109,7 +110,7 @@
       {#if delta && lead.value !== null}{@render delta()}{/if}
       {#if lead.value === null && onRetry}
         <Button variant="link" class="self-start px-0" onclick={onRetry}
-          >Couldn’t load. Retry</Button
+          >{m.ui_figure_failed_retry()}</Button
         >
       {:else if lead.hint}
         <p class="text-[0.8125rem] leading-5 text-muted-foreground">{lead.hint}</p>

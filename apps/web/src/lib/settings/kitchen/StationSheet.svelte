@@ -6,6 +6,7 @@
     updateStation,
     type StationRow,
   } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { Alert, Button, Checkbox, Field, Input, RadioGroup, Sheet } from '@ocopus/ui';
   import { useMedia } from '$lib/tables/media.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
@@ -68,16 +69,17 @@
     !tried
       ? null
       : !name.trim()
-        ? 'Give the station a name, like Tandoor or Bar.'
+        ? m.settings_kds_err_name()
         : name.trim().length > 50
-          ? 'Keep it to 50 characters.'
+          ? m.settings_err_max_chars({ max: 50 })
           : null,
   );
-  const colourOptions = $derived(
-    STATION_COLOURS.some((c) => c.value === colour)
-      ? STATION_COLOURS
-      : [{ value: colour, label: 'Current colour' }, ...STATION_COLOURS],
-  );
+  const colourOptions = $derived.by(() => {
+    const presets = STATION_COLOURS.map((c) => ({ value: c.value as string, label: c.label() }));
+    return STATION_COLOURS.some((c) => c.value === colour)
+      ? presets
+      : [{ value: colour, label: m.settings_kds_current_colour() }, ...presets];
+  });
 
   function toggle(id: string, on: boolean) {
     picked = on ? [...new Set([...picked, id])] : picked.filter((p) => p !== id);
@@ -117,22 +119,24 @@
   >
     <form class="flex min-h-0 flex-1 flex-col" novalidate onsubmit={save}>
       <Sheet.Header class="border-b px-6 pt-6 pr-14 pb-4">
-        <Sheet.Title>{station ? `Edit ${station.name}` : 'Add a kitchen station'}</Sheet.Title>
-        <Sheet.Description>
-          Kitchen tickets for the categories you pick print at this station.
-        </Sheet.Description>
+        <Sheet.Title
+          >{station
+            ? m.settings_kds_edit_title({ name: station.name })
+            : m.settings_kds_add_title()}</Sheet.Title
+        >
+        <Sheet.Description>{m.settings_kds_sheet_desc()}</Sheet.Description>
       </Sheet.Header>
 
       <div class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">
         {#if failure}<Alert tone="destructive" role="alert">{failure}</Alert>{/if}
         <Field.Root invalid={!!nameError} required>
-          <Field.Label>Name</Field.Label>
-          <Input bind:value={name} maxlength={50} placeholder="Tandoor" />
+          <Field.Label>{m.common_name()}</Field.Label>
+          <Input bind:value={name} maxlength={50} placeholder={m.settings_kds_name_ph()} />
           <Field.Error message={nameError} />
         </Field.Root>
 
         <Field.Root>
-          <Field.Label>Colour</Field.Label>
+          <Field.Label>{m.settings_kds_colour()}</Field.Label>
           <RadioGroup options={colourOptions} bind:value={colour} variant="card" columns={2}>
             {#snippet trailing(option)}
               <span
@@ -142,18 +146,19 @@
               ></span>
             {/snippet}
           </RadioGroup>
-          <Field.Description>Marks this station's tickets on the kitchen display.</Field.Description
-          >
+          <Field.Description>{m.settings_kds_colour_hint()}</Field.Description>
         </Field.Root>
 
         <fieldset
           class="flex flex-col gap-2"
           aria-describedby={categoryError ? 'station-cat-error' : undefined}
         >
-          <legend class="pb-2 text-sm font-medium text-foreground">Categories</legend>
+          <legend class="pb-2 text-sm font-medium text-foreground"
+            >{m.settings_kds_categories()}</legend
+          >
           {#if categories.length === 0}
             <p class="text-sm text-muted-foreground">
-              Your menu has no categories yet. Add them in Menu, then come back.
+              {m.settings_kds_no_menu_categories()}
             </p>
           {:else}
             <ul class="flex flex-col divide-y border-y">
@@ -172,7 +177,9 @@
                     />
                     <Field.Label class="flex-1 text-sm text-foreground">{category.name}</Field.Label
                     >
-                    {#if other}<span class="text-xs text-muted-foreground">On {other}</span>{/if}
+                    {#if other}<span class="text-xs text-muted-foreground"
+                        >{m.settings_kds_on_station({ name: other })}</span
+                      >{/if}
                   </Field.Root>
                 </li>
               {/each}
@@ -187,8 +194,12 @@
       </div>
 
       <Sheet.Footer class="flex-row justify-end gap-2 border-t px-6 py-4">
-        <Button variant="ghost" onclick={() => (open = false)} disabled={saving}>Cancel</Button>
-        <Button type="submit" loading={saving}>{station ? 'Save station' : 'Add station'}</Button>
+        <Button variant="ghost" onclick={() => (open = false)} disabled={saving}
+          >{m.common_cancel()}</Button
+        >
+        <Button type="submit" loading={saving}
+          >{station ? m.settings_kds_save_station() : m.settings_kds_add_station()}</Button
+        >
       </Sheet.Footer>
     </form>
   </Sheet.Content>

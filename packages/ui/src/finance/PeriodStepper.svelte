@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import Button from '../button/Button.svelte';
   import IconButton from '../icon-button/IconButton.svelte';
   import Icon from '../icons/Icon.svelte';
@@ -57,7 +58,8 @@
   let open = $state(false);
   let customFrom = $state('');
   let customTo = $state('');
-  let error = $state<string | null>(null);
+  // The message, not its text, so it follows a language change.
+  let error = $state<(() => string) | null>(null);
 
   $effect(() => {
     if (open) {
@@ -72,10 +74,10 @@
       Math.round(
         (Date.parse(`${customTo}T00:00:00Z`) - Date.parse(`${customFrom}T00:00:00Z`)) / 86_400_000,
       ) + 1;
-    if (!customFrom || !customTo) error = 'Pick both dates.';
-    else if (customFrom > customTo) error = 'The start must be on or before the end.';
-    else if (customTo > max) error = 'The end can’t be in the future.';
-    else if (days > maxDays) error = `Pick ${maxDays} days or fewer.`;
+    if (!customFrom || !customTo) error = m.ui_period_error_both;
+    else if (customFrom > customTo) error = m.ui_period_error_order;
+    else if (customTo > max) error = m.ui_period_error_future;
+    else if (days > maxDays) error = () => m.ui_period_error_max({ days: maxDays });
     else {
       error = null;
       open = false;
@@ -84,9 +86,13 @@
   }
 </script>
 
-<div class={cn('flex items-center gap-0.5', className)} role="group" aria-label="Period">
+<div
+  class={cn('flex items-center gap-0.5', className)}
+  role="group"
+  aria-label={m.ui_period_group()}
+>
   <IconButton
-    label="Previous period"
+    label={m.ui_period_previous()}
     icon="chevron-left"
     variant="ghost"
     onclick={onPrev}
@@ -106,8 +112,8 @@
         </Button>
       {/snippet}
     </Popover.Trigger>
-    <Popover.Content aria-label="Choose a period" class="w-72 p-0">
-      <ul class="flex flex-col p-1.5" aria-label="Presets">
+    <Popover.Content aria-label={m.ui_period_choose()} class="w-72 p-0">
+      <ul class="flex flex-col p-1.5" aria-label={m.ui_period_presets()}>
         {#each presets as p (p.id)}
           <li>
             <Button
@@ -129,25 +135,25 @@
         {/each}
       </ul>
       <div class="flex flex-col gap-3 border-t p-3">
-        <p class="text-[0.8125rem] font-medium text-foreground">Custom range</p>
+        <p class="text-[0.8125rem] font-medium text-foreground">{m.ui_period_custom()}</p>
         <div class="grid grid-cols-2 gap-2">
           <Field.Root invalid={!!error}>
-            <Field.Label>From</Field.Label>
+            <Field.Label>{m.ui_period_from()}</Field.Label>
             <Input type="date" bind:value={customFrom} {max} />
           </Field.Root>
           <Field.Root invalid={!!error}>
-            <Field.Label>To</Field.Label>
+            <Field.Label>{m.ui_period_to()}</Field.Label>
             <Input type="date" bind:value={customTo} {max} />
-            {#if error}<Field.Error class="text-[0.8125rem]">{error}</Field.Error>{/if}
+            {#if error}<Field.Error class="text-[0.8125rem]">{error()}</Field.Error>{/if}
           </Field.Root>
         </div>
 
-        <Button variant="outline" onclick={apply}>Apply</Button>
+        <Button variant="outline" onclick={apply}>{m.common_apply()}</Button>
       </div>
     </Popover.Content>
   </Popover.Root>
   <IconButton
-    label="Next period"
+    label={m.ui_period_next()}
     icon="chevron-right"
     variant="ghost"
     onclick={onNext}

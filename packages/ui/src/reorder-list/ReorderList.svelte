@@ -1,6 +1,7 @@
 <script lang="ts" generics="T">
   import { tick, type Snippet } from 'svelte';
   import IconButton from '../icon-button/IconButton.svelte';
+  import { m } from '@ocopus/i18n/messages';
   import { cn } from '../utils';
 
   /**
@@ -45,8 +46,10 @@
   let announcement = $state('');
   let dragging = $state<string | null>(null);
 
-  const position = (k: string, order: T[] = items) =>
-    `position ${order.findIndex((i) => key(i) === k) + 1} of ${order.length}`;
+  const position = (k: string, order: T[] = items) => ({
+    position: order.findIndex((i) => key(i) === k) + 1,
+    total: order.length,
+  });
 
   function nameOf(k: string): string {
     const item = items.find((i) => key(i) === k);
@@ -71,7 +74,7 @@
     if (from < 0 || to < 0 || to >= items.length) return;
     const next = moved(from, to);
     onReorder(next);
-    announcement = `${nameOf(k)} moved to ${position(k, next)}.`;
+    announcement = m.ui_reorder_moved({ name: nameOf(k), ...position(k, next) });
     void focusHandle(k);
   }
 
@@ -89,11 +92,11 @@
       if (grabbed === k) {
         grabbed = null;
         original = null;
-        announcement = `${nameOf(k)} dropped at ${position(k)}.`;
+        announcement = m.ui_reorder_dropped({ name: nameOf(k), ...position(k) });
       } else {
         grabbed = k;
         original = [...items];
-        announcement = `Picked up ${nameOf(k)}. ${position(k).replace(/^p/, 'P')}.`;
+        announcement = m.ui_reorder_picked_up({ name: nameOf(k), ...position(k) });
       }
       return;
     }
@@ -102,7 +105,7 @@
       if (original) onReorder(original);
       grabbed = null;
       original = null;
-      announcement = 'Reorder cancelled.';
+      announcement = m.ui_reorder_cancelled();
       void focusHandle(k);
     }
   }
@@ -122,7 +125,7 @@
     const handle = event.currentTarget as HTMLElement;
     handle.setPointerCapture?.(event.pointerId);
     dragging = k;
-    announcement = `Picked up ${nameOf(k)}. ${position(k).replace(/^p/, 'P')}.`;
+    announcement = m.ui_reorder_picked_up({ name: nameOf(k), ...position(k) });
   }
 
   function onPointerMove(event: PointerEvent) {
@@ -146,7 +149,7 @@
   function onPointerUp(event: PointerEvent) {
     if (!dragging) return;
     (event.currentTarget as HTMLElement).releasePointerCapture?.(event.pointerId);
-    announcement = `${nameOf(dragging)} dropped at ${position(dragging)}.`;
+    announcement = m.ui_reorder_dropped({ name: nameOf(dragging), ...position(dragging) });
     dragging = null;
   }
 </script>
@@ -158,7 +161,7 @@
       <IconButton
         icon="drag"
         size="sm"
-        label="Move {label(item)}"
+        label={m.ui_reorder_move({ name: label(item) })}
         aria-describedby={instructionsId}
         aria-pressed={grabbed === k}
         {disabled}
@@ -181,6 +184,6 @@
   {/each}
 </ol>
 <p id={instructionsId} class="sr-only">
-  Press space to pick up, arrow keys to move, space to drop, Escape to cancel.
+  {m.ui_reorder_help()}
 </p>
 <p class="sr-only" aria-live="polite" role="status" data-reorder-status>{announcement}</p>

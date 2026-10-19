@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     cancelInvitation,
     daysUntil,
@@ -29,7 +30,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { teamErrorMessage } from '$lib/team/errors';
-  import { clockTime, daysAgo, displayName, roleLabel, statusMeta } from '$lib/team/format';
+  import { clockTime, displayName, invitedAgo, roleLabel, statusMeta } from '$lib/team/format';
   import MemberSheet from '$lib/team/MemberSheet.svelte';
   import { activeOwners, memberActions } from '$lib/team/rules';
   import StatusDialogs, { type PendingAction } from '$lib/team/StatusDialogs.svelte';
@@ -83,34 +84,34 @@
   const members = $derived(team.data?.members ?? []);
   const owners = $derived(activeOwners(members));
   const duty = $derived(new Map((onDuty.data?.shifts ?? []).map((s) => [s.businessUserId ?? s.userId, s])));
-  const dutyOf = (m: TeamMember): OnDutyEntry | null => duty.get(m.id) ?? duty.get(m.userId) ?? null;
+  const dutyOf = (mb: TeamMember): OnDutyEntry | null => duty.get(mb.id) ?? duty.get(mb.userId) ?? null;
 
   const needle = $derived(q.trim().toLowerCase());
   const filtered = $derived(
-    members.filter((m) => {
-      if (statusFilter === 'active' && m.status !== 'active') return false;
-      if (statusFilter === 'suspended' && m.status !== 'suspended') return false;
+    members.filter((mb) => {
+      if (statusFilter === 'active' && mb.status !== 'active') return false;
+      if (statusFilter === 'suspended' && mb.status !== 'suspended') return false;
       if (!needle) return true;
       return (
-        (m.user.name ?? '').toLowerCase().includes(needle) || (m.user.email ?? '').toLowerCase().includes(needle)
+        (mb.user.name ?? '').toLowerCase().includes(needle) || (mb.user.email ?? '').toLowerCase().includes(needle)
       );
     }),
   );
   const counts = $derived({
     all: members.length,
-    active: members.filter((m) => m.status === 'active').length,
-    suspended: members.filter((m) => m.status === 'suspended').length,
+    active: members.filter((mb) => mb.status === 'active').length,
+    suspended: members.filter((mb) => mb.status === 'suspended').length,
   });
   const pending = $derived(invites.data ?? []);
 
   const segments = $derived([
-    { value: 'all', label: 'All', count: team.data ? counts.all : null },
-    { value: 'active', label: 'Active', count: team.data ? counts.active : null },
+    { value: 'all', label: m.common_all(), count: team.data ? counts.all : null },
+    { value: 'active', label: m.team_status_active(), count: team.data ? counts.active : null },
     ...(counts.suspended > 0 || statusFilter === 'suspended'
-      ? [{ value: 'suspended', label: 'Suspended', count: counts.suspended }]
+      ? [{ value: 'suspended', label: m.team_status_suspended(), count: counts.suspended }]
       : []),
     ...(access.invitations
-      ? [{ value: 'invites', label: 'Pending invites', count: invites.data ? pending.length : null }]
+      ? [{ value: 'invites', label: m.team_pending_invites(), count: invites.data ? pending.length : null }]
       : []),
   ]);
   const segment = $derived(view === 'invites' ? 'invites' : statusFilter);
@@ -139,7 +140,9 @@
     inviteBusy = inv.id;
     try {
       await resendInvitation(w.client, w.page.businessId, inv.id);
-      toast.success(`Invitation sent again to ${inv.email}`, { description: 'The old link no longer works.' });
+      toast.success(m.team_invite_resent({ email: inv.email }), {
+        description: m.team_invite_resent_desc(),
+      });
     } catch (failure) {
       toast.error(teamErrorMessage(failure));
     } finally {
@@ -154,7 +157,7 @@
     inviteBusy = inv.id;
     try {
       await cancelInvitation(w.client, w.page.businessId, inv.id);
-      toast.success(`Invitation to ${inv.email} cancelled`);
+      toast.success(m.team_invite_cancelled({ email: inv.email }));
       cancelTarget = null;
     } catch (failure) {
       toast.error(teamErrorMessage(failure));
@@ -174,7 +177,7 @@
 
   const SKIP_KEYS =
     'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
-  const rowKeyFor = (m: TeamMember) => `member-${m.id}`;
+  const rowKeyFor = (mb: TeamMember) => `member-${mb.id}`;
   const grace = $derived(access.graceReadOnly);
 </script>
 
@@ -190,20 +193,20 @@
           type="search"
           value={q}
           oninput={(e) => onSearch(e.currentTarget.value)}
-          placeholder={access.stats ? 'Search name or email' : 'Search by name'}
-          aria-label="Search the team"
+          placeholder={access.stats ? m.team_search_name_email() : m.team_search_name()}
+          aria-label={m.team_search_aria()}
           class="pl-10"
           autocomplete="off"
         />
       </div>
     {/if}
     <!-- Chips from lg; a select below, so counts never squeeze into labels. -->
-    <SegmentedControl value={segment} options={segments} onValueChange={onSegment} aria-label="Show" class="max-lg:hidden lg:ml-auto" />
+    <SegmentedControl value={segment} options={segments} onValueChange={onSegment} aria-label={m.team_show()} class="max-lg:hidden lg:ml-auto" />
     <Select
       value={segment}
-      options={segments.map((o) => ({ value: o.value, label: o.count === null || o.count === undefined ? o.label : `${o.label} (${o.count})` }))}
+      options={segments.map((o) => ({ value: o.value, label: o.count === null || o.count === undefined ? o.label : m.team_segment_count({ label: o.label, count: o.count }) }))}
       onValueChange={onSegment}
-      aria-label="Show"
+      aria-label={m.team_show()}
       class="w-full md:ml-auto md:w-56 lg:hidden"
     />
   </div>
@@ -212,26 +215,26 @@
     <!-- Pending invites (BE-TEAM-06): resend issues a new link; cancel kills it. -->
     {#if invites.isPending}
       <div aria-busy="true" class="divide-y border-y">
-        <span class="sr-only">Loading invitations…</span>
+        <span class="sr-only">{m.team_invites_loading()}</span>
         {#each [0, 1, 2] as i (i)}
           <div class="flex items-center gap-4 py-4"><Skeleton class="size-10 rounded-full" /><div class="flex flex-1 flex-col gap-2"><Skeleton class="h-4 w-48" /><Skeleton class="h-3.5 w-64" /></div><Skeleton class="h-9 w-24" /></div>
         {/each}
       </div>
     {:else if invites.isError}
-      <ErrorState title="Couldn’t load invitations" message={invites.error.message} onRetry={() => invites.refetch()} class="items-start text-left" />
+      <ErrorState title={m.team_invites_error()} message={invites.error.message} onRetry={() => invites.refetch()} class="items-start text-left" />
     {:else if pending.length === 0}
       <EmptyState
         icon="invite"
-        title="No pending invites"
-        description="People you invite show here until they accept."
+        title={m.team_invites_empty_title()}
+        description={m.team_invites_empty_body()}
         align="start"
       >
         {#snippet actions()}
-          {#if access.invite && !grace}<Button onclick={() => w.openInvite()}><Icon name="user-add" size={16} />Invite</Button>{/if}
+          {#if access.invite && !grace}<Button onclick={() => w.openInvite()}><Icon name="user-add" size={16} />{m.team_invite()}</Button>{/if}
         {/snippet}
       </EmptyState>
     {:else}
-      <ul class="divide-y border-y" aria-label="Pending invitations">
+      <ul class="divide-y border-y" aria-label={m.team_pending_invitations()}>
         {#each pending as inv (inv.id)}
           {@const expired = inv.status === 'expired'}
           {@const left = daysUntil(inv.expiresAt)}
@@ -243,16 +246,16 @@
               <div class="flex min-w-0 flex-col">
                 <span class="truncate text-[0.9375rem] font-medium text-foreground">{inv.email}</span>
                 <span class="text-[0.8125rem] text-muted-foreground">
-                  {roleLabel(inv.role)} · Invited {daysAgo(inv.sentAt)}{inv.invitedBy?.name ? ` by ${inv.invitedBy.name}` : ''}
+                  {roleLabel(inv.role)} · {invitedAgo(inv.sentAt, inv.invitedBy?.name)}
                   ·
-                  {#if expired}<span class="font-medium text-warning-soft-foreground">Expired</span>{:else}Expires in {left} {left === 1 ? 'day' : 'days'}{/if}
+                  {#if expired}<span class="font-medium text-warning-soft-foreground">{m.team_invite_expired()}</span>{:else}{m.team_invite_expires_in({ count: left })}{/if}
                 </span>
               </div>
             </div>
             <div class="flex items-center gap-2 pl-13.5 sm:pl-0">
-              {#if inv.permissions.length > 0}<Badge tone="neutral">Custom access</Badge>{/if}
-              <Button variant="outline" size="sm" loading={inviteBusy === inv.id && !cancelOpen} disabled={grace} aria-label="Resend invitation to {inv.email}" onclick={() => resend(inv)}>Resend</Button>
-              <Button variant="destructive-ghost" size="sm" disabled={grace} aria-label="Cancel invitation to {inv.email}" onclick={() => (cancelTarget = inv)}>Cancel</Button>
+              {#if inv.permissions.length > 0}<Badge tone="neutral">{m.team_custom_access()}</Badge>{/if}
+              <Button variant="outline" size="sm" loading={inviteBusy === inv.id && !cancelOpen} disabled={grace} aria-label={m.team_invite_resend_aria({ email: inv.email })} onclick={() => resend(inv)}>{m.team_invite_resend()}</Button>
+              <Button variant="destructive-ghost" size="sm" disabled={grace} aria-label={m.team_invite_cancel_aria({ email: inv.email })} onclick={() => (cancelTarget = inv)}>{m.common_cancel()}</Button>
             </div>
           </li>
         {/each}
@@ -260,7 +263,7 @@
     {/if}
   {:else if team.isPending}
     <div aria-busy="true" class="divide-y border-y">
-      <span class="sr-only">Loading the team…</span>
+      <span class="sr-only">{m.team_loading()}</span>
       {#each [0, 1, 2, 3, 4, 5, 6, 7] as i (i)}
         <div class="flex items-center gap-4 py-3.5">
           <Skeleton class="size-10 rounded-full" />
@@ -272,90 +275,100 @@
       {/each}
     </div>
   {:else if team.isError && !team.data}
-    <ErrorState title="Couldn’t load the team" message={team.error.message} onRetry={() => team.refetch()} retrying={team.isFetching} class="items-start text-left" />
+    <ErrorState title={m.team_load_error()} message={team.error.message} onRetry={() => team.refetch()} retrying={team.isFetching} class="items-start text-left" />
   {:else if members.length <= 1 && !needle && statusFilter === 'all'}
     <EmptyState
       icon="team"
-      title="Only you so far"
-      description={access.invite ? 'Invite the people you work with. They get an email with a link to join.' : 'When an owner or manager invites people, they show here.'}
+      title={m.team_empty_title()}
+      description={access.invite ? m.team_empty_body_invite() : m.team_empty_body()}
       align="start"
     >
       {#snippet actions()}
-        {#if access.invite && !grace}<Button onclick={() => w.openInvite()}><Icon name="user-add" size={16} />Invite someone</Button>{/if}
+        {#if access.invite && !grace}<Button onclick={() => w.openInvite()}><Icon name="user-add" size={16} />{m.team_invite_someone()}</Button>{/if}
       {/snippet}
     </EmptyState>
     {#if members[0]}
-      <div role="table" aria-label="Team members" class="flex flex-col">
+      <div role="table" aria-label={m.team_members_aria()} class="flex flex-col">
         <div role="rowgroup" class="divide-y border-y">{@render row(members[0])}</div>
       </div>
     {/if}
   {:else if filtered.length === 0}
-    <EmptyState icon="search" title="No one matches" description={needle ? `Nobody called “${q.trim()}”.` : 'Nobody with this status.'} align="start">
+    <EmptyState
+      icon="search"
+      title={m.team_no_match_title()}
+      description={needle ? m.team_no_match_name({ q: q.trim() }) : m.team_no_match_status()}
+      align="start"
+    >
       {#snippet actions()}
-        <Button variant="outline" onclick={() => { q = ''; setParams({ q: null, status: null }); }}>Clear filters</Button>
+        <Button variant="outline" onclick={() => { q = ''; setParams({ q: null, status: null }); }}>{m.team_clear_filters()}</Button>
       {/snippet}
     </EmptyState>
   {:else}
-    <div role="table" aria-label="Team members" class="flex flex-col">
+    <div role="table" aria-label={m.team_members_aria()} class="flex flex-col">
       <div role="rowgroup" class="hidden border-b pb-2 text-[0.75rem] font-medium text-muted-foreground lg:block">
         <div role="row" class="grid grid-cols-[minmax(0,1fr)_9rem_8rem_12rem_2.75rem] items-center gap-4 px-2">
-          <span role="columnheader">Name</span>
-          <span role="columnheader">Role</span>
-          <span role="columnheader">Status</span>
-          <span role="columnheader">{#if access.onDuty}Today{:else}<span class="sr-only">On duty</span>{/if}</span>
-          <span role="columnheader"><span class="sr-only">Actions</span></span>
+          <span role="columnheader">{m.common_name()}</span>
+          <span role="columnheader">{m.team_invite_role()}</span>
+          <span role="columnheader">{m.team_status()}</span>
+          <span role="columnheader">{#if access.onDuty}{m.common_today()}{:else}<span class="sr-only">{m.team_on_duty()}</span>{/if}</span>
+          <span role="columnheader"><span class="sr-only">{m.team_actions()}</span></span>
         </div>
       </div>
       <div role="rowgroup" class="divide-y border-b max-lg:border-t">
-        {#each filtered as m (m.id)}
-          {@render row(m)}
+        {#each filtered as mb (mb.id)}
+          {@render row(mb)}
         {/each}
       </div>
     </div>
     {#if team.isError}
-      <p class="text-[0.8125rem] text-muted-foreground">Couldn’t refresh the team. Showing the last list. <Button variant="link" class="h-auto p-0" onclick={() => team.refetch()}>Retry</Button></p>
+      <p class="text-[0.8125rem] text-muted-foreground">
+        {m.team_refresh_error()}
+        <Button variant="link" class="h-auto p-0" onclick={() => team.refetch()}>{m.common_retry()}</Button>
+      </p>
     {/if}
   {/if}
 </div>
 
-{#snippet row(m: TeamMember)}
-  {@const s = statusMeta(m.status)}
-  {@const a = memberActions(access, w.page.userId, m, owners)}
-  {@const d = dutyOf(m)}
-  {@const name = displayName(m.user.name, m.user.email)}
+{#snippet row(mb: TeamMember)}
+  {@const s = statusMeta(mb.status)}
+  {@const a = memberActions(access, w.page.userId, mb, owners)}
+  {@const d = dutyOf(mb)}
+  {@const name = displayName(mb.user.name, mb.user.email)}
   <div
     role="row"
-    id={rowKeyFor(m)}
+    id={rowKeyFor(mb)}
     class="group relative flex items-center gap-3 px-2 transition-colors hover:bg-muted/40 lg:grid lg:grid-cols-[minmax(0,1fr)_9rem_8rem_12rem_2.75rem] lg:gap-4"
   >
     <div role="cell" class="flex min-w-0 flex-1">
     <a
-      href="?member={m.id}"
+      href="?member={mb.id}"
       onclick={(e) => {
         e.preventDefault();
-        openMember(m.id);
+        openMember(mb.id);
       }}
       class="flex min-h-16 min-w-0 flex-1 items-center gap-3.5 rounded-lg py-3 outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-ring"
     >
-      <Avatar name={name} src={cloudImage(m.user.image, 'avatar')} size="md" />
+      <Avatar name={name} src={cloudImage(mb.user.image, 'avatar')} size="md" />
       <span class="flex min-w-0 flex-col">
         <span class="flex items-center gap-2 truncate text-[0.9375rem] font-medium text-foreground">
           <span class="truncate">{name}</span>
-          {#if a.own}<span class="text-[0.75rem] font-normal text-muted-foreground">You</span>{/if}
+          {#if a.own}<span class="text-[0.75rem] font-normal text-muted-foreground">{m.team_you()}</span>{/if}
         </span>
-        {#if m.user.email}<span class="truncate text-[0.8125rem] text-muted-foreground">{m.user.email}</span>{/if}
+        {#if mb.user.email}<span class="truncate text-[0.8125rem] text-muted-foreground">{mb.user.email}</span>{/if}
         <span class="flex flex-wrap items-center gap-x-1.5 text-[0.8125rem] text-muted-foreground lg:hidden">
-          {roleLabel(m.role)}
+          {roleLabel(mb.role)}
           <span aria-hidden="true">·</span>
           <span class="inline-flex items-center gap-1.5"><span class="size-1.5 rounded-full {s.dot}" aria-hidden="true"></span>{s.label}</span>
         </span>
         {#if d}
-          <span class="text-[0.8125rem] font-medium text-primary lg:hidden">On duty since {clockTime(d.clockInAt, tz)}</span>
+          <span class="text-[0.8125rem] font-medium text-primary lg:hidden"
+            >{m.team_member_on_duty_since({ time: clockTime(d.clockInAt, tz) })}</span
+          >
         {/if}
       </span>
     </a>
     </div>
-    <span role="cell" class="hidden text-[0.875rem] text-foreground lg:block">{roleLabel(m.role)}</span>
+    <span role="cell" class="hidden text-[0.875rem] text-foreground lg:block">{roleLabel(mb.role)}</span>
     <span role="cell" class="hidden items-center gap-1.5 text-[0.875rem] text-foreground lg:flex">
       <span class="size-1.5 rounded-full {s.dot}" aria-hidden="true"></span>{s.label}
     </span>
@@ -363,10 +376,10 @@
       {#if access.onDuty}
         {#if d}
           <span class="inline-flex items-center gap-1.5 font-medium text-primary tabular-nums">
-            <span class="size-2 rounded-full bg-primary-ink" aria-hidden="true"></span>On duty since {clockTime(d.clockInAt, tz)}
+            <span class="size-2 rounded-full bg-primary-ink" aria-hidden="true"></span>{m.team_member_on_duty_since({ time: clockTime(d.clockInAt, tz) })}
           </span>
-        {:else if m.status === 'active'}
-          <span class="text-muted-foreground">Off</span>
+        {:else if mb.status === 'active'}
+          <span class="text-muted-foreground">{m.team_off()}</span>
         {/if}
       {/if}
     </span>
@@ -375,25 +388,25 @@
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>
             {#snippet child({ props })}
-              <IconButton {...props} label="Actions for {name}" icon="more" variant="ghost" />
+              <IconButton {...props} label={m.team_actions_for({ name })} icon="more" variant="ghost" />
             {/snippet}
           </DropdownMenu.Trigger>
           <DropdownMenu.Content align="end" class="min-w-52">
             {#if a.changeRole || a.editAccess}
-              <DropdownMenu.Item onSelect={() => openMember(m.id)}>{a.editAccess ? 'Change role or access' : 'Change role'}</DropdownMenu.Item>
+              <DropdownMenu.Item onSelect={() => openMember(mb.id)}>{a.editAccess ? m.team_change_role_access() : m.team_role_change()}</DropdownMenu.Item>
             {/if}
             {#if a.suspend && !a.lastOwner}
-              <DropdownMenu.Item disabled={grace} onSelect={() => (action = { kind: 'suspend', member: m })}>Suspend</DropdownMenu.Item>
+              <DropdownMenu.Item disabled={grace} onSelect={() => (action = { kind: 'suspend', member: mb })}>{m.team_suspend()}</DropdownMenu.Item>
             {/if}
             {#if a.reactivate}
-              <DropdownMenu.Item disabled={grace} onSelect={() => (action = { kind: 'reactivate', member: m })}>Reactivate</DropdownMenu.Item>
+              <DropdownMenu.Item disabled={grace} onSelect={() => (action = { kind: 'reactivate', member: mb })}>{m.team_reactivate()}</DropdownMenu.Item>
             {/if}
             {#if a.remove && !a.lastOwner}
               <DropdownMenu.Separator />
-              <DropdownMenu.Item class="text-destructive" disabled={grace} onSelect={() => (action = { kind: 'remove', member: m })}>Remove from team</DropdownMenu.Item>
+              <DropdownMenu.Item class="text-destructive" disabled={grace} onSelect={() => (action = { kind: 'remove', member: mb })}>{m.team_member_remove()}</DropdownMenu.Item>
             {/if}
             {#if a.leave && !a.lastOwner}
-              <DropdownMenu.Item class="text-destructive" onSelect={() => (action = { kind: 'leave', member: m })}>Leave business</DropdownMenu.Item>
+              <DropdownMenu.Item class="text-destructive" onSelect={() => (action = { kind: 'leave', member: mb })}>{m.team_leave_business()}</DropdownMenu.Item>
             {/if}
           </DropdownMenu.Content>
         </DropdownMenu.Root>
@@ -406,7 +419,7 @@
   {w}
   memberId={memberId}
   activeOwnerCount={owners}
-  onDuty={memberId ? (members.find((m) => m.id === memberId) ? dutyOf(members.find((m) => m.id === memberId)!) : null) : null}
+  onDuty={memberId ? (members.find((mb) => mb.id === memberId) ? dutyOf(members.find((mb) => mb.id === memberId)!) : null) : null}
   onAction={(a) => (action = a)}
   onClose={() => setParams({ member: null })}
 />
@@ -422,10 +435,10 @@
 
 <ConfirmDialog
   bind:open={cancelOpen}
-  title="Cancel the invitation to {cancelTarget?.email ?? ''}?"
-  description="The link in their email stops working. You can invite them again later."
-  confirmLabel="Cancel invitation"
-  cancelLabel="Keep it"
+  title={m.team_invite_cancel_title({ email: cancelTarget?.email ?? '' })}
+  description={m.team_invite_cancel_desc()}
+  confirmLabel={m.team_invite_cancel()}
+  cancelLabel={m.team_keep_it()}
   tone="destructive"
   busy={inviteBusy !== null}
   onConfirm={cancel}

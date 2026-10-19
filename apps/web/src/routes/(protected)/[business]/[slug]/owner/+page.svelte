@@ -26,6 +26,7 @@
     type PendingApproval,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient, useRoom } from '@ocopus/client-core/svelte';
+  import { m } from '@ocopus/i18n/messages';
   import {
     OWNER_RELOCK_MINUTES,
     REMOTE_APPROVAL_SOCKET_EVENT,
@@ -89,9 +90,14 @@
       ),
     ),
   );
-  const greeting = $derived(
-    hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening',
-  );
+  const greeting = $derived.by(() => {
+    const name = firstName;
+    if (hour < 12)
+      return name ? m.dash_owner_good_morning_named({ name }) : m.dash_owner_good_morning();
+    if (hour < 17)
+      return name ? m.dash_owner_good_afternoon_named({ name }) : m.dash_owner_good_afternoon();
+    return name ? m.dash_owner_good_evening_named({ name }) : m.dash_owner_good_evening();
+  });
   const todayKey = $derived(business ? dateKey(Date.now(), { timeZone: tz }) : '');
 
   // ── Lock (personal phone in the app) ──────────────────────────────────
@@ -133,42 +139,42 @@
   const savedAt = $derived(
     offline && today.data ? formatTime(today.data.asOf, { timeZone: tz }) : null,
   );
-  const m = (v: number) => formatMoney(v, t?.currency ?? cur);
+  const money = (v: number) => formatMoney(v, t?.currency ?? cur);
   const cmpWords = $derived(t ? comparisonLabel(t.comparison) : '');
   const asOf = $derived(t ? formatTime(t.asOf, { timeZone: tz }) : null);
   const netDelta = $derived(t ? deltaView(t.netSales.compare) : null);
 
   const lead = $derived<Figure>({
     id: 'net',
-    label: 'Net sales',
-    title: 'Bills settled today minus refunds made today, including GST and service charge.',
-    value: t ? m(t.netSales.value) : null,
+    label: m.dash_net_sales(),
+    title: m.dash_owner_net_sales_title(),
+    value: t ? money(t.netSales.value) : null,
     tone: t && t.netSales.value < 0 ? 'destructive' : 'default',
   });
   const figures = $derived<Figure[]>([
     {
       id: 'orders',
-      label: t?.orders === 1 ? 'Order' : 'Orders',
+      label: m.dash_orders_label({ count: t?.orders ?? 0 }),
       value: t ? String(t.orders) : null,
-      hint: t && t.openOrders > 0 ? `${t.openOrders} open now` : null,
+      hint: t && t.openOrders > 0 ? m.dash_open_now({ count: t.openOrders }) : null,
     },
     {
       id: 'avg',
-      label: 'Average bill',
-      title: 'Bills settled ÷ the number of bills. Refunds don’t change it.',
-      value: t ? (t.averageBill.value === null ? '—' : m(t.averageBill.value)) : null,
-      hint: t ? `${t.bills.value} ${t.bills.value === 1 ? 'bill' : 'bills'}` : null,
+      label: m.dash_avg_bill(),
+      title: m.dash_owner_avg_bill_title(),
+      value: t ? (t.averageBill.value === null ? '—' : money(t.averageBill.value)) : null,
+      hint: t ? m.dash_bills_count({ count: t.bills.value }) : null,
     },
     t?.tables
       ? {
           id: 'tables',
-          label: 'Tables in use',
-          value: `${t.tables.occupied} of ${t.tables.total}`,
-          hint: t.pendingOrders > 0 ? `${t.pendingOrders} waiting to accept` : null,
+          label: m.dash_tables_in_use(),
+          value: m.dash_of_total({ value: t.tables.occupied, total: t.tables.total }),
+          hint: t.pendingOrders > 0 ? m.dash_waiting_hint({ count: t.pendingOrders }) : null,
         }
       : {
           id: 'waiting',
-          label: 'Waiting to accept',
+          label: m.dash_waiting_to_accept(),
           value: t ? String(t.pendingOrders) : null,
           pending: !!t && t.pendingOrders > 0,
         },
@@ -187,17 +193,19 @@
       return {
         id: `h-${hr}`,
         label: hourLabel(hr),
-        longLabel: `${hourLabel(hr)} to ${hourLabel((hr + 1) % 24)}`,
+        longLabel: m.dash_hour_range({ from: hourLabel(hr), to: hourLabel((hr + 1) % 24) }),
         value: future ? 0 : (b?.value ?? 0),
         ghost: b?.previousValue ?? 0,
         pending: hr === t.currentHour,
-        display: { value: m(b?.value ?? 0), ghost: m(b?.previousValue ?? 0) },
+        display: { value: money(b?.value ?? 0), ghost: money(b?.previousValue ?? 0) },
       };
     });
   });
   const quiet = $derived(!!t && t.hours.every((h) => h.value === 0 && h.previousValue === 0));
   const ghostName = $derived(
-    t?.comparison.mode === 'same_weekday' ? `Last ${weekdayOf(t.comparison.from)}` : 'Before',
+    t?.comparison.mode === 'same_weekday'
+      ? m.dash_last_weekday({ day: weekdayOf(t.comparison.from) })
+      : m.dash_before(),
   );
 
   // ── Approvals ────────────────────────────────────────────────────────
@@ -252,7 +260,7 @@
   $effect(() => {
     // A deep link to a request that's already answered or expired.
     if (openId && approvals.isSuccess && !openRequest) {
-      toast.info('That request was already answered or has expired.');
+      toast.info(m.dash_owner_request_gone());
       openId = null;
     }
   });
@@ -295,10 +303,18 @@
       asking = false;
     }
   }
-  const relockOptions = OWNER_RELOCK_MINUTES.map((n) => ({ value: String(n), label: `${n} min` }));
+  const relockOptions = $derived(
+    OWNER_RELOCK_MINUTES.map((n) => ({
+      value: String(n),
+      label: m.dash_owner_minutes({ count: n }),
+    })),
+  );
 </script>
 
-<svelte:head><title>Home{o ? ` · ${o.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title>{o ? m.dash_owner_head_title({ business: o.businessName }) : m.common_home()}</title
+  ></svelte:head
+>
 
 {#snippet approvalRow(r: PendingApproval, left: number)}
   <span
@@ -308,14 +324,15 @@
   </span>
   <span class="flex min-w-0 flex-1 flex-col">
     <span class="text-[0.9375rem] font-medium text-foreground tabular-nums">
-      {discountWords(r.discount, m)}{r.discount.type === 'percentage' && r.discount.amount !== null
-        ? ` · ${m(r.discount.amount)}`
+      {discountWords(r.discount, money)}{r.discount.type === 'percentage' &&
+      r.discount.amount !== null
+        ? ` · ${money(r.discount.amount)}`
         : ''}
     </span>
     <span class="truncate text-sm font-normal text-muted-foreground">
-      {r.requestedBy.name ?? 'A cashier'} · {r.order
-        ? `order ${r.order.orderNumber.split('-').at(-1)}`
-        : 'new sale'}
+      {r.requestedBy.name ?? m.dash_a_cashier()} · {r.order
+        ? m.dash_owner_order_n({ number: r.order.orderNumber.split('-').at(-1) ?? '' })
+        : m.dash_owner_new_sale()}
     </span>
   </span>
   <span
@@ -332,10 +349,10 @@
 {:else if !o.allowed}
   <StateNotice
     icon="home"
-    title="Owner home is for owners and managers"
-    body="Your role in {o.businessName} doesn’t include it. Choose another mode for this phone in Account › This device."
+    title={m.dash_owner_not_allowed_title()}
+    body={m.dash_owner_not_allowed_body({ business: o.businessName })}
     href="/dashboard/device"
-    action="Open This device"
+    action={m.dash_owner_open_device()}
   />
 {:else if locked}
   <!-- Nothing below renders while locked: no figure is on screen or in the DOM. -->
@@ -350,13 +367,15 @@
       <Icon name="lock" size={24} variant="duotone" />
     </span>
     <div class="flex max-w-xs flex-col gap-1.5">
-      <h1 id="lock-title" class="text-xl font-semibold tracking-tight">Owner home is locked</h1>
+      <h1 id="lock-title" class="text-xl font-semibold tracking-tight">
+        {m.dash_owner_locked_title()}
+      </h1>
       <p class="text-sm leading-6 text-pretty text-muted-foreground">
-        You were away for more than {ownerLock.minutes} minutes. Unlock to see today’s figures.
+        {m.dash_owner_locked_body({ minutes: ownerLock.minutes })}
       </p>
     </div>
     <Button size="touch" loading={ownerLock.unlocking} onclick={() => void ownerLock.unlock()}>
-      Unlock
+      {m.dash_owner_unlock()}
     </Button>
     {#if ownerLock.problem}
       <p class="max-w-xs text-sm text-destructive" role="alert">{ownerLock.problem}</p>
@@ -369,7 +388,7 @@
         <h1
           class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-balance text-foreground"
         >
-          {greeting}{firstName ? `, ${firstName}` : ''}
+          {greeting}
         </h1>
         <p class="text-sm leading-6 text-muted-foreground">
           {todayKey ? `${weekdayOf(todayKey)}, ${shortDay(todayKey)}` : ''} · {o.businessName}
@@ -379,8 +398,8 @@
         <ConnectionIndicator
           state={offline ? 'offline' : live.indicator}
           pollSeconds={60}
-          updated={asOf ? `Updated ${asOf}` : null}
-          saved={savedAt ? `Offline · saved ${savedAt}` : null}
+          updated={asOf ? m.dash_updated_at({ time: asOf }) : null}
+          saved={savedAt ? m.dash_offline_saved({ time: savedAt }) : null}
           compact
           class="shrink-0"
         />
@@ -389,7 +408,7 @@
 
     {#if o.today}
       <section aria-labelledby="today-title" class="flex flex-col gap-6" data-owner-today>
-        <h2 id="today-title" class="sr-only">Today</h2>
+        <h2 id="today-title" class="sr-only">{m.common_today()}</h2>
         {#if today.isError && !t && offline}
           <!-- OFF-04b: offline with nothing saved: calm, not an error. -->
           <StateNotice
@@ -400,19 +419,23 @@
           />
         {:else if today.isError && !t}
           <p class="text-sm text-muted-foreground">
-            Couldn’t load today’s figures.
+            {m.dash_owner_today_failed()}
             <Button
               variant="link"
               size="sm"
               class="h-auto px-0 after:-inset-x-1 after:-inset-y-3"
-              onclick={() => void today.refetch()}>Retry</Button
+              onclick={() => void today.refetch()}>{m.common_retry()}</Button
             >
           </p>
         {:else}
           <div class="flex flex-col gap-3">
             <FigureStrip
-              label="Today"
-              caption={savedAt ? `saved ${savedAt}` : asOf ? `as of ${asOf}` : null}
+              label={m.common_today()}
+              caption={savedAt
+                ? m.dash_saved_at({ time: savedAt })
+                : asOf
+                  ? m.dash_as_of({ time: asOf })
+                  : null}
               {lead}
               figures={t ? figures : figures.map((f) => ({ ...f, value: null }))}
               loading={today.isPending}
@@ -431,39 +454,40 @@
             </FigureStrip>
             {#if t && notSent > 0}
               <p class="text-xs text-muted-foreground" data-owner-not-sent>
-                Includes {notSent}
-                {notSent === 1 ? 'order' : 'orders'} on this device not sent yet. The server’s figures
-                replace them once they sync.
+                {m.dash_owner_not_sent({ count: notSent })}
               </p>
             {/if}
             {#if t && t.excluded.count > 0}
               <p class="text-xs text-muted-foreground">
-                {t.excluded.count}
-                {t.excluded.count === 1 ? 'sale' : 'sales'} in {t.excluded.currencies.join(', ')}
-                {t.excluded.count === 1 ? 'isn’t' : 'aren’t'} included: figures are in {t.currency}
-                only.
+                {m.dash_excluded_sales({
+                  count: t.excluded.count,
+                  currencies: t.excluded.currencies.join(', '),
+                  currency: t.currency,
+                })}
               </p>
             {/if}
           </div>
 
           <div class="flex flex-col gap-3" data-owner-hours>
             <div class="flex flex-col gap-0.5">
-              <h3 class="text-base font-semibold tracking-tight">Sales by hour</h3>
+              <h3 class="text-base font-semibold tracking-tight">{m.dash_owner_sales_by_hour()}</h3>
               <p class="text-[0.8125rem] leading-5 text-muted-foreground">
-                By time ordered{cmpWords ? ` · ${cmpWords}` : ''}
+                {cmpWords
+                  ? m.dash_owner_by_time_ordered_cmp({ comparison: cmpWords })
+                  : m.dash_owner_by_time_ordered()}
               </p>
             </div>
             {#if today.isPending}
               <Skeleton class="h-44 w-full rounded-xl" />
             {:else if quiet}
               <p class="border-y py-8 text-center text-sm text-muted-foreground">
-                No sales yet today.
+                {m.dash_owner_no_sales_today()}
               </p>
             {:else if t}
               <ComparisonBars
-                label="Sales by hour, today {cmpWords}"
-                categoryLabel="Hour"
-                valueLabel="Today"
+                label={m.dash_owner_hours_chart({ comparison: cmpWords })}
+                categoryLabel={m.dash_hour()}
+                valueLabel={m.common_today()}
                 ghostLabel={ghostName}
                 data={hourData}
                 formatTick={(v) => formatMoneyCompact(v, t?.currency ?? cur)}
@@ -478,13 +502,15 @@
       <section aria-labelledby="approvals-title" class="flex flex-col gap-2" data-owner-approvals>
         <div class="flex items-baseline justify-between gap-3">
           <h2 id="approvals-title" class="text-base font-semibold tracking-tight">
-            Approvals{waiting.length ? ` · ${waiting.length}` : ''}
+            {waiting.length
+              ? m.dash_owner_approvals_count({ count: waiting.length })
+              : m.dash_owner_approvals()}
           </h2>
-          <span class="text-xs text-muted-foreground">From the till</span>
+          <span class="text-xs text-muted-foreground">{m.dash_owner_from_till()}</span>
         </div>
         <SectionView
           state={approvalsState}
-          noun="approvals"
+          noun={m.dash_noun_approvals()}
           onRetry={() => void approvals.refetch()}
           retrying={approvals.isRefetching}
         >
@@ -502,14 +528,13 @@
           {/snippet}
           {#snippet empty()}
             <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
-              Nothing is waiting. When a till asks for a discount, it shows up here and on your lock
-              screen.
+              {m.dash_owner_approvals_empty()}
             </p>
           {/snippet}
           {#snippet data()}
             {#if o.decide && offline}
               <p class="text-xs text-muted-foreground">
-                You can approve or decline once the internet is back.
+                {m.dash_owner_approve_offline()}
               </p>
             {/if}
             <ul class="flex flex-col divide-y border-y">
@@ -541,8 +566,7 @@
             class="flex min-h-12 items-center justify-between gap-3 border-b py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span>
-              {t.pendingOrders}
-              {t.pendingOrders === 1 ? 'QR or online order' : 'QR and online orders'} waiting to accept
+              {m.dash_owner_pending_orders({ count: t.pendingOrders })}
             </span>
             <Icon name="chevron-right" size={20} class="text-muted-foreground" />
           </a>
@@ -553,12 +577,14 @@
     {#if o.alerts}
       <section aria-labelledby="alerts-list-title" class="flex flex-col gap-2" data-owner-alerts>
         <div class="flex items-baseline justify-between gap-3">
-          <h2 id="alerts-list-title" class="text-base font-semibold tracking-tight">Alerts</h2>
-          <span class="text-xs text-muted-foreground">Last 7 days</span>
+          <h2 id="alerts-list-title" class="text-base font-semibold tracking-tight">
+            {m.dash_owner_alerts()}
+          </h2>
+          <span class="text-xs text-muted-foreground">{m.dash_owner_last_7_days()}</span>
         </div>
         <SectionView
           state={alertsState}
-          noun="alerts"
+          noun={m.dash_noun_alerts()}
           onRetry={() => void alertsList.refetch()}
           retrying={alertsList.isRefetching}
         >
@@ -576,7 +602,7 @@
           {/snippet}
           {#snippet empty()}
             <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
-              No alerts in the last 7 days. The ones sent to your phone are listed here.
+              {m.dash_owner_alerts_empty()}
             </p>
           {/snippet}
           {#snippet data(list)}
@@ -615,15 +641,15 @@
     {/if}
 
     {#if o.dashboard || o.reports}
-      <nav aria-label="More figures" class="flex flex-wrap gap-2">
+      <nav aria-label={m.dash_owner_more_figures()} class="flex flex-wrap gap-2">
         {#if o.dashboard}
           <Button variant="outline" href="{o.tenant}/dashboard">
-            <Icon name="dashboard" size={20} />Full dashboard
+            <Icon name="dashboard" size={20} />{m.dash_owner_full_dashboard()}
           </Button>
         {/if}
         {#if o.reports}
           <Button variant="ghost" href="{o.tenant}/dashboard/reports">
-            <Icon name="reports" size={20} />Reports
+            <Icon name="reports" size={20} />{m.dash_reports()}
           </Button>
         {/if}
       </nav>
@@ -631,32 +657,32 @@
 
     {#if ownerLock.applies || pushState === 'prompt' || pushState === 'denied' || pushState === 'registered'}
       <section aria-labelledby="phone-title" class="flex flex-col gap-4 border-t pt-6">
-        <h2 id="phone-title" class="text-base font-semibold tracking-tight">This phone</h2>
+        <h2 id="phone-title" class="text-base font-semibold tracking-tight">
+          {m.dash_owner_this_phone()}
+        </h2>
         {#if pushState === 'prompt'}
           <div class="flex flex-col gap-3">
             <p class="text-sm leading-6 text-pretty text-muted-foreground">
-              Get a notification when the till asks for an approval or an order is waiting.
-              Notifications never show amounts on the lock screen.
+              {m.dash_owner_push_prompt()}
             </p>
             <Button class="self-start" loading={asking} onclick={turnOn}>
-              <Icon name="bell" size={20} />Turn on alerts
+              <Icon name="bell" size={20} />{m.dash_owner_turn_on_alerts()}
             </Button>
           </div>
         {:else if pushState === 'registered'}
           <p class="flex items-center gap-2 text-sm text-muted-foreground">
             <Icon name="check-circle" size={16} class="text-success" />
-            Alerts are on. Choose which ones in Account › Notifications.
+            {m.dash_owner_alerts_on()}
           </p>
         {:else if pushState === 'denied'}
           <p class="text-sm leading-6 text-pretty text-muted-foreground">
-            Notifications are off for {appName} on this phone. Turn them on in the phone’s settings, under
-            {appName} › Notifications.
+            {m.dash_owner_push_denied({ app: appName })}
           </p>
         {/if}
         {#if ownerLock.applies}
           <div class="flex flex-col gap-2">
             <p id="relock-label" class="text-sm font-medium text-foreground">
-              Lock Owner home after
+              {m.dash_owner_relock_label()}
             </p>
             <SegmentedControl
               aria-labelledby="relock-label"
@@ -668,13 +694,11 @@
               onValueChange={(v) => ownerLock.setMinutes(Number(v) as OwnerRelockMinutes)}
             />
             <p id="relock-hint" class="text-[0.8125rem] leading-5 text-muted-foreground">
-              Away from the app for this long, and it asks for your fingerprint, face or screen lock
-              before showing figures again.
+              {m.dash_owner_relock_hint()}
             </p>
             {#if ownerLock.noLock}
               <Alert tone="warning" role="status">
-                This phone has no screen lock, so Owner home can’t lock. Set one up in the phone’s
-                settings.
+                {m.dash_owner_no_screen_lock()}
               </Alert>
             {/if}
           </div>
@@ -691,8 +715,8 @@
       timeZone={tz}
       onDone={(outcome) => {
         openId = null;
-        if (outcome === 'approved') toast.success('Approved. The till can apply it now.');
-        else if (outcome === 'denied') toast.info('Denied. The till has been told.');
+        if (outcome === 'approved') toast.success(m.dash_owner_approved_toast());
+        else if (outcome === 'denied') toast.info(m.dash_owner_denied_toast());
         void approvals.refetch();
       }}
       onOpenChange={(open) => {

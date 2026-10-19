@@ -1506,6 +1506,11 @@ export const zBusinessTaxFlagsDto = z.object({
 export const zBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().optional(),
+    language: z.enum([
+        'en',
+        'hi',
+        'mr'
+    ]).optional(),
     palette: z.enum([
         'luna',
         'ledger',
@@ -3008,9 +3013,9 @@ export const zCustomerPlaceOrderDto = z.object({
     idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zCustomerOrderItemDto).min(1).max(50),
     locale: z.enum([
+        'en',
         'hi',
-        'mr',
-        'en'
+        'mr'
     ]).optional(),
     location: zDeliveryLocationDto.optional(),
     specialInstructions: z.string().max(500).optional(),
@@ -4350,8 +4355,8 @@ export const zInviteTeamMemberDto = z.object({
     email: z.email().max(254),
     message: z.string().max(500).optional(),
     role: z.enum([
-        'staff',
         'manager',
+        'staff',
         'accountant'
     ])
 });
@@ -5290,9 +5295,9 @@ export const zOnlineOrderCheckoutDto = z.object({
     idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zOnlineOrderItemDto).min(1).max(50),
     locale: z.enum([
+        'en',
         'hi',
-        'mr',
-        'en'
+        'mr'
     ]).optional(),
     orderType: z.enum(['delivery', 'takeaway']),
     paymentMethod: z.string().max(50)
@@ -10129,6 +10134,11 @@ export const zUpdateBusinessSettingsDto = z.object({
     currency: z.string().optional(),
     display: zDisplaySettingsDto.optional(),
     expectedVersions: zExpectedSettingsVersionsDto.optional(),
+    language: z.enum([
+        'en',
+        'hi',
+        'mr'
+    ]).optional(),
     palette: z.enum([
         'luna',
         'ledger',
@@ -10473,8 +10483,8 @@ export const zUpdateMemberPermissionsDto = z.object({
 
 export const zUpdateMemberRoleDto = z.object({
     role: z.enum([
-        'staff',
         'manager',
+        'staff',
         'accountant'
     ])
 });
@@ -10612,7 +10622,7 @@ export const zUpdatePreferencesDto = z.object({
     ]).optional(),
     defaultBusinessId: z.uuid().nullish(),
     emailNotifications: z.boolean().optional(),
-    language: z.string().max(35).optional(),
+    language: z.string().max(35).nullish(),
     marketingEmails: z.boolean().optional(),
     orderAlerts: z.boolean().optional(),
     paymentAlerts: z.boolean().optional(),
@@ -10852,8 +10862,8 @@ export const zUpdateTableStatusDto = z.object({
 export const zUpdateTeamMemberDto = z.object({
     permissions: z.array(z.string()).min(1).max(100).optional(),
     role: z.enum([
-        'staff',
         'manager',
+        'staff',
         'accountant'
     ]).optional(),
     status: z.enum([
@@ -11017,7 +11027,7 @@ export const zUserPreferencesDto = z.object({
     ]),
     defaultBusinessId: z.string().nullable(),
     emailNotifications: z.boolean(),
-    language: z.string(),
+    language: z.string().nullable(),
     marketingEmails: z.boolean(),
     orderAlerts: z.boolean(),
     paymentAlerts: z.boolean(),
@@ -11041,7 +11051,7 @@ export const zUserProfileDto = z.object({
     emailVerified: z.boolean(),
     id: z.string(),
     image: z.string().optional(),
-    language: z.string(),
+    language: z.string().nullable(),
     name: z.string().optional(),
     role: z.string(),
     twoFactorEnabled: z.boolean()

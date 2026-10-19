@@ -17,6 +17,8 @@ import {
   platformBrand,
   tokens,
 } from '../../../lib/branding/brand';
+import { EMAIL_COPY } from '../../../lib/i18n/email-copy';
+import { htmlLangOf, pick, type ServerLocale } from '../../../lib/i18n/locale';
 
 export interface TemplateConfig {
   appName: string;
@@ -41,6 +43,8 @@ export interface BaseTemplateOptions {
   footerText?: string;
   /** Optional small line under the wordmark, e.g. business address. */
   headerSubline?: string;
+  /** The recipient's language (i18n PR 5): `<html lang>` and the footer. */
+  lang?: ServerLocale;
 }
 
 /**
@@ -81,7 +85,11 @@ export function baseTemplate(
   // "Luna by Ocopus Labs" (BRAND.endorsed), then the © line.
   const footerText =
     options.footerText ||
-    `${escapeHtml(cfg.appName)} by ${escapeHtml(company)} · © ${currentYear} ${escapeHtml(company)}. All rights reserved.`;
+    pick(EMAIL_COPY, options.lang).footer(
+      escapeHtml(cfg.appName),
+      escapeHtml(company),
+      currentYear,
+    );
 
   const wordmark = cfg.logoUrl
     ? `<img src="${cfg.logoUrl}" alt="${escapeAttr(cfg.appName)}" width="120" style="display:block;max-width:160px;height:auto;border:0;outline:none;text-decoration:none;">`
@@ -90,7 +98,7 @@ export function baseTemplate(
       : `<span class="wordmark">${escapeHtml(cfg.appName)}</span>`;
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${htmlLangOf(options.lang ?? 'en')}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">

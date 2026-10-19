@@ -1,5 +1,7 @@
 import type { Schema } from '@ocopus/contract';
 import {
+  staffLanguageOf,
+  type StaffLanguage,
   DEFAULT_BUSINESS_PALETTE,
   FEATURE_TIERS,
   type FeatureTier,
@@ -74,6 +76,8 @@ export interface SettingsBusiness {
   readonly currency: string;
   /** `settings.taxRate` as the decimal string the API stores. */
   readonly taxRate: string;
+  /** Default staff language (`settings.language`, i18n PR 5); null = English. */
+  readonly staffLanguage: StaffLanguage | null;
   readonly businessHours: Readonly<
     Record<string, { open: string; close: string; isClosed: boolean }>
   > | null;
@@ -117,6 +121,7 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
     timezone: str(b.timezone, str(s.timezone, 'Asia/Kolkata')),
     currency: str(b.currency, str(s.currency, 'INR')),
     taxRate: typeof s.taxRate === 'number' ? String(s.taxRate) : str(s.taxRate, '0'),
+    staffLanguage: staffLanguageOf(s),
     businessHours: hours
       ? Object.fromEntries(
           Object.entries(hours).flatMap(([day, v]) =>

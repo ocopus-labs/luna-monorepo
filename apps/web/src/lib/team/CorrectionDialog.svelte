@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     correctClockShift,
     dateKey,
@@ -52,9 +53,9 @@
   /** Business-timezone wall time → instant. */
   function instant(key: string, hhmm: string): string | null {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !/^\d{2}:\d{2}$/.test(hhmm)) return null;
-    const [h, m] = hhmm.split(':').map(Number);
+    const [h, min] = hhmm.split(':').map(Number);
     return new Date(
-      Date.parse(zonedDayStart(key, tz)) + ((h ?? 0) * 60 + (m ?? 0)) * 60_000,
+      Date.parse(zonedDayStart(key, tz)) + ((h ?? 0) * 60 + (min ?? 0)) * 60_000,
     ).toISOString();
   }
 
@@ -66,11 +67,11 @@
 
   function validate(): boolean {
     const e: typeof errors = {};
-    if (!start || !end) e.times = 'Give a clock-in and a clock-out date and time.';
-    else if ((minutes ?? 0) <= 0) e.times = 'Clock-out must be after clock-in.';
-    else if (Date.parse(end) > Date.now() + 60_000) e.times = 'Clock-out can’t be in the future.';
-    else if ((minutes ?? 0) > 24 * 60) e.times = 'A clock entry is at most 24 hours.';
-    if (!reason.trim()) e.reason = 'Say why you’re correcting it.';
+    if (!start || !end) e.times = m.team_correct_err_times();
+    else if ((minutes ?? 0) <= 0) e.times = m.team_correct_err_order();
+    else if (Date.parse(end) > Date.now() + 60_000) e.times = m.team_correct_err_future();
+    else if ((minutes ?? 0) > 24 * 60) e.times = m.team_correct_err_long();
+    if (!reason.trim()) e.reason = m.team_correct_err_reason();
     errors = e;
     return Object.keys(e).length === 0;
   }
@@ -85,8 +86,8 @@
         clockOutAt: end,
         reason: reason.trim(),
       });
-      toast.success(`${displayName(shift.user?.name)}’s entry corrected`, {
-        description: `${formatDuration(minutes)} worked.`,
+      toast.success(m.team_correct_toast({ name: displayName(shift.user?.name) }), {
+        description: m.team_worked_sentence({ duration: formatDuration(minutes) }),
       });
       open = false;
       await refreshTeam(queryClient, w.page.businessId);
@@ -102,48 +103,48 @@
   <Dialog.Content class="w-[min(28rem,calc(100%-2rem))]">
     <form class="flex flex-col gap-5" onsubmit={save} novalidate>
       <Dialog.Header>
-        <Dialog.Title>Correct {displayName(shift?.user?.name)}’s times</Dialog.Title>
+        <Dialog.Title>{m.team_correct_title({ name: displayName(shift?.user?.name) })}</Dialog.Title>
         <Dialog.Description
-          >Times are in the business’s time zone. The original times are kept.</Dialog.Description
+          >{m.team_correct_desc()}</Dialog.Description
         >
       </Dialog.Header>
       <fieldset class="flex flex-col gap-3">
-        <legend class="mb-1 text-sm font-medium text-foreground">Clock in</legend>
+        <legend class="mb-1 text-sm font-medium text-foreground">{m.team_clock_in()}</legend>
         <div class="grid grid-cols-[1fr_8rem] gap-3">
-          <Input type="date" bind:value={inDate} aria-label="Clock-in date" />
-          <Input type="time" bind:value={inTime} aria-label="Clock-in time" />
+          <Input type="date" bind:value={inDate} aria-label={m.team_correct_in_date()} />
+          <Input type="time" bind:value={inTime} aria-label={m.team_correct_in_time()} />
         </div>
       </fieldset>
       <fieldset class="flex flex-col gap-3">
-        <legend class="mb-1 text-sm font-medium text-foreground">Clock out</legend>
+        <legend class="mb-1 text-sm font-medium text-foreground">{m.team_clock_out()}</legend>
         <div class="grid grid-cols-[1fr_8rem] gap-3">
-          <Input type="date" bind:value={outDate} aria-label="Clock-out date" />
-          <Input type="time" bind:value={outTime} aria-label="Clock-out time" />
+          <Input type="date" bind:value={outDate} aria-label={m.team_correct_out_date()} />
+          <Input type="time" bind:value={outTime} aria-label={m.team_correct_out_time()} />
         </div>
         {#if errors.times}
           <p role="alert" class="text-[0.8125rem] text-destructive">{errors.times}</p>
         {:else if minutes && minutes > 0}
           <p class="text-[0.8125rem] text-muted-foreground tabular-nums">
-            {formatDuration(minutes)} worked
+            {m.team_worked({ duration: formatDuration(minutes) })}
           </p>
         {/if}
       </fieldset>
       <Field.Root invalid={!!errors.reason}>
-        <Field.Label>Reason</Field.Label>
+        <Field.Label>{m.common_reason()}</Field.Label>
         <Textarea
           bind:value={reason}
           rows={2}
           maxlength={TEAM_TEXT_MAX}
-          placeholder="Forgot to clock out after closing."
+          placeholder={m.team_correct_reason_placeholder()}
         />
         {#if errors.reason}<Field.Error>{errors.reason}</Field.Error>{/if}
       </Field.Root>
       {#if errors.form}<Alert tone="destructive">{errors.form}</Alert>{/if}
       <Dialog.Footer class="flex-row gap-2 sm:justify-end">
         <Button type="button" variant="outline" class="max-sm:flex-1" onclick={() => (open = false)}
-          >Cancel</Button
+          >{m.common_cancel()}</Button
         >
-        <Button type="submit" class="max-sm:flex-1" loading={busy}>Save correction</Button>
+        <Button type="submit" class="max-sm:flex-1" loading={busy}>{m.team_correct_save()}</Button>
       </Dialog.Footer>
     </form>
   </Dialog.Content>

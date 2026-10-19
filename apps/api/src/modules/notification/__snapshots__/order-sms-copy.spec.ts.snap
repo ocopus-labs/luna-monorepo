@@ -1,0 +1,36 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`order SMS in en, hi and mr golden texts 1`] = `
+{
+  "en": {
+    "active": "Order #ORD-20261019-0042 confirmed — we've started on it! Track: https://g.example.in/track/Xk3f9QpL2mVb7RtA",
+    "cancelled": "Order #ORD-20261019-0042 was cancelled. Please contact us if this was a mistake.",
+    "cancelled_reason": "Order #ORD-20261019-0042 was cancelled: Kitchen closed early",
+    "completed": "Order #ORD-20261019-0042 is complete. Thanks for ordering! 🙏",
+    "otp": "Your verification code is 482913",
+    "ready": "Order #ORD-20261019-0042 is packed and ready to go. Track: https://g.example.in/track/Xk3f9QpL2mVb7RtA",
+    "ready_pickup": "Order #ORD-20261019-0042 is ready for pickup! Track: https://g.example.in/track/Xk3f9QpL2mVb7RtA",
+    "serving": "Order #ORD-20261019-0042 is out for delivery 🛵 Track: https://g.example.in/track/Xk3f9QpL2mVb7RtA",
+  },
+  "hi": {
+    "active": "ऑर्डर #ORD-20261019-0042 कन्फ़र्म, बनना शुरू! ट्रैक करें: https://g.example.in/track/Xk3f9QpL2mVb7RtA",
+    "cancelled": "ऑर्डर #ORD-20261019-0042 रद्द हुआ। गलती हो तो हमसे संपर्क करें।",
+    "cancelled_reason": "ऑर्डर #ORD-20261019-0042 रद्द हुआ: Kitchen closed early",
+    "completed": "ऑर्डर #ORD-20261019-0042 पूरा हुआ। धन्यवाद!",
+    "otp": "आपका वेरिफ़िकेशन कोड 482913 है",
+    "ready": "ऑर्डर #ORD-20261019-0042 पैक होकर तैयार है। ट्रैक करें: https://g.example.in/track/Xk3f9QpL2mVb7RtA",
+    "ready_pickup": "ऑर्डर #ORD-20261019-0042 पिकअप के लिए तैयार है! ट्रैक करें: https://g.example.in/track/Xk3f9QpL2mVb7RtA",
+    "serving": "ऑर्डर #ORD-20261019-0042 डिलीवरी के लिए निकल गया है। ट्रैक करें: https://g.example.in/track/Xk3f9QpL2mVb7RtA",
+  },
+  "mr": {
+    "active": "ऑर्डर #ORD-20261019-0042 कन्फर्म, बनवायला सुरुवात! ट्रॅक करा: https://g.example.in/track/Xk3f9QpL2mVb7RtA",
+    "cancelled": "ऑर्डर #ORD-20261019-0042 रद्द झाली. चूक असल्यास आमच्याशी संपर्क करा.",
+    "cancelled_reason": "ऑर्डर #ORD-20261019-0042 रद्द झाली: Kitchen closed early",
+    "completed": "ऑर्डर #ORD-20261019-0042 पूर्ण झाली. धन्यवाद!",
+    "otp": "तुमचा व्हेरिफिकेशन कोड 482913 आहे",
+    "ready": "ऑर्डर #ORD-20261019-0042 पॅक होऊन तयार आहे. ट्रॅक करा: https://g.example.in/track/Xk3f9QpL2mVb7RtA",
+    "ready_pickup": "ऑर्डर #ORD-20261019-0042 पिकअपसाठी तयार आहे! ट्रॅक करा: https://g.example.in/track/Xk3f9QpL2mVb7RtA",
+    "serving": "ऑर्डर #ORD-20261019-0042 डिलिव्हरीसाठी निघाली आहे. ट्रॅक करा: https://g.example.in/track/Xk3f9QpL2mVb7RtA",
+  },
+}
+`;

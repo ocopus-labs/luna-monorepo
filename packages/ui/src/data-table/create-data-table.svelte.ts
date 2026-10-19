@@ -13,6 +13,7 @@ import {
   type TableState,
   type Updater,
 } from '@tanstack/table-core';
+import { m } from '@ocopus/i18n/messages';
 import { createTable } from '../table/create-table.svelte';
 import './types';
 import type { ColumnFilterKind } from './types';
@@ -319,7 +320,7 @@ export function createDataTable<T extends RowData>(
     // A getter, so a caller's message (`get globalFilter()`) follows a language change.
     get searchPlaceholder() {
       const g = options.features?.globalFilter;
-      return typeof g === 'object' && g.placeholder ? g.placeholder : 'Search';
+      return typeof g === 'object' && g.placeholder ? g.placeholder : m.ui_datatable_search();
     },
     searchDebounceMs:
       typeof f.globalFilter === 'object' && f.globalFilter.debounceMs !== undefined
@@ -375,25 +376,34 @@ export function describeChange(
 ): string | null {
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   if (!same(previous.sorting, next.sorting)) {
-    if (next.sorting.length === 0) return 'Sorting cleared.';
-    return `Sorted by ${next.sorting
-      .map((s) => `${label(table, s.id)}, ${s.desc ? 'descending' : 'ascending'}`)
-      .join(', then ')}.`;
+    if (next.sorting.length === 0) return m.ui_datatable_sorting_cleared();
+    return m.ui_datatable_sorted_by({
+      columns: next.sorting
+        .map((s) =>
+          s.desc
+            ? m.ui_datatable_sort_part_desc({ label: label(table, s.id) })
+            : m.ui_datatable_sort_part_asc({ label: label(table, s.id) }),
+        )
+        .join(m.ui_datatable_sort_then()),
+    });
   }
   if (
     !same(previous.columnFilters, next.columnFilters) ||
     previous.globalFilter !== next.globalFilter
   ) {
     return next.columnFilters.length === 0 && !String(next.globalFilter ?? '').trim()
-      ? 'Filters cleared.'
-      : 'Filters updated.';
+      ? m.ui_datatable_filters_cleared()
+      : m.ui_datatable_filters_updated();
   }
   if (!same(previous.pagination, next.pagination)) {
     if (previous.pagination.pageSize !== next.pagination.pageSize) {
-      return `Showing ${next.pagination.pageSize} rows per page.`;
+      return m.ui_datatable_showing_per_page({ count: next.pagination.pageSize });
     }
     const count = table.getPageCount();
-    return `Page ${next.pagination.pageIndex + 1}${count > 0 ? ` of ${count}` : ''}.`;
+    const page = next.pagination.pageIndex + 1;
+    return count > 0
+      ? m.ui_datatable_page_announce({ page, pages: count })
+      : m.ui_datatable_page_announce_only({ page });
   }
   return null;
 }

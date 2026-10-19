@@ -24,7 +24,7 @@ export function renderWebPush(content: PushContent): RenderedWebPush {
       body: content.body,
       navigate: content.url,
       tag: content.tag,
-      lang: 'en',
+      lang: content.lang ?? 'en',
       silent: false,
       ...(content.badge !== undefined && { app_badge: String(content.badge) }),
     },

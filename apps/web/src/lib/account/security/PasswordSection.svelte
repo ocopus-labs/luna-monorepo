@@ -8,7 +8,10 @@
   } from '@ocopus/client-core';
   import { Button, Checkbox, Field, Icon, OtpInput, PasswordInput, toast } from '@ocopus/ui';
   import { tick } from 'svelte';
+  import { m } from '@ocopus/i18n/messages';
   import FormAlert from '$lib/auth/FormAlert.svelte';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { browserStaffAuth } from '$lib/session/staff';
 
@@ -31,7 +34,7 @@
   let open = $state(false);
   let stage = $state<'form' | 'code'>('form');
   const current = new FormField<string>('', (v: string) =>
-    v ? null : 'Enter your current password.',
+    v ? null : m.account_password_current_required(),
   );
   const next = new FormField<string>('', validatePassword);
   const confirm = new FormField<string>('', (v: string) => validatePasswordConfirm(next.value, v));
@@ -67,15 +70,15 @@
         newPassword: next.value,
         revokeOtherSessions: signOutOthers,
       });
-      toast.success('Password changed', {
-        description: signOutOthers ? 'Your other devices were signed out.' : undefined,
+      toast.success(m.account_password_changed(), {
+        description: signOutOthers ? m.account_password_changed_others() : undefined,
       });
       onChanged({ revokedOthers: signOutOthers, passwordSet: false });
       close();
     } catch (error) {
       const presented = toPresentedAuthError(error);
       if (isAuthCode(presented, 'INVALID_PASSWORD')) {
-        current.setServerError('That isn’t your current password.');
+        current.setServerError(m.account_password_wrong_current());
         current.ref?.focus();
       } else if (isAuthCode(presented, 'PASSWORD_TOO_SHORT', 'PASSWORD_TOO_LONG')) {
         next.setServerError(presented.message);
@@ -111,7 +114,9 @@
     busy = true;
     try {
       await browserStaffAuth().resetPassword({ email, otp: code.value, password: next.value });
-      toast.success('Password set', { description: 'You can now sign in with your email too.' });
+      toast.success(m.account_password_set_toast(), {
+        description: m.account_password_set_toast_body(),
+      });
       onChanged({ revokedOthers: false, passwordSet: true });
       close();
     } catch (error) {
@@ -138,18 +143,16 @@
       >
       <div class="min-w-0">
         <p class="text-sm font-medium text-foreground">
-          {hasPassword ? 'Password is set' : 'No password yet'}
+          {hasPassword ? m.account_password_is_set() : m.account_password_none()}
         </p>
         <p class="text-sm text-muted-foreground">
-          {hasPassword
-            ? 'You sign in with your email and password.'
-            : 'You sign in with Google. A password also lets you sign in with your email.'}
+          {hasPassword ? m.account_password_is_set_body() : m.account_password_none_body()}
         </p>
       </div>
     </div>
     {#if !open}
       <Button variant="outline" onclick={start}>
-        {hasPassword ? 'Change password' : 'Set a password'}
+        {hasPassword ? m.account_password_change() : m.account_password_set_one()}
       </Button>
     {/if}
   </div>
@@ -160,7 +163,7 @@
       {#if hasPassword}
         <form class="flex max-w-md flex-col gap-5" novalidate onsubmit={change}>
           <Field.Root required>
-            <Field.Label>Current password</Field.Label>
+            <Field.Label>{m.account_password_current()}</Field.Label>
             <PasswordInput
               name="current-password"
               autocomplete="current-password"
@@ -173,37 +176,42 @@
           {@render newPasswordFields()}
           <Field.Root orientation="horizontal">
             <Checkbox bind:checked={signOutOthers} />
-            <Field.Label>Sign out of my other devices</Field.Label>
+            <Field.Label>{m.account_password_sign_out_others()}</Field.Label>
           </Field.Root>
           <div class="flex gap-3">
-            <Button type="submit" loading={busy}>{busy ? 'Saving…' : 'Change password'}</Button>
-            <Button variant="ghost" onclick={close}>Cancel</Button>
+            <Button type="submit" loading={busy}
+              >{busy ? m.common_saving() : m.account_password_change()}</Button
+            >
+            <Button variant="ghost" onclick={close}>{m.common_cancel()}</Button>
           </div>
         </form>
       {:else if stage === 'form'}
         <form class="flex max-w-md flex-col gap-4" novalidate onsubmit={sendCode}>
           <p class="text-sm leading-6 text-foreground">
-            We’ll email a 6-digit code to <span class="font-medium">{email}</span> to check it’s you.
-            It expires in 5&nbsp;minutes.
+            <RichText text={m.account_password_email_code({ email: slot('email') })}
+              >{#snippet part()}<span class="font-medium">{email}</span>{/snippet}</RichText
+            >
           </p>
           <div class="flex gap-3">
             <Button bind:ref={firstField} type="submit" loading={busy}>
-              {busy ? 'Sending…' : 'Send code'}
+              {busy ? m.auth_sending() : m.auth_send_code()}
             </Button>
-            <Button variant="ghost" onclick={close}>Cancel</Button>
+            <Button variant="ghost" onclick={close}>{m.common_cancel()}</Button>
           </div>
         </form>
       {:else}
         <form class="flex max-w-md flex-col gap-5" novalidate onsubmit={setPassword}>
           <Field.Root required>
-            <Field.Label>Code from the email</Field.Label>
+            <Field.Label>{m.account_password_code_label()}</Field.Label>
             <OtpInput bind:value={code.value} bind:ref={code.ref} />
             <Field.Error message={code.error} />
           </Field.Root>
           {@render newPasswordFields()}
           <div class="flex gap-3">
-            <Button type="submit" loading={busy}>{busy ? 'Saving…' : 'Set password'}</Button>
-            <Button variant="ghost" onclick={close}>Cancel</Button>
+            <Button type="submit" loading={busy}
+              >{busy ? m.common_saving() : m.account_password_set()}</Button
+            >
+            <Button variant="ghost" onclick={close}>{m.common_cancel()}</Button>
           </div>
         </form>
       {/if}
@@ -213,7 +221,7 @@
 
 {#snippet newPasswordFields()}
   <Field.Root required>
-    <Field.Label>New password</Field.Label>
+    <Field.Label>{m.auth_new_password()}</Field.Label>
     <PasswordInput
       name="new-password"
       autocomplete="new-password"
@@ -224,11 +232,11 @@
     {#if next.error}
       <Field.Error message={next.error} />
     {:else}
-      <Field.Description>At least 8 characters.</Field.Description>
+      <Field.Description>{m.auth_password_hint()}</Field.Description>
     {/if}
   </Field.Root>
   <Field.Root required>
-    <Field.Label>Confirm new password</Field.Label>
+    <Field.Label>{m.auth_confirm_new_password()}</Field.Label>
     <PasswordInput
       name="confirm-password"
       autocomplete="new-password"

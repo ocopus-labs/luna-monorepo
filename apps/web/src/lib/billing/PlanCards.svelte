@@ -18,6 +18,7 @@
   import { METRIC_COPY, assistantAllowanceLine, count, priceView } from './copy';
   import { tierFeatures } from './plan-features';
   import { planChoice, plansNotice, type GstFlags } from './summary';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Plan comparison for one business (PRD 18 BIL-FR-17, platform-admin §4,
@@ -56,7 +57,7 @@
   let interval = $state<BillingInterval>('yearly');
 
   const METRIC_FOR: Record<string, UsageMetric> = Object.fromEntries(
-    USAGE_METRICS.map((m) => [USAGE_METRIC_LIMIT[m], m]),
+    USAGE_METRICS.map((metric) => [USAGE_METRIC_LIMIT[metric], metric]),
   );
   const ladder = $derived(plans.filter((p) => !p.contactSales));
   const custom = $derived(plans.filter((p) => p.contactSales));
@@ -66,12 +67,13 @@
       .filter((p) => !isFreePlan(p) && !p.contactSales && p.listPriceYearly)
       .map((p) => yearlySavingMonths(p.priceMonthly, p.listPriceYearly));
     const first = months[0];
-    return first && months.every((m) => m === first) ? first : null;
+    return first && months.every((n) => n === first) ? first : null;
   });
   const notice = $derived(plansNotice(plans, billing, interval));
 
   function limitLine(limit: PlanLimit, metric: UsageMetric): string {
-    if (limit.kind === 'not-included') return `${METRIC_COPY[metric].label}: not included`;
+    if (limit.kind === 'not-included')
+      return m.billing_limit_not_included({ metric: METRIC_COPY[metric].label });
     return METRIC_COPY[metric].limit(limit.kind === 'unlimited' ? null : limit.max);
   }
 
@@ -79,7 +81,7 @@
   const assistantLine = assistantAllowanceLine;
   function trialLine(plan: Plan): string | null {
     return plan.aiTrialMessages.kind === 'limited'
-      ? `${count(plan.aiTrialMessages.max)} during the trial`
+      ? m.billing_trial_messages({ count: count(plan.aiTrialMessages.max) })
       : null;
   }
 </script>
@@ -106,9 +108,7 @@
         {choice.note}
       </p>
     {:else if a.kind === 'soon'}
-      <p
-        class="flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground"
-      >
+      <p class="flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground">
         <Icon name="time" size={16} class="shrink-0" />
         {choice.label}
       </p>
@@ -120,9 +120,12 @@
       <Button
         variant="outline"
         block
-        href="mailto:{supportEmail}?subject={encodeURIComponent(`${plan.name} plan`)}"
+        href="mailto:{supportEmail}?subject={encodeURIComponent(
+          m.billing_plan_subject({ plan: plan.name }),
+        )}"
       >
-        Talk to us <Icon name="arrow-up-right" size={16} />
+        {m.billing_talk_to_us()}
+        <Icon name="arrow-up-right" size={16} />
       </Button>
       {#if choice.note}<p class="text-xs leading-5 text-muted-foreground">{choice.note}</p>{/if}
     {:else}
@@ -136,7 +139,7 @@
         {choice.label}
       </Button>
       {#if interval === 'yearly' && a.kind !== 'cancel'}
-        <p class="text-xs leading-5 text-muted-foreground">Billed monthly for now.</p>
+        <p class="text-xs leading-5 text-muted-foreground">{m.billing_billed_monthly_now()}</p>
       {/if}
       {#if choice.note}<p class="text-xs leading-5 text-muted-foreground">{choice.note}</p>{/if}
     {/if}
@@ -146,27 +149,34 @@
 <div class="@container flex flex-col gap-5">
   <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
     <SegmentedControl
-      aria-label="Show prices"
+      aria-label={m.billing_show_prices()}
       value={interval}
       options={[
-        { value: 'yearly', label: saving ? `Yearly · ${saving} months free` : 'Yearly' },
-        { value: 'monthly', label: 'Monthly' },
+        {
+          value: 'yearly',
+          label: saving ? m.billing_yearly_free({ months: saving }) : m.billing_yearly(),
+        },
+        { value: 'monthly', label: m.billing_monthly() },
       ]}
       onValueChange={(v) => (interval = v === 'monthly' ? 'monthly' : 'yearly')}
     />
     <p class="text-sm text-muted-foreground">
-      Per business{catalog?.pricesTaxExclusive ? `, before ${catalog.gstRatePercent}% GST` : ''}.
+      {catalog?.pricesTaxExclusive
+        ? m.billing_per_business_gst({ rate: catalog.gstRatePercent })
+        : m.billing_per_business()}
     </p>
   </div>
 
   {#if notice}
-    <p class="flex max-w-prose items-start gap-2 text-sm leading-6 text-pretty text-muted-foreground">
+    <p
+      class="flex max-w-prose items-start gap-2 text-sm leading-6 text-pretty text-muted-foreground"
+    >
       <Icon name="info" size={16} class="mt-1 shrink-0" />
       {notice}
     </p>
   {/if}
 
-  <ul class="grid gap-3 @xl:grid-cols-2 @[60rem]:grid-cols-4" aria-label="Plans">
+  <ul class="grid gap-3 @xl:grid-cols-2 @[60rem]:grid-cols-4" aria-label={m.billing_plans()}>
     {#each ladder as plan (plan.id || plan.slug)}
       {@const choice = planChoice(billing, plan, plans)}
       {@const exceeded = choice.action.kind === 'current' ? [] : exceededLimits(plan, usage)}
@@ -188,7 +198,7 @@
               {plan.name}
             </h3>
             {#if choice.badge}<Badge tone="primary">{choice.badge}</Badge>
-            {:else if suggestedSlug === plan.slug}<Badge>Your pick</Badge>{/if}
+            {:else if suggestedSlug === plan.slug}<Badge>{m.billing_your_pick()}</Badge>{/if}
           </div>
           {#if plan.description}
             <p class="text-sm leading-6 text-pretty text-muted-foreground">{plan.description}</p>
@@ -202,7 +212,9 @@
               >{price.amount}</span
             >
             {#if price.perMonth}<span class="text-sm text-muted-foreground"
-                ><span aria-hidden="true">/mo</span><span class="sr-only">a month</span></span
+                ><span aria-hidden="true">{m.billing_per_mo()}</span><span class="sr-only"
+                  >{m.billing_a_month()}</span
+                ></span
               >{/if}
           </p>
           <p class="text-xs leading-5 text-muted-foreground">{price.detail}</p>
@@ -212,7 +224,7 @@
         {@render action(plan, choice)}
 
         <div class="flex flex-col gap-4 border-t pt-5 text-sm">
-          <ul class="flex flex-col gap-2" aria-label="{plan.name} limits">
+          <ul class="flex flex-col gap-2" aria-label={m.billing_plan_limits({ plan: plan.name })}>
             {#each PLAN_LIMIT_KEYS as key (key)}
               {@const metric = METRIC_FOR[key]!}
               {@const limit = plan.limits[key]}
@@ -231,7 +243,7 @@
                 </span>
                 {#if usage && limit.kind !== 'not-included'}
                   <span class="shrink-0 text-xs text-muted-foreground tabular-nums"
-                    >{count(usage.meters[metric].used)} now</span
+                    >{m.billing_used_now({ count: count(usage.meters[metric].used) })}</span
                   >
                 {/if}
               </li>
@@ -249,7 +261,10 @@
           </ul>
           <div class="flex flex-col gap-2">
             {#if adds.lead}<p class="text-xs font-medium text-muted-foreground">{adds.lead}</p>{/if}
-            <ul class="flex flex-col gap-2" aria-label="{plan.name} features">
+            <ul
+              class="flex flex-col gap-2"
+              aria-label={m.billing_plan_features({ plan: plan.name })}
+            >
               {#each adds.lines as line (line)}{@render check(line)}{/each}
             </ul>
           </div>
@@ -299,7 +314,10 @@
         </div>
         <div class="flex flex-col gap-2 text-sm">
           {#if adds.lead}<p class="text-xs font-medium text-muted-foreground">{adds.lead}</p>{/if}
-          <ul class="grid gap-x-6 gap-y-2 @lg:grid-cols-2" aria-label="{plan.name} features">
+          <ul
+            class="grid gap-x-6 gap-y-2 @lg:grid-cols-2"
+            aria-label={m.billing_plan_features({ plan: plan.name })}
+          >
             {#each adds.lines as line (line)}{@render check(line)}{/each}
             {#if assistantLine(plan)}{@render check(assistantLine(plan)!)}{/if}
           </ul>

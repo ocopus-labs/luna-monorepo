@@ -1,6 +1,7 @@
 import type { BusinessContext } from '@ocopus/client-core';
 import type { CapabilityReason } from '@ocopus/domain/browser';
 import type { InventoryAccess } from '$lib/inventory/access';
+import { m } from '@ocopus/i18n/messages';
 import { tenantBase } from '$lib/tenant/paths';
 
 /**
@@ -75,9 +76,7 @@ export function catalogPage(data: {
 export function readOnlyReason(access: CatalogAccess): string | null {
   if (access.editItems) return null;
   if (access.writeReason === 'grace_readonly') {
-    return 'The menu is read-only while this business is over its plan. Billing has the details.';
+    return m.catalog_ro_grace();
   }
-  return access.toggleAvailability
-    ? 'You can mark items available or sold out. A manager can change everything else.'
-    : 'You can view the menu. A manager or owner can change it.';
+  return access.toggleAvailability ? m.catalog_ro_toggle() : m.catalog_ro_view();
 }

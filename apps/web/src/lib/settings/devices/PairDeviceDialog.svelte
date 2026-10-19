@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     createPairingCode,
     fetchPairingStatus,
@@ -23,6 +24,8 @@
   } from '@ocopus/ui';
   import type { SettingsWorkspace } from '$lib/settings/context.svelte';
   import { MODE_OPTIONS, modeLabel } from './present';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
 
   /**
    * Pair a device (TAURI-03). Step one: what it opens as and, optionally, a
@@ -50,7 +53,7 @@
   const expired = $derived(!!code && !paired && left === 0);
   const nameError = $derived(
     name.trim().length > DEVICE_LIMITS.nameMaxLength
-      ? `Keep it under ${DEVICE_LIMITS.nameMaxLength} characters.`
+      ? m.settings_dev_err_name_long({ max: DEVICE_LIMITS.nameMaxLength })
       : '',
   );
 
@@ -113,35 +116,35 @@
   <Dialog.Content class="max-w-lg">
     {#if paired}
       <Dialog.Header>
-        <Dialog.Title>{paired.name} is paired</Dialog.Title>
+        <Dialog.Title>{m.settings_dev_paired_title({ name: paired.name })}</Dialog.Title>
         <Dialog.Description>
-          It opens as {modeLabel(paired.mode).toLowerCase()}. Anyone on your team can now sign in on
-          it with their own account.
+          {m.settings_dev_paired_desc({ mode: modeLabel(paired.mode).toLowerCase() })}
         </Dialog.Description>
       </Dialog.Header>
       <div
         class="flex items-center gap-3 rounded-lg bg-success-soft px-4 py-3 text-success-soft-foreground"
       >
         <Icon name="check-circle" size={20} />
-        <p class="text-sm font-medium">The device is connected to {ws.name}.</p>
+        <p class="text-sm font-medium">{m.settings_dev_connected_to({ name: ws.name })}</p>
       </div>
       <Dialog.Footer>
-        <Button onclick={close}>Done</Button>
+        <Button onclick={close}>{m.common_done()}</Button>
       </Dialog.Footer>
     {:else if code}
       <Dialog.Header>
-        <Dialog.Title>Enter this code on the device</Dialog.Title>
+        <Dialog.Title>{m.settings_dev_enter_code()}</Dialog.Title>
         <Dialog.Description>
-          Scan the QR with the device’s camera to open the app on it, or open the app, choose
-          <span class="font-medium text-foreground">Pair with a code</span> and type the code. It works
-          once.
+          <RichText text={m.settings_dev_enter_code_desc({ pair: slot('pair') })}
+            >{#snippet part()}<span class="font-medium text-foreground">{m.auth_pair_link()}</span
+              >{/snippet}</RichText
+          >
         </Dialog.Description>
       </Dialog.Header>
 
       <div class="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-6">
         <QrCode
           value={code.qrValue}
-          label="Pairing link for code {code.code}"
+          label={m.settings_dev_qr_label({ code: code.code })}
           size={152}
           class={expired ? 'opacity-30' : ''}
         />
@@ -155,54 +158,63 @@
             {code.code}
           </p>
           {#if expired}
-            <p class="text-sm font-medium text-destructive">This code has expired.</p>
+            <p class="text-sm font-medium text-destructive">{m.settings_dev_code_expired()}</p>
           {:else}
             <p class="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
               <Icon name="time" size={16} />
               <span
-                >Expires in <span class="font-medium text-foreground tabular-nums"
-                  >{formatCountdown(left)}</span
+                ><RichText text={m.settings_dev_expires_in({ time: slot('time') })}
+                  >{#snippet part()}<span class="font-medium text-foreground tabular-nums"
+                      >{formatCountdown(left)}</span
+                    >{/snippet}</RichText
                 ></span
               >
             </p>
             <p class="flex items-center gap-2 text-sm text-muted-foreground">
               <Spinner label={null} class="size-4" />
-              Waiting for the device…
+              {m.settings_dev_waiting()}
             </p>
           {/if}
           {#if !expired}
-            <CopyButton value={code.code} label="Copy code" size="sm" variant="outline" />
+            <CopyButton
+              value={code.code}
+              label={m.settings_dev_copy_code()}
+              size="sm"
+              variant="outline"
+            />
           {/if}
         </div>
       </div>
 
       <p class="text-sm text-muted-foreground">
-        It will open as <span class="font-medium text-foreground">{modeLabel(code.mode)}</span
-        >{code.name
-          ? `, named “${code.name}”. You can change both later.`
-          : '. You can change it later.'}
+        <RichText
+          text={code.name
+            ? m.settings_dev_opens_as_named({ mode: slot('mode'), name: code.name })
+            : m.settings_dev_opens_as({ mode: slot('mode') })}
+          >{#snippet part()}<span class="font-medium text-foreground">{modeLabel(code!.mode)}</span
+            >{/snippet}</RichText
+        >
       </p>
 
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       <Dialog.Footer>
         {#if expired}
-          <Button variant="outline" onclick={close}>Close</Button>
-          <Button onclick={create} loading={busy}>New code</Button>
+          <Button variant="outline" onclick={close}>{m.common_close()}</Button>
+          <Button onclick={create} loading={busy}>{m.settings_dev_new_code()}</Button>
         {:else}
-          <Button variant="outline" onclick={close}>Close</Button>
+          <Button variant="outline" onclick={close}>{m.common_close()}</Button>
         {/if}
       </Dialog.Footer>
     {:else}
       <Dialog.Header>
-        <Dialog.Title>Pair a device</Dialog.Title>
+        <Dialog.Title>{m.settings_dev_pair()}</Dialog.Title>
         <Dialog.Description>
-          A till, kitchen screen or waiter phone with the app installed. You’ll get a code to enter
-          on it.
+          {m.settings_dev_pair_desc()}
         </Dialog.Description>
       </Dialog.Header>
 
       <Field.Root>
-        <Field.Label>What it’s for</Field.Label>
+        <Field.Label>{m.settings_dev_what_for()}</Field.Label>
         <RadioGroup
           options={MODE_OPTIONS}
           value={mode}
@@ -213,28 +225,30 @@
 
       <Field.Root invalid={!!nameError}>
         <Field.Label
-          >Name <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+          >{m.common_name()}
+          <span class="font-normal text-muted-foreground">{m.settings_paren_optional()}</span
+          ></Field.Label
         >
         <Input
           bind:value={name}
           placeholder={mode === 'kitchen'
-            ? 'Kitchen, hot line'
+            ? m.settings_dev_ph_kitchen()
             : mode === 'captain'
-              ? 'Waiter phone 2'
-              : 'Front counter'}
+              ? m.settings_dev_ph_captain()
+              : m.settings_dev_ph_counter()}
           maxlength={DEVICE_LIMITS.nameMaxLength}
           autocomplete="off"
         />
-        <Field.Description
-          >Shown here and on the device. Leave it empty to use the device’s own name.</Field.Description
-        >
+        <Field.Description>{m.settings_dev_name_hint()}</Field.Description>
         <Field.Error message={nameError} />
       </Field.Root>
 
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       <Dialog.Footer>
-        <Button variant="outline" onclick={close} disabled={busy}>Cancel</Button>
-        <Button onclick={create} loading={busy} disabled={!!nameError}>Get a code</Button>
+        <Button variant="outline" onclick={close} disabled={busy}>{m.common_cancel()}</Button>
+        <Button onclick={create} loading={busy} disabled={!!nameError}
+          >{m.settings_dev_get_code()}</Button
+        >
       </Dialog.Footer>
     {/if}
   </Dialog.Content>

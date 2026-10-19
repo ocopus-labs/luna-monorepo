@@ -23,6 +23,7 @@
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * One coupon (customers-brief §5.5, §9): the builder prefilled (edits apply
@@ -59,7 +60,11 @@
     try {
       const c = await archiveCoupon(client, p.businessId, id, archived);
       await invalidateCoupons(queryClient, p.businessId);
-      toast.success(archived ? `${c.code} archived` : `${c.code} is back`);
+      toast.success(
+        archived
+          ? m.coupons_archived_toast({ code: c.code })
+          : m.coupons_back_toast({ code: c.code }),
+      );
     } catch (e) {
       actionError = toPresentedError(e).message;
     } finally {
@@ -76,13 +81,13 @@
       deleteOpen = false;
       queryClient.removeQueries({ queryKey: couponKeys.detail(p.businessId, id) });
       await invalidateCoupons(queryClient, p.businessId);
-      toast.success(`${code} deleted`);
+      toast.success(m.coupons_deleted_toast({ code }));
       await goto(`${p.tenant}/coupons`, { replaceState: true });
     } catch (e) {
       deleteOpen = false;
       actionError =
         e instanceof ApiError && e.code === 'COUPON_IN_USE'
-          ? `${code} has been used, so it can’t be deleted. Archive it instead: no new uses, and its history stays.`
+          ? m.coupons_in_use({ code })
           : toPresentedError(e).message;
       if (e instanceof ApiError && e.code === 'COUPON_IN_USE') {
         await invalidateCoupons(queryClient, p.businessId);
@@ -100,16 +105,22 @@
 </script>
 
 <svelte:head
-  ><title>{detail.data?.coupon.code ?? 'Coupon'} · Coupons{p ? ` · ${p.businessName}` : ''}</title
+  ><title
+    >{p
+      ? m.coupons_head_sub_business({
+          page: detail.data?.coupon.code ?? m.coupons_coupon(),
+          business: p.businessName,
+        })
+      : m.coupons_head_sub({ page: detail.data?.coupon.code ?? m.coupons_coupon() })}</title
   ></svelte:head
 >
 
 {#snippet customer(r: CouponRedemptionRow)}
   {@const href = customerHref(r)}
   {#if !r.customerId}
-    <span class="text-muted-foreground">Guest</span>
+    <span class="text-muted-foreground">{m.coupons_guest()}</span>
   {:else if !r.customerName}
-    <span class="text-muted-foreground">Erased customer</span>
+    <span class="text-muted-foreground">{m.coupons_erased_customer()}</span>
   {:else if href}
     <Button variant="link" {href} class="h-auto min-h-11 px-0 font-normal">{r.customerName}</Button>
   {:else}
@@ -122,7 +133,8 @@
     <Button
       variant="link"
       href={`${p!.tenant}/orders/${r.orderId}`}
-      class="h-auto min-h-11 px-0 font-normal tabular-nums">{r.orderNumber ?? 'Order'}</Button
+      class="h-auto min-h-11 px-0 font-normal tabular-nums"
+      >{r.orderNumber ?? m.coupons_order()}</Button
     >
   {:else if r.orderNumber}
     <span class="tabular-nums">{r.orderNumber}</span>
@@ -141,7 +153,7 @@
         size="sm"
         href={`${p.tenant}/coupons`}
         class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="arrow-left" size={16} />Coupons</Button
+        ><Icon name="arrow-left" size={16} />{m.coupons_title()}</Button
       >
       {#if detail.data}
         {@const c = detail.data.coupon}
@@ -157,11 +169,9 @@
               <Badge tone={s.tone}>{s.label}</Badge>
             </div>
             <p class="text-[0.875rem] leading-6 text-muted-foreground tabular-nums">
-              {ruleInWords(c, p.currency)} · Used {usesLabel(c)}{c.totalRedemptionLimit
-                ? ''
-                : c.redemptionCount === 1
-                  ? ' time'
-                  : ' times'}
+              {ruleInWords(c, p.currency)} · {c.totalRedemptionLimit
+                ? m.coupons_used_limited({ uses: usesLabel(c) })
+                : m.coupons_used_times({ count: c.redemptionCount, uses: usesLabel(c) })}
             </p>
           </div>
           {#if access.archive}
@@ -170,16 +180,15 @@
               disabled={archiving}
               onclick={() => setArchived(!c.archivedAt)}
               ><Icon name={c.archivedAt ? 'unarchive' : 'archive'} size={16} />{c.archivedAt
-                ? 'Unarchive'
-                : 'Archive'}</Button
+                ? m.coupons_unarchive()
+                : m.coupons_archive()}</Button
             >
           {/if}
         </div>
       {:else}
         <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {#if detail.isPending && access.read}<span class="sr-only">Coupon</span><Skeleton
-              class="h-9 w-48"
-            />{:else}Coupon{/if}
+          {#if detail.isPending && access.read}<span class="sr-only">{m.coupons_coupon()}</span
+            ><Skeleton class="h-9 w-48" />{:else}{m.coupons_coupon()}{/if}
         </h1>
       {/if}
     </header>
@@ -188,17 +197,17 @@
       <CouponsNotice page={p} {access} />
     {:else}
       {#if actionError}
-        <Alert tone="destructive" title="That didn’t work">{actionError}</Alert>
+        <Alert tone="destructive" title={m.coupons_action_failed()}>{actionError}</Alert>
       {/if}
       {#if detail.data?.coupon.archivedAt}
-        <Alert tone="info" role="none" title="Archived">
-          The code is refused everywhere and its history is kept. Unarchive it to use it again.
+        <Alert tone="info" role="none" title={m.coupons_status_archived()}>
+          {m.coupons_archived_body()}
         </Alert>
       {/if}
       <SectionView
         state={section}
-        noun="this coupon"
-        featureLabel="Coupons"
+        noun={m.coupons_noun_coupon()}
+        featureLabel={m.coupons_title()}
         {featureHref}
         onRetry={() => detail.refetch()}
         retrying={detail.isFetching}
@@ -229,26 +238,33 @@
             <section aria-labelledby="cp-redemptions" class="flex flex-col gap-4 border-t pt-8">
               <div class="flex flex-col gap-1">
                 <h2 id="cp-redemptions" class="text-base font-semibold text-foreground">
-                  Redemptions
+                  {m.coupons_redemptions()}
                 </h2>
                 <p class="text-sm leading-6 text-muted-foreground">
-                  Each order that used {c.code}. A cancelled or fully refunded order gives the use
-                  back.{d.redemptions.length >= 200 ? ' Showing the latest 200.' : ''}
+                  {m.coupons_redemptions_desc({ code: c.code })}{d.redemptions.length >= 200
+                    ? ` ${m.coupons_redemptions_latest()}`
+                    : ''}
                 </p>
               </div>
               {#if d.redemptions.length === 0}
-                <p class="border-y py-8 text-sm text-muted-foreground">Not used yet.</p>
+                <p class="border-y py-8 text-sm text-muted-foreground">{m.coupons_not_used()}</p>
               {:else}
                 <div class="overflow-x-auto max-md:hidden">
                   <table class="w-full border-collapse text-[0.875rem]">
-                    <caption class="sr-only">Redemptions of {c.code}, newest first</caption>
+                    <caption class="sr-only"
+                      >{m.coupons_redemptions_caption({ code: c.code })}</caption
+                    >
                     <thead>
                       <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                        <th scope="col" class="py-2 pr-3 font-medium">Time</th>
-                        <th scope="col" class="py-2 pr-3 font-medium">Order</th>
-                        <th scope="col" class="py-2 pr-3 font-medium">Customer</th>
-                        <th scope="col" class="py-2 pr-3 text-right font-medium">Discount</th>
-                        <th scope="col" class="py-2 pl-6 font-medium">Released</th>
+                        <th scope="col" class="py-2 pr-3 font-medium">{m.coupons_col_time()}</th>
+                        <th scope="col" class="py-2 pr-3 font-medium">{m.coupons_order()}</th>
+                        <th scope="col" class="py-2 pr-3 font-medium">{m.coupons_col_customer()}</th
+                        >
+                        <th scope="col" class="py-2 pr-3 text-right font-medium"
+                          >{m.coupons_discount()}</th
+                        >
+                        <th scope="col" class="py-2 pl-6 font-medium">{m.coupons_col_released()}</th
+                        >
                       </tr>
                     </thead>
                     <tbody class="divide-y">
@@ -269,8 +285,8 @@
                             {#if r.releasedAt}
                               {releaseReason(r.releaseReason)} · {when(r.releasedAt)}
                             {:else}
-                              <span class="sr-only">Not released</span><span aria-hidden="true"
-                                >—</span
+                              <span class="sr-only">{m.coupons_not_released()}</span><span
+                                aria-hidden="true">—</span
                               >
                             {/if}
                           </td>
@@ -279,7 +295,10 @@
                     </tbody>
                   </table>
                 </div>
-                <ul class="divide-y border-y md:hidden" aria-label="Redemptions of {c.code}">
+                <ul
+                  class="divide-y border-y md:hidden"
+                  aria-label={m.coupons_redemptions_of({ code: c.code })}
+                >
                   {#each d.redemptions as r (r.id)}
                     <li class="flex items-start justify-between gap-3 py-2.5">
                       <div class="flex min-w-0 flex-col">
@@ -306,26 +325,26 @@
             {#if access.remove || access.archive}
               <section aria-labelledby="cp-delete" class="flex flex-col gap-3 border-t pt-8">
                 <h2 id="cp-delete" class="text-base font-semibold text-foreground">
-                  Delete coupon
+                  {m.coupons_delete_coupon()}
                 </h2>
                 {#if c.redemptionCount === 0 && d.redemptions.length === 0}
                   <p class="max-w-prose text-sm leading-6 text-muted-foreground">
-                    It has never been used, so it can be deleted for good.
+                    {m.coupons_never_used()}
                   </p>
                   {#if access.remove}
                     <Button
                       variant="destructive-ghost"
                       class="self-start"
                       onclick={() => (deleteOpen = true)}
-                      ><Icon name="trash" size={16} />Delete {c.code}</Button
+                      ><Icon name="trash" size={16} />{m.coupons_delete_code({
+                        code: c.code,
+                      })}</Button
                     >
                   {/if}
                 {:else}
                   <p class="max-w-prose text-sm leading-6 text-muted-foreground">
-                    {c.code} has been used, so it can’t be deleted: those orders keep their discount.
-                    {c.archivedAt
-                      ? 'It is archived, so no new orders can use it.'
-                      : 'Archive it to stop new uses and keep its history.'}
+                    {m.coupons_used_cant_delete({ code: c.code })}
+                    {c.archivedAt ? m.coupons_is_archived() : m.coupons_archive_hint()}
                   </p>
                   {#if access.archive && !c.archivedAt}
                     <Button
@@ -333,7 +352,9 @@
                       class="self-start"
                       disabled={archiving}
                       onclick={() => setArchived(true)}
-                      ><Icon name="archive" size={16} />Archive {c.code}</Button
+                      ><Icon name="archive" size={16} />{m.coupons_archive_code({
+                        code: c.code,
+                      })}</Button
                     >
                   {/if}
                 {/if}
@@ -342,9 +363,9 @@
 
             <ConfirmDialog
               bind:open={deleteOpen}
-              title="Delete {c.code}?"
-              description="The code stops working everywhere and the coupon is gone. This can’t be undone."
-              confirmLabel="Delete coupon"
+              title={m.coupons_delete_title({ code: c.code })}
+              description={m.coupons_delete_body()}
+              confirmLabel={m.coupons_delete_coupon()}
               tone="destructive"
               busy={deleting}
               onConfirm={() => remove(c.code)}

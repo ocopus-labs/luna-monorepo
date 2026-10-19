@@ -6,7 +6,6 @@
     invalidateInventory,
     inventoryKeys,
     lineDraftFrom,
-    lineProblem,
     recipeLineBody,
     saveGroupOptionRecipe,
     toPresentedError,
@@ -20,6 +19,8 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from '../access';
   import RecipeLines from './RecipeLines.svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import { lineProblemText } from './line-problem';
 
   /**
    * Stock per library option (inventory-brief D7): what choosing it adds to
@@ -91,12 +92,12 @@
     const errors: Record<string, string> = {};
     for (const id of ids) {
       drafts.byOption[id]!.lines.forEach((l, i) => {
-        const p = lineProblem(l);
+        const p = lineProblemText(l);
         if (p) errors[`${id}:${i}`] = p;
       });
     }
     drafts.errors = errors;
-    if (Object.keys(errors).length) return 'Check the stock rows marked in red.';
+    if (Object.keys(errors).length) return m.catalog_grp_rec_check();
     try {
       let last: GroupRecipes | null = null;
       for (const id of ids) {
@@ -135,16 +136,16 @@
 </script>
 
 <div class="flex flex-col gap-2 border-t pt-6">
-  <h3 class="text-sm font-medium">Stock per option</h3>
+  <h3 class="text-sm font-medium">{m.catalog_grp_rec_title()}</h3>
   <p class="text-sm text-muted-foreground">
-    What each choice takes from stock, on every item this group is on.
+    {m.catalog_grp_rec_desc()}
   </p>
   {#if recipes.isPending || recipes.isError}
     <SectionView
       state={recipesSection}
-      noun="option recipes"
+      noun={m.catalog_noun_option_recipes()}
       level={3}
-      featureLabel="Inventory"
+      featureLabel={m.nav_inventory()}
       onRetry={() => recipes.refetch()}
       retrying={recipes.isFetching}
     >
@@ -165,12 +166,12 @@
             <span class="text-sm font-medium">{option.name}</span>
             {#if d.lines.length > 0}
               <SegmentedControl
-                aria-label="How {option.name} uses stock"
+                aria-label={m.catalog_grp_rec_how({ name: option.name })}
                 value={d.mode}
                 disabled={readOnly}
                 options={[
-                  { value: 'add', label: 'Adds' },
-                  { value: 'replace', label: 'Replaces the dish' },
+                  { value: 'add', label: m.catalog_grp_rec_adds() },
+                  { value: 'replace', label: m.catalog_grp_rec_replaces() },
                 ]}
                 onValueChange={(v) => (d.mode = v as 'add' | 'replace')}
               />
@@ -180,11 +181,11 @@
             bind:lines={d.lines}
             businessId={catalog.businessId}
             currency={catalog.currency}
-            label="Stock for {option.name}"
+            label={m.catalog_grp_rec_stock_for({ name: option.name })}
             {readOnly}
             {seeCost}
             errors={errorsFor(option.id)}
-            emptyText="Uses no stock."
+            emptyText={m.catalog_grp_rec_uses_none()}
           />
         </li>
       {/each}

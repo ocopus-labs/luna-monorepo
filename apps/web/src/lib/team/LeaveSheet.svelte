@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { formatDayKey, leaveDayCount, requestLeave } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { LEAVE_TYPE_SUGGESTIONS, TEAM_TEXT_MAX } from '@ocopus/domain/browser';
   import { Alert, Button, Field, Input, Sheet, Textarea, toast } from '@ocopus/ui';
   import { teamErrorMessage } from './errors';
-  import { refreshSchedule } from './schedule';
+  import { leaveTypeLabel, refreshSchedule } from './schedule';
   import type { TeamWorkspace } from './workspace';
 
   /**
@@ -42,15 +43,15 @@
   const KEY = /^\d{4}-\d{2}-\d{2}$/;
   const errors = $derived({
     type: !type.trim()
-      ? 'Say what kind of leave.'
+      ? m.team_leave_err_type()
       : type.trim().length > 50
-        ? 'At most 50 characters.'
+        ? m.team_leave_err_type_long()
         : null,
-    start: !KEY.test(start) ? 'Choose the first day.' : null,
+    start: !KEY.test(start) ? m.team_leave_err_first() : null,
     end: !KEY.test(end)
-      ? 'Choose the last day.'
+      ? m.team_leave_err_last()
       : KEY.test(start) && end < start
-        ? 'The last day can’t be before the first.'
+        ? m.team_leave_err_order()
         : null,
   });
   const days = $derived(
@@ -72,8 +73,8 @@
         endDate: end,
         ...(reason.trim() ? { reason: reason.trim() } : {}),
       });
-      toast.success('Leave requested', {
-        description: `${type.trim()} · ${days === 1 ? formatDayKey(start) : `${formatDayKey(start)} – ${formatDayKey(end)}`}`,
+      toast.success(m.team_leave_requested(), {
+        description: `${leaveTypeLabel(type.trim())} · ${days === 1 ? formatDayKey(start) : `${formatDayKey(start)} – ${formatDayKey(end)}`}`,
       });
       open = false;
       await refreshSchedule(queryClient, w.page.businessId);
@@ -89,19 +90,19 @@
   <Sheet.Content side="right" class="flex w-[min(26.25rem,100%)] flex-col gap-0 p-0 max-sm:w-full">
     <form class="flex min-h-0 flex-1 flex-col" onsubmit={submit} novalidate>
       <Sheet.Header class="border-b px-6 pt-6 pb-4">
-        <Sheet.Title>Request leave</Sheet.Title>
+        <Sheet.Title>{m.team_leave_request()}</Sheet.Title>
         <Sheet.Description
-          >A manager approves or rejects it. Days are in the business’s time zone.</Sheet.Description
+          >{m.team_leave_sheet_desc()}</Sheet.Description
         >
       </Sheet.Header>
       <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
         <Field.Root invalid={touched && !!errors.type} required>
-          <Field.Label>Type</Field.Label>
+          <Field.Label>{m.team_leave_type()}</Field.Label>
           <Input bind:value={type} maxlength={50} autocomplete="off" />
           <div
             class="flex flex-wrap items-center gap-1.5"
             role="group"
-            aria-label="Suggested types"
+            aria-label={m.team_leave_suggested()}
           >
             {#each LEAVE_TYPE_SUGGESTIONS as s (s)}
               {#if type.trim().toLowerCase() !== s.toLowerCase()}
@@ -110,7 +111,7 @@
                   size="sm"
                   variant="outline"
                   class="rounded-full"
-                  onclick={() => (type = s)}>{s}</Button
+                  onclick={() => (type = s)}>{leaveTypeLabel(s)}</Button
                 >
               {/if}
             {/each}
@@ -119,12 +120,12 @@
         </Field.Root>
         <div class="grid grid-cols-2 gap-3">
           <Field.Root invalid={touched && !!errors.start} required>
-            <Field.Label>First day</Field.Label>
+            <Field.Label>{m.team_leave_first_day()}</Field.Label>
             <Input type="date" bind:value={start} />
             {#if touched && errors.start}<Field.Error>{errors.start}</Field.Error>{/if}
           </Field.Root>
           <Field.Root invalid={touched && !!errors.end} required>
-            <Field.Label>Last day</Field.Label>
+            <Field.Label>{m.team_leave_last_day()}</Field.Label>
             <Input type="date" bind:value={end} min={start || undefined} />
             {#if touched && errors.end}<Field.Error>{errors.end}</Field.Error>{/if}
           </Field.Root>
@@ -132,21 +133,21 @@
         {#if days}
           <p class="-mt-2 text-[0.8125rem] text-muted-foreground tabular-nums" role="status">
             {days === 1 ? formatDayKey(start) : `${formatDayKey(start)} – ${formatDayKey(end)}`} ·
-            <span class="font-medium text-foreground">{days} {days === 1 ? 'day' : 'days'}</span>
+            <span class="font-medium text-foreground">{m.team_days_count({ count: days })}</span>
           </p>
         {/if}
         <Field.Root>
-          <Field.Label>Reason</Field.Label>
-          <Textarea bind:value={reason} rows={3} maxlength={TEAM_TEXT_MAX} placeholder="Optional" />
-          <Field.Description>Seen by managers and owners.</Field.Description>
+          <Field.Label>{m.common_reason()}</Field.Label>
+          <Textarea bind:value={reason} rows={3} maxlength={TEAM_TEXT_MAX} placeholder={m.common_optional()} />
+          <Field.Description>{m.team_leave_reason_hint()}</Field.Description>
         </Field.Root>
         {#if formError}<Alert tone="destructive">{formError}</Alert>{/if}
       </div>
       <div class="flex items-center gap-2 border-t px-6 py-4">
         <Button type="button" variant="outline" class="ml-auto" onclick={() => (open = false)}
-          >Cancel</Button
+          >{m.common_cancel()}</Button
         >
-        <Button type="submit" loading={busy}>Request leave</Button>
+        <Button type="submit" loading={busy}>{m.team_leave_request()}</Button>
       </div>
     </form>
   </Sheet.Content>

@@ -42,6 +42,7 @@
   import { beforeNavigate, goto } from '$app/navigation';
   import type { InventoryAccess, InventoryPage } from './access';
   import { priceInput, trimQty } from './purchasing';
+  import { m } from '@ocopus/i18n/messages';
   import SupplierPicker from './SupplierPicker.svelte';
 
   /**
@@ -166,9 +167,9 @@
       });
       linesBlocked = failed;
       loadError = failed
-        ? 'Some lines didn’t load. Reload the page before saving, or they’ll be left off the order.'
+        ? m.inv_po_lines_failed()
         : next.length < seeds.length
-          ? 'Some items are archived or no longer in stock, so they were left off.'
+          ? m.inv_po_lines_archived()
           : null;
       lines = next;
       loadingLines = false;
@@ -194,7 +195,7 @@
       .map((i) => ({
         value: i.id,
         label: i.name,
-        hint: `${formatQuantity(i.stockBase, i.baseUnit, i.displayUnit)} on hand`,
+        hint: m.inv_on_hand_qty({ qty: formatQuantity(i.stockBase, i.baseUnit, i.displayUnit) }),
       })),
   );
   function add(id: string) {
@@ -214,29 +215,29 @@
   }
 
   const qtyProblem = (l: Line) => {
-    const m = toMilli(l.qty.trim());
-    if (!l.qty.trim() || m === null) return 'Enter a quantity.';
-    if (m <= 0n) return 'Enter a quantity above zero.';
+    const milli = toMilli(l.qty.trim());
+    if (!l.qty.trim() || milli === null) return m.inv_err_enter_quantity();
+    if (milli <= 0n) return m.inv_err_quantity_above_zero();
     return null;
   };
-  const linesError = $derived(touched && !lines.length ? 'Add at least one item.' : null);
+  const linesError = $derived(touched && !lines.length ? m.inv_po_err_no_lines() : null);
   const expectedError = $derived(
     dateError?.field === 'expectedDate'
       ? dateError.message
       : touched && expectedDate && orderDate && expectedDate < orderDate
-        ? 'The expected date can’t be before the order date.'
+        ? m.inv_po_err_expected_before()
         : null,
   );
   const orderDateError = $derived(
     dateError?.field === 'orderDate'
       ? dateError.message
       : touched && !orderDate
-        ? 'Pick the order date.'
+        ? m.inv_po_err_order_date()
         : null,
   );
   const sendSupplierError = $derived(supplierError);
   const priceProblem = (l: Line) =>
-    l.price.trim() && !isPrice(l.price) ? 'Enter a price with up to 4 decimals.' : null;
+    l.price.trim() && !isPrice(l.price) ? m.inv_po_err_price() : null;
   const valid = $derived(
     lines.length > 0 &&
       lines.every((l) => !qtyProblem(l) && !priceProblem(l)) &&
@@ -284,7 +285,7 @@
     lineErrors = {};
     if (!valid || busy || linesBlocked) return;
     if (send && !supplierId) {
-      supplierError = 'Pick a supplier before sending.';
+      supplierError = m.inv_po_err_supplier_send();
       return;
     }
     busy = true;
@@ -316,7 +317,11 @@
       attemptKey = crypto.randomUUID();
       await invalidatePurchasing(queryClient, p.businessId);
       saved = true;
-      toast.success(send ? `${po.orderNumber} sent` : `${po.orderNumber} saved as a draft`);
+      toast.success(
+        send
+          ? m.inv_po_toast_sent({ number: po.orderNumber })
+          : m.inv_po_toast_draft({ number: po.orderNumber }),
+      );
       await goto(`${p.tenant}/inventory/purchase-orders/${po.id}`);
     } catch (e) {
       mapError(e);
@@ -328,7 +333,7 @@
 
   beforeNavigate((navigation) => {
     if (dirty && !saved && !busy && navigation.type !== 'leave') {
-      if (!confirm('Discard this purchase order?')) navigation.cancel();
+      if (!confirm(m.inv_po_confirm_discard())) navigation.cancel();
     }
   });
   const touch = () => (dirty = true);
@@ -345,12 +350,12 @@
 >
   <section aria-labelledby="po-who" class="grid gap-6 xl:grid-cols-[14rem_minmax(0,1fr)]">
     <div class="flex flex-col gap-1">
-      <h2 id="po-who" class="text-base font-semibold text-foreground">Supplier and dates</h2>
-      <p class="text-sm text-muted-foreground">Who it’s from and when you expect it.</p>
+      <h2 id="po-who" class="text-base font-semibold text-foreground">{m.inv_po_who_title()}</h2>
+      <p class="text-sm text-muted-foreground">{m.inv_po_who_lead()}</p>
     </div>
     <div class="flex max-w-2xl flex-col gap-5">
       <Field.Root invalid={!!sendSupplierError}>
-        <Field.Label>Supplier</Field.Label>
+        <Field.Label>{m.inv_supplier()}</Field.Label>
         <SupplierPicker
           bind:value={() => supplierId, (v) => ((supplierId = v), (supplierError = null), touch())}
           businessId={p.businessId}
@@ -358,17 +363,17 @@
           canCreate={access.manageSuppliers}
           current={draft?.supplier ?? null}
         />
-        <Field.Description>Needed to send. A draft can wait for one.</Field.Description>
+        <Field.Description>{m.inv_po_supplier_help()}</Field.Description>
         <Field.Error message={sendSupplierError ?? undefined} />
       </Field.Root>
       <div class="grid gap-5 sm:grid-cols-2">
         <Field.Root invalid={!!orderDateError} required>
-          <Field.Label>Order date</Field.Label>
+          <Field.Label>{m.inv_po_order_date()}</Field.Label>
           <Input type="date" bind:value={orderDate} />
           <Field.Error message={orderDateError ?? undefined} />
         </Field.Root>
         <Field.Root invalid={!!expectedError}>
-          <Field.Label>Expected</Field.Label>
+          <Field.Label>{m.inv_expected()}</Field.Label>
           <Input type="date" bind:value={expectedDate} min={orderDate || undefined} />
           <Field.Error message={expectedError ?? undefined} />
         </Field.Root>
@@ -381,11 +386,9 @@
     class="grid gap-6 border-t pt-8 xl:grid-cols-[14rem_minmax(0,1fr)]"
   >
     <div class="flex flex-col gap-1">
-      <h2 id="po-lines" class="text-base font-semibold text-foreground">What to order</h2>
+      <h2 id="po-lines" class="text-base font-semibold text-foreground">{m.inv_po_what_title()}</h2>
       <p class="text-sm text-muted-foreground">
-        In the unit you buy it in: bags, cases, kg.{access.seeCost
-          ? ' A blank price uses the item’s average cost.'
-          : ''}
+        {access.seeCost ? m.inv_po_what_lead_cost() : m.inv_po_what_lead()}
       </p>
     </div>
     <div class="flex min-w-0 flex-col gap-4">
@@ -403,7 +406,7 @@
         {#if loadError}<Alert tone={linesBlocked ? 'destructive' : 'warning'}>{loadError}</Alert
           >{/if}
         {#if lines.length}
-          <ul class="@container divide-y border-y" aria-label="Lines">
+          <ul class="@container divide-y border-y" aria-label={m.inv_lines()}>
             {#each lines as line, i (line.key)}
               {@const qErr = touched ? qtyProblem(line) : null}
               {@const errs = lineErrors[i]}
@@ -415,27 +418,33 @@
                     >{line.item.name}</span
                   >
                   <span class="text-xs text-muted-foreground tabular-nums"
-                    >{formatQuantity(
-                      line.item.stockBase,
-                      line.item.baseUnit,
-                      line.item.displayUnit,
-                    )} on hand</span
+                    >{m.inv_on_hand_qty({
+                      qty: formatQuantity(
+                        line.item.stockBase,
+                        line.item.baseUnit,
+                        line.item.displayUnit,
+                      ),
+                    })}</span
                   >
                   {#if errs?.item}<span class="text-xs text-destructive">{errs.item}</span>{/if}
                 </div>
                 <Field.Root invalid={!!qErr} class="@max-md:col-span-2 @max-md:row-start-2">
-                  <Field.Label class="sr-only">Quantity of {line.item.name}</Field.Label>
+                  <Field.Label class="sr-only"
+                    >{m.inv_po_qty_of({ name: line.item.name })}</Field.Label
+                  >
                   <Input
                     bind:value={line.qty}
                     inputmode="decimal"
                     autocomplete="off"
-                    placeholder="Qty"
+                    placeholder={m.inv_qty_placeholder()}
                     class="text-right tabular-nums"
                   />
                   <Field.Error message={qErr ?? undefined} />
                 </Field.Root>
                 <Field.Root invalid={!!errs?.unit} class="@max-md:row-start-2">
-                  <Field.Label class="sr-only">Unit for {line.item.name}</Field.Label>
+                  <Field.Label class="sr-only"
+                    >{m.inv_count_unit_for({ name: line.item.name })}</Field.Label
+                  >
                   <Select
                     bind:value={() => line.unit, (v) => ((line.unit = v), touch())}
                     options={unitsOf(line.item)}
@@ -449,12 +458,12 @@
                     class="@max-xl:col-span-2 @max-xl:row-start-3 @xl:col-auto"
                   >
                     <Field.Label class="sr-only"
-                      >Price per {line.unit} of {line.item.name}</Field.Label
+                      >{m.inv_po_price_per({ unit: line.unit, name: line.item.name })}</Field.Label
                     >
                     <MoneyInput
                       bind:value={line.price}
                       currency={p.currency}
-                      placeholder="Avg cost"
+                      placeholder={m.inv_avg_cost_placeholder()}
                       decimals={4}
                       class="text-right"
                     />
@@ -463,7 +472,7 @@
                 {/if}
                 <IconButton
                   icon="trash"
-                  label="Remove {line.item.name}"
+                  label={m.inv_remove_name({ name: line.item.name })}
                   variant="ghost"
                   class="col-start-2 row-start-1 @md:col-start-auto @md:row-start-auto"
                   onclick={() => remove(line.key)}
@@ -473,18 +482,18 @@
           </ul>
         {/if}
         <Field.Root invalid={!!linesError}>
-          <Field.Label class={lines.length ? 'sr-only' : ''}>Add an item</Field.Label>
+          <Field.Label class={lines.length ? 'sr-only' : ''}>{m.inv_po_add_an_item()}</Field.Label>
           <Combobox
             options={candidateOptions}
             bind:value={pick}
-            placeholder="Search stock items to add"
+            placeholder={m.inv_po_search_items()}
             emptyText={candidates.isError
-              ? 'Couldn’t search. Type again to retry.'
+              ? m.inv_search_error()
               : candidates.isPending
-                ? 'Searching…'
+                ? m.inv_searching()
                 : query
-                  ? `Nothing called “${query}”`
-                  : 'Every item is on the order'}
+                  ? m.inv_nothing_called({ q: query })
+                  : m.inv_po_every_item_added()}
             onSearch={(q) => (query = q.trim())}
             onValueChange={(v) => v && add(v)}
             class="max-w-xl"
@@ -493,9 +502,9 @@
         </Field.Root>
         {#if lines.length}
           <p class="text-sm text-muted-foreground">
-            {lines.length} line{lines.length === 1 ? '' : 's'}.{access.seeCost
-              ? ' Totals are worked out when you save.'
-              : ''}
+            {access.seeCost
+              ? m.inv_po_lines_count_cost({ count: lines.length })
+              : m.inv_po_lines_count({ count: lines.length })}
           </p>
         {/if}
       {/if}
@@ -507,16 +516,16 @@
     class="grid gap-6 border-t pt-8 xl:grid-cols-[14rem_minmax(0,1fr)]"
   >
     <div class="flex flex-col gap-1">
-      <h2 id="po-notes" class="text-base font-semibold text-foreground">Notes</h2>
-      <p class="text-sm text-muted-foreground">For the supplier or the person receiving.</p>
+      <h2 id="po-notes" class="text-base font-semibold text-foreground">{m.inv_notes()}</h2>
+      <p class="text-sm text-muted-foreground">{m.inv_po_notes_lead()}</p>
     </div>
     <Field.Root class="max-w-2xl">
-      <Field.Label class="sr-only">Notes</Field.Label>
+      <Field.Label class="sr-only">{m.inv_notes()}</Field.Label>
       <Textarea
         bind:value={notes}
         rows={3}
         maxlength={PURCHASE_ORDER_NOTES_MAX}
-        placeholder="Deliver before 10 am, back gate"
+        placeholder={m.inv_po_notes_placeholder()}
       />
     </Field.Root>
   </section>
@@ -532,13 +541,13 @@
         href={draft
           ? `${p.tenant}/inventory/purchase-orders/${draft.id}`
           : `${p.tenant}/inventory/purchase-orders`}
-        class="mr-auto max-sm:hidden">Cancel</Button
+        class="mr-auto max-sm:hidden">{m.common_cancel()}</Button
       >
       <Button
         type="submit"
         variant="outline"
         loading={busy && !confirmSend}
-        disabled={busy || linesBlocked}>Save as draft</Button
+        disabled={busy || linesBlocked}>{m.inv_po_save_draft()}</Button
       >
       <Button
         disabled={busy || linesBlocked}
@@ -546,11 +555,11 @@
           touched = true;
           if (!valid) return;
           if (!supplierId) {
-            supplierError = 'Pick a supplier before sending.';
+            supplierError = m.inv_po_err_supplier_send();
             return;
           }
           confirmSend = true;
-        }}><Icon name="check" size={16} />Save &amp; send</Button
+        }}><Icon name="check" size={16} />{m.inv_po_save_send()}</Button
       >
     </div>
   </div>
@@ -558,9 +567,9 @@
 
 <ConfirmDialog
   bind:open={confirmSend}
-  title="Mark as ordered?"
-  description="It goes to the supplier as sent. You can’t move it back to draft; you can cancel it or receive it when it arrives."
-  confirmLabel="Save & send"
+  title={m.inv_po_send_title()}
+  description={m.inv_po_send_desc()}
+  confirmLabel={m.inv_po_save_send()}
   {busy}
   onConfirm={() => save(true)}
 />

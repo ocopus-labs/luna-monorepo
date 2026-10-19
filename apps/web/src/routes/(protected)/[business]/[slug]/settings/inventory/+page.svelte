@@ -11,10 +11,11 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import {
     TOLERANCE_DEFAULTS,
-    TOLERANCE_GROUP_LABELS,
     TOLERANCE_GROUPS,
     type ToleranceGroup,
   } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
+  import { toleranceGroupLabel } from '$lib/inventory/labels';
   import { Alert, Field, Input, MoneyInput, Select, Switch } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
@@ -102,32 +103,32 @@
   const forms = new PageForms();
   const form = forms.add(
     new SectionForm<Draft>({
-      label: 'Inventory',
+      label: m.inv_title,
       seed: () => (settings.data ? toDraft(settings.data) : null),
       editable: () => editable,
       validate: (d) => {
         const e: Record<string, string> = {};
         const low = d.lowPortionThreshold.trim();
-        if (!INT.test(low) || Number(low) > 1000)
-          e.lowPortionThreshold = 'Enter a whole number from 0 to 1000.';
+        if (!INT.test(low) || Number(low) > 1000) e.lowPortionThreshold = m.inv_settings_err_low();
         const fc = d.foodCostTargetPct.trim();
         if (!INT.test(fc) || Number(fc) < 1 || Number(fc) > 100)
-          e.foodCostTargetPct = 'Enter 1 to 100.';
+          e.foodCostTargetPct = m.inv_err_1_to_100();
         const vt = d.varianceTargetPct.trim();
         if (!/^\d+(\.\d)?$/.test(vt) || Number(vt) < 0.1 || Number(vt) > 100)
-          e.varianceTargetPct = 'Enter 0.1 to 100.';
+          e.varianceTargetPct = m.inv_settings_err_variance();
         const on = d.ownerNotifyValue.trim();
         if (!/^\d+(\.\d{1,2})?$/.test(on) || Number(on) > 10_000_000)
-          e.ownerNotifyValue = 'Enter an amount, or 0 to never alert.';
+          e.ownerNotifyValue = m.inv_settings_err_notify();
         const pct = (v: string, max: number) => /^\d+(\.\d)?$/.test(v.trim()) && Number(v) <= max;
-        if (!pct(d.receivingTolerancePct, 20)) e.receivingTolerancePct = 'Enter 0 to 20.';
-        if (!pct(d.receivingOverMaxPct, 100)) e.receivingOverMaxPct = 'Enter 0 to 100.';
-        if (!pct(d.prepYieldTolerancePct, 50)) e.prepYieldTolerancePct = 'Enter 0 to 50.';
+        if (!pct(d.receivingTolerancePct, 20)) e.receivingTolerancePct = m.inv_settings_err_0_20();
+        if (!pct(d.receivingOverMaxPct, 100)) e.receivingOverMaxPct = m.inv_err_0_to_100();
+        if (!pct(d.prepYieldTolerancePct, 50)) e.prepYieldTolerancePct = m.inv_settings_err_0_50();
         for (const g of TOLERANCE_GROUPS) {
           const t = d.tolerances[g];
-          if (!DEC.test(t.pct.trim()) || Number(t.pct) > 50) e[`tol.${g}.pct`] = '0 to 50.';
+          if (!DEC.test(t.pct.trim()) || Number(t.pct) > 50)
+            e[`tol.${g}.pct`] = m.inv_settings_err_tol_pct();
           if (!DEC.test(t.absBase.trim()) || Number(t.absBase) > 100000)
-            e[`tol.${g}.abs`] = '0 to 100,000.';
+            e[`tol.${g}.abs`] = m.inv_settings_err_tol_abs();
         }
         return e;
       },
@@ -172,83 +173,86 @@
   );
   const errors = $derived(form.visibleErrors);
 
-  const POS_OPTIONS = [
-    { value: 'warn', label: 'Warn, sell on confirm' },
-    { value: 'off', label: 'Ignore stock' },
-  ];
-  const CUSTOMER_OPTIONS = [
-    { value: 'block', label: 'Show sold out' },
-    { value: 'warn', label: 'Keep selling' },
-    { value: 'off', label: 'Ignore stock' },
-  ];
+  const POS_OPTIONS = $derived([
+    { value: 'warn', label: m.inv_settings_pos_warn() },
+    { value: 'off', label: m.inv_settings_ignore() },
+  ]);
+  const CUSTOMER_OPTIONS = $derived([
+    { value: 'block', label: m.inv_settings_block() },
+    { value: 'warn', label: m.inv_settings_keep_selling() },
+    { value: 'off', label: m.inv_settings_ignore() },
+  ]);
   const label = (opts: { value: string; label: string }[], v: string) =>
     opts.find((o) => o.value === v)?.label ?? v;
-  const channels = [
+  const channels = $derived([
     {
       key: 'pos' as const,
-      title: 'Till (POS)',
-      help: 'When a dish is out by stock, staff see it and can still sell it after a confirm.',
+      title: m.inv_settings_pos_title(),
+      help: m.inv_settings_pos_help(),
       options: POS_OPTIONS,
     },
     {
       key: 'qr' as const,
-      title: 'Table QR',
-      help: 'What diners ordering at the table see for a dish that is out by stock.',
+      title: m.inv_settings_qr_title(),
+      help: m.inv_settings_qr_help(),
       options: CUSTOMER_OPTIONS,
     },
     {
       key: 'online' as const,
-      title: 'Online store',
-      help: 'What customers ordering for takeaway or delivery see.',
+      title: m.inv_settings_online_title(),
+      help: m.inv_settings_online_help(),
       options: CUSTOMER_OPTIONS,
     },
-  ];
+  ]);
 </script>
 
-<svelte:head><title>Inventory · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head
+  ><title
+    >{m.settings_head({ section: m.settings_rail_inventory(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
+>
 
-<PageHeader
-  title="Inventory"
-  lead="How sales take stock, and what happens when something runs out."
-/>
+<PageHeader title={m.inv_title()} lead={m.inv_settings_lead()} />
 
 {#if settings.error instanceof ApiError && settings.error.code === 'FEATURE_DISABLED'}
   <StateNotice
     icon="lock"
-    title="Inventory is turned off"
-    body="Turn on Inventory in Features to track stock and stop selling what has run out."
+    title={m.inv_off_title()}
+    body={m.inv_settings_off_body()}
     href={ws.access.sections.features.read ? `${ws.base}/features` : null}
-    action="Open Features"
+    action={m.settings_layout_open_features()}
   />
 {:else if settings.isError}
   <SectionError
-    what="the inventory settings"
+    what={m.inv_settings_what()}
     message={toPresentedError(settings.error).message}
     onRetry={() => settings.refetch()}
     retrying={settings.isFetching}
   />
 {:else}
   {#if ws.access.graceReadOnly}
-    <Alert tone="warning" title="Extras are read-only" class="mb-6">
-      Extras are read-only during the plan grace period. Stock keeps running; changes wait until the
-      plan is upgraded.
+    <Alert tone="warning" title={m.inv_settings_grace_title()} class="mb-6">
+      {m.inv_settings_grace_body()}
     </Alert>
   {/if}
 
   <SettingsBlock
     id="sales"
-    title="Sales"
-    description="Each dish's recipe comes out of stock when the order is placed (or a QR order accepted), and goes back if the line is cancelled before the kitchen starts it."
+    title={m.inv_settings_sales()}
+    description={m.inv_settings_sales_desc()}
   >
     {#if !form.loaded || !form.draft}
       <FormSkeleton rows={2} />
     {:else if !form.editable}
       <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
         <ReadOnlyRow
-          label="Deduct stock from sales"
-          value={form.draft.deductFromSales ? 'On' : 'Off'}
+          label={m.inv_settings_deduct()}
+          value={form.draft.deductFromSales ? m.settings_on() : m.settings_off()}
         />
-        <ReadOnlyRow label="Low at" value="{form.draft.lowPortionThreshold} portions or fewer" />
+        <ReadOnlyRow
+          label={m.inv_settings_low_at()}
+          value={m.inv_settings_portions_or_fewer({ count: form.draft.lowPortionThreshold })}
+        />
       </div>
       {#if !ws.access.graceReadOnly}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
     {:else}
@@ -260,12 +264,10 @@
       >
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
           <Field.Label class="text-sm font-medium text-foreground"
-            >Deduct stock from sales</Field.Label
+            >{m.inv_settings_deduct()}</Field.Label
           >
           <Field.Description>
-            {d.deductFromSales
-              ? 'On. Sales take their recipes from stock.'
-              : 'Off. Stock only changes when you add, waste, adjust or count. Recipes still cost your dishes.'}
+            {d.deductFromSales ? m.inv_settings_deduct_on() : m.inv_settings_deduct_off()}
           </Field.Description>
         </div>
         <Switch
@@ -275,25 +277,23 @@
       </Field.Root>
       <div class="grid gap-5 sm:grid-cols-2">
         <Field.Root invalid={!!errors.lowPortionThreshold}>
-          <Field.Label>Show “low” at</Field.Label>
+          <Field.Label>{m.inv_settings_show_low_at()}</Field.Label>
           <Input
             bind:value={form.draft.lowPortionThreshold}
             inputmode="numeric"
             class="tabular-nums"
           />
-          <Field.Description>Portions left or fewer. The till shows “5 left”.</Field.Description>
+          <Field.Description>{m.inv_settings_show_low_help()}</Field.Description>
           <Field.Error message={errors.lowPortionThreshold} />
         </Field.Root>
         <Field.Root invalid={!!errors.foodCostTargetPct}>
-          <Field.Label>Food cost target (%)</Field.Label>
+          <Field.Label>{m.inv_settings_food_cost()}</Field.Label>
           <Input
             bind:value={form.draft.foodCostTargetPct}
             inputmode="numeric"
             class="tabular-nums"
           />
-          <Field.Description
-            >A dish above it is marked “High” beside its food cost on the item’s Recipe section.</Field.Description
-          >
+          <Field.Description>{m.inv_settings_food_cost_help()}</Field.Description>
           <Field.Error message={errors.foodCostTargetPct} />
         </Field.Root>
       </div>
@@ -302,8 +302,8 @@
 
   <SettingsBlock
     id="availability"
-    title="When a dish runs out"
-    description="A dish is out when its recipe can't be made from what's on hand. A dish you mark sold out yourself stays sold out whatever the stock says."
+    title={m.inv_settings_runs_out()}
+    description={m.inv_settings_runs_out_desc()}
   >
     {#if !form.loaded || !form.draft}
       <FormSkeleton rows={3} />
@@ -333,24 +333,27 @@
 
   <SettingsBlock
     id="counts"
-    title="Counts and variance"
-    description="Weighing is never exact: small differences inside a line's band are absorbed when a count is posted. Lines outside it need a reason."
+    title={m.inv_settings_counts()}
+    description={m.inv_settings_counts_desc()}
   >
     {#if !form.loaded || !form.draft}
       <FormSkeleton rows={4} />
     {:else if !form.editable}
       <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
         <ReadOnlyRow
-          label="Approval outside tolerance"
-          value={form.draft.requireApprovalOutsideTolerance ? 'On' : 'Off'}
+          label={m.inv_settings_approval()}
+          value={form.draft.requireApprovalOutsideTolerance ? m.settings_on() : m.settings_off()}
         />
         <ReadOnlyRow
-          label="Blind counts for staff"
-          value={form.draft.blindCountsForStaff ? 'On' : 'Off'}
+          label={m.inv_settings_blind()}
+          value={form.draft.blindCountsForStaff ? m.settings_on() : m.settings_off()}
         />
-        <ReadOnlyRow label="Variance target" value="{form.draft.varianceTargetPct}% of sales" />
         <ReadOnlyRow
-          label="Tell the owner at"
+          label={m.inv_settings_variance_target()}
+          value={m.inv_settings_pct_of_sales({ pct: form.draft.varianceTargetPct })}
+        />
+        <ReadOnlyRow
+          label={m.inv_settings_tell_owner()}
           value={formatMoney(form.draft.ownerNotifyValue, ws.currency)}
         />
       </div>
@@ -363,12 +366,12 @@
         >
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <Field.Label class="text-sm font-medium text-foreground"
-              >Approval outside tolerance</Field.Label
+              >{m.inv_settings_approval()}</Field.Label
             >
             <Field.Description>
               {d.requireApprovalOutsideTolerance
-                ? 'On. A manager posts lines outside tolerance, and not a count where they entered every such line themselves.'
-                : 'Off. Any manager posts; lines outside tolerance still need a reason.'}
+                ? m.inv_settings_approval_on()
+                : m.inv_settings_approval_off()}
             </Field.Description>
           </div>
           <Switch
@@ -385,12 +388,9 @@
         >
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <Field.Label class="text-sm font-medium text-foreground"
-              >Blind counts for staff</Field.Label
+              >{m.inv_settings_blind()}</Field.Label
             >
-            <Field.Description>
-              Staff counting a blind count don’t see what the records expect, so they count what’s
-              there.
-            </Field.Description>
+            <Field.Description>{m.inv_settings_blind_help()}</Field.Description>
           </div>
           <Switch
             bind:checked={
@@ -401,21 +401,19 @@
         </Field.Root>
         <div class="grid gap-5 pt-4 sm:grid-cols-2">
           <Field.Root invalid={!!errors.varianceTargetPct}>
-            <Field.Label>Variance target (% of sales)</Field.Label>
+            <Field.Label>{m.inv_settings_variance_target_field()}</Field.Label>
             <Input
               bind:value={form.draft.varianceTargetPct}
               inputmode="decimal"
               class="tabular-nums"
             />
-            <Field.Description>The variance report reads “above target” past it.</Field.Description>
+            <Field.Description>{m.inv_settings_variance_target_help()}</Field.Description>
             <Field.Error message={errors.varianceTargetPct} />
           </Field.Root>
           <Field.Root invalid={!!errors.ownerNotifyValue}>
-            <Field.Label>Tell the owner at</Field.Label>
+            <Field.Label>{m.inv_settings_tell_owner()}</Field.Label>
             <MoneyInput bind:value={form.draft.ownerNotifyValue} currency={ws.currency} />
-            <Field.Description
-              >A posted count this far off in total, either way. 0 never alerts.</Field.Description
-            >
+            <Field.Description>{m.inv_settings_tell_owner_help()}</Field.Description>
             <Field.Error message={errors.ownerNotifyValue} />
           </Field.Root>
         </div>
@@ -425,22 +423,25 @@
 
   <SettingsBlock
     id="receiving"
-    title="Receiving and prep"
-    description="Deliveries are weighed, and batches rarely come out exactly as the recipe says. These bands decide what closes on its own and what needs a reason or a note."
+    title={m.inv_settings_receiving()}
+    description={m.inv_settings_receiving_desc()}
   >
     {#if !form.loaded || !form.draft}
       <FormSkeleton rows={4} />
     {:else if !form.editable}
       <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
         <ReadOnlyRow
-          label="Receiving tolerance"
+          label={m.inv_settings_receiving_tol()}
           value={form.draft.receivingToleranceEnforced
-            ? `±${form.draft.receivingTolerancePct}% closes a line, up to +${form.draft.receivingOverMaxPct}% over`
-            : 'Off'}
+            ? m.inv_settings_receiving_value({
+                pct: form.draft.receivingTolerancePct,
+                over: form.draft.receivingOverMaxPct,
+              })
+            : m.settings_off()}
         />
         <ReadOnlyRow
-          label="Prep yield"
-          value="±{form.draft.prepYieldTolerancePct}% without a note"
+          label={m.inv_settings_prep_yield()}
+          value={m.inv_settings_prep_yield_value({ pct: form.draft.prepYieldTolerancePct })}
         />
       </div>
     {:else}
@@ -452,12 +453,12 @@
         >
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <Field.Label class="text-sm font-medium text-foreground"
-              >Receiving tolerance</Field.Label
+              >{m.inv_settings_receiving_tol()}</Field.Label
             >
             <Field.Description>
               {d.receivingToleranceEnforced
-                ? 'On. A line weighed close to what was ordered closes itself; a bigger delivery than the limit is refused until the order is raised.'
-                : 'Off. A line closes only when all of it arrives or someone closes it short, and over-deliveries have no limit (they still need a reason).'}
+                ? m.inv_settings_receiving_on()
+                : m.inv_settings_receiving_off()}
             </Field.Description>
           </div>
           <Switch
@@ -470,42 +471,37 @@
         </Field.Root>
         <div class="grid gap-5 py-4 sm:grid-cols-2">
           <Field.Root invalid={!!errors.receivingTolerancePct}>
-            <Field.Label>Closes a weighed line within (± %)</Field.Label>
+            <Field.Label>{m.inv_settings_closes_within()}</Field.Label>
             <Input
               bind:value={form.draft.receivingTolerancePct}
               inputmode="decimal"
               class="tabular-nums"
               disabled={!d.receivingToleranceEnforced}
             />
-            <Field.Description
-              >9.85 kg of 10 kg is −1.5 %: inside 2 %, so the line closes. Things counted in pieces
-              are exact.</Field.Description
-            >
+            <Field.Description>{m.inv_settings_closes_within_help()}</Field.Description>
             <Field.Error message={errors.receivingTolerancePct} />
           </Field.Root>
           <Field.Root invalid={!!errors.receivingOverMaxPct}>
-            <Field.Label>Accept over-deliveries up to (+ %)</Field.Label>
+            <Field.Label>{m.inv_settings_over_max()}</Field.Label>
             <Input
               bind:value={form.draft.receivingOverMaxPct}
               inputmode="decimal"
               class="tabular-nums"
               disabled={!d.receivingToleranceEnforced}
             />
-            <Field.Description>With a reason. More than this is refused.</Field.Description>
+            <Field.Description>{m.inv_settings_over_max_help()}</Field.Description>
             <Field.Error message={errors.receivingOverMaxPct} />
           </Field.Root>
         </div>
         <div class="grid gap-5 pt-4 sm:grid-cols-2">
           <Field.Root invalid={!!errors.prepYieldTolerancePct}>
-            <Field.Label>Prep yield without a note (± %)</Field.Label>
+            <Field.Label>{m.inv_settings_prep_field()}</Field.Label>
             <Input
               bind:value={form.draft.prepYieldTolerancePct}
               inputmode="decimal"
               class="tabular-nums"
             />
-            <Field.Description
-              >A batch that comes out further from the recipe than this asks why.</Field.Description
-            >
+            <Field.Description>{m.inv_settings_prep_help()}</Field.Description>
             <Field.Error message={errors.prepYieldTolerancePct} />
           </Field.Root>
         </div>
@@ -515,8 +511,8 @@
 
   <SettingsBlock
     id="tolerance"
-    title="Tolerance bands"
-    description="The band is the larger of a % of what was used since the last count and a fixed amount. Things counted in pieces are exact by default. An item's own band, set on the item, wins."
+    title={m.inv_settings_bands()}
+    description={m.inv_settings_bands_desc()}
   >
     {#if !form.loaded || !form.draft}
       <FormSkeleton rows={6} />
@@ -524,12 +520,12 @@
       {@const d = form.draft}
       <div class="overflow-x-auto">
         <table class="w-full border-collapse text-sm">
-          <caption class="sr-only">Tolerance band per group</caption>
+          <caption class="sr-only">{m.inv_settings_bands_caption()}</caption>
           <thead>
             <tr class="border-b text-left text-xs text-muted-foreground">
-              <th scope="col" class="py-2 pr-3 font-medium">Group</th>
-              <th scope="col" class="py-2 pr-3 font-medium">% of usage</th>
-              <th scope="col" class="py-2 font-medium">Or at least</th>
+              <th scope="col" class="py-2 pr-3 font-medium">{m.inv_settings_group()}</th>
+              <th scope="col" class="py-2 pr-3 font-medium">{m.inv_item_pct_of_usage()}</th>
+              <th scope="col" class="py-2 font-medium">{m.inv_settings_or_at_least()}</th>
             </tr>
           </thead>
           <tbody class="divide-y">
@@ -538,15 +534,16 @@
               {@const unit = g === 'count_items' ? 'pc' : 'g / ml'}
               <tr>
                 <th scope="row" class="py-2 pr-3 text-left font-normal">
-                  <span class="block text-foreground">{TOLERANCE_GROUP_LABELS[g]}</span>
-                  {#if isDefault(g, t)}<span class="text-xs text-muted-foreground">Default</span
+                  <span class="block text-foreground">{toleranceGroupLabel(g)}</span>
+                  {#if isDefault(g, t)}<span class="text-xs text-muted-foreground"
+                      >{m.inv_settings_default()}</span
                     >{/if}
                 </th>
                 <td class="py-2 pr-3">
                   {#if form.editable}
                     <Field.Root invalid={!!errors[`tol.${g}.pct`]}>
                       <Field.Label class="sr-only"
-                        >{TOLERANCE_GROUP_LABELS[g]}: % of usage</Field.Label
+                        >{m.inv_settings_group_pct({ group: toleranceGroupLabel(g) })}</Field.Label
                       >
                       <div class="flex items-center gap-2">
                         <Input
@@ -572,7 +569,10 @@
                   {#if form.editable}
                     <Field.Root invalid={!!errors[`tol.${g}.abs`]}>
                       <Field.Label class="sr-only"
-                        >{TOLERANCE_GROUP_LABELS[g]}: at least, in {unit}</Field.Label
+                        >{m.inv_settings_group_abs({
+                          group: toleranceGroupLabel(g),
+                          unit,
+                        })}</Field.Label
                       >
                       <div class="flex items-center gap-2">
                         <Input

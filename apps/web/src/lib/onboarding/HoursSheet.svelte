@@ -11,6 +11,8 @@
   } from '@ocopus/client-core';
   import { Alert, Button, Field, Sheet, Switch, TimeInput } from '@ocopus/ui';
   import { browserStaffClient } from '$lib/session/staff';
+  import { m } from '@ocopus/i18n/messages';
+  import { hoursProblemText, weekdayName } from './labels';
 
   /**
    * Opening hours editor (`settings.businessHours`), opened from the review's
@@ -44,8 +46,8 @@
     !week[d].closed && week[d].close < week[d].open && !problems[d];
 
   function copyMonday() {
-    const m = week.Monday;
-    for (const d of WEEKDAYS) week[d] = { ...m };
+    const monday = week.Monday;
+    for (const d of WEEKDAYS) week[d] = { ...monday };
   }
 
   async function save() {
@@ -70,9 +72,11 @@
 <Sheet.Root bind:open>
   <Sheet.Content side="right" class="flex w-[min(32rem,100%)] flex-col gap-0 p-0">
     <Sheet.Header class="border-b px-6 py-5">
-      <Sheet.Title>Opening hours</Sheet.Title>
+      <Sheet.Title>{m.onboarding_hours_title()}</Sheet.Title>
       <Sheet.Description
-        >In {business.timezone.replace(/_/g, ' ')}. Used for online orders and reservations.</Sheet.Description
+        >{m.onboarding_hours_desc({
+          zone: business.timezone.replace(/_/g, ' '),
+        })}</Sheet.Description
       >
     </Sheet.Header>
     <div class="flex-1 overflow-y-auto px-6 py-4">
@@ -86,30 +90,44 @@
                   checked={!week[day].closed}
                   onCheckedChange={(v) => (week[day] = { ...week[day], closed: !v })}
                 />
-                <Field.Label>{day}</Field.Label>
+                <Field.Label>{weekdayName(day)}</Field.Label>
               </Field.Root>
               {#if week[day].closed}
-                <span class="text-sm text-muted-foreground">Closed</span>
+                <span class="text-sm text-muted-foreground">{m.onboarding_hours_closed()}</span>
               {:else}
                 <div class="flex items-center gap-2">
-                  <TimeInput class="w-28" aria-label="{day} opens" bind:value={week[day].open} />
-                  <span class="text-sm text-muted-foreground" aria-hidden="true">to</span>
-                  <TimeInput class="w-28" aria-label="{day} closes" bind:value={week[day].close} />
+                  <TimeInput
+                    class="w-28"
+                    aria-label={m.onboarding_hours_opens({ day: weekdayName(day) })}
+                    bind:value={week[day].open}
+                  />
+                  <span class="text-sm text-muted-foreground" aria-hidden="true"
+                    >{m.onboarding_hours_to()}</span
+                  >
+                  <TimeInput
+                    class="w-28"
+                    aria-label={m.onboarding_hours_closes({ day: weekdayName(day) })}
+                    bind:value={week[day].close}
+                  />
                 </div>
               {/if}
             </div>
             {#if tried && problems[day]}
-              <p class="text-sm font-medium text-destructive">{problems[day]}</p>
+              <p class="text-sm font-medium text-destructive">{hoursProblemText(problems[day])}</p>
             {:else if crossesMidnight(day)}
-              <p class="text-xs text-muted-foreground">Closes after midnight.</p>
+              <p class="text-xs text-muted-foreground">{m.onboarding_hours_midnight()}</p>
             {/if}
           </li>
         {/each}
       </ul>
     </div>
     <div class="flex items-center justify-between gap-3 border-t px-6 py-4">
-      <Button variant="ghost" size="sm" onclick={copyMonday}>Copy Monday to all days</Button>
-      <Button loading={saving} onclick={save}>{saving ? 'Saving…' : 'Save hours'}</Button>
+      <Button variant="ghost" size="sm" onclick={copyMonday}
+        >{m.onboarding_hours_copy_monday()}</Button
+      >
+      <Button loading={saving} onclick={save}
+        >{saving ? m.common_saving() : m.onboarding_hours_save()}</Button
+      >
     </div>
   </Sheet.Content>
 </Sheet.Root>

@@ -5,6 +5,7 @@
     expensesExportPath,
     fetchExpenseSummary,
     monthEnd,
+    uiDateLocale,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { ErrorState, FigureStrip, IconButton, type Figure } from '@ocopus/ui';
@@ -18,6 +19,7 @@
   import { compareHint } from '$lib/finance/expenses/format';
   import { setQuery } from '$lib/finance/expenses/url';
   import type { PageProps } from './$types';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * Expenses, one calendar month (finance-brief §5.3, FIN-FR-37/-39): the
@@ -33,12 +35,12 @@
   const today = $derived(p ? dateKey(Date.now(), { timeZone: p.timezone }) : '');
   const thisMonth = $derived(today.slice(0, 7));
   const month = $derived.by(() => {
-    const m = page.url.searchParams.get('month');
-    return m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) && m <= thisMonth ? m : thisMonth;
+    const q = page.url.searchParams.get('month');
+    return q && /^\d{4}-(0[1-9]|1[0-2])$/.test(q) && q <= thisMonth ? q : thisMonth;
   });
-  const shift = (m: string, n: number) => {
+  const shift = (ym: string, n: number) => {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local arithmetic, not state
-    const d = new Date(`${m}-01T00:00:00Z`);
+    const d = new Date(`${ym}-01T00:00:00Z`);
     d.setUTCMonth(d.getUTCMonth() + n);
     return d.toISOString().slice(0, 7);
   };
@@ -49,13 +51,13 @@
   const prevTo = $derived(prevFrom ? monthEnd(prevFrom) : '');
   const ready = $derived(!!p && !!access?.read && !!access?.summary && !!month);
 
-  const name = (m: string, withYear = true) =>
-    m
-      ? new Intl.DateTimeFormat('en-IN', {
+  const name = (ym: string, withYear = true) =>
+    ym
+      ? new Intl.DateTimeFormat(uiDateLocale(), {
           timeZone: 'UTC',
           month: 'long',
           ...(withYear ? { year: 'numeric' } : {}),
-        }).format(new Date(`${m}-01T00:00:00Z`))
+        }).format(new Date(`${ym}-01T00:00:00Z`))
       : '';
 
   const summary = createQuery(() => ({
@@ -74,40 +76,52 @@
   const cur = $derived(s?.currency ?? p?.currency ?? 'INR');
   const lead = $derived<Figure>({
     id: 'spent',
-    label: `Spent in ${name(month, false)}`,
-    title: 'Pending + approved + paid. Rejected spend never counts.',
+    label: m.finance_fig_spent_in({ month: name(month, false) }),
+    title: m.finance_fig_spent_title(),
     value: s ? money(s.totalAmount, cur) : null,
     hint: s
       ? prev
-        ? compareHint(prev.totalAmount, cur, `in ${name(prevMonth, false)}`)
-        : 'Pending, approved and paid'
+        ? compareHint(prev.totalAmount, cur, { in: name(prevMonth, false) })
+        : m.finance_fig_spent_hint()
       : null,
   });
   const figures = $derived<Figure[]>([
     {
       id: 'pending',
-      label: 'Pending',
+      label: m.finance_expense_status_pending(),
       value: s ? money(s.pendingAmount, cur) : null,
-      hint: s ? (s.counts.pending ? `${s.counts.pending} waiting for approval` : 'None waiting') : null,
+      hint: s
+        ? s.counts.pending
+          ? m.finance_fig_waiting_approval({ count: s.counts.pending })
+          : m.finance_fig_none_waiting()
+        : null,
       pending: !!s && s.pendingAmount > 0,
     },
     {
       id: 'approved',
-      label: 'Approved',
+      label: m.finance_expense_status_approved(),
       value: s ? money(s.approvedAmount, cur) : null,
-      hint: s ? (s.counts.approved ? `${s.counts.approved} not paid yet` : 'None unpaid') : null,
+      hint: s
+        ? s.counts.approved
+          ? m.finance_fig_not_paid_yet({ count: s.counts.approved })
+          : m.finance_fig_none_unpaid()
+        : null,
     },
     {
       id: 'paid',
-      label: 'Paid',
+      label: m.finance_expense_status_paid(),
       value: s ? money(s.paidAmount, cur) : null,
-      hint: s ? `${s.counts.paid} paid` : null,
+      hint: s ? m.finance_fig_n_paid({ count: s.counts.paid }) : null,
     },
     {
       id: 'rejected',
-      label: 'Rejected',
+      label: m.finance_expense_status_rejected(),
       value: s ? money(s.rejectedAmount, cur) : null,
-      hint: s ? (s.counts.rejected ? `${s.counts.rejected} not counted` : 'None') : null,
+      hint: s
+        ? s.counts.rejected
+          ? m.finance_fig_n_not_counted({ count: s.counts.rejected })
+          : m.finance_fig_none()
+        : null,
       tone: 'muted',
     },
   ]);
@@ -125,23 +139,24 @@
   current="month"
   {today}
   defaultDate={to || today}
-  lead="A month of spend by category. The export holds approved and paid expenses."
+  lead={m.finance_month_lead()}
   {exportHref}
 >
   {#snippet controls()}
-    <div class="flex items-center gap-1" role="group" aria-label="Month">
+    <div class="flex items-center gap-1" role="group" aria-label={m.finance_month()}>
       <IconButton
         icon="chevron-left"
-        label="Previous month"
+        label={m.finance_prev_month()}
         variant="ghost"
         onclick={() => setQuery(page.url, { month: shift(month, -1) })}
       />
-      <span class="min-w-36 text-center text-[0.9375rem] font-medium text-foreground tabular-nums" aria-live="polite"
-        >{name(month)}</span
+      <span
+        class="min-w-36 text-center text-[0.9375rem] font-medium text-foreground tabular-nums"
+        aria-live="polite">{name(month)}</span
       >
       <IconButton
         icon="chevron-right"
-        label="Next month"
+        label={m.finance_next_month()}
         variant="ghost"
         disabled={month >= thisMonth}
         onclick={() => {
@@ -153,11 +168,18 @@
   {/snippet}
 
   {#if summary.isError && !summary.data}
-    <ErrorState title="Couldn’t load the month" message={summary.error.message} onRetry={() => summary.refetch()} class="items-start text-left" />
+    <ErrorState
+      title={m.finance_month_error()}
+      message={summary.error.message}
+      onRetry={() => summary.refetch()}
+      class="items-start text-left"
+    />
   {:else}
     <FigureStrip
-      label="Expenses, {name(month)}"
-      caption={month === thisMonth ? `1 – ${Number(today.slice(8))} ${name(month, false)}` : name(month)}
+      label={m.finance_expenses_on({ period: name(month) })}
+      caption={month === thisMonth
+        ? `1 – ${Number(today.slice(8))} ${name(month, false)}`
+        : name(month)}
       loading={summary.isPending}
       {lead}
       {figures}
@@ -165,7 +187,7 @@
   {/if}
 
   <CategoryBreakdown
-    label="Spend by category, {name(month)}"
+    label={m.finance_spend_by_category({ period: name(month) })}
     summary={summary.data}
     pending={summary.isPending}
     error={summary.error}

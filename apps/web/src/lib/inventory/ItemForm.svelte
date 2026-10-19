@@ -17,7 +17,6 @@
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import {
     baseUnitOf,
-    INVENTORY_KIND_LABELS,
     INVENTORY_KINDS,
     type InventoryCategory,
     type InventoryKind,
@@ -36,7 +35,9 @@
   } from '@ocopus/ui';
   import { untrack } from 'svelte';
   import QtyUnitField from './QtyUnitField.svelte';
-  import { CATEGORY_OPTIONS } from './format';
+  import { m } from '@ocopus/i18n/messages';
+  import { categoryOptions } from './format';
+  import { kindHelp, kindWord, unitFamilyLabel } from './labels';
 
   /**
    * The item form (inventory-brief §5.1), new and edit. The unit picked first
@@ -57,16 +58,20 @@
   let { item, businessId, currency, client, canCost, onSaved, onCancel }: Props = $props();
   const queryClient = useQueryClient();
 
-  const UNIT_OPTIONS = [
-    { value: 'kg', label: 'kg', hint: 'Weight' },
-    { value: 'g', label: 'g', hint: 'Weight' },
-    { value: 'l', label: 'L', hint: 'Volume' },
-    { value: 'ml', label: 'ml', hint: 'Volume' },
-    { value: 'piece', label: 'pc', hint: 'Count' },
-    { value: 'dozen', label: 'dozen', hint: 'Count' },
-    { value: 'pack', label: 'pack', hint: 'Count' },
-    { value: 'bottle', label: 'bottle', hint: 'Count' },
-  ];
+  const UNIT_OPTIONS = $derived(
+    (
+      [
+        ['kg', 'kg', 'g'],
+        ['g', 'g', 'g'],
+        ['l', 'L', 'ml'],
+        ['ml', 'ml', 'ml'],
+        ['piece', 'pc', 'pc'],
+        ['dozen', 'dozen', 'pc'],
+        ['pack', 'pack', 'pc'],
+        ['bottle', 'bottle', 'pc'],
+      ] as const
+    ).map(([value, label, base]) => ({ value, label, hint: unitFamilyLabel(base) })),
+  );
 
   // The form seeds once from the item it opened with.
   const init = untrack(() => item);
@@ -111,6 +116,9 @@
   });
 
   const family = $derived(baseUnitOf(displayUnit) ?? 'pc');
+  const unitShort = $derived(
+    displayUnit === 'l' ? 'L' : displayUnit === 'piece' ? 'pc' : displayUnit,
+  );
   const familyUnits = $derived(
     entryUnitsFor(family).filter((u) => u.value !== 'dozen' || family === 'pc'),
   );
@@ -138,25 +146,25 @@
   const errs = $derived.by(() => {
     const e: Record<string, string> = {};
     if (!touched) return e;
-    if (!name.trim()) e.name = 'Give the item a name.';
-    if (par.trim() && !DEC3.test(par.trim())) e.par = 'Enter a number, up to 3 decimals.';
-    if (cost.trim() && !DEC2.test(cost.trim())) e.cost = 'Enter an amount.';
+    if (!name.trim()) e.name = m.inv_item_err_name();
+    if (par.trim() && !DEC3.test(par.trim())) e.par = m.inv_err_number_3dp();
+    if (cost.trim() && !DEC2.test(cost.trim())) e.cost = m.inv_err_amount();
     if (
       !DEC2.test(yieldPct.trim()) ||
       compareQty(yieldPct, '1') === -1 ||
       compareQty(yieldPct, '100') === 1
     )
-      e.yieldPct = 'Enter 1 to 100.';
+      e.yieldPct = m.inv_err_1_to_100();
     if (!item && openingQty.trim() && !DEC3.test(openingQty.trim()))
-      e.opening = 'Enter a number, up to 3 decimals.';
+      e.opening = m.inv_err_number_3dp();
     if (ownTolerance) {
       if (tolPct.trim() && (!DEC2.test(tolPct.trim()) || compareQty(tolPct, '100') === 1))
-        e.tolPct = 'Enter 0 to 100.';
-      if (tolAbs.trim() && !DEC3.test(tolAbs.trim())) e.tolAbs = 'Enter a number.';
+        e.tolPct = m.inv_err_0_to_100();
+      if (tolAbs.trim() && !DEC3.test(tolAbs.trim())) e.tolAbs = m.inv_err_number();
     }
     units.forEach((u, i) => {
       if (!u.name.trim() || !DEC3.test(u.qty.trim()) || compareQty(u.qty, '0') !== 1)
-        e[`unit${i}`] = 'Name it and say how much it holds.';
+        e[`unit${i}`] = m.inv_item_err_unit_row();
     });
     return e;
   });
@@ -195,15 +203,17 @@
               : {}),
           });
       await invalidateInventory(queryClient, businessId);
-      toast.success(item ? `${saved.name} saved` : `${saved.name} added`);
+      toast.success(
+        item ? m.inv_toast_saved({ name: saved.name }) : m.inv_toast_added({ name: saved.name }),
+      );
       onSaved(saved);
     } catch (e) {
       const presented = toPresentedError(e).message;
       if (e instanceof ApiError && e.code === 'UNIT_FAMILY_LOCKED') unitError = presented;
       else if (e instanceof ApiError && e.code === 'UNIT_INCOMPATIBLE') {
         const path = (e.details as { path?: string } | undefined)?.path ?? '';
-        const m = /^units\.(\d+)$/.exec(path);
-        if (m) rowErrors = { [Number(m[1])]: presented };
+        const hit = /^units\.(\d+)$/.exec(path);
+        if (hit) rowErrors = { [Number(hit[1])]: presented };
         else error = presented;
       } else error = presented;
     } finally {
@@ -211,50 +221,47 @@
     }
   }
 
-  const kindOptions = INVENTORY_KINDS.map((k) => ({
-    value: k,
-    label: INVENTORY_KIND_LABELS[k].label,
-  }));
+  const kindOptions = $derived(INVENTORY_KINDS.map((k) => ({ value: k, label: kindWord(k) })));
 </script>
 
 <form
   class="flex flex-col"
   onsubmit={submit}
   novalidate
-  aria-label={item ? `Edit ${item.name}` : 'New stock item'}
+  aria-label={item ? m.inv_edit_name({ name: item.name }) : m.inv_new_stock_item()}
 >
   <div class="flex flex-col gap-5 px-6 py-5">
     <Field.Root invalid={!!errs.name} required>
-      <Field.Label>Name</Field.Label>
+      <Field.Label>{m.common_name()}</Field.Label>
       <Input bind:value={name} maxlength={100} autocomplete="off" />
       <Field.Error message={errs.name} />
     </Field.Root>
 
     <Field.Root>
-      <Field.Label>Kind</Field.Label>
+      <Field.Label>{m.inv_kind()}</Field.Label>
       <SegmentedControl
         bind:value={() => kind, (v) => (kind = v as InventoryKind)}
         options={kindOptions}
         block
-        aria-label="Kind"
+        aria-label={m.inv_kind()}
       />
-      <Field.Description>{INVENTORY_KIND_LABELS[kind].help}</Field.Description>
+      <Field.Description>{kindHelp(kind)}</Field.Description>
     </Field.Root>
 
     <div class="grid gap-5 sm:grid-cols-2">
       <Field.Root>
-        <Field.Label>Category</Field.Label>
-        <Select bind:value={category} options={CATEGORY_OPTIONS} />
+        <Field.Label>{m.inv_category()}</Field.Label>
+        <Select bind:value={category} options={categoryOptions()} />
       </Field.Root>
       <Field.Root invalid={!!unitError}>
-        <Field.Label>Unit</Field.Label>
+        <Field.Label>{m.inv_unit()}</Field.Label>
         <Select bind:value={displayUnit} options={UNIT_OPTIONS} />
         <Field.Description>
           {family === 'g'
-            ? 'Weighed: stored in grams.'
+            ? m.inv_item_weighed()
             : family === 'ml'
-              ? 'Poured: stored in ml.'
-              : 'Counted: stored in pieces.'}
+              ? m.inv_item_poured()
+              : m.inv_item_counted()}
         </Field.Description>
         <Field.Error message={unitError ?? undefined} />
       </Field.Root>
@@ -263,7 +270,7 @@
 
   <section class="flex flex-col gap-3 border-t px-6 py-5" aria-labelledby="units-h">
     <div class="flex items-baseline justify-between gap-3">
-      <h3 id="units-h" class="text-sm font-semibold text-foreground">Packs and measures</h3>
+      <h3 id="units-h" class="text-sm font-semibold text-foreground">{m.inv_item_packs_title()}</h3>
       <Button
         variant="ghost"
         size="sm"
@@ -271,24 +278,24 @@
           (units = [
             ...units,
             { key: crypto.randomUUID(), name: '', qty: '', unit: familyUnits[0]!.value },
-          ])}>Add a unit</Button
+          ])}>{m.inv_item_add_unit()}</Button
       >
     </div>
     {#if units.length === 0}
       <p class="text-sm text-muted-foreground">
-        A bag, a case, a cup: name it once and enter stock or recipes in it.
+        {m.inv_item_packs_empty()}
       </p>
     {/if}
     {#each units as u, i (u.key)}
       <div class="flex items-end gap-2">
         <Field.Root class="w-28 shrink-0" invalid={!!errs[`unit${i}`] || !!rowErrors[i]}>
-          <Field.Label>Name</Field.Label>
-          <Input bind:value={u.name} maxlength={30} placeholder="Bag" />
+          <Field.Label>{m.common_name()}</Field.Label>
+          <Input bind:value={u.name} maxlength={30} placeholder={m.inv_item_pack_placeholder()} />
         </Field.Root>
         <div class="min-w-0 flex-1">
           <QtyUnitField
-            label="Holds"
-            unitLabel="Of"
+            label={m.inv_item_holds()}
+            unitLabel={m.inv_item_of()}
             bind:qty={u.qty}
             bind:unit={u.unit}
             units={familyUnits}
@@ -297,7 +304,7 @@
         </div>
         <IconButton
           icon="trash"
-          label="Remove {u.name || 'unit'}"
+          label={m.inv_remove_name({ name: u.name || m.inv_item_unit_word() })}
           variant="ghost"
           onclick={() => (units = units.filter((x) => x.key !== u.key))}
         />
@@ -305,87 +312,68 @@
     {/each}
   </section>
 
-  <section class="flex flex-col gap-5 border-t px-6 py-5" aria-label="Stock">
+  <section class="flex flex-col gap-5 border-t px-6 py-5" aria-label={m.inv_tab_stock()}>
     {#if !item}
       <QtyUnitField
-        label="Opening stock"
-        unitLabel="Counted in"
+        label={m.inv_item_opening_stock()}
+        unitLabel={m.inv_item_counted_in()}
         bind:qty={openingQty}
         bind:unit={openingUnit}
         units={openingUnits}
-        description="What's on the shelf now. Leave empty and count it later."
+        description={m.inv_item_opening_help()}
         error={errs.opening ?? null}
       />
     {/if}
     <div class="grid gap-5 sm:grid-cols-2">
       <Field.Root invalid={!!errs.par}>
-        <Field.Label>Low below</Field.Label>
+        <Field.Label>{m.inv_item_low_below()}</Field.Label>
         <Input bind:value={par} inputmode="decimal" class="tabular-nums" />
-        <Field.Description
-          >Par level, in {displayUnit === 'l'
-            ? 'L'
-            : displayUnit === 'piece'
-              ? 'pc'
-              : displayUnit}.</Field.Description
-        >
+        <Field.Description>{m.inv_item_par_help({ unit: unitShort })}</Field.Description>
         <Field.Error message={errs.par} />
       </Field.Root>
       {#if canCost}
         <Field.Root invalid={!!errs.cost}>
-          <Field.Label
-            >Cost per {displayUnit === 'l'
-              ? 'L'
-              : displayUnit === 'piece'
-                ? 'pc'
-                : displayUnit}</Field.Label
-          >
+          <Field.Label>{m.inv_cost_per({ unit: unitShort })}</Field.Label>
           <MoneyInput bind:value={cost} {currency} />
           <Field.Description
-            >{item
-              ? 'Sets the average cost. Stock you add with a cost updates it.'
-              : 'Your usual buying price.'}</Field.Description
+            >{item ? m.inv_item_cost_help_edit() : m.inv_item_cost_help_new()}</Field.Description
           >
           <Field.Error message={errs.cost} />
         </Field.Root>
       {/if}
       <Field.Root invalid={!!errs.yieldPct}>
-        <Field.Label>Usable after prep (%)</Field.Label>
+        <Field.Label>{m.inv_item_yield()}</Field.Label>
         <Input bind:value={yieldPct} inputmode="decimal" class="tabular-nums" />
-        <Field.Description
-          >Onion peeled is about 90 %. Recipes draw the rest from stock.</Field.Description
-        >
+        <Field.Description>{m.inv_item_yield_help()}</Field.Description>
         <Field.Error message={errs.yieldPct} />
       </Field.Root>
       <Field.Root>
-        <Field.Label>Barcode</Field.Label>
+        <Field.Label>{m.inv_item_barcode()}</Field.Label>
         <Input bind:value={barcode} maxlength={100} autocomplete="off" />
       </Field.Root>
     </div>
   </section>
 
-  <section class="flex flex-col gap-4 border-t px-6 py-5" aria-label="Counting tolerance">
+  <section
+    class="flex flex-col gap-4 border-t px-6 py-5"
+    aria-label={m.inv_item_tolerance_section()}
+  >
     <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
       <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Field.Label>Own counting tolerance</Field.Label>
-        <Field.Description>Off: the category's default. Used when counts arrive.</Field.Description>
+        <Field.Label>{m.inv_item_own_tolerance()}</Field.Label>
+        <Field.Description>{m.inv_item_own_tolerance_help()}</Field.Description>
       </div>
       <Switch bind:checked={ownTolerance} />
     </Field.Root>
     {#if ownTolerance}
       <div class="grid gap-5 sm:grid-cols-2">
         <Field.Root invalid={!!errs.tolPct}>
-          <Field.Label>% of usage</Field.Label>
+          <Field.Label>{m.inv_item_pct_of_usage()}</Field.Label>
           <Input bind:value={tolPct} inputmode="decimal" class="tabular-nums" />
           <Field.Error message={errs.tolPct} />
         </Field.Root>
         <Field.Root invalid={!!errs.tolAbs}>
-          <Field.Label
-            >Or at least ({displayUnit === 'l'
-              ? 'L'
-              : displayUnit === 'piece'
-                ? 'pc'
-                : displayUnit})</Field.Label
-          >
+          <Field.Label>{m.inv_item_or_at_least({ unit: unitShort })}</Field.Label>
           <Input bind:value={tolAbs} inputmode="decimal" class="tabular-nums" />
           <Field.Error message={errs.tolAbs} />
         </Field.Root>
@@ -393,8 +381,8 @@
     {/if}
   </section>
 
-  <section class="flex flex-col divide-y border-t px-6" aria-label="Behaviour">
-    {#each [{ label: 'Track stock', help: 'Off: costed in recipes but never moved or counted (water, salt).', get: () => trackStock, set: (v: boolean) => (trackStock = v) }, { label: 'Stop dishes when this runs out', help: 'Dishes using it show sold out online when it hits zero.', get: () => gates, set: (v: boolean) => ((gates = v), (gatesTouched = true)) }, { label: 'Return to stock on refund', help: 'For packaged goods that go back on the shelf.', get: () => restock, set: (v: boolean) => ((restock = v), (restockTouched = true)) }] as row (row.label)}
+  <section class="flex flex-col divide-y border-t px-6" aria-label={m.inv_item_behaviour()}>
+    {#each [{ id: 'track', label: m.inv_item_track_stock(), help: m.inv_item_track_stock_help(), get: () => trackStock, set: (v: boolean) => (trackStock = v) }, { id: 'gates', label: m.inv_item_gates(), help: m.inv_item_gates_help(), get: () => gates, set: (v: boolean) => ((gates = v), (gatesTouched = true)) }, { id: 'restock', label: m.inv_item_restock(), help: m.inv_item_restock_help(), get: () => restock, set: (v: boolean) => ((restock = v), (restockTouched = true)) }] as row (row.id)}
       <Field.Root
         orientation="horizontal"
         class="flex-nowrap items-start justify-between gap-6 py-4"
@@ -411,9 +399,9 @@
   <div class="sticky bottom-0 flex flex-col gap-3 border-t bg-background px-6 py-4">
     {#if error}<Alert tone="destructive">{error}</Alert>{/if}
     <div class="flex justify-end gap-2">
-      <Button variant="outline" size="touch" onclick={onCancel}>Cancel</Button>
+      <Button variant="outline" size="touch" onclick={onCancel}>{m.common_cancel()}</Button>
       <Button type="submit" size="touch" disabled={busy}
-        >{busy ? 'Saving…' : item ? 'Save' : 'Add item'}</Button
+        >{busy ? m.common_saving() : item ? m.common_save() : m.inv_add_item()}</Button
       >
     </div>
   </div>

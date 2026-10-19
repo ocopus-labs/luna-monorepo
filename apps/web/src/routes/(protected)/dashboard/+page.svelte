@@ -10,9 +10,12 @@
   import { resumeSummary } from '@ocopus/client-core';
   import { Badge, Button, ErrorState, Progress } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
+  import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
 
@@ -69,17 +72,17 @@
     retrying = false;
   }
 
-  const SETUP_OUTLINE: Record<string, string> = {
-    essentials: 'Name, type, address and contact',
-    features: 'Pick what you will use, like tables or a kitchen screen',
-    catalog: 'Start from a template, a spreadsheet or add items by hand',
-    tables: 'Create your tables in one go',
-    payment: 'Payment methods, UPI and GST',
-    launch: 'Check what is left and open your business',
+  const SETUP_OUTLINE: Record<string, () => string> = {
+    essentials: m.account_home_outline_essentials,
+    features: m.account_home_outline_features,
+    catalog: m.account_home_outline_catalog,
+    tables: m.account_home_outline_tables,
+    payment: m.account_home_outline_payment,
+    launch: m.account_home_outline_launch,
   };
 </script>
 
-<svelte:head><title>Businesses · {appName}</title></svelte:head>
+<svelte:head><title>{m.account_home_page_title({ app: appName })}</title></svelte:head>
 
 <!-- The business's logo, or its initial wearing its palette as a small swatch. -->
 {#snippet monogram(name: string, palette: string, logo: string | null)}
@@ -89,14 +92,14 @@
 <div class="flex flex-col gap-8">
   <PageHeader
     class="pb-0 sm:pb-0"
-    title="Businesses"
-    lead={isEmpty
-      ? "You don't have a business yet."
-      : 'Open a business, or pick up a setup where you left it.'}
+    title={m.account_home_title()}
+    lead={isEmpty ? m.account_home_lead_empty() : m.account_home_lead()}
   >
     {#snippet actions()}
       {#if !isEmpty && businesses}
-        <Button href="/business/setup" variant="outline"><Icon name="plus" /> New business</Button>
+        <Button href="/business/setup" variant="outline"
+          ><Icon name="plus" /> {m.account_home_new_business()}</Button
+        >
       {/if}
     {/snippet}
   </PageHeader>
@@ -108,14 +111,13 @@
     >
       <div class="flex flex-col items-start gap-4">
         <h2 id="first-business" class="text-xl font-semibold tracking-tight text-foreground">
-          Create your first business
+          {m.account_home_first_title()}
         </h2>
         <p class="text-sm leading-6 text-pretty text-muted-foreground">
-          Setup takes about 10 minutes. Stop at any step and pick it up later, on this device or any
-          other.
+          {m.account_home_first_body()}
         </p>
         <Button href="/business/setup" class="mt-2"
-          >Create a business <Icon name="arrow-right" /></Button
+          >{m.account_home_create()} <Icon name="arrow-right" /></Button
         >
       </div>
       <ol class="flex flex-col gap-4 border-t pt-6 md:border-t-0 md:border-l md:pt-0 md:pl-10">
@@ -127,7 +129,7 @@
             >
             <span class="flex flex-col">
               <span class="text-sm font-medium text-foreground">{ONBOARDING_STEP_LABELS[id]}</span>
-              <span class="text-sm text-muted-foreground">{SETUP_OUTLINE[id]}</span>
+              <span class="text-sm text-muted-foreground">{SETUP_OUTLINE[id]?.()}</span>
             </span>
           </li>
         {/each}
@@ -138,7 +140,7 @@
   {#if !data.incomplete.ok}
     <ErrorState
       level={2}
-      title="Couldn't load setups in progress"
+      title={m.account_home_setups_failed()}
       message={data.incomplete.message}
       {retrying}
       onRetry={retry}
@@ -148,7 +150,7 @@
   {#if !data.businesses.ok}
     <ErrorState
       level={2}
-      title="Couldn't load your businesses"
+      title={m.account_home_businesses_failed()}
       message={data.businesses.message}
       {retrying}
       onRetry={retry}
@@ -158,7 +160,9 @@
   {#if rows.length > 0}
     <section aria-labelledby="list-heading" class="flex flex-col gap-3">
       <h2 id="list-heading" class="text-sm font-medium text-muted-foreground">
-        {rows.length === 1 ? 'Your business' : `Your businesses · ${rows.length}`}
+        {rows.length === 1
+          ? m.account_home_your_business()
+          : m.account_home_your_businesses({ count: String(rows.length) })}
       </h2>
       <ul class="flex flex-col divide-y border-y">
         {#each rows as row (row.id)}
@@ -174,10 +178,10 @@
                     <p class="truncate text-sm font-medium text-foreground">{row.name}</p>
                     <p class="truncate text-sm text-muted-foreground">
                       {typeLabel(row.type)}<span class="px-1" aria-hidden="true">·</span><span
-                        class="text-warning-soft-foreground">Setup in progress</span
+                        class="text-warning-soft-foreground">{m.account_home_setup_in_progress()}</span
                       >{#if summary.skippedLabels.length}<span class="px-1" aria-hidden="true"
                           >·</span
-                        >Skipped: {summary.skippedLabels.join(', ')}{/if}
+                        >{m.account_home_skipped({ steps: summary.skippedLabels.join(', ') })}{/if}
                     </p>
                   </div>
                 </div>
@@ -186,32 +190,39 @@
                     <p class="flex min-w-0 items-baseline gap-1.5 text-xs">
                       <span
                         class="shrink-0 font-medium whitespace-nowrap text-foreground tabular-nums"
-                        >{summary.progress.done} of {summary.progress.total} steps</span
+                        >{m.account_home_steps_progress({
+                          done: String(summary.progress.done),
+                          total: String(summary.progress.total),
+                        })}</span
                       >
                       <span class="text-muted-foreground" aria-hidden="true">·</span>
                       <span
                         class="min-w-0 truncate text-muted-foreground"
-                        title="Next: {summary.currentLabel}">Next: {summary.currentLabel}</span
+                        title={m.account_home_next({ step: summary.currentLabel })}
+                        >{m.account_home_next({ step: summary.currentLabel })}</span
                       >
                     </p>
                     <Progress
                       hatched
                       value={summary.progress.done}
                       max={summary.progress.total}
-                      label="{row.name} setup"
+                      label={m.account_home_setup_label({ name: row.name })}
                       valueText={summary.progress.label}
                     />
                   </div>
                 {:else}
                   <p class="text-sm text-foreground">
-                    At: <span class="font-medium">{summary.currentLabel}</span>
+                    <RichText text={m.account_home_at({ step: slot('step') })}
+                      >{#snippet part()}<span class="font-medium">{summary.currentLabel}</span
+                        >{/snippet}</RichText
+                    >
                   </p>
                 {/if}
                 <Button
                   class="justify-self-start sm:justify-self-end"
                   href="/business/setup?resume={encodeURIComponent(row.id)}"
                 >
-                  Continue setup <Icon name="arrow-right" />
+                  {m.account_home_continue_setup()} <Icon name="arrow-right" />
                 </Button>
               </div>
             {:else}
@@ -228,7 +239,7 @@
                 </span>
                 {#if row.status !== 'active'}
                   <Badge tone="warning"
-                    >{row.status === 'suspended' ? 'Suspended' : row.status}</Badge
+                    >{row.status === 'suspended' ? m.account_home_suspended() : row.status}</Badge
                   >
                 {/if}
                 <Icon name="chevron-right" class="text-muted-foreground" />

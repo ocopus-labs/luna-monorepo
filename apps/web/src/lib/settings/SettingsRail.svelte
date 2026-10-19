@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Essential } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { Icon, cn } from '@ocopus/ui';
   import type { RailGroup, SettingsSectionId } from './access';
 
@@ -22,19 +23,20 @@
     label?: string;
   }
 
-  let { groups, base, active, essentials, marks, onNavigate, label = 'Settings' }: Props = $props();
+  let { groups, base, active, essentials, marks, onNavigate, label }: Props = $props();
   const done = $derived(essentials.filter((e) => e.ready).length);
 </script>
 
-<nav aria-label={label} class="flex flex-col gap-6">
+<nav aria-label={label ?? m.nav_settings()} class="flex flex-col gap-6">
   {#if essentials.length > 0}
     <div class="flex flex-col gap-2 px-3" data-testid="launch-essentials">
       <p class="text-sm font-medium text-foreground">
-        {done} of {essentials.length} launch essentials
+        {m.settings_rail_essentials({ done, total: essentials.length })}
       </p>
       <div class="flex gap-1" aria-hidden="true">
         {#each essentials as e (e.id)}
-          <span class={cn('h-1 flex-1 rounded-full', e.ready ? 'bg-primary-ink' : 'bg-border')}></span>
+          <span class={cn('h-1 flex-1 rounded-full', e.ready ? 'bg-primary-ink' : 'bg-border')}
+          ></span>
         {/each}
       </div>
     </div>
@@ -67,12 +69,12 @@
               {#if mark === 'attention'}
                 <span class="flex items-center gap-1.5 text-xs text-warning-soft-foreground">
                   <span class="size-1.5 rounded-full bg-warning" aria-hidden="true"></span>
-                  <span class="sr-only">Needs attention</span>
+                  <span class="sr-only">{m.settings_rail_needs_attention()}</span>
                 </span>
               {:else if mark === 'ready'}
                 <span class="text-success-soft-foreground">
                   <Icon name="check" size={16} />
-                  <span class="sr-only">Ready</span>
+                  <span class="sr-only">{m.settings_rail_ready()}</span>
                 </span>
               {/if}
             </a>

@@ -25,6 +25,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { cn } from '../utils';
   import EChart from './engine/EChart.svelte';
   import {
@@ -140,9 +141,11 @@
       <caption>{label}</caption>
       <thead>
         <tr>
-          <th scope="col">Period</th>
+          <th scope="col">{m.ui_chart_period()}</th>
           {#each series as s (s.key)}<th scope="col"
-              >{s.label}{s.pending && !/pending/i.test(s.label) ? ', pending' : ''}</th
+              >{s.pending && !/pending/i.test(s.label)
+                ? m.ui_chart_series_pending({ label: s.label })
+                : s.label}</th
             >{/each}
         </tr>
       </thead>

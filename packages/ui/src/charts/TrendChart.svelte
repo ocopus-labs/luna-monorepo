@@ -18,6 +18,7 @@
 <script lang="ts">
   import { chartToneVar, type ChartTone } from './tones';
   import { cn } from '../utils';
+  import { m } from '@ocopus/i18n/messages';
   import EChart from './engine/EChart.svelte';
   import {
     categoryAxis,
@@ -60,7 +61,7 @@
     tone = 1,
     pendingTail = false,
     formatTick,
-    categoryLabel = 'Period',
+    categoryLabel,
     class: className,
   }: Props = $props();
 
@@ -267,7 +268,7 @@
       <caption>{label}</caption>
       <thead>
         <tr>
-          <th scope="col">{categoryLabel}</th>
+          <th scope="col">{categoryLabel ?? m.ui_chart_period()}</th>
           <th scope="col">{valueLabel}</th>
           {#if hasGhost}<th scope="col">{ghostLabel}</th>{/if}
         </tr>

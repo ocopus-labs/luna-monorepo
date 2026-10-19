@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { setApiKeyExpiry, type ApiKeyRow } from '@ocopus/client-core';
   import { Alert, Button, Dialog } from '@ocopus/ui';
   import type { SettingsWorkspace } from '$lib/settings/context.svelte';
@@ -52,9 +53,13 @@
 <Dialog.Root bind:open={() => !!target, (next) => !next && close()}>
   <Dialog.Content class="max-w-md">
     <Dialog.Header>
-      <Dialog.Title>Set an expiry{target ? ` for “${target.name}”` : ''}</Dialog.Title>
+      <Dialog.Title
+        >{target
+          ? m.settings_keys_set_an_expiry_for({ name: target.name })
+          : m.settings_keys_set_an_expiry()}</Dialog.Title
+      >
       <Dialog.Description>
-        This key was made before expiry was required. It keeps working until the date you choose.
+        {m.settings_keys_set_expiry_desc()}
       </Dialog.Description>
     </Dialog.Header>
     <ExpiryField
@@ -63,15 +68,15 @@
       timeZone={ws.timezone}
       {maxDays}
       error={!at && choice === 'custom'
-        ? 'Choose a date between tomorrow and a year from today.'
+        ? m.settings_keys_err_date()
         : refusal?.at === 'expiry'
           ? refusal.message
           : ''}
     />
     {#if refusal && refusal.at === 'form'}<Alert tone="destructive">{refusal.message}</Alert>{/if}
     <Dialog.Footer>
-      <Button variant="outline" onclick={close} disabled={busy}>Cancel</Button>
-      <Button onclick={save} loading={busy} disabled={!at}>Set expiry</Button>
+      <Button variant="outline" onclick={close} disabled={busy}>{m.common_cancel()}</Button>
+      <Button onclick={save} loading={busy} disabled={!at}>{m.settings_keys_set_expiry()}</Button>
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>

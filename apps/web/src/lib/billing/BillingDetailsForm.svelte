@@ -14,6 +14,7 @@
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import { INDIAN_STATES } from '@ocopus/domain/browser';
   import { Alert, Button, ErrorState, Field, Input, Select, Skeleton, toast } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
 
   /**
    * The buyer on this business's GST tax invoices from ocopus (Razorpay brief
@@ -77,11 +78,13 @@
     errors = {};
   });
 
-  const stateOptions = INDIAN_STATES.map((s) => ({
-    value: s.gstCode,
-    label: s.name,
-    hint: `GST code ${s.gstCode}`,
-  }));
+  const stateOptions = $derived(
+    INDIAN_STATES.map((s) => ({
+      value: s.gstCode,
+      label: s.name,
+      hint: m.billing_details_gst_code({ code: s.gstCode }),
+    })),
+  );
 
   const FIELDS: readonly BillingDetailsField[] = [
     'legalName',
@@ -109,15 +112,14 @@
     try {
       const saved = await saveBillingDetails(client, businessId, billingDetailsBody(form));
       queryClient.setQueryData(billingKeys.details(businessId), saved);
-      toast.success('Billing details saved', {
-        description: 'They go on this business’s next invoice. Past invoices don’t change.',
+      toast.success(m.billing_details_saved(), {
+        description: m.billing_details_saved_desc(),
       });
     } catch (error) {
       const presented = toPresentedError(error);
       const field = (presented.details as { field?: string } | undefined)?.field;
       if (presented.code === 'NOT_BILLING_PAYER') {
-        failure =
-          'Only the person who pays for this plan can change its billing details. Ask them to update them.';
+        failure = m.billing_details_not_payer();
       } else if (
         presented.code === 'BILLING_DETAILS_INVALID' &&
         field &&
@@ -134,7 +136,11 @@
 </script>
 
 {#if section.current.status === 'loading'}
-  <div class="flex max-w-xl flex-col gap-5" aria-busy="true" aria-label="Loading billing details">
+  <div
+    class="flex max-w-xl flex-col gap-5"
+    aria-busy="true"
+    aria-label={m.billing_details_loading()}
+  >
     {#each [0, 1, 2, 3, 4] as i (i)}
       <div class="flex flex-col gap-2">
         <Skeleton class="h-4 w-28" /><Skeleton class="h-11 w-full rounded-lg" />
@@ -144,8 +150,8 @@
 {:else if section.current.status === 'error'}
   <ErrorState
     level={3}
-    title="Couldn’t load the billing details"
-    message="{section.current.error.message} Saving is off until they load."
+    title={m.billing_details_error()}
+    message={m.billing_details_error_msg({ message: section.current.error.message })}
     onRetry={() => details.refetch()}
     retrying={details.isFetching}
     class="items-start text-left"
@@ -155,21 +161,23 @@
     <fieldset class="contents" disabled={readOnly}>
       {#if seeded.prefilled}
         <Alert tone="info">
-          Filled in from this business’s tax settings and address. Check them, then save.
+          {m.billing_details_prefilled()}
         </Alert>
       {/if}
       {#if readOnly}
-        <Alert tone="info">These details can’t be changed while this business is inactive.</Alert>
+        <Alert tone="info">{m.billing_details_read_only()}</Alert>
       {/if}
       {#if failure}<Alert tone="destructive">{failure}</Alert>{/if}
       <Field.Root>
-        <Field.Label>Legal name</Field.Label>
+        <Field.Label>{m.billing_details_legal_name()}</Field.Label>
         <Input bind:value={form.legalName} autocomplete="organization" maxlength={120} />
-        <Field.Description>As on your GST registration or PAN.</Field.Description>
+        <Field.Description>{m.billing_details_legal_name_desc()}</Field.Description>
         <Field.Error message={errors.legalName} />
       </Field.Root>
       <Field.Root>
+        <!-- i18n-ignore-start -->
         <Field.Label>GSTIN</Field.Label>
+        <!-- i18n-ignore-end -->
         <Input
           bind:value={form.gstin}
           maxlength={15}
@@ -177,41 +185,40 @@
           spellcheck={false}
           class="uppercase"
         />
-        <Field.Description
-          >Optional. With one you can claim the GST as input credit; without one the invoice is for
-          a consumer (B2C).</Field.Description
-        >
+        <Field.Description>{m.billing_details_gstin_desc()}</Field.Description>
         <Field.Error message={errors.gstin} />
       </Field.Root>
       <Field.Root required>
-        <Field.Label>State</Field.Label>
-        <Select options={stateOptions} placeholder="Choose a state…" bind:value={form.stateCode} />
+        <Field.Label>{m.billing_details_state()}</Field.Label>
+        <Select
+          options={stateOptions}
+          placeholder={m.billing_details_state_placeholder()}
+          bind:value={form.stateCode}
+        />
         <Field.Description
-          >{b2b
-            ? 'Must be the state your GSTIN is registered in.'
-            : 'The place of supply on the invoice.'}</Field.Description
+          >{b2b ? m.billing_details_state_b2b() : m.billing_details_state_b2c()}</Field.Description
         >
         <Field.Error message={errors.stateCode} />
       </Field.Root>
       <Field.Root required={b2b}>
-        <Field.Label>Address</Field.Label>
+        <Field.Label>{m.billing_details_address()}</Field.Label>
         <Input
           bind:value={form.addressLine1}
           autocomplete="address-line1"
           maxlength={200}
-          placeholder="Building, street, area"
+          placeholder={m.billing_details_address_placeholder()}
         />
-        {#if b2b}<Field.Description>As on the GST registration.</Field.Description>{/if}
+        {#if b2b}<Field.Description>{m.billing_details_address_desc()}</Field.Description>{/if}
         <Field.Error message={errors.addressLine1} />
       </Field.Root>
       <div class="grid gap-5 sm:grid-cols-[minmax(0,1fr)_10rem]">
         <Field.Root required={b2b}>
-          <Field.Label>City</Field.Label>
+          <Field.Label>{m.billing_details_city()}</Field.Label>
           <Input bind:value={form.city} autocomplete="address-level2" maxlength={80} />
           <Field.Error message={errors.city} />
         </Field.Root>
         <Field.Root>
-          <Field.Label>Pincode</Field.Label>
+          <Field.Label>{m.billing_details_pincode()}</Field.Label>
           <Input
             bind:value={form.pincode}
             inputmode="numeric"
@@ -223,10 +230,10 @@
       </div>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-5">
         <Button type="submit" loading={saving} disabled={!dirty || readOnly}
-          >Save billing details</Button
+          >{m.billing_details_save()}</Button
         >
         <p class="text-sm text-muted-foreground">
-          Changes apply to future invoices. Issued invoices keep the details they were issued with.
+          {m.billing_details_future()}
         </p>
       </div>
     </fieldset>

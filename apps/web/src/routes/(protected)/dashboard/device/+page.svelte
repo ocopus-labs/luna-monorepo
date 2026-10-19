@@ -28,6 +28,8 @@
   import { devicePrinting } from '$lib/print/device-printing.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { tenantBase } from '$lib/tenant/paths';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import type { PageProps } from './$types';
 
   /**
@@ -90,17 +92,20 @@
   }
 
   const lockNow = () =>
-    kioskAction(() => kioskState.enable(), `${platformName} didn’t lock the app. Try again.`);
+    kioskAction(
+      () => kioskState.enable(),
+      m.device_page_kiosk_lock_failed({ platform: platformName }),
+    );
 
   async function released(approverName: string) {
     await kioskAction(async () => {
       await kioskState.release();
-      toast.success(`Unlocked by ${approverName}`);
-    }, `Approved, but ${platformName} didn’t unlock the app. Try again.`);
+      toast.success(m.device_page_unlocked_by({ name: approverName }));
+    }, m.device_page_kiosk_release_failed({ platform: platformName }));
   }
 
   function bootStart(on: boolean) {
-    void kioskAction(() => kioskState.setBootStart(on), 'Couldn’t save that. Try again.');
+    void kioskAction(() => kioskState.setBootStart(on), m.device_page_save_failed());
   }
 
   async function choose(mode: AppMode) {
@@ -108,53 +113,53 @@
     error = null;
     if (!shared) {
       deviceProfile.setPersonal(data.user.id, { mode });
-      toast.success(`Opens as ${APP_MODE_LABELS[mode]} from now on`);
+      toast.success(m.device_page_opens_as_toast({ mode: APP_MODE_LABELS[mode] }));
       return;
     }
     saving = true;
     try {
       await setSharedMode(mode as DeviceMode);
-      toast.success(`Opens as ${APP_MODE_LABELS[mode]} from now on`);
+      toast.success(m.device_page_opens_as_toast({ mode: APP_MODE_LABELS[mode] }));
     } catch {
-      error = "Couldn't save that. Check the connection and try again.";
+      error = m.device_page_save_failed_connection();
     } finally {
       saving = false;
     }
   }
 </script>
 
-<svelte:head><title>This device · {appName}</title></svelte:head>
+<svelte:head><title>{m.device_page_page_title({ app: appName })}</title></svelte:head>
 
 <PageHeader
-  title="This device"
+  title={m.device_page_title()}
   lead={desktop
-    ? `What this computer is, and the screen ${appName} opens on.`
-    : `What this phone or tablet is, and the screen ${appName} opens on.`}
+    ? m.device_page_lead_desktop({ app: appName })
+    : m.device_page_lead({ app: appName })}
 />
 
 {#if !data.app}
   <StateNotice
     icon="device-phone"
-    title="Device modes are part of the {appName} app"
-    body="On a till, kitchen screen or waiter phone, install the app: it opens straight on the till, the kitchen display or the floor."
+    title={m.device_page_modes_app_only_title({ app: appName })}
+    body={m.device_page_modes_app_only_body()}
   />
 {:else}
-  <SettingsSection id="device-kind" title="What it is">
+  <SettingsSection id="device-kind" title={m.device_page_what_it_is()}>
     {#if shared}
       <div class="flex items-start gap-3">
         <Icon name="device-tablet" class="mt-0.5 shrink-0 text-muted-foreground" />
         <div class="flex min-w-0 flex-col gap-0.5">
           <p class="text-sm font-medium text-foreground">
-            “{shared.name}”, a shared device of {shared.business.name}
+            {m.device_page_shared_name({ name: shared.name, business: shared.business.name })}
           </p>
           <p class="text-sm text-pretty text-muted-foreground">
-            Anyone on the team signs in here with their own account. To unpair it, a manager removes
-            it in
-            <a
-              href="{tenantBase(shared.business.type, shared.business.slug)}/settings/devices"
-              class="font-medium text-primary underline-offset-4 hover:underline"
-              >Settings › Devices</a
-            >.
+            <RichText text={m.device_page_shared_body({ link: slot('link') })}
+              >{#snippet part()}<a
+                  href="{tenantBase(shared.business.type, shared.business.slug)}/settings/devices"
+                  class="font-medium text-primary underline-offset-4 hover:underline"
+                  >{m.device_page_settings_devices()}</a
+                >{/snippet}</RichText
+            >
           </p>
         </div>
       </div>
@@ -166,24 +171,23 @@
         />
         <div class="flex min-w-0 flex-col gap-0.5">
           <p class="text-sm font-medium text-foreground">
-            {desktop ? 'Your own computer' : 'Your own phone'}
+            {desktop ? m.device_page_own_computer() : m.device_page_own_phone()}
           </p>
           <p class="text-sm text-pretty text-muted-foreground">
-            It signs in as you and opens any of your businesses. A till, kitchen screen or waiter
-            phone the whole team uses should be paired instead.
+            {m.device_page_own_body()}
           </p>
         </div>
       </div>
-      <Button href="/pair" variant="outline" class="self-start">Pair as a shared device</Button>
+      <Button href="/pair" variant="outline" class="self-start"
+        >{m.device_page_pair_shared()}</Button
+      >
     {/if}
   </SettingsSection>
 
   <SettingsSection
     id="device-mode"
-    title="Opens as"
-    description={shared
-      ? 'For everyone who signs in here. Each person can still do only what their role allows.'
-      : 'Where the app opens on this phone. Everything your role allows stays in the menu.'}
+    title={m.device_page_opens_as()}
+    description={shared ? m.device_page_opens_as_shared() : m.device_page_opens_as_personal()}
   >
     <ModePicker
       {modes}
@@ -194,7 +198,7 @@
     />
     {#if modeLocked}
       <p class="text-sm text-muted-foreground">
-        Locked to the app. A manager leaves kiosk below before this can change.
+        {m.device_page_mode_locked()}
       </p>
     {/if}
     {#if error}<Alert tone="destructive">{error}</Alert>{/if}
@@ -203,45 +207,44 @@
   {#if pins}
     <SettingsSection
       id="device-pin"
-      title="Your PIN"
-      description={shared
-        ? 'Unlocks the app here for you, also when the internet is down. Each person sets their own.'
-        : 'Locks the app on this device when you step away. It never leaves the device.'}
+      title={m.device_pin_title()}
+      description={shared ? m.device_page_pin_shared() : m.device_page_pin_personal()}
     >
       {#snippet aside()}
-        {#if myPin}<StatusBadge tone="success" label="Set" />{/if}
+        {#if myPin}<StatusBadge tone="success" label={m.device_pin_set_badge()} />{/if}
       {/snippet}
       <div class="flex items-start gap-3">
         <Icon name="lock" class="mt-0.5 shrink-0 text-muted-foreground" />
         <p class="text-sm text-pretty text-muted-foreground">
           {myPin
-            ? `${appName} opens locked after a restart. Five wrong PINs lock it for 15 minutes.`
-            : 'No PIN yet: anyone at this device can use your sign-in while it’s open.'}
+            ? m.device_page_pin_set_body({ app: appName })
+            : m.device_page_pin_none_body()}
         </p>
       </div>
       <Button href="/device/offline-pin" variant="outline" class="self-start">
-        {myPin ? 'Manage PIN' : 'Set a PIN'}<Icon name="chevron-right" size={16} />
+        {myPin ? m.device_page_pin_manage() : m.device_page_pin_set_one()}<Icon
+          name="chevron-right"
+          size={16}
+        />
       </Button>
     </SettingsSection>
   {/if}
 
   <SettingsSection
     id="device-printers"
-    title="Printers"
-    description="Receipt and kitchen printers this device prints to directly, and the cash drawer."
+    title={m.device_page_printers()}
+    description={m.device_page_printers_description()}
   >
     <div class="flex items-start gap-3">
       <Icon name="printer" class="mt-0.5 shrink-0 text-muted-foreground" />
       <p class="text-sm text-pretty text-muted-foreground">
         {printerCount === 0
-          ? 'None yet: tickets open the print dialog.'
-          : printerCount === 1
-            ? '1 printer set up.'
-            : `${printerCount} printers set up.`}
+          ? m.device_page_printers_none()
+          : m.device_page_printers_count({ count: printerCount })}
       </p>
     </div>
     <Button href="/device/printers" variant="outline" class="self-start">
-      {printerCount === 0 ? 'Set up printers' : 'Manage printers'}<Icon
+      {printerCount === 0 ? m.device_page_printers_setup() : m.device_page_printers_manage()}<Icon
         name="chevron-right"
         size={16}
       />
@@ -251,8 +254,8 @@
   {#if shared && kioskMode && kiosk}
     <SettingsSection
       id="device-kiosk"
-      title="Kiosk"
-      description="Keeps the screen on and everyone in {appName}. Only a manager’s PIN lets the device out."
+      title={m.device_page_kiosk()}
+      description={m.device_page_kiosk_description({ app: appName })}
     >
       <div class="flex items-start gap-3">
         <Icon
@@ -265,19 +268,19 @@
           <p class="text-sm font-medium text-foreground">{summary.title}</p>
           <p class="text-sm text-pretty text-muted-foreground">{summary.body}</p>
           <p class="text-sm text-pretty text-muted-foreground">
-            The screen stays on while {appName} is open.
+            {m.device_page_kiosk_screen_on({ app: appName })}
           </p>
         </div>
       </div>
       <div class="flex flex-wrap gap-2">
         {#if kiosk.lockTaskMode === 'none'}
           <Button onclick={lockNow} loading={kioskBusy}>
-            {kiosk.deviceOwner ? 'Lock to this app' : 'Pin to this app'}
+            {kiosk.deviceOwner ? m.device_page_lock_to_app() : m.device_page_pin_to_app()}
           </Button>
         {/if}
         {#if kioskState.plan.lock || kiosk.lockTaskMode !== 'none'}
           <Button variant="outline" onclick={() => (exitOpen = true)} disabled={kioskBusy}>
-            Leave kiosk
+            {m.device_kiosk_leave_title()}
           </Button>
         {/if}
       </div>
@@ -288,11 +291,11 @@
         class="flex-nowrap items-start justify-between gap-6 border-t pt-5"
       >
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Field.Label>Open when the device starts</Field.Label>
+          <Field.Label>{m.device_page_boot_label()}</Field.Label>
           <Field.Description>
             {kiosk.deviceOwner || kiosk.canDrawOverlays
-              ? `After a restart or power cut, ${appName} opens by itself.`
-              : `After a restart, a notification opens ${appName}. To open it by itself, allow “Display over other apps” (see the guide).`}
+              ? m.device_page_boot_auto({ app: appName })
+              : m.device_page_boot_notification({ app: appName })}
           </Field.Description>
         </div>
         <Switch bind:checked={() => kiosk.bootStart, bootStart} class="mt-0.5" />
@@ -302,7 +305,8 @@
 
       {#if !desktop}
         <Button href="/dashboard/device/dedicated" variant="link" class="-my-2 self-start px-0">
-          Set up a dedicated device<Icon name="chevron-right" size={16} />
+          {m.device_page_dedicated_link()}<Icon name="chevron-right" size={16} />
+
         </Button>
       {/if}
     </SettingsSection>

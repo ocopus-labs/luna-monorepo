@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { CopyButton, Icon } from '@ocopus/ui';
 
   /**
@@ -13,7 +14,7 @@
   <summary
     class="flex cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-3.5 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
   >
-    Set up a kitchen tablet
+    {m.settings_kds_tablet_title()}
     <Icon
       name="chevron-down"
       size={16}
@@ -21,34 +22,29 @@
     />
   </summary>
   <div class="flex flex-col gap-3 pb-4 leading-6 text-muted-foreground">
-    <p>
-      The kitchen display keeps the screen awake while it is open and reloads itself once a day at
-      04:00. To keep it in front all shift:
-    </p>
+    <p>{m.settings_kds_tablet_intro()}</p>
     <dl class="flex flex-col gap-3">
       <div>
+        <!-- i18n-ignore-start -->
         <dt class="font-medium text-foreground">Android</dt>
-        <dd>
-          Install the app, open the kitchen display, then turn on screen pinning (Settings ›
-          Security › App pinning). Set Display › Screen timeout to the longest option.
-        </dd>
+        <!-- i18n-ignore-end -->
+        <dd>{m.settings_kds_tablet_android()}</dd>
       </div>
       <div>
+        <!-- i18n-ignore-start -->
         <dt class="font-medium text-foreground">iPad</dt>
-        <dd>
-          Add it to the Home Screen from Safari, open it from there, then use Guided Access
-          (Settings › Accessibility › Guided Access).
-        </dd>
+        <!-- i18n-ignore-end -->
+        <dd>{m.settings_kds_tablet_ipad()}</dd>
       </div>
       <div>
-        <dt class="font-medium text-foreground">ChromeOS or Windows</dt>
+        <dt class="font-medium text-foreground">{m.settings_kds_tablet_kiosk_title()}</dt>
         <dd class="flex flex-col gap-2">
-          <span>Use your device management's kiosk mode and point it at this address:</span>
+          <span>{m.settings_kds_tablet_kiosk()}</span>
           <span class="flex min-w-0 items-center gap-2">
             <span class="min-w-0 font-medium break-all text-foreground">{launchUrl}</span>
             <CopyButton
               value={launchUrl}
-              label="Copy link"
+              label={m.settings_kds_copy_link()}
               size="sm"
               variant="outline"
               class="shrink-0"

@@ -36,7 +36,7 @@ import {
   DailySummaryDataService,
   shiftDay,
 } from './daily-summary-data.service';
-import { DAILY_SUMMARY_TEMPLATE_BUTTON } from './daily-summary.builder';
+import { DAILY_SUMMARY_COPY } from './daily-summary-copy';
 import {
   CreateNotificationRecipientDto,
   DailySummaryPreviewQueryDto,
@@ -126,10 +126,14 @@ export class DailySummaryController {
   async preview(
     @Param('businessId') businessId: string,
     @Query() query: DailySummaryPreviewQueryDto,
+    @Session() session: UserSession,
   ): Promise<DailySummaryPreviewResponseDto> {
     const now = new Date();
     const b = await this.data.business(businessId, now);
     if (!b) throw new NotFoundException('Business not found');
+    // In the caller's language, as they would receive it (i18n PR 5).
+    const locale = await this.sender.localeFor(session.user.id, b.id);
+    const buttonLabel = DAILY_SUMMARY_COPY[locale].templateButton;
     const today = formatDateOnlyInTz(now, b.timeZone);
     const day = query.day ?? shiftDay(today, -1);
     if (day >= today || day < shiftDay(today, -PREVIEW_MAX_DAYS)) {
@@ -138,17 +142,18 @@ export class DailySummaryController {
         message: `Pick a closed business day from the last ${PREVIEW_MAX_DAYS} days.`,
       });
     }
-    const message = await this.sender.render(b, day, now);
+    const message = await this.sender.render(b, day, now, { locale });
     if (!message) {
       const open = await this.sender.render(b, day, now, {
         ignoreClosedDay: true,
+        locale,
       });
       return {
         day,
         dayLabel: open.dayLabel,
         kind: 'closed',
         whatsappText: '',
-        buttonLabel: DAILY_SUMMARY_TEMPLATE_BUTTON,
+        buttonLabel,
         lines: [],
         emailSubject: '',
         emailText: '',
@@ -163,7 +168,7 @@ export class DailySummaryController {
       dayLabel: message.dayLabel,
       kind: message.kind,
       whatsappText: message.text,
-      buttonLabel: DAILY_SUMMARY_TEMPLATE_BUTTON,
+      buttonLabel,
       lines: message.lines,
       emailSubject: email.subject,
       emailText: email.text,

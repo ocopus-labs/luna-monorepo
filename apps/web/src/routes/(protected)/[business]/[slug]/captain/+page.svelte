@@ -235,7 +235,7 @@
 
       <SectionView
         state={tablesState}
-        noun="the tables"
+        noun={m.captain_noun_tables()}
         onRetry={() => tables.refetch()}
         retrying={tables.isRefetching}
         featureHref={c.canEnableFeature ? `${c.tenant}/settings/features` : null}
@@ -283,7 +283,7 @@
     {:else}
       <SectionView
         state={queueState}
-        noun="the QR orders"
+        noun={m.captain_noun_qr_orders()}
         onRetry={() => queue.refetch()}
         retrying={queue.isRefetching}
       >
@@ -315,6 +315,7 @@
                   canDecide={canDecidePendingOrder(c.role, order)}
                   expanded={opened === order.id}
                   compact
+                  localNames
                   onToggle={() => (opened = opened === order.id ? null : order.id)}
                   onDecided={(id) => {
                     decided.add(id);

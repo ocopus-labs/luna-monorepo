@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Button, EmptyState, ErrorState } from '@ocopus/ui';
   import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
@@ -9,25 +10,25 @@
 </script>
 
 <div class="mx-auto flex max-w-2xl flex-col gap-6 py-10">
-  <h1 class="sr-only">Error {page.status}</h1>
+  <h1 class="sr-only">{m.error_page_heading({ status: page.status })}</h1>
   {#if page.status === 404}
     <EmptyState
       level={2}
       icon="not-found"
-      title="Page not found"
-      description={page.error?.message ?? "This page doesn't exist."}
+      title={m.error_page_not_found_title()}
+      description={page.error?.message ?? m.error_page_missing()}
     >
       {#snippet actions()}<Button href="{base}/dashboard" variant="outline"
-          >Back to dashboard</Button
+          >{m.error_back_to_dashboard()}</Button
         >{/snippet}
     </EmptyState>
   {:else}
     <ErrorState
       level={2}
-      title={page.status === 403 ? "You don't have access to this" : 'Something went wrong'}
+      title={page.status === 403 ? m.error_forbidden_title() : m.error_server_title()}
       message={page.status >= 500
-        ? 'Please try again.'
-        : (page.error?.message ?? 'Please try again.')}
+        ? m.error_try_again()
+        : (page.error?.message ?? m.error_try_again())}
       {retrying}
       onRetry={async () => {
         retrying = true;

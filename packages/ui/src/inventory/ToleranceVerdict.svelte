@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import { badgeVariants } from '../badge/variants';
+  import { m } from '@ocopus/i18n/messages';
   import { cn } from '../utils';
 
   /**
@@ -27,13 +28,13 @@
   const word = $derived(
     verdict === 'within'
       ? compact
-        ? 'Within'
-        : 'Within tolerance'
+        ? m.ui_cc_tolerance_within()
+        : m.ui_cc_tolerance_within_long()
       : verdict === 'outside'
         ? compact
-          ? 'Outside'
-          : 'Outside tolerance'
-        : 'Not counted',
+          ? m.ui_cc_tolerance_outside()
+          : m.ui_cc_tolerance_outside_long()
+        : m.ui_cc_not_counted(),
   );
 </script>
 

@@ -1,4 +1,6 @@
 import { FINANCE_RANGE_MAX_DAYS } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
+import { uiDateLocale } from '../format/date';
 import { formatMoney, type MoneyAmount } from '../format/money';
 
 /**
@@ -18,12 +20,38 @@ export interface Period {
   readonly preset: PeriodPreset;
 }
 
-export const PERIOD_PRESETS: readonly { id: Exclude<PeriodPreset, 'custom'>; label: string }[] = [
-  { id: 'today', label: 'Today' },
-  { id: 'yesterday', label: 'Yesterday' },
-  { id: 'this_week', label: 'This week' },
-  { id: 'this_month', label: 'This month' },
-  { id: 'last_month', label: 'Last month' },
+/** `label` is a getter: each read is in the current UI language. */
+export const PERIOD_PRESETS: readonly { id: Exclude<PeriodPreset, 'custom'>; readonly label: string }[] = [
+  {
+    id: 'today',
+    get label() {
+      return m.common_today();
+    },
+  },
+  {
+    id: 'yesterday',
+    get label() {
+      return m.finance_cc_preset_yesterday();
+    },
+  },
+  {
+    id: 'this_week',
+    get label() {
+      return m.finance_cc_preset_this_week();
+    },
+  },
+  {
+    id: 'this_month',
+    get label() {
+      return m.finance_cc_preset_this_month();
+    },
+  },
+  {
+    id: 'last_month',
+    get label() {
+      return m.finance_cc_preset_last_month();
+    },
+  },
 ];
 
 const KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -155,7 +183,7 @@ export function stepPeriod(p: Period, direction: -1 | 1, today: string): Period 
   return { from, to, preset: classifyPeriod(from, to, today) };
 }
 
-const fmt = (key: string, opts: Intl.DateTimeFormatOptions, locale = 'en-IN') =>
+const fmt = (key: string, opts: Intl.DateTimeFormatOptions, locale = uiDateLocale()) =>
   new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...opts }).format(toDate(key));
 
 /** "8 Oct" */
@@ -167,8 +195,8 @@ export const shortDay = (key: string) => fmt(key, { day: 'numeric', month: 'shor
  */
 export function periodLabel(p: { from: string; to: string }, today: string): string {
   if (p.from === p.to) {
-    if (p.from === today) return `Today, ${shortDay(p.from)}`;
-    if (p.from === addDays(today, -1)) return `Yesterday, ${shortDay(p.from)}`;
+    if (p.from === today) return m.finance_cc_period_today({ day: shortDay(p.from) });
+    if (p.from === addDays(today, -1)) return m.finance_cc_period_yesterday({ day: shortDay(p.from) });
     const sameYear = p.from.slice(0, 4) === today.slice(0, 4);
     return fmt(p.from, {
       weekday: 'short',
@@ -179,14 +207,14 @@ export function periodLabel(p: { from: string; to: string }, today: string): str
   }
   if (isWholeMonth(p) || (p.from === monthStart(today) && p.to === today)) {
     const month = fmt(p.from, { month: 'long', year: 'numeric' });
-    return p.to === today && !isWholeMonth(p) ? `This month, ${month}` : month;
+    return p.to === today && !isWholeMonth(p) ? m.finance_cc_period_this_month({ month }) : month;
   }
   const range =
     p.from.slice(0, 7) === p.to.slice(0, 7)
       ? `${fmt(p.from, { day: 'numeric' })} – ${shortDay(p.to)}`
       : `${shortDay(p.from)} – ${shortDay(p.to)}`;
   const year = p.to.slice(0, 4) !== today.slice(0, 4) ? ` ${p.to.slice(0, 4)}` : '';
-  if (p.from === mondayOf(today) && p.to === today) return `This week, ${range}`;
+  if (p.from === mondayOf(today) && p.to === today) return m.finance_cc_period_this_week({ range });
   return `${range}${year}`;
 }
 

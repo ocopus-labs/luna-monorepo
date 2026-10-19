@@ -7,13 +7,14 @@
     formatQuantity,
     inventoryKeys,
     lineDraftFor,
-    lineProblem,
     type RecipeLineDraft,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { kindLabel } from '$lib/inventory/format';
   import { Button, Combobox, Field, IconButton, Input, Select } from '@ocopus/ui';
   import { browserStaffClient } from '$lib/session/staff';
+  import { m } from '@ocopus/i18n/messages';
+  import { lineProblemText } from './line-problem';
 
   /**
    * Recipe rows, Kitchen-Stories style (inventory-brief §5.2): `[qty] [unit]
@@ -65,7 +66,12 @@
       .map((i) => ({
         value: i.id,
         label: i.name,
-        hint: `${kindLabel(i.kind)} · ${i.trackStock ? `${formatQuantity(i.stockBase, i.baseUnit, i.displayUnit)} on hand` : 'not tracked'}`,
+        hint: i.trackStock
+          ? m.catalog_rec_on_hand({
+              kind: kindLabel(i.kind),
+              qty: formatQuantity(i.stockBase, i.baseUnit, i.displayUnit),
+            })
+          : m.catalog_rec_not_tracked({ kind: kindLabel(i.kind) }),
       })),
   );
 
@@ -92,10 +98,10 @@
   {#if lines.length > 0}
     <ul class="divide-y border-y" aria-label={label}>
       {#each lines as line, i (line.key)}
-        {@const err = errors[i] ?? (line.qty !== '' ? lineProblem(line) : null)}
+        {@const err = errors[i] ?? (line.qty !== '' ? lineProblemText(line) : null)}
         <li class="flex flex-wrap items-start gap-x-3 gap-y-2 py-3 max-sm:gap-x-2">
           <Field.Root invalid={!!err} class="w-24 gap-1 max-sm:w-20">
-            <Field.Label class="sr-only">Quantity of {line.name}</Field.Label>
+            <Field.Label class="sr-only">{m.catalog_quantity_of({ name: line.name })}</Field.Label>
             <Input
               bind:value={line.qty}
               inputmode="decimal"
@@ -107,7 +113,7 @@
             />
           </Field.Root>
           <Field.Root class="w-28 gap-1 max-sm:w-24">
-            <Field.Label class="sr-only">Unit for {line.name}</Field.Label>
+            <Field.Label class="sr-only">{m.catalog_rec_unit_for({ name: line.name })}</Field.Label>
             <Select
               options={unitOptions(line)}
               bind:value={line.unit}
@@ -126,14 +132,19 @@
                 >{/if}
             </span>
             {#if line.archived}
-              <span class="text-xs text-warning-soft-foreground">Archived: still used here</span>
+              <span class="text-xs text-warning-soft-foreground">{m.catalog_rec_archived()}</span>
             {:else if partial(line)}
               <span class="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                 {#if line.fullYield}
-                  Uses 100 % here
+                  {m.catalog_rec_uses_100()}
                 {:else}
                   <span
-                    >{`${pct(line.yieldPct)} % usable${line.grossBase ? ` · ${formatQuantity(line.grossBase, line.baseUnit, line.unit)} from stock` : ''}`}</span
+                    >{line.grossBase
+                      ? m.catalog_rec_usable_gross({
+                          pct: pct(line.yieldPct),
+                          qty: formatQuantity(line.grossBase, line.baseUnit, line.unit),
+                        })
+                      : m.catalog_rec_usable({ pct: pct(line.yieldPct) })}</span
                   >
                 {/if}
                 {#if !readOnly}
@@ -144,7 +155,10 @@
                     onclick={() => {
                       line.fullYield = !line.fullYield;
                       onChange?.();
-                    }}>{line.fullYield ? 'Use the item’s yield' : 'Use 100 % here'}</Button
+                    }}
+                    >{line.fullYield
+                      ? m.catalog_rec_use_item_yield()
+                      : m.catalog_rec_use_100()}</Button
                   >
                 {/if}
               </span>
@@ -163,7 +177,7 @@
           {#if !readOnly}
             <IconButton
               icon="trash"
-              label="Remove {line.name}"
+              label={m.catalog_remove_named({ name: line.name })}
               onclick={() => {
                 lines.splice(i, 1);
                 onChange?.();
@@ -178,16 +192,16 @@
   {/if}
   {#if !readOnly}
     <Field.Root class="max-w-sm">
-      <Field.Label class="sr-only">Add an ingredient to {label}</Field.Label>
+      <Field.Label class="sr-only">{m.catalog_rec_add_to({ list: label })}</Field.Label>
       <Combobox
         {options}
         bind:value={pick}
-        placeholder="Add ingredient"
+        placeholder={m.catalog_rec_add_ingredient()}
         emptyText={candidates.isError
-          ? 'Couldn’t search ingredients. Type again to retry.'
+          ? m.catalog_rec_search_failed()
           : candidates.isPending
-            ? 'Searching…'
-            : 'No ingredients match'}
+            ? m.catalog_rec_searching()
+            : m.catalog_rec_no_match()}
         onSearch={(q) => (query = q.trim())}
         onValueChange={(v) => v && add(v)}
       />
