@@ -103,7 +103,7 @@ export const load: LayoutLoad = async (event) => {
   let context;
   // The capability set rides along with the context (perf PR 5, §2.1.5);
   // null means read it separately, as before.
-  let includedCapabilities: UiCapabilitySet | null = null;
+  let includedCapabilities: UiCapabilitySet | null;
   try {
     ({ context, capabilities: includedCapabilities } = await fetchBusinessContextWithCapabilities(
       api.staff,
