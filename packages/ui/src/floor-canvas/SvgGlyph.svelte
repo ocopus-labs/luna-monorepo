@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { GLYPHS } from '../icons/glyphs.generated';
+  import { GLYPHS } from '../icons/glyphs-duotone.generated';
   import { ICON_REGISTRY, ICON_STYLE_SUFFIX, type IconName } from '../icons/registry';
 
   /** A registry icon placed inside an SVG scene (x, y = top-left; size in scene units). Decorative. */

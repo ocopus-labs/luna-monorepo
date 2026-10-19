@@ -1,6 +1,30 @@
+<script module lang="ts">
+  import { GLYPHS as LINEAR } from './glyphs-linear.generated';
+  import { GLYPHS as SERVER_DUOTONE } from '#server-duotone';
+  import type { Glyph } from './glyph';
+
+  /**
+   * The duotone glyphs (twice the bytes of linear) load on first use in the
+   * browser rather than with every route's first JS (perf plan §2.6.2). The
+   * server renders them straight away (`#server-duotone` is empty in the
+   * browser build, see package.json `imports`) and hydration keeps the
+   * server's markup, so a server-rendered page never changes. In the app
+   * build and after a client navigation, a duotone icon shows its linear
+   * twin for the moment the chunk takes to arrive (from the app bundle or
+   * the service worker).
+   */
+  let duotone = $state<Record<string, Glyph> | null>(SERVER_DUOTONE);
+  let loading: Promise<unknown> | null = null;
+
+  function loadDuotone(): void {
+    loading ??= import('./glyphs-duotone.generated')
+      .then((m) => (duotone = m.GLYPHS))
+      .catch(() => (loading = null));
+  }
+</script>
+
 <script lang="ts">
   import { cn } from '../utils';
-  import { GLYPHS } from './glyphs.generated';
   import { ICON_REGISTRY, ICON_STYLE_SUFFIX, type IconName, type IconVariant } from './registry';
 
   /**
@@ -22,7 +46,15 @@
 
   let { name, variant = 'linear', size = 20, label, class: className }: Props = $props();
 
-  const glyph = $derived(GLYPHS[`${ICON_REGISTRY[name]}-${ICON_STYLE_SUFFIX[variant]}`]);
+  $effect.pre(() => {
+    if (variant === 'duotone' && !duotone) loadDuotone();
+  });
+
+  const glyph = $derived.by(() => {
+    const base = ICON_REGISTRY[name];
+    if (variant === 'duotone' && duotone) return duotone[`${base}-${ICON_STYLE_SUFFIX.duotone}`];
+    return LINEAR[`${base}-${ICON_STYLE_SUFFIX.linear}`];
+  });
 </script>
 
 {#if glyph}

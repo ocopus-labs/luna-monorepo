@@ -1,33 +1,39 @@
 import { BRAND } from '@ocopus/brand';
-import { z } from 'zod';
+import { z } from 'zod/mini';
 
 /**
  * Environment schema (PRD 00 `FND-FR-101`), validated at server start
  * (`hooks.server.ts` `init`). Every variable is documented in `.env.example`.
  * Pure functions so the rules are unit-tested; the `$env` readers live in
  * `env.ts` and `server/env.ts`.
+ *
+ * `zod/mini` (perf plan §2.6.3): `env.ts` parses the public half in the
+ * browser on every route, so this is in the JS loaded before first render;
+ * mini's functional API keeps that ~25 KB gz smaller than classic zod.
  */
 
-const optionalUrl = z
-  .string()
-  .trim()
-  .transform((v) => v.replace(/\/+$/, ''))
-  .refine((v) => v === '' || /^https?:\/\/[^/]+$/.test(v), {
+const trimmed = () => z.string().check(z.trim());
+/** A trimmed string that may be empty, run through `fn`, and checked. */
+const text = <T>(fn: (v: string) => T) => z.pipe(trimmed(), z.transform(fn));
+
+const optionalUrl = text((v) => v.replace(/\/+$/, '')).check(
+  z.refine((v) => v === '' || /^https?:\/\/[^/]+$/.test(v), {
     message: 'must be an origin like https://api.example.com (no path), or empty',
-  });
+  }),
+);
 
 export const publicEnvSchema = z.object({
   /** API origin for browser calls. Empty = same origin (the Vite dev proxy, or a reverse proxy). */
-  PUBLIC_API_BASE: optionalUrl.default(''),
+  PUBLIC_API_BASE: z._default(optionalUrl, ''),
   /** Product name in titles, the wordmark and the PWA manifest. Default: `BRAND.name` (Luna). */
-  PUBLIC_APP_NAME: z.string().trim().min(1).default(BRAND.name),
-  PUBLIC_SUPPORT_EMAIL: z.union([z.literal(''), z.email()]).default(''),
+  PUBLIC_APP_NAME: z._default(trimmed().check(z.minLength(1)), BRAND.name),
+  PUBLIC_SUPPORT_EMAIL: z._default(z.union([z.literal(''), z.email()]), ''),
   /**
    * The API's public origin, for the payment webhook URLs shown in Settings ›
    * Payment gateways (PRD 16 SET-FR-19). Empty: PUBLIC_API_BASE, else the
    * page origin in development; in production no URL is shown without one.
    */
-  PUBLIC_BACKEND_URL: optionalUrl.default(''),
+  PUBLIC_BACKEND_URL: z._default(optionalUrl, ''),
   /**
    * The marketing site's origin (`apps/marketing`). `/terms` and `/privacy`
    * on this app 308 there (MKT-WEB-1). Empty: `http://localhost:4321` (the
@@ -35,7 +41,7 @@ export const publicEnvSchema = z.object({
    * a fallback origin only ever gets a temporary 307 (a cached 308 to a
    * domain we may not own couldn't be undone).
    */
-  PUBLIC_MARKETING_URL: optionalUrl.default(''),
+  PUBLIC_MARKETING_URL: z._default(optionalUrl, ''),
   /**
    * The guest domain (PR D1, domains-plan §3; placeholder
    * `https://luna.menu`): table QR ordering, online ordering and tracking.
@@ -45,27 +51,30 @@ export const publicEnvSchema = z.object({
    * Must match the API's `GUEST_ORIGIN`. Empty: one origin serves
    * everything, exactly as before.
    */
-  PUBLIC_GUEST_ORIGIN: optionalUrl.default(''),
+  PUBLIC_GUEST_ORIGIN: z._default(optionalUrl, ''),
   /**
    * The staff app's public origin (e.g. `https://app.luna.com`), for guest
    * links the app shows when no guest origin is set and for the guest host's
    * own links back to the app. Empty: the page's origin.
    */
-  PUBLIC_APP_ORIGIN: optionalUrl.default(''),
+  PUBLIC_APP_ORIGIN: z._default(optionalUrl, ''),
   /**
    * Map tiles for the delivery pin (PRD 06 ONL-FR-65), a Leaflet URL template.
    * Defaults to OpenStreetMap's public tiles: fine for dev, not for heavy
    * commercial traffic; point it at a paid host (MapTiler, Stadia, Protomaps)
    * before scaling. Config only.
    */
-  PUBLIC_MAP_TILE_URL: z
-    .string()
-    .trim()
-    .refine((v) => v === '' || /^https:\/\/.+\{z\}.+\{x\}.+\{y\}/.test(v), {
-      message: 'must be an https tile URL template with {z}, {x} and {y}',
-    })
-    .transform((v) => v || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
-    .default('https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
+  PUBLIC_MAP_TILE_URL: z._default(
+    z.pipe(
+      trimmed().check(
+        z.refine((v) => v === '' || /^https:\/\/.+\{z\}.+\{x\}.+\{y\}/.test(v), {
+          message: 'must be an https tile URL template with {z}, {x} and {y}',
+        }),
+      ),
+      z.transform((v) => v || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
+    ),
+    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  ),
   /**
    * Our Cloudinary cloud name (read-layer-brief §7.2, READ-01). Images from
    * this cloud are delivered at the size each screen shows (thumb, tile,
@@ -73,13 +82,14 @@ export const publicEnvSchema = z.object({
    * original. Must match the API's `CLOUDINARY_CLOUD_NAME`. Empty: every
    * image is shown as stored (correct, just heavier).
    */
-  PUBLIC_CLOUDINARY_CLOUD_NAME: z
-    .string()
-    .trim()
-    .refine((v) => v === '' || /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(v), {
-      message: 'must be a Cloudinary cloud name (letters, digits, - and _), or empty',
-    })
-    .default(''),
+  PUBLIC_CLOUDINARY_CLOUD_NAME: z._default(
+    trimmed().check(
+      z.refine((v) => v === '' || /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(v), {
+        message: 'must be a Cloudinary cloud name (letters, digits, - and _), or empty',
+      }),
+    ),
+    '',
+  ),
   /**
    * The offline grant verification keys pinned into the app builds
    * (OFF-02c, offline-write-brief §6.3): comma-separated `kid:x`, where `x`
@@ -89,31 +99,36 @@ export const publicEnvSchema = z.object({
    * grant. Empty (development, staging): the keys the API publishes over
    * TLS are used.
    */
-  PUBLIC_OFFLINE_GRANT_KEYS: z
-    .string()
-    .trim()
-    .transform((v) =>
-      v
-        .split(',')
-        .map((k) => k.trim())
-        .filter(Boolean),
-    )
-    .refine((list) => list.every((k) => /^[A-Za-z0-9._-]{1,64}:[A-Za-z0-9_-]{43}$/.test(k)), {
-      message: 'must be comma-separated kid:x pairs (x = base64url Ed25519 public key), or empty',
-    })
-    .transform((list) =>
-      list.map((k) => {
-        const [kid, x] = k.split(':') as [string, string];
-        return { kid, kty: 'OKP' as const, crv: 'Ed25519' as const, alg: 'EdDSA' as const, x };
-      }),
-    )
-    .default([]),
+  PUBLIC_OFFLINE_GRANT_KEYS: z._default(
+    z.pipe(
+      text((v) =>
+        v
+          .split(',')
+          .map((k) => k.trim())
+          .filter(Boolean),
+      ).check(
+        z.refine(
+          (list) => list.every((k) => /^[A-Za-z0-9._-]{1,64}:[A-Za-z0-9_-]{43}$/.test(k)),
+          {
+            message:
+              'must be comma-separated kid:x pairs (x = base64url Ed25519 public key), or empty',
+          },
+        ),
+      ),
+      z.transform((list) =>
+        list.map((k) => {
+          const [kid, x] = k.split(':') as [string, string];
+          return { kid, kty: 'OKP' as const, crv: 'Ed25519' as const, alg: 'EdDSA' as const, x };
+        }),
+      ),
+    ),
+    [],
+  ),
   /** Attribution shown on the map, required by the tile host's terms. */
-  PUBLIC_MAP_TILE_ATTRIBUTION: z
-    .string()
-    .trim()
-    .transform((v) => v || '© OpenStreetMap contributors')
-    .default('© OpenStreetMap contributors'),
+  PUBLIC_MAP_TILE_ATTRIBUTION: z._default(
+    text((v) => v || '© OpenStreetMap contributors'),
+    '© OpenStreetMap contributors',
+  ),
 });
 
 export const serverEnvSchema = z.object({
@@ -122,7 +137,7 @@ export const serverEnvSchema = z.object({
    * empty in production, because the server can't call itself through a
    * browser proxy.
    */
-  API_ORIGIN: optionalUrl.default(''),
+  API_ORIGIN: z._default(optionalUrl, ''),
   /**
    * Android App Links (native-apps-brief §4.3, NAT-03): the staff app's
    * applicationId, served in `/.well-known/assetlinks.json` so links on this
@@ -130,38 +145,39 @@ export const serverEnvSchema = z.object({
    * Not confirmed yet (NAT-01 / D-N19); it must match
    * `apps/mobile/app-identity.properties`.
    */
-  ANDROID_APP_LINKS_PACKAGE: z
-    .string()
-    .trim()
-    .refine((v) => v === '' || /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(v), {
-      message: 'must be an Android applicationId like com.example.app, or empty',
-    })
-    .default(''),
+  ANDROID_APP_LINKS_PACKAGE: z._default(
+    trimmed().check(
+      z.refine((v) => v === '' || /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(v), {
+        message: 'must be an Android applicationId like com.example.app, or empty',
+      }),
+    ),
+    '',
+  ),
   /**
    * SHA-256 fingerprints of the certificates that sign the app, comma-
    * separated (`AA:BB:…`, 32 bytes each): the Play App Signing key from Play
    * Console, plus the upload or debug key to test sideloaded builds.
    */
-  ANDROID_APP_LINKS_SHA256: z
-    .string()
-    .trim()
-    .transform((v) =>
+  ANDROID_APP_LINKS_SHA256: z._default(
+    text((v) =>
       v
         .split(',')
         .map((f) => f.trim().toUpperCase())
         .filter(Boolean),
-    )
-    .refine((list) => list.every((f) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f)), {
-      message: 'must be comma-separated SHA-256 fingerprints like AA:BB:…:FF (32 bytes)',
-    })
-    .default([]),
+    ).check(
+      z.refine((list) => list.every((f) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f)), {
+        message: 'must be comma-separated SHA-256 fingerprints like AA:BB:…:FF (32 bytes)',
+      }),
+    ),
+    [],
+  ),
   /**
    * PR D1: `on` makes the app host answer guest page URLs (`/order/…`,
    * `/order-online/…`, `/t/…`, `/privacy/<slug>`) with a 301 to the same
    * page on `PUBLIC_GUEST_ORIGIN`. Leave `off` (default) until the guest
    * domain's DNS and TLS are live; old links work on both hosts either way.
    */
-  GUEST_REDIRECT: z.enum(['on', 'off']).default('off'),
+  GUEST_REDIRECT: z._default(z.enum(['on', 'off']), 'off'),
 });
 
 export type PublicEnv = z.infer<typeof publicEnvSchema>;
