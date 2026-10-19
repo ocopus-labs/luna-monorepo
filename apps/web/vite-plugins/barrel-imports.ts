@@ -28,7 +28,23 @@ import type { Plugin } from 'vite';
  */
 
 /** Barrels to see through, by import specifier. */
-const BARRELS = ['@ocopus/client-core', '@ocopus/client-core/svelte', '@ocopus/ui'];
+const BARRELS = [
+  '@ocopus/client-core',
+  '@ocopus/client-core/svelte',
+  '@ocopus/ui',
+  '@ocopus/domain/browser',
+];
+
+/**
+ * `@ocopus/domain` ships a tsup bundle: one 286 KB module that the root
+ * layout pulled in whole for a palette name and a consent version. In the
+ * web build, `@ocopus/domain/browser` resolves to its TypeScript source
+ * instead (the same code the bundle is built from), so it splits per module
+ * like the other packages. The API and other Node consumers keep `dist/`.
+ */
+const SOURCE_ENTRIES: Record<string, string> = {
+  '@ocopus/domain/browser': 'src/browser.ts',
+};
 
 interface Target {
   /** Absolute path (forward slashes) or a bare specifier outside our sources. */
@@ -206,22 +222,30 @@ export function barrelImports(): Plugin {
     name: 'ocopus:barrel-imports',
     apply: 'build',
     enforce: 'post',
+    config() {
+      const domain = posix(
+        resolve(dirname(require.resolve('@ocopus/domain/package.json')), SOURCE_ENTRIES['@ocopus/domain/browser']!),
+      );
+      return { resolve: { alias: [{ find: /^@ocopus\/domain\/browser$/, replacement: domain }] } };
+    },
     buildStart() {
       cache.clear();
       unresolved = new Set();
       for (const spec of BARRELS) {
-        // The packages' `exports` point at their TS sources.
+        // The packages' `exports` point at their TS sources (domain: see
+        // SOURCE_ENTRIES).
         const [pkg, sub] = spec.startsWith('@')
           ? [spec.split('/').slice(0, 2).join('/'), spec.split('/').slice(2).join('/')]
           : [spec, ''];
         const pkgJson = require.resolve(`${pkg}/package.json`);
         const exp = JSON.parse(readFileSync(pkgJson, 'utf8')).exports?.[sub ? `./${sub}` : '.'];
-        const rel = typeof exp === 'string' ? exp : (exp?.svelte ?? exp?.default);
+        const rel =
+          SOURCE_ENTRIES[spec] ?? (typeof exp === 'string' ? exp : (exp?.svelte ?? exp?.default));
         if (rel) entries.set(spec, posix(resolve(dirname(pkgJson), rel)));
       }
     },
     transform: {
-      filter: { code: { include: /@ocopus\/(client-core|ui)/ } },
+      filter: { code: { include: /@ocopus\/(client-core|ui|domain)/ } },
       async handler(code, id) {
         if (id.includes('node_modules') || id.startsWith('\0')) return null;
         let ast: { body: EstreeNode[] };

@@ -4,7 +4,7 @@ import {
   toPersistedFloorAreas,
   toPersistedOrder,
   toPersistedTable,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import type { UiCapabilitySet } from '@ocopus/domain/browser';
 import type { BusinessContext } from '../business/context';
 import { toPersistedCapabilities, toPersistedContext } from './offline';

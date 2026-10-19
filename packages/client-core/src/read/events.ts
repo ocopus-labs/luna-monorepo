@@ -8,7 +8,7 @@ import {
   parseCatalogChanged,
   parseMemberChanged,
   parseSettingsChanged,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import { catalogKeys } from '../catalog/api';
 import { posKeys } from '../pos/api';
 import { billingKeys } from '../billing/business-billing';

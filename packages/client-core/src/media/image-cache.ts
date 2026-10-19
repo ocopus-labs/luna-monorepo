@@ -4,7 +4,7 @@ import {
   imagePresetTransformation,
   type ImageDpr,
   type ImagePreset,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import { cloudinaryUrl, parseCloudinaryUrl } from './cloudinary';
 
 /**

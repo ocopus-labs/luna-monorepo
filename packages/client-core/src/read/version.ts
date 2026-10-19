@@ -1,5 +1,5 @@
 import { READ_CACHE_SCHEMA_HASH } from '@ocopus/contract';
-import { READ_PROJECTION_VERSION } from '@ocopus/domain';
+import { READ_PROJECTION_VERSION } from '@ocopus/domain/browser';
 import { READ_SCHEMA } from '../local/store';
 
 /**

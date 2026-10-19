@@ -1,5 +1,5 @@
 import { unwrap, type Schema } from '@ocopus/contract';
-import type { RemoteApprovalReauthMethod, RemoteApprovalStatus } from '@ocopus/domain';
+import type { RemoteApprovalReauthMethod, RemoteApprovalStatus } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 
 /**
