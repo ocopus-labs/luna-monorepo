@@ -33,6 +33,7 @@ const BARRELS = [
   '@ocopus/client-core/svelte',
   '@ocopus/ui',
   '@ocopus/domain/browser',
+  '@ocopus/validation',
 ];
 
 /**
@@ -41,9 +42,17 @@ const BARRELS = [
  * web build, `@ocopus/domain/browser` resolves to its TypeScript source
  * instead (the same code the bundle is built from), so it splits per module
  * like the other packages. The API and other Node consumers keep `dist/`.
+ *
+ * `@ocopus/validation` is the same (APK cold start): its tsup bundle is one
+ * 361 KB module that builds every generated zod schema when it is evaluated,
+ * about 0.5 s of main thread on the tablet, and the till evaluated it for a
+ * discount cap and three small field rules. From source, `refinements/pos.ts`
+ * comes on its own and `generated/zod.gen.ts` loads only where a page
+ * imports a generated schema (the catalog editor).
  */
 const SOURCE_ENTRIES: Record<string, string> = {
   '@ocopus/domain/browser': 'src/browser.ts',
+  '@ocopus/validation': 'src/index.ts',
 };
 
 interface Target {
@@ -223,10 +232,22 @@ export function barrelImports(): Plugin {
     apply: 'build',
     enforce: 'post',
     config() {
-      const domain = posix(
-        resolve(dirname(require.resolve('@ocopus/domain/package.json')), SOURCE_ENTRIES['@ocopus/domain/browser']!),
-      );
-      return { resolve: { alias: [{ find: /^@ocopus\/domain\/browser$/, replacement: domain }] } };
+      const source = (pkg: string, spec: string) =>
+        posix(resolve(dirname(require.resolve(`${pkg}/package.json`)), SOURCE_ENTRIES[spec]!));
+      return {
+        resolve: {
+          alias: [
+            {
+              find: /^@ocopus\/domain\/browser$/,
+              replacement: source('@ocopus/domain', '@ocopus/domain/browser'),
+            },
+            {
+              find: /^@ocopus\/validation$/,
+              replacement: source('@ocopus/validation', '@ocopus/validation'),
+            },
+          ],
+        },
+      };
     },
     buildStart() {
       cache.clear();
@@ -245,7 +266,7 @@ export function barrelImports(): Plugin {
       }
     },
     transform: {
-      filter: { code: { include: /@ocopus\/(client-core|ui|domain)/ } },
+      filter: { code: { include: /@ocopus\/(client-core|ui|domain|validation)/ } },
       async handler(code, id) {
         if (id.includes('node_modules') || id.startsWith('\0')) return null;
         let ast: { body: EstreeNode[] };
