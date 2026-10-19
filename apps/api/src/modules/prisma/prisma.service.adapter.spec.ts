@@ -1,6 +1,6 @@
 /**
- * What PrismaService hands the pg adapter (perf PR 3): no statement names
- * unless prepared statements are on (PgBouncer mode or explicit), and the
+ * What PrismaService hands the pg adapter (perf PR 3): statement names unless
+ * `DATABASE_PREPARED_STATEMENTS=0` (on by default since 2026-10-19), and the
  * pool always gets the runtime URL.
  */
 const ctorCalls: Array<{ pool: any; options: any }> = [];
@@ -44,14 +44,21 @@ describe('PrismaService adapter wiring', () => {
     }
   });
 
-  it('PgBouncer env unset: direct URL, pool 20, no statement names (today)', () => {
+  it('PgBouncer env unset: direct URL, pool 20, statement names on', () => {
     process.env.DATABASE_URL = 'postgres://u:p@db:5432/pos';
     new PrismaService();
     expect(ctorCalls).toHaveLength(1);
     const { pool, options } = ctorCalls[0];
-    expect(options).toEqual({ disposeExternalPool: true });
+    expect(typeof options.statementNameGenerator).toBe('function');
     expect(pool.options.connectionString).toBe('postgres://u:p@db:5432/pos');
     expect(pool.options.max).toBe(20);
+  });
+
+  it('direct with DATABASE_PREPARED_STATEMENTS=0: no statement names', () => {
+    process.env.DATABASE_URL = 'postgres://u:p@db:5432/pos';
+    process.env.DATABASE_PREPARED_STATEMENTS = '0';
+    new PrismaService();
+    expect(ctorCalls[0].options).toEqual({ disposeExternalPool: true });
   });
 
   it('PgBouncer mode: pooled URL, pool 12, statement names on', () => {
