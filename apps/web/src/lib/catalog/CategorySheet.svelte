@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
+  import TextTranslationFields from './TextTranslationFields.svelte';
   import {
     categoryBody,
     categoryDraft,
@@ -155,6 +157,22 @@
             <Textarea bind:value={form.draft.description} rows={3} maxlength={200} />
             {#if errors.description}<Field.Error>{errors.description}</Field.Error>{/if}
           </Field.Root>
+          <!-- i18n PR 4: the category in Hindi and Marathi (guests' language). -->
+          <section class="flex flex-col gap-3" aria-labelledby="cat-languages">
+            <div>
+              <h3 id="cat-languages" class="text-sm font-medium">{m.catalog_tr_title()}</h3>
+              <p class="text-sm text-muted-foreground">{m.catalog_tr_category_hint()}</p>
+            </div>
+            <TextTranslationFields
+              bind:value={form.draft.translations}
+              name={form.draft.name}
+              englishDescription={form.draft.description}
+              nameMax={50}
+              descriptionMax={200}
+              description
+              errors={form.errorsUnder('translations')}
+            />
+          </section>
           <div class="flex flex-col divide-y border-y">
             <Field.Root orientation="horizontal" class="py-3">
               <Switch bind:checked={form.draft.isActive} />

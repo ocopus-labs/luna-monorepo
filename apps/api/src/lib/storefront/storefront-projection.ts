@@ -66,14 +66,15 @@ export function publicStorefront(
 /** The order tracker: theme and social links only. */
 export function trackerStorefront(
   business: StorefrontBusinessSource,
-): Pick<PublicStorefront, 'theme' | 'social'> {
+): Pick<PublicStorefront, 'theme' | 'social' | 'languages'> {
   const p = projectStorefront(business, 'online', new Date(), memoAccentTokens);
-  return { theme: p.theme, social: p.social };
+  // i18n PR 4: the guest languages, so the tracker speaks the guest's.
+  return { theme: p.theme, social: p.social, languages: p.languages };
 }
 
-/** The guest privacy notice: theme only. */
+/** The guest privacy notice: the theme and the guest languages (i18n PR 4). */
 export function themeOnlyStorefront(
   business: StorefrontBusinessSource,
-): Pick<PublicStorefront, 'theme'> {
+): Pick<PublicStorefront, 'theme' | 'languages'> {
   return projectStorefrontTheme(business, memoAccentTokens);
 }

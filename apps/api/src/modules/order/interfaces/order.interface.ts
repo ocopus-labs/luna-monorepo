@@ -1,3 +1,4 @@
+import type { MenuNameTranslations } from '@ocopus/domain';
 export interface OrderCustomerInfo {
   name?: string;
   phone?: string;
@@ -27,6 +28,12 @@ export interface OrderItem {
   id: string;
   menuItemId: string;
   name: string;
+  /**
+   * i18n PR 4: the menu's Hindi / Marathi names when the line was placed
+   * (guest orders), so the tracker, KDS and KOT show them; display only,
+   * never priced. Staff orders get them filled at KOT/receipt time.
+   */
+  translations?: MenuNameTranslations;
   quantity: number;
   basePrice: number;
   totalPrice: number;

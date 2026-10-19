@@ -1,8 +1,11 @@
 <script lang="ts">
   import { useNow } from '@ocopus/client-core/svelte';
-  import { SERVICE_REQUEST_COPY, type ServiceRequestType } from '@ocopus/domain/browser';
+  import type { ServiceRequestType } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { Button, Icon, cn, type IconName } from '@ocopus/ui';
-  import type { GuestCallsState } from './guest-calls.svelte';
+  import { guestCallWords, type GuestCallsState } from './guest-calls.svelte';
   import { money } from './customer.svelte';
   import { storePath } from '$lib/guest-host';
 
@@ -36,7 +39,7 @@
 
 {#if calls.enabled && calls.live.length > 0}
   <section
-    aria-label="Your calls"
+    aria-label={m.store_call_strip_label()}
     class={cn('mb-6 flex flex-col divide-y divide-border/70 rounded-2xl bg-muted/70 dark:bg-muted/50', className)}
   >
     <ul aria-live="polite" class="flex flex-col divide-y divide-border/70">
@@ -54,16 +57,16 @@
           </span>
           <p class="min-w-0 flex-1 text-[0.9375rem] leading-5">
             {#if taken}
-              <span class="font-semibold">Someone’s on the way</span>
+              <span class="font-semibold">{m.store_call_on_the_way()}</span>
               <span class="block text-[0.8125rem] text-muted-foreground"
-                >{SERVICE_REQUEST_COPY[r.type].guest}</span
+                >{guestCallWords(r.type).guest}</span
               >
             {:else}
-              <span class="font-semibold">{SERVICE_REQUEST_COPY[r.type].strip}</span>
+              <span class="font-semibold">{guestCallWords(r.type).strip}</span>
               <span class="text-muted-foreground tabular-nums" aria-hidden="true">
                 · {timer(r.createdAt)}</span
               >
-              <span class="block text-[0.8125rem] text-muted-foreground">Staff have been told</span>
+              <span class="block text-[0.8125rem] text-muted-foreground">{m.store_call_told()}</span>
             {/if}
           </p>
           {#if r.mine && !taken}
@@ -73,7 +76,8 @@
               class="shrink-0 text-muted-foreground"
               loading={calls.cancelling === r.id}
               onclick={() => calls.cancel(r.id)}
-              aria-label="Cancel: {SERVICE_REQUEST_COPY[r.type].guest}">Cancel</Button
+              aria-label={m.store_call_cancel_label({ what: guestCallWords(r.type).guest })}
+              >{m.common_cancel()}</Button
             >
           {/if}
         </li>
@@ -82,11 +86,14 @@
     {#if hasBillCall && bill}
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
         <p class="min-w-0 flex-1 text-[0.9375rem]">
-          Your bill is <span class="font-semibold tabular-nums">{money(bill.balanceDue, bill.currency)}</span>.
-          You can also pay here.
+          <RichText text={m.store_call_bill_due({ amount: slot('amount') })}>
+            {#snippet part()}<span class="font-semibold tabular-nums"
+                >{money(bill.balanceDue, bill.currency)}</span
+              >{/snippet}
+          </RichText>
         </p>
         <Button href={payHref(bill.trackingToken)} size="sm" variant="outline" class="shrink-0">
-          Pay now <Icon name="arrow-right" size={16} />
+          {m.store_call_pay_now()} <Icon name="arrow-right" size={16} />
         </Button>
       </div>
     {/if}

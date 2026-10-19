@@ -128,7 +128,7 @@ test('create an item with the keyboard only; it round-trips every field', async 
     if (r.method() === 'POST' && /\/menu\/items$/.test(r.url())) sent.push(r.postDataJSON());
   });
 
-  await page.getByLabel(/^Name/).focus();
+  await page.getByLabel(/^Name(?!s? in)/).focus();
   await page.keyboard.type('Rava dosa');
   // Category: open the select, pick with arrows.
   await page.getByLabel(/^Category/).focus();
@@ -234,7 +234,7 @@ test('modifier group: rules refused client-side, then created and linked in orde
   await open(page, `${host.business.base}/menu/modifiers`);
   await page.getByRole('link', { name: 'Add group' }).click();
   const sheet = page.getByRole('dialog');
-  await sheet.getByLabel(/^Name/).fill('Choose your bread');
+  await sheet.getByLabel(/^Name(?!s? in)/).fill('Choose your bread');
   await sheet.getByLabel('Guests can pick more than one').check();
   await sheet.getByLabel('Options 1 name').fill('Butter naan');
   await sheet.getByRole('button', { name: 'Add option' }).click();
@@ -306,7 +306,7 @@ test('staff: read-only catalog, no write controls', async ({ browser }) => {
   await expect(page.getByRole('button', { name: /^Move / })).toHaveCount(0);
   await open(page, `${host.business.base}/menu/items/${menu.items[0]!.id}`);
   await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
-  await expect(page.getByLabel(/^Name/)).toBeDisabled();
+  await expect(page.getByLabel(/^Name(?!s? in)/)).toBeDisabled();
   await expectNoA11yViolations(page);
   expect(problems).toEqual([]);
   await context.close();

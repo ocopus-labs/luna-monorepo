@@ -10,9 +10,12 @@
     browserStorage,
     placeTableOrder,
     toOrderItems,
+    toPresentedError,
     trackerPath,
     type CheckoutAttempt,
   } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
+  import { i18n } from '$lib/i18n/locale.svelte';
   import { checkoutContactSchema } from '@ocopus/validation';
   import BillRows from '$lib/store/BillRows.svelte';
   import CartLines from '$lib/store/CartLines.svelte';
@@ -20,6 +23,7 @@
   import StoreHeader from '$lib/store/StoreHeader.svelte';
   import { tableStore } from '$lib/store/context.svelte';
   import { afterRateLimit, money, storeClient } from '$lib/store/customer.svelte';
+  import { guestFieldError } from '$lib/store/field-error';
 
   /**
    * QR checkout (PRD 06 §5.8, qr-ordering-simple-brief G3/G4): name and phone
@@ -49,11 +53,11 @@
   let online = $state(true);
   const tableBlock = $derived(
     !info.table?.valid
-      ? 'This table’s QR code has changed. Ask the staff for the current one.'
+      ? m.store_checkout_table_qr_changed()
       : info.table.paused
-        ? 'Ordering from this table is paused. Please ask the staff.'
+        ? m.store_checkout_table_paused()
         : !info.table.seated
-          ? 'Ask a staff member to seat you, then you can order.'
+          ? m.store_checkout_not_seated()
           : null,
   );
   // The owner's seated gate (BE-OO-25, off by default): the cart stays, and
@@ -69,12 +73,12 @@
     try {
       const next = await store.recheckTable();
       if (next.table?.valid && !next.table.paused && !next.table.seated) {
-        recheckNote = 'Still not seated. Ask the staff, then try again.';
+        recheckNote = m.store_checkout_still_not_seated();
       } else if (placeError?.notSeated) {
         placeError = null;
       }
     } catch {
-      recheckNote = 'We couldn’t reach the restaurant. Check your connection and try again.';
+      recheckNote = m.store_checkout_unreachable_retry();
     } finally {
       checking = false;
     }
@@ -115,8 +119,8 @@
     placeError = null;
     const c = checkoutContactSchema.safeParse({ name, phone });
     const next: Record<string, string> = {};
-    if (!c.success) for (const i of c.error.issues) next[String(i.path[0])] ??= i.message;
-    if (askPin && !/^\d{4}$/.test(pin)) next.pin = 'Enter the 4-digit table PIN';
+    if (!c.success) for (const i of c.error.issues) next[String(i.path[0])] ??= guestFieldError(i.message);
+    if (askPin && !/^\d{4}$/.test(pin)) next.pin = m.store_checkout_pin_needed();
     errors = next;
     if (!c.success || Object.keys(next).length > 0) return;
 
@@ -134,6 +138,8 @@
       const result = await afterRateLimit(() => placeTableOrder(storeClient(), slug, {
         ...body,
         idempotencyKey: attempt.key,
+        // The checkout language goes on the order (i18n PR 4).
+        locale: i18n.locale,
         ...(askPin && { tablePin: pin }),
       }));
       const bound: CheckoutAttempt = {
@@ -155,92 +161,92 @@
 
   function handleError(err: unknown) {
     if (!(err instanceof ApiError) || err.status === 0 || err.status >= 500) {
-      placeError = { title: 'We couldn’t reach the restaurant', body: 'Check your connection and try again. You won’t order twice.' };
+      placeError = { title: m.store_checkout_unreachable(), body: m.store_checkout_unreachable_once() };
       return;
     }
     switch (err.code) {
       case 'TABLE_NOT_SEATED':
         recheckNote = null;
         placeError = {
-          title: 'Ask a staff member to seat you',
-          body: 'Once you’re seated, you can order from here. Your cart is kept.',
+          title: m.store_checkout_seat_title(),
+          body: m.store_checkout_seat_body(),
           notSeated: true,
         };
         return;
       case 'TABLE_PIN_REQUIRED':
         askPin = true;
-        placeError = { title: 'Enter the table PIN', body: 'The staff can tell you the 4-digit PIN for this table.' };
+        placeError = { title: m.store_checkout_pin_title(), body: m.store_checkout_pin_body() };
         return;
       case 'TABLE_PIN_INVALID':
         askPin = true;
-        errors = { ...errors, pin: 'That PIN isn’t right. Check with the staff.' };
+        errors = { ...errors, pin: m.store_checkout_pin_wrong() };
         return;
       case 'TABLE_PIN_LOCKED':
-        placeError = { title: 'Too many tries', body: 'Wait a few minutes, or ask the staff to take your order.' };
+        placeError = { title: m.store_checkout_too_many_tries(), body: m.store_checkout_too_many_tries_body() };
         return;
       case 'TABLE_PENDING_LIMIT':
-        placeError = { title: 'The restaurant is checking your last order', body: 'Once they accept it you can order more.' };
+        placeError = { title: m.store_checkout_pending_title(), body: m.store_checkout_pending_body() };
         return;
       case 'QR_DEVICE_LIMIT':
       case 'QR_PHONE_LIMIT':
-        placeError = { title: 'That’s a lot of orders', body: 'Please wait a little, or ask the staff.' };
+        placeError = { title: m.store_checkout_limit_title(), body: m.store_checkout_limit_body() };
         return;
       case 'QR_ORDERING_BLOCKED':
       case 'TABLE_QR_PAUSED':
       case 'SELF_ORDER_DISABLED':
-        placeError = { title: 'Ordering is unavailable', body: 'Please ask the staff.' };
+        placeError = { title: m.store_checkout_ordering_off(), body: m.store_checkout_ask_staff() };
         return;
       case 'TABLE_QR_INVALID':
-        placeError = { title: 'This QR code is out of date', body: 'Ask the staff for the current one.' };
+        placeError = { title: m.store_checkout_qr_old_title(), body: m.store_checkout_qr_old_body() };
         return;
       case 'ORDER_ITEM_INVALID':
         cart.requestQuote(0);
-        placeError = { title: 'Something in your order changed', body: err.message };
+        placeError = { title: m.store_checkout_changed(), body: toPresentedError(err).message };
         return;
       case 'ITEM_OUT_OF_STOCK':
         cart.requestQuote(0);
-        placeError = { title: 'Something just sold out', body: err.message };
+        placeError = { title: m.store_checkout_sold_out(), body: toPresentedError(err).message };
         return;
       default:
-        placeError = { title: 'We couldn’t send your order', body: err.message };
+        placeError = { title: m.store_checkout_send_failed(), body: toPresentedError(err).message };
     }
   }
 </script>
 
-<svelte:head><title>Checkout · {info.business.name}</title></svelte:head>
+<svelte:head><title>{m.store_checkout_title({ name: info.business.name })}</title></svelte:head>
 
 <div class="min-h-dvh bg-background">
   <StoreHeader
     name={info.business.name}
     logo={info.business.logo}
-    status={`Table ${table} · Dine in`}
-    back={{ href: menuHref, label: 'Back to the menu' }}
-    subtitle="Your order"
+    status={m.store_table_status({ table })}
+    back={{ href: menuHref, label: m.store_back_to_the_menu() }}
+    subtitle={m.store_your_order()}
   />
 
   <main class="mx-auto flex w-full max-w-[40rem] flex-col divide-y divide-border px-5 pt-6 pb-40">
     {#if cart.count === 0}
       <section class="flex flex-col items-center gap-4 py-16 text-center">
-        <h2 class="text-xl font-semibold">Your cart is empty</h2>
-        <Button href={menuHref} size="touch" class="rounded-full">Browse the menu</Button>
+        <h2 class="text-xl font-semibold">{m.store_cart_empty()}</h2>
+        <Button href={menuHref} size="touch" class="rounded-full">{m.store_browse_menu()}</Button>
       </section>
     {:else}
       <section class="pb-6" aria-labelledby="order-title">
-        <h2 id="order-title" class="text-lg font-semibold">Order</h2>
+        <h2 id="order-title" class="text-lg font-semibold">{m.store_checkout_order()}</h2>
         <CartLines {cart} {currency} compact />
       </section>
 
       <section class="py-6" aria-labelledby="you-title">
-        <h2 id="you-title" class="text-lg font-semibold">Your details</h2>
-        <p class="mt-1 text-sm text-muted-foreground">So the restaurant can find you if something’s up.</p>
+        <h2 id="you-title" class="text-lg font-semibold">{m.store_checkout_details()}</h2>
+        <p class="mt-1 text-sm text-muted-foreground">{m.store_checkout_details_why()}</p>
         <div class="mt-4 flex flex-col gap-4">
           <Field.Root invalid={!!errors.name} required>
-            <Field.Label>Name</Field.Label>
+            <Field.Label>{m.store_checkout_name()}</Field.Label>
             <Input bind:value={name} autocomplete="name" class="h-12 text-base" />
             {#if errors.name}<Field.Error message={errors.name} />{/if}
           </Field.Root>
           <Field.Root invalid={!!errors.phone} required>
-            <Field.Label>Mobile number</Field.Label>
+            <Field.Label>{m.store_checkout_mobile()}</Field.Label>
             <div class="flex items-center gap-2">
               <span class="flex h-12 items-center rounded-xl border border-input bg-muted px-3 text-base text-muted-foreground">+91</span>
               <Input bind:value={phone} type="tel" inputmode="tel" autocomplete="tel-national" class="h-12 flex-1 text-base" />
@@ -250,8 +256,8 @@
           <GuestNotice restaurantName={info.business.name} {slug} surface="qr" />
           {#if askPin}
             <Field.Root invalid={!!errors.pin} required>
-              <Field.Label>Table PIN</Field.Label>
-              <Field.Description>The 4-digit PIN the staff gave you for this table.</Field.Description>
+              <Field.Label>{m.store_call_pin_label()}</Field.Label>
+              <Field.Description>{m.store_call_pin_hint()}</Field.Description>
               <Input bind:value={pin} inputmode="numeric" maxlength={4} autocomplete="one-time-code" class="h-12 w-32 text-center text-lg tracking-[0.4em] tabular-nums" />
               {#if errors.pin}<Field.Error message={errors.pin} />{/if}
             </Field.Root>
@@ -271,7 +277,7 @@
         {#snippet seatActions()}
           {#if notSeated}
             <Button variant="outline" size="sm" onclick={recheck} loading={checking}>
-              {checking ? 'Checking…' : 'Try again'}
+              {checking ? m.common_checking() : m.common_try_again()}
             </Button>
           {/if}
         {/snippet}
@@ -287,10 +293,10 @@
           >{placeError.body}{@render seatNote()}</Alert>
         {:else if tableBlock}
           <Alert tone="warning" class="mb-3" actions={notSeated ? seatActions : undefined}>
-            {tableBlock}{notSeated ? ' Your cart is kept.' : ''}{@render seatNote()}
+            {tableBlock}{notSeated ? ` ${m.store_checkout_cart_kept()}` : ''}{@render seatNote()}
           </Alert>
         {:else if !online}
-          <Alert tone="warning" class="mb-3">You’re offline. Reconnect to send your order.</Alert>
+          <Alert tone="warning" class="mb-3">{m.store_checkout_offline_send()}</Alert>
         {/if}
         <Button
           size="touch"
@@ -299,11 +305,11 @@
           onclick={place}
         >
           <span class="font-semibold">
-            {#if placing}<Spinner class="mr-2 inline" />{/if}{placing ? 'Sending…' : 'Send order to the restaurant'}
+            {#if placing}<Spinner class="mr-2 inline" />{/if}{placing ? m.store_checkout_sending() : m.store_checkout_send()}
           </span>
-          <span class="tabular-nums">{cart.quote ? money(cart.quote.pricing.total, currency) : 'Total unavailable'}</span>
+          <span class="tabular-nums">{cart.quote ? money(cart.quote.pricing.total, currency) : m.store_bill_unavailable()}</span>
         </Button>
-        <p class="mt-2 text-center text-sm text-muted-foreground">You’ll pay at the end.</p>
+        <p class="mt-2 text-center text-sm text-muted-foreground">{m.store_checkout_pay_at_end()}</p>
       </div>
     </div>
   {/if}

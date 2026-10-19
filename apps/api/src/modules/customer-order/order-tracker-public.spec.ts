@@ -235,7 +235,7 @@ describe('order tracker fields (BE-PUB-07)', () => {
 });
 
 describe('order tracker guest page slice (GC1)', () => {
-  it('carries only the theme and social links, from the same business read', async () => {
+  it('carries only the theme, social links and guest languages, from the same business read', async () => {
     const { service, prisma } = setup(
       orderRow(),
       business({
@@ -254,7 +254,11 @@ describe('order tracker guest page slice (GC1)', () => {
       }),
     );
     const res = await service.getOrderByToken('tok', NOW);
-    expect(Object.keys(res.storefront).sort()).toEqual(['social', 'theme']);
+    expect(Object.keys(res.storefront).sort()).toEqual([
+      'languages',
+      'social',
+      'theme',
+    ]);
     expect(res.storefront.theme).toMatchObject({
       mode: 'light',
       font: 'rounded',
@@ -280,6 +284,7 @@ describe('order tracker guest page slice (GC1)', () => {
         accent: null,
       },
       social: [],
+      languages: { offered: ['en'], default: 'en' },
     });
     expect(res.business).toEqual({
       name: 'Chai Point',

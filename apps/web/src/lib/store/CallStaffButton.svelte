@@ -2,6 +2,7 @@
   import { useNow } from '@ocopus/client-core/svelte';
   import { Alert, Button, Field, Icon, Input, Sheet, cn, type IconName } from '@ocopus/ui';
   import type { ServiceRequestType } from '@ocopus/domain/browser';
+  import { m } from '@ocopus/i18n/messages';
   import { GUEST_CALL_OPTIONS, type GuestCallsState } from './guest-calls.svelte';
 
   /**
@@ -29,7 +30,7 @@
 
   function ago(createdAt: string): string {
     const s = Math.max(0, Math.floor((now.current - calls.skewMs - Date.parse(createdAt)) / 1000));
-    return s < 60 ? 'just now' : `${Math.floor(s / 60)} min ago`;
+    return s < 60 ? m.format_just_now() : m.store_call_minutes_ago({ count: Math.floor(s / 60) });
   }
 </script>
 
@@ -50,13 +51,13 @@
     }}
   >
     <Icon name="call-staff" size={20} />
-    <span>Call staff</span>
+    <span>{m.store_call_title()}</span>
     {#if liveCount > 0}
       <span
         class="absolute -top-1 -right-1 size-3 rounded-full bg-warning ring-2 ring-foreground dark:ring-muted"
         aria-hidden="true"
       ></span>
-      <span class="sr-only">, {liveCount} asked</span>
+      <span class="sr-only">{m.store_call_asked_count({ count: liveCount })}</span>
     {/if}
   </Button>
 
@@ -67,9 +68,9 @@
     >
       <div class="mx-auto mt-2 h-1.5 w-10 rounded-full bg-border" aria-hidden="true"></div>
       <Sheet.Header class="px-5 pt-3">
-        <Sheet.Title class="text-xl font-semibold">Call staff</Sheet.Title>
+        <Sheet.Title class="text-xl font-semibold">{m.store_call_title()}</Sheet.Title>
         <Sheet.Description class="text-sm text-muted-foreground"
-          >{where}. Tap what you need and someone will come over.</Sheet.Description
+          >{m.store_call_sheet_body({ where })}</Sheet.Description
         >
       </Sheet.Header>
       <div
@@ -102,9 +103,9 @@
                   <span class="text-[1.0625rem] leading-6 font-semibold text-foreground">{o.label}</span>
                   <span class="text-[0.875rem] leading-5 font-normal text-muted-foreground">
                     {#if live?.acknowledgedAt}
-                      Someone’s on the way
+                      {m.store_call_on_the_way()}
                     {:else if live}
-                      Asked {ago(live.createdAt)}
+                      {m.store_call_asked_ago({ age: ago(live.createdAt) })}
                     {:else}
                       {o.hint}
                     {/if}
@@ -118,8 +119,8 @@
 
         {#if calls.pinNeeded}
           <Field.Root>
-            <Field.Label>Table PIN</Field.Label>
-            <Field.Description>The 4-digit PIN the staff gave you for this table.</Field.Description>
+            <Field.Label>{m.store_call_pin_label()}</Field.Label>
+            <Field.Description>{m.store_call_pin_hint()}</Field.Description>
             <Input
               bind:value={calls.pin}
               inputmode="numeric"

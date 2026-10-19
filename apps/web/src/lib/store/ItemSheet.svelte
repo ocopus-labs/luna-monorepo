@@ -23,9 +23,12 @@
     type Selection,
     type StoreCartLine,
   } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import VegMark from '$lib/catalog/VegMark.svelte';
+  import { i18n } from '$lib/i18n/locale.svelte';
   import { cloudImage } from '$lib/media/image';
   import { menuMoney as money } from './customer.svelte';
+  import { groupName, itemDescription, itemName, optionName } from './menu-text';
 
   /**
    * The item sheet (brief §3.1): options by group with their rule, removals,
@@ -64,6 +67,9 @@
     item ? lineFromSelection(item, selection, { quantity, removals, note }) : null,
   );
   const unit = $derived(line ? displayUnitPrice(line) : 0);
+  // The guest's language (i18n PR 4); the line keeps the stored names.
+  const name = $derived(item ? itemName(item, i18n.locale) : '');
+  const description = $derived(item ? itemDescription(item, i18n.locale) : '');
 
   function add() {
     if (!item || !line) return;
@@ -106,16 +112,16 @@
           <Sheet.Title
             class="font-heading text-[1.375rem] leading-7 font-semibold tracking-[-0.01em] text-pretty"
           >
-            {item.name}
+            {name}
           </Sheet.Title>
           <p class="mt-1 text-base font-medium text-muted-foreground tabular-nums">
             {money(item.price, currency)}
           </p>
-          <ul class="mt-3 flex flex-wrap gap-2" aria-label="About this item">
+          <ul class="mt-3 flex flex-wrap gap-2" aria-label={m.store_item_about()}>
             {#if item.veg !== null}
               <li>
                 <Badge tone="neutral" class="h-8 gap-1.5 rounded-full px-3 text-sm">
-                  <VegMark veg={item.veg} />{item.veg ? 'Veg' : 'Non-veg'}
+                  <VegMark veg={item.veg} />{item.veg ? m.store_item_veg() : m.store_item_non_veg()}
                 </Badge>
               </li>
             {/if}
@@ -136,12 +142,12 @@
               </li>
             {/each}
           </ul>
-          {#if item.description}
+          {#if description}
             <Sheet.Description class="mt-2 text-sm leading-6 text-muted-foreground">
-              {item.description}
+              {description}
             </Sheet.Description>
           {:else}
-            <Sheet.Description class="sr-only">Choose options for {item.name}</Sheet.Description>
+            <Sheet.Description class="sr-only">{m.store_item_choose_options({ name })}</Sheet.Description>
           {/if}
         </div>
 
@@ -154,7 +160,9 @@
             aria-labelledby={`g-${group.id}`}
           >
             <div class="flex items-baseline justify-between gap-3">
-              <h3 id={`g-${group.id}`} class="text-base font-semibold">{group.name}</h3>
+              <h3 id={`g-${group.id}`} class="text-base font-semibold">
+                {groupName(group, i18n.locale)}
+              </h3>
               <Badge
                 tone={problem
                   ? 'destructive'
@@ -172,9 +180,9 @@
                 value={picked[0] ?? ''}
                 options={group.options.map((o) => ({
                   value: o.id,
-                  label: o.name,
+                  label: optionName(o, i18n.locale),
                   disabled: !o.isAvailable,
-                  description: o.isAvailable ? undefined : 'Sold out',
+                  description: o.isAvailable ? undefined : m.store_item_sold_out(),
                 }))}
                 onValueChange={(v) => (selection = { ...selection, [group.id]: [v] })}
               >
@@ -202,8 +210,8 @@
                         onCheckedChange={() => (selection = toggleChoice(group, selection, o.id))}
                       />
                       <Field.Label class="flex-1 cursor-pointer text-sm font-medium">
-                        {o.name}{#if !o.isAvailable}<span class="ml-1 text-muted-foreground"
-                            >· Sold out</span
+                        {optionName(o, i18n.locale)}{#if !o.isAvailable}<span
+                            class="ml-1 text-muted-foreground">{m.store_item_option_sold_out()}</span
                           >{/if}
                       </Field.Label>
                       <span class="text-sm text-muted-foreground tabular-nums"
@@ -219,7 +227,7 @@
 
         {#if item.removals.length > 0}
           <section class="border-t border-border px-5 py-4" aria-labelledby="g-removals">
-            <h3 id="g-removals" class="text-base font-semibold">Leave out</h3>
+            <h3 id="g-removals" class="text-base font-semibold">{m.store_item_leave_out()}</h3>
             <ul class="mt-2 flex flex-col">
               {#each item.removals as r (r)}
                 <li>
@@ -229,8 +237,8 @@
                       onCheckedChange={(c) =>
                         (removals = c ? [...removals, r] : removals.filter((x) => x !== r))}
                     />
-                    <Field.Label class="flex-1 cursor-pointer text-sm font-medium capitalize">
-                      No {r}
+                    <Field.Label class="flex-1 cursor-pointer text-sm font-medium">
+                      {m.store_line_without({ item: r })}
                     </Field.Label>
                   </Field.Root>
                 </li>
@@ -241,12 +249,12 @@
 
         <section class="border-t border-border px-5 py-4">
           <Field.Root>
-            <Field.Label class="text-base font-semibold">Note for the kitchen</Field.Label>
+            <Field.Label class="text-base font-semibold">{m.store_item_note_label()}</Field.Label>
             <Textarea
               bind:value={note}
               rows={2}
               maxlength={200}
-              placeholder="Less spicy, no ice…"
+              placeholder={m.store_item_note_placeholder()}
               class="mt-2 text-base"
             />
           </Field.Root>
@@ -258,7 +266,7 @@
       >
         <QuantityStepper
           value={quantity}
-          label={`Quantity of ${item.name}`}
+          label={m.store_line_quantity({ name })}
           min={1}
           max={50}
           size="touch"
@@ -270,7 +278,7 @@
           class="h-14 flex-1 justify-between rounded-full bg-foreground px-6 font-semibold text-background hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground"
           onclick={add}
         >
-          <span>Add to cart</span>
+          <span>{m.store_item_add_to_cart()}</span>
           <span class="tabular-nums">{money(unit * quantity, currency)}</span>
         </Button>
       </div>

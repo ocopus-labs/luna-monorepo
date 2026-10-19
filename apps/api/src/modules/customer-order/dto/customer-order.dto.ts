@@ -17,7 +17,9 @@ import {
   Length,
 } from 'class-validator';
 import {
+  GUEST_LANGUAGES,
   ONLINE_PAYMENT_METHODS,
+  type GuestLanguage,
   type OnlinePaymentMethod,
 } from '@ocopus/domain';
 import { Type } from 'class-transformer';
@@ -169,6 +171,14 @@ export class CustomerPlaceOrderDto {
   @ValidateNested()
   @Type(() => DeliveryLocationDto)
   location?: DeliveryLocationDto;
+  /**
+   * i18n PR 4: the language the guest checked out in (`en` / `hi` / `mr`),
+   * kept on the order (`customerInfo.locale`) so later messages can use it.
+   * Not part of the idempotency fingerprint.
+   */
+  @IsOptional()
+  @IsIn(GUEST_LANGUAGES)
+  locale?: GuestLanguage;
 }
 
 export class CustomerPaymentDto {
@@ -346,6 +356,15 @@ export class OnlineOrderCheckoutDto {
     message: 'idempotencyKey may contain letters, digits and _ . : - only',
   })
   idempotencyKey?: string;
+
+  /**
+   * i18n PR 4: the language the guest checked out in (`en` / `hi` / `mr`),
+   * kept on the order (`customerInfo.locale`) so later messages can use it.
+   * Not part of the idempotency fingerprint.
+   */
+  @IsOptional()
+  @IsIn(GUEST_LANGUAGES)
+  locale?: GuestLanguage;
 }
 
 /**

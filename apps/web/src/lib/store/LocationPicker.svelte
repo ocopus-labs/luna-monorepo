@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { Button, Icon, Spinner } from '@ocopus/ui';
   import type { Map as LeafletMap, Marker } from 'leaflet';
+  import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
 
   /**
@@ -31,8 +32,9 @@
     onChange,
     readonly = false,
     class: className = 'h-56',
-    label = 'Delivery location',
+    label: labelProp,
   }: Props = $props();
+  const label = $derived(labelProp ?? m.store_location_label());
 
   const INDIA = { lat: 22.5, lng: 79 };
   const NUDGE = 0.00018; // ~20 m
@@ -117,7 +119,7 @@
 
   function locate() {
     if (!('geolocation' in navigator)) {
-      locateError = 'Your browser can’t share your location. Drop the pin on the map instead.';
+      locateError = m.store_location_unsupported();
       return;
     }
     locating = true;
@@ -131,7 +133,7 @@
       },
       () => {
         locating = false;
-        locateError = 'We couldn’t get your location. Drop the pin on the map instead.';
+        locateError = m.store_location_failed();
       },
       { enableHighAccuracy: true, timeout: 10_000 },
     );
@@ -161,21 +163,19 @@
       bind:this={el}
       class={className}
       role="application"
-      aria-label={readonly
-        ? label
-        : `${label}. Tap the map to drop the pin, drag it to adjust, or use the arrow keys to nudge it.`}
+      aria-label={readonly ? label : m.store_location_help({ label })}
       tabindex={readonly ? -1 : 0}
       onkeydown={nudge}
     ></div>
     {#if loading}
       <div class="absolute inset-0 flex items-center justify-center bg-muted">
-        <Spinner label="Loading the map" />
+        <Spinner label={m.store_location_loading()} />
       </div>
     {:else if !readonly && !value}
       <p
         class="pointer-events-none absolute inset-x-3 top-3 z-[500] rounded-full bg-background/95 px-4 py-2 text-center text-sm font-medium shadow-sm"
       >
-        Tap the map where we should deliver
+        {m.store_location_tap()}
       </p>
     {/if}
   </div>
@@ -183,15 +183,15 @@
     <div class="flex flex-wrap items-center gap-3">
       <Button variant="outline" class="gap-2 rounded-full" onclick={locate} disabled={locating}>
         <Icon name="locate" size={20} />
-        {locating ? 'Finding you…' : 'Use my location'}
+        {locating ? m.store_location_finding() : m.store_location_use_mine()}
       </Button>
       {#if value}
-        <p class="text-sm text-success">Pin dropped</p>
+        <p class="text-sm text-success">{m.store_location_pinned()}</p>
       {/if}
     </div>
     {#if tilesFailed}
       <p class="text-sm text-muted-foreground">
-        The map isn’t loading. “Use my location” still works.
+        {m.store_location_tiles_failed()}
       </p>
     {/if}
     {#if locateError}<p class="text-sm text-destructive" role="alert">{locateError}</p>{/if}

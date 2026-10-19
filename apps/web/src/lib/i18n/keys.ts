@@ -15,6 +15,19 @@ export const PENDING_LOCALE_KEY = 'ocopus:locale-choice';
 /** The server's copy (SSR first paint). Paraglide's `cookieName`. */
 export const LOCALE_COOKIE = 'ocopus-locale';
 
+/**
+ * A guest's language on the guest pages (i18n PR 4). Its own cookie, so a
+ * diner switching the menu to Marathi never changes a staff member's app on
+ * the same device (single origin), and the staff language never decides a
+ * guest page.
+ */
+export const GUEST_LOCALE_COOKIE = 'ocopus-guest-locale';
+
+/** The `document.cookie` assignment for the guest's choice (a year, Lax). */
+export function guestLocaleCookie(locale: LunaLocale, secure: boolean): string {
+  return `${GUEST_LOCALE_COOKIE}=${locale}; Path=/; Max-Age=31536000; SameSite=Lax${secure ? '; Secure' : ''}`;
+}
+
 /** The `document.cookie` assignment for the server's copy (a year, Lax). */
 export function localeCookie(locale: LunaLocale, secure: boolean): string {
   return `${LOCALE_COOKIE}=${locale}; Path=/; Max-Age=31536000; SameSite=Lax${secure ? '; Secure' : ''}`;

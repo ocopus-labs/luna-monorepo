@@ -89,6 +89,10 @@
       "shipped": false,
       "description": "Business settings screens (Settings › Guest pages first; the other settings screens convert later)."
     },
+    "catalog": {
+      "shipped": false,
+      "description": "The catalog editor (items, categories, modifier groups). i18n PR 4 adds the names-in-other-languages fields; the rest of the editor converts in PR 5."
+    },
     "err": {
       "shipped": true,
       "description": "API error codes as sentences (err_<code>), shown by toPresentedError when the UI is not English or the server sent no message."

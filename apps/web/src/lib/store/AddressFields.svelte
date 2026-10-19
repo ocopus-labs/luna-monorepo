@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Field, Input } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import LocationPicker from './LocationPicker.svelte';
 
   /**
@@ -31,7 +32,7 @@
   {#if errors.pin}<p class="-mt-2 text-sm text-destructive" role="alert">{errors.pin}</p>{/if}
 
   <Field.Root invalid={!!errors.line1} required>
-    <Field.Label>House or flat, street</Field.Label>
+    <Field.Label>{m.store_address_line1()}</Field.Label>
     <Input
       id={`${idPrefix}-line1`}
       bind:value={value.line1}
@@ -41,24 +42,27 @@
     {#if errors.line1}<Field.Error message={errors.line1} />{/if}
   </Field.Root>
   <Field.Root>
-    <Field.Label>Area <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+    <Field.Label
+      >{m.store_address_area()}
+      <span class="font-normal text-muted-foreground">{m.store_address_optional()}</span></Field.Label
     >
     <Input bind:value={value.line2} autocomplete="address-line2" class="h-12 text-base" />
   </Field.Root>
   <Field.Root>
     <Field.Label
-      >Landmark <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+      >{m.store_address_landmark()}
+      <span class="font-normal text-muted-foreground">{m.store_address_optional()}</span></Field.Label
     >
     <Input bind:value={value.landmark} class="h-12 text-base" />
   </Field.Root>
   <div class="grid grid-cols-2 gap-3">
     <Field.Root invalid={!!errors.city} required>
-      <Field.Label>City</Field.Label>
+      <Field.Label>{m.store_address_city()}</Field.Label>
       <Input bind:value={value.city} autocomplete="address-level2" class="h-12 text-base" />
       {#if errors.city}<Field.Error message={errors.city} />{/if}
     </Field.Root>
     <Field.Root invalid={!!errors.pincode} required>
-      <Field.Label>Pincode</Field.Label>
+      <Field.Label>{m.store_address_pincode()}</Field.Label>
       <Input
         bind:value={value.pincode}
         inputmode="numeric"
@@ -70,7 +74,7 @@
     </Field.Root>
   </div>
   <Field.Root invalid={!!errors.state} required>
-    <Field.Label>State</Field.Label>
+    <Field.Label>{m.store_address_state()}</Field.Label>
     <Input bind:value={value.state} autocomplete="address-level1" class="h-12 text-base" />
     {#if errors.state}<Field.Error message={errors.state} />{/if}
   </Field.Root>

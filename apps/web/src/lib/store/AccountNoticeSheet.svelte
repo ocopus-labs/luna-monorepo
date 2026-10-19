@@ -2,7 +2,10 @@
   import { toPresentedError } from '@ocopus/client-core';
   import { MINIMUM_ACCOUNT_AGE } from '@ocopus/domain/browser';
   import { Alert, Button, Checkbox, Field, Sheet } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
+  import RichText from '$lib/i18n/RichText.svelte';
+  import { slot } from '$lib/i18n/rich';
   import { acceptNotice, customer, refuseUnderAge } from './customer.svelte';
 
   /**
@@ -65,20 +68,19 @@
     class="rounded-t-[1.75rem] px-5 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:inset-x-auto md:left-1/2 md:w-[min(30rem,calc(100%-3rem))] md:-translate-x-1/2"
   >
     <Sheet.Header class="items-start text-left">
-      <Sheet.Title class="text-xl font-semibold">Before you use your account</Sheet.Title>
+      <Sheet.Title class="text-xl font-semibold">{m.store_account_notice_title()}</Sheet.Title>
       <Sheet.Description class="text-sm leading-6 text-muted-foreground">
-        Your {product} account keeps your name, email, phone, saved addresses and past orders so you can
-        order and collect points at any restaurant that uses {product}. Read the
-        <a class={link} href="/privacy" target="_blank" rel="noopener"
-          >privacy notice<span class="sr-only"> (opens in a new tab)</span></a
-        > for what we keep, why, for how long and your rights, including deleting your account.
+        <RichText text={m.store_account_notice_body({ product, link: slot('link') })}>
+          {#snippet part()}<a class={link} href="/privacy" target="_blank" rel="noopener"
+              >{m.store_account_notice_link()}<span class="sr-only"> {m.store_new_tab()}</span></a
+            >{/snippet}
+        </RichText>
       </Sheet.Description>
     </Sheet.Header>
 
     {#if refused}
       <Alert tone="info" class="mt-4">
-        {refusedMessage ||
-          `Accounts are for people aged ${MINIMUM_ACCOUNT_AGE} or older, so we have deleted this one. You can still order as a guest where the restaurant allows it.`}
+        {refusedMessage || m.store_account_refused({ age: MINIMUM_ACCOUNT_AGE })}
       </Alert>
       <Button
         size="touch"
@@ -87,13 +89,14 @@
         onclick={() => {
           customer.noticeOpen = false;
           refused = false;
-        }}>Close</Button
+        }}>{m.common_close()}</Button
       >
     {:else}
       {#if error}<Alert tone="destructive" class="mt-4">{error}</Alert>{/if}
       <Field.Root orientation="horizontal" class="mt-5" required>
         <Checkbox bind:checked={adult} name="adult" />
-        <Field.Label class="font-normal">I am {MINIMUM_ACCOUNT_AGE} or older</Field.Label>
+        <Field.Label class="font-normal">{m.store_account_adult({ age: MINIMUM_ACCOUNT_AGE })}</Field.Label
+        >
       </Field.Root>
       <Button
         size="touch"
@@ -102,27 +105,26 @@
         loading={busy === 'accept'}
         onclick={accept}
       >
-        Continue
+        {m.store_continue()}
       </Button>
       {#if confirmRefuse}
         <div class="mt-4 flex flex-col gap-3 border-t border-border pt-4">
           <p class="text-sm leading-6 text-muted-foreground">
-            We can’t keep accounts for people under {MINIMUM_ACCOUNT_AGE}, so this deletes your
-            account now. Orders you placed stay with the restaurant for its records.
+            {m.store_account_under_age_warning({ age: MINIMUM_ACCOUNT_AGE })}
           </p>
           <div class="flex gap-2">
             <Button
               variant="outline"
               class="flex-1"
               disabled={busy !== null}
-              onclick={() => (confirmRefuse = false)}>Back</Button
+              onclick={() => (confirmRefuse = false)}>{m.common_back()}</Button
             >
             <Button
               variant="destructive"
               class="flex-1"
               disabled={busy !== null}
               loading={busy === 'refuse'}
-              onclick={underAge}>Delete my account</Button
+              onclick={underAge}>{m.store_account_delete_mine()}</Button
             >
           </div>
         </div>
@@ -134,7 +136,7 @@
           disabled={busy !== null}
           onclick={() => (confirmRefuse = true)}
         >
-          I’m under {MINIMUM_ACCOUNT_AGE}
+          {m.store_account_under_age({ age: MINIMUM_ACCOUNT_AGE })}
         </Button>
       {/if}
     {/if}

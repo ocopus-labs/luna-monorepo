@@ -18,7 +18,11 @@ import {
 } from 'src/modules/tax/utils/order-pricing';
 import { roundMoney } from 'src/lib/payments';
 import type { OrderItem } from 'src/modules/order/interfaces';
-import { inventorySettingsOf, resolveReadyToServe } from '@ocopus/domain';
+import {
+  inventorySettingsOf,
+  menuNameTranslations,
+  resolveReadyToServe,
+} from '@ocopus/domain';
 import { stockStateKey } from 'src/lib/inventory';
 import type {
   StockAvailabilityService,
@@ -147,6 +151,14 @@ export function resolveCartItems(
       id: uuidv4(),
       menuItemId: line.menuItemId,
       name: menuItem.name,
+      // i18n PR 4: the menu's Hindi / Marathi names, for the tracker, KDS
+      // and KOT. Display only: nothing below reads it.
+      ...(() => {
+        const translations = menuNameTranslations(
+          (menuItem as { translations?: unknown }).translations,
+        );
+        return translations ? { translations } : {};
+      })(),
       quantity: line.quantity,
       basePrice: menuItem.price,
       // Menu prices only: the item's and each resolved option's.
@@ -403,6 +415,8 @@ export function publicOrderItems(items: unknown): unknown {
       return defined({
         id: text(line.id),
         name: text(line.name),
+        // i18n PR 4: the menu's Hindi / Marathi names (names only).
+        translations: menuNameTranslations(line.translations),
         quantity: finite(line.quantity),
         basePrice: finite(line.basePrice),
         totalPrice: finite(line.totalPrice),

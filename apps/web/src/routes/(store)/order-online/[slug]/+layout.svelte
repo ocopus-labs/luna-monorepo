@@ -66,8 +66,8 @@
 <svelte:head>
   <meta name="robots" content="noindex" />
   {#if data.config}
-    <title>{data.config.business.name} · Order online</title>
-    <meta name="description" content={`Order from ${data.config.business.name}`} />
+    <title>{m.store_title_online({ name: data.config.business.name })}</title>
+    <meta name="description" content={m.store_meta_order_from({ name: data.config.business.name })} />
   {/if}
   {#if share}
     <meta property="og:type" content="website" />
@@ -90,7 +90,7 @@
   {#if !online}
     <div class="sticky top-0 z-40">
       <Alert tone="warning" role="status" class="rounded-none border-x-0 border-t-0">
-        You’re offline. Your cart is saved; ordering resumes when you’re back.
+        {m.store_offline_cart_saved()}
       </Alert>
     </div>
   {/if}

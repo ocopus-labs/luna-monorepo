@@ -9,6 +9,13 @@
  * arithmetic on (PRD 00 §12).
  */
 
+import {
+  menuNameTranslations,
+  normaliseMenuTranslations,
+  type MenuNameTranslations,
+  type MenuTextTranslations,
+} from '@ocopus/domain/browser';
+
 export interface CatalogOption {
   readonly id: string;
   readonly name: string;
@@ -18,6 +25,8 @@ export interface CatalogOption {
   readonly sortOrder: number;
   /** `false` = the option is off right now (the POS can't sell it). Absent = available. */
   readonly isAvailable?: boolean;
+  /** i18n PR 4: the option's name in Hindi / Marathi. Absent = none. */
+  readonly translations?: MenuNameTranslations;
 }
 
 export interface CatalogItemModifiers {
@@ -37,6 +46,8 @@ export interface CatalogItem {
   readonly id: string;
   readonly name: string;
   readonly description: string | null;
+  /** i18n PR 4: the name and description in Hindi / Marathi. Absent = none. */
+  readonly translations?: MenuTextTranslations;
   readonly price: string;
   readonly image: string | null;
   readonly categoryId: string;
@@ -75,6 +86,8 @@ export interface CatalogCategory {
   readonly id: string;
   readonly name: string;
   readonly description: string | null;
+  /** i18n PR 4: the name and description in Hindi / Marathi. Absent = none. */
+  readonly translations?: MenuTextTranslations;
   readonly image: string | null;
   readonly sortOrder: number;
   readonly isActive: boolean;
@@ -86,6 +99,8 @@ export interface CatalogCategory {
 export interface ModifierGroup {
   readonly id: string;
   readonly name: string;
+  /** i18n PR 4: the group's name in Hindi / Marathi. Absent = none. */
+  readonly translations?: MenuNameTranslations;
   readonly required: boolean;
   readonly multiSelect: boolean;
   readonly minSelections: number;
@@ -126,6 +141,14 @@ const numOrNull = (v: unknown): number | null =>
 const bool = (v: unknown, fallback = false): boolean => (typeof v === 'boolean' ? v : fallback);
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+const textTranslations = (v: unknown): { translations?: MenuTextTranslations } => {
+  const t = normaliseMenuTranslations(v, { description: true });
+  return t ? { translations: t } : {};
+};
+const nameTranslations = (v: unknown): { translations?: MenuNameTranslations } => {
+  const t = menuNameTranslations(v);
+  return t ? { translations: t } : {};
+};
 const list = (raw: unknown, key: string): unknown[] => {
   if (Array.isArray(raw)) return raw;
   return isRecord(raw) && Array.isArray(raw[key]) ? (raw[key] as unknown[]) : [];
@@ -153,6 +176,7 @@ function parseOption(raw: unknown, index: number): CatalogOption | null {
     isDefault: bool(raw.isDefault),
     sortOrder: num(raw.sortOrder, index),
     ...(raw.isAvailable === false ? { isAvailable: false } : {}),
+    ...nameTranslations(raw.translations),
   };
 }
 
@@ -170,6 +194,7 @@ export function parseCatalogItem(raw: unknown): CatalogItem {
     id: r.id,
     name: str(r.name),
     description: strOrNull(r.description),
+    ...textTranslations(r.translations),
     price: moneyFromApi(r.price) ?? '0.00',
     image: strOrNull(r.image),
     categoryId: str(r.categoryId),
@@ -227,6 +252,7 @@ export function parseCatalogCategory(raw: unknown): CatalogCategory {
     id: r.id,
     name: str(r.name),
     description: strOrNull(r.description),
+    ...textTranslations(r.translations),
     image: strOrNull(r.image),
     sortOrder: num(r.sortOrder),
     isActive: bool(r.isActive, true),
@@ -253,6 +279,7 @@ export function parseModifierGroup(raw: unknown): ModifierGroup {
   return {
     id: r.id,
     name: str(r.name),
+    ...nameTranslations(r.translations),
     required: bool(r.required),
     multiSelect: bool(r.multiSelect),
     minSelections: num(r.minSelections),

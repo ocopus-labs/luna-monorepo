@@ -1,3 +1,8 @@
+import type {
+  MenuNameTranslations,
+  MenuTextTranslations,
+} from '@ocopus/domain';
+
 export interface MenuItemModifier {
   id: string;
   name: string;
@@ -9,6 +14,8 @@ export interface MenuItemModifier {
    */
   isAvailable?: boolean;
   sortOrder: number;
+  /** i18n PR 4: the name in Hindi / Marathi. */
+  translations?: MenuNameTranslations;
 }
 
 export interface MenuItemModifiers {
@@ -37,6 +44,8 @@ export interface MenuItem {
   id: string;
   name: string;
   description?: string;
+  /** i18n PR 4: the name and description in Hindi / Marathi. */
+  translations?: MenuTextTranslations;
   price: number;
   image?: string;
   categoryId: string;
@@ -124,6 +133,8 @@ export interface MenuCategory {
   id: string;
   name: string;
   description?: string;
+  /** i18n PR 4: the name and description in Hindi / Marathi. */
+  translations?: MenuTextTranslations;
   image?: string;
   sortOrder: number;
   isActive: boolean;
@@ -143,11 +154,15 @@ export interface ModifierGroupOption {
    */
   isAvailable?: boolean;
   sortOrder: number;
+  /** i18n PR 4: the name in Hindi / Marathi. */
+  translations?: MenuNameTranslations;
 }
 
 export interface ModifierGroup {
   id: string;
   name: string;
+  /** i18n PR 4: the name in Hindi / Marathi. */
+  translations?: MenuNameTranslations;
   required: boolean;
   multiSelect: boolean;
   minSelections?: number;

@@ -5,6 +5,7 @@
   import { Alert } from '@ocopus/ui';
   import StoreUnavailable from '$lib/store/StoreUnavailable.svelte';
   import { provideTableStore } from '$lib/store/context.svelte';
+  import { m } from '@ocopus/i18n/messages';
   import type { LayoutData } from './$types';
 
   let { data, children }: { data: LayoutData; children: Snippet } = $props();
@@ -39,7 +40,9 @@
 
 <svelte:head>
   <meta name="robots" content="noindex" />
-  {#if data.info}<title>{data.info.business.name} · Table {page.params.table}</title>{/if}
+  {#if data.info}<title
+    >{m.store_title_table({ name: data.info.business.name, table: page.params.table ?? '' })}</title
+  >{/if}
 </svelte:head>
 
 {#if !store || data.state !== 'ok'}
@@ -48,7 +51,7 @@
   {#if !online}
     <div class="sticky top-0 z-40">
       <Alert tone="warning" role="status" class="rounded-none border-x-0 border-t-0">
-        You’re offline. Your cart is saved; ordering resumes when you’re back.
+        {m.store_offline_cart_saved()}
       </Alert>
     </div>
   {/if}

@@ -56,8 +56,18 @@ export class BusinessPrivacyService {
       noticeUrl: privacy.noticeUrl,
       uses,
       noticeVersion: GUEST_NOTICE_VERSION,
-      // The guest page theme (GC1), from the row above: no extra query.
-      storefront: themeOnlyStorefront(b),
+      // The guest page theme (GC1) and the guest languages (i18n PR 4),
+      // from the row above: no extra query.
+      storefront: (() => {
+        const sf = themeOnlyStorefront(b);
+        return {
+          theme: sf.theme,
+          languages: {
+            offered: [...sf.languages.offered],
+            default: sf.languages.default,
+          },
+        };
+      })(),
     };
   }
 }

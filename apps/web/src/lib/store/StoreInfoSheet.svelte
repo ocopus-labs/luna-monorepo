@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { dateLocale } from '@ocopus/i18n';
+  import { ownerText } from './announcement';
   import type { GuestDayHours, PublicStorefront } from '@ocopus/client-core';
   import { Button, Icon, Sheet, cn } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
@@ -36,7 +38,8 @@
   });
 
   // Day names and times in the guest's language ("Monday 11 am", "सोमवार 11 am").
-  const tag = $derived(i18n.locale === 'en' ? 'en-IN' : `${i18n.locale}-IN`);
+  // Local day names, Western digits (`dateLocale`: never Devanagari digits).
+  const tag = $derived(dateLocale(i18n.locale));
   const dayFormat = $derived(new Intl.DateTimeFormat(tag, { weekday: 'long', timeZone: 'UTC' }));
   const timeFormat = $derived(new Intl.DateTimeFormat(tag, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }));
   const minuteFormat = $derived(new Intl.DateTimeFormat(tag, { hour: 'numeric', timeZone: 'UTC' }));
@@ -99,7 +102,7 @@
         <section aria-labelledby="info-about" class="py-5">
           <h3 id="info-about" class="sr-only">{m.store_info_about()}</h3>
           <p class="text-[0.9375rem] leading-6 whitespace-pre-line text-pretty text-foreground">
-            {storefront.about}
+            {ownerText(storefront.about, storefront.aboutTranslations, i18n.locale)}
           </p>
         </section>
       {/if}

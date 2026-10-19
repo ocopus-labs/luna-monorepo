@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import type { Schema } from '@ocopus/contract';
 import {
   readStored,
@@ -187,8 +188,8 @@ export function selectionProblems(item: MenuItem, selection: Selection): Record<
   const out: Record<string, string> = {};
   for (const g of item.groups) {
     const n = (selection[g.id] ?? []).length;
-    if (n < g.min) out[g.id] = g.min === 1 ? 'Choose one' : `Choose at least ${g.min}`;
-    else if (n > g.max) out[g.id] = `Choose up to ${g.max}`;
+    if (n < g.min) out[g.id] = g.min === 1 ? m.store_rule_choose_one() : m.store_rule_choose_min({ count: g.min });
+    else if (n > g.max) out[g.id] = m.store_rule_choose_max({ count: g.max });
   }
   return out;
 }
@@ -196,10 +197,10 @@ export function selectionProblems(item: MenuItem, selection: Selection): Record<
 /** "Required · pick 1", "Optional · up to 3". */
 export function groupRule(g: MenuOptionGroup): string {
   if (g.min > 0) {
-    if (g.min === g.max) return `Required · pick ${g.min}`;
-    return `Required · pick ${g.min}–${g.max}`;
+    if (g.min === g.max) return m.store_rule_required_exact({ count: g.min });
+    return m.store_rule_required_range({ min: g.min, max: g.max });
   }
-  return g.max === 1 ? 'Optional · pick 1' : `Optional · up to ${g.max}`;
+  return g.max === 1 ? m.store_rule_optional_one() : m.store_rule_optional_max({ count: g.max });
 }
 
 /** The cart line a completed item sheet adds. */

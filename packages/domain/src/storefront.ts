@@ -103,6 +103,17 @@ export const STOREFRONT_LIMITS = {
   url: 500,
 } as const;
 
+/**
+ * The languages a guest page can be offered in (i18n PR 4), the launch UI
+ * languages (`LUNA_LOCALES` in `@ocopus/i18n`; a web test keeps them equal).
+ * English is the stored menu and the fallback for anything untranslated.
+ */
+export const GUEST_LANGUAGES = ['en', 'hi', 'mr'] as const;
+export type GuestLanguage = (typeof GUEST_LANGUAGES)[number];
+
+/** Owner text in the other launch languages (`about`, the announcement, the featured title). */
+export type StorefrontTextTranslations = Partial<Record<Exclude<GuestLanguage, 'en'>, string>>;
+
 /** Error codes the storefront rules return (all in `ERROR_CODES`). */
 export type StorefrontLinkError = 'STOREFRONT_LINK_INVALID' | 'STOREFRONT_LINK_HOST_NOT_ALLOWED';
 
@@ -132,6 +143,8 @@ export interface StorefrontAnnouncement {
   /** Last day shown (inclusive), `YYYY-MM-DD`; null = until cleared. */
   readonly endsAt: string | null;
   readonly surfaces: readonly StorefrontSurface[];
+  /** The text in Hindi / Marathi (i18n PR 4); English is `text`. */
+  readonly translations?: StorefrontTextTranslations;
 }
 
 export interface StorefrontContactVisibility {
@@ -153,6 +166,18 @@ export interface StorefrontFeatured {
   readonly title: string | null;
   /** Menu item ids, in the owner's order. */
   readonly itemIds: readonly string[];
+  /** The title in Hindi / Marathi (i18n PR 4). */
+  readonly titleTranslations?: StorefrontTextTranslations;
+}
+
+/**
+ * Which languages guests get (i18n PR 4). A guest's browser language is used
+ * only when it is `offered`; otherwise `default`. `default` is always one of
+ * `offered`. A business that never chose gets English only, exactly as before.
+ */
+export interface StorefrontLanguages {
+  readonly offered: readonly GuestLanguage[];
+  readonly default: GuestLanguage;
 }
 
 /** Per-surface switches. The announcement has its own `surfaces` list. */
@@ -164,8 +189,10 @@ export interface StorefrontSurfaceToggles {
 }
 
 /**
- * `settings.storefront` (version in `settings.versions.storefront`). Reserved
- * for i18n PR 4: `languages?: string[]` and per-text `translations`.
+ * `settings.storefront` (version in `settings.versions.storefront`). i18n
+ * PR 4 added `languages` and the per-language owner text
+ * (`announcement.translations`, `aboutTranslations`,
+ * `featured.titleTranslations`).
  */
 export interface StorefrontSettings {
   readonly theme: StorefrontTheme;
@@ -173,12 +200,15 @@ export interface StorefrontSettings {
   readonly announcement: StorefrontAnnouncement | null;
   /** Overrides `Restaurant.description` on guest pages; plain text. */
   readonly about: string | null;
+  /** `about` in Hindi / Marathi (i18n PR 4). */
+  readonly aboutTranslations?: StorefrontTextTranslations;
   readonly contactVisibility: StorefrontContactVisibility;
   /** Canonical URLs only (`normaliseSocialLink`). */
   readonly social: Readonly<Partial<Record<SocialPlatform, string>>>;
   readonly links: readonly StorefrontLink[];
   readonly featured: StorefrontFeatured;
   readonly surfaces: Readonly<Record<StorefrontSurface, StorefrontSurfaceToggles>>;
+  readonly languages: StorefrontLanguages;
 }
 
 /**
@@ -200,6 +230,7 @@ export const DEFAULT_STOREFRONT_SETTINGS: StorefrontSettings = Object.freeze({
     online: Object.freeze({ cover: true, featured: true, quickActions: true }),
     table: Object.freeze({ cover: false, featured: true, quickActions: true }),
   }),
+  languages: Object.freeze({ offered: Object.freeze(['en']), default: 'en' }),
 }) as StorefrontSettings;
 
 // ── Text ──────────────────────────────────────────────────────────────────
@@ -494,6 +525,34 @@ const textOrNull = (v: unknown, max: number, multiline = false): string | null =
   return s ? s.slice(0, max) : null;
 };
 
+/**
+ * Owner text translations read leniently: each of hi/mr kept when it is
+ * clean, non-empty text within `max`. `undefined` when none is left.
+ */
+export function resolveTextTranslations(
+  raw: unknown,
+  max: number,
+  multiline = false,
+): StorefrontTextTranslations | undefined {
+  const r = obj(raw);
+  const out: { -readonly [K in keyof StorefrontTextTranslations]: string } = {};
+  for (const lang of GUEST_LANGUAGES) {
+    if (lang === 'en') continue;
+    const t = textOrNull(r[lang], max, multiline);
+    if (t) out[lang] = t;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** `languages` read leniently: known languages only, deduplicated, at least one; `default` among them. */
+export function resolveStorefrontLanguages(raw: unknown): StorefrontLanguages {
+  const r = obj(raw);
+  const offered = GUEST_LANGUAGES.filter((l) => Array.isArray(r.offered) && (r.offered as unknown[]).includes(l));
+  if (!offered.length) return DEFAULT_STOREFRONT_SETTINGS.languages;
+  const def = oneOf(r.default, offered, offered[0]);
+  return { offered, default: def };
+}
+
 /** Cloudinary folder of guest page covers; each business uploads under its own sub-folder. */
 export const STOREFRONT_COVER_FOLDER = 'storefront-covers';
 
@@ -545,6 +604,7 @@ export function resolveStorefrontSettings(raw: unknown): StorefrontSettings {
   const annSurfaces = Array.isArray(a.surfaces)
     ? STOREFRONT_SURFACES.filter((s) => (a.surfaces as unknown[]).includes(s))
     : [...STOREFRONT_SURFACES];
+  const annTranslations = resolveTextTranslations(a.translations, STOREFRONT_LIMITS.announcement);
   const announcement: StorefrontAnnouncement | null = annText
     ? {
         text: annText,
@@ -552,6 +612,7 @@ export function resolveStorefrontSettings(raw: unknown): StorefrontSettings {
         startsAt: storefrontDay(a.startsAt),
         endsAt: storefrontDay(a.endsAt),
         surfaces: annSurfaces,
+        ...(annTranslations && { translations: annTranslations }),
       }
     : null;
 
@@ -580,6 +641,12 @@ export function resolveStorefrontSettings(raw: unknown): StorefrontSettings {
       ),
     ),
   ].slice(0, STOREFRONT_LIMITS.featured);
+  const featuredTitle = textOrNull(f.title, STOREFRONT_LIMITS.featuredTitle);
+  const titleTranslations = resolveTextTranslations(f.titleTranslations, STOREFRONT_LIMITS.featuredTitle);
+  const about = textOrNull(r.about, STOREFRONT_LIMITS.about, true);
+  const aboutTranslations = about
+    ? resolveTextTranslations(r.aboutTranslations, STOREFRONT_LIMITS.about, true)
+    : undefined;
   const sf = obj(r.surfaces);
   const toggles = (s: StorefrontSurface): StorefrontSurfaceToggles => {
     const t = obj(sf[s]);
@@ -606,7 +673,8 @@ export function resolveStorefrontSettings(raw: unknown): StorefrontSettings {
       alt: coverUrl ? (textOrNull(cover.alt, STOREFRONT_LIMITS.coverAlt) ?? '') : '',
     },
     announcement,
-    about: textOrNull(r.about, STOREFRONT_LIMITS.about, true),
+    about,
+    ...(aboutTranslations && { aboutTranslations }),
     contactVisibility: {
       phone: boolOr(cv.phone, d.contactVisibility.phone),
       email: boolOr(cv.email, d.contactVisibility.email),
@@ -616,8 +684,13 @@ export function resolveStorefrontSettings(raw: unknown): StorefrontSettings {
     },
     social,
     links,
-    featured: { title: textOrNull(f.title, STOREFRONT_LIMITS.featuredTitle), itemIds },
+    featured: {
+      title: featuredTitle,
+      itemIds,
+      ...(featuredTitle && titleTranslations && { titleTranslations }),
+    },
     surfaces: { online: toggles('online'), table: toggles('table') },
+    languages: resolveStorefrontLanguages(r.languages),
   };
 }
 
@@ -636,9 +709,17 @@ export interface PublicStorefront {
   /** Null when unset or hidden on this surface. */
   readonly cover: { readonly url: string; readonly alt: string } | null;
   /** Null when unset, hidden here or outside its day window. */
-  readonly announcement: { readonly id: string; readonly text: string; readonly link: string | null } | null;
+  readonly announcement: {
+    readonly id: string;
+    readonly text: string;
+    readonly link: string | null;
+    /** The text in Hindi / Marathi; the page picks the guest's language, else `text`. */
+    readonly translations?: StorefrontTextTranslations;
+  } | null;
   /** `about`, else the business description. */
   readonly about: string | null;
+  /** The owner's `about` in Hindi / Marathi (never the business description's). */
+  readonly aboutTranslations?: StorefrontTextTranslations;
   /** Only the fields the owner shows (the business's own, never guest data). */
   readonly contact: {
     readonly phone?: string;
@@ -662,7 +743,11 @@ export interface PublicStorefront {
    * page shows only ids present in the menu it loaded, which is itself
    * filtered to what is on sale, so a deleted or hidden dish drops out.
    */
-  readonly featured: { readonly title: string | null; readonly itemIds: readonly string[] } | null;
+  readonly featured: {
+    readonly title: string | null;
+    readonly itemIds: readonly string[];
+    readonly titleTranslations?: StorefrontTextTranslations;
+  } | null;
   /**
    * Show a recommended row at all on this surface (`surfaces.*.featured`):
    * the owner's picks when set, else the page's suggestions. False hides the
@@ -678,6 +763,8 @@ export interface PublicStorefront {
    * publish by default, so an untouched business looks exactly as before.
    */
   readonly configured: boolean;
+  /** The languages guests may pick, and the one they get by default (i18n PR 4). */
+  readonly languages: StorefrontLanguages;
 }
 
 /** The business columns the projection reads (all already in the public selects). */
@@ -766,7 +853,14 @@ export function projectStorefront(
     const today = storefrontToday(now, business.timezone);
     const started = !a.startsAt || a.startsAt <= today;
     const notEnded = !a.endsAt || a.endsAt >= today;
-    if (started && notEnded) announcement = { id: announcementId(a.text, a.link), text: a.text, link: a.link };
+    if (started && notEnded) {
+      announcement = {
+        id: announcementId(a.text, a.link),
+        text: a.text,
+        link: a.link,
+        ...(a.translations && { translations: a.translations }),
+      };
+    }
   }
 
   const c = obj(business.contact);
@@ -799,22 +893,32 @@ export function projectStorefront(
     cover: toggles.cover && s.cover.url ? { url: s.cover.url, alt: s.cover.alt } : null,
     announcement,
     about: s.about ?? (cleanGuestText(business.description, { multiline: true }) || null),
+    ...(s.about && s.aboutTranslations && { aboutTranslations: s.aboutTranslations }),
     contact,
     showHours: v.hours,
     social: SOCIAL_PLATFORMS.filter((p) => s.social[p]).map((p) => ({ platform: p, url: s.social[p] as string })),
     links: s.links,
-    featured: toggles.featured && s.featured.itemIds.length ? { title: s.featured.title, itemIds: s.featured.itemIds } : null,
+    featured:
+      toggles.featured && s.featured.itemIds.length
+        ? {
+            title: s.featured.title,
+            itemIds: s.featured.itemIds,
+            ...(s.featured.titleTranslations && { titleTranslations: s.featured.titleTranslations }),
+          }
+        : null,
     recommended: toggles.featured,
     quickActions: toggles.quickActions,
     poweredBy: !STOREFRONT_PLAN_POLICY.poweredByRemovable,
     configured: !!settings.storefront && typeof settings.storefront === 'object' && !Array.isArray(settings.storefront),
+    languages: s.languages,
   };
 }
 
-/** The theme-only slice (the guest privacy page). */
+/** The theme-only slice (the guest privacy page), plus the guest languages (i18n PR 4). */
 export function projectStorefrontTheme(
   business: StorefrontBusinessSource,
   accentFor: (hex: string, base: BusinessPalette) => AccentTokens | null,
-): Pick<PublicStorefront, 'theme'> {
-  return { theme: projectStorefront(business, 'online', new Date(0), accentFor).theme };
+): Pick<PublicStorefront, 'theme' | 'languages'> {
+  const p = projectStorefront(business, 'online', new Date(0), accentFor);
+  return { theme: p.theme, languages: p.languages };
 }

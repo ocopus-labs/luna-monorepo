@@ -150,7 +150,8 @@ test('staff "Copy tracking link" opens a working waitlist tracker with no name o
   expect(res?.headers()['x-robots-tag']).toBe('noindex');
   expect(res?.headers()['cache-control']).toContain('no-store');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('You’re next');
-  await expect(page.getByText('Chai Point')).toBeVisible();
+  // The business line (the guest notice's links also name it, for screen readers).
+  await expect(page.getByRole('paragraph').filter({ hasText: /^Chai Point$/ })).toBeVisible();
   await expect(page.getByText(/Joined \d{1,2}:\d{2} [ap]m/)).toBeVisible();
   await expect(page.getByText('Ravi')).toHaveCount(0);
   await expect(page.getByText(/nuts/)).toHaveCount(0);

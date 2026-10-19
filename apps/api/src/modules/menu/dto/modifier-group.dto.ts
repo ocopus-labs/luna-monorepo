@@ -20,6 +20,7 @@ import {
   CATALOG_PRICE_RULES,
   IsMoneyPrecision,
 } from './menu-item.dto';
+import { MenuNameTranslationsDto } from './menu-translations.dto';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -61,6 +62,12 @@ export class ModifierGroupOptionDto {
   @IsNumber()
   @IsOptional()
   sortOrder?: number;
+
+  /** The name in Hindi / Marathi (i18n PR 4); `null` removes it. */
+  @ValidateNested()
+  @Type(() => MenuNameTranslationsDto)
+  @IsOptional()
+  translations?: MenuNameTranslationsDto | null;
 }
 
 export class CreateModifierGroupDto {
@@ -98,6 +105,12 @@ export class CreateModifierGroupDto {
   @IsNumber()
   @IsOptional()
   sortOrder?: number;
+
+  /** The name in Hindi / Marathi (i18n PR 4); `null` removes it. */
+  @ValidateNested()
+  @Type(() => MenuNameTranslationsDto)
+  @IsOptional()
+  translations?: MenuNameTranslationsDto | null;
 }
 
 /**
@@ -142,4 +155,10 @@ export class UpdateModifierGroupDto {
   @ValidateIf(present)
   @IsNumber()
   sortOrder?: number;
+
+  /** The name in Hindi / Marathi (i18n PR 4); `null` removes it. */
+  @ValidateNested()
+  @Type(() => MenuNameTranslationsDto)
+  @IsOptional()
+  translations?: MenuNameTranslationsDto | null;
 }

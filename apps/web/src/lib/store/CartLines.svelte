@@ -1,7 +1,10 @@
 <script lang="ts">
   import { Button, QuantityStepper, cn } from '@ocopus/ui';
-  import { displayUnitPrice, lineOptionsText } from '@ocopus/client-core';
+  import { displayUnitPrice } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import VegMark from '$lib/catalog/VegMark.svelte';
+  import { i18n } from '$lib/i18n/locale.svelte';
+  import { cartLineName, cartLineOptions } from './menu-text';
   import type { CartState } from './cart-state.svelte';
   import { money } from './customer.svelte';
 
@@ -26,13 +29,13 @@
     if (!issue) return null;
     switch (issue.kind) {
       case 'removed':
-        return 'No longer on the menu. Remove it to continue.';
+        return m.store_line_removed();
       case 'sold-out':
-        return 'Sold out right now. Remove it to continue.';
+        return m.store_line_sold_out();
       case 'options-changed':
-        return 'An option you chose is no longer available. Remove it and add it again.';
+        return m.store_line_options_changed();
       case 'price-changed':
-        return `The price is now ${money(issue.price, currency)} each.`;
+        return m.store_line_price_changed({ price: money(issue.price, currency) });
     }
   }
 </script>
@@ -41,15 +44,17 @@
   {#each cart.cart.lines as line, index (line.key)}
     {@const issue = issueText(line.key)}
     {@const quoted = cart.quote?.lines.find((l) => l.index === index)}
+    {@const name = cartLineName(line, cart.index, i18n.locale)}
+    {@const options = cartLineOptions(line, cart.index, i18n.locale)}
     {@const priceChanged =
       cart.issues[line.key]?.kind === 'price-changed' && !cart.lineErrors[line.key]}
     <li class={cn('flex flex-col gap-2', compact ? 'py-3' : 'py-4')}>
       <div class="flex items-start gap-3">
         <VegMark veg={line.veg} class="mt-1" />
         <div class="min-w-0 flex-1">
-          <p class="text-[0.9375rem] leading-snug font-medium text-pretty">{line.name}</p>
-          {#if lineOptionsText(line)}
-            <p class="mt-0.5 text-sm leading-5 text-muted-foreground">{lineOptionsText(line)}</p>
+          <p class="text-[0.9375rem] leading-snug font-medium text-pretty">{name}</p>
+          {#if options}
+            <p class="mt-0.5 text-sm leading-5 text-muted-foreground">{options}</p>
           {/if}
           {#if line.specialInstructions}
             <p class="mt-0.5 text-sm text-muted-foreground italic">“{line.specialInstructions}”</p>
@@ -67,7 +72,7 @@
       <div class="flex items-center justify-between gap-3 pl-6">
         <QuantityStepper
           value={line.quantity}
-          label={`Quantity of ${line.name}`}
+          label={m.store_line_quantity({ name })}
           min={0}
           max={50}
           size="compact"
@@ -93,11 +98,11 @@
               class="px-0"
               onclick={() => cart.acknowledge(line.key)}
             >
-              OK
+              {m.store_line_ok()}
             </Button>
           {:else}
             <Button variant="link" size="sm" class="px-0" onclick={() => cart.remove(line.key)}>
-              Remove
+              {m.store_line_remove()}
             </Button>
           {/if}
         </div>

@@ -715,3 +715,96 @@ describe('StorefrontService.resetBranding (GC4 takedown)', () => {
     ).rejects.toThrow('Business not found');
   });
 });
+
+describe('StorefrontService: guest languages and owner text in hi/mr (i18n PR 4)', () => {
+  it('stores the offered languages and the default; English only until set', async () => {
+    const { service, stored } = setup();
+    const before = await service.get('r-1');
+    expect(before.settings.languages).toEqual({ offered: ['en'], default: 'en' });
+    const res = await service.update(
+      'r-1',
+      dto({ languages: { offered: ['mr', 'en'], default: 'mr' } }),
+      actor,
+    );
+    expect((stored().storefront as any).languages).toEqual({
+      offered: ['en', 'mr'],
+      default: 'mr',
+    });
+    expect(res.settings.languages).toEqual({ offered: ['en', 'mr'], default: 'mr' });
+  });
+
+  it('refuses a default that is not offered', async () => {
+    const { service, tx } = setup();
+    await expect(
+      service.update(
+        'r-1',
+        dto({ languages: { offered: ['en', 'hi'], default: 'mr' } }),
+        actor,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.restaurant.update).not.toHaveBeenCalled();
+  });
+
+  it('cleans and stores the announcement, about and featured title in hi/mr', async () => {
+    const { service, stored } = setup();
+    const res = await service.update(
+      'r-1',
+      dto({
+        announcement: {
+          text: 'Diwali thali',
+          link: null,
+          startsAt: null,
+          endsAt: null,
+          surfaces: ['online', 'table'],
+          translations: { hi: 'दिवाली थाली‮', mr: '   ' },
+        },
+        about: 'Family kitchen',
+        aboutTranslations: { mr: 'घरगुती स्वयंपाकघर\n\n\nसन 1998 पासून' },
+        featured: { title: 'Picks', itemIds: ['i1'], titleTranslations: { hi: 'ख़ास' } },
+      }),
+      actor,
+    );
+    const sf = stored().storefront as any;
+    expect(sf.announcement.translations).toEqual({ hi: 'दिवाली थाली' });
+    expect(sf.aboutTranslations).toEqual({ mr: 'घरगुती स्वयंपाकघर\n\nसन 1998 पासून' });
+    expect(sf.featured.titleTranslations).toEqual({ hi: 'ख़ास' });
+    expect(res.settings.aboutTranslations).toEqual(sf.aboutTranslations);
+  });
+
+  it('drops the about translations when the about text is cleared', async () => {
+    const { service, stored } = setup({
+      settings: { storefront: { about: 'x', aboutTranslations: { hi: 'य' } } },
+    });
+    await service.update('r-1', dto({ about: null }), actor);
+    expect((stored().storefront as any).aboutTranslations).toBeUndefined();
+  });
+
+  it('a platform takedown clears the owner text in every language', async () => {
+    const { service, stored } = setup({
+      settings: {
+        storefront: {
+          about: 'Some text',
+          aboutTranslations: { hi: 'कुछ' },
+          announcement: { text: 'x', surfaces: ['online'], translations: { mr: 'य' } },
+          featured: { title: 'Free', itemIds: ['i1'], titleTranslations: { hi: 'मुफ़्त' } },
+          languages: { offered: ['en', 'hi'], default: 'hi' },
+        },
+      },
+    });
+    await service.resetBranding('r-1', 'admin-1', jest.fn());
+    const sf = stored().storefront as any;
+    expect(sf.aboutTranslations).toBeUndefined();
+    expect(sf.announcement).toBeNull();
+    expect(sf.featured).toEqual({ title: null, itemIds: ['i1'] });
+    // Not free text: the language choice stays.
+    expect(sf.languages).toEqual({ offered: ['en', 'hi'], default: 'hi' });
+  });
+});
+
+describe('StorefrontService: about translations need an about text (i18n PR 4)', () => {
+  it('drops translations sent without any about text', async () => {
+    const { service, stored } = setup();
+    await service.update('r-1', dto({ aboutTranslations: { hi: 'परिचय' } }), actor);
+    expect((stored().storefront as any).aboutTranslations).toBeUndefined();
+  });
+});

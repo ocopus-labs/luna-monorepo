@@ -1,4 +1,6 @@
 <script lang="ts">
+  import LanguageName from '$lib/i18n/LanguageName.svelte';
+  import { slot } from '$lib/i18n/rich';
   import '$lib/store/guest-fonts.css';
   import { onMount } from 'svelte';
   import {
@@ -25,8 +27,10 @@
     SOCIAL_PLATFORMS,
     STOREFRONT_FONTS,
     STOREFRONT_LINK_KINDS,
+    GUEST_LANGUAGES,
     STOREFRONT_SURFACES,
     storefrontToday,
+    type GuestLanguage,
     type SocialPlatform,
     type StorefrontSurface,
   } from '@ocopus/domain/browser';
@@ -50,6 +54,7 @@
     toast,
   } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
+  import { LOCALE_NAMES } from '@ocopus/i18n';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import { absoluteGuestLink } from '$lib/guest-host';
@@ -202,6 +207,21 @@
   const fe = $derived(form.visibleErrors);
   const err = (key: string): string | undefined => fe[key] ?? (touched[key] ? live[key] : undefined);
   const leave = (key: string) => () => (touched = { ...touched, [key]: true });
+
+  // i18n PR 4: owner text gets a field per offered language besides English.
+  const translatedLangs = $derived(
+    (form.draft?.languages.offered ?? []).filter((l): l is 'hi' | 'mr' => l !== 'en'),
+  );
+  function toggleLanguage(lang: GuestLanguage, on: boolean) {
+    const d = form.draft;
+    if (!d) return;
+    const offered = GUEST_LANGUAGES.filter((l) => (l === lang ? on : d.languages.offered.includes(l)));
+    if (offered.length === 0) return;
+    d.languages = {
+      offered,
+      default: offered.includes(d.languages.default) ? d.languages.default : (offered[0] ?? 'en'),
+    };
+  }
 
   const sources = $derived(view.data?.sources ?? null);
   const base = $derived(form.draft ? guestBase(form.draft, business.data?.palette) : 'luna');
@@ -685,6 +705,48 @@
         </fieldset>
       </SettingsBlock>
 
+      <!-- Languages (i18n PR 4) -->
+      <SettingsBlock
+        id="languages"
+        title={m.settings_guest_languages()}
+        description={m.settings_guest_languages_lead()}
+        stacked
+      >
+        <fieldset
+          class="flex flex-col gap-2"
+          data-testid="guest-languages"
+          aria-describedby={err('languages') ? 'guest-languages-error' : undefined}
+        >
+          <legend class="mb-1 text-sm font-medium">{m.settings_guest_languages_offered()}</legend>
+          {#each GUEST_LANGUAGES as lang (lang)}
+            {@const on = d.languages.offered.includes(lang)}
+            <Field.Root orientation="horizontal" disabled={ro || (on && d.languages.offered.length === 1)} class="items-center gap-3">
+              <Checkbox
+                checked={on}
+                onCheckedChange={(v) => toggleLanguage(lang, v === true)}
+                disabled={ro || (on && d.languages.offered.length === 1)}
+                data-testid="guest-language-{lang}"
+              />
+              <Field.Label class="font-normal"><span lang={lang}>{LOCALE_NAMES[lang].native}</span></Field.Label>
+            </Field.Root>
+          {/each}
+          {#if err('languages')}<p id="guest-languages-error" class="text-sm text-destructive" role="alert">{m.settings_guest_languages_min()}</p>{/if}
+        </fieldset>
+        {#if d.languages.offered.length > 1}
+          <Field.Root disabled={ro}>
+            <Field.Label>{m.settings_guest_languages_default()}</Field.Label>
+            <RadioGroup
+              options={d.languages.offered.map((l) => ({ value: l, label: LOCALE_NAMES[l].native, lang: l }))}
+              value={d.languages.default}
+              onValueChange={(v) => (d.languages = { ...d.languages, default: v as GuestLanguage })}
+              disabled={ro}
+            />
+            <Field.Description>{m.settings_guest_languages_default_hint()}</Field.Description>
+          </Field.Root>
+        {/if}
+        <p class="text-sm text-muted-foreground">{m.settings_guest_languages_names_hint()}</p>
+      </SettingsBlock>
+
       <!-- 3. Announcement -->
       <SettingsBlock
         id="announcement"
@@ -704,6 +766,20 @@
           <Field.Error message={err('announcement.text')} />
         </Field.Root>
         {#if d.announcement.text.trim()}
+        {#each translatedLangs as locale (locale)}
+          <Field.Root disabled={ro}>
+            <Field.Label><LanguageName text={m.settings_guest_announce_in({ language: slot('language') })} {locale} /></Field.Label>
+            <Textarea
+              lang={locale}
+              bind:value={d.announcement.translations[locale]}
+              maxlength={LIMITS.announcement}
+              rows={2}
+              placeholder={d.announcement.text}
+              disabled={ro}
+            />
+            <Field.Description>{m.settings_guest_translation_hint()}</Field.Description>
+          </Field.Root>
+        {/each}
           {@const annLink = externalPreview(d.announcement.link, blockedHosts)}
           <Field.Root invalid={!!err('announcement.link')} disabled={ro}>
             <Field.Label>{m.settings_guest_announce_link()}</Field.Label>
@@ -774,7 +850,14 @@
                 variant="ghost"
                 size="sm"
                 onclick={() =>
-                  (d.announcement = { text: '', link: '', startsAt: '', endsAt: '', surfaces: [...STOREFRONT_SURFACES] })}
+                  (d.announcement = {
+                    text: '',
+                    link: '',
+                    startsAt: '',
+                    endsAt: '',
+                    surfaces: [...STOREFRONT_SURFACES],
+                    translations: { hi: '', mr: '' },
+                  })}
               >
                 {m.settings_guest_announce_clear()}
               </Button>
@@ -797,6 +880,22 @@
           <Field.Description>{m.settings_guest_about_hint()}</Field.Description>
           <Field.Error message={err('about')} />
         </Field.Root>
+        {#if d.about.trim()}
+        {#each translatedLangs as locale (locale)}
+          <Field.Root disabled={ro}>
+            <Field.Label><LanguageName text={m.settings_guest_about_in({ language: slot('language') })} {locale} /></Field.Label>
+            <Textarea
+              lang={locale}
+              bind:value={d.aboutTranslations[locale]}
+              maxlength={LIMITS.about}
+              rows={3}
+              placeholder={d.about}
+              disabled={ro}
+            />
+            <Field.Description>{m.settings_guest_translation_hint()}</Field.Description>
+          </Field.Root>
+        {/each}
+        {/if}
 
         <fieldset>
           <legend class="mb-2 text-sm font-medium">{m.settings_guest_contact_show()}</legend>
@@ -951,6 +1050,21 @@
           />
           <Field.Error message={err('featuredTitle')} />
         </Field.Root>
+        {#if d.featuredTitle.trim()}
+        {#each translatedLangs as locale (locale)}
+          <Field.Root disabled={ro}>
+            <Field.Label><LanguageName text={m.settings_guest_featured_title_in({ language: slot('language') })} {locale} /></Field.Label>
+            <Input
+              lang={locale}
+              bind:value={d.featuredTitleTranslations[locale]}
+              maxlength={LIMITS.featuredTitle}
+              placeholder={d.featuredTitle}
+              disabled={ro}
+            />
+            <Field.Description>{m.settings_guest_translation_hint()}</Field.Description>
+          </Field.Root>
+        {/each}
+        {/if}
         <fieldset class="flex flex-col gap-2">
           <legend class="mb-1 text-sm font-medium">{m.settings_guest_featured_show()}</legend>
           {#each STOREFRONT_SURFACES as s (s)}

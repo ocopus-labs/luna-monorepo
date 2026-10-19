@@ -11,6 +11,7 @@ import {
   LOCALE_COOKIE,
   PENDING_LOCALE_KEY,
   USER_LOCALE_KEY,
+  guestLocaleCookie,
   localeCookie,
 } from './keys';
 
@@ -33,6 +34,12 @@ import {
 interface LocaleState {
   device: LunaLocale | null;
   user: LunaLocale | null;
+  /**
+   * On a guest page (i18n PR 4): the guest's language, which beats the
+   * device and the signed-in person (a diner's phone is nobody's staff
+   * device). Null on every staff screen.
+   */
+  guest: LunaLocale | null;
   locale: LunaLocale;
 }
 
@@ -57,13 +64,13 @@ function write(key: string, value: LunaLocale | null): void {
 }
 
 function initial(): LocaleState {
-  if (!browser) return { device: null, user: null, locale: BASE_LOCALE };
+  if (!browser) return { device: null, user: null, guest: null, locale: BASE_LOCALE };
   const device = read(DEVICE_LOCALE_KEY);
   const user = read(USER_LOCALE_KEY);
   // What the first paint used (the server's cookie, or the SPA bootstrap), so
   // hydration renders the same words; `start()` then applies the chain.
   const painted = toLunaLocale(document.documentElement.lang);
-  return { device, user, locale: painted ?? resolveLocale({ device, user }) };
+  return { device, user, guest: null, locale: painted ?? resolveLocale({ device, user }) };
 }
 
 const state = $state<LocaleState>(initial());
@@ -74,11 +81,13 @@ const state = $state<LocaleState>(initial());
 if (browser) overwriteGetLocale(() => state.locale);
 
 function apply(): void {
-  const next = resolveLocale({ device: state.device, user: state.user });
+  const next = state.guest ?? resolveLocale({ device: state.device, user: state.user });
   if (state.locale !== next) state.locale = next;
   if (!browser) return;
   document.documentElement.lang = next;
-  document.cookie = localeCookie(next, location.protocol === 'https:');
+  // A guest's choice has its own cookie (`chooseGuest`); the staff cookie
+  // keeps the staff language.
+  if (!state.guest) document.cookie = localeCookie(next, location.protocol === 'https:');
 }
 
 export const i18n = {
@@ -134,6 +143,41 @@ export const i18n = {
   setDeviceOverride(locale: LunaLocale | null): void {
     state.device = locale;
     write(DEVICE_LOCALE_KEY, locale);
+    apply();
+  },
+
+  /** On a guest page: the guest's language (null = not on a guest page). */
+  get guestLocale(): LunaLocale | null {
+    return state.guest;
+  },
+
+  /**
+   * A guest page opened (or its data changed): render in the language its
+   * server load chose (`adoptGuestLocale`), the same as the first paint.
+   * Browser only; the server keeps Paraglide's per-request locale.
+   */
+  enterGuest(locale: LunaLocale): void {
+    if (!browser) return;
+    state.guest = locale;
+    apply();
+  },
+
+  /** Back to a staff screen: the device / person chain again. */
+  leaveGuest(): void {
+    if (!browser || state.guest === null) return;
+    state.guest = null;
+    apply();
+  },
+
+  /**
+   * The guest picked a language in the store header: applies at once (no
+   * reload; messages and menu names re-render) and is remembered on this
+   * device for the next guest page load.
+   */
+  chooseGuest(locale: LunaLocale): void {
+    if (!browser) return;
+    state.guest = locale;
+    document.cookie = guestLocaleCookie(locale, location.protocol === 'https:');
     apply();
   },
 };

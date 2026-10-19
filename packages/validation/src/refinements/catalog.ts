@@ -103,6 +103,31 @@ const name = (max: number, what: string) =>
     .min(1, `Enter ${what}.`)
     .max(max, `Keep ${what} to ${max} characters.`);
 
+// ── Names in other languages (i18n PR 4) ───────────────────────────────
+
+/** A translated name or description: optional (blank = the stored English shows), capped. */
+const translated = (max: number, what: string) =>
+  z.string().trim().max(max, `Keep ${what} to ${max} characters.`);
+
+/** `{ hi: { name, description }, mr: { … } }` on items and categories; blanks are fine. */
+export const menuTextTranslationsDraftSchema = (nameMax: number, descriptionMax: number) =>
+  z
+    .object({
+      hi: z.object({ name: translated(nameMax, 'the name'), description: translated(descriptionMax, 'the description') }),
+      mr: z.object({ name: translated(nameMax, 'the name'), description: translated(descriptionMax, 'the description') }),
+    })
+    .partial();
+export type MenuTextTranslationsDraft = z.input<ReturnType<typeof menuTextTranslationsDraftSchema>>;
+
+/** `{ hi, mr }` names on modifier groups and options. */
+export const menuNameTranslationsDraftSchema = z
+  .object({
+    hi: translated(CATALOG_LIMITS.optionName, 'the name'),
+    mr: translated(CATALOG_LIMITS.optionName, 'the name'),
+  })
+  .partial();
+export type MenuNameTranslationsDraft = z.input<typeof menuNameTranslationsDraftSchema>;
+
 // ── Item modifiers (per item) ───────────────────────────────────────────
 
 export const optionDraftSchema = z.object({
@@ -111,6 +136,8 @@ export const optionDraftSchema = z.object({
   name: name(CATALOG_LIMITS.optionName, 'an option name'),
   price: moneyString({ label: 'a price (0 for free)' }),
   isDefault: z.boolean(),
+  /** i18n PR 4: the option's name in Hindi / Marathi. */
+  translations: menuNameTranslationsDraftSchema.optional(),
 });
 export type OptionDraft = z.input<typeof optionDraftSchema>;
 
@@ -202,6 +229,11 @@ export function menuItemDraftSchema(options: { minorDigits?: number; itemId?: st
       modifierGroupIds: z
         .array(z.string().min(1))
         .max(CATALOG_LIMITS.linkedGroups, 'Link at most 50 groups.'),
+      /** i18n PR 4: the name and description in Hindi / Marathi. */
+      translations: menuTextTranslationsDraftSchema(
+        CATALOG_LIMITS.itemName,
+        CATALOG_LIMITS.itemDescription,
+      ).optional(),
     })
     .superRefine((item, ctx) => {
       if (!item.isCombo) return;
@@ -242,6 +274,11 @@ export const categoryDraftSchema = z.object({
     .max(CATALOG_LIMITS.categoryDescription, 'Keep the description to 200 characters.'),
   isActive: z.boolean(),
   requiresKitchen: z.boolean(),
+  /** i18n PR 4: the name and description in Hindi / Marathi. */
+  translations: menuTextTranslationsDraftSchema(
+    CATALOG_LIMITS.categoryName,
+    CATALOG_LIMITS.categoryDescription,
+  ).optional(),
 });
 export type CategoryDraft = z.input<typeof categoryDraftSchema>;
 
@@ -258,6 +295,8 @@ export const modifierGroupDraftSchema = z
       .array(optionDraftSchema)
       .min(1, 'Add at least one option.')
       .max(CATALOG_LIMITS.options),
+    /** i18n PR 4: the group's name in Hindi / Marathi. */
+    translations: menuNameTranslationsDraftSchema.optional(),
   })
   .superRefine((g, ctx) => {
     const count = g.options.length;

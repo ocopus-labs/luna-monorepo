@@ -1,7 +1,9 @@
 <script lang="ts">
   import { Icon, IconButton } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
-  import { announcementCookieName, announcementDismissed } from './announcement';
+  import type { StorefrontTextTranslations } from '@ocopus/domain/browser';
+  import { i18n } from '$lib/i18n/locale.svelte';
+  import { announcementCookieName, announcementDismissed, ownerText } from './announcement';
 
   /**
    * The owner's one announcement ("Live music Fri 8 pm"; plan §4.12, §7.1):
@@ -12,7 +14,13 @@
    * region rather than a live region.
    */
   interface Props {
-    announcement: { id: string; text: string; link: string | null } | null;
+    announcement: {
+      id: string;
+      text: string;
+      link: string | null;
+      /** The owner's text in Hindi / Marathi (i18n PR 4). */
+      translations?: StorefrontTextTranslations;
+    } | null;
     slug: string;
     /** The id this device dismissed (the server read its cookie). */
     dismissed: string | null;
@@ -44,7 +52,7 @@
   >
     <Icon name="info" class="mt-2.5 text-muted-foreground" />
     <p class="min-w-0 flex-1 py-2 leading-6 text-pretty">
-      {shown.text}
+      {ownerText(shown.text, shown.translations, i18n.locale)}
       {#if shown.link}
         <a
           href={shown.link}

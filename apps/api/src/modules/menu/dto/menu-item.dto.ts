@@ -21,6 +21,10 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
+import {
+  MenuNameTranslationsDto,
+  MenuTextTranslationsDto,
+} from './menu-translations.dto';
 
 /**
  * Money on the catalog: a finite number with at most two decimals (the INR
@@ -98,6 +102,12 @@ export class MenuItemModifierDto {
 
   @IsNumber()
   sortOrder: number;
+
+  /** The name in Hindi / Marathi (i18n PR 4); `null` removes it. */
+  @ValidateNested()
+  @Type(() => MenuNameTranslationsDto)
+  @IsOptional()
+  translations?: MenuNameTranslationsDto | null;
 }
 
 export class MenuItemModifiersDto {
@@ -178,6 +188,15 @@ export class MenuItemOptionalFieldsDto {
   @IsOptional()
   @MaxLength(500)
   description?: string | null;
+
+  /**
+   * The name and description in Hindi / Marathi (i18n PR 4). Replaces the
+   * whole set; `null` removes it. Untranslated = the stored name shows.
+   */
+  @ValidateNested()
+  @Type(() => MenuTextTranslationsDto)
+  @IsOptional()
+  translations?: MenuTextTranslationsDto | null;
 
   /**
    * An https URL (or a `data:` image, uploaded server-side). `null` removes

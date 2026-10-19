@@ -15,6 +15,7 @@ import {
   type PolicyClient,
 } from '@ocopus/client-core';
 import { END_CUSTOMER_NOTICE_VERSION } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
 import { goToMaintenance } from '$lib/display/public-client';
 import { guestApiBase } from '$lib/guest-host';
 
@@ -57,7 +58,7 @@ export function storeClient(): PolicyClient {
     // A random per-browser id for QR limits and spam blocks (BE-OO-27).
     headers: { 'x-device-id': storeDeviceId(browserStorage()) },
     onUnauthorized: () => {
-      if (customer.user) customer.signInReason = 'Your session ended. Sign in again to carry on.';
+      if (customer.user) customer.signInReason = m.store_signin_session_ended();
       customer.user = null;
       customer.signInOpen = true;
     },

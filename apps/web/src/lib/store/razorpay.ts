@@ -1,3 +1,4 @@
+import { m } from '@ocopus/i18n/messages';
 import { ApiError } from '@ocopus/client-core';
 
 /**
@@ -65,7 +66,7 @@ export async function payWithRazorpay(opts: {
   } catch {
     return {
       kind: 'failed',
-      message: 'The payment window didn’t load. Check your connection and try again.',
+      message: m.store_pay_window_failed(),
     };
   }
   const accent = getComputedStyle(document.documentElement)
@@ -90,9 +91,7 @@ export async function payWithRazorpay(opts: {
       handler: (response: RazorpayResponse) => done({ kind: 'paid', response }),
       modal: { ondismiss: () => done({ kind: 'dismissed' }) },
     });
-    rzp.on('payment.failed', () =>
-      done({ kind: 'failed', message: 'Your payment didn’t go through. Nothing was charged.' }),
-    );
+    rzp.on('payment.failed', () => done({ kind: 'failed', message: m.store_pay_failed() }));
     rzp.open();
   });
 }

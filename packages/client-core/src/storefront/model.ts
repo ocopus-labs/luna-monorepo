@@ -10,7 +10,13 @@
 import {
   DEFAULT_BUSINESS_PALETTE,
   isCheckoutMethodAccepted,
+  menuNameTranslations,
+  normaliseMenuTranslations,
   orderCallNumber,
+  resolveStorefrontLanguages,
+  type MenuNameTranslations,
+  type MenuTextTranslations,
+  type StorefrontLanguages,
 } from '@ocopus/domain/browser';
 import {
   parseGuestWeekHours,
@@ -44,6 +50,8 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 export interface MenuOptionChoice {
   readonly id: string;
   readonly name: string;
+  /** i18n PR 4: the option's name in Hindi / Marathi (`localizedMenuName`). */
+  readonly translations?: MenuNameTranslations;
   readonly price: number;
   readonly isAvailable: boolean;
   readonly isDefault: boolean;
@@ -53,7 +61,10 @@ export interface MenuOptionChoice {
 export interface MenuOptionGroup {
   /** `size` / `spice` / `addons` for the item's own options; else the library group id. */
   readonly id: string;
+  /** The library group's name; the item's own blocks (`size`/`spice`/`addons`) are named by the page. */
   readonly name: string;
+  /** i18n PR 4: a library group's name in Hindi / Marathi. */
+  readonly translations?: MenuNameTranslations;
   /** Which request slot the picks go to (library groups submit as add-ons). */
   readonly slot: 'size' | 'spiceLevel' | 'addOns';
   readonly min: number;
@@ -66,6 +77,8 @@ export interface MenuItem {
   readonly categoryId: string;
   readonly name: string;
   readonly description: string;
+  /** i18n PR 4: the name and description in Hindi / Marathi; the page falls back to the stored ones. */
+  readonly translations?: MenuTextTranslations;
   readonly price: number;
   readonly image: string | null;
   /** `true` veg, `false` non-veg, `null` unmarked. */
@@ -83,6 +96,8 @@ export interface StoreMenuCategory {
   readonly id: string;
   readonly name: string;
   readonly description: string;
+  /** i18n PR 4: the name and description in Hindi / Marathi. */
+  readonly translations?: MenuTextTranslations;
   readonly items: readonly MenuItem[];
 }
 
@@ -94,15 +109,23 @@ function parseChoices(list: unknown): MenuOptionChoice[] {
   return arr(list)
     .map((o) => {
       const r = obj(o);
+      const translations = menuNameTranslations(r.translations);
       return {
         id: str(r.id),
         name: str(r.name),
         price: num(r.price),
         isAvailable: r.isAvailable !== false,
         isDefault: bool(r.isDefault),
+        ...(translations && { translations }),
       };
     })
     .filter((o) => o.id && o.name);
+}
+
+/** Tenant JSON → translations, or nothing (never a shape the page didn't check). */
+function textTranslations(raw: unknown): { translations?: MenuTextTranslations } {
+  const translations = normaliseMenuTranslations(raw, { description: true });
+  return translations ? { translations } : {};
 }
 
 function parseGroups(item: Json): MenuOptionGroup[] {
@@ -142,9 +165,11 @@ function parseGroups(item: Json): MenuOptionGroup[] {
     const multi = bool(r.multiSelect);
     const min = num(r.minSelections, required ? 1 : 0);
     const max = num(r.maxSelections, multi ? options.length : 1);
+    const translations = menuNameTranslations(r.translations);
     groups.push({
       id: str(r.id),
-      name: str(r.name, 'Options'),
+      name: str(r.name),
+      ...(translations && { translations }),
       slot: 'addOns',
       min,
       max: Math.max(1, Math.min(max, options.length)),
@@ -160,8 +185,9 @@ export function parseStoreMenu(raw: unknown): StoreMenu {
     const id = str(cat.id);
     return {
       id,
-      name: str(cat.name, 'Menu'),
+      name: str(cat.name),
       description: str(cat.description),
+      ...textTranslations(cat.translations),
       items: arr(cat.items).map((i): MenuItem => {
         const item = obj(i);
         const own = obj(item.modifiers);
@@ -170,6 +196,7 @@ export function parseStoreMenu(raw: unknown): StoreMenu {
           categoryId: str(item.categoryId, id),
           name: str(item.name),
           description: str(item.description),
+          ...textTranslations(item.translations),
           price: num(item.price),
           image: strOrNull(item.image),
           veg: typeof item.isVeg === 'boolean' ? item.isVeg : null,
@@ -506,6 +533,8 @@ export function parsePlaced(raw: unknown): PlacedOrder {
 
 export interface TrackedLine {
   readonly name: string;
+  /** i18n PR 4: the menu's Hindi / Marathi names when the line was placed. */
+  readonly translations?: MenuNameTranslations;
   readonly quantity: number;
   readonly totalPrice: number;
   readonly options: string;
@@ -580,7 +609,7 @@ export interface TrackedOrder {
     readonly hasPublicBoard: boolean;
   } | null;
   /** The guest page theme and social links (GC1). */
-  readonly storefront: Pick<PublicStorefront, 'theme' | 'social'>;
+  readonly storefront: Pick<PublicStorefront, 'theme' | 'social' | 'languages'>;
 }
 
 /** "Large · Cheese · no onion" for a stored order line. */
@@ -638,8 +667,9 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
       return lat !== null && lng !== null ? { lat, lng } : null;
     })(),
     deliveryEstimatedMinutes: numOrNull(o.deliveryEstimatedMinutes),
+    // An empty name = the page's own "Your rider".
     courier: o.courier
-      ? { name: str(obj(o.courier).name, 'Your rider'), phone: strOrNull(obj(o.courier).phone) }
+      ? { name: str(obj(o.courier).name), phone: strOrNull(obj(o.courier).phone) }
       : null,
     pricing: parseStorePricing(o.pricing),
     invoice: (() => {
@@ -656,8 +686,10 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
     })(),
     lines: arr(o.items).map((i) => {
       const x = obj(i);
+      const translations = menuNameTranslations(x.translations);
       return {
         name: str(x.name),
+        ...(translations && { translations }),
         quantity: num(x.quantity, 1),
         totalPrice: num(x.totalPrice),
         options: optionsSummary(x.modifiers),
@@ -677,6 +709,7 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
     storefront: {
       theme: parsePublicStorefrontTheme(r.storefront, str(b?.palette, DEFAULT_BUSINESS_PALETTE)),
       social: parsePublicSocial(r.storefront),
+      languages: resolveStorefrontLanguages(obj(r.storefront).languages),
     },
   };
 }
@@ -721,8 +754,8 @@ export interface GuestPrivacy {
   readonly noticeUrl: string | null;
   readonly uses: readonly string[];
   readonly noticeVersion: string;
-  /** The restaurant's guest page theme (GC1). */
-  readonly storefront: { readonly theme: PublicStorefrontTheme };
+  /** The restaurant's guest page theme (GC1) and guest languages (i18n PR 4). */
+  readonly storefront: { readonly theme: PublicStorefrontTheme; readonly languages: StorefrontLanguages };
 }
 
 export function parseGuestPrivacy(raw: unknown): GuestPrivacy {
@@ -736,7 +769,10 @@ export function parseGuestPrivacy(raw: unknown): GuestPrivacy {
     noticeUrl: url && /^https:\/\//i.test(url) ? url : null,
     uses: arr(r.uses).filter((u): u is string => typeof u === 'string'),
     noticeVersion: str(r.noticeVersion),
-    storefront: { theme: parsePublicStorefrontTheme(r.storefront, DEFAULT_BUSINESS_PALETTE) },
+    storefront: {
+      theme: parsePublicStorefrontTheme(r.storefront, DEFAULT_BUSINESS_PALETTE),
+      languages: resolveStorefrontLanguages(obj(r.storefront).languages),
+    },
   };
 }
 

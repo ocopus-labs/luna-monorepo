@@ -276,6 +276,7 @@ describe('projectStorefront', () => {
       quickActions: true,
       poweredBy: true,
       configured: false,
+      languages: { offered: ['en'], default: 'en' },
     });
   });
 

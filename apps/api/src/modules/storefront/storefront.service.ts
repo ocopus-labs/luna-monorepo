@@ -19,7 +19,9 @@ import {
   normaliseExternalUrl,
   normaliseSocialLink,
   resolveBusinessPalette,
+  resolveStorefrontLanguages,
   resolveStorefrontSettings,
+  resolveTextTranslations,
   settingsVersionOf,
   storefrontAddressLine,
   storefrontMapPoint,
@@ -85,6 +87,8 @@ const TOP_LEVEL_KEYS = [
   'links',
   'featured',
   'surfaces',
+  'aboutTranslations',
+  'languages',
 ] as const satisfies readonly (keyof StorefrontSettings)[];
 
 function linkError(
@@ -106,6 +110,8 @@ const BRANDING_RESET = {
   cover: { url: null, alt: '' },
   announcement: null,
   about: null,
+  // i18n PR 4: the owner text in other languages goes with it.
+  aboutTranslations: undefined,
   social: {},
   links: [],
 } as const satisfies Partial<StorefrontSettings>;
@@ -158,7 +164,11 @@ export class StorefrontService {
         const settings = await readSettingsForUpdate(tx, restaurantId);
         assertSettingsVersion(settings, 'storefront', dto.expectedVersion);
         const current = resolveStorefrontSettings(settings.storefront);
-        const next: StorefrontSettings = { ...current, ...patch };
+        const merged: StorefrontSettings = { ...current, ...patch };
+        // i18n PR 4: no about text (sent or saved) = nothing to translate.
+        const next: StorefrontSettings = merged.about
+          ? merged
+          : { ...merged, aboutTranslations: undefined };
         const changedKeys = TOP_LEVEL_KEYS.filter(
           (k) => JSON.stringify(current[k]) !== JSON.stringify(next[k]),
         );
@@ -234,7 +244,8 @@ export class StorefrontService {
         const next: StorefrontSettings = {
           ...current,
           ...BRANDING_RESET,
-          featured: { ...current.featured, title: null },
+          // The title and its translations (i18n PR 4) go; the dish ids stay.
+          featured: { title: null, itemIds: current.featured.itemIds },
         };
         const clearedKeys = TOP_LEVEL_KEYS.filter(
           (k) => JSON.stringify(current[k]) !== JSON.stringify(next[k]),
@@ -399,12 +410,18 @@ export class StorefrontService {
             'The announcement ends before it starts.',
           );
         }
+        // i18n PR 4: the text in Hindi / Marathi, cleaned the same way.
+        const translations = resolveTextTranslations(
+          a.translations,
+          STOREFRONT_LIMITS.announcement,
+        );
         patch.announcement = {
           text,
           link: a.link ? external(a.link, 'announcement.link') : null,
           startsAt,
           endsAt,
           surfaces: STOREFRONT_SURFACES.filter((s) => a.surfaces.includes(s)),
+          ...(translations && { translations }),
         };
       }
     }
@@ -415,6 +432,16 @@ export class StorefrontService {
         STOREFRONT_LIMITS.about,
       );
       patch.about = about || null;
+      // No about = nothing to translate.
+      if (!patch.about) patch.aboutTranslations = undefined;
+    }
+
+    if (dto.aboutTranslations !== undefined && patch.about !== null) {
+      patch.aboutTranslations = resolveTextTranslations(
+        dto.aboutTranslations,
+        STOREFRONT_LIMITS.about,
+        true,
+      );
     }
 
     if (dto.contactVisibility) {
@@ -460,12 +487,19 @@ export class StorefrontService {
         0,
         STOREFRONT_LIMITS.featuredTitle,
       );
+      const titleTranslations = title
+        ? resolveTextTranslations(
+            dto.featured.titleTranslations,
+            STOREFRONT_LIMITS.featuredTitle,
+          )
+        : undefined;
       patch.featured = {
         title: title || null,
         itemIds: [...new Set(dto.featured.itemIds)].slice(
           0,
           STOREFRONT_LIMITS.featured,
         ),
+        ...(titleTranslations && { titleTranslations }),
       };
     }
 
@@ -477,6 +511,16 @@ export class StorefrontService {
         quickActions: surfaces[k].quickActions,
       });
       patch.surfaces = { online: t('online'), table: t('table') };
+    }
+
+    if (dto.languages) {
+      // i18n PR 4: a default the owner didn't offer is a 400, not a guess.
+      if (!dto.languages.offered.includes(dto.languages.default)) {
+        throw new BadRequestException(
+          'Pick the default language from the languages you offer.',
+        );
+      }
+      patch.languages = resolveStorefrontLanguages(dto.languages);
     }
 
     return patch;
@@ -546,13 +590,26 @@ export class StorefrontService {
           ? { ...s.announcement, surfaces: [...s.announcement.surfaces] }
           : null,
         about: s.about,
+        ...(s.aboutTranslations && {
+          aboutTranslations: { ...s.aboutTranslations },
+        }),
         contactVisibility: { ...s.contactVisibility },
         social: { ...s.social },
         links: s.links.map((l) => ({ ...l })),
-        featured: { title: s.featured.title, itemIds: [...s.featured.itemIds] },
+        featured: {
+          title: s.featured.title,
+          itemIds: [...s.featured.itemIds],
+          ...(s.featured.titleTranslations && {
+            titleTranslations: { ...s.featured.titleTranslations },
+          }),
+        },
         surfaces: {
           online: { ...s.surfaces.online },
           table: { ...s.surfaces.table },
+        },
+        languages: {
+          offered: [...s.languages.offered],
+          default: s.languages.default,
         },
       },
       version: settingsVersionOf(settings, 'storefront'),

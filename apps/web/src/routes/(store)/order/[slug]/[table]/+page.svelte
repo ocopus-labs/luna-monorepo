@@ -9,6 +9,7 @@
   import StoreMenuView from '$lib/store/StoreMenuView.svelte';
   import StoreFooter from '$lib/store/StoreFooter.svelte';
   import { tableStore } from '$lib/store/context.svelte';
+  import { m } from '@ocopus/i18n/messages';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -33,10 +34,10 @@
     try {
       const next = await store.recheckTable();
       if (next.table?.valid && !next.table.paused && !next.table.seated) {
-        recheckNote = 'Still not seated. Ask the staff, then try again.';
+        recheckNote = m.store_table_still_not_seated();
       }
     } catch {
-      recheckNote = 'We couldn’t reach the restaurant. Check your connection and try again.';
+      recheckNote = m.store_table_unreachable();
     } finally {
       checking = false;
     }
@@ -44,11 +45,11 @@
 
   const blocked = $derived(
     !t || !t.valid
-      ? 'This table’s QR code has changed. Ask the staff for the current one.'
+      ? m.store_table_qr_changed()
       : t.paused
-        ? 'Ordering from this table is paused. Please ask the staff.'
+        ? m.store_table_paused()
         : !t.seated
-          ? 'Ask a staff member to seat you, then you can order from here.'
+          ? m.store_table_not_seated()
           : null,
   );
 
@@ -80,9 +81,9 @@
   currency={info.business.currency}
   name={info.business.name}
   logo={info.business.logo}
-  status={`Table ${table} · Dine in`}
+  status={m.store_table_status({ table })}
   tone="none"
-  checkoutLabel={blocked ? 'Ask staff to order' : 'Continue'}
+  checkoutLabel={blocked ? m.store_table_ask_staff() : m.store_continue()}
   checkoutDisabled={!!blocked}
   onCheckout={() => goto(checkoutHref)}
   storefront={info.storefront}
@@ -92,7 +93,7 @@
   dismissedAnnouncement={data.dismissedAnnouncement ?? null}
 >
   {#snippet headerActions()}
-    <CallStaffButton {calls} where={`Table ${table}`} />
+    <CallStaffButton {calls} where={m.store_table_label({ table })} />
   {/snippet}
   {#snippet top()}
     <CallStrip {calls} />
@@ -100,18 +101,18 @@
   {#snippet notice()}
     {#snippet retry()}
       <Button variant="outline" size="sm" onclick={recheck} loading={checking}>
-        {checking ? 'Checking…' : 'Try again'}
+        {checking ? m.store_checking() : m.store_try_again()}
       </Button>
     {/snippet}
     {#if blocked}
       <Alert
         tone="warning"
         class="mb-6"
-        title={t?.valid === false ? 'This QR code is out of date' : 'You can look, not order yet'}
+        title={t?.valid === false ? m.store_table_qr_out_of_date() : m.store_table_look_not_order()}
         actions={notSeated ? retry : undefined}
       >
         {blocked}
-        {notSeated ? 'Your cart is kept while you wait.' : 'You can still browse the menu.'}
+        {notSeated ? m.store_table_cart_kept() : m.store_table_can_browse()}
         {#if notSeated && recheckNote && !checking}
           <span class="mt-1 block">{recheckNote}</span>
         {/if}

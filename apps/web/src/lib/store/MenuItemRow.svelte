@@ -2,8 +2,11 @@
   import { Button, Icon, Img, QuantityStepper, cn } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
   import type { MenuItem } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import VegMark from '$lib/catalog/VegMark.svelte';
+  import { i18n } from '$lib/i18n/locale.svelte';
   import { menuMoney as money } from './customer.svelte';
+  import { itemDescription, itemName } from './menu-text';
 
   /**
    * One menu row (brief §3.1): text on the left, a 1:1 photo on the right with
@@ -27,6 +30,9 @@
   const customisable = $derived(item.groups.length > 0 || item.removals.length > 0);
   const tag = $derived(item.tags.find((t) => /best|popular|chef|new|spicy/i.test(t)) ?? null);
   const headingId = $derived(`item-${item.id}`);
+  // The guest's language (i18n PR 4), else the stored name and description.
+  const name = $derived(itemName(item, i18n.locale));
+  const description = $derived(itemDescription(item, i18n.locale));
 </script>
 
 <article class="flex gap-4 py-5" aria-labelledby={headingId}>
@@ -41,7 +47,7 @@
       id={headingId}
       class="mt-1.5 text-base leading-snug font-semibold text-pretty text-foreground"
     >
-      {item.name}
+      {name}
     </h3>
     <p class="mt-1 text-[0.9375rem] font-medium text-foreground tabular-nums">
       {money(item.price, currency)}
@@ -53,8 +59,8 @@
         <span>({item.reviewCount})</span>
       </p>
     {/if}
-    {#if item.description}
-      <p class="mt-2 line-clamp-2 text-sm leading-5 text-muted-foreground">{item.description}</p>
+    {#if description}
+      <p class="mt-2 line-clamp-2 text-sm leading-5 text-muted-foreground">{description}</p>
     {/if}
   </div>
 
@@ -73,12 +79,12 @@
         <span
           class="flex h-9 items-center justify-center rounded-lg border border-border bg-card text-xs font-semibold text-muted-foreground"
         >
-          Sold out
+          {m.store_item_sold_out()}
         </span>
       {:else if count > 0}
         <QuantityStepper
           value={count}
-          label={`${item.name} in cart`}
+          label={m.store_item_in_cart({ name })}
           min={0}
           max={50}
           size="compact"
@@ -90,16 +96,16 @@
           variant="outline"
           size="sm"
           class="w-full rounded-lg border-primary/40 bg-card font-semibold tracking-wide text-primary uppercase shadow-sm hover:bg-accent"
-          aria-label={`Add ${item.name}`}
+          aria-label={m.store_add_item({ name })}
           onclick={() => onAdd(item)}
         >
-          Add
+          {m.store_item_add()}
           <Icon name="plus" size={16} />
         </Button>
       {/if}
     </div>
     {#if customisable && item.isAvailable}
-      <p class="mt-1.5 text-[0.6875rem] text-muted-foreground">Customisable</p>
+      <p class="mt-1.5 text-[0.6875rem] text-muted-foreground">{m.store_item_customisable()}</p>
     {/if}
   </div>
 </article>

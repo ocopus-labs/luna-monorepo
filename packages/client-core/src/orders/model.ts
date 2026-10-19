@@ -2,8 +2,10 @@ import {
   DEFAULT_BUSINESS_PALETTE,
   isAggregatorChannel,
   isOpenSelfReport,
+  menuNameTranslations,
   orderCallNumber,
   type AggregatorChannel,
+  type MenuNameTranslations,
   type OrderTaxRegime,
 } from '@ocopus/domain/browser';
 import { minorFromApi, orderOptionNames, parsePricing, type PosPricing } from '../pos/model';
@@ -19,6 +21,12 @@ import { dailyOf } from '../pos/till';
 export interface OrderLine {
   readonly id: string;
   readonly name: string;
+  /**
+   * i18n PR 4: the menu's Hindi / Marathi names, kept on the line when it
+   * was sold. The KDS shows the kitchen's language (`localizedMenuName`);
+   * receipts and money screens keep `name`.
+   */
+  readonly translations?: MenuNameTranslations;
   readonly quantity: number;
   readonly status: string;
   /** Picks as the kitchen reads them ("Large", "No onion"). */
@@ -116,6 +124,10 @@ function parseLine(li: unknown, index: number, currency: string): OrderLine | nu
   return {
     id: s(li.id) || `line-${index}`,
     name: s(li.name) || 'Item',
+    ...(() => {
+      const translations = menuNameTranslations(li.translations);
+      return translations ? { translations } : {};
+    })(),
     quantity,
     status: s(li.status) || 'pending',
     options: orderOptionNames(m),

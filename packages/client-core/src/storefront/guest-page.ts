@@ -10,11 +10,14 @@ import {
   BUSINESS_PALETTES,
   SOCIAL_PLATFORMS,
   STOREFRONT_FONTS,
+  STOREFRONT_LIMITS,
   STOREFRONT_LINK_KINDS,
   STOREFRONT_THEME_MODES,
   WALL_CLOCK_TIME_PATTERN,
   WEEKDAYS,
   resolveBusinessPalette,
+  resolveStorefrontLanguages,
+  resolveTextTranslations,
   type AccentModeTokens,
   type AccentTokens,
   type BusinessPalette,
@@ -22,6 +25,7 @@ import {
   type PublicStorefront,
   type SocialPlatform,
   type StorefrontLinkKind,
+  type StorefrontTextTranslations,
   type Weekday,
 } from '@ocopus/domain/browser';
 
@@ -138,21 +142,40 @@ export function parsePublicStorefront(raw: unknown, fallbackPalette: string): Pu
     if (url && label) links.push({ label, url, kind: oneOf(o.kind, STOREFRONT_LINK_KINDS, 'other') });
   }
 
+  // i18n PR 4: owner text in Hindi / Marathi, re-cleaned like the server does.
+  const tr = (raw: unknown, max: number, multiline = false): { translations?: StorefrontTextTranslations } => {
+    const t = resolveTextTranslations(raw, max, multiline);
+    return t ? { translations: t } : {};
+  };
+  const aboutTr = tr(r.aboutTranslations, STOREFRONT_LIMITS.about, true).translations;
+  const titleTr = featured ? tr(featured.titleTranslations, STOREFRONT_LIMITS.featuredTitle).translations : undefined;
+
   return {
     theme: parsePublicStorefrontTheme(r, fallbackPalette),
     cover: coverUrl ? { url: coverUrl, alt: typeof cover.alt === 'string' ? cover.alt : '' } : null,
     announcement:
-      ann && annText ? { id: typeof ann.id === 'string' ? ann.id : '', text: annText, link: https(ann.link) } : null,
+      ann && annText
+        ? {
+            id: typeof ann.id === 'string' ? ann.id : '',
+            text: annText,
+            link: https(ann.link),
+            ...tr(ann.translations, STOREFRONT_LIMITS.announcement),
+          }
+        : null,
     about: text(r.about),
+    ...(aboutTr && { aboutTranslations: aboutTr }),
     contact,
     showHours: r.showHours !== false,
     social: parsePublicSocial(r),
     links,
-    featured: featuredIds.length ? { title: text(featured?.title), itemIds: featuredIds } : null,
+    featured: featuredIds.length
+      ? { title: text(featured?.title), itemIds: featuredIds, ...(titleTr && { titleTranslations: titleTr }) }
+      : null,
     recommended: r.recommended !== false,
     quickActions: r.quickActions !== false,
     poweredBy: r.poweredBy !== false,
     configured: r.configured === true,
+    languages: resolveStorefrontLanguages(r.languages),
   };
 }
 

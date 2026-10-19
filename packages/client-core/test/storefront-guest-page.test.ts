@@ -55,6 +55,7 @@ describe('parsePublicStorefront', () => {
       quickActions: true,
       poweredBy: true,
       configured: false,
+      languages: { offered: ['en'], default: 'en' },
     });
   });
 
@@ -99,13 +100,13 @@ describe('public payload parsers carry the slice', () => {
     expect(table.storefront.theme.basePalette).toBe('stone');
   });
 
-  it('the tracker keeps theme and social only; the privacy notice keeps the theme', () => {
+  it('the tracker keeps theme, social and languages; the privacy notice keeps the theme', () => {
     const tracked = parseTrackedOrder({
       order: {},
       business: { palette: 'ledger' },
       storefront: { theme: { font: 'rounded' }, social: [{ platform: 'instagram', url: 'https://www.instagram.com/b/' }] },
     });
-    expect(Object.keys(tracked.storefront)).toEqual(['theme', 'social']);
+    expect(Object.keys(tracked.storefront)).toEqual(['theme', 'social', 'languages']);
     expect(tracked.storefront.theme).toMatchObject({ font: 'rounded', basePalette: 'ledger' });
     const notice = parseGuestPrivacy({ storefront: { theme: { mode: 'dark' } } });
     expect(notice.storefront.theme.mode).toBe('dark');

@@ -20,6 +20,10 @@ import {
   reconcileGroupOptions,
   reconcileItemModifiers,
 } from './menu-option-ids';
+import {
+  applyTranslations,
+  withOptionTranslations,
+} from './menu-translations.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CloudinaryService } from 'src/lib/common/upload/cloudinary.service';
 import {
@@ -298,6 +302,7 @@ export class MenuService {
       createdAt: now,
       updatedAt: now,
     };
+    applyTranslations(newCategory, dto.translations, { description: true });
 
     categories.push(newCategory);
 
@@ -347,6 +352,7 @@ export class MenuService {
     } else if (dto.image !== undefined) {
       updatedCategory.image = await this.processImage(dto.image);
     }
+    applyTranslations(updatedCategory, dto.translations, { description: true });
     updatedCategory.updatedAt = new Date().toISOString();
 
     categories[categoryIndex] = updatedCategory;
@@ -627,14 +633,19 @@ export class MenuService {
       item.image = await this.processImage(dto.image);
     }
 
+    // i18n PR 4: names in Hindi / Marathi, normalised; never priced.
+    applyTranslations(item, dto.translations, { description: true });
+
     if (dto.modifiers === null) {
       delete item.modifiers;
     } else if (dto.modifiers !== undefined) {
       // Existing option ids survive the edit (BE-04).
-      item.modifiers = reconcileItemModifiers(
-        menu.previous?.modifiers,
-        dto.modifiers,
-        menuOptionIds(menu.items, menu.modifierGroups, { itemId: item.id }),
+      item.modifiers = withOptionTranslations(
+        reconcileItemModifiers(
+          menu.previous?.modifiers,
+          dto.modifiers,
+          menuOptionIds(menu.items, menu.modifierGroups, { itemId: item.id }),
+        ),
       );
     }
 
@@ -1295,6 +1306,7 @@ export class MenuService {
       createdAt: now,
       updatedAt: now,
     };
+    applyTranslations(newGroup, dto.translations);
     assertModifierGroupRules(newGroup);
 
     modifierGroups.push(newGroup);
@@ -1364,6 +1376,7 @@ export class MenuService {
       ],
     );
     updatedGroup.options = options;
+    applyTranslations(updatedGroup, dto.translations);
     updatedGroup.updatedAt = new Date().toISOString();
     assertModifierGroupRules(updatedGroup);
 
@@ -1546,6 +1559,8 @@ export class MenuService {
       price: number;
       category: string;
       description?: string;
+      /** i18n PR 4: the sheet's `name_hi` / `name_mr` (… `description_*`) columns. */
+      translations?: unknown;
     }[],
   ): Promise<{ categoriesCreated: number; itemsCreated: number }> {
     if (!items.length) {
@@ -1590,6 +1605,9 @@ export class MenuService {
             categoryId: category.id,
             isAvailable: true,
             sortOrder: index,
+            ...(item.translations !== undefined && {
+              translations: item.translations,
+            }),
           } as CreateMenuItemDto,
           userId,
         );

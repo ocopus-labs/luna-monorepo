@@ -680,3 +680,43 @@ describe('BE-02: the QR quote is what place charges', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 });
+
+describe('i18n PR 4: the guest menus carry the names in Hindi and Marathi', () => {
+  const translated = {
+    ...(MENU as Record<string, any>),
+    categories: (MENU as Record<string, any>).categories.map((c: any) => ({
+      ...c,
+      translations: { mr: { name: 'मुख्य' }, fr: { name: 'x' } },
+    })),
+    items: (MENU as Record<string, any>).items.map((i: any) =>
+      i.id === 'm-tea'
+        ? {
+            ...i,
+            translations: {
+              hi: { name: 'मसाला चाय', description: 'अदरक वाली' },
+              mr: { name: '‮मसाला चहा' },
+            },
+          }
+        : i,
+    ),
+  };
+
+  it('online and QR: item and category translations, cleaned; prices unchanged', async () => {
+    const { online, qr, prisma } = harness(business(), [ZONE], translated);
+    (prisma as Record<string, unknown>).menuItemReview = {
+      groupBy: jest.fn().mockResolvedValue([]),
+    };
+    for (const menu of [await online.getOnlineMenu('cafe'), await qr.getPublicMenu('cafe')]) {
+      const cat = menu.categories[0] as any;
+      expect(cat.translations).toEqual({ mr: { name: 'मुख्य' } });
+      const tea = cat.items.find((i: any) => i.id === 'm-tea');
+      expect(tea).toMatchObject({ name: 'Masala tea', price: 45 });
+      expect(tea.translations).toEqual({
+        hi: { name: 'मसाला चाय', description: 'अदरक वाली' },
+        mr: { name: 'मसाला चहा' },
+      });
+      // An item without translations has no key at all.
+      expect(cat.items.find((i: any) => i.id !== 'm-tea')).not.toHaveProperty('translations');
+    }
+  });
+});

@@ -123,3 +123,58 @@ export function dateLocale(tag?: string | null): string {
   if (!locale) return tag as string;
   return locale === 'en' ? 'en-IN' : `${LOCALE_TAGS[locale]}-u-nu-latn`;
 }
+
+/**
+ * The languages of an `Accept-Language` header, best first (`q` order, then
+ * header order; `q=0` dropped). Tolerant: garbage yields `[]`.
+ */
+export function parseAcceptLanguage(header: string | null | undefined): string[] {
+  if (typeof header !== 'string' || !header.trim()) return [];
+  return header
+    .split(',')
+    .slice(0, 20)
+    .map((part, index) => {
+      const [tag = '', ...params] = part.trim().split(';');
+      const q = params
+        .map((p) => p.trim())
+        .find((p) => p.startsWith('q='));
+      const weight = q ? Number(q.slice(2)) : 1;
+      return { tag: tag.trim(), weight: Number.isFinite(weight) ? weight : 0, index };
+    })
+    .filter((x) => x.tag && x.tag !== '*' && x.weight > 0)
+    .sort((a, b) => b.weight - a.weight || a.index - b.index)
+    .map((x) => x.tag);
+}
+
+/** Everything that can choose a guest page's language (i18n-plan §3.2, store row). */
+export interface GuestLocaleSources {
+  /** `?lang=` on the URL (a shared link, the language switch). */
+  readonly query?: string | null;
+  /** The guest's earlier pick on this device (the guest cookie). */
+  readonly cookie?: string | null;
+  /** `Accept-Language` / `navigator.languages`, best first. */
+  readonly browser?: readonly string[] | null;
+  /** The languages the business offers guests. Empty or missing = English only. */
+  readonly offered?: readonly string[] | null;
+  /** The business's default guest language. */
+  readonly fallback?: string | null;
+}
+
+/**
+ * A guest page's language: `?lang` → this device's earlier pick → the
+ * browser's languages → the business default → English, where every
+ * candidate must be one the business **offers** (a business offering only
+ * en/hi never serves mr, whatever the browser says).
+ */
+export function resolveGuestLocale(sources: GuestLocaleSources): LunaLocale {
+  const offered = (sources.offered ?? [])
+    .map((tag) => toLunaLocale(tag))
+    .filter((l): l is LunaLocale => l !== null);
+  const allowed: readonly LunaLocale[] = offered.length ? offered : [BASE_LOCALE];
+  const chain = [sources.query, sources.cookie, ...(sources.browser ?? []), sources.fallback];
+  for (const tag of chain) {
+    const locale = toLunaLocale(tag);
+    if (locale && allowed.includes(locale)) return locale;
+  }
+  return allowed.includes(BASE_LOCALE) ? BASE_LOCALE : (allowed[0] ?? BASE_LOCALE);
+}
