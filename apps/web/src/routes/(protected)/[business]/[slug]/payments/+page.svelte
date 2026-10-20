@@ -204,6 +204,17 @@
                 ? m.finance_pay_n_failed({ count: summary.data.failedCount })
                 : m.finance_pay_none_failed(),
           },
+          // QA P0-5: tips are reported apart: never in takings, sales or GST.
+          ...((summary.data.tipsAmount ?? 0) > 0
+            ? [
+                {
+                  id: 'tips',
+                  label: m.finance_pay_tips(),
+                  value: money(summary.data.tipsAmount, cur),
+                  hint: m.finance_pay_tips_hint(),
+                },
+              ]
+            : []),
           ...(summary.data.pendingRefundAmount > 0
             ? [
                 {
@@ -245,6 +256,7 @@
   const activeMethods = $derived(
     methodRows.filter((r) => r.mm.count > 0 || r.mm.refunds > 0 || r.key === 'other'),
   );
+  const anyTips = $derived(activeMethods.some((r) => (r.mm.tips ?? 0) > 0));
   const quietMethods = $derived(
     methodRows.filter((r) => !(r.mm.count > 0 || r.mm.refunds > 0 || r.key === 'other')),
   );
@@ -458,6 +470,9 @@
                       >{m.finance_pay_refunded()}</th
                     >
                     <th scope="col" class="py-2 text-right font-medium">{m.finance_gst_net()}</th>
+                    {#if anyTips}<th scope="col" class="py-2 text-right font-medium"
+                        >{m.finance_pay_tips()}</th
+                      >{/if}
                   </tr>
                 </thead>
                 <tbody class="divide-y">
@@ -485,6 +500,9 @@
                       <td class="py-2.5 text-right font-medium text-foreground"
                         >{signedMoney(r.mm.net, cur)}</td
                       >
+                      {#if anyTips}<td class="py-2.5 text-right text-muted-foreground" data-tips
+                          >{(r.mm.tips ?? 0) > 0 ? money(r.mm.tips, cur) : '—'}</td
+                        >{/if}
                     </tr>
                   {/each}
                 </tbody>

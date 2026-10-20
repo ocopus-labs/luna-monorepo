@@ -108,7 +108,7 @@ export function readinessDetail(detail: string): string {
   if (match) return m.onboarding_rd_gateway_connected({ name: match[1]! });
   match = /^Open (\d+) days a week$/.exec(detail);
   if (match) return m.onboarding_rd_open_days({ count: Number(match[1]) });
-  match = /^([\d.]+)% on every bill$/.exec(detail);
+  match = /^([\d.]+)% on dine-in bills$/.exec(detail);
   if (match) return m.onboarding_rd_service_rate({ rate: match[1]! });
   return detail;
 }

@@ -579,6 +579,11 @@ export interface ManualPaymentInput {
   readonly reference?: string | null;
   readonly tipMinor?: bigint | null;
   readonly idempotencyKey: string;
+  /**
+   * QA P0-3: MANAGER+ only. No drawer is open: record the cash as late cash
+   * in the most recent drawer session instead of being refused.
+   */
+  readonly lateCash?: boolean;
 }
 
 export interface RecordedPayment {
@@ -604,6 +609,7 @@ export function paymentBody(
       : {}),
     ...(input.reference?.trim() ? { transactionReference: input.reference.trim() } : {}),
     ...(input.tipMinor && input.tipMinor > 0n ? { tipAmount: amt(input.tipMinor) } : {}),
+    ...(input.lateCash ? { lateCash: true } : {}),
   };
 }
 
@@ -639,11 +645,13 @@ export function splitBody(
   rows: readonly SplitRowInput[],
   idempotencyKey: string,
   currency: string,
+  opts: { readonly lateCash?: boolean } = {},
 ): Schema<'CreateSplitPaymentDto'> {
   const amt = (m: bigint) => toApiAmount(m, currency);
   return {
     orderId,
     idempotencyKey,
+    ...(opts.lateCash ? { lateCash: true } : {}),
     payments: rows.map((r) => ({
       method: r.method,
       amount: amt(r.amountMinor),
@@ -663,13 +671,26 @@ export async function recordSplitPayment(
   rows: readonly SplitRowInput[],
   idempotencyKey: string,
   currency: string,
+  opts: { readonly lateCash?: boolean } = {},
 ): Promise<void> {
   await unwrap(
     client.api.POST('/api/v1/business/{businessId}/payments/split', {
       ...biz(businessId),
-      body: splitBody(orderId, rows, idempotencyKey, currency),
+      body: splitBody(orderId, rows, idempotencyKey, currency, opts),
     }),
   );
+}
+
+/**
+ * QA P0-3: the till's cash was refused because no drawer is open (409
+ * `CASH_DRAWER_CLOSED`). `canRecordLate` is the server's word that this
+ * caller (MANAGER+) may resend it with `lateCash`. Null for any other error.
+ */
+export function drawerClosedRefusal(error: unknown): { canRecordLate: boolean } | null {
+  const e = error as { code?: unknown; details?: unknown } | null;
+  if (!e || e.code !== 'CASH_DRAWER_CLOSED') return null;
+  const details = (e.details ?? {}) as { canRecordLate?: unknown };
+  return { canRecordLate: details.canRecordLate === true };
 }
 
 /** A UPI QR for this amount (`POST …/qr/payment`); the string is rendered as the QR. */

@@ -3,6 +3,7 @@
     ApiError,
     ORDERS_API,
     changeDue,
+    drawerClosedRefusal,
     fetchGatewayAttempt,
     fetchPosOrder,
     gatewayAttemptKey,
@@ -123,6 +124,11 @@
   let tipCustom = $state('');
   let busy = $state(false);
   let error = $state<string | null>(null);
+  /**
+   * QA P0-3: cash refused because no drawer is open. Managers may record it
+   * as late cash in the last drawer session (the server says who may).
+   */
+  let drawerClosed = $state<{ canRecordLate: boolean } | null>(null);
   let unknown = $state(false);
   let attempt: { key: string; fingerprint: string } | null = null;
 
@@ -245,6 +251,7 @@
   function choose(v: string) {
     method = v as TenderChoice;
     error = null;
+    drawerClosed = null;
     attempt = null;
     reference = '';
     keypadTarget = 'cash';
@@ -263,6 +270,7 @@
   async function settle(run: () => Promise<void>) {
     busy = true;
     error = null;
+    drawerClosed = null;
     try {
       await run();
       attempt = null;
@@ -276,8 +284,10 @@
         unknown = false;
         const p = toPresentedError(failure);
         if (p.retryAfterSeconds) countdown.start(p.retryAfterSeconds);
-        error =
-          failure instanceof ApiError && failure.code === 'GATEWAY_METHOD_NOT_MANUAL'
+        drawerClosed = drawerClosedRefusal(failure);
+        error = drawerClosed
+          ? null
+          : failure instanceof ApiError && failure.code === 'GATEWAY_METHOD_NOT_MANUAL'
             ? m.pay_use_gateway()
             : failure instanceof ApiError && failure.code === 'GATEWAY_ATTEMPT_PENDING'
               ? null
@@ -306,8 +316,9 @@
     else onUpdate(fresh);
   }
 
-  async function pay() {
+  async function pay(opts: { lateCash?: boolean } = {}) {
     if (busy || countdown.active || blocked) return;
+    const lateCash = opts.lateCash === true;
     if (method === 'split') {
       if (problems.length > 0) {
         error = problems.some((p) => p.kind === 'sum' || p.kind === 'too-few')
@@ -321,10 +332,10 @@
         reference: d.reference,
       }));
       const k = key(
-        `split|${order.id}|${list.map((p) => `${p.method}:${p.amountMinor}`).join(',')}`,
+        `split|${order.id}|${list.map((p) => `${p.method}:${p.amountMinor}`).join(',')}|${lateCash}`,
       );
       await settle(async () => {
-        await recordSplitPayment(client, businessId, order.id, list, k, currency);
+        await recordSplitPayment(client, businessId, order.id, list, k, currency, { lateCash });
         if (list.some((p) => p.method === 'cash')) onCashTendered?.();
         finish(await fetchPosOrder(client, businessId, order.id), null);
       });
@@ -350,7 +361,7 @@
       return;
     }
     const tip = method === 'cash' ? 0n : tipMinor;
-    const k = key(`${method}|${order.id}|${amountMinor}|${tip}`);
+    const k = key(`${method}|${order.id}|${amountMinor}|${tip}|${lateCash}`);
     await settle(async () => {
       const r = await recordPayment(
         client,
@@ -363,6 +374,7 @@
           reference,
           tipMinor: tip,
           idempotencyKey: k,
+          lateCash,
         },
         currency,
       );
@@ -859,6 +871,26 @@
   <footer
     class="flex shrink-0 flex-col gap-2 border-t border-border/70 bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6"
   >
+    {#if drawerClosed}
+      <Alert tone="warning" title={m.pay_drawer_closed_title()} role="alert">
+        {drawerClosed.canRecordLate
+          ? m.pay_drawer_closed_body_manager()
+          : m.pay_drawer_closed_body()}
+        {#snippet actions()}
+          <Button variant="outline" size="sm" href="{tenant}/cash-drawer"
+            >{m.pay_drawer_open()}</Button
+          >
+          {#if drawerClosed?.canRecordLate}
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onclick={() => pay({ lateCash: true })}>{m.pay_drawer_record_late()}</Button
+            >
+          {/if}
+        {/snippet}
+      </Alert>
+    {/if}
     {#if error}
       <Alert tone={unknown ? 'warning' : 'destructive'} role="alert">{error}</Alert>
     {/if}
@@ -876,7 +908,7 @@
         <Button
           class="h-14 w-full min-w-0 justify-between rounded-2xl px-5 text-base font-semibold shadow-sm @[30rem]:w-auto @[30rem]:flex-1"
           disabled={busy || countdown.active || blocked || tenders.length === 0}
-          onclick={pay}
+          onclick={() => pay()}
           aria-keyshortcuts="Enter"
         >
           <span class="flex min-w-0 items-center gap-2 truncate">

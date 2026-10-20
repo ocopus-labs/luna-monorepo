@@ -32,7 +32,12 @@ const REGIME_NAMES: Record<string, string> = {
 };
 
 export type RateInEffect =
-  | { readonly kind: 'regime'; readonly regime: string; readonly rate: number; readonly label: string }
+  | {
+      readonly kind: 'regime';
+      readonly regime: string;
+      readonly rate: number;
+      readonly label: string;
+    }
   | { readonly kind: 'flat'; readonly rate: number; readonly label: string }
   | { readonly kind: 'none'; readonly label: string };
 
@@ -212,7 +217,8 @@ export function launchEssentials(input: EssentialsInput): Essential[] {
       id: 'hours',
       label: 'Opening hours',
       ready: open > 0,
-      detail: open === 0 ? 'Not set yet' : open === 7 ? 'Open every day' : `Open ${open} days a week`,
+      detail:
+        open === 0 ? 'Not set yet' : open === 7 ? 'Open every day' : `Open ${open} days a week`,
     });
   }
   if (input.serviceCharge !== undefined) {
@@ -225,7 +231,7 @@ export function launchEssentials(input: EssentialsInput): Essential[] {
           ? 'Not decided yet'
           : input.serviceCharge === 0
             ? 'No service charge'
-            : `${formatRate(input.serviceCharge)} on POS bills`,
+            : `${formatRate(input.serviceCharge)} on dine-in bills`,
     });
   }
   if (input.onlineStoreEnabled !== undefined) {
@@ -295,7 +301,12 @@ export function checkGatewayKey(
 ): KeyCheck {
   const v = value.trim();
   if (!v) return { kind: 'ok' };
-  const rules = (GATEWAY_KEY_PREFIXES as Record<string, Record<string, { test: readonly string[]; live: readonly string[] }>>)[provider]?.[field];
+  const rules = (
+    GATEWAY_KEY_PREFIXES as Record<
+      string,
+      Record<string, { test: readonly string[]; live: readonly string[] }>
+    >
+  )[provider]?.[field];
   if (!rules) return { kind: 'ok' };
   const isTest = rules.test.some((p) => v.startsWith(p));
   const isLive = rules.live.some((p) => v.startsWith(p));

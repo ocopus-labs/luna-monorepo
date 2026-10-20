@@ -269,6 +269,12 @@ export const ERROR_MESSAGES = {
   DRAWER_ALREADY_OPEN: m.err_drawer_already_open,
   DRAWER_NOT_OPEN: m.err_drawer_not_open,
   CASH_NOT_IN_DRAWER: m.err_cash_not_in_drawer,
+  // QA P0-3 / P2-7 / P2-13
+  CASH_DRAWER_CLOSED: m.err_cash_drawer_closed,
+  LATE_CASH_REQUIRES_MANAGER: m.err_late_cash_requires_manager,
+  DRAWER_CLOSE_NOT_OPENER: m.err_drawer_close_not_opener,
+  REFUND_CASH_REASON_REQUIRED: m.err_refund_cash_reason_required,
+  REFUND_CASH_FOR_NON_CASH: m.err_refund_cash_for_non_cash,
   DRAWER_COUNT_MISMATCH: m.err_drawer_count_mismatch,
   DRAWER_NOTE_REQUIRED: m.err_drawer_note_required,
   FINANCE_RANGE_INVALID: m.err_finance_range_invalid,
