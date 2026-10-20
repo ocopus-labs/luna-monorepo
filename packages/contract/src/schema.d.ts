@@ -10788,14 +10788,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        get?: never;
+        put?: never;
         /**
          * Download the ZIP: only for the signed-in owner of the export, with the
          *     token from the emailed link, before it expires (404 / 410 / 409
-         *     `DATA_EXPORT_*`). Audited.
+         *     `DATA_EXPORT_*`). Audited. A POST with the token in the body: a token
+         *     in the query string would end up in proxy and CDN logs.
          */
-        get: operations["AuthController_downloadExport"];
-        put?: never;
-        post?: never;
+        post: operations["AuthController_downloadExport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15398,6 +15399,10 @@ export interface components {
             /** @description Why: what the bank statement or soundbox showed. Optional, ≤ 200. */
             note?: string;
         };
+        DownloadDataExportDto: {
+            /** @description The token from the emailed link */
+            token: string;
+        };
         DrawerDeviceWarningDto: {
             /** @description The till's device code (`A`), when it has one. */
             code: string | null;
@@ -19958,6 +19963,8 @@ export interface components {
             approverMemberId: string;
             /** @description The exact discount being approved; the token is valid for it only. Required for `discount`. */
             discount?: components["schemas"]["ManagerApprovalDiscountDto"];
+            /** @description The line a `void_after_kot` voids (the order item id): required for it, refused otherwise. */
+            itemId?: string;
             /** @description Bind the approval to an existing order (apply-discount); omit for a new order. Required for an order action. */
             orderId?: string;
             pin: string;
@@ -41105,16 +41112,18 @@ export interface operations {
     };
     AuthController_downloadExport: {
         parameters: {
-            query: {
-                token: string;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadDataExportDto"];
+            };
+        };
         responses: {
             /** @description application/zip */
             200: {

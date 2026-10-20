@@ -20074,7 +20074,7 @@
       "cacheTtlSeconds": null
     },
     {
-      "method": "GET",
+      "method": "POST",
       "path": "/api/v1/users/me/export/:id/download",
       "routePath": "/users/me/export/:id/download",
       "controller": "AuthController",

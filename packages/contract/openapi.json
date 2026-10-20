@@ -14595,6 +14595,20 @@
         },
         "type": "object"
       },
+      "DownloadDataExportDto": {
+        "properties": {
+          "token": {
+            "description": "The token from the emailed link",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
       "DrawerDeviceWarningDto": {
         "properties": {
           "code": {
@@ -29871,6 +29885,11 @@
               }
             ],
             "description": "The exact discount being approved; the token is valid for it only. Required for `discount`."
+          },
+          "itemId": {
+            "description": "The line a `void_after_kot` voids (the order item id): required for it, refused otherwise.",
+            "maxLength": 64,
+            "type": "string"
           },
           "orderId": {
             "description": "Bind the approval to an existing order (apply-discount); omit for a new order. Required for an order action.",
@@ -71408,7 +71427,7 @@
       }
     },
     "/api/v1/users/me/export/{id}/download": {
-      "get": {
+      "post": {
         "operationId": "AuthController_downloadExport",
         "parameters": [
           {
@@ -71418,16 +71437,18 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "in": "query",
-            "name": "token",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadDataExportDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -71441,7 +71462,7 @@
             "description": "application/zip"
           }
         },
-        "summary": "Download the ZIP: only for the signed-in owner of the export, with the\ntoken from the emailed link, before it expires (404 / 410 / 409\n`DATA_EXPORT_*`). Audited.",
+        "summary": "Download the ZIP: only for the signed-in owner of the export, with the\ntoken from the emailed link, before it expires (404 / 410 / 409\n`DATA_EXPORT_*`). Audited. A POST with the token in the body: a token\nin the query string would end up in proxy and CDN logs.",
         "tags": [
           "Auth"
         ]

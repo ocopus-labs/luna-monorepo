@@ -3274,6 +3274,10 @@ export const zDisputeUpiPaymentDto = z.object({
     note: z.string().max(200).optional()
 });
 
+export const zDownloadDataExportDto = z.object({
+    token: z.string().min(1).max(128)
+});
+
 export const zDrawerDeviceWarningDto = z.object({
     code: z.string().nullable(),
     id: z.string(),
@@ -7803,6 +7807,7 @@ export const zRequestManagerApprovalDto = z.object({
     ]).optional(),
     approverMemberId: z.string(),
     discount: zManagerApprovalDiscountDto.optional(),
+    itemId: z.string().max(64).optional(),
     orderId: z.string().optional(),
     pin: z.string().regex(/^\d{4,8}$/)
 });
@@ -17321,12 +17326,10 @@ export const zAuthControllerExportStatusResponse = zDataExportStatusResponseDto;
 
 export const zAuthControllerExportDataResponse = zDataExportResponseDto;
 
+export const zAuthControllerDownloadExportBody = zDownloadDataExportDto;
+
 export const zAuthControllerDownloadExportPath = z.object({
     id: z.string()
-});
-
-export const zAuthControllerDownloadExportQuery = z.object({
-    token: z.string()
 });
 
 /**
