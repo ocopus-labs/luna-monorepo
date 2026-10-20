@@ -1068,26 +1068,31 @@ export class TableService {
       throw new BadRequestException('Table count must be between 1 and 50');
     }
 
-    // Check for existing tables
-    const existing = await this.prisma.table.count({
-      where: { restaurantId },
-    });
-    const startNumber = existing + 1;
-
     // A grid of default-size squares (4 columns) in the business's first
     // area; the canvas grows to hold them.
     const columns = 4;
     const size = defaultTableSize('square', defaultCapacity);
     const pitch = size.width + 40;
-    const { tables, areaId, layoutVersion } = await this.prisma.$transaction(
-      async (tx) => {
+    const { tables, areaId, numbers, layoutVersion } =
+      await this.prisma.$transaction(async (tx) => {
         const areaId = await defaultAreaId(tx, restaurantId);
         const area = await findAreaOrFail(tx, restaurantId, areaId);
+        // QA P3-7: number after the highest `T<n>` already used, skipping any
+        // taken name (a renamed or deleted table left a gap, so counting rows
+        // clashed with the unique table number).
+        const taken = await tx.table.findMany({
+          where: { restaurantId },
+          select: { tableNumber: true },
+        });
+        const numbers = nextTableNumbers(
+          taken.map((t) => t.tableNumber),
+          count,
+        );
         const created: Table[] = [];
         let maxX = 0;
         let maxY = 0;
         for (let i = 0; i < count; i++) {
-          const tableNumber = `T${startNumber + i}`;
+          const tableNumber = numbers[i]!;
           const x = (i % columns) * pitch + 80;
           const y = Math.floor(i / columns) * pitch + 80;
           maxX = Math.max(maxX, x + size.width);
@@ -1125,10 +1130,10 @@ export class TableService {
         return {
           tables: created,
           areaId,
+          numbers,
           layoutVersion: await bumpLayoutVersion(tx, restaurantId, areaId),
         };
-      },
-    );
+      });
     for (const t of tables) {
       this.changed(restaurantId, t.id, t.status, 'created');
     }
@@ -1139,14 +1144,37 @@ export class TableService {
       'BULK_CREATE',
       'table',
       restaurantId,
-      { count, startNumber },
+      { count, tableNumbers: numbers },
     );
     this.floorChanged(restaurantId, [{ areaId, layoutVersion }]);
 
     this.logger.log(
-      `Bulk created ${count} tables (T${startNumber}-T${startNumber + count - 1}) for restaurant ${restaurantId}`,
+      `Bulk created ${count} tables (${numbers[0]}-${numbers[numbers.length - 1]}) for restaurant ${restaurantId}`,
     );
 
     return tables;
   }
+}
+
+/**
+ * QA P3-7: `count` new table numbers `T<n>`, continuing after the highest
+ * `T<n>` in use (case-insensitive) and never repeating a taken name.
+ */
+export function nextTableNumbers(
+  taken: readonly string[],
+  count: number,
+): string[] {
+  const used = new Set(taken.map((t) => t.trim().toUpperCase()));
+  let n = 0;
+  for (const t of used) {
+    const m = /^T(\d{1,6})$/.exec(t);
+    if (m) n = Math.max(n, Number(m[1]));
+  }
+  const out: string[] = [];
+  while (out.length < count) {
+    n += 1;
+    const name = `T${n}`;
+    if (!used.has(name)) out.push(name);
+  }
+  return out;
 }

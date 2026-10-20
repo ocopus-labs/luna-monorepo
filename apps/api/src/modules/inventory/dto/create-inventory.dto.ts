@@ -2,7 +2,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
-  IsEnum,
   IsIn,
   IsNotEmpty,
   IsNumber,
@@ -86,7 +85,7 @@ export class CreateInventoryItemDto {
   @MaxLength(50)
   sku?: string;
 
-  @IsEnum(INVENTORY_CATEGORIES)
+  @IsIn(INVENTORY_CATEGORIES)
   category: InventoryCategory;
 
   @IsOptional()
@@ -100,7 +99,7 @@ export class CreateInventoryItemDto {
 
   /** Legacy alias of `displayUnit`. */
   @IsOptional()
-  @IsEnum(INVENTORY_UNITS)
+  @IsIn(INVENTORY_UNITS)
   unit?: string;
 
   @IsOptional()

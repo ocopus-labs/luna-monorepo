@@ -47,7 +47,7 @@
 >
   {#each stats as stat (stat.id)}
     <div class="flex min-w-0 flex-col gap-1 sm:flex-1 sm:px-6 sm:first:pl-0">
-      <dt class="truncate text-[0.8125rem] leading-[1.125rem] text-muted-foreground">
+      <dt class="line-clamp-2 text-[0.8125rem] leading-[1.125rem] text-muted-foreground">
         {stat.label}
       </dt>
       <dd class="flex min-w-0 flex-col gap-1">

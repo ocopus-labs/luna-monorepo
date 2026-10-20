@@ -27,6 +27,7 @@ export const load: PageServerLoad = async (event) => {
   } catch (err) {
     redirectOnMaintenance(err, event);
     const missing = err instanceof ApiError && (err.status === 404 || err.status === 403);
+    if (missing) event.locals.storeNotFound = true;
     return {
       notice: null,
       state: missing ? ('not-found' as const) : ('unreachable' as const),

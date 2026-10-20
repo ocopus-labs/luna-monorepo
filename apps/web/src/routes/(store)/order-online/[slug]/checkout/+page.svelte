@@ -60,6 +60,8 @@
   const menuHref = storePath(`/order-online/${slug}`);
   const attempts = attemptStore(browserStorage(), `online:${slug}`);
 
+  /** The fixed Place bar's height (below lg), so the page can end below it (QA P3-9). */
+  let sendBarHeight = $state(0);
   let name = $state('');
   let phone = $state('');
   let email = $state('');
@@ -477,7 +479,11 @@
       <Button href={menuHref} size="touch" class="rounded-full">{m.store_browse_menu()}</Button>
     </main>
   {:else}
-    <div class="mx-auto grid w-full max-w-[75rem] gap-10 px-5 pt-6 pb-40 lg:grid-cols-[minmax(0,40rem)_22.5rem] lg:justify-between lg:pb-16">
+    <!-- QA P3-9: below lg the page ends below the Place bar, however tall its notices make it. -->
+    <div
+      class="mx-auto grid w-full max-w-[75rem] gap-10 px-5 pt-6 pb-[var(--send-bar,10rem)] lg:grid-cols-[minmax(0,40rem)_22.5rem] lg:justify-between lg:pb-16"
+      style:--send-bar={sendBarHeight ? `${sendBarHeight + 24}px` : undefined}
+    >
       <main class="flex min-w-0 flex-col divide-y divide-border">
         {#if pending?.trackingToken}
           <section class="pb-6">
@@ -652,7 +658,11 @@
           </div>
         </aside>
 
-        <div class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+        <div
+          bind:clientHeight={sendBarHeight}
+          data-send-bar
+          class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
+        >
           {#if placeError}
             <Alert tone="destructive" title={placeError.title} class="mb-3">{placeError.body}</Alert>
           {:else if blocker}

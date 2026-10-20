@@ -125,6 +125,7 @@
   import ModifierPanel from './ModifierPanel.svelte';
   import { money, type QuoteView } from './money';
   import OpenOrdersPanel from './OpenOrdersPanel.svelte';
+  import HeldSalesPanel from './HeldSalesPanel.svelte';
   import OnlineAppDialog from './OnlineAppDialog.svelte';
   import PaymentPanel from '$lib/payment/PaymentPanel.svelte';
   import { planTillEntry, type TillEntry } from './entry';
@@ -296,7 +297,8 @@
     ),
   );
 
-  type Panel = 'menu' | 'modifiers' | 'payment' | 'offline-pay' | 'success' | 'tables' | 'orders';
+  type Panel =
+    'menu' | 'modifiers' | 'payment' | 'offline-pay' | 'success' | 'tables' | 'orders' | 'held';
   let panel = $state<Panel>('menu');
 
   const tablesQuery = createQuery(() =>
@@ -1710,7 +1712,28 @@
   let navOpen = $state(false);
   let sheetOpen = $state(false);
 
-  function openPanel(p: 'tables' | 'orders') {
+  // ── Held sales (QA P2-2) ──────────────────────────────────────────────
+  function holdSale() {
+    const outcome = register.hold();
+    if (outcome === 'ok') {
+      toast.success(m.pos_held_toast(), { description: m.pos_held_toast_body() });
+      focusSearch();
+    } else if (outcome === 'full') {
+      toast.error(m.pos_held_full());
+    }
+  }
+
+  function recallHeld(id: string) {
+    const outcome = register.recall(id);
+    if (outcome === 'ok') {
+      panel = 'menu';
+      if (!desk.current) sheetOpen = true;
+    } else if (outcome === 'busy') {
+      toast.warning(m.pos_held_busy());
+    }
+  }
+
+  function openPanel(p: 'tables' | 'orders' | 'held') {
     if (paying) return;
     picking = null;
     sheetOpen = false;
@@ -1834,7 +1857,7 @@
     }
     if (overlay || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Escape' && !isTextField(event.target)) {
-      if (panel === 'tables' || panel === 'orders') {
+      if (panel === 'tables' || panel === 'orders' || panel === 'held') {
         event.preventDefault();
         closePanel();
       } else if (register.selected) {
@@ -1948,8 +1971,9 @@
       id: 'till',
       label: m.pos_rail_till(),
       icon: 'pos',
-      active: panel !== 'tables' && panel !== 'orders',
-      onSelect: () => (panel === 'tables' || panel === 'orders' ? closePanel() : undefined),
+      active: panel !== 'tables' && panel !== 'orders' && panel !== 'held',
+      onSelect: () =>
+        panel === 'tables' || panel === 'orders' || panel === 'held' ? closePanel() : undefined,
     },
     ...(access.tables
       ? [
@@ -1975,6 +1999,20 @@
             active: panel === 'orders',
             disabled: !!paying,
             onSelect: () => openPanel('orders'),
+          },
+        ]
+      : []),
+    // QA P2-2: sales held on this till.
+    ...(access.sell
+      ? [
+          {
+            id: 'held',
+            label: m.pos_rail_held(),
+            icon: 'hold' as const,
+            badge: register.parked.length || null,
+            active: panel === 'held',
+            disabled: !!paying,
+            onSelect: () => openPanel('held'),
           },
         ]
       : []),
@@ -2243,6 +2281,9 @@
       onRemovePoints={() => register.setPoints(null)}
       onRetryQuote={() => quoteQuery.refetch()}
       onClear={() => (confirmClear = true)}
+      onHold={access.sell && !readOnly ? holdSale : null}
+      heldCount={register.parked.length}
+      onHeld={() => openPanel('held')}
       onPriority={(p) => register.setPriority(p)}
       onTender={(t) => (tender = t as TenderChoice)}
       onSend={send}
@@ -2344,6 +2385,23 @@
         onPayLater={closeOfflinePay}
       />
     {/key}
+  {:else if panel === 'held'}
+    <HeldSalesPanel
+      sales={register.parked}
+      {menu}
+      {now}
+      busy={register.cart.lines.length > 0 || !!register.cart.appendTo}
+      onRecall={recallHeld}
+      onDiscard={(id) => {
+        const sale = register.discardHeld(id);
+        if (sale) {
+          toast.info(m.pos_held_discarded(), {
+            action: { label: m.common_undo(), onClick: () => register.restoreHeld(sale) },
+          });
+        }
+      }}
+      onClose={closePanel}
+    />
   {:else if panel === 'orders' && outboxOn && netOffline}
     <OfflineOrdersPanel
       saved={savedOpenOrders}
@@ -2384,7 +2442,7 @@
       oninput={(e) => {
         query = e.currentTarget.value;
         if (panel === 'success') startNext();
-        if (panel === 'tables' || panel === 'orders') panel = 'menu';
+        if (panel === 'tables' || panel === 'orders' || panel === 'held') panel = 'menu';
       }}
       onfocus={() => panel === 'success' && startNext()}
       onkeydown={(e) => {
@@ -2784,6 +2842,17 @@
               },
             ]
           : []),
+        ...(access.sell
+          ? [
+              {
+                id: 'held',
+                label: m.pos_rail_held(),
+                icon: 'hold' as const,
+                badge: register.parked.length,
+                onSelect: () => openPanel('held'),
+              },
+            ]
+          : []),
         ...(access.openDrawer && drawerHere && !readOnly
           ? [
               {
@@ -2960,7 +3029,9 @@
       <Dialog.Title
         >{m.pos_booking_choice_title({
           table:
-            tablesQuery.data?.find((x) => x.id === bookingChoice?.tableId)?.name ?? table?.name ?? '',
+            tablesQuery.data?.find((x) => x.id === bookingChoice?.tableId)?.name ??
+            table?.name ??
+            '',
         })}</Dialog.Title
       >
       <Dialog.Description>

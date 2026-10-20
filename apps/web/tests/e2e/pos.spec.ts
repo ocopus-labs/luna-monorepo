@@ -61,6 +61,11 @@ test.beforeAll(async () => {
   host = await owner('pos-e2e', 'QA Till Cafe');
   menu = await seedPosMenu(host);
   await seedTables(host);
+  // A cafe's till starts on takeaway (QA P1-8); this till seats guests, as
+  // its owner chose in Settings › General.
+  await host.call('PATCH', `/api/v1/business/${host.business.id}/settings`, {
+    defaultOrderType: 'dine_in',
+  });
   // The free plan has room for tables or a team, and two members: the till
   // with tables is the owner's; a counter cafe (no tables) has a cashier;
   // a third business has an accountant (who can't sell).

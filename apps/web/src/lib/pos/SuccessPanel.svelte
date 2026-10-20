@@ -16,6 +16,7 @@
   import { printElement } from './print';
   import { failureMessage, printReceiptOnDevice } from '$lib/print/till';
   import ReceiptDocument from './ReceiptDocument.svelte';
+  import SplitReceipts from '$lib/payment/SplitReceipts.svelte';
   import { aggregatorPayee } from '@ocopus/domain/browser';
   import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
   import { m } from '@ocopus/i18n/messages';
@@ -235,6 +236,8 @@
         >
           {m.pos_success_view_receipt()}
         </Button>
+        <!-- QA P2-1: a split bill also has each share's own receipt. -->
+        {#if receipt}<SplitReceipts {receipt} {timezone} />{/if}
       </div>
 
       <Button

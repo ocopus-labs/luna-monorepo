@@ -1,6 +1,8 @@
 import type { Schema } from '@ocopus/contract';
 import {
   staffLanguageOf,
+  storedDefaultOrderTypeOf,
+  type PosDefaultOrderType,
   type StaffLanguage,
   DEFAULT_BUSINESS_PALETTE,
   FEATURE_TIERS,
@@ -78,6 +80,8 @@ export interface SettingsBusiness {
   readonly taxRate: string;
   /** Default staff language (`settings.language`, i18n PR 5); null = English. */
   readonly staffLanguage: StaffLanguage | null;
+  /** QA P1-8: the owner's choice for the till's starting order type; null = by business type. */
+  readonly defaultOrderType: PosDefaultOrderType | null;
   readonly businessHours: Readonly<
     Record<string, { open: string; close: string; isClosed: boolean }>
   > | null;
@@ -122,6 +126,7 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
     currency: str(b.currency, str(s.currency, 'INR')),
     taxRate: typeof s.taxRate === 'number' ? String(s.taxRate) : str(s.taxRate, '0'),
     staffLanguage: staffLanguageOf(s),
+    defaultOrderType: storedDefaultOrderTypeOf(s),
     businessHours: hours
       ? Object.fromEntries(
           Object.entries(hours).flatMap(([day, v]) =>
@@ -416,7 +421,9 @@ export interface FeaturesView {
 }
 
 const tier = (v: unknown): FeatureTier =>
-  typeof v === 'string' && (FEATURE_TIERS as readonly string[]).includes(v) ? (v as FeatureTier) : 'FREE';
+  typeof v === 'string' && (FEATURE_TIERS as readonly string[]).includes(v)
+    ? (v as FeatureTier)
+    : 'FREE';
 
 export function parseFeaturesView(raw: unknown): FeaturesView {
   const r = isRecord(raw) ? raw : {};

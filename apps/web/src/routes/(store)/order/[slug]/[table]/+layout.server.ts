@@ -50,8 +50,11 @@ export const load: LayoutServerLoad = async (event) => {
     };
   } catch (err) {
     redirectOnMaintenance(err, event);
+    const state = classifyStoreError(err);
+    // An unknown slug is a 404 page, not a 200 (hooks.server.ts).
+    if (state === 'not-found') event.locals.storeNotFound = true;
     return {
-      state: classifyStoreError(err),
+      state,
       info: null,
       menu: null,
       calls: null,

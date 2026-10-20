@@ -1201,6 +1201,77 @@ export const zBanUserDto = z.object({
     reason: z.string().min(3).max(500)
 });
 
+export const zBillSplitLineDto = z.object({
+    lineId: z.string().max(64),
+    quantity: z.number().gte(1).lte(10000)
+});
+
+export const zBillSplitDto = z.object({
+    lines: z.array(zBillSplitLineDto).min(1).max(200).optional(),
+    mode: z.enum(['equal', 'items']),
+    parts: z.number().gte(2).optional()
+});
+
+export const zBillSplitPreviewDto = z.object({
+    orderId: z.string().max(64),
+    split: zBillSplitDto.optional()
+});
+
+export const zBillSplitShareLineDto = z.object({
+    amount: z.number(),
+    lineId: z.string(),
+    name: z.string(),
+    quantity: z.number()
+});
+
+export const zBillSplitStateLineDto = z.object({
+    lineId: z.string(),
+    name: z.string(),
+    paidQuantity: z.number(),
+    quantity: z.number(),
+    unitAmount: z.number()
+});
+
+export const zBillSplitStateDto = z.object({
+    blocked: z.boolean(),
+    lines: z.array(zBillSplitStateLineDto),
+    mode: z.enum(['equal', 'items']),
+    paid: z.number(),
+    parts: z.number().nullable()
+});
+
+export const zBillSplitTaxLineDto = z.object({
+    amount: z.number(),
+    name: z.string()
+});
+
+export const zBillSplitShareDto = z.object({
+    deliveryFee: z.number(),
+    discount: z.number(),
+    final: z.boolean(),
+    lines: z.array(zBillSplitShareLineDto).optional(),
+    mode: z.enum(['equal', 'items']),
+    part: z.number(),
+    parts: z.number().optional(),
+    serviceCharge: z.number(),
+    subtotal: z.number(),
+    taxAmount: z.number(),
+    taxLines: z.array(zBillSplitTaxLineDto),
+    total: z.number()
+});
+
+export const zBillSplitPreviewResponseDto = z.object({
+    refusal: z.enum([
+        'SPLIT_NOT_AVAILABLE',
+        'SPLIT_MODE_MISMATCH',
+        'SPLIT_ALREADY_PAID',
+        'SPLIT_LINES_INVALID',
+        'SPLIT_BALANCE_MISMATCH'
+    ]),
+    share: zBillSplitShareDto.nullable(),
+    state: zBillSplitStateDto
+});
+
 export const zBillingActionResultDto = z.object({
     cancelAtPeriodEnd: z.boolean()
 });
@@ -1510,6 +1581,7 @@ export const zBusinessTaxFlagsDto = z.object({
 export const zBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().optional(),
+    defaultOrderType: z.enum(['dine_in', 'takeaway']).optional(),
     language: z.enum([
         'en',
         'hi',
@@ -3148,6 +3220,21 @@ export const zDiscountDto = z.object({
     reason: z.string().max(255).optional(),
     type: z.enum(['fixed', 'percentage']),
     value: z.number().gte(0)
+});
+
+export const zDishReviewRowDto = z.object({
+    authorName: z.string(),
+    comment: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    id: z.string(),
+    menuItemId: z.string(),
+    menuItemName: z.string(),
+    rating: z.number()
+});
+
+export const zDishReviewListResponseDto = z.object({
+    reviews: z.array(zDishReviewRowDto),
+    total: z.number()
 });
 
 export const zDisplayQueueOrderDto = z.object({
@@ -5673,6 +5760,7 @@ export const zOrderReceiptPaymentDto = z.object({
     paymentNumber: z.string(),
     receiptNumber: z.string().optional(),
     refundedAmount: z.number(),
+    split: zBillSplitShareDto.optional(),
     status: z.string(),
     tipAmount: z.number().optional(),
     transactionReference: z.string().optional()
@@ -6176,10 +6264,11 @@ export const zCreatePaymentDto = z.object({
         'stripe',
         'wallet',
         'cash',
-        'aggregator',
-        'net_banking'
+        'net_banking',
+        'aggregator'
     ]),
     orderId: z.string(),
+    split: zBillSplitDto.optional(),
     tipAmount: z.number().gte(0).lte(999999.99).optional(),
     transactionReference: z.string().max(255).optional()
 });
@@ -6199,8 +6288,8 @@ export const zPaymentDto = z.object({
         'stripe',
         'wallet',
         'cash',
-        'aggregator',
-        'net_banking'
+        'net_banking',
+        'aggregator'
     ]),
     orderId: z.string(),
     orderNumber: z.string(),
@@ -7324,8 +7413,8 @@ export const zProcessRefundDto = z.object({
         'stripe',
         'wallet',
         'cash',
-        'aggregator',
-        'net_banking'
+        'net_banking',
+        'aggregator'
     ]),
     restock: z.array(zRefundRestockLineDto).max(200).optional()
 });
@@ -8483,8 +8572,8 @@ export const zSplitPaymentItemDto = z.object({
         'stripe',
         'wallet',
         'cash',
-        'aggregator',
-        'net_banking'
+        'net_banking',
+        'aggregator'
     ]),
     transactionReference: z.string().max(255).optional()
 });
@@ -10169,6 +10258,7 @@ export const zUpdateBusinessLogoDto = z.object({
 export const zUpdateBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().optional(),
+    defaultOrderType: z.enum(['dine_in', 'takeaway']).optional(),
     display: zDisplaySettingsDto.optional(),
     expectedVersions: zExpectedSettingsVersionsDto.optional(),
     language: z.enum([
@@ -11259,6 +11349,23 @@ export const zVerifyNotificationRecipientDto = z.object({
 
 export const zVerifyPrivacyRequestDto = z.object({
     code: z.string().regex(/^\d{6}$/)
+});
+
+export const zVisitFeedbackRowDto = z.object({
+    comment: z.string().nullable(),
+    dailyNumber: z.number().nullable(),
+    orderId: z.string(),
+    orderNumber: z.string(),
+    orderType: z.string(),
+    rating: z.number(),
+    submittedAt: z.string(),
+    tableNumber: z.string().nullable()
+});
+
+export const zVisitFeedbackListResponseDto = z.object({
+    average: z.number().nullable(),
+    items: z.array(zVisitFeedbackRowDto),
+    total: z.number()
 });
 
 export const zWaitlistTrackBusinessDto = z.object({
@@ -15405,8 +15512,8 @@ export const zPaymentControllerGetPaymentsQuery = z.object({
         'stripe',
         'wallet',
         'cash',
-        'aggregator',
-        'net_banking'
+        'net_banking',
+        'aggregator'
     ]).optional(),
     status: z.enum([
         'pending',
@@ -15446,8 +15553,8 @@ export const zPaymentControllerExportPaymentsQuery = z.object({
         'stripe',
         'wallet',
         'cash',
-        'aggregator',
-        'net_banking'
+        'net_banking',
+        'aggregator'
     ]).optional(),
     status: z.enum([
         'pending',
@@ -15493,6 +15600,14 @@ export const zPaymentControllerCreateSplitPaymentPath = z.object({
 });
 
 export const zPaymentControllerCreateSplitPaymentResponse = zCreateSplitPaymentResponseDto;
+
+export const zPaymentControllerPreviewSplitBody = zBillSplitPreviewDto;
+
+export const zPaymentControllerPreviewSplitPath = z.object({
+    businessId: z.string()
+});
+
+export const zPaymentControllerPreviewSplitResponse = zBillSplitPreviewResponseDto;
 
 export const zStripeControllerConfirmPaymentBody = zConfirmStripePaymentDto;
 
@@ -15955,9 +16070,24 @@ export const zReviewControllerAdminListPath = z.object({
 });
 
 export const zReviewControllerAdminListQuery = z.object({
-    skip: z.string(),
-    take: z.string()
+    skip: z.number().gte(0).lte(100000).optional(),
+    take: z.number().gte(1).lte(100).optional(),
+    rating: z.number().gte(1).lte(5).optional()
 });
+
+export const zReviewControllerAdminListResponse = zDishReviewListResponseDto;
+
+export const zReviewControllerVisitFeedbackPath = z.object({
+    businessId: z.string()
+});
+
+export const zReviewControllerVisitFeedbackQuery = z.object({
+    skip: z.number().gte(0).lte(100000).optional(),
+    take: z.number().gte(1).lte(100).optional(),
+    rating: z.number().gte(1).lte(5).optional()
+});
+
+export const zReviewControllerVisitFeedbackResponse = zVisitFeedbackListResponseDto;
 
 export const zReviewControllerAdminDeletePath = z.object({
     businessId: z.string(),

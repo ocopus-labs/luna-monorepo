@@ -3,7 +3,6 @@ import {
   IsNotEmpty,
   IsOptional,
   IsEmail,
-  IsEnum,
   IsObject,
   ValidateNested,
   ValidateIf,
@@ -100,7 +99,8 @@ export class CreateBusinessSettingsDto {
   @IsOptional()
   @MaxLength(10)
   @Matches(TAX_RATE_STRING, {
-    message: 'taxRate must be a percentage from 0 to 100 with at most two decimals',
+    message:
+      'taxRate must be a percentage from 0 to 100 with at most two decimals',
   })
   taxRate?: string;
 
@@ -150,7 +150,7 @@ export class CreateBusinessDto {
   @MaxLength(100)
   name: string;
 
-  @IsEnum(Object.values(BUSINESS_TYPES))
+  @IsIn(Object.values(BUSINESS_TYPES))
   type: BusinessType;
 
   @IsString()

@@ -151,7 +151,11 @@
   let allDayOpen = $state(readFlag(storage, 'kdsAllDay'));
   const surface = useSurfaceTheme(() => themePref);
   const theme = $derived(surface.effective);
-  const sounds = useAlertSounds(() => muted);
+  // QA P3-8: once sound is on, this device isn't asked again on every load.
+  const sounds = useAlertSounds(() => muted, {
+    read: () => readFlag(storage, 'kdsSoundOn'),
+    write: () => writeFlag(storage, 'kdsSoundOn', true),
+  });
   const size = $derived<KdsTextSize>(textPref ?? autoKdsTextSize(wideTv.current ? 1920 : 1280));
 
   // ── Station (ORD-FR-54, -62) ─────────────────────────────────────────
@@ -629,12 +633,7 @@
       };
     if (station && !r.allReady)
       return { label: m.kds_station_ready(), variant: 'outline', run: () => bulk(o, 'ready') };
-    if (
-      !station &&
-      r.allReady &&
-      access.complete &&
-      canMoveOrder(o.status, 'serving')
-    ) {
+    if (!station && r.allReady && access.complete && canMoveOrder(o.status, 'serving')) {
       return { label: m.kds_complete(), variant: 'primary', run: () => complete(o) };
     }
     return null;
@@ -706,10 +705,7 @@
     // Kitchen done but not paid yet (`serving`, still on the board's feed)
     // and closed today, newest first; one row per order.
     const seen = new Set<string>();
-    return [
-      ...(board ?? []).filter((o) => o.status === 'serving'),
-      ...(recent.data?.orders ?? []),
-    ]
+    return [...(board ?? []).filter((o) => o.status === 'serving'), ...(recent.data?.orders ?? [])]
       .filter((o) => {
         const at = doneAt(o);
         if (!at || seen.has(o.id)) return false;
@@ -856,6 +852,7 @@
         <SoundGate
           state={sounds.state}
           {muted}
+          quiet={sounds.remembered}
           onEnable={() => sounds.unlock()}
           onToggleMute={toggleMute}
         />

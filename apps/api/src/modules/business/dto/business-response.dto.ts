@@ -42,6 +42,16 @@ export class BusinessSettingsDto {
    */
   @ApiProperty({ enum: ['en', 'hi', 'mr'], nullable: true, required: false })
   language?: 'en' | 'hi' | 'mr' | null;
+  /**
+   * QA P1-8: the till's starting order type (`dine_in`, `takeaway`); absent
+   * or null = by business type (cafe and food truck: takeaway).
+   */
+  @ApiProperty({
+    enum: ['dine_in', 'takeaway'],
+    nullable: true,
+    required: false,
+  })
+  defaultOrderType?: 'dine_in' | 'takeaway' | null;
   /** Service charge percent; absent or 0 = none. */
   serviceCharge?: number | null;
   /** POS tenders (`cash`, `card`, `upi`, `digital`). */

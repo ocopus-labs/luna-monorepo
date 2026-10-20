@@ -74,6 +74,12 @@ export interface PosPage {
   readonly access: PosAccess;
   /** The caller's business role (the offline sync sheet: managers discard). */
   readonly role?: string | null;
+  /**
+   * QA P1-8: the business's starting order type (`settings.defaultOrderType`,
+   * else by type: a cafe or food truck takes away). The till's own last pick
+   * wins on that device.
+   */
+  readonly defaultOrderType?: OrderType | null;
 }
 
 export function posPage(data: {
@@ -96,6 +102,7 @@ export function posPage(data: {
     timezone: b.timezone,
     access: data.pos,
     role: data.context.role ?? null,
+    defaultOrderType: b.defaultOrderType ?? null,
   };
 }
 

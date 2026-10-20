@@ -133,10 +133,18 @@ export const handle: Handle = async ({ event, resolve }) => {
     response.headers.set('x-robots-tag', 'noindex');
   }
   // Settings › Guest pages frames its own preview page (GC3): same origin only.
-  response.headers.set(
-    'x-frame-options',
-    routeId === GUEST_PREVIEW_ROUTE ? 'SAMEORIGIN' : 'DENY',
-  );
+  response.headers.set('x-frame-options', routeId === GUEST_PREVIEW_ROUTE ? 'SAMEORIGIN' : 'DENY');
+  // A guest page for a slug that doesn't exist (`/login`, `/admin` on the
+  // guest host read as store slugs) keeps its "We couldn't find this
+  // restaurant" page but answers 404, so nothing caches or indexes it as a
+  // page (guest domain D1 follow-up). Data requests keep 200 for the client.
+  if (event.locals.storeNotFound && !event.isDataRequest && response.status === 200) {
+    return new Response(response.body, {
+      status: 404,
+      statusText: 'Not Found',
+      headers: response.headers,
+    });
+  }
   return response;
 };
 

@@ -5,6 +5,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Logger,
   PayloadTooLargeException,
   Optional,
@@ -61,9 +62,18 @@ import {
   FINANCE_EXPORT_MAX_ROWS,
   OFFLINE_SYNC_TENDERS,
   RECEIVED_PAYMENT_STATUSES,
+  computeSplitShare,
   offlineTenderCapCheck,
+  splitState,
+  storedSplitOf,
   type PaymentRowStatus,
   type RefundStatus,
+  type SplitOrderInput,
+  type SplitPriorPayment,
+  type SplitRefusal,
+  type SplitRequest,
+  type SplitShare,
+  type SplitState,
 } from '@ocopus/domain';
 import type {
   PaymentListResponseDto,
@@ -399,6 +409,152 @@ export class PaymentService {
    * maths in this service runs on this fresh copy — never on a read taken
    * before the transaction — so concurrent payments serialise on the lock.
    */
+  // ── Split bill (QA P2-1) ─────────────────────────────────────────────
+
+  /** The stored order as the split rules read it. */
+  private static splitOrderInput(order: {
+    items: unknown;
+    pricing: unknown;
+    balanceDue: unknown;
+  }): SplitOrderInput {
+    return {
+      lines: ((order.items ?? []) as SplitOrderInput['lines']).map((l) => ({
+        id: l.id,
+        name: l.name,
+        quantity: Number(l.quantity) || 0,
+        totalPrice: Number(l.totalPrice) || 0,
+        status: l.status,
+      })),
+      pricing: (order.pricing ?? {}) as SplitOrderInput['pricing'],
+      balanceDue: Number(order.balanceDue) || 0,
+    };
+  }
+
+  /**
+   * Money already received on the order (not deleted, not a disputed UPI),
+   * oldest first, with each one's split share. Inside the payment
+   * transaction once the order row is locked, so a concurrent split waits.
+   */
+  private static async splitPriorPayments(
+    db: Pick<Prisma.TransactionClient, 'payment'>,
+    businessId: string,
+    orderId: string,
+  ): Promise<SplitPriorPayment[]> {
+    const rows = await db.payment.findMany({
+      where: {
+        restaurantId: businessId,
+        orderId,
+        deletedAt: null,
+        // A fully refunded share is owed again (its money went back), so
+        // it doesn't count toward the split.
+        status: {
+          in: RECEIVED_PAYMENT_STATUSES.filter((st) => st !== 'refunded'),
+        },
+        // OFF-06: a disputed UPI payment holds nothing toward the bill.
+        OR: [{ verification: null }, { verification: { not: 'disputed' } }],
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { amount: true, receipt: true },
+    });
+    return rows.map((r) => ({
+      amount: Number(r.amount) || 0,
+      split: storedSplitOf(r.receipt),
+    }));
+  }
+
+  private static splitRequestOf(dto: {
+    mode: string;
+    parts?: number;
+    lines?: { lineId: string; quantity: number }[];
+  }): SplitRequest {
+    return dto.mode === 'equal'
+      ? { mode: 'equal', parts: Number(dto.parts) }
+      : {
+          mode: 'items',
+          lines: (dto.lines ?? []).map((l) => ({
+            lineId: l.lineId,
+            quantity: l.quantity,
+          })),
+        };
+  }
+
+  private static splitRefused(code: SplitRefusal): HttpException {
+    switch (code) {
+      case 'SPLIT_NOT_AVAILABLE':
+        return new ConflictException({
+          code: 'SPLIT_NOT_AVAILABLE',
+          message:
+            'This bill already has a payment that is not part of a split. Take the rest as a normal payment.',
+        });
+      case 'SPLIT_MODE_MISMATCH':
+        return new ConflictException({
+          code: 'SPLIT_MODE_MISMATCH',
+          message:
+            'This bill is already split another way (mode or number of parts).',
+        });
+      case 'SPLIT_ALREADY_PAID':
+        return new ConflictException({
+          code: 'SPLIT_ALREADY_PAID',
+          message: 'Every share of this bill is already paid.',
+        });
+      case 'SPLIT_LINES_INVALID':
+        return new UnprocessableEntityException({
+          code: 'SPLIT_LINES_INVALID',
+          message:
+            'Choose lines on this order that are still unpaid, at most what is left of each.',
+        });
+      default:
+        return new ConflictException({
+          code: 'SPLIT_BALANCE_MISMATCH',
+          message:
+            'The bill changed since this split was worked out. Check the split again.',
+        });
+    }
+  }
+
+  /**
+   * `POST …/payments/split/preview`: where the order's split stands and,
+   * when a split is given, the share the next payment would cover (the same
+   * computation the payment runs under the lock). Reads only.
+   */
+  async previewSplit(
+    businessId: string,
+    dto: {
+      orderId: string;
+      split?: {
+        mode: string;
+        parts?: number;
+        lines?: { lineId: string; quantity: number }[];
+      };
+    },
+  ): Promise<{
+    state: SplitState;
+    share: SplitShare | null;
+    refusal: SplitRefusal | null;
+  }> {
+    const order = await this.prisma.order.findFirst({
+      where: { id: dto.orderId, restaurantId: businessId, deletedAt: null },
+      select: { items: true, pricing: true, balanceDue: true },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const input = PaymentService.splitOrderInput(order);
+    const prior = await PaymentService.splitPriorPayments(
+      this.prisma,
+      businessId,
+      dto.orderId,
+    );
+    const state = splitState(input, prior);
+    if (!dto.split) return { state, share: null, refusal: null };
+    const outcome = computeSplitShare(
+      input,
+      prior,
+      PaymentService.splitRequestOf(dto.split),
+    );
+    return 'code' in outcome
+      ? { state, share: null, refusal: outcome.code }
+      : { state, share: outcome.share, refusal: null };
+  }
+
   private async lockAndReadOrder(
     tx: Prisma.TransactionClient,
     orderId: string,
@@ -533,6 +689,32 @@ export class PaymentService {
         } else {
           balanceDue = PaymentService.assertPayable(order, dto.amount);
         }
+        // QA P2-1: one guest's share of a split bill. Worked out here, on
+        // the locked order and the money already on it; the amount must be
+        // exactly that share (never the client's figure).
+        let split: SplitShare | null = null;
+        if (dto.split) {
+          if (offline) throw PaymentService.splitRefused('SPLIT_NOT_AVAILABLE');
+          const outcome = computeSplitShare(
+            PaymentService.splitOrderInput(order),
+            await PaymentService.splitPriorPayments(
+              tx,
+              businessId,
+              dto.orderId,
+            ),
+            PaymentService.splitRequestOf(dto.split),
+          );
+          if ('code' in outcome)
+            throw PaymentService.splitRefused(outcome.code);
+          if (Math.abs(outcome.share.total - dto.amount) > 0.005) {
+            throw new ConflictException({
+              code: 'SPLIT_BALANCE_MISMATCH',
+              message: `This split's share is ${outcome.share.total}, not ${dto.amount}.`,
+              details: { expected: outcome.share.total },
+            });
+          }
+          split = outcome.share;
+        }
         // A gateway charge that may have taken money guards the order
         // (BE-POS-06): don't let a second payment land on top of it.
         await assertNoArmedGatewayAttempt(tx, businessId, dto.orderId);
@@ -609,6 +791,8 @@ export class PaymentService {
                 upiReference: tender.upiReference,
               }),
               ...(dto.idempotencyKey && { idempotencyKey: dto.idempotencyKey }),
+              // QA P2-1: the share this payment covers (its own receipt).
+              ...(split && { split: split as unknown as object }),
             },
           },
         });
@@ -634,6 +818,9 @@ export class PaymentService {
             newPaymentStatus,
             remainingBalance: newBalance,
             ...(invoiceNumber && { invoiceNumber }),
+            ...(split && {
+              split: { mode: split.mode, part: split.part, parts: split.parts },
+            }),
           },
         });
 

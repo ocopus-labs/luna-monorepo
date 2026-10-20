@@ -1,5 +1,4 @@
 import {
-  IsEnum,
   IsIn,
   ValidateIf,
   IsNumber,
@@ -34,7 +33,7 @@ export class SetManagerPinDto {
 }
 
 export class ManagerApprovalDiscountDto {
-  @IsEnum(ORDER_DISCOUNT_TYPES)
+  @IsIn(ORDER_DISCOUNT_TYPES)
   type: 'percentage' | 'fixed';
 
   @IsNumber({ maxDecimalPlaces: 2 })

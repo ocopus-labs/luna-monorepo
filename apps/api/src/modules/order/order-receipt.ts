@@ -1,4 +1,5 @@
-import type { MenuNameTranslations } from '@ocopus/domain';
+import type { MenuNameTranslations, SplitShare } from '@ocopus/domain';
+import { storedSplitOf } from '@ocopus/domain';
 import {
   deriveOrderPaymentState,
   paymentTip,
@@ -57,6 +58,8 @@ export interface OrderReceiptPayment {
   change?: number;
   transactionReference?: string;
   receiptNumber?: string;
+  /** QA P2-1: the share of a split bill this payment covers. */
+  split?: SplitShare;
   createdAt: Date | string;
 }
 
@@ -240,6 +243,7 @@ export function buildOrderReceipt(
       ...(typeof r.receiptNumber === 'string' && {
         receiptNumber: r.receiptNumber,
       }),
+      ...(storedSplitOf(r) && { split: storedSplitOf(r)! }),
       createdAt: p.createdAt,
     };
   });

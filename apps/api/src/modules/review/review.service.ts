@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import type { Prisma } from '@prisma/client';
 import { assertBusinessPubliclyUsable } from 'src/lib/common';
 import { SubmitReviewDto } from './dto/review.dto';
 
@@ -164,13 +165,17 @@ export class ReviewService {
 
   async adminList(
     restaurantId: string,
-    opts: { skip?: number; take?: number },
+    opts: { skip?: number; take?: number; rating?: number },
   ) {
     const skip = Math.max(opts.skip ?? 0, 0);
     const take = Math.min(Math.max(opts.take ?? 50, 1), 100);
+    const where = {
+      restaurantId,
+      ...(opts.rating ? { rating: opts.rating } : {}),
+    };
     const [rows, total, names] = await Promise.all([
       this.prisma.menuItemReview.findMany({
-        where: { restaurantId },
+        where,
         orderBy: { createdAt: 'desc' },
         skip,
         take,
@@ -183,7 +188,7 @@ export class ReviewService {
           endCustomer: { select: { name: true } },
         },
       }),
-      this.prisma.menuItemReview.count({ where: { restaurantId } }),
+      this.prisma.menuItemReview.count({ where }),
       this.menuItemNames(restaurantId),
     ]);
 
@@ -198,6 +203,93 @@ export class ReviewService {
         createdAt: r.createdAt,
         authorName: displayName(r.endCustomer?.name),
       })),
+    };
+  }
+
+  /**
+   * Visit feedback (`orders.feedback`, from the order tracker), newest first,
+   * optionally one star rating; the average is over every rated visit. No
+   * guest name or contact: the order's number, type and table only.
+   */
+  async visitFeedback(
+    restaurantId: string,
+    opts: { skip?: number; take?: number; rating?: number },
+  ) {
+    const skip = Math.max(opts.skip ?? 0, 0);
+    const take = Math.min(Math.max(opts.take ?? 25, 1), 100);
+    const rated: Prisma.OrderWhereInput = {
+      restaurantId,
+      deletedAt: null,
+      feedback: { path: ['rating'], gte: 1 },
+    };
+    const where: Prisma.OrderWhereInput = opts.rating
+      ? {
+          restaurantId,
+          deletedAt: null,
+          feedback: { path: ['rating'], equals: opts.rating },
+        }
+      : rated;
+    const [rows, total, all] = await Promise.all([
+      this.prisma.order.findMany({
+        where,
+        orderBy: { updatedAt: 'desc' },
+        skip,
+        take,
+        select: {
+          id: true,
+          orderNumber: true,
+          dailyNumber: true,
+          orderType: true,
+          tableNumber: true,
+          feedback: true,
+          updatedAt: true,
+          table: { select: { displayName: true, tableNumber: true } },
+        },
+      }),
+      this.prisma.order.count({ where }),
+      // The average over every rated visit, in the database (tenant-scoped).
+      this.prisma.$queryRaw<{ avg: number | null }[]>`
+        SELECT AVG((feedback->>'rating')::numeric)::float8 AS avg
+        FROM orders
+        WHERE restaurant_id = ${restaurantId}
+          AND deleted_at IS NULL
+          AND jsonb_typeof(feedback->'rating') = 'number'
+          AND (feedback->>'rating')::numeric BETWEEN 1 AND 5`,
+    ]);
+    const ratingOf = (f: unknown) => {
+      const n = Number((f as { rating?: unknown } | null)?.rating);
+      return Number.isInteger(n) && n >= 1 && n <= 5 ? n : null;
+    };
+    const avg = all[0]?.avg;
+    return {
+      total,
+      average: avg === null || avg === undefined ? null : round1(Number(avg)),
+      items: rows.map((o) => {
+        const f = (o.feedback ?? {}) as {
+          comment?: unknown;
+          submittedAt?: unknown;
+        };
+        return {
+          orderId: o.id,
+          orderNumber: o.orderNumber,
+          dailyNumber: o.dailyNumber ?? null,
+          orderType: o.orderType,
+          tableNumber:
+            o.tableNumber ??
+            o.table?.displayName ??
+            o.table?.tableNumber ??
+            null,
+          rating: ratingOf(o.feedback) ?? 0,
+          comment:
+            typeof f.comment === 'string' && f.comment.trim()
+              ? f.comment
+              : null,
+          submittedAt:
+            typeof f.submittedAt === 'string'
+              ? f.submittedAt
+              : o.updatedAt.toISOString(),
+        };
+      }),
     };
   }
 

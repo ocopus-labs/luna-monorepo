@@ -158,6 +158,32 @@ export const STORAGE_KEYS = {
     maxAgeMs: 18 * 60 * 60 * 1000,
   },
   /**
+   * QA P1-8: the order type this till last started a sale as, per business
+   * (`dine_in` / `takeaway`). Wins over the business default on this device,
+   * so a cafe counter set to takeaway stays on takeaway between sales.
+   */
+  posOrderType: {
+    name: 'pos-order-type',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
+  /**
+   * QA P2-2: sales parked on this till (Hold), per business: the carts as
+   * the open sale stores them, plus a label and when each was held. No
+   * customer name, phone or email, and no prices. Per cashier, like the
+   * open sale, so sign-out clears them.
+   */
+  posParked: {
+    name: 'pos-parked',
+    storage: 'local',
+    scope: 'user',
+    pii: false,
+    clearOn: 'logout',
+    maxAgeMs: 18 * 60 * 60 * 1000,
+  },
+  /**
    * The shared device this app install is paired as (NAT-04): its device
    * id, the business it belongs to (id, name, slug, type) and what it opens
    * as. Set on pairing, refreshed from the heartbeat, removed when it is
@@ -313,6 +339,17 @@ export const STORAGE_KEYS = {
   },
   /** Kitchen display sound on this device (ORD-FR-58): `true` = muted. */
   kdsMuted: { name: 'kds-muted', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /**
+   * QA P3-8: someone turned the kitchen display's sound on on this device, so
+   * later loads don't ask again (the first tap anywhere unlocks the audio).
+   */
+  kdsSoundOn: {
+    name: 'kds-sound-on',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Kitchen display theme: `dark` (default, decision 2026-10-07) or `light`. */
   kdsTheme: { name: 'kds-theme', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
   /** Kitchen display text size: `m` | `l` | `xl` (unset = by screen width). */

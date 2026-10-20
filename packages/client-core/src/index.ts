@@ -223,6 +223,7 @@ export * from './customers/api';
 export * from './customers/display';
 export * from './loyalty/api';
 export * from './coupons/api';
+export * from './reviews/api';
 export * from './campaigns/api';
 export * from './agent';
 export * from './service-requests/api';

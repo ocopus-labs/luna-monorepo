@@ -31,12 +31,16 @@ export const load: LayoutServerLoad = async (event) => {
       // The guest's language among the ones this business offers (i18n PR 4).
       ...adoptGuestLocale(event, config.storefront.languages),
       dismissedAnnouncement:
-        event.cookies.get(announcementCookieName(config.business.slug || event.params.slug)) ?? null,
+        event.cookies.get(announcementCookieName(config.business.slug || event.params.slug)) ??
+        null,
     };
   } catch (err) {
     redirectOnMaintenance(err, event);
+    const state = classifyStoreError(err);
+    // An unknown slug is a 404 page, not a 200 (hooks.server.ts).
+    if (state === 'not-found') event.locals.storeNotFound = true;
     return {
-      state: classifyStoreError(err),
+      state,
       config: null,
       menu: null,
       ...adoptGuestLocale(event, null),

@@ -103,7 +103,11 @@ export function receiptDataFromPosReceipt(
     ...(r.business.address && { businessAddress: r.business.address }),
     ...(r.business.phone && { businessPhone: r.business.phone }),
     ...(r.business.gstin && { gstin: r.business.gstin }),
-    receiptNumber: r.invoiceNumber || r.orderNumber,
+    // QA P2-1: a split share's receipt names its share (no invoice number:
+    // the tax invoice is the whole bill).
+    receiptNumber: r.splitOf
+      ? `${r.orderNumber} · Split ${r.splitOf.part}${r.splitOf.parts ? `/${r.splitOf.parts}` : ''}`
+      : r.invoiceNumber || r.orderNumber,
     // OFF-05a: the invoice date, and the date of supply when a sale taken
     // offline was invoiced on another day (at sync).
     ...(() => {

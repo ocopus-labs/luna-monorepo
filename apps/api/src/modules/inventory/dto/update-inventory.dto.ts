@@ -2,7 +2,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
-  IsEnum,
   IsIn,
   IsNumber,
   IsOptional,
@@ -44,7 +43,7 @@ export class UpdateInventoryItemDto {
   @MaxLength(50)
   sku?: string;
 
-  @IsEnum(INVENTORY_CATEGORIES)
+  @IsIn(INVENTORY_CATEGORIES)
   @IsOptional()
   category?: InventoryCategory;
 
@@ -57,7 +56,7 @@ export class UpdateInventoryItemDto {
   displayUnit?: string;
 
   /** Legacy alias of `displayUnit`. */
-  @IsEnum(INVENTORY_UNITS)
+  @IsIn(INVENTORY_UNITS)
   @IsOptional()
   unit?: string;
 

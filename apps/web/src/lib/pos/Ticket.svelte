@@ -112,6 +112,11 @@
     onRemovePoints?: () => void;
     onRetryQuote: () => void;
     onClear: () => void;
+    /** QA P2-2: park this sale on the till (absent = holding isn't offered). */
+    onHold?: (() => void) | null;
+    /** Sales held on this till; with `onHeld`, a "Held" button opens them. */
+    heldCount?: number;
+    onHeld?: (() => void) | null;
     onPriority: (p: OrderPriority) => void;
     onTender: (t: string) => void;
     onSend: () => void;
@@ -162,6 +167,9 @@
     onRemovePoints,
     onRetryQuote,
     onClear,
+    onHold = null,
+    heldCount = 0,
+    onHeld = null,
     onPriority,
     onTender,
     onSend,
@@ -380,6 +388,17 @@
         {:else if count > 0}
           <Badge class="tabular-nums">{m.pos_items_count({ count })}</Badge>
         {/if}
+        {#if onHeld && heldCount > 0 && !round && !orderNumber}
+          <Button
+            variant="outline"
+            size="sm"
+            class="h-11 gap-1.5 rounded-xl shadow-none"
+            onclick={onHeld}
+            data-held-button
+          >
+            <Icon name="hold" size={20} />{m.pos_held_count({ count: heldCount })}
+          </Button>
+        {/if}
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>
             {#snippet child({ props })}
@@ -410,6 +429,12 @@
               {/each}
             </DropdownMenu.Group>
             <DropdownMenu.Separator />
+            {#if onHold && !round}
+              <DropdownMenu.Item disabled={cart.lines.length === 0} onSelect={onHold}>
+                <Icon name="hold" />
+                {m.pos_hold_sale()}
+              </DropdownMenu.Item>
+            {/if}
             <DropdownMenu.Item disabled={cart.lines.length === 0} onSelect={onClear}>
               <Icon name="trash" />
               {round ? m.pos_ticket_discard_round() : m.pos_ticket_clear_order()}

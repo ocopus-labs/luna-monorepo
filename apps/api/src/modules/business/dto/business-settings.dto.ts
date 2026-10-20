@@ -28,6 +28,8 @@ import {
   PAYMENT_TENDERS,
   RETENTION,
   STAFF_LANGUAGES,
+  POS_DEFAULT_ORDER_TYPES,
+  type PosDefaultOrderType,
   type BusinessPalette,
   type StaffLanguage,
   type PaymentTender,
@@ -150,6 +152,20 @@ export class UpdateBusinessSettingsDto {
   @ApiProperty({ enum: STAFF_LANGUAGES, nullable: true, required: false })
   @IsIn(STAFF_LANGUAGES)
   language?: StaffLanguage | null;
+
+  /**
+   * QA P1-8: the order type a new sale on the till starts as. `null` = by
+   * business type (cafe and food truck: takeaway; others: dine-in). A device
+   * still remembers the last type picked on it.
+   */
+  @IsOptional()
+  @ApiProperty({
+    enum: POS_DEFAULT_ORDER_TYPES,
+    nullable: true,
+    required: false,
+  })
+  @IsIn(POS_DEFAULT_ORDER_TYPES)
+  defaultOrderType?: PosDefaultOrderType | null;
 
   /**
    * Weekly hours keyed `Monday`…`Sunday`; times `HH:mm`; a close at or before

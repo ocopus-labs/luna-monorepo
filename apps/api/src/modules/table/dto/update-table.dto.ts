@@ -3,13 +3,13 @@ import {
   IsOptional,
   IsInt,
   IsObject,
-  IsEnum,
   IsBoolean,
   Min,
   Max,
   MaxLength,
   ValidateNested,
   ValidateIf,
+  IsIn,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { FLOOR_LIMITS } from '@ocopus/domain';
@@ -109,7 +109,7 @@ export class UpdateTableDto {
   @IsOptional()
   position?: UpdateTablePositionDto;
 
-  @IsEnum(TABLE_SHAPES)
+  @IsIn(TABLE_SHAPES)
   @IsOptional()
   shape?: TableShape;
 

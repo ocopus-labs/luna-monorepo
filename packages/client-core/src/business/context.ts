@@ -2,6 +2,8 @@ import { ApiError, unwrap, type Schema } from '@ocopus/contract';
 import {
   staffLanguageOf,
   type StaffLanguage,
+  defaultOrderTypeFor,
+  type PosDefaultOrderType,
   LAUNCH_CONFIG,
   FEATURE_TIERS,
   financialYearStartFor,
@@ -68,6 +70,12 @@ export interface BusinessView extends BusinessSummary {
    * for a member who never chose one. Null = English.
    */
   readonly staffLanguage: StaffLanguage | null;
+  /**
+   * QA P1-8: the order type a new sale on the till starts as: the owner's
+   * choice (`settings.defaultOrderType`), else by type (cafe and food truck:
+   * takeaway). Optional: older stored contexts lack it.
+   */
+  readonly defaultOrderType?: PosDefaultOrderType;
 }
 
 /** This business's plan as the shell needs it (pa24 banners, gates). */
@@ -136,6 +144,7 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
     gst: isGstBusiness(b.settings),
     fyStartMonth: fyStartOf(b),
     staffLanguage: staffLanguageOf(b.settings),
+    defaultOrderType: defaultOrderTypeFor(b.settings, b.type),
     palette: resolveBusinessPalette(b.settings?.palette),
   };
 }

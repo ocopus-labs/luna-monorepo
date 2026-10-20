@@ -1,9 +1,10 @@
 import {
+  ArrayMinSize,
+  ValidateIf,
   IsString,
   IsOptional,
   IsNumber,
   IsBoolean,
-  IsEnum,
   IsArray,
   ValidateNested,
   Min,
@@ -14,12 +15,17 @@ import {
   ArrayMaxSize,
   Length,
   Matches,
+  IsIn,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { ApiProperty } from '@nestjs/swagger';
 import { PAYMENT_METHODS, type PaymentMethod } from '../interfaces';
 import {
+  MAX_SPLIT_PARTS,
   SETTABLE_PAYMENT_STATUSES,
+  SPLIT_MODES,
   type SettablePaymentStatus,
+  type SplitMode,
 } from '@ocopus/domain';
 
 export class PaymentCustomerInfoDto {
@@ -66,9 +72,71 @@ export class BillingAddressDto {
   country?: string;
 }
 
+/** One line (or some of its units) a by-item split pays for (QA P2-1). */
+export class BillSplitLineDto {
+  /** The order line's id (`items[].id`). */
+  @IsString()
+  @MaxLength(64)
+  lineId: string;
+
+  /** Units of the line this guest pays for, at most what is left unpaid. */
+  @IsInt()
+  @Min(1)
+  @Max(10_000)
+  quantity: number;
+}
+
+/**
+ * Split bill (QA P2-1): this payment is one guest's share of the order, in
+ * equal parts (`parts`) or by item (`lines`). The server works the share out
+ * from the stored order and the earlier splits, under the order lock, and
+ * refuses an `amount` that isn't it (409 `SPLIT_BALANCE_MISMATCH` with
+ * `details.expected`). Every split keeps one mode and, for equal, one count.
+ */
+export class BillSplitDto {
+  @ApiProperty({ enum: SPLIT_MODES })
+  @IsIn(SPLIT_MODES)
+  mode: SplitMode;
+
+  /** Equal mode: how many parts (2–20). */
+  @ValidateIf((o: BillSplitDto) => o.mode === 'equal')
+  @IsInt()
+  @Min(2)
+  @Max(MAX_SPLIT_PARTS)
+  parts?: number;
+
+  /** Items mode: what this guest pays for. */
+  @ValidateIf((o: BillSplitDto) => o.mode === 'items')
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => BillSplitLineDto)
+  lines?: BillSplitLineDto[];
+}
+
+/** `POST …/payments/split/preview`: the next split's share, without paying. */
+export class BillSplitPreviewDto {
+  @IsString()
+  @MaxLength(64)
+  orderId: string;
+
+  /** Leave out to read only where the split stands. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BillSplitDto)
+  split?: BillSplitDto;
+}
+
 export class CreatePaymentDto {
   @IsString()
   orderId: string;
+
+  /** QA P2-1: this payment is one share of a split bill (see `BillSplitDto`). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BillSplitDto)
+  split?: BillSplitDto;
 
   /**
    * QA P0-3: MANAGER+ only. With no cash drawer open, record the cash as
@@ -86,7 +154,7 @@ export class CreatePaymentDto {
   @Max(999999.99)
   amount: number;
 
-  @IsEnum(PAYMENT_METHODS)
+  @IsIn(PAYMENT_METHODS)
   method: PaymentMethod;
 
   @IsString()
@@ -126,7 +194,7 @@ export class SplitPaymentItemDto {
   @Max(999999.99)
   amount: number;
 
-  @IsEnum(PAYMENT_METHODS)
+  @IsIn(PAYMENT_METHODS)
   method: PaymentMethod;
 
   @IsOptional()
@@ -195,7 +263,7 @@ export class ProcessRefundDto {
   @MaxLength(500) // REFUND_REASON_MAX_LENGTH (a literal so the OpenAPI plugin documents it)
   reason?: string;
 
-  @IsEnum(PAYMENT_METHODS)
+  @IsIn(PAYMENT_METHODS)
   refundMethod: PaymentMethod;
 
   /**
@@ -228,7 +296,7 @@ export class ProcessRefundDto {
 }
 
 export class UpdatePaymentStatusDto {
-  @IsEnum(SETTABLE_PAYMENT_STATUSES)
+  @IsIn(SETTABLE_PAYMENT_STATUSES)
   status: SettablePaymentStatus;
 
   @IsOptional()

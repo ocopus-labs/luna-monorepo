@@ -29,6 +29,8 @@ declare global {
        * offers. Paints <html lang>; the messages read it through Paraglide.
        */
       locale?: import('@ocopus/i18n').LunaLocale;
+      /** A guest page's load found no such store (unknown slug): the page answers 404. */
+      storeNotFound?: boolean;
     }
     interface PageData {
       /** A work surface (the POS) asks the tenant shell for the whole plane. */

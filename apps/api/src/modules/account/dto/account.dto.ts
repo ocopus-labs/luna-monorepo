@@ -1,9 +1,9 @@
 import { ImpersonationStateDto } from 'src/modules/business';
-import { IsEnum, IsOptional } from 'class-validator';
+import { IsOptional, IsIn } from 'class-validator';
 import { DASHBOARD_PERIODS, DashboardPeriod } from '../interfaces';
 
 export class GetAccountDashboardDto {
-  @IsEnum(DASHBOARD_PERIODS)
+  @IsIn(DASHBOARD_PERIODS)
   @IsOptional()
   period?: DashboardPeriod;
 }

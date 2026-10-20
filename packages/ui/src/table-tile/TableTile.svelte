@@ -134,9 +134,11 @@
         >{note}</span
       >
     {:else if status === 'occupied' && !turn}
+      <!-- QA P3-3: wraps to a second line on a narrow tile instead of "Seated 1 …". -->
       <span
+        data-seated
         class={cn(
-          'truncate text-[0.8125rem] leading-[1.125rem] tabular-nums',
+          'line-clamp-2 text-[0.8125rem] leading-[1.125rem] break-words tabular-nums',
           warn ? 'font-medium text-warning-soft-foreground' : 'text-muted-foreground',
         )}>{elapsed ? m.ui_table_seated_for({ elapsed }) : m.ui_table_occupied()}</span
       >

@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import type {
   OrderPaymentMethod,
   OrderPaymentStatus,
@@ -136,4 +137,88 @@ export class RefundResponseDto {
   drawerWarning?: DrawerWarningDto;
   /** QA P2-13: a non-cash payment refunded in cash. */
   refundWarning?: RefundWarningDto;
+}
+
+// ── Split bill (QA P2-1) ────────────────────────────────────────────────
+
+export class BillSplitShareLineDto {
+  lineId: string;
+  name: string;
+  quantity: number;
+  /** The line's price for `quantity`, before discount, service and tax. */
+  amount: number;
+}
+
+export class BillSplitTaxLineDto {
+  /** CGST, SGST, IGST, VAT, … or `Tax` for a flat rate. */
+  name: string;
+  amount: number;
+}
+
+/** What one split payment covers (also stored as `payments.receipt.split`). */
+export class BillSplitShareDto {
+  @ApiProperty({ enum: ['equal', 'items'] })
+  mode: 'equal' | 'items';
+  /** 1-based number of this split among the order's splits. */
+  part: number;
+  /** Equal mode: how many parts. */
+  parts?: number;
+  /** Items mode: the lines this guest pays for. */
+  lines?: BillSplitShareLineDto[];
+  subtotal: number;
+  /** Discount and points redeemed, together. */
+  discount: number;
+  serviceCharge: number;
+  deliveryFee: number;
+  /** Each tax component rounded on its own (CGST and SGST apart). */
+  taxLines: BillSplitTaxLineDto[];
+  taxAmount: number;
+  /** What this split pays (send it as the payment `amount`). */
+  total: number;
+  /** This split completes the bill (it takes what is left). */
+  final: boolean;
+}
+
+export class BillSplitStateLineDto {
+  lineId: string;
+  name: string;
+  quantity: number;
+  /** Units already paid by earlier by-item splits. */
+  paidQuantity: number;
+  unitAmount: number;
+}
+
+export class BillSplitStateDto {
+  /** The mode earlier splits used; null before the first. */
+  @ApiProperty({ enum: ['equal', 'items'], nullable: true })
+  mode: 'equal' | 'items' | null;
+  parts: number | null;
+  /** Splits already paid. */
+  paid: number;
+  /** A plain payment is on the bill, so it can't be split any more. */
+  blocked: boolean;
+  lines: BillSplitStateLineDto[];
+}
+
+export class BillSplitPreviewResponseDto {
+  state: BillSplitStateDto;
+  share: BillSplitShareDto | null;
+  /** Why the asked split can't be taken (an `ERROR_CODES` split code), else null. */
+  @ApiProperty({
+    enum: [
+      'SPLIT_NOT_AVAILABLE',
+      'SPLIT_MODE_MISMATCH',
+      'SPLIT_ALREADY_PAID',
+      'SPLIT_LINES_INVALID',
+      'SPLIT_BALANCE_MISMATCH',
+    ],
+    nullable: true,
+  })
+  refusal:
+    | 'SPLIT_NOT_AVAILABLE'
+    | 'SPLIT_MODE_MISMATCH'
+    | 'SPLIT_ALREADY_PAID'
+    | 'SPLIT_LINES_INVALID'
+    | 'SPLIT_BALANCE_MISMATCH'
+    | null;
 }

@@ -1,9 +1,9 @@
-import { IsString, IsOptional, IsDate, IsEnum } from 'class-validator';
+import { IsString, IsOptional, IsDate, IsIn } from 'class-validator';
 import { Type } from 'class-transformer';
 import { REPORT_PERIODS, ReportPeriod } from '../interfaces';
 
 export class GetAnalyticsDto {
-  @IsEnum(Object.values(REPORT_PERIODS))
+  @IsIn(Object.values(REPORT_PERIODS))
   @IsOptional()
   period?: ReportPeriod;
 

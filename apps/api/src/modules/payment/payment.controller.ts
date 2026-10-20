@@ -24,6 +24,7 @@ import { Session } from '@thallesp/nestjs-better-auth';
 import { Throttle } from '@nestjs/throttler';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
+  BillSplitPreviewResponseDto,
   ConfirmSelfReportResponseDto,
   CreatePaymentResponseDto,
   CreateSplitPaymentResponseDto,
@@ -38,6 +39,7 @@ import {
   UpiVerificationResultDto,
 } from './dto/upi-verification.dto';
 import {
+  BillSplitPreviewDto,
   CreatePaymentDto,
   CreateSplitPaymentDto,
   ProcessRefundDto,
@@ -130,6 +132,28 @@ export class PaymentController {
       userAgent: req.headers['user-agent'],
       actorRole: req.businessUser?.role,
     });
+  }
+
+  /**
+   * Split bill (QA P2-1): where the order's split stands (paid parts, what
+   * is left of each line) and, with `split`, the share the next payment
+   * would cover. Reads only; the payment re-computes it under the lock.
+   */
+  @Post('split/preview')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: BillSplitPreviewResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async previewSplit(
+    @Param('businessId') businessId: string,
+    @Body() dto: BillSplitPreviewDto,
+  ) {
+    return this.paymentService.previewSplit(businessId, dto);
   }
 
   @Post('split')

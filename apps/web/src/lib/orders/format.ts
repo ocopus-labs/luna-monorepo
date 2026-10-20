@@ -153,6 +153,11 @@ export function itemsSummary(
   return more > 0 ? `${head.join(', ')} +${more}` : head.join(', ') || m.orders_no_items();
 }
 
-/** Live item count (cancelled lines excluded). */
-export const itemCount = (o: Pick<OrderView, 'lines'>): number =>
-  o.lines.filter((l) => l.status !== 'cancelled').reduce((n, l) => n + l.quantity, 0);
+/**
+ * Live item count (cancelled lines excluded). A cancelled order counts the
+ * lines it had (QA P3-5: "0 items" beside its full total read as a bug).
+ */
+export const itemCount = (o: Pick<OrderView, 'lines'> & { status?: string }): number =>
+  o.lines
+    .filter((l) => o.status === 'cancelled' || l.status !== 'cancelled')
+    .reduce((n, l) => n + l.quantity, 0);

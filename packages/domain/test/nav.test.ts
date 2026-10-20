@@ -234,3 +234,25 @@ describe('bottom nav (FND-FR-118)', () => {
     expect(cafe.find((i) => i.id === 'tables')?.label).toBe('Seating');
   });
 });
+
+describe('nav entries with no page are never reachable (QA: Reviews and Appointments 404)', () => {
+  it('Appointments stays hidden for every launch type, even switched on', () => {
+    for (const businessType of LAUNCH_CONFIG.launchBusinessTypes) {
+      for (const role of ['restaurant_owner', 'manager', 'staff']) {
+        const ctx: CapabilityContext = {
+          ...base,
+          role,
+          businessType,
+          enabledFeatures: [...base.enabledFeatures, 'appointments'],
+        };
+        expect(ids(ctx), `${businessType}/${role}`).not.toContain('appointments');
+      }
+    }
+  });
+
+  it('Reviews shows for owners and managers (it has a page now), not STAFF', () => {
+    expect(ids({ ...base, role: 'restaurant_owner' })).toContain('reviews');
+    expect(ids({ ...base, role: 'manager' })).toContain('reviews');
+    expect(ids({ ...base, role: 'staff' })).not.toContain('reviews');
+  });
+});

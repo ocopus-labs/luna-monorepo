@@ -260,7 +260,7 @@
       header: m.orders_total(),
       accessorFn: (r) => Number(r.pricing.totalMinor),
       meta: { numeric: true, label: m.orders_total() },
-      cell: ({ row }) => money(row.original.pricing.totalMinor, row.original.currency),
+      cell: ({ row }) => renderSnippet(totalCell, row.original),
     },
   ]);
 
@@ -341,6 +341,17 @@
       />{/if}
     <span class="text-[0.8125rem] text-muted-foreground lg:hidden">{placeLabel(r)}</span>
   </span>
+{/snippet}
+
+{#snippet totalCell(r: OrderView)}
+  {#if r.status === 'cancelled'}
+    <!-- QA P3-5: a cancelled order's total was never owed. -->
+    <span class="text-muted-foreground line-through" data-cancelled-total
+      >{money(r.pricing.totalMinor, r.currency)}</span
+    ><span class="sr-only"> {m.orders_total_cancelled()}</span>
+  {:else}
+    {money(r.pricing.totalMinor, r.currency)}
+  {/if}
 {/snippet}
 
 {#snippet statusCell(r: OrderView)}

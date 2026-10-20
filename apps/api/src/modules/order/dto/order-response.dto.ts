@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { AGGREGATOR_CHANNELS, ORDER_TAX_REGIMES } from '@ocopus/domain';
+import { BillSplitShareDto } from 'src/modules/payment/dto/payment-response.dto';
 import type {
   AggregatorChannel,
   OrderTaxRegime,
@@ -524,6 +525,12 @@ export class OrderReceiptPaymentDto {
   change?: number;
   transactionReference?: string;
   receiptNumber?: string;
+  /**
+   * QA P2-1: on a split bill, the share this payment covers (its items or
+   * part, its subtotal, service charge, each tax component and total), for
+   * the split's own receipt.
+   */
+  split?: BillSplitShareDto;
   createdAt: Date;
 }
 
