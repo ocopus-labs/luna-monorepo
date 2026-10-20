@@ -16,6 +16,7 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import {
+    Alert,
     Button,
     ConsentRow,
     DropdownMenu,
@@ -39,6 +40,7 @@
   import { customersPage } from '$lib/customers/access';
   import { consentRowState, day, money, phoneCell } from '$lib/customers/format';
   import CustomerSheet from '$lib/customers/CustomerSheet.svelte';
+  import { PRIVACY_HANDOFF_PARAMS, readPrivacyHandoff } from '$lib/customers/privacy-handoff';
   import CustomerFormDialog from '$lib/customers/CustomerFormDialog.svelte';
   import DuplicatesDialog from '$lib/customers/DuplicatesDialog.svelte';
   import { nounLabel, nounLower } from '$lib/customers/labels';
@@ -71,6 +73,10 @@
   const pageNo = $derived(Math.max(1, Number(params.get('page')) || 1));
   const openId = $derived(params.get('customer'));
   const creating = $derived(params.get('new') === '1');
+  // A privacy request handed over from the owner's queue (managers only act on it).
+  const privacyRequest = $derived(access?.manage ? readPrivacyHandoff(params) : null);
+  const clearPrivacyRequest = () =>
+    setParams({ [PRIVACY_HANDOFF_PARAMS.id]: null, [PRIVACY_HANDOFF_PARAMS.kind]: null }, false);
   const ready = $derived(!!p && !!access?.read);
 
   // ── search (in memory only) ──
@@ -289,6 +295,19 @@
         {/if}
       </div>
     </header>
+
+    {#if privacyRequest}
+      <Alert tone="info">
+        {privacyRequest.kind === 'access'
+          ? m.cust_dsr_banner_access()
+          : m.cust_dsr_banner_erasure()}
+        {#snippet actions()}
+          <Button variant="ghost" size="sm" onclick={clearPrivacyRequest}
+            >{m.cust_dsr_banner_dismiss()}</Button
+          >
+        {/snippet}
+      </Alert>
+    {/if}
 
     {#if access.stats}
       {#if stats.isError && !stats.data}
@@ -609,6 +628,8 @@
     onClose={() => setParams({ customer: null }, false)}
     onOpen={(id) => setParams({ customer: id }, false)}
     onTag={(t) => setParams({ tag: t, customer: null })}
+    {privacyRequest}
+    onPrivacyRequestClosed={clearPrivacyRequest}
   />
   <CustomerFormDialog
     {p}

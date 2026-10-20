@@ -20,8 +20,18 @@
     client: PolicyClient;
     customer: { id: string; name: string };
     open: boolean;
+    /** The open erasure request this answers (from the privacy queue); the API closes it. */
+    requestId?: string;
+    onRequestClosed?: () => void;
   }
-  let { p, client, customer, open = $bindable(false) }: Props = $props();
+  let {
+    p,
+    client,
+    customer,
+    open = $bindable(false),
+    requestId,
+    onRequestClosed,
+  }: Props = $props();
 
   const queryClient = useQueryClient();
   let typed = $state('');
@@ -42,9 +52,13 @@
     busy = true;
     failure = null;
     try {
-      await eraseCustomer(client, p.businessId, customer.id, typed);
+      await eraseCustomer(client, p.businessId, customer.id, typed, requestId);
       await invalidateCustomers(queryClient, p.businessId);
       toast.success(m.cust_erase_toast());
+      if (requestId) {
+        toast.success(m.cust_dsr_closed_toast());
+        onRequestClosed?.();
+      }
       open = false;
     } catch (e) {
       failure = toPresentedError(e).message;

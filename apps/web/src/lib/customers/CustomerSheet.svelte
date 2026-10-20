@@ -54,6 +54,7 @@
   import RecordConsentDialog from './RecordConsentDialog.svelte';
   import MergeDialog from './MergeDialog.svelte';
   import EraseDialog from './EraseDialog.svelte';
+  import { handoffRequestId, type PrivacyHandoff } from './privacy-handoff';
   import CustomerLoyalty from '$lib/loyalty/CustomerLoyalty.svelte';
 
   /**
@@ -71,8 +72,21 @@
     onClose: () => void;
     onOpen: (id: string) => void;
     onTag: (tag: string) => void;
+    /** A privacy request handed over from the owner's queue (closed by the matching action). */
+    privacyRequest?: PrivacyHandoff | null;
+    onPrivacyRequestClosed?: () => void;
   }
-  let { p, access, client, customerId, onClose, onOpen, onTag }: Props = $props();
+  let {
+    p,
+    access,
+    client,
+    customerId,
+    onClose,
+    onOpen,
+    onTag,
+    privacyRequest = null,
+    onPrivacyRequestClosed,
+  }: Props = $props();
 
   const queryClient = useQueryClient();
   const id = $derived(customerId ?? '');
@@ -149,10 +163,15 @@
   async function downloadExport() {
     if (!c) return;
     try {
-      const json = await fetchCustomerDataExport(client, p.businessId, c.id);
+      const requestId = handoffRequestId(privacyRequest, 'access');
+      const json = await fetchCustomerDataExport(client, p.businessId, c.id, requestId);
       // Personal data: saveFile releases the blob as soon as the save starts.
       await saveText(json, `customer-${c.id}.json`, 'application/json');
       toast.success(m.cust_sheet_toast_exported());
+      if (requestId) {
+        toast.success(m.cust_dsr_closed_toast());
+        onPrivacyRequestClosed?.();
+      }
     } catch (e) {
       toast.error(toPresentedError(e).message);
     }
@@ -572,7 +591,14 @@
     <MergeDialog {p} {client} survivor={c} bind:open={mergeOpen} onMerged={(sid) => onOpen(sid)} />
   {/if}
   {#if access.erase}
-    <EraseDialog {p} {client} customer={c} bind:open={eraseOpen} />
+    <EraseDialog
+      {p}
+      {client}
+      customer={c}
+      bind:open={eraseOpen}
+      requestId={handoffRequestId(privacyRequest, 'erasure')}
+      onRequestClosed={onPrivacyRequestClosed}
+    />
   {/if}
   <ConfirmDialog
     bind:open={deleteOpen}
