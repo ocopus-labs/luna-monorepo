@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { startImpersonation, type PolicyClient } from '@ocopus/client-core';
+  import { startImpersonation, type PolicyClient, UserInputError } from '@ocopus/client-core';
   import { Field, RadioGroup, Select, Textarea } from '@ocopus/ui';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import { stopDeviceAlerts } from '$lib/session/staff';
@@ -48,7 +48,7 @@
 
   async function start() {
     const text = reason.trim();
-    if (text.length < 3) throw new Error('Give a reason of at least 3 characters.');
+    if (text.length < 3) throw new UserInputError('Give a reason of at least 3 characters.');
     // The admin's own alerts stop on this browser first, while their session
     // can still delete the subscription (pwa-brief §6.9); the session that
     // follows is the other account's.

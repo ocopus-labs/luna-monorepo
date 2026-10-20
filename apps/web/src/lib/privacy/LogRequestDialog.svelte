@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { logPrivacyRequest, privacyRequestKeys, type PolicyClient } from '@ocopus/client-core';
+  import {
+    logPrivacyRequest,
+    privacyRequestKeys,
+    type PolicyClient,
+    UserInputError,
+  } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import {
     DSR_CHANNELS,
@@ -60,13 +65,13 @@
 
   async function create() {
     const received = fromLocalInput(receivedAt);
-    if (!received) throw new Error('Enter when the request arrived.');
+    if (!received) throw new UserInputError('Enter when the request arrived.');
     const subject = subjectId.trim();
     const business = businessId.trim();
     if (subject && !ID.test(subject))
-      throw new Error('The person’s id is letters, digits and dashes.');
+      throw new UserInputError('The person’s id is letters, digits and dashes.');
     if (business && !ID.test(business))
-      throw new Error('The business id is letters, digits and dashes.');
+      throw new UserInputError('The business id is letters, digits and dashes.');
     const r = await logPrivacyRequest(client, {
       subjectKind,
       ...(subject ? { subjectId: subject } : {}),

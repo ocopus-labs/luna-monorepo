@@ -11,6 +11,7 @@
     type AdminPlanDetail,
     type UpdatePlanBody,
     type PolicyClient,
+    UserInputError,
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import {
@@ -107,7 +108,8 @@
     error = null;
     try {
       const priceNum = Number(price || '0');
-      if (Number.isNaN(priceNum) || priceNum < 0) throw new Error('Enter a price of 0 or more.');
+      if (Number.isNaN(priceNum) || priceNum < 0)
+        throw new UserInputError('Enter a price of 0 or more.');
       if (creating) {
         await withStepUp(() =>
           createAdminPlan(client, {
@@ -178,8 +180,8 @@
   }
   async function createVersion() {
     if (!plan) return;
-    if (!vProduct.trim()) throw new Error('Each version needs its own Dodo product.');
-    if (vReason.trim().length < 3) throw new Error('Give a reason.');
+    if (!vProduct.trim()) throw new UserInputError('Each version needs its own Dodo product.');
+    if (vReason.trim().length < 3) throw new UserInputError('Give a reason.');
     const created = await withStepUp(() =>
       createAdminPlanVersion(client, plan.id, {
         ...(vPrice.trim() ? { priceMonthly: Number(vPrice) } : {}),

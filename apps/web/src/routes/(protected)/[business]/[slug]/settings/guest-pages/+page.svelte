@@ -21,6 +21,7 @@
     type CatalogCategory,
     type CatalogItem,
     type StoreMenu,
+    UserInputError,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import {
@@ -181,7 +182,7 @@
       validate: errorsOf,
       save: async (d) => {
         const { body } = parseGuestDraft(d, blockedHosts);
-        if (!body) throw new Error(m.settings_guest_fix_errors());
+        if (!body) throw new UserInputError(m.settings_guest_fix_errors());
         const saved = await saveStorefrontSettings(ws.client, ws.businessId, {
           ...body,
           // The version the edits started from: a newer copy is a 409, never overwritten.

@@ -151,6 +151,12 @@ function makeService(over: Record<string, any> = {}) {
     },
     platformAuditLog: { create: jest.fn().mockResolvedValue({}) },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
+    // A step-up a minute before the legal-hold specs' `now`.
+    platformStepUp: {
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ verifiedAt: new Date('2026-12-31T23:59:00Z') }),
+    },
     ...over,
   };
   prisma.$transaction = jest.fn((cb: (t: unknown) => unknown) => cb(prisma));
@@ -174,7 +180,11 @@ function makeService(over: Record<string, any> = {}) {
   return { service, prisma, mail };
 }
 
-const ACTOR = { userId: 'u-admin', ipAddress: '203.0.113.0/24' };
+const ACTOR = {
+  userId: 'u-admin',
+  sessionId: 's-admin',
+  ipAddress: '203.0.113.0/24',
+};
 
 function requestRow(over: Record<string, unknown> = {}) {
   return {
@@ -453,6 +463,26 @@ describe('PrivacyRequestService', () => {
           legalHoldUntil: '2028-01-01T00:00:00.000Z',
           reason: 'litigation',
         },
+      });
+    });
+
+    it('needs a step-up on this session in the last 15 minutes', async () => {
+      for (const verifiedAt of [null, new Date('2026-12-31T23:40:00Z')]) {
+        const { service, prisma } = makeService();
+        prisma.platformStepUp.findUnique.mockResolvedValue(
+          verifiedAt ? { verifiedAt } : null,
+        );
+        const err = await rejectionOf(
+          service.setLegalHold('b-1', { until: null, reason: 'other' }, ACTOR, now),
+        );
+        expect(err.getResponse()).toMatchObject({ code: 'STEP_UP_REQUIRED' });
+        expect(prisma.restaurant.update).not.toHaveBeenCalled();
+      }
+      const { service, prisma } = makeService();
+      await service.setLegalHold('b-1', { until: null, reason: 'other' }, ACTOR, now);
+      expect(prisma.platformStepUp.findUnique).toHaveBeenCalledWith({
+        where: { sessionId: 's-admin' },
+        select: { verifiedAt: true },
       });
     });
 

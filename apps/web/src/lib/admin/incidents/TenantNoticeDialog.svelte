@@ -6,6 +6,7 @@
     type PolicyClient,
     type SecurityIncidentDetail,
     type TenantNoticePreview,
+    UserInputError,
   } from '@ocopus/client-core';
   import { Button, Field, Textarea, toast } from '@ocopus/ui';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
@@ -56,7 +57,7 @@
 
   async function send() {
     if (measures.trim().length < 10)
-      throw new Error('Say what we have done (10 characters or more).');
+      throw new UserInputError('Say what we have done (10 characters or more).');
     const r = await withStepUp(() => sendTenantNotice(client, incident.id, body()));
     onDone(r.incident);
     const parts = [

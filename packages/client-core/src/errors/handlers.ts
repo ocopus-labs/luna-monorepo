@@ -307,10 +307,23 @@ function serverWords(error: ApiError): string {
   return error.message || STATUS_SENTENCES.failed;
 }
 
+/**
+ * A check the screen made before sending anything ("Give a reason."): its
+ * message is already the sentence to show, in the UI language. Throw this,
+ * not a plain `Error`, from an action that a dialog runs: any other non-API
+ * error is presented as a network failure.
+ */
+export class UserInputError extends Error {
+  override readonly name = 'UserInputError';
+}
+
 export function toPresentedError(
   error: unknown,
   handlers: Readonly<Partial<Record<string, ErrorHandler>>> = ERROR_HANDLERS,
 ): PresentedError {
+  if (error instanceof UserInputError) {
+    return { kind: 'validation', status: 0, message: error.message };
+  }
   if (!(error instanceof ApiError)) {
     return { kind: 'network', status: 0, message: STATUS_SENTENCES.network };
   }
