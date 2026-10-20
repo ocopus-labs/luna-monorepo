@@ -14269,6 +14269,14 @@ export interface components {
             cashReceived?: number;
             customerInfo?: components["schemas"]["PaymentCustomerInfoDto"];
             idempotencyKey: string;
+            /**
+             * @description QA P0-3: MANAGER+ only. With no cash drawer open, record the cash as
+             *     late cash in the most recent drawer session (its expected amount and
+             *     variance are recomputed) instead of being refused with 409
+             *     `CASH_DRAWER_CLOSED`. STAFF sending it get 403
+             *     `LATE_CASH_REQUIRES_MANAGER`.
+             */
+            lateCash?: boolean;
             /** @enum {string} */
             method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
             orderId: string;
@@ -14285,6 +14293,11 @@ export interface components {
             drawerRecorded?: boolean;
             /** @description Present when `drawerRecorded` is false and the business uses drawers. */
             drawerWarning?: components["schemas"]["DrawerWarningDto"];
+            /**
+             * @description QA P0-3: a manager's `lateCash` landed in this (closed) drawer session,
+             *     whose expected amount and variance were recomputed.
+             */
+            lateCash?: components["schemas"]["LateCashDto"];
             message: string;
             /** @enum {string} */
             orderPaymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
@@ -14513,6 +14526,14 @@ export interface components {
         CreateSplitPaymentDto: {
             customerInfo?: components["schemas"]["PaymentCustomerInfoDto"];
             idempotencyKey: string;
+            /**
+             * @description QA P0-3: MANAGER+ only. With no cash drawer open, record the cash as
+             *     late cash in the most recent drawer session (its expected amount and
+             *     variance are recomputed) instead of being refused with 409
+             *     `CASH_DRAWER_CLOSED`. STAFF sending it get 403
+             *     `LATE_CASH_REQUIRES_MANAGER`.
+             */
+            lateCash?: boolean;
             orderId: string;
             payments: components["schemas"]["SplitPaymentItemDto"][];
         };
@@ -15249,6 +15270,8 @@ export interface components {
             paymentId: string | null;
             performedAt: string;
             performedBy: components["schemas"]["DrawerUserDto"] | null;
+            /** @description QA P0-5: the cash tip inside `amount`, when the guest left one. */
+            tip?: number;
         };
         DrawerSessionDetailDto: {
             actualAmount: number | null;
@@ -15281,6 +15304,11 @@ export interface components {
             status: "open" | "closed";
             /** @description The reconciliation ledger; null when `blind`. */
             totals: components["schemas"]["DrawerTotalsDto"] | null;
+            /**
+             * @description QA P2-7: whose shift the difference belongs to: always the person who
+             *     opened the drawer, even when a manager closed it for them.
+             */
+            varianceOwner: components["schemas"]["DrawerUserDto"] | null;
         };
         DrawerSessionDto: {
             actualAmount: number | null;
@@ -15311,6 +15339,11 @@ export interface components {
             status: "open" | "closed";
             /** @description The reconciliation ledger; null when `blind`. */
             totals: components["schemas"]["DrawerTotalsDto"] | null;
+            /**
+             * @description QA P2-7: whose shift the difference belongs to: always the person who
+             *     opened the drawer, even when a manager closed it for them.
+             */
+            varianceOwner: components["schemas"]["DrawerUserDto"] | null;
         };
         DrawerSessionResponseDto: {
             message?: string;
@@ -15342,6 +15375,12 @@ export interface components {
             /** @description Cash sales (full and split) recorded into the drawer. */
             salesCount: number;
             salesTotal: number;
+            /**
+             * @description QA P0-5: cash tips left in the drawer with a cash payment. In the cash in
+             *     and the expected amount (the notes are there), never in `salesTotal`.
+             */
+            tipsCount: number;
+            tipsTotal: number;
         };
         DrawerUserDto: {
             id: string;
@@ -16552,6 +16591,9 @@ export interface components {
         KotPrintResponseDto: {
             kot: components["schemas"]["KotPayloadDto"];
             message: string;
+        };
+        LateCashDto: {
+            sessionId: string;
         };
         LeaveRequestDto: {
             /** Format: date-time */
@@ -18336,6 +18378,8 @@ export interface components {
             selfReport: boolean;
             /** @enum {string} */
             status: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
+            /** @description QA P0-5: the tip on top of `amount` (0 when none). */
+            tipAmount: number;
             transactionReference: string | null;
         };
         PaymentListWindowDto: {
@@ -18358,6 +18402,11 @@ export interface components {
             net: number;
             /** @description Completed refunds made in the period by this method. */
             refunds: number;
+            /**
+             * @description QA P0-5: tips added on top of this method's payments (not in gross or
+             *     net: no sale, no GST). A card terminal batch is `gross + tips`.
+             */
+            tips: number;
         };
         PaymentRefundListResponseDto: {
             currency: string;
@@ -18429,6 +18478,8 @@ export interface components {
             /** @description Payments that took money in the period (completed, partly or fully refunded since). */
             settledCount: number;
             timeZone: string;
+            /** @description QA P0-5: tips taken with the period's payments; never in gross or net. */
+            tipsAmount: number;
             to: string;
             /** @description Aliases kept for one release: `totalAmount` = net, `totalPayments` = settledCount, `pendingAmount` = pendingSelfReportAmount. */
             totalAmount: number;
@@ -19304,6 +19355,8 @@ export interface components {
             orderPaymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             payment: components["schemas"]["PaymentDto"];
             refundAmount: number;
+            /** @description QA P2-13: a non-cash payment refunded in cash. */
+            refundWarning?: components["schemas"]["RefundWarningDto"];
             /** @description True when this call completed an earlier, unconfirmed gateway refund. */
             resumedPendingRefund?: boolean;
         };
@@ -19311,6 +19364,13 @@ export interface components {
             orderLineId: string;
             /** @description Units of the line to return, at most what is left to return. */
             qty: number;
+        };
+        RefundWarningDto: {
+            /** @enum {string} */
+            code: "REFUND_CASH_FOR_NON_CASH";
+            message: string;
+            /** @description How the refunded payment was made (`card`, `upi`, …). */
+            paidBy: string;
         };
         RegisterDeviceDto: {
             appVersion?: string;

@@ -3207,7 +3207,9 @@ export const zDrawerTotalsDto = z.object({
     refundsCount: z.number(),
     refundsTotal: z.number(),
     salesCount: z.number(),
-    salesTotal: z.number()
+    salesTotal: z.number(),
+    tipsCount: z.number(),
+    tipsTotal: z.number()
 });
 
 export const zDrawerUserDto = z.object({
@@ -3238,7 +3240,8 @@ export const zDrawerMovementDto = z.object({
     orderNumber: z.string().nullable(),
     paymentId: z.string().nullable(),
     performedAt: z.string(),
-    performedBy: zDrawerUserDto.nullable()
+    performedBy: zDrawerUserDto.nullable(),
+    tip: z.number().optional()
 });
 
 export const zDrawerSessionDetailDto = z.object({
@@ -3257,7 +3260,8 @@ export const zDrawerSessionDetailDto = z.object({
     openedBy: zDrawerUserDto.nullable(),
     openingAmount: z.number(),
     status: z.enum(['open', 'closed']),
-    totals: zDrawerTotalsDto.nullable()
+    totals: zDrawerTotalsDto.nullable(),
+    varianceOwner: zDrawerUserDto.nullable()
 });
 
 export const zCurrentDrawerResponseDto = z.object({
@@ -3285,7 +3289,8 @@ export const zDrawerSessionDto = z.object({
     openedBy: zDrawerUserDto.nullable(),
     openingAmount: z.number(),
     status: z.enum(['open', 'closed']),
-    totals: zDrawerTotalsDto.nullable()
+    totals: zDrawerTotalsDto.nullable(),
+    varianceOwner: zDrawerUserDto.nullable()
 });
 
 export const zDrawerHistoryResponseDto = z.object({
@@ -4365,6 +4370,10 @@ export const zInviteTeamMemberDto = z.object({
 export const zKioskExitApprovalDto = z.object({
     approverMemberId: z.string(),
     pin: z.string().regex(/^\d{4,8}$/)
+});
+
+export const zLateCashDto = z.object({
+    sessionId: z.string()
 });
 
 export const zLegalHoldResponseDto = z.object({
@@ -6152,6 +6161,7 @@ export const zCreatePaymentDto = z.object({
     cashReceived: z.number().gte(0).lte(999999.99).optional(),
     customerInfo: zPaymentCustomerInfoDto.optional(),
     idempotencyKey: z.string(),
+    lateCash: z.boolean().optional(),
     method: z.enum([
         'upi',
         'other',
@@ -6221,6 +6231,7 @@ export const zCreatePaymentResponseDto = z.object({
     change: z.number().optional(),
     drawerRecorded: z.boolean().optional(),
     drawerWarning: zDrawerWarningDto.optional(),
+    lateCash: zLateCashDto.optional(),
     message: z.string(),
     orderPaymentStatus: z.enum([
         'pending',
@@ -6274,6 +6285,7 @@ export const zPaymentListRowDto = z.object({
         'partially_refunded',
         'refunded'
     ]),
+    tipAmount: z.number(),
     transactionReference: z.string().nullable()
 });
 
@@ -6288,7 +6300,8 @@ export const zPaymentMethodSummaryDto = z.object({
     count: z.number(),
     gross: z.number(),
     net: z.number(),
-    refunds: z.number()
+    refunds: z.number(),
+    tips: z.number()
 });
 
 export const zPaymentRefundRowDto = z.object({
@@ -6364,6 +6377,7 @@ export const zPaymentSummaryDto = z.object({
     refundedAmount: z.number(),
     settledCount: z.number(),
     timeZone: z.string(),
+    tipsAmount: z.number(),
     to: z.string(),
     totalAmount: z.number(),
     totalPayments: z.number()
@@ -7286,27 +7300,6 @@ export const zReferralCustomerDto = z.object({
     customerId: z.uuid()
 });
 
-export const zRefundResponseDto = z.object({
-    balanceDue: z.number().optional(),
-    drawerRecorded: z.boolean().optional(),
-    drawerWarning: zDrawerWarningDto.optional(),
-    gateway: z.enum(['razorpay', 'stripe']).optional(),
-    gatewayRefundId: z.string().optional(),
-    gatewayRefundStatus: z.string().optional(),
-    idempotentReplay: z.boolean().optional(),
-    message: z.string(),
-    orderPaymentStatus: z.enum([
-        'pending',
-        'paid',
-        'partially_refunded',
-        'refunded',
-        'partial'
-    ]).optional(),
-    payment: zPaymentDto,
-    refundAmount: z.number(),
-    resumedPendingRefund: z.boolean().optional()
-});
-
 export const zRefundRestockLineDto = z.object({
     orderLineId: z.string().max(64),
     qty: z.number().gte(1).lte(10000)
@@ -7328,6 +7321,34 @@ export const zProcessRefundDto = z.object({
         'net_banking'
     ]),
     restock: z.array(zRefundRestockLineDto).max(200).optional()
+});
+
+export const zRefundWarningDto = z.object({
+    code: z.enum(['REFUND_CASH_FOR_NON_CASH']),
+    message: z.string(),
+    paidBy: z.string()
+});
+
+export const zRefundResponseDto = z.object({
+    balanceDue: z.number().optional(),
+    drawerRecorded: z.boolean().optional(),
+    drawerWarning: zDrawerWarningDto.optional(),
+    gateway: z.enum(['razorpay', 'stripe']).optional(),
+    gatewayRefundId: z.string().optional(),
+    gatewayRefundStatus: z.string().optional(),
+    idempotentReplay: z.boolean().optional(),
+    message: z.string(),
+    orderPaymentStatus: z.enum([
+        'pending',
+        'paid',
+        'partially_refunded',
+        'refunded',
+        'partial'
+    ]).optional(),
+    payment: zPaymentDto,
+    refundAmount: z.number(),
+    refundWarning: zRefundWarningDto.optional(),
+    resumedPendingRefund: z.boolean().optional()
 });
 
 export const zRegisterDeviceDto = z.object({
@@ -8459,6 +8480,7 @@ export const zSplitPaymentItemDto = z.object({
 export const zCreateSplitPaymentDto = z.object({
     customerInfo: zPaymentCustomerInfoDto.optional(),
     idempotencyKey: z.string(),
+    lateCash: z.boolean().optional(),
     orderId: z.string(),
     payments: z.array(zSplitPaymentItemDto)
 });
