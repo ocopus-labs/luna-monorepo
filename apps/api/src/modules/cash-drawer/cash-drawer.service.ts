@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -13,6 +14,7 @@ import {
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { isUniqueViolation } from 'src/lib/common';
+import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
 import { OpenDrawerDto, CloseDrawerDto, NoSaleDto } from './dto';
 import type {
   CurrentDrawerResponseDto,
@@ -81,6 +83,11 @@ export class CashDrawerService {
     });
   }
 
+  /** QA P2-7: MANAGER+ may close a drawer someone else opened. */
+  static canCloseOthers(role: string | null | undefined): boolean {
+    return getRoleRank(role ?? '') >= getRoleRank(USER_ROLES.MANAGER);
+  }
+
   private static countMismatch(message: string): BadRequestException {
     return new BadRequestException({ code: 'DRAWER_COUNT_MISMATCH', message });
   }
@@ -126,6 +133,7 @@ export class CashDrawerService {
       closedAt: session.closedAt ?? null,
       openedBy: user(session.openedBy),
       closedBy: user(session.closedBy),
+      varianceOwner: user(session.openedBy),
       totals,
     };
   }
@@ -353,7 +361,14 @@ export class CashDrawerService {
     restaurantId: string,
     userId: string,
     dto: CloseDrawerDto,
-    opts: { blind?: boolean } = {},
+    opts: {
+      blind?: boolean;
+      /**
+       * QA P2-7: the closer's business role. Someone else's drawer may only
+       * be closed by MANAGER+; absent = not a manager.
+       */
+      role?: string | null;
+    } = {},
   ): Promise<DrawerSessionResponseDto> {
     const currency = await this.currencyOf(restaurantId);
     CashDrawerService.assertCount(dto, currency);
@@ -371,6 +386,18 @@ export class CashDrawerService {
         where: { id, restaurantId, status: 'open' },
       });
       if (!session) throw CashDrawerService.notOpen();
+      // QA P2-7: the opener counts their own drawer; closing anyone else's
+      // is a manager's call. The variance stays the opener's (below).
+      if (
+        session.openedById !== userId &&
+        !CashDrawerService.canCloseOthers(opts.role)
+      ) {
+        throw new ForbiddenException({
+          code: 'DRAWER_CLOSE_NOT_OPENER',
+          message:
+            'Only the person who opened this drawer, or a manager, can close it.',
+        });
+      }
 
       const totals = drawerTotals(session);
       const expectedMinor = toMinor(totals.expectedAmount);
@@ -418,6 +445,9 @@ export class CashDrawerService {
             expectedAmount: totals.expectedAmount,
             actualAmount: dto.actualAmount,
             difference,
+            // QA P2-7: the shift the variance belongs to.
+            openedBy: session.openedById,
+            ...(session.openedById !== userId && { closedForOpener: true }),
           },
         },
       });
@@ -561,6 +591,86 @@ export class CashDrawerService {
       where: { id: session.id, restaurantId },
     });
     if (!row) return { outcome: 'none' };
+    return this.appendCashIn(restaurantId, row, transaction, at, tx);
+  }
+
+  /**
+   * QA P0-3: whether the business keeps cash drawers (has ever opened one).
+   * A business that never has takes cash with no drawer; one that has must
+   * have the drawer open to take cash online.
+   */
+  async usesDrawers(
+    restaurantId: string,
+    tx?: Pick<Prisma.TransactionClient, 'cashDrawerSession'>,
+  ): Promise<boolean> {
+    const any = await (tx ?? this.prisma).cashDrawerSession.findFirst({
+      where: { restaurantId },
+      select: { id: true },
+    });
+    return any !== null;
+  }
+
+  /**
+   * QA P0-3: whether a drawer session is open now (a plain read; the payment
+   * re-checks under the session lock in its transaction).
+   */
+  async hasOpenSession(restaurantId: string): Promise<boolean> {
+    const open = await this.prisma.cashDrawerSession.findFirst({
+      where: { restaurantId, status: 'open' },
+      select: { id: true },
+    });
+    return open !== null;
+  }
+
+  /**
+   * QA P0-3: a manager records cash taken online while no drawer was open as
+   * late cash in the most recent session (the OFF-06 late-cash path): its
+   * expected amount and variance are recomputed and a `LATE_CASH` audit row
+   * written, in the caller's transaction. A session opened meanwhile takes
+   * it as an ordinary sale (`open`). `none` = the business has no session.
+   */
+  async recordLateCash(
+    restaurantId: string,
+    transaction: CashTransaction,
+    tx: DrawerTx & Pick<Prisma.TransactionClient, 'auditLog'>,
+  ): Promise<{ outcome: 'open' | 'late' | 'none'; sessionId?: string }> {
+    const latest = await tx.cashDrawerSession.findFirst({
+      where: { restaurantId },
+      orderBy: { openedAt: 'desc' },
+      select: { id: true },
+    });
+    if (!latest) return { outcome: 'none' };
+    const locked = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+      LOCK_SESSION_BY_ID_SQL,
+      latest.id,
+      restaurantId,
+    );
+    if (!locked?.[0]?.id) return { outcome: 'none' };
+    const row = await tx.cashDrawerSession.findFirst({
+      where: { id: latest.id, restaurantId },
+    });
+    if (!row) return { outcome: 'none' };
+    return this.appendCashIn(
+      restaurantId,
+      row,
+      transaction,
+      new Date(transaction.performedAt),
+      tx,
+    );
+  }
+
+  /**
+   * Append cash to a locked session: as usual while it is open; as late cash
+   * once closed (expected amount and variance recomputed from the count
+   * already recorded, and a `LATE_CASH` audit row).
+   */
+  private async appendCashIn(
+    restaurantId: string,
+    row: Prisma.CashDrawerSessionGetPayload<object>,
+    transaction: CashTransaction,
+    at: Date,
+    tx: DrawerTx & Pick<Prisma.TransactionClient, 'auditLog'>,
+  ): Promise<{ outcome: 'open' | 'late'; sessionId: string }> {
     if (row.status === 'open') {
       await tx.cashDrawerSession.update({
         where: { id: row.id, restaurantId },

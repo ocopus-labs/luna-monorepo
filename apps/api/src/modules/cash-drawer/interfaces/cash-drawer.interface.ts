@@ -15,6 +15,11 @@ export interface CashTransaction {
    * recomputed when it arrived.
    */
   late?: boolean;
+  /**
+   * QA P0-5: the cash tip inside `amount` (cash the guest left on top of
+   * the bill). In the drawer's expected amount, reported apart from sales.
+   */
+  tip?: number;
   performedBy: string;
   performedAt: string;
 }

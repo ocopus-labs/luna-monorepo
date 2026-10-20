@@ -136,6 +136,8 @@ export const PAYMENT_ROW_KEPT = [
   'orderNumber',
   'paymentNumber',
   'amount',
+  // QA P0-5: the tip on top (money, MANAGER+ devices only, no PII).
+  'tipAmount',
   'currency',
   'method',
   'status',
@@ -148,7 +150,11 @@ export const PAYMENT_ROW_KEPT = [
   'refundedAmount',
   'pendingRefundAmount',
 ] as const;
-export const PAYMENT_ROW_NULLED = ['customerName', 'gatewayPaymentId', 'transactionReference'] as const;
+export const PAYMENT_ROW_NULLED = [
+  'customerName',
+  'gatewayPaymentId',
+  'transactionReference',
+] as const;
 const PAYMENT_LIST_KEPT = ['counts', 'currency', 'scope', 'total', 'window'] as const;
 
 function pick(source: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
@@ -237,7 +243,11 @@ export interface PersistedQueryOptions {
 export function persistentQuery<TRaw, TDef extends PersistableQuery<TRaw>>(
   def: TDef,
   opts: PersistedQueryOptions,
-): TDef & { gcTime: number; networkMode: 'offlineFirst'; meta: { readClass: ReadPolicy['class'] } } {
+): TDef & {
+  gcTime: number;
+  networkMode: 'offlineFirst';
+  meta: { readClass: ReadPolicy['class'] };
+} {
   const policy: ReadPolicy = assertPersistable(def.queryKey);
   const { cache, queryClient } = opts;
   const base = {

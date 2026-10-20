@@ -18,6 +18,17 @@ export function ledgerRows(t: DrawerTotals, currency: string): LedgerRow[] {
       count: String(t.salesCount),
       amount: signed(t.salesTotal, currency),
     },
+    // QA P0-5: cash tips left in the drawer (in the expected amount, never a sale).
+    ...((t.tipsCount ?? 0) > 0
+      ? [
+          {
+            id: 'tips',
+            label: m.finance_ledger_cash_tips(),
+            count: String(t.tipsCount),
+            amount: signed(t.tipsTotal, currency),
+          },
+        ]
+      : []),
     {
       id: 'refunds',
       label: m.finance_ledger_cash_refunds(),

@@ -2,7 +2,7 @@
 import 'reflect-metadata';
 import { HttpException, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { LoyaltyService } from './loyalty.service';
+import { EARN_ON_SETTLEMENT_FROM, LoyaltyService } from './loyalty.service';
 import { LoyaltyController } from './loyalty.controller';
 import { UpdateLoyaltySettingsDto } from './dto';
 import { validate } from 'class-validator';
@@ -220,6 +220,43 @@ describe('LoyaltyService.earnForOrderTx: who earns', () => {
     const m = makeMocks();
     await expect(earn(m, { customerId: null })).resolves.toBeNull();
     expect(m.tx.restaurant.findUnique).not.toHaveBeenCalled();
+    expectNoEarn(m);
+  });
+
+  it('QA P2-8: a fully paid order earns before it is completed (a cafe never taps Complete)', async () => {
+    const m = makeMocks();
+    await earn(m, { status: 'active', paymentStatus: 'paid' });
+    expect(m.tx.loyaltyTransaction.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ idempotencyKey: 'earn:o-1' }),
+      }),
+    );
+  });
+
+  it('QA P2-8: a partly paid or cancelled order does not earn', async () => {
+    for (const over of [
+      { status: 'active', paymentStatus: 'partial' },
+      { status: 'serving', paymentStatus: 'pending' },
+      { status: 'cancelled', paymentStatus: 'paid' },
+    ]) {
+      const m = makeMocks();
+      const err = await rejectionOf(earn(m, over));
+      expect(err.getResponse()).toMatchObject({
+        code: 'LOYALTY_ORDER_NOT_ELIGIBLE',
+      });
+      expectNoEarn(m);
+    }
+    expect(LoyaltyService.earnEligible({ status: 'completed' })).toBe(true);
+    expect(
+      LoyaltyService.earnEligible({ status: 'ready', paymentStatus: 'paid' }),
+    ).toBe(true);
+  });
+
+  it('QA P2-8: completing after the settling payment earned adds nothing (one earn key)', async () => {
+    const m = makeMocks({ existingEarn: true });
+    await expect(
+      earn(m, { status: 'completed', paymentStatus: 'paid' }),
+    ).resolves.toBeNull();
     expectNoEarn(m);
   });
 
@@ -549,6 +586,11 @@ describe('LoyaltyService.runEarnSweep', () => {
     expect(query).toMatch(/'loyalty' = ANY/);
     expect(query).toMatch(/->> 'enabled'/);
     expect(query).toMatch(/NOT EXISTS[\s\S]*'earn:' \|\| o\."id"/);
+    // QA P2-8: paid bills never completed are swept too, but only from the
+    // rule's start (no backfill of earlier bills).
+    expect(query).toMatch(/payment_status" = 'paid'/);
+    const values = m.prisma.$queryRaw.mock.calls[0].slice(1);
+    expect(values).toContainEqual(EARN_ON_SETTLEMENT_FROM);
   });
 });
 

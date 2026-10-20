@@ -80,7 +80,11 @@ function setup(
     refunds: seed.refunds ?? [],
     restaurants: [RESTAURANT],
   });
-  const drawer = { recordTransaction: jest.fn().mockResolvedValue(true) };
+  const drawer = {
+    recordTransaction: jest.fn().mockResolvedValue(true),
+    hasOpenSession: jest.fn().mockResolvedValue(true),
+    usesDrawers: jest.fn().mockResolvedValue(true),
+  };
   const rzp = razorpay ?? {
     findRefundByKeyForBusiness: jest.fn().mockResolvedValue(null),
     createRefundForBusiness: jest

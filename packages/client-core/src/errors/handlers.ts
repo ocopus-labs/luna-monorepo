@@ -173,6 +173,13 @@ export const ERROR_HANDLERS = {
   // Finance phase A (finance-brief §5.6). Shown where the action was taken.
   DRAWER_ALREADY_OPEN: { kind: 'conflict', message: m.err_drawer_already_open },
   DRAWER_NOT_OPEN: { kind: 'conflict', message: m.err_drawer_not_open },
+  // QA P0-3: the till offers Open the drawer (and late cash to a manager).
+  CASH_DRAWER_CLOSED: { kind: 'conflict', message: m.err_cash_drawer_closed },
+  LATE_CASH_REQUIRES_MANAGER: { kind: 'forbidden', message: m.err_late_cash_requires_manager },
+  // QA P2-7: someone else's drawer.
+  DRAWER_CLOSE_NOT_OPENER: { kind: 'forbidden', message: m.err_drawer_close_not_opener },
+  // QA P2-13: the refund dialog asks for the reason.
+  REFUND_CASH_REASON_REQUIRED: { kind: 'inline', message: m.err_refund_cash_reason_required },
   DRAWER_COUNT_MISMATCH: { kind: 'inline' },
   DRAWER_NOTE_REQUIRED: {
     kind: 'inline',

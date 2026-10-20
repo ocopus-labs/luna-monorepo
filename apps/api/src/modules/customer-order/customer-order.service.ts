@@ -87,6 +87,7 @@ import {
 import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
 import {
   applyCartTax,
+  cartServiceCharge,
   assertCartStock,
   publicOrderItems,
   publicOrderPricing,
@@ -632,8 +633,11 @@ export class CustomerOrderService {
       orderItems,
       menuItemMap,
     );
+    // QA P0-4: a QR table order is dine-in, so it takes the business's
+    // service charge exactly as a POS dine-in order does.
     const pricing: OrderPricing = priceOrder({
       lines: toPricingLines(orderItems),
+      ...cartServiceCharge(restaurant.settings, 'dine_in'),
       tax: taxContext,
     });
     return {
@@ -786,8 +790,11 @@ export class CustomerOrderService {
       orderItems,
       menuItemMap,
     );
+    // QA P0-4: a QR table order is dine-in, so it takes the business's
+    // service charge exactly as a POS dine-in order does.
     const pricing: OrderPricing = priceOrder({
       lines: toPricingLines(orderItems),
+      ...cartServiceCharge(restaurant.settings, 'dine_in'),
       tax: taxContext,
     });
 

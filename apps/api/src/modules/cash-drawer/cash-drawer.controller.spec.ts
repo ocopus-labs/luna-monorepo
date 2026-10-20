@@ -148,7 +148,7 @@ describe('CashDrawerController blind count for STAFF', () => {
       'b-1',
       'u-1',
       { actualAmount: 3100 },
-      { blind: true },
+      { blind: true, role: USER_ROLES.STAFF },
     );
     expect(body.session).toMatchObject({
       blind: true,
@@ -189,7 +189,8 @@ describe('CashDrawerController blind count for STAFF', () => {
       'b-1',
       'u-1',
       { actualAmount: 3100 },
-      { blind: false },
+      // QA P2-7: the role decides who may close someone else's drawer.
+      { blind: false, role },
     );
     expect(closed.session.difference).toBe(-150);
   });

@@ -115,20 +115,22 @@
     toApp
       ? [{ value: 'aggregator', label: m.orders_refund_to_app(), icon: 'refund' as const }]
       : [
-    ...(gateway
-      ? [
-          {
-            value: 'original',
-            label:
-              gateway === 'stripe' ? m.orders_refund_to_card() : m.orders_refund_to_razorpay(),
-            icon: 'refund' as const,
-          },
-        ]
-      : []),
-    { value: 'cash', label: m.orders_tender_cash(), icon: 'cash' },
-    { value: 'upi', label: 'UPI', icon: 'qr' },
-    { value: 'card', label: m.orders_tender_card(), icon: 'card' },
-    { value: 'other', label: m.orders_tender_other(), icon: 'more' },
+          ...(gateway
+            ? [
+                {
+                  value: 'original',
+                  label:
+                    gateway === 'stripe'
+                      ? m.orders_refund_to_card()
+                      : m.orders_refund_to_razorpay(),
+                  icon: 'refund' as const,
+                },
+              ]
+            : []),
+          { value: 'cash', label: m.orders_tender_cash(), icon: 'cash' },
+          { value: 'upi', label: m.pos_tender_upi(), icon: 'qr' },
+          { value: 'card', label: m.orders_tender_card(), icon: 'card' },
+          { value: 'other', label: m.orders_tender_other(), icon: 'more' },
         ],
   );
 
@@ -149,6 +151,13 @@
       return 0n;
     }
   });
+  /**
+   * QA P2-13: card / UPI (any non-cash) money handed back in cash comes out
+   * of the drawer for a sale that never put cash in it: warn, and a reason is
+   * required (the server refuses it without one).
+   */
+  const cashForNonCash = $derived(method === 'cash' && payment.method !== 'cash' && !toApp);
+  const reasonMissing = $derived(cashForNonCash && !reason.trim());
   const amountError = $derived(
     amountMinor <= 0n
       ? m.orders_refund_enter_amount()
@@ -187,12 +196,15 @@
   /** "Refund ₹200 in cash" (`done` false) or "Refunded ₹200 in cash": one sentence per method. */
   function refundSentence(amount: bigint, done: boolean): string {
     const a = { amount: money(amount, currency) };
-    if (method === 'aggregator') return done ? m.orders_refunded_app(a) : m.orders_refund_title_app(a);
+    if (method === 'aggregator')
+      return done ? m.orders_refunded_app(a) : m.orders_refund_title_app(a);
     if (method === 'original') {
-      if (gateway === 'stripe') return done ? m.orders_refunded_card(a) : m.orders_refund_title_card(a);
+      if (gateway === 'stripe')
+        return done ? m.orders_refunded_card(a) : m.orders_refund_title_card(a);
       return done ? m.orders_refunded_account(a) : m.orders_refund_title_account(a);
     }
-    if (method === 'other') return done ? m.orders_refunded_other(a) : m.orders_refund_title_other(a);
+    if (method === 'other')
+      return done ? m.orders_refunded_other(a) : m.orders_refund_title_other(a);
     if (method === 'cash') return done ? m.orders_refunded_cash(a) : m.orders_refund_title_cash(a);
     const by = { ...a, method: tenderLabel(method) };
     return done ? m.orders_refunded_by(by) : m.orders_refund_title_by(by);
@@ -201,10 +213,10 @@
     method === 'aggregator'
       ? m.orders_refund_next_app()
       : method === 'original'
-      ? m.orders_refund_next_gateway()
-      : method === 'cash'
-        ? m.orders_refund_next_cash({ amount: money(amountMinor, currency) })
-        : m.orders_refund_next_other({ amount: money(amountMinor, currency) }),
+        ? m.orders_refund_next_gateway()
+        : method === 'cash'
+          ? m.orders_refund_next_cash({ amount: money(amountMinor, currency) })
+          : m.orders_refund_next_other({ amount: money(amountMinor, currency) }),
   );
 
   let backoff = 1000;
@@ -322,6 +334,11 @@
           </dd>
         {/if}
       </dl>
+      {#if cashForNonCash}
+        <Alert tone="warning" title={m.orders_refund_cash_for_non_cash_title()}>
+          {m.orders_refund_cash_for_non_cash_body({ method: tenderLabel(payment.method) })}
+        </Alert>
+      {/if}
       {#if failure && notConnected && credentialsHref}
         <Alert tone="destructive" title={failure}>
           {m.orders_refund_not_connected_owner({ gateway: gatewayName })}
@@ -364,7 +381,7 @@
         class="flex flex-col gap-5"
         onsubmit={(e) => {
           e.preventDefault();
-          if (!amountError) {
+          if (!amountError && !reasonMissing) {
             failure = null;
             notConnected = false;
             step = 'confirm';
@@ -391,8 +408,15 @@
           {#if amountError && amountText !== ''}<Field.Error>{amountError}</Field.Error>{/if}
         </Field.Root>
         {#if toApp}
-          <p class="flex items-center gap-2 border-y py-3 text-sm text-foreground" data-refund-to-app>
-            <Icon name="refund" size={20} class="text-muted-foreground" />{m.orders_refund_to_app_note()}
+          <p
+            class="flex items-center gap-2 border-y py-3 text-sm text-foreground"
+            data-refund-to-app
+          >
+            <Icon
+              name="refund"
+              size={20}
+              class="text-muted-foreground"
+            />{m.orders_refund_to_app_note()}
           </p>
         {:else}
           <div class="flex flex-col gap-2">
@@ -406,6 +430,13 @@
               onValueChange={(v) => (method = v as RefundMethod)}
             />
           </div>
+          {#if cashForNonCash}
+            <div data-refund-cash-warning>
+              <Alert tone="warning" title={m.orders_refund_cash_for_non_cash_title()}>
+                {m.orders_refund_cash_for_non_cash_body({ method: tenderLabel(payment.method) })}
+              </Alert>
+            </div>
+          {/if}
         {/if}
         {#if restockOrderId && restockable.isPending}
           <div class="flex flex-col gap-2 border-t pt-4" aria-busy="true">
@@ -467,6 +498,7 @@
         {/if}
         <ReasonField
           bind:value={reason}
+          label={cashForNonCash ? m.orders_refund_reason_required() : undefined}
           chips={[
             m.orders_refund_chip_wrong(),
             m.orders_refund_chip_overcharged(),
@@ -479,7 +511,7 @@
           <Button variant="outline" size="touch" onclick={() => (open = false)}
             >{m.common_cancel()}</Button
           >
-          <Button type="submit" size="touch" disabled={!!amountError}
+          <Button type="submit" size="touch" disabled={!!amountError || reasonMissing}
             >{m.orders_refund_review()}</Button
           >
         </Dialog.Footer>

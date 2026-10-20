@@ -60,9 +60,20 @@ export class CreatePaymentResponseDto {
   drawerRecorded?: boolean;
   /** Present when `drawerRecorded` is false and the business uses drawers. */
   drawerWarning?: DrawerWarningDto;
+  /**
+   * QA P0-3: a manager's `lateCash` landed in this (closed) drawer session,
+   * whose expected amount and variance were recomputed.
+   */
+  lateCash?: LateCashDto;
+}
+
+export class LateCashDto {
+  sessionId: string;
 }
 
 export class CreateSplitPaymentResponseDto {
+  /** QA P0-3: a manager's cash part landed late in this closed session. */
+  lateCash?: LateCashDto;
   message: string;
   /** One row per part, in request order. */
   payments: PaymentDto[];
@@ -90,6 +101,17 @@ export class RejectSelfReportResponseDto {
   payment: PaymentDto;
 }
 
+/**
+ * QA P2-13: a card / UPI (any non-cash) payment refunded in cash. The refund
+ * went through (with the reason it needs); the client shows this.
+ */
+export class RefundWarningDto {
+  code: 'REFUND_CASH_FOR_NON_CASH';
+  message: string;
+  /** How the refunded payment was made (`card`, `upi`, …). */
+  paidBy: string;
+}
+
 export class RefundResponseDto {
   message: string;
   payment: PaymentDto;
@@ -112,4 +134,6 @@ export class RefundResponseDto {
   drawerRecorded?: boolean;
   /** Present when `drawerRecorded` is false and the business uses drawers. */
   drawerWarning?: DrawerWarningDto;
+  /** QA P2-13: a non-cash payment refunded in cash. */
+  refundWarning?: RefundWarningDto;
 }

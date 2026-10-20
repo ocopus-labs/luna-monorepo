@@ -68,7 +68,7 @@ export function serviceChargeReadiness(serviceCharge?: number | null): Readiness
   if (serviceCharge === null) return { status: 'attention', detail: 'Not decided yet' };
   return {
     status: 'ready',
-    detail: serviceCharge === 0 ? 'No service charge' : `${serviceCharge}% on every bill`,
+    detail: serviceCharge === 0 ? 'No service charge' : `${serviceCharge}% on dine-in bills`,
   };
 }
 

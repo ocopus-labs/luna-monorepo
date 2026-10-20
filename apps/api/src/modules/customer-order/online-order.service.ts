@@ -57,6 +57,7 @@ import type { BusinessHours } from 'src/lib/common/utils/business-hours.util';
 import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
 import {
   applyCartTax,
+  cartServiceCharge,
   assertCartStock,
   publicOrderDiscounts,
   publicOrderItems,
@@ -192,6 +193,9 @@ export class OnlineOrderService {
           }
         : {}),
       ...(deliveryFee > 0 && { deliveryFee }),
+      // QA P0-4: online takeaway / delivery never carries the service
+      // charge; the rule lives in `priceOrder` (dine-in only).
+      ...cartServiceCharge(restaurant.settings, 'online'),
       tax: taxContext,
     });
     // The coupon's terms ride on the order, so a staff edit re-prices the
@@ -1574,7 +1578,9 @@ export function assertOnlineOrderingConfig(
 }
 
 /** A checkout body without its UI language (i18n PR 4), for the fingerprint. */
-function withoutLocale<T extends { locale?: unknown }>(dto: T): Omit<T, 'locale'> {
+function withoutLocale<T extends { locale?: unknown }>(
+  dto: T,
+): Omit<T, 'locale'> {
   const rest: T = { ...dto };
   delete rest.locale;
   return rest;

@@ -84,6 +84,8 @@ function setup(seed: { orders?: any[]; payments?: any[] } = {}) {
   });
   const drawer = {
     recordTransaction: jest.fn().mockResolvedValue(true),
+    hasOpenSession: jest.fn().mockResolvedValue(true),
+    usesDrawers: jest.fn().mockResolvedValue(true),
     unrecordedCashWarning: jest.fn(),
   };
   const generateInvoiceNumberInTx = jest.fn((tx: never, id: string) =>

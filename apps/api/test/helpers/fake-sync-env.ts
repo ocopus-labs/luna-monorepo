@@ -755,6 +755,8 @@ export function createSyncEnv(
       : {}) as never,
     {
       recordTransaction: jest.fn().mockResolvedValue(true),
+      hasOpenSession: jest.fn().mockResolvedValue(true),
+      usesDrawers: jest.fn().mockResolvedValue(true),
       // OFF-06: the session open when the cash was taken (an in-memory
       // twin of CashDrawerService.recordOfflineCash over the fake sessions).
       recordOfflineCash: jest.fn(async (_b: string, txn: Row, at: Date) => {

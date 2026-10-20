@@ -128,6 +128,7 @@ export class PaymentController {
     return this.paymentService.createPayment(businessId, session.user.id, dto, {
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
+      actorRole: req.businessUser?.role,
     });
   }
 
@@ -154,6 +155,7 @@ export class PaymentController {
       {
         ipAddress: req.ip,
         userAgent: req.headers['user-agent'],
+        actorRole: req.businessUser?.role,
       },
     );
   }
@@ -237,6 +239,7 @@ export class PaymentController {
       'Status',
       'Currency',
       'Amount',
+      'Tip',
       'Refunded',
       'Net',
     ];
@@ -251,6 +254,7 @@ export class PaymentController {
       p.status,
       p.currency,
       p.amount.toFixed(2),
+      p.tipAmount.toFixed(2),
       p.refundedAmount.toFixed(2),
       p.netAmount.toFixed(2),
     ]);

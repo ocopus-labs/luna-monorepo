@@ -78,7 +78,11 @@ const makeMocks = () => {
     $transaction: jest.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
   };
   const taxService = { generateInvoiceNumber: jest.fn() };
-  const cashDrawerService = { recordTransaction: jest.fn() };
+  const cashDrawerService = {
+    recordTransaction: jest.fn(),
+    hasOpenSession: jest.fn().mockResolvedValue(false),
+    usesDrawers: jest.fn().mockResolvedValue(false),
+  };
   const service = new PaymentService(
     prisma as any,
     taxService as any,
@@ -307,7 +311,11 @@ const makeRefundMocks = (
     refund: { findUnique: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
   };
-  const cashDrawerService = { recordTransaction: jest.fn() };
+  const cashDrawerService = {
+    recordTransaction: jest.fn(),
+    hasOpenSession: jest.fn().mockResolvedValue(false),
+    usesDrawers: jest.fn().mockResolvedValue(false),
+  };
   const service = new PaymentService(
     prisma as any,
     { generateInvoiceNumber: jest.fn() } as any,

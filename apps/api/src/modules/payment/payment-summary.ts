@@ -15,6 +15,8 @@ export interface SummaryPaymentGroup {
   status: string;
   count: number;
   amountMinor: number;
+  /** QA P0-5: tips on these payments (outside `amountMinor`). */
+  tipsMinor?: number;
 }
 
 export interface SummaryRefundGroup {
@@ -49,10 +51,17 @@ const bucketOf = (method: string): PaymentMethod =>
 
 export function foldPaymentSummary(input: SummaryInput): PaymentSummary {
   const m = Object.fromEntries(
-    ORDER_PAYMENT_METHODS.map((k) => [k, { count: 0, gross: 0, refunds: 0 }]),
-  ) as Record<PaymentMethod, { count: number; gross: number; refunds: number }>;
+    ORDER_PAYMENT_METHODS.map((k) => [
+      k,
+      { count: 0, gross: 0, refunds: 0, tips: 0 },
+    ]),
+  ) as Record<
+    PaymentMethod,
+    { count: number; gross: number; refunds: number; tips: number }
+  >;
 
   let gross = 0;
+  let tips = 0;
   let settledCount = 0;
   let failedCount = 0;
   for (const g of input.payments) {
@@ -62,6 +71,9 @@ export function foldPaymentSummary(input: SummaryInput): PaymentSummary {
       b.gross += g.amountMinor;
       gross += g.amountMinor;
       settledCount += g.count;
+      // QA P0-5: tips beside gross, never in it (not a sale, no GST).
+      b.tips += g.tipsMinor ?? 0;
+      tips += g.tipsMinor ?? 0;
     } else if (g.status === 'failed') {
       failedCount += g.count;
     }
@@ -87,6 +99,7 @@ export function foldPaymentSummary(input: SummaryInput): PaymentSummary {
           refunds: b.refunds / 100,
           net,
           amount: net,
+          tips: b.tips / 100,
         },
       ];
     }),
@@ -103,6 +116,7 @@ export function foldPaymentSummary(input: SummaryInput): PaymentSummary {
     grossAmount: gross / 100,
     refundedAmount: refunded / 100,
     netAmount: net,
+    tipsAmount: tips / 100,
     settledCount,
     refundCount,
     pendingSelfReportAmount,

@@ -11060,6 +11060,10 @@
           "idempotencyKey": {
             "type": "string"
           },
+          "lateCash": {
+            "description": "QA P0-3: MANAGER+ only. With no cash drawer open, record the cash as\nlate cash in the most recent drawer session (its expected amount and\nvariance are recomputed) instead of being refused with 409\n`CASH_DRAWER_CLOSED`. STAFF sending it get 403\n`LATE_CASH_REQUIRES_MANAGER`.",
+            "type": "boolean"
+          },
           "method": {
             "enum": [
               "upi",
@@ -11112,6 +11116,14 @@
               }
             ],
             "description": "Present when `drawerRecorded` is false and the business uses drawers."
+          },
+          "lateCash": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LateCashDto"
+              }
+            ],
+            "description": "QA P0-3: a manager's `lateCash` landed in this (closed) drawer session,\nwhose expected amount and variance were recomputed."
           },
           "message": {
             "type": "string"
@@ -11798,6 +11810,10 @@
           "idempotencyKey": {
             "type": "string"
           },
+          "lateCash": {
+            "description": "QA P0-3: MANAGER+ only. With no cash drawer open, record the cash as\nlate cash in the most recent drawer session (its expected amount and\nvariance are recomputed) instead of being refused with 409\n`CASH_DRAWER_CLOSED`. STAFF sending it get 403\n`LATE_CASH_REQUIRES_MANAGER`.",
+            "type": "boolean"
+          },
           "orderId": {
             "type": "string"
           },
@@ -11828,6 +11844,14 @@
               }
             ],
             "description": "Present when `drawerRecorded` is false and the business uses drawers."
+          },
+          "lateCash": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LateCashDto"
+              }
+            ],
+            "description": "QA P0-3: a manager's cash part landed late in this closed session."
           },
           "message": {
             "type": "string"
@@ -14348,6 +14372,10 @@
             ],
             "nullable": true,
             "type": "object"
+          },
+          "tip": {
+            "description": "QA P0-5: the cash tip inside `amount`, when the guest left one.",
+            "type": "number"
           }
         },
         "required": [
@@ -14453,6 +14481,16 @@
             "description": "The reconciliation ledger; null when `blind`.",
             "nullable": true,
             "type": "object"
+          },
+          "varianceOwner": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerUserDto"
+              }
+            ],
+            "description": "QA P2-7: whose shift the difference belongs to: always the person who\nopened the drawer, even when a manager closed it for them.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
@@ -14471,6 +14509,7 @@
           "closedAt",
           "openedBy",
           "closedBy",
+          "varianceOwner",
           "totals"
         ],
         "type": "object"
@@ -14558,6 +14597,16 @@
             "description": "The reconciliation ledger; null when `blind`.",
             "nullable": true,
             "type": "object"
+          },
+          "varianceOwner": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerUserDto"
+              }
+            ],
+            "description": "QA P2-7: whose shift the difference belongs to: always the person who\nopened the drawer, even when a manager closed it for them.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
@@ -14575,6 +14624,7 @@
           "closedAt",
           "openedBy",
           "closedBy",
+          "varianceOwner",
           "totals"
         ],
         "type": "object"
@@ -14648,6 +14698,13 @@
           },
           "salesTotal": {
             "type": "number"
+          },
+          "tipsCount": {
+            "description": "QA P0-5: cash tips left in the drawer with a cash payment. In the cash in\nand the expected amount (the notes are there), never in `salesTotal`.",
+            "type": "number"
+          },
+          "tipsTotal": {
+            "type": "number"
           }
         },
         "required": [
@@ -14666,7 +14723,9 @@
           "cashOutTotal",
           "expectedAmount",
           "lateCashCount",
-          "lateCashTotal"
+          "lateCashTotal",
+          "tipsCount",
+          "tipsTotal"
         ],
         "type": "object"
       },
@@ -18930,6 +18989,17 @@
         "required": [
           "message",
           "kot"
+        ],
+        "type": "object"
+      },
+      "LateCashDto": {
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
         ],
         "type": "object"
       },
@@ -24784,6 +24854,10 @@
             ],
             "type": "string"
           },
+          "tipAmount": {
+            "description": "QA P0-5: the tip on top of `amount` (0 when none).",
+            "type": "number"
+          },
           "transactionReference": {
             "nullable": true,
             "type": "string"
@@ -24795,6 +24869,7 @@
           "orderNumber",
           "paymentNumber",
           "amount",
+          "tipAmount",
           "currency",
           "method",
           "status",
@@ -24858,6 +24933,10 @@
           "refunds": {
             "description": "Completed refunds made in the period by this method.",
             "type": "number"
+          },
+          "tips": {
+            "description": "QA P0-5: tips added on top of this method's payments (not in gross or\nnet: no sale, no GST). A card terminal batch is `gross + tips`.",
+            "type": "number"
           }
         },
         "required": [
@@ -24865,7 +24944,8 @@
           "gross",
           "refunds",
           "net",
-          "amount"
+          "amount",
+          "tips"
         ],
         "type": "object"
       },
@@ -25099,6 +25179,10 @@
           "timeZone": {
             "type": "string"
           },
+          "tipsAmount": {
+            "description": "QA P0-5: tips taken with the period's payments; never in gross or net.\nSums `payments.tip_amount`: tips on payments recorded before that column\nexisted (kept only in their receipt) are not included.",
+            "type": "number"
+          },
           "to": {
             "type": "string"
           },
@@ -25119,6 +25203,7 @@
           "grossAmount",
           "refundedAmount",
           "netAmount",
+          "tipsAmount",
           "settledCount",
           "refundCount",
           "pendingSelfReportAmount",
@@ -27946,6 +28031,14 @@
           "refundAmount": {
             "type": "number"
           },
+          "refundWarning": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RefundWarningDto"
+              }
+            ],
+            "description": "QA P2-13: a non-cash payment refunded in cash."
+          },
           "resumedPendingRefund": {
             "description": "True when this call completed an earlier, unconfirmed gateway refund.",
             "type": "boolean"
@@ -27974,6 +28067,29 @@
         "required": [
           "orderLineId",
           "qty"
+        ],
+        "type": "object"
+      },
+      "RefundWarningDto": {
+        "properties": {
+          "code": {
+            "enum": [
+              "REFUND_CASH_FOR_NON_CASH"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "paidBy": {
+            "description": "How the refunded payment was made (`card`, `upi`, …).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "paidBy"
         ],
         "type": "object"
       },

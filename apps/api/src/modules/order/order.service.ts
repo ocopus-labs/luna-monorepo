@@ -2072,6 +2072,8 @@ export class OrderService {
         ...(rates.serviceChargeRate != null && {
           serviceChargeRate: rates.serviceChargeRate,
         }),
+        // QA P0-4: dine-in only (one rule in `priceOrder`).
+        orderType: dto.orderType ?? 'dine_in',
         ...(delivery && { deliveryFee: delivery.fee }),
         tax: tax.context,
       });
@@ -2459,6 +2461,8 @@ export class OrderService {
         ...(rates.serviceChargeRate != null && {
           serviceChargeRate: rates.serviceChargeRate,
         }),
+        // QA P0-4: dine-in only (one rule in `priceOrder`).
+        orderType: dto.orderType ?? 'dine_in',
         ...(delivery && { deliveryFee: delivery.fee }),
         tax: tax.context,
       });

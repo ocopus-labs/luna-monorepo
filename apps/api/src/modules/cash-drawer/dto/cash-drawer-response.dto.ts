@@ -36,6 +36,12 @@ export class DrawerTotalsDto {
    */
   lateCashCount: number;
   lateCashTotal: number;
+  /**
+   * QA P0-5: cash tips left in the drawer with a cash payment. In the cash in
+   * and the expected amount (the notes are there), never in `salesTotal`.
+   */
+  tipsCount: number;
+  tipsTotal: number;
 }
 
 export class DrawerMovementDto {
@@ -51,6 +57,8 @@ export class DrawerMovementDto {
   performedAt: string;
   /** OFF-06: offline cash that synced after the session closed. */
   late?: boolean;
+  /** QA P0-5: the cash tip inside `amount`, when the guest left one. */
+  tip?: number;
 }
 
 export class DrawerSessionDto {
@@ -75,6 +83,11 @@ export class DrawerSessionDto {
   closedAt: Date | null;
   openedBy: DrawerUserDto | null;
   closedBy: DrawerUserDto | null;
+  /**
+   * QA P2-7: whose shift the difference belongs to: always the person who
+   * opened the drawer, even when a manager closed it for them.
+   */
+  varianceOwner: DrawerUserDto | null;
   /** The reconciliation ledger; null when `blind`. */
   totals: DrawerTotalsDto | null;
 }

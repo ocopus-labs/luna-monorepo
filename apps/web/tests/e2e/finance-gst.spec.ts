@@ -49,7 +49,8 @@ test.beforeAll(async () => {
   discounted = await gstSale(
     host,
     [{ menuItemId: menu.thali, name: 'Veg thali', quantity: 4, basePrice: 280 }],
-    { discount: { type: 'fixed', value: 120 } },
+    // Dine-in: only a dine-in bill carries the service charge (QA P0-4).
+    { discount: { type: 'fixed', value: 120 }, orderType: 'dine_in' },
   );
   await gstSale(host, [
     { menuItemId: menu.biryani, name: 'Hyderabadi biryani', quantity: 1, basePrice: 360 },

@@ -150,6 +150,8 @@ export class PaymentListRowDto {
   orderNumber: string;
   paymentNumber: string;
   amount: number;
+  /** QA P0-5: the tip on top of `amount` (0 when none). */
+  tipAmount: number;
   currency: string;
   method: string;
   status: PaymentRowStatus;
@@ -208,6 +210,11 @@ export class PaymentMethodSummaryDto {
   net: number;
   /** Alias of `net`, kept for one release. */
   amount: number;
+  /**
+   * QA P0-5: tips added on top of this method's payments (not in gross or
+   * net: no sale, no GST). A card terminal batch is `gross + tips`.
+   */
+  tips: number;
 }
 
 export class PaymentSummaryByMethodDto {
@@ -237,6 +244,12 @@ export class PaymentSummaryDto {
   grossAmount: number;
   refundedAmount: number;
   netAmount: number;
+  /**
+   * QA P0-5: tips taken with the period's payments; never in gross or net.
+   * Sums `payments.tip_amount`: tips on payments recorded before that column
+   * existed (kept only in their receipt) are not included.
+   */
+  tipsAmount: number;
   /** Payments that took money in the period (completed, partly or fully refunded since). */
   settledCount: number;
   refundCount: number;

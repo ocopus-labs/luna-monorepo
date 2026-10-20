@@ -6,3 +6,4 @@ export * from './revenue.util';
 export * from './gateway-attempt.util';
 export * from './payment-started.util';
 export * from './webhook-event-key.util';
+export * from './payment-tip.util';

@@ -206,11 +206,12 @@ describe('app order: tax is decided by the server (s.9(5))', () => {
   it('the same cart from the till is taxed as usual (the source, not the body, decides)', async () => {
     const { service } = setup();
     const { order } = await create(service, {
-      orderType: 'takeaway',
+      orderType: 'dine_in',
       items: lines,
     } as never);
     const pricing = order.pricing as Record<string, any>;
-    // 600 + 10% service charge = 660 taxable, 5% GST = 33.
+    // A dine-in till order: 600 + 10% service charge = 660 taxable, 5% GST
+    // = 33 (a takeaway would take no service charge, QA P0-4).
     expect(pricing).toMatchObject({
       serviceCharge: 60,
       taxAmount: 33,

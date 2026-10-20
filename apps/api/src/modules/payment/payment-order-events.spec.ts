@@ -61,7 +61,11 @@ function setup(seed: { orders?: any[]; payments?: any[] } = {}) {
     {
       generateInvoiceNumber: jest.fn().mockRejectedValue(new Error('off')),
     } as never,
-    { recordTransaction: jest.fn() } as never,
+    {
+      recordTransaction: jest.fn(),
+      hasOpenSession: jest.fn().mockResolvedValue(false),
+      usesDrawers: jest.fn().mockResolvedValue(false),
+    } as never,
     undefined,
     undefined,
     emitter as never,
@@ -142,7 +146,11 @@ describe('BE-ORD-03 payment writes emit order.money_changed after commit', () =>
       {
         generateInvoiceNumber: jest.fn().mockRejectedValue(new Error('off')),
       } as never,
-      { recordTransaction: jest.fn() } as never,
+      {
+        recordTransaction: jest.fn(),
+        hasOpenSession: jest.fn().mockResolvedValue(false),
+        usesDrawers: jest.fn().mockResolvedValue(false),
+      } as never,
     );
     await expect(
       service.createPayment('r-1', 'u-1', {

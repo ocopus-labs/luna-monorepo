@@ -75,6 +75,14 @@ export interface PricingInput {
   /** Percent of the discounted subtotal; wins over `flatServiceCharge`. */
   serviceChargeRate?: number;
   flatServiceCharge?: number;
+  /**
+   * QA P0-4: the order's type. When given, the service charge applies only
+   * to the types in `SERVICE_CHARGE_ORDER_TYPES` (dine-in): a takeaway,
+   * online or delivery order prices with none, whatever rate is passed.
+   * Absent (or null) = the rate as passed (a re-price keeps what the order was
+   * created with).
+   */
+  orderType?: string | null;
   /** Delivery fee from the matched zone (BE-24), added after tax. */
   deliveryFee?: number;
   tax: TaxContext;
@@ -98,6 +106,21 @@ export interface PricedOrder {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * QA P0-4: the order types that carry the business's service charge. Every
+ * dine-in order (POS and QR table) does; takeaway, online and delivery never
+ * do. One constant, read by `priceOrder` on the server (POS, QR, online) and
+ * on the device (offline reducer, LAN hub), so both always agree.
+ */
+export const SERVICE_CHARGE_ORDER_TYPES: readonly string[] = ['dine_in'];
+
+/** Whether an order of this type carries the service charge (QA P0-4). */
+export function serviceChargeApplies(
+  orderType: string | null | undefined,
+): boolean {
+  return !!orderType && SERVICE_CHARGE_ORDER_TYPES.includes(orderType);
+}
 
 /** Split `amount` across lines pro-rata to `weights`, exact to the paisa. */
 function allocate(amount: number, weights: number[]): number[] {
@@ -135,9 +158,13 @@ export function priceOrder(input: PricingInput): PricedOrder {
   );
   const discounted = round2(subtotal - discountAmount - pointsDiscount);
 
-  const serviceCharge =
-    input.serviceChargeRate != null
-      ? round2((discounted * input.serviceChargeRate) / 100)
+  const charged =
+    input.orderType == null || serviceChargeApplies(input.orderType);
+  const serviceChargeRate = charged ? input.serviceChargeRate : undefined;
+  const serviceCharge = !charged
+    ? 0
+    : serviceChargeRate != null
+      ? round2((discounted * serviceChargeRate) / 100)
       : round2(Math.max(0, input.flatServiceCharge || 0));
 
   // Each line's taxable value: its share of the discounted subtotal plus its
@@ -197,9 +224,7 @@ export function priceOrder(input: PricingInput): PricedOrder {
     discountAmount,
     ...(pointsDiscount > 0 && { pointsDiscount }),
     serviceCharge,
-    ...(input.serviceChargeRate != null && {
-      serviceChargeRate: input.serviceChargeRate,
-    }),
+    ...(serviceChargeRate != null && { serviceChargeRate }),
     taxRate,
     taxAmount,
     ...(deliveryFee > 0 && { deliveryFee }),

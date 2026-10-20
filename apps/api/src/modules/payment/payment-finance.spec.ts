@@ -512,3 +512,49 @@ describe('maskName', () => {
     expect(PaymentService.maskName(input)).toBe(out);
   });
 });
+
+describe('QA P0-5: tips in the payment summary', () => {
+  it('tips are summed per method and in total, never in gross or net', () => {
+    const s = foldPaymentSummary({
+      from: '2026-10-20',
+      to: '2026-10-20',
+      timeZone: 'Asia/Kolkata',
+      currency: 'INR',
+      asOf: '2026-10-20T18:00:00.000Z',
+      payments: [
+        {
+          method: 'card',
+          status: 'completed',
+          count: 2,
+          amountMinor: 50000,
+          tipsMinor: 4000,
+        },
+        {
+          method: 'cash',
+          status: 'completed',
+          count: 1,
+          amountMinor: 30000,
+          tipsMinor: 1000,
+        },
+        { method: 'upi', status: 'completed', count: 1, amountMinor: 20000 },
+        // A failed attempt took no money and no tip.
+        {
+          method: 'card',
+          status: 'failed',
+          count: 1,
+          amountMinor: 10000,
+          tipsMinor: 500,
+        },
+      ],
+      refunds: [],
+      selfReport: { count: 0, amountMinor: 0 },
+      pendingRefundMinor: 0,
+    });
+    expect(s.grossAmount).toBe(1000);
+    expect(s.netAmount).toBe(1000);
+    expect(s.tipsAmount).toBe(50);
+    expect(s.byMethod.card).toMatchObject({ gross: 500, tips: 40 });
+    expect(s.byMethod.cash).toMatchObject({ gross: 300, tips: 10 });
+    expect(s.byMethod.upi).toMatchObject({ gross: 200, tips: 0 });
+  });
+});

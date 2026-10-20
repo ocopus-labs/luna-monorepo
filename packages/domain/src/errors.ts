@@ -1474,6 +1474,18 @@ export const ERROR_CODES = {
     area: 'refunds',
     description: 'The gateway refused the refund.',
   },
+  REFUND_CASH_REASON_REQUIRED: {
+    httpStatus: 400,
+    area: 'refunds',
+    description:
+      'QA P2-13: a payment that took no cash (card, UPI, wallet, gateway) is being refunded in cash; a `reason` is required. `details.paidBy` is how it was paid.',
+  },
+  REFUND_CASH_FOR_NON_CASH: {
+    httpStatus: null,
+    area: 'refunds',
+    description:
+      'Not an error: `refundWarning.code` on a successful cash refund of a non-cash payment (QA P2-13). The cash left the drawer; the client shows it as a warning.',
+  },
 
   // ── Finance: cash drawer, payment reports (PRD 13) ───────────────────
   DRAWER_ALREADY_OPEN: {
@@ -1492,7 +1504,25 @@ export const ERROR_CODES = {
     httpStatus: null,
     area: 'finance',
     description:
-      "Not an error: `drawerWarning.code` on a successful cash payment, split or refund response. The money was recorded, but no cash drawer was open, so it is in no drawer's count. Only sent when the business has opened a drawer before (businesses that never use drawers get `drawerRecorded: false` alone). The POS shows it as a warning.",
+      "Not an error: `drawerWarning.code` on a successful cash refund response (and on a synced offline cash payment). The money was recorded, but no cash drawer was open, so it is in no drawer's count. Only sent when the business has opened a drawer before. Online cash payments are refused instead (`CASH_DRAWER_CLOSED`, QA P0-3).",
+  },
+  CASH_DRAWER_CLOSED: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'QA P0-3: a cash payment (or a split with a cash part) taken online while the business keeps cash drawers and none is open. Nothing was recorded. Open the drawer and retry; `details.canRecordLate` is true for MANAGER+, who may resend with `lateCash: true` to record it as late cash in the most recent session.',
+  },
+  LATE_CASH_REQUIRES_MANAGER: {
+    httpStatus: 403,
+    area: 'finance',
+    description:
+      'QA P0-3: `lateCash: true` (record cash into the most recent, closed drawer session) is MANAGER+ only.',
+  },
+  DRAWER_CLOSE_NOT_OPENER: {
+    httpStatus: 403,
+    area: 'finance',
+    description:
+      'QA P2-7: the drawer was opened by someone else. Only its opener or a MANAGER+ may close it; the variance stays the opener\'s (`varianceOwner`).',
   },
   DRAWER_COUNT_MISMATCH: {
     httpStatus: 400,

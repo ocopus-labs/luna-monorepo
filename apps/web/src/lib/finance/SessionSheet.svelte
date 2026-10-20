@@ -105,6 +105,13 @@
               <dt class="text-muted-foreground">{m.finance_difference()}</dt>
               <dd class="font-medium text-foreground">{diff?.label}</dd>
             </div>
+            {#if s.varianceOwner && s.closedBy && s.varianceOwner.id !== s.closedBy.id}
+              <!-- QA P2-7: a manager closed it; the difference is the opener's shift. -->
+              <div class="flex justify-between py-3" data-variance-owner>
+                <dt class="text-muted-foreground">{m.finance_variance_owner()}</dt>
+                <dd class="text-foreground">{s.varianceOwner.name ?? m.finance_someone()}</dd>
+              </div>
+            {/if}
           </dl>
         {/if}
         {#if countLines(s.denominations, s.currency).length > 0}

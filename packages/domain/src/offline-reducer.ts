@@ -247,6 +247,10 @@ function reprice(order: LocalOrder, ctx: ReducerContext): LocalOrder {
     ...(discount && { discount }),
     ...(prior?.pointsDiscount ? { pointsValue: prior.pointsDiscount } : {}),
     ...(serviceChargeRate != null && { serviceChargeRate }),
+    // QA P0-4: an order the device created takes the service charge by its
+    // type (dine-in only), as the server prices it; a server order keeps
+    // what it was priced with.
+    ...(order.source !== 'server' && { orderType: order.orderType }),
     ...(prior && 'deliveryFee' in prior && typeof prior.deliveryFee === 'number'
       ? { deliveryFee: prior.deliveryFee }
       : {}),

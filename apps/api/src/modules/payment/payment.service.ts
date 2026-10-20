@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Logger,
   PayloadTooLargeException,
   Optional,
@@ -35,7 +36,12 @@ import { TaxService } from 'src/modules/tax';
 // The util, not the barrel: a pure function over the caller's transaction
 // (like the invoice allocator), and the barrel is stubbed in many specs.
 import { assignCreditNoteNumberInTx } from 'src/modules/tax/utils/credit-note-number';
-import { CashDrawerService, type DrawerWarning } from 'src/modules/cash-drawer';
+import {
+  CashDrawerService,
+  type CashTransaction,
+  type DrawerWarning,
+} from 'src/modules/cash-drawer';
+import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
   assertSameRequest,
   businessFinanceContext,
@@ -94,6 +100,8 @@ import {
   roundMoney,
   selfReportIdempotencyKey,
   supersedePendingSelfReport,
+  paymentTip,
+  tipFromRequest,
 } from 'src/lib/payments';
 import type { Payment, Prisma, Refund } from '@prisma/client';
 import { sealContact, sealJson } from 'src/lib/crypto';
@@ -157,6 +165,8 @@ export interface PaymentExportRow {
   status: string;
   currency: string;
   amount: number;
+  /** QA P0-5: the tip on top of `amount` (0 when none or not received). */
+  tipAmount: number;
   refundedAmount: number;
   netAmount: number;
 }
@@ -188,6 +198,14 @@ function restockOf(value: unknown): RestockRequest[] {
         (r) => r && typeof r.orderLineId === 'string' && Number(r.qty) > 0,
       )
     : [];
+}
+
+/** Who took a payment and from where (audit), and their role (QA P0-3). */
+export interface PaymentRequestContext {
+  ipAddress?: string;
+  userAgent?: string;
+  /** The caller's business role: MANAGER+ may record late cash. */
+  actorRole?: string;
 }
 
 @Injectable()
@@ -284,6 +302,36 @@ export class PaymentService {
     return this.restock.post(tx, businessId, input);
   }
 
+  /**
+   * QA P2-8: loyalty points are earned when the bill is settled (fully
+   * paid), in the payment's transaction, so a cafe that never taps Complete
+   * still earns. A savepoint keeps a failed earn from blocking the payment
+   * (the nightly sweep awards it); `earn:<orderId>` keeps completion's earn
+   * from adding a second one. Refund reversals are unchanged.
+   */
+  private async earnOnSettlementTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    order: {
+      id: string;
+      customerId: string | null;
+      status: string;
+      pricing: unknown;
+      orderNumber: string;
+    },
+  ): Promise<void> {
+    if (!this.loyalty || !order.customerId) return;
+    if (order.status === 'cancelled') return;
+    await this.loyalty.earnOnCompletionTx(tx, businessId, {
+      id: order.id,
+      customerId: order.customerId,
+      status: order.status,
+      paymentStatus: 'paid',
+      pricing: order.pricing,
+      orderNumber: order.orderNumber,
+    });
+  }
+
   /** BE-ORD-03: tell open order screens, after the write committed. */
   private notifyOrderChanged(
     businessId: string,
@@ -370,7 +418,7 @@ export class PaymentService {
     businessId: string,
     staffId: string,
     dto: CreatePaymentDto,
-    context?: { ipAddress?: string; userAgent?: string },
+    context?: PaymentRequestContext,
     /**
      * OFF-03a: a payment replayed from a device (built by the sync endpoint
      * from a verified command, never from a body): the device's payment id,
@@ -425,15 +473,24 @@ export class PaymentService {
 
     PaymentService.assertManualMethod(dto.method);
 
-    // Calculate change for cash payments
+    // QA P0-5: the tip rides beside the payment, never in `amount`.
+    const tip = tipFromRequest(dto.tipAmount);
+
+    // Calculate change for cash payments (a cash tip comes out of what was
+    // handed over).
     let change = 0;
     if (dto.method === 'cash' && dto.cashReceived) {
-      change = dto.cashReceived - dto.amount;
+      change = roundMoney(dto.cashReceived - dto.amount - tip);
       if (change < 0) {
         throw new BadRequestException(
           'Cash received is less than payment amount',
         );
       }
+    }
+    // QA P0-3: cash taken online needs an open drawer (fast path; the
+    // transaction re-checks under the drawer lock).
+    if (dto.method === 'cash' && !offline) {
+      await this.assertDrawerReadyForCash(businessId, dto.lateCash, context);
     }
 
     const paymentNumber = generatePaymentNumber();
@@ -444,6 +501,7 @@ export class PaymentService {
       newBalance: number;
       newPaymentStatus: 'paid' | 'partial';
       drawerRecorded?: boolean;
+      lateCashSessionId?: string;
     };
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
@@ -519,6 +577,8 @@ export class PaymentService {
             // change.
             currency: order.currency,
             amount: dto.amount,
+            // QA P0-5: its own column, outside the bill, sales and GST.
+            tipAmount: tip,
             method: dto.method,
             status: 'completed',
             customerInfo: sealContact(dto.customerInfo, {
@@ -537,7 +597,7 @@ export class PaymentService {
               paymentMethod: dto.method,
               amountPaid: dto.amount,
               change: change > 0 ? change : undefined,
-              tipAmount: dto.tipAmount,
+              ...(tip > 0 && { tipAmount: tip }),
               transactionReference:
                 dto.transactionReference ?? tender?.approvalCode,
               // OFF-06: only the last 4 and the approval code, never more.
@@ -615,6 +675,8 @@ export class PaymentService {
         if (touchOrder && newPaymentStatus === 'paid') {
           await supersedePendingSelfReport(tx, businessId, dto.orderId);
           await clearGatewayAttempts(tx, businessId, dto.orderId);
+          // QA P2-8: the settling payment earns the loyalty points.
+          await this.earnOnSettlementTx(tx, businessId, order);
         }
 
         await tx.auditLog.create({
@@ -630,6 +692,7 @@ export class PaymentService {
               amount: dto.amount,
               method: dto.method,
               change,
+              ...(tip > 0 && { tipAmount: tip }),
               ...(invoiceNumber && { invoiceNumber }),
             },
             ipAddress: context?.ipAddress,
@@ -640,6 +703,7 @@ export class PaymentService {
         // Cash goes into the open drawer in the same transaction (ORD-21).
         // BE-FIN-24: say when there was no drawer to put it in.
         let drawerRecorded: boolean | undefined;
+        let lateCashSessionId: string | undefined;
         if (offlineCash && !offline!.flags.has('clock_suspect')) {
           // OFF-06 (brief §8.3, BE-OFF-10): cash taken offline goes to the
           // session that was open when it was taken; a session closed since
@@ -652,7 +716,9 @@ export class PaymentService {
             {
               id: payment.id,
               type: 'payment',
-              amount: dto.amount,
+              // QA P0-5: a cash tip is in the drawer too (reported apart).
+              amount: roundMoney(dto.amount + tip),
+              ...(tip > 0 && { tip }),
               orderId: dto.orderId,
               orderNumber: order.orderNumber,
               paymentId: payment.id,
@@ -673,21 +739,37 @@ export class PaymentService {
           }
         } else if (dto.method === 'cash') {
           if (offlineCash) offline!.flags.add('late_cash');
-          drawerRecorded = await this.cashDrawerService.recordTransaction(
-            businessId,
-            {
-              id: payment.id,
-              type: 'payment',
-              amount: dto.amount,
-              orderId: dto.orderId,
-              orderNumber: order.orderNumber,
-              paymentId: payment.id,
-              description: `Cash payment for order ${order.orderNumber}`,
-              performedBy: staffId,
-              performedAt: (offline?.capturedAt ?? new Date()).toISOString(),
-            },
-            tx,
-          );
+          const entry: CashTransaction = {
+            id: payment.id,
+            type: 'payment',
+            // QA P0-5: a cash tip is in the drawer too (reported apart).
+            amount: roundMoney(dto.amount + tip),
+            ...(tip > 0 && { tip }),
+            orderId: dto.orderId,
+            orderNumber: order.orderNumber,
+            paymentId: payment.id,
+            description: `Cash payment for order ${order.orderNumber}`,
+            performedBy: staffId,
+            performedAt: (offline?.capturedAt ?? new Date()).toISOString(),
+          };
+          if (offline) {
+            // A synced command is money already taken: never refused.
+            drawerRecorded = await this.cashDrawerService.recordTransaction(
+              businessId,
+              entry,
+              tx,
+            );
+          } else {
+            const landed = await this.cashIntoDrawer(
+              tx,
+              businessId,
+              entry,
+              dto.lateCash,
+              context,
+            );
+            drawerRecorded = landed.recorded;
+            lateCashSessionId = landed.lateSessionId;
+          }
         }
 
         // OFF-03a/OFF-06 (§8.1): money taken offline (cash + card + UPI)
@@ -744,6 +826,7 @@ export class PaymentService {
           newBalance,
           newPaymentStatus,
           drawerRecorded,
+          lateCashSessionId,
         };
       });
     } catch (error) {
@@ -781,6 +864,10 @@ export class PaymentService {
       remainingBalance: outcome.newBalance,
       ...(outcome.drawerRecorded !== undefined && {
         drawerRecorded: outcome.drawerRecorded,
+      }),
+      // QA P0-3: a manager's cash recorded late into the last session.
+      ...(outcome.lateCashSessionId && {
+        lateCash: { sessionId: outcome.lateCashSessionId },
       }),
       ...(drawerWarning && { drawerWarning }),
     };
@@ -1105,6 +1192,87 @@ export class PaymentService {
    * benchmark #5). Only asked when the drawer append returned false; runs
    * after the commit and never throws, so it can't fail a recorded payment.
    */
+  /**
+   * QA P0-3: refuse cash taken online when the business keeps drawers and
+   * none is open, before anything is written. A MANAGER+ asking for late cash
+   * passes (the transaction puts it in the most recent session); a STAFF
+   * asking for it is refused. A business that has never opened a drawer
+   * takes cash with no drawer, as before.
+   */
+  private async assertDrawerReadyForCash(
+    businessId: string,
+    lateCash: boolean | undefined,
+    context?: PaymentRequestContext,
+  ): Promise<void> {
+    const manager = PaymentService.isManager(context?.actorRole);
+    if (lateCash && !manager) throw PaymentService.lateCashNeedsManager();
+    if (lateCash) return;
+    if (await this.cashDrawerService.hasOpenSession(businessId)) return;
+    if (!(await this.cashDrawerService.usesDrawers(businessId))) return;
+    throw PaymentService.drawerClosedForCash(manager);
+  }
+
+  /**
+   * QA P0-3: put a cash payment in the open drawer, in the payment's
+   * transaction (under the drawer lock, so a close can't slip between). With
+   * none open: a business that never used drawers records no drawer (as
+   * before); otherwise a MANAGER+ asking for `lateCash` gets it recorded as
+   * late cash in the most recent session (OFF-06's path: its expected amount
+   * and variance recomputed), and anyone else is refused (409
+   * `CASH_DRAWER_CLOSED`), which rolls the payment back.
+   */
+  private async cashIntoDrawer(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    entry: CashTransaction,
+    lateCash: boolean | undefined,
+    context?: PaymentRequestContext,
+  ): Promise<{ recorded: boolean; lateSessionId?: string }> {
+    if (await this.cashDrawerService.recordTransaction(businessId, entry, tx)) {
+      return { recorded: true };
+    }
+    if (!(await this.cashDrawerService.usesDrawers(businessId, tx))) {
+      return { recorded: false };
+    }
+    const manager = PaymentService.isManager(context?.actorRole);
+    if (lateCash && manager) {
+      const landed = await this.cashDrawerService.recordLateCash(
+        businessId,
+        entry,
+        tx,
+      );
+      if (landed.outcome === 'open') return { recorded: true };
+      if (landed.outcome === 'late') {
+        return { recorded: true, lateSessionId: landed.sessionId };
+      }
+    }
+    if (lateCash && !manager) throw PaymentService.lateCashNeedsManager();
+    throw PaymentService.drawerClosedForCash(manager);
+  }
+
+  private static isManager(role: string | null | undefined): boolean {
+    return getRoleRank(role ?? '') >= getRoleRank(USER_ROLES.MANAGER);
+  }
+
+  /** QA P0-3: cash with no drawer open (a business that keeps drawers). */
+  static drawerClosedForCash(canRecordLate: boolean): ConflictException {
+    return new ConflictException({
+      code: 'CASH_DRAWER_CLOSED',
+      message:
+        'No cash drawer is open. Open the drawer, then take the cash, so it is in the count.',
+      details: { canRecordLate },
+    });
+  }
+
+  /** QA P0-3: only MANAGER+ may record cash into a drawer already closed. */
+  static lateCashNeedsManager(): ForbiddenException {
+    return new ForbiddenException({
+      code: 'LATE_CASH_REQUIRES_MANAGER',
+      message:
+        'Only a manager can record cash into a drawer that is already closed.',
+    });
+  }
+
   private async drawerWarningFor(
     businessId: string,
     drawerRecorded: boolean | undefined,
@@ -1273,7 +1441,7 @@ export class PaymentService {
     businessId: string,
     staffId: string,
     dto: CreateSplitPaymentDto,
-    context?: { ipAddress?: string; userAgent?: string },
+    context?: PaymentRequestContext,
   ) {
     // Idempotency pre-check (see createPayment). The unique constraint is
     // carried by the first row of the split; a retry collides there and the
@@ -1325,12 +1493,17 @@ export class PaymentService {
       throw new NotFoundException('Order not found');
     }
     PaymentService.assertPayable(preview, totalPaymentAmount);
+    // QA P0-3: cash portions need an open drawer, as a cash payment does.
+    if (dto.payments.some((p) => p.method === 'cash')) {
+      await this.assertDrawerReadyForCash(businessId, dto.lateCash, context);
+    }
 
     let outcome: {
       payments: Payment[];
       newBalance: number;
       newPaymentStatus: 'paid' | 'partial';
       drawerRecorded?: boolean;
+      lateCashSessionId?: string;
     };
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
@@ -1348,6 +1521,7 @@ export class PaymentService {
           ReturnType<typeof this.prisma.payment.create>
         >[] = [];
         let drawerRecorded: boolean | undefined;
+        let lateCashSessionId: string | undefined;
         for (const p of dto.payments) {
           const paymentNumber = generatePaymentNumber();
 
@@ -1393,7 +1567,8 @@ export class PaymentService {
 
           // Cash portions reach the drawer, inside this transaction (ORD-18).
           if (p.method === 'cash') {
-            const recorded = await this.cashDrawerService.recordTransaction(
+            const landed = await this.cashIntoDrawer(
+              tx,
               businessId,
               {
                 id: payment.id,
@@ -1407,9 +1582,11 @@ export class PaymentService {
                 performedBy: staffId,
                 performedAt: new Date().toISOString(),
               },
-              tx,
+              dto.lateCash,
+              context,
             );
-            drawerRecorded = (drawerRecorded ?? true) && recorded;
+            drawerRecorded = (drawerRecorded ?? true) && landed.recorded;
+            lateCashSessionId ??= landed.lateSessionId;
           }
         }
 
@@ -1459,6 +1636,8 @@ export class PaymentService {
         if (newPaymentStatus === 'paid') {
           await supersedePendingSelfReport(tx, businessId, dto.orderId);
           await clearGatewayAttempts(tx, businessId, dto.orderId);
+          // QA P2-8: the settling split earns the loyalty points.
+          await this.earnOnSettlementTx(tx, businessId, order);
         }
 
         await tx.auditLog.create({
@@ -1484,6 +1663,7 @@ export class PaymentService {
           newBalance,
           newPaymentStatus,
           drawerRecorded,
+          lateCashSessionId,
         };
       });
     } catch (error) {
@@ -1508,6 +1688,10 @@ export class PaymentService {
       remainingBalance: outcome.newBalance,
       ...(outcome.drawerRecorded !== undefined && {
         drawerRecorded: outcome.drawerRecorded,
+      }),
+      // QA P0-3: a manager's cash part recorded late into the last session.
+      ...(outcome.lateCashSessionId && {
+        lateCash: { sessionId: outcome.lateCashSessionId },
       }),
       ...(drawerWarning && { drawerWarning }),
     };
@@ -1821,6 +2005,21 @@ export class PaymentService {
       });
     }
     PaymentService.assertRefundMethod(target.method, dto.refundMethod);
+    // QA P2-13: card / UPI money handed back in cash leaves the drawer for a
+    // sale that never put cash in it. Allowed (refunds are MANAGER+), with a
+    // reason on record, and the response warns.
+    const cashForNonCash = PaymentService.isCashRefundOfNonCash(
+      target.method,
+      dto.refundMethod,
+    );
+    if (cashForNonCash && !dto.reason?.trim()) {
+      throw new BadRequestException({
+        code: 'REFUND_CASH_REASON_REQUIRED',
+        message:
+          'This payment was not made in cash. Give a reason to refund it in cash.',
+        details: { paidBy: target.method },
+      });
+    }
 
     // Idempotent retry (BE-ORD-06): a request whose key already recorded a
     // refund gets that refund back, never a second one.
@@ -1897,6 +2096,8 @@ export class PaymentService {
           entry,
           staffId,
           context,
+          // QA P2-13: on record when card / UPI money went back in cash.
+          cashForNonCash ? { cashForNonCash: { paidBy: target.method } } : {},
         );
         await tx.refund.create({
           data: {
@@ -2007,6 +2208,38 @@ export class PaymentService {
         drawerRecorded: outcome.drawerRecorded,
       }),
       ...(drawerWarning && { drawerWarning }),
+      ...(cashForNonCash && {
+        refundWarning: PaymentService.cashForNonCashWarning(target.method),
+      }),
+    };
+  }
+
+  /**
+   * QA P2-13: a refund handed back in cash for a payment that took no cash
+   * (card, UPI, wallet, a gateway…). App orders are refunded to the app.
+   */
+  static isCashRefundOfNonCash(
+    paymentMethod: string,
+    refundMethod: string,
+  ): boolean {
+    return (
+      refundMethod === 'cash' &&
+      paymentMethod !== 'cash' &&
+      paymentMethod !== 'aggregator'
+    );
+  }
+
+  /** QA P2-13: the warning a cash refund of a non-cash payment returns. */
+  static cashForNonCashWarning(paidBy: string): {
+    code: 'REFUND_CASH_FOR_NON_CASH';
+    message: string;
+    paidBy: string;
+  } {
+    return {
+      code: 'REFUND_CASH_FOR_NON_CASH',
+      message:
+        'This payment was not made in cash, but the refund was given in cash. It is taken out of the drawer count.',
+      paidBy,
     };
   }
 
@@ -2749,6 +2982,10 @@ export class PaymentService {
       // The rollup (BE-ANA-10): this bill may have been invoiced now. Same
       // transaction, savepointed: never blocks the payment.
       await markOrderSalesDays(tx, businessId, [order.id]);
+      // QA P2-8: the confirmed payment that settles the bill earns.
+      if (newPaymentStatus === 'paid') {
+        await this.earnOnSettlementTx(tx, businessId, order);
+      }
 
       await tx.auditLog.create({
         data: {
@@ -3091,6 +3328,7 @@ export class PaymentService {
           idempotencyKey: true,
           customerInfo: true,
           receipt: true,
+          tipAmount: true,
           processedAt: true,
           createdAt: true,
           processor: { select: { id: true, name: true } },
@@ -3134,6 +3372,8 @@ export class PaymentService {
         orderNumber: p.orderNumber,
         paymentNumber: p.paymentNumber,
         amount: toMinorUnits(p.amount) / 100,
+        // QA P0-5: the tip on top, never in `amount`.
+        tipAmount: paymentTip(p),
         currency: p.currency,
         method: p.method,
         status: p.status as PaymentRowStatus,
@@ -3220,6 +3460,8 @@ export class PaymentService {
           status: true,
           currency: true,
           amount: true,
+          tipAmount: true,
+          receipt: true,
           order: { select: { orderType: true } },
         },
       });
@@ -3249,6 +3491,8 @@ export class PaymentService {
           status: p.status,
           currency: p.currency || currency,
           amount: amountMinor / 100,
+          // QA P0-5: tips in their own column, outside Amount and Net.
+          tipAmount: received ? paymentTip(p) : 0,
           refundedAmount: refundedMinor / 100,
           netAmount: received ? (amountMinor - refundedMinor) / 100 : 0,
         });
@@ -3324,7 +3568,7 @@ export class PaymentService {
             OR: [{ verification: null }, { verification: { not: 'disputed' } }],
           },
           _count: { _all: true },
-          _sum: { amount: true },
+          _sum: { amount: true, tipAmount: true },
         }),
         this.prisma.refund.groupBy({
           by: ['method'],
@@ -3381,6 +3625,7 @@ export class PaymentService {
           status: g.status,
           count: g._count._all,
           amountMinor: toMinorUnits(g._sum.amount),
+          tipsMinor: toMinorUnits(g._sum.tipAmount),
         })),
         refunds: refundGroups.map((g) => ({
           method: g.method,

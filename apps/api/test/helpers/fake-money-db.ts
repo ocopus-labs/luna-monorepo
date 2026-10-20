@@ -339,6 +339,13 @@ export function createFakeMoneyDb(seed: {
       if (sql.includes('"cash_drawer_sessions"')) {
         db.locks += 1;
         db.lockLog.push('cash_drawer');
+        // OFF-06 / QA P0-3: one session by id (`"id" = $1 AND restaurant_id = $2`).
+        if (/WHERE "id" = \$1/.test(sql)) {
+          const row = db.cashDrawerSessions.find(
+            (c) => c.id === id && c.restaurantId === restaurantId,
+          );
+          return Promise.resolve(row ? [{ id: row.id }] : []);
+        }
         const open = db.cashDrawerSessions.find(
           (c) => c.restaurantId === id && c.status === 'open',
         );
@@ -636,18 +643,24 @@ export function createFakeMoneyDb(seed: {
       findFirst: ({
         where,
         select,
+        orderBy,
       }: {
         where: Where;
         select?: Record<string, boolean>;
-      }) =>
-        Promise.resolve(
-          clone(
-            pick(
-              db.cashDrawerSessions.find((c) => matches(c, where)) ?? null,
-              select,
-            ),
-          ),
-        ),
+        orderBy?: { openedAt?: 'asc' | 'desc' };
+      }) => {
+        let rows = db.cashDrawerSessions.filter((c) => matches(c, where));
+        if (orderBy?.openedAt) {
+          const dir = orderBy.openedAt === 'desc' ? -1 : 1;
+          rows = [...rows].sort(
+            (a, b) =>
+              dir *
+              (new Date(a.openedAt ?? 0).getTime() -
+                new Date(b.openedAt ?? 0).getTime()),
+          );
+        }
+        return Promise.resolve(clone(pick(rows[0] ?? null, select)));
+      },
       update: ({ where, data }: { where: Where; data: Row }) => {
         const row = db.cashDrawerSessions.find((c) => matches(c, where));
         if (!row) throw new Error('cash drawer session not found');

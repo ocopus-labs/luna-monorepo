@@ -1,5 +1,9 @@
 import { priceOrder } from './order-pricing';
-import { buildGstReturn, type InvoiceForReturn } from './gst-return';
+import {
+  buildGstReturn,
+  hsnDescription,
+  type InvoiceForReturn,
+} from './gst-return';
 import { orderTaxableValue } from './tax-value';
 import { creditNoteFor, summariseCreditNotes } from './credit-notes';
 import { financialYearFor } from './invoice-number';
@@ -156,6 +160,70 @@ describe('BE-FIN-27: slabs and HSN per line', () => {
     expect(cola).toMatchObject({ quantity: 4, rate: 18, taxableValue: 200 });
     // Two invoices with a line at each rate.
     expect(ret.rateSummary.map((r) => r.invoiceCount)).toEqual([2, 2]);
+  });
+});
+
+describe('QA P1-9: HSN summary grouped by HSN/SAC', () => {
+  // The QA day: three dishes with no HSN of their own and one cola with HSN.
+  const pricing = priceOrder({
+    lines: [
+      { id: 'pt', name: 'Paneer Tikka', amount: 295, taxRate: 5 },
+      { id: 'dal', name: 'Dal Makhani', amount: 250, taxRate: 5 },
+      { id: 'nan', name: 'Butter Naan', amount: 120, taxRate: 5 },
+      { id: 'cola', name: 'Cola', amount: 100, taxRate: 18, taxCode: '2202' },
+    ],
+    tax: GST_INTRA,
+  });
+  const items = [
+    { id: 'pt', name: 'Paneer Tikka', quantity: 1, totalPrice: 295 },
+    { id: 'dal', name: 'Dal Makhani', quantity: 2, totalPrice: 250 },
+    { id: 'nan', name: 'Butter Naan', quantity: 4, totalPrice: 120 },
+    { id: 'cola', name: 'Cola', quantity: 2, totalPrice: 100 },
+  ];
+
+  it('a restaurant files lines with no HSN under SAC 996331, described as the service', () => {
+    const ret = build(
+      [invoice(pricing, { items }), invoice(pricing, { items })],
+      {
+        defaultHsn: '996331',
+      },
+    );
+    expect(ret.hsnSummary.map((h) => h.hsnCode)).toEqual(['2202', '996331']);
+    const sac = ret.hsnSummary.find((h) => h.hsnCode === '996331')!;
+    expect(sac).toMatchObject({
+      description: 'Restaurant, cafe and takeaway food services',
+      rate: 5,
+      // (1 + 2 + 4) × 2 invoices
+      quantity: 14,
+      taxableValue: 1330,
+      totalTax: 66.52,
+    });
+    expect(sac.cgst + sac.sgst).toBeCloseTo(sac.totalTax, 10);
+    const cola = ret.hsnSummary.find((h) => h.hsnCode === '2202')!;
+    expect(cola).toMatchObject({
+      description: 'Cola',
+      quantity: 4,
+      rate: 18,
+      taxableValue: 200,
+    });
+    // Never the first dish's name for the group.
+    expect(sac.description).not.toBe('Paneer Tikka');
+  });
+
+  it('without a default (not food service) the group is NA, described by its items', () => {
+    const ret = build([invoice(pricing, { items })]);
+    const na = ret.hsnSummary.find((h) => h.hsnCode === 'NA')!;
+    expect(na.description).toBe('Butter Naan, Dal Makhani, Paneer Tikka');
+    expect(na.quantity).toBe(7);
+  });
+
+  it('hsnDescription names at most three items', () => {
+    expect(
+      hsnDescription('1905', new Set(['Rusk', 'Bun', 'Cake', 'Toast', 'Pav'])),
+    ).toBe('Bun, Cake, Pav and 2 more');
+    expect(hsnDescription('996331', new Set(['Anything']))).toBe(
+      'Restaurant, cafe and takeaway food services',
+    );
   });
 });
 

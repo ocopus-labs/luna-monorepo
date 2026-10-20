@@ -345,3 +345,24 @@ describe('re-price on a server copy keeps what the server priced with', () => {
     expect(applyCommands(s, [pay, pay], ctx)[ORDER]!.amountPaid).toBe(10);
   });
 });
+
+describe('QA P0-4: offline service charge by order type', () => {
+  it('a dine-in order takes the kit rate; a takeaway order prices with none', () => {
+    const dine = applyCommand({}, create(), ctx)[ORDER]!;
+    expect(dine.pricing.serviceCharge).toBeGreaterThan(0);
+    expect(dine.pricing.serviceChargeRate).toBe(10);
+    const away = applyCommand(
+      {},
+      cmd('order.create', {
+        orderType: 'takeaway',
+        items: [{ menuItemId: 'm-tea', name: 'Tea', quantity: 2, basePrice: 20 }],
+        offline: { orderId: ORDER, lineIds: [L(1)] },
+      }),
+      ctx,
+    )[ORDER]!;
+    expect(away.pricing.serviceCharge).toBe(0);
+    expect(away.pricing.serviceChargeRate).toBeUndefined();
+    // 40 + 5 % flat tax, no charge.
+    expect(away.pricing.total).toBe(42);
+  });
+});

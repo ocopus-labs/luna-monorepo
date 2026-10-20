@@ -216,6 +216,12 @@
             amount: money(expectedMinor / 100, currency),
           })}{/if}
       </Sheet.Description>
+      {#if step === 'count' && session.openedBy?.name}
+        <!-- QA P2-7: the difference is always the opener's shift. -->
+        <p class="text-[0.8125rem] text-muted-foreground" data-close-opener>
+          {m.finance_close_opened_by({ name: session.openedBy.name })}
+        </p>
+      {/if}
     </header>
 
     {#if step === 'count'}
