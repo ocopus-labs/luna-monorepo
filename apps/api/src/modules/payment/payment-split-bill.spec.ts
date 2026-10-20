@@ -262,6 +262,31 @@ describe('split bill (QA P2-1)', () => {
     ).rejects.toMatchObject({ response: { code: 'SPLIT_NOT_AVAILABLE' } });
   });
 
+  it('a fully refunded share is owed again: the split restarts from it', async () => {
+    const { db, service } = setup();
+    const split = { mode: 'equal', parts: 2 };
+    const first = await service.previewSplit('r-1', { orderId: 'o-1', split });
+    await service.createPayment(
+      'r-1',
+      'staff-1',
+      card(first.share!.total, 'k-r1', split) as never,
+    );
+    // The refund put the money back on the bill (as processRefund does).
+    db.payments[0]!.status = 'refunded';
+    db.orders[0]!.balanceDue = PRICING.total;
+    db.orders[0]!.paymentStatus = 'pending';
+    for (const k of ['k-r2', 'k-r3']) {
+      const p = await service.previewSplit('r-1', { orderId: 'o-1', split });
+      expect(p.refusal).toBeNull();
+      await service.createPayment(
+        'r-1',
+        'staff-1',
+        card(p.share!.total, k, split) as never,
+      );
+    }
+    expect(db.orders[0]!.paymentStatus).toBe('paid');
+  });
+
   it('a payment without a split works exactly as before', async () => {
     const { db, service } = setup();
     const r = await service.createPayment(

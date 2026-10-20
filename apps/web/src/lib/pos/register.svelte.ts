@@ -290,7 +290,19 @@ export class Register {
   }
 
   /** Throw a held sale away. */
-  discardHeld(id: string) {
-    this.parked = unparkSale(browserStorage(), this.page.userId, this.page.businessId, id).list;
+  discardHeld(id: string): ParkedSale | null {
+    const { sale, list } = unparkSale(browserStorage(), this.page.userId, this.page.businessId, id);
+    this.parked = list;
+    return sale;
+  }
+
+  /** Undo a discard: the held sale goes back on the list as it was. */
+  restoreHeld(sale: ParkedSale) {
+    const result = parkSale(browserStorage(), this.page.userId, this.page.businessId, sale.cart, {
+      id: sale.id,
+      label: sale.label,
+      now: sale.heldAt,
+    });
+    if (result.ok) this.parked = [...result.list].sort((a, b) => b.heldAt - a.heldAt);
   }
 }

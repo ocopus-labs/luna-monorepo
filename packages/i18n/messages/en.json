@@ -8122,6 +8122,7 @@
   "pos_held_busy": "Finish, hold or clear the sale on the ticket first.",
   "pos_held_count": "Held {count}",
   "pos_held_discard_for": "Discard held sale: {items}",
+  "pos_held_discarded": "Held sale discarded",
   "pos_held_empty_body": "Hold a sale from the ticket’s menu to serve the next guest first.",
   "pos_held_empty_title": "Nothing on hold",
   "pos_held_full": "Too many held sales on this till. Finish or discard one first.",

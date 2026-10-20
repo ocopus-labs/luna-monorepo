@@ -445,7 +445,11 @@ export class PaymentService {
         restaurantId: businessId,
         orderId,
         deletedAt: null,
-        status: { in: [...RECEIVED_PAYMENT_STATUSES] },
+        // A fully refunded share is owed again (its money went back), so
+        // it doesn't count toward the split.
+        status: {
+          in: RECEIVED_PAYMENT_STATUSES.filter((st) => st !== 'refunded'),
+        },
         // OFF-06: a disputed UPI payment holds nothing toward the bill.
         OR: [{ verification: null }, { verification: { not: 'disputed' } }],
       },

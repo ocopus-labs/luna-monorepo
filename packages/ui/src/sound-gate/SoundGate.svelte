@@ -50,8 +50,9 @@
     onclick={onEnable}
   >
     <!-- The long sentence only where the bar has room (it wrapped to three lines on an 800 px tablet). -->
-    <Icon name="sound-off" class="size-5" /><span class="whitespace-nowrap xl:hidden"
-      >{m.ui_sound_turn_on()}</span
+    <Icon name="sound-off" class="size-5" /><span
+      class="whitespace-nowrap xl:hidden"
+      aria-hidden="true">{m.ui_sound_turn_on()}</span
     ><span class="whitespace-nowrap max-xl:sr-only">{m.ui_sound_blocked()}</span>
   </button>
 {:else if state === 'ready'}

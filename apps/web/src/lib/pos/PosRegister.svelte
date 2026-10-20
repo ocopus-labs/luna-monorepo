@@ -2392,7 +2392,14 @@
       {now}
       busy={register.cart.lines.length > 0 || !!register.cart.appendTo}
       onRecall={recallHeld}
-      onDiscard={(id) => register.discardHeld(id)}
+      onDiscard={(id) => {
+        const sale = register.discardHeld(id);
+        if (sale) {
+          toast.info(m.pos_held_discarded(), {
+            action: { label: m.common_undo(), onClick: () => register.restoreHeld(sale) },
+          });
+        }
+      }}
       onClose={closePanel}
     />
   {:else if panel === 'orders' && outboxOn && netOffline}
