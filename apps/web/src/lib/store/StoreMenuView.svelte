@@ -85,6 +85,14 @@
     dismissedAnnouncement?: string | null;
     /** The cover is this page's main image (the online store): load it first. */
     coverPriority?: boolean;
+    /** The guest's account in the header (CX2); see `StoreHeader`. */
+    account?: { name: string | null; href: string; onSignIn: () => void };
+    /** The dish page for a dish (CX2): rows link there, the sheet offers it. */
+    itemHref?: (item: MenuItem) => string;
+    /** Open the cart sheet on arrival (`?cart=1`, from the dish page's pill). */
+    cartOpenOnArrival?: boolean;
+    /** Show dish stars (the owner shows reviews publicly). */
+    ratings?: boolean;
   }
 
   let {
@@ -110,6 +118,10 @@
     slug = '',
     dismissedAnnouncement = null,
     coverPriority = false,
+    account,
+    itemHref,
+    cartOpenOnArrival = false,
+    ratings = true,
   }: Props = $props();
 
   // Usage statistics (PR 5): a no-op outside the guest pages (the staff preview).
@@ -118,7 +130,8 @@
   let query = $state('');
   let sheetItem = $state<MenuItem | null>(null);
   let sheetOpen = $state(false);
-  let cartOpen = $state(false);
+  // svelte-ignore state_referenced_locally
+  let cartOpen = $state(cartOpenOnArrival && cart.count > 0);
   let activeCategory = $state<string | null>(null);
 
   const allItems = $derived(menu.categories.flatMap((c) => c.items));
@@ -225,6 +238,12 @@
     sheetOpen = true;
   }
 
+  /** A tap on a row's name or photo: the sheet, in place (plan §4.5). */
+  function details(item: MenuItem) {
+    sheetItem = item;
+    sheetOpen = true;
+  }
+
   function decrease(item: MenuItem) {
     const last = [...cart.cart.lines].reverse().find((l) => l.menuItemId === item.id);
     if (last) cart.setQuantity(last.key, last.quantity - 1);
@@ -287,6 +306,7 @@
     onInfo={hasInfo ? openInfo : undefined}
     infoLabel={m.store_about_open({ name })}
     infoText={m.store_info_about()}
+    {account}
     class="lg:[&_[data-cart-pill]]:hidden"
   />
 
@@ -329,6 +349,9 @@
                     count={itemCount(cart.cart, item.id)}
                     onAdd={open}
                     onDecrease={decrease}
+                    href={itemHref?.(item)}
+                    onOpen={itemHref ? details : undefined}
+                    {ratings}
                   />
                 </div>
               {/each}
@@ -423,7 +446,19 @@
                     </Img>
                   </div>
                   <p class="mt-3 line-clamp-2 min-h-10 text-sm leading-5 font-medium">
-                    {itemName(item, i18n.locale)}
+                    {#if itemHref}
+                      <a
+                        href={itemHref(item)}
+                        class="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                        onclick={(e) => {
+                          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                          e.preventDefault();
+                          details(item);
+                        }}>{itemName(item, i18n.locale)}</a
+                      >
+                    {:else}
+                      {itemName(item, i18n.locale)}
+                    {/if}
                   </p>
                   <div class="mt-2 flex items-center justify-between gap-2">
                     <p class="text-[0.9375rem] font-semibold tabular-nums">
@@ -476,6 +511,9 @@
                       count={itemCount(cart.cart, item.id)}
                       onAdd={open}
                       onDecrease={decrease}
+                      href={itemHref?.(item)}
+                      onOpen={itemHref ? details : undefined}
+                      {ratings}
                     />
                   </div>
                 {/each}
@@ -526,7 +564,13 @@
   {/if}
 </div>
 
-<ItemSheet item={sheetItem} bind:open={sheetOpen} {currency} onAdd={(line) => cart.add(line)} />
+<ItemSheet
+  item={sheetItem}
+  bind:open={sheetOpen}
+  {currency}
+  onAdd={(line) => cart.add(line)}
+  fullHref={itemHref}
+/>
 
 {#if InfoSheet && storefront}
   <InfoSheet bind:open={infoOpen} {name} {storefront} {hours} {timeZone} />

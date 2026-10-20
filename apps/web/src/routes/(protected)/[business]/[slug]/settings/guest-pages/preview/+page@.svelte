@@ -6,6 +6,8 @@
   import { CartState } from '$lib/store/cart-state.svelte';
   import StoreFooter from '$lib/store/StoreFooter.svelte';
   import StoreMenuView from '$lib/store/StoreMenuView.svelte';
+  import StoreHomeView from '$lib/store/StoreHomeView.svelte';
+  import { pickFeatured } from '$lib/store/featured';
   import { syncGuestRoot } from '$lib/store/guest-theme';
   import {
     PREVIEW_READY,
@@ -65,7 +67,26 @@
 
 {#if payload}
   {@const p = payload}
-  <div inert data-testid="guest-preview-page" data-surface={p.surface}>
+  <div inert data-testid="guest-preview-page" data-surface={p.page === 'home' ? 'home' : p.surface}>
+    {#if p.page === 'home'}
+      {@const dishes = pickFeatured(p.menu, p.storefront)}
+      <StoreHomeView
+        name={p.name}
+        logo={p.logo}
+        status={{ text: p.status, tone: 'open' }}
+        storefront={p.storefront}
+        hours={p.hours}
+        timeZone={p.timeZone}
+        currency={p.currency}
+        actions={p.homeActions}
+        orderTypes={m.settings_guest_preview_order_types()}
+        orderHref="#"
+        menuHref="#"
+        featured={dishes.items}
+        featuredTitle={dishes.owners ? (p.storefront.featured?.title ?? undefined) : m.store_recommended_title()}
+        itemHref={() => '#'}
+      />
+    {:else}
     {#key p.surface}
       <StoreMenuView
         menu={p.menu}
@@ -94,5 +115,6 @@
         {/snippet}
       </StoreMenuView>
     {/key}
+    {/if}
   </div>
 {/if}

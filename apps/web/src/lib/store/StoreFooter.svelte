@@ -22,9 +22,11 @@
     accountHref?: string;
     signedIn?: boolean;
     storefront?: PublicStorefront;
+    /** The links, address and social marks (off on the home, which shows them above). */
+    details?: boolean;
   }
 
-  let { name, slug, accountHref, signedIn = false, storefront }: Props = $props();
+  let { name, slug, accountHref, signedIn = false, storefront, details = true }: Props = $props();
 
   // Latched after hydration (the choice is in localStorage, never on the
   // server), so the answer line stays where the question was.
@@ -33,7 +35,7 @@
     if (slug && guestAnalytics.asking) ask = true;
   });
 
-  const sf = $derived(storefront?.configured ? storefront : null);
+  const sf = $derived(details && storefront?.configured ? storefront : null);
   const linkIcon = { menu: 'menu', booking: 'date', other: 'link' } as const;
 </script>
 

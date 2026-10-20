@@ -10,6 +10,7 @@
     fetchCatalogItem,
     fetchCatalogCategories,
     fetchCatalogItems,
+    fetchOnlineStore,
     fetchStorefrontSettings,
     parseGuestWeekHours,
     saveLogo,
@@ -31,7 +32,10 @@
     GUEST_LANGUAGES,
     STOREFRONT_SURFACES,
     storefrontToday,
+    resolveHomeActions,
     type GuestLanguage,
+    type StorefrontHomeAction,
+    type StorefrontHomeLanding,
     type SocialPlatform,
     type StorefrontSurface,
   } from '@ocopus/domain/browser';
@@ -93,7 +97,7 @@
     type GuestFieldError,
     type LinkPreview,
   } from '$lib/settings/guest/draft';
-  import type { PreviewPayload } from '$lib/settings/guest/preview-protocol';
+  import type { PreviewPayload, PreviewView } from '$lib/settings/guest/preview-protocol';
   import { SOCIAL_ICON, socialName } from '$lib/store/social';
 
   /**
@@ -128,6 +132,13 @@
   const items = createQuery(() => ({
     queryKey: catalogKeys.items(ws.businessId, MENU_PAGE),
     queryFn: () => fetchCatalogItems(ws.client, ws.businessId, MENU_PAGE),
+    enabled: access.read,
+  }));
+  // Whether the business takes orders online: the home preview offers
+  // "Order online" only then, as guests would see it (CX2).
+  const onlineStoreQuery = createQuery(() => ({
+    queryKey: settingsKeys.onlineStore(ws.businessId),
+    queryFn: () => fetchOnlineStore(ws.client, ws.businessId),
     enabled: access.read,
   }));
   let dishQuery = $state('');
@@ -301,6 +312,50 @@
     })),
   );
 
+  // ── Home (CX2) ───────────────────────────────────────────────────────────
+  const landingOptions = $derived(
+    (['auto', 'home', 'order'] as const satisfies readonly StorefrontHomeLanding[]).map((v) => ({
+      value: v,
+      label:
+        v === 'auto'
+          ? m.settings_guest_home_landing_auto()
+          : v === 'home'
+            ? m.settings_guest_home_landing_home()
+            : m.settings_guest_home_landing_order(),
+      description:
+        v === 'auto'
+          ? m.settings_guest_home_landing_auto_hint()
+          : v === 'home'
+            ? m.settings_guest_home_landing_home_hint()
+            : m.settings_guest_home_landing_order_hint(),
+    })),
+  );
+  /** The actions the home shows today; book and reviews join with their pages. */
+  const HOME_ACTION_ROWS: readonly StorefrontHomeAction[] = ['order', 'menu', 'call', 'directions'];
+  const homeActionLabel = (a: StorefrontHomeAction) =>
+    a === 'order'
+      ? m.settings_guest_home_action_order()
+      : a === 'menu'
+        ? m.settings_guest_home_action_menu()
+        : a === 'call'
+          ? m.settings_guest_home_action_call()
+          : m.settings_guest_home_action_directions();
+  const homeActionHint = (a: StorefrontHomeAction): string | null => {
+    if (a === 'order' && onlineStoreQuery.data && !onlineStoreQuery.data.enabled) return m.settings_guest_home_needs_ordering();
+    if (a === 'call' && !sources?.contact.phone) return m.settings_guest_home_needs_phone();
+    if (a === 'directions' && !sources?.address && !sources?.hasMapPin) return m.settings_guest_home_needs_address();
+    return null;
+  };
+  function toggleHomeAction(a: StorefrontHomeAction, shown: boolean) {
+    const d = form.draft;
+    if (!d) return;
+    const hidden = new Set(d.home.hidden);
+    if (shown) hidden.delete(a);
+    else hidden.add(a);
+    d.home = { ...d.home, hidden: [...hidden] };
+  }
+  const homeUrl = $derived(absoluteGuestLink(`/order-online/${ws.slug}/home`));
+
   // ── Theme choices ────────────────────────────────────────────────────────
   const baseOptions = $derived([
     {
@@ -376,7 +431,7 @@
   }
 
   // ── Preview ──────────────────────────────────────────────────────────────
-  let surface = $state<StorefrontSurface>('online');
+  let surface = $state<PreviewView>('online');
   let device = $state<'phone' | 'desktop'>('phone');
   let dark = $state(false);
   let previewOpen = $state(false);
@@ -450,10 +505,26 @@
   const forcedMode = $derived(
     form.draft && form.draft.mode !== 'auto' ? form.draft.mode : null,
   );
-  function payload(s: StorefrontSurface, isDark: boolean): PreviewPayload {
+  /** The home's actions guests would get for this draft (CX2; bookings and reviews pages come later). */
+  function homeActionsOf(d: GuestDraft): StorefrontHomeAction[] {
+    return resolveHomeActions(
+      { landing: d.home.landing, hidden: d.home.hidden },
+      {
+        ordering: onlineStoreQuery.data?.enabled ?? true,
+        onlineBookings: false,
+        publicReviews: false,
+        phone: d.contact.phone && !!sources?.contact.phone,
+        location: (d.contact.address && !!sources?.address) || (d.contact.map && !!sources?.hasMapPin),
+      },
+    );
+  }
+  function payload(view: PreviewView, isDark: boolean): PreviewPayload {
     const d = form.draft!;
+    const s: StorefrontSurface = view === 'table' ? 'table' : 'online';
     return {
       surface: s,
+      page: view === 'home' ? 'home' : 'menu',
+      homeActions: homeActionsOf(d),
       dark: isDark,
       palette: guestBase(d, business.data?.palette),
       storefront: previewStorefront(
@@ -518,6 +589,45 @@
     <div class="flex max-w-2xl min-w-0 flex-col">
       <ConflictAlert {form} />
       {#if ro}<div class="mb-6"><ReadOnlyNote text={MANAGERS_PLUS} /></div>{/if}
+
+      <!-- Home (CX2): what the business link opens, and the home's actions -->
+      <SettingsBlock id="home" title={m.settings_guest_home()} description={m.settings_guest_home_lead()} stacked>
+        <Field.Root disabled={ro} data-testid="home-landing">
+          <Field.Label>{m.settings_guest_home_landing()}</Field.Label>
+          <RadioGroup
+            variant="card"
+            columns={1}
+            class="max-w-xl"
+            options={landingOptions}
+            value={d.home.landing}
+            onValueChange={(v) => (d.home = { ...d.home, landing: v as StorefrontHomeLanding })}
+            disabled={ro}
+          />
+        </Field.Root>
+        <fieldset class="flex flex-col gap-2" data-testid="home-actions">
+          <legend class="mb-1 text-sm font-medium">{m.settings_guest_home_actions()}</legend>
+          {#each HOME_ACTION_ROWS as a (a)}
+            {@const hint = homeActionHint(a)}
+            <Field.Root orientation="horizontal" disabled={ro} class="items-start gap-3">
+              <Checkbox
+                checked={!d.home.hidden.includes(a)}
+                onCheckedChange={(v) => toggleHomeAction(a, v === true)}
+                disabled={ro}
+                data-testid="home-action-{a}"
+              />
+              <div class="flex flex-col gap-0.5">
+                <Field.Label class="font-normal">{homeActionLabel(a)}</Field.Label>
+                {#if hint}<Field.Description>{hint}</Field.Description>{/if}
+              </div>
+            </Field.Root>
+          {/each}
+        </fieldset>
+        <Button variant="link" class="h-11 self-start px-0" href={homeUrl} target="_blank" rel="noopener">
+          {m.settings_guest_home_open()}
+          <Icon name="arrow-up-right" size={16} />
+          <span class="sr-only">{m.store_link_new_tab()}</span>
+        </Button>
+      </SettingsBlock>
 
       <!-- 1. Theme -->
       <SettingsBlock id="theme" title={m.settings_guest_theme()} description={m.settings_guest_theme_lead()} stacked>
