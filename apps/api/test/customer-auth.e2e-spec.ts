@@ -45,13 +45,16 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
   },
   AuthService: jest.fn(),
   AuthGuard: jest.fn(),
-  AllowAnonymous: jest.fn(),
-  OptionalAuth: jest.fn(),
-  Session: jest.fn(),
-  Roles: jest.fn(),
-  Hook: jest.fn(),
-  BeforeHook: jest.fn(),
-  AfterHook: jest.fn(),
+  // Decorator factories: `@AllowAnonymous()` must return a decorator (a bare
+  // jest.fn() returns undefined, and TypeScript's decorate then throws
+  // "decorator is not a function" at import).
+  AllowAnonymous: jest.fn(() => () => undefined),
+  OptionalAuth: jest.fn(() => () => undefined),
+  Session: jest.fn(() => () => undefined),
+  Roles: jest.fn(() => () => undefined),
+  Hook: jest.fn(() => () => undefined),
+  BeforeHook: jest.fn(() => () => undefined),
+  AfterHook: jest.fn(() => () => undefined),
   toNodeHandler: jest.fn(() => jest.fn()),
 }));
 // Mock PrismaService to avoid needing a real DB connection during tests.

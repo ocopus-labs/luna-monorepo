@@ -94,12 +94,24 @@ export function findRouteCapability(
   method: HttpMethod,
   path: string,
 ): RouteCapability | undefined {
+  // The route table is static, so a lookup is memoised: `can()` resolves the
+  // same few hundred route refs for every capability evaluation, and each
+  // uncached lookup scans every route. Bounded, because the API also looks
+  // up concrete request paths (ids in them).
+  const key = `${method} ${path}`;
+  if (routeLookups.has(key)) return routeLookups.get(key);
   const candidates = ROUTE_CAPABILITIES.filter(
     (r) => (r.method === method || r.method === 'ALL') && matches(r.path, path),
   );
   const params = (r: RouteCapability) => r.path.split('/').filter((s) => s.startsWith(':')).length;
-  return candidates.sort((x, y) => params(x) - params(y))[0];
+  const found = candidates.sort((x, y) => params(x) - params(y))[0];
+  if (routeLookups.size >= ROUTE_LOOKUP_CACHE_MAX) routeLookups.clear();
+  routeLookups.set(key, found);
+  return found;
 }
+
+const ROUTE_LOOKUP_CACHE_MAX = 4096;
+const routeLookups = new Map<string, RouteCapability | undefined>();
 
 /** Whether `role` passes the route's `@BusinessRoles` list (null = any member). */
 export function roleAllowedFor(route: RouteCapability, role: string): boolean {
