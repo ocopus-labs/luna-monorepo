@@ -71,6 +71,13 @@ export interface LoyaltyProgram {
 /** Upper bound for scanning one account's credits (expiry, summary). */
 const FIFO_SCAN_LIMIT = 5000;
 
+/**
+ * QA P2-8: paid-but-never-completed orders earn from this moment (the rule
+ * shipped then). The nightly sweep never backfills bills settled before it,
+ * so the first run after the deploy doesn't hand out a month of points.
+ */
+export const EARN_ON_SETTLEMENT_FROM = new Date('2026-10-21T00:00:00+05:30');
+
 @Injectable()
 export class LoyaltyService {
   private readonly logger = new Logger(LoyaltyService.name);
@@ -970,6 +977,7 @@ export class LoyaltyService {
             o."status" <> 'cancelled'
             AND o."payment_status" = 'paid'
             AND o."invoiced_at" >= ${since}
+            AND o."invoiced_at" >= ${EARN_ON_SETTLEMENT_FROM}
           )
         )
         AND o."customer_id" IS NOT NULL

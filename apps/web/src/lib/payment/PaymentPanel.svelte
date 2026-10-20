@@ -872,7 +872,7 @@
     class="flex shrink-0 flex-col gap-2 border-t border-border/70 bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6"
   >
     {#if drawerClosed}
-      <Alert tone="warning" title={m.pay_drawer_closed_title()} role="alert">
+      <Alert tone="warning" title={m.pay_drawer_closed_title()}>
         {drawerClosed.canRecordLate
           ? m.pay_drawer_closed_body_manager()
           : m.pay_drawer_closed_body()}

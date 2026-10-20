@@ -244,7 +244,11 @@ export class PaymentSummaryDto {
   grossAmount: number;
   refundedAmount: number;
   netAmount: number;
-  /** QA P0-5: tips taken with the period's payments; never in gross or net. */
+  /**
+   * QA P0-5: tips taken with the period's payments; never in gross or net.
+   * Sums `payments.tip_amount`: tips on payments recorded before that column
+   * existed (kept only in their receipt) are not included.
+   */
   tipsAmount: number;
   /** Payments that took money in the period (completed, partly or fully refunded since). */
   settledCount: number;

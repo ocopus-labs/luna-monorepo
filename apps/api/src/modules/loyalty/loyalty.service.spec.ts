@@ -2,7 +2,7 @@
 import 'reflect-metadata';
 import { HttpException, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { LoyaltyService } from './loyalty.service';
+import { EARN_ON_SETTLEMENT_FROM, LoyaltyService } from './loyalty.service';
 import { LoyaltyController } from './loyalty.controller';
 import { UpdateLoyaltySettingsDto } from './dto';
 import { validate } from 'class-validator';
@@ -586,6 +586,11 @@ describe('LoyaltyService.runEarnSweep', () => {
     expect(query).toMatch(/'loyalty' = ANY/);
     expect(query).toMatch(/->> 'enabled'/);
     expect(query).toMatch(/NOT EXISTS[\s\S]*'earn:' \|\| o\."id"/);
+    // QA P2-8: paid bills never completed are swept too, but only from the
+    // rule's start (no backfill of earlier bills).
+    expect(query).toMatch(/payment_status" = 'paid'/);
+    const values = m.prisma.$queryRaw.mock.calls[0].slice(1);
+    expect(values).toContainEqual(EARN_ON_SETTLEMENT_FROM);
   });
 });
 

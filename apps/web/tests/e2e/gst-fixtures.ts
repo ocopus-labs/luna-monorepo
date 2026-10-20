@@ -97,14 +97,19 @@ export interface Line {
   basePrice: number;
 }
 
-/** One takeaway order paid in full by UPI; optional discount and buyer. */
+/** One order (takeaway unless asked) paid in full by UPI; optional discount and buyer. */
 export async function gstSale(
   host: Owner,
   items: Line[],
-  options: { discount?: { type: 'fixed' | 'percentage'; value: number }; customerId?: string } = {},
+  options: {
+    discount?: { type: 'fixed' | 'percentage'; value: number };
+    customerId?: string;
+    /** QA P0-4: only a dine-in bill carries the service charge. */
+    orderType?: 'takeaway' | 'dine_in';
+  } = {},
 ): Promise<{ orderId: string; paymentId: string; total: number; pricing: Record<string, number> }> {
   const r = await host.call<{ order: { id: string } }>('POST', `${fin(host)}/orders`, {
-    orderType: 'takeaway',
+    orderType: options.orderType ?? 'takeaway',
     items,
     ...(options.discount ? { discount: options.discount } : {}),
     ...(options.customerId ? { customerId: options.customerId } : {}),

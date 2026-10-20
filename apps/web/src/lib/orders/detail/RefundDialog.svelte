@@ -128,7 +128,7 @@
               ]
             : []),
           { value: 'cash', label: m.orders_tender_cash(), icon: 'cash' },
-          { value: 'upi', label: 'UPI', icon: 'qr' },
+          { value: 'upi', label: m.pos_tender_upi(), icon: 'qr' },
           { value: 'card', label: m.orders_tender_card(), icon: 'card' },
           { value: 'other', label: m.orders_tender_other(), icon: 'more' },
         ],

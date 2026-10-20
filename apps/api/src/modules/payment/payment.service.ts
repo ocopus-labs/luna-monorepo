@@ -1503,6 +1503,7 @@ export class PaymentService {
       newBalance: number;
       newPaymentStatus: 'paid' | 'partial';
       drawerRecorded?: boolean;
+      lateCashSessionId?: string;
     };
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
@@ -1520,6 +1521,7 @@ export class PaymentService {
           ReturnType<typeof this.prisma.payment.create>
         >[] = [];
         let drawerRecorded: boolean | undefined;
+        let lateCashSessionId: string | undefined;
         for (const p of dto.payments) {
           const paymentNumber = generatePaymentNumber();
 
@@ -1584,6 +1586,7 @@ export class PaymentService {
               context,
             );
             drawerRecorded = (drawerRecorded ?? true) && landed.recorded;
+            lateCashSessionId ??= landed.lateSessionId;
           }
         }
 
@@ -1660,6 +1663,7 @@ export class PaymentService {
           newBalance,
           newPaymentStatus,
           drawerRecorded,
+          lateCashSessionId,
         };
       });
     } catch (error) {
@@ -1684,6 +1688,10 @@ export class PaymentService {
       remainingBalance: outcome.newBalance,
       ...(outcome.drawerRecorded !== undefined && {
         drawerRecorded: outcome.drawerRecorded,
+      }),
+      // QA P0-3: a manager's cash part recorded late into the last session.
+      ...(outcome.lateCashSessionId && {
+        lateCash: { sessionId: outcome.lateCashSessionId },
       }),
       ...(drawerWarning && { drawerWarning }),
     };

@@ -296,6 +296,7 @@ describe('cash payment with no drawer open (QA P0-3)', () => {
       orderPaymentStatus: 'paid',
       remainingBalance: 0,
       drawerRecorded: true,
+      lateCash: { sessionId: 'd-closed' },
     });
     expect(db.payments).toHaveLength(2);
     expect(db.cashDrawerSessions[0].cashIn).toEqual([

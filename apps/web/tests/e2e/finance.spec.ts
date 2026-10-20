@@ -174,6 +174,8 @@ test('a pending gateway refund blocks every refund on that payment', async ({ pa
     host.call('POST', `${fin(host)}/payments/${upi.paymentId}/refund`, {
       amount: 10,
       refundMethod: 'cash',
+      // QA P2-13: UPI money back in cash needs a reason.
+      reason: 'Guest asked for cash back',
       idempotencyKey: `e2e-${crypto.randomUUID()}`,
     }),
   ).rejects.toThrow(/409.*REFUND_IN_PROGRESS/);
@@ -189,7 +191,8 @@ test('a pending gateway refund blocks every refund on that payment', async ({ pa
 });
 
 test('accountant: full payments with export, no refund, drawer read-only', async ({ page }) => {
-  const paid = await sale(host, menu.paneer, 'Paneer tikka', 260, 'cash');
+  // By card: the drawer was closed earlier, and cash now needs an open one (QA P0-3).
+  const paid = await sale(host, menu.paneer, 'Paneer tikka', 260, 'card');
   await login(page, neha.email);
   await page.goto(`${host.business.base}/payments`);
   await settle(page);

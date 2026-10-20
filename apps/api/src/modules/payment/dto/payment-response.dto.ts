@@ -72,6 +72,8 @@ export class LateCashDto {
 }
 
 export class CreateSplitPaymentResponseDto {
+  /** QA P0-3: a manager's cash part landed late in this closed session. */
+  lateCash?: LateCashDto;
   message: string;
   /** One row per part, in request order. */
   payments: PaymentDto[];
