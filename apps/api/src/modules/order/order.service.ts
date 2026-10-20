@@ -27,6 +27,8 @@ import {
   canAddItems,
   closeOutcome,
   closesOnSettle,
+  OPEN_ORDER_STATUSES,
+  type OrderStatus,
   type SettleCloseFacts,
   hasBalanceDue,
   TABLE_HOLDING_ORDER_STATUSES,
@@ -6853,8 +6855,11 @@ export class OrderService {
       async (tx, existing) => {
         assertAppOrderEditable(existing);
         OrderService.assertInvoiceNotIssued(existing);
-        if (existing.status !== 'active') {
-          throw new BadRequestException('Cannot modify a non-active order');
+        // Any open bill takes a discount, as a coupon or points do (the bill
+        // is often discounted at the end, once the food is out): not only an
+        // `active` one. A ready-to-serve order starts `ready`.
+        if (!OPEN_ORDER_STATUSES.includes(existing.status as OrderStatus)) {
+          throw new BadRequestException('Cannot modify a closed order');
         }
         const afterPayment = OrderService.assertCanEditSettledOrder(
           existing,

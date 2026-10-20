@@ -475,6 +475,38 @@ describe('#6 item status transitions (ORD-08)', () => {
 });
 
 describe('#4 discounts (ORD-07)', () => {
+  it.each(['preparing', 'ready', 'serving'])(
+    'an open %s bill takes a discount (a ready-to-serve order starts ready; bills are discounted at the end)',
+    async (status) => {
+      const { service, order } = setup({ orders: [seedOrder({ status })] });
+      await service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        { type: 'fixed', value: 10 } as never,
+        STAFF,
+      );
+      expect(order().pricing.discountAmount).toBe(10);
+      expect(order().pricing.total).toBe(90);
+    },
+  );
+
+  it.each(['completed', 'cancelled'])(
+    'a %s order refuses a discount',
+    async (status) => {
+      const { service } = setup({ orders: [seedOrder({ status })] });
+      await expect(
+        service.applyDiscount(
+          'r-1',
+          'o-1',
+          'u-1',
+          { type: 'fixed', value: 10 } as never,
+          STAFF,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    },
+  );
+
   it('STAFF 150% → 400, STAFF above the 20% cap → 403, fixed above the subtotal → 400', async () => {
     const { service, order } = setup();
     await expect(

@@ -35,16 +35,18 @@ test('today opens with Next up, stats and slots; a late booking says so', async 
 test('the lifecycle: confirm, seat at a table, complete', async ({ browser }) => {
   const page = await s.page(browser, scenario.host.email);
   await page.goto(book(scenario));
-  const row = page.getByRole('listitem').filter({ hasText: 'Neha Gupta' });
+  // The booking row in the page, not the toasts ("Neha Gupta seated at T5",
+  // "Completed Neha Gupta" are list items too): status chips match exactly.
+  const row = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Neha Gupta' });
   await row.getByRole('button', { name: 'Confirm' }).click();
-  await expect(row.getByText('Confirmed')).toBeVisible({ timeout: 15_000 });
+  await expect(row.getByText('Confirmed', { exact: true })).toBeVisible({ timeout: 15_000 });
   await row.getByRole('button', { name: 'Seat' }).click();
   const sheet = page.getByRole('dialog', { name: /Seat Neha/ });
   await sheet.getByRole('button', { name: /^T5,/ }).click();
   await sheet.getByRole('button', { name: /^Seat at T5/ }).click();
-  await expect(row.getByText('Seated')).toBeVisible({ timeout: 15_000 });
+  await expect(row.getByText('Seated', { exact: true })).toBeVisible({ timeout: 15_000 });
   await row.getByRole('button', { name: 'Complete' }).click();
-  await expect(row.getByText('Completed')).toBeVisible({ timeout: 15_000 });
+  await expect(row.getByText('Completed', { exact: true })).toBeVisible({ timeout: 15_000 });
 });
 
 test('no-show and cancel with a reason', async ({ browser }) => {
