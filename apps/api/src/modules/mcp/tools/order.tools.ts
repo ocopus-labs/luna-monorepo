@@ -183,6 +183,9 @@ export function registerOrderTools(server: McpServer, ctx: McpContext) {
           orderId,
           ctx.userId,
           { status } as any,
+          // QA P1-7: the caller's role, so a STAFF key can't cancel a sent or
+          // paid order without a manager (no token is possible here).
+          { role: ctx.role ?? null, userId: ctx.userId },
         );
         await ctx.audit('order.update_status', 'order', orderId, { status });
         return recordResult(result.order, {

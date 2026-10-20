@@ -53,6 +53,8 @@
     canEdit: boolean;
     /** Paid order and the caller is STAFF: edits need a manager (ORD-FR-39). */
     lockedForStaff: boolean;
+    /** The caller may ask a manager to approve on this screen (QA P1-7). */
+    canAskManager?: boolean;
     onChanged: () => void;
     /** Menu item id → its current photo, from the cached menu (decoration only). */
     images?: ReadonlyMap<string, string | null>;
@@ -64,6 +66,7 @@
     canItemStatus,
     canEdit,
     lockedForStaff,
+    canAskManager = false,
     onChanged,
     images = new Map(),
   }: Props = $props();
@@ -92,7 +95,8 @@
     done: () => void;
   } | null>(null);
   let approvalOpen = $state(false);
-  const needsManager = (e: unknown) => e instanceof ApiError && e.code === 'MANAGER_APPROVAL_REQUIRED';
+  const needsManager = (e: unknown) =>
+    canAskManager && e instanceof ApiError && e.code === 'MANAGER_APPROVAL_REQUIRED';
 
   async function approved(token: string) {
     const a = approval;
@@ -365,11 +369,5 @@
   onApproved={(a) => void approved(a.token)}
   onOpenChange={(o) => {
     approvalOpen = o;
-    if (!o && approval) {
-      // Closed without approving: nothing changed.
-      setTimeout(() => {
-        if (!approvalOpen) approval = null;
-      }, 0);
-    }
   }}
 />

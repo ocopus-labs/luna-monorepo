@@ -136,7 +136,12 @@ export class QrLimitError extends Error {
 export async function enableQrOrdering(host: Owner): Promise<void> {
   // Self-order needs the `qr-ordering` feature as well as the toggle (CUS-34).
   await setFeature(host, 'qr-ordering', true).catch(() => grantFeatures(host.business.id, ['qr-ordering']));
-  await host.call('PUT', `${base(host)}/ordering/settings`, { selfOrderEnabled: true });
+  // These specs exercise the approval queue: every QR order waits, including
+  // later rounds at an accepted table (QA P2-10 skips those by default).
+  await host.call('PUT', `${base(host)}/ordering/settings`, {
+    selfOrderEnabled: true,
+    qrSkipApprovalAfterAccept: false,
+  });
 }
 
 /** A customer's QR order at a table: lands as `pending_approval`. Public, so no session. */

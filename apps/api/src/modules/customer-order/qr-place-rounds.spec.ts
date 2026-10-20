@@ -333,7 +333,7 @@ describe('tableHasAcceptedParty (QA P2-10)', () => {
     ]);
   });
 
-  it('no session start: judged on open accepted QR orders alone (no OR)', async () => {
+  it('no session start: never counts, and no query is made (every order waits for staff)', async () => {
     for (const currentSession of [null, {}, { startedAt: 'not a date' }]) {
       const db = spyDb();
       const yes = await tableHasAcceptedParty(db as never, 'r-1', {
@@ -341,9 +341,7 @@ describe('tableHasAcceptedParty (QA P2-10)', () => {
         currentSession,
       } as never);
       expect(yes).toBe(false);
-      const { where } = db.order.findFirst.mock.calls[0][0];
-      expect(where).not.toHaveProperty('OR');
-      expect(where).toMatchObject({ restaurantId: 'r-1', tableId: 't-1' });
+      expect(db.order.findFirst).not.toHaveBeenCalled();
     }
   });
 

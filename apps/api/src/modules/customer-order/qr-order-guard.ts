@@ -208,7 +208,7 @@ export async function pinStillRequired(
  * the party seated now is open (accepted, not closed). Scoped to the
  * current table session (`currentSessionScope`), so a bill left open from
  * an earlier party doesn't wave a new party's first order through. A table
- * with no session start is judged on its open accepted QR orders alone.
+ * with no session start never counts (its orders all wait for staff).
  */
 export async function tableHasAcceptedParty(
   db: GuardDb,
@@ -216,6 +216,9 @@ export async function tableHasAcceptedParty(
   table: Pick<Table, 'id' | 'currentSession'>,
 ): Promise<boolean> {
   const scope = currentSessionScope(table.currentSession);
+  // No session start: we can't tell this party from an earlier one, so
+  // every order waits for staff.
+  if (!scope) return false;
   const accepted = await db.order.findFirst({
     where: {
       restaurantId,
@@ -223,7 +226,7 @@ export async function tableHasAcceptedParty(
       orderSource: 'customer_qr',
       status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
       deletedAt: null,
-      ...(scope ?? {}),
+      ...scope,
     },
     select: { id: true },
   });

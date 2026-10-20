@@ -735,6 +735,7 @@
             {client}
             canItemStatus={access.itemStatus}
             canEdit={access.cancelItem}
+            canAskManager={access.managerApproval}
             {lockedForStaff}
             onChanged={refresh}
           />

@@ -1070,11 +1070,18 @@ export class OnlineOrderService {
           fingerprint!,
           onlineConfig.estimatedPrepTime,
         );
-        if (replay) return replay;
+        if (replay) {
+          // The winner holds this phone's slot; this request's goes back.
+          phoneHold.release?.();
+          phoneHold.release = undefined;
+          return replay;
+        }
       }
       throw error;
     }
 
+    // The order is written: its burst slot stays counted whatever follows.
+    phoneHold.release = undefined;
     // Emit WebSocket event so POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);
     // Push E2 (an online order needs a manager); after commit, never throws.

@@ -918,11 +918,18 @@ export class CustomerOrderService {
           idempotencyKey,
           fingerprint!,
         );
-        if (replay) return replay;
+        if (replay) {
+          // The winner holds this phone's slot; this request's goes back.
+          phoneHold.release?.();
+          phoneHold.release = undefined;
+          return replay;
+        }
       }
       throw error;
     }
 
+    // The order is written: its burst slot stays counted whatever follows.
+    phoneHold.release = undefined;
     // BE-OO-27: the order counts against its device and phone caps.
     await countQrOrder(qrStore, {
       restaurantId: restaurant.id,
