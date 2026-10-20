@@ -76,6 +76,7 @@ import { isGuestFacingUrl } from 'src/lib/common/utils/frontend-url.util';
 import { publicTimeZone } from 'src/lib/common/utils/public-time-zone.util';
 import { storeTimeZone } from 'src/lib/common/utils/store-hours.util';
 import {
+  ACCEPTED_OPEN_ORDER_STATUSES,
   orderCallNumber,
   resolveBusinessPalette,
   resolveDisplaySettings,
@@ -1077,6 +1078,24 @@ export class CustomerOrderService {
     );
   }
 
+  /** Money due over a table's accepted open orders (QA P2-6), tenant-scoped. */
+  private async tableBillOf(
+    restaurantId: string,
+    tableId: string,
+  ): Promise<{ balanceDue: number; orders: number }> {
+    const rows = await this.prisma.order.findMany({
+      where: {
+        restaurantId,
+        tableId,
+        deletedAt: null,
+        status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
+      },
+      select: { balanceDue: true },
+    });
+    const due = rows.reduce((sum, r) => sum + (Number(r.balanceDue) || 0), 0);
+    return { balanceDue: Math.round(due * 100) / 100, orders: rows.length };
+  }
+
   async getOrderByToken(trackingToken: string, now: Date = new Date()) {
     const order = await this.findOrderForToken(trackingToken);
     const business = await this.prisma.restaurant.findUnique({
@@ -1124,6 +1143,19 @@ export class CustomerOrderService {
     const timestamps = (order.timestamps ?? {}) as Record<string, unknown>;
     const info = (order.customerInfo ?? {}) as { paymentMethod?: string };
     const balanceDue = Number(order.balanceDue ?? pricing?.total ?? 0);
+    // QA P2-6: a table-QR guest sees the table's bill, not only this round:
+    // the money due over every accepted open order on the table (the rounds
+    // of the party seated there now; a table frees when they all close).
+    // Totals and a count only, never another order's lines.
+    const tableBill =
+      order.orderSource === 'customer_qr' &&
+      order.orderType === 'dine_in' &&
+      order.tableId &&
+      (ACCEPTED_OPEN_ORDER_STATUSES as readonly string[]).includes(
+        order.status,
+      )
+        ? await this.tableBillOf(order.restaurantId, order.tableId)
+        : null;
     const awaiting = !!pendingSelfReport;
     const terminal = TERMINAL_ORDER_STATUSES.includes(order.status);
     const unpaid = ['pending', 'partial'].includes(order.paymentStatus);
@@ -1249,6 +1281,8 @@ export class CustomerOrderService {
             : null,
         deliveryStatus: delivery?.status ?? null,
         deliveryEstimatedMinutes: delivery?.estimatedMinutes ?? null,
+        // QA P2-6: { balanceDue, orders } over the table's open bills (QR dine-in).
+        tableBill,
         // Once a rider is assigned: their name and number, as the delivery
         // tracker already shows the token holder (PRD 19 PUB-FR-24).
         courier: delivery?.driver

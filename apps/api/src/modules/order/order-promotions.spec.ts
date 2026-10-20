@@ -1047,13 +1047,22 @@ describe('completion earns once, in the completing transaction (BE-CUS-19)', () 
     const { service, loyalty, ledger, statusWrites } = setup({
       orders: [seedOrder({ customerId: 'cust-1' })],
     });
-    await service.updateOrderStatus('r-1', 'o-1', 'u-1', {
-      status: 'completed',
-    } as never);
+    // Unpaid: a manager closes it on purpose (QA P0-1).
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-1',
+      { status: 'completed', closeUnpaid: true } as never,
+      { role: 'manager' },
+    );
     await expect(
-      service.updateOrderStatus('r-1', 'o-1', 'u-2', {
-        status: 'completed',
-      } as never),
+      service.updateOrderStatus(
+        'r-1',
+        'o-1',
+        'u-2',
+        { status: 'completed', closeUnpaid: true } as never,
+        { role: 'manager' },
+      ),
     ).rejects.toBeInstanceOf(ConflictException);
 
     expect(loyalty.earnOnCompletionTx).toHaveBeenCalledTimes(1);

@@ -137,12 +137,18 @@ const paidCash = (amount = 100, extra: Record<string, unknown> = {}) => ({
 });
 
 function setup(
-  seed: { orders?: any[]; payments?: any[]; tables?: any[] } = {},
+  seed: {
+    orders?: any[];
+    payments?: any[];
+    tables?: any[];
+    reservations?: any[];
+  } = {},
 ) {
   const db: FakeMoneyDb = createFakeMoneyDb({
     orders: seed.orders ?? [seedOrder()],
     payments: seed.payments ?? [],
     tables: seed.tables ?? [],
+    reservations: seed.reservations ?? [],
     restaurants: [
       {
         id: 'r-1',
@@ -611,13 +617,22 @@ describe('#6 order status (ORD-14, ORD-16, ORD-11)', () => {
     const { db, service, order, inventory, loyalty } = setup({
       orders: [seedOrder({ customerId: 'c-1' })],
     });
-    await service.updateOrderStatus('r-1', 'o-1', 'u-1', {
-      status: 'completed',
-    } as never);
+    // An unpaid order closes only on purpose, by a manager (QA P0-1).
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-1',
+      { status: 'completed', closeUnpaid: true } as never,
+      { role: 'manager' },
+    );
     await expect(
-      service.updateOrderStatus('r-1', 'o-1', 'u-2', {
-        status: 'completed',
-      } as never),
+      service.updateOrderStatus(
+        'r-1',
+        'o-1',
+        'u-2',
+        { status: 'completed', closeUnpaid: true } as never,
+        { role: 'manager' },
+      ),
     ).rejects.toBeInstanceOf(ConflictException);
 
     // Reconciled under the lock of the write that won; the refused one never
@@ -1878,13 +1893,121 @@ describe('BE-POS-02: a dine-in order takes its table in the order transaction', 
     expect((takeaway.order as { table?: unknown }).table).toBeNull();
   });
 
-  it('seats a reserved table and marks the reservation seated after commit', async () => {
-    const { service, db } = setup({ orders: [], tables: [table('reserved')] });
-    await service.createOrder('r-1', 'u-1', 'Asha', dineIn('t-1'), {});
-    expect(db.tables[0].status).toBe('occupied');
-    expect(
-      (service as any).tableService.seatReservationForTable,
-    ).toHaveBeenCalledWith('r-1', 't-1');
+  describe('a walk-in on a reserved table (QA P1-6)', () => {
+    // The business is on UTC (no timezone set); noon there.
+    beforeEach(() => {
+      jest.useFakeTimers({
+        now: new Date('2026-10-20T12:00:00Z'),
+        doNotFake: [
+          'nextTick',
+          'setImmediate',
+          'setTimeout',
+          'setInterval',
+          'queueMicrotask',
+        ],
+      });
+    });
+    afterEach(() => jest.useRealTimers());
+    const booking = (time: string, extra: Record<string, unknown> = {}) => ({
+      id: 'res-1',
+      restaurantId: 'r-1',
+      tableId: 't-1',
+      customerName: 'Priya',
+      partySize: 4,
+      reservationDate: '2026-10-20',
+      reservationTime: time,
+      status: 'confirmed',
+      ...extra,
+    });
+
+    it('asks staff when the booking is due: TABLE_RESERVED_NOW, nothing created', async () => {
+      const { service, db } = setup({
+        orders: [],
+        tables: [table('reserved')],
+        reservations: [booking('12:30')],
+      });
+      const err = await service
+        .createOrder('r-1', 'u-1', 'Asha', dineIn('t-1'), {})
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+      expect((err as ConflictException).getResponse()).toMatchObject({
+        code: 'TABLE_RESERVED_NOW',
+        details: {
+          tableId: 't-1',
+          reservation: {
+            id: 'res-1',
+            customerName: 'Priya',
+            time: '12:30',
+            partySize: 4,
+          },
+        },
+      });
+      expect(db.orders).toHaveLength(0);
+      expect(db.tables[0].status).toBe('reserved');
+    });
+
+    it('a late booking (time passed) still asks', async () => {
+      const { service } = setup({
+        orders: [],
+        tables: [table('reserved')],
+        reservations: [booking('11:00')],
+      });
+      await expect(
+        service.createOrder('r-1', 'u-1', 'Asha', dineIn('t-1'), {}),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('seat_booking seats the table and marks the booking seated after commit', async () => {
+      const { service, db } = setup({
+        orders: [],
+        tables: [table('reserved')],
+        reservations: [booking('12:15')],
+      });
+      await service.createOrder(
+        'r-1',
+        'u-1',
+        'Asha',
+        dineIn('t-1', { tableChoice: 'seat_booking' }),
+        {},
+      );
+      expect(db.tables[0].status).toBe('occupied');
+      expect(
+        (service as any).tableService.seatReservationForTable,
+      ).toHaveBeenCalledWith('r-1', 't-1');
+    });
+
+    it('walk_in seats the walk-in and leaves the booking waiting', async () => {
+      const { service, db } = setup({
+        orders: [],
+        tables: [table('reserved')],
+        reservations: [booking('12:15')],
+      });
+      await service.createOrder(
+        'r-1',
+        'u-1',
+        'Asha',
+        dineIn('t-1', { tableChoice: 'walk_in' }),
+        {},
+      );
+      expect(db.tables[0].status).toBe('occupied');
+      expect(
+        (service as any).tableService.seatReservationForTable,
+      ).not.toHaveBeenCalled();
+      expect(db.reservations[0].status).toBe('confirmed');
+    });
+
+    it('a booking later today never asks; the walk-in sits and the booking is untouched', async () => {
+      const { service, db } = setup({
+        orders: [],
+        tables: [table('reserved')],
+        reservations: [booking('20:00')],
+      });
+      await service.createOrder('r-1', 'u-1', 'Asha', dineIn('t-1'), {});
+      expect(db.tables[0].status).toBe('occupied');
+      expect(
+        (service as any).tableService.seatReservationForTable,
+      ).not.toHaveBeenCalled();
+    });
   });
 
   it('attaches the order to a session seated without one, and leaves another order’s session alone', async () => {

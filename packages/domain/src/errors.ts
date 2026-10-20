@@ -880,7 +880,7 @@ export const ERROR_CODES = {
     httpStatus: 403,
     area: 'orders',
     description:
-      'QA P0-1: `closeUnpaid: true` (close an order with money still due) needs a MANAGER or above (offline: the actor or the command's device-PIN approver).',
+      'QA P0-1: `closeUnpaid: true` (close an order with money still due) needs a MANAGER or above (offline: the actor or the command’s device-PIN approver).',
   },
   ORDER_RECALL_WINDOW_PASSED: {
     httpStatus: 409,

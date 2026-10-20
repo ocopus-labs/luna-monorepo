@@ -99,12 +99,12 @@ describe('TableService — live session totals', () => {
     service = moduleRef.get(TableService);
   });
 
-  it('attaches the live order total to an occupied table', async () => {
+  it('attaches the running bill (balance due) to an occupied table', async () => {
     prisma.table.findMany.mockResolvedValue([
       table({ status: 'occupied', currentSession: session() }),
     ]);
     prisma.order.findMany.mockResolvedValue([
-      { id: 'o-1', pricing: { total: 1240.5 }, items: [{}, {}, {}] },
+      { tableId: 't-1', balanceDue: '1240.50', items: [{}, {}, {}] },
     ]);
 
     const [result] = await service.findAll('r-1');
@@ -114,7 +114,38 @@ describe('TableService — live session totals', () => {
       orderNumber: 'ORD-001',
       currentTotal: 1240.5,
       itemCount: 3,
+      openOrderCount: 1,
     });
+  });
+
+  it('sums the balance due over every open order on the table (QA P1-3)', async () => {
+    prisma.table.findMany.mockResolvedValue([
+      table({ status: 'occupied', currentSession: session() }),
+    ]);
+    prisma.order.findMany.mockResolvedValue([
+      // The first round, part paid; a second round; one paid in full.
+      { tableId: 't-1', balanceDue: '300.00', items: [{}, {}] },
+      {
+        tableId: 't-1',
+        balanceDue: '200.50',
+        items: [{}, { status: 'cancelled' }],
+      },
+      { tableId: 't-1', balanceDue: '0.00', items: [{}] },
+    ]);
+
+    const [result] = await service.findAll('r-1');
+
+    expect(sessionOf(result)).toMatchObject({
+      currentTotal: 500.5,
+      itemCount: 4,
+      openOrderCount: 3,
+    });
+    const where = prisma.order.findMany.mock.calls[0][0].where;
+    // Only accepted open orders count: never a closed or cancelled bill.
+    expect([...where.status.in].sort()).toEqual(
+      ['active', 'preparing', 'ready', 'serving'].sort(),
+    );
+    expect(where.deletedAt).toBeNull();
   });
 
   it('leaves available tables untouched and skips the order query entirely', async () => {
@@ -127,32 +158,34 @@ describe('TableService — live session totals', () => {
     expect(prisma.order.findMany).not.toHaveBeenCalled();
   });
 
-  it('issues one batched query for the whole floor, deduping a shared bill', async () => {
+  it('issues one batched query for the whole floor', async () => {
     prisma.table.findMany.mockResolvedValue([
       table({ id: 't-1', status: 'occupied', currentSession: session() }),
-      // Two tables merged onto one bill — the id must not be fetched twice.
       table({ id: 't-2', status: 'occupied', currentSession: session() }),
       table({
         id: 't-3',
         status: 'occupied',
         currentSession: session({ orderId: 'o-2', orderNumber: 'ORD-002' }),
       }),
+      table({ id: 't-4' }),
     ]);
     prisma.order.findMany.mockResolvedValue([
-      { id: 'o-1', pricing: { total: 100 }, items: [{}] },
-      { id: 'o-2', pricing: { total: 250 }, items: [{}, {}] },
+      { tableId: 't-1', balanceDue: 100, items: [{}] },
+      { tableId: 't-2', balanceDue: 40, items: [{}] },
+      { tableId: 't-3', balanceDue: 250, items: [{}, {}] },
     ]);
 
     const result = await service.findAll('r-1');
 
     expect(prisma.order.findMany).toHaveBeenCalledTimes(1);
     const where = prisma.order.findMany.mock.calls[0][0].where;
-    expect(where.id.in).toHaveLength(2);
-    expect([...where.id.in].sort()).toEqual(['o-1', 'o-2']);
+    // Only seated tables are looked up.
+    expect([...where.tableId.in].sort()).toEqual(['t-1', 't-2', 't-3']);
 
     expect(sessionOf(result[0]).currentTotal).toBe(100);
-    expect(sessionOf(result[1]).currentTotal).toBe(100);
+    expect(sessionOf(result[1]).currentTotal).toBe(40);
     expect(sessionOf(result[2]).currentTotal).toBe(250);
+    expect(result[3].currentSession).toBeNull();
   });
 
   it('scopes the order lookup by restaurantId', async () => {
@@ -182,17 +215,21 @@ describe('TableService — live session totals', () => {
     expect(sessionOf(result).itemCount).toBe(0);
   });
 
-  it('reports null when pricing.total is missing or non-numeric', async () => {
+  it('a party seated with no order yet gets no running bill', async () => {
     prisma.table.findMany.mockResolvedValue([
-      table({ status: 'occupied', currentSession: session() }),
+      table({
+        status: 'occupied',
+        currentSession: { startedAt: 'x', source: 'waitlist' },
+      }),
     ]);
-    prisma.order.findMany.mockResolvedValue([
-      { id: 'o-1', pricing: { total: '1240.50' }, items: [] },
-    ]);
+    prisma.order.findMany.mockResolvedValue([]);
 
     const [result] = await service.findAll('r-1');
 
-    expect(sessionOf(result).currentTotal).toBeNull();
+    expect(result.currentSession).toEqual({
+      startedAt: 'x',
+      source: 'waitlist',
+    });
   });
 
   it('preserves the snapshot fields it did not compute', async () => {
@@ -203,7 +240,7 @@ describe('TableService — live session totals', () => {
       }),
     ]);
     prisma.order.findMany.mockResolvedValue([
-      { id: 'o-1', pricing: { total: 10 }, items: [] },
+      { tableId: 't-1', balanceDue: 10, items: [] },
     ]);
 
     const [result] = await service.findAll('r-1');
@@ -220,7 +257,7 @@ describe('TableService — live session totals', () => {
       table({ status: 'occupied', currentSession: session() }),
     ]);
     prisma.order.findMany.mockResolvedValue([
-      { id: 'o-1', pricing: { total: 42 }, items: [{}] },
+      { tableId: 't-1', balanceDue: 42, items: [{}] },
     ]);
 
     const [result] = await service.findByStatus('r-1', 'occupied');
@@ -284,10 +321,13 @@ describe('businessToday (BE-DR-08)', () => {
 
 describe('TableService — sessions (BE-TBL-06, BE-TBL-03)', () => {
   type Row = Record<string, any>;
-  const setup = (seed: { tables?: Row[]; reservations?: Row[] } = {}) => {
+  const setup = (
+    seed: { tables?: Row[]; reservations?: Row[]; orders?: Row[] } = {},
+  ) => {
     const db = {
       tables: (seed.tables ?? []).map((t) => ({ ...t })),
       reservations: (seed.reservations ?? []).map((r) => ({ ...r })),
+      orders: (seed.orders ?? []).map((o) => ({ ...o })),
     };
     const matches = (row: Row, where: Row = {}) =>
       Object.entries(where).every(([k, v]) =>
@@ -319,6 +359,18 @@ describe('TableService — sessions (BE-TBL-06, BE-TBL-03)', () => {
     const prisma: any = {
       table: model('tables'),
       reservation: model('reservations'),
+      // Unpaid open orders on the table (QA P1-4).
+      order: {
+        findMany: jest.fn(async ({ where }: any) =>
+          db.orders.filter(
+            (o) =>
+              o.restaurantId === where.restaurantId &&
+              o.tableId === where.tableId &&
+              (where.status.in as string[]).includes(o.status) &&
+              Number(o.balanceDue) > where.balanceDue.gt,
+          ),
+        ),
+      },
       restaurant: {
         findUnique: jest.fn().mockResolvedValue({ timezone: 'Asia/Kolkata' }),
       },
@@ -459,5 +511,107 @@ describe('TableService — sessions (BE-TBL-06, BE-TBL-03)', () => {
         reason: 'session_ended',
       }),
     );
+  });
+
+  describe('an unpaid bill on the table (QA P1-4)', () => {
+    const occupied = () =>
+      t({ status: 'occupied', currentSession: { orderId: 'o-1' } });
+    const unpaid = (extra: Row = {}) => ({
+      id: 'o-1',
+      restaurantId: 'r-1',
+      tableId: 't-1',
+      orderNumber: 'ORD-1',
+      dailyNumber: 7,
+      status: 'serving',
+      balanceDue: '450.00',
+      ...extra,
+    });
+
+    it('STAFF can not end it: 403, the table stays occupied', async () => {
+      const { service, db } = setup({
+        tables: [occupied()],
+        orders: [unpaid()],
+      });
+      await expect(
+        service.endSession('r-1', 't-1', 'u-1', {
+          role: 'staff',
+          confirmUnpaid: true,
+        }),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'TABLE_SESSION_UNPAID_REQUIRES_MANAGER',
+          details: { unpaidOrders: 1 },
+        },
+      });
+      expect(db.tables[0].status).toBe('occupied');
+    });
+
+    it('a MANAGER is asked to confirm first (409 listing the bills)', async () => {
+      const { service, db } = setup({
+        tables: [occupied()],
+        orders: [unpaid()],
+      });
+      await expect(
+        service.endSession('r-1', 't-1', 'u-1', { role: 'manager' }),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'TABLE_SESSION_UNPAID',
+          details: {
+            unpaidOrders: [{ id: 'o-1', orderNumber: 'ORD-1', dailyNumber: 7 }],
+          },
+        },
+      });
+      expect(db.tables[0].status).toBe('occupied');
+    });
+
+    it('a MANAGER who confirms ends it; the audit names the bills left open', async () => {
+      const { service, db, audit } = setup({
+        tables: [occupied()],
+        orders: [unpaid()],
+      });
+      await service.endSession('r-1', 't-1', 'u-1', {
+        role: 'manager',
+        confirmUnpaid: true,
+      });
+      expect(db.tables[0].status).toBe('available');
+      expect(audit.create).toHaveBeenCalledWith(
+        'r-1',
+        'u-1',
+        'END_SESSION',
+        'table',
+        't-1',
+        expect.objectContaining({ endedWithUnpaidOrders: ['ORD-1'] }),
+      );
+    });
+
+    it('a paid bill (or none) never asks', async () => {
+      const { service, db } = setup({
+        tables: [occupied()],
+        orders: [unpaid({ balanceDue: '0.00' })],
+      });
+      await service.endSession('r-1', 't-1', 'u-1', { role: 'staff' });
+      expect(db.tables[0].status).toBe('available');
+    });
+
+    it('goes back to reserved when a booking still holds the table today (QA P1-1)', async () => {
+      const today = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+      }).format(new Date());
+      const { service, db } = setup({
+        tables: [occupied()],
+        reservations: [
+          {
+            id: 'res-1',
+            restaurantId: 'r-1',
+            tableId: 't-1',
+            reservationDate: today,
+            reservationTime: '23:30',
+            status: 'confirmed',
+          },
+        ],
+      });
+      await service.endSession('r-1', 't-1', 'u-1', { role: 'staff' });
+      expect(db.tables[0].status).toBe('reserved');
+    });
   });
 });

@@ -482,7 +482,7 @@ describe('order ↔ stock lifecycle (§8)', () => {
     expect(t.stock.ledger).toHaveLength(1);
   });
 
-  it('a started order completes without a kitchen display: every line served, stock taken once', async () => {
+  it('a started order a manager closes unpaid: only ready lines served (QA P2-4), stock taken once', async () => {
     const t = setup();
     const { order } = await t.create([t.line('m-tikka', 2), t.line('m-water')]);
     const [a] = t.linesOf(order.id);
@@ -492,13 +492,14 @@ describe('order ↔ stock lifecycle (§8)', () => {
       'r-1',
       order.id,
       'u-1',
-      { status: 'completed' } as never,
+      { status: 'completed', closeUnpaid: true } as never,
       MANAGER,
     );
     expect(t.db.orders[0].status).toBe('completed');
+    // Neither line was finished: closing never marks them served.
     expect(t.linesOf(order.id).map((l) => l.status)).toEqual([
-      'served',
-      'served',
+      'preparing',
+      'pending',
     ]);
     expect(t.stock.stockOf('paneer')).toBe('4760.000');
     expect(t.stock.ledger).toHaveLength(1);

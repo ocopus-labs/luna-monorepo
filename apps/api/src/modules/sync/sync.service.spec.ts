@@ -597,11 +597,18 @@ describe('rounds, KOT, voids, discounts, status, KDS, payments (§3.2, §4.4–�
 
   it('order.status is monotonic: a status the server is past is replayed', async () => {
     const { env, orderId } = await seeded();
+    // Unpaid, a close is "kitchen done" (QA P0-1): the order is `serving`,
+    // so a later `serving` is a status the server is already at.
     const done = env.cmd('order.status', { orderId, status: 'completed' });
     const late = env.cmd('order.status', { orderId, status: 'serving' });
     const res = await env.send([done, late]);
     expect(res.results.map((r) => r.outcome)).toEqual(['applied', 'replayed']);
-    expect(order(env, orderId)!.status).toBe('completed');
+    expect(order(env, orderId)!.status).toBe('serving');
+    // A second close of the still-unpaid, kitchen-done order changes nothing.
+    const again = env.cmd('order.status', { orderId, status: 'completed' });
+    const res2 = await env.send([again]);
+    expect(res2.results[0].outcome).toBe('replayed');
+    expect(order(env, orderId)!.status).toBe('serving');
   });
 
   it('cancelling a whole order the kitchen got needs MANAGER offline', async () => {
