@@ -59,6 +59,7 @@ export const BUSINESS_SETTINGS_FIELD_SECTIONS = {
   currency: 'defaults',
   taxRate: 'defaults',
   language: 'defaults',
+  defaultOrderType: 'defaults',
   businessHours: 'hours',
   paymentMethods: 'paymentMethods',
   serviceCharge: 'serviceCharge',
@@ -80,6 +81,37 @@ export type StaffLanguage = (typeof STAFF_LANGUAGES)[number];
 export function staffLanguageOf(settings: unknown): StaffLanguage | null {
   const v = (settings as { language?: unknown } | null | undefined)?.language;
   return (STAFF_LANGUAGES as readonly unknown[]).includes(v) ? (v as StaffLanguage) : null;
+}
+
+/**
+ * QA P1-8: the order type a new sale on the till starts as
+ * (`settings.defaultOrderType`). Unset = by business type: a cafe or food
+ * truck sells to take away, everything else seats guests. A device may
+ * override it (the till remembers the last type picked on it).
+ */
+export const POS_DEFAULT_ORDER_TYPES = ['dine_in', 'takeaway'] as const;
+export type PosDefaultOrderType = (typeof POS_DEFAULT_ORDER_TYPES)[number];
+
+/** Business types whose till starts on takeaway when the owner hasn't chosen. */
+export const TAKEAWAY_FIRST_BUSINESS_TYPES: readonly string[] = ['cafe', 'food_truck'];
+
+/** `settings.defaultOrderType` read leniently: a chosen type or null. */
+export function storedDefaultOrderTypeOf(settings: unknown): PosDefaultOrderType | null {
+  const v = (settings as { defaultOrderType?: unknown } | null | undefined)?.defaultOrderType;
+  return (POS_DEFAULT_ORDER_TYPES as readonly unknown[]).includes(v)
+    ? (v as PosDefaultOrderType)
+    : null;
+}
+
+/** The till's starting order type for a business: the owner's choice, else by type. */
+export function defaultOrderTypeFor(
+  settings: unknown,
+  businessType: string | null | undefined,
+): PosDefaultOrderType {
+  return (
+    storedDefaultOrderTypeOf(settings) ??
+    (TAKEAWAY_FIRST_BUSINESS_TYPES.includes(businessType ?? '') ? 'takeaway' : 'dine_in')
+  );
 }
 
 /** `settings.versions`: missing or malformed = 0 (never saved through a versioned write). */

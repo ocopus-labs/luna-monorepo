@@ -1,4 +1,4 @@
-import { orderCallNumber } from '@ocopus/domain/browser';
+import { orderCallNumber, type OrderType } from '@ocopus/domain/browser';
 import {
   STORAGE_KEYS,
   businessScoped,
@@ -54,6 +54,121 @@ export function writeOpenCart(
   } else {
     writeStored(areas, def, cart, userId);
   }
+}
+
+// ── The till's order type on this device (QA P1-8) ─────────────────────
+
+/**
+ * The order type a new sale starts as on this till: what was last picked on
+ * this device, else the business default, else the first type on offer. A
+ * type the till can't take (tables switched off) is skipped.
+ */
+export function startingOrderType(
+  offered: readonly OrderType[],
+  deviceChoice: OrderType | null,
+  businessDefault: OrderType | null | undefined,
+): OrderType {
+  if (deviceChoice && offered.includes(deviceChoice)) return deviceChoice;
+  if (businessDefault && offered.includes(businessDefault)) return businessDefault;
+  return offered[0] ?? 'takeaway';
+}
+
+export function readDeviceOrderType(areas: StorageAreas, businessId: string): OrderType | null {
+  const v = readStored<unknown>(areas, businessScoped(STORAGE_KEYS.posOrderType, businessId));
+  return v === 'dine_in' || v === 'takeaway' ? v : null;
+}
+
+export function writeDeviceOrderType(
+  areas: StorageAreas,
+  businessId: string,
+  orderType: OrderType,
+): void {
+  if (orderType !== 'dine_in' && orderType !== 'takeaway') return;
+  writeStored(areas, businessScoped(STORAGE_KEYS.posOrderType, businessId), orderType);
+}
+
+// ── Held sales (QA P2-2) ────────────────────────────────────────────────
+
+/** A sale parked on this till: the cart as it was, a label, when. */
+export interface ParkedSale {
+  readonly id: string;
+  /** What the cashier typed ("Blue shirt"), else empty. */
+  readonly label: string;
+  readonly heldAt: number;
+  readonly cart: PosCart;
+}
+
+/** At most this many held sales per till and business. */
+export const MAX_PARKED_SALES = 20;
+
+function isParked(v: unknown): v is ParkedSale {
+  if (!v || typeof v !== 'object') return false;
+  const p = v as Record<string, unknown>;
+  return typeof p.id === 'string' && typeof p.heldAt === 'number' && isCart(p.cart);
+}
+
+export function readParkedSales(
+  areas: StorageAreas,
+  userId: string,
+  businessId: string,
+): ParkedSale[] {
+  const v = readStored<unknown>(areas, businessScoped(STORAGE_KEYS.posParked, businessId), userId);
+  return Array.isArray(v) ? v.filter(isParked) : [];
+}
+
+function writeParkedSales(
+  areas: StorageAreas,
+  userId: string,
+  businessId: string,
+  list: readonly ParkedSale[],
+): void {
+  const def = businessScoped(STORAGE_KEYS.posParked, businessId);
+  if (list.length === 0) removeStored(areas, def, userId);
+  else writeStored(areas, def, list, userId);
+}
+
+/**
+ * Hold the open sale: only a cart with lines, no create attempt in flight
+ * and not a later round of an open order (that order is already on the
+ * server; it is in Open orders). Newest first; refused past the cap.
+ */
+export function parkSale(
+  areas: StorageAreas,
+  userId: string,
+  businessId: string,
+  cart: PosCart,
+  opts: { id: string; label?: string; now?: number },
+): { ok: true; list: ParkedSale[] } | { ok: false; reason: 'empty' | 'locked' | 'round' | 'full' } {
+  if (cart.lines.length === 0) return { ok: false, reason: 'empty' };
+  if (cart.attempt) return { ok: false, reason: 'locked' };
+  if (cart.appendTo) return { ok: false, reason: 'round' };
+  const list = readParkedSales(areas, userId, businessId);
+  if (list.length >= MAX_PARKED_SALES) return { ok: false, reason: 'full' };
+  const next: ParkedSale[] = [
+    {
+      id: opts.id,
+      label: (opts.label ?? '').trim().slice(0, 40),
+      heldAt: opts.now ?? Date.now(),
+      cart: { ...cart, attempt: null },
+    },
+    ...list,
+  ];
+  writeParkedSales(areas, userId, businessId, next);
+  return { ok: true, list: next };
+}
+
+/** Take a held sale off the list (to recall it, or to discard it). */
+export function unparkSale(
+  areas: StorageAreas,
+  userId: string,
+  businessId: string,
+  id: string,
+): { sale: ParkedSale | null; list: ParkedSale[] } {
+  const list = readParkedSales(areas, userId, businessId);
+  const sale = list.find((p) => p.id === id) ?? null;
+  const rest = list.filter((p) => p.id !== id);
+  if (sale) writeParkedSales(areas, userId, businessId, rest);
+  return { sale, list: rest };
 }
 
 // ── Tile density (brief §5.2) ───────────────────────────────────────────

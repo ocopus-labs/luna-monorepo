@@ -154,6 +154,8 @@ export interface PersistedContext {
     readonly palette: string | null;
     /** Default staff language (i18n PR 5); absent in older snapshots. */
     readonly staffLanguage?: StaffLanguage | null;
+    /** QA P1-8: the till's starting order type; absent in older snapshots. */
+    readonly defaultOrderType?: 'dine_in' | 'takeaway';
   };
   readonly role: string;
   readonly tier: string;
@@ -193,6 +195,7 @@ export function toPersistedContext(context: BusinessContext): PersistedContext {
       fyStartMonth: b.fyStartMonth,
       palette: b.palette ?? null,
       staffLanguage: b.staffLanguage,
+      ...(b.defaultOrderType && { defaultOrderType: b.defaultOrderType }),
     },
     role: context.role,
     tier: context.tier,

@@ -10,7 +10,14 @@
     toPresentedError,
     type SettingsBusiness,
   } from '@ocopus/client-core';
-  import { INDIAN_PINCODE_PATTERN, INDIAN_STATES, RETENTION } from '@ocopus/domain/browser';
+  import {
+    INDIAN_PINCODE_PATTERN,
+    INDIAN_STATES,
+    RETENTION,
+    defaultOrderTypeFor,
+    type PosDefaultOrderType,
+  } from '@ocopus/domain/browser';
+  import { orderTypeLabel } from '$lib/i18n/labels';
   import {
     Button,
     Combobox,
@@ -66,6 +73,8 @@
     taxRate: string;
     /** Default staff language (i18n PR 5); 'en' = English (stored as null). */
     language: LunaLocale;
+    /** QA P1-8: the till's starting order type; 'auto' = by business type (stored as null). */
+    orderType: 'auto' | PosDefaultOrderType;
   }
   interface Privacy {
     contactEmail: string;
@@ -90,7 +99,18 @@
     timezone: b.timezone,
     taxRate: b.taxRate,
     language: b.staffLanguage ?? 'en',
+    orderType: b.defaultOrderType ?? 'auto',
   });
+  const orderTypeOptions = $derived([
+    {
+      value: 'auto',
+      label: m.settings_general_order_type_auto({
+        type: orderTypeLabel(defaultOrderTypeFor(null, business.data?.type)),
+      }),
+    },
+    { value: 'dine_in', label: orderTypeLabel('dine_in') },
+    { value: 'takeaway', label: orderTypeLabel('takeaway') },
+  ]);
   // Each language named in its own script, marked as such (WCAG 3.1.2).
   const languageOptions = LUNA_LOCALES.map((l) => ({
     value: l,
@@ -195,6 +215,9 @@
           ...(d.taxRate.trim() !== base.taxRate ? { taxRate: d.taxRate.trim() } : {}),
           ...(d.language !== (base.staffLanguage ?? 'en')
             ? { language: d.language === 'en' ? null : d.language }
+            : {}),
+          ...(d.orderType !== (base.defaultOrderType ?? 'auto')
+            ? { defaultOrderType: d.orderType === 'auto' ? null : d.orderType }
             : {}),
         };
         const saved = await saveBusinessSettings(ws.client, ws.businessId, {
@@ -462,6 +485,10 @@
           value={LOCALE_NAMES[defaults.draft.language].native}
           valueLang={defaults.draft.language}
         />
+        <ReadOnlyRow
+          label={m.settings_general_order_type_label()}
+          value={orderTypeOptions.find((o) => o.value === defaults.draft!.orderType)?.label ?? ''}
+        />
       </div>
       <RateInEffect tax={tax.data ?? null} flatRate={business.data?.taxRate} href={null} />
       <ReadOnlyNote text={MANAGERS_PLUS} />
@@ -511,6 +538,17 @@
           disabled={!defaults.editable}
         />
         <Field.Description>{m.settings_general_language_hint()}</Field.Description>
+      </Field.Root>
+      <Field.Root disabled={!defaults.editable}>
+        <Field.Label>{m.settings_general_order_type_label()}</Field.Label>
+        <Select
+          options={orderTypeOptions}
+          bind:value={defaults.draft.orderType}
+          class="max-w-md"
+          disabled={!defaults.editable}
+          data-testid="default-order-type"
+        />
+        <Field.Description>{m.settings_general_order_type_hint()}</Field.Description>
       </Field.Root>
     {/if}
   </SettingsBlock>

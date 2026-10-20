@@ -51,6 +51,36 @@ html {
  * `data-rail-hide` goes; `data-rail-item` rows centre their icon. Unlayered,
  * so it wins over the utilities on those elements.
  */
+/*
+ * QA P2-9: every page gets the icon rail on a portrait tablet (768–1023 px,
+ * the 800 × 1280 tablet), so a 240 px rail no longer clips Orders' tabs and
+ * actions. The full rail returns from 1024 px.
+ */
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  [data-rail='full'] {
+    width: 4.5rem;
+    padding-inline: 0.5rem;
+  }
+  [data-rail='full'] [data-rail-text] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
+  }
+  [data-rail='full'] [data-rail-hide] {
+    display: none;
+  }
+  [data-rail='full'] [data-rail-item] {
+    justify-content: center;
+    padding-inline: 0;
+  }
+}
+
 @media (min-width: 48rem) and (max-width: 79.99rem) {
   [data-rail='compact'] {
     width: 4.5rem;

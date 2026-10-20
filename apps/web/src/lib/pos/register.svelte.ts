@@ -3,7 +3,13 @@ import {
   browserStorage,
   emptyCart,
   isLocked,
+  parkSale,
+  readDeviceOrderType,
   readOpenCart,
+  readParkedSales,
+  startingOrderType,
+  unparkSale,
+  writeDeviceOrderType,
   removeLine,
   resolveCart,
   restoreLine,
@@ -15,6 +21,7 @@ import {
   type CartDiscount,
   type CartLine,
   type LineChoices,
+  type ParkedSale,
   type PosCart,
   type PosCustomer,
   type PosItem,
@@ -51,6 +58,8 @@ export class Register {
   selected = $state<string | null>(null);
   /** The line just added, for its brief highlight. */
   justAdded = $state<string | null>(null);
+  /** Sales held on this till (QA P2-2), newest first. */
+  parked = $state.raw<ParkedSale[]>([]);
   #resolvedVersion: number | null = null;
   #menu: PosMenu | null = null;
   readonly page: PosPage;
@@ -62,10 +71,23 @@ export class Register {
     if (stored) {
       this.cart = types.includes(stored.orderType)
         ? stored
-        : { ...stored, orderType: types[0]!, tableId: null };
+        : { ...stored, orderType: this.startingType, tableId: null };
     } else {
-      this.cart = emptyCart(types[0] ?? 'takeaway');
+      this.cart = emptyCart(this.startingType);
     }
+    this.parked = readParkedSales(browserStorage(), page.userId, page.businessId);
+  }
+
+  /**
+   * QA P1-8: the type a new sale starts as: the last type picked on this
+   * till, else the business's default (a cafe: takeaway), else the first.
+   */
+  get startingType(): OrderType {
+    return startingOrderType(
+      this.page.access.orderTypes,
+      readDeviceOrderType(browserStorage(), this.page.businessId),
+      this.page.defaultOrderType ?? null,
+    );
   }
 
   get locked(): boolean {
@@ -143,8 +165,10 @@ export class Register {
     this.selected = this.selected === lineId ? null : lineId;
   }
 
+  /** The cashier picked a type: it sticks on this till for the next sales (QA P1-8). */
   setOrderType(orderType: OrderType) {
     if (this.cart.appendTo) return;
+    writeDeviceOrderType(browserStorage(), this.page.businessId, orderType);
     this.#commit(setContext(this.cart, { orderType }));
   }
 
@@ -218,6 +242,49 @@ export class Register {
     this.notices = [];
     this.selected = null;
     this.justAdded = null;
-    this.#commit(emptyCart(this.page.access.orderTypes[0] ?? 'takeaway'));
+    this.#commit(emptyCart(this.startingType));
+  }
+
+  /**
+   * QA P2-2: hold the open sale on this till and start a fresh one. The
+   * customer (memory only) and a manager's approval are not kept.
+   */
+  hold(label = ''): 'ok' | 'empty' | 'locked' | 'round' | 'full' {
+    const result = parkSale(browserStorage(), this.page.userId, this.page.businessId, this.cart, {
+      id: crypto.randomUUID(),
+      label,
+    });
+    if (!result.ok) return result.reason;
+    this.parked = result.list;
+    this.reset();
+    return 'ok';
+  }
+
+  /**
+   * Bring a held sale back. Refused while the open sale has lines (hold or
+   * clear it first); its lines are re-checked against the menu on the next
+   * resolve, as after a reload.
+   */
+  recall(id: string): 'ok' | 'busy' | 'gone' {
+    if (this.cart.lines.length > 0 || this.cart.appendTo) return 'busy';
+    const { sale, list } = unparkSale(browserStorage(), this.page.userId, this.page.businessId, id);
+    this.parked = list;
+    if (!sale) return 'gone';
+    const types = this.page.access.orderTypes;
+    const cart = types.includes(sale.cart.orderType)
+      ? sale.cart
+      : { ...sale.cart, orderType: this.startingType, tableId: null };
+    this.customer = null;
+    this.approval = null;
+    this.notices = [];
+    this.selected = null;
+    this.#commit({ ...cart, attempt: null });
+    if (this.#menu) this.resolveAgainst(this.#menu, true);
+    return 'ok';
+  }
+
+  /** Throw a held sale away. */
+  discardHeld(id: string) {
+    this.parked = unparkSale(browserStorage(), this.page.userId, this.page.businessId, id).list;
   }
 }
