@@ -1815,6 +1815,7 @@ export class OrderService {
       orderId,
       async (tx, existing) => {
         assertAppOrderEditable(existing);
+        OrderService.assertInvoiceNotIssued(existing);
         OrderService.assertPromotionsEditable(
           existing,
           dto.expectedUpdatedAt,
@@ -1911,6 +1912,7 @@ export class OrderService {
       orderId,
       async (tx, existing) => {
         assertAppOrderEditable(existing);
+        OrderService.assertInvoiceNotIssued(existing);
         OrderService.assertPromotionsEditable(
           existing,
           dto.expectedUpdatedAt,
@@ -3802,6 +3804,28 @@ export class OrderService {
    * then re-derived through recomputeOrderPaymentState — adding items re-opens
    * it as `partial`, removing items flags the excess for refund — and audited.
    */
+  /**
+   * GST (QA-1 follow-up): an order whose tax invoice is issued (numbered
+   * when it was paid in full) never changes: no new lines (a recalled order
+   * included), no quantity change, void, removal, discount, coupon, points
+   * or merge, since each would rewrite an invoice already given to the
+   * guest. More food goes on a new order (its own invoice); money back goes
+   * through a refund, which issues a credit note. 409 `ORDER_INVOICE_ISSUED`.
+   */
+  static assertInvoiceNotIssued(order: {
+    invoiceNumber?: string | null;
+    invoicedAt?: Date | null;
+    orderNumber?: string | null;
+  }): void {
+    if (!order.invoiceNumber && !order.invoicedAt) return;
+    throw new ConflictException({
+      code: 'ORDER_INVOICE_ISSUED',
+      message:
+        'This order’s tax invoice is already issued, so it can’t change. Start a new order for more items; give money back with a refund.',
+      details: { invoiceNumber: order.invoiceNumber ?? null },
+    });
+  }
+
   private static assertCanEditSettledOrder(
     order: { paymentStatus: string },
     actor?: OrderActor,
@@ -5189,6 +5213,7 @@ export class OrderService {
       orderId,
       async (tx, existing) => {
         assertAppOrderEditable(existing);
+        OrderService.assertInvoiceNotIssued(existing);
         // Open while `active`, and on an order the kitchen has nothing on
         // (only ready-to-serve lines: the water went first, food follows).
         if (
@@ -5367,6 +5392,7 @@ export class OrderService {
       orderId,
       async (tx, existing) => {
         assertAppOrderEditable(existing);
+        OrderService.assertInvoiceNotIssued(existing);
         if (existing.status !== 'active') {
           throw new BadRequestException('Cannot modify a non-active order');
         }
@@ -5762,6 +5788,7 @@ export class OrderService {
       orderId,
       async (tx, existing) => {
         assertAppOrderEditable(existing);
+        OrderService.assertInvoiceNotIssued(existing);
         if (existing.status !== 'active') {
           throw new BadRequestException('Cannot modify a non-active order');
         }
@@ -5920,6 +5947,7 @@ export class OrderService {
             `Cannot cancel items on an order with status '${existing.status}'`,
           );
         }
+        OrderService.assertInvoiceNotIssued(existing);
         if (
           (existing.timestamps as { recalledAt?: unknown } | null)?.recalledAt
         ) {
@@ -6365,6 +6393,7 @@ export class OrderService {
 
       for (const o of [targetOrder, sourceOrder]) {
         assertAppOrderEditable(o);
+        OrderService.assertInvoiceNotIssued(o);
         if (['completed', 'cancelled', 'pending_approval'].includes(o.status)) {
           throw new BadRequestException(
             `Order ${o.orderNumber} is ${o.status} and cannot be merged`,
@@ -6823,6 +6852,7 @@ export class OrderService {
       orderId,
       async (tx, existing) => {
         assertAppOrderEditable(existing);
+        OrderService.assertInvoiceNotIssued(existing);
         if (existing.status !== 'active') {
           throw new BadRequestException('Cannot modify a non-active order');
         }

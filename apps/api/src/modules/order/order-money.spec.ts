@@ -2740,6 +2740,80 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     expect(db.tables[0].status).toBe('available');
   });
 
+  it('an invoiced order never changes: a recalled paid order refuses new items, quantity, void and discount (GST)', async () => {
+    const { service, order } = setup({
+      orders: [
+        dineIn({
+          status: 'completed',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoiceNumber: 'INV-0042',
+          invoicedAt: new Date('2026-10-01T00:30:00.000Z'),
+          actualCompletionTime: new Date(),
+        }),
+      ],
+      tables: [freeTable('t-1')],
+      payments: [paidCash(100)],
+    });
+    await service.recallOrder('r-1', 'o-1', 'u-1', { source: 'kds' }, MANAGER);
+    expect(order().status).toBe('ready');
+    const pricing = structuredClone(order().pricing);
+    const items = structuredClone(order().items);
+    const refused = { response: { code: 'ORDER_INVOICE_ISSUED' } };
+    // Even a manager (the old paid-order edit path) is refused.
+    await expect(addOne(service, MANAGER)).rejects.toMatchObject(refused);
+    await expect(
+      service.updateItemQuantity(
+        'r-1',
+        'o-1',
+        'u-1',
+        { itemId: 'i-1', quantity: 3 } as never,
+        MANAGER,
+      ),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        { type: 'fixed', value: 10, reason: 'regular' } as never,
+        MANAGER,
+      ),
+    ).rejects.toMatchObject(refused);
+    // The issued invoice's lines and totals are untouched.
+    expect(order().pricing).toEqual(pricing);
+    expect(order().items).toEqual(items);
+  });
+
+  it('a paid but not yet invoiced order still takes a manager edit; an invoiced open order refuses a round', async () => {
+    const notInvoiced = setup({
+      orders: [dineIn({ paymentStatus: 'paid', balanceDue: 0 })],
+      tables: [seated()],
+      payments: [paidCash(100)],
+    });
+    await expect(addOne(notInvoiced.service, MANAGER)).resolves.toBeDefined();
+
+    const invoiced = setup({
+      orders: [
+        dineIn({
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoiceNumber: 'INV-0043',
+          invoicedAt: new Date('2026-10-01T00:10:00.000Z'),
+        }),
+      ],
+      tables: [seated()],
+      payments: [paidCash(100)],
+    });
+    const err = await addOne(invoiced.service, MANAGER).catch((e) => e);
+    expect(err.getStatus()).toBe(409);
+    expect(err.getResponse()).toMatchObject({
+      code: 'ORDER_INVOICE_ISSUED',
+      details: { invoiceNumber: 'INV-0043' },
+    });
+    expect(invoiced.order().items).toHaveLength(2);
+  });
+
   it('a recall finding its table taken leaves it to the new party', async () => {
     const other = { orderId: 'o-9', orderNumber: 'ORD-9', startedAt: 'y' };
     const { service, db, order } = setup({

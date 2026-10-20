@@ -478,6 +478,7 @@
       canAddItems({
         status: order.status,
         items: order.lines.map((l) => ({ status: l.status, readyToServe: l.readyToServe })),
+        invoiced: !!order.invoiceNumber,
       }),
   );
   const liveCount = $derived(

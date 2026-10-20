@@ -684,6 +684,7 @@ export function parseOpenOrders(raw: unknown): PosOpenOrder[] {
               status: s(i.status),
               readyToServe: i.readyToServe === true,
             })),
+            invoiced: !!sn(o.invoiceNumber) || !!sn(o.invoicedAt),
           }),
           createdAt: s(o.createdAt),
           currency,

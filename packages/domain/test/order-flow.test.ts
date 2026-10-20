@@ -164,6 +164,9 @@ describe('ready to serve (no kitchen)', () => {
     const rts = { status: 'ready', readyToServe: true };
     expect(canAddItems({ status: 'active', items: [{ status: 'preparing' }] })).toBe(true);
     expect(canAddItems({ status: 'ready', items: [rts] })).toBe(true);
+    // An issued invoice never changes (GST): no round on it, whatever the status.
+    expect(canAddItems({ status: 'active', items: [], invoiced: true })).toBe(false);
+    expect(canAddItems({ status: 'ready', items: [rts], invoiced: false })).toBe(true);
     expect(canAddItems({ status: 'serving', items: [{ status: 'served', readyToServe: true }] })).toBe(true);
     expect(canAddItems({ status: 'ready', items: [rts, { status: 'ready' }] })).toBe(true);
     expect(canAddItems({ status: 'preparing', items: [{ status: 'preparing' }] })).toBe(true);

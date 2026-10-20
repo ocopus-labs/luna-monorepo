@@ -170,6 +170,7 @@ export const ERROR_MESSAGES = {
   ORDER_CHANGED: m.err_order_changed,
   ORDER_ALREADY_DECIDED: m.err_order_already_decided,
   ORDER_RECALL_REQUIRES_MANAGER: m.err_order_recall_requires_manager,
+  ORDER_INVOICE_ISSUED: m.err_order_invoice_issued,
   ORDER_RECALL_NOT_ALLOWED: m.err_order_recall_not_allowed,
   ORDER_RECALL_WINDOW_PASSED: m.err_order_recall_window_passed,
   ORDER_UNPAID: m.err_order_unpaid,

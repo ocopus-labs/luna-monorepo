@@ -4103,6 +4103,7 @@
   "err_order_changed": "Someone else just changed this order. Check it and try again.",
   "err_order_close_unpaid_requires_manager": "Only a manager can close a bill that isn't paid. Take the payment instead.",
   "err_order_has_payments": "This order has payments; refund or void them first",
+  "err_order_invoice_issued": "This order's tax invoice is already issued, so it can't change. Start a new order for more items; give money back with a refund.",
   "err_order_item_invalid": "An item on this order changed on the menu. Check the item and try again.",
   "err_order_not_cancellable": "This order can't be cancelled any more.",
   "err_order_phone_limit": "Too many orders from this phone number just now. Wait a few minutes and try again.",

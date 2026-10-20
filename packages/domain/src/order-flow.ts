@@ -249,7 +249,16 @@ export function isKitchenLine(line: KitchenLine): boolean {
  */
 export const ADD_ITEMS_ORDER_STATUSES: readonly OrderStatus[] = ['active', 'preparing', 'ready', 'serving'];
 
-export function canAddItems(order: { readonly status: string; readonly items?: readonly KitchenLine[] }): boolean {
+export function canAddItems(order: {
+  readonly status: string;
+  readonly items?: readonly KitchenLine[];
+  /**
+   * The tax invoice is issued (paid in full): it never changes, so more food
+   * goes on a new order (the server's `ORDER_INVOICE_ISSUED`).
+   */
+  readonly invoiced?: boolean;
+}): boolean {
+  if (order.invoiced === true) return false;
   return ADD_ITEMS_ORDER_STATUSES.includes(order.status as OrderStatus);
 }
 
