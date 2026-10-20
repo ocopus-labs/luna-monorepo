@@ -15,7 +15,7 @@ import { registerForGst } from './gst-fixtures';
  *   P0-3 cash with no drawer open: refused, or a manager's late cash
  *   P0-4 service charge on every dine-in order (POS and QR table), never takeaway
  *   P0-5 tips stored apart: in payment reports, receipt and export, not in sales or GST
- *   P2-3 GST halves add up to the tax (₹295 at 5 % = ₹14.75)
+ *   P2-3 won't fix: CGST and SGST are each rounded on their own (statutory), checked here
  *   P1-9 HSN summary by HSN/SAC, SAC 996331 by default
  *   P2-7 closing someone else's drawer needs a manager; the variance is the opener's
  *   P2-8 loyalty earned on settlement (no Complete needed), once
@@ -184,16 +184,17 @@ test.beforeAll(async () => {
 });
 const biz2 = (host: Owner) => `/api/v1/business/${host.business.id}`;
 
-test('P2-3: ₹295 at 5 % is ₹14.75 of GST, split 7.38 + 7.37 (no extra paisa)', async () => {
+test('P2-3 (will not fix): CGST and SGST are each 2.5 % of ₹295, rounded per head: 7.38 + 7.38', async () => {
   const o = await order('takeaway', [line(seed.items.paneer, 'Paneer Tikka', 295)]);
   expect(o.pricing.serviceCharge).toBe(0);
-  expect(o.pricing.taxAmount).toBe(14.75);
-  expect(o.pricing.total).toBe(309.75);
+  expect(o.pricing.taxAmount).toBe(14.76);
+  expect(o.pricing.total).toBe(309.76);
   const split = o.pricing.taxBreakdown!.componentTotals;
-  expect(Math.round((split.CGST! + split.SGST!) * 100)).toBe(1475);
+  expect(split).toEqual({ CGST: 7.38, SGST: 7.38 });
   for (const item of o.pricing.taxBreakdown!.items) {
-    const sum = item.components.reduce((s, c) => s + Math.round(c.amount * 100), 0);
-    expect(sum).toBe(Math.round(item.totalTax * 100));
+    const [cg, sg] = item.components;
+    expect(cg!.amount).toBe(sg!.amount);
+    expect(Math.round(item.totalTax * 100)).toBe(Math.round(cg!.amount * 100) * 2);
   }
 });
 
@@ -491,7 +492,7 @@ test('P0-3 UI: the till says the drawer is closed and offers to open it', async 
   if (!cur.session) await seed.host.call('POST', `${biz()}/cash-drawer/open`, { openingAmount: 0 });
   const open = await drawer();
   await seed.host.call('POST', `${biz()}/cash-drawer/close`, {
-    actualAmount: open.session?.expectedAmount ?? 0,
+    actualAmount: Math.max(0, open.session?.expectedAmount ?? 0),
     notes: 'End of test',
   });
   const o = await order('takeaway', [line(seed.items.cola, 'Cola (bottled)', 60)], {}, seed.staff);

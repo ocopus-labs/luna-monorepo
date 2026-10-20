@@ -199,11 +199,6 @@
   function roundTo2(n) {
     return Math.round(n * 100) / 100;
   }
-  function splitHalves(amount) {
-    const paise = Math.round(amount * 100);
-    const first = Math.ceil(paise / 2);
-    return [first / 100, (paise - first) / 100];
-  }
   function calculateGstIndia(items, settings, customerRegionCode) {
     const businessState = settings.regionCode;
     const customerState = customerRegionCode || businessState;
@@ -213,18 +208,26 @@
       const rate = item.customTaxRate ?? settings.defaultTaxRate;
       const taxableValue = item.taxableValue;
       let components;
-      const lineTax = roundTo2(taxableValue * rate / 100);
       if (isInterState) {
-        components = [{ name: "IGST", rate, amount: lineTax }];
+        components = [
+          { name: "IGST", rate, amount: roundTo2(taxableValue * rate / 100) }
+        ];
       } else {
-        const halves = splitHalves(lineTax);
         const halfRate = rate / 2;
         components = [
-          { name: "CGST", rate: halfRate, amount: halves[0] },
-          { name: "SGST", rate: halfRate, amount: halves[1] }
+          {
+            name: "CGST",
+            rate: halfRate,
+            amount: roundTo2(taxableValue * halfRate / 100)
+          },
+          {
+            name: "SGST",
+            rate: halfRate,
+            amount: roundTo2(taxableValue * halfRate / 100)
+          }
         ];
       }
-      const totalTax = roundTo2(components.reduce((sum, c) => sum + c.amount, 0));
+      const totalTax = components.reduce((sum, c) => sum + c.amount, 0);
       itemBreakdowns.push({
         itemId: item.id,
         itemName: item.name,

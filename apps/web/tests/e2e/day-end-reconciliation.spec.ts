@@ -168,7 +168,7 @@ test('a day of sales reconciles: payments = invoices = analytics = GST; drawer =
   expect(paise(pay$.summary.byMethod.card!.tips)).toBe(tips);
   expect(paise(pay$.summary.byMethod.cash!.gross)).toBe(cashIn);
 
-  // GST: the invoices' value and tax; CGST + SGST = tax to the paisa (QA P2-3).
+  // GST: the invoices' value and tax; the heads (each rounded on its own) sum to the tax.
   const gst = await host.call<{
     summary: {
       orderCount: number;

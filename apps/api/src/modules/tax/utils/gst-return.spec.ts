@@ -196,7 +196,7 @@ describe('QA P1-9: HSN summary grouped by HSN/SAC', () => {
       // (1 + 2 + 4) × 2 invoices
       quantity: 14,
       taxableValue: 1330,
-      totalTax: 66.5,
+      totalTax: 66.52,
     });
     expect(sac.cgst + sac.sgst).toBeCloseTo(sac.totalTax, 10);
     const cola = ret.hsnSummary.find((h) => h.hsnCode === '2202')!;

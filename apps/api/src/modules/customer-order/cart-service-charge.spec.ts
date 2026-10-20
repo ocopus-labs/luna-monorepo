@@ -43,7 +43,8 @@ describe('cartServiceCharge (QA P0-4)', () => {
     });
     expect(online.serviceCharge).toBe(0);
     expect(online.serviceChargeRate).toBeUndefined();
-    expect(online.total).toBe(404.25);
+    // 385 + CGST 9.63 + SGST 9.63 (each head rounded on its own).
+    expect(online.total).toBe(404.26);
   });
 
   it('no service charge configured: nothing to pass', () => {
