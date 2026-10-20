@@ -214,6 +214,20 @@ export async function applyCartTax(
   return taxContext;
 }
 
+/**
+ * QA P0-4: the service-charge inputs for a guest cart. The business rate is
+ * passed with the order's type and `priceOrder` decides (dine-in only), so a
+ * QR table order is charged exactly like a POS dine-in order and an online
+ * takeaway / delivery order never is.
+ */
+export function cartServiceCharge(
+  settings: unknown,
+  orderType: 'dine_in' | 'online',
+): { serviceChargeRate?: number; orderType: string } {
+  const rate = businessPricingSettings(settings).serviceChargeRate;
+  return { ...(rate != null && { serviceChargeRate: rate }), orderType };
+}
+
 /** The per-line echo a quote returns, in request order. */
 export function quoteLines(orderItems: readonly OrderItem[]) {
   return orderItems.map((item, index) => ({

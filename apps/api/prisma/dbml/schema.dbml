@@ -1205,6 +1205,10 @@ terminal, taken offline), `unverified` (UPI on a static QR, taken
 offline: counts toward the order until a manager decides), `verified`,
 `disputed` (marked not received: excluded from what the order holds, so
 the balance is a receivable again). Null for every other payment.']
+  tipAmount Decimal [not null, default: 0, note: 'QA P0-5: the tip the guest added on top of this payment. Never part of
+`amount` (what the payment puts toward the bill), so it is in no sale,
+no GST and no balance; reported on its own (payments summary, drawer,
+export, receipt). Rows before it existed carry it in `receipt.tipAmount`.']
   deletedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]

@@ -1196,6 +1196,33 @@ describe('POS quote (round 2, item 7)', () => {
     expect(db.orders[0].pricing.total).toBe(quote.pricing.total);
   });
 
+  it('QA P0-4: takeaway and delivery take no service charge; dine-in does', async () => {
+    const { service, db } = setup({ orders: [] });
+    const away = await service.quoteOrder(
+      'r-1',
+      cart({ orderType: 'takeaway' }),
+      STAFF,
+    );
+    // subtotal 100, no service charge, tax 5 % of 100 = 5.
+    expect(away.pricing).toMatchObject({
+      subtotal: 100,
+      serviceCharge: 0,
+      taxAmount: 5,
+      total: 105,
+    });
+    expect(away.pricing.serviceChargeRate).toBeUndefined();
+    await service.createOrder(
+      'r-1',
+      'u-1',
+      'Staff',
+      cart({ orderType: 'takeaway' }),
+      { actorRole: 'staff' },
+    );
+    expect(db.orders[0].pricing).toMatchObject({ serviceCharge: 0, total: 105 });
+    const dine = await service.quoteOrder('r-1', cart(), STAFF);
+    expect(dine.pricing).toMatchObject({ serviceCharge: 10, total: 115.5 });
+  });
+
   it('only prices this business’s own menu items (unknown / foreign ids → 400)', async () => {
     const { service } = setup({ orders: [] });
     const menuService = (service as any).menuService;
@@ -1347,13 +1374,13 @@ describe('orders with modifiers priced by real option ids (launch blocker)', () 
       actorRole: 'staff',
     });
 
-    // (100 + 20 + 5 + 10 + 3) × 2 = 276; service 10% = 27.60; tax 5% of
-    // 303.60 = 15.18 → 318.78
+    // (100 + 20 + 5 + 10 + 3) × 2 = 276; a takeaway takes no service
+    // charge (QA P0-4); tax 5% of 276 = 13.80 → 289.80
     expect(quote.pricing).toMatchObject({
       subtotal: 276,
-      serviceCharge: 27.6,
-      taxAmount: 15.18,
-      total: 318.78,
+      serviceCharge: 0,
+      taxAmount: 13.8,
+      total: 289.8,
     });
     expect(db.orders).toHaveLength(1);
     expect(db.orders[0].pricing.total).toBe(quote.pricing.total);
