@@ -217,6 +217,14 @@ export class UpdateOrderingSettingsDto {
   @IsBoolean()
   qrTablePin?: boolean;
 
+  /**
+   * QA P2-10: later QR rounds from a table staff already accepted skip the
+   * approval queue. Default true.
+   */
+  @IsOptional()
+  @IsBoolean()
+  qrSkipApprovalAfterAccept?: boolean;
+
   /** Guests can call staff from the table QR (restroiq-gaps-brief §2). Default true. */
   @IsOptional()
   @IsBoolean()

@@ -67,6 +67,7 @@ import {
   BulkSetItemStatusDto,
   QuoteOrderDto,
   RejectOrderDto,
+  AcceptOrderDto,
   RecallOrderDto,
   ListOrdersQueryDto,
   OrderFiltersQueryDto,
@@ -806,6 +807,7 @@ export class OrderController {
    * `ORDER_ALREADY_DECIDED` when it was already accepted or rejected.
    */
   @Post(':orderId/accept')
+  @ApiBody({ type: AcceptOrderDto, required: false })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -816,6 +818,7 @@ export class OrderController {
   async acceptQrOrder(
     @Param('businessId') businessId: string,
     @Param('orderId') orderId: string,
+    @Body() dto: AcceptOrderDto,
     @Session() session: UserSession,
     @Req() req: any,
   ) {
@@ -824,6 +827,7 @@ export class OrderController {
       orderId,
       session.user.id,
       { ...actorOf(req), name: session.user.name || null },
+      dto?.estimatedMinutes,
     );
   }
 

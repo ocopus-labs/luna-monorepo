@@ -46,6 +46,8 @@ import {
   settingsVersionOf,
   tillTrackingToken,
   OFFLINE_FLAGS,
+  orderActionApproval,
+  type OrderApprovalAction,
 } from '@ocopus/domain';
 import {
   consumeOrderQuota,
@@ -123,6 +125,7 @@ import {
 } from 'src/modules/delivery/delivery-zone-charge';
 import {
   consumeManagerApproval,
+  consumeOrderActionApproval,
   discountAmountOn,
   findUsableManagerApproval,
   type ApprovalGrant,
@@ -1290,6 +1293,63 @@ export class OrderService {
       // A remote approval's cap is checked against the server's price.
       discountAmount: discountAmountOn(discount, subtotal),
       ...(orderId && { orderId }),
+    });
+  }
+
+  /**
+   * QA P1-7: an online void after the KOT, or a cancel of an order the
+   * kitchen has or that has a payment, needs MANAGER+ (the rule offline
+   * already had, OFF-07; `orderActionApproval` in `@ocopus/domain`). Below
+   * MANAGER the caller sends a manager's approval token for this action on
+   * this order, used once here inside the write's transaction; without one
+   * it is a 403 `MANAGER_APPROVAL_REQUIRED` naming the action. Calls with
+   * no actor (system paths: the customer's own cancel, sweeps, merges) and
+   * offline replays (their own rules) never get here.
+   *
+   * Returns the approving manager's user id, or null when none was needed.
+   */
+  private async requireOrderActionApproval(
+    tx: Prisma.TransactionClient,
+    p: {
+      businessId: string;
+      orderId: string;
+      staffId: string;
+      actor?: OrderActor;
+      action: 'void' | 'cancel';
+      sentToKitchen: boolean;
+      paid?: boolean;
+      token?: string;
+    },
+  ): Promise<string | null> {
+    if (!p.actor) return null;
+    const needed = orderActionApproval({
+      action: p.action,
+      role: p.actor.role,
+      sentToKitchen: p.sentToKitchen,
+      paid: p.paid,
+    });
+    if (!needed) return null;
+    if (!p.token) throw OrderService.managerApprovalRequired(needed);
+    const grant = await consumeOrderActionApproval(tx, {
+      restaurantId: p.businessId,
+      token: p.token,
+      requestedByUserId: p.actor.userId ?? p.staffId,
+      action: needed,
+      orderId: p.orderId,
+    });
+    return grant.approverUserId;
+  }
+
+  static managerApprovalRequired(
+    action: OrderApprovalAction,
+  ): ForbiddenException {
+    return new ForbiddenException({
+      code: 'MANAGER_APPROVAL_REQUIRED',
+      message:
+        action === 'void_after_kot'
+          ? 'This line went to the kitchen. Voiding it needs a manager’s approval.'
+          : 'This order went to the kitchen or has a payment. Cancelling it needs a manager’s approval.',
+      details: { action },
     });
   }
 
@@ -4050,20 +4110,33 @@ export class OrderService {
        * never throws for a state that moved on. Audited as `system`.
        */
       settledClose?: boolean;
+      /**
+       * QA P2-12: "ready in N minutes" given on accept; sets the order's
+       * `estimatedCompletionTime`, which the guest tracker shows.
+       */
+      estimatedMinutes?: number;
+      /**
+       * QA P2-10: the system accepts a later QR round for a table whose
+       * party staff already accepted (`ordering.qrSkipApprovalAfterAccept`).
+       * Audited as `system`; only a waiting table-QR order.
+       */
+      autoAccept?: boolean;
     },
   ) {
     const offline = opts?.offline;
     const settledClose = opts?.settledClose === true;
+    const autoAccept = opts?.autoAccept === true;
     const customerCancel = opts?.customerCancel === true;
     const expireUnpaid = opts?.expireUnpaid ?? null;
     // A cancel nobody on staff made: the customer from the tracker, or the
     // sweep expiring an unpaid gateway order.
     const publicCancel = customerCancel || expireUnpaid !== null;
     // Who the audit row names: neither has a staff user (nor a settle-close).
-    const auditUserId = publicCancel || settledClose ? null : staffId;
+    const auditUserId =
+      publicCancel || settledClose || autoAccept ? null : staffId;
     const performer = customerCancel
       ? 'customer'
-      : expireUnpaid || settledClose
+      : expireUnpaid || settledClose || autoAccept
         ? 'system'
         : staffId;
     // Validate status transitions with full state machine
@@ -4266,8 +4339,21 @@ export class OrderService {
         // above, an online order by MANAGER and above; never ACCOUNTANT.
         // Payment never gates an accept (qr-ordering-simple-brief, BE-QR-01).
         if (
+          autoAccept &&
+          (existing.status !== 'pending_approval' ||
+            existing.orderSource !== 'customer_qr' ||
+            dto.status !== 'active')
+        ) {
+          throw new ConflictException({
+            code: 'ORDER_ALREADY_DECIDED',
+            message: 'This order was already decided.',
+            details: { status: existing.status },
+          });
+        }
+        if (
           existing.status === 'pending_approval' &&
           !publicCancel &&
+          !autoAccept &&
           !canDecidePendingOrder(actor?.role, existing)
         ) {
           throw approvalRequiresManager();
@@ -4278,6 +4364,7 @@ export class OrderService {
             `Cannot transition order from '${existing.status}' to '${dto.status}'`,
           );
         }
+
 
         // A settled order can't be cancelled with the money still held: the
         // refund has to be processed first (it goes back through the gateway
@@ -4293,6 +4380,34 @@ export class OrderService {
             message:
               'This order was recalled after it was completed. Complete it again instead of cancelling it.',
             details: { status: existing.status },
+          });
+        }
+
+        // QA P1-7: cancelling an order the kitchen has or that has a payment
+        // needs MANAGER+ or their approval, online as offline (OFF-07). Not
+        // a decision on a waiting order (accept/reject has its own rule), a
+        // customer's own cancel, a sweep, or an offline replay.
+        let cancelApprovedBy: string | null = null;
+        if (
+          dto.status === 'cancelled' &&
+          !offline &&
+          !publicCancel &&
+          !opts?.decision &&
+          existing.status !== 'pending_approval'
+        ) {
+          cancelApprovedBy = await this.requireOrderActionApproval(tx, {
+            businessId,
+            orderId,
+            staffId,
+            actor,
+            action: 'cancel',
+            sentToKitchen: (existing.items as unknown as OrderItem[]).some(
+              (i) =>
+                i.status !== 'cancelled' &&
+                OrderService.lineSentToKitchen(existing, i),
+            ),
+            paid: existing.paymentStatus !== 'pending',
+            token: dto.managerApprovalToken,
           });
         }
         if (dto.status === 'cancelled') {
@@ -4438,6 +4553,11 @@ export class OrderService {
                 approvedBy: offline.notes.cancelApprovedBy,
                 approval: 'offline_device_pin',
               }),
+            // QA P1-7: a manager's till-PIN approval, used above.
+            ...(cancelApprovedBy && {
+              approvedBy: cancelApprovedBy,
+              approval: 'manager_pin',
+            }),
           },
         });
 
@@ -4510,6 +4630,14 @@ export class OrderService {
             ...(existing.status === 'pending_approval' &&
               dto.status === 'active' &&
               auditUserId && { acceptedById: auditUserId }),
+            // QA P2-12: the ETA staff gave on accept, for the tracker.
+            ...(existing.status === 'pending_approval' &&
+              dto.status === 'active' &&
+              opts?.estimatedMinutes && {
+                estimatedCompletionTime: new Date(
+                  Date.now() + opts.estimatedMinutes * 60_000,
+                ),
+              }),
           },
         });
         if (written.count !== 1) {
@@ -5100,6 +5228,21 @@ export class OrderService {
           actor,
         );
 
+        // QA P1-7: fewer of a line the kitchen already has is a void of
+        // part of it: MANAGER+ or their approval, as a whole-line void.
+        const lessApprovedBy =
+          dto.quantity < item.quantity
+            ? await this.requireOrderActionApproval(tx, {
+                businessId,
+                orderId,
+                staffId,
+                actor,
+                action: 'void',
+                sentToKitchen: OrderService.lineSentToKitchen(existing, item),
+                token: dto.managerApprovalToken,
+              })
+            : null;
+
         // More of an out dish is the same till decision as a new line (D5).
         if (dto.quantity > item.quantity) {
           const { overridden } = await this.orderConsumption.checkLines(
@@ -5139,6 +5282,10 @@ export class OrderService {
             oldQuantity,
             newQuantity: dto.quantity,
             ...(afterPayment && { afterPayment: true }),
+            ...(lessApprovedBy && {
+              approvedBy: lessApprovedBy,
+              approval: 'manager_pin',
+            }),
           },
         });
 
@@ -5481,6 +5628,17 @@ export class OrderService {
           existing,
           actor,
         );
+        // QA P1-7: removing a line the kitchen already has is a void after
+        // the KOT. Below MANAGER it goes through Void (cancel the line) with
+        // a manager's approval; this route carries no token, so it refuses.
+        await this.requireOrderActionApproval(tx, {
+          businessId,
+          orderId,
+          staffId,
+          actor,
+          action: 'void',
+          sentToKitchen: OrderService.lineSentToKitchen(existing, itemToRemove),
+        });
 
         const pricing = this.repriceFrom(
           existing.pricing as unknown as OrderPricing,
@@ -5630,6 +5788,19 @@ export class OrderService {
           existing,
           actor,
         );
+        // QA P1-7: a void after the KOT needs MANAGER+ or their approval,
+        // online as offline (offline replays were judged above).
+        const voidApprovedBy = offline
+          ? null
+          : await this.requireOrderActionApproval(tx, {
+              businessId,
+              orderId,
+              staffId,
+              actor,
+              action: 'void',
+              sentToKitchen: OrderService.lineSentToKitchen(existing, item),
+              token: dto.managerApprovalToken,
+            });
 
         const now = new Date().toISOString();
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
@@ -5667,6 +5838,11 @@ export class OrderService {
             ...(offline?.notes.voidApprovedBy !== undefined && {
               approvedBy: offline.notes.voidApprovedBy,
               approval: 'offline_device_pin',
+            }),
+            // QA P1-7: a manager's till-PIN approval, used here.
+            ...(voidApprovedBy && {
+              approvedBy: voidApprovedBy,
+              approval: 'manager_pin',
             }),
           },
         });
@@ -7403,6 +7579,8 @@ export class OrderService {
     orderId: string,
     staffId: string,
     actor?: OrderActor,
+    /** QA P2-12: "ready in N minutes" (1–240), shown on the guest tracker. */
+    estimatedMinutes?: number,
   ) {
     return this.updateOrderStatus(
       businessId,
@@ -7410,7 +7588,26 @@ export class OrderService {
       staffId,
       { status: 'active', reason: 'Order accepted' },
       actor,
-      { decision: 'accept' },
+      {
+        decision: 'accept',
+        ...(estimatedMinutes && { estimatedMinutes }),
+      },
+    );
+  }
+
+  /**
+   * QA P2-10: accept a later QR round on its own, because staff already
+   * accepted this table's party. Same transition and side effects as a
+   * staff accept (seat, stock, events, push), audited as `system`.
+   */
+  async autoAcceptQrRound(businessId: string, orderId: string) {
+    return this.updateOrderStatus(
+      businessId,
+      orderId,
+      'system',
+      { status: 'active', reason: 'Later round from an accepted table' },
+      undefined,
+      { decision: 'accept', autoAccept: true },
     );
   }
 

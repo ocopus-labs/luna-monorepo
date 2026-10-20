@@ -116,6 +116,7 @@ import {
   countQrOrder,
   isTableSeated,
   pinStillRequired,
+  tableHasAcceptedParty,
   tableNotSeated,
 } from './qr-order-guard';
 import { ORDER_TABLE_INCLUDE } from 'src/lib/tables/table-projection';
@@ -568,7 +569,7 @@ export class CustomerOrderService {
    * on the canonical number; only placed orders count. A refusal is 429
    * `QR_PHONE_LIMIT` (QA P2-11), never a bare 400.
    */
-  private readonly phoneBurst = new PhoneBurstLimiter('QR_PHONE_LIMIT');
+  private readonly phoneBurst = new PhoneBurstLimiter('qr');
 
   /**
    * The QR cart priced exactly as `placeCustomerOrder` will price it (BE-02):
@@ -733,6 +734,11 @@ export class CustomerOrderService {
       deviceHash,
       phoneHash,
     });
+    // QA P2-10: staff already accepted this table's party, so a later
+    // round goes straight to the kitchen (the caps above still applied).
+    const acceptedParty =
+      ordering.qrSkipApprovalAfterAccept &&
+      (await tableHasAcceptedParty(this.prisma, restaurant.id, table));
 
     // ── Server-side price validation ──
     // The same resolution the QR quote runs: menu prices, never the client's.
@@ -907,8 +913,35 @@ export class CustomerOrderService {
 
     // Emit WebSocket event — POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);
+    // QA P2-10: a later round from an accepted table is accepted at once,
+    // through the same accept as staff use (stock, events, KOT), unless
+    // staff rejected this device lately. If that fails (staff decided it in
+    // the meantime, or the table can't take it) it waits for staff instead.
+    let autoAccepted = false;
+    if (
+      acceptedParty &&
+      this.orderService &&
+      !riskFlags.includes('repeatRejectedDevice')
+    ) {
+      try {
+        const accepted = await this.orderService.autoAcceptQrRound(
+          restaurant.id,
+          order.id,
+        );
+        if (accepted?.order) {
+          order = accepted.order as typeof order;
+          autoAccepted = true;
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Auto-accept of QR round ${order.id} failed: ${(err as Error).message}`,
+        );
+      }
+    }
     // Push E1/E2 to whoever can accept it (after commit; never throws).
-    emitOrderAwaitingApproval(this.events, restaurant.id, order.id);
+    if (!autoAccepted) {
+      emitOrderAwaitingApproval(this.events, restaurant.id, order.id);
+    }
 
     return {
       order: {

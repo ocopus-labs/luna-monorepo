@@ -66,6 +66,13 @@ export interface OrderingSettings {
    */
   qrTablePin: boolean;
   /**
+   * QA P2-10: once staff accepted a QR order at a table, later rounds from
+   * that table (its party is seated and its order open) go straight to the
+   * kitchen instead of the approval queue. Caps, blocks, the PIN and the
+   * seated gate still apply. Default on.
+   */
+  qrSkipApprovalAfterAccept: boolean;
+  /**
    * Call staff (restroiq-gaps-brief §2, D-WC-1): guests can call a waiter,
    * ask for the bill or water from the table QR. Default on; it only works
    * where table QR ordering is (the `qr-ordering` feature).
@@ -89,6 +96,7 @@ export const DEFAULT_ORDERING_SETTINGS: OrderingSettings = {
   selfOrderEnabled: false,
   qrRequireSeated: false,
   qrTablePin: false,
+  qrSkipApprovalAfterAccept: true,
   serviceRequestsEnabled: true,
   onlineOrdering: DEFAULT_ONLINE_ORDERING_CONFIG,
 };

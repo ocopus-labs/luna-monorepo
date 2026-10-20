@@ -36,6 +36,8 @@ export class OrderingSettingsViewDto {
   selfOrderEnabled: boolean;
   qrRequireSeated: boolean;
   qrTablePin: boolean;
+  /** QA P2-10: later rounds from an accepted table skip approval (default true). */
+  qrSkipApprovalAfterAccept: boolean;
   /** Guests can call staff from the table QR (default true). */
   serviceRequestsEnabled: boolean;
   onlineOrdering?: OnlineOrderingConfigDto;

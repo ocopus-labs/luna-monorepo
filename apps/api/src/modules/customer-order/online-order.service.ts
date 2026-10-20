@@ -702,7 +702,7 @@ export class OnlineOrderService {
    * on the canonical number; only placed orders count. A refusal is 429
    * `ORDER_PHONE_LIMIT` (QA P2-11), never a bare 400.
    */
-  private readonly phoneBurst = new PhoneBurstLimiter('ORDER_PHONE_LIMIT');
+  private readonly phoneBurst = new PhoneBurstLimiter('online');
 
   async checkout(
     slug: string,

@@ -5,6 +5,12 @@ import { phoneKey } from 'src/lib/common/utils/phone.util';
 export const PHONE_BURST_MAX_ORDERS = 3;
 export const PHONE_BURST_WINDOW_MS = 10 * 60 * 1000;
 
+/** The refusal's code per channel (QA P2-11). */
+const PHONE_LIMIT = {
+  qr: { code: 'QR_PHONE_LIMIT' },
+  online: { code: 'ORDER_PHONE_LIMIT' },
+} as const;
+
 /**
  * The per-phone burst cap on guest orders (QR place and online checkout):
  * at most 3 orders per phone per business in 10 minutes. Keyed on the
@@ -22,7 +28,7 @@ export class PhoneBurstLimiter {
   private readonly hits = new Map<string, number[]>();
 
   constructor(
-    private readonly code: 'QR_PHONE_LIMIT' | 'ORDER_PHONE_LIMIT',
+    private readonly channel: keyof typeof PHONE_LIMIT,
     private readonly max = PHONE_BURST_MAX_ORDERS,
     private readonly windowMs = PHONE_BURST_WINDOW_MS,
   ) {}
@@ -49,7 +55,7 @@ export class PhoneBurstLimiter {
     );
     throw new HttpException(
       {
-        code: this.code,
+        ...PHONE_LIMIT[this.channel],
         message:
           'Too many orders from this phone number. Please wait a few minutes or ask a staff member.',
         retryAfter,
