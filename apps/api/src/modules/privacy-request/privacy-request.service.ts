@@ -367,7 +367,12 @@ export class PrivacyRequestService {
   ): Promise<LegalHoldResponseDto> {
     // Setting or lifting a hold changes what retention may erase: a fresh
     // 2FA code on this session, like the other sensitive admin actions.
-    await assertStepUp(this.prisma, actor.sessionId, 'business.legal_hold', now);
+    await assertStepUp(
+      this.prisma,
+      actor.sessionId,
+      'business.legal_hold',
+      now,
+    );
     const business = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
       select: { id: true, legalHoldUntil: true },
