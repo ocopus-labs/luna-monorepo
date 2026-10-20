@@ -97,3 +97,12 @@ describe('QA P0-4: service charge by order type', () => {
     expect(priceOrder({ lines, serviceChargeRate: 10, orderType: null, tax: GST }).serviceCharge).toBe(20);
   });
 });
+
+describe('QA P1-9: default SAC for food service', () => {
+  it('restaurants, cafes, bars and food trucks file unlabelled lines under 996331', async () => {
+    const { defaultHsnFor, RESTAURANT_SERVICE_SAC } = await import('../src/onboarding');
+    expect(RESTAURANT_SERVICE_SAC).toBe('996331');
+    for (const t of ['restaurant', 'cafe', 'bar', 'food_truck']) expect(defaultHsnFor(t)).toBe('996331');
+    for (const t of ['salon', 'retail', '', null, undefined]) expect(defaultHsnFor(t)).toBeNull();
+  });
+});

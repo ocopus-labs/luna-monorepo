@@ -261,6 +261,23 @@ const FOOD_SERVICE_TYPES: readonly string[] = [
   BUSINESS_TYPES.FOOD_TRUCK,
 ];
 
+/**
+ * QA P1-9: SAC 996331, "services provided by restaurants, cafes and similar
+ * eating facilities (incl. takeaway and door delivery)". The HSN summary of a
+ * food-service business files a line with no HSN/SAC of its own under it.
+ */
+export const RESTAURANT_SERVICE_SAC = '996331';
+
+/** QA P1-9: the HSN/SAC a line with none is filed under, by business type. */
+export function defaultHsnFor(businessType: string | null | undefined): string | null {
+  return businessType && FOOD_SERVICE_TYPES.includes(businessType) ? RESTAURANT_SERVICE_SAC : null;
+}
+
+/** QA P1-9: what each HSN/SAC the HSN summary knows is (GSTR-1 Table 12). */
+export const HSN_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  [RESTAURANT_SERVICE_SAC]: 'Restaurant, cafe and takeaway food services',
+};
+
 /** Suggested default GST rate: 5% for food-service types, otherwise 18% (ONB-FR-21). */
 export function suggestedGstRate(businessType: string): number {
   return FOOD_SERVICE_TYPES.includes(businessType) ? 5 : 18;

@@ -1,5 +1,6 @@
 import {
   GST_B2CL_INVOICE_THRESHOLD,
+  HSN_DESCRIPTIONS,
   aggregatorChannelLabel,
 } from '@ocopus/domain';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
@@ -176,6 +177,24 @@ export interface GstReturnInput {
   ecoCreditNotes?: CreditNoteSummary;
   /** AG-04: each channel's operator GSTIN (Settings › Online apps). */
   operatorGstins?: ReadonlyMap<string, string | null>;
+  /**
+   * QA P1-9: the HSN/SAC a line with none is filed under (SAC 996331 for a
+   * food-service business, `defaultHsnFor`); absent = `NA`.
+   */
+  defaultHsn?: string | null;
+}
+
+/**
+ * QA P1-9: one HSN summary row's description. A known code says what it is
+ * (`HSN_DESCRIPTIONS`); otherwise the items filed under it, by name (one
+ * name, or the first three and how many more), never the first dish alone.
+ */
+export function hsnDescription(code: string, itemNames: ReadonlySet<string>): string {
+  const known = HSN_DESCRIPTIONS[code];
+  if (known) return known;
+  const names = [...itemNames].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  if (names.length <= 3) return names.join(', ');
+  return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
 }
 
 class Acc {
@@ -260,8 +279,9 @@ export function buildGstReturn(input: GstReturnInput): GstReturn {
   >();
   const hsn = new Map<
     string,
-    { code: string; description: string; rate: number; qty: number; acc: Acc }
+    { code: string; names: Set<string>; rate: number; qty: number; acc: Acc }
   >();
+  const fallbackHsn = input.defaultHsn?.trim() || 'NA';
   const b2bInvoices: GstB2bInvoice[] = [];
   const b2cLargeInvoices: GstB2cLargeInvoice[] = [];
   const eco = new Map<string, { count: number; supply: Dec; returns: Dec }>();
@@ -357,15 +377,16 @@ export function buildGstReturn(input: GstReturnInput): GstReturn {
       slab.orders.add(inv.id);
       slabs.set(key, slab);
 
-      const code = line.taxCode || 'NA';
+      const code = line.taxCode?.trim() || fallbackHsn;
       const hsnKey = `${code}|${rate}`;
       const row = hsn.get(hsnKey) ?? {
         code,
-        description: line.itemName ?? '',
+        names: new Set<string>(),
         rate,
         qty: 0,
         acc: new Acc(),
       };
+      if (line.itemName) row.names.add(line.itemName);
       row.qty += qty.get(line.itemId) ?? 1;
       row.acc.add(lineTaxable, map, lineTotal);
       hsn.set(hsnKey, row);
@@ -425,7 +446,7 @@ export function buildGstReturn(input: GstReturnInput): GstReturn {
       .sort((a, b) => a.code.localeCompare(b.code) || a.rate - b.rate)
       .map((h) => ({
         hsnCode: h.code,
-        description: h.description,
+        description: hsnDescription(h.code, h.names),
         rate: h.rate,
         quantity: h.qty,
         ...h.acc.figures(),

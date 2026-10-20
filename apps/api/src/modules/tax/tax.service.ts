@@ -15,6 +15,7 @@ import {
 } from 'src/lib/common/utils/business-settings.util';
 import {
   aggregatorSettingsOf,
+  defaultHsnFor,
   INVOICE_PREFIX_MAX_LENGTH,
   INVOICE_PREFIX_PATTERN,
   isValidInvoicePrefix,
@@ -403,7 +404,7 @@ export class TaxService {
       }),
       this.prisma.restaurant.findUnique({
         where: { id: businessId },
-        select: { settings: true },
+        select: { settings: true, type: true },
       }),
     ]);
     // Table 14(b) is reported per operator GSTIN (Settings › Online apps).
@@ -422,6 +423,8 @@ export class TaxService {
       timeZone: range.timeZone,
       placeOfSupply:
         settings.gstConfig?.placeOfSupply || settings.regionCode || '',
+      // QA P1-9: a restaurant's line with no HSN/SAC is SAC 996331.
+      defaultHsn: defaultHsnFor(business?.type),
     });
   }
 }
