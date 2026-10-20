@@ -5447,6 +5447,286 @@
         ],
         "type": "object"
       },
+      "BillSplitDto": {
+        "properties": {
+          "lines": {
+            "description": "Items mode: what this guest pays for.",
+            "items": {
+              "$ref": "#/components/schemas/BillSplitLineDto"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "equal",
+              "items"
+            ],
+            "type": "string"
+          },
+          "parts": {
+            "description": "Equal mode: how many parts (2–20).",
+            "minimum": 2,
+            "type": "number"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "BillSplitLineDto": {
+        "properties": {
+          "lineId": {
+            "description": "The order line's id (`items[].id`).",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "quantity": {
+            "description": "Units of the line this guest pays for, at most what is left unpaid.",
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "lineId",
+          "quantity"
+        ],
+        "type": "object"
+      },
+      "BillSplitPreviewDto": {
+        "properties": {
+          "orderId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "split": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillSplitDto"
+              }
+            ],
+            "description": "Leave out to read only where the split stands."
+          }
+        },
+        "required": [
+          "orderId"
+        ],
+        "type": "object"
+      },
+      "BillSplitPreviewResponseDto": {
+        "properties": {
+          "refusal": {
+            "description": "Why the asked split can't be taken (an `ERROR_CODES` split code), else null.",
+            "enum": [
+              "SPLIT_NOT_AVAILABLE",
+              "SPLIT_MODE_MISMATCH",
+              "SPLIT_ALREADY_PAID",
+              "SPLIT_LINES_INVALID",
+              "SPLIT_BALANCE_MISMATCH"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "share": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillSplitShareDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "state": {
+            "$ref": "#/components/schemas/BillSplitStateDto"
+          }
+        },
+        "required": [
+          "refusal",
+          "state",
+          "share"
+        ],
+        "type": "object"
+      },
+      "BillSplitShareDto": {
+        "properties": {
+          "deliveryFee": {
+            "type": "number"
+          },
+          "discount": {
+            "description": "Discount and points redeemed, together.",
+            "type": "number"
+          },
+          "final": {
+            "description": "This split completes the bill (it takes what is left).",
+            "type": "boolean"
+          },
+          "lines": {
+            "description": "Items mode: the lines this guest pays for.",
+            "items": {
+              "$ref": "#/components/schemas/BillSplitShareLineDto"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "equal",
+              "items"
+            ],
+            "type": "string"
+          },
+          "part": {
+            "description": "1-based number of this split among the order's splits.",
+            "type": "number"
+          },
+          "parts": {
+            "description": "Equal mode: how many parts.",
+            "type": "number"
+          },
+          "serviceCharge": {
+            "type": "number"
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "taxAmount": {
+            "type": "number"
+          },
+          "taxLines": {
+            "description": "Each tax component rounded on its own (CGST and SGST apart).",
+            "items": {
+              "$ref": "#/components/schemas/BillSplitTaxLineDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "What this split pays (send it as the payment `amount`).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "mode",
+          "part",
+          "subtotal",
+          "discount",
+          "serviceCharge",
+          "deliveryFee",
+          "taxLines",
+          "taxAmount",
+          "total",
+          "final"
+        ],
+        "type": "object"
+      },
+      "BillSplitShareLineDto": {
+        "properties": {
+          "amount": {
+            "description": "The line's price for `quantity`, before discount, service and tax.",
+            "type": "number"
+          },
+          "lineId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lineId",
+          "name",
+          "quantity",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "BillSplitStateDto": {
+        "properties": {
+          "blocked": {
+            "description": "A plain payment is on the bill, so it can't be split any more.",
+            "type": "boolean"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BillSplitStateLineDto"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "The mode earlier splits used; null before the first.",
+            "enum": [
+              "equal",
+              "items"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "paid": {
+            "description": "Splits already paid.",
+            "type": "number"
+          },
+          "parts": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "mode",
+          "parts",
+          "paid",
+          "blocked",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "BillSplitStateLineDto": {
+        "properties": {
+          "lineId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "paidQuantity": {
+            "description": "Units already paid by earlier by-item splits.",
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unitAmount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lineId",
+          "name",
+          "quantity",
+          "paidQuantity",
+          "unitAmount"
+        ],
+        "type": "object"
+      },
+      "BillSplitTaxLineDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "name": {
+            "description": "CGST, SGST, IGST, VAT, … or `Tax` for a flat rate.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "amount"
+        ],
+        "type": "object"
+      },
       "BillingActionResultDto": {
         "properties": {
           "cancelAtPeriodEnd": {
@@ -6935,6 +7215,15 @@
             "type": "object"
           },
           "currency": {
+            "type": "string"
+          },
+          "defaultOrderType": {
+            "description": "QA P1-8: the till's starting order type (`dine_in`, `takeaway`); absent\nor null = by business type (cafe and food truck: takeaway).",
+            "enum": [
+              "dine_in",
+              "takeaway"
+            ],
+            "nullable": true,
             "type": "string"
           },
           "language": {
@@ -11089,13 +11378,21 @@
               "stripe",
               "wallet",
               "cash",
-              "aggregator",
-              "net_banking"
+              "net_banking",
+              "aggregator"
             ],
             "type": "string"
           },
           "orderId": {
             "type": "string"
+          },
+          "split": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillSplitDto"
+              }
+            ],
+            "description": "QA P2-1: this payment is one share of a split bill (see `BillSplitDto`)."
           },
           "tipAmount": {
             "maximum": 999999.99,
@@ -23585,6 +23882,14 @@
           "refundedAmount": {
             "type": "number"
           },
+          "split": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillSplitShareDto"
+              }
+            ],
+            "description": "QA P2-1: on a split bill, the share this payment covers (its items or\npart, its subtotal, service charge, each tax component and total), for\nthe split's own receipt."
+          },
           "status": {
             "type": "string"
           },
@@ -24684,8 +24989,8 @@
               "stripe",
               "wallet",
               "cash",
-              "aggregator",
-              "net_banking"
+              "net_banking",
+              "aggregator"
             ],
             "type": "string"
           },
@@ -26313,8 +26618,8 @@
               "stripe",
               "wallet",
               "cash",
-              "aggregator",
-              "net_banking"
+              "net_banking",
+              "aggregator"
             ],
             "type": "string"
           },
@@ -31846,8 +32151,8 @@
               "stripe",
               "wallet",
               "cash",
-              "aggregator",
-              "net_banking"
+              "net_banking",
+              "aggregator"
             ],
             "type": "string"
           },
@@ -36722,6 +37027,15 @@
           },
           "currency": {
             "description": "ISO 4217, upper case (`INR`).",
+            "type": "string"
+          },
+          "defaultOrderType": {
+            "description": "QA P1-8: the order type a new sale on the till starts as. `null` = by\nbusiness type (cafe and food truck: takeaway; others: dine-in). A device\nstill remembers the last type picked on it.",
+            "enum": [
+              "dine_in",
+              "takeaway"
+            ],
+            "nullable": true,
             "type": "string"
           },
           "display": {
@@ -61159,8 +61473,8 @@
                 "stripe",
                 "wallet",
                 "cash",
-                "aggregator",
-                "net_banking"
+                "net_banking",
+                "aggregator"
               ],
               "type": "string"
             }
@@ -61311,8 +61625,8 @@
                 "stripe",
                 "wallet",
                 "cash",
-                "aggregator",
-                "net_banking"
+                "net_banking",
+                "aggregator"
               ],
               "type": "string"
             }
@@ -61547,6 +61861,47 @@
             "description": ""
           }
         },
+        "tags": [
+          "Payment"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/payments/split/preview": {
+      "post": {
+        "operationId": "PaymentController_previewSplit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillSplitPreviewDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillSplitPreviewResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Split bill (QA P2-1): where the order's split stands (paid parts, what\nis left of each line) and, with `split`, the share the next payment\nwould cover. Reads only; the payment re-computes it under the lock.",
         "tags": [
           "Payment"
         ]

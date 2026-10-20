@@ -6983,6 +6983,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/payments/split/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Split bill (QA P2-1): where the order's split stands (paid parts, what
+         *     is left of each line) and, with `split`, the share the next payment
+         *     would cover. Reads only; the payment re-computes it under the lock.
+         */
+        post: operations["PaymentController_previewSplit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/payments/stripe/confirm": {
         parameters: {
             query?: never;
@@ -12534,6 +12555,89 @@ export interface components {
             /** @description Why: on the audit (3 to 500 characters). */
             reason: string;
         };
+        BillSplitDto: {
+            /** @description Items mode: what this guest pays for. */
+            lines?: components["schemas"]["BillSplitLineDto"][];
+            /** @enum {string} */
+            mode: "equal" | "items";
+            /** @description Equal mode: how many parts (2–20). */
+            parts?: number;
+        };
+        BillSplitLineDto: {
+            /** @description The order line's id (`items[].id`). */
+            lineId: string;
+            /** @description Units of the line this guest pays for, at most what is left unpaid. */
+            quantity: number;
+        };
+        BillSplitPreviewDto: {
+            orderId: string;
+            /** @description Leave out to read only where the split stands. */
+            split?: components["schemas"]["BillSplitDto"];
+        };
+        BillSplitPreviewResponseDto: {
+            /**
+             * @description Why the asked split can't be taken (an `ERROR_CODES` split code), else null.
+             * @enum {string|null}
+             */
+            refusal: "SPLIT_NOT_AVAILABLE" | "SPLIT_MODE_MISMATCH" | "SPLIT_ALREADY_PAID" | "SPLIT_LINES_INVALID" | "SPLIT_BALANCE_MISMATCH" | null;
+            share: components["schemas"]["BillSplitShareDto"] | null;
+            state: components["schemas"]["BillSplitStateDto"];
+        };
+        BillSplitShareDto: {
+            deliveryFee: number;
+            /** @description Discount and points redeemed, together. */
+            discount: number;
+            /** @description This split completes the bill (it takes what is left). */
+            final: boolean;
+            /** @description Items mode: the lines this guest pays for. */
+            lines?: components["schemas"]["BillSplitShareLineDto"][];
+            /** @enum {string} */
+            mode: "equal" | "items";
+            /** @description 1-based number of this split among the order's splits. */
+            part: number;
+            /** @description Equal mode: how many parts. */
+            parts?: number;
+            serviceCharge: number;
+            subtotal: number;
+            taxAmount: number;
+            /** @description Each tax component rounded on its own (CGST and SGST apart). */
+            taxLines: components["schemas"]["BillSplitTaxLineDto"][];
+            /** @description What this split pays (send it as the payment `amount`). */
+            total: number;
+        };
+        BillSplitShareLineDto: {
+            /** @description The line's price for `quantity`, before discount, service and tax. */
+            amount: number;
+            lineId: string;
+            name: string;
+            quantity: number;
+        };
+        BillSplitStateDto: {
+            /** @description A plain payment is on the bill, so it can't be split any more. */
+            blocked: boolean;
+            lines: components["schemas"]["BillSplitStateLineDto"][];
+            /**
+             * @description The mode earlier splits used; null before the first.
+             * @enum {string|null}
+             */
+            mode: "equal" | "items" | null;
+            /** @description Splits already paid. */
+            paid: number;
+            parts: number | null;
+        };
+        BillSplitStateLineDto: {
+            lineId: string;
+            name: string;
+            /** @description Units already paid by earlier by-item splits. */
+            paidQuantity: number;
+            quantity: number;
+            unitAmount: number;
+        };
+        BillSplitTaxLineDto: {
+            amount: number;
+            /** @description CGST, SGST, IGST, VAT, … or `Tax` for a flat rate. */
+            name: string;
+        };
         BillingActionResultDto: {
             cancelAtPeriodEnd: boolean;
         };
@@ -12987,6 +13091,12 @@ export interface components {
                 [key: string]: unknown;
             };
             currency?: string;
+            /**
+             * @description QA P1-8: the till's starting order type (`dine_in`, `takeaway`); absent
+             *     or null = by business type (cafe and food truck: takeaway).
+             * @enum {string|null}
+             */
+            defaultOrderType?: "dine_in" | "takeaway" | null;
             /**
              * @description Default staff language (`en`, `hi`, `mr`); absent or null = English.
              *     Applies to members with no language of their own (i18n PR 5).
@@ -14297,8 +14407,10 @@ export interface components {
              */
             lateCash?: boolean;
             /** @enum {string} */
-            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking" | "aggregator";
             orderId: string;
+            /** @description QA P2-1: this payment is one share of a split bill (see `BillSplitDto`). */
+            split?: components["schemas"]["BillSplitDto"];
             tipAmount?: number;
             transactionReference?: string;
         };
@@ -18005,6 +18117,12 @@ export interface components {
             paymentNumber: string;
             receiptNumber?: string;
             refundedAmount: number;
+            /**
+             * @description QA P2-1: on a split bill, the share this payment covers (its items or
+             *     part, its subtotal, service charge, each tax component and total), for
+             *     the split's own receipt.
+             */
+            split?: components["schemas"]["BillSplitShareDto"];
             status: string;
             tipAmount?: number;
             transactionReference?: string;
@@ -18348,7 +18466,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking" | "aggregator";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -18840,7 +18958,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+            refundMethod: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking" | "aggregator";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -20463,7 +20581,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking" | "aggregator";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -21876,6 +21994,13 @@ export interface components {
             };
             /** @description ISO 4217, upper case (`INR`). */
             currency?: string;
+            /**
+             * @description QA P1-8: the order type a new sale on the till starts as. `null` = by
+             *     business type (cafe and food truck: takeaway; others: dine-in). A device
+             *     still remembers the last type picked on it.
+             * @enum {string|null}
+             */
+            defaultOrderType?: "dine_in" | "takeaway" | null;
             /** @description Public order board switch and ready window (MANAGER+, BE-PUB-01). */
             display?: components["schemas"]["DisplaySettingsDto"];
             /** @description Optimistic concurrency per section this save touches (BE-SET-02). */
@@ -34747,7 +34872,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking" | "aggregator";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -34808,7 +34933,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking" | "aggregator";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
@@ -34926,6 +35051,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreateSplitPaymentResponseDto"];
+                };
+            };
+        };
+    };
+    PaymentController_previewSplit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillSplitPreviewDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillSplitPreviewResponseDto"];
                 };
             };
         };
