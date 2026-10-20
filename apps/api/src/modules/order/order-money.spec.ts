@@ -2266,6 +2266,13 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       orderType: 'dine_in',
       tableId: 't-1',
       tableNumber: 'T1',
+      // A kitchen-done order carries when the kitchen was done.
+      ...(overrides.status === 'serving' && {
+        timestamps: {
+          placedAt: '2026-10-01T00:00:00.000Z',
+          servingAt: '2026-10-01T00:20:00.000Z',
+        },
+      }),
       ...overrides,
     });
   const seated = (orderId = 'o-1', extra: Record<string, unknown> = {}) => ({
@@ -2445,12 +2452,16 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     expect(cooking.db.tables[0].status).toBe('occupied');
   });
 
-  it('kitchen done on an order already paid closes it at once', async () => {
-    const { service, db, order } = setup({
+  it('kitchen done on a takeaway order already paid closes it at once', async () => {
+    const { service, order } = setup({
       orders: [
-        dineIn({ status: 'preparing', paymentStatus: 'paid', balanceDue: 0 }),
+        seedOrder({
+          status: 'preparing',
+          orderType: 'takeaway',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+        }),
       ],
-      tables: [seated()],
       payments: [paidCash(100)],
     });
     await service.updateOrderStatus(
@@ -2465,7 +2476,71 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       servingAt: expect.any(String),
       completedAt: expect.any(String),
     });
+  });
+
+  it('kitchen done on a dine-in order prepaid at the table: served, the table stays until staff close it', async () => {
+    const { service, db, order } = setup({
+      orders: [
+        dineIn({ status: 'preparing', paymentStatus: 'paid', balanceDue: 0 }),
+      ],
+      tables: [seated()],
+      payments: [paidCash(100)],
+    });
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-1',
+      { status: 'serving' } as never,
+      STAFF,
+    );
+    // The party has just been served and is eating.
+    expect(order().status).toBe('serving');
+    expect(order().timestamps.servingAt).toEqual(expect.any(String));
+    expect(order().timestamps.completedAt).toBeUndefined();
+    expect(db.tables[0].status).toBe('occupied');
+    expect(sessionEnded()).toHaveLength(0);
+    // The settle-close and the sweep leave it open too (paid before kitchen done).
+    db.orders[0].invoicedAt = new Date('2026-10-01T00:05:00.000Z');
+    await service.closeWhenSettled({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      cause: 'settlement',
+    });
+    expect(order().status).toBe('serving');
+    expect(db.tables[0].status).toBe('occupied');
+    // Staff close it: settled, so STAFF may, and the table frees.
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-1',
+      { status: 'completed' } as never,
+      STAFF,
+    );
+    expect(order().status).toBe('completed');
     expect(db.tables[0].status).toBe('available');
+  });
+
+  it('a prepaid dine-in order left open closes once its party has left the table', async () => {
+    const { service, order } = setup({
+      orders: [
+        dineIn({
+          status: 'serving',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoicedAt: new Date('2026-10-01T00:05:00.000Z'),
+        }),
+      ],
+      // Staff ended the session: no current session on the table.
+      tables: [{ ...seated(), status: 'available', currentSession: null }],
+      payments: [paidCash(100)],
+    });
+    await service.closeSettledAfterSessionEnd({
+      businessId: 'r-1',
+      tableId: 't-1',
+      status: 'available',
+      reason: 'session_ended',
+    } as never);
+    expect(order().status).toBe('completed');
   });
 
   it('a close never marks a line the kitchen did not make as served (P2-4)', async () => {
@@ -2719,7 +2794,12 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
   it('closeWhenSettled resolves the order from a payment id (tenant-scoped)', async () => {
     const { service, db, order } = setup({
       orders: [
-        dineIn({ status: 'serving', paymentStatus: 'paid', balanceDue: 0 }),
+        dineIn({
+          status: 'serving',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoicedAt: new Date('2026-10-01T00:30:00.000Z'),
+        }),
       ],
       tables: [seated()],
       payments: [paidCash(100, { id: 'p-full' })],
@@ -2745,7 +2825,12 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
   it('the settle-close re-checks under the lock: a round added meanwhile wins', async () => {
     const { service, db, order } = setup({
       orders: [
-        dineIn({ status: 'serving', paymentStatus: 'paid', balanceDue: 0 }),
+        dineIn({
+          status: 'serving',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoicedAt: new Date('2026-10-01T00:30:00.000Z'),
+        }),
       ],
       tables: [seated()],
       payments: [paidCash(100)],
@@ -2798,6 +2883,7 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
           paymentStatus: 'paid',
           balanceDue: 0,
           customerId: 'c-1',
+          invoicedAt: new Date('2026-10-01T00:30:00.000Z'),
         }),
       ],
       tables: [seated()],
@@ -2815,13 +2901,32 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     );
   });
 
-  it('serving the last line of a paid order closes it (item taps, not only the KDS Complete)', async () => {
+  it('serving the last line of a paid takeaway order closes it (item taps, not only the KDS Complete)', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({
+          status: 'ready',
+          orderType: 'takeaway',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoicedAt: new Date('2026-10-01T00:05:00.000Z'),
+          items: [item('i-1', 50, 'served'), item('i-2', 50, 'ready')],
+        }),
+      ],
+      payments: [paidCash(100)],
+    });
+    await service.updateItemStatus('r-1', 'o-1', 'u-1', 'i-2', 'served');
+    expect(order().status).toBe('completed');
+  });
+
+  it('serving the last line of a dine-in order prepaid at the table keeps it open on its table', async () => {
     const { service, db, order } = setup({
       orders: [
         dineIn({
           status: 'ready',
           paymentStatus: 'paid',
           balanceDue: 0,
+          invoicedAt: new Date('2026-10-01T00:05:00.000Z'),
           items: [item('i-1', 50, 'served'), item('i-2', 50, 'ready')],
         }),
       ],
@@ -2829,8 +2934,8 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       payments: [paidCash(100)],
     });
     await service.updateItemStatus('r-1', 'o-1', 'u-1', 'i-2', 'served');
-    expect(order().status).toBe('completed');
-    expect(db.tables[0].status).toBe('available');
+    expect(order().status).toBe('serving');
+    expect(db.tables[0].status).toBe('occupied');
   });
 
   it('a bill an earlier party left open neither holds the table nor frees it later (P1-4 confirmUnpaid)', async () => {

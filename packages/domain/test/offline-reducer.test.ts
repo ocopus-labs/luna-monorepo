@@ -216,6 +216,43 @@ describe('applyCommand (offline projection)', () => {
       expect(s[ORDER]!.status).toBe('completed');
     });
 
+    it('a prepaid dine-in order at a table stays served at kitchen done until staff close it', () => {
+      const seated = cmd('order.create', {
+        ...(create().payload as Record<string, unknown>),
+        tableId: '00000000-0000-4000-8000-0000000000a4',
+      });
+      let s = applyCommand({}, seated, ctx);
+      expect(s[ORDER]!.tableId).toBeTruthy();
+      s = applyCommand(
+        s,
+        cmd('payment.record', { orderId: ORDER, amount: s[ORDER]!.pricing.total, method: 'cash' }),
+        ctx,
+      );
+      s = applyCommand(s, cmd('order.status', { orderId: ORDER, status: 'serving' }), ctx);
+      // The party is still eating: served, open, the table held.
+      expect(s[ORDER]!.status).toBe('serving');
+      expect(s[ORDER]!.items.every((i) => i.status === 'served')).toBe(true);
+      // Staff close it (settled, so no manager needed).
+      s = applyCommand(s, cmd('order.status', { orderId: ORDER, status: 'completed' }), ctx);
+      expect(s[ORDER]!.status).toBe('completed');
+    });
+
+    it('a dine-in order at a table paid after kitchen done closes on the payment', () => {
+      const seated = cmd('order.create', {
+        ...(create().payload as Record<string, unknown>),
+        tableId: '00000000-0000-4000-8000-0000000000a4',
+      });
+      let s = applyCommand({}, seated, ctx);
+      s = applyCommand(s, cmd('order.status', { orderId: ORDER, status: 'serving' }), ctx);
+      expect(s[ORDER]!.status).toBe('serving');
+      s = applyCommand(
+        s,
+        cmd('payment.record', { orderId: ORDER, amount: s[ORDER]!.pricing.total, method: 'cash' }),
+        ctx,
+      );
+      expect(s[ORDER]!.status).toBe('completed');
+    });
+
     it('a round on a kitchen-done order sends it back to the kitchen', () => {
       let s = applyCommand({}, create(), ctx);
       s = applyCommand(s, cmd('order.status', { orderId: ORDER, status: 'serving' }), ctx);

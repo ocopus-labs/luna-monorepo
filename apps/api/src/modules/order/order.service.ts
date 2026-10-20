@@ -27,6 +27,7 @@ import {
   canAddItems,
   closeOutcome,
   closesOnSettle,
+  type SettleCloseFacts,
   hasBalanceDue,
   TABLE_HOLDING_ORDER_STATUSES,
   type TableStatus,
@@ -229,7 +230,9 @@ import {
   OrderCompletedEvent,
   OrderStatusChangedEvent,
   ORDER_MONEY_CHANGED_EVENT,
+  TABLE_UPDATED_EVENT,
   type OrderMoneyChangedEvent,
+  type TableUpdatedEvent,
   emitTableUpdated,
 } from 'src/lib/events';
 import {
@@ -4193,6 +4196,11 @@ export class OrderService {
             !closesOnSettle({
               status: existing.status,
               balanceDue: settleState.balanceDue,
+              ...(await OrderService.settleCloseFacts(
+                tx,
+                businessId,
+                existing,
+              )),
             })
           ) {
             return {
@@ -4471,7 +4479,20 @@ export class OrderService {
             await loadOrderPayments(tx, existing),
           );
           if (dto.status === 'serving') {
-            if (!hasBalanceDue(payState.balanceDue)) target = 'completed';
+            // Kitchen done on a settled order closes it, except a prepaid
+            // dine-in order at a table: the party has just been served and
+            // keeps its table until staff close it or end the session.
+            if (
+              closesOnSettle({
+                status: 'serving',
+                balanceDue: payState.balanceDue,
+                orderType: existing.orderType,
+                tableId: existing.tableId,
+                paidAfterKitchenDone: false,
+              })
+            ) {
+              target = 'completed';
+            }
           } else {
             const outcome = closeOutcome({
               status: existing.status,
@@ -4980,6 +5001,93 @@ export class OrderService {
   }
 
   /**
+   * What `closesOnSettle` needs beyond status and balance (QA-1 follow-up):
+   * the order's type and table, when the kitchen was done and when it became
+   * fully paid (the time of supply when earlier, else the invoice date), and
+   * whether its party has left the table (the session ended, or a new party
+   * started one). Only a dine-in order at a table reads the table.
+   */
+  static async settleCloseFacts(
+    db: Pick<Prisma.TransactionClient, 'table'>,
+    businessId: string,
+    order: {
+      id: string;
+      orderType: string | null;
+      tableId: string | null;
+      timestamps: unknown;
+      invoicedAt: Date | null;
+      suppliedAt: Date | null;
+      createdAt: Date;
+    },
+  ): Promise<SettleCloseFacts> {
+    const facts: SettleCloseFacts = {
+      orderType: order.orderType,
+      tableId: order.tableId,
+      kitchenDoneAt:
+        ((order.timestamps ?? {}) as OrderTimestamps).servingAt ?? null,
+      settledAt: order.suppliedAt ?? order.invoicedAt ?? null,
+    };
+    if (order.orderType !== 'dine_in' || !order.tableId) return facts;
+    const table = await db.table.findFirst({
+      where: { id: order.tableId, restaurantId: businessId },
+      select: { currentSession: true },
+    });
+    const session = (table?.currentSession ?? null) as {
+      startedAt?: unknown;
+      orderId?: unknown;
+    } | null;
+    if (!session) return { ...facts, partyLeft: true };
+    const started =
+      typeof session.startedAt === 'string'
+        ? new Date(session.startedAt).getTime()
+        : NaN;
+    // A session we can't date: assume the party is still there.
+    if (!Number.isFinite(started)) return facts;
+    const created =
+      order.createdAt instanceof Date ? order.createdAt.getTime() : NaN;
+    const ours =
+      session.orderId === order.id ||
+      !Number.isFinite(created) ||
+      created >= started;
+    return ours ? facts : { ...facts, partyLeft: true };
+  }
+
+  /**
+   * Staff ended a table's session (the party left): its settled kitchen-done
+   * orders that stayed open because they were prepaid close now, through the
+   * same locked, idempotent settle-close. Best effort; the settled-order
+   * sweep catches anything this misses.
+   */
+  @OnEvent(TABLE_UPDATED_EVENT, { async: true })
+  async closeSettledAfterSessionEnd(event: TableUpdatedEvent): Promise<void> {
+    if (event.reason !== 'session_ended') return;
+    try {
+      const rows = await this.prisma.order.findMany({
+        where: {
+          restaurantId: event.businessId,
+          tableId: event.tableId,
+          status: 'serving',
+          balanceDue: { lte: 0 },
+          deletedAt: null,
+        },
+        select: { id: true },
+        take: 50,
+      });
+      for (const row of rows) {
+        await this.closeWhenSettled({
+          businessId: event.businessId,
+          orderId: row.id,
+          cause: 'settlement',
+        });
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Orders on table ${event.tableId} not closed after its session ended: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  /**
    * QA P0-1: a payment, settlement or confirmed self-report committed. A
    * kitchen-done order (`serving`) that is now paid in full closes, and its
    * table frees when no other open order holds it. Every money writer emits
@@ -5009,13 +5117,28 @@ export class OrderService {
           restaurantId: event.businessId,
           deletedAt: null,
         },
-        select: { status: true, balanceDue: true },
+        select: {
+          id: true,
+          status: true,
+          balanceDue: true,
+          orderType: true,
+          tableId: true,
+          timestamps: true,
+          invoicedAt: true,
+          suppliedAt: true,
+          createdAt: true,
+        },
       });
       if (
         !order ||
         !closesOnSettle({
           status: order.status,
           balanceDue: Number(order.balanceDue),
+          ...(await OrderService.settleCloseFacts(
+            this.prisma,
+            event.businessId,
+            order,
+          )),
         })
       ) {
         return;

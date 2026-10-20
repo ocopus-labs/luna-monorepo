@@ -188,6 +188,41 @@ describe('kitchen done vs closed (QA P0-1)', () => {
     expect(closesOnSettle({ status: 'serving', balanceDue: 1 })).toBe(false);
     expect(closesOnSettle({ status: 'preparing', balanceDue: 0 })).toBe(false);
   });
+  describe('a prepaid dine-in order at a table (QA-1 follow-up)', () => {
+    const seated = { status: 'serving', balanceDue: 0, orderType: 'dine_in', tableId: 't-1' };
+    it('stays open when it was paid before the kitchen was done', () => {
+      expect(
+        closesOnSettle({
+          ...seated,
+          settledAt: '2026-10-20T10:00:00Z',
+          kitchenDoneAt: '2026-10-20T10:20:00Z',
+        }),
+      ).toBe(false);
+      expect(closesOnSettle({ ...seated, paidAfterKitchenDone: false })).toBe(false);
+      // Unknown order of events: the table is kept; staff close it.
+      expect(closesOnSettle({ ...seated, kitchenDoneAt: '2026-10-20T10:20:00Z' })).toBe(false);
+    });
+    it('closes when it was paid at or after kitchen done, or the party left', () => {
+      expect(
+        closesOnSettle({
+          ...seated,
+          settledAt: '2026-10-20T10:30:00Z',
+          kitchenDoneAt: '2026-10-20T10:20:00Z',
+        }),
+      ).toBe(true);
+      expect(closesOnSettle({ ...seated, paidAfterKitchenDone: true })).toBe(true);
+      expect(closesOnSettle({ ...seated, paidAfterKitchenDone: false, partyLeft: true })).toBe(true);
+    });
+    it('takeaway, online and dine-in without a table close as before', () => {
+      for (const o of [
+        { orderType: 'takeaway', tableId: null },
+        { orderType: 'delivery', tableId: null },
+        { orderType: 'dine_in', tableId: null },
+      ]) {
+        expect(closesOnSettle({ status: 'serving', balanceDue: 0, ...o, paidAfterKitchenDone: false })).toBe(true);
+      }
+    });
+  });
   it('only open orders hold a table', () => {
     for (const s of ['pending_approval', 'active', 'preparing', 'ready', 'serving'])
       expect(TABLE_HOLDING_ORDER_STATUSES).toContain(s);

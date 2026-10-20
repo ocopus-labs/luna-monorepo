@@ -168,8 +168,22 @@
     if (!hasBalanceDue(order.balanceDue) || order.closeUnpaid === true) return "close";
     return order.status === "serving" ? "unpaid" : "kitchen_done";
   }
+  var timeOf = (v) => {
+    if (v === null || v === void 0) return null;
+    const t = (v instanceof Date ? v : new Date(v)).getTime();
+    return Number.isFinite(t) ? t : null;
+  };
+  function staysOpenWhenSettled(order) {
+    if (order.orderType !== "dine_in" || !order.tableId) return false;
+    if (order.partyLeft === true) return false;
+    if (order.paidAfterKitchenDone !== void 0) return !order.paidAfterKitchenDone;
+    const done = timeOf(order.kitchenDoneAt);
+    const settled = timeOf(order.settledAt);
+    if (done === null || settled === null) return true;
+    return settled <= done;
+  }
   function closesOnSettle(order) {
-    return order.status === "serving" && !hasBalanceDue(order.balanceDue);
+    return order.status === "serving" && !hasBalanceDue(order.balanceDue) && !staysOpenWhenSettled(order);
   }
   function resolveReadyToServe(item, category) {
     const own = item?.requiresKitchen;
@@ -893,7 +907,7 @@
       });
       if (outcome === "unpaid") return order;
       if (outcome === "kitchen_done") next = "serving";
-    } else if (next === "serving" && !hasBalanceDue(order.balanceDue)) {
+    } else if (next === "serving" && closesOnSettle({ ...order, status: "serving", paidAfterKitchenDone: false })) {
       next = "completed";
     }
     const have = OFFLINE_ORDER_STATUS_RANK[order.status] ?? 0;
@@ -937,7 +951,7 @@
       amountPaid: round22(order.amountPaid + amount),
       paymentIds: [...order.paymentIds, id]
     });
-    return closesOnSettle(settled) ? { ...settled, status: "completed" } : settled;
+    return closesOnSettle({ ...settled, paidAfterKitchenDone: true }) ? { ...settled, status: "completed" } : settled;
   }
   function transfer(order, cmd) {
     if (isClosed(order.status)) return order;

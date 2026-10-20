@@ -53,7 +53,9 @@ export const OPEN_ORDER_STATUSES: readonly OrderStatus[] = ['active', 'preparing
 // only when it is settled (nothing left to pay) or a manager closes it
 // unpaid on purpose; a kitchen-done order with money due stays open, on the
 // till and on its table, until it is paid. Paying a kitchen-done order in
-// full closes it. A table frees when the last order holding it closes.
+// full closes it. A dine-in order at a table paid before the kitchen was
+// done stays `serving` (the party is eating) until staff close it or end
+// the session. A table frees when the last order holding it closes.
 
 /** Statuses after which an order is over (it no longer holds a table). */
 export const CLOSED_ORDER_STATUSES: readonly OrderStatus[] = ['completed', 'cancelled', 'refunded'];
@@ -104,12 +106,61 @@ export function closeOutcome(order: {
   return order.status === 'serving' ? 'unpaid' : 'kitchen_done';
 }
 
-/** A kitchen-done order that is settled closes by itself (paid in full). */
-export function closesOnSettle(order: {
-  readonly status: string;
-  readonly balanceDue: number | string | null | undefined;
-}): boolean {
-  return order.status === 'serving' && !hasBalanceDue(order.balanceDue);
+/**
+ * What decides whether a settled, kitchen-done order closes by itself
+ * (QA-1 follow-up). A dine-in order at a table that was paid before the
+ * kitchen was done (prepaid at the table or the counter) is a party that has
+ * just been served and is still eating: kitchen done makes it `serving`, and
+ * it keeps its table until staff close it or end the session (or a new
+ * party is seated). Paid at or after kitchen done is the party settling up
+ * at the end: it closes. Takeaway, delivery and online orders always close.
+ */
+export interface SettleCloseFacts {
+  readonly orderType?: string | null;
+  readonly tableId?: string | null;
+  /** When the kitchen was done (the server's `timestamps.servingAt`). */
+  readonly kitchenDoneAt?: string | Date | null;
+  /** When it became fully paid (the server's `COALESCE(supplied_at, invoiced_at)`). */
+  readonly settledAt?: string | Date | null;
+  /** Known order of events, when the caller knows it (a payment landing now: true). */
+  readonly paidAfterKitchenDone?: boolean;
+  /** The party left: its table session ended, or a new party sits there. */
+  readonly partyLeft?: boolean;
+}
+
+const timeOf = (v: string | Date | null | undefined): number | null => {
+  if (v === null || v === undefined) return null;
+  const t = (v instanceof Date ? v : new Date(v)).getTime();
+  return Number.isFinite(t) ? t : null;
+};
+
+/** A settled kitchen-done order that stays open: prepaid dine-in, party still seated. */
+export function staysOpenWhenSettled(order: SettleCloseFacts): boolean {
+  if (order.orderType !== 'dine_in' || !order.tableId) return false;
+  if (order.partyLeft === true) return false;
+  if (order.paidAfterKitchenDone !== undefined) return !order.paidAfterKitchenDone;
+  const done = timeOf(order.kitchenDoneAt);
+  const settled = timeOf(order.settledAt);
+  // Unknown order of events: keep the table; staff close it (never a table
+  // freed under a party still eating).
+  if (done === null || settled === null) return true;
+  return settled <= done;
+}
+
+/**
+ * A kitchen-done order that is settled closes by itself (paid in full),
+ * except a prepaid dine-in order whose party is still at the table
+ * ({@link staysOpenWhenSettled}).
+ */
+export function closesOnSettle(
+  order: {
+    readonly status: string;
+    readonly balanceDue: number | string | null | undefined;
+  } & SettleCloseFacts,
+): boolean {
+  return (
+    order.status === 'serving' && !hasBalanceDue(order.balanceDue) && !staysOpenWhenSettled(order)
+  );
 }
 
 export function canMoveOrder(from: string, to: string): boolean {
