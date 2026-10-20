@@ -58,23 +58,48 @@ describe('CustomerOtpRateLimiter', () => {
     });
   });
 
-  describe('per-IP hourly limit (max 5)', () => {
-    it('allows the first 5 sends per IP within one hour', () => {
-      // Use distinct phone numbers so phone limit is not hit
-      for (let i = 0; i < 5; i++) {
+  describe('per-IP ceiling (max 30, QA P0-2)', () => {
+    it('lets 30 guests on one Wi-Fi each get a code within one hour', () => {
+      // Distinct phones and devices: the people behind one restaurant address.
+      for (let i = 0; i < 30; i++) {
         expect(() =>
-          limiter.assertCanSend(`+1555000000${i}`, IP, T0 + i),
+          limiter.assertCanSend(
+            `+15550000${String(i).padStart(3, '0')}`,
+            IP,
+            T0 + i,
+            `device-${String(i).padStart(12, '0')}`,
+          ),
         ).not.toThrow();
       }
     });
 
-    it('rejects the 6th send from the same IP within one hour', () => {
-      for (let i = 0; i < 5; i++) {
-        limiter.assertCanSend(`+1555000000${i}`, IP, T0 + i);
+    it('rejects the 31st send from the same IP within one hour', () => {
+      for (let i = 0; i < 30; i++) {
+        limiter.assertCanSend(`+15550000${String(i).padStart(3, '0')}`, IP, T0 + i);
       }
-      expect(() => limiter.assertCanSend('+15550000099', IP, T0 + 100)).toThrow(
+      expect(() => limiter.assertCanSend('+15550009999', IP, T0 + 100)).toThrow(
         HttpException,
       );
+    });
+  });
+
+  describe('per-device hourly limit (max 5)', () => {
+    const DEVICE = 'abcdefghijklmnop1234';
+    it('rejects the 6th send from one device, across phones and IPs', () => {
+      for (let i = 0; i < 5; i++) {
+        limiter.assertCanSend(`+1555000100${i}`, `198.51.100.${i}`, T0 + i, DEVICE);
+      }
+      expect(() =>
+        limiter.assertCanSend('+15550001099', '198.51.100.99', T0 + 10, DEVICE),
+      ).toThrow(HttpException);
+    });
+
+    it('does not count requests without a device id', () => {
+      for (let i = 0; i < 8; i++) {
+        expect(() =>
+          limiter.assertCanSend(`+1555000200${i}`, null, T0 + i, null),
+        ).not.toThrow();
+      }
     });
   });
 

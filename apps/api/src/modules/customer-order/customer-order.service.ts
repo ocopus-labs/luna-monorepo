@@ -100,6 +100,7 @@ import {
 import { selfOrderDisabled } from './online-order-rules';
 import { unpaidOrderExpiresAt } from './online-order-expiry.service';
 import {
+  PhoneBurstLimiter,
   getQrCounterStore,
   qrAbuseHash,
   qrPhoneHash,
@@ -563,31 +564,11 @@ export class CustomerOrderService {
   }
 
   /**
-   * Per-phone cooldown: max 3 orders per phone per 10 minutes.
-   * Simple in-memory map (cleared on restart, good enough for single-instance).
+   * Per-phone burst cap: 3 orders per phone per 10 minutes at this business,
+   * on the canonical number; only placed orders count. A refusal is 429
+   * `QR_PHONE_LIMIT` (QA P2-11), never a bare 400.
    */
-  private phoneOrderTimestamps = new Map<string, number[]>();
-  private static readonly PHONE_COOLDOWN_WINDOW_MS = 10 * 60 * 1000; // 10 min
-  private static readonly PHONE_COOLDOWN_MAX_ORDERS = 3;
-
-  private checkPhoneCooldown(phone: string, businessId: string): void {
-    const key = `${businessId}:${phone}`;
-    const now = Date.now();
-    const cutoff = now - CustomerOrderService.PHONE_COOLDOWN_WINDOW_MS;
-
-    const timestamps = (this.phoneOrderTimestamps.get(key) || []).filter(
-      (t) => t > cutoff,
-    );
-
-    if (timestamps.length >= CustomerOrderService.PHONE_COOLDOWN_MAX_ORDERS) {
-      throw new BadRequestException(
-        'Too many orders from this phone number. Please wait a few minutes.',
-      );
-    }
-
-    timestamps.push(now);
-    this.phoneOrderTimestamps.set(key, timestamps);
-  }
+  private readonly phoneBurst = new PhoneBurstLimiter('QR_PHONE_LIMIT');
 
   /**
    * The QR cart priced exactly as `placeCustomerOrder` will price it (BE-02):
@@ -703,7 +684,7 @@ export class CustomerOrderService {
     }
 
     // Per-phone spam protection
-    this.checkPhoneCooldown(dto.customerPhone, restaurant.id);
+    this.phoneBurst.assert(restaurant.id, dto.customerPhone);
 
     // Validate table exists
     const table = await this.prisma.table.findUnique({
@@ -922,6 +903,7 @@ export class CustomerOrderService {
       deviceHash,
       phoneHash,
     });
+    this.phoneBurst.record(restaurant.id, dto.customerPhone);
 
     // Emit WebSocket event — POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);

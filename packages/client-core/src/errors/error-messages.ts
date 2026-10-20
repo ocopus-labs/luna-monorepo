@@ -209,6 +209,7 @@ export const ERROR_MESSAGES = {
   TABLE_PENDING_LIMIT: m.err_table_pending_limit,
   QR_DEVICE_LIMIT: m.err_qr_device_limit,
   QR_PHONE_LIMIT: m.err_qr_phone_limit,
+  ORDER_PHONE_LIMIT: m.err_order_phone_limit,
   QR_ORDERING_BLOCKED: m.err_qr_ordering_blocked,
   TABLE_QR_PAUSED: m.err_table_qr_paused,
   SERVICE_REQUESTS_OFF: m.err_service_requests_off,

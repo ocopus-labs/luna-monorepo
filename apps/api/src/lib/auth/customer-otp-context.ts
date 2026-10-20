@@ -21,6 +21,11 @@ export interface CustomerOtpContext {
    * `ocopus-guest-locale` cookie, else the browser's Accept-Language.
    */
   locale?: string | null;
+  /**
+   * The guest device (`qr_did` cookie, else `x-device-id`), for the OTP
+   * limiter's per-device cap (QA P0-2). Null without one.
+   */
+  deviceId?: string | null;
 }
 
 const storage = new AsyncLocalStorage<CustomerOtpContext>();

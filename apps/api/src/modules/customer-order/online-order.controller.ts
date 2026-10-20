@@ -15,7 +15,14 @@ import {
 import { GuestContactInterceptor } from 'src/lib/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBody, ApiOkResponse } from '@nestjs/swagger';
-import { AllowAnonymous, Session, UserSession } from 'src/lib/common';
+import {
+  AllowAnonymous,
+  GUEST_THROTTLE,
+  Session,
+  UserSession,
+  guestDeviceTracker,
+  qrPlaceHourlyLimit,
+} from 'src/lib/common';
 import { BusinessRoles } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { OnlineOrderService } from './online-order.service';
@@ -29,6 +36,9 @@ import {
 import { CheckoutAuthGuard, OptionalCustomerAuthGuard } from '../customer-auth';
 import { OnlineStripeIntentDto } from 'src/modules/payment';
 
+/** One throttle bucket per guest device at a store (QA P0-2). */
+const perGuest = guestDeviceTracker('slug');
+
 @UseInterceptors(GuestContactInterceptor)
 @Controller()
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -39,9 +49,17 @@ export class OnlineOrderController {
 
   @Get('order-online/:slug/menu')
   @AllowAnonymous()
+  // QA P0-2: per guest device, with a per-IP ceiling (GUEST_THROTTLE).
   @Throttle({
-    short: { ttl: 2000, limit: 5 },
-    medium: { ttl: 60000, limit: 30 },
+    short: {
+      ttl: GUEST_THROTTLE.readBurst.ttl,
+      limit: GUEST_THROTTLE.readBurst.limit,
+      getTracker: perGuest,
+    },
+    medium: {
+      ttl: GUEST_THROTTLE.readPerMinute.ttl,
+      limit: GUEST_THROTTLE.readPerMinute.limit,
+    },
   })
   async getOnlineMenu(@Param('slug') slug: string) {
     return this.onlineOrderService.getOnlineMenu(slug);
@@ -49,9 +67,17 @@ export class OnlineOrderController {
 
   @Get('order-online/:slug/config')
   @AllowAnonymous()
+  // QA P0-2: per guest device, with a per-IP ceiling (GUEST_THROTTLE).
   @Throttle({
-    short: { ttl: 2000, limit: 5 },
-    medium: { ttl: 60000, limit: 30 },
+    short: {
+      ttl: GUEST_THROTTLE.readBurst.ttl,
+      limit: GUEST_THROTTLE.readBurst.limit,
+      getTracker: perGuest,
+    },
+    medium: {
+      ttl: GUEST_THROTTLE.readPerMinute.ttl,
+      limit: GUEST_THROTTLE.readPerMinute.limit,
+    },
   })
   async getOnlineConfig(@Param('slug') slug: string) {
     return this.onlineOrderService.getOnlineConfig(slug);
@@ -64,10 +90,19 @@ export class OnlineOrderController {
   @Post('order-online/:slug/checkout')
   @UseGuards(CheckoutAuthGuard)
   @AllowAnonymous()
+  // QA P0-2: per guest device (3 / 10 s), with per-IP ceilings sized for a
+  // carrier NAT (60 / min, 400 / h). Checkout is idempotent on its key.
   @Throttle({
-    short: { ttl: 5000, limit: 1 },
-    medium: { ttl: 60000, limit: 5 },
-    long: { ttl: 3600000, limit: 20 },
+    short: {
+      ttl: GUEST_THROTTLE.placeBurst.ttl,
+      limit: GUEST_THROTTLE.placeBurst.limit,
+      getTracker: perGuest,
+    },
+    medium: {
+      ttl: GUEST_THROTTLE.placePerMinute.ttl,
+      limit: GUEST_THROTTLE.placePerMinute.limit,
+    },
+    long: { ttl: 3600000, limit: qrPlaceHourlyLimit() },
   })
   async checkout(
     @Param('slug') slug: string,
@@ -90,8 +125,15 @@ export class OnlineOrderController {
   // Debounced at 300 ms by the client, so a few a second at most. Tighter
   // than a raw keystroke rate because a quote also checks a coupon code.
   @Throttle({
-    short: { ttl: 2000, limit: 6 },
-    medium: { ttl: 60000, limit: 60 },
+    short: {
+      ttl: GUEST_THROTTLE.quoteBurst.ttl,
+      limit: GUEST_THROTTLE.quoteBurst.limit,
+      getTracker: perGuest,
+    },
+    medium: {
+      ttl: GUEST_THROTTLE.readPerMinute.ttl,
+      limit: GUEST_THROTTLE.readPerMinute.limit,
+    },
   })
   async quote(
     @Param('slug') slug: string,

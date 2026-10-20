@@ -87,13 +87,13 @@ import {
   type BusinessGateway,
 } from '@ocopus/domain';
 import { v4 as uuidv4 } from 'uuid';
+import { PhoneBurstLimiter } from 'src/lib/qr-abuse';
 import {
   assertBusinessPubliclyUsable,
   assertSameRequest,
   generateOrderNumber,
   idempotencyKeyReused,
   isUniqueViolation,
-  phoneKey,
   requestFingerprint,
 } from 'src/lib/common';
 import {
@@ -698,33 +698,11 @@ export class OnlineOrderService {
   // ==================== Checkout ====================
 
   /**
-   * Per-phone cooldown: max 3 orders per phone per 10 minutes.
-   * Simple in-memory map (cleared on restart, good enough for single-instance).
+   * Per-phone burst cap: 3 orders per phone per 10 minutes at this business,
+   * on the canonical number; only placed orders count. A refusal is 429
+   * `ORDER_PHONE_LIMIT` (QA P2-11), never a bare 400.
    */
-  private phoneOrderTimestamps = new Map<string, number[]>();
-  private static readonly PHONE_COOLDOWN_WINDOW_MS = 10 * 60 * 1000;
-  private static readonly PHONE_COOLDOWN_MAX_ORDERS = 3;
-
-  private checkPhoneCooldown(phone: string, businessId: string): void {
-    // Bucket on the canonical number: keyed on the raw string, "3 orders per 10
-    // minutes" resets by adding a space or dropping the country code.
-    const key = `${businessId}:${phoneKey(phone)}`;
-    const now = Date.now();
-    const cutoff = now - OnlineOrderService.PHONE_COOLDOWN_WINDOW_MS;
-
-    const timestamps = (this.phoneOrderTimestamps.get(key) || []).filter(
-      (t) => t > cutoff,
-    );
-
-    if (timestamps.length >= OnlineOrderService.PHONE_COOLDOWN_MAX_ORDERS) {
-      throw new BadRequestException(
-        'Too many orders from this phone number. Please wait a few minutes.',
-      );
-    }
-
-    timestamps.push(now);
-    this.phoneOrderTimestamps.set(key, timestamps);
-  }
+  private readonly phoneBurst = new PhoneBurstLimiter('ORDER_PHONE_LIMIT');
 
   async checkout(
     slug: string,
@@ -812,7 +790,7 @@ export class OnlineOrderService {
     }
 
     // Per-phone spam protection
-    this.checkPhoneCooldown(dto.customerPhone, restaurant.id);
+    this.phoneBurst.assert(restaurant.id, dto.customerPhone);
 
     // Server-side price validation: the same resolution the quote runs.
     const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
@@ -1077,6 +1055,8 @@ export class OnlineOrderService {
       throw error;
     }
 
+    // The placed order counts against the phone's burst cap.
+    this.phoneBurst.record(restaurant.id, dto.customerPhone);
     // Emit WebSocket event so POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);
     // Push E2 (an online order needs a manager); after commit, never throws.
