@@ -1165,6 +1165,18 @@ export const ERROR_CODES = {
     description:
       'A public tracker link has expired: the waitlist spot ended over 24 h ago (D11; `details.business` = {name}), or the order ended over 30 days ago (BE-PUB-08, D10; every order token route; `details.business` = {name, slug} for "Order again"). Nothing about the guest or the order.',
   },
+  TABLE_NUMBER_RESERVED: {
+    httpStatus: 400,
+    area: "tables",
+    description:
+      "The table number is a guest page word (`GUEST_BUSINESS_PAGES`: menu, checkout, account, …), so its short guest link `/<slug>/<table>` would open that page instead. Pick another number. `details.tableNumber`.",
+  },
+  MENU_ITEM_NOT_FOUND: {
+    httpStatus: 404,
+    area: "orders",
+    description:
+      "Public dish page (`GET public/business/:slug/item/:id`): no such item on this business's menu, or its category is hidden.",
+  },
   TABLE_NOT_AVAILABLE: {
     httpStatus: 409,
     area: "tables",

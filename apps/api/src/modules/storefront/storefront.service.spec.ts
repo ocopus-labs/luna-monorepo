@@ -720,7 +720,10 @@ describe('StorefrontService: guest languages and owner text in hi/mr (i18n PR 4)
   it('stores the offered languages and the default; English only until set', async () => {
     const { service, stored } = setup();
     const before = await service.get('r-1');
-    expect(before.settings.languages).toEqual({ offered: ['en'], default: 'en' });
+    expect(before.settings.languages).toEqual({
+      offered: ['en'],
+      default: 'en',
+    });
     const res = await service.update(
       'r-1',
       dto({ languages: { offered: ['mr', 'en'], default: 'mr' } }),
@@ -730,7 +733,10 @@ describe('StorefrontService: guest languages and owner text in hi/mr (i18n PR 4)
       offered: ['en', 'mr'],
       default: 'mr',
     });
-    expect(res.settings.languages).toEqual({ offered: ['en', 'mr'], default: 'mr' });
+    expect(res.settings.languages).toEqual({
+      offered: ['en', 'mr'],
+      default: 'mr',
+    });
   });
 
   it('refuses a default that is not offered', async () => {
@@ -760,13 +766,19 @@ describe('StorefrontService: guest languages and owner text in hi/mr (i18n PR 4)
         },
         about: 'Family kitchen',
         aboutTranslations: { mr: 'घरगुती स्वयंपाकघर\n\n\nसन 1998 पासून' },
-        featured: { title: 'Picks', itemIds: ['i1'], titleTranslations: { hi: 'ख़ास' } },
+        featured: {
+          title: 'Picks',
+          itemIds: ['i1'],
+          titleTranslations: { hi: 'ख़ास' },
+        },
       }),
       actor,
     );
     const sf = stored().storefront as any;
     expect(sf.announcement.translations).toEqual({ hi: 'दिवाली थाली' });
-    expect(sf.aboutTranslations).toEqual({ mr: 'घरगुती स्वयंपाकघर\n\nसन 1998 पासून' });
+    expect(sf.aboutTranslations).toEqual({
+      mr: 'घरगुती स्वयंपाकघर\n\nसन 1998 पासून',
+    });
     expect(sf.featured.titleTranslations).toEqual({ hi: 'ख़ास' });
     expect(res.settings.aboutTranslations).toEqual(sf.aboutTranslations);
   });
@@ -785,8 +797,16 @@ describe('StorefrontService: guest languages and owner text in hi/mr (i18n PR 4)
         storefront: {
           about: 'Some text',
           aboutTranslations: { hi: 'कुछ' },
-          announcement: { text: 'x', surfaces: ['online'], translations: { mr: 'य' } },
-          featured: { title: 'Free', itemIds: ['i1'], titleTranslations: { hi: 'मुफ़्त' } },
+          announcement: {
+            text: 'x',
+            surfaces: ['online'],
+            translations: { mr: 'य' },
+          },
+          featured: {
+            title: 'Free',
+            itemIds: ['i1'],
+            titleTranslations: { hi: 'मुफ़्त' },
+          },
           languages: { offered: ['en', 'hi'], default: 'hi' },
         },
       },
@@ -804,7 +824,85 @@ describe('StorefrontService: guest languages and owner text in hi/mr (i18n PR 4)
 describe('StorefrontService: about translations need an about text (i18n PR 4)', () => {
   it('drops translations sent without any about text', async () => {
     const { service, stored } = setup();
-    await service.update('r-1', dto({ aboutTranslations: { hi: 'परिचय' } }), actor);
+    await service.update(
+      'r-1',
+      dto({ aboutTranslations: { hi: 'परिचय' } }),
+      actor,
+    );
     expect((stored().storefront as any).aboutTranslations).toBeUndefined();
+  });
+});
+
+/** The saved `settings.storefront` (CX1 specs). */
+const savedSection = (s: Record<string, unknown>) =>
+  s.storefront as {
+    home: { landing: string; hidden: string[] };
+    reviews: { public: boolean; dishReviews: boolean };
+  };
+
+describe('StorefrontService: home and reviews (consumer-pages-plan v2, CX1)', () => {
+  it('reads the defaults for a business that never saved: landing auto, reviews private', async () => {
+    const { service } = setup();
+    const res = await service.get('r-1');
+    expect(res.settings.home).toEqual({ landing: 'auto', hidden: [] });
+    expect(res.settings.reviews).toEqual({ public: false, dishReviews: true });
+  });
+
+  it('stores the landing and hidden actions in page order, and audits the keys only', async () => {
+    const { service, stored, audit } = setup();
+    const res = await service.update(
+      'r-1',
+      dto({
+        home: { landing: 'home', hidden: ['directions', 'call'] },
+        reviews: { public: true, dishReviews: false },
+      }),
+      actor,
+    );
+    expect(savedSection(stored()).home).toEqual({
+      landing: 'home',
+      hidden: ['call', 'directions'],
+    });
+    expect(savedSection(stored()).reviews).toEqual({
+      public: true,
+      dishReviews: false,
+    });
+    expect(res.settings.home).toEqual({
+      landing: 'home',
+      hidden: ['call', 'directions'],
+    });
+    expect(audit[0].details).toEqual({ changedKeys: ['home', 'reviews'] });
+  });
+
+  it('a save of another key keeps the saved home and reviews', async () => {
+    const { service, stored } = setup({
+      settings: {
+        storefront: {
+          home: { landing: 'order', hidden: ['menu'] },
+          reviews: { public: true, dishReviews: true },
+        },
+      },
+    });
+    await service.update('r-1', dto({ about: 'Small plates' }), actor);
+    expect(savedSection(stored()).home).toEqual({
+      landing: 'order',
+      hidden: ['menu'],
+    });
+    expect(savedSection(stored()).reviews.public).toBe(true);
+  });
+
+  it('a platform takedown keeps the home and reviews switches (not owner text)', async () => {
+    const { service, stored } = setup({
+      settings: {
+        storefront: {
+          about: 'Hi',
+          home: { landing: 'home', hidden: [] },
+          reviews: { public: true, dishReviews: true },
+        },
+      },
+    });
+    const res = await service.resetBranding('r-1', 'admin-1', async () => {});
+    expect(res.clearedKeys).toEqual(['about']);
+    expect(savedSection(stored()).home.landing).toBe('home');
+    expect(savedSection(stored()).reviews.public).toBe(true);
   });
 });

@@ -22,6 +22,8 @@ import {
   BUSINESS_PALETTES,
   GUEST_LANGUAGES,
   STOREFRONT_FONTS,
+  STOREFRONT_HOME_ACTIONS,
+  STOREFRONT_HOME_LANDINGS,
   STOREFRONT_LIMITS,
   STOREFRONT_LINK_KINDS,
   STOREFRONT_SURFACES,
@@ -30,6 +32,8 @@ import {
   type BusinessPalette,
   type GuestLanguage,
   type StorefrontFont,
+  type StorefrontHomeAction,
+  type StorefrontHomeLanding,
   type StorefrontLinkKind,
   type StorefrontSurface,
   type StorefrontThemeMode,
@@ -317,6 +321,36 @@ export class StorefrontSurfacesDto {
   table: StorefrontSurfaceTogglesDto;
 }
 
+/**
+ * Settings › Guest pages › Home (consumer-pages-plan v2, CX1): what
+ * `/<slug>` opens and which home actions the owner took off.
+ */
+export class StorefrontHomeDto {
+  /** `auto` = the ordering page when online ordering is on, else the home. */
+  @ApiProperty({ enum: STOREFRONT_HOME_LANDINGS })
+  @IsIn(STOREFRONT_HOME_LANDINGS)
+  landing: StorefrontHomeLanding;
+
+  /** Home actions to hide. */
+  @ApiProperty({ enum: STOREFRONT_HOME_ACTIONS, isArray: true })
+  @IsArray()
+  @ArrayMaxSize(STOREFRONT_HOME_ACTIONS.length)
+  @ArrayUnique()
+  @IsIn(STOREFRONT_HOME_ACTIONS, { each: true })
+  hidden: StorefrontHomeAction[];
+}
+
+/** Settings › Guest pages › Reviews (consumer-pages-plan v2, CX1). */
+export class StorefrontReviewsDto {
+  /** Show verified visit reviews publicly (off by default). */
+  @IsBoolean()
+  public: boolean;
+
+  /** With `public`, show dish ratings on the menu too. */
+  @IsBoolean()
+  dishReviews: boolean;
+}
+
 /** The multipart form of `POST …/storefront/cover` (`file` is read by the interceptor). */
 export class StorefrontCoverUploadDto {
   @ApiProperty({
@@ -409,6 +443,18 @@ export class UpdateStorefrontSettingsDto {
   @Type(() => StorefrontLanguagesDto)
   languages?: StorefrontLanguagesDto;
 
+  /** CX1: the business home and what `/<slug>` opens. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StorefrontHomeDto)
+  home?: StorefrontHomeDto;
+
+  /** CX1: public reviews. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StorefrontReviewsDto)
+  reviews?: StorefrontReviewsDto;
+
   /** The section version the form loaded (409 `SETTINGS_CONFLICT` if it moved). */
   @IsOptional()
   @IsInt()
@@ -434,6 +480,8 @@ export class StorefrontSettingsViewDto {
   featured: StorefrontFeaturedDto;
   surfaces: StorefrontSurfacesDto;
   languages: StorefrontLanguagesDto;
+  home: StorefrontHomeDto;
+  reviews: StorefrontReviewsDto;
 }
 
 /** An OKLCH colour as numbers (L 0–1, C, H degrees). */

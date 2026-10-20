@@ -239,6 +239,7 @@ describe('resolveStorefrontSettings', () => {
       ['Menu', 'menu'],
       ['B', 'other'],
       ['C', 'other'],
+      ['D', 'other'],
     ]);
     expect(s.featured.itemIds).toEqual(['a', 'b']);
     expect(s.surfaces.table).toEqual({ cover: true, featured: true, quickActions: true });

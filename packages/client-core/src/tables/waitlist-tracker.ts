@@ -68,9 +68,14 @@ export function parseWaitlistTracker(raw: unknown): WaitlistTracker {
   };
 }
 
+/**
+ * Reads `public/waitlist/:token` (CX1): the same tracker as the older
+ * `waitlist/track/:token`, under `public/` so the guest host's API proxy
+ * forwards it when the page is served there (`/w/<token>`).
+ */
 export async function fetchWaitlistTracker(c: PolicyClient, token: string): Promise<WaitlistTracker> {
   return parseWaitlistTracker(
-    await unwrap(c.api.GET('/api/v1/waitlist/track/{token}', { params: { path: { token } } })),
+    await unwrap(c.api.GET('/api/v1/public/waitlist/{token}', { params: { path: { token } } })),
   );
 }
 

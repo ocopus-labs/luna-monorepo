@@ -17364,6 +17364,191 @@
         ],
         "type": "object"
       },
+      "GuestHomeBusinessDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "palette": {
+            "enum": [
+              "luna",
+              "ledger",
+              "graphite",
+              "stone"
+            ],
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA zone of the outlet.",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "logo",
+          "description",
+          "palette",
+          "id",
+          "name",
+          "slug",
+          "type",
+          "currency",
+          "timezone"
+        ],
+        "type": "object"
+      },
+      "GuestHomeOrderingDto": {
+        "properties": {
+          "acceptsDelivery": {
+            "type": "boolean"
+          },
+          "acceptsTakeaway": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "acceptsDelivery",
+          "acceptsTakeaway"
+        ],
+        "type": "object"
+      },
+      "GuestHomeResponseDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/GuestHomeBusinessDto"
+          },
+          "businessHours": {
+            "additionalProperties": true,
+            "description": "Weekly hours for the info block; null when hidden or never set.",
+            "nullable": true,
+            "type": "object"
+          },
+          "home": {
+            "$ref": "#/components/schemas/GuestHomeViewDto"
+          },
+          "ordering": {
+            "$ref": "#/components/schemas/GuestHomeOrderingDto"
+          },
+          "reviews": {
+            "$ref": "#/components/schemas/GuestHomeReviewsDto"
+          },
+          "store": {
+            "$ref": "#/components/schemas/GuestHomeStoreDto"
+          },
+          "storefront": {
+            "additionalProperties": true,
+            "description": "The public guest page slice (theme, cover, announcement, contact, links, …).",
+            "type": "object"
+          }
+        },
+        "required": [
+          "businessHours",
+          "storefront",
+          "business",
+          "store",
+          "ordering",
+          "home",
+          "reviews"
+        ],
+        "type": "object"
+      },
+      "GuestHomeReviewsDto": {
+        "properties": {
+          "dishRatings": {
+            "description": "Dish ratings show on the menu (only when `public`).",
+            "type": "boolean"
+          },
+          "public": {
+            "description": "Verified visit reviews are public (`/<slug>/reviews`).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "public",
+          "dishRatings"
+        ],
+        "type": "object"
+      },
+      "GuestHomeStoreDto": {
+        "properties": {
+          "closesAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hoursConfigured": {
+            "type": "boolean"
+          },
+          "isOpen": {
+            "type": "boolean"
+          },
+          "nextOpenAt": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "nextOpenAt",
+          "closesAt",
+          "isOpen",
+          "hoursConfigured"
+        ],
+        "type": "object"
+      },
+      "GuestHomeViewDto": {
+        "properties": {
+          "actions": {
+            "description": "The home's actions in page order: available and not hidden by the owner.",
+            "items": {
+              "enum": [
+                "order",
+                "menu",
+                "book",
+                "reviews",
+                "call",
+                "directions"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "landing": {
+            "description": "What `/<slug>` opens now: the ordering page, or this home.",
+            "enum": [
+              "home",
+              "order"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "landing",
+          "actions"
+        ],
+        "type": "object"
+      },
       "GuestPrivacyBusinessDto": {
         "properties": {
           "locality": {
@@ -33570,6 +33755,40 @@
         },
         "type": "object"
       },
+      "StorefrontHomeDto": {
+        "properties": {
+          "hidden": {
+            "description": "Home actions to hide.",
+            "items": {
+              "enum": [
+                "order",
+                "menu",
+                "book",
+                "reviews",
+                "call",
+                "directions"
+              ],
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "landing": {
+            "description": "`auto` = the ordering page when online ordering is on, else the home.",
+            "enum": [
+              "auto",
+              "home",
+              "order"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "landing",
+          "hidden"
+        ],
+        "type": "object"
+      },
       "StorefrontLanguagesDto": {
         "properties": {
           "default": {
@@ -33662,6 +33881,23 @@
         ],
         "type": "object"
       },
+      "StorefrontReviewsDto": {
+        "properties": {
+          "dishReviews": {
+            "description": "With `public`, show dish ratings on the menu too.",
+            "type": "boolean"
+          },
+          "public": {
+            "description": "Show verified visit reviews publicly (off by default).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "public",
+          "dishReviews"
+        ],
+        "type": "object"
+      },
       "StorefrontSettingsResponseDto": {
         "properties": {
           "derived": {
@@ -33722,6 +33958,9 @@
           "featured": {
             "$ref": "#/components/schemas/StorefrontFeaturedDto"
           },
+          "home": {
+            "$ref": "#/components/schemas/StorefrontHomeDto"
+          },
           "languages": {
             "$ref": "#/components/schemas/StorefrontLanguagesDto"
           },
@@ -33730,6 +33969,9 @@
               "$ref": "#/components/schemas/StorefrontLinkDto"
             },
             "type": "array"
+          },
+          "reviews": {
+            "$ref": "#/components/schemas/StorefrontReviewsDto"
           },
           "social": {
             "$ref": "#/components/schemas/StorefrontSocialDto"
@@ -33751,7 +33993,9 @@
           "links",
           "featured",
           "surfaces",
-          "languages"
+          "languages",
+          "home",
+          "reviews"
         ],
         "type": "object"
       },
@@ -39229,6 +39473,14 @@
           "featured": {
             "$ref": "#/components/schemas/StorefrontFeaturedDto"
           },
+          "home": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontHomeDto"
+              }
+            ],
+            "description": "CX1: the business home and what `/<slug>` opens."
+          },
           "languages": {
             "allOf": [
               {
@@ -39242,6 +39494,14 @@
               "$ref": "#/components/schemas/StorefrontLinkDto"
             },
             "type": "array"
+          },
+          "reviews": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontReviewsDto"
+              }
+            ],
+            "description": "CX1: public reviews."
           },
           "social": {
             "$ref": "#/components/schemas/StorefrontSocialDto"
@@ -70117,6 +70377,90 @@
         ]
       }
     },
+    "/api/v1/public/business/{slug}/home": {
+      "get": {
+        "operationId": "GuestStorefrontController_home",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestHomeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GuestStorefront"
+        ]
+      }
+    },
+    "/api/v1/public/business/{slug}/item/{itemId}": {
+      "get": {
+        "operationId": "GuestStorefrontController_item",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "GuestStorefront"
+        ]
+      }
+    },
+    "/api/v1/public/business/{slug}/menu": {
+      "get": {
+        "operationId": "GuestStorefrontController_menu",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "GuestStorefront"
+        ]
+      }
+    },
     "/api/v1/public/business/{slug}/privacy": {
       "get": {
         "operationId": "BusinessPrivacyController_guestNotice",
@@ -70144,6 +70488,29 @@
         },
         "tags": [
           "BusinessPrivacy"
+        ]
+      }
+    },
+    "/api/v1/public/delivery/track/{token}": {
+      "get": {
+        "operationId": "DeliveryPublicController_trackDelivery",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "DeliveryPublic"
         ]
       }
     },
@@ -70712,6 +71079,36 @@
         },
         "tags": [
           "Unsubscribe"
+        ]
+      }
+    },
+    "/api/v1/public/waitlist/{token}": {
+      "get": {
+        "operationId": "WaitlistPublicController_trackPosition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitlistTrackDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "WaitlistPublic"
         ]
       }
     },

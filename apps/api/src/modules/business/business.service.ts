@@ -72,6 +72,7 @@ import {
   AuditLogService,
   accessCacheKeys,
   bumpBusinessContextVersion,
+  generateBusinessSlug,
   invalidateBusinessAccess,
   invalidateBusinessFeatureCache,
   loadCachedMembership,
@@ -1060,21 +1061,9 @@ export class BusinessService {
     await invalidateBusinessFeatureCache(this.cacheManager, businessId);
   }
 
-  private async generateSlug(name: string): Promise<string> {
-    const baseSlug = name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
-
-    let slug = baseSlug;
-    let counter = 1;
-
-    while (await this.prisma.restaurant.findUnique({ where: { slug } })) {
-      slug = `${baseSlug}-${counter}`;
-      counter++;
-    }
-
-    return slug;
+  /** A free, non-reserved slug from the name (`generateBusinessSlug`). */
+  private generateSlug(name: string): Promise<string> {
+    return generateBusinessSlug(this.prisma, name);
   }
 
   /** The business's own plan tier (the one resolver, BE-PA-11). */

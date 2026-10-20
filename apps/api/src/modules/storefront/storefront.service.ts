@@ -19,6 +19,7 @@ import {
   normaliseExternalUrl,
   normaliseSocialLink,
   resolveBusinessPalette,
+  resolveStorefrontHome,
   resolveStorefrontLanguages,
   resolveStorefrontSettings,
   resolveTextTranslations,
@@ -89,6 +90,8 @@ const TOP_LEVEL_KEYS = [
   'surfaces',
   'aboutTranslations',
   'languages',
+  'home',
+  'reviews',
 ] as const satisfies readonly (keyof StorefrontSettings)[];
 
 function linkError(
@@ -523,6 +526,18 @@ export class StorefrontService {
       patch.languages = resolveStorefrontLanguages(dto.languages);
     }
 
+    if (dto.home) {
+      // The DTO checked the vocabulary; this keeps page order and drops repeats.
+      patch.home = resolveStorefrontHome(dto.home);
+    }
+
+    if (dto.reviews) {
+      patch.reviews = {
+        public: dto.reviews.public,
+        dishReviews: dto.reviews.dishReviews,
+      };
+    }
+
     return patch;
   }
 
@@ -611,6 +626,8 @@ export class StorefrontService {
           offered: [...s.languages.offered],
           default: s.languages.default,
         },
+        home: { landing: s.home.landing, hidden: [...s.home.hidden] },
+        reviews: { ...s.reviews },
       },
       version: settingsVersionOf(settings, 'storefront'),
       derived: {

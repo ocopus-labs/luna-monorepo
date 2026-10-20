@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 786,
+  "routeCount": 791,
   "routes": [
     {
       "method": "GET",
@@ -18863,6 +18863,99 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/public/business/:slug/home",
+      "routePath": "/public/business/:slug/home",
+      "controller": "GuestStorefrontController",
+      "handler": "home",
+      "file": "src/modules/customer-order/guest-storefront.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 5,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 300
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/business/:slug/item/:itemId",
+      "routePath": "/public/business/:slug/item/:itemId",
+      "controller": "GuestStorefrontController",
+      "handler": "item",
+      "file": "src/modules/customer-order/guest-storefront.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 5,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 300
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/business/:slug/menu",
+      "routePath": "/public/business/:slug/menu",
+      "controller": "GuestStorefrontController",
+      "handler": "menu",
+      "file": "src/modules/customer-order/guest-storefront.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 5,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 300
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/public/business/:slug/privacy",
       "routePath": "/public/business/:slug/privacy",
       "controller": "BusinessPrivacyController",
@@ -18886,6 +18979,37 @@
         "medium": {
           "ttl": 60000,
           "limit": 30
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/delivery/track/:token",
+      "routePath": "/public/delivery/track/:token",
+      "controller": "DeliveryPublicController",
+      "handler": "trackDelivery",
+      "file": "src/modules/delivery/delivery-tracking.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 3,
+          "getTracker": "ip+route-param"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 600
         }
       },
       "skipThrottle": false,
@@ -19367,6 +19491,37 @@
         "medium": {
           "ttl": 60000,
           "limit": 10
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/waitlist/:token",
+      "routePath": "/public/waitlist/:token",
+      "controller": "WaitlistPublicController",
+      "handler": "trackPosition",
+      "file": "src/modules/waitlist/waitlist.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 3,
+          "getTracker": "ip+route-param"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 600
         }
       },
       "skipThrottle": false,

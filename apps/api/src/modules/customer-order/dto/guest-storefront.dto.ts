@@ -1,0 +1,81 @@
+import { ApiProperty } from '@nestjs/swagger';
+import {
+  BUSINESS_PALETTES,
+  STOREFRONT_HOME_ACTIONS,
+  type BusinessPalette,
+  type StorefrontHomeAction,
+} from '@ocopus/domain';
+
+/*
+ * `GET public/business/:slug/home` (consumer-pages-plan v2, CX1). The
+ * business, store and home parts are typed here; `storefront` is the same
+ * public slice the online config carries (client-core parses it with
+ * `parsePublicStorefront`), and `businessHours` the stored weekly hours.
+ */
+
+export class GuestHomeBusinessDto {
+  id: string;
+  name: string;
+  slug: string;
+  type: string;
+  @ApiProperty({ type: String, nullable: true })
+  logo: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  description: string | null;
+  currency: string;
+  /** IANA zone of the outlet. */
+  timezone: string;
+  @ApiProperty({ enum: BUSINESS_PALETTES })
+  palette: BusinessPalette;
+}
+
+/** Open / closed / opens-at, computed on the outlet's clock. */
+export class GuestHomeStoreDto {
+  isOpen: boolean;
+  @ApiProperty({ type: String, nullable: true })
+  nextOpenAt: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  closesAt: string | null;
+  hoursConfigured: boolean;
+}
+
+/** What the business takes online, enough for the home to offer it. */
+export class GuestHomeOrderingDto {
+  enabled: boolean;
+  acceptsDelivery: boolean;
+  acceptsTakeaway: boolean;
+}
+
+export class GuestHomeViewDto {
+  /** What `/<slug>` opens now: the ordering page, or this home. */
+  @ApiProperty({ enum: ['home', 'order'] })
+  landing: 'home' | 'order';
+  /** The home's actions in page order: available and not hidden by the owner. */
+  @ApiProperty({ enum: STOREFRONT_HOME_ACTIONS, isArray: true })
+  actions: StorefrontHomeAction[];
+}
+
+export class GuestHomeReviewsDto {
+  /** Verified visit reviews are public (`/<slug>/reviews`). */
+  public: boolean;
+  /** Dish ratings show on the menu (only when `public`). */
+  dishRatings: boolean;
+}
+
+export class GuestHomeResponseDto {
+  business: GuestHomeBusinessDto;
+  store: GuestHomeStoreDto;
+  ordering: GuestHomeOrderingDto;
+  home: GuestHomeViewDto;
+  reviews: GuestHomeReviewsDto;
+  /** Weekly hours for the info block; null when hidden or never set. */
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    nullable: true,
+  })
+  businessHours: Record<string, unknown> | null;
+  /** The public guest page slice (theme, cover, announcement, contact, links, …). */
+  @ApiProperty({ type: 'object', additionalProperties: true })
+  storefront: Record<string, unknown>;
+}

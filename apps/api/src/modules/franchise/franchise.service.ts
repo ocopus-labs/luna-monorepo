@@ -25,6 +25,7 @@ import {
 } from './dto';
 import { USER_ROLES, getRolePermissions } from 'src/lib/auth/roles.constants';
 import {
+  generateBusinessSlug,
   invalidateBusinessAccess,
   invalidateFranchiseAccess,
   mergeMoney,
@@ -1130,20 +1131,8 @@ export class FranchiseService {
     return slug;
   }
 
-  private async generateBusinessSlug(name: string): Promise<string> {
-    const baseSlug = name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
-
-    let slug = baseSlug;
-    let counter = 1;
-
-    while (await this.prisma.restaurant.findUnique({ where: { slug } })) {
-      slug = `${baseSlug}-${counter}`;
-      counter++;
-    }
-
-    return slug;
+  /** A free, non-reserved slug from the name (`generateBusinessSlug`). */
+  private generateBusinessSlug(name: string): Promise<string> {
+    return generateBusinessSlug(this.prisma, name);
   }
 }

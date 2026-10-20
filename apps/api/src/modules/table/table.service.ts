@@ -23,6 +23,7 @@ import {
   HOLDING_RESERVATION_STATUSES,
   USER_ROLES,
   getRoleRank,
+  isReservedTableNumber,
   SEATABLE_TABLE_STATUSES,
   boxOutsideCanvas,
   defaultTableSize,
@@ -32,6 +33,20 @@ import {
 } from '@ocopus/domain';
 import { AuditLogService, businessToday } from 'src/lib/common';
 import { openText } from 'src/lib/crypto';
+
+/**
+ * A table number that reads as a guest page word (`/<slug>/menu`) would
+ * shadow that page in the table's short link (consumer-pages-plan v2 §5.3).
+ */
+function assertTableNumberAllowed(tableNumber: string): void {
+  if (isReservedTableNumber(tableNumber)) {
+    throw new BadRequestException({
+      code: 'TABLE_NUMBER_RESERVED',
+      message: `"${tableNumber}" is used by the guest pages. Pick another table number.`,
+      details: { tableNumber },
+    });
+  }
+}
 
 /**
  * A table's included reservations with the guest contact decrypted and the
@@ -150,6 +165,7 @@ export class TableService {
     dto: CreateTableDto,
     userId: string,
   ): Promise<Table> {
+    assertTableNumberAllowed(dto.tableNumber);
     // Check for duplicate table number
     const existing = await this.prisma.table.findUnique({
       where: {
@@ -468,6 +484,7 @@ export class TableService {
 
     // Check for duplicate table number if being changed
     if (dto.tableNumber && dto.tableNumber !== existing.tableNumber) {
+      assertTableNumberAllowed(dto.tableNumber);
       const duplicate = await this.findByTableNumber(
         restaurantId,
         dto.tableNumber,

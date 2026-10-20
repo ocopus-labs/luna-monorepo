@@ -52,6 +52,18 @@ describe('fromGuestPath: the reroute table on the guest host', () => {
     ['/cafe-one/T%201', '/order/cafe-one/T%201'],
     ['/cafe-one/T1/checkout', '/order/cafe-one/T1/checkout'],
     ['/track/abc_DEF-123', '/order/track/abc_DEF-123'],
+    // Customer app pages of a business (consumer-pages-plan v2 §5.3, CX1).
+    ['/cafe-one/home', '/order-online/cafe-one/home'],
+    ['/cafe-one/order', '/order-online/cafe-one/order'],
+    ['/cafe-one/menu', '/order-online/cafe-one/menu'],
+    ['/cafe-one/reviews', '/order-online/cafe-one/reviews'],
+    ['/cafe-one/book', '/order-online/cafe-one/book'],
+    ['/cafe-one/cart', '/order-online/cafe-one/cart'],
+    ['/cafe-one/i/item-42', '/order-online/cafe-one/i/item-42'],
+    // Token short links: rider, waitlist, booking.
+    ['/r/RiderTok_1', '/rider/RiderTok_1'],
+    ['/w/WaitTok-2', '/waitlist/track/WaitTok-2'],
+    ['/b/BookTok3', '/booking/BookTok3'],
   ])('%s → %s', (path, route) => {
     expect(fromGuestPath(path)).toBe(route);
   });
@@ -75,6 +87,23 @@ describe('fromGuestPath: the reroute table on the guest host', () => {
     ['/cafe-one/T1/receipt'],
     ['/cafe-one/file.txt'],
     ['/track/a/b'],
+    // The customer app's own pages are never a business.
+    ['/account'],
+    ['/account/orders'],
+    ['/hub'],
+    ['/rider/tok'],
+    ['/booking/tok'],
+    ['/waitlist/track/tok'],
+    // A token link needs exactly one token.
+    ['/r'],
+    ['/w/a/b'],
+    ['/b/'],
+    // The dish page needs an id, and only one.
+    ['/cafe-one/i'],
+    ['/cafe-one/i/x/y'],
+    ['/cafe-one/i/photo.jpg'],
+    // A page word never takes a table's checkout.
+    ['/cafe-one/menu/checkout'],
   ])('%s is not rewritten', (path) => {
     expect(fromGuestPath(path)).toBeNull();
   });
@@ -89,6 +118,12 @@ describe('toGuestPath: links handed out on the guest host', () => {
     ['/order/cafe-one/T1/checkout?t=tok', '/cafe-one/T1/checkout?t=tok'],
     ['/order/track/abc?placed=1', '/track/abc?placed=1'],
     ['/order/track/abc#pay', '/track/abc#pay'],
+    ['/order-online/cafe-one/menu', '/cafe-one/menu'],
+    ['/order-online/cafe-one/home?x=1', '/cafe-one/home?x=1'],
+    ['/order-online/cafe-one/i/item-42', '/cafe-one/i/item-42'],
+    ['/rider/tok', '/r/tok'],
+    ['/waitlist/track/tok', '/w/tok'],
+    ['/booking/tok', '/b/tok'],
   ])('%s → %s', (path, short) => {
     expect(toGuestPath(path)).toBe(short);
     // Every short link routes back to exactly the page it came from.
@@ -100,10 +135,17 @@ describe('toGuestPath: links handed out on the guest host', () => {
     // A table called "checkout" or "account" would collide with the online pages.
     ['/order/cafe-one/checkout?t=x'],
     ['/order/cafe-one/account'],
+    // …and so would tables named like the customer app's pages.
+    ['/order/cafe-one/menu'],
+    ['/order/cafe-one/i'],
+    ['/order/cafe-one/home/checkout'],
     // Business slugs that are guest-host prefixes keep the long form.
     ['/order-online/track'],
     ['/order-online/privacy/checkout'],
     ['/order/t/T1'],
+    ['/order-online/account'],
+    ['/order-online/r/menu'],
+    ['/order-online/hub/i/x'],
     // Not a guest page.
     ['/dashboard'],
     ['/privacy/cafe-one'],
@@ -203,5 +245,18 @@ describe('guest env (PR D1)', () => {
     expect(() =>
       validateEnv({ GUEST_REDIRECT: 'yes' }, { production: false, dev: true }),
     ).toThrow();
+  });
+});
+
+describe('guest path words come from @ocopus/domain (CX1)', () => {
+  it('every reserved business slug keeps the long form; every page word is not a table', async () => {
+    const { GUEST_RESERVED_SEGMENTS, GUEST_BUSINESS_PAGES } =
+      await import('@ocopus/domain/browser');
+    for (const seg of GUEST_RESERVED_SEGMENTS) {
+      expect(toGuestPath(`/order-online/${seg}`)).toBe(`/order-online/${seg}`);
+    }
+    for (const page of GUEST_BUSINESS_PAGES) {
+      expect(toGuestPath(`/order/cafe-one/${page}`)).toBe(`/order/cafe-one/${page}`);
+    }
   });
 });

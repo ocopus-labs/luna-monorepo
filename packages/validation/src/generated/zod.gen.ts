@@ -4028,6 +4028,63 @@ export const zGuestBillDto = z.object({
     trackingToken: z.string()
 });
 
+export const zGuestHomeBusinessDto = z.object({
+    currency: z.string(),
+    description: z.string().nullable(),
+    id: z.string(),
+    logo: z.string().nullable(),
+    name: z.string(),
+    palette: z.enum([
+        'luna',
+        'ledger',
+        'graphite',
+        'stone'
+    ]),
+    slug: z.string(),
+    timezone: z.string(),
+    type: z.string()
+});
+
+export const zGuestHomeOrderingDto = z.object({
+    acceptsDelivery: z.boolean(),
+    acceptsTakeaway: z.boolean(),
+    enabled: z.boolean()
+});
+
+export const zGuestHomeReviewsDto = z.object({
+    dishRatings: z.boolean(),
+    public: z.boolean()
+});
+
+export const zGuestHomeStoreDto = z.object({
+    closesAt: z.string().nullable(),
+    hoursConfigured: z.boolean(),
+    isOpen: z.boolean(),
+    nextOpenAt: z.string().nullable()
+});
+
+export const zGuestHomeViewDto = z.object({
+    actions: z.array(z.enum([
+        'order',
+        'menu',
+        'book',
+        'reviews',
+        'call',
+        'directions'
+    ])),
+    landing: z.enum(['home', 'order'])
+});
+
+export const zGuestHomeResponseDto = z.object({
+    business: zGuestHomeBusinessDto,
+    businessHours: z.record(z.string(), z.unknown()).nullable(),
+    home: zGuestHomeViewDto,
+    ordering: zGuestHomeOrderingDto,
+    reviews: zGuestHomeReviewsDto,
+    store: zGuestHomeStoreDto,
+    storefront: z.record(z.string(), z.unknown())
+});
+
 export const zGuestPrivacyBusinessDto = z.object({
     locality: z.string().nullable(),
     name: z.string(),
@@ -9007,6 +9064,22 @@ export const zStorefrontFeaturedDto = z.object({
     titleTranslations: zStorefrontFeaturedTitleTranslationsDto.optional()
 });
 
+export const zStorefrontHomeDto = z.object({
+    hidden: z.array(z.enum([
+        'order',
+        'menu',
+        'book',
+        'reviews',
+        'call',
+        'directions'
+    ])),
+    landing: z.enum([
+        'auto',
+        'home',
+        'order'
+    ])
+});
+
 export const zStorefrontLanguagesDto = z.object({
     default: z.enum([
         'en',
@@ -9102,6 +9175,11 @@ export const zStorefrontPolicyDto = z.object({
     poweredByRemovable: z.boolean()
 });
 
+export const zStorefrontReviewsDto = z.object({
+    dishReviews: z.boolean(),
+    public: z.boolean()
+});
+
 export const zStorefrontSocialDto = z.object({
     facebook: z.string().nullish(),
     googleReviews: z.string().nullish(),
@@ -9159,8 +9237,10 @@ export const zStorefrontSettingsViewDto = z.object({
     contactVisibility: zStorefrontContactVisibilityDto,
     cover: zStorefrontCoverDto,
     featured: zStorefrontFeaturedDto,
+    home: zStorefrontHomeDto,
     languages: zStorefrontLanguagesDto,
     links: z.array(zStorefrontLinkDto),
+    reviews: zStorefrontReviewsDto,
     social: zStorefrontSocialDto,
     surfaces: zStorefrontSurfacesDto,
     theme: zStorefrontThemeDto
@@ -10924,8 +11004,10 @@ export const zUpdateStorefrontSettingsDto = z.object({
     cover: zStorefrontCoverDto.optional(),
     expectedVersion: z.number().gte(0).optional(),
     featured: zStorefrontFeaturedDto.optional(),
+    home: zStorefrontHomeDto.optional(),
     languages: zStorefrontLanguagesDto.optional(),
     links: z.array(zStorefrontLinkDto).optional(),
+    reviews: zStorefrontReviewsDto.optional(),
     social: zStorefrontSocialDto.optional(),
     surfaces: zStorefrontSurfacesDto.optional(),
     theme: zStorefrontThemeDto.optional()
@@ -17133,11 +17215,30 @@ export const zPublicPrivacyRequestControllerVerifyPath = z.object({
 
 export const zPublicPrivacyRequestControllerVerifyResponse = zPrivacyRequestVerifiedDto;
 
+export const zGuestStorefrontControllerHomePath = z.object({
+    slug: z.string()
+});
+
+export const zGuestStorefrontControllerHomeResponse = zGuestHomeResponseDto;
+
+export const zGuestStorefrontControllerItemPath = z.object({
+    slug: z.string(),
+    itemId: z.string()
+});
+
+export const zGuestStorefrontControllerMenuPath = z.object({
+    slug: z.string()
+});
+
 export const zBusinessPrivacyControllerGuestNoticePath = z.object({
     slug: z.string()
 });
 
 export const zBusinessPrivacyControllerGuestNoticeResponse = zGuestPrivacyResponseDto;
+
+export const zDeliveryPublicControllerTrackDeliveryPath = z.object({
+    token: z.string()
+});
 
 export const zCustomerOrderControllerCreatePaymentCheckoutBody = zCreatePaymentCheckoutDto;
 
@@ -17248,6 +17349,12 @@ export const zUnsubscribeControllerUnsubscribePath = z.object({
 });
 
 export const zUnsubscribeControllerUnsubscribeResponse = zUnsubscribeResultDto;
+
+export const zWaitlistPublicControllerTrackPositionPath = z.object({
+    token: z.string()
+});
+
+export const zWaitlistPublicControllerTrackPositionResponse = zWaitlistTrackDto;
 
 export const zPushControllerConfigResponse = zPushConfigResponseDto;
 

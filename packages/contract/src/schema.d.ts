@@ -10014,6 +10014,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/business/{slug}/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GuestStorefrontController_home"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/business/{slug}/item/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GuestStorefrontController_item"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/business/{slug}/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GuestStorefrontController_menu"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/business/{slug}/privacy": {
         parameters: {
             query?: never;
@@ -10022,6 +10070,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["BusinessPrivacyController_guestNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/delivery/track/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DeliveryPublicController_trackDelivery"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10289,6 +10353,22 @@ export interface paths {
         get: operations["UnsubscribeController_view"];
         put?: never;
         post: operations["UnsubscribeController_unsubscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/waitlist/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WaitlistPublicController_trackPosition"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -16202,6 +16282,60 @@ export interface components {
             currency: string;
             trackingToken: string;
         };
+        GuestHomeBusinessDto: {
+            currency: string;
+            description: string | null;
+            id: string;
+            logo: string | null;
+            name: string;
+            /** @enum {string} */
+            palette: "luna" | "ledger" | "graphite" | "stone";
+            slug: string;
+            /** @description IANA zone of the outlet. */
+            timezone: string;
+            type: string;
+        };
+        GuestHomeOrderingDto: {
+            acceptsDelivery: boolean;
+            acceptsTakeaway: boolean;
+            enabled: boolean;
+        };
+        GuestHomeResponseDto: {
+            business: components["schemas"]["GuestHomeBusinessDto"];
+            /** @description Weekly hours for the info block; null when hidden or never set. */
+            businessHours: {
+                [key: string]: unknown;
+            } | null;
+            home: components["schemas"]["GuestHomeViewDto"];
+            ordering: components["schemas"]["GuestHomeOrderingDto"];
+            reviews: components["schemas"]["GuestHomeReviewsDto"];
+            store: components["schemas"]["GuestHomeStoreDto"];
+            /** @description The public guest page slice (theme, cover, announcement, contact, links, …). */
+            storefront: {
+                [key: string]: unknown;
+            };
+        };
+        GuestHomeReviewsDto: {
+            /** @description Dish ratings show on the menu (only when `public`). */
+            dishRatings: boolean;
+            /** @description Verified visit reviews are public (`/<slug>/reviews`). */
+            public: boolean;
+        };
+        GuestHomeStoreDto: {
+            closesAt: string | null;
+            hoursConfigured: boolean;
+            isOpen: boolean;
+            nextOpenAt: string | null;
+        };
+        GuestHomeViewDto: {
+            /** @description The home's actions in page order: available and not hidden by the owner. */
+            actions: ("order" | "menu" | "book" | "reviews" | "call" | "directions")[];
+            /**
+             * @description What `/<slug>` opens now: the ordering page, or this home.
+             * @enum {string}
+             */
+            landing: "home" | "order";
+        };
         GuestPrivacyBusinessDto: {
             /** @description "City, State" when the address has them; null otherwise. */
             locality: string | null;
@@ -21002,6 +21136,15 @@ export interface components {
             hi?: string;
             mr?: string;
         };
+        StorefrontHomeDto: {
+            /** @description Home actions to hide. */
+            hidden: ("order" | "menu" | "book" | "reviews" | "call" | "directions")[];
+            /**
+             * @description `auto` = the ordering page when online ordering is on, else the home.
+             * @enum {string}
+             */
+            landing: "auto" | "home" | "order";
+        };
         StorefrontLanguagesDto: {
             /** @enum {string} */
             default: "en" | "hi" | "mr";
@@ -21025,6 +21168,12 @@ export interface components {
             /** @description Whether this business may turn it off (not sold yet: always false). */
             poweredByRemovable: boolean;
         };
+        StorefrontReviewsDto: {
+            /** @description With `public`, show dish ratings on the menu too. */
+            dishReviews: boolean;
+            /** @description Show verified visit reviews publicly (off by default). */
+            public: boolean;
+        };
         StorefrontSettingsResponseDto: {
             derived: components["schemas"]["StorefrontDerivedDto"];
             policy: components["schemas"]["StorefrontPolicyDto"];
@@ -21041,8 +21190,10 @@ export interface components {
             contactVisibility: components["schemas"]["StorefrontContactVisibilityDto"];
             cover: components["schemas"]["StorefrontCoverDto"];
             featured: components["schemas"]["StorefrontFeaturedDto"];
+            home: components["schemas"]["StorefrontHomeDto"];
             languages: components["schemas"]["StorefrontLanguagesDto"];
             links: components["schemas"]["StorefrontLinkDto"][];
+            reviews: components["schemas"]["StorefrontReviewsDto"];
             social: components["schemas"]["StorefrontSocialDto"];
             surfaces: components["schemas"]["StorefrontSurfacesDto"];
             theme: components["schemas"]["StorefrontThemeDto"];
@@ -22782,9 +22933,13 @@ export interface components {
             /** @description The section version the form loaded (409 `SETTINGS_CONFLICT` if it moved). */
             expectedVersion?: number;
             featured?: components["schemas"]["StorefrontFeaturedDto"];
+            /** @description CX1: the business home and what `/<slug>` opens. */
+            home?: components["schemas"]["StorefrontHomeDto"];
             /** @description i18n PR 4: the guest languages. */
             languages?: components["schemas"]["StorefrontLanguagesDto"];
             links?: components["schemas"]["StorefrontLinkDto"][];
+            /** @description CX1: public reviews. */
+            reviews?: components["schemas"]["StorefrontReviewsDto"];
             social?: components["schemas"]["StorefrontSocialDto"];
             surfaces?: components["schemas"]["StorefrontSurfacesDto"];
             theme?: components["schemas"]["StorefrontThemeDto"];
@@ -40077,6 +40232,66 @@ export interface operations {
             };
         };
     };
+    GuestStorefrontController_home: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestHomeResponseDto"];
+                };
+            };
+        };
+    };
+    GuestStorefrontController_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GuestStorefrontController_menu: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     BusinessPrivacyController_guestNotice: {
         parameters: {
             query?: never;
@@ -40095,6 +40310,25 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GuestPrivacyResponseDto"];
                 };
+            };
+        };
+    };
+    DeliveryPublicController_trackDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -40459,6 +40693,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnsubscribeResultDto"];
+                };
+            };
+        };
+    };
+    WaitlistPublicController_trackPosition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitlistTrackDto"];
                 };
             };
         };
