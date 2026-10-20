@@ -251,6 +251,7 @@ export class TableController {
       id,
       dto,
       session.user.id,
+      member.role,
     );
 
     return {
@@ -305,6 +306,7 @@ export class TableController {
       businessId,
       id,
       session.user.id,
+      { role: member.role, confirmUnpaid: dto.confirmUnpaid === true },
     );
 
     return {

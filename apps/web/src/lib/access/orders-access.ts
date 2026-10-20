@@ -32,6 +32,8 @@ export function ordersAccess(context: BusinessContext, set: UiCapabilitySet): Or
     // sends them (BE-ORD-09 strips them for STAFF).
     revenue: canSeeRevenue(role),
     changeStatus: allowed('orders.status'),
+    // QA P0-1: the server lets only MANAGER+ close an unpaid bill.
+    closeUnpaid: allowed('orders.status') && MANAGER_PLUS.has(role),
     // STAFF and up may accept (the route's roles, so never ACCOUNTANT); which
     // orders a role decides is per order: `canDecidePendingOrder` (BE-QR-04,
     // table-QR dine-in STAFF+, online MANAGER+).

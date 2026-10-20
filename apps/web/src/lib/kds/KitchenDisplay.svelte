@@ -112,8 +112,10 @@
    * screen, dark by default. Tickets fill fixed-width columns top to bottom,
    * then sideways, sorted by priority then age (ORD-FR-55). A tap on an item
    * steps it forward; Back and Served are on a long press or the item's ⋯.
-   * Complete waits three seconds with Undo before anything is sent, because
-   * the server can't reopen a completed order (decision 2026-10-07). Only
+   * Complete waits three seconds with Undo before anything is sent (decision
+   * 2026-10-07). Complete means the food is out ("kitchen done", `serving`),
+   * never that the order is closed: an unpaid bill stays open on the till and
+   * its table stays seated until it is paid (QA P0-1). Only
    * accepted orders reach the kitchen (Q53). Live through the shared orders
    * room; polls every 10 s while disconnected (ORD-FR-18).
    */
@@ -486,11 +488,12 @@
       setTimeout(async () => {
         timers.delete(o.id);
         if (kdsOffline && offlineOutbox.runtime) {
-          // Offline the kitchen marks it ready; the till completes it.
+          // Offline too the kitchen marks it done (served); the till takes
+          // the money, and paying in full closes it.
           try {
             if (await adoptTicket(o.id)) {
               await offlineOutbox.capture(
-                { kind: 'order.status', payload: { orderId: o.id, status: 'ready' } },
+                { kind: 'order.status', payload: { orderId: o.id, status: 'serving' } },
                 { orderPending: true },
               );
             }
@@ -504,7 +507,9 @@
           return;
         }
         try {
-          await setOrderStatus(client, businessId, o.id, 'completed');
+          // Kitchen done, not closed (QA P0-1): a paid order closes on the
+          // server, an unpaid one stays open and payable.
+          await setOrderStatus(client, businessId, o.id, 'serving');
         } catch (e) {
           report(e, m.kds_couldnt_complete({ order: shortNumber(o) }));
         } finally {
@@ -628,7 +633,7 @@
       !station &&
       r.allReady &&
       access.complete &&
-      (canMoveOrder(o.status, 'completed') || o.status === 'preparing')
+      canMoveOrder(o.status, 'serving')
     ) {
       return { label: m.kds_complete(), variant: 'primary', run: () => complete(o) };
     }
@@ -695,23 +700,36 @@
       staleTime: 0,
     };
   });
-  const recentList = $derived(
-    (recent.data?.orders ?? []).filter(
-      (o) =>
-        o.completedAt &&
-        now.current - Date.parse(o.completedAt) <= KDS_RECENT_MINUTES * 60_000 &&
-        // An order of only ready-to-serve lines was never the kitchen's.
-        o.lines.some((l) => !l.readyToServe),
-    ),
-  );
+  /** When the kitchen was done with it: served (still open) or closed. */
+  const doneAt = (o: OrderView) => (o.status === 'serving' ? o.servedAt : o.completedAt);
+  const recentList = $derived.by(() => {
+    // Kitchen done but not paid yet (`serving`, still on the board's feed)
+    // and closed today, newest first; one row per order.
+    const seen = new Set<string>();
+    return [
+      ...(board ?? []).filter((o) => o.status === 'serving'),
+      ...(recent.data?.orders ?? []),
+    ]
+      .filter((o) => {
+        const at = doneAt(o);
+        if (!at || seen.has(o.id)) return false;
+        seen.add(o.id);
+        return (
+          now.current - Date.parse(at) <= KDS_RECENT_MINUTES * 60_000 &&
+          // An order of only ready-to-serve lines was never the kitchen's.
+          o.lines.some((l) => !l.readyToServe)
+        );
+      })
+      .sort((a, b) => Date.parse(doneAt(b) ?? '') - Date.parse(doneAt(a) ?? ''));
+  });
   // BE-ORD-08 Recall: an order completed in the last 10 minutes goes back
   // on the board as ready (food sent back, bumped by mistake). The 3 s Undo
   // before Complete still covers the instant mistake.
   const RECALL_MINUTES = 10;
-  const canRecall = (o: OrderView) =>
-    access.act &&
-    !!o.completedAt &&
-    now.current - Date.parse(o.completedAt) < RECALL_MINUTES * 60_000;
+  const canRecall = (o: OrderView) => {
+    const at = doneAt(o);
+    return access.act && !!at && now.current - Date.parse(at) < RECALL_MINUTES * 60_000;
+  };
   const recalling = new SvelteSet<string>();
   async function recall(o: OrderView) {
     if (recalling.has(o.id)) return;
@@ -1234,7 +1252,7 @@
                 <span class="text-sm text-muted-foreground"
                   >{m.kds_done_at({
                     place: placeLabel(o),
-                    time: timeLabel(o.completedAt, timezone),
+                    time: timeLabel(doneAt(o), timezone),
                   })}</span
                 >
               </span>

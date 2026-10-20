@@ -12,6 +12,11 @@ import {
   ORDER_TRANSITIONS,
   ageBand,
   canAddItems,
+  closeOutcome,
+  closesOnSettle,
+  hasBalanceDue,
+  isClosedOrderStatus,
+  TABLE_HOLDING_ORDER_STATUSES,
   canMoveItem,
   canMoveOrder,
   deriveOrderStatus,
@@ -58,7 +63,9 @@ describe('transition tables match the API (CI diff)', () => {
 describe('canMoveOrder / canMoveItem', () => {
   it('offers Complete only where the table allows it', () => {
     expect(canMoveOrder('preparing', 'completed')).toBe(true);
-    expect(canMoveOrder('preparing', 'serving')).toBe(false);
+    // Kitchen done (the KDS Complete) from any kitchen state (QA P0-1).
+    expect(canMoveOrder('preparing', 'serving')).toBe(true);
+    expect(canMoveOrder('active', 'serving')).toBe(true);
     expect(canMoveOrder('ready', 'completed')).toBe(true);
     expect(canMoveOrder('completed', 'ready')).toBe(false);
     expect(canMoveOrder('nonsense', 'ready')).toBe(false);
@@ -153,15 +160,43 @@ describe('ready to serve (no kitchen)', () => {
     expect(isKitchenLine({ status: 'ready', readyToServe: true })).toBe(false);
     expect(isKitchenLine({ status: 'cancelled' })).toBe(false);
   });
-  it('add-items is open on active orders and on orders the kitchen has nothing on', () => {
+  it('add-items is open on every accepted open order, cooking or not (QA P1-10)', () => {
     const rts = { status: 'ready', readyToServe: true };
     expect(canAddItems({ status: 'active', items: [{ status: 'preparing' }] })).toBe(true);
     expect(canAddItems({ status: 'ready', items: [rts] })).toBe(true);
     expect(canAddItems({ status: 'serving', items: [{ status: 'served', readyToServe: true }] })).toBe(true);
-    expect(canAddItems({ status: 'ready', items: [rts, { status: 'ready' }] })).toBe(false);
-    expect(canAddItems({ status: 'preparing', items: [{ status: 'preparing' }] })).toBe(false);
+    expect(canAddItems({ status: 'ready', items: [rts, { status: 'ready' }] })).toBe(true);
+    expect(canAddItems({ status: 'preparing', items: [{ status: 'preparing' }] })).toBe(true);
+    expect(canAddItems({ status: 'serving', items: [{ status: 'served' }] })).toBe(true);
     expect(canAddItems({ status: 'completed', items: [rts] })).toBe(false);
+    expect(canAddItems({ status: 'cancelled', items: [rts] })).toBe(false);
     expect(canAddItems({ status: 'pending_approval', items: [rts] })).toBe(false);
+  });
+});
+
+describe('kitchen done vs closed (QA P0-1)', () => {
+  it('a close with money due means kitchen done until the kitchen is done', () => {
+    expect(closeOutcome({ status: 'preparing', balanceDue: 120 })).toBe('kitchen_done');
+    expect(closeOutcome({ status: 'ready', balanceDue: '120.00' })).toBe('kitchen_done');
+    expect(closeOutcome({ status: 'serving', balanceDue: 120 })).toBe('unpaid');
+    expect(closeOutcome({ status: 'serving', balanceDue: 120, closeUnpaid: true })).toBe('close');
+    expect(closeOutcome({ status: 'serving', balanceDue: 0 })).toBe('close');
+    expect(closeOutcome({ status: 'active', balanceDue: 0.004 })).toBe('close');
+  });
+  it('a settled kitchen-done order closes; a paid order still cooking does not', () => {
+    expect(closesOnSettle({ status: 'serving', balanceDue: 0 })).toBe(true);
+    expect(closesOnSettle({ status: 'serving', balanceDue: 1 })).toBe(false);
+    expect(closesOnSettle({ status: 'preparing', balanceDue: 0 })).toBe(false);
+  });
+  it('only open orders hold a table', () => {
+    for (const s of ['pending_approval', 'active', 'preparing', 'ready', 'serving'])
+      expect(TABLE_HOLDING_ORDER_STATUSES).toContain(s);
+    for (const s of ['completed', 'cancelled', 'refunded']) {
+      expect(TABLE_HOLDING_ORDER_STATUSES).not.toContain(s);
+      expect(isClosedOrderStatus(s)).toBe(true);
+    }
+    expect(hasBalanceDue(null)).toBe(false);
+    expect(hasBalanceDue('0.01')).toBe(true);
   });
 });
 

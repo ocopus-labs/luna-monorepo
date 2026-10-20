@@ -160,12 +160,26 @@
   }
 
   // src/order-flow.ts
+  function hasBalanceDue(balanceDue) {
+    const n = Number(balanceDue ?? 0);
+    return Number.isFinite(n) && n > 4e-3;
+  }
+  function closeOutcome(order) {
+    if (!hasBalanceDue(order.balanceDue) || order.closeUnpaid === true) return "close";
+    return order.status === "serving" ? "unpaid" : "kitchen_done";
+  }
+  function closesOnSettle(order) {
+    return order.status === "serving" && !hasBalanceDue(order.balanceDue);
+  }
   function resolveReadyToServe(item, category) {
     const own = item?.requiresKitchen;
     if (typeof own === "boolean") return !own;
     const inherited = category?.requiresKitchen;
     if (typeof inherited === "boolean") return !inherited;
     return false;
+  }
+  function isKitchenLine(line) {
+    return line.readyToServe !== true && line.status !== "cancelled";
   }
 
   // src/pricing-tax-types.ts
@@ -804,10 +818,12 @@
     const fresh = priceLocalLines(p.items, offline.lineIds ?? [], ctx).filter(
       (i) => i.id && !known.has(i.id)
     );
-    return reprice(
-      { ...order, items: [...order.items, ...fresh], origin: withLines(order.origin, fresh, cmd.id) },
-      ctx
-    );
+    const items = [...order.items, ...fresh];
+    let status = order.status;
+    if ((status === "ready" || status === "serving") && fresh.some(isKitchenLine)) {
+      status = items.some((i) => isKitchenLine(i) && i.status !== "pending") ? "preparing" : "active";
+    }
+    return reprice({ ...order, status, items, origin: withLines(order.origin, fresh, cmd.id) }, ctx);
   }
   function withLines(origin, lines, commandId) {
     const next = {
@@ -857,12 +873,33 @@
     return reprice({ ...order, discountsApplied: [d] }, ctx);
   }
   function orderStatus(order, cmd) {
-    const next = str(cmd.payload.status);
+    const p = cmd.payload;
+    let next = str(p.status);
     if (!next || OFFLINE_ORDER_STATUS_RANK[next] === void 0) return order;
     if (isClosed(order.status)) return order;
+    if (next === "completed") {
+      const outcome = closeOutcome({
+        status: order.status,
+        balanceDue: order.balanceDue,
+        closeUnpaid: p.closeUnpaid === true
+      });
+      if (outcome === "unpaid") return order;
+      if (outcome === "kitchen_done") next = "serving";
+    } else if (next === "serving" && !hasBalanceDue(order.balanceDue)) {
+      next = "completed";
+    }
     const have = OFFLINE_ORDER_STATUS_RANK[order.status] ?? 0;
     if (next !== "cancelled" && OFFLINE_ORDER_STATUS_RANK[next] <= have) return order;
-    return { ...order, status: next };
+    const kitchenDone = str(p.status) === "serving" || next === "serving";
+    return {
+      ...order,
+      status: next,
+      // Kitchen done serves every live line; a close serves only what was ready
+      // (never a line the kitchen didn't make, QA P2-4).
+      items: next === "cancelled" ? order.items : order.items.map(
+        (i) => i.status === "cancelled" || i.status === "served" ? i : kitchenDone || i.status === "ready" ? { ...i, status: "served" } : i
+      )
+    };
   }
   function itemStatus(order, cmd) {
     const p = cmd.payload;
@@ -887,11 +924,12 @@
     const offline = cmd.payload.offline ?? {};
     const id = offline.paymentId?.toLowerCase() ?? cmd.id;
     if (order.paymentIds.includes(id)) return order;
-    return settle({
+    const settled = settle({
       ...order,
       amountPaid: round22(order.amountPaid + amount),
       paymentIds: [...order.paymentIds, id]
     });
+    return closesOnSettle(settled) ? { ...settled, status: "completed" } : settled;
   }
   function transfer(order, cmd) {
     if (isClosed(order.status)) return order;

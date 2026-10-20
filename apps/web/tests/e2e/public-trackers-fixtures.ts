@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { API_URL, BASE_URL } from './support';
 import { owner, type Owner } from './catalog-fixtures';
-import { accept, orderStatus } from './orders-fixtures';
+import { accept, orderStatus, orderTotal, payCash } from './orders-fixtures';
 
 /**
  * The customer trackers through the real API (public-display-tracking-brief
@@ -86,6 +86,9 @@ export async function moveTo(
   status: 'preparing' | 'ready' | 'completed',
 ): Promise<void> {
   await accept(host, order.id).catch(() => undefined);
+  // Collected = paid at the counter: an unpaid order only closes when it is
+  // paid (QA P0-1), so the counter takes the cash first.
+  if (status === 'completed') await payCash(host, order.id, await orderTotal(host, order.id));
   const path = ['preparing', 'ready', 'completed'] as const;
   for (const step of path.slice(0, path.indexOf(status) + 1)) {
     await orderStatus(host, order.id, step).catch((e: unknown) => {

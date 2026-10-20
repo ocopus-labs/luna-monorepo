@@ -134,6 +134,8 @@ export type CapturePayload =
         orderId: string;
         status: 'preparing' | 'ready' | 'serving' | 'completed' | 'cancelled';
         reason?: string;
+        /** QA P0-1: close with money due, on purpose (needs a manager or their device-PIN approval). */
+        closeUnpaid?: boolean;
       };
     }
   | {
@@ -308,7 +310,7 @@ const KEYS: Record<OfflineCommandKind, readonly string[]> = {
   'order.kot': ['orderId', 'reprint', 'printedAt', 'lineIds'],
   'order.voidItem': ['orderId', 'itemId', 'reason', 'note'],
   'order.discount': ['orderId', 'type', 'value', 'reason', 'code'],
-  'order.status': ['orderId', 'status', 'reason'],
+  'order.status': ['orderId', 'status', 'reason', 'closeUnpaid'],
   'kds.itemStatus': ['orderId', 'itemIds', 'status'],
   'payment.record': [
     'orderId',

@@ -143,11 +143,11 @@ describe('tables and open orders', () => {
           capacity: 4,
           status: 'occupied',
           position: { section: 'Inside' },
-          currentSession: { orderId: 'o1', orderNumber: 'ORD-1', startedAt: '2026-10-07T10:00:00Z', currentTotal: 312.5, itemCount: 3 },
+          currentSession: { orderId: 'o1', orderNumber: 'ORD-1', startedAt: '2026-10-07T10:00:00Z', currentTotal: 312.5, itemCount: 3, openOrderCount: 2 },
         },
       ],
     });
-    expect(t!.session).toEqual({ orderId: 'o1', orderNumber: 'ORD-1', startedAt: '2026-10-07T10:00:00Z', totalMinor: 31250n, itemCount: 3 });
+    expect(t!.session).toEqual({ orderId: 'o1', orderNumber: 'ORD-1', startedAt: '2026-10-07T10:00:00Z', totalMinor: 31250n, itemCount: 3, openOrderCount: 2 });
   });
 
   it('keeps unpaid open orders, newest first', () => {

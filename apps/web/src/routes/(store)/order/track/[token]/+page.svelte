@@ -40,6 +40,7 @@
     startDodoCheckout,
     statusDetail,
     statusHeadline,
+    tableBillLine,
     stillConfirming,
     trackerClock,
     trackerPath,
@@ -167,7 +168,11 @@
     try {
       const next = await fetchTrackedOrder(storeClient(), token);
       if (next.status !== lastStatus) {
-        const wasReady = readyToCollect({ status: lastStatus, orderType: next.orderType });
+        const wasReady = readyToCollect({
+          status: lastStatus,
+          orderType: next.orderType,
+          balanceDue: next.balanceDue,
+        });
         lastStatus = next.status;
         announce = statusHeadline(next);
         if (readyToCollect(next) && !wasReady) readyMoment(next);
@@ -827,6 +832,12 @@
                 {pay.label}
               </span>
             </div>
+            {#if tableBillLine(order)}
+              <!-- QA P2-6: the whole table's bill, not only this order. -->
+              <p class="text-sm text-muted-foreground tabular-nums" data-table-bill>
+                {tableBillLine(order)}
+              </p>
+            {/if}
             {#if payOpen}
               {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
               {#if upi}

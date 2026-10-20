@@ -18,6 +18,11 @@ export interface TablesAccess {
   readonly remove: boolean;
   readonly setStatus: boolean;
   readonly endSession: boolean;
+  /**
+   * QA P1-4: end a session while a bill on the table is unpaid (MANAGER+;
+   * the server refuses STAFF and asks a manager to confirm).
+   */
+  readonly endSessionUnpaid: boolean;
   readonly maintenance: boolean;
   readonly startOrder: boolean;
   readonly takePayment: boolean;

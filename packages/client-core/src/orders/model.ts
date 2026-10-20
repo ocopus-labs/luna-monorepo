@@ -86,6 +86,8 @@ export interface OrderView {
   readonly updatedAt: string;
   readonly targetAt: string | null;
   readonly completedAt: string | null;
+  /** QA P0-1: when the kitchen was done (the food went out), closed or not. */
+  readonly servedAt: string | null;
   readonly cancelledAt: string | null;
   readonly invoiceNumber: string | null;
   readonly audit: readonly OrderAuditEntry[];
@@ -206,6 +208,7 @@ export function parseOrder(raw: unknown): OrderView {
     updatedAt: s(r.updatedAt),
     targetAt: sn(r.estimatedCompletionTime),
     completedAt: sn(r.actualCompletionTime) ?? sn(ts.completedAt),
+    servedAt: sn(ts.servingAt),
     cancelledAt: sn(ts.cancelledAt),
     invoiceNumber: sn(r.invoiceNumber),
     audit: parseAudit(r.auditTrail),

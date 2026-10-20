@@ -583,7 +583,7 @@ describe('add items', () => {
     expect(orderOf(t, order.id).status).toBe('ready');
   });
 
-  it('is still refused once the kitchen has the order in hand', async () => {
+  it('takes a round while the kitchen is cooking (QA P1-10): one bill, still preparing', async () => {
     const t = setup();
     const { order } = await t.create([t.line('m-tikka'), t.line('m-coke')]);
     const tikka = t.linesOf(order.id)[0];
@@ -594,11 +594,39 @@ describe('add items', () => {
       tikka.id,
       'preparing',
     );
-    await expect(
-      t.service.addItemsToOrder('r-1', order.id, 'u-1', {
-        items: [t.line('m-coke')],
-      } as never),
-    ).rejects.toThrow('Cannot modify a non-active order');
+    await t.service.addItemsToOrder('r-1', order.id, 'u-1', {
+      items: [t.line('m-tikka'), t.line('m-coke')],
+    } as never);
+    expect(orderOf(t, order.id).status).toBe('preparing');
+    // The new kitchen line waits for the kitchen; the can is ready at once.
+    expect(t.linesOf(order.id).map((l) => l.status)).toEqual([
+      'preparing',
+      'ready',
+      'pending',
+      'ready',
+    ]);
+  });
+
+  it('a kitchen line on a served order sends it back to the kitchen (QA P1-10)', async () => {
+    const t = setup();
+    const { order } = await t.create([t.line('m-tikka')]);
+    const tikka = t.linesOf(order.id)[0];
+    await t.service.updateItemStatus(
+      'r-1',
+      order.id,
+      'u-1',
+      tikka.id,
+      'served',
+    );
+    expect(orderOf(t, order.id).status).toBe('serving');
+    await t.service.addItemsToOrder('r-1', order.id, 'u-1', {
+      items: [t.line('m-tikka')],
+    } as never);
+    expect(orderOf(t, order.id).status).toBe('preparing');
+    expect(t.linesOf(order.id).map((l) => l.status)).toEqual([
+      'served',
+      'pending',
+    ]);
   });
 });
 

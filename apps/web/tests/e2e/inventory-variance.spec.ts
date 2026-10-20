@@ -322,8 +322,8 @@ test('OWNER: a refund puts cans back with Return to stock (ticked for retail)', 
     { menuItemId: f.menu.cokeItem, name: 'Coke (can)', quantity: 3, basePrice: 60 },
   ]);
   await allItems(f.host, order as never, 'ready');
-  await orderStatus(f.host, order.id, 'completed');
   await payCash(f.host, order.id, await orderTotal(f.host, order.id));
+  await orderStatus(f.host, order.id, 'completed');
   const before = Number(await itemStock(f.stock.coke));
 
   await login(page, f.host.email);

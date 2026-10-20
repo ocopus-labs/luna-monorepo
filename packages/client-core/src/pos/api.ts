@@ -220,6 +220,38 @@ export async function createOrder(
   return { order: parsePosOrder(raw.order), replay: raw.idempotentReplay === true };
 }
 
+/** The booking a dine-in send ran into (QA P1-6, 409 `TABLE_RESERVED_NOW`). */
+export interface ReservedTableBooking {
+  readonly id: string;
+  readonly customerName: string;
+  /** `HH:mm`, the business's clock. */
+  readonly time: string;
+  readonly partySize: number;
+}
+
+/**
+ * The table is reserved for a booking that is due: staff choose to seat the
+ * booking or a walk-in, and the send is retried with `tableChoice`. Null for
+ * any other failure.
+ */
+export function reservedTableBooking(
+  error: unknown,
+): { tableId: string; reservation: ReservedTableBooking } | null {
+  if (!(error instanceof ApiError) || error.code !== 'TABLE_RESERVED_NOW') return null;
+  const d = (error.details ?? {}) as Record<string, unknown>;
+  const r = (d.reservation ?? {}) as Record<string, unknown>;
+  if (typeof d.tableId !== 'string' || typeof r.id !== 'string') return null;
+  return {
+    tableId: d.tableId,
+    reservation: {
+      id: r.id,
+      customerName: typeof r.customerName === 'string' ? r.customerName : '',
+      time: typeof r.time === 'string' ? r.time : '',
+      partySize: typeof r.partySize === 'number' ? r.partySize : 0,
+    },
+  };
+}
+
 /** The order with its payments (`GET …/orders/:id` includes them). */
 export async function fetchPosOrder(
   client: PolicyClient,

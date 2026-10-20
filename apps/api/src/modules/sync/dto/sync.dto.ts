@@ -225,6 +225,15 @@ export class SyncOrderStatusPayloadDto {
   @IsString()
   @MaxLength(1000)
   reason?: string;
+
+  /**
+   * QA P0-1: close an order with money still due, on purpose. Needs a
+   * manager (the actor, or the command's device-PIN approver); without it a
+   * close of an unpaid order means "kitchen done" (see `UpdateOrderStatusDto`).
+   */
+  @IsOptional()
+  @IsBoolean()
+  closeUnpaid?: boolean;
 }
 
 export const SYNC_ITEM_STATUSES = ['preparing', 'ready', 'served'] as const;

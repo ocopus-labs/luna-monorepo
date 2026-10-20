@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
@@ -17,8 +18,11 @@ import { Table, TableStatus, TABLE_STATUSES, TableSession } from './interfaces';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
+  ACCEPTED_OPEN_ORDER_STATUSES,
   ACTIVE_RESERVATION_STATUSES,
   HOLDING_RESERVATION_STATUSES,
+  USER_ROLES,
+  getRoleRank,
   SEATABLE_TABLE_STATUSES,
   boxOutsideCanvas,
   defaultTableSize,
@@ -50,6 +54,10 @@ function openTableReservations<T>(table: T): T {
   };
 }
 import { emitFloorUpdated, emitTableUpdated } from 'src/lib/events';
+import {
+  currentSessionScope,
+  tableReleaseStatus,
+} from 'src/lib/tables/table-release.util';
 import {
   assertSeatLayout,
   bumpLayoutVersion,
@@ -233,53 +241,100 @@ export class TableService {
   }
 
   /**
-   * Attach the live order total to every occupied table's session.
+   * Attach the table's running bill to every seated table's session (QA
+   * P1-3): the balance due summed over every accepted open order on the
+   * table (rounds, a bill a move or merge left there), not just the order
+   * the session names, plus their live line count and how many bills.
    *
-   * Resolved on read rather than denormalised onto `currentSession`: that column
-   * is a snapshot written once when the table is seated, so a stored total would
-   * be wrong as soon as anything is added to the order.
-   *
-   * One batched query for the whole floor, then a Map-based merge — O(n + m)
-   * rather than a query per table. A Set collects the ids first because two
-   * tables can be merged onto a single bill, and that must not be fetched twice.
+   * Resolved on read rather than denormalised onto `currentSession`: that
+   * column is a snapshot written once when the table is seated, so a stored
+   * total would be wrong as soon as anything is added or paid. One batched
+   * query for the whole floor, then a Map merge. The table's running bill is
+   * shown to STAFF on purpose (it is what the guest owes at that table);
+   * business money totals never are.
    */
-  private async attachLiveSessionTotals<T extends { currentSession: unknown }>(
-    restaurantId: string,
-    tables: T[],
-  ): Promise<T[]> {
-    const orderIds = new Set<string>();
-    for (const table of tables) {
-      const session = table.currentSession as TableSession | null;
-      if (session?.orderId) orderIds.add(session.orderId);
-    }
-
-    if (orderIds.size === 0) return tables;
+  private async attachLiveSessionTotals<
+    T extends { id: string; currentSession: unknown },
+  >(restaurantId: string, tables: T[]): Promise<T[]> {
+    const seated = tables.filter((t) => t.currentSession).map((t) => t.id);
+    if (seated.length === 0) return tables;
 
     const orders = await this.prisma.order.findMany({
-      // restaurantId is required here, not just implied by the table scope —
-      // an orderId lifted out of a JSON column is untrusted input.
-      where: { id: { in: [...orderIds] }, restaurantId },
-      select: { id: true, pricing: true, items: true },
+      // Tenant-scoped, not just implied by the table ids.
+      where: {
+        restaurantId,
+        tableId: { in: seated },
+        deletedAt: null,
+        status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
+      },
+      select: {
+        id: true,
+        tableId: true,
+        balanceDue: true,
+        items: true,
+        createdAt: true,
+      },
     });
+    // Only the party seated now (`currentSessionScope`): a bill left open
+    // from an earlier session stays on the till, not on this table's tile.
+    const sessionOf = new Map(
+      tables.map((t) => [t.id, t.currentSession as TableSession | null]),
+    );
+    const inSession = (o: (typeof orders)[number]) => {
+      const s = o.tableId ? sessionOf.get(o.tableId) : null;
+      const started = s?.startedAt ? new Date(s.startedAt) : null;
+      if (!started || !Number.isFinite(started.getTime())) return true;
+      return o.id === s?.orderId || o.createdAt.getTime() >= started.getTime();
+    };
 
-    const orderById = new Map(orders.map((order) => [order.id, order]));
+    const byTable = new Map<
+      string,
+      { due: number; items: number; orders: number }
+    >();
+    for (const order of orders) {
+      if (!order.tableId || !inSession(order)) continue;
+      const acc = byTable.get(order.tableId) ?? {
+        due: 0,
+        items: 0,
+        orders: 0,
+      };
+      acc.due += Number(order.balanceDue) || 0;
+      acc.items += Array.isArray(order.items)
+        ? (order.items as Array<{ status?: unknown }>).filter(
+            (i) => i?.status !== 'cancelled',
+          ).length
+        : 0;
+      acc.orders += 1;
+      byTable.set(order.tableId, acc);
+    }
 
     return tables.map((table) => {
       const session = table.currentSession as TableSession | null;
-      if (!session?.orderId) return table;
-
-      const order = orderById.get(session.orderId);
-      const pricing = order?.pricing as { total?: unknown } | null | undefined;
-      const total = pricing?.total;
-
+      if (!session) return table;
+      const live = byTable.get(table.id);
+      if (!live) {
+        // Seated with no open bill. A session that names an order we can't
+        // resolve keeps an explicit null (not 0): "we don't know" is a
+        // different claim from "nothing owed".
+        return session.orderId
+          ? {
+              ...table,
+              currentSession: {
+                ...session,
+                currentTotal: null,
+                itemCount: 0,
+                openOrderCount: 0,
+              },
+            }
+          : table;
+      }
       return {
         ...table,
         currentSession: {
           ...session,
-          // Explicit null (not 0) when unresolvable — 0 reads as "nothing owed",
-          // which is a materially different claim from "we don't know".
-          currentTotal: typeof total === 'number' ? total : null,
-          itemCount: Array.isArray(order?.items) ? order.items.length : 0,
+          currentTotal: Math.round(live.due * 100) / 100,
+          itemCount: live.items,
+          openOrderCount: live.orders,
         },
       };
     });
@@ -562,11 +617,51 @@ export class TableService {
     return table;
   }
 
+  /**
+   * The current party's accepted open bills with money due (QA P1-4), and
+   * the rule for leaving them: only a MANAGER or above frees a table under
+   * an unpaid bill (403 `TABLE_SESSION_UNPAID_REQUIRES_MANAGER` below that).
+   * Shared by ending the session and by the status route, so neither can
+   * free it behind the other's back.
+   */
+  private async assertMayLeaveUnpaid(
+    restaurantId: string,
+    table: { id: string; currentSession: unknown },
+    role: string | null | undefined,
+  ) {
+    const scope = currentSessionScope(table.currentSession);
+    const unpaid = await this.prisma.order.findMany({
+      where: {
+        restaurantId,
+        tableId: table.id,
+        deletedAt: null,
+        status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
+        balanceDue: { gt: 0 },
+        ...(scope && { AND: [scope] }),
+      },
+      select: { id: true, orderNumber: true, dailyNumber: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (
+      unpaid.length > 0 &&
+      getRoleRank(role ?? '') < getRoleRank(USER_ROLES.MANAGER)
+    ) {
+      throw new ForbiddenException({
+        code: 'TABLE_SESSION_UNPAID_REQUIRES_MANAGER',
+        message:
+          'This table has an unpaid bill. Take the payment first, or ask a manager to end the session.',
+        details: { unpaidOrderCount: unpaid.length },
+      });
+    }
+    return unpaid;
+  }
+
   async updateStatus(
     restaurantId: string,
     id: string,
     dto: UpdateTableStatusDto,
     userId: string,
+    role?: string | null,
   ): Promise<Table> {
     const table = await this.findByIdOrFail(restaurantId, id);
 
@@ -574,6 +669,13 @@ export class TableService {
     const clearSession =
       table.status === TABLE_STATUSES.OCCUPIED &&
       dto.status !== TABLE_STATUSES.OCCUPIED;
+    // QA P1-4: not a way round the unpaid rule of ending a session. A
+    // manager setting the status is the confirmation; STAFF are refused.
+    // (`role` is absent only for internal callers.)
+    const unpaid =
+      clearSession && role !== undefined
+        ? await this.assertMayLeaveUnpaid(restaurantId, table, role)
+        : [];
 
     // Conditional on the status just read: a concurrent seat or free on
     // another device wins and this one gets a 409 to refetch.
@@ -595,7 +697,14 @@ export class TableService {
       'UPDATE_STATUS',
       'table',
       id,
-      { previousStatus: table.status, newStatus: dto.status, notes: dto.notes },
+      {
+        previousStatus: table.status,
+        newStatus: dto.status,
+        notes: dto.notes,
+        ...(unpaid.length > 0 && {
+          endedWithUnpaidOrders: unpaid.map((o) => o.orderNumber),
+        }),
+      },
     );
     this.changed(restaurantId, id, dto.status, 'status');
 
@@ -713,12 +822,42 @@ export class TableService {
     });
   }
 
+  /**
+   * Staff end a party's time at the table. QA P1-4: while an accepted open
+   * order on the table still has money due, only a MANAGER or above may end
+   * it (`confirmUnpaid`, audited with the bills left open), so a table can't
+   * be freed under an unpaid bill from the API either. QA P1-1: the table
+   * goes back to `reserved` when a booking still holds it today.
+   */
   async endSession(
     restaurantId: string,
     id: string,
     userId: string,
+    opts: { role?: string | null; confirmUnpaid?: boolean } = {},
   ): Promise<Table> {
     const table = await this.findByIdOrFail(restaurantId, id);
+
+    const unpaid = await this.assertMayLeaveUnpaid(
+      restaurantId,
+      table,
+      opts.role,
+    );
+    if (unpaid.length > 0) {
+      if (!opts.confirmUnpaid) {
+        throw new ConflictException({
+          code: 'TABLE_SESSION_UNPAID',
+          message:
+            'This table has an unpaid bill. End the session anyway? The bill stays open on the till.',
+          details: {
+            unpaidOrders: unpaid.map((o) => ({
+              id: o.id,
+              orderNumber: o.orderNumber,
+              dailyNumber: o.dailyNumber,
+            })),
+          },
+        });
+      }
+    }
 
     // Idempotent: if table is already available with no session, just return it
     if (table.status === TABLE_STATUSES.AVAILABLE && !table.currentSession) {
@@ -733,21 +872,9 @@ export class TableService {
       unknown
     > | null;
 
-    // Check if there are more active reservations today — if so, revert to 'reserved'
-    const today = await businessToday(this.prisma, restaurantId);
-    const activeReservations = await this.prisma.reservation.count({
-      where: {
-        restaurantId,
-        tableId: id,
-        reservationDate: today,
-        status: { in: [...HOLDING_RESERVATION_STATUSES] },
-      },
-    });
-
-    const newStatus =
-      activeReservations > 0
-        ? TABLE_STATUSES.RESERVED
-        : TABLE_STATUSES.AVAILABLE;
+    // The shared release rule (QA P1-1): `reserved` while a booking still
+    // holds it today.
+    const newStatus = await tableReleaseStatus(this.prisma, restaurantId, id);
 
     const updatedTable = await this.prisma.table.update({
       where: { id, restaurantId },
@@ -764,7 +891,12 @@ export class TableService {
       'table',
       id,
       // The QR PIN and device hashes don't belong in the audit log.
-      { previousSession: sessionWithoutQrSecrets(currentSession) },
+      {
+        previousSession: sessionWithoutQrSecrets(currentSession),
+        ...(unpaid.length > 0 && {
+          endedWithUnpaidOrders: unpaid.map((o) => o.orderNumber),
+        }),
+      },
     );
 
     this.logger.log(

@@ -14226,6 +14226,17 @@ export interface components {
             priority?: "normal" | "low" | "high" | "urgent";
             /** @description IGNORED. Service charge comes from business settings (`serviceCharge`). */
             serviceCharge?: number;
+            /**
+             * @description QA P1-6: the dine-in table is reserved for a booking due now (within
+             *     the hour, or late). The first request without this is refused with 409
+             *     `TABLE_RESERVED_NOW` (details: the booking's name, time and party
+             *     size); staff then choose: `seat_booking` seats that booking with this
+             *     order, `walk_in` seats a walk-in and leaves the booking waiting. A
+             *     booking later today never asks: the walk-in sits and the table goes
+             *     back to `reserved` when they leave.
+             * @enum {string}
+             */
+            tableChoice?: "seat_booking" | "walk_in";
             tableId?: string;
             tableNumber?: string;
             /**
@@ -15404,6 +15415,13 @@ export interface components {
             phoneNumberVerified: boolean;
         };
         EndTableSessionDto: {
+            /**
+             * @description QA P1-4: the table still has an unpaid open order and a MANAGER or
+             *     above ends the session anyway (the bills stay open on the till). Without
+             *     it the API answers 409 `TABLE_SESSION_UNPAID`; below MANAGER it is 403
+             *     `TABLE_SESSION_UNPAID_REQUIRES_MANAGER` either way.
+             */
+            confirmUnpaid?: boolean;
             notes?: string;
         };
         EraseCustomerDto: {
@@ -21230,10 +21248,17 @@ export interface components {
             top: number;
         };
         TableSessionResponseDto: {
-            /** @description Live running total of the session's order; null when unresolvable. */
+            /**
+             * @description The table's running bill (QA P1-3): balance due summed over every
+             *     accepted open order on the table; null when the session's order can't
+             *     be resolved.
+             */
             currentTotal?: number | null;
             customerCount?: number;
+            /** @description Live lines over those orders. */
             itemCount?: number;
+            /** @description Accepted open orders (bills) on the table. */
+            openOrderCount?: number;
             orderId?: string;
             orderNumber?: string;
             partySize?: number;
@@ -22217,6 +22242,16 @@ export interface components {
             requirePhoneVerification?: boolean;
         };
         UpdateOrderStatusDto: {
+            /**
+             * @description QA P0-1: "kitchen done" and "closed" are different. `completed` closes
+             *     the order (and frees its table) when nothing is left to pay. With money
+             *     still due it closes only with `closeUnpaid: true` from a MANAGER or
+             *     above (403 `ORDER_CLOSE_UNPAID_REQUIRES_MANAGER` otherwise); without the
+             *     flag it means "the food is out" (an older KDS sends `completed`): the
+             *     order moves to `serving` and stays open and payable, or, already
+             *     `serving`, is refused with 409 `ORDER_UNPAID`.
+             */
+            closeUnpaid?: boolean;
             reason?: string;
             /** @enum {string} */
             status: "active" | "cancelled" | "completed" | "ready" | "refunded" | "preparing" | "serving";

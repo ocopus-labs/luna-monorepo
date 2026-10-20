@@ -46,9 +46,14 @@ export interface TableSessionView {
   /** How the party was seated: `reservation`, `waitlist`, `walk_in`, `order` (PR #58). */
   readonly source: string | null;
   readonly reservationId: string | null;
-  /** The server's running total; null when it couldn't be resolved ("—", never 0). */
+  /**
+   * The table's running bill: money still due over every open bill of the
+   * party seated now (QA P1-3); null when it couldn't be resolved ("—", never 0).
+   */
   readonly totalMinor: bigint | null;
   readonly itemCount: number;
+  /** Open bills on the table (a second round paid apart, a QR order). */
+  readonly openOrderCount: number;
 }
 
 export interface TableView {
@@ -139,6 +144,7 @@ export function parseTable(t: unknown, currency = 'INR'): TableView | null {
               ? minorFromApi(session.currentTotal, currency)
               : null,
           itemCount: n(session.itemCount, 0),
+          openOrderCount: n(session.openOrderCount, 0),
         }
       : null,
     bookings: (Array.isArray(t.reservations) ? t.reservations : [])

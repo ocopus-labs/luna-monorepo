@@ -83,6 +83,8 @@ const qrOrder = (overrides: Record<string, unknown> = {}) => ({
   pricing: { subtotal: 900, taxAmount: 0, discountAmount: 0, total: 900 },
   discountsApplied: [],
   timestamps: { placedAt: '2026-10-07T10:00:00.000Z' },
+  // Placed after the table's session started (09:00): this party's order.
+  createdAt: new Date('2026-10-07T10:00:00.000Z'),
   auditTrail: [],
   deletedAt: null,
   ...overrides,
@@ -417,9 +419,20 @@ describe('BE-OO-25 (review B1): a cancelled QR order leaves the host-seated tabl
   });
 
   it('a completed QR order still closes the table (the bill is done)', async () => {
-    const { service, db } = setup([
-      qrOrder({ status: 'serving', paymentStatus: 'paid', balanceDue: 0 }),
-    ]);
+    const { service, db } = setup(
+      [qrOrder({ status: 'serving', paymentStatus: 'paid', balanceDue: 0 })],
+      {},
+      [
+        {
+          id: 'p-1',
+          restaurantId: 'r-1',
+          orderId: 'o-1',
+          amount: 900,
+          method: 'cash',
+          status: 'completed',
+        },
+      ],
+    );
     await service.updateOrderStatus(
       'r-1',
       'o-1',

@@ -10960,6 +10960,14 @@
             "minimum": 0,
             "type": "number"
           },
+          "tableChoice": {
+            "description": "QA P1-6: the dine-in table is reserved for a booking due now (within\nthe hour, or late). The first request without this is refused with 409\n`TABLE_RESERVED_NOW` (details: the booking's name, time and party\nsize); staff then choose: `seat_booking` seats that booking with this\norder, `walk_in` seats a walk-in and leaves the booking waiting. A\nbooking later today never asks: the walk-in sits and the table goes\nback to `reserved` when they leave.",
+            "enum": [
+              "seat_booking",
+              "walk_in"
+            ],
+            "type": "string"
+          },
           "tableId": {
             "type": "string"
           },
@@ -14895,6 +14903,10 @@
       },
       "EndTableSessionDto": {
         "properties": {
+          "confirmUnpaid": {
+            "description": "QA P1-4: the table still has an unpaid open order and a MANAGER or\nabove ends the session anyway (the bills stay open on the till). Without\nit the API answers 409 `TABLE_SESSION_UNPAID`; below MANAGER it is 403\n`TABLE_SESSION_UNPAID_REQUIRES_MANAGER` either way.",
+            "type": "boolean"
+          },
           "notes": {
             "maxLength": 500,
             "type": "string"
@@ -34682,7 +34694,7 @@
       "TableSessionResponseDto": {
         "properties": {
           "currentTotal": {
-            "description": "Live running total of the session's order; null when unresolvable.",
+            "description": "The table's running bill (QA P1-3): balance due summed over every\naccepted open order on the table; null when the session's order can't\nbe resolved.",
             "nullable": true,
             "type": "number"
           },
@@ -34690,6 +34702,11 @@
             "type": "number"
           },
           "itemCount": {
+            "description": "Live lines over those orders.",
+            "type": "number"
+          },
+          "openOrderCount": {
+            "description": "Accepted open orders (bills) on the table.",
             "type": "number"
           },
           "orderId": {
@@ -37984,6 +38001,10 @@
       },
       "UpdateOrderStatusDto": {
         "properties": {
+          "closeUnpaid": {
+            "description": "QA P0-1: \"kitchen done\" and \"closed\" are different. `completed` closes\nthe order (and frees its table) when nothing is left to pay. With money\nstill due it closes only with `closeUnpaid: true` from a MANAGER or\nabove (403 `ORDER_CLOSE_UNPAID_REQUIRES_MANAGER` otherwise); without the\nflag it means \"the food is out\" (an older KDS sends `completed`): the\norder moves to `serving` and stays open and payable, or, already\n`serving`, is refused with 409 `ORDER_UNPAID`.",
+            "type": "boolean"
+          },
           "reason": {
             "maxLength": 1000,
             "type": "string"

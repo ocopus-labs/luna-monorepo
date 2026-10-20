@@ -46,6 +46,7 @@
     Button,
     ConfirmDialog,
     CopyButton,
+    Dialog,
     DropdownMenu,
     ErrorState,
     Icon,
@@ -317,11 +318,12 @@
   // ── Status: complete / cancel / delete ──────────────────────────────
   let statusBusy = $state(false);
   let completeOpen = $state(false);
-  async function moveTo(to: 'preparing' | 'serving' | 'completed') {
+  async function moveTo(to: 'preparing' | 'serving' | 'completed', closeUnpaid = false) {
     if (!order) return;
     statusBusy = true;
     try {
-      await setOrderStatus(client, o.businessId, order.id, to);
+      // QA P0-1: an unpaid bill closes only when a manager says so.
+      await setOrderStatus(client, o.businessId, order.id, to, undefined, { closeUnpaid });
       completeOpen = false;
       toast.success(
         to === 'completed'
@@ -1009,16 +1011,49 @@
     </div>
 
     <!-- Dialogs -->
-    <ConfirmDialog
-      bind:open={completeOpen}
-      title={m.orders_complete_due_title({ amount: money(order.balanceDueMinor, order.currency) })}
-      description={m.orders_complete_due_body()}
-      confirmLabel={m.orders_complete_unpaid()}
-      secondaryLabel={access.pay ? m.orders_take_payment() : undefined}
-      onSecondary={access.pay ? takePayment : undefined}
-      busy={statusBusy}
-      onConfirm={() => moveTo('completed')}
-    />
+    {#if access.closeUnpaid}
+      <ConfirmDialog
+        bind:open={completeOpen}
+        title={m.orders_complete_due_title({ amount: money(order.balanceDueMinor, order.currency) })}
+        description={m.orders_complete_due_body()}
+        confirmLabel={m.orders_complete_unpaid()}
+        tone="destructive"
+        secondaryLabel={access.pay ? m.orders_take_payment() : undefined}
+        onSecondary={access.pay ? takePayment : undefined}
+        busy={statusBusy}
+        onConfirm={() => moveTo('completed', true)}
+      />
+    {:else if access.pay}
+      <!-- STAFF: the bill closes when it is paid (QA P0-1). -->
+      <ConfirmDialog
+        bind:open={completeOpen}
+        title={m.orders_complete_due_title({ amount: money(order.balanceDueMinor, order.currency) })}
+        description={m.orders_due_staff_body({ number: shortNumber(order) })}
+        confirmLabel={m.orders_take_payment()}
+        onConfirm={() => {
+          completeOpen = false;
+          takePayment();
+        }}
+      />
+    {:else}
+      <Dialog.Root bind:open={completeOpen}>
+        <Dialog.Content class="max-w-sm">
+          <Dialog.Header>
+            <Dialog.Title
+              >{m.orders_complete_due_title({
+                amount: money(order.balanceDueMinor, order.currency),
+              })}</Dialog.Title
+            >
+            <Dialog.Description
+              >{m.orders_due_staff_body({ number: shortNumber(order) })}</Dialog.Description
+            >
+          </Dialog.Header>
+          <Dialog.Footer>
+            <Button size="touch" onclick={() => (completeOpen = false)}>{m.common_ok()}</Button>
+          </Dialog.Footer>
+        </Dialog.Content>
+      </Dialog.Root>
+    {/if}
     <ConfirmDialog
       bind:open={overrideOpen}
       title={m.orders_override_title()}

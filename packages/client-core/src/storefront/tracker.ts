@@ -1,6 +1,7 @@
 import { ApiError } from '@ocopus/contract';
 import { m } from '@ocopus/i18n/messages';
 import { formatUserTime } from '../format/date';
+import { formatMoney } from '../format/money';
 import type { TrackedOrder } from './model';
 
 /**
@@ -41,9 +42,11 @@ function stepLabel(id: (typeof FLOW)[number], orderType: string): string {
 }
 
 export function trackerSteps(order: Pick<TrackedOrder, 'status' | 'orderType'>): TrackerStep[] {
-  // Takeaway skips "serving" as its own step (picked up = completed).
+  // Takeaway skips "serving" as its own step (picked up = completed); a
+  // takeaway the kitchen finished but not paid for yet is still "Ready".
   const flow = FLOW.filter((s) => !(s === 'serving' && order.orderType === 'takeaway'));
-  const at = flow.indexOf(order.status as (typeof FLOW)[number]);
+  const status = order.status === 'serving' && !flow.includes('serving') ? 'ready' : order.status;
+  const at = flow.indexOf(status as (typeof FLOW)[number]);
   return flow.map((id, i) => ({
     id,
     label: stepLabel(id, order.orderType),
@@ -102,9 +105,31 @@ export function isCounterOrder(order: Pick<TrackedOrder, 'orderType'>): boolean 
 /**
  * The ready moment (brief §5.1.2): a counter order waiting to be collected.
  * The tracker shows the call number large and alerts the guest once (D13).
+ * A pay-at-pickup order the kitchen finished (`serving`) is still waiting
+ * while money is due (QA P2-5).
  */
-export function readyToCollect(order: Pick<TrackedOrder, 'orderType' | 'status'>): boolean {
-  return order.status === 'ready' && isCounterOrder(order);
+export function readyToCollect(
+  order: Pick<TrackedOrder, 'orderType' | 'status'> & { readonly balanceDue?: number },
+): boolean {
+  if (!isCounterOrder(order)) return false;
+  return order.status === 'ready' || (order.status === 'serving' && (order.balanceDue ?? 0) > 0.004);
+}
+
+/** Money still due on an order the restaurant closed or finished (QA P2-5). */
+function stillDue(order: Pick<TrackedOrder, 'balanceDue'>): boolean {
+  return order.balanceDue > 0.004;
+}
+
+/**
+ * QA P2-6: the table's bill on a table-QR tracker when the table has more
+ * than this order on it ("Table bill ₹1,240 · 3 orders"), else null.
+ */
+export function tableBillLine(order: Pick<TrackedOrder, 'tableBill' | 'currency' | 'orderSource'>): string | null {
+  if (!isTableQrOrder(order) || !order.tableBill || order.tableBill.orders < 2) return null;
+  return m.store_track_table_bill({
+    amount: formatMoney(order.tableBill.balanceDue, order.currency),
+    count: order.tableBill.orders,
+  });
 }
 
 /** `8:40 pm` in the business's zone (Asia/Kolkata when unknown). */
@@ -132,12 +157,14 @@ function qrHeadline(order: TrackedOrder): string {
     case 'preparing':
       return m.store_track_preparing_yours();
     case 'ready':
-    case 'serving':
       return order.tableNumber
         ? m.store_track_on_way_table({ table: order.tableNumber })
         : m.store_track_on_way_your_table();
+    case 'serving':
+      // Kitchen done: the food is out, the bill is open (QA P2-5).
+      return stillDue(order) ? m.store_track_served_pay() : m.store_track_enjoy();
     case 'completed':
-      return m.store_track_enjoy();
+      return stillDue(order) ? m.store_track_bill_open() : m.store_track_enjoy();
     case 'refunded':
       return m.store_track_refunded_order();
     default:
@@ -161,6 +188,12 @@ function qrDetail(order: TrackedOrder): string {
     case 'preparing':
       return order.estimatedReadyAt
         ? m.store_track_ready_by({ time: trackerClock(order.estimatedReadyAt, order.business?.timezone) })
+        : '';
+    case 'serving':
+    case 'completed':
+      // Never "Enjoy your meal" alone while the bill is open (QA P2-5).
+      return stillDue(order)
+        ? m.store_track_pay_table({ amount: formatMoney(order.balanceDue, order.currency) })
         : '';
     default:
       return '';
@@ -190,8 +223,12 @@ export function statusHeadline(order: TrackedOrder): string {
             : m.store_track_on_way_your_table()
           : m.store_track_ready_collect();
     case 'serving':
-      return order.orderType === 'delivery' ? m.store_track_step_out() : m.store_track_enjoy();
+      if (order.orderType === 'delivery') return m.store_track_step_out();
+      // Kitchen done, not paid: collect and pay at the counter (QA P2-5).
+      if (stillDue(order)) return isCounterOrder(order) ? m.store_track_ready_collect() : m.store_track_served_pay();
+      return m.store_track_enjoy();
     case 'completed':
+      if (stillDue(order) && order.orderType !== 'delivery') return m.store_track_bill_open();
       if (order.orderType === 'dine_in') return m.store_track_enjoy();
       return isCounterOrder(order) ? m.store_track_collected() : m.store_track_complete();
     case 'refunded':
@@ -214,6 +251,14 @@ export function statusDetail(order: TrackedOrder): string {
   }
   if (order.status === 'pending_approval') return m.store_track_confirm_soon();
   const zone = order.business?.timezone;
+  // QA P2-5: ready or closed with money still due: say where to pay.
+  if (
+    order.orderType !== 'delivery' &&
+    stillDue(order) &&
+    (order.status === 'completed' || order.status === 'serving')
+  ) {
+    return m.store_track_pay_counter({ amount: formatMoney(order.balanceDue, order.currency) });
+  }
   if (readyToCollect(order)) {
     return order.business?.hasPublicBoard
       ? m.store_track_show_number_board()

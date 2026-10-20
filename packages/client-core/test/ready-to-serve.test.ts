@@ -67,14 +67,30 @@ describe('order lines', () => {
     ).toBe(false);
   });
 
-  it('open orders take another round while active, or with only ready-to-serve lines', () => {
+  it('open orders take another round whatever the kitchen is doing (QA P1-10)', () => {
     const [a, b, c] = parseOpenOrders({
       orders: [
-        { id: 'a', status: 'ready', items: [water] },
-        { id: 'b', status: 'ready', items: [water, { ...tikka, status: 'ready' }] },
-        { id: 'c', status: 'active', items: [tikka] },
+        { id: 'a', status: 'ready', items: [water], balanceDue: 10 },
+        { id: 'b', status: 'ready', items: [water, { ...tikka, status: 'ready' }], balanceDue: 10 },
+        { id: 'c', status: 'preparing', items: [{ ...tikka, status: 'preparing' }], balanceDue: 10 },
       ],
     });
-    expect([a?.canAddRound, b?.canAddRound, c?.canAddRound]).toEqual([true, false, true]);
+    expect([a?.canAddRound, b?.canAddRound, c?.canAddRound]).toEqual([true, true, true]);
+  });
+
+  it('the unpaid list is by money due, not kitchen status (QA P0-1, P1-11)', () => {
+    const list = parseOpenOrders({
+      orders: [
+        // Kitchen done, nothing paid: still on the till.
+        { id: 'served', status: 'serving', paymentStatus: 'pending', balanceDue: 450, items: [tikka] },
+        // Part paid.
+        { id: 'part', status: 'preparing', paymentStatus: 'partial', balanceDue: 50, items: [tikka] },
+        // Part refunded after paying in full: nothing due, never a ₹0.00 row.
+        { id: 'refunded', status: 'serving', paymentStatus: 'partially_refunded', balanceDue: 0, items: [tikka] },
+        // Paid, still cooking.
+        { id: 'paid', status: 'preparing', paymentStatus: 'paid', balanceDue: 0, items: [tikka] },
+      ],
+    });
+    expect(list.map((o) => o.id).sort()).toEqual(['part', 'served']);
   });
 });

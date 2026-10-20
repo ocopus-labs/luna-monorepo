@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsString,
   IsOptional,
   IsInt,
@@ -47,6 +48,16 @@ export class EndTableSessionDto {
   @IsOptional()
   @MaxLength(500)
   notes?: string;
+
+  /**
+   * QA P1-4: the table still has an unpaid open order and a MANAGER or
+   * above ends the session anyway (the bills stay open on the till). Without
+   * it the API answers 409 `TABLE_SESSION_UNPAID`; below MANAGER it is 403
+   * `TABLE_SESSION_UNPAID_REQUIRES_MANAGER` either way.
+   */
+  @IsOptional()
+  @IsBoolean()
+  confirmUnpaid?: boolean;
 }
 
 export class AddMaintenanceLogDto {

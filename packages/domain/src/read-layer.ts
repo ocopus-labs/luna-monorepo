@@ -296,6 +296,7 @@ export const PERSISTED_TABLE_SESSION_FIELDS = [
   'startedAt',
   'currentTotal',
   'itemCount',
+  'openOrderCount',
   'partySize',
 ] as const;
 
@@ -387,6 +388,7 @@ export const STAFF_TABLE_SESSION_FIELDS = [
   'qrSeated',
   'currentTotal',
   'itemCount',
+  'openOrderCount',
 ] as const;
 
 /**

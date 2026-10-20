@@ -25,6 +25,11 @@ import {
   FINANCE_EXPORT_MAX_ROWS,
   aggregatorOrderLabel,
   canAddItems,
+  closeOutcome,
+  closesOnSettle,
+  hasBalanceDue,
+  TABLE_HOLDING_ORDER_STATUSES,
+  type TableStatus,
   section95ShortLine,
   type OrderTaxRegime,
   deriveOrderStatus as deriveStatusFromLines,
@@ -48,7 +53,12 @@ import {
   resolveEntitlement,
   type OrderQuotaHint,
 } from 'src/lib/billing';
-import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import {
+  formatDateOnlyInTz,
+  formatTimeInTz,
+  isValidTimeZone,
+} from 'src/lib/common/utils/date.util';
+import { bookingDueForTable } from 'src/lib/tables/reservation-seat.util';
 import { primaryFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
 import {
   itemSales,
@@ -127,6 +137,7 @@ import {
 } from './order-approval-access';
 import { isSpamReason, recordQrSpamReject } from 'src/lib/qr-abuse';
 import { ensureTableQrPin } from 'src/lib/tables/table-qr-pin';
+import { releaseTableIfIdle } from 'src/lib/tables/table-release.util';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { TableService } from 'src/modules/table/table.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
@@ -206,11 +217,13 @@ import {
   type CommissionEarning,
   type CommissionRate,
 } from 'src/modules/commission/commission.calculator';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import {
   OrderCreatedEvent,
   OrderCompletedEvent,
   OrderStatusChangedEvent,
+  ORDER_MONEY_CHANGED_EVENT,
+  type OrderMoneyChangedEvent,
   emitTableUpdated,
 } from 'src/lib/events';
 import {
@@ -2221,6 +2234,9 @@ export class OrderService {
     // foreign tableId would otherwise be accepted by the FK, and completing
     // the order would free another tenant's table.
     let unseatable = false;
+    // A reserved table this order seats takes today's booking only when
+    // staff chose "seat the booking" for one that is due (QA P1-6).
+    let seatBooking = false;
     // The order's `table` in the response: read here (display fields only,
     // ORDER_TABLE_SELECT), so the insert needs no read-back.
     let orderTable: Prisma.TableGetPayload<{
@@ -2233,6 +2249,40 @@ export class OrderService {
       });
       if (!table) throw new NotFoundException('Table not found');
       orderTable = table;
+      // QA P1-6: a walk-in on a table reserved for a booking that is due
+      // never silently seats that booking: staff choose. Offline the sale
+      // already happened, so it is a walk-in (the booking is left waiting).
+      if (
+        !offline &&
+        dto.orderType === 'dine_in' &&
+        table.status === TABLE_STATUSES.RESERVED &&
+        (outlet?.enabledFeatures ?? []).includes('tables')
+      ) {
+        const zone =
+          outlet?.timezone && isValidTimeZone(outlet.timezone)
+            ? outlet.timezone
+            : 'UTC';
+        const at = new Date();
+        const due = await bookingDueForTable(this.prisma, {
+          restaurantId: businessId,
+          tableId: dto.tableId,
+          today: formatDateOnlyInTz(at, zone),
+          nowHHmm: formatTimeInTz(at, zone),
+        });
+        if (due && !dto.tableChoice) {
+          throw new ConflictException({
+            code: 'TABLE_RESERVED_NOW',
+            message: `Table ${table.displayName || table.tableNumber} is booked for ${due.customerName} at ${due.time}. Seat the booking, or seat a walk-in?`,
+            details: {
+              tableId: dto.tableId,
+              reservation: due,
+            },
+          });
+        }
+        seatBooking = !!due && dto.tableChoice === 'seat_booking';
+      } else if (offline) {
+        seatBooking = false;
+      }
       // Offline: a table taken out of service during the outage can't be
       // seated; the order is kept without it and flagged (§4.3).
       if (
@@ -2655,7 +2705,11 @@ export class OrderService {
 
     // A reserved table was seated by this order: mark today's reservation
     // seated, best effort, as the manual session start does.
-    if (tableSeat.outcome === 'started_from_reservation' && dto.tableId) {
+    if (
+      tableSeat.outcome === 'started_from_reservation' &&
+      dto.tableId &&
+      seatBooking
+    ) {
       await this.tableService
         .seatReservationForTable(businessId, dto.tableId)
         .catch((err: unknown) =>
@@ -3917,29 +3971,6 @@ export class OrderService {
   }
 
   /**
-   * Whether another order on this table is still open (a second round), in
-   * which case closing this one must not free the table.
-   */
-  private static async tableHasOtherOpenOrder(
-    tx: Prisma.TransactionClient,
-    businessId: string,
-    tableId: string,
-    orderId: string,
-  ): Promise<boolean> {
-    const other = await tx.order.findFirst({
-      where: {
-        restaurantId: businessId,
-        tableId,
-        deletedAt: null,
-        id: { not: orderId },
-        status: { notIn: ['completed', 'cancelled', 'refunded'] },
-      },
-      select: { id: true },
-    });
-    return other !== null;
-  }
-
-  /**
    * Whether this QR order's accept started the table's current session
    * (BE-OO-25): the session is marked `qrSeated` and names the order.
    */
@@ -4009,28 +4040,37 @@ export class OrderService {
        * an order the kitchen got (or with a payment) needs MANAGER+ offline.
        */
       offline?: OfflineContext;
+      /**
+       * QA P0-1: a payment just settled the order. Closes it only if it is
+       * kitchen done (`serving`) and nothing is left to pay, else a no-op;
+       * never throws for a state that moved on. Audited as `system`.
+       */
+      settledClose?: boolean;
     },
   ) {
     const offline = opts?.offline;
+    const settledClose = opts?.settledClose === true;
     const customerCancel = opts?.customerCancel === true;
     const expireUnpaid = opts?.expireUnpaid ?? null;
     // A cancel nobody on staff made: the customer from the tracker, or the
     // sweep expiring an unpaid gateway order.
     const publicCancel = customerCancel || expireUnpaid !== null;
-    // Who the audit row names: neither has a staff user.
-    const auditUserId = publicCancel ? null : staffId;
+    // Who the audit row names: neither has a staff user (nor a settle-close).
+    const auditUserId = publicCancel || settledClose ? null : staffId;
     const performer = customerCancel
       ? 'customer'
-      : expireUnpaid
+      : expireUnpaid || settledClose
         ? 'system'
         : staffId;
     // Validate status transitions with full state machine
     const validTransitions: Record<string, string[]> = {
       pending_approval: ['active', 'cancelled'],
-      active: ['preparing', 'completed', 'cancelled'],
+      // `serving` from a kitchen state is "kitchen done" (the KDS Complete,
+      // QA P0-1): every live line is served, the bill stays open.
+      active: ['preparing', 'serving', 'completed', 'cancelled'],
       // Without a kitchen display nothing marks items ready, so a started
-      // order must still be completable; completing serves every live item.
-      preparing: ['ready', 'completed', 'cancelled'],
+      // order must still be closable once it is paid.
+      preparing: ['ready', 'serving', 'completed', 'cancelled'],
       ready: ['serving', 'completed', 'cancelled'],
       serving: ['completed', 'cancelled'],
       completed: [],
@@ -4050,13 +4090,42 @@ export class OrderService {
       newStatus,
       existing,
       tableFreed,
+      freedStatus,
       tableSeated,
       qrPaused,
       stockStates,
+      settleNoop,
     } = await this.withLockedOrder(
       businessId,
       orderId,
       async (tx, existing) => {
+        // QA P0-1: the settle-close (a payment just paid the order in full)
+        // acts only on a kitchen-done order with nothing left to pay.
+        if (settledClose) {
+          const settleState = deriveOrderPaymentState(
+            Number((existing.pricing as { total?: unknown })?.total ?? 0),
+            await loadOrderPayments(tx, existing),
+          );
+          if (
+            !closesOnSettle({
+              status: existing.status,
+              balanceDue: settleState.balanceDue,
+            })
+          ) {
+            return {
+              order: null,
+              previousStatus: existing.status,
+              newStatus: existing.status,
+              existing,
+              tableFreed: false,
+              freedStatus: null as TableStatus | null,
+              tableSeated: undefined as TableSeatOutcome | undefined,
+              qrPaused: false,
+              stockStates: [] as CatalogStockStateChange[],
+              settleNoop: true,
+            };
+          }
+        }
         if (offline) {
           const noop = OrderService.offlineStatusIsNoop(
             existing.status,
@@ -4073,9 +4142,11 @@ export class OrderService {
               newStatus: existing.status,
               existing,
               tableFreed: false,
+              freedStatus: null as TableStatus | null,
               tableSeated: undefined as TableSeatOutcome | undefined,
               qrPaused: false,
               stockStates: [] as CatalogStockStateChange[],
+              settleNoop: false,
             };
           }
           if (
@@ -4236,6 +4307,78 @@ export class OrderService {
           await assertNoArmedGatewayAttempt(tx, businessId, orderId);
         }
 
+        // QA P0-1: kitchen done is not closed. `target` is the status this
+        // request really writes: a close with money due and no manager
+        // closing it unpaid means "the food is out" (`serving`, the bill
+        // stays open and payable, the table held); kitchen done on a settled
+        // order closes it.
+        let target: string = dto.status;
+        let closeUnpaidDue: number | null = null;
+        // The request was "the kitchen is done": every live line goes out.
+        let kitchenDone = dto.status === 'serving';
+        if (dto.status === 'completed' || dto.status === 'serving') {
+          const payState = deriveOrderPaymentState(
+            Number((existing.pricing as { total?: unknown })?.total ?? 0),
+            await loadOrderPayments(tx, existing),
+          );
+          if (dto.status === 'serving') {
+            if (!hasBalanceDue(payState.balanceDue)) target = 'completed';
+          } else {
+            const outcome = closeOutcome({
+              status: existing.status,
+              balanceDue: payState.balanceDue,
+              closeUnpaid: dto.closeUnpaid === true && !settledClose,
+            });
+            if (outcome === 'close' && hasBalanceDue(payState.balanceDue)) {
+              // Closing unpaid on purpose: MANAGER+. Offline, only the
+              // manager's own capture (a device-PIN approval carries caps
+              // sized for discounts and voids, not for writing off a bill).
+              const manager = offline
+                ? getRoleRank(offline.actor.role) >=
+                  getRoleRank(USER_ROLES.MANAGER)
+                : getRoleRank(actor?.role ?? '') >=
+                  getRoleRank(USER_ROLES.MANAGER);
+              if (!manager) {
+                throw new ForbiddenException({
+                  code: 'ORDER_CLOSE_UNPAID_REQUIRES_MANAGER',
+                  message:
+                    'This order still has money to pay. Take the payment, or ask a manager to close it unpaid.',
+                });
+              }
+              closeUnpaidDue = payState.balanceDue;
+            } else if (outcome === 'kitchen_done') {
+              target = 'serving';
+              kitchenDone = true;
+            } else if (outcome === 'unpaid') {
+              if (offline) {
+                // A device's close of a bill the server still has money on
+                // (re-priced since): the order stays open, nothing to undo.
+                offline.noop = true;
+                return {
+                  order: await tx.order.findFirst({
+                    where: { id: orderId, restaurantId: businessId },
+                    include: ORDER_TABLE_INCLUDE,
+                  }),
+                  previousStatus: existing.status,
+                  newStatus: existing.status,
+                  existing,
+                  tableFreed: false,
+                  freedStatus: null as TableStatus | null,
+                  tableSeated: undefined as TableSeatOutcome | undefined,
+                  qrPaused: false,
+                  stockStates: [] as CatalogStockStateChange[],
+                  settleNoop: false,
+                };
+              }
+              throw new ConflictException({
+                code: 'ORDER_UNPAID',
+                message:
+                  'This order still has money to pay. Take the payment first; a manager can close it unpaid.',
+              });
+            }
+          }
+        }
+
         const now = new Date().toISOString();
         const timestamps = existing.timestamps as unknown as OrderTimestamps;
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
@@ -4246,10 +4389,10 @@ export class OrderService {
           timestamps.preparingAt = now;
         } else if (dto.status === 'ready') {
           timestamps.readyAt = now;
-        } else if (dto.status === 'serving') {
-          timestamps.servingAt = now;
-        } else if (dto.status === 'completed') {
-          timestamps.completedAt = now;
+        } else if (target === 'serving' || target === 'completed') {
+          // Kitchen done is stamped on its own, closed or not.
+          if (kitchenDone) timestamps.servingAt = now;
+          if (target === 'completed') timestamps.completedAt = now;
         } else if (dto.status === 'cancelled') {
           timestamps.cancelledAt = now;
           // A staff reject (BE-OO-28 `repeatRejectedDevice`, BE-OO-29 spam).
@@ -4272,12 +4415,19 @@ export class OrderService {
         }
 
         auditTrail.push({
-          action: `order.status_${dto.status}`,
+          action: `order.status_${target}`,
           performedBy: performer,
           performedAt: now,
           details: {
             reason: dto.reason,
             previousStatus: existing.status,
+            // QA P0-1: why this status, when it isn't what was asked for.
+            ...(target !== dto.status && { requested: dto.status }),
+            ...(closeUnpaidDue !== null && {
+              closedUnpaid: true,
+              balanceDue: closeUnpaidDue,
+            }),
+            ...(settledClose && { trigger: 'settled' }),
             // OFF-07: a manager's device-PIN approval the server accepted.
             ...(dto.status === 'cancelled' &&
               offline?.notes.cancelApprovedBy !== undefined && {
@@ -4287,11 +4437,17 @@ export class OrderService {
           },
         });
 
-        // Auto-advance item statuses when order is completed or cancelled
+        // Lines follow the move. Kitchen done serves every live line (the
+        // kitchen says it is all out); a close serves only what was ready,
+        // never a line the kitchen didn't make (QA P2-4).
         const items = existing.items as unknown as OrderItem[];
-        if (dto.status === 'completed') {
+        if (kitchenDone) {
           for (const item of items) {
             if (item.status !== 'cancelled') item.status = 'served';
+          }
+        } else if (target === 'completed') {
+          for (const item of items) {
+            if (item.status === 'ready') item.status = 'served';
           }
         } else if (dto.status === 'cancelled') {
           for (const item of items) {
@@ -4308,7 +4464,7 @@ export class OrderService {
         // Accepting a QR / online order releases its ready-to-serve lines:
         // they waited with the order and are `ready` now (never before staff
         // approve). An order of only those is `ready` straight away.
-        let writtenStatus: string = dto.status;
+        let writtenStatus: string = target;
         if (dto.status === 'active' && existing.status === 'pending_approval') {
           for (const item of items) {
             if (item.readyToServe && item.status === 'pending') {
@@ -4341,7 +4497,7 @@ export class OrderService {
             items: items as unknown as object[],
             timestamps: timestamps as unknown as object,
             auditTrail: auditTrail as unknown as object[],
-            ...(dto.status === 'completed' && {
+            ...(target === 'completed' && {
               actualCompletionTime: new Date(),
             }),
             // PUSH-05: the acceptor gets "Order ready" (E3) for a QR order.
@@ -4418,7 +4574,7 @@ export class OrderService {
             auditUserId,
             'order_cancelled',
           );
-        } else if (dto.status === 'completed' && existing.customerId) {
+        } else if (target === 'completed' && existing.customerId) {
           await this.loyaltyService.earnOnCompletionTx(tx, businessId, {
             id: orderId,
             customerId: existing.customerId,
@@ -4432,21 +4588,34 @@ export class OrderService {
           data: {
             restaurantId: businessId,
             userId: auditUserId,
-            action: `order.${dto.status}`,
+            action: `order.${target}`,
             resource: 'order',
             resourceId: orderId,
             details: {
               orderNumber: existing.orderNumber,
               reason: dto.reason,
+              ...(target !== dto.status && { requested: dto.status }),
+              ...(closeUnpaidDue !== null && {
+                closedUnpaid: true,
+                balanceDue: closeUnpaidDue,
+              }),
+              ...(settledClose && { trigger: 'settled' }),
             } as object,
           },
         });
 
-        // A recalled order (BE-ORD-08) already freed its table and deducted
-        // its stock on its first completion.
-        const recalledBefore = Boolean(
-          (existing.timestamps as { recalledAt?: unknown } | null)?.recalledAt,
-        );
+        // A recalled order (BE-ORD-08) deducted its stock on its first
+        // completion. Its recall re-seated the table when it was free (QA
+        // P1-5, `recallTable: 'reseated'`), so closing it again frees it
+        // again; a recall that found the table taken (or one from before
+        // that rule) leaves the table to whoever is there.
+        const recallMarks = existing.timestamps as {
+          recalledAt?: unknown;
+          recallTable?: unknown;
+        } | null;
+        const recalledBefore =
+          Boolean(recallMarks?.recalledAt) &&
+          recallMarks?.recallTable !== 'reseated';
 
         // Free the table — only within this tenant (ORD-11). Not again for a
         // recalled order: another party may be seated there by now. Not
@@ -4457,6 +4626,7 @@ export class OrderService {
         // (BE-OO-25). One whose accept seated the table (its session is
         // marked `qrSeated` and names it) frees it like any other order.
         let tableFreed = false;
+        let freedStatus: TableStatus | null = null;
         const qrCancel =
           dto.status === 'cancelled' &&
           existing.orderSource === 'customer_qr' &&
@@ -4469,25 +4639,23 @@ export class OrderService {
               orderId,
             ))
           );
+        // One release rule for every path (QA P1-1): not while another
+        // open order holds the table, and `reserved` again when a booking
+        // still holds it today. Kitchen done (`serving`) never frees it.
         if (
-          (dto.status === 'completed' || dto.status === 'cancelled') &&
+          (target === 'completed' || target === 'cancelled') &&
           existing.tableId &&
           !recalledBefore &&
           !qrCancel
         ) {
-          if (
-            !(await OrderService.tableHasOtherOpenOrder(
-              tx,
-              businessId,
-              existing.tableId,
-              orderId,
-            ))
-          ) {
-            await tx.table.updateMany({
-              where: { id: existing.tableId, restaurantId: businessId },
-              data: { status: 'available', currentSession: Prisma.DbNull },
-            });
+          const released = await releaseTableIfIdle(tx, {
+            restaurantId: businessId,
+            tableId: existing.tableId,
+            exceptOrderIds: [orderId],
+          });
+          if (released.released) {
             tableFreed = true;
+            freedStatus = released.status;
           }
         }
 
@@ -4554,9 +4722,11 @@ export class OrderService {
           newStatus: writtenStatus,
           existing,
           tableFreed,
+          freedStatus,
           tableSeated,
           qrPaused,
           stockStates,
+          settleNoop: false,
         };
       },
       offline,
@@ -4564,6 +4734,11 @@ export class OrderService {
 
     // OFF-03a: a replayed status the server was already at: nothing moved.
     if (offline?.noop) {
+      return { message: `Order ${newStatus}`, order };
+    }
+    // QA P0-1: a settle-close on an order that isn't kitchen done (or not
+    // settled after all): nothing moved.
+    if (settleNoop) {
       return { message: `Order ${newStatus}`, order };
     }
 
@@ -4583,7 +4758,7 @@ export class OrderService {
       ),
     );
 
-    if (dto.status === 'completed') {
+    if (newStatus === 'completed') {
       this.eventEmitter.emit(
         'order.completed',
         new OrderCompletedEvent(
@@ -4601,7 +4776,7 @@ export class OrderService {
         this.eventEmitter,
         businessId,
         existing.tableId,
-        'available',
+        freedStatus ?? 'available',
         'session_ended',
       );
     }
@@ -4640,6 +4815,62 @@ export class OrderService {
       order,
       ...(qrPaused && { tableQrPaused: true }),
     };
+  }
+
+  /**
+   * QA P0-1: a payment, settlement or confirmed self-report committed. A
+   * kitchen-done order (`serving`) that is now paid in full closes, and its
+   * table frees when no other open order holds it. Every money writer emits
+   * this after its commit (BE-ORD-03), so one listener covers the till, the
+   * gateways, the guest's UPI report a cashier confirms and offline sync.
+   * The close runs under the order's lock and re-checks both conditions, so
+   * a round added meanwhile (back to the kitchen) or a refund wins. Best
+   * effort: a failure leaves a paid kitchen-done order open, which staff
+   * can still close by hand; it never fails the payment.
+   */
+  @OnEvent(ORDER_MONEY_CHANGED_EVENT, { async: true })
+  async closeWhenSettled(event: OrderMoneyChangedEvent): Promise<void> {
+    try {
+      let orderId = event.orderId;
+      if (!orderId && event.paymentId) {
+        const payment = await this.prisma.payment.findFirst({
+          where: { id: event.paymentId, restaurantId: event.businessId },
+          select: { orderId: true },
+        });
+        orderId = payment?.orderId ?? null;
+      }
+      if (!orderId) return;
+      // A cheap look first: most money changes are on orders still cooking.
+      const order = await this.prisma.order.findFirst({
+        where: {
+          id: orderId,
+          restaurantId: event.businessId,
+          deletedAt: null,
+        },
+        select: { status: true, balanceDue: true },
+      });
+      if (
+        !order ||
+        !closesOnSettle({
+          status: order.status,
+          balanceDue: Number(order.balanceDue),
+        })
+      ) {
+        return;
+      }
+      await this.updateOrderStatus(
+        event.businessId,
+        orderId,
+        '',
+        { status: 'completed' },
+        undefined,
+        { settledClose: true },
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Settled order ${event.orderId ?? event.paymentId} not closed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   async addItemsToOrder(
@@ -5027,6 +5258,15 @@ export class OrderService {
         ),
       );
       this.orderGateway.emitOrderUpdated(businessId, result.order);
+      // The last line served on a paid order: kitchen done and settled, so
+      // it closes (QA P0-1), as the KDS Complete would.
+      if (result.derived.status === 'serving') {
+        await this.closeWhenSettled({
+          businessId,
+          orderId,
+          cause: 'settlement',
+        });
+      }
     }
 
     return { message: 'Item status updated', order: result.order };
@@ -5187,6 +5427,13 @@ export class OrderService {
         ),
       );
       this.orderGateway.emitOrderUpdated(businessId, result.order);
+      if (result.derived.status === 'serving' && !offline) {
+        await this.closeWhenSettled({
+          businessId,
+          orderId,
+          cause: 'settlement',
+        });
+      }
     }
 
     return {
@@ -5297,6 +5544,7 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, existing) => {
+        let freedStatus: TableStatus | null = null;
         if (offline) {
           const line = (existing.items as unknown as OrderItem[]).find(
             (i) => i.id === itemId,
@@ -5313,6 +5561,7 @@ export class OrderService {
               orderCancelled: false,
               derived: null,
               previousStatus: existing.status,
+              freedStatus,
             };
           }
           if (
@@ -5459,18 +5708,15 @@ export class OrderService {
           if (
             existing.tableId &&
             // A cancelled QR order leaves the host's session (BE-OO-25).
-            existing.orderSource !== 'customer_qr' &&
-            !(await OrderService.tableHasOtherOpenOrder(
-              tx,
-              businessId,
-              existing.tableId,
-              orderId,
-            ))
+            existing.orderSource !== 'customer_qr'
           ) {
-            await tx.table.updateMany({
-              where: { id: existing.tableId, restaurantId: businessId },
-              data: { status: 'available', currentSession: Prisma.DbNull },
+            // The shared release rule (QA P1-1).
+            const released = await releaseTableIfIdle(tx, {
+              restaurantId: businessId,
+              tableId: existing.tableId,
+              exceptOrderIds: [orderId],
             });
+            if (released.released) freedStatus = released.status;
           }
           await clearGatewayAttempts(tx, businessId, orderId);
           return {
@@ -5478,6 +5724,7 @@ export class OrderService {
             orderCancelled: true,
             derived: null,
             previousStatus: existing.status,
+            freedStatus,
           };
         }
 
@@ -5502,6 +5749,7 @@ export class OrderService {
           orderCancelled: false,
           derived,
           previousStatus: existing.status,
+          freedStatus: null,
         };
       },
       offline,
@@ -5532,12 +5780,12 @@ export class OrderService {
       );
       this.orderGateway.emitOrderUpdated(businessId, result.order);
     }
-    if (result.orderCancelled && result.order?.tableId) {
+    if (result.orderCancelled && result.order?.tableId && result.freedStatus) {
       emitTableUpdated(
         this.eventEmitter,
         businessId,
         result.order.tableId,
-        'available',
+        result.freedStatus,
         'session_ended',
       );
     }
@@ -5628,7 +5876,46 @@ export class OrderService {
           },
           include: ORDER_TABLE_INCLUDE,
         });
-        return { updated, sourceTableId, order };
+        // Both tables move with the order, in this transaction (QA P1-2):
+        // the source frees only when no other open order is left on it (a
+        // second round stays, and keeps the session), and back to
+        // `reserved` under a booking (P1-1); the target is seated as the
+        // order's table without seating anyone's booking (P1-6).
+        const sourceRelease = await releaseTableIfIdle(tx, {
+          restaurantId: businessId,
+          tableId: sourceTableId,
+          exceptOrderIds: [orderId],
+        });
+        const targetSeat = await seatOrderAtTable(tx, {
+          restaurantId: businessId,
+          tableId: dto.targetTableId,
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          staffId,
+          staffName: order.staffName ?? null,
+          customerCount:
+            Number(
+              (order.customerInfo as { guestCount?: unknown } | null)
+                ?.guestCount,
+            ) || null,
+        });
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId: staffId,
+            action: 'order.transfer',
+            resource: 'order',
+            resourceId: orderId,
+            details: {
+              orderNumber: order.orderNumber,
+              fromTableId: sourceTableId,
+              toTableId: dto.targetTableId,
+              sourceTableFreed: sourceRelease.released,
+              targetSeat,
+            } as object,
+          },
+        });
+        return { updated, sourceTableId, order, sourceRelease, targetSeat };
       },
       offline,
     );
@@ -5640,34 +5927,25 @@ export class OrderService {
       });
       return { message: 'Order transferred', order };
     }
-    const { updated, sourceTableId, order } = moved;
+    const { updated, sourceTableId, sourceRelease, targetSeat } = moved;
 
-    // End source table session, start target table session
-    const sessions = async () => {
-      await this.tableService.endSession(businessId, sourceTableId, staffId);
-      await this.tableService.startSession(
+    if (sourceRelease.released) {
+      emitTableUpdated(
+        this.eventEmitter,
+        businessId,
+        sourceTableId,
+        sourceRelease.status,
+        'session_ended',
+      );
+    }
+    if (targetSeat !== 'already_occupied') {
+      emitTableUpdated(
+        this.eventEmitter,
         businessId,
         dto.targetTableId,
-        {
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          customerCount: (order.customerInfo as any)?.guestCount || 1,
-        },
-        staffId,
-        order.staffName || 'Staff',
+        'occupied',
+        targetSeat === 'attached' ? 'order_attached' : 'session_started',
       );
-    };
-    if (offline) {
-      // LAN-02: the move (and its sync_commands row) already committed; the
-      // device gets that answer. A table session that fails here is logged
-      // for the floor to fix, never turned into a refusal of a done move.
-      await sessions().catch((err) =>
-        this.logger.warn(
-          `Transfer ${order.id}: table sessions not updated (${String(err)})`,
-        ),
-      );
-    } else {
-      await sessions();
     }
 
     this.orderGateway.emitOrderUpdated(businessId, updated);
@@ -5861,6 +6139,17 @@ export class OrderService {
       });
       await markOrderSalesDays(tx, businessId, [dto.sourceOrderId]);
 
+      // The source's table, in this transaction (QA P1-2): freed only when
+      // no open order is left on it. Two rounds on one table merged: the
+      // target holds it and takes over the session.
+      const sourceRelease = sourceOrder.tableId
+        ? await releaseTableIfIdle(tx, {
+            restaurantId: businessId,
+            tableId: sourceOrder.tableId,
+            exceptOrderIds: [sourceOrder.id],
+          })
+        : null;
+
       await tx.auditLog.create({
         data: {
           restaurantId: businessId,
@@ -5884,6 +6173,7 @@ export class OrderService {
       return {
         updated: written.order,
         sourceOrder,
+        sourceRelease,
         targetMoved: moved
           ? { from: targetOrder.status, to: moved.status }
           : null,
@@ -5897,17 +6187,14 @@ export class OrderService {
       return { message: 'Orders merged', order };
     }
 
-    // End source table session
-    if (result.sourceOrder.tableId) {
-      try {
-        await this.tableService.endSession(
-          businessId,
-          result.sourceOrder.tableId,
-          staffId,
-        );
-      } catch (err) {
-        this.logger.warn(`Failed to end source table session: ${err}`);
-      }
+    if (result.sourceOrder.tableId && result.sourceRelease?.released) {
+      emitTableUpdated(
+        this.eventEmitter,
+        businessId,
+        result.sourceOrder.tableId,
+        result.sourceRelease.status,
+        'session_ended',
+      );
     }
 
     // The source order was cancelled by the merge: same event as the normal
@@ -6315,13 +6602,26 @@ export class OrderService {
     };
   }
 
+  /**
+   * The table's open bills (QA P3-6): every order still holding it (not
+   * closed, whatever the kitchen says: preparing, ready, served, a QR order
+   * waiting for staff), plus one closed in the last day with money still due
+   * (a manager closed it unpaid), newest first.
+   */
   async getOrdersByTable(businessId: string, tableId: string) {
     const orders = await this.prisma.order.findMany({
       where: {
         restaurantId: businessId,
         tableId,
-        status: 'active',
         deletedAt: null,
+        OR: [
+          { status: { in: [...TABLE_HOLDING_ORDER_STATUSES] } },
+          {
+            status: 'completed',
+            balanceDue: { gt: 0 },
+            createdAt: { gte: new Date(Date.now() - 24 * 60 * 60_000) },
+          },
+        ],
       },
       orderBy: { createdAt: 'desc' },
       include: {
@@ -6927,16 +7227,28 @@ export class OrderService {
       }
     }
 
-    const order = await this.withLockedOrder(
+    const { order, previousStatus, reseated } = await this.withLockedOrder(
       businessId,
       orderId,
       async (tx, existing) => {
-        const doneAt = existing.actualCompletionTime;
-        if (existing.status !== 'completed' || !doneAt) {
+        // QA P0-1: the KDS Complete is "kitchen done" (`serving`) now, so the
+        // kitchen recalls a served order too (food sent back), timed from
+        // when it went out. A closed order recalls as before.
+        const fromServing = existing.status === 'serving';
+        const servedAt = fromServing
+          ? (() => {
+              const v = (existing.timestamps as { servingAt?: unknown } | null)
+                ?.servingAt;
+              const d = typeof v === 'string' ? new Date(v) : null;
+              return d && Number.isFinite(d.getTime()) ? d : null;
+            })()
+          : null;
+        const doneAt = fromServing ? servedAt : existing.actualCompletionTime;
+        if ((existing.status !== 'completed' && !fromServing) || !doneAt) {
           throw new ConflictException({
             code: 'ORDER_RECALL_NOT_ALLOWED',
             message:
-              existing.status === 'completed'
+              existing.status === 'completed' || fromServing
                 ? 'This order has no completion time, so it can’t be recalled.'
                 : `This order is ${existing.status}, not completed.`,
             details: { status: existing.status },
@@ -6958,9 +7270,42 @@ export class OrderService {
           string,
           unknown
         >;
-        timestamps.recalledAt = at;
         timestamps.readyAt = at;
-        delete timestamps.completedAt;
+        delete timestamps.servingAt;
+        // Only a closed order is marked recalled (its first close already
+        // used stock and earned points; it goes back out by closing again).
+        let reseated: TableSeatOutcome | null = null;
+        if (!fromServing) {
+          timestamps.recalledAt = at;
+          delete timestamps.completedAt;
+          // QA P1-5: the party is back at its table. A free (or reserved)
+          // table is seated again for this order, so closing it frees it
+          // again; one someone else took meanwhile is left to them.
+          timestamps.recallTable = null;
+          if (existing.tableId && existing.orderType === 'dine_in') {
+            const table = await tx.table.findFirst({
+              where: { id: existing.tableId, restaurantId: businessId },
+              select: { status: true },
+            });
+            if (
+              table?.status === TABLE_STATUSES.AVAILABLE ||
+              table?.status === TABLE_STATUSES.RESERVED
+            ) {
+              reseated = await seatOrderAtTable(tx, {
+                restaurantId: businessId,
+                tableId: existing.tableId,
+                orderId,
+                orderNumber: existing.orderNumber,
+                staffId,
+                staffName: actor?.name ?? null,
+              });
+            }
+            timestamps.recallTable =
+              reseated && reseated !== 'already_occupied'
+                ? 'reseated'
+                : 'shared';
+          }
+        }
         const items = (existing.items as unknown as OrderItem[]).map((i) =>
           i.status === 'cancelled' ? i : { ...i, status: 'ready' as const },
         );
@@ -6971,10 +7316,11 @@ export class OrderService {
             performedBy: staffId,
             performedAt: at,
             details: {
-              previousStatus: 'completed',
+              previousStatus: existing.status,
               completedAt: doneAt.toISOString(),
               source: opts.source ?? 'orders',
               ...(opts.reason && { reason: opts.reason }),
+              ...(reseated && { table: reseated }),
             },
           },
         ];
@@ -6983,8 +7329,8 @@ export class OrderService {
           where: {
             id: orderId,
             restaurantId: businessId,
-            status: 'completed',
-            actualCompletionTime: doneAt,
+            status: existing.status,
+            ...(fromServing ? {} : { actualCompletionTime: doneAt }),
           },
           data: {
             status: 'ready',
@@ -7013,10 +7359,15 @@ export class OrderService {
             } as object,
           },
         });
-        return tx.order.findFirst({
-          where: { id: orderId, restaurantId: businessId },
-          include: ORDER_TABLE_INCLUDE,
-        });
+        return {
+          order: await tx.order.findFirst({
+            where: { id: orderId, restaurantId: businessId },
+            include: ORDER_TABLE_INCLUDE,
+          }),
+          previousStatus: existing.status,
+          reseated,
+          tableId: existing.tableId,
+        };
       },
     );
 
@@ -7025,11 +7376,20 @@ export class OrderService {
       new OrderStatusChangedEvent(
         businessId,
         orderId,
-        'completed',
+        previousStatus,
         'ready',
         order,
       ),
     );
+    if (reseated && reseated !== 'already_occupied' && order?.tableId) {
+      emitTableUpdated(
+        this.eventEmitter,
+        businessId,
+        order.tableId,
+        TABLE_STATUSES.OCCUPIED,
+        reseated === 'attached' ? 'order_attached' : 'session_started',
+      );
+    }
     return { message: 'Order recalled', order };
   }
 

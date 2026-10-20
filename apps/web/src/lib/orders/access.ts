@@ -9,6 +9,11 @@ export interface OrdersAccess {
   readonly role: string;
   readonly revenue: boolean;
   readonly changeStatus: boolean;
+  /**
+   * QA P0-1: close a bill with money still due (MANAGER+; the server checks
+   * `closeUnpaid` on `PATCH …/status`). STAFF are offered Take payment.
+   */
+  readonly closeUnpaid: boolean;
   readonly approve: boolean;
   readonly editItems: boolean;
   readonly itemStatus: boolean;

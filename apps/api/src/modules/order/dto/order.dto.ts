@@ -35,6 +35,8 @@ import {
   ORDER_TYPES,
   SETTABLE_ORDER_ITEM_STATUSES,
   SETTABLE_ORDER_STATUSES,
+  TABLE_SEAT_CHOICES,
+  type TableSeatChoice,
 } from '@ocopus/domain';
 import { DeliveryLocationDto } from 'src/modules/delivery/dto/delivery-location.dto';
 
@@ -294,6 +296,19 @@ export class CreateOrderDto {
   @IsString()
   tableId?: string;
 
+  /**
+   * QA P1-6: the dine-in table is reserved for a booking due now (within
+   * the hour, or late). The first request without this is refused with 409
+   * `TABLE_RESERVED_NOW` (details: the booking's name, time and party
+   * size); staff then choose: `seat_booking` seats that booking with this
+   * order, `walk_in` seats a walk-in and leaves the booking waiting. A
+   * booking later today never asks: the walk-in sits and the table goes
+   * back to `reserved` when they leave.
+   */
+  @IsOptional()
+  @IsIn(TABLE_SEAT_CHOICES)
+  tableChoice?: TableSeatChoice;
+
   @IsOptional()
   @IsString()
   tableNumber?: string;
@@ -474,6 +489,19 @@ export class UpdateOrderStatusDto {
   @IsString()
   @MaxLength(1000)
   reason?: string;
+
+  /**
+   * QA P0-1: "kitchen done" and "closed" are different. `completed` closes
+   * the order (and frees its table) when nothing is left to pay. With money
+   * still due it closes only with `closeUnpaid: true` from a MANAGER or
+   * above (403 `ORDER_CLOSE_UNPAID_REQUIRES_MANAGER` otherwise); without the
+   * flag it means "the food is out" (an older KDS sends `completed`): the
+   * order moves to `serving` and stays open and payable, or, already
+   * `serving`, is refused with 409 `ORDER_UNPAID`.
+   */
+  @IsOptional()
+  @IsBoolean()
+  closeUnpaid?: boolean;
 }
 
 export class ApplyDiscountDto {

@@ -16,6 +16,7 @@ import { InventoryModule } from 'src/modules/inventory/inventory.module';
 import { MenuModule } from 'src/modules/menu/menu.module';
 import { PaymentModule } from 'src/modules/payment/payment.module';
 import { OrderRejectionService } from './order-rejection.service';
+import { SettledOrderSweepService } from './settled-order-sweep.service';
 import { OrderEventListener } from 'src/lib/events/order.listener';
 import { PrintService } from 'src/lib/common';
 
@@ -37,6 +38,7 @@ import { PrintService } from 'src/lib/common';
   providers: [
     OrderService,
     OrderRejectionService,
+    SettledOrderSweepService,
     DisplayService,
     OrderGateway,
     OrderEventListener,
