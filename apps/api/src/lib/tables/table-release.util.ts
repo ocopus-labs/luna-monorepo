@@ -1,0 +1,152 @@
+import { Prisma } from '@prisma/client';
+import {
+  HOLDING_RESERVATION_STATUSES,
+  TABLE_HOLDING_ORDER_STATUSES,
+  TABLE_STATUSES,
+  type TableStatus,
+} from '@ocopus/domain';
+import { businessToday } from 'src/lib/common/utils/business-today.util';
+
+/**
+ * The one table-release rule (QA P1-1, P1-2): every path that ends a party's
+ * time at a table (an order closing or cancelling, a move, a merge, staff
+ * ending the session) goes through here, so they all agree on:
+ *
+ *  - a table another open order still holds is not freed (a second round,
+ *    the order a move left behind); its session moves to that order when it
+ *    named the one leaving;
+ *  - a freed table goes back to `reserved` when a booking still holds it
+ *    today, else `available` (never `available` under tonight's booking);
+ *  - a table under maintenance or out of service is left alone.
+ *
+ * Tenant-scoped on every query. Call inside the writer's transaction.
+ */
+type ReleaseTx = Pick<
+  Prisma.TransactionClient,
+  'order' | 'table' | 'reservation' | 'restaurant'
+>;
+
+/** `reserved` when a pending/confirmed booking holds the table today, else `available`. */
+export async function tableReleaseStatus(
+  tx: Pick<Prisma.TransactionClient, 'reservation' | 'restaurant'>,
+  restaurantId: string,
+  tableId: string,
+  now: Date = new Date(),
+): Promise<TableStatus> {
+  // "Today" is the business's calendar day (BE-DR-08).
+  const today = await businessToday(tx, restaurantId, now);
+  const holding = await tx.reservation.count({
+    where: {
+      restaurantId,
+      tableId,
+      reservationDate: today,
+      status: { in: [...HOLDING_RESERVATION_STATUSES] },
+    },
+  });
+  return holding > 0 ? TABLE_STATUSES.RESERVED : TABLE_STATUSES.AVAILABLE;
+}
+
+/** The first other order still holding the table (not closed), or null. */
+export async function orderHoldingTable(
+  tx: Pick<Prisma.TransactionClient, 'order'>,
+  restaurantId: string,
+  tableId: string,
+  exceptOrderIds: readonly string[],
+): Promise<{ id: string; orderNumber: string } | null> {
+  return tx.order.findFirst({
+    where: {
+      restaurantId,
+      tableId,
+      deletedAt: null,
+      ...(exceptOrderIds.length > 0 && { id: { notIn: [...exceptOrderIds] } }),
+      status: { in: [...TABLE_HOLDING_ORDER_STATUSES] },
+    },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, orderNumber: true },
+  });
+}
+
+export type TableReleaseResult =
+  | { released: true; status: TableStatus }
+  | {
+      released: false;
+      /** Another open order holds it (its id), or the table was left alone. */
+      heldBy: string | null;
+    };
+
+/**
+ * Free the table unless another open order holds it. `exceptOrderIds` are
+ * the orders leaving (closing, cancelled, moved away, merged out).
+ */
+export async function releaseTableIfIdle(
+  tx: ReleaseTx,
+  p: {
+    restaurantId: string;
+    tableId: string;
+    exceptOrderIds: readonly string[];
+    now?: Date;
+  },
+): Promise<TableReleaseResult> {
+  const table = await tx.table.findFirst({
+    where: { id: p.tableId, restaurantId: p.restaurantId },
+    select: { id: true, status: true, currentSession: true },
+  });
+  if (!table) return { released: false, heldBy: null };
+
+  const holder = await orderHoldingTable(
+    tx,
+    p.restaurantId,
+    p.tableId,
+    p.exceptOrderIds,
+  );
+  if (holder) {
+    // The session named an order that is leaving: it is the holder's now,
+    // so the floor tile and "open order" link follow the bill that stays.
+    const session = table.currentSession as Record<string, unknown> | null;
+    if (
+      session &&
+      typeof session.orderId === 'string' &&
+      p.exceptOrderIds.includes(session.orderId)
+    ) {
+      await tx.table.updateMany({
+        where: {
+          id: table.id,
+          restaurantId: p.restaurantId,
+          status: table.status,
+        },
+        data: {
+          currentSession: {
+            ...session,
+            orderId: holder.id,
+            orderNumber: holder.orderNumber,
+          } as Prisma.InputJsonValue,
+        },
+      });
+    }
+    return { released: false, heldBy: holder.id };
+  }
+
+  if (
+    table.status === TABLE_STATUSES.MAINTENANCE ||
+    table.status === TABLE_STATUSES.OUT_OF_SERVICE
+  ) {
+    return { released: false, heldBy: null };
+  }
+  if (table.status === TABLE_STATUSES.AVAILABLE && !table.currentSession) {
+    return { released: false, heldBy: null };
+  }
+
+  const status = await tableReleaseStatus(
+    tx,
+    p.restaurantId,
+    p.tableId,
+    p.now,
+  );
+  // Conditional on the status read: a host seating it at this moment wins.
+  const written = await tx.table.updateMany({
+    where: { id: table.id, restaurantId: p.restaurantId, status: table.status },
+    data: { status, currentSession: Prisma.DbNull },
+  });
+  if (written.count !== 1) return { released: false, heldBy: null };
+  return { released: true, status };
+}

@@ -1485,7 +1485,11 @@ export class SyncService {
           businessId,
           dto.orderId,
           staffId,
-          { status: dto.status, ...(dto.reason && { reason: dto.reason }) },
+          {
+            status: dto.status,
+            ...(dto.reason && { reason: dto.reason }),
+            ...(dto.closeUnpaid === true && { closeUnpaid: true }),
+          },
           actor,
           { offline: ctx },
         );

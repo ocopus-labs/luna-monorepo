@@ -474,6 +474,19 @@ export class UpdateOrderStatusDto {
   @IsString()
   @MaxLength(1000)
   reason?: string;
+
+  /**
+   * QA P0-1: "kitchen done" and "closed" are different. `completed` closes
+   * the order (and frees its table) when nothing is left to pay. With money
+   * still due it closes only with `closeUnpaid: true` from a MANAGER or
+   * above (403 `ORDER_CLOSE_UNPAID_REQUIRES_MANAGER` otherwise); without the
+   * flag it means "the food is out" (an older KDS sends `completed`): the
+   * order moves to `serving` and stays open and payable, or, already
+   * `serving`, is refused with 409 `ORDER_UNPAID`.
+   */
+  @IsOptional()
+  @IsBoolean()
+  closeUnpaid?: boolean;
 }
 
 export class ApplyDiscountDto {
