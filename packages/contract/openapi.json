@@ -14412,6 +14412,62 @@
         ],
         "type": "object"
       },
+      "DishReviewListResponseDto": {
+        "properties": {
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/DishReviewRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "reviews"
+        ],
+        "type": "object"
+      },
+      "DishReviewRowDto": {
+        "properties": {
+          "authorName": {
+            "description": "First name and last initial (\"Asha K.\"), or \"Customer\".",
+            "type": "string"
+          },
+          "comment": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "menuItemId": {
+            "type": "string"
+          },
+          "menuItemName": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "menuItemId",
+          "menuItemName",
+          "rating",
+          "comment",
+          "createdAt",
+          "authorName"
+        ],
+        "type": "object"
+      },
       "DisplayQueueDto": {
         "properties": {
           "businessLogo": {
@@ -40397,6 +40453,74 @@
         ],
         "type": "object"
       },
+      "VisitFeedbackListResponseDto": {
+        "properties": {
+          "average": {
+            "description": "Average stars over every rated visit (not just this page); null when none.",
+            "nullable": true,
+            "type": "number"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VisitFeedbackRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "average",
+          "items"
+        ],
+        "type": "object"
+      },
+      "VisitFeedbackRowDto": {
+        "properties": {
+          "comment": {
+            "nullable": true,
+            "type": "string"
+          },
+          "dailyNumber": {
+            "description": "The call number the guest saw, when the order has one.",
+            "nullable": true,
+            "type": "number"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderType": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "submittedAt": {
+            "description": "When the guest sent it (else the order's last update).",
+            "type": "string"
+          },
+          "tableNumber": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "dailyNumber",
+          "orderType",
+          "tableNumber",
+          "rating",
+          "comment",
+          "submittedAt"
+        ],
+        "type": "object"
+      },
       "WaitlistTrackBusinessDto": {
         "properties": {
           "logo": {
@@ -64269,6 +64393,59 @@
           {
             "in": "query",
             "name": "skip",
+            "required": false,
+            "schema": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Only reviews with this many stars (1–5).",
+            "in": "query",
+            "name": "rating",
+            "required": false,
+            "schema": {
+              "maximum": 5,
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DishReviewListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Review"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/reviews/visits": {
+      "get": {
+        "operationId": "ReviewController_visitFeedback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
             "required": true,
             "schema": {
               "type": "string"
@@ -64276,18 +64453,49 @@
           },
           {
             "in": "query",
-            "name": "take",
-            "required": true,
+            "name": "skip",
+            "required": false,
             "schema": {
-              "type": "string"
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Only reviews with this many stars (1–5).",
+            "in": "query",
+            "name": "rating",
+            "required": false,
+            "schema": {
+              "maximum": 5,
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitFeedbackListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Guests' ratings of their visit from the order tracker (`orders.feedback`),\nnewest first, with the average over all of them. Read-only; MANAGER+.\nThe staff Reviews page reads it until the reviews feature (CP3) moves\nthem to their own table.",
         "tags": [
           "Review"
         ]

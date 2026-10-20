@@ -16,7 +16,13 @@ import { AllowAnonymous, BusinessRoles } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { CustomerAuthGuard } from 'src/lib/common/guards/customer-auth.guard';
 import { ReviewService } from './review.service';
-import { SubmitReviewDto } from './dto/review.dto';
+import {
+  DishReviewListResponseDto,
+  StaffReviewListQueryDto,
+  SubmitReviewDto,
+  VisitFeedbackListResponseDto,
+} from './dto/review.dto';
+import { ApiOkResponse } from '@nestjs/swagger';
 
 const MANAGE_ROLES = [
   USER_ROLES.SUPER_ADMIN,
@@ -85,17 +91,31 @@ export class ReviewController {
 
   // ==================== Admin ====================
 
+  /** Dish reviews, newest first (the staff Reviews page; MANAGER+). */
   @Get('business/:businessId/reviews')
   @BusinessRoles(...MANAGE_ROLES)
+  @ApiOkResponse({ type: DishReviewListResponseDto })
   adminList(
     @Param('businessId') businessId: string,
-    @Query('skip') skip?: string,
-    @Query('take') take?: string,
+    @Query() query: StaffReviewListQueryDto,
   ) {
-    return this.reviews.adminList(businessId, {
-      skip: skip ? parseInt(skip, 10) : undefined,
-      take: take ? parseInt(take, 10) : undefined,
-    });
+    return this.reviews.adminList(businessId, query);
+  }
+
+  /**
+   * Guests' ratings of their visit from the order tracker (`orders.feedback`),
+   * newest first, with the average over all of them. Read-only; MANAGER+.
+   * The staff Reviews page reads it until the reviews feature (CP3) moves
+   * them to their own table.
+   */
+  @Get('business/:businessId/reviews/visits')
+  @BusinessRoles(...MANAGE_ROLES)
+  @ApiOkResponse({ type: VisitFeedbackListResponseDto })
+  visitFeedback(
+    @Param('businessId') businessId: string,
+    @Query() query: StaffReviewListQueryDto,
+  ) {
+    return this.reviews.visitFeedback(businessId, query);
   }
 
   @Delete('business/:businessId/reviews/:id')

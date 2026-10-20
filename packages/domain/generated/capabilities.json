@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 785,
+  "routeCount": 786,
   "routes": [
     {
       "method": "GET",
@@ -14530,6 +14530,32 @@
       "routePath": "/business/:businessId/reviews/:id",
       "controller": "ReviewController",
       "handler": "adminDelete",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/reviews/visits",
+      "routePath": "/business/:businessId/reviews/visits",
+      "controller": "ReviewController",
+      "handler": "visitFeedback",
       "file": "src/modules/review/review.controller.ts",
       "mounted": true,
       "public": false,

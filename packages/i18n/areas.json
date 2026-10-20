@@ -125,6 +125,10 @@
       "shipped": true,
       "description": "Coupons: list and editor."
     },
+    "reviews": {
+      "shipped": true,
+      "description": "The staff Reviews page: visit feedback and dish reviews."
+    },
     "campaigns": {
       "shipped": true,
       "description": "Campaigns: composer, segments, audience, settings."

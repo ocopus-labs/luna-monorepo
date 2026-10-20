@@ -7724,6 +7724,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/reviews/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Guests' ratings of their visit from the order tracker (`orders.feedback`),
+         *     newest first, with the average over all of them. Read-only; MANAGER+.
+         *     The staff Reviews page reads it until the reviews feature (CP3) moves
+         *     them to their own table.
+         */
+        get: operations["ReviewController_visitFeedback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/reviews/{id}": {
         parameters: {
             query?: never;
@@ -15321,6 +15343,21 @@ export interface components {
             /** @enum {string} */
             type: "fixed" | "percentage";
             value: number;
+        };
+        DishReviewListResponseDto: {
+            reviews: components["schemas"]["DishReviewRowDto"][];
+            total: number;
+        };
+        DishReviewRowDto: {
+            /** @description First name and last initial ("Asha K."), or "Customer". */
+            authorName: string;
+            comment: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            menuItemId: string;
+            menuItemName: string;
+            rating: number;
         };
         DisplayQueueDto: {
             businessLogo: string | null;
@@ -23171,6 +23208,24 @@ export interface components {
         };
         VerifyPrivacyRequestDto: {
             code: string;
+        };
+        VisitFeedbackListResponseDto: {
+            /** @description Average stars over every rated visit (not just this page); null when none. */
+            average: number | null;
+            items: components["schemas"]["VisitFeedbackRowDto"][];
+            total: number;
+        };
+        VisitFeedbackRowDto: {
+            comment: string | null;
+            /** @description The call number the guest saw, when the order has one. */
+            dailyNumber: number | null;
+            orderId: string;
+            orderNumber: string;
+            orderType: string;
+            rating: number;
+            /** @description When the guest sent it (else the order's last update). */
+            submittedAt: string;
+            tableNumber: string | null;
         };
         WaitlistTrackBusinessDto: {
             logo: string | null;
@@ -36384,9 +36439,11 @@ export interface operations {
     };
     ReviewController_adminList: {
         parameters: {
-            query: {
-                skip: string;
-                take: string;
+            query?: {
+                skip?: number;
+                take?: number;
+                /** @description Only reviews with this many stars (1–5). */
+                rating?: number;
             };
             header?: never;
             path: {
@@ -36400,7 +36457,35 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DishReviewListResponseDto"];
+                };
+            };
+        };
+    };
+    ReviewController_visitFeedback: {
+        parameters: {
+            query?: {
+                skip?: number;
+                take?: number;
+                /** @description Only reviews with this many stars (1–5). */
+                rating?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitFeedbackListResponseDto"];
+                };
             };
         };
     };

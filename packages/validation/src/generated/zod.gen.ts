@@ -3222,6 +3222,21 @@ export const zDiscountDto = z.object({
     value: z.number().gte(0)
 });
 
+export const zDishReviewRowDto = z.object({
+    authorName: z.string(),
+    comment: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    id: z.string(),
+    menuItemId: z.string(),
+    menuItemName: z.string(),
+    rating: z.number()
+});
+
+export const zDishReviewListResponseDto = z.object({
+    reviews: z.array(zDishReviewRowDto),
+    total: z.number()
+});
+
 export const zDisplayQueueOrderDto = z.object({
     callNumber: z.string(),
     completedAt: z.string().nullable(),
@@ -11336,6 +11351,23 @@ export const zVerifyPrivacyRequestDto = z.object({
     code: z.string().regex(/^\d{6}$/)
 });
 
+export const zVisitFeedbackRowDto = z.object({
+    comment: z.string().nullable(),
+    dailyNumber: z.number().nullable(),
+    orderId: z.string(),
+    orderNumber: z.string(),
+    orderType: z.string(),
+    rating: z.number(),
+    submittedAt: z.string(),
+    tableNumber: z.string().nullable()
+});
+
+export const zVisitFeedbackListResponseDto = z.object({
+    average: z.number().nullable(),
+    items: z.array(zVisitFeedbackRowDto),
+    total: z.number()
+});
+
 export const zWaitlistTrackBusinessDto = z.object({
     logo: z.string().nullable(),
     name: z.string(),
@@ -16038,9 +16070,24 @@ export const zReviewControllerAdminListPath = z.object({
 });
 
 export const zReviewControllerAdminListQuery = z.object({
-    skip: z.string(),
-    take: z.string()
+    skip: z.number().gte(0).lte(100000).optional(),
+    take: z.number().gte(1).lte(100).optional(),
+    rating: z.number().gte(1).lte(5).optional()
 });
+
+export const zReviewControllerAdminListResponse = zDishReviewListResponseDto;
+
+export const zReviewControllerVisitFeedbackPath = z.object({
+    businessId: z.string()
+});
+
+export const zReviewControllerVisitFeedbackQuery = z.object({
+    skip: z.number().gte(0).lte(100000).optional(),
+    take: z.number().gte(1).lte(100).optional(),
+    rating: z.number().gte(1).lte(5).optional()
+});
+
+export const zReviewControllerVisitFeedbackResponse = zVisitFeedbackListResponseDto;
 
 export const zReviewControllerAdminDeletePath = z.object({
     businessId: z.string(),
