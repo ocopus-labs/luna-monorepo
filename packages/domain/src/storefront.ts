@@ -96,7 +96,8 @@ export const STOREFRONT_LIMITS = {
   about: 600,
   announcement: 140,
   linkLabel: 40,
-  links: 3,
+  /** Consumer-pages plan v2 §13 (v1 decision): the link page holds up to 8. */
+  links: 8,
   featured: 8,
   featuredTitle: 40,
   coverAlt: 125,
@@ -189,6 +190,38 @@ export interface StorefrontSurfaceToggles {
 }
 
 /**
+ * What `/<slug>` opens (consumer-pages-plan v2 §4.3): `auto` = the ordering
+ * page when online ordering is on, the business home otherwise; `home` and
+ * `order` pin one. `order` with online ordering off still opens the home, so
+ * a guest never lands on a dead end.
+ */
+export const STOREFRONT_HOME_LANDINGS = ['auto', 'home', 'order'] as const;
+export type StorefrontHomeLanding = (typeof STOREFRONT_HOME_LANDINGS)[number];
+
+/**
+ * The business home's actions, in the order the page shows them. Each is
+ * offered only when it can work (`resolveHomeActions`) and the owner can hide
+ * any of them (`home.hidden`). `book` waits for online table bookings (CX11).
+ */
+export const STOREFRONT_HOME_ACTIONS = ['order', 'menu', 'book', 'reviews', 'call', 'directions'] as const;
+export type StorefrontHomeAction = (typeof STOREFRONT_HOME_ACTIONS)[number];
+
+/** Settings › Guest pages › Home. */
+export interface StorefrontHome {
+  readonly landing: StorefrontHomeLanding;
+  /** Actions the owner took off the home page. */
+  readonly hidden: readonly StorefrontHomeAction[];
+}
+
+/** Settings › Guest pages › Reviews (the public reviews page ships in CX8/CX9). */
+export interface StorefrontReviews {
+  /** Show verified visit reviews on the public pages. */
+  readonly public: boolean;
+  /** With `public`, show dish ratings ("92% liked") on the menu too. */
+  readonly dishReviews: boolean;
+}
+
+/**
  * `settings.storefront` (version in `settings.versions.storefront`). i18n
  * PR 4 added `languages` and the per-language owner text
  * (`announcement.translations`, `aboutTranslations`,
@@ -209,6 +242,10 @@ export interface StorefrontSettings {
   readonly featured: StorefrontFeatured;
   readonly surfaces: Readonly<Record<StorefrontSurface, StorefrontSurfaceToggles>>;
   readonly languages: StorefrontLanguages;
+  /** The business home and what `/<slug>` opens (consumer-pages-plan v2, CX1). */
+  readonly home: StorefrontHome;
+  /** Public reviews (consumer-pages-plan v2, CX1; off until the owner turns them on). */
+  readonly reviews: StorefrontReviews;
 }
 
 /**
@@ -231,6 +268,8 @@ export const DEFAULT_STOREFRONT_SETTINGS: StorefrontSettings = Object.freeze({
     table: Object.freeze({ cover: false, featured: true, quickActions: true }),
   }),
   languages: Object.freeze({ offered: Object.freeze(['en']), default: 'en' }),
+  home: Object.freeze({ landing: 'auto', hidden: Object.freeze([]) }),
+  reviews: Object.freeze({ public: false, dishReviews: true }),
 }) as StorefrontSettings;
 
 // ── Text ──────────────────────────────────────────────────────────────────
@@ -691,7 +730,28 @@ export function resolveStorefrontSettings(raw: unknown): StorefrontSettings {
     },
     surfaces: { online: toggles('online'), table: toggles('table') },
     languages: resolveStorefrontLanguages(r.languages),
+    home: resolveStorefrontHome(r.home),
+    reviews: resolveStorefrontReviews(r.reviews),
   };
+}
+
+/** `home` read leniently: a known landing, known actions only, no repeats. */
+export function resolveStorefrontHome(raw: unknown): StorefrontHome {
+  const h = obj(raw);
+  const hidden = Array.isArray(h.hidden)
+    ? STOREFRONT_HOME_ACTIONS.filter((a) => (h.hidden as unknown[]).includes(a))
+    : [];
+  return {
+    landing: oneOf(h.landing, STOREFRONT_HOME_LANDINGS, DEFAULT_STOREFRONT_SETTINGS.home.landing),
+    hidden,
+  };
+}
+
+/** `reviews` read leniently: each switch falls back to its default. */
+export function resolveStorefrontReviews(raw: unknown): StorefrontReviews {
+  const r = obj(raw);
+  const d = DEFAULT_STOREFRONT_SETTINGS.reviews;
+  return { public: boolOr(r.public, d.public), dishReviews: boolOr(r.dishReviews, d.dishReviews) };
 }
 
 // ── Public projection ─────────────────────────────────────────────────────

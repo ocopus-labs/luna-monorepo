@@ -32,6 +32,8 @@ export * from './palettes';
 export * from './color';
 export * from './storefront-theme';
 export * from './storefront';
+export * from './storefront-home';
+export * from './guest-paths';
 export * from './menu-translations';
 export * from './preferences';
 export * from './tables';
