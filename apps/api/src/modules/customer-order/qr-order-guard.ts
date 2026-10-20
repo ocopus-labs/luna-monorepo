@@ -6,7 +6,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import type { Prisma, Table } from '@prisma/client';
-import { ACCEPTED_OPEN_ORDER_STATUSES, TABLE_STATUSES } from '@ocopus/domain';
+import { TABLE_STATUSES } from '@ocopus/domain';
 import {
   QR_HOUR_MS,
   QR_PENDING_PER_TABLE,
@@ -26,7 +26,6 @@ import {
   type QrRiskFlag,
 } from 'src/lib/qr-abuse';
 import { ensureTableQrPin } from 'src/lib/tables/table-qr-pin';
-import { currentSessionScope } from 'src/lib/tables/table-release.util';
 
 /**
  * QR anti-abuse checks for `placeCustomerOrder` (BE-OO-25..30). A table QR
@@ -203,35 +202,9 @@ export async function pinStillRequired(
   return !pinVerifiedDevices(table?.currentSession).includes(deviceHash);
 }
 
-/**
- * QA P2-10: staff already accepted this table's party: a table-QR order of
- * the party seated now is open (accepted, not closed). Scoped to the
- * current table session (`currentSessionScope`), so a bill left open from
- * an earlier party doesn't wave a new party's first order through. A table
- * with no session start never counts (its orders all wait for staff).
- */
-export async function tableHasAcceptedParty(
-  db: GuardDb,
-  restaurantId: string,
-  table: Pick<Table, 'id' | 'currentSession'>,
-): Promise<boolean> {
-  const scope = currentSessionScope(table.currentSession);
-  // No session start: we can't tell this party from an earlier one, so
-  // every order waits for staff.
-  if (!scope) return false;
-  const accepted = await db.order.findFirst({
-    where: {
-      restaurantId,
-      tableId: table.id,
-      orderSource: 'customer_qr',
-      status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
-      deletedAt: null,
-      ...scope,
-    },
-    select: { id: true },
-  });
-  return accepted !== null;
-}
+// QA P2-10: shared with the order service, which re-checks it under the
+// order and table locks before an auto-accept (QA-3 follow-up).
+export { tableHasAcceptedParty } from 'src/lib/tables/table-release.util';
 
 const deviceKey = (restaurantId: string, hash: string) =>
   `dev:${restaurantId}:${hash}`;

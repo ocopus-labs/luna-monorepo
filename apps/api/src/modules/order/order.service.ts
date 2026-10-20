@@ -140,7 +140,10 @@ import {
 } from './order-approval-access';
 import { isSpamReason, recordQrSpamReject } from 'src/lib/qr-abuse';
 import { ensureTableQrPin } from 'src/lib/tables/table-qr-pin';
-import { releaseTableIfIdle } from 'src/lib/tables/table-release.util';
+import {
+  releaseTableIfIdle,
+  tableHasAcceptedPartyLocked,
+} from 'src/lib/tables/table-release.util';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { TableService } from 'src/modules/table/table.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
@@ -4351,6 +4354,27 @@ export class OrderService {
             code: 'ORDER_ALREADY_DECIDED',
             message: 'This order was already decided.',
             details: { status: existing.status },
+          });
+        }
+        // QA-3 follow-up: the "staff already accepted this party" check the
+        // QR place ran before the order existed is repeated here, under the
+        // order lock and a lock on the table, so a bill closing in between
+        // can't let a new party's first order skip the queue. When it no
+        // longer holds the order waits for staff (the caller catches this).
+        if (
+          autoAccept &&
+          (!existing.tableId ||
+            !(await tableHasAcceptedPartyLocked(
+              tx,
+              businessId,
+              existing.tableId,
+            )))
+        ) {
+          throw new ConflictException({
+            code: 'ORDER_ALREADY_DECIDED',
+            message:
+              'The table’s party changed before this order could be accepted; it waits for staff.',
+            details: { status: existing.status, autoAccept: false },
           });
         }
         if (

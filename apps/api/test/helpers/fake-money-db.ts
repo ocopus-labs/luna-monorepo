@@ -32,7 +32,7 @@ const keyOf = (w: WebhookKey) =>
 
 type Row = Record<string, any>;
 type Where = Record<string, any>;
-export type LockTable = 'orders' | 'payments' | 'cash_drawer';
+export type LockTable = 'orders' | 'payments' | 'cash_drawer' | 'tables';
 
 let clock = Date.parse('2026-10-01T00:00:00.000Z');
 const tick = () => new Date((clock += 1000));
@@ -173,6 +173,7 @@ export function createFakeMoneyDb(seed: {
     orders: [],
     payments: [],
     cash_drawer: [],
+    tables: [],
   };
   const db: FakeMoneyDb = {
     orders: (seed.orders ?? []).map((o) => ({
@@ -334,6 +335,15 @@ export function createFakeMoneyDb(seed: {
       }
       if (!/FOR UPDATE/i.test(sql)) {
         throw new Error(`fake-money-db: lock query is not FOR UPDATE: ${sql}`);
+      }
+      // QA-3 follow-up: the table lock an auto-accept takes (`"id" = $1 AND restaurant_id = $2`).
+      if (sql.includes('"tables"')) {
+        db.locks += 1;
+        db.lockLog.push('tables');
+        const row = db.tables.find(
+          (t) => t.id === id && t.restaurantId === restaurantId,
+        );
+        return Promise.resolve(row ? [{ id: row.id }] : []);
       }
       // BE-FIN-03: the open drawer session lock (`restaurant_id = $1`).
       if (sql.includes('"cash_drawer_sessions"')) {
