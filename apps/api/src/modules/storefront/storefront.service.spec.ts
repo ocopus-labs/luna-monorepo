@@ -808,3 +808,70 @@ describe('StorefrontService: about translations need an about text (i18n PR 4)',
     expect((stored().storefront as any).aboutTranslations).toBeUndefined();
   });
 });
+
+describe('StorefrontService: home and reviews (consumer-pages-plan v2, CX1)', () => {
+  it('reads the defaults for a business that never saved: landing auto, reviews private', async () => {
+    const { service } = setup();
+    const res = await service.get('r-1');
+    expect(res.settings.home).toEqual({ landing: 'auto', hidden: [] });
+    expect(res.settings.reviews).toEqual({ public: false, dishReviews: true });
+  });
+
+  it('stores the landing and hidden actions in page order, and audits the keys only', async () => {
+    const { service, stored, audit } = setup();
+    const res = await service.update(
+      'r-1',
+      dto({
+        home: { landing: 'home', hidden: ['directions', 'call'] },
+        reviews: { public: true, dishReviews: false },
+      }),
+      actor,
+    );
+    expect((stored().storefront as any).home).toEqual({
+      landing: 'home',
+      hidden: ['call', 'directions'],
+    });
+    expect((stored().storefront as any).reviews).toEqual({
+      public: true,
+      dishReviews: false,
+    });
+    expect(res.settings.home).toEqual({
+      landing: 'home',
+      hidden: ['call', 'directions'],
+    });
+    expect(audit[0].details).toEqual({ changedKeys: ['home', 'reviews'] });
+  });
+
+  it('a save of another key keeps the saved home and reviews', async () => {
+    const { service, stored } = setup({
+      settings: {
+        storefront: {
+          home: { landing: 'order', hidden: ['menu'] },
+          reviews: { public: true, dishReviews: true },
+        },
+      },
+    });
+    await service.update('r-1', dto({ about: 'Small plates' }), actor);
+    expect((stored().storefront as any).home).toEqual({
+      landing: 'order',
+      hidden: ['menu'],
+    });
+    expect((stored().storefront as any).reviews.public).toBe(true);
+  });
+
+  it('a platform takedown keeps the home and reviews switches (not owner text)', async () => {
+    const { service, stored } = setup({
+      settings: {
+        storefront: {
+          about: 'Hi',
+          home: { landing: 'home', hidden: [] },
+          reviews: { public: true, dishReviews: true },
+        },
+      },
+    });
+    const res = await service.resetBranding('r-1', 'admin-1', async () => {});
+    expect(res.clearedKeys).toEqual(['about']);
+    expect((stored().storefront as any).home.landing).toBe('home');
+    expect((stored().storefront as any).reviews.public).toBe(true);
+  });
+});

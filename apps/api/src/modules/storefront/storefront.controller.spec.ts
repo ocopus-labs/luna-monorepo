@@ -130,6 +130,8 @@ describe('UpdateStorefrontSettingsDto validation (the controller pipe)', () => {
           online: { cover: true, featured: true, quickActions: true },
           table: { cover: false, featured: true, quickActions: true },
         },
+        home: { landing: 'home', hidden: ['call', 'directions'] },
+        reviews: { public: false, dishReviews: true },
       }),
     ).resolves.toBeInstanceOf(UpdateStorefrontSettingsDto);
   });
@@ -157,9 +159,9 @@ describe('UpdateStorefrontSettingsDto validation (the controller pipe)', () => {
       },
     ],
     [
-      'a fourth link',
+      'a ninth link (CX1: up to 8)',
       {
-        links: Array.from({ length: 4 }, () => ({
+        links: Array.from({ length: 9 }, () => ({
           label: 'a',
           url: 'https://a.in',
           kind: 'other',
@@ -197,6 +199,18 @@ describe('UpdateStorefrontSettingsDto validation (the controller pipe)', () => {
     [
       'an unknown surface',
       { announcement: { text: 'x', surfaces: ['kiosk'] } },
+    ],
+    ['an unknown landing', { home: { landing: 'menu', hidden: [] } }],
+    ['an unknown home action', { home: { landing: 'auto', hidden: ['tip'] } }],
+    [
+      'a repeated home action',
+      { home: { landing: 'auto', hidden: ['call', 'call'] } },
+    ],
+    ['a home without hidden', { home: { landing: 'home' } }],
+    ['reviews without dishReviews', { reviews: { public: true } }],
+    [
+      'a non-boolean reviews switch',
+      { reviews: { public: 'yes', dishReviews: true } },
     ],
   ])('refuses %s', async (_, body) => {
     await expect(run(body)).rejects.toBeInstanceOf(BadRequestException);
