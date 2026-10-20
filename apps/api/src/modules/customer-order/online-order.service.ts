@@ -5,6 +5,7 @@ import { emitSettingsChanged } from 'src/lib/events/settings.events';
 import { consumeOrderQuota } from 'src/lib/billing';
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import { assertQrOrderPayable } from './qr-order-guard';
+import { projectPublicMenu } from './public-menu';
 import {
   Injectable,
   Logger,
@@ -21,8 +22,6 @@ import {
   bumpSettingsVersions,
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
-import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
-import { publicTranslations } from 'src/lib/menu/menu-name-translations';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { createPendingDelivery } from 'src/modules/delivery/delivery-record';
 import {
@@ -63,8 +62,6 @@ import {
   publicOrderItems,
   publicOrderPricing,
   loadCustomerMenu,
-  publicStockOf,
-  withPublicStock,
   quoteLines,
   resolveCartItems,
 } from './customer-cart-pricing';
@@ -72,6 +69,7 @@ import {
   belowMinimumBlocker,
   deliveryBlockerFrom,
   exceptionMessage,
+  onlineOrderingConfigOf,
   onlineOrderingDisabled,
   orderTypeBlocker,
   storeClosed,
@@ -207,14 +205,7 @@ export class OnlineOrderService {
   private getOnlineOrderingConfig(
     settings: Record<string, unknown>,
   ): OnlineOrderingConfig {
-    const ordering = {
-      ...DEFAULT_ORDERING_SETTINGS,
-      ...(settings?.ordering as Partial<OrderingSettings>),
-    };
-    return {
-      ...DEFAULT_ONLINE_ORDERING_CONFIG,
-      ...(ordering.onlineOrdering || {}),
-    };
+    return onlineOrderingConfigOf(settings);
   }
 
   // ==================== Public Endpoints ====================
@@ -233,85 +224,11 @@ export class OnlineOrderService {
 
     if (!onlineConfig.enabled) throw onlineOrderingDisabled();
 
-    const menuData = await this.prisma.menuItem.findFirst({
-      where: { restaurantId: restaurant.id },
-      orderBy: { createdAt: 'asc' },
-      select: { categories: true },
-    });
-
-    if (!menuData) {
-      return { categories: [] };
-    }
-
-    const data = menuData.categories as unknown as {
-      categories: any[];
-      items: any[];
-      modifierGroups?: any[];
-    };
-    const cats = data?.categories || [];
-    // Sold-out items stay on the menu, flagged, so the storefront can show
-    // them as sold out (BE-OO-17); checkout still refuses them.
-    const items = data?.items || [];
-
-    // Per-item rating aggregates (avg + count), keyed by menu-item id.
-    const ratingRows = await this.prisma.menuItemReview.groupBy({
-      by: ['menuItemId'],
-      where: { restaurantId: restaurant.id },
-      _avg: { rating: true },
-      _count: { rating: true },
-    });
-    const ratingMap = new Map(
-      ratingRows.map((r) => [
-        r.menuItemId,
-        {
-          avgRating:
-            r._avg.rating != null ? Math.round(r._avg.rating * 10) / 10 : null,
-          reviewCount: r._count.rating,
-        },
-      ]),
+    // The same projection the browse menu and the dish page use (CX1).
+    return projectPublicMenu(
+      { prisma: this.prisma, stockGate: this.stockGate },
+      restaurant,
     );
-
-    const stock = await publicStockOf(this.stockGate, restaurant, 'online');
-    const categories = cats
-      .filter((cat: any) => cat.isActive !== false)
-      .map((cat: any) => ({
-        id: cat.id,
-        name: cat.name,
-        description: cat.description,
-        ...publicTranslations(cat.translations),
-        image: cat.image,
-        items: items
-          .filter((item: any) => item.categoryId === cat.id)
-          .map((item: any) => ({
-            id: item.id,
-            name: item.name,
-            description: item.description,
-            // i18n PR 4: the dish in Hindi / Marathi (guest's language).
-            ...publicTranslations(item.translations),
-            price: item.price,
-            image: item.image,
-            // The catalog writes `isVegetarian`; older menus carry `isVeg`.
-            isVeg: item.isVegetarian ?? item.isVeg ?? null,
-            modifiers: item.modifiers || null,
-            // Attached library groups, in the item's order (BE-43).
-            modifierGroups: resolveAttachedModifierGroups(
-              item,
-              data?.modifierGroups,
-            ),
-            tags: item.tags || [],
-            isAvailable: item.isAvailable !== false,
-            ...(ratingMap.get(item.id) ?? { avgRating: null, reviewCount: 0 }),
-          }))
-          // Stock-based sold-out (auto-86), when inventory drives online.
-          .map((item: any) => withPublicStock(item, stock))
-          // Available first, the menu's order kept within each group.
-          .sort(
-            (a: any, b: any) => Number(b.isAvailable) - Number(a.isAvailable),
-          ),
-      }))
-      .filter((cat: any) => cat.items.length > 0);
-
-    return { categories };
   }
 
   async getOnlineConfig(slug: string, now: Date = new Date()) {

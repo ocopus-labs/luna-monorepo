@@ -5,3 +5,5 @@ export { OnlineOrderController } from './online-order.controller';
 export { OnlineOrderService } from './online-order.service';
 export * from './dto';
 export * from './interfaces';
+export { GuestStorefrontController } from './guest-storefront.controller';
+export { GuestStorefrontService } from './guest-storefront.service';

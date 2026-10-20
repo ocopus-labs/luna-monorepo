@@ -13,8 +13,10 @@ import { Session } from '@thallesp/nestjs-better-auth';
 import {
   BusinessRoles,
   AllowAnonymous,
+  GUEST_THROTTLE,
   RequireBusinessFeature,
   UserSession,
+  ipAndParamTracker,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { WaitlistService } from './waitlist.service';
@@ -139,5 +141,36 @@ export class WaitlistTrackingController {
     @Param('token') token: string,
   ): Promise<WaitlistTrackDto> {
     return this.waitlistService.trackPosition(token);
+  }
+}
+
+/**
+ * `GET public/waitlist/:token` (consumer-pages-plan v2 §12.2, CX1): the same
+ * tracker as `waitlist/track/:token`, under `public/` so the guest host's
+ * API proxy forwards it (the short link `/w/<token>`). Throttled like the
+ * order tracker: per IP + token, with a per-IP ceiling for a shared network.
+ */
+@Controller('public/waitlist')
+@UsePipes(new ValidationPipe({ transform: true }))
+export class WaitlistPublicController {
+  constructor(private readonly waitlistService: WaitlistService) {}
+
+  @Get(':token')
+  @AllowAnonymous()
+  @Throttle({
+    short: {
+      ttl: GUEST_THROTTLE.trackBurst.ttl,
+      limit: GUEST_THROTTLE.trackBurst.limit,
+      getTracker: ipAndParamTracker('token'),
+    },
+    medium: {
+      ttl: GUEST_THROTTLE.trackPerMinute.ttl,
+      limit: GUEST_THROTTLE.trackPerMinute.limit,
+    },
+  })
+  async trackPosition(
+    @Param('token') token: string,
+  ): Promise<WaitlistTrackDto> {
+    return this.waitlistService.trackPosition(token.slice(0, 128));
   }
 }

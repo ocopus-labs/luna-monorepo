@@ -1,5 +1,24 @@
 import { BadRequestException } from '@nestjs/common';
 import type { StoreOpenState } from 'src/lib/common/utils/store-hours.util';
+import {
+  DEFAULT_ONLINE_ORDERING_CONFIG,
+  DEFAULT_ORDERING_SETTINGS,
+  type OnlineOrderingConfig,
+  type OrderingSettings,
+} from './interfaces';
+
+/** `settings.ordering.onlineOrdering` over its defaults (never throws). */
+export function onlineOrderingConfigOf(settings: unknown): OnlineOrderingConfig {
+  const s = (settings ?? {}) as Record<string, unknown>;
+  const ordering = {
+    ...DEFAULT_ORDERING_SETTINGS,
+    ...(s.ordering as Partial<OrderingSettings> | undefined),
+  };
+  return {
+    ...DEFAULT_ONLINE_ORDERING_CONFIG,
+    ...(ordering.onlineOrdering || {}),
+  };
+}
 
 /**
  * Coded reasons the storefront can't take an order. The checkout throws them

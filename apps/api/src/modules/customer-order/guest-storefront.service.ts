@@ -1,0 +1,177 @@
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  resolveBusinessPalette,
+  resolveHomeActions,
+  resolveHomeLanding,
+  resolveStorefrontSettings,
+} from '@ocopus/domain';
+import { assertBusinessPubliclyUsable } from 'src/lib/common';
+import type { BusinessHours } from 'src/lib/common/utils/business-hours.util';
+import { storeOpenState } from 'src/lib/common/utils/store-hours.util';
+import { publicStorefront } from 'src/lib/storefront';
+import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import type { GuestHomeResponseDto } from './dto/guest-storefront.dto';
+import { onlineOrderingConfigOf } from './online-order-rules';
+import {
+  projectPublicMenu,
+  type PublicMenuCategory,
+  type PublicMenuItem,
+} from './public-menu';
+
+/** Longest id a dish page accepts (menu ids are uuids or short slugs). */
+const MAX_ITEM_ID = 64;
+
+/**
+ * The guest host's business pages that don't need online ordering
+ * (consumer-pages-plan v2 §4, CX1): the business home, the browse menu and
+ * the dish page. Each works whether ordering is on or off; a suspended or
+ * deleted business is closed to the public (M4) like every guest route.
+ *
+ * Tenant safety: the business is resolved from the slug once and every
+ * other read is keyed on its id. Nothing here reads guest data: the
+ * payloads carry the business's own name, hours, menu and only the contact
+ * fields the owner chose to show (`projectStorefront`).
+ */
+@Injectable()
+export class GuestStorefrontService {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly stockGate?: StockAvailabilityService,
+  ) {}
+
+  /** `GET public/business/:slug/home`: one query (the business row). */
+  async home(slug: string, now: Date = new Date()): Promise<GuestHomeResponseDto> {
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      select: {
+        status: true,
+        id: true,
+        name: true,
+        slug: true,
+        type: true,
+        logo: true,
+        description: true,
+        settings: true,
+        currency: true,
+        timezone: true,
+        address: true,
+        contact: true,
+      },
+    });
+    assertBusinessPubliclyUsable(restaurant?.status);
+
+    const settings = (restaurant.settings ?? {}) as Record<string, unknown>;
+    const online = onlineOrderingConfigOf(settings);
+    const ordering = online.enabled === true;
+    const store = storeOpenState(
+      (settings.businessHours as BusinessHours | undefined) ?? null,
+      restaurant.timezone,
+      now,
+    );
+    const storefront = publicStorefront(restaurant, 'online', now);
+    const section = resolveStorefrontSettings(settings.storefront);
+    // The weekly hours follow the online config's rule: hidden (GC4) means
+    // left out of the payload; open/closed comes from `store` either way.
+    const businessHours =
+      storefront.configured && !storefront.showHours
+        ? null
+        : (settings.businessHours as Record<string, unknown> | undefined) ||
+          null;
+
+    return {
+      business: {
+        id: restaurant.id,
+        name: restaurant.name,
+        slug: restaurant.slug,
+        type: restaurant.type,
+        logo: restaurant.logo,
+        description: restaurant.description,
+        currency:
+          restaurant.currency || (settings.currency as string) || 'INR',
+        timezone: store.timezone,
+        palette: resolveBusinessPalette(settings.palette),
+      },
+      store: {
+        isOpen: store.isOpen,
+        nextOpenAt: store.nextOpenAt,
+        closesAt: store.closesAt,
+        hoursConfigured: store.hoursConfigured,
+      },
+      ordering: {
+        enabled: ordering,
+        acceptsDelivery: ordering && online.acceptsDelivery === true,
+        acceptsTakeaway: ordering && online.acceptsTakeaway === true,
+      },
+      home: {
+        landing: resolveHomeLanding(section.home.landing, ordering),
+        actions: resolveHomeActions(section.home, {
+          ordering,
+          // Online table bookings arrive with CX11.
+          onlineBookings: false,
+          publicReviews: section.reviews.public,
+          phone: !!storefront.contact.phone,
+          location: !!(storefront.contact.address || storefront.contact.map),
+        }),
+      },
+      reviews: {
+        public: section.reviews.public,
+        dishRatings: section.reviews.public && section.reviews.dishReviews,
+      },
+      businessHours,
+      storefront: storefront as unknown as Record<string, unknown>,
+    };
+  }
+
+  /** `GET public/business/:slug/menu`: the menu to browse, ordering on or off. */
+  async menu(slug: string): Promise<{ categories: PublicMenuCategory[] }> {
+    const restaurant = await this.publicBusiness(slug);
+    return projectPublicMenu(
+      { prisma: this.prisma, stockGate: this.stockGate },
+      restaurant,
+    );
+  }
+
+  /**
+   * `GET public/business/:slug/item/:itemId`: one dish for its own page, in
+   * the menu's item shape, with its category. 404 `MENU_ITEM_NOT_FOUND` when
+   * the dish isn't on this business's menu or its category is hidden.
+   */
+  async item(
+    slug: string,
+    itemId: string,
+  ): Promise<{
+    item: PublicMenuItem;
+    category: Omit<PublicMenuCategory, 'items'>;
+  }> {
+    const restaurant = await this.publicBusiness(slug);
+    if (!itemId || itemId.length > MAX_ITEM_ID) throw itemNotFound();
+    const { categories } = await projectPublicMenu(
+      { prisma: this.prisma, stockGate: this.stockGate },
+      restaurant,
+      itemId,
+    );
+    const found = categories[0];
+    const item = found?.items.find((i) => i.id === itemId);
+    if (!found || !item) throw itemNotFound();
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the category without its items
+    const { items: _items, ...category } = found;
+    return { item, category };
+  }
+
+  private async publicBusiness(slug: string) {
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      select: { status: true, id: true, settings: true, enabledFeatures: true },
+    });
+    assertBusinessPubliclyUsable(restaurant?.status);
+    return restaurant;
+  }
+}
+
+function itemNotFound(): NotFoundException {
+  return new NotFoundException({
+    code: 'MENU_ITEM_NOT_FOUND',
+    message: 'This dish is not on the menu.',
+  });
+}

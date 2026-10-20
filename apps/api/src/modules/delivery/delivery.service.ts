@@ -1,10 +1,12 @@
 import {
+  GoneException,
   Injectable,
   Logger,
   NotFoundException,
   BadRequestException,
   ConflictException,
 } from '@nestjs/common';
+import { assertBusinessPubliclyUsable } from 'src/lib/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateDriverDto, UpdateDriverDto } from './dto';
 import {
@@ -21,6 +23,15 @@ const VALID_TRANSITIONS: Record<string, string[]> = {
 };
 
 const TERMINAL_STATUSES = ['delivered', 'failed', 'cancelled'];
+
+/**
+ * Days a public delivery link keeps answering after the delivery ended, the
+ * same window as the order tracker that links to it (BE-PUB-08).
+ */
+export const DELIVERY_TRACKING_TTL_DAYS = 30;
+
+/** The rider's number shows only while the delivery is under way. */
+const RIDER_CONTACT_STATUSES = ['assigned', 'picked_up', 'in_transit'];
 
 /**
  * A delivery as the board and the rider see it (compliance PR-2): the guest's
@@ -343,6 +354,89 @@ export class DeliveryService {
       pickedUpAt: delivery.pickedUpAt,
       deliveredAt: delivery.deliveredAt,
       createdAt: delivery.createdAt,
+    };
+  }
+
+  /**
+   * `GET public/delivery/track/:token` (consumer-pages-plan v2 §12.2, CX1):
+   * the delivery tracker for guests, under `public/` so the guest host's API
+   * proxy forwards it. Unlike the legacy `delivery/track/:token` it carries
+   * nothing about the guest (no name, address, phone or pin) and nothing
+   * internal (no driver id or availability): status, times, the fee, and
+   * the rider's name and vehicle, with their number only while the delivery
+   * is under way. Answers like an unknown link when the business turned
+   * delivery off, 403/404 for a suspended or deleted business, and 410
+   * `TRACKING_EXPIRED` {@link DELIVERY_TRACKING_TTL_DAYS} days after the end.
+   */
+  async trackDeliveryPublic(trackingToken: string, now: Date = new Date()) {
+    const delivery = await this.prisma.delivery.findUnique({
+      where: { trackingToken },
+      select: {
+        status: true,
+        deliveryFee: true,
+        estimatedMinutes: true,
+        assignedAt: true,
+        pickedUpAt: true,
+        deliveredAt: true,
+        createdAt: true,
+        updatedAt: true,
+        driver: { select: { name: true, phone: true, vehicleType: true } },
+        restaurant: {
+          select: {
+            name: true,
+            slug: true,
+            status: true,
+            enabledFeatures: true,
+          },
+        },
+      },
+    });
+    if (
+      !delivery ||
+      !delivery.restaurant?.enabledFeatures?.includes('delivery')
+    ) {
+      throw new NotFoundException('Delivery not found');
+    }
+    const business = delivery.restaurant;
+    assertBusinessPubliclyUsable(business.status);
+
+    const ended = TERMINAL_STATUSES.includes(delivery.status);
+    const endedAt = ended
+      ? (delivery.deliveredAt ?? delivery.updatedAt)
+      : null;
+    if (
+      endedAt &&
+      now.getTime() - endedAt.getTime() >
+        DELIVERY_TRACKING_TTL_DAYS * 86_400_000
+    ) {
+      throw new GoneException({
+        code: 'TRACKING_EXPIRED',
+        message: 'This delivery link has expired.',
+        details: { business: { name: business.name, slug: business.slug } },
+      });
+    }
+
+    const driver = delivery.driver;
+    return {
+      delivery: {
+        status: delivery.status,
+        deliveryFee: Number(delivery.deliveryFee),
+        estimatedMinutes: delivery.estimatedMinutes,
+        assignedAt: delivery.assignedAt,
+        pickedUpAt: delivery.pickedUpAt,
+        deliveredAt: delivery.deliveredAt,
+        createdAt: delivery.createdAt,
+        driver: driver
+          ? {
+              name: driver.name,
+              vehicleType: driver.vehicleType ?? null,
+              phone: RIDER_CONTACT_STATUSES.includes(delivery.status)
+                ? driver.phone
+                : null,
+            }
+          : null,
+      },
+      business: { name: business.name, slug: business.slug },
     };
   }
 }
