@@ -71,6 +71,14 @@ export const RETENTION = {
   platformInvoiceYears: 8,
   /** A staff account deletion request is carried out this long after it is made. */
   accountDeletionDays: 30,
+  /** A public privacy request never verified is deleted, with what was typed, after this long. */
+  privacyIntakeUnverifiedHours: 48,
+  /**
+   * A closed privacy request keeps the requester's details this long as proof
+   * of the answer; then the name, message and address are removed (the ledger
+   * row, ids and codes only, stays).
+   */
+  privacyIntakeClosedDays: YEAR_DAYS,
 } as const;
 
 /** The retention sweeps the API runs (`RetentionService`), by id. */
@@ -220,6 +228,15 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
     data: 'A deleted account',
     rule: `Erased ${retentionTerm(R.accountDeletionDays)} after the request (you can cancel until then)`,
     enforcedBy: { kind: 'job', job: 'auth:data-retention' },
+  },
+  {
+    id: 'privacy-requests',
+    data: 'Privacy requests sent through our form (your name, email, message)',
+    rule:
+      `Deleted ${R.privacyIntakeUnverifiedHours} hours after sending if the email is never confirmed; ` +
+      `otherwise kept ${retentionTerm(R.privacyIntakeClosedDays)} after the request is closed, as proof of our answer, ` +
+      `then the name, email, message and address are removed`,
+    enforcedBy: { kind: 'job', job: 'privacy-requests:intake-retention' },
   },
   {
     id: 'business-closing',

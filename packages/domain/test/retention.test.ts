@@ -5,6 +5,8 @@ import {
   RETENTION_PENDING_LEGAL,
   RETENTION_POLICY,
   RETENTION_SWEEPS,
+  PRIVACY_INTAKE_CLOSED_DAYS,
+  PRIVACY_INTAKE_UNVERIFIED_HOURS,
   privacySettingsOf,
   retentionTerm,
 } from '../src';
@@ -16,6 +18,15 @@ describe('retention policy (compliance PR-3)', () => {
     expect(retentionTerm(365)).toBe('1 year');
     expect(retentionTerm(1095)).toBe('3 years');
     expect(retentionTerm(400)).toBe('400 days');
+  });
+
+  it('lists the privacy-request intake terms the intake purge runs on', () => {
+    const row = RETENTION_POLICY.find((r) => r.id === 'privacy-requests');
+    expect(row?.enforcedBy).toEqual({ kind: 'job', job: 'privacy-requests:intake-retention' });
+    expect(PRIVACY_INTAKE_UNVERIFIED_HOURS).toBe(RETENTION.privacyIntakeUnverifiedHours);
+    expect(PRIVACY_INTAKE_CLOSED_DAYS).toBe(RETENTION.privacyIntakeClosedDays);
+    expect(row?.rule).toContain('48 hours');
+    expect(row?.rule).toContain('1 year after the request is closed');
   });
 
   it('has unique ids and renderable rows', () => {

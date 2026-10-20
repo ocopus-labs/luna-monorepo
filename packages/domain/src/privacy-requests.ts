@@ -12,6 +12,7 @@
  * receipt", extendable by two further months, which this ledger does not
  * model: a GDPR request is due in 30 days).
  */
+import { RETENTION } from './retention';
 
 export const DSR_SUBJECT_KINDS = ['staff', 'end_customer', 'guest', 'unknown'] as const;
 export type DsrSubjectKind = (typeof DSR_SUBJECT_KINDS)[number];
@@ -207,10 +208,10 @@ export const PRIVACY_CODE_MINUTES = 30;
 export const PRIVACY_CODE_MAX_ATTEMPTS = 5;
 
 /** A public request never verified is deleted (with what was typed) this long after it was sent. */
-export const PRIVACY_INTAKE_UNVERIFIED_HOURS = 48;
+export const PRIVACY_INTAKE_UNVERIFIED_HOURS = RETENTION.privacyIntakeUnverifiedHours;
 /**
  * A closed request keeps the requester's sealed details this long as proof of
  * the answer; then the name, message and address are removed (the ledger row,
  * ids and codes only, stays).
  */
-export const PRIVACY_INTAKE_CLOSED_DAYS = 365;
+export const PRIVACY_INTAKE_CLOSED_DAYS = RETENTION.privacyIntakeClosedDays;
