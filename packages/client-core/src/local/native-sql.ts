@@ -1,4 +1,4 @@
-import statements from '../../local-store/statements.json' with { type: 'json' };
+import statements from '../../local-store/statements.json';
 import {
   namespaceKey,
   selectorMatches,

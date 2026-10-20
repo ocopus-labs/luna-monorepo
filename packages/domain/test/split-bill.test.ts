@@ -52,11 +52,11 @@ function order(
 }
 
 /** Pay a share: the order's balance goes down, the share is remembered. */
-function pay(
-  o: SplitOrderInput,
+function pay<T extends SplitOrderInput>(
+  o: T,
   prior: SplitPriorPayment[],
   share: SplitShare,
-) {
+): T {
   prior.push({ amount: share.total, split: share });
   return {
     ...o,

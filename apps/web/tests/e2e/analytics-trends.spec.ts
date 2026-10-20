@@ -1,5 +1,8 @@
 import { expect, test, type Browser, type Page, type Request } from '@playwright/test';
-import { formatMoney } from '@ocopus/client-core';
+// The money formatter alone: the package root also loads the native store's
+// statements.json, which Node's ESM loader (Playwright) refuses without an
+// import attribute the API's CommonJS typecheck can't parse.
+import { formatMoney } from '@ocopus/client-core/format/money';
 import type { Owner } from './catalog-fixtures';
 import { restaurantOwner } from './orders-fixtures';
 import { fin, sale } from './finance-fixtures';
