@@ -383,11 +383,12 @@
                 </Img>
               </span>
               <span class="flex min-w-0 flex-1 flex-col">
-                <span class="flex items-center gap-1.5">
-                  <VegMark veg={item.isVegetarian} />
+                <span class="flex items-start gap-1.5">
+                  <span class="mt-[3px] shrink-0"><VegMark veg={item.isVegetarian} /></span>
+                  <!-- QA P3-2: two lines beside the stepper, not "Butter Chi…". -->
                   <span
                     class={cn(
-                      'truncate text-[0.9375rem] leading-5 font-medium',
+                      'line-clamp-2 text-[0.9375rem] leading-5 font-medium break-words',
                       item.isAvailable ? 'text-foreground' : 'text-muted-foreground',
                     )}>{item.name}</span
                   >

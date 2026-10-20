@@ -151,7 +151,11 @@
   let allDayOpen = $state(readFlag(storage, 'kdsAllDay'));
   const surface = useSurfaceTheme(() => themePref);
   const theme = $derived(surface.effective);
-  const sounds = useAlertSounds(() => muted);
+  // QA P3-8: once sound is on, this device isn't asked again on every load.
+  const sounds = useAlertSounds(() => muted, {
+    read: () => readFlag(storage, 'kdsSoundOn'),
+    write: () => writeFlag(storage, 'kdsSoundOn', true),
+  });
   const size = $derived<KdsTextSize>(textPref ?? autoKdsTextSize(wideTv.current ? 1920 : 1280));
 
   // ── Station (ORD-FR-54, -62) ─────────────────────────────────────────
@@ -856,6 +860,7 @@
         <SoundGate
           state={sounds.state}
           {muted}
+          quiet={sounds.remembered}
           onEnable={() => sounds.unlock()}
           onToggleMute={toggleMute}
         />

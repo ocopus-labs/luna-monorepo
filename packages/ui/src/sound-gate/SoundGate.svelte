@@ -16,13 +16,30 @@
     muted: boolean;
     onEnable: () => void;
     onToggleMute: () => void;
+    /**
+     * Sound was turned on on this device before (QA P3-8): while the browser
+     * still waits for a first tap, show the plain speaker, not the warning.
+     */
+    quiet?: boolean;
     class?: string;
   }
 
-  let { state, muted, onEnable, onToggleMute, class: className }: Props = $props();
+  let { state, muted, onEnable, onToggleMute, quiet = false, class: className }: Props = $props();
 </script>
 
-{#if state === 'blocked'}
+{#if state === 'blocked' && quiet}
+  <button
+    type="button"
+    aria-label={m.ui_sound_turn_on()}
+    class={cn(
+      'inline-flex size-12 cursor-pointer items-center justify-center rounded-xl text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring',
+      className,
+    )}
+    onclick={onEnable}
+  >
+    <Icon name="sound-on" class="size-6" />
+  </button>
+{:else if state === 'blocked'}
   <button
     type="button"
     class={cn(

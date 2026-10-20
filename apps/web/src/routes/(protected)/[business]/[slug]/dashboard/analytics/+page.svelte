@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tenderLabel } from '$lib/pos/tenders';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -164,6 +165,11 @@
   });
   let rank = $state<'quantity' | 'value'>('quantity');
   const sources = createQuery(() => breakdown('source'));
+  /** QA P3-4: a payment method in the UI language (the server sends English labels). */
+  const methodLabel = (r: { key: string; label: string }) => {
+    const word = tenderLabel(r.key);
+    return word === r.key ? r.label : word;
+  };
   const methods = createQuery(() => breakdown('method'));
   const items = createQuery(() => breakdown('item', { limit: 10, sort: rank }));
   const categories = createQuery(() => breakdown('category', { limit: 8, sort: rank }));
@@ -865,7 +871,7 @@
                     .filter((r) => (r.grossSales ?? 0) > 0)
                     .map((r) => ({
                       id: r.key,
-                      label: r.label,
+                      label: methodLabel(r),
                       value: r.grossSales ?? 0,
                       display: fm(r.grossSales ?? 0),
                       tone: METHOD_TONES[r.key] ?? 8,
@@ -885,7 +891,7 @@
                         )}"
                         aria-hidden="true"
                       ></span>
-                      <span class="truncate">{r.label}</span>
+                      <span class="truncate">{methodLabel(r)}</span>
                       <span class="text-xs text-muted-foreground"
                         >{m.dash_count_payments({
                           count: r.count ?? 0,

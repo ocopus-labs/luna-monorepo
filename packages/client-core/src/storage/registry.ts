@@ -313,6 +313,11 @@ export const STORAGE_KEYS = {
   },
   /** Kitchen display sound on this device (ORD-FR-58): `true` = muted. */
   kdsMuted: { name: 'kds-muted', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /**
+   * QA P3-8: someone turned the kitchen display's sound on on this device, so
+   * later loads don't ask again (the first tap anywhere unlocks the audio).
+   */
+  kdsSoundOn: { name: 'kds-sound-on', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
   /** Kitchen display theme: `dark` (default, decision 2026-10-07) or `light`. */
   kdsTheme: { name: 'kds-theme', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
   /** Kitchen display text size: `m` | `l` | `xl` (unset = by screen width). */

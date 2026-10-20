@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { cn } from '../utils';
 
   /**
@@ -61,7 +62,7 @@
                   aria-hidden="true"
                 ></span>{/if}
               {tab.count}{#if tab.countLabel}<span class="font-normal">&nbsp;{tab.countLabel}</span>{/if}<span
-                class="sr-only">{tab.attention && tab.count > 0 ? ' waiting' : ''}</span
+                class="sr-only">{tab.attention && tab.count > 0 ? ` ${m.ui_tab_waiting()}` : ''}</span
               >
             </span>
           {/if}

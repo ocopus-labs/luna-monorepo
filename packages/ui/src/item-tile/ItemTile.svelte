@@ -196,7 +196,8 @@
     {#if leading}<span class="mt-[3px] shrink-0">{@render leading()}</span>{/if}
     <span
       class={cn(
-        'line-clamp-2 text-[0.9375rem] leading-5 font-semibold',
+        variant === 'compact' ? 'line-clamp-3' : 'line-clamp-2',
+        'text-[0.9375rem] leading-5 font-semibold break-words',
         soldOut ? 'text-muted-foreground' : 'text-foreground',
       )}>{name}</span
     >
@@ -277,7 +278,8 @@
         aria-hidden="true"
         class={cn('absolute inset-y-3 left-0 w-1 rounded-r-full opacity-70', STRIPES[tone])}
       ></span>
-      <span class="pr-8">{@render nameLine()}</span>
+      <!-- QA P3-2: room for the count pill only while it shows, and a third line on narrow tiles. -->
+      <span class={cn(inCart > 0 && 'pr-9')}>{@render nameLine()}</span>
       {@render priceLine()}
     {/if}
     {#if inCart > 0}<span class="sr-only">{m.ui_item_in_cart({ count: inCart })}</span>{/if}

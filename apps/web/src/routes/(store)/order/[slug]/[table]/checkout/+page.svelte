@@ -41,6 +41,8 @@
   );
   const attempts = attemptStore(browserStorage(), `table:${slug}:${table}`);
 
+  /** The fixed Send bar's height, so the page can end below it (QA P3-9). */
+  let sendBarHeight = $state(0);
   let name = $state('');
   let phone = $state('');
   let pin = $state('');
@@ -224,7 +226,11 @@
     subtitle={m.store_your_order()}
   />
 
-  <main class="mx-auto flex w-full max-w-[40rem] flex-col divide-y divide-border px-5 pt-6 pb-40">
+  <!-- QA P3-9: the page ends below the Send bar, however tall its notices make it. -->
+  <main
+    class="mx-auto flex w-full max-w-[40rem] flex-col divide-y divide-border px-5 pt-6 pb-40"
+    style:padding-bottom={sendBarHeight ? `${sendBarHeight + 24}px` : undefined}
+  >
     {#if cart.count === 0}
       <section class="flex flex-col items-center gap-4 py-16 text-center">
         <h2 class="text-xl font-semibold">{m.store_cart_empty()}</h2>
@@ -272,7 +278,11 @@
   </main>
 
   {#if cart.count > 0}
-    <div class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+    <div
+      bind:clientHeight={sendBarHeight}
+      data-send-bar
+      class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
+    >
       <div class="mx-auto max-w-[40rem]">
         {#snippet seatActions()}
           {#if notSeated}
