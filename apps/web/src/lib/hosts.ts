@@ -8,8 +8,10 @@
  *   anything.
  * - **guest**: the guest domain (placeholder `luna.menu`). It serves only the
  *   guest pages, at short paths: `/t/<code>` (a printed table code),
- *   `/<slug>` (online menu), `/<slug>/checkout|account`,
- *   `/<slug>/<table>[/checkout]` (table menu), `/track/<token>`. The app's
+ *   `/<slug>` (online menu), `/<slug>/<page>` (checkout, account, and the
+ *   customer app's home, menu, …: `GUEST_BUSINESS_PAGES`), `/<slug>/i/<id>`
+ *   (a dish), `/<slug>/<table>[/checkout]` (table menu), `/track/<token>`
+ *   and the other token links (`/r/`, `/w/`, `/b/`). The app's
  *   own paths (`/order/…`, `/order-online/…`, `/privacy/<slug>`) are served
  *   there too, so links already printed or sent keep working.
  * - **app**: any other host while a guest origin is configured (the staff
@@ -20,6 +22,8 @@
  * custom host would resolve to `{ kind: 'guest', slug }` from a cached lookup,
  * and the path scheme drops the slug. Nothing else here needs to change.
  */
+
+import { GUEST_BUSINESS_PAGES, GUEST_RESERVED_SEGMENTS } from '@ocopus/domain/browser';
 
 export type HostKind = 'single' | 'app' | 'guest';
 
@@ -54,28 +58,45 @@ export function resolveHost(url: URL, config: HostConfig): ResolvedHost {
 }
 
 /**
- * First path segments that are never a business slug on the guest host:
- * the guest routes' own prefixes, the guest pages the host also serves, and
- * SvelteKit's assets. A business whose slug is one of these keeps the long
- * `/order-online/<slug>` form there.
+ * First path segments that are never a business slug on the guest host
+ * (`GUEST_RESERVED_SEGMENTS` in `@ocopus/domain`, consumer-pages-plan v2
+ * §5.3): the guest routes' own prefixes, the short links (`/t/`, `/track/`,
+ * `/r/`, `/w/`, `/b/`), the customer app (`/account`, `/hub`), the guest
+ * pages the host also serves, and SvelteKit's assets. A business whose slug
+ * is one of these keeps the long `/order-online/<slug>` form there (new
+ * businesses can't get one: the API skips `RESERVED_BUSINESS_SLUGS`).
  */
-const RESERVED_SEGMENTS = new Set([
-  't',
-  'track',
-  'order',
-  'order-online',
-  'privacy',
-  'maintenance',
-  'credits',
-  'api',
-  '_app',
-]);
+const RESERVED_SEGMENTS: ReadonlySet<string> = new Set(GUEST_RESERVED_SEGMENTS);
 
-/** Second segments of the online menu; a table with one of these names keeps the long form. */
-const ONLINE_PAGES = new Set(['checkout', 'account']);
+/**
+ * Second segments that are a page of the business (`GUEST_BUSINESS_PAGES`):
+ * checkout, account, home, order, menu, reviews, book, cart, and `i` (the
+ * dish page, `/<slug>/i/<itemId>`). A table with one of these names keeps
+ * the long form (new tables can't take one: `TABLE_NUMBER_RESERVED`).
+ */
+const ONLINE_PAGES: ReadonlySet<string> = new Set(GUEST_BUSINESS_PAGES);
+
+/** The page word that takes one more segment: `/<slug>/i/<itemId>`. */
+const ITEM_PAGE = 'i';
+
+/**
+ * Token short links: `/<prefix>/<token>` ↔ the app's route path. The order
+ * tracker today; the rider link (CX7), the waitlist tracker (CX3) and the
+ * booking tracker (CX12) once their pages exist on the guest host.
+ */
+const TOKEN_LINKS: readonly (readonly [short: string, route: string])[] = [
+  ['track', '/order/track'],
+  ['r', '/rider'],
+  ['w', '/waitlist/track'],
+  ['b', '/booking'],
+];
 
 function isPlainSegment(segment: string | undefined): segment is string {
   return !!segment && !segment.includes('.') && !RESERVED_SEGMENTS.has(segment);
+}
+
+function isPlainValue(segment: string | undefined): segment is string {
+  return !!segment && !segment.includes('.');
 }
 
 /**
@@ -88,10 +109,17 @@ export function fromGuestPath(pathname: string): string | null {
   if (parts.length > 1 && parts[parts.length - 1] === '') parts.pop();
   const [first, second, third, ...rest] = parts;
   if (!first) return null;
-  if (first === 'track' && second && third === undefined) return `/order/track/${second}`;
+  for (const [short, route] of TOKEN_LINKS) {
+    if (first === short) {
+      return second && third === undefined ? `${route}/${second}` : null;
+    }
+  }
   if (!isPlainSegment(first) || rest.length) return null;
   if (second === undefined) return `/order-online/${first}`;
-  if (second === '' || second.includes('.')) return null;
+  if (!isPlainValue(second)) return null;
+  if (second === ITEM_PAGE) {
+    return isPlainValue(third) ? `/order-online/${first}/${ITEM_PAGE}/${third}` : null;
+  }
   if (third === undefined) {
     return ONLINE_PAGES.has(second)
       ? `/order-online/${first}/${second}`
@@ -99,6 +127,18 @@ export function fromGuestPath(pathname: string): string | null {
   }
   if (third === 'checkout' && !ONLINE_PAGES.has(second)) {
     return `/order/${first}/${second}/checkout`;
+  }
+  return null;
+}
+
+/** `/order/track/<token>` → `/track/<token>` and the other token links, else null. */
+function tokenShortPath(parts: readonly string[]): string | null {
+  for (const [prefix, route] of TOKEN_LINKS) {
+    const routeParts = route.split('/').slice(1);
+    const token = parts[routeParts.length];
+    if (parts.length === routeParts.length + 1 && token && routeParts.every((p, i) => parts[i] === p)) {
+      return `/${prefix}/${token}`;
+    }
   }
   return null;
 }
@@ -114,14 +154,11 @@ export function toGuestPath(path: string): string {
   const pathname = cut === -1 ? path : path.slice(0, cut);
   const suffix = cut === -1 ? '' : path.slice(cut);
   const parts = pathname.split('/').slice(1);
-  let short: string | null = null;
-  if (parts[0] === 'order' && parts[1] === 'track' && parts[2] && parts.length === 3) {
-    short = `/track/${parts[2]}`;
-  } else if (parts[0] === 'order-online' && parts[1] && parts.length <= 3) {
-    short = parts.length === 2 ? `/${parts[1]}` : `/${parts[1]}/${parts[2]}`;
-  } else if (parts[0] === 'order' && parts[1] && parts[2] && parts.length <= 4) {
-    short =
-      parts.length === 3 ? `/${parts[1]}/${parts[2]}` : `/${parts[1]}/${parts[2]}/${parts[3]}`;
+  let short = tokenShortPath(parts);
+  if (!short && parts[0] === 'order-online' && parts[1] && parts.length <= 4) {
+    short = `/${parts.slice(1).join('/')}`;
+  } else if (!short && parts[0] === 'order' && parts[1] && parts[2] && parts.length <= 4) {
+    short = `/${parts.slice(1).join('/')}`;
   }
   // Only a short path that maps straight back is safe to hand out.
   if (short && fromGuestPath(short) === pathname) return `${short}${suffix}`;
