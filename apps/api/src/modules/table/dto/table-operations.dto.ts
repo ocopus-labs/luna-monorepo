@@ -3,15 +3,15 @@ import {
   IsString,
   IsOptional,
   IsInt,
-  IsEnum,
   Min,
   Max,
   MaxLength,
+  IsIn,
 } from 'class-validator';
 import { TABLE_STATUSES, TableStatus } from '../interfaces';
 
 export class UpdateTableStatusDto {
-  @IsEnum(Object.values(TABLE_STATUSES))
+  @IsIn(Object.values(TABLE_STATUSES))
   status: TableStatus;
 
   @IsString()

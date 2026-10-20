@@ -3,7 +3,6 @@ import {
   IsOptional,
   IsNumber,
   IsArray,
-  IsEnum,
   IsInt,
   ValidateNested,
   Min,
@@ -181,7 +180,7 @@ export class DiscountDto {
   @MaxLength(50)
   code?: string;
 
-  @IsEnum(ORDER_DISCOUNT_TYPES)
+  @IsIn(ORDER_DISCOUNT_TYPES)
   type: 'percentage' | 'fixed';
 
   @IsNumber()
@@ -208,7 +207,7 @@ export class LoyaltyRedemptionInputDto {
  */
 export class QuoteOrderDto {
   @IsOptional()
-  @IsEnum(ORDER_TYPES)
+  @IsIn(ORDER_TYPES)
   orderType?: OrderType;
 
   @IsOptional()
@@ -285,7 +284,7 @@ export class QuoteOrderDto {
 }
 
 export class CreateOrderDto {
-  @IsEnum(ORDER_TYPES)
+  @IsIn(ORDER_TYPES)
   orderType: OrderType;
 
   @IsOptional()
@@ -346,7 +345,7 @@ export class CreateOrderDto {
   serviceCharge?: number;
 
   @IsOptional()
-  @IsEnum(ORDER_PRIORITIES)
+  @IsIn(ORDER_PRIORITIES)
   priority?: OrderPriority;
 
   /**
@@ -452,13 +451,13 @@ export class UpdateOrderItemStatusDto {
   @IsString()
   itemId: string;
 
-  @IsEnum(ORDER_ITEM_STATUSES)
+  @IsIn(ORDER_ITEM_STATUSES)
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled';
 }
 
 /** PATCH …/items/:itemId/status. Cancelling goes through …/cancel. */
 export class SetItemStatusDto {
-  @IsEnum(SETTABLE_ORDER_ITEM_STATUSES)
+  @IsIn(SETTABLE_ORDER_ITEM_STATUSES)
   status: 'pending' | 'preparing' | 'ready' | 'served';
 }
 
@@ -470,12 +469,12 @@ export class BulkSetItemStatusDto {
   @IsString({ each: true })
   itemIds: string[];
 
-  @IsEnum(SETTABLE_ORDER_ITEM_STATUSES)
+  @IsIn(SETTABLE_ORDER_ITEM_STATUSES)
   status: 'pending' | 'preparing' | 'ready' | 'served';
 }
 
 export class UpdateOrderStatusDto {
-  @IsEnum(SETTABLE_ORDER_STATUSES)
+  @IsIn(SETTABLE_ORDER_STATUSES)
   status:
     | 'active'
     | 'preparing'
@@ -520,7 +519,7 @@ export class ApplyDiscountDto {
   @MaxLength(50)
   code?: string;
 
-  @IsEnum(ORDER_DISCOUNT_TYPES)
+  @IsIn(ORDER_DISCOUNT_TYPES)
   type: 'percentage' | 'fixed';
 
   @IsNumber()
@@ -583,7 +582,7 @@ export class UpdateItemQuantityDto {
 }
 
 export class CancelItemDto {
-  @IsEnum(ORDER_ITEM_CANCEL_REASONS)
+  @IsIn(ORDER_ITEM_CANCEL_REASONS)
   reason:
     | 'customer_changed_mind'
     | 'out_of_stock'

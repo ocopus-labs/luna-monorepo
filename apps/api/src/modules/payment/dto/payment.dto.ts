@@ -3,7 +3,6 @@ import {
   IsOptional,
   IsNumber,
   IsBoolean,
-  IsEnum,
   IsArray,
   ValidateNested,
   Min,
@@ -14,6 +13,7 @@ import {
   ArrayMaxSize,
   Length,
   Matches,
+  IsIn,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PAYMENT_METHODS, type PaymentMethod } from '../interfaces';
@@ -86,7 +86,7 @@ export class CreatePaymentDto {
   @Max(999999.99)
   amount: number;
 
-  @IsEnum(PAYMENT_METHODS)
+  @IsIn(PAYMENT_METHODS)
   method: PaymentMethod;
 
   @IsString()
@@ -126,7 +126,7 @@ export class SplitPaymentItemDto {
   @Max(999999.99)
   amount: number;
 
-  @IsEnum(PAYMENT_METHODS)
+  @IsIn(PAYMENT_METHODS)
   method: PaymentMethod;
 
   @IsOptional()
@@ -195,7 +195,7 @@ export class ProcessRefundDto {
   @MaxLength(500) // REFUND_REASON_MAX_LENGTH (a literal so the OpenAPI plugin documents it)
   reason?: string;
 
-  @IsEnum(PAYMENT_METHODS)
+  @IsIn(PAYMENT_METHODS)
   refundMethod: PaymentMethod;
 
   /**
@@ -228,7 +228,7 @@ export class ProcessRefundDto {
 }
 
 export class UpdatePaymentStatusDto {
-  @IsEnum(SETTABLE_PAYMENT_STATUSES)
+  @IsIn(SETTABLE_PAYMENT_STATUSES)
   status: SettablePaymentStatus;
 
   @IsOptional()
