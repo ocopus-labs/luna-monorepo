@@ -249,6 +249,25 @@ export function isKitchenLine(line: KitchenLine): boolean {
  */
 export const ADD_ITEMS_ORDER_STATUSES: readonly OrderStatus[] = ['active', 'preparing', 'ready', 'serving'];
 
+/**
+ * Whether an order's tax invoice is issued (GST: an issued invoice never
+ * changes). Numbered invoices always count. `invoicedAt` alone counts only
+ * when money was actually taken: an order whose total fell to zero (the only
+ * line voided, a 100 % comp) is stamped `invoicedAt` with nothing paid, and it
+ * must stay editable (void the wrong dish, add the right one). One rule for
+ * the server guard (`ORDER_INVOICE_ISSUED`), the till and the order page.
+ */
+export function invoiceIssued(order: {
+  readonly invoiceNumber?: string | null;
+  readonly invoicedAt?: string | Date | null;
+  readonly total?: number | string | null;
+  readonly paymentStatus?: string | null;
+}): boolean {
+  if (order.invoiceNumber) return true;
+  if (!order.invoicedAt) return false;
+  return Number(order.total ?? 0) > 0.004 && (order.paymentStatus ?? 'pending') !== 'pending';
+}
+
 export function canAddItems(order: {
   readonly status: string;
   readonly items?: readonly KitchenLine[];

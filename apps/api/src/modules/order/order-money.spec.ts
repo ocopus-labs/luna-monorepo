@@ -2817,6 +2817,33 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     expect(order().items).toEqual(items);
   });
 
+  it('a zero-total order stamped invoicedAt (its only line voided) is not an issued invoice: the right dish can still be added', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({
+          status: 'active',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoicedAt: new Date('2026-10-01T00:10:00.000Z'),
+          items: [item('i-1', 0, 'cancelled')],
+          pricing: {
+            subtotal: 0,
+            taxRate: 0,
+            taxAmount: 0,
+            discountAmount: 0,
+            serviceCharge: 0,
+            total: 0,
+          },
+        }),
+      ],
+    });
+    // (A zero-total "paid" order still takes the existing paid-order manager rule.)
+    await addOne(service, MANAGER);
+    expect(
+      order().items.filter((i: { status: string }) => i.status !== 'cancelled'),
+    ).toHaveLength(1);
+  });
+
   it('a paid but not yet invoiced order still takes a manager edit; an invoiced open order refuses a round', async () => {
     const notInvoiced = setup({
       orders: [dineIn({ paymentStatus: 'paid', balanceDue: 0 })],

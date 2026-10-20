@@ -41,6 +41,8 @@
       const day = new Date().toISOString().slice(0, 10);
       await saveFile(blob, `luna-account-data-${day}.zip`);
       phase = 'done';
+      // Used: nothing on this page needs it again.
+      forgetExportToken(sessionStorage, id);
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 410) {
         phase = 'expired';

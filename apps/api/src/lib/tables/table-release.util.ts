@@ -226,9 +226,11 @@ export async function tableHasAcceptedParty(
  * The same check for an auto-accept, inside the accepting transaction (QA-3
  * follow-up): the table row is locked first (`SELECT … FOR UPDATE`, as the
  * writers that end a session update it), then its session and the party's
- * orders are read fresh. A bill closing or a session ending concurrently
- * either finishes first (and this sees the new party: false) or waits for
- * this transaction.
+ * orders are read fresh. A session ending concurrently is serialised on the
+ * table row. A bill closing writes its order before the table, so this can
+ * still read it open and accept: the same outcome as the order arriving a
+ * moment before the close, which is fine. What it rules out is accepting a
+ * new party's first order after the old party's session has ended.
  */
 export async function tableHasAcceptedPartyLocked(
   tx: Pick<Prisma.TransactionClient, 'order' | 'table' | '$queryRawUnsafe'>,

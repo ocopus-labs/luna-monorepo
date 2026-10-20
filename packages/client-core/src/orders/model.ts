@@ -89,6 +89,8 @@ export interface OrderView {
   /** QA P0-1: when the kitchen was done (the food went out), closed or not. */
   readonly servedAt: string | null;
   readonly cancelledAt: string | null;
+  /** When it became fully paid (the invoice date); see domain `invoiceIssued`. */
+  readonly invoicedAt: string | null;
   readonly invoiceNumber: string | null;
   readonly audit: readonly OrderAuditEntry[];
   readonly station: StationMeta | null;
@@ -211,6 +213,7 @@ export function parseOrder(raw: unknown): OrderView {
     servedAt: sn(ts.servingAt),
     cancelledAt: sn(ts.cancelledAt),
     invoiceNumber: sn(r.invoiceNumber),
+    invoicedAt: sn(r.invoicedAt),
     audit: parseAudit(r.auditTrail),
     station: meta
       ? {

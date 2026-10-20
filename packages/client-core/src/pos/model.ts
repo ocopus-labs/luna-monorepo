@@ -5,7 +5,7 @@ import {
   type OrderTaxRegime,
 } from '@ocopus/domain/browser';
 import type { Schema } from '@ocopus/contract';
-import { canAddItems, menuSearchNames, normaliseMenuSearch } from '@ocopus/domain/browser';
+import { canAddItems, invoiceIssued, menuSearchNames, normaliseMenuSearch } from '@ocopus/domain/browser';
 import type { LunaLocale } from '@ocopus/i18n';
 import { toMinorUnits } from '../format/money';
 import { withoutLabel } from '../print/labels';
@@ -684,7 +684,12 @@ export function parseOpenOrders(raw: unknown): PosOpenOrder[] {
               status: s(i.status),
               readyToServe: i.readyToServe === true,
             })),
-            invoiced: !!sn(o.invoiceNumber) || !!sn(o.invoicedAt),
+            invoiced: invoiceIssued({
+              invoiceNumber: sn(o.invoiceNumber),
+              invoicedAt: sn(o.invoicedAt),
+              total: Number(pricing.total ?? 0),
+              paymentStatus: s(o.paymentStatus),
+            }),
           }),
           createdAt: s(o.createdAt),
           currency,

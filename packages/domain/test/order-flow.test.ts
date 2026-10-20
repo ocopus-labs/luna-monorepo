@@ -12,6 +12,7 @@ import {
   ORDER_TRANSITIONS,
   ageBand,
   canAddItems,
+  invoiceIssued,
   closeOutcome,
   closesOnSettle,
   hasBalanceDue,
@@ -164,6 +165,12 @@ describe('ready to serve (no kitchen)', () => {
     const rts = { status: 'ready', readyToServe: true };
     expect(canAddItems({ status: 'active', items: [{ status: 'preparing' }] })).toBe(true);
     expect(canAddItems({ status: 'ready', items: [rts] })).toBe(true);
+    expect(invoiceIssued({ invoiceNumber: 'INV-1' })).toBe(true);
+    expect(invoiceIssued({ invoicedAt: '2026-10-01', total: 250, paymentStatus: 'paid' })).toBe(true);
+    // A zero-total order (only line voided, 100 % comp) is stamped but not invoiced.
+    expect(invoiceIssued({ invoicedAt: '2026-10-01', total: 0, paymentStatus: 'paid' })).toBe(false);
+    expect(invoiceIssued({ invoicedAt: '2026-10-01', total: 250, paymentStatus: 'pending' })).toBe(false);
+    expect(invoiceIssued({})).toBe(false);
     // An issued invoice never changes (GST): no round on it, whatever the status.
     expect(canAddItems({ status: 'active', items: [], invoiced: true })).toBe(false);
     expect(canAddItems({ status: 'ready', items: [rts], invoiced: false })).toBe(true);

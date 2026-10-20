@@ -27,6 +27,7 @@ import {
   canAddItems,
   closeOutcome,
   closesOnSettle,
+  invoiceIssued,
   OPEN_ORDER_STATUSES,
   type OrderStatus,
   type SettleCloseFacts,
@@ -3817,9 +3818,19 @@ export class OrderService {
   static assertInvoiceNotIssued(order: {
     invoiceNumber?: string | null;
     invoicedAt?: Date | null;
-    orderNumber?: string | null;
+    pricing?: unknown;
+    paymentStatus?: string | null;
   }): void {
-    if (!order.invoiceNumber && !order.invoicedAt) return;
+    if (
+      !invoiceIssued({
+        invoiceNumber: order.invoiceNumber,
+        invoicedAt: order.invoicedAt,
+        total: (order.pricing as { total?: unknown } | null)?.total as number,
+        paymentStatus: order.paymentStatus,
+      })
+    ) {
+      return;
+    }
     throw new ConflictException({
       code: 'ORDER_INVOICE_ISSUED',
       message:
@@ -6637,6 +6648,7 @@ export class OrderService {
       orderId,
       async (tx, sourceOrder) => {
         assertAppOrderEditable(sourceOrder);
+        OrderService.assertInvoiceNotIssued(sourceOrder);
         const modifiableStatuses = ['active', 'preparing', 'ready'];
         if (!modifiableStatuses.includes(sourceOrder.status)) {
           throw new BadRequestException(
