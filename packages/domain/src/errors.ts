@@ -14,26 +14,26 @@
  */
 
 export type ErrorArea =
-  | 'request'
-  | 'auth'
-  | 'account'
-  | 'business'
-  | 'team'
-  | 'franchise'
-  | 'access'
-  | 'billing'
-  | 'rate-limit'
-  | 'orders'
-  | 'tables'
-  | 'payments'
-  | 'refunds'
-  | 'finance'
-  | 'inventory'
-  | 'customer'
-  | 'assistant'
-  | 'notifications'
-  | 'devices'
-  | 'socket';
+  | "request"
+  | "auth"
+  | "account"
+  | "business"
+  | "team"
+  | "franchise"
+  | "access"
+  | "billing"
+  | "rate-limit"
+  | "orders"
+  | "tables"
+  | "payments"
+  | "refunds"
+  | "finance"
+  | "inventory"
+  | "customer"
+  | "assistant"
+  | "notifications"
+  | "devices"
+  | "socket";
 
 export interface ErrorCodeInfo {
   readonly httpStatus: number | null;
@@ -45,1427 +45,1537 @@ export const ERROR_CODES = {
   // ── Request / auth ───────────────────────────────────────────────────
   BAD_REQUEST: {
     httpStatus: 400,
-    area: 'request',
-    description: 'Generic invalid request (assistant tool-approval payloads).',
+    area: "request",
+    description: "Generic invalid request (assistant tool-approval payloads).",
   },
   INVALID_BUSINESS_ID: {
     httpStatus: 400,
-    area: 'request',
-    description: 'The businessId path parameter is not a valid id (also a socket ack).',
+    area: "request",
+    description:
+      "The businessId path parameter is not a valid id (also a socket ack).",
   },
   INVALID_DATE: {
     httpStatus: 400,
-    area: 'request',
-    description: 'A list date filter is not a YYYY-MM-DD calendar day, or asOf is not an instant.',
+    area: "request",
+    description:
+      "A list date filter is not a YYYY-MM-DD calendar day, or asOf is not an instant.",
   },
   INVALID_DATE_RANGE: {
     httpStatus: 400,
-    area: 'request',
-    description: 'A list date range starts after it ends.',
+    area: "request",
+    description: "A list date range starts after it ends.",
   },
   INVALID_SORT: {
     httpStatus: 400,
-    area: 'request',
-    description: 'A list sort key is not in that list’s allowlist.',
+    area: "request",
+    description: "A list sort key is not in that list’s allowlist.",
   },
   UNAUTHENTICATED: {
     httpStatus: 401,
-    area: 'auth',
-    description: 'No valid session on a business-scoped route (also a socket ack).',
+    area: "auth",
+    description:
+      "No valid session on a business-scoped route (also a socket ack).",
   },
   FORBIDDEN: {
     httpStatus: 403,
-    area: 'auth',
-    description: 'Caller may not act on the resource (assistant session; socket room join).',
+    area: "auth",
+    description:
+      "Caller may not act on the resource (assistant session; socket room join).",
   },
 
   // ── Account (the signed-in user's own space) ─────────────────────────
   ACCOUNT_OWNS_BUSINESSES: {
     httpStatus: 409,
-    area: 'account',
+    area: "account",
     description:
-      'Account deletion refused: the user owns a business that is not deleted, or founded an active franchise (BE-12). `details.businesses` and `details.franchises` list `{ id, name, slug }`; transfer or delete them first.',
+      "Account deletion refused: the user owns a business that is not deleted, or founded an active franchise (BE-12). `details.businesses` and `details.franchises` list `{ id, name, slug }`; transfer or delete them first.",
   },
   DEFAULT_BUSINESS_NOT_ACCESSIBLE: {
     httpStatus: 400,
-    area: 'account',
-    description: 'Preferences `defaultBusinessId` is not a business the user can open (BE-36).',
+    area: "account",
+    description:
+      "Preferences `defaultBusinessId` is not a business the user can open (BE-36).",
   },
   IMAGE_REQUIRED: {
     httpStatus: 400,
-    area: 'account',
-    description: 'Image upload with no `file` part (BE-CAT-02).',
+    area: "account",
+    description: "Image upload with no `file` part (BE-CAT-02).",
   },
   IMAGE_TOO_LARGE: {
     httpStatus: 413,
-    area: 'account',
-    description: 'Image upload over 5 MB (BE-CAT-02). `details.maxBytes`.',
+    area: "account",
+    description: "Image upload over 5 MB (BE-CAT-02). `details.maxBytes`.",
   },
   IMAGE_TYPE_NOT_ALLOWED: {
     httpStatus: 415,
-    area: 'account',
+    area: "account",
     description:
-      'Image upload that is not JPEG, PNG or WebP, judged by the file bytes, not the declared type (BE-CAT-02). `details.allowed`.',
+      "Image upload that is not JPEG, PNG or WebP, judged by the file bytes, not the declared type (BE-CAT-02). `details.allowed`.",
   },
 
   // ── Business context ─────────────────────────────────────────────────
   BUSINESS_NOT_FOUND: {
     httpStatus: 404,
-    area: 'business',
-    description: 'The business does not exist (or was hard-deleted).',
+    area: "business",
+    description: "The business does not exist (or was hard-deleted).",
   },
   BUSINESS_SUSPENDED: {
     httpStatus: 403,
-    area: 'business',
-    description: 'The business is suspended; only @AllowInactiveBusiness routes respond.',
+    area: "business",
+    description:
+      "The business is suspended; only @AllowInactiveBusiness routes respond.",
   },
   BUSINESS_DELETED: {
     httpStatus: 403,
-    area: 'business',
+    area: "business",
     description:
-      'The business is deleted (closing, or erased); only @AllowInactiveBusiness and, while closing, @AllowClosingBusiness routes respond.',
+      "The business is deleted (closing, or erased); only @AllowInactiveBusiness and, while closing, @AllowClosingBusiness routes respond.",
   },
   BUSINESS_NOT_CLOSING: {
     httpStatus: 409,
-    area: 'business',
-    description: 'Restore was asked for a business that is not being closed (compliance PR-3).',
+    area: "business",
+    description:
+      "Restore was asked for a business that is not being closed (compliance PR-3).",
   },
   BUSINESS_CLOSING_ENDED: {
     httpStatus: 409,
-    area: 'business',
-    description: 'The closing period has ended (guest data erased or due to be); the business cannot be restored.',
+    area: "business",
+    description:
+      "The closing period has ended (guest data erased or due to be); the business cannot be restored.",
   },
   BUSINESS_CLOSED_BY_ADMIN: {
     httpStatus: 403,
-    area: 'business',
-    description: 'An admin closed the business; only an admin can restore it.',
+    area: "business",
+    description: "An admin closed the business; only an admin can restore it.",
   },
   BUSINESS_ACCESS_DENIED: {
     httpStatus: 403,
-    area: 'business',
+    area: "business",
     description:
-      'The caller has no active membership in the business, or the slug matches no business (one code for both, so existence is not confirmed).',
+      "The caller has no active membership in the business, or the slug matches no business (one code for both, so existence is not confirmed).",
   },
   ADMIN_IMPERSONATION_REQUIRED: {
     httpStatus: 403,
-    area: 'business',
+    area: "business",
     description:
-      'A platform admin with no membership opened a business; admins open businesses through impersonation.',
+      "A platform admin with no membership opened a business; admins open businesses through impersonation.",
   },
   ROLE_REQUIRED: {
     httpStatus: 403,
-    area: 'access',
+    area: "access",
     description:
-      'The caller\'s business role is not allowed on this route (@BusinessRoles or a service role check). `details.requiredRoles` lists the allowed roles.',
+      "The caller's business role is not allowed on this route (@BusinessRoles or a service role check). `details.requiredRoles` lists the allowed roles.",
   },
   PERMISSION_REQUIRED: {
     httpStatus: 403,
-    area: 'access',
+    area: "access",
     description:
-      'The caller lacks a permission the route requires (@RequirePermission). `details.requiredPermissions` lists the missing ones.',
+      "The caller lacks a permission the route requires (@RequirePermission). `details.requiredPermissions` lists the missing ones.",
   },
 
   // ── Team ─────────────────────────────────────────────────────────────
   TEAM_SELF_EDIT: {
     httpStatus: 403,
-    area: 'team',
-    description: 'A member may not change their own role, status or permissions.',
+    area: "team",
+    description:
+      "A member may not change their own role, status or permissions.",
   },
   TEAM_TARGET_SENIOR: {
     httpStatus: 403,
-    area: 'team',
-    description: 'The target member ranks at or above the caller.',
+    area: "team",
+    description: "The target member ranks at or above the caller.",
   },
   TEAM_OWNER_REQUIRED: {
     httpStatus: 403,
-    area: 'team',
-    description: 'Only an owner may change a manager or owner.',
+    area: "team",
+    description: "Only an owner may change a manager or owner.",
   },
   TEAM_ROLE_ESCALATION: {
     httpStatus: 403,
-    area: 'team',
-    description: 'The caller tried to assign a role above their own.',
+    area: "team",
+    description: "The caller tried to assign a role above their own.",
   },
   TEAM_PERMISSION_ESCALATION: {
     httpStatus: 403,
-    area: 'team',
-    description: 'Granted permissions exceed the caller\'s effective permissions.',
+    area: "team",
+    description:
+      "Granted permissions exceed the caller's effective permissions.",
   },
   TEAM_FRANCHISE_OUTRANKS: {
     httpStatus: 403,
-    area: 'team',
-    description: 'The member\'s franchise role outranks a location-level edit.',
+    area: "team",
+    description: "The member's franchise role outranks a location-level edit.",
   },
   TEAM_OWNER_FIXED: {
     httpStatus: 403,
-    area: 'team',
-    description: "An owner's permissions can't be narrowed; change their role instead.",
+    area: "team",
+    description:
+      "An owner's permissions can't be narrowed; change their role instead.",
   },
   LAST_OWNER: {
     httpStatus: 403,
-    area: 'team',
-    description: 'The last active owner of a business cannot be demoted or removed.',
+    area: "team",
+    description:
+      "The last active owner of a business cannot be demoted or removed.",
   },
   PLAN_LIMIT_REACHED: {
     httpStatus: 403,
-    area: 'billing',
+    area: "billing",
     description:
-      'A per-business plan limit is reached: team seats (invite or accept, BE-TEAM-01) or orders this IST month (counted in the order transaction, BE-PA-08). `details: {metric: teamMembers|ordersPerMonth, limit, used, businessId}`; online and QR orders get no details.',
+      "A per-business plan limit is reached: team seats (invite or accept, BE-TEAM-01) or orders this IST month (counted in the order transaction, BE-PA-08). `details: {metric: teamMembers|ordersPerMonth, limit, used, businessId}`; online and QR orders get no details.",
   },
   TEAM_ALREADY_MEMBER: {
     httpStatus: 409,
-    area: 'team',
-    description: 'The invited email (or the accepting account) is already on this team.',
+    area: "team",
+    description:
+      "The invited email (or the accepting account) is already on this team.",
   },
   TEAM_INVITATION_EXISTS: {
     httpStatus: 409,
-    area: 'team',
+    area: "team",
     description:
-      'A pending invitation for this email already exists here; resend it instead. `details.invitationId`.',
+      "A pending invitation for this email already exists here; resend it instead. `details.invitationId`.",
   },
   INVITATION_NOT_FOUND: {
     httpStatus: 404,
-    area: 'team',
-    description: 'No invitation for this link (wrong, superseded by a resend, or another business\'s).',
+    area: "team",
+    description:
+      "No invitation for this link (wrong, superseded by a resend, or another business's).",
   },
   INVITATION_EXPIRED: {
     httpStatus: 410,
-    area: 'team',
-    description: 'The invitation is past its expiry (7 days); ask for a new one.',
+    area: "team",
+    description:
+      "The invitation is past its expiry (7 days); ask for a new one.",
   },
   INVITATION_CANCELLED: {
     httpStatus: 410,
-    area: 'team',
-    description: 'The invitation was cancelled by the business.',
+    area: "team",
+    description: "The invitation was cancelled by the business.",
   },
   INVITATION_ACCEPTED: {
     httpStatus: 409,
-    area: 'team',
-    description: 'The invitation was already accepted.',
+    area: "team",
+    description: "The invitation was already accepted.",
   },
   INVITATION_NOT_PENDING: {
     httpStatus: 409,
-    area: 'team',
-    description: 'Resend or cancel on an invitation that is no longer pending.',
+    area: "team",
+    description: "Resend or cancel on an invitation that is no longer pending.",
   },
   INVITATION_EMAIL_MISMATCH: {
     httpStatus: 403,
-    area: 'team',
-    description: 'The signed-in account\'s email is not the invited email.',
+    area: "team",
+    description: "The signed-in account's email is not the invited email.",
   },
   INVITATION_EMAIL_UNVERIFIED: {
     httpStatus: 403,
-    area: 'team',
-    description: 'The signed-in account\'s email is not verified yet; verify it, then accept.',
+    area: "team",
+    description:
+      "The signed-in account's email is not verified yet; verify it, then accept.",
   },
   TEAM_NO_MEMBERSHIP: {
     httpStatus: 403,
-    area: 'team',
+    area: "team",
     description:
-      'The caller has no direct membership here (franchise access only), so cannot leave or clock in.',
+      "The caller has no direct membership here (franchise access only), so cannot leave or clock in.",
   },
 
   // ── Time clock ───────────────────────────────────────────────────────
   SHIFT_ALREADY_OPEN: {
     httpStatus: 409,
-    area: 'team',
-    description: 'Clock-in while a clock shift is already open (double tap; BE-TEAM-12).',
+    area: "team",
+    description:
+      "Clock-in while a clock shift is already open (double tap; BE-TEAM-12).",
   },
   NO_OPEN_SHIFT: {
     httpStatus: 409,
-    area: 'team',
-    description: 'Clock-out with no open clock shift (already clocked out; BE-TEAM-12).',
+    area: "team",
+    description:
+      "Clock-out with no open clock shift (already clocked out; BE-TEAM-12).",
   },
   CLOCK_SELF_CORRECTION: {
     httpStatus: 403,
-    area: 'team',
-    description: 'A manager may not correct their own clock entry (BE-TEAM-15).',
+    area: "team",
+    description:
+      "A manager may not correct their own clock entry (BE-TEAM-15).",
   },
   CLOCK_CORRECTION_INVALID: {
     httpStatus: 400,
-    area: 'team',
+    area: "team",
     description:
-      'A corrected clock entry must end after it starts, not in the future, and within 24 hours (BE-TEAM-15).',
+      "A corrected clock entry must end after it starts, not in the future, and within 24 hours (BE-TEAM-15).",
   },
   CLOCK_SHIFT_OPEN: {
     httpStatus: 409,
-    area: 'team',
+    area: "team",
     description:
-      'Correcting an open clock shift needs a clock-out time (or the member clocks out themselves).',
+      "Correcting an open clock shift needs a clock-out time (or the member clocks out themselves).",
   },
   // ── Rota and leave (scheduling) ──────────────────────────────────────
   SHIFT_MEMBER_INVALID: {
     httpStatus: 400,
-    area: 'team',
+    area: "team",
     description:
-      'The rostered member is not an active member of this business (BE-TEAM-19; also per row in bulk).',
+      "The rostered member is not an active member of this business (BE-TEAM-19; also per row in bulk).",
   },
   SHIFT_CONFLICT: {
     httpStatus: 409,
-    area: 'team',
+    area: "team",
     description:
-      'The shift overlaps the member\'s other shifts (BE-TEAM-20). `details.conflicts: [{shiftId, date, startTime, endTime}]`.',
+      "The shift overlaps the member's other shifts (BE-TEAM-20). `details.conflicts: [{shiftId, date, startTime, endTime}]`.",
   },
   SHIFT_ZERO_LENGTH: {
     httpStatus: 400,
-    area: 'team',
-    description: 'A shift (or template) needs a start and an end: start equals end (BE-TEAM-21).',
+    area: "team",
+    description:
+      "A shift (or template) needs a start and an end: start equals end (BE-TEAM-21).",
   },
   SHIFT_BREAK_TOO_LONG: {
     httpStatus: 400,
-    area: 'team',
-    description: 'The break is not shorter than the shift (BE-TEAM-21).',
+    area: "team",
+    description: "The break is not shorter than the shift (BE-TEAM-21).",
   },
   SHIFT_NOT_EDITABLE: {
     httpStatus: 409,
-    area: 'team',
-    description: 'The shift is cancelled and can no longer be changed (BE-TEAM-23).',
+    area: "team",
+    description:
+      "The shift is cancelled and can no longer be changed (BE-TEAM-23).",
   },
   LEAVE_NOT_PENDING: {
     httpStatus: 409,
-    area: 'team',
-    description: 'Approve, reject or cancel on a leave request that is no longer pending (BE-TEAM-25).',
+    area: "team",
+    description:
+      "Approve, reject or cancel on a leave request that is no longer pending (BE-TEAM-25).",
   },
   LEAVE_SELF_APPROVAL: {
     httpStatus: 403,
-    area: 'team',
-    description: 'Nobody approves or rejects their own leave request (BE-TEAM-25).',
+    area: "team",
+    description:
+      "Nobody approves or rejects their own leave request (BE-TEAM-25).",
   },
   MANAGER_PIN_WEAK: {
     httpStatus: 400,
-    area: 'team',
-    description: 'The PIN is too predictable (repeated or sequential digits; BE-TEAM-28).',
+    area: "team",
+    description:
+      "The PIN is too predictable (repeated or sequential digits; BE-TEAM-28).",
   },
 
   // ── Franchise ────────────────────────────────────────────────────────
   LAST_FRANCHISE_OWNER: {
     httpStatus: 403,
-    area: 'franchise',
-    description: 'The last active franchise owner cannot be demoted or removed.',
+    area: "franchise",
+    description:
+      "The last active franchise owner cannot be demoted or removed.",
   },
   FOUNDING_OWNER_REQUIRED: {
     httpStatus: 403,
-    area: 'franchise',
-    description: 'Only the founding owner (Franchise.ownerId) may do this.',
+    area: "franchise",
+    description: "Only the founding owner (Franchise.ownerId) may do this.",
   },
   FOUNDING_OWNER_PROTECTED: {
     httpStatus: 403,
-    area: 'franchise',
-    description: 'The founding owner cannot be removed or demoted.',
+    area: "franchise",
+    description: "The founding owner cannot be removed or demoted.",
   },
   FRANCHISE_ACCESS_DENIED: {
     httpStatus: 403,
-    area: 'franchise',
-    description: 'The caller has no active membership in the franchise.',
+    area: "franchise",
+    description: "The caller has no active membership in the franchise.",
   },
   FRANCHISE_INACTIVE: {
     httpStatus: 403,
-    area: 'franchise',
-    description: 'The franchise is not active.',
+    area: "franchise",
+    description: "The franchise is not active.",
   },
 
   // ── Platform billing (per business, platform-admin brief §12.1) ──────
   ALREADY_SUBSCRIBED: {
     httpStatus: 409,
-    area: 'billing',
-    description: 'The business already has a paid (Dodo or Razorpay) plan, or an approved AutoPay that starts later: change the plan instead of a second checkout (BE-PA-09).',
+    area: "billing",
+    description:
+      "The business already has a paid (Dodo or Razorpay) plan, or an approved AutoPay that starts later: change the plan instead of a second checkout (BE-PA-09).",
   },
   CHECKOUT_IN_PROGRESS: {
     httpStatus: 409,
-    area: 'billing',
-    description: 'A checkout for this business started in the last 30 minutes for another plan (or is being confirmed); finish it or wait.',
+    area: "billing",
+    description:
+      "A checkout for this business started in the last 30 minutes for another plan (or is being confirmed); finish it or wait.",
   },
   PLAN_NOT_PURCHASABLE: {
     httpStatus: 400,
-    area: 'billing',
-    description: 'The plan is Free, archived, private, has no payment product (Dodo product or Razorpay plan id) for the interval, or the interval is yearly while yearly billing is off.',
+    area: "billing",
+    description:
+      "The plan is Free, archived, private, has no payment product (Dodo product or Razorpay plan id) for the interval, or the interval is yearly while yearly billing is off.",
   },
   NO_PAID_SUBSCRIPTION: {
     httpStatus: 409,
-    area: 'billing',
-    description: 'The action needs a paid (Dodo) subscription the business does not have; start a checkout instead.',
+    area: "billing",
+    description:
+      "The action needs a paid (Dodo) subscription the business does not have; start a checkout instead.",
   },
   PAYMENT_PAST_DUE: {
     httpStatus: 409,
-    area: 'billing',
-    description: 'Plan changes are paused while a payment is past due or on hold; update the payment method first.',
+    area: "billing",
+    description:
+      "Plan changes are paused while a payment is past due or on hold; update the payment method first.",
   },
   CANCEL_SCHEDULED: {
     httpStatus: 409,
-    area: 'billing',
-    description: 'The plan is set to cancel; resume it before changing it.',
+    area: "billing",
+    description: "The plan is set to cancel; resume it before changing it.",
   },
   SAME_PLAN: {
     httpStatus: 400,
-    area: 'billing',
-    description: 'The business is already on (or already scheduled for) that plan (BE-PA-41).',
+    area: "billing",
+    description:
+      "The business is already on (or already scheduled for) that plan (BE-PA-41).",
   },
   NO_SCHEDULED_CHANGE: {
     httpStatus: 400,
-    area: 'billing',
-    description: 'There is no scheduled downgrade or cancellation to undo.',
+    area: "billing",
+    description: "There is no scheduled downgrade or cancellation to undo.",
   },
   NO_BILLING_ACCOUNT: {
     httpStatus: 400,
-    area: 'billing',
-    description: 'No Dodo customer exists yet, so the billing portal cannot open.',
+    area: "billing",
+    description:
+      "No Dodo customer exists yet, so the billing portal cannot open.",
   },
   BILLING_PROVIDER_ERROR: {
     httpStatus: 502,
-    area: 'billing',
-    description: 'The billing gateway (Dodo or Razorpay) refused or failed the call; nothing changed locally. Safe to retry.',
+    area: "billing",
+    description:
+      "The billing gateway (Dodo or Razorpay) refused or failed the call; nothing changed locally. Safe to retry.",
   },
   BILLING_DETAILS_INVALID: {
     httpStatus: 400,
-    area: 'billing',
-    description: 'GSTIN, billing state, address or pincode failed validation (state required; with a GSTIN the state must match it and the address is required). `details.field` names it.',
+    area: "billing",
+    description:
+      "GSTIN, billing state, address or pincode failed validation (state required; with a GSTIN the state must match it and the address is required). `details.field` names it.",
   },
   NOT_BILLING_PAYER: {
     httpStatus: 403,
-    area: 'billing',
-    description: 'The paid plan is billed to another account (previous owner, franchisee); only that payer can change it or open its portal.',
+    area: "billing",
+    description:
+      "The paid plan is billed to another account (previous owner, franchisee); only that payer can change it or open its portal.",
   },
   PLAN_ALREADY_MOVED: {
     httpStatus: 409,
-    area: 'billing',
-    description: 'The migrated plan has already been moved to another business once.',
+    area: "billing",
+    description:
+      "The migrated plan has already been moved to another business once.",
   },
   CHECKOUT_NOT_FOUND: {
     httpStatus: 404,
-    area: 'billing',
-    description: 'The Razorpay subscription in a checkout confirmation is not one this business started (billing-razorpay BE-RZP-06).',
+    area: "billing",
+    description:
+      "The Razorpay subscription in a checkout confirmation is not one this business started (billing-razorpay BE-RZP-06).",
   },
   CHECKOUT_SIGNATURE_INVALID: {
     httpStatus: 400,
-    area: 'billing',
-    description: "The Checkout.js handler signature didn't verify. Nothing changes: billing state moves only on Razorpay's webhook or our own fetch (BE-RZP-06).",
+    area: "billing",
+    description:
+      "The Checkout.js handler signature didn't verify. Nothing changes: billing state moves only on Razorpay's webhook or our own fetch (BE-RZP-06).",
   },
   BILLING_CHANGE_UNAVAILABLE: {
     httpStatus: 409,
-    area: 'billing',
-    description: 'Plan changes, cancel and resume for Razorpay (AutoPay) plans open in billing phase C; until then they go through support. `details.gateway` names the gateway.',
+    area: "billing",
+    description:
+      "Plan changes, cancel and resume for Razorpay (AutoPay) plans open in billing phase C; until then they go through support. `details.gateway` names the gateway.",
   },
   METRICS_AT_INVALID: {
     httpStatus: 400,
-    area: 'billing',
-    description: 'A platform metrics `at` that is not an ISO date-time.',
+    area: "billing",
+    description: "A platform metrics `at` that is not an ISO date-time.",
   },
   BILLING_DRIFT_NOT_FOUND: {
     httpStatus: 404,
-    area: 'billing',
-    description: 'No reconcile finding with that id.',
+    area: "billing",
+    description: "No reconcile finding with that id.",
   },
   BILLING_DRIFT_CLOSED: {
     httpStatus: 409,
-    area: 'billing',
-    description: 'The reconcile finding is already closed (cleared by a later run or acknowledged).',
+    area: "billing",
+    description:
+      "The reconcile finding is already closed (cleared by a later run or acknowledged).",
   },
   RECONCILE_RUNNING: {
     httpStatus: 409,
-    area: 'billing',
-    description: 'A Dodo reconcile run is already in progress.',
+    area: "billing",
+    description: "A Dodo reconcile run is already in progress.",
   },
   REASON_HAS_CONTACT_DETAILS: {
     httpStatus: 400,
-    area: 'request',
-    description: 'An admin reason that carries an email or phone number; reasons go on the audit trail.',
+    area: "request",
+    description:
+      "An admin reason that carries an email or phone number; reasons go on the audit trail.",
   },
   PLAN_YEARLY_PRICE_INVALID: {
     httpStatus: 400,
-    area: 'billing',
-    description: 'A yearly price must be above zero and at most twelve monthly prices (BE-PA-37).',
+    area: "billing",
+    description:
+      "A yearly price must be above zero and at most twelve monthly prices (BE-PA-37).",
   },
   ANNOUNCEMENT_TARGET_INVALID: {
     httpStatus: 400,
-    area: 'request',
-    description: 'An announcement target that needs plans names none, or names a plan that does not exist (BE-PA-33).',
+    area: "request",
+    description:
+      "An announcement target that needs plans names none, or names a plan that does not exist (BE-PA-33).",
   },
   ENDPOINT_RETIRED: {
     httpStatus: 410,
-    area: 'request',
-    description: 'The route is retired. `details.replacement` names the route to use.',
+    area: "request",
+    description:
+      "The route is retired. `details.replacement` names the route to use.",
   },
 
   // ── Platform admin (platform-admin brief §8) ─────────────────────────
   ROLE_CHANGE_SELF: {
     httpStatus: 400,
-    area: 'account',
-    description: 'An admin cannot change their own platform role (BE-PA-03).',
+    area: "account",
+    description: "An admin cannot change their own platform role (BE-PA-03).",
   },
   LAST_SUPER_ADMIN: {
     httpStatus: 409,
-    area: 'account',
-    description: 'Demoting the last super admin is refused (BE-PA-03).',
+    area: "account",
+    description: "Demoting the last super admin is refused (BE-PA-03).",
   },
   NEW_OWNER_INVALID: {
     httpStatus: 400,
-    area: 'business',
-    description: 'The ownership-transfer target does not exist or is banned (BE-PA-25).',
+    area: "business",
+    description:
+      "The ownership-transfer target does not exist or is banned (BE-PA-25).",
   },
   EMAIL_TAKEN: {
     httpStatus: 409,
-    area: 'account',
-    description: 'Another account already uses that email (admin profile edit).',
+    area: "account",
+    description:
+      "Another account already uses that email (admin profile edit).",
   },
   WEBHOOK_IN_FLIGHT: {
     httpStatus: 409,
-    area: 'billing',
-    description: 'The webhook event is being processed right now; retry it in a moment.',
+    area: "billing",
+    description:
+      "The webhook event is being processed right now; retry it in a moment.",
   },
   ADMIN_TWO_FACTOR_REQUIRED: {
     httpStatus: 403,
-    area: 'auth',
-    description: 'A super admin must turn on two-step verification before using the admin console (D15).',
+    area: "auth",
+    description:
+      "A super admin must turn on two-step verification before using the admin console (D15).",
   },
   STEP_UP_REQUIRED: {
     httpStatus: 403,
-    area: 'auth',
+    area: "auth",
     description:
-      'The action needs a 2FA code entered in the last 15 minutes (step-up, D15): `POST /admin/step-up`, then retry.',
+      "The action needs a 2FA code entered in the last 15 minutes (step-up, D15): `POST /admin/step-up`, then retry.",
   },
   STEP_UP_INVALID: {
     httpStatus: 400,
-    area: 'auth',
-    description: 'The step-up 2FA or backup code was wrong or already used.',
+    area: "auth",
+    description: "The step-up 2FA or backup code was wrong or already used.",
   },
   INCIDENT_INVALID: {
     httpStatus: 400,
-    area: 'request',
+    area: "request",
     description:
-      'A breach-register change was refused (compliance PR-6): confirmed before detected, an unknown business id, closing without closure notes, clearing a required time, or notifying owners with no affected business.',
+      "A breach-register change was refused (compliance PR-6): confirmed before detected, an unknown business id, closing without closure notes, clearing a required time, or notifying owners with no affected business.",
   },
   PRIVACY_REQUEST_NOT_FOUND: {
     httpStatus: 404,
-    area: 'request',
+    area: "request",
     description:
-      'No privacy request with that id (compliance PR-4), or none open for this business when a guest export or erase names one.',
+      "No privacy request with that id (compliance PR-4), or none open for this business when a guest export or erase names one.",
   },
   PRIVACY_REQUEST_INVALID: {
     httpStatus: 400,
-    area: 'request',
+    area: "request",
     description:
-      'A privacy-request change was refused: an unknown status or resolution, closing without a resolution, or reopening a closed request.',
+      "A privacy-request change was refused: an unknown status or resolution, closing without a resolution, or reopening a closed request.",
   },
   PRIVACY_REQUEST_LIMIT: {
     httpStatus: 429,
-    area: 'rate-limit',
-    description: 'Too many privacy requests from this email address today; try again tomorrow or write to the grievance officer.',
+    area: "rate-limit",
+    description:
+      "Too many privacy requests from this email address today; try again tomorrow or write to the grievance officer.",
   },
   PRIVACY_CODE_INVALID: {
     httpStatus: 400,
-    area: 'request',
-    description: 'The email code for a privacy request is wrong. The body says how many tries are left.',
+    area: "request",
+    description:
+      "The email code for a privacy request is wrong. The body says how many tries are left.",
   },
   PRIVACY_CODE_EXPIRED: {
     httpStatus: 410,
-    area: 'request',
-    description: 'The email code for a privacy request expired or ran out of tries; send the form again.',
+    area: "request",
+    description:
+      "The email code for a privacy request expired or ran out of tries; send the form again.",
   },
   DATA_EXPORT_NOT_FOUND: {
     httpStatus: 404,
-    area: 'account',
-    description: 'No data export with that id for the signed-in user, or the link token is wrong.',
+    area: "account",
+    description:
+      "No data export with that id for the signed-in user, or the link token is wrong.",
   },
   DATA_EXPORT_EXPIRED: {
     httpStatus: 410,
-    area: 'account',
-    description: 'The data export link expired and the file was deleted; request a new export.',
+    area: "account",
+    description:
+      "The data export link expired and the file was deleted; request a new export.",
   },
   DATA_EXPORT_NOT_READY: {
     httpStatus: 409,
-    area: 'account',
-    description: 'The data export is still being prepared (or failed); the body carries its status.',
+    area: "account",
+    description:
+      "The data export is still being prepared (or failed); the body carries its status.",
   },
   LEGAL_HOLD_INVALID: {
     httpStatus: 400,
-    area: 'request',
-    description: 'A legal hold must end in the future and within ten years, with a reason code.',
+    area: "request",
+    description:
+      "A legal hold must end in the future and within ten years, with a reason code.",
   },
   IMPERSONATION_READ_ONLY: {
     httpStatus: 403,
-    area: 'access',
-    description: 'A read-only support session can only read: every write is refused (D16).',
+    area: "access",
+    description:
+      "A read-only support session can only read: every write is refused (D16).",
   },
   IMPERSONATION_BLOCKED: {
     httpStatus: 403,
-    area: 'access',
+    area: "access",
     description:
-      'Money and credential routes (billing, payment credentials, refunds, API keys, password/2FA/sessions, account deletion) are never open to a support session (D16).',
+      "Money and credential routes (billing, payment credentials, refunds, API keys, password/2FA/sessions, account deletion) are never open to a support session (D16).",
   },
   IMPERSONATION_EXPIRED: {
     httpStatus: 403,
-    area: 'access',
-    description: 'The support session has run out; only stop and status still answer.',
+    area: "access",
+    description:
+      "The support session has run out; only stop and status still answer.",
   },
   IMPERSONATION_TARGET_INVALID: {
     httpStatus: 400,
-    area: 'access',
-    description: 'The user cannot be impersonated: a super admin, banned, pending deletion, or yourself.',
+    area: "access",
+    description:
+      "The user cannot be impersonated: a super admin, banned, pending deletion, or yourself.",
   },
   IMPERSONATION_ACTIVE: {
     httpStatus: 409,
-    area: 'access',
-    description: 'The admin already has an open support session; stop it first.',
+    area: "access",
+    description:
+      "The admin already has an open support session; stop it first.",
   },
   NOT_IMPERSONATING: {
     httpStatus: 400,
-    area: 'access',
-    description: 'The current session is not a support (impersonation) session.',
+    area: "access",
+    description:
+      "The current session is not a support (impersonation) session.",
   },
   MAINTENANCE: {
     httpStatus: 503,
-    area: 'request',
+    area: "request",
     description:
-      'The platform is in maintenance (D17). The body carries `message` and `until`; super admins pass. Sockets are refused at the handshake with `connect_error` message `MAINTENANCE`.',
+      "The platform is in maintenance (D17). The body carries `message` and `until`; super admins pass. Sockets are refused at the handshake with `connect_error` message `MAINTENANCE`.",
   },
   PLAN_FROZEN: {
     httpStatus: 409,
-    area: 'billing',
+    area: "billing",
     description:
-      'The plan has live or scheduled subscribers: price, currency, product and limits are frozen; create a new version instead (D22). `details.fields` lists them.',
+      "The plan has live or scheduled subscribers: price, currency, product and limits are frozen; create a new version instead (D22). `details.fields` lists them.",
   },
   PLAN_PRODUCT_INVALID: {
     httpStatus: 400,
-    area: 'billing',
-    description: 'The Dodo product id does not exist at Dodo, or is already used by another plan.',
+    area: "billing",
+    description:
+      "The Dodo product id does not exist at Dodo, or is already used by another plan.",
   },
   PLAN_PROTECTED: {
     httpStatus: 409,
-    area: 'billing',
-    description: 'The Free plan and the trial plan cannot be archived.',
+    area: "billing",
+    description: "The Free plan and the trial plan cannot be archived.",
   },
   TRIAL_EXTENSION_INVALID: {
     httpStatus: 409,
-    area: 'billing',
+    area: "billing",
     description:
-      'A trial can be extended once, while trialing, to at most 30 days in total (§4 step 15). `details.reason` says which rule.',
+      "A trial can be extended once, while trialing, to at most 30 days in total (§4 step 15). `details.reason` says which rule.",
   },
   COMP_INVALID: {
     httpStatus: 400,
-    area: 'billing',
-    description: 'An admin comp needs a plan and an end date in the future, at most a year away.',
+    area: "billing",
+    description:
+      "An admin comp needs a plan and an end date in the future, at most a year away.",
   },
   USER_DELETE_BLOCKED: {
     httpStatus: 409,
-    area: 'account',
+    area: "account",
     description:
-      'The user owns businesses or pays for a live plan; transfer or cancel first (BE-PA-24). `details` counts them.',
+      "The user owns businesses or pays for a live plan; transfer or cancel first (BE-PA-24). `details` counts them.",
   },
 
   // ── Feature and plan access ──────────────────────────────────────────
   FEATURE_DISABLED: {
     httpStatus: 403,
-    area: 'access',
-    description: 'The route\'s business feature (@RequireBusinessFeature) is not enabled.',
+    area: "access",
+    description:
+      "The route's business feature (@RequireBusinessFeature) is not enabled.",
   },
   FEATURE_GRACE_READONLY: {
     httpStatus: 403,
-    area: 'access',
-    description: 'The feature is in its grace period: reads allowed, writes refused.',
+    area: "access",
+    description:
+      "The feature is in its grace period: reads allowed, writes refused.",
   },
   PLAN_FEATURE_REQUIRED: {
     httpStatus: 403,
-    area: 'access',
+    area: "access",
     description:
-      'The business\'s plan lacks API access (API keys). `feature` names it.',
+      "The business's plan lacks API access (API keys). `feature` names it.",
   },
   FEATURE_NOT_IN_PLAN: {
     httpStatus: 403,
-    area: 'access',
+    area: "access",
     description:
-      'The feature is on but this business\'s plan doesn\'t grant it (a plan grants, a toggle enables, D7). `details` = {feature, requiredTier}; owners link to billing.',
+      "The feature is on but this business's plan doesn't grant it (a plan grants, a toggle enables, D7). `details` = {feature, requiredTier}; owners link to billing.",
   },
   FEATURE_SLOTS_EXHAUSTED: {
     httpStatus: 403,
-    area: 'access',
+    area: "access",
     description:
-      'Enabling the feature needs more extra-feature slots than the plan has. `details` carries `needed` and `available`.',
+      "Enabling the feature needs more extra-feature slots than the plan has. `details` carries `needed` and `available`.",
   },
   FEATURE_UNKNOWN: {
     httpStatus: 400,
-    area: 'access',
-    description: 'The feature slug is not in the feature registry.',
+    area: "access",
+    description: "The feature slug is not in the feature registry.",
   },
   FEATURE_UNAVAILABLE_FOR_TYPE: {
     httpStatus: 400,
-    area: 'access',
+    area: "access",
     description:
-      'The feature is not offered for this business type. `details` = {feature, businessType}.',
+      "The feature is not offered for this business type. `details` = {feature, businessType}.",
   },
   FEATURE_ALREADY_ENABLED: {
     httpStatus: 400,
-    area: 'access',
-    description: 'The feature is already on. Reload the features list.',
+    area: "access",
+    description: "The feature is already on. Reload the features list.",
   },
   FEATURE_NOT_ENABLED: {
     httpStatus: 400,
-    area: 'access',
-    description: 'The feature is already off. Reload the features list.',
+    area: "access",
+    description: "The feature is already off. Reload the features list.",
   },
   FEATURE_CORE: {
     httpStatus: 400,
-    area: 'access',
-    description: 'Core features of the business type are always on and cannot be turned off.',
+    area: "access",
+    description:
+      "Core features of the business type are always on and cannot be turned off.",
   },
   FEATURE_SWAP_INVALID: {
     httpStatus: 400,
-    area: 'access',
+    area: "access",
     description:
-      'A feature swap needs two different extra (non-core) features: one on, one off. `details.reason` says which rule failed.',
+      "A feature swap needs two different extra (non-core) features: one on, one off. `details.reason` says which rule failed.",
   },
   // `API_KEY_ROLE_REQUIRED` is retired (BE-KEY-11): the route guard always
   // answered first with `ROLE_REQUIRED`, and the service now throws that too.
   API_KEY_LIMIT_REACHED: {
     httpStatus: 409,
-    area: 'access',
+    area: "access",
     description:
-      'The business already holds its limit of usable API keys (expired keys do not count, BE-KEY-04). `details.limit` is the cap.',
+      "The business already holds its limit of usable API keys (expired keys do not count, BE-KEY-04). `details.limit` is the cap.",
   },
   API_KEY_SCOPE_NOT_GRANTABLE: {
     httpStatus: 400,
-    area: 'access',
+    area: "access",
     description:
-      'The key asks for scopes or permissions the caller cannot grant (their effective permissions; `destructive` is owners only). `details.refused` lists them.',
+      "The key asks for scopes or permissions the caller cannot grant (their effective permissions; `destructive` is owners only). `details.refused` lists them.",
   },
   API_KEY_EXPIRY_INVALID: {
     httpStatus: 400,
-    area: 'access',
+    area: "access",
     description:
-      'The key expiry is in the past, more than a year away, or (when changing an existing key) later than its current expiry (BE-KEY-14). `details` = {reason: past | too_far | later_than_current, maxDays}.',
+      "The key expiry is in the past, more than a year away, or (when changing an existing key) later than its current expiry (BE-KEY-14). `details` = {reason: past | too_far | later_than_current, maxDays}.",
   },
   API_KEY_NOT_FOUND: {
     httpStatus: 404,
-    area: 'access',
+    area: "access",
     description:
-      'No usable key with that id here for this caller: another business, a manager asking about someone else\'s key, or a key already revoked.',
+      "No usable key with that id here for this caller: another business, a manager asking about someone else's key, or a key already revoked.",
   },
 
   // ── Rate limiting ────────────────────────────────────────────────────
   RATE_LIMITED: {
     httpStatus: 429,
-    area: 'rate-limit',
+    area: "rate-limit",
     description:
-      'Throttled; honour Retry-After (HTTP throttler and MCP limiter). Also a socket ack: socket message limits, and more than 10 `join:display` attempts a minute from one socket (BE-PUB-04).',
+      "Throttled; honour Retry-After (HTTP throttler and MCP limiter). Also a socket ack: socket message limits, and more than 10 `join:display` attempts a minute from one socket (BE-PUB-04).",
   },
   OTP_RATE_LIMITED: {
     httpStatus: 429,
-    area: 'rate-limit',
-    description: 'Too many customer OTP requests for this phone or IP.',
+    area: "rate-limit",
+    description: "Too many customer OTP requests for this phone or IP.",
   },
 
   // ── Orders ───────────────────────────────────────────────────────────
   PAID_ORDER_EDIT_REQUIRES_MANAGER: {
     httpStatus: 403,
-    area: 'orders',
-    description: 'Editing an order that has payments needs a manager or above.',
+    area: "orders",
+    description: "Editing an order that has payments needs a manager or above.",
   },
   DISCOUNT_REQUIRES_MANAGER: {
     httpStatus: 403,
-    area: 'orders',
-    description: 'Applying this discount needs a manager or above.',
+    area: "orders",
+    description: "Applying this discount needs a manager or above.",
   },
   MANAGER_PIN_INVALID: {
     httpStatus: 403,
-    area: 'orders',
+    area: "orders",
     description:
-      'Wrong manager PIN (also returned for an approver who has no PIN or is not a manager, so the route reveals nothing).',
+      "Wrong manager PIN (also returned for an approver who has no PIN or is not a manager, so the route reveals nothing).",
   },
   MANAGER_PIN_LOCKED: {
     httpStatus: 403,
-    area: 'orders',
+    area: "orders",
     description:
-      'Too many wrong PINs; the PIN is locked. `details.lockedUntil` (ISO time).',
+      "Too many wrong PINs; the PIN is locked. `details.lockedUntil` (ISO time).",
   },
   MANAGER_PIN_NOT_ALLOWED: {
     httpStatus: 403,
-    area: 'orders',
+    area: "orders",
     description:
-      'Only a manager or owner with a membership at this location can set a till PIN.',
+      "Only a manager or owner with a membership at this location can set a till PIN.",
   },
   MANAGER_APPROVAL_EXPIRED: {
     httpStatus: 403,
-    area: 'orders',
+    area: "orders",
     description:
-      'The managerApprovalToken is expired, already used, issued to another cashier, or for a different discount, action or order.',
+      "The managerApprovalToken is expired, already used, issued to another cashier, or for a different discount, action or order.",
   },
   MANAGER_APPROVAL_REQUIRED: {
     httpStatus: 403,
-    area: 'orders',
+    area: "orders",
     description:
-      'Below MANAGER, voiding a line the kitchen already has (`details.action: void_after_kot`) or cancelling an order the kitchen has or that has a payment (`cancel_order`) needs a manager’s approval (QA P1-7, `orderActionApproval`). Get a token from `POST …/manager-approvals` with that `action` and the `orderId`, then resend with `managerApprovalToken`.',
+      "Below MANAGER, voiding a line the kitchen already has (`details.action: void_after_kot`) or cancelling an order the kitchen has or that has a payment (`cancel_order`) needs a manager’s approval (QA P1-7, `orderActionApproval`). Get a token from `POST …/manager-approvals` with that `action` and the `orderId`, then resend with `managerApprovalToken`.",
+  },
+  SPLIT_NOT_AVAILABLE: {
+    httpStatus: 409,
+    area: "payments",
+    description:
+      "Split bill (QA P2-1): the order already has a payment that is not part of a split, so the rest is paid as a normal payment.",
+  },
+  SPLIT_MODE_MISMATCH: {
+    httpStatus: 409,
+    area: "payments",
+    description:
+      "Split bill: an earlier split on this order used the other mode (equal / by item) or another number of equal parts.",
+  },
+  SPLIT_ALREADY_PAID: {
+    httpStatus: 409,
+    area: "payments",
+    description:
+      "Split bill: every part (equal) or every item (by item) of this order is already paid.",
+  },
+  SPLIT_LINES_INVALID: {
+    httpStatus: 422,
+    area: "payments",
+    description:
+      "Split bill by item: no line chosen, a line not on the order (or cancelled), or more of a line than is left to pay.",
+  },
+  SPLIT_BALANCE_MISMATCH: {
+    httpStatus: 409,
+    area: "payments",
+    description:
+      "Split bill: the amount sent is not this split’s share (`details.expected`), or the bill changed (a refund, a new round) so the shares no longer meet the balance due. Re-read the split and pay again, or pay the balance normally.",
   },
   MANAGER_APPROVAL_REQUEST_NOT_FOUND: {
     httpStatus: 404,
-    area: 'orders',
+    area: "orders",
     description:
-      'No remote approval request with that id at this business (or, on the till routes, it is not the caller’s own).',
+      "No remote approval request with that id at this business (or, on the till routes, it is not the caller’s own).",
   },
   MANAGER_APPROVAL_REQUEST_CLOSED: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'The remote approval request was already decided, cancelled, claimed or has expired. `details.status` is where it stands.',
+      "The remote approval request was already decided, cancelled, claimed or has expired. `details.status` is where it stands.",
   },
   MANAGER_APPROVAL_REQUEST_LIMIT: {
     httpStatus: 429,
-    area: 'orders',
+    area: "orders",
     description:
-      'Too many open remote approval requests from this cashier, or this approver reached the daily cap of remote approvals.',
+      "Too many open remote approval requests from this cashier, or this approver reached the daily cap of remote approvals.",
   },
   MANAGER_APPROVAL_SELF: {
     httpStatus: 403,
-    area: 'orders',
-    description: 'An approver cannot decide their own remote approval request.',
+    area: "orders",
+    description: "An approver cannot decide their own remote approval request.",
   },
   MANAGER_APPROVAL_ORDER_CLOSED: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'The order a remote approval request is bound to is no longer open (paid, cancelled or deleted).',
+      "The order a remote approval request is bound to is no longer open (paid, cancelled or deleted).",
   },
   MANAGER_APPROVAL_AMOUNT_EXCEEDED: {
     httpStatus: 403,
-    area: 'orders',
+    area: "orders",
     description:
-      'A remote approval carries the most it may take off (what the approver saw); the discount on this order is now worth more. Ask again.',
+      "A remote approval carries the most it may take off (what the approver saw); the discount on this order is now worth more. Ask again.",
   },
   MANAGER_APPROVAL_NOT_MEMBER: {
     httpStatus: 403,
-    area: 'orders',
+    area: "orders",
     description:
-      'Remote approval needs an active manager or owner membership at this location (to approve, and still at claim time).',
+      "Remote approval needs an active manager or owner membership at this location (to approve, and still at claim time).",
   },
   REAUTH_REQUIRED: {
     httpStatus: 403,
-    area: 'auth',
+    area: "auth",
     description:
-      'Approving needs fresh re-authentication: a biometric-unlocked request from your own device, your password, or a sign-in within the last 5 minutes. `details.methods` lists what this request can use.',
+      "Approving needs fresh re-authentication: a biometric-unlocked request from your own device, your password, or a sign-in within the last 5 minutes. `details.methods` lists what this request can use.",
   },
   REAUTH_FAILED: {
     httpStatus: 403,
-    area: 'auth',
-    description: 'The password given for re-authentication is not right.',
+    area: "auth",
+    description: "The password given for re-authentication is not right.",
   },
   ORDER_APPROVAL_REQUIRES_MANAGER: {
     httpStatus: 403,
-    area: 'orders',
+    area: "orders",
     description:
-      'Accepting or rejecting a pending_approval order (accept/reject, or PATCH …/status from pending_approval) needs STAFF or above for a table-QR dine-in order and a manager or above for an online one (BE-29, BE-QR-04, `canDecidePendingOrder`). ACCOUNTANT never decides. The name is historical.',
+      "Accepting or rejecting a pending_approval order (accept/reject, or PATCH …/status from pending_approval) needs STAFF or above for a table-QR dine-in order and a manager or above for an online one (BE-29, BE-QR-04, `canDecidePendingOrder`). ACCOUNTANT never decides. The name is historical.",
   },
   ORDER_CHANGED: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'The order changed since the client read it (`expectedUpdatedAt`, or a price that moved inside the transaction). Refresh and retry.',
+      "The order changed since the client read it (`expectedUpdatedAt`, or a price that moved inside the transaction). Refresh and retry.",
   },
   ORDER_ALREADY_DECIDED: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'Accept/reject on an order that is no longer pending_approval: another manager decided first. `details.status` is its current status; refetch and drop it from the queue.',
+      "Accept/reject on an order that is no longer pending_approval: another manager decided first. `details.status` is its current status; refetch and drop it from the queue.",
   },
   ORDER_RECALL_REQUIRES_MANAGER: {
     httpStatus: 403,
-    area: 'orders',
+    area: "orders",
     description:
       'Recalling a completed order (BE-ORD-08) needs a manager, or STAFF on the kitchen display (`source: "kds"`) of a business with the KDS on.',
   },
   ORDER_RECALL_NOT_ALLOWED: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'Only a completed order (with a completion time), or a kitchen-done (`serving`) one within the window of going out, can be recalled; a recalled completed order is completed again, never cancelled, item-cancelled or split. `details.status` is its current status; refetch.',
+      "Only a completed order (with a completion time), or a kitchen-done (`serving`) one within the window of going out, can be recalled; a recalled completed order is completed again, never cancelled, item-cancelled or split. `details.status` is its current status; refetch.",
   },
   ORDER_UNPAID: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
       'QA P0-1: closing (`completed`) a kitchen-done (`serving`) order that still has money due. Take the payment (paying it in full closes it), or a MANAGER+ closes it unpaid with `closeUnpaid: true`. A close request on an unpaid order still in the kitchen is not refused: it means "kitchen done" and moves it to `serving`.',
   },
   ORDER_CLOSE_UNPAID_REQUIRES_MANAGER: {
     httpStatus: 403,
-    area: 'orders',
+    area: "orders",
     description:
-      'QA P0-1: `closeUnpaid: true` (close an order with money still due) needs a MANAGER or above (offline: a manager’s own capture; a device-PIN approval does not cover it).',
+      "QA P0-1: `closeUnpaid: true` (close an order with money still due) needs a MANAGER or above (offline: a manager’s own capture; a device-PIN approval does not cover it).",
   },
   ORDER_RECALL_WINDOW_PASSED: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'The order was completed more than 10 minutes ago, so it can no longer be recalled. `details.completedAt`.',
+      "The order was completed more than 10 minutes ago, so it can no longer be recalled. `details.completedAt`.",
   },
   ORDER_HAS_PAYMENTS: {
     httpStatus: 400,
-    area: 'orders',
-    description: 'The order has payments; refund or void them first.',
+    area: "orders",
+    description: "The order has payments; refund or void them first.",
   },
   AGGREGATOR_ORDER_DUPLICATE: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'An order with this app and app order id is already on the books (unique per business and channel). `details` = {channel, externalOrderId, orderId, orderNumber}; open that order instead of keying it in again.',
+      "An order with this app and app order id is already on the books (unique per business and channel). `details` = {channel, externalOrderId, orderId, orderNumber}; open that order instead of keying it in again.",
   },
   AGGREGATOR_CHANNEL_DISABLED: {
     httpStatus: 400,
-    area: 'orders',
+    area: "orders",
     description:
-      'That delivery app is switched off in Settings › Online apps. `details.channel`.',
+      "That delivery app is switched off in Settings › Online apps. `details.channel`.",
   },
   AGGREGATOR_ORDER_INVALID: {
     httpStatus: 400,
-    area: 'orders',
+    area: "orders",
     description:
-      'An app (Swiggy/Zomato) order is missing its channel or app order id, or asks for something app orders never take: a table, a coupon, loyalty points, or a customer. `details.reason`.',
+      "An app (Swiggy/Zomato) order is missing its channel or app order id, or asks for something app orders never take: a table, a coupon, loyalty points, or a customer. `details.reason`.",
   },
   AGGREGATOR_ORDER_LOCKED: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'App orders are paid to the app when they are placed, so their lines, discount and table cannot be changed afterwards (add items, quantity, discount, coupon, points, merge, split, transfer). Cancel a line or the order instead.',
+      "App orders are paid to the app when they are placed, so their lines, discount and table cannot be changed afterwards (add items, quantity, discount, coupon, points, merge, split, transfer). Cancel a line or the order instead.",
   },
   AGGREGATOR_PAYMENT_NOT_MANUAL: {
     httpStatus: 400,
-    area: 'payments',
+    area: "payments",
     description:
       '"Paid to the app" is recorded only by the order create of an app order, and an app order is refunded only back to the app (never cash, card or a gateway).',
   },
   REFUND_REQUIRED: {
     httpStatus: 400,
-    area: 'orders',
-    description: 'The change would leave the order overpaid; refund the excess first.',
+    area: "orders",
+    description:
+      "The change would leave the order overpaid; refund the excess first.",
   },
   ORDER_ITEM_INVALID: {
     httpStatus: 400,
-    area: 'orders',
+    area: "orders",
     description:
-      'A cart line breaks the order-item contract (unknown/unavailable item or option, stale price, combo component unavailable, modifier-group min/max). `details` = {reason, lineIndex, menuItemId, optionId?, groupId?}; re-resolve that line against the current menu.',
+      "A cart line breaks the order-item contract (unknown/unavailable item or option, stale price, combo component unavailable, modifier-group min/max). `details` = {reason, lineIndex, menuItemId, optionId?, groupId?}; re-resolve that line against the current menu.",
   },
 
   IDEMPOTENCY_KEY_REUSED: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'The idempotency key was already used for a different request (order create, refund). Mint a new key for a new action; resend the original body to retry.',
+      "The idempotency key was already used for a different request (order create, refund). Mint a new key for a new action; resend the original body to retry.",
   },
 
   DELIVERY_LOCATION_REQUIRED: {
     httpStatus: 400,
-    area: 'orders',
+    area: "orders",
     description:
-      'A delivery order needs a map pin (deliveryLocation) because the business uses delivery zones.',
+      "A delivery order needs a map pin (deliveryLocation) because the business uses delivery zones.",
   },
   DELIVERY_OUT_OF_ZONE: {
     httpStatus: 400,
-    area: 'orders',
-    description: 'The delivery pin is outside every active delivery zone.',
+    area: "orders",
+    description: "The delivery pin is outside every active delivery zone.",
   },
   DELIVERY_BELOW_MINIMUM: {
     httpStatus: 400,
-    area: 'orders',
+    area: "orders",
     description:
-      'The order subtotal is below the matched zone minimum. `details.minOrderAmount` and `details.zoneName`.',
+      "The order subtotal is below the matched zone minimum. `details.minOrderAmount` and `details.zoneName`.",
   },
   ONLINE_ORDERING_DISABLED: {
     httpStatus: 400,
-    area: 'orders',
+    area: "orders",
     description:
-      'The business has online ordering switched off (storefront config, menu, quote, checkout).',
+      "The business has online ordering switched off (storefront config, menu, quote, checkout).",
   },
   SELF_ORDER_DISABLED: {
     httpStatus: 400,
-    area: 'orders',
+    area: "orders",
     description:
-      'QR self-ordering is off for this business: the ordering toggle or the `qr-ordering` feature (CUS-34).',
+      "QR self-ordering is off for this business: the ordering toggle or the `qr-ordering` feature (CUS-34).",
   },
   STORE_CLOSED: {
     httpStatus: 400,
-    area: 'orders',
+    area: "orders",
     description:
-      'The store is outside its opening hours. `details.nextOpenAt` (ISO, or null) and `details.timezone`. Also a public-quote blocker.',
+      "The store is outside its opening hours. `details.nextOpenAt` (ISO, or null) and `details.timezone`. Also a public-quote blocker.",
   },
   ORDER_TYPE_NOT_ACCEPTED: {
     httpStatus: 400,
-    area: 'orders',
+    area: "orders",
     description:
-      'The business does not accept this online order type (`details.orderType`). Also a public-quote blocker.',
+      "The business does not accept this online order type (`details.orderType`). Also a public-quote blocker.",
   },
   PAYMENT_METHOD_NOT_ACCEPTED: {
     httpStatus: 400,
-    area: 'orders',
+    area: "orders",
     description:
-      'The online checkout payment method is not accepted by the business (`details.accepted`).',
+      "The online checkout payment method is not accepted by the business (`details.accepted`).",
   },
   BELOW_MINIMUM_ORDER: {
     httpStatus: 400,
-    area: 'orders',
+    area: "orders",
     description:
-      'The subtotal is below the business minimum for online orders. `details.minOrderAmount`, `details.shortBy`. Also a public-quote blocker.',
+      "The subtotal is below the business minimum for online orders. `details.minOrderAmount`, `details.shortBy`. Also a public-quote blocker.",
   },
   ORDER_NOT_CANCELLABLE: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'A customer cancel from the tracker was refused: the order was accepted, paid, has a pending self-report, or is already cancelled.',
+      "A customer cancel from the tracker was refused: the order was accepted, paid, has a pending self-report, or is already cancelled.",
   },
   FEEDBACK_ALREADY_SUBMITTED: {
     httpStatus: 409,
-    area: 'orders',
-    description: 'Feedback for this order was already submitted from the tracker.',
+    area: "orders",
+    description:
+      "Feedback for this order was already submitted from the tracker.",
   },
   INVALID_RETURN_URL: {
     httpStatus: 400,
-    area: 'payments',
+    area: "payments",
     description:
-      'A payment return URL that is not on a configured frontend origin (open-redirect guard).',
+      "A payment return URL that is not on a configured frontend origin (open-redirect guard).",
   },
   DELIVERY_ALREADY_ASSIGNED: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'The delivery for this order already has a driver (or has moved past pending); refresh the board.',
+      "The delivery for this order already has a driver (or has moved past pending); refresh the board.",
   },
 
   // ── Tables, reservations and waitlist (PRD 05) ───────────────────────
   RESERVATION_INVALID_TRANSITION: {
     httpStatus: 400,
-    area: 'tables',
+    area: "tables",
     description:
-      'The reservation cannot move to that status from its current one (`RESERVATION_TRANSITIONS`). `details` = {from, to}; refetch and offer only the allowed actions.',
+      "The reservation cannot move to that status from its current one (`RESERVATION_TRANSITIONS`). `details` = {from, to}; refetch and offer only the allowed actions.",
   },
   RESERVATION_STATUS_CONFLICT: {
     httpStatus: 409,
-    area: 'tables',
+    area: "tables",
     description:
-      'Another device changed the reservation first (the conditional write found a different status). Refetch it.',
+      "Another device changed the reservation first (the conditional write found a different status). Refetch it.",
   },
   WAITLIST_INVALID_TRANSITION: {
     httpStatus: 400,
-    area: 'tables',
+    area: "tables",
     description:
-      'The waitlist entry cannot move to that status from its current one (`WAITLIST_TRANSITIONS`). `details` = {from, to}.',
+      "The waitlist entry cannot move to that status from its current one (`WAITLIST_TRANSITIONS`). `details` = {from, to}.",
   },
   WAITLIST_STATUS_CONFLICT: {
     httpStatus: 409,
-    area: 'tables',
+    area: "tables",
     description:
-      'Another device acted on the waitlist entry first. Refetch the queue.',
+      "Another device acted on the waitlist entry first. Refetch the queue.",
   },
   WAITLIST_ENTRY_NOT_FOUND: {
     httpStatus: 404,
-    area: 'tables',
+    area: "tables",
     description:
-      'No waitlist spot for this tracking link (wrong or mistyped token), or the business has the waitlist (`reservations` feature) off. Public waitlist tracker.',
+      "No waitlist spot for this tracking link (wrong or mistyped token), or the business has the waitlist (`reservations` feature) off. Public waitlist tracker.",
   },
   TRACKING_EXPIRED: {
     httpStatus: 410,
-    area: 'tables',
+    area: "tables",
     description:
       'A public tracker link has expired: the waitlist spot ended over 24 h ago (D11; `details.business` = {name}), or the order ended over 30 days ago (BE-PUB-08, D10; every order token route; `details.business` = {name, slug} for "Order again"). Nothing about the guest or the order.',
   },
   TABLE_NOT_AVAILABLE: {
     httpStatus: 409,
-    area: 'tables',
+    area: "tables",
     description:
-      'The table cannot be seated: it is occupied, under maintenance, out of service, or another device seated it first. `details.status` is its current status; refetch the floor.',
+      "The table cannot be seated: it is occupied, under maintenance, out of service, or another device seated it first. `details.status` is its current status; refetch the floor.",
   },
   TABLE_SESSION_UNPAID: {
     httpStatus: 409,
-    area: 'tables',
+    area: "tables",
     description:
-      'QA P1-4: ending a table session while an accepted open order on it has money due. A MANAGER+ confirms with `confirmUnpaid: true` (the bills stay open on the till). `details.unpaidOrders` = [{id, orderNumber, dailyNumber}].',
+      "QA P1-4: ending a table session while an accepted open order on it has money due. A MANAGER+ confirms with `confirmUnpaid: true` (the bills stay open on the till). `details.unpaidOrders` = [{id, orderNumber, dailyNumber}].",
   },
   TABLE_SESSION_UNPAID_REQUIRES_MANAGER: {
     httpStatus: 403,
-    area: 'tables',
+    area: "tables",
     description:
-      'QA P1-4: a table with an unpaid open order can only be ended by a MANAGER or above. Take the payment first. `details.unpaidOrderCount` = how many. Also refused on `PATCH …/tables/:id/status` away from `occupied`.',
+      "QA P1-4: a table with an unpaid open order can only be ended by a MANAGER or above. Take the payment first. `details.unpaidOrderCount` = how many. Also refused on `PATCH …/tables/:id/status` away from `occupied`.",
   },
   TABLE_RESERVED_NOW: {
     httpStatus: 409,
-    area: 'tables',
+    area: "tables",
     description:
-      'QA P1-6: a dine-in order on a table reserved for a booking due now (within the hour, or late). Ask staff and resend with `tableChoice`: `seat_booking` (seat that booking) or `walk_in` (seat a walk-in, the booking keeps waiting). `details.reservation` = {id, customerName, time, partySize}; `details.tableId`.',
+      "QA P1-6: a dine-in order on a table reserved for a booking due now (within the hour, or late). Ask staff and resend with `tableChoice`: `seat_booking` (seat that booking) or `walk_in` (seat a walk-in, the booking keeps waiting). `details.reservation` = {id, customerName, time, partySize}; `details.tableId`.",
   },
   TABLE_QR_INVALID: {
     httpStatus: 403,
-    area: 'tables',
+    area: "tables",
     description:
-      'The table QR code was rotated (or the link is incomplete): the `tableToken` does not match the table. Scan the code on the table again.',
+      "The table QR code was rotated (or the link is incomplete): the `tableToken` does not match the table. Scan the code on the table again.",
   },
   QR_CODE_NOT_FOUND: {
     httpStatus: 404,
-    area: 'tables',
+    area: "tables",
     description:
       'A printed short link (`/t/<code>`, `GET /public/qr/:code`, PR D1) names no live table: malformed, unknown, a table whose code was never generated, or a deleted business. Always the same 404, so codes can not be enumerated. Show "This QR code is not in use" and suggest asking the staff.',
   },
   // ── QR anti-abuse (BE-OO-25..30) ──────────────────────────────────────
   TABLE_NOT_SEATED: {
     httpStatus: 409,
-    area: 'tables',
+    area: "tables",
     description:
       'QR place refused: the table has no open session (nobody seated it and no order is open on it) while `ordering.qrRequireSeated` is on (BE-OO-25; off by default, the owner opted in). Show "Ask a staff member to seat you", keep the cart and offer "Try again".',
   },
   TABLE_PIN_REQUIRED: {
     httpStatus: 400,
-    area: 'tables',
+    area: "tables",
     description:
-      'QR place needs the table PIN (`tablePin`): `ordering.qrTablePin` is on and this device has not entered it for the current table session (BE-OO-26).',
+      "QR place needs the table PIN (`tablePin`): `ordering.qrTablePin` is on and this device has not entered it for the current table session (BE-OO-26).",
   },
   TABLE_PIN_INVALID: {
     httpStatus: 400,
-    area: 'tables',
+    area: "tables",
     description:
-      'The table PIN is wrong (BE-OO-26). `details.attemptsLeft` is how many tries remain before `TABLE_PIN_LOCKED`.',
+      "The table PIN is wrong (BE-OO-26). `details.attemptsLeft` is how many tries remain before `TABLE_PIN_LOCKED`.",
   },
   TABLE_PIN_LOCKED: {
     httpStatus: 429,
-    area: 'rate-limit',
+    area: "rate-limit",
     description:
-      'Too many wrong table PINs from this device for this table: 5 in 10 minutes (BE-OO-26). Ask staff, or try again later.',
+      "Too many wrong table PINs from this device for this table: 5 in 10 minutes (BE-OO-26). Ask staff, or try again later.",
   },
   TABLE_PENDING_LIMIT: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'The table already has 2 QR orders waiting for the restaurant to accept them (BE-OO-27). Wait for staff to accept one.',
+      "The table already has 2 QR orders waiting for the restaurant to accept them (BE-OO-27). Wait for staff to accept one.",
   },
   QR_DEVICE_LIMIT: {
     httpStatus: 429,
-    area: 'rate-limit',
+    area: "rate-limit",
     description:
-      'This device has placed too many QR orders at this business in the last hour (6; BE-OO-27).',
+      "This device has placed too many QR orders at this business in the last hour (6; BE-OO-27).",
   },
   QR_PHONE_LIMIT: {
     httpStatus: 429,
-    area: 'rate-limit',
+    area: "rate-limit",
     description:
-      'This phone number has placed too many QR orders at this business: 3 in 10 minutes or 6 in an hour (BE-OO-27, QA P2-11). `Retry-After` says when to try again.',
+      "This phone number has placed too many QR orders at this business: 3 in 10 minutes or 6 in an hour (BE-OO-27, QA P2-11). `Retry-After` says when to try again.",
   },
   ORDER_PHONE_LIMIT: {
     httpStatus: 429,
-    area: 'rate-limit',
+    area: "rate-limit",
     description:
-      'Online checkout: this phone number placed 3 orders at this business in the last 10 minutes (QA P2-11). `Retry-After` says when to try again.',
+      "Online checkout: this phone number placed 3 orders at this business in the last 10 minutes (QA P2-11). `Retry-After` says when to try again.",
   },
   QR_ORDERING_BLOCKED: {
     httpStatus: 403,
-    area: 'orders',
+    area: "orders",
     description:
       'QR ordering is unavailable to this device or phone: staff rejected an order from it as spam in the last 30 days (BE-OO-29). Generic message; show "Ordering is unavailable, please ask staff".',
   },
   TABLE_QR_PAUSED: {
     httpStatus: 409,
-    area: 'tables',
+    area: "tables",
     description:
-      'QR ordering is paused for this table (three spam rejects within an hour, BE-OO-29) until staff resume it. Generic message; ask staff.',
+      "QR ordering is paused for this table (three spam rejects within an hour, BE-OO-29) until staff resume it. Generic message; ask staff.",
   },
   // Call staff from the table QR (restroiq-gaps-brief §2, WC-01/02).
   SERVICE_REQUESTS_OFF: {
     httpStatus: 409,
-    area: 'tables',
+    area: "tables",
     description:
       'The business has turned off "Guests can call staff from the table QR", or table QR ordering is off. The guest page hides the call button.',
   },
   TABLE_CALLS_MUTED: {
     httpStatus: 409,
-    area: 'tables',
+    area: "tables",
     description:
       'A manager muted calls from this table for a while (30 min by default). Generic message; show "Please ask a staff member".',
   },
   SERVICE_REQUEST_COOLDOWN: {
     httpStatus: 429,
-    area: 'rate-limit',
+    area: "rate-limit",
     description:
-      'The same request was answered (or expired) at this table under a minute ago. `retryAfter` (seconds) is in the body.',
+      "The same request was answered (or expired) at this table under a minute ago. `retryAfter` (seconds) is in the body.",
   },
   SERVICE_REQUEST_LIMIT: {
     httpStatus: 429,
-    area: 'rate-limit',
+    area: "rate-limit",
     description:
-      'Too many calls from this device (10 an hour) or this table (20 an hour). Ask a staff member.',
+      "Too many calls from this device (10 an hour) or this table (20 an hour). Ask a staff member.",
   },
   SERVICE_REQUEST_ALREADY_TAKEN: {
     httpStatus: 409,
-    area: 'tables',
+    area: "tables",
     description:
       'Someone else tapped "On my way" first. `details.ackByName` says who; the list refreshes.',
   },
   SERVICE_REQUEST_CLOSED: {
     httpStatus: 409,
-    area: 'tables',
+    area: "tables",
     description:
-      'The call was already cancelled by the guest or expired; there is nothing to acknowledge or resolve.',
+      "The call was already cancelled by the guest or expired; there is nothing to acknowledge or resolve.",
   },
   SERVICE_REQUEST_NOT_FOUND: {
     httpStatus: 404,
-    area: 'tables',
-    description: 'No such call at this business (or, on the guest route, at this table from this device).',
+    area: "tables",
+    description:
+      "No such call at this business (or, on the guest route, at this table from this device).",
   },
   // The owner's daily summary on WhatsApp / email (restroiq-gaps-brief §1, WA-03..WA-06).
   RECIPIENT_ROLE_NOT_ALLOWED: {
     httpStatus: 403,
-    area: 'notifications',
+    area: "notifications",
     description:
-      'The member is not an owner, manager or accountant (or is no longer an active member), so they cannot receive the daily summary. STAFF never receive money figures.',
+      "The member is not an owner, manager or accountant (or is no longer an active member), so they cannot receive the daily summary. STAFF never receive money figures.",
   },
   RECIPIENT_LIMIT_REACHED: {
     httpStatus: 409,
-    area: 'notifications',
+    area: "notifications",
     description:
       "The plan's recipient cap (Free 2 by email, Starter 2, Growth 5, Pro 10) or the 5 waiting-for-code limit is reached. `details` = {limit, kind: plan|pending, tier}.",
   },
   RECIPIENT_EXISTS: {
     httpStatus: 409,
-    area: 'notifications',
-    description: "That number (or that member's email) already receives the daily summary for this business.",
+    area: "notifications",
+    description:
+      "That number (or that member's email) already receives the daily summary for this business.",
   },
   RECIPIENT_NOT_FOUND: {
     httpStatus: 404,
-    area: 'notifications',
-    description: 'No such summary recipient at this business (or, on the account route, for this user).',
+    area: "notifications",
+    description:
+      "No such summary recipient at this business (or, on the account route, for this user).",
   },
   // Push notifications (pwa-brief §6.5, native-apps-brief §6.2).
   PUSH_ENDPOINT_NOT_ALLOWED: {
     httpStatus: 400,
-    area: 'notifications',
+    area: "notifications",
     description:
-      'The Web Push endpoint is not on a known push service (FCM, Mozilla, Windows, Apple). The allow-list guards against server-side request forgery.',
+      "The Web Push endpoint is not on a known push service (FCM, Mozilla, Windows, Apple). The allow-list guards against server-side request forgery.",
   },
   PUSH_EVENT_NOT_ALLOWED: {
     httpStatus: 400,
-    area: 'notifications',
+    area: "notifications",
     description:
       "An alert key that doesn't exist, isn't offered yet, or that the caller's role can't receive here (STAFF never get stock variance or the daily summary). `details.events` lists them.",
   },
   PUSH_SUBSCRIPTION_NOT_FOUND: {
     httpStatus: 404,
-    area: 'notifications',
-    description: "No such alert subscription for the signed-in user (another user's id answers the same).",
+    area: "notifications",
+    description:
+      "No such alert subscription for the signed-in user (another user's id answers the same).",
   },
   PUSH_DEVICE_NOT_ALLOWED: {
     httpStatus: 403,
-    area: 'notifications',
+    area: "notifications",
     description:
       "The subscription's app runs on a shared device paired to another business (or a revoked one), so it can't take this business's alerts.",
   },
   PUSH_CHANNEL_UNAVAILABLE: {
     httpStatus: 503,
-    area: 'notifications',
+    area: "notifications",
     description:
-      'The server has no credentials for this push channel (VAPID, FCM service account or APNs key), so it would never deliver. Clients hide push when `GET /push/config` says so.',
+      "The server has no credentials for this push channel (VAPID, FCM service account or APNs key), so it would never deliver. Clients hide push when `GET /push/config` says so.",
   },
   RECIPIENT_PHONE_INVALID: {
     httpStatus: 400,
-    area: 'notifications',
-    description: 'The WhatsApp number is not a valid phone number (with country code, +91 by default).',
+    area: "notifications",
+    description:
+      "The WhatsApp number is not a valid phone number (with country code, +91 by default).",
   },
   RECIPIENT_CODE_INVALID: {
     httpStatus: 400,
-    area: 'notifications',
-    description: 'The 6-digit code is wrong. `details.attemptsLeft` says how many tries remain (5 in all).',
+    area: "notifications",
+    description:
+      "The 6-digit code is wrong. `details.attemptsLeft` says how many tries remain (5 in all).",
   },
   RECIPIENT_CODE_EXPIRED: {
     httpStatus: 400,
-    area: 'notifications',
+    area: "notifications",
     description:
-      'The code is older than 10 minutes, was tried 5 times, or none was sent. Send a new code.',
+      "The code is older than 10 minutes, was tried 5 times, or none was sent. Send a new code.",
   },
   RECIPIENT_VERIFY_SELF_ONLY: {
     httpStatus: 403,
-    area: 'notifications',
+    area: "notifications",
     description:
-      'A WhatsApp number is verified only by the member it is filed under, signed in as themselves (Account › Notifications). Whoever added them cannot enter or resend the code.',
+      "A WhatsApp number is verified only by the member it is filed under, signed in as themselves (Account › Notifications). Whoever added them cannot enter or resend the code.",
   },
   RECIPIENT_RESEND_LIMIT: {
     httpStatus: 429,
-    area: 'rate-limit',
-    description: 'Three codes were sent to this number in the last hour. `retryAfter` (seconds) is in the body.',
+    area: "rate-limit",
+    description:
+      "Three codes were sent to this number in the last hour. `retryAfter` (seconds) is in the body.",
   },
   RECIPIENT_STOPPED: {
     httpStatus: 409,
-    area: 'notifications',
+    area: "notifications",
     description:
-      'The recipient stopped the summaries (STOP on WhatsApp or Stop in their account). Remove and add them again to send a new code.',
+      "The recipient stopped the summaries (STOP on WhatsApp or Stop in their account). Remove and add them again to send a new code.",
   },
   WHATSAPP_UNAVAILABLE: {
     httpStatus: 503,
-    area: 'notifications',
+    area: "notifications",
     description:
-      'WhatsApp sending is not set up on this server yet (WA-01). Email recipients still work.',
+      "WhatsApp sending is not set up on this server yet (WA-01). Email recipients still work.",
   },
   WHATSAPP_SEND_FAILED: {
     httpStatus: 502,
-    area: 'notifications',
+    area: "notifications",
     description:
-      'WhatsApp refused or failed the message (`details.reason`: invalid_recipient, rate_limited, template, auth, transient). Nothing was charged to the business.',
+      "WhatsApp refused or failed the message (`details.reason`: invalid_recipient, rate_limited, template, auth, transient). Nothing was charged to the business.",
   },
   DAILY_SUMMARY_NO_RECIPIENT: {
     httpStatus: 409,
-    area: 'notifications',
-    description: "'Send me a test' needs you to be an active recipient of this business's summary first.",
+    area: "notifications",
+    description:
+      "'Send me a test' needs you to be an active recipient of this business's summary first.",
   },
   DAILY_SUMMARY_TEST_LIMIT: {
     httpStatus: 429,
-    area: 'rate-limit',
-    description: 'Three test summaries were sent today. `retryAfter` (seconds) is in the body.',
+    area: "rate-limit",
+    description:
+      "Three test summaries were sent today. `retryAfter` (seconds) is in the body.",
   },
   // WA-09: the Twilio WhatsApp receipt path is retired; receipts go by email until phase B.
   RECEIPT_CHANNEL_UNAVAILABLE: {
     httpStatus: 400,
-    area: 'orders',
-    description: 'Receipts on WhatsApp are not available yet; send the receipt by email.',
+    area: "orders",
+    description:
+      "Receipts on WhatsApp are not available yet; send the receipt by email.",
   },
   // `PREPAYMENT_PENDING` is retired with BE-OO-30 (qr-ordering-simple-brief
   // BE-QR-01): a table-QR order is paid at the end, and payment never gates
   // an accept.
   QR_ORDER_NOT_ACCEPTED: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'No payment starts on a table-QR order before staff accept it (UPI QR by tracking token, Dodo, Razorpay or Stripe): it is paid at the end, and money on a rejected order would need a refund (BE-QR-03). Show the message; the tracker offers pay buttons once it is accepted.',
+      "No payment starts on a table-QR order before staff accept it (UPI QR by tracking token, Dodo, Razorpay or Stripe): it is paid at the end, and money on a rejected order would need a refund (BE-QR-03). Show the message; the tracker offers pay buttons once it is accepted.",
   },
   SELF_REPORT_NOT_AVAILABLE: {
     httpStatus: 409,
-    area: 'orders',
+    area: "orders",
     description:
-      'A table-QR order is paid at the end, to staff (UPI on the bill, card or the counter), so the guest’s “I’ve paid” self-report is not offered on it (BE-QR-03). Online orders keep it. Show the message.',
+      "A table-QR order is paid at the end, to staff (UPI on the bill, card or the counter), so the guest’s “I’ve paid” self-report is not offered on it (BE-QR-03). Online orders keep it. Show the message.",
   },
 
   FLOOR_LAYOUT_CONFLICT: {
     httpStatus: 409,
-    area: 'tables',
+    area: "tables",
     description:
-      'The floor area layout changed since you loaded it (`expectedVersion` is stale). `details` = {areaId, currentVersion}. Refetch the area and reapply your changes.',
+      "The floor area layout changed since you loaded it (`expectedVersion` is stale). `details` = {areaId, currentVersion}. Refetch the area and reapply your changes.",
   },
   FLOOR_LAYOUT_INVALID: {
     httpStatus: 400,
-    area: 'tables',
+    area: "tables",
     description:
-      'The layout cannot be saved: a table or fixture id is unknown or repeated, an item lies outside the canvas, or a seat layout does not match the table. `details` = {reason, ids?}.',
+      "The layout cannot be saved: a table or fixture id is unknown or repeated, an item lies outside the canvas, or a seat layout does not match the table. `details` = {reason, ids?}.",
   },
   FLOOR_AREA_NOT_EMPTY: {
     httpStatus: 409,
-    area: 'tables',
+    area: "tables",
     description:
-      'The floor area still has tables. Move them to another area first. `details.tableCount` is how many.',
+      "The floor area still has tables. Move them to another area first. `details.tableCount` is how many.",
   },
   FLOOR_AREA_LIMIT: {
     httpStatus: 409,
-    area: 'tables',
-    description: 'The business already has the most floor areas allowed (`FLOOR_LIMITS.areasMax`).',
+    area: "tables",
+    description:
+      "The business already has the most floor areas allowed (`FLOOR_LIMITS.areasMax`).",
   },
   FLOOR_AREA_NAME_TAKEN: {
     httpStatus: 409,
-    area: 'tables',
-    description: 'Another floor area of this business already has that name.',
+    area: "tables",
+    description: "Another floor area of this business already has that name.",
   },
 
   // ── Settings ─────────────────────────────────────────────────────────
   SETTINGS_CONFLICT: {
     httpStatus: 409,
-    area: 'business',
+    area: "business",
     description:
-      'Someone else saved this settings section since you loaded it (`expectedVersion` is stale). `details` = {section, currentVersion}. Reload the section, then reapply your changes.',
+      "Someone else saved this settings section since you loaded it (`expectedVersion` is stale). `details` = {section, currentVersion}. Reload the section, then reapply your changes.",
   },
   STOREFRONT_LINK_INVALID: {
     httpStatus: 400,
-    area: 'business',
+    area: "business",
     description:
-      'Settings › Guest pages: a social or extra link is not a usable https URL for its platform (scheme, userinfo, port, IP or local host, path, length). `details` = {field}.',
+      "Settings › Guest pages: a social or extra link is not a usable https URL for its platform (scheme, userinfo, port, IP or local host, path, length). `details` = {field}.",
   },
   STOREFRONT_LINK_HOST_NOT_ALLOWED: {
     httpStatus: 400,
-    area: 'business',
+    area: "business",
     description:
       "Settings › Guest pages: the link's host isn't allowed there: not the platform's own host for a social link, or an aggregator (Zomato/Swiggy) or the staff app's own host. `details` = {field}.",
   },
   STOREFRONT_IMAGE_NOT_OURS: {
     httpStatus: 400,
-    area: 'business',
+    area: "business",
     description:
       "Settings › Guest pages: the cover isn't a versioned image on our own cloud in THIS business's `storefront-covers/<businessId>/` folder (upload it with `POST …/storefront/cover`). `details` = {field}.",
   },
   STOREFRONT_ACCENT_INVALID: {
     httpStatus: 400,
-    area: 'business',
-    description: 'Settings › Guest pages: the accent is not a `#rrggbb` colour. `details` = {field}.',
+    area: "business",
+    description:
+      "Settings › Guest pages: the accent is not a `#rrggbb` colour. `details` = {field}.",
   },
   STOREFRONT_FEATURED_UNKNOWN_ITEM: {
     httpStatus: 400,
-    area: 'business',
+    area: "business",
     description:
       "Settings › Guest pages: a featured item id isn't on this business's menu. `details` = {itemIds} (the unknown ones).",
   },
   BUSINESS_HOURS_INVALID: {
     httpStatus: 400,
-    area: 'business',
+    area: "business",
     description:
-      '`settings.businessHours` is malformed: an unknown weekday key, a time that is not HH:mm, or an open day whose opening and closing times are equal. `details` = {day, reason}.',
+      "`settings.businessHours` is malformed: an unknown weekday key, a time that is not HH:mm, or an open day whose opening and closing times are equal. `details` = {day, reason}.",
   },
   TAX_REGISTRATION_INVALID: {
     httpStatus: 400,
-    area: 'business',
+    area: "business",
     description:
-      'The tax registration number (GSTIN for `gst_india`) does not pass the regime check on save. `details.error` is the validator message.',
+      "The tax registration number (GSTIN for `gst_india`) does not pass the regime check on save. `details.error` is the validator message.",
   },
   INVOICE_PREFIX_INVALID: {
     httpStatus: 400,
-    area: 'business',
+    area: "business",
     description:
-      'A new `invoicePrefix` must be 1–4 letters or digits, not starting with 0, so every invoice number fits the 16-character GST limit (CGST Rule 46(b)). `details` = {maxLength, pattern}.',
+      "A new `invoicePrefix` must be 1–4 letters or digits, not starting with 0, so every invoice number fits the 16-character GST limit (CGST Rule 46(b)). `details` = {maxLength, pattern}.",
   },
   ONLINE_ORDERING_INVALID: {
     httpStatus: 400,
-    area: 'business',
+    area: "business",
     description:
-      'The online ordering settings cannot be saved: the store is enabled without an order type or a payment method, or phone verification was turned on (SMS is not available at launch). `details.reason` names the rule.',
+      "The online ordering settings cannot be saved: the store is enabled without an order type or a payment method, or phone verification was turned on (SMS is not available at launch). `details.reason` names the rule.",
   },
 
   // ── Payments ─────────────────────────────────────────────────────────
   PAYMENT_NOT_APPLIED: {
     httpStatus: 409,
-    area: 'payments',
-    description: 'A gateway payment could not be applied to the order.',
+    area: "payments",
+    description: "A gateway payment could not be applied to the order.",
   },
   PAYMENTS_UNAVAILABLE: {
     httpStatus: 503,
-    area: 'payments',
-    description: 'Online payment is not available for this storefront.',
+    area: "payments",
+    description: "Online payment is not available for this storefront.",
   },
   GATEWAY_METHOD_NOT_MANUAL: {
     httpStatus: 400,
-    area: 'payments',
-    description: 'This method must be paid through its gateway, not recorded manually.',
+    area: "payments",
+    description:
+      "This method must be paid through its gateway, not recorded manually.",
   },
   GATEWAY_ATTEMPT_PENDING: {
     httpStatus: 409,
-    area: 'payments',
+    area: "payments",
     description:
       'A gateway charge on this order may have taken money and is not settled yet (BE-POS-06). No other payment or gateway charge is taken until it settles, definitively fails, or a manager clears it; show the guard with "Check again".',
   },
   PAYMENT_GATEWAY_NOT_READY: {
     httpStatus: 409,
-    area: 'payments',
+    area: "payments",
     description:
-      'Online payment cannot be offered: no Razorpay or Stripe credential is enabled with its secret and webhook secret, and the platform does not collect for the business. `details.status` is the readiness status (`GET …/payment-credentials/readiness`).',
+      "Online payment cannot be offered: no Razorpay or Stripe credential is enabled with its secret and webhook secret, and the platform does not collect for the business. `details.status` is the readiness status (`GET …/payment-credentials/readiness`).",
   },
   CREDENTIAL_KEY_INVALID: {
     httpStatus: 400,
-    area: 'payments',
+    area: "payments",
     description:
-      'A gateway key does not have the prefix its field needs (`pk_`/`sk_`/`rk_`/`whsec_` for Stripe, `rzp_` for Razorpay): pasted into the wrong field or for the wrong provider. `details` = {field, provider}.',
+      "A gateway key does not have the prefix its field needs (`pk_`/`sk_`/`rk_`/`whsec_` for Stripe, `rzp_` for Razorpay): pasted into the wrong field or for the wrong provider. `details` = {field, provider}.",
   },
   CREDENTIAL_MODE_MISMATCH: {
     httpStatus: 400,
-    area: 'payments',
+    area: "payments",
     description:
-      'The selected mode disagrees with the keys (test keys saved as live or the reverse). The mode is taken from the key prefix. `details` = {provider, keyMode, mode}.',
+      "The selected mode disagrees with the keys (test keys saved as live or the reverse). The mode is taken from the key prefix. `details` = {provider, keyMode, mode}.",
   },
   // `PAYMENT_PATH_REQUIRED` is retired (BE-QR-02): it guarded the QR prepay
   // settings, which were removed.
   GATEWAY_NOT_CONFIGURED: {
     httpStatus: 400,
-    area: 'payments',
+    area: "payments",
     description:
       "The business hasn't connected its own credentials for the gateway. There is no platform-key fallback (BE-RZP-20): hide the online method; owners connect it in Settings > Payment gateways.",
   },
@@ -1473,1123 +1583,1145 @@ export const ERROR_CODES = {
   // ── Refunds ──────────────────────────────────────────────────────────
   REFUND_IN_PROGRESS: {
     httpStatus: 409,
-    area: 'refunds',
-    description: 'Another refund on this payment is running.',
+    area: "refunds",
+    description: "Another refund on this payment is running.",
   },
   GATEWAY_REFUND_PENDING: {
     httpStatus: 503,
-    area: 'refunds',
-    description: 'Gateway outcome unknown; the refund stays pending and is resumed, never re-submitted.',
+    area: "refunds",
+    description:
+      "Gateway outcome unknown; the refund stays pending and is resumed, never re-submitted.",
   },
   GATEWAY_REFUND_FAILED: {
     httpStatus: 422,
-    area: 'refunds',
-    description: 'The gateway refused the refund.',
+    area: "refunds",
+    description: "The gateway refused the refund.",
   },
   REFUND_CASH_REASON_REQUIRED: {
     httpStatus: 400,
-    area: 'refunds',
+    area: "refunds",
     description:
-      'QA P2-13: a payment that took no cash (card, UPI, wallet, gateway) is being refunded in cash; a `reason` is required. `details.paidBy` is how it was paid.',
+      "QA P2-13: a payment that took no cash (card, UPI, wallet, gateway) is being refunded in cash; a `reason` is required. `details.paidBy` is how it was paid.",
   },
   REFUND_CASH_FOR_NON_CASH: {
     httpStatus: null,
-    area: 'refunds',
+    area: "refunds",
     description:
-      'Not an error: `refundWarning.code` on a successful cash refund of a non-cash payment (QA P2-13). The cash left the drawer; the client shows it as a warning.',
+      "Not an error: `refundWarning.code` on a successful cash refund of a non-cash payment (QA P2-13). The cash left the drawer; the client shows it as a warning.",
   },
 
   // ── Finance: cash drawer, payment reports (PRD 13) ───────────────────
   DRAWER_ALREADY_OPEN: {
     httpStatus: 409,
-    area: 'finance',
+    area: "finance",
     description:
-      'A cash drawer session is already open for this business (one drawer per business). `details.sessionId` is the open session.',
+      "A cash drawer session is already open for this business (one drawer per business). `details.sessionId` is the open session.",
   },
   DRAWER_NOT_OPEN: {
     httpStatus: 409,
-    area: 'finance',
+    area: "finance",
     description:
-      'No cash drawer session is open, or the one the client meant (`sessionId`) was closed by someone else first.',
+      "No cash drawer session is open, or the one the client meant (`sessionId`) was closed by someone else first.",
   },
   CASH_NOT_IN_DRAWER: {
     httpStatus: null,
-    area: 'finance',
+    area: "finance",
     description:
       "Not an error: `drawerWarning.code` on a successful cash refund response (and on a synced offline cash payment). The money was recorded, but no cash drawer was open, so it is in no drawer's count. Only sent when the business has opened a drawer before. Online cash payments are refused instead (`CASH_DRAWER_CLOSED`, QA P0-3).",
   },
   CASH_DRAWER_CLOSED: {
     httpStatus: 409,
-    area: 'finance',
+    area: "finance",
     description:
-      'QA P0-3: a cash payment (or a split with a cash part) taken online while the business keeps cash drawers and none is open. Nothing was recorded. Open the drawer and retry; `details.canRecordLate` is true for MANAGER+, who may resend with `lateCash: true` to record it as late cash in the most recent session.',
+      "QA P0-3: a cash payment (or a split with a cash part) taken online while the business keeps cash drawers and none is open. Nothing was recorded. Open the drawer and retry; `details.canRecordLate` is true for MANAGER+, who may resend with `lateCash: true` to record it as late cash in the most recent session.",
   },
   LATE_CASH_REQUIRES_MANAGER: {
     httpStatus: 403,
-    area: 'finance',
+    area: "finance",
     description:
-      'QA P0-3: `lateCash: true` (record cash into the most recent, closed drawer session) is MANAGER+ only.',
+      "QA P0-3: `lateCash: true` (record cash into the most recent, closed drawer session) is MANAGER+ only.",
   },
   DRAWER_CLOSE_NOT_OPENER: {
     httpStatus: 403,
-    area: 'finance',
+    area: "finance",
     description:
-      'QA P2-7: the drawer was opened by someone else. Only its opener or a MANAGER+ may close it; the variance stays the opener\'s (`varianceOwner`).',
+      "QA P2-7: the drawer was opened by someone else. Only its opener or a MANAGER+ may close it; the variance stays the opener's (`varianceOwner`).",
   },
   DRAWER_COUNT_MISMATCH: {
     httpStatus: 400,
-    area: 'finance',
+    area: "finance",
     description:
-      'The close count is invalid: an unknown denomination, a negative or fractional count, or notes and coins that do not add up to `actualAmount`.',
+      "The close count is invalid: an unknown denomination, a negative or fractional count, or notes and coins that do not add up to `actualAmount`.",
   },
   DRAWER_NOTE_REQUIRED: {
     httpStatus: 400,
-    area: 'finance',
+    area: "finance",
     description:
-      'The counted cash differs from the expected amount by at least the variance threshold and no close note was given. `details` = {threshold, difference}.',
+      "The counted cash differs from the expected amount by at least the variance threshold and no close note was given. `details` = {threshold, difference}.",
   },
   FINANCE_RANGE_INVALID: {
     httpStatus: 400,
-    area: 'finance',
+    area: "finance",
     description:
-      'A finance date range is not two `YYYY-MM-DD` dates with `from <= to` spanning at most 366 days.',
+      "A finance date range is not two `YYYY-MM-DD` dates with `from <= to` spanning at most 366 days.",
   },
   ANALYTICS_COMPARE_INVALID: {
     httpStatus: 400,
-    area: 'finance',
+    area: "finance",
     description:
-      'An analytics `compare` is not `prev` or `week`, or `week` was asked for a range longer than 7 days (analytics-brief an09).',
+      "An analytics `compare` is not `prev` or `week`, or `week` was asked for a range longer than 7 days (analytics-brief an09).",
   },
   EXPORT_TOO_LARGE: {
     httpStatus: 413,
-    area: 'finance',
+    area: "finance",
     description:
-      'The export would exceed the row limit. `details` = {limit, rows}; narrow the range.',
+      "The export would exceed the row limit. `details` = {limit, rows}; narrow the range.",
   },
 
   // ── Finance: GST and exports (PRD 13 §5.4–5.5, finance-brief phase C) ─
   TAX_NOT_ENABLED: {
     httpStatus: 409,
-    area: 'finance',
+    area: "finance",
     description:
-      'The business has tax turned off, so there is no tax return to export. An owner or manager turns it on in Settings → Tax.',
+      "The business has tax turned off, so there is no tax return to export. An owner or manager turns it on in Settings → Tax.",
   },
   GST_NOT_ENABLED: {
     httpStatus: 409,
-    area: 'finance',
+    area: "finance",
     description:
-      'The GST summary is for a GST-registered business: tax is off or the regime is not `gst_india`. `details.regime` is the current regime.',
+      "The GST summary is for a GST-registered business: tax is off or the regime is not `gst_india`. `details.regime` is the current regime.",
   },
   ACCOUNTING_PROVIDER_UNSUPPORTED: {
     httpStatus: 400,
-    area: 'finance',
+    area: "finance",
     description:
-      'The accounting export provider is not one of `ACCOUNTING_PROVIDER_IDS`. `details.supported` lists them.',
+      "The accounting export provider is not one of `ACCOUNTING_PROVIDER_IDS`. `details.supported` lists them.",
   },
   ACCOUNTING_EXPORT_NOT_READY: {
     httpStatus: 409,
-    area: 'finance',
+    area: "finance",
     description:
-      'The accounting export is still generating or has failed, so there is no file yet. `details.status` is its state.',
+      "The accounting export is still generating or has failed, so there is no file yet. `details.status` is its state.",
   },
   ACCOUNTING_EXPORT_FAILED: {
     httpStatus: 500,
-    area: 'finance',
+    area: "finance",
     description:
-      'Building the accounting export file failed; the export row is kept as `failed` with the reason. `details.exportId` is the row.',
+      "Building the accounting export file failed; the export row is kept as `failed` with the reason. `details.exportId` is the row.",
   },
   PDF_RENDER_FAILED: {
     httpStatus: 500,
-    area: 'finance',
+    area: "finance",
     description:
-      'Rendering a PDF (invoice or report) failed. The request fails; the API keeps running.',
+      "Rendering a PDF (invoice or report) failed. The request fails; the API keeps running.",
   },
 
   // ── Finance: expenses (PRD 13 §5.3, finance-brief phase B) ───────────
   EXPENSE_SELF_APPROVAL: {
     httpStatus: 403,
-    area: 'finance',
+    area: "finance",
     description:
-      'Someone else has to approve or reject this expense: the caller added or edited it (D8). Owners never hit this: their own expenses are saved approved.',
+      "Someone else has to approve or reject this expense: the caller added or edited it (D8). Owners never hit this: their own expenses are saved approved.",
   },
   EXPENSE_APPROVER_REQUIRED: {
     httpStatus: 403,
-    area: 'finance',
+    area: "finance",
     description:
-      'A manager’s expense is approved or rejected by an owner (D8). `details.pendingApprover` says who.',
+      "A manager’s expense is approved or rejected by an owner (D8). `details.pendingApprover` says who.",
   },
   EXPENSE_STATUS_CHANGED: {
     httpStatus: 409,
-    area: 'finance',
+    area: "finance",
     description:
-      'The expense changed since it was read (its status moved on, or it was edited after `expectedUpdatedAt`). Re-read it before acting. `details.status` is the current status.',
+      "The expense changed since it was read (its status moved on, or it was edited after `expectedUpdatedAt`). Re-read it before acting. `details.status` is the current status.",
   },
   EXPENSE_NOT_DELETABLE: {
     httpStatus: 409,
-    area: 'finance',
+    area: "finance",
     description:
-      'Only pending or rejected expenses can be deleted; approved and paid ones are in the books (D8). `details.status` is the current status.',
+      "Only pending or rejected expenses can be deleted; approved and paid ones are in the books (D8). `details.status` is the current status.",
   },
   EXPENSE_RECURRING_INVALID: {
     httpStatus: 400,
-    area: 'finance',
+    area: "finance",
     description:
-      'The repeat settings are invalid: a repeating expense needs a frequency, its end date must be on or after the expense date, and only a repeating, non-rejected expense can have its repeat changed.',
+      "The repeat settings are invalid: a repeating expense needs a frequency, its end date must be on or after the expense date, and only a repeating, non-rejected expense can have its repeat changed.",
   },
   EXPENSE_CATEGORY_INACTIVE: {
     httpStatus: 400,
-    area: 'finance',
+    area: "finance",
     description:
-      'The expense category is hidden (deleted while in use). Pick an active category.',
+      "The expense category is hidden (deleted while in use). Pick an active category.",
   },
 
   // ── Customer storefront ──────────────────────────────────────────────
   PHONE_VERIFICATION_REQUIRED: {
     httpStatus: 403,
-    area: 'customer',
-    description: 'Checkout needs a verified phone (requirePhoneVerification).',
+    area: "customer",
+    description: "Checkout needs a verified phone (requirePhoneVerification).",
   },
   AGE_CONFIRMATION_REQUIRED: {
     httpStatus: 403,
-    area: 'customer',
+    area: "customer",
     description:
-      'The storefront account has not accepted the notice and confirmed the holder is 18 or older (compliance PR-5).',
+      "The storefront account has not accepted the notice and confirmed the holder is 18 or older (compliance PR-5).",
   },
   UNDER_MINIMUM_AGE: {
     httpStatus: 403,
-    area: 'customer',
+    area: "customer",
     description:
-      'The holder said they are under 18; storefront accounts are refused and the account is erased (DPDP s.9).',
+      "The holder said they are under 18; storefront accounts are refused and the account is erased (DPDP s.9).",
   },
   INVALID_ORIGIN: {
     httpStatus: 403,
-    area: 'customer',
-    description: 'Customer-auth request from an origin that is not allowed.',
+    area: "customer",
+    description: "Customer-auth request from an origin that is not allowed.",
   },
 
   // ── Customers phase A: core, consent, merge, DSR (customers-brief §7) ──
   CUSTOMER_PHONE_INVALID: {
     httpStatus: 400,
-    area: 'customer',
-    description: 'The phone is not a valid mobile number (normalised to E.164 in the business region).',
+    area: "customer",
+    description:
+      "The phone is not a valid mobile number (normalised to E.164 in the business region).",
   },
   CUSTOMER_PHONE_EXISTS: {
     httpStatus: 409,
-    area: 'customer',
-    description: 'Another customer of this business already has this phone. The body carries `customerId`.',
+    area: "customer",
+    description:
+      "Another customer of this business already has this phone. The body carries `customerId`.",
   },
   CUSTOMER_NOT_FOUND: {
     httpStatus: 404,
-    area: 'customer',
-    description: 'No such customer in this business.',
+    area: "customer",
+    description: "No such customer in this business.",
   },
   CUSTOMER_MERGED: {
     httpStatus: 410,
-    area: 'customer',
-    description: 'The customer was merged into another; the body carries `mergedInto`.',
+    area: "customer",
+    description:
+      "The customer was merged into another; the body carries `mergedInto`.",
   },
   CUSTOMER_ERASED: {
     httpStatus: 409,
-    area: 'customer',
-    description: 'The customer was erased; its record can no longer be edited, merged or exported.',
+    area: "customer",
+    description:
+      "The customer was erased; its record can no longer be edited, merged or exported.",
   },
   CUSTOMER_HAS_ACTIVITY: {
     httpStatus: 409,
-    area: 'customer',
-    description: 'Delete refused: the customer has orders, campaign recipients or referrals. Erase instead.',
+    area: "customer",
+    description:
+      "Delete refused: the customer has orders, campaign recipients or referrals. Erase instead.",
   },
   CUSTOMER_MERGE_INVALID: {
     httpStatus: 409,
-    area: 'customer',
-    description: 'Merge refused: same customer, or one side is erased or already merged.',
+    area: "customer",
+    description:
+      "Merge refused: same customer, or one side is erased or already merged.",
   },
   CUSTOMER_MERGE_REFERRAL_CONFLICT: {
     httpStatus: 409,
-    area: 'customer',
-    description: 'Merge refused: one customer referred the other.',
+    area: "customer",
+    description: "Merge refused: one customer referred the other.",
   },
   CUSTOMER_HAS_OPEN_ORDERS: {
     httpStatus: 409,
-    area: 'customer',
-    description: 'Merge refused: the duplicate has an order that is not completed or cancelled yet.',
+    area: "customer",
+    description:
+      "Merge refused: the duplicate has an order that is not completed or cancelled yet.",
   },
   CONSENT_ATTESTATION_REQUIRED: {
     httpStatus: 422,
-    area: 'customer',
-    description: 'Recording consent needs `attestation: true` (the customer agreed to the notice shown).',
+    area: "customer",
+    description:
+      "Recording consent needs `attestation: true` (the customer agreed to the notice shown).",
   },
   CONSENT_REGRANT_REQUIRES_ATTESTATION: {
     httpStatus: 422,
-    area: 'customer',
-    description: 'The customer unsubscribed; only a fresh staff attestation (not an import) can grant again.',
+    area: "customer",
+    description:
+      "The customer unsubscribed; only a fresh staff attestation (not an import) can grant again.",
   },
   CONSENT_CHANNEL_UNAVAILABLE: {
     httpStatus: 422,
-    area: 'customer',
-    description: 'Only email marketing consent is collected at launch.',
+    area: "customer",
+    description: "Only email marketing consent is collected at launch.",
   },
   CONSENT_EMAIL_REQUIRED: {
     httpStatus: 422,
-    area: 'customer',
-    description: 'Email marketing consent needs an email address on the customer.',
+    area: "customer",
+    description:
+      "Email marketing consent needs an email address on the customer.",
   },
   ERASE_CONFIRMATION_MISMATCH: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description: "Erase needs the customer's name typed exactly.",
   },
 
   // ── Assistant ────────────────────────────────────────────────────────
   NO_PROVIDER: {
     httpStatus: 503,
-    area: 'assistant',
-    description: 'No AI provider is enabled (also a ready:false status field).',
+    area: "assistant",
+    description: "No AI provider is enabled (also a ready:false status field).",
   },
   ASSISTANT_NOT_AVAILABLE: {
     httpStatus: 503,
-    area: 'assistant',
+    area: "assistant",
     description:
-      'The assistant is switched off for this business on the server (AI_TENANT_ENABLE kill switch, compliance PR-1) or no enabled provider is named in the privacy notice (AI_PROVIDERS_DISCLOSED); also a ready:false status field.',
+      "The assistant is switched off for this business on the server (AI_TENANT_ENABLE kill switch, compliance PR-1) or no enabled provider is named in the privacy notice (AI_PROVIDERS_DISCLOSED); also a ready:false status field.",
   },
   NO_APPROVAL_SECRET: {
     httpStatus: 503,
-    area: 'assistant',
-    description: 'AI_TOOL_APPROVAL_SECRET is not set (also a ready:false status field).',
+    area: "assistant",
+    description:
+      "AI_TOOL_APPROVAL_SECRET is not set (also a ready:false status field).",
   },
   NO_TOOLS: {
     httpStatus: 403,
-    area: 'assistant',
-    description: 'The caller\'s role grants no assistant tools (also a ready:false status field).',
+    area: "assistant",
+    description:
+      "The caller's role grants no assistant tools (also a ready:false status field).",
   },
   QUOTA_EXCEEDED: {
     httpStatus: 429,
-    area: 'assistant',
+    area: "assistant",
     description:
       "Assistant allowance used up: details.scope 'business' (this period's business allowance) or 'person' (the caller's daily limit), with details.resetsAt.",
   },
   TURN_TOO_LARGE: {
     httpStatus: 422,
-    area: 'assistant',
+    area: "assistant",
     description:
-      'A turn reached the per-turn token ceiling (BE-AI-07) and was ended; arrives as a mid-stream error part and is counted once.',
+      "A turn reached the per-turn token ceiling (BE-AI-07) and was ended; arrives as a mid-stream error part and is counted once.",
   },
   SESSION_NOT_FOUND: {
     httpStatus: 404,
-    area: 'assistant',
-    description: 'Assistant session not found for this user and business.',
+    area: "assistant",
+    description: "Assistant session not found for this user and business.",
   },
   MESSAGE_NOT_FOUND: {
     httpStatus: 404,
-    area: 'assistant',
-    description: 'Assistant message not found in the session.',
+    area: "assistant",
+    description: "Assistant message not found in the session.",
   },
   NOTHING_TO_RESUME: {
     httpStatus: 409,
-    area: 'assistant',
+    area: "assistant",
     description:
-      'No pending action to answer: already answered (here or on another device), superseded, or a branched copy.',
+      "No pending action to answer: already answered (here or on another device), superseded, or a branched copy.",
   },
   NOTHING_TO_REGENERATE: {
     httpStatus: 409,
-    area: 'assistant',
-    description: 'There is no assistant reply to regenerate.',
+    area: "assistant",
+    description: "There is no assistant reply to regenerate.",
   },
   INVALID_CURSOR: {
     httpStatus: 400,
-    area: 'assistant',
-    description: 'Malformed pagination cursor.',
+    area: "assistant",
+    description: "Malformed pagination cursor.",
   },
   INVALID_RANGE: {
     httpStatus: 400,
-    area: 'assistant',
-    description: 'Invalid usage date range.',
+    area: "assistant",
+    description: "Invalid usage date range.",
   },
   NOTICE_VERSION_STALE: {
     httpStatus: 409,
-    area: 'account',
+    area: "account",
     description:
-      'The privacy-notice version acknowledged is not the current one; re-read the notice status and acknowledge again.',
+      "The privacy-notice version acknowledged is not the current one; re-read the notice status and acknowledge again.",
   },
   CONSENT_REQUIRED: {
     httpStatus: 403,
-    area: 'assistant',
+    area: "assistant",
     description:
-      'The user has not acknowledged the current assistant data disclosure for this business (BE-AI-03).',
+      "The user has not acknowledged the current assistant data disclosure for this business (BE-AI-03).",
   },
   CONSENT_VERSION_MISMATCH: {
     httpStatus: 409,
-    area: 'assistant',
+    area: "assistant",
     description:
-      'The acknowledged disclosure version or provider list is not the current one; re-read status and ask again.',
+      "The acknowledged disclosure version or provider list is not the current one; re-read status and ask again.",
   },
   INVALID_MESSAGE_PARTS: {
     httpStatus: 400,
-    area: 'assistant',
+    area: "assistant",
     description:
-      'A chat message may only carry user text parts within the size limit; approvals go in `approvals` (BE-AI-02).',
+      "A chat message may only carry user text parts within the size limit; approvals go in `approvals` (BE-AI-02).",
   },
   APPROVAL_INCOMPLETE: {
     httpStatus: 400,
-    area: 'assistant',
+    area: "assistant",
     description:
-      'An approval continuation must answer every pending action in the turn, once each.',
+      "An approval continuation must answer every pending action in the turn, once each.",
   },
   PROVIDER_ERROR: {
     httpStatus: null,
-    area: 'assistant',
+    area: "assistant",
     description:
-      'The AI provider failed mid-answer (stream error part only; the partial turn is saved).',
+      "The AI provider failed mid-answer (stream error part only; the partial turn is saved).",
   },
   INVALID_FEEDBACK_TARGET: {
     httpStatus: 400,
-    area: 'assistant',
-    description: 'Feedback can only target an assistant message.',
+    area: "assistant",
+    description: "Feedback can only target an assistant message.",
   },
 
   // ── Inventory (inventory-brief §7) ───────────────────────────────────
   ITEM_OUT_OF_STOCK: {
     httpStatus: 409,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'A line is out of stock by its recipe: QR/online when the channel blocks; POS unless the line carries `stockOverride` (details: lineIndex, menuItemId, optionId, overridable — true on POS, where resending with stockOverride sells it; limitingItemId on POS only).',
+      "A line is out of stock by its recipe: QR/online when the channel blocks; POS unless the line carries `stockOverride` (details: lineIndex, menuItemId, optionId, overridable — true on POS, where resending with stockOverride sells it; limitingItemId on POS only).",
   },
   UNIT_INCOMPATIBLE: {
     httpStatus: 422,
-    area: 'inventory',
-    description: "A quantity's unit is not in the ingredient's unit family or its custom units.",
+    area: "inventory",
+    description:
+      "A quantity's unit is not in the ingredient's unit family or its custom units.",
   },
   UNIT_FAMILY_LOCKED: {
     httpStatus: 422,
-    area: 'inventory',
-    description: 'The base unit family of an item with stock or recipe lines cannot change.',
+    area: "inventory",
+    description:
+      "The base unit family of an item with stock or recipe lines cannot change.",
   },
   RECIPE_INGREDIENT_INVALID: {
     httpStatus: 422,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'A recipe line names an ingredient that is unknown, archived or another business’s (details: lineIndex).',
+      "A recipe line names an ingredient that is unknown, archived or another business’s (details: lineIndex).",
   },
   RECIPE_OPTION_INVALID: {
     httpStatus: 422,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'An option recipe names an option the item (or modifier group) does not have, or a mode that needs lines has none.',
+      "An option recipe names an option the item (or modifier group) does not have, or a mode that needs lines has none.",
   },
   INVENTORY_ITEM_INVALID: {
     httpStatus: 422,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'A purchase-order line names an unknown, archived or foreign inventory item (details: index).',
+      "A purchase-order line names an unknown, archived or foreign inventory item (details: index).",
   },
   STOCK_ACTION_NOT_ALLOWED: {
     httpStatus: 403,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'The caller’s role may not post this movement kind (STAFF: add and waste only) or set a cost.',
+      "The caller’s role may not post this movement kind (STAFF: add and waste only) or set a cost.",
   },
   REASON_REQUIRED: {
     httpStatus: 422,
-    area: 'inventory',
-    description: 'Waste, remove and adjust need a reason code; `other` needs a note.',
+    area: "inventory",
+    description:
+      "Waste, remove and adjust need a reason code; `other` needs a note.",
   },
   STOCK_WOULD_GO_NEGATIVE: {
     httpStatus: 422,
-    area: 'inventory',
-    description: 'A manual waste or remove would take on-hand below zero (details: onHandBase).',
+    area: "inventory",
+    description:
+      "A manual waste or remove would take on-hand below zero (details: onHandBase).",
   },
   STOCK_UNTRACKED: {
     httpStatus: 422,
-    area: 'inventory',
-    description: 'The item does not track stock (`trackStock: false`), so it takes no movements.',
+    area: "inventory",
+    description:
+      "The item does not track stock (`trackStock: false`), so it takes no movements.",
   },
   RECEIVE_DUPLICATE_LINE: {
     httpStatus: 422,
-    area: 'inventory',
-    description: 'A receive body names the same purchase-order line twice.',
+    area: "inventory",
+    description: "A receive body names the same purchase-order line twice.",
   },
   PO_STATUS_CHANGED: {
     httpStatus: 409,
-    area: 'inventory',
-    description: 'The purchase order changed status under the write; reload it.',
+    area: "inventory",
+    description:
+      "The purchase order changed status under the write; reload it.",
   },
   COUNT_SCOPE_EMPTY: {
     httpStatus: 422,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'A new stock count would hold no lines: no active, stock-tracked item matches its scope.',
+      "A new stock count would hold no lines: no active, stock-tracked item matches its scope.",
   },
   COUNT_SCOPE_INVALID: {
     httpStatus: 422,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'A count scope is missing what its type needs (cycle: categories or notCountedDays; spot: itemIds), or names an unknown item (details: field).',
+      "A count scope is missing what its type needs (cycle: categories or notCountedDays; spot: itemIds), or names an unknown item (details: field).",
   },
   COUNT_STATUS_CHANGED: {
     httpStatus: 409,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'The stock count is no longer in a status that allows this (already submitted, posted or cancelled); reload it (details: status).',
+      "The stock count is no longer in a status that allows this (already submitted, posted or cancelled); reload it (details: status).",
   },
   COUNT_LINE_INVALID: {
     httpStatus: 422,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'A count line names an item that is not in this count, or its entry has a bad unit or quantity (details: inventoryItemId, field).',
+      "A count line names an item that is not in this count, or its entry has a bad unit or quantity (details: inventoryItemId, field).",
   },
   COUNT_LINE_REASON_REQUIRED: {
     httpStatus: 422,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'A counted line outside its tolerance band has no reason (or `other` without a note); nothing was posted (details: inventoryItemIds).',
+      "A counted line outside its tolerance band has no reason (or `other` without a note); nothing was posted (details: inventoryItemIds).",
   },
   COUNT_SELF_APPROVAL: {
     httpStatus: 403,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'The poster entered every out-of-band line of this count themselves and another manager or owner exists to approve it (D13).',
+      "The poster entered every out-of-band line of this count themselves and another manager or owner exists to approve it (D13).",
   },
   COUNT_NOTHING_COUNTED: {
     httpStatus: 422,
-    area: 'inventory',
-    description: 'The count has no counted lines to submit or post.',
+    area: "inventory",
+    description: "The count has no counted lines to submit or post.",
   },
   RESTOCK_LINE_INVALID: {
     httpStatus: 422,
-    area: 'refunds',
+    area: "refunds",
     description:
-      'A refund restock names an order line that is not on the order, has no stock items, or more than is left to return (details: orderLineId, maxQty).',
+      "A refund restock names an order line that is not on the order, has no stock items, or more than is left to return (details: orderLineId, maxQty).",
   },
 
   // ── Inventory phase C: suppliers, purchasing, prep (inventory-brief §5.7–5.8) ─
   SUPPLIER_NAME_TAKEN: {
     httpStatus: 409,
-    area: 'inventory',
-    description: 'Another supplier of this business already has that name (case and spacing ignored).',
+    area: "inventory",
+    description:
+      "Another supplier of this business already has that name (case and spacing ignored).",
   },
   SUPPLIER_HAS_PURCHASE_ORDERS: {
     httpStatus: 409,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'The supplier is named on purchase orders or reorder rules, so it can only be archived (details: purchaseOrders).',
+      "The supplier is named on purchase orders or reorder rules, so it can only be archived (details: purchaseOrders).",
   },
   SUPPLIER_INVALID: {
     httpStatus: 400,
-    area: 'inventory',
-    description: 'A purchase order or reorder rule names a supplier that is unknown, archived or another business’s.',
+    area: "inventory",
+    description:
+      "A purchase order or reorder rule names a supplier that is unknown, archived or another business’s.",
   },
   PO_SUPPLIER_REQUIRED: {
     httpStatus: 422,
-    area: 'inventory',
-    description: 'A purchase order can’t be sent without a supplier (auto-reorder drafts start without one).',
+    area: "inventory",
+    description:
+      "A purchase order can’t be sent without a supplier (auto-reorder drafts start without one).",
   },
   PO_DATES_INVALID: {
     httpStatus: 422,
-    area: 'inventory',
-    description: 'The expected date is before the order date, or a date is not a calendar date.',
+    area: "inventory",
+    description:
+      "The expected date is before the order date, or a date is not a calendar date.",
   },
   PO_NOT_RECEIVABLE: {
     httpStatus: 409,
-    area: 'inventory',
-    description: 'Only a sent or partly received purchase order can be received (details: status).',
+    area: "inventory",
+    description:
+      "Only a sent or partly received purchase order can be received (details: status).",
   },
   RECEIVE_LINE_CLOSED: {
     httpStatus: 409,
-    area: 'inventory',
-    description: 'A receive names a purchase-order line that is already closed (received or closed short).',
+    area: "inventory",
+    description:
+      "A receive names a purchase-order line that is already closed (received or closed short).",
   },
   RECEIVE_LINE_INVALID: {
     httpStatus: 422,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'A receive line is not on this purchase order, or receives nothing without closing the line short.',
+      "A receive line is not on this purchase order, or receives nothing without closing the line short.",
   },
   RECEIVE_OVER_TOLERANCE: {
     httpStatus: 422,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'A line would be received above the over-delivery limit (default +10 %). Raise the PO quantity first (details: purchaseOrderItemId, variancePct, maxPct).',
+      "A line would be received above the over-delivery limit (default +10 %). Raise the PO quantity first (details: purchaseOrderItemId, variancePct, maxPct).",
   },
   RECEIVE_REASON_REQUIRED: {
     httpStatus: 422,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'An over-delivery, or closing a line short, needs a reason; `other` needs a note (details: purchaseOrderItemId, verdict).',
+      "An over-delivery, or closing a line short, needs a reason; `other` needs a note (details: purchaseOrderItemId, verdict).",
   },
   RECEIVE_USE_PO: {
     httpStatus: 409,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'STAFF scanned an item that is on an open purchase order: receive it against the PO instead (details: purchaseOrderId).',
+      "STAFF scanned an item that is on an open purchase order: receive it against the PO instead (details: purchaseOrderId).",
   },
   PREP_RECIPE_MISSING: {
     httpStatus: 422,
-    area: 'inventory',
-    description: 'A prep item has no recipe (or no batch yield), so it can’t be produced.',
+    area: "inventory",
+    description:
+      "A prep item has no recipe (or no batch yield), so it can’t be produced.",
   },
   RECIPE_CYCLE: {
     httpStatus: 422,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'A prep recipe uses itself, directly or through other prep items, or nests deeper than the limit.',
+      "A prep recipe uses itself, directly or through other prep items, or nests deeper than the limit.",
   },
   PRODUCTION_NOTE_REQUIRED: {
     httpStatus: 422,
-    area: 'inventory',
+    area: "inventory",
     description:
-      'The actual yield of a prep batch is outside the prep-yield tolerance (default ±5 %), so it needs a note.',
+      "The actual yield of a prep batch is outside the prep-yield tolerance (default ±5 %), so it needs a note.",
   },
 
   // ── Customers phase A: security hardening (customers-brief §7) ──
   CUSTOMER_PHONE_OTP_DISABLED: {
     httpStatus: 403,
-    area: 'customer',
+    area: "customer",
     description:
-      'Customer phone-OTP sign-in is switched off on this deployment (CUSTOMER_PHONE_OTP=off); use another sign-in method.',
+      "Customer phone-OTP sign-in is switched off on this deployment (CUSTOMER_PHONE_OTP=off); use another sign-in method.",
   },
 
   // ── Customers phase B: loyalty and coupons (customers-brief §7, §8, §9) ──
   LOYALTY_DISABLED: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
-      'Loyalty is off for this business (feature or programme switch), or redemption at the till is switched off.',
+      "Loyalty is off for this business (feature or programme switch), or redemption at the till is switched off.",
   },
   LOYALTY_INSUFFICIENT_POINTS: {
     httpStatus: 409,
-    area: 'customer',
+    area: "customer",
     description:
       "The customer doesn't have that many points. The body carries `available`.",
   },
   LOYALTY_BELOW_MINIMUM_REDEMPTION: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
       "Fewer points than the programme's minimum redemption. The body carries `minimum`.",
   },
   LOYALTY_REDEMPTION_CAP: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
-      'More than the redemption cap (a % of the bill after discount). The body carries `maxPoints`, `maxValue` and `maxPctOfBill`.',
+      "More than the redemption cap (a % of the bill after discount). The body carries `maxPoints`, `maxValue` and `maxPctOfBill`.",
   },
   LOYALTY_ONCE_PER_DAY: {
     httpStatus: 409,
-    area: 'customer',
+    area: "customer",
     description:
-      'The customer already redeemed points today (business timezone) and the programme allows one redemption a day.',
+      "The customer already redeemed points today (business timezone) and the programme allows one redemption a day.",
   },
   LOYALTY_CUSTOMER_REQUIRED: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
-      'Points can only be redeemed on an order with a customer attached.',
+      "Points can only be redeemed on an order with a customer attached.",
   },
   LOYALTY_REDEMPTION_LOCKED: {
     httpStatus: 409,
-    area: 'customer',
+    area: "customer",
     description:
-      'The order is paid or closed; its points redemption can no longer change.',
+      "The order is paid or closed; its points redemption can no longer change.",
   },
   LOYALTY_ORDER_NOT_ELIGIBLE: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
       "Points are earned only on a completed order, by the order's own customer.",
   },
   LOYALTY_TIER_ORDER: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
-      'Tier thresholds must start at 0 and strictly increase, with unique names and multipliers between 0.01 and 10.',
+      "Tier thresholds must start at 0 and strictly increase, with unique names and multipliers between 0.01 and 10.",
   },
   LOYALTY_ADJUST_NEGATIVE: {
     httpStatus: 409,
-    area: 'customer',
-    description:
-      'The adjustment would take the balance below zero.',
+    area: "customer",
+    description: "The adjustment would take the balance below zero.",
   },
   ENDPOINT_REMOVED: {
     httpStatus: 410,
-    area: 'customer',
+    area: "customer",
     description:
       "The endpoint was removed. The body says what replaces it (standalone redeem → the order's loyalty-redemption; `analytics/{dashboard,payments,hourly,daily/*}` → `home` + `analytics/overview`, analytics-brief D14).",
   },
   REPORT_QUERY_INVALID: {
     httpStatus: 400,
-    area: 'finance',
+    area: "finance",
     description:
-      'A report-builder query names an unknown or incompatible dimension, metric, filter or sort (item dimensions take item metrics only; item figures cannot be split by payment method). The message says which.',
+      "A report-builder query names an unknown or incompatible dimension, metric, filter or sort (item dimensions take item metrics only; item figures cannot be split by payment method). The message says which.",
   },
   REPORT_NOT_FOUND: {
     httpStatus: 404,
-    area: 'finance',
+    area: "finance",
     description:
-      'The saved report does not exist in this business, or it is a colleague’s private report (run: yours or shared; delete: yours only).',
+      "The saved report does not exist in this business, or it is a colleague’s private report (run: yours or shared; delete: yours only).",
   },
   HOME_LINE_FAILED: {
     httpStatus: null,
-    area: 'business',
+    area: "business",
     description:
-      'One live line of `GET …/home` (orders, tables, drawer, approvals, low stock, reservations, on duty) failed to load; it is null and listed in `errors[]` with this code. The rest of the response is valid.',
+      "One live line of `GET …/home` (orders, tables, drawer, approvals, low stock, reservations, on duty) failed to load; it is null and listed in `errors[]` with this code. The rest of the response is valid.",
   },
   COUPON_INVALID: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
       "The code doesn't exist, is inactive or archived, or can't be used here. The only coupon code shown to the public.",
   },
   COUPON_EXPIRED: {
     httpStatus: 422,
-    area: 'customer',
-    description:
-      "Staff only: the coupon's window has ended.",
+    area: "customer",
+    description: "Staff only: the coupon's window has ended.",
   },
   COUPON_NOT_STARTED: {
     httpStatus: 422,
-    area: 'customer',
-    description:
-      "Staff only: the coupon's window hasn't started.",
+    area: "customer",
+    description: "Staff only: the coupon's window hasn't started.",
   },
   COUPON_LIMIT_REACHED: {
     httpStatus: 422,
-    area: 'customer',
-    description:
-      'Staff only: the coupon has reached its total uses.',
+    area: "customer",
+    description: "Staff only: the coupon has reached its total uses.",
   },
   COUPON_ALREADY_USED: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
-      'Staff only: this customer has used the coupon as many times as allowed.',
+      "Staff only: this customer has used the coupon as many times as allowed.",
   },
   COUPON_FIRST_ORDER_ONLY: {
     httpStatus: 422,
-    area: 'customer',
-    description:
-      "Staff only: the coupon is for a customer's first order.",
+    area: "customer",
+    description: "Staff only: the coupon is for a customer's first order.",
   },
   COUPON_DELIVERY_ONLY: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
       "Staff only: a free-delivery coupon on an order that isn't delivery.",
   },
   COUPON_MIN_ORDER_NOT_MET: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
       "Staff only: the order is below the coupon's minimum. The body carries `minOrderValue`.",
   },
   COUPON_CHANNEL_UNAVAILABLE: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
       "Staff only: the coupon isn't accepted on this channel (POS, QR or online).",
   },
   COUPON_CUSTOMER_REQUIRED: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
-      'The coupon has a per-customer or first-order rule: attach a customer to the order first.',
+      "The coupon has a per-customer or first-order rule: attach a customer to the order first.",
   },
   COUPON_SIGN_IN_REQUIRED: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
-      'The coupon has a per-customer or first-order rule: the customer must sign in to use it.',
+      "The coupon has a per-customer or first-order rule: the customer must sign in to use it.",
   },
   COUPON_CHANGED: {
     httpStatus: 409,
-    area: 'customer',
-    description:
-      'The coupon changed since it was previewed; re-apply it.',
+    area: "customer",
+    description: "The coupon changed since it was previewed; re-apply it.",
   },
   COUPON_ONE_PER_ORDER: {
     httpStatus: 409,
-    area: 'customer',
-    description:
-      'The order already has a coupon. Remove it first.',
+    area: "customer",
+    description: "The order already has a coupon. Remove it first.",
   },
   COUPON_CODE_EXISTS: {
     httpStatus: 409,
-    area: 'customer',
-    description:
-      'Another coupon of this business has this code.',
+    area: "customer",
+    description: "Another coupon of this business has this code.",
   },
   COUPON_IN_USE: {
     httpStatus: 409,
-    area: 'customer',
-    description:
-      "A coupon with uses can't be deleted. Archive it instead.",
+    area: "customer",
+    description: "A coupon with uses can't be deleted. Archive it instead.",
   },
   COUPON_DISCOUNT_LOCKED: {
     httpStatus: 409,
-    area: 'customer',
+    area: "customer",
     description:
-      'A coupon is applied to the order: remove the coupon before adding a manual discount (no stacking).',
+      "A coupon is applied to the order: remove the coupon before adding a manual discount (no stacking).",
   },
   COUPON_NOT_APPLICABLE: {
     httpStatus: 409,
-    area: 'customer',
+    area: "customer",
     description:
-      'The order is paid or closed; its coupon can no longer change.',
+      "The order is paid or closed; its coupon can no longer change.",
   },
 
   // ── Customers phase C: campaigns and segments (customers-brief §5.6-5.8, §7) ──
   CAMPAIGN_NOT_FOUND: {
     httpStatus: 404,
-    area: 'customer',
-    description: 'No campaign with this id in the business.',
+    area: "customer",
+    description: "No campaign with this id in the business.",
   },
   CAMPAIGN_ALREADY_SENDING: {
     httpStatus: 409,
-    area: 'customer',
+    area: "customer",
     description:
-      'The campaign left draft/scheduled already (another send won, or it was sent). Refresh its status; no error to show.',
+      "The campaign left draft/scheduled already (another send won, or it was sent). Refresh its status; no error to show.",
   },
   CAMPAIGN_NO_RECIPIENTS: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
-      'Nobody in the audience can receive it (no consent, unsubscribed, no email, contacted recently, or its segment was deleted). `details.excluded` has the counts.',
+      "Nobody in the audience can receive it (no consent, unsubscribed, no email, contacted recently, or its segment was deleted). `details.excluded` has the counts.",
   },
   CAMPAIGN_SENDER_INCOMPLETE: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
-      'The sender details are incomplete: a postal address (and a valid reply-to, when set) is required before the first send.',
+      "The sender details are incomplete: a postal address (and a valid reply-to, when set) is required before the first send.",
   },
   CAMPAIGN_CHANNEL_UNAVAILABLE: {
     httpStatus: 422,
-    area: 'customer',
-    description: 'Only email campaigns are available at launch.',
+    area: "customer",
+    description: "Only email campaigns are available at launch.",
   },
   CAMPAIGN_OUTSIDE_SEND_WINDOW: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
-      'Marketing goes out only inside the business-time send window (default 10:00-21:00). `details` = {window, nextWindowStart}.',
+      "Marketing goes out only inside the business-time send window (default 10:00-21:00). `details` = {window, nextWindowStart}.",
   },
   CAMPAIGN_SCHEDULE_INVALID: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
-      'The schedule time is not a valid future business-time wall clock (`YYYY-MM-DDTHH:mm`, at most 90 days ahead).',
+      "The schedule time is not a valid future business-time wall clock (`YYYY-MM-DDTHH:mm`, at most 90 days ahead).",
   },
   CAMPAIGN_DAILY_CAP_REACHED: {
     httpStatus: null,
-    area: 'customer',
+    area: "customer",
     description:
       "Pause reason: today's email cap for the business is used up; sending resumes at the next window start.",
   },
   CAMPAIGN_NOT_EDITABLE: {
     httpStatus: 409,
-    area: 'customer',
+    area: "customer",
     description:
-      'The action does not apply in the campaign\'s current status (e.g. resume a campaign that is not paused, delete one that is sending). `details.status` has the status.',
+      "The action does not apply in the campaign's current status (e.g. resume a campaign that is not paused, delete one that is sending). `details.status` has the status.",
   },
   CAMPAIGN_SETTINGS_INVALID: {
     httpStatus: 422,
-    area: 'customer',
+    area: "customer",
     description:
-      'Campaign settings out of bounds: the window must sit inside 08:00-22:00 with start before end; the frequency cap can only tighten (≤ 2 per ≥ 7 days); the daily cap is 1-2,000.',
+      "Campaign settings out of bounds: the window must sit inside 08:00-22:00 with start before end; the frequency cap can only tighten (≤ 2 per ≥ 7 days); the daily cap is 1-2,000.",
   },
   MAIL_QUOTA_PAUSED: {
     httpStatus: null,
-    area: 'customer',
+    area: "customer",
     description:
-      'Recipient/campaign state: the mail provider reported its quota exhausted, so the recipient was deferred (not sent) and the campaign paused until the quota resets.',
+      "Recipient/campaign state: the mail provider reported its quota exhausted, so the recipient was deferred (not sent) and the campaign paused until the quota resets.",
   },
   SEGMENT_NOT_FOUND: {
     httpStatus: 404,
-    area: 'customer',
-    description: 'No segment with this id in the business.',
+    area: "customer",
+    description: "No segment with this id in the business.",
   },
   SEGMENT_IN_USE: {
     httpStatus: 409,
-    area: 'customer',
+    area: "customer",
     description:
-      'A scheduled, sending or paused campaign uses this segment; finish or cancel it first. `details.campaigns` has the count.',
+      "A scheduled, sending or paused campaign uses this segment; finish or cancel it first. `details.campaigns` has the count.",
   },
   SEGMENT_RULE_INVALID: {
     httpStatus: 400,
-    area: 'customer',
+    area: "customer",
     description:
-      'A segment rule is out of bounds or unknown (`details.field`). Rules: minOrders ≥ 0, minSpend ≥ 0, lastVisitDays 1-3650, tags, status, tierId (loyalty on).',
+      "A segment rule is out of bounds or unknown (`details.field`). Rules: minOrders ≥ 0, minSpend ≥ 0, lastVisitDays 1-3650, tags, status, tierId (loyalty on).",
   },
   UNSUBSCRIBE_TOKEN_INVALID: {
     httpStatus: 404,
-    area: 'customer',
-    description: 'The unsubscribe link is malformed or its signature does not verify.',
+    area: "customer",
+    description:
+      "The unsubscribe link is malformed or its signature does not verify.",
   },
 
   // ── POS change feed (OFF-02a) ────────────────────────────────────────
   CHANGES_CURSOR_INVALID: {
     httpStatus: 400,
-    area: 'devices',
+    area: "devices",
     description:
-      '`GET …/pos/changes` without a `since` cursor, or with one that is not a cursor this API issued. Take a fresh one from `sync-state.changes.cursor`.',
+      "`GET …/pos/changes` without a `since` cursor, or with one that is not a cursor this API issued. Take a fresh one from `sync-state.changes.cursor`.",
   },
   CHANGES_CURSOR_EXPIRED: {
     httpStatus: 410,
-    area: 'devices',
+    area: "devices",
     description:
-      'The `since` cursor is older than the oldest kept change (7 days), so changes may be missing. Refetch every family, then continue from `sync-state.changes.cursor`.',
+      "The `since` cursor is older than the oldest kept change (7 days), so changes may be missing. Refetch every family, then continue from `sync-state.changes.cursor`.",
   },
 
   // ── Devices (TAURI-03: pairing, device-bound bearer sessions) ────────
   DEVICE_SIGNATURE_INVALID: {
     httpStatus: 401,
-    area: 'devices',
+    area: "devices",
     description:
-      'The device headers are missing, malformed, too old (more than 5 minutes off the server clock) or the signature does not verify against the registered key.',
+      "The device headers are missing, malformed, too old (more than 5 minutes off the server clock) or the signature does not verify against the registered key.",
   },
   DEVICE_REVOKED: {
     httpStatus: 401,
-    area: 'devices',
+    area: "devices",
     description:
-      'The device was removed in Settings › Devices. `details.wipe` says whether to wipe local data (after syncing). Sign-in on it is refused until it is paired again.',
+      "The device was removed in Settings › Devices. `details.wipe` says whether to wipe local data (after syncing). Sign-in on it is refused until it is paired again.",
   },
   DEVICE_NOT_FOUND: {
     httpStatus: 404,
-    area: 'devices',
-    description: 'No such device in this business (or among your own devices).',
+    area: "devices",
+    description: "No such device in this business (or among your own devices).",
   },
   DEVICE_KEY_INVALID: {
     httpStatus: 400,
-    area: 'devices',
+    area: "devices",
     description:
-      'The public key is not a base64 SPKI key of the stated algorithm (`ed25519` or `p256`).',
+      "The public key is not a base64 SPKI key of the stated algorithm (`ed25519` or `p256`).",
   },
   DEVICE_LIMIT_REACHED: {
     httpStatus: 409,
-    area: 'devices',
+    area: "devices",
     description:
-      'The business has the most devices it can register (50), or you have 10 personal devices. Remove one first.',
+      "The business has the most devices it can register (50), or you have 10 personal devices. Remove one first.",
   },
   DEVICE_BUSINESS_MISMATCH: {
     httpStatus: 403,
-    area: 'devices',
+    area: "devices",
     description:
-      'A shared device only reaches the business it was paired to. Sign in on the web or on your own phone for other businesses.',
+      "A shared device only reaches the business it was paired to. Sign in on the web or on your own phone for other businesses.",
   },
   DEVICE_SIGN_IN_FORBIDDEN: {
     httpStatus: 403,
-    area: 'devices',
+    area: "devices",
     description:
-      'This account cannot sign in on this device: not a member of the business it is paired to, a support session, or the device belongs to someone else.',
+      "This account cannot sign in on this device: not a member of the business it is paired to, a support session, or the device belongs to someone else.",
   },
   // ── Offline grant (OFF-02b) ──────────────────────────────────────────
   OFFLINE_GRANT_DEVICE_INELIGIBLE: {
     httpStatus: 403,
-    area: 'devices',
+    area: "devices",
     description:
-      'Offline grants and device PINs are only for shared (paired) devices. A personal phone never works offline.',
+      "Offline grants and device PINs are only for shared (paired) devices. A personal phone never works offline.",
   },
   OFFLINE_GRANT_DISABLED: {
     httpStatus: 403,
-    area: 'devices',
+    area: "devices",
     description:
-      'The owner turned offline selling off in Settings › Offline, so no grant is issued and the device stays read-only offline.',
+      "The owner turned offline selling off in Settings › Offline, so no grant is issued and the device stays read-only offline.",
   },
   OFFLINE_ROLE_INELIGIBLE: {
     httpStatus: 403,
-    area: 'devices',
+    area: "devices",
     description:
-      'Your role can’t work offline (accountants and support sessions never do), so you can’t fetch a grant or set a device PIN.',
+      "Your role can’t work offline (accountants and support sessions never do), so you can’t fetch a grant or set a device PIN.",
   },
   OFFLINE_GRANT_UNAVAILABLE: {
     httpStatus: 503,
-    area: 'devices',
+    area: "devices",
     description:
-      'The server has no offline grant signing key configured (`OFFLINE_GRANT_SIGNING_KEY`). Online use is unaffected.',
+      "The server has no offline grant signing key configured (`OFFLINE_GRANT_SIGNING_KEY`). Online use is unaffected.",
   },
   // ── Offline sync (OFF-03a): per-command codes in a 200 batch answer ───
   OFFLINE_SYNC_DEVICE_INELIGIBLE: {
     httpStatus: 403,
-    area: 'devices',
+    area: "devices",
     description:
-      'Only a shared device paired to this business, signed in on that device, can upload offline commands (not a personal phone, a browser or a support session).',
+      "Only a shared device paired to this business, signed in on that device, can upload offline commands (not a personal phone, a browser or a support session).",
   },
   // ── LAN hub (LAN-01, offline-write-brief §10) ─────────────────────────
   HUB_DEVICE_INELIGIBLE: {
     httpStatus: 409,
-    area: 'devices',
+    area: "devices",
     description:
-      'Only an active shared Windows device of this business can be the outlet hub (not a phone, a personal device or a removed one).',
+      "Only an active shared Windows device of this business can be the outlet hub (not a phone, a personal device or a removed one).",
   },
   HUB_DESIGNATION_CONFLICT: {
     httpStatus: 409,
-    area: 'devices',
+    area: "devices",
     description:
-      'Another hub was designated for this business at the same moment. Reload Settings › Devices and try again.',
+      "Another hub was designated for this business at the same moment. Reload Settings › Devices and try again.",
   },
   HUB_NOT_DESIGNATED: {
     httpStatus: 403,
-    area: 'devices',
+    area: "devices",
     description:
-      'A sync batch said it came `via` a hub, but the uploading device is not this business’s designated hub (or `via` names another device). Nothing in the batch was applied.',
+      "A sync batch said it came `via` a hub, but the uploading device is not this business’s designated hub (or `via` names another device). Nothing in the batch was applied.",
   },
   OFFLINE_BATCH_INVALID: {
     httpStatus: 400,
-    area: 'devices',
-    description: 'The sync batch is malformed: `commands` must be a list of 1–50 commands, at most 1 MB.',
+    area: "devices",
+    description:
+      "The sync batch is malformed: `commands` must be a list of 1–50 commands, at most 1 MB.",
   },
   OFFLINE_COMMAND_INVALID: {
     httpStatus: null,
-    area: 'devices',
+    area: "devices",
     description:
-      'A command’s envelope or payload is malformed (wrong version, ids, seq, time, kind or DTO). Rejected; the device puts it in review.',
+      "A command’s envelope or payload is malformed (wrong version, ids, seq, time, kind or DTO). Rejected; the device puts it in review.",
   },
   OFFLINE_SIGNATURE_INVALID: {
     httpStatus: null,
-    area: 'devices',
+    area: "devices",
     description:
-      'The command’s capture signature does not verify with the device’s registered key, or it names another device or business. Rejected and not stored.',
+      "The command’s capture signature does not verify with the device’s registered key, or it names another device or business. Rejected and not stored.",
   },
   OFFLINE_SEQ_REPLAYED: {
     httpStatus: null,
-    area: 'devices',
+    area: "devices",
     description:
-      'Another command already used this device sequence number. Rejected: a device never reuses a `seq`.',
+      "Another command already used this device sequence number. Rejected: a device never reuses a `seq`.",
   },
   OFFLINE_ID_CONFLICT: {
     httpStatus: null,
-    area: 'devices',
+    area: "devices",
     description:
-      'A client-minted order, line or payment id is already taken. Rejected; deliberately says nothing about whose.',
+      "A client-minted order, line or payment id is already taken. Rejected; deliberately says nothing about whose.",
   },
   OFFLINE_GRANT_UNKNOWN: {
     httpStatus: null,
-    area: 'devices',
-    description: 'The command cites an offline grant that was never issued to this device and business.',
+    area: "devices",
+    description:
+      "The command cites an offline grant that was never issued to this device and business.",
   },
   OFFLINE_GRANT_EXPIRED: {
     httpStatus: null,
-    area: 'devices',
+    area: "devices",
     description:
-      'The command was captured after its grant expired (10 minutes’ grace). New orders stop when a grant expires.',
+      "The command was captured after its grant expired (10 minutes’ grace). New orders stop when a grant expires.",
   },
   OFFLINE_ACTOR_NOT_MEMBER: {
     httpStatus: null,
-    area: 'devices',
+    area: "devices",
     description:
-      'The person who captured the command was not an active member with that role at capture time, or is not in the cited grant (or, online, is not the person signed in). A manager can adopt it in review.',
+      "The person who captured the command was not an active member with that role at capture time, or is not in the cited grant (or, online, is not the person signed in). A manager can adopt it in review.",
   },
   OFFLINE_ACTION_NOT_ALLOWED: {
     httpStatus: null,
-    area: 'devices',
+    area: "devices",
     description:
-      'The grant does not let this person do this offline (for example a void after the KOT without a manager or an offline approval, or cancelling a printed order as STAFF).',
+      "The grant does not let this person do this offline (for example a void after the KOT without a manager or an offline approval, or cancelling a printed order as STAFF).",
   },
   OFFLINE_TENDER_UNAVAILABLE: {
     httpStatus: null,
-    area: 'devices',
+    area: "devices",
     description:
-      'This tender can’t be recorded offline: only cash, a card on a standalone terminal (last 4 + approval code) and UPI on a static QR (OFF-06), and only tenders in the person’s grant.',
+      "This tender can’t be recorded offline: only cash, a card on a standalone terminal (last 4 + approval code) and UPI on a static QR (OFF-06), and only tenders in the person’s grant.",
   },
   REFUND_NOT_ALLOWED: {
     httpStatus: 409,
-    area: 'refunds',
+    area: "refunds",
     description:
-      'OFF-06: this payment can’t be refunded, because it is a UPI payment a manager marked not received (no money arrived to give back).',
+      "OFF-06: this payment can’t be refunded, because it is a UPI payment a manager marked not received (no money arrived to give back).",
   },
   UPI_VERIFICATION_NOT_PENDING: {
     httpStatus: 409,
-    area: 'payments',
+    area: "payments",
     description:
-      'Payments › UPI to verify (OFF-06, BE-OFF-11): this payment is not an unverified UPI payment any more (another manager confirmed or disputed it, or it was never one). Refresh the list.',
+      "Payments › UPI to verify (OFF-06, BE-OFF-11): this payment is not an unverified UPI payment any more (another manager confirmed or disputed it, or it was never one). Refresh the list.",
   },
   OFFLINE_COMMAND_UNSUPPORTED: {
     httpStatus: null,
-    area: 'devices',
+    area: "devices",
     description:
-      'This action can’t be replayed from a device: coupons, points, customers, delivery and app orders are online only.',
+      "This action can’t be replayed from a device: coupons, points, customers, delivery and app orders are online only.",
   },
   DEPENDENCY_PENDING: {
     httpStatus: null,
-    area: 'devices',
-    description: 'A command this one depends on is not applied yet. Deferred: send it again after its dependency.',
+    area: "devices",
+    description:
+      "A command this one depends on is not applied yet. Deferred: send it again after its dependency.",
   },
   DEPENDENCY_REJECTED: {
     httpStatus: null,
-    area: 'devices',
+    area: "devices",
     description:
-      'A command this one depends on was rejected, so this one can’t apply. Rejected with it; fix or discard the parent in review.',
+      "A command this one depends on was rejected, so this one can’t apply. Rejected with it; fix or discard the parent in review.",
   },
   OFFLINE_COMMAND_REJECTED: {
     httpStatus: null,
-    area: 'devices',
+    area: "devices",
     description:
       'A business rule refused the command (the online route would answer 4xx without a specific code, for example "Order not found" or "Cannot modify a non-active order"); `message` says why. The device puts it in review.',
   },
   OFFLINE_COMMAND_FAILED: {
     httpStatus: null,
-    area: 'devices',
+    area: "devices",
     description:
-      'The server failed to apply the command (not a business rule). Retry with backoff; after 3 failures while others succeed it is reported `stuck`.',
+      "The server failed to apply the command (not a business rule). Retry with backoff; after 3 failures while others succeed it is reported `stuck`.",
   },
   OFFLINE_REVIEW_NOT_FOUND: {
     httpStatus: 404,
-    area: 'devices',
+    area: "devices",
     description:
-      'Orders › Offline review (OFF-04): the order is not in this business, or the offline sync flagged nothing on it.',
+      "Orders › Offline review (OFF-04): the order is not in this business, or the offline sync flagged nothing on it.",
   },
   DEVICE_PIN_USER_LIMIT: {
     httpStatus: 409,
-    area: 'devices',
+    area: "devices",
     description:
-      'This device already has the most people with a device PIN (50). Someone must remove theirs first.',
+      "This device already has the most people with a device PIN (50). Someone must remove theirs first.",
   },
   PAIRING_CODE_INVALID: {
     httpStatus: 400,
-    area: 'devices',
+    area: "devices",
     description:
-      'The pairing code is wrong, expired or already used (deliberately one answer for all three). Ask a manager for a new code.',
+      "The pairing code is wrong, expired or already used (deliberately one answer for all three). Ask a manager for a new code.",
   },
   PAIRING_CODE_LIMIT: {
     httpStatus: 429,
-    area: 'devices',
+    area: "devices",
     description:
-      'The business already has 5 pairing codes waiting. Use one or wait for them to expire (10 minutes).',
+      "The business already has 5 pairing codes waiting. Use one or wait for them to expire (10 minutes).",
   },
 
   // ── Native sign-in (TAURI-07 / NAT: Google through the system browser) ──
   NATIVE_SIGN_IN_DEVICE_REQUIRED: {
     httpStatus: 403,
-    area: 'devices',
+    area: "devices",
     description:
-      'App sign-in through the system browser starts and finishes only on a request the app signed with its device key.',
+      "App sign-in through the system browser starts and finishes only on a request the app signed with its device key.",
   },
   NATIVE_SIGN_IN_REDIRECT_INVALID: {
     httpStatus: 400,
-    area: 'devices',
+    area: "devices",
     description:
-      'The app asked to return to an address that is not one of its registered callbacks (the app scheme or its App Link).',
+      "The app asked to return to an address that is not one of its registered callbacks (the app scheme or its App Link).",
   },
   NATIVE_SIGN_IN_INVALID: {
     httpStatus: 401,
-    area: 'devices',
+    area: "devices",
     description:
-      'The one-time sign-in code is wrong, expired (60 seconds), already used, or was issued to another device (deliberately one answer for all). Start the sign-in again.',
+      "The one-time sign-in code is wrong, expired (60 seconds), already used, or was issued to another device (deliberately one answer for all). Start the sign-in again.",
   },
   NATIVE_SIGN_IN_RATE_LIMITED: {
     httpStatus: 429,
-    area: 'devices',
-    description: 'Too many app sign-in attempts from this device. Wait a minute and try again.',
+    area: "devices",
+    description:
+      "Too many app sign-in attempts from this device. Wait a minute and try again.",
   },
 
   // ── Socket acks only ─────────────────────────────────────────────────
   INVALID_SLUG: {
     httpStatus: null,
-    area: 'socket',
-    description: 'Display-board join with a malformed slug.',
+    area: "socket",
+    description: "Display-board join with a malformed slug.",
   },
   NOT_FOUND: {
     httpStatus: null,
-    area: 'socket',
+    area: "socket",
     description:
-      'Display-board join for a business that does not exist, or whose public board is off for a caller who is not a member (BE-PUB-01: indistinguishable on purpose).',
+      "Display-board join for a business that does not exist, or whose public board is off for a caller who is not a member (BE-PUB-01: indistinguishable on purpose).",
   },
 } as const satisfies Record<string, ErrorCodeInfo>;
 
@@ -2598,5 +2730,5 @@ export type ErrorCode = keyof typeof ERROR_CODES;
 export const ERROR_CODE_LIST = Object.keys(ERROR_CODES) as ErrorCode[];
 
 export function isErrorCode(value: unknown): value is ErrorCode {
-  return typeof value === 'string' && Object.hasOwn(ERROR_CODES, value);
+  return typeof value === "string" && Object.hasOwn(ERROR_CODES, value);
 }
