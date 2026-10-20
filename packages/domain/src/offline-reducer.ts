@@ -25,7 +25,7 @@ import {
   type OfflineCommandKind,
   type OfflineFlag,
 } from './offline-commands';
-import { resolveReadyToServe } from './order-flow';
+import { closeOutcome, closesOnSettle, hasBalanceDue, isKitchenLine, resolveReadyToServe } from './order-flow';
 import {
   lineTaxInfo,
   priceOrder,
@@ -381,10 +381,14 @@ function addItems(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): 
   const fresh = priceLocalLines(p.items as SubmittedLine[], offline.lineIds ?? [], ctx).filter(
     (i) => i.id && !known.has(i.id),
   );
-  return reprice(
-    { ...order, items: [...order.items, ...fresh], origin: withLines(order.origin, fresh, cmd.id) },
-    ctx,
-  );
+  const items = [...order.items, ...fresh];
+  // As the server's `statusAfterAddingItems` (QA P1-10): a kitchen line on a
+  // `ready`/`serving` order sends it back to the kitchen.
+  let status = order.status;
+  if ((status === 'ready' || status === 'serving') && fresh.some(isKitchenLine)) {
+    status = items.some((i) => isKitchenLine(i) && i.status !== 'pending') ? 'preparing' : 'active';
+  }
+  return reprice({ ...order, status, items, origin: withLines(order.origin, fresh, cmd.id) }, ctx);
 }
 
 /** Record which command added these lines (LAN-02 `origin`). */
@@ -451,13 +455,44 @@ function discount(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): 
 }
 
 function orderStatus(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
-  const next = str((cmd.payload as Payload).status);
+  const p = cmd.payload as Payload;
+  let next = str(p.status);
   if (!next || OFFLINE_ORDER_STATUS_RANK[next] === undefined) return order;
   // Monotonic (§3.2): never back, and a closed order stays closed.
   if (isClosed(order.status)) return order;
+  // QA P0-1, as the server: a close with money due is "kitchen done" (the
+  // order stays open and payable) unless a manager closes it unpaid; a
+  // kitchen-done request on a settled order closes it.
+  if (next === 'completed') {
+    const outcome = closeOutcome({
+      status: order.status,
+      balanceDue: order.balanceDue,
+      closeUnpaid: p.closeUnpaid === true,
+    });
+    if (outcome === 'unpaid') return order;
+    if (outcome === 'kitchen_done') next = 'serving';
+  } else if (next === 'serving' && !hasBalanceDue(order.balanceDue)) {
+    next = 'completed';
+  }
   const have = OFFLINE_ORDER_STATUS_RANK[order.status] ?? 0;
   if (next !== 'cancelled' && OFFLINE_ORDER_STATUS_RANK[next] <= have) return order;
-  return { ...order, status: next };
+  const kitchenDone = str(p.status) === 'serving' || next === 'serving';
+  return {
+    ...order,
+    status: next,
+    // Kitchen done serves every live line; a close serves only what was ready
+    // (never a line the kitchen didn't make, QA P2-4).
+    items:
+      next === 'cancelled'
+        ? order.items
+        : order.items.map((i) =>
+            i.status === 'cancelled' || i.status === 'served'
+              ? i
+              : kitchenDone || i.status === 'ready'
+                ? { ...i, status: 'served' }
+                : i,
+          ),
+  };
 }
 
 function itemStatus(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
@@ -487,11 +522,13 @@ function payment(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
   // Already counted (a server copy that holds it): never twice.
   if (order.paymentIds.includes(id)) return order;
   // Offline cash is never refused for the balance (OFF-03a): it all counts.
-  return settle({
+  const settled = settle({
     ...order,
     amountPaid: round2(order.amountPaid + amount),
     paymentIds: [...order.paymentIds, id],
   });
+  // QA P0-1: paying a kitchen-done order in full closes it (its table frees).
+  return closesOnSettle(settled) ? { ...settled, status: 'completed' } : settled;
 }
 
 

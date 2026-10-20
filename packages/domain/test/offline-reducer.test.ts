@@ -156,7 +156,15 @@ describe('applyCommand (offline projection)', () => {
     s = applyCommand(s, cmd('order.status', { orderId: ORDER, status: 'serving' }), ctx);
     s = applyCommand(s, cmd('order.status', { orderId: ORDER, status: 'preparing' }), ctx);
     expect(s[ORDER]!.status).toBe('serving');
+    // QA P0-1: kitchen done with money due stays open; paying it closes it.
     s = applyCommand(s, cmd('order.status', { orderId: ORDER, status: 'completed' }), ctx);
+    expect(s[ORDER]!.status).toBe('serving');
+    s = applyCommand(
+      s,
+      cmd('payment.record', { orderId: ORDER, amount: s[ORDER]!.pricing.total, method: 'cash' }),
+      ctx,
+    );
+    expect(s[ORDER]!.status).toBe('completed');
     s = applyCommand(s, cmd('order.status', { orderId: ORDER, status: 'cancelled' }), ctx);
     expect(s[ORDER]!.status).toBe('completed');
     // A round on a closed order has no effect (the server refuses it).
@@ -171,6 +179,59 @@ describe('applyCommand (offline projection)', () => {
       ctx,
     );
     expect(s[ORDER]!.items).toHaveLength(before);
+  });
+
+  describe('kitchen done vs closed (QA P0-1, P1-10, P2-4)', () => {
+    it('a close with money due is kitchen done: every live line served, the order open', () => {
+      let s = applyCommand({}, create(), ctx);
+      s = applyCommand(s, cmd('order.status', { orderId: ORDER, status: 'completed' }), ctx);
+      expect(s[ORDER]!.status).toBe('serving');
+      expect(s[ORDER]!.items.every((i) => i.status === 'served')).toBe(true);
+      // Already kitchen done and unpaid: a second close is refused (no-op).
+      const again = applyCommand(s, cmd('order.status', { orderId: ORDER, status: 'completed' }), ctx);
+      expect(again[ORDER]!.status).toBe('serving');
+    });
+
+    it('a manager closing unpaid closes it, serving only what was ready', () => {
+      let s = applyCommand({}, create(), ctx);
+      s = applyCommand(
+        s,
+        cmd('order.status', { orderId: ORDER, status: 'completed', closeUnpaid: true }),
+        ctx,
+      );
+      expect(s[ORDER]!.status).toBe('completed');
+      // Tea and coffee were never made; the water (ready to serve) was ready.
+      expect(s[ORDER]!.items.map((i) => i.status)).toEqual(['pending', 'served', 'pending']);
+    });
+
+    it('a settled order closes on Complete; kitchen done on a paid order closes it', () => {
+      let s = applyCommand({}, create(), ctx);
+      s = applyCommand(
+        s,
+        cmd('payment.record', { orderId: ORDER, amount: s[ORDER]!.pricing.total, method: 'cash' }),
+        ctx,
+      );
+      expect(s[ORDER]!.status).toBe('active');
+      s = applyCommand(s, cmd('order.status', { orderId: ORDER, status: 'serving' }), ctx);
+      expect(s[ORDER]!.status).toBe('completed');
+    });
+
+    it('a round on a kitchen-done order sends it back to the kitchen', () => {
+      let s = applyCommand({}, create(), ctx);
+      s = applyCommand(s, cmd('order.status', { orderId: ORDER, status: 'serving' }), ctx);
+      expect(s[ORDER]!.status).toBe('serving');
+      s = applyCommand(
+        s,
+        cmd('order.addItems', {
+          orderId: ORDER,
+          items: [{ menuItemId: 'm-tea', name: 'Tea', quantity: 1 }],
+          offline: { lineIds: [L(8)] },
+        }),
+        ctx,
+      );
+      expect(s[ORDER]!.status).toBe('preparing');
+      expect(s[ORDER]!.items.at(-1)!.status).toBe('pending');
+    });
   });
 
   it('is pure: the input state is never mutated', () => {

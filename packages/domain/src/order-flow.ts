@@ -20,8 +20,10 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatu
   // Approval goes through `/accept` and `/reject` (MANAGER+, BE-29), not
   // `PATCH …/status`; the table still records the server's move.
   pending_approval: ['active', 'cancelled'],
-  active: ['preparing', 'completed', 'cancelled'],
-  preparing: ['ready', 'completed', 'cancelled'],
+  // `serving` from any kitchen state is "kitchen done" (the KDS Complete):
+  // the food is out, every live line is served, the bill stays open.
+  active: ['preparing', 'serving', 'completed', 'cancelled'],
+  preparing: ['ready', 'serving', 'completed', 'cancelled'],
   ready: ['serving', 'completed', 'cancelled'],
   serving: ['completed', 'cancelled'],
   completed: [],
@@ -43,6 +45,72 @@ export const ITEM_EDITABLE_ORDER_STATUSES: readonly OrderStatus[] = ['active', '
 
 /** Orders still on the floor (Open orders, the KDS). */
 export const OPEN_ORDER_STATUSES: readonly OrderStatus[] = ['active', 'preparing', 'ready', 'serving'];
+
+// ── Kitchen done vs closed (QA P0-1) ──
+//
+// Two different moments: the kitchen is done (`serving`: the food is out,
+// the KDS Complete) and the order is closed (`completed`). An order closes
+// only when it is settled (nothing left to pay) or a manager closes it
+// unpaid on purpose; a kitchen-done order with money due stays open, on the
+// till and on its table, until it is paid. Paying a kitchen-done order in
+// full closes it. A table frees when the last order holding it closes.
+
+/** Statuses after which an order is over (it no longer holds a table). */
+export const CLOSED_ORDER_STATUSES: readonly OrderStatus[] = ['completed', 'cancelled', 'refunded'];
+
+/**
+ * Orders that hold their table: everything not closed, including a QR order
+ * still waiting for staff (the party is at the table).
+ */
+export const TABLE_HOLDING_ORDER_STATUSES: readonly OrderStatus[] = [
+  'pending_approval',
+  'active',
+  'preparing',
+  'ready',
+  'serving',
+];
+
+/** Accepted orders that are still open (the till, the table's running bill). */
+export const ACCEPTED_OPEN_ORDER_STATUSES: readonly OrderStatus[] = OPEN_ORDER_STATUSES;
+
+export function isClosedOrderStatus(status: string): boolean {
+  return (CLOSED_ORDER_STATUSES as readonly string[]).includes(status);
+}
+
+/** Money still due on an order, as the server stores it (`balanceDue`), with a paisa of slack. */
+export function hasBalanceDue(balanceDue: number | string | null | undefined): boolean {
+  const n = Number(balanceDue ?? 0);
+  return Number.isFinite(n) && n > 0.004;
+}
+
+/**
+ * What a close (`completed`) request does to an order, the server's rule
+ * (`updateOrderStatus`), shared by the offline reducer:
+ * - `close`: settled, or a manager closing unpaid on purpose;
+ * - `kitchen_done`: money is due and nobody asked to close unpaid, so the
+ *   request means "the food is out" (an older KDS sends `completed`) and the
+ *   order moves to `serving` instead;
+ * - `unpaid`: money is due and the kitchen is already done: refused
+ *   (`ORDER_UNPAID`) until it is paid or a manager closes it.
+ */
+export type CloseOutcome = 'close' | 'kitchen_done' | 'unpaid';
+
+export function closeOutcome(order: {
+  readonly status: string;
+  readonly balanceDue: number | string | null | undefined;
+  readonly closeUnpaid?: boolean;
+}): CloseOutcome {
+  if (!hasBalanceDue(order.balanceDue) || order.closeUnpaid === true) return 'close';
+  return order.status === 'serving' ? 'unpaid' : 'kitchen_done';
+}
+
+/** A kitchen-done order that is settled closes by itself (paid in full). */
+export function closesOnSettle(order: {
+  readonly status: string;
+  readonly balanceDue: number | string | null | undefined;
+}): boolean {
+  return order.status === 'serving' && !hasBalanceDue(order.balanceDue);
+}
 
 export function canMoveOrder(from: string, to: string): boolean {
   return (ORDER_TRANSITIONS[from as OrderStatus] ?? []).includes(to as OrderStatus);
@@ -122,16 +190,16 @@ export function isKitchenLine(line: KitchenLine): boolean {
 }
 
 /**
- * Add-items is open while the order is `active`, and also on an order the
- * kitchen has nothing on: every live line ready to serve (water first, food
- * later). Adding a kitchen line then moves it back to `active`.
+ * Add-items (a new round) is open on every accepted open order, while the
+ * kitchen is still cooking too (QA P1-10): the new lines go to the kitchen
+ * as a new KOT on the same bill, so rounds don't fragment into separate
+ * orders. A kitchen line added to a `ready`/`serving` order sends it back
+ * to the kitchen (`preparing`, or `active` when nothing was started).
  */
-export const ADD_ITEMS_ORDER_STATUSES: readonly OrderStatus[] = ['active', 'ready', 'serving'];
+export const ADD_ITEMS_ORDER_STATUSES: readonly OrderStatus[] = ['active', 'preparing', 'ready', 'serving'];
 
-export function canAddItems(order: { readonly status: string; readonly items: readonly KitchenLine[] }): boolean {
-  if (order.status === 'active') return true;
-  if (!ADD_ITEMS_ORDER_STATUSES.includes(order.status as OrderStatus)) return false;
-  return !order.items.some(isKitchenLine);
+export function canAddItems(order: { readonly status: string; readonly items?: readonly KitchenLine[] }): boolean {
+  return ADD_ITEMS_ORDER_STATUSES.includes(order.status as OrderStatus);
 }
 
 /** The kitchen's next forward step for an item (KDS tap, ORD-FR-51); served is a separate action. */
