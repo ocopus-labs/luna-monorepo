@@ -189,10 +189,15 @@ export interface GstReturnInput {
  * (`HSN_DESCRIPTIONS`); otherwise the items filed under it, by name (one
  * name, or the first three and how many more), never the first dish alone.
  */
-export function hsnDescription(code: string, itemNames: ReadonlySet<string>): string {
+export function hsnDescription(
+  code: string,
+  itemNames: ReadonlySet<string>,
+): string {
   const known = HSN_DESCRIPTIONS[code];
   if (known) return known;
-  const names = [...itemNames].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  const names = [...itemNames]
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b));
   if (names.length <= 3) return names.join(', ');
   return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
 }

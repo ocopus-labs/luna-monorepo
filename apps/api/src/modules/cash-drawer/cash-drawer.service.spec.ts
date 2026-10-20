@@ -331,7 +331,7 @@ describe('CashDrawerService', () => {
     });
   });
 
-  describe('close someone else\'s drawer (QA P2-7)', () => {
+  describe("close someone else's drawer (QA P2-7)", () => {
     it('STAFF cannot close a drawer another person opened (403 DRAWER_CLOSE_NOT_OPENER), nothing written', async () => {
       const { state, service } = makeDb({ sessions: [OPEN] });
       expect(
@@ -365,7 +365,7 @@ describe('CashDrawerService', () => {
       expect(closed.session.status).toBe('closed');
     });
 
-    it('a manager may close it; the variance stays the opener\'s', async () => {
+    it("a manager may close it; the variance stays the opener's", async () => {
       const { state, service } = makeDb({ sessions: [OPEN] });
       const closed = await service.closeDrawer(
         'r-1',
@@ -391,7 +391,12 @@ describe('CashDrawerService', () => {
       expect(CashDrawerService.canCloseOthers('staff')).toBe(false);
       expect(CashDrawerService.canCloseOthers('accountant')).toBe(false);
       expect(CashDrawerService.canCloseOthers(null)).toBe(false);
-      for (const r of ['manager', 'restaurant_owner', 'franchise_owner', 'super_admin']) {
+      for (const r of [
+        'manager',
+        'restaurant_owner',
+        'franchise_owner',
+        'super_admin',
+      ]) {
         expect(CashDrawerService.canCloseOthers(r)).toBe(true);
       }
     });

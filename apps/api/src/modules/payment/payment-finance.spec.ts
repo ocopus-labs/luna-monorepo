@@ -522,11 +522,29 @@ describe('QA P0-5: tips in the payment summary', () => {
       currency: 'INR',
       asOf: '2026-10-20T18:00:00.000Z',
       payments: [
-        { method: 'card', status: 'completed', count: 2, amountMinor: 50000, tipsMinor: 4000 },
-        { method: 'cash', status: 'completed', count: 1, amountMinor: 30000, tipsMinor: 1000 },
+        {
+          method: 'card',
+          status: 'completed',
+          count: 2,
+          amountMinor: 50000,
+          tipsMinor: 4000,
+        },
+        {
+          method: 'cash',
+          status: 'completed',
+          count: 1,
+          amountMinor: 30000,
+          tipsMinor: 1000,
+        },
         { method: 'upi', status: 'completed', count: 1, amountMinor: 20000 },
         // A failed attempt took no money and no tip.
-        { method: 'card', status: 'failed', count: 1, amountMinor: 10000, tipsMinor: 500 },
+        {
+          method: 'card',
+          status: 'failed',
+          count: 1,
+          amountMinor: 10000,
+          tipsMinor: 500,
+        },
       ],
       refunds: [],
       selfReport: { count: 0, amountMinor: 0 },

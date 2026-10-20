@@ -182,9 +182,12 @@ describe('QA P1-9: HSN summary grouped by HSN/SAC', () => {
   ];
 
   it('a restaurant files lines with no HSN under SAC 996331, described as the service', () => {
-    const ret = build([invoice(pricing, { items }), invoice(pricing, { items })], {
-      defaultHsn: '996331',
-    });
+    const ret = build(
+      [invoice(pricing, { items }), invoice(pricing, { items })],
+      {
+        defaultHsn: '996331',
+      },
+    );
     expect(ret.hsnSummary.map((h) => h.hsnCode)).toEqual(['2202', '996331']);
     const sac = ret.hsnSummary.find((h) => h.hsnCode === '996331')!;
     expect(sac).toMatchObject({
@@ -197,7 +200,12 @@ describe('QA P1-9: HSN summary grouped by HSN/SAC', () => {
     });
     expect(sac.cgst + sac.sgst).toBeCloseTo(sac.totalTax, 10);
     const cola = ret.hsnSummary.find((h) => h.hsnCode === '2202')!;
-    expect(cola).toMatchObject({ description: 'Cola', quantity: 4, rate: 18, taxableValue: 200 });
+    expect(cola).toMatchObject({
+      description: 'Cola',
+      quantity: 4,
+      rate: 18,
+      taxableValue: 200,
+    });
     // Never the first dish's name for the group.
     expect(sac.description).not.toBe('Paneer Tikka');
   });

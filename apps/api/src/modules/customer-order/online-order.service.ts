@@ -1578,7 +1578,9 @@ export function assertOnlineOrderingConfig(
 }
 
 /** A checkout body without its UI language (i18n PR 4), for the fingerprint. */
-function withoutLocale<T extends { locale?: unknown }>(dto: T): Omit<T, 'locale'> {
+function withoutLocale<T extends { locale?: unknown }>(
+  dto: T,
+): Omit<T, 'locale'> {
   const rest: T = { ...dto };
   delete rest.locale;
   return rest;
