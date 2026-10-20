@@ -155,6 +155,7 @@
   import { tenderOptions, type TenderChoice } from './tenders';
   import Ticket from './Ticket.svelte';
   import TillNavSheet from './TillNavSheet.svelte';
+  import { clockLabel } from '$lib/settings/notifications/present';
   import CallsButton from '$lib/service-calls/CallsButton.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import {
@@ -2956,11 +2957,16 @@
 <Dialog.Root open={!!bookingChoice} onOpenChange={(o) => !o && (bookingChoice = null)}>
   <Dialog.Content class="max-w-sm">
     <Dialog.Header>
-      <Dialog.Title>{m.pos_booking_choice_title({ table: table?.name ?? '' })}</Dialog.Title>
+      <Dialog.Title
+        >{m.pos_booking_choice_title({
+          table:
+            tablesQuery.data?.find((x) => x.id === bookingChoice?.tableId)?.name ?? table?.name ?? '',
+        })}</Dialog.Title
+      >
       <Dialog.Description>
         {m.pos_booking_choice_body({
           name: bookingChoice?.booking.customerName ?? '',
-          time: bookingChoice?.booking.time ?? '',
+          time: clockLabel(bookingChoice?.booking.time ?? ''),
           guests: bookingChoice?.booking.partySize ?? 0,
         })}
       </Dialog.Description>

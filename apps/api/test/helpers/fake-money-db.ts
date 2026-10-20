@@ -384,6 +384,8 @@ export function createFakeMoneyDb(seed: {
         Promise.resolve(
           clone(db.orders.find((o) => matches(o, where)) ?? null),
         ),
+      count: ({ where }: { where: Where }) =>
+        Promise.resolve(db.orders.filter((o) => matches(o, where)).length),
       findMany: ({ where }: { where: Where }) =>
         Promise.resolve(clone(db.orders.filter((o) => matches(o, where)))),
       update: ({ where, data }: { where: Where; data: Row }) => {
@@ -714,7 +716,9 @@ export function createFakeMoneyDb(seed: {
           ),
         ),
       count: ({ where }: { where: Where }) =>
-        Promise.resolve(db.reservations.filter((r) => matches(r, where)).length),
+        Promise.resolve(
+          db.reservations.filter((r) => matches(r, where)).length,
+        ),
       updateMany: ({ where, data }: { where: Where; data: Row }) => {
         const rows = db.reservations.filter((r) => matches(r, where));
         rows.forEach((r) => Object.assign(r, data));

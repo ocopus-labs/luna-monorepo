@@ -83,6 +83,8 @@ const qrOrder = (overrides: Record<string, unknown> = {}) => ({
   pricing: { subtotal: 900, taxAmount: 0, discountAmount: 0, total: 900 },
   discountsApplied: [],
   timestamps: { placedAt: '2026-10-07T10:00:00.000Z' },
+  // Placed after the table's session started (09:00): this party's order.
+  createdAt: new Date('2026-10-07T10:00:00.000Z'),
   auditTrail: [],
   deletedAt: null,
   ...overrides,

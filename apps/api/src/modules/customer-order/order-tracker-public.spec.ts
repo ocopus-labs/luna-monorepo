@@ -812,3 +812,70 @@ describe('OFF-05a: a till order’s link (printed on a provisional bill)', () =>
     expect(err.getStatus()).toBe(409);
   });
 });
+
+describe('the table bill on a table-QR tracker (QA P2-6)', () => {
+  const qrRow = (overrides: Record<string, unknown> = {}) =>
+    orderRow({
+      orderSource: 'customer_qr',
+      orderType: 'dine_in',
+      tableId: 't-1',
+      tableNumber: '4',
+      status: 'serving',
+      paymentStatus: 'pending',
+      balanceDue: 210,
+      createdAt: new Date('2026-10-11T11:30:00.000Z'),
+      ...overrides,
+    });
+  const withTable = (
+    order: Record<string, unknown>,
+    session: Record<string, unknown> | null,
+    rows: { balanceDue: number }[],
+  ) => {
+    const t = setup(order);
+    const prisma = t.prisma as unknown as Record<string, unknown>;
+    prisma.table = {
+      findFirst: jest.fn().mockResolvedValue({ currentSession: session }),
+    };
+    (prisma.order as Record<string, unknown>).findMany = jest
+      .fn()
+      .mockResolvedValue(rows);
+    return t;
+  };
+
+  it("sums this party's open bills, tenant- and session-scoped", async () => {
+    const t = withTable(
+      qrRow(),
+      { startedAt: '2026-10-11T11:00:00.000Z', orderId: 'o-0' },
+      [{ balanceDue: 210 }, { balanceDue: 450.5 }],
+    );
+    const { order } = await t.service.getOrderByToken('tok', NOW);
+    expect(order.tableBill).toEqual({ balanceDue: 660.5, orders: 2 });
+    const where = (
+      (t.prisma as unknown as { order: { findMany: jest.Mock } }).order.findMany
+        .mock.calls[0] as [{ where: Record<string, unknown> }]
+    )[0].where;
+    expect(where.restaurantId).toBe('r-1');
+    expect(where.tableId).toBe('t-1');
+    expect(where.AND).toBeDefined();
+  });
+
+  it("is null once the guest's party has left (their order predates the session)", async () => {
+    const t = withTable(
+      qrRow({ createdAt: new Date('2026-10-11T09:00:00.000Z') }),
+      { startedAt: '2026-10-11T11:00:00.000Z', orderId: 'o-other' },
+      [{ balanceDue: 999 }],
+    );
+    const { order } = await t.service.getOrderByToken('tok', NOW);
+    expect(order.tableBill).toBeNull();
+  });
+
+  it('is null on takeaway and online orders', async () => {
+    const t = withTable(
+      orderRow(),
+      { startedAt: '2026-10-11T11:00:00.000Z' },
+      [],
+    );
+    const { order } = await t.service.getOrderByToken('tok', NOW);
+    expect(order.tableBill).toBeNull();
+  });
+});

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { setOrderStatus, type OrderView, type PolicyClient } from '@ocopus/client-core';
   import { nextOrderVerb, type SettableOrderStatus } from '@ocopus/domain/browser';
-  import { Button, ConfirmDialog, toast } from '@ocopus/ui';
+  import { Button, ConfirmDialog, Dialog, toast } from '@ocopus/ui';
   import { money } from '$lib/pos/money';
   import { classifyWrite } from './errors';
   import { shortNumber } from './format';
@@ -115,18 +115,33 @@
       {busy}
       onConfirm={() => move('completed', true)}
     />
-  {:else}
+  {:else if onTakePayment}
     <!-- STAFF: the bill closes when it is paid (QA P0-1). -->
     <ConfirmDialog
       bind:open={confirmOpen}
       title={m.orders_complete_due_title({ amount: money(order.balanceDueMinor, order.currency) })}
       description={m.orders_due_staff_body({ number: shortNumber(order) })}
-      confirmLabel={onTakePayment ? m.orders_take_payment() : m.common_ok()}
-      {busy}
+      confirmLabel={m.orders_take_payment()}
       onConfirm={() => {
         confirmOpen = false;
-        onTakePayment?.(order);
+        onTakePayment(order);
       }}
     />
+  {:else}
+    <Dialog.Root bind:open={confirmOpen}>
+      <Dialog.Content class="max-w-sm">
+        <Dialog.Header>
+          <Dialog.Title
+            >{m.orders_complete_due_title({
+              amount: money(order.balanceDueMinor, order.currency),
+            })}</Dialog.Title
+          >
+          <Dialog.Description>{m.orders_due_staff_body({ number: shortNumber(order) })}</Dialog.Description>
+        </Dialog.Header>
+        <Dialog.Footer>
+          <Button size="touch" onclick={() => (confirmOpen = false)}>{m.common_ok()}</Button>
+        </Dialog.Footer>
+      </Dialog.Content>
+    </Dialog.Root>
   {/if}
 {/if}

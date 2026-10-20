@@ -4330,15 +4330,14 @@ export class OrderService {
               closeUnpaid: dto.closeUnpaid === true && !settledClose,
             });
             if (outcome === 'close' && hasBalanceDue(payState.balanceDue)) {
-              // Closing unpaid on purpose: MANAGER+ (offline: the actor or
-              // the command's device-PIN approver).
-              const manager =
-                getRoleRank(actor?.role ?? '') >=
-                  getRoleRank(USER_ROLES.MANAGER) ||
-                (!!offline &&
-                  (getRoleRank(offline.actor.role) >=
-                    getRoleRank(USER_ROLES.MANAGER) ||
-                    !!offline.approver));
+              // Closing unpaid on purpose: MANAGER+. Offline, only the
+              // manager's own capture (a device-PIN approval carries caps
+              // sized for discounts and voids, not for writing off a bill).
+              const manager = offline
+                ? getRoleRank(offline.actor.role) >=
+                  getRoleRank(USER_ROLES.MANAGER)
+                : getRoleRank(actor?.role ?? '') >=
+                  getRoleRank(USER_ROLES.MANAGER);
               if (!manager) {
                 throw new ForbiddenException({
                   code: 'ORDER_CLOSE_UNPAID_REQUIRES_MANAGER',
@@ -5259,6 +5258,15 @@ export class OrderService {
         ),
       );
       this.orderGateway.emitOrderUpdated(businessId, result.order);
+      // The last line served on a paid order: kitchen done and settled, so
+      // it closes (QA P0-1), as the KDS Complete would.
+      if (result.derived.status === 'serving') {
+        await this.closeWhenSettled({
+          businessId,
+          orderId,
+          cause: 'settlement',
+        });
+      }
     }
 
     return { message: 'Item status updated', order: result.order };
@@ -5419,6 +5427,13 @@ export class OrderService {
         ),
       );
       this.orderGateway.emitOrderUpdated(businessId, result.order);
+      if (result.derived.status === 'serving' && !offline) {
+        await this.closeWhenSettled({
+          businessId,
+          orderId,
+          cause: 'settlement',
+        });
+      }
     }
 
     return {

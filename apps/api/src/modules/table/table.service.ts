@@ -54,7 +54,10 @@ function openTableReservations<T>(table: T): T {
   };
 }
 import { emitFloorUpdated, emitTableUpdated } from 'src/lib/events';
-import { tableReleaseStatus } from 'src/lib/tables/table-release.util';
+import {
+  currentSessionScope,
+  tableReleaseStatus,
+} from 'src/lib/tables/table-release.util';
 import {
   assertSeatLayout,
   bumpLayoutVersion,
@@ -264,15 +267,32 @@ export class TableService {
         deletedAt: null,
         status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
       },
-      select: { tableId: true, balanceDue: true, items: true },
+      select: {
+        id: true,
+        tableId: true,
+        balanceDue: true,
+        items: true,
+        createdAt: true,
+      },
     });
+    // Only the party seated now (`currentSessionScope`): a bill left open
+    // from an earlier session stays on the till, not on this table's tile.
+    const sessionOf = new Map(
+      tables.map((t) => [t.id, t.currentSession as TableSession | null]),
+    );
+    const inSession = (o: (typeof orders)[number]) => {
+      const s = o.tableId ? sessionOf.get(o.tableId) : null;
+      const started = s?.startedAt ? new Date(s.startedAt) : null;
+      if (!started || !Number.isFinite(started.getTime())) return true;
+      return o.id === s?.orderId || o.createdAt.getTime() >= started.getTime();
+    };
 
     const byTable = new Map<
       string,
       { due: number; items: number; orders: number }
     >();
     for (const order of orders) {
-      if (!order.tableId) continue;
+      if (!order.tableId || !inSession(order)) continue;
       const acc = byTable.get(order.tableId) ?? {
         due: 0,
         items: 0,
@@ -597,11 +617,51 @@ export class TableService {
     return table;
   }
 
+  /**
+   * The current party's accepted open bills with money due (QA P1-4), and
+   * the rule for leaving them: only a MANAGER or above frees a table under
+   * an unpaid bill (403 `TABLE_SESSION_UNPAID_REQUIRES_MANAGER` below that).
+   * Shared by ending the session and by the status route, so neither can
+   * free it behind the other's back.
+   */
+  private async assertMayLeaveUnpaid(
+    restaurantId: string,
+    table: { id: string; currentSession: unknown },
+    role: string | null | undefined,
+  ) {
+    const scope = currentSessionScope(table.currentSession);
+    const unpaid = await this.prisma.order.findMany({
+      where: {
+        restaurantId,
+        tableId: table.id,
+        deletedAt: null,
+        status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
+        balanceDue: { gt: 0 },
+        ...(scope && { AND: [scope] }),
+      },
+      select: { id: true, orderNumber: true, dailyNumber: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (
+      unpaid.length > 0 &&
+      getRoleRank(role ?? '') < getRoleRank(USER_ROLES.MANAGER)
+    ) {
+      throw new ForbiddenException({
+        code: 'TABLE_SESSION_UNPAID_REQUIRES_MANAGER',
+        message:
+          'This table has an unpaid bill. Take the payment first, or ask a manager to end the session.',
+        details: { unpaidOrderCount: unpaid.length },
+      });
+    }
+    return unpaid;
+  }
+
   async updateStatus(
     restaurantId: string,
     id: string,
     dto: UpdateTableStatusDto,
     userId: string,
+    role?: string | null,
   ): Promise<Table> {
     const table = await this.findByIdOrFail(restaurantId, id);
 
@@ -609,6 +669,13 @@ export class TableService {
     const clearSession =
       table.status === TABLE_STATUSES.OCCUPIED &&
       dto.status !== TABLE_STATUSES.OCCUPIED;
+    // QA P1-4: not a way round the unpaid rule of ending a session. A
+    // manager setting the status is the confirmation; STAFF are refused.
+    // (`role` is absent only for internal callers.)
+    const unpaid =
+      clearSession && role !== undefined
+        ? await this.assertMayLeaveUnpaid(restaurantId, table, role)
+        : [];
 
     // Conditional on the status just read: a concurrent seat or free on
     // another device wins and this one gets a 409 to refetch.
@@ -630,7 +697,14 @@ export class TableService {
       'UPDATE_STATUS',
       'table',
       id,
-      { previousStatus: table.status, newStatus: dto.status, notes: dto.notes },
+      {
+        previousStatus: table.status,
+        newStatus: dto.status,
+        notes: dto.notes,
+        ...(unpaid.length > 0 && {
+          endedWithUnpaidOrders: unpaid.map((o) => o.orderNumber),
+        }),
+      },
     );
     this.changed(restaurantId, id, dto.status, 'status');
 
@@ -763,28 +837,12 @@ export class TableService {
   ): Promise<Table> {
     const table = await this.findByIdOrFail(restaurantId, id);
 
-    const unpaid = await this.prisma.order.findMany({
-      where: {
-        restaurantId,
-        tableId: id,
-        deletedAt: null,
-        status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
-        balanceDue: { gt: 0 },
-      },
-      select: { id: true, orderNumber: true, dailyNumber: true },
-      orderBy: { createdAt: 'asc' },
-    });
+    const unpaid = await this.assertMayLeaveUnpaid(
+      restaurantId,
+      table,
+      opts.role,
+    );
     if (unpaid.length > 0) {
-      const manager =
-        getRoleRank(opts.role ?? '') >= getRoleRank(USER_ROLES.MANAGER);
-      if (!manager) {
-        throw new ForbiddenException({
-          code: 'TABLE_SESSION_UNPAID_REQUIRES_MANAGER',
-          message:
-            'This table has an unpaid bill. Take the payment first, or ask a manager to end the session.',
-          details: { unpaidOrders: unpaid.length },
-        });
-      }
       if (!opts.confirmUnpaid) {
         throw new ConflictException({
           code: 'TABLE_SESSION_UNPAID',

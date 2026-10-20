@@ -1,6 +1,7 @@
 <script lang="ts">
   import { m } from '@ocopus/i18n/messages';
   import {
+    ApiError,
     browserStorage,
     createTable,
     deleteTable,
@@ -164,6 +165,7 @@
               reservationId: null,
               totalMinor: seat.totalMinor,
               itemCount: seat.itemCount,
+              openOrderCount: 1,
             },
           }
         : x;
@@ -306,6 +308,13 @@
           : undefined,
       );
     } catch (failure) {
+      // QA P1-4: the tile didn't know about an unpaid bill (stale); the
+      // server asks a manager to confirm, so ask here rather than toast.
+      if (failure instanceof ApiError && failure.code === 'TABLE_SESSION_UNPAID') {
+        ending = { table: x, due: x.session?.totalMinor ?? 0n, order: x.session?.orderNumber ?? null };
+        endOpen = true;
+        return;
+      }
       toast.error(m.tables_layout_action_failed(), { description: writeMessage(failure) });
     } finally {
       busy = null;
@@ -1234,15 +1243,21 @@
   />
 {:else}
   <!-- STAFF: a table with an unpaid bill frees when it is paid (QA P1-4). -->
-  <ConfirmDialog
-    bind:open={endOpen}
-    title={m.tables_layout_unpaid_title({ table: ending?.table.name ?? '' })}
-    description={m.tables_layout_unpaid_staff_body({
-      amount: ending ? tileMoney(ending.due, t.currency) : '',
-    })}
-    confirmLabel={m.common_ok()}
-    onConfirm={() => (endOpen = false)}
-  />
+  <Dialog.Root bind:open={endOpen}>
+    <Dialog.Content class="max-w-sm">
+      <Dialog.Header>
+        <Dialog.Title>{m.tables_layout_unpaid_title({ table: ending?.table.name ?? '' })}</Dialog.Title>
+        <Dialog.Description>
+          {m.tables_layout_unpaid_staff_body({
+            amount: ending ? tileMoney(ending.due, t.currency) : '',
+          })}
+        </Dialog.Description>
+      </Dialog.Header>
+      <Dialog.Footer>
+        <Button size="touch" onclick={() => (endOpen = false)}>{m.common_ok()}</Button>
+      </Dialog.Footer>
+    </Dialog.Content>
+  </Dialog.Root>
 {/if}
 
 <QrDialog bind:open={qrOpen} {w} table={qrTable} onChanged={refresh} />

@@ -2140,17 +2140,25 @@ describe('BE-POS-04: first KOT print, then reprints', () => {
           items: [
             item('i-1'),
             // A guest line keeps the names it was placed with.
-            { ...item('i-2'), menuItemId: 'm-2', translations: { hi: { name: 'अपना' } } },
+            {
+              ...item('i-2'),
+              menuItemId: 'm-2',
+              translations: { hi: { name: 'अपना' } },
+            },
           ],
         }),
       ],
     });
     const $queryRaw = jest
       .fn()
-      .mockResolvedValue([{ id: 'm-1', translations: { mr: { name: 'पदार्थ' } } }]);
+      .mockResolvedValue([
+        { id: 'm-1', translations: { mr: { name: 'पदार्थ' } } },
+      ]);
     (db.client as any).$queryRaw = $queryRaw;
     const res = await service.printKot('r-1', 'o-1', 'u-1');
-    expect(res.kot.items.map((i: any) => [i.id, i.totalPrice, i.translations])).toEqual([
+    expect(
+      res.kot.items.map((i: any) => [i.id, i.totalPrice, i.translations]),
+    ).toEqual([
       ['i-1', 50, { mr: { name: 'पदार्थ' } }],
       ['i-2', 50, { hi: { name: 'अपना' } }],
     ]);
@@ -2168,7 +2176,9 @@ describe('i18n PR 4: POS order lines keep the menu names in hi/mr', () => {
 
   it('stamps the names only, with the same prices and totals as without them', async () => {
     const plain = setup({ orders: [] });
-    await plain.service.createOrder('r-1', 'u-1', 'Staff', cart(), { actorRole: 'staff' });
+    await plain.service.createOrder('r-1', 'u-1', 'Staff', cart(), {
+      actorRole: 'staff',
+    });
 
     const translated = setup({ orders: [] });
     const menuService = (translated.service as any).menuService;
@@ -2180,16 +2190,18 @@ describe('i18n PR 4: POS order lines keep the menu names in hi/mr', () => {
         translations: { mr: { name: 'पदार्थ', description: 'नाही' } },
       })),
     });
-    await translated.service.createOrder('r-1', 'u-1', 'Staff', cart(), { actorRole: 'staff' });
+    await translated.service.createOrder('r-1', 'u-1', 'Staff', cart(), {
+      actorRole: 'staff',
+    });
 
     const a = plain.db.orders[0];
     const b = translated.db.orders[0];
     expect(b.items[0].translations).toEqual({ mr: { name: 'पदार्थ' } });
     expect(a.items[0]).not.toHaveProperty('translations');
     expect(b.pricing).toEqual(a.pricing);
-    expect(b.items.map((i: any) => [i.name, i.basePrice, i.totalPrice])).toEqual(
-      a.items.map((i: any) => [i.name, i.basePrice, i.totalPrice]),
-    );
+    expect(
+      b.items.map((i: any) => [i.name, i.basePrice, i.totalPrice]),
+    ).toEqual(a.items.map((i: any) => [i.name, i.basePrice, i.totalPrice]));
   });
   it('adding items to an open order: names stamped, the order prices exactly the same', async () => {
     const plain = setup();
@@ -2199,7 +2211,10 @@ describe('i18n PR 4: POS order lines keep the menu names in hi/mr', () => {
     const base = await menuService.getMenu('r-1');
     menuService.getMenu.mockResolvedValue({
       ...base,
-      items: base.items.map((i: any) => ({ ...i, translations: { hi: { name: 'पदार्थ' } } })),
+      items: base.items.map((i: any) => ({
+        ...i,
+        translations: { hi: { name: 'पदार्थ' } },
+      })),
     });
     await addOne(translated.service);
     const a = plain.order();
@@ -2291,7 +2306,13 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       tables: [seated()],
     });
     const unpaid = await service
-      .updateOrderStatus('r-1', 'o-1', 'u-1', { status: 'completed' } as never, STAFF)
+      .updateOrderStatus(
+        'r-1',
+        'o-1',
+        'u-1',
+        { status: 'completed' } as never,
+        STAFF,
+      )
       .catch((e: unknown) => e);
     expect(unpaid).toBeInstanceOf(ConflictException);
     expect((unpaid as ConflictException).getResponse()).toMatchObject({
@@ -2375,7 +2396,9 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     expect(part.order().status).toBe('serving');
 
     const cooking = setup({
-      orders: [dineIn({ status: 'preparing', paymentStatus: 'paid', balanceDue: 0 })],
+      orders: [
+        dineIn({ status: 'preparing', paymentStatus: 'paid', balanceDue: 0 }),
+      ],
       tables: [seated()],
       payments: [paidCash(100)],
     });
@@ -2390,7 +2413,9 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
 
   it('kitchen done on an order already paid closes it at once', async () => {
     const { service, db, order } = setup({
-      orders: [dineIn({ status: 'preparing', paymentStatus: 'paid', balanceDue: 0 })],
+      orders: [
+        dineIn({ status: 'preparing', paymentStatus: 'paid', balanceDue: 0 }),
+      ],
       tables: [seated()],
       payments: [paidCash(100)],
     });
@@ -2487,10 +2512,7 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
 
   it('a move leaves the source occupied while another unpaid order is on it (P1-2)', async () => {
     const { service, db, order } = setup({
-      orders: [
-        dineIn(),
-        dineIn({ id: 'o-2', orderNumber: 'ORD-2' }),
-      ],
+      orders: [dineIn(), dineIn({ id: 'o-2', orderNumber: 'ORD-2' })],
       tables: [seated(), freeTable('t-2')],
     });
     (service as any).tableService.findByIdOrFail = jest.fn(async () => ({
@@ -2563,7 +2585,12 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     const { service, db } = setup({
       orders: [
         dineIn(),
-        dineIn({ id: 'o-2', orderNumber: 'ORD-2', tableId: 't-2', items: [item('i-9')] }),
+        dineIn({
+          id: 'o-2',
+          orderNumber: 'ORD-2',
+          tableId: 't-2',
+          items: [item('i-9')],
+        }),
       ],
       tables: [seated(), { ...seated('o-2'), id: 't-2' }],
     });
@@ -2628,7 +2655,10 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       { status: 'completed' } as never,
       MANAGER,
     );
-    expect(db.tables[0]).toMatchObject({ status: 'occupied', currentSession: other });
+    expect(db.tables[0]).toMatchObject({
+      status: 'occupied',
+      currentSession: other,
+    });
   });
 
   it('the kitchen recalls a served (kitchen-done) order too, back to ready', async () => {
@@ -2650,6 +2680,212 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     ]);
     // Never closed, so it can still be cancelled or closed as usual.
     expect(order().timestamps.recalledAt).toBeUndefined();
+  });
+
+  it('closeWhenSettled resolves the order from a payment id (tenant-scoped)', async () => {
+    const { service, db, order } = setup({
+      orders: [
+        dineIn({ status: 'serving', paymentStatus: 'paid', balanceDue: 0 }),
+      ],
+      tables: [seated()],
+      payments: [paidCash(100, { id: 'p-full' })],
+    });
+    // Another business can't name it.
+    await service.closeWhenSettled({
+      businessId: 'r-2',
+      orderId: null,
+      cause: 'payment',
+      paymentId: 'p-full',
+    });
+    expect(order().status).toBe('serving');
+    await service.closeWhenSettled({
+      businessId: 'r-1',
+      orderId: null,
+      cause: 'payment',
+      paymentId: 'p-full',
+    });
+    expect(order().status).toBe('completed');
+    expect(db.tables[0].status).toBe('available');
+  });
+
+  it('the settle-close re-checks under the lock: a round added meanwhile wins', async () => {
+    const { service, db, order } = setup({
+      orders: [
+        dineIn({ status: 'serving', paymentStatus: 'paid', balanceDue: 0 }),
+      ],
+      tables: [seated()],
+      payments: [paidCash(100)],
+    });
+    // Between the cheap read and the lock another till sends a round.
+    db.onLock('orders', () => {
+      const row = db.orders.find((o) => o.id === 'o-1')!;
+      row.status = 'preparing';
+      row.balanceDue = 50;
+      row.pricing = { ...row.pricing, total: 150 };
+    });
+    await service.closeWhenSettled({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      cause: 'payment',
+    });
+    expect(order().status).toBe('preparing');
+    expect(db.tables[0].status).toBe('occupied');
+  });
+
+  it('the settle-close never throws (best effort; the sweep retries)', async () => {
+    const { service } = setup({
+      orders: [
+        dineIn({ status: 'serving', paymentStatus: 'paid', balanceDue: 0 }),
+      ],
+      payments: [paidCash(100)],
+    });
+    jest
+      .spyOn(service, 'updateOrderStatus')
+      .mockRejectedValueOnce(new Error('lock timeout'));
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    await expect(
+      service.closeWhenSettled({
+        businessId: 'r-1',
+        orderId: 'o-1',
+        cause: 'payment',
+      }),
+    ).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('the settle-close earns loyalty and emits order.completed, as a close does', async () => {
+    const { service, loyalty, events } = setup({
+      orders: [
+        dineIn({
+          status: 'serving',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          customerId: 'c-1',
+        }),
+      ],
+      tables: [seated()],
+      payments: [paidCash(100)],
+    });
+    await service.closeWhenSettled({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      cause: 'payment',
+    });
+    expect(loyalty.earnOnCompletionTx).toHaveBeenCalledTimes(1);
+    expect(events.emit).toHaveBeenCalledWith(
+      'order.completed',
+      expect.anything(),
+    );
+  });
+
+  it('serving the last line of a paid order closes it (item taps, not only the KDS Complete)', async () => {
+    const { service, db, order } = setup({
+      orders: [
+        dineIn({
+          status: 'ready',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          items: [item('i-1', 50, 'served'), item('i-2', 50, 'ready')],
+        }),
+      ],
+      tables: [seated()],
+      payments: [paidCash(100)],
+    });
+    await service.updateItemStatus('r-1', 'o-1', 'u-1', 'i-2', 'served');
+    expect(order().status).toBe('completed');
+    expect(db.tables[0].status).toBe('available');
+  });
+
+  it('a bill an earlier party left open neither holds the table nor frees it later (P1-4 confirmUnpaid)', async () => {
+    const started = new Date();
+    const before = new Date(started.getTime() - 3_600_000);
+    const { service, db, order } = setup({
+      orders: [
+        // The previous party's bill, left unpaid when a manager ended their session.
+        dineIn({
+          id: 'o-old',
+          orderNumber: 'ORD-OLD',
+          status: 'serving',
+          createdAt: before,
+        }),
+        // The party seated now, paid.
+        dineIn({
+          id: 'o-new',
+          orderNumber: 'ORD-NEW',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          createdAt: new Date(started.getTime() + 1000),
+        }),
+      ],
+      tables: [
+        {
+          ...seated('o-new'),
+          currentSession: {
+            orderId: 'o-new',
+            orderNumber: 'ORD-NEW',
+            startedAt: started.toISOString(),
+          },
+        },
+      ],
+      payments: [paidCash(100, { orderId: 'o-new' })],
+    });
+    await service.updateOrderStatus(
+      'r-1',
+      'o-new',
+      'u-1',
+      { status: 'completed' } as never,
+      STAFF,
+    );
+    // The old bill doesn't keep the table: the party left, it frees.
+    expect(db.tables[0].status).toBe('available');
+    // A third party sits down (no order yet); the old bill is closed later.
+    db.tables[0].status = 'occupied';
+    db.tables[0].currentSession = {
+      startedAt: new Date(started.getTime() + 60_000).toISOString(),
+    };
+    await service.updateOrderStatus(
+      'r-1',
+      'o-old',
+      'u-2',
+      { status: 'completed', closeUnpaid: true } as never,
+      MANAGER,
+    );
+    expect(order('o-old').status).toBe('completed');
+    // Their table is left alone.
+    expect(db.tables[0].status).toBe('occupied');
+  });
+
+  it('recalling a served order: outside the window, or with no serve time, is refused', async () => {
+    const late = setup({
+      orders: [
+        dineIn({
+          status: 'serving',
+          timestamps: {
+            servingAt: new Date(Date.now() - 3_600_000).toISOString(),
+          },
+        }),
+      ],
+    });
+    await expect(
+      late.service.recallOrder('r-1', 'o-1', 'u-1', { source: 'kds' }, MANAGER),
+    ).rejects.toMatchObject({
+      response: { code: 'ORDER_RECALL_WINDOW_PASSED' },
+    });
+    const unknown = setup({
+      orders: [dineIn({ status: 'serving', timestamps: {} })],
+    });
+    await expect(
+      unknown.service.recallOrder(
+        'r-1',
+        'o-1',
+        'u-1',
+        { source: 'kds' },
+        MANAGER,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'ORDER_RECALL_NOT_ALLOWED' } });
   });
 
   it('by-table lists every open bill, not only `active` (P3-6)', async () => {

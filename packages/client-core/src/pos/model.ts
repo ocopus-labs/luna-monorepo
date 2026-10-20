@@ -553,9 +553,14 @@ export interface PosTable {
     readonly orderId: string;
     readonly orderNumber: string;
     readonly startedAt: string | null;
-    /** The server's running total for the order; null when it couldn't resolve it. */
+    /**
+     * The table's running bill: money still due over the seated party's open
+     * bills (QA P1-3); null when the server couldn't resolve it.
+     */
     readonly totalMinor: bigint | null;
     readonly itemCount: number;
+    /** Open bills on the table (absent on a seat this device made itself). */
+    readonly openOrderCount?: number;
   } | null;
 }
 
@@ -587,6 +592,8 @@ export function parsePosTables(raw: unknown, currency = 'INR'): PosTable[] {
                       ? minorFromApi(session.currentTotal, currency)
                       : null,
                   itemCount: typeof session.itemCount === 'number' ? session.itemCount : 0,
+                  openOrderCount:
+                    typeof session.openOrderCount === 'number' ? session.openOrderCount : 0,
                 }
               : null,
         },

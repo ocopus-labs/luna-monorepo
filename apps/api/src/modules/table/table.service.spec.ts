@@ -80,6 +80,9 @@ function sessionOf(row: { currentSession: unknown }) {
   };
 }
 
+/** After `session()`'s start: the seated party's bills. */
+const AFTER = new Date('2026-07-20T10:05:00.000Z');
+
 describe('TableService — live session totals', () => {
   let service: TableService;
   let prisma: ReturnType<typeof makePrismaMock>;
@@ -104,7 +107,13 @@ describe('TableService — live session totals', () => {
       table({ status: 'occupied', currentSession: session() }),
     ]);
     prisma.order.findMany.mockResolvedValue([
-      { tableId: 't-1', balanceDue: '1240.50', items: [{}, {}, {}] },
+      {
+        id: 'o-x',
+        createdAt: AFTER,
+        tableId: 't-1',
+        balanceDue: '1240.50',
+        items: [{}, {}, {}],
+      },
     ]);
 
     const [result] = await service.findAll('r-1');
@@ -124,13 +133,27 @@ describe('TableService — live session totals', () => {
     ]);
     prisma.order.findMany.mockResolvedValue([
       // The first round, part paid; a second round; one paid in full.
-      { tableId: 't-1', balanceDue: '300.00', items: [{}, {}] },
       {
+        id: 'o-x',
+        createdAt: AFTER,
+        tableId: 't-1',
+        balanceDue: '300.00',
+        items: [{}, {}],
+      },
+      {
+        id: 'o-y',
+        createdAt: AFTER,
         tableId: 't-1',
         balanceDue: '200.50',
         items: [{}, { status: 'cancelled' }],
       },
-      { tableId: 't-1', balanceDue: '0.00', items: [{}] },
+      {
+        id: 'o-x',
+        createdAt: AFTER,
+        tableId: 't-1',
+        balanceDue: '0.00',
+        items: [{}],
+      },
     ]);
 
     const [result] = await service.findAll('r-1');
@@ -158,6 +181,39 @@ describe('TableService — live session totals', () => {
     expect(prisma.order.findMany).not.toHaveBeenCalled();
   });
 
+  it('leaves out a bill an earlier party left open (QA P1-4 confirmUnpaid)', async () => {
+    prisma.table.findMany.mockResolvedValue([
+      table({
+        status: 'occupied',
+        currentSession: session({ orderId: 'o-new' }),
+      }),
+    ]);
+    prisma.order.findMany.mockResolvedValue([
+      // The previous party's unpaid bill, from before this session started.
+      {
+        id: 'o-old',
+        createdAt: new Date('2026-07-20T08:00:00.000Z'),
+        tableId: 't-1',
+        balanceDue: '900.00',
+        items: [{}],
+      },
+      {
+        id: 'o-new',
+        createdAt: AFTER,
+        tableId: 't-1',
+        balanceDue: '120.00',
+        items: [{}],
+      },
+    ]);
+
+    const [result] = await service.findAll('r-1');
+
+    expect(sessionOf(result)).toMatchObject({
+      currentTotal: 120,
+      openOrderCount: 1,
+    });
+  });
+
   it('issues one batched query for the whole floor', async () => {
     prisma.table.findMany.mockResolvedValue([
       table({ id: 't-1', status: 'occupied', currentSession: session() }),
@@ -170,9 +226,27 @@ describe('TableService — live session totals', () => {
       table({ id: 't-4' }),
     ]);
     prisma.order.findMany.mockResolvedValue([
-      { tableId: 't-1', balanceDue: 100, items: [{}] },
-      { tableId: 't-2', balanceDue: 40, items: [{}] },
-      { tableId: 't-3', balanceDue: 250, items: [{}, {}] },
+      {
+        id: 'o-x',
+        createdAt: AFTER,
+        tableId: 't-1',
+        balanceDue: 100,
+        items: [{}],
+      },
+      {
+        id: 'o-x',
+        createdAt: AFTER,
+        tableId: 't-2',
+        balanceDue: 40,
+        items: [{}],
+      },
+      {
+        id: 'o-x',
+        createdAt: AFTER,
+        tableId: 't-3',
+        balanceDue: 250,
+        items: [{}, {}],
+      },
     ]);
 
     const result = await service.findAll('r-1');
@@ -240,7 +314,13 @@ describe('TableService — live session totals', () => {
       }),
     ]);
     prisma.order.findMany.mockResolvedValue([
-      { tableId: 't-1', balanceDue: 10, items: [] },
+      {
+        id: 'o-x',
+        createdAt: AFTER,
+        tableId: 't-1',
+        balanceDue: 10,
+        items: [],
+      },
     ]);
 
     const [result] = await service.findAll('r-1');
@@ -257,7 +337,13 @@ describe('TableService — live session totals', () => {
       table({ status: 'occupied', currentSession: session() }),
     ]);
     prisma.order.findMany.mockResolvedValue([
-      { tableId: 't-1', balanceDue: 42, items: [{}] },
+      {
+        id: 'o-x',
+        createdAt: AFTER,
+        tableId: 't-1',
+        balanceDue: 42,
+        items: [{}],
+      },
     ]);
 
     const [result] = await service.findByStatus('r-1', 'occupied');
@@ -540,7 +626,7 @@ describe('TableService — sessions (BE-TBL-06, BE-TBL-03)', () => {
       ).rejects.toMatchObject({
         response: {
           code: 'TABLE_SESSION_UNPAID_REQUIRES_MANAGER',
-          details: { unpaidOrders: 1 },
+          details: { unpaidOrderCount: 1 },
         },
       });
       expect(db.tables[0].status).toBe('occupied');
@@ -582,6 +668,34 @@ describe('TableService — sessions (BE-TBL-06, BE-TBL-03)', () => {
         't-1',
         expect.objectContaining({ endedWithUnpaidOrders: ['ORD-1'] }),
       );
+    });
+
+    it('STAFF can not free it through the status route either', async () => {
+      const { service, db } = setup({
+        tables: [occupied()],
+        orders: [unpaid()],
+      });
+      await expect(
+        service.updateStatus(
+          'r-1',
+          't-1',
+          { status: 'available' } as never,
+          'u-1',
+          'staff',
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'TABLE_SESSION_UNPAID_REQUIRES_MANAGER' },
+      });
+      expect(db.tables[0].status).toBe('occupied');
+      // A manager setting the status is the confirmation.
+      await service.updateStatus(
+        'r-1',
+        't-1',
+        { status: 'maintenance' } as never,
+        'u-2',
+        'manager',
+      );
+      expect(db.tables[0].status).toBe('maintenance');
     });
 
     it('a paid bill (or none) never asks', async () => {

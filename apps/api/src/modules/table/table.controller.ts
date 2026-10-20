@@ -251,6 +251,7 @@ export class TableController {
       id,
       dto,
       session.user.id,
+      member.role,
     );
 
     return {

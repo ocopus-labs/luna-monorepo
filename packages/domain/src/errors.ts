@@ -880,7 +880,7 @@ export const ERROR_CODES = {
     httpStatus: 403,
     area: 'orders',
     description:
-      'QA P0-1: `closeUnpaid: true` (close an order with money still due) needs a MANAGER or above (offline: the actor or the command’s device-PIN approver).',
+      'QA P0-1: `closeUnpaid: true` (close an order with money still due) needs a MANAGER or above (offline: a manager’s own capture; a device-PIN approval does not cover it).',
   },
   ORDER_RECALL_WINDOW_PASSED: {
     httpStatus: 409,
@@ -1072,7 +1072,7 @@ export const ERROR_CODES = {
     httpStatus: 403,
     area: 'tables',
     description:
-      'QA P1-4: a table with an unpaid open order can only be ended by a MANAGER or above. Take the payment first. `details.unpaidOrders` = how many.',
+      'QA P1-4: a table with an unpaid open order can only be ended by a MANAGER or above. Take the payment first. `details.unpaidOrderCount` = how many. Also refused on `PATCH …/tables/:id/status` away from `occupied`.',
   },
   TABLE_RESERVED_NOW: {
     httpStatus: 409,

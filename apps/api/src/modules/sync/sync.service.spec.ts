@@ -611,6 +611,29 @@ describe('rounds, KOT, voids, discounts, status, KDS, payments (§3.2, §4.4–�
     expect(order(env, orderId)!.status).toBe('serving');
   });
 
+  it('closing an unpaid order offline needs a manager’s own capture (QA P0-1)', async () => {
+    const { env, orderId } = await seeded();
+    // STAFF asking to close unpaid: refused.
+    const staff = env.cmd('order.status', {
+      orderId,
+      status: 'completed',
+      closeUnpaid: true,
+    });
+    const res = await env.send([staff]);
+    expect(res.results[0].outcome).toBe('rejected');
+    expect(order(env, orderId)!.status).not.toBe('completed');
+    // A manager's own device: closed, the money still due on the bill.
+    const mgr = env.cmd(
+      'order.status',
+      { orderId, status: 'completed', closeUnpaid: true },
+      { actor: 'u-mgr' },
+    );
+    const res2 = await env.send([mgr]);
+    expect(res2.results[0].outcome).toBe('applied');
+    expect(order(env, orderId)!.status).toBe('completed');
+    expect(Number(order(env, orderId)!.balanceDue)).toBeGreaterThan(0);
+  });
+
   it('cancelling a whole order the kitchen got needs MANAGER offline', async () => {
     const { env, orderId, lineIds } = await seeded();
     await env.send([env.cmd('order.kot', { orderId, lineIds })]);

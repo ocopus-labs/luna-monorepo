@@ -46,6 +46,7 @@
     Button,
     ConfirmDialog,
     CopyButton,
+    Dialog,
     DropdownMenu,
     ErrorState,
     Icon,
@@ -1022,19 +1023,36 @@
         busy={statusBusy}
         onConfirm={() => moveTo('completed', true)}
       />
-    {:else}
+    {:else if access.pay}
       <!-- STAFF: the bill closes when it is paid (QA P0-1). -->
       <ConfirmDialog
         bind:open={completeOpen}
         title={m.orders_complete_due_title({ amount: money(order.balanceDueMinor, order.currency) })}
         description={m.orders_due_staff_body({ number: shortNumber(order) })}
-        confirmLabel={access.pay ? m.orders_take_payment() : m.common_ok()}
-        busy={statusBusy}
+        confirmLabel={m.orders_take_payment()}
         onConfirm={() => {
           completeOpen = false;
-          if (access.pay) takePayment();
+          takePayment();
         }}
       />
+    {:else}
+      <Dialog.Root bind:open={completeOpen}>
+        <Dialog.Content class="max-w-sm">
+          <Dialog.Header>
+            <Dialog.Title
+              >{m.orders_complete_due_title({
+                amount: money(order.balanceDueMinor, order.currency),
+              })}</Dialog.Title
+            >
+            <Dialog.Description
+              >{m.orders_due_staff_body({ number: shortNumber(order) })}</Dialog.Description
+            >
+          </Dialog.Header>
+          <Dialog.Footer>
+            <Button size="touch" onclick={() => (completeOpen = false)}>{m.common_ok()}</Button>
+          </Dialog.Footer>
+        </Dialog.Content>
+      </Dialog.Root>
     {/if}
     <ConfirmDialog
       bind:open={overrideOpen}

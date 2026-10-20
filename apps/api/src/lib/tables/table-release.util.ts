@@ -46,13 +46,41 @@ export async function tableReleaseStatus(
   return holding > 0 ? TABLE_STATUSES.RESERVED : TABLE_STATUSES.AVAILABLE;
 }
 
+/**
+ * The orders that belong to the party seated now: the order the session
+ * names, and anything placed since the session started (rounds, a second
+ * bill, a QR order). A bill a manager left open when ending an earlier
+ * session (QA P1-4 `confirmUnpaid`) stays on the till but is not this
+ * party's: it never holds the table, joins its running bill or shows on a
+ * guest's table bill. A table with no session start is not scoped.
+ */
+export function currentSessionScope(
+  session: unknown,
+): Prisma.OrderWhereInput | null {
+  const s = (session ?? null) as {
+    startedAt?: unknown;
+    orderId?: unknown;
+  } | null;
+  const started =
+    typeof s?.startedAt === 'string' ? new Date(s.startedAt) : null;
+  if (!started || !Number.isFinite(started.getTime())) return null;
+  return {
+    OR: [
+      { createdAt: { gte: started } },
+      ...(typeof s?.orderId === 'string' ? [{ id: s.orderId }] : []),
+    ],
+  };
+}
+
 /** The first other order still holding the table (not closed), or null. */
 export async function orderHoldingTable(
   tx: Pick<Prisma.TransactionClient, 'order'>,
   restaurantId: string,
   tableId: string,
   exceptOrderIds: readonly string[],
+  session?: unknown,
 ): Promise<{ id: string; orderNumber: string } | null> {
+  const scope = session === undefined ? null : currentSessionScope(session);
   return tx.order.findFirst({
     where: {
       restaurantId,
@@ -60,6 +88,7 @@ export async function orderHoldingTable(
       deletedAt: null,
       ...(exceptOrderIds.length > 0 && { id: { notIn: [...exceptOrderIds] } }),
       status: { in: [...TABLE_HOLDING_ORDER_STATUSES] },
+      ...(scope && { AND: [scope] }),
     },
     orderBy: { createdAt: 'asc' },
     select: { id: true, orderNumber: true },
@@ -93,11 +122,27 @@ export async function releaseTableIfIdle(
   });
   if (!table) return { released: false, heldBy: null };
 
+  // A bill left open from an earlier party (a manager ended that session
+  // with it unpaid, QA P1-4) closing now is not this party's leaving: the
+  // table and whoever sits there now are left alone.
+  const scope = currentSessionScope(table.currentSession);
+  if (scope && p.exceptOrderIds.length > 0) {
+    const ours = await tx.order.count({
+      where: {
+        restaurantId: p.restaurantId,
+        id: { in: [...p.exceptOrderIds] },
+        AND: [scope],
+      },
+    });
+    if (ours === 0) return { released: false, heldBy: null };
+  }
+
   const holder = await orderHoldingTable(
     tx,
     p.restaurantId,
     p.tableId,
     p.exceptOrderIds,
+    table.currentSession,
   );
   if (holder) {
     // The session named an order that is leaving: it is the holder's now,
@@ -119,7 +164,7 @@ export async function releaseTableIfIdle(
             ...session,
             orderId: holder.id,
             orderNumber: holder.orderNumber,
-          } as Prisma.InputJsonValue,
+          },
         },
       });
     }
@@ -136,12 +181,7 @@ export async function releaseTableIfIdle(
     return { released: false, heldBy: null };
   }
 
-  const status = await tableReleaseStatus(
-    tx,
-    p.restaurantId,
-    p.tableId,
-    p.now,
-  );
+  const status = await tableReleaseStatus(tx, p.restaurantId, p.tableId, p.now);
   // Conditional on the status read: a host seating it at this moment wins.
   const written = await tx.table.updateMany({
     where: { id: table.id, restaurantId: p.restaurantId, status: table.status },

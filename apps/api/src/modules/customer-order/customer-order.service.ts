@@ -75,6 +75,7 @@ import { publicTranslations } from 'src/lib/menu/menu-name-translations';
 import { isGuestFacingUrl } from 'src/lib/common/utils/frontend-url.util';
 import { publicTimeZone } from 'src/lib/common/utils/public-time-zone.util';
 import { storeTimeZone } from 'src/lib/common/utils/store-hours.util';
+import { currentSessionScope } from 'src/lib/tables/table-release.util';
 import {
   ACCEPTED_OPEN_ORDER_STATUSES,
   orderCallNumber,
@@ -1078,17 +1079,37 @@ export class CustomerOrderService {
     );
   }
 
-  /** Money due over a table's accepted open orders (QA P2-6), tenant-scoped. */
+  /**
+   * Money due over the table's accepted open orders (QA P2-6), tenant-scoped
+   * and limited to the party seated now (`currentSessionScope`): the guest's
+   * own order must be in the table's current session, and only that
+   * session's bills count. Another party's bill is never summed or counted;
+   * null when the guest's order isn't this session's (the party left).
+   */
   private async tableBillOf(
     restaurantId: string,
     tableId: string,
-  ): Promise<{ balanceDue: number; orders: number }> {
+    own: { id: string; createdAt: Date },
+  ): Promise<{ balanceDue: number; orders: number } | null> {
+    const table = await this.prisma.table.findFirst({
+      where: { id: tableId, restaurantId },
+      select: { currentSession: true },
+    });
+    const session = table?.currentSession as {
+      startedAt?: unknown;
+      orderId?: unknown;
+    } | null;
+    const scope = currentSessionScope(session);
+    if (!session || !scope) return null;
+    const started = new Date(String(session.startedAt));
+    if (own.id !== session.orderId && own.createdAt < started) return null;
     const rows = await this.prisma.order.findMany({
       where: {
         restaurantId,
         tableId,
         deletedAt: null,
         status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
+        AND: [scope],
       },
       select: { balanceDue: true },
     });
@@ -1151,10 +1172,8 @@ export class CustomerOrderService {
       order.orderSource === 'customer_qr' &&
       order.orderType === 'dine_in' &&
       order.tableId &&
-      (ACCEPTED_OPEN_ORDER_STATUSES as readonly string[]).includes(
-        order.status,
-      )
-        ? await this.tableBillOf(order.restaurantId, order.tableId)
+      (ACCEPTED_OPEN_ORDER_STATUSES as readonly string[]).includes(order.status)
+        ? await this.tableBillOf(order.restaurantId, order.tableId, order)
         : null;
     const awaiting = !!pendingSelfReport;
     const terminal = TERMINAL_ORDER_STATUSES.includes(order.status);
