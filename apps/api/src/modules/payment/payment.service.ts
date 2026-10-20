@@ -1997,6 +1997,21 @@ export class PaymentService {
       });
     }
     PaymentService.assertRefundMethod(target.method, dto.refundMethod);
+    // QA P2-13: card / UPI money handed back in cash leaves the drawer for a
+    // sale that never put cash in it. Allowed (refunds are MANAGER+), with a
+    // reason on record, and the response warns.
+    const cashForNonCash = PaymentService.isCashRefundOfNonCash(
+      target.method,
+      dto.refundMethod,
+    );
+    if (cashForNonCash && !dto.reason?.trim()) {
+      throw new BadRequestException({
+        code: 'REFUND_CASH_REASON_REQUIRED',
+        message:
+          'This payment was not made in cash. Give a reason to refund it in cash.',
+        details: { paidBy: target.method },
+      });
+    }
 
     // Idempotent retry (BE-ORD-06): a request whose key already recorded a
     // refund gets that refund back, never a second one.
@@ -2073,6 +2088,8 @@ export class PaymentService {
           entry,
           staffId,
           context,
+          // QA P2-13: on record when card / UPI money went back in cash.
+          cashForNonCash ? { cashForNonCash: { paidBy: target.method } } : {},
         );
         await tx.refund.create({
           data: {
@@ -2183,6 +2200,38 @@ export class PaymentService {
         drawerRecorded: outcome.drawerRecorded,
       }),
       ...(drawerWarning && { drawerWarning }),
+      ...(cashForNonCash && {
+        refundWarning: PaymentService.cashForNonCashWarning(target.method),
+      }),
+    };
+  }
+
+  /**
+   * QA P2-13: a refund handed back in cash for a payment that took no cash
+   * (card, UPI, wallet, a gateway…). App orders are refunded to the app.
+   */
+  static isCashRefundOfNonCash(
+    paymentMethod: string,
+    refundMethod: string,
+  ): boolean {
+    return (
+      refundMethod === 'cash' &&
+      paymentMethod !== 'cash' &&
+      paymentMethod !== 'aggregator'
+    );
+  }
+
+  /** QA P2-13: the warning a cash refund of a non-cash payment returns. */
+  static cashForNonCashWarning(paidBy: string): {
+    code: 'REFUND_CASH_FOR_NON_CASH';
+    message: string;
+    paidBy: string;
+  } {
+    return {
+      code: 'REFUND_CASH_FOR_NON_CASH',
+      message:
+        'This payment was not made in cash, but the refund was given in cash. It is taken out of the drawer count.',
+      paidBy,
     };
   }
 

@@ -510,3 +510,98 @@ describe('cash refund with no drawer open', () => {
     expect(res).not.toHaveProperty('drawerWarning');
   });
 });
+
+describe('refunding a card / UPI payment in cash (QA P2-13)', () => {
+  const paid = (method: string) => ({
+    id: `p-${method}`,
+    restaurantId: 'r-1',
+    orderId: 'o-1',
+    orderNumber: 'ORD-1',
+    paymentNumber: `PAY-${method}`,
+    amount: 100,
+    status: 'completed',
+    method,
+  });
+  function refundSetup(method: string) {
+    const db = createFakeMoneyDb({
+      orders: [{ ...pendingOrder(), paymentStatus: 'paid', balanceDue: 0 }],
+      restaurants: [RESTAURANT],
+      payments: [paid(method)],
+      cashDrawerSessions: [
+        { ...OPEN_DRAWER, cashIn: [], cashOut: [], openingAmount: 500 },
+      ],
+    });
+    const service = new PaymentService(
+      db.client,
+      {
+        generateInvoiceNumberInTx: (tx: never, id: string) =>
+          assignInvoiceNumberInTx(tx, id),
+      } as never,
+      new CashDrawerService(db.client),
+      {} as never,
+      {} as never,
+    );
+    return { db, service };
+  }
+
+  it.each(['card', 'upi'])(
+    'a %s payment refunded in cash needs a reason (400 REFUND_CASH_REASON_REQUIRED), nothing written',
+    async (method) => {
+      const { db, service } = refundSetup(method);
+      const err = await service
+        .processRefund('r-1', `p-${method}`, 'mgr-1', {
+          amount: 30,
+          refundMethod: 'cash',
+          reason: '   ',
+          idempotencyKey: `rk-${method}-1`,
+        } as never)
+        .then(
+          () => null,
+          (e: { getStatus: () => number; getResponse: () => unknown }) => e,
+        );
+      expect(err?.getStatus()).toBe(400);
+      expect(err?.getResponse()).toMatchObject({
+        code: 'REFUND_CASH_REASON_REQUIRED',
+        details: { paidBy: method },
+      });
+      expect(db.refunds).toHaveLength(0);
+      expect(db.cashDrawerSessions[0].cashOut).toEqual([]);
+    },
+  );
+
+  it('with a reason it refunds, takes the cash out of the drawer, warns and audits', async () => {
+    const { db, service } = refundSetup('card');
+    const res = await service.processRefund('r-1', 'p-card', 'mgr-1', {
+      amount: 30,
+      refundMethod: 'cash',
+      reason: 'Card machine down, guest wanted cash',
+      idempotencyKey: 'rk-card-2',
+    } as never);
+    expect(res).toMatchObject({
+      refundAmount: 30,
+      drawerRecorded: true,
+      refundWarning: { code: 'REFUND_CASH_FOR_NON_CASH', paidBy: 'card' },
+    });
+    expect(db.cashDrawerSessions[0].cashOut).toEqual([
+      expect.objectContaining({ type: 'refund', amount: 30 }),
+    ]);
+    expect(
+      db.auditLogs.find((a) => a.action === 'payment.refund')?.details,
+    ).toMatchObject({ cashForNonCash: { paidBy: 'card' } });
+  });
+
+  it('a cash payment refunded in cash, or a card refunded to the card, carries no warning', async () => {
+    const { service } = refundSetup('card');
+    const res = await service.processRefund('r-1', 'p-card', 'mgr-1', {
+      amount: 10,
+      refundMethod: 'card',
+      idempotencyKey: 'rk-card-3',
+    } as never);
+    expect(res).not.toHaveProperty('refundWarning');
+    expect(PaymentService.isCashRefundOfNonCash('cash', 'cash')).toBe(false);
+    expect(PaymentService.isCashRefundOfNonCash('aggregator', 'cash')).toBe(
+      false,
+    );
+    expect(PaymentService.isCashRefundOfNonCash('wallet', 'cash')).toBe(true);
+  });
+});

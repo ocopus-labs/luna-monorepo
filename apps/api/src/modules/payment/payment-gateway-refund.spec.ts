@@ -422,6 +422,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
       amount: 30,
       idempotencyKey: rk(),
       refundMethod: 'cash',
+      reason: 'Guest asked for cash back', // QA P2-13
     });
 
     expect(razorpay.createRefundForBusiness).not.toHaveBeenCalled();
@@ -439,6 +440,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
       amount: 30,
       idempotencyKey: rk(),
       refundMethod: 'cash',
+      reason: 'Guest asked for cash back', // QA P2-13
     });
     expect(db.lockLog).toEqual(['orders', 'payments', 'cash_drawer']);
     expect(res).toMatchObject({ drawerRecorded: true });
@@ -453,6 +455,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
       amount: 30,
       idempotencyKey: rk(),
       refundMethod: 'cash',
+      reason: 'Guest asked for cash back', // QA P2-13
     });
     expect(res).toMatchObject({ drawerRecorded: false, refundAmount: 30 });
     expect(db.refunds[0]).toMatchObject({ status: 'completed' });
@@ -493,6 +496,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
         amount: 10,
         idempotencyKey: rk(),
         refundMethod: 'cash',
+        reason: 'Guest asked for cash back', // QA P2-13
       }),
     ).rejects.toMatchObject({
       status: 409,
@@ -512,12 +516,14 @@ describe('processRefund through the gateway (ORD-05)', () => {
         amount: 30,
         idempotencyKey: rk(),
         refundMethod: 'cash',
+        reason: 'Guest asked for cash back', // QA P2-13
       }),
     ).rejects.toThrow('exceeds refundable amount (20)');
     await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
       amount: 20,
       idempotencyKey: rk(),
       refundMethod: 'cash',
+      reason: 'Guest asked for cash back', // QA P2-13
     });
     expect(db.cashDrawerSessions[0].cashOut).toEqual([
       expect.objectContaining({ type: 'refund', amount: 20 }),
