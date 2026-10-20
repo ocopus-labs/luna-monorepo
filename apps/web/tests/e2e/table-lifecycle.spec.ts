@@ -349,7 +349,7 @@ test('P1-5: recalling a closed order re-seats its table; closing it again frees 
   expect((await tableOf(t)).status).toBe('available');
 });
 
-test('P2-5 / P2-6: a QR table order after kitchen done shows the table bill and stays payable', async () => {
+test('P2-5 / P2-6: a QR table order after kitchen done shows the table bill and stays payable', async ({ page }) => {
   await setFeature(seed.host, 'qr-ordering', true).catch(() => undefined);
   await seed.host.call('PUT', `${biz()}/ordering/settings`, { selfOrderEnabled: true });
   const t = seed.tables.L12!;
@@ -389,6 +389,10 @@ test('P2-5 / P2-6: a QR table order after kitchen done shows the table bill and 
     2,
   );
   expect((await tableOf(t)).status).toBe('occupied');
+  // The guest's tracker says the food is out and what is left to pay.
+  await page.goto(`/order/track/${token}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your food is served');
+  await expect(page.locator('[data-table-bill]')).toContainText('2 orders');
 
   // Pay the QR round: it closes, the staff round still holds the table.
   await pay(qrId);
@@ -399,7 +403,7 @@ test('P2-5 / P2-6: a QR table order after kitchen done shows the table bill and 
   expect((await eventually(() => tableOf(t), (x) => x.status === 'available')).status).toBe('available');
 });
 
-test('P2-5: online pay-at-pickup after kitchen done says pay at the counter, stays on the till', async () => {
+test('P2-5: online pay-at-pickup after kitchen done says pay at the counter, stays on the till', async ({ page }) => {
   const biz2 = biz();
   await seed.host.call('PUT', `${biz2}/online-ordering/settings`, {
     enabled: true,
@@ -434,6 +438,9 @@ test('P2-5: online pay-at-pickup after kitchen done says pay at the counter, sta
   ).json();
   expect(tracked.order.status).toBe('serving');
   expect(Number(tracked.order.balanceDue)).toBeGreaterThan(0);
+  await page.goto(`/order/track/${token}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ready. Collect at the counter');
+  await expect(page.getByText(/^Pay ₹[\d,.]+ at the counter\.$/)).toBeVisible();
   const active = await seed.host.call<{ orders: ApiOrder[] }>('GET', `${biz2}/orders/active`);
   expect(active.orders.some((o) => o.id === id)).toBe(true);
   await pay(id);
