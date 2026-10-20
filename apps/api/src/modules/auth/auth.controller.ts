@@ -8,7 +8,6 @@ import {
   Param,
   Req,
   Res,
-  Query,
   HttpCode,
   HttpStatus,
   NotFoundException,
@@ -29,6 +28,7 @@ import { AnonymizationService } from './anonymization.service';
 import { DataExportService } from './data-export.service';
 import { ConsentService } from './consent.service';
 import { RecordConsentDto } from './dto/consent.dto';
+import { DownloadDataExportDto } from './dto/data-export.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import {
   AccountOwnsBusinessesErrorDto,
@@ -133,9 +133,11 @@ export class AuthController {
   /**
    * Download the ZIP: only for the signed-in owner of the export, with the
    * token from the emailed link, before it expires (404 / 410 / 409
-   * `DATA_EXPORT_*`). Audited.
+   * `DATA_EXPORT_*`). Audited. A POST with the token in the body: a token
+   * in the query string would end up in proxy and CDN logs.
    */
-  @Get('me/export/:id/download')
+  @Post('me/export/:id/download')
+  @HttpCode(HttpStatus.OK)
   @Throttle({ medium: { ttl: 60_000, limit: 10 } })
   @ApiOkResponse({
     description: 'application/zip',
@@ -146,14 +148,14 @@ export class AuthController {
   async downloadExport(
     @Session() session: UserSession,
     @Param('id', ParseUUIDPipe) id: string,
-    @Query('token') token: string,
+    @Body() dto: DownloadDataExportDto,
     @Req() req: any,
     @Res() res: Response,
   ): Promise<void> {
     const file = await this.dataExportService.download(
       session.user.id,
       id,
-      typeof token === 'string' ? token.slice(0, 128) : '',
+      dto.token,
       { ipAddress: req.ip, userAgent: req.headers?.['user-agent'] },
     );
     res.set({

@@ -108,6 +108,9 @@ export const handle: Handle = async ({ event, resolve }) => {
     // A printed short code opens a table: it isn't sent on either.
     routeId === '/(store)/t/[code]' ||
     path.startsWith('/unsubscribe/') ||
+    // The emailed data-export link (its token is in the fragment, but the
+    // page still sends no referrer and isn't indexed).
+    path.startsWith('/export-link/') ||
     isBoard ||
     isWaitlist;
   response.headers.set(
@@ -125,6 +128,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     path.startsWith('/order/') ||
     path.startsWith('/order-online/') ||
     path.startsWith('/unsubscribe/') ||
+    path.startsWith('/export-link/') ||
     isBoard ||
     isWaitlist ||
     // Nothing on the guest host is indexed yet (per-host robots is D3).

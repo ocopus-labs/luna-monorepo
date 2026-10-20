@@ -56,7 +56,12 @@
   /** Message functions, called at render time so the words follow the UI language. */
   const COPY: Record<
     ConsentType,
-    { label: () => string; description: () => string; withdraw?: () => string; withdrawTitle?: () => string }
+    {
+      label: () => string;
+      description: () => string;
+      withdraw?: () => string;
+      withdrawTitle?: () => string;
+    }
   > = {
     essential: {
       label: m.account_privacy_consent_essential,
@@ -142,7 +147,11 @@
 </script>
 
 {#if stateSection.current.status === 'loading'}
-  <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label={m.account_privacy_loading()}>
+  <ul
+    class="flex flex-col divide-y border-y"
+    aria-busy="true"
+    aria-label={m.account_privacy_loading()}
+  >
     {#each [0, 1, 2] as i (i)}
       <li class="flex items-center gap-6 py-4">
         <div class="flex flex-1 flex-col gap-2">

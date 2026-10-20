@@ -304,7 +304,10 @@ export class DataExportService implements OnModuleDestroy {
       select: { email: true, name: true },
     });
     if (!user?.email) return;
-    const url = `${primaryFrontendUrl()}/dashboard/privacy/export/${jobId}?token=${encodeURIComponent(token)}`;
+    // The token rides in the fragment, which browsers never send to a
+    // server: the public hop page moves it into this tab and the download is
+    // a POST with the token in the body (no token in any request URL).
+    const url = `${primaryFrontendUrl()}/export-link/${jobId}#token=${encodeURIComponent(token)}`;
     // In the person's language (i18n PR 5); the expiry in UTC either way.
     const lang = await loadAccountLocale(
       this.prisma as unknown as AccountLocaleReader,
