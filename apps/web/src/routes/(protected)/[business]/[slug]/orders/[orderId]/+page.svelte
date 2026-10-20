@@ -350,7 +350,9 @@
   let cancelReason = $state('');
   let cancelBusy = $state(false);
   let refundFirst = $state<string | null>(null);
-  async function cancelOrder() {
+  /** QA P1-7: a STAFF cancel of a sent or paid order waits for a manager's PIN. */
+  let cancelApprovalOpen = $state(false);
+  async function cancelOrder(managerApprovalToken?: string) {
     if (!order) return;
     cancelBusy = true;
     try {
@@ -360,12 +362,21 @@
         order.id,
         'cancelled',
         cancelReason.trim() || undefined,
+        { managerApprovalToken },
       );
       cancelOpen = false;
       toast.success(m.orders_detail_cancelled_toast({ number: shortNumber(order) }));
     } catch (e) {
       const f = classifyWrite(e);
-      if (f.kind === 'refund-required') {
+      if (
+        e instanceof ApiError &&
+        e.code === 'MANAGER_APPROVAL_REQUIRED' &&
+        access.managerApproval &&
+        !managerApprovalToken
+      ) {
+        cancelOpen = false;
+        cancelApprovalOpen = true;
+      } else if (f.kind === 'refund-required') {
         refundFirst = f.message;
       } else {
         cancelOpen = false;
@@ -724,6 +735,7 @@
             {client}
             canItemStatus={access.itemStatus}
             canEdit={access.cancelItem}
+            canAskManager={access.managerApproval}
             {lockedForStaff}
             onChanged={refresh}
           />
@@ -1082,7 +1094,7 @@
       cancelLabel={m.orders_keep_order()}
       tone={refundFirst ? 'primary' : 'destructive'}
       busy={cancelBusy}
-      onConfirm={() => (refundFirst ? (cancelOpen = false) : cancelOrder())}
+      onConfirm={() => (refundFirst ? (cancelOpen = false) : void cancelOrder())}
     >
       {#if refundFirst}
         <ul class="flex flex-col divide-y text-sm">
@@ -1153,6 +1165,24 @@
           refresh();
           if (to) void goto(`${o.tenant}/orders/${to}`);
         }}
+      />
+    {/if}
+    {#if access.managerApproval}
+      <ApprovalDialog
+        open={cancelApprovalOpen}
+        businessId={o.businessId}
+        discount={null}
+        action={{
+          kind: 'cancel_order',
+          orderId: order.id,
+          summary: m.pos_approval_for_cancel({ number: shortNumber(order) }),
+        }}
+        currency={order.currency}
+        onApproved={(a) => {
+          cancelApprovalOpen = false;
+          void cancelOrder(a.token);
+        }}
+        onOpenChange={(v) => (cancelApprovalOpen = v)}
       />
     {/if}
     {#if access.discount}

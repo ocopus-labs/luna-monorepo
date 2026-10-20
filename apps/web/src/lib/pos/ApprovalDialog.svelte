@@ -37,11 +37,22 @@
    * With `remote` (BE-NAT-01, NAT-08) the cashier can instead ask an owner
    * or manager who isn't at the till to approve from their phone; the
    * answer arrives here and yields the same single-use token.
+   *
+   * With `action` (QA P1-7) the same PIN approves a void after the KOT or a
+   * cancel of a sent or paid order instead of a discount: the token is bound
+   * to that action on that order (PIN only; no remote request).
    */
   interface Props {
     open: boolean;
     businessId: string;
     discount: CartDiscount | null;
+    /** An order action to approve instead of a discount (QA P1-7). */
+    action?: {
+      kind: 'void_after_kot' | 'cancel_order';
+      orderId: string;
+      /** What is being approved, in words (shown under the title). */
+      summary: string;
+    } | null;
     currency: string;
     /** Offer "Ask on a phone" (BE-NAT-01). */
     remote?: boolean;
@@ -55,6 +66,7 @@
     open,
     businessId,
     discount,
+    action = null,
     currency,
     remote = false,
     quoteSubtotal = () => Promise.reject(new Error('No cart to price')),
@@ -92,7 +104,7 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (!discount) return;
+    if (!discount && !action) return;
     if (!approverId) {
       error = m.pos_approval_choose();
       return;
@@ -104,11 +116,17 @@
     busy = true;
     error = null;
     try {
-      const approval = await requestApproval(client, businessId, {
-        approverMemberId: approverId,
-        pin,
-        discount: { type: discount.type, value: Number(discount.value) },
-      });
+      const approval = await requestApproval(
+        client,
+        businessId,
+        action
+          ? { approverMemberId: approverId, pin, action: action.kind, orderId: action.orderId }
+          : {
+              approverMemberId: approverId,
+              pin,
+              discount: { type: discount!.type, value: Number(discount!.value) },
+            },
+      );
       pin = '';
       onApproved(approval);
       onOpenChange(false);
@@ -140,7 +158,9 @@
     <Dialog.Header>
       <Dialog.Title>{m.pos_approval_title()}</Dialog.Title>
       <Dialog.Description>
-        {#if discount}
+        {#if action}
+          {action.summary}
+        {:else if discount}
           {m.pos_approval_for({
             discount:
               discount.type === 'percentage'
@@ -151,7 +171,7 @@
       </Dialog.Description>
     </Dialog.Header>
 
-    {#if remote}
+    {#if remote && !action}
       <SegmentedControl
         aria-label={m.pos_approval_how()}
         value={mode}
@@ -169,7 +189,7 @@
       />
     {/if}
 
-    {#if remote && mode === 'remote'}
+    {#if remote && !action && mode === 'remote'}
       <RemoteApproval
         {businessId}
         {discount}

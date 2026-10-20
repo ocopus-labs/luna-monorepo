@@ -2,6 +2,7 @@ import { toServerLocale } from '../i18n/locale';
 import { Logger } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { frontendOrigins, guestOrigin, resolveClientIp } from '../common/utils';
+import { guestDeviceId } from '../common/utils/qr-throttle.util';
 import { runWithCustomerOtpContext } from './customer-otp-context';
 
 /**
@@ -54,10 +55,23 @@ export function createCustomerAuthRequestMiddleware() {
     }
 
     runWithCustomerOtpContext(
-      { ip: resolveClientIp(req), locale: requestGuestLocale(req) },
+      {
+        ip: resolveClientIp(req),
+        locale: requestGuestLocale(req),
+        deviceId: guestDeviceId({
+          cookies: req.cookies ?? cookieJar(req.headers.cookie),
+          headers: req.headers,
+        }),
+      },
       () => next(),
     );
   };
+}
+
+/** `qr_did` from the raw Cookie header (this handler runs before cookie-parser). */
+function cookieJar(header: string | undefined): Record<string, string> {
+  const m = /(?:^|;\s*)qr_did=([A-Za-z0-9_-]{16,64})/.exec(header ?? '');
+  return m ? { qr_did: m[1] } : {};
 }
 
 /** The guest page language this request carries (cookie, then Accept-Language). */

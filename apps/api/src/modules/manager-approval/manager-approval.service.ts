@@ -17,6 +17,7 @@ import type {
 } from './dto';
 import {
   APPROVAL_TTL_MS,
+  NO_DISCOUNT,
   hashPin,
   newApprovalToken,
   verifyPin,
@@ -312,6 +313,15 @@ export class ManagerApprovalService {
     dto: RequestManagerApprovalDto,
     context?: AuditContext,
   ) {
+    const action = dto.action ?? 'discount';
+    // An order action is bound to its order; a discount to its exact value.
+    if (action === 'discount' ? !dto.discount : !dto.orderId) {
+      throw new BadRequestException(
+        action === 'discount'
+          ? 'discount is required'
+          : 'orderId is required for this approval',
+      );
+    }
     const pin = await this.loadApprover(businessId, dto.approverMemberId);
 
     if (dto.orderId) {
@@ -339,9 +349,13 @@ export class ManagerApprovalService {
         approverMemberId: pin.businessUser.id,
         approverUserId: pin.businessUser.userId,
         requestedByUserId,
-        action: 'discount',
-        discountType: dto.discount.type,
-        discountValue: dto.discount.value,
+        action,
+        ...(action === 'discount' && dto.discount
+          ? {
+              discountType: dto.discount.type,
+              discountValue: dto.discount.value,
+            }
+          : NO_DISCOUNT),
         orderId: dto.orderId ?? null,
         tokenHash,
         expiresAt,
@@ -355,8 +369,12 @@ export class ManagerApprovalService {
       approval.id,
       {
         requestedBy: requestedByUserId,
-        discountType: dto.discount.type,
-        discountValue: dto.discount.value,
+        action,
+        ...(action === 'discount' &&
+          dto.discount && {
+            discountType: dto.discount.type,
+            discountValue: dto.discount.value,
+          }),
         ...(dto.orderId && { orderId: dto.orderId }),
       },
       context,

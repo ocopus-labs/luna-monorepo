@@ -295,8 +295,18 @@ const burgerLargeCheese = {
     addOns: [{ id: 'a-cheese', name: 'Cheese', price: 20 }],
   },
 };
-const tea = { menuItemId: 'm-tea', name: 'Masala tea', quantity: 3, basePrice: 45 };
-const cake = { menuItemId: 'm-cake', name: 'Cake', quantity: 1, basePrice: 120 };
+const tea = {
+  menuItemId: 'm-tea',
+  name: 'Masala tea',
+  quantity: 3,
+  basePrice: 45,
+};
+const cake = {
+  menuItemId: 'm-cake',
+  name: 'Cake',
+  quantity: 1,
+  basePrice: 120,
+};
 
 const codeOf = (err: any) => err?.getResponse?.()?.code;
 
@@ -308,14 +318,21 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('BE-02: the online quote is what checkout charges', () => {
   const carts: Array<[string, Record<string, unknown>]> = [
-    ['takeaway, modifiers', { orderType: 'takeaway', items: [burgerLargeCheese] }],
+    [
+      'takeaway, modifiers',
+      { orderType: 'takeaway', items: [burgerLargeCheese] },
+    ],
     [
       'takeaway, mixed tax rates',
       { orderType: 'takeaway', items: [tea, cake, burgerLargeCheese] },
     ],
     [
       'takeaway, fixed coupon',
-      { orderType: 'takeaway', items: [burgerLargeCheese, tea], couponCode: 'save50' },
+      {
+        orderType: 'takeaway',
+        items: [burgerLargeCheese, tea],
+        couponCode: 'save50',
+      },
     ],
     [
       'delivery, zone fee',
@@ -519,7 +536,14 @@ describe('BE-02: line errors are attached to their line', () => {
     const err = await online
       .quote('cafe', {
         orderType: 'takeaway',
-        items: [{ menuItemId: 'm-gone', name: 'Sold out', quantity: 1, basePrice: 90 }],
+        items: [
+          {
+            menuItemId: 'm-gone',
+            name: 'Sold out',
+            quantity: 1,
+            basePrice: 90,
+          },
+        ],
       } as never)
       .catch((e) => e);
     expect(err.getResponse().details).toMatchObject({
@@ -536,7 +560,9 @@ describe('BE-02: line errors are attached to their line', () => {
         items: [
           {
             ...burgerLargeCheese,
-            modifiers: { addOns: [{ id: 'a-made-up', name: 'Gold', price: 0 }] },
+            modifiers: {
+              addOns: [{ id: 'a-made-up', name: 'Gold', price: 0 }],
+            },
           },
         ],
       } as never)
@@ -601,7 +627,9 @@ describe('BE-OO-16/17: storefront brand and sold-out items', () => {
     expect(items.at(-1)).toMatchObject({ id: 'm-gone', isAvailable: false });
     expect(items.filter((i: any) => i.isAvailable)).toHaveLength(3);
     // The catalog's `isVegetarian` reaches the storefront as `isVeg`.
-    expect(items.find((i: any) => i.id === 'm-tea')).toMatchObject({ isVeg: true });
+    expect(items.find((i: any) => i.id === 'm-tea')).toMatchObject({
+      isVeg: true,
+    });
   });
 });
 
@@ -706,7 +734,10 @@ describe('i18n PR 4: the guest menus carry the names in Hindi and Marathi', () =
     (prisma as Record<string, unknown>).menuItemReview = {
       groupBy: jest.fn().mockResolvedValue([]),
     };
-    for (const menu of [await online.getOnlineMenu('cafe'), await qr.getPublicMenu('cafe')]) {
+    for (const menu of [
+      await online.getOnlineMenu('cafe'),
+      await qr.getPublicMenu('cafe'),
+    ]) {
       const cat = menu.categories[0] as any;
       expect(cat.translations).toEqual({ mr: { name: 'मुख्य' } });
       const tea = cat.items.find((i: any) => i.id === 'm-tea');
@@ -716,7 +747,9 @@ describe('i18n PR 4: the guest menus carry the names in Hindi and Marathi', () =
         mr: { name: 'मसाला चहा' },
       });
       // An item without translations has no key at all.
-      expect(cat.items.find((i: any) => i.id !== 'm-tea')).not.toHaveProperty('translations');
+      expect(cat.items.find((i: any) => i.id !== 'm-tea')).not.toHaveProperty(
+        'translations',
+      );
     }
   });
 });

@@ -87,13 +87,13 @@ import {
   type BusinessGateway,
 } from '@ocopus/domain';
 import { v4 as uuidv4 } from 'uuid';
+import { PhoneBurstLimiter } from 'src/lib/qr-abuse';
 import {
   assertBusinessPubliclyUsable,
   assertSameRequest,
   generateOrderNumber,
   idempotencyKeyReused,
   isUniqueViolation,
-  phoneKey,
   requestFingerprint,
 } from 'src/lib/common';
 import {
@@ -698,38 +698,33 @@ export class OnlineOrderService {
   // ==================== Checkout ====================
 
   /**
-   * Per-phone cooldown: max 3 orders per phone per 10 minutes.
-   * Simple in-memory map (cleared on restart, good enough for single-instance).
+   * Per-phone burst cap: 3 orders per phone per 10 minutes at this business,
+   * on the canonical number; only placed orders count. A refusal is 429
+   * `ORDER_PHONE_LIMIT` (QA P2-11), never a bare 400.
    */
-  private phoneOrderTimestamps = new Map<string, number[]>();
-  private static readonly PHONE_COOLDOWN_WINDOW_MS = 10 * 60 * 1000;
-  private static readonly PHONE_COOLDOWN_MAX_ORDERS = 3;
-
-  private checkPhoneCooldown(phone: string, businessId: string): void {
-    // Bucket on the canonical number: keyed on the raw string, "3 orders per 10
-    // minutes" resets by adding a space or dropping the country code.
-    const key = `${businessId}:${phoneKey(phone)}`;
-    const now = Date.now();
-    const cutoff = now - OnlineOrderService.PHONE_COOLDOWN_WINDOW_MS;
-
-    const timestamps = (this.phoneOrderTimestamps.get(key) || []).filter(
-      (t) => t > cutoff,
-    );
-
-    if (timestamps.length >= OnlineOrderService.PHONE_COOLDOWN_MAX_ORDERS) {
-      throw new BadRequestException(
-        'Too many orders from this phone number. Please wait a few minutes.',
-      );
-    }
-
-    timestamps.push(now);
-    this.phoneOrderTimestamps.set(key, timestamps);
-  }
+  private readonly phoneBurst = new PhoneBurstLimiter('online');
 
   async checkout(
     slug: string,
     dto: OnlineOrderCheckoutDto,
     endCustomer?: Record<string, unknown>,
+  ) {
+    // The phone's burst slot is held from the check; a place that fails gives
+    // it back (QA P2-11).
+    const phoneHold: { release?: () => void } = {};
+    try {
+      return await this.doCheckout(slug, dto, endCustomer, phoneHold);
+    } catch (err) {
+      phoneHold.release?.();
+      throw err;
+    }
+  }
+
+  private async doCheckout(
+    slug: string,
+    dto: OnlineOrderCheckoutDto,
+    endCustomer: Record<string, unknown> | undefined,
+    phoneHold: { release?: () => void },
   ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
@@ -812,7 +807,10 @@ export class OnlineOrderService {
     }
 
     // Per-phone spam protection
-    this.checkPhoneCooldown(dto.customerPhone, restaurant.id);
+    phoneHold.release = this.phoneBurst.reserve(
+      restaurant.id,
+      dto.customerPhone,
+    );
 
     // Server-side price validation: the same resolution the quote runs.
     const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
@@ -1072,11 +1070,18 @@ export class OnlineOrderService {
           fingerprint!,
           onlineConfig.estimatedPrepTime,
         );
-        if (replay) return replay;
+        if (replay) {
+          // The winner holds this phone's slot; this request's goes back.
+          phoneHold.release?.();
+          phoneHold.release = undefined;
+          return replay;
+        }
       }
       throw error;
     }
 
+    // The order is written: its burst slot stays counted whatever follows.
+    phoneHold.release = undefined;
     // Emit WebSocket event so POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);
     // Push E2 (an online order needs a manager); after commit, never throws.

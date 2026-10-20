@@ -147,7 +147,12 @@ export const createCustomerAuthConfig = (
           // filter — an uncaught one surfaces as a blank 500. Translating it
           // to Better Auth's APIError is what makes the client see a real 429.
           try {
-            rateLimiter.assertCanSend(to, getCustomerOtpContext()?.ip ?? null);
+            rateLimiter.assertCanSend(
+              to,
+              getCustomerOtpContext()?.ip ?? null,
+              Date.now(),
+              getCustomerOtpContext()?.deviceId ?? null,
+            );
           } catch (err) {
             if (
               err instanceof HttpException &&

@@ -502,6 +502,16 @@ export class UpdateOrderStatusDto {
   @IsOptional()
   @IsBoolean()
   closeUnpaid?: boolean;
+  /**
+   * QA P1-7: below MANAGER, a manager's approval for this action on this
+   * order (`POST /business/:businessId/manager-approvals` with
+   * `action: 'cancel_order'` and the `orderId`). Single use, two minutes. Without it
+   * the request is refused with 403 `MANAGER_APPROVAL_REQUIRED`.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  managerApprovalToken?: string;
 }
 
 export class ApplyDiscountDto {
@@ -560,6 +570,16 @@ export class UpdateItemQuantityDto {
   @IsOptional()
   @IsBoolean()
   stockOverride?: boolean;
+  /**
+   * QA P1-7: below MANAGER, a manager's approval for this action on this
+   * order (`POST /business/:businessId/manager-approvals` with
+   * `action: 'void_after_kot'` and the `orderId`). Single use, two minutes. Without it
+   * the request is refused with 403 `MANAGER_APPROVAL_REQUIRED`.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  managerApprovalToken?: string;
 }
 
 export class CancelItemDto {
@@ -575,6 +595,17 @@ export class CancelItemDto {
   @IsString()
   @MaxLength(200)
   note?: string;
+
+  /**
+   * QA P1-7: below MANAGER, a manager's approval for this action on this
+   * order (`POST /business/:businessId/manager-approvals` with
+   * `action: 'void_after_kot'` and the `orderId`). Single use, two minutes. Without it
+   * the request is refused with 403 `MANAGER_APPROVAL_REQUIRED`.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  managerApprovalToken?: string;
 }
 
 export class TransferOrderDto {
@@ -595,6 +626,19 @@ export class SplitOrderDto {
 
   @IsString()
   targetTableId: string;
+}
+
+/** `POST …/orders/:orderId/accept` (body optional). */
+export class AcceptOrderDto {
+  /**
+   * QA P2-12: "ready in N minutes" (1–240). Sets the order's
+   * `estimatedCompletionTime`; the guest tracker shows "Ready by 8:40 pm".
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(240)
+  estimatedMinutes?: number;
 }
 
 /** `POST …/orders/:orderId/reject`. */

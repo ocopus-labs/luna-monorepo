@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    ApiError,
     cancelItem,
     setItemQuantity,
     setItemStatus,
@@ -32,6 +33,7 @@
   import ItemThumb from '$lib/catalog/ItemThumb.svelte';
   import { m } from '@ocopus/i18n/messages';
   import { cancelReasonLabel } from '$lib/i18n/labels';
+  import ApprovalDialog from '$lib/pos/ApprovalDialog.svelte';
 
   /**
    * The order's lines with their kitchen state (orders-kds-brief §8.1; R04;
@@ -51,6 +53,8 @@
     canEdit: boolean;
     /** Paid order and the caller is STAFF: edits need a manager (ORD-FR-39). */
     lockedForStaff: boolean;
+    /** The caller may ask a manager to approve on this screen (QA P1-7). */
+    canAskManager?: boolean;
     onChanged: () => void;
     /** Menu item id → its current photo, from the cached menu (decoration only). */
     images?: ReadonlyMap<string, string | null>;
@@ -62,6 +66,7 @@
     canItemStatus,
     canEdit,
     lockedForStaff,
+    canAskManager = false,
     onChanged,
     images = new Map(),
   }: Props = $props();
@@ -76,6 +81,38 @@
   let cancelReason = $state<OrderItemCancelReason>('customer_changed_mind');
   let cancelOpen = $state(false);
   let cancelBusy = $state(false);
+
+  /**
+   * QA P1-7: the server refused with `MANAGER_APPROVAL_REQUIRED` (STAFF
+   * voiding or lowering a line the kitchen has). A manager approves with
+   * their PIN on this screen and the same change is sent again with the
+   * single-use token.
+   */
+  let approval = $state<{
+    summary: string;
+    lineName: string;
+    retry: (token: string) => Promise<unknown>;
+    done: () => void;
+  } | null>(null);
+  let approvalOpen = $state(false);
+  const needsManager = (e: unknown) =>
+    canAskManager && e instanceof ApiError && e.code === 'MANAGER_APPROVAL_REQUIRED';
+
+  async function approved(token: string) {
+    const a = approval;
+    if (!a) return;
+    try {
+      await a.retry(token);
+      a.done();
+    } catch (e) {
+      toast.error(m.orders_line_couldnt_change({ name: a.lineName }), {
+        description: classifyWrite(e).message,
+      });
+    } finally {
+      approval = null;
+      onChanged();
+    }
+  }
 
   const kitchen = $derived(['active', 'preparing', 'ready'].includes(order.status));
   const editable = $derived(canEdit && kitchen && !lockedForStaff);
@@ -102,6 +139,16 @@
     try {
       await setItemQuantity(client, businessId, order.id, line.id, q);
     } catch (e) {
+      if (needsManager(e)) {
+        approval = {
+          summary: m.pos_approval_for_reduce({ item: line.name, count: q }),
+          lineName: line.name,
+          retry: (token) => setItemQuantity(client, businessId, order.id, line.id, q, token),
+          done: () => undefined,
+        };
+        approvalOpen = true;
+        return;
+      }
       toast.error(m.orders_line_couldnt_change({ name: line.name }), {
         description: classifyWrite(e).message,
       });
@@ -121,6 +168,21 @@
       selected = null;
     } catch (e) {
       cancelOpen = false;
+      if (needsManager(e)) {
+        const line = cancelling;
+        const reason = cancelReason;
+        approval = {
+          summary: m.pos_approval_for_void({ item: line.name }),
+          lineName: line.name,
+          retry: (token) => cancelItem(client, businessId, order.id, line.id, reason, undefined, token),
+          done: () => {
+            toast.success(m.orders_line_cancelled_toast({ name: line.name }));
+            selected = null;
+          },
+        };
+        approvalOpen = true;
+        return;
+      }
       toast.error(m.orders_line_couldnt_cancel({ name: cancelling.name }), {
         description: classifyWrite(e).message,
       });
@@ -297,3 +359,15 @@
     onChange={(v) => (cancelReason = v as OrderItemCancelReason)}
   />
 </ConfirmDialog>
+
+<ApprovalDialog
+  open={approvalOpen}
+  {businessId}
+  discount={null}
+  action={approval ? { kind: 'void_after_kot', orderId: order.id, summary: approval.summary } : null}
+  currency={order.currency}
+  onApproved={(a) => void approved(a.token)}
+  onOpenChange={(o) => {
+    approvalOpen = o;
+  }}
+/>

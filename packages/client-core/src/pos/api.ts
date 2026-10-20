@@ -742,7 +742,12 @@ export async function requestApproval(
   body: {
     approverMemberId: string;
     pin: string;
-    discount: { type: 'fixed' | 'percentage'; value: number };
+    /** QA P1-7: what is approved; `discount` when omitted. */
+    action?: 'discount' | 'void_after_kot' | 'cancel_order';
+    /** Required for `discount`. */
+    discount?: { type: 'fixed' | 'percentage'; value: number };
+    /** Required for an order action: the token is for that order only. */
+    orderId?: string;
   },
 ): Promise<Approval> {
   const raw = await unwrap(

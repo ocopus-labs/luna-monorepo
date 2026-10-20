@@ -97,6 +97,7 @@
     selfOrderEnabled: boolean;
     qrRequireSeated: boolean;
     qrTablePin: boolean;
+    qrSkipApprovalAfterAccept: boolean;
     serviceRequestsEnabled: boolean;
   }
   // Table QR is paid at the end (qr-ordering-simple-brief): the two prepay
@@ -110,6 +111,7 @@
               selfOrderEnabled: qrQuery.data.selfOrderEnabled,
               qrRequireSeated: qrQuery.data.qrRequireSeated,
               qrTablePin: qrQuery.data.qrTablePin,
+              qrSkipApprovalAfterAccept: qrQuery.data.qrSkipApprovalAfterAccept,
               serviceRequestsEnabled: qrQuery.data.serviceRequestsEnabled,
             }
           : null,
@@ -120,6 +122,7 @@
           selfOrderEnabled: d.selfOrderEnabled,
           qrRequireSeated: d.qrRequireSeated,
           qrTablePin: d.qrTablePin,
+          qrSkipApprovalAfterAccept: d.qrSkipApprovalAfterAccept,
           serviceRequestsEnabled: d.serviceRequestsEnabled,
           expectedVersion: qrQuery.data?.version ?? 0,
         });
@@ -128,6 +131,7 @@
           selfOrderEnabled: saved.selfOrderEnabled,
           qrRequireSeated: saved.qrRequireSeated,
           qrTablePin: saved.qrTablePin,
+          qrSkipApprovalAfterAccept: saved.qrSkipApprovalAfterAccept,
           serviceRequestsEnabled: saved.serviceRequestsEnabled,
         };
       },
@@ -306,6 +310,13 @@
         m.settings_pay_qr_pin_desc(),
         qr.draft.qrTablePin,
         (v) => (qr.draft!.qrTablePin = v),
+        !qr.editable,
+      )}
+      {@render toggle(
+        m.settings_pay_qr_skip_approval(),
+        m.settings_pay_qr_skip_approval_desc(),
+        qr.draft.qrSkipApprovalAfterAccept,
+        (v) => (qr.draft!.qrSkipApprovalAfterAccept = v),
         !qr.editable,
       )}
       {@render toggle(

@@ -1,6 +1,17 @@
 {
   "components": {
     "schemas": {
+      "AcceptOrderDto": {
+        "properties": {
+          "estimatedMinutes": {
+            "description": "QA P2-12: \"ready in N minutes\" (1–240). Sets the order's\n`estimatedCompletionTime`; the guest tracker shows \"Ready by 8:40 pm\".",
+            "maximum": 240,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "AccountBillingResponseDto": {
         "properties": {
           "businesses": {
@@ -7647,6 +7658,11 @@
       },
       "CancelItemDto": {
         "properties": {
+          "managerApprovalToken": {
+            "description": "QA P1-7: below MANAGER, a manager's approval for this action on this\norder (`POST /business/:businessId/manager-approvals` with\n`action: 'void_after_kot'` and the `orderId`). Single use, two minutes. Without it\nthe request is refused with 403 `MANAGER_APPROVAL_REQUIRED`.",
+            "maxLength": 200,
+            "type": "string"
+          },
           "note": {
             "maxLength": 200,
             "type": "string"
@@ -23857,6 +23873,10 @@
           "qrRequireSeated": {
             "type": "boolean"
           },
+          "qrSkipApprovalAfterAccept": {
+            "description": "QA P2-10: later rounds from an accepted table skip approval (default true).",
+            "type": "boolean"
+          },
           "qrTablePin": {
             "type": "boolean"
           },
@@ -23876,6 +23896,7 @@
           "selfOrderEnabled",
           "qrRequireSeated",
           "qrTablePin",
+          "qrSkipApprovalAfterAccept",
           "serviceRequestsEnabled",
           "version"
         ],
@@ -29469,6 +29490,15 @@
       },
       "RequestManagerApprovalDto": {
         "properties": {
+          "action": {
+            "description": "What is approved (QA P1-7): `discount` (the default), `void_after_kot`\n(cancel a line the kitchen already has) or `cancel_order` (cancel an\norder the kitchen has or that has a payment). An order action needs\n`orderId`; the token is valid for that action on that order only.",
+            "enum": [
+              "discount",
+              "void_after_kot",
+              "cancel_order"
+            ],
+            "type": "string"
+          },
           "approverMemberId": {
             "description": "The approving manager's membership id (from `GET …/manager-pin/approvers`).",
             "type": "string"
@@ -29479,10 +29509,10 @@
                 "$ref": "#/components/schemas/ManagerApprovalDiscountDto"
               }
             ],
-            "description": "The exact discount being approved; the token is valid for it only."
+            "description": "The exact discount being approved; the token is valid for it only. Required for `discount`."
           },
           "orderId": {
-            "description": "Bind the approval to an existing order (apply-discount); omit for a new order.",
+            "description": "Bind the approval to an existing order (apply-discount); omit for a new order. Required for an order action.",
             "type": "string"
           },
           "pin": {
@@ -29492,8 +29522,7 @@
         },
         "required": [
           "approverMemberId",
-          "pin",
-          "discount"
+          "pin"
         ],
         "type": "object"
       },
@@ -37641,6 +37670,11 @@
           "itemId": {
             "type": "string"
           },
+          "managerApprovalToken": {
+            "description": "QA P1-7: below MANAGER, a manager's approval for this action on this\norder (`POST /business/:businessId/manager-approvals` with\n`action: 'void_after_kot'` and the `orderId`). Single use, two minutes. Without it\nthe request is refused with 403 `MANAGER_APPROVAL_REQUIRED`.",
+            "maxLength": 200,
+            "type": "string"
+          },
           "quantity": {
             "maximum": 999,
             "minimum": 1,
@@ -38121,6 +38155,11 @@
             "description": "QA P0-1: \"kitchen done\" and \"closed\" are different. `completed` closes\nthe order (and frees its table) when nothing is left to pay. With money\nstill due it closes only with `closeUnpaid: true` from a MANAGER or\nabove (403 `ORDER_CLOSE_UNPAID_REQUIRES_MANAGER` otherwise); without the\nflag it means \"the food is out\" (an older KDS sends `completed`): the\norder moves to `serving` and stays open and payable, or, already\n`serving`, is refused with 409 `ORDER_UNPAID`.",
             "type": "boolean"
           },
+          "managerApprovalToken": {
+            "description": "QA P1-7: below MANAGER, a manager's approval for this action on this\norder (`POST /business/:businessId/manager-approvals` with\n`action: 'cancel_order'` and the `orderId`). Single use, two minutes. Without it\nthe request is refused with 403 `MANAGER_APPROVAL_REQUIRED`.",
+            "maxLength": 200,
+            "type": "string"
+          },
           "reason": {
             "maxLength": 1000,
             "type": "string"
@@ -38152,6 +38191,10 @@
           },
           "qrRequireSeated": {
             "description": "BE-OO-25: QR place only while the table is seated. Default false.",
+            "type": "boolean"
+          },
+          "qrSkipApprovalAfterAccept": {
+            "description": "QA P2-10: later QR rounds from a table staff already accepted skip the\napproval queue. Default true.",
             "type": "boolean"
           },
           "qrTablePin": {
@@ -59812,6 +59855,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptOrderDto"
+              }
+            }
+          },
+          "required": false
+        },
         "responses": {
           "201": {
             "content": {
@@ -69803,7 +69856,7 @@
             "description": ""
           }
         },
-        "summary": "Place a QR table order. Device: the `qr_did` cookie (set here when\nabsent) or the `x-device-id` header. QR anti-abuse refusals: 409\n`TABLE_NOT_SEATED` (BE-OO-25), 400 `TABLE_PIN_REQUIRED` / 400\n`TABLE_PIN_INVALID` / 429 `TABLE_PIN_LOCKED` (BE-OO-26), 409\n`TABLE_PENDING_LIMIT`, 429 `QR_DEVICE_LIMIT` / `QR_PHONE_LIMIT`\n(BE-OO-27), 403 `QR_ORDERING_BLOCKED`, 409 `TABLE_QR_PAUSED` (BE-OO-29).\nThe order waits for staff to accept it; the guest pays at the end\n(qr-ordering-simple-brief).",
+        "summary": "Place a QR table order. Device: the `qr_did` cookie (set here when\nabsent) or the `x-device-id` header. QR anti-abuse refusals: 409\n`TABLE_NOT_SEATED` (BE-OO-25), 400 `TABLE_PIN_REQUIRED` / 400\n`TABLE_PIN_INVALID` / 429 `TABLE_PIN_LOCKED` (BE-OO-26), 409\n`TABLE_PENDING_LIMIT`, 429 `QR_DEVICE_LIMIT` / `QR_PHONE_LIMIT`\n(BE-OO-27), 403 `QR_ORDERING_BLOCKED`, 409 `TABLE_QR_PAUSED` (BE-OO-29).\nThe order waits for staff to accept it, unless staff already accepted\nthis table's party (QA P2-10, `ordering.qrSkipApprovalAfterAccept`);\nthe guest pays at the end (qr-ordering-simple-brief).\n\nThrottled per guest device (3 / 10 s) with a per-IP ceiling (60 / min,\n400 / h) so diners on one Wi-Fi don't block each other (QA P0-2,\n`GUEST_THROTTLE`); the table, device and phone caps above do the rest.",
         "tags": [
           "CustomerOrder"
         ]

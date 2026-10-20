@@ -171,3 +171,62 @@ export async function consumeManagerApproval(
   if (used.count !== 1) throw expired();
   return grant;
 }
+
+/**
+ * A token for an order action (QA P1-7: `void_after_kot`, `cancel_order`):
+ * bound to the business, the cashier it was issued to, the action and the
+ * order. Stored with the discount columns set to `none` / 0 (they are NOT
+ * NULL; a discount token can never match an action token or the reverse).
+ */
+export interface OrderActionApprovalRequest {
+  restaurantId: string;
+  token: string;
+  requestedByUserId: string;
+  action: 'void_after_kot' | 'cancel_order';
+  orderId: string;
+}
+
+/** The discount columns of a non-discount approval row. */
+export const NO_DISCOUNT = { discountType: 'none', discountValue: 0 } as const;
+
+/**
+ * Use an order-action approval once, inside the transaction that does the
+ * action (a rolled-back void leaves it unused). 403
+ * `MANAGER_APPROVAL_EXPIRED` for a token that is unknown, used, expired,
+ * another cashier's, for another action or for another order.
+ */
+export async function consumeOrderActionApproval(
+  db: ApprovalClient,
+  req: OrderActionApprovalRequest,
+  now: Date = new Date(),
+): Promise<ApprovalGrant> {
+  const row = await db.managerApproval.findUnique({
+    where: { tokenHash: hashApprovalToken(req.token) },
+  });
+  if (
+    !row ||
+    row.restaurantId !== req.restaurantId ||
+    row.requestedByUserId !== req.requestedByUserId ||
+    row.action !== req.action ||
+    row.orderId !== req.orderId ||
+    row.usedAt !== null ||
+    row.expiresAt <= now
+  ) {
+    throw expired();
+  }
+  const used = await db.managerApproval.updateMany({
+    where: {
+      id: row.id,
+      restaurantId: req.restaurantId,
+      usedAt: null,
+      expiresAt: { gt: now },
+    },
+    data: { usedAt: now, usedOnOrderId: req.orderId },
+  });
+  if (used.count !== 1) throw expired();
+  return {
+    id: row.id,
+    approverUserId: row.approverUserId,
+    approverMemberId: row.approverMemberId,
+  };
+}

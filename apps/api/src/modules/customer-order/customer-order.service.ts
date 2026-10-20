@@ -100,6 +100,7 @@ import {
 import { selfOrderDisabled } from './online-order-rules';
 import { unpaidOrderExpiresAt } from './online-order-expiry.service';
 import {
+  PhoneBurstLimiter,
   getQrCounterStore,
   qrAbuseHash,
   qrPhoneHash,
@@ -115,6 +116,7 @@ import {
   countQrOrder,
   isTableSeated,
   pinStillRequired,
+  tableHasAcceptedParty,
   tableNotSeated,
 } from './qr-order-guard';
 import { ORDER_TABLE_INCLUDE } from 'src/lib/tables/table-projection';
@@ -563,31 +565,11 @@ export class CustomerOrderService {
   }
 
   /**
-   * Per-phone cooldown: max 3 orders per phone per 10 minutes.
-   * Simple in-memory map (cleared on restart, good enough for single-instance).
+   * Per-phone burst cap: 3 orders per phone per 10 minutes at this business,
+   * on the canonical number; only placed orders count. A refusal is 429
+   * `QR_PHONE_LIMIT` (QA P2-11), never a bare 400.
    */
-  private phoneOrderTimestamps = new Map<string, number[]>();
-  private static readonly PHONE_COOLDOWN_WINDOW_MS = 10 * 60 * 1000; // 10 min
-  private static readonly PHONE_COOLDOWN_MAX_ORDERS = 3;
-
-  private checkPhoneCooldown(phone: string, businessId: string): void {
-    const key = `${businessId}:${phone}`;
-    const now = Date.now();
-    const cutoff = now - CustomerOrderService.PHONE_COOLDOWN_WINDOW_MS;
-
-    const timestamps = (this.phoneOrderTimestamps.get(key) || []).filter(
-      (t) => t > cutoff,
-    );
-
-    if (timestamps.length >= CustomerOrderService.PHONE_COOLDOWN_MAX_ORDERS) {
-      throw new BadRequestException(
-        'Too many orders from this phone number. Please wait a few minutes.',
-      );
-    }
-
-    timestamps.push(now);
-    this.phoneOrderTimestamps.set(key, timestamps);
-  }
+  private readonly phoneBurst = new PhoneBurstLimiter('qr');
 
   /**
    * The QR cart priced exactly as `placeCustomerOrder` will price it (BE-02):
@@ -656,6 +638,23 @@ export class CustomerOrderService {
     dto: CustomerPlaceOrderDto,
     device: QrDevice = mintDevice(),
   ) {
+    // The phone's burst slot is held from the check; a place that fails gives
+    // it back (QA P2-11).
+    const phoneHold: { release?: () => void } = {};
+    try {
+      return await this.doPlaceCustomerOrder(slug, dto, device, phoneHold);
+    } catch (err) {
+      phoneHold.release?.();
+      throw err;
+    }
+  }
+
+  private async doPlaceCustomerOrder(
+    slug: string,
+    dto: CustomerPlaceOrderDto,
+    device: QrDevice,
+    phoneHold: { release?: () => void },
+  ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
       select: {
@@ -703,7 +702,10 @@ export class CustomerOrderService {
     }
 
     // Per-phone spam protection
-    this.checkPhoneCooldown(dto.customerPhone, restaurant.id);
+    phoneHold.release = this.phoneBurst.reserve(
+      restaurant.id,
+      dto.customerPhone,
+    );
 
     // Validate table exists
     const table = await this.prisma.table.findUnique({
@@ -752,6 +754,11 @@ export class CustomerOrderService {
       deviceHash,
       phoneHash,
     });
+    // QA P2-10: staff already accepted this table's party, so a later
+    // round goes straight to the kitchen (the caps above still applied).
+    const acceptedParty =
+      ordering.qrSkipApprovalAfterAccept &&
+      (await tableHasAcceptedParty(this.prisma, restaurant.id, table));
 
     // ── Server-side price validation ──
     // The same resolution the QR quote runs: menu prices, never the client's.
@@ -911,11 +918,18 @@ export class CustomerOrderService {
           idempotencyKey,
           fingerprint!,
         );
-        if (replay) return replay;
+        if (replay) {
+          // The winner holds this phone's slot; this request's goes back.
+          phoneHold.release?.();
+          phoneHold.release = undefined;
+          return replay;
+        }
       }
       throw error;
     }
 
+    // The order is written: its burst slot stays counted whatever follows.
+    phoneHold.release = undefined;
     // BE-OO-27: the order counts against its device and phone caps.
     await countQrOrder(qrStore, {
       restaurantId: restaurant.id,
@@ -925,8 +939,35 @@ export class CustomerOrderService {
 
     // Emit WebSocket event — POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);
+    // QA P2-10: a later round from an accepted table is accepted at once,
+    // through the same accept as staff use (stock, events, KOT), unless
+    // staff rejected this device lately. If that fails (staff decided it in
+    // the meantime, or the table can't take it) it waits for staff instead.
+    let autoAccepted = false;
+    if (
+      acceptedParty &&
+      this.orderService &&
+      !riskFlags.includes('repeatRejectedDevice')
+    ) {
+      try {
+        const accepted = await this.orderService.autoAcceptQrRound(
+          restaurant.id,
+          order.id,
+        );
+        if (accepted?.order) {
+          order = accepted.order as typeof order;
+          autoAccepted = true;
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Auto-accept of QR round ${order.id} failed: ${(err as Error).message}`,
+        );
+      }
+    }
     // Push E1/E2 to whoever can accept it (after commit; never throws).
-    emitOrderAwaitingApproval(this.events, restaurant.id, order.id);
+    if (!autoAccepted) {
+      emitOrderAwaitingApproval(this.events, restaurant.id, order.id);
+    }
 
     return {
       order: {

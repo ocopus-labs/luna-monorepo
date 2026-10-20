@@ -121,11 +121,9 @@ function world(
       }),
     },
     menuItem: {
-      findFirst: jest
-        .fn()
-        .mockResolvedValue({
-          categories: { items: opts.menuItems ?? [MENU_ITEM] },
-        }),
+      findFirst: jest.fn().mockResolvedValue({
+        categories: { items: opts.menuItems ?? [MENU_ITEM] },
+      }),
     },
     customer: {
       findFirst: jest.fn().mockResolvedValue({ id: 'cust-1' }),
@@ -188,7 +186,16 @@ function world(
     undefined,
     events as never,
   );
-  return { store, insertOrder, usage, gateway, online, qr, credentials, events };
+  return {
+    store,
+    insertOrder,
+    usage,
+    gateway,
+    online,
+    qr,
+    credentials,
+    events,
+  };
 }
 
 const onlineBody = (quantity = 1) =>
@@ -613,7 +620,9 @@ describe('tracking token column (indexed guest lookup)', () => {
       expect.objectContaining({ orderId: placed.order.id }),
     );
     // Ids only: the push path never receives the cart, customer or total.
-    const payload = events.emit.mock.calls.find((c) => c[0] === 'order.awaiting_approval')?.[1];
+    const payload = events.emit.mock.calls.find(
+      (c) => c[0] === 'order.awaiting_approval',
+    )?.[1];
     expect(Object.keys(payload).sort()).toEqual(['businessId', 'orderId']);
   });
 
@@ -706,7 +715,9 @@ describe('push: order.awaiting_approval (NAT-02 review)', () => {
     events.emit.mockImplementation(() => {
       throw new Error('listener blew up');
     });
-    await expect(qr.placeCustomerOrder('shop', qrBody())).resolves.toMatchObject({
+    await expect(
+      qr.placeCustomerOrder('shop', qrBody()),
+    ).resolves.toMatchObject({
       order: expect.objectContaining({ status: 'pending_approval' }),
     });
     await expect(online.checkout('shop', onlineBody())).resolves.toMatchObject({
@@ -760,8 +771,14 @@ describe('guest checkout language and translated names (i18n PR 4)', () => {
 
   it('keeps the checkout language on the order and the names on the line, prices unchanged', async () => {
     const { online, qr, store } = world({ menuItems: [translated] });
-    await online.checkout('shop', { ...(onlineBody() as object), locale: 'mr' } as never);
-    await qr.placeCustomerOrder('shop', { ...(qrBody() as object), locale: 'hi' } as never);
+    await online.checkout('shop', {
+      ...(onlineBody() as object),
+      locale: 'mr',
+    } as never);
+    await qr.placeCustomerOrder('shop', {
+      ...(qrBody() as object),
+      locale: 'hi',
+    } as never);
     const [onlineRow, qrRow] = store.orders as any[];
     expect(onlineRow.customerInfo).toMatchObject({ locale: 'mr' });
     expect(qrRow.customerInfo).toMatchObject({ locale: 'hi' });
@@ -778,10 +795,19 @@ describe('guest checkout language and translated names (i18n PR 4)', () => {
 
   it('a retry in another language replays the same order (the language is not fingerprinted)', async () => {
     const { online, qr, store } = world();
-    const first = await online.checkout('shop', { ...(onlineBody() as object), locale: 'en' } as never);
-    const retry = await online.checkout('shop', { ...(onlineBody() as object), locale: 'mr' } as never);
+    const first = await online.checkout('shop', {
+      ...(onlineBody() as object),
+      locale: 'en',
+    } as never);
+    const retry = await online.checkout('shop', {
+      ...(onlineBody() as object),
+      locale: 'mr',
+    } as never);
     expect(retry.order.id).toBe(first.order.id);
-    const q1 = await qr.placeCustomerOrder('shop', { ...(qrBody() as object), locale: 'hi' } as never);
+    const q1 = await qr.placeCustomerOrder('shop', {
+      ...(qrBody() as object),
+      locale: 'hi',
+    } as never);
     const q2 = await qr.placeCustomerOrder('shop', qrBody());
     expect(q2.order.id).toBe(q1.order.id);
     expect(store.orders).toHaveLength(2);
@@ -791,6 +817,8 @@ describe('guest checkout language and translated names (i18n PR 4)', () => {
     const { online, store } = world();
     await online.checkout('shop', onlineBody());
     expect((store.orders[0] as any).customerInfo).not.toHaveProperty('locale');
-    expect((store.orders[0] as any).items[0]).not.toHaveProperty('translations');
+    expect((store.orders[0] as any).items[0]).not.toHaveProperty(
+      'translations',
+    );
   });
 });

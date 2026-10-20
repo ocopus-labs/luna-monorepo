@@ -5,7 +5,9 @@
     ORDER_ITEM_CANCEL_REASONS,
     ORDER_ITEM_CANCEL_REASON_LABELS,
     getRoleRank,
+    cancelNeedsApproval,
     offlineDiscountVerdict,
+    voidNeedsApproval,
     USER_ROLES,
     type LocalOrder,
     type OfflineApproval,
@@ -157,7 +159,13 @@
   const voidLabel = $derived(
     `${ORDER_ITEM_CANCEL_REASON_LABELS[voidReason] ?? voidReason}${voidNote.trim() ? `: ${voidNote.trim()}` : ''}`,
   );
-  const voidNeedsManager = $derived(!!voiding && kitchenKnows(voiding) && !caps?.voidAfterKot);
+  // One rule with the online till and the API (QA P1-7, `@ocopus/domain`).
+  const voidNeedsManager = $derived(
+    voidNeedsApproval({
+      sentToKitchen: !!voiding && kitchenKnows(voiding),
+      mayVoidAfterKot: caps?.voidAfterKot === true,
+    }),
+  );
   const doVoid = (approval?: OfflineApproval) =>
     run('void the line', m.offline_fail_void, async () => {
       const line = voiding;
@@ -366,7 +374,7 @@
     });
   let cancelling = $state(false);
   let cancelReason = $state('');
-  const cancelNeedsManager = $derived((sentToKitchen || paid) && !isManager);
+  const cancelNeedsManager = $derived(cancelNeedsApproval({ sentToKitchen, paid, isManager }));
   const doCancel = (approval?: OfflineApproval) =>
     run('cancel the order', m.offline_fail_cancel, async () => {
       if (!current || !cancelReason.trim()) return;

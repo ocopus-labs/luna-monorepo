@@ -1,5 +1,7 @@
 import {
   IsEnum,
+  IsIn,
+  ValidateIf,
   IsNumber,
   IsOptional,
   IsString,
@@ -9,7 +11,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ORDER_DISCOUNT_TYPES } from '@ocopus/domain';
+import { MANAGER_APPROVAL_ACTIONS, ORDER_DISCOUNT_TYPES } from '@ocopus/domain';
 
 // Verifying accepts 4 to 8 digits (PINs set before BE-TEAM-28 may be
 // longer); a new PIN is 4 to 6 (`PIN_PATTERN` in @ocopus/domain). Literal
@@ -50,13 +52,27 @@ export class RequestManagerApprovalDto {
   @Matches(/^\d{4,8}$/, { message: PIN_MESSAGE })
   pin: string;
 
-  /** The exact discount being approved; the token is valid for it only. */
+  /**
+   * What is approved (QA P1-7): `discount` (the default), `void_after_kot`
+   * (cancel a line the kitchen already has) or `cancel_order` (cancel an
+   * order the kitchen has or that has a payment). An order action needs
+   * `orderId`; the token is valid for that action on that order only.
+   */
+  @IsOptional()
+  @IsIn(MANAGER_APPROVAL_ACTIONS)
+  action?: 'discount' | 'void_after_kot' | 'cancel_order';
+
+  /** The exact discount being approved; the token is valid for it only. Required for `discount`. */
+  @ValidateIf((o: { action?: string }) => !o.action || o.action === 'discount')
   @ValidateNested()
   @Type(() => ManagerApprovalDiscountDto)
-  discount: ManagerApprovalDiscountDto;
+  discount?: ManagerApprovalDiscountDto;
 
-  /** Bind the approval to an existing order (apply-discount); omit for a new order. */
-  @IsOptional()
+  /** Bind the approval to an existing order (apply-discount); omit for a new order. Required for an order action. */
+  @ValidateIf(
+    (o: { action?: string; orderId?: unknown }) =>
+      (!!o.action && o.action !== 'discount') || o.orderId !== undefined,
+  )
   @IsString()
   orderId?: string;
 }

@@ -786,7 +786,13 @@ export const ERROR_CODES = {
     httpStatus: 403,
     area: 'orders',
     description:
-      'The managerApprovalToken is expired, already used, issued to another cashier, or for a different discount.',
+      'The managerApprovalToken is expired, already used, issued to another cashier, or for a different discount, action or order.',
+  },
+  MANAGER_APPROVAL_REQUIRED: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'Below MANAGER, voiding a line the kitchen already has (`details.action: void_after_kot`) or cancelling an order the kitchen has or that has a payment (`cancel_order`) needs a manager’s approval (QA P1-7, `orderActionApproval`). Get a token from `POST …/manager-approvals` with that `action` and the `orderId`, then resend with `managerApprovalToken`.',
   },
   MANAGER_APPROVAL_REQUEST_NOT_FOUND: {
     httpStatus: 404,
@@ -1127,13 +1133,19 @@ export const ERROR_CODES = {
     httpStatus: 429,
     area: 'rate-limit',
     description:
-      'This device has placed too many QR orders at this business in the last hour (BE-OO-27).',
+      'This device has placed too many QR orders at this business in the last hour (6; BE-OO-27).',
   },
   QR_PHONE_LIMIT: {
     httpStatus: 429,
     area: 'rate-limit',
     description:
-      'This phone number has placed too many QR orders at this business in the last hour (BE-OO-27).',
+      'This phone number has placed too many QR orders at this business: 3 in 10 minutes or 6 in an hour (BE-OO-27, QA P2-11). `Retry-After` says when to try again.',
+  },
+  ORDER_PHONE_LIMIT: {
+    httpStatus: 429,
+    area: 'rate-limit',
+    description:
+      'Online checkout: this phone number placed 3 orders at this business in the last 10 minutes (QA P2-11). `Retry-After` says when to try again.',
   },
   QR_ORDERING_BLOCKED: {
     httpStatus: 403,

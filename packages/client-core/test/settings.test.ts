@@ -241,9 +241,15 @@ describe('settings parsers', () => {
       selfOrderEnabled: true,
       qrRequireSeated: false,
       qrTablePin: false,
+      // QA P2-10: later rounds from an accepted table skip approval by default.
+      qrSkipApprovalAfterAccept: true,
       serviceRequestsEnabled: true,
       version: 0,
     });
+    expect(
+      parseQrOrderingSettings({ settings: { qrSkipApprovalAfterAccept: false } })
+        .qrSkipApprovalAfterAccept,
+    ).toBe(false);
     expect(
       parseQrOrderingSettings({ settings: { serviceRequestsEnabled: false } })
         .serviceRequestsEnabled,

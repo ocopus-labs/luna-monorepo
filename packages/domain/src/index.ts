@@ -50,6 +50,7 @@ export * from './canonical';
 export * from './offline-grant';
 export * from './offline-commands';
 export * from './offline-approval';
+export * from './order-approval';
 export * from './offline-reducer';
 export * from './pricing';
 export * from './offline-clock';
