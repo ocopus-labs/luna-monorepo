@@ -296,6 +296,8 @@ Table manager_approvals {
   discountType String [not null]
   discountValue Decimal [not null]
   orderId String
+  itemId String [note: 'A `void_after_kot` token\'s line (the order item id): it voids that line
+only. Null for a discount or `cancel_order` token.']
   tokenHash String [unique, not null]
   expiresAt DateTime [not null]
   usedAt DateTime

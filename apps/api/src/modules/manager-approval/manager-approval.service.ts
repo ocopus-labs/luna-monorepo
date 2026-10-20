@@ -322,14 +322,30 @@ export class ManagerApprovalService {
           : 'orderId is required for this approval',
       );
     }
+    // A void is approved for one line; nothing else names a line.
+    if ((action === 'void_after_kot') !== !!dto.itemId) {
+      throw new BadRequestException(
+        action === 'void_after_kot'
+          ? 'itemId is required for this approval'
+          : 'itemId is only for a void',
+      );
+    }
     const pin = await this.loadApprover(businessId, dto.approverMemberId);
 
     if (dto.orderId) {
       const order = await this.prisma.order.findFirst({
         where: { id: dto.orderId, restaurantId: businessId },
-        select: { id: true },
+        select: { id: true, items: true },
       });
       if (!order) throw new NotFoundException('Order not found');
+      if (
+        dto.itemId &&
+        !((order.items ?? []) as unknown as Array<{ id?: string }>).some(
+          (i) => i?.id === dto.itemId,
+        )
+      ) {
+        throw new NotFoundException('Order item not found');
+      }
     }
 
     await this.confirmPin(
@@ -357,6 +373,7 @@ export class ManagerApprovalService {
             }
           : NO_DISCOUNT),
         orderId: dto.orderId ?? null,
+        itemId: dto.itemId ?? null,
         tokenHash,
         expiresAt,
       },
@@ -376,6 +393,7 @@ export class ManagerApprovalService {
             discountValue: dto.discount.value,
           }),
         ...(dto.orderId && { orderId: dto.orderId }),
+        ...(dto.itemId && { itemId: dto.itemId }),
       },
       context,
     );

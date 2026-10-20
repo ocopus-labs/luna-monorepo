@@ -91,6 +91,8 @@
   let approval = $state<{
     summary: string;
     lineName: string;
+    /** The line the approval is for: a void token is bound to it. */
+    lineId: string;
     retry: (token: string) => Promise<unknown>;
     done: () => void;
   } | null>(null);
@@ -143,6 +145,7 @@
         approval = {
           summary: m.pos_approval_for_reduce({ item: line.name, count: q }),
           lineName: line.name,
+          lineId: line.id,
           retry: (token) => setItemQuantity(client, businessId, order.id, line.id, q, token),
           done: () => undefined,
         };
@@ -174,6 +177,7 @@
         approval = {
           summary: m.pos_approval_for_void({ item: line.name }),
           lineName: line.name,
+          lineId: line.id,
           retry: (token) => cancelItem(client, businessId, order.id, line.id, reason, undefined, token),
           done: () => {
             toast.success(m.orders_line_cancelled_toast({ name: line.name }));
@@ -364,7 +368,14 @@
   open={approvalOpen}
   {businessId}
   discount={null}
-  action={approval ? { kind: 'void_after_kot', orderId: order.id, summary: approval.summary } : null}
+  action={approval
+    ? {
+        kind: 'void_after_kot',
+        orderId: order.id,
+        itemId: approval.lineId,
+        summary: approval.summary,
+      }
+    : null}
   currency={order.currency}
   onApproved={(a) => void approved(a.token)}
   onOpenChange={(o) => {

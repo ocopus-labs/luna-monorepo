@@ -1319,6 +1319,8 @@ export class OrderService {
       sentToKitchen: boolean;
       paid?: boolean;
       token?: string;
+      /** The line a void acts on: a void token is bound to it. */
+      itemId?: string;
     },
   ): Promise<string | null> {
     if (!p.actor) return null;
@@ -1336,6 +1338,7 @@ export class OrderService {
       requestedByUserId: p.actor.userId ?? p.staffId,
       action: needed,
       orderId: p.orderId,
+      ...(p.itemId !== undefined && { itemId: p.itemId }),
     });
     return grant.approverUserId;
   }
@@ -5243,6 +5246,7 @@ export class OrderService {
                 action: 'void',
                 sentToKitchen: OrderService.lineSentToKitchen(existing, item),
                 token: dto.managerApprovalToken,
+                itemId: item.id,
               })
             : null;
 
@@ -5641,6 +5645,7 @@ export class OrderService {
           actor,
           action: 'void',
           sentToKitchen: OrderService.lineSentToKitchen(existing, itemToRemove),
+          itemId: itemToRemove.id,
         });
 
         const pricing = this.repriceFrom(
@@ -5809,6 +5814,7 @@ export class OrderService {
                   action: 'void',
                   sentToKitchen: OrderService.lineSentToKitchen(existing, item),
                   token: offline ? undefined : dto.managerApprovalToken,
+                  itemId: item.id,
                 });
 
         const now = new Date().toISOString();
