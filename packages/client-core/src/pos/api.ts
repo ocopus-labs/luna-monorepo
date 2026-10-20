@@ -627,7 +627,10 @@ export function paymentBody(
 function billSplitBody(split: BillSplitRequest): Schema<'BillSplitDto'> {
   return split.mode === 'equal'
     ? { mode: 'equal', parts: split.parts }
-    : { mode: 'items', lines: split.lines.map((l) => ({ lineId: l.lineId, quantity: l.quantity })) };
+    : {
+        mode: 'items',
+        lines: split.lines.map((l) => ({ lineId: l.lineId, quantity: l.quantity })),
+      };
 }
 
 /** Where a bill's split stands, and the next share (QA P2-1), in minor units. */

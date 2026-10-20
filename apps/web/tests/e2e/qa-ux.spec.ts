@@ -93,7 +93,9 @@ async function openTill(page: Page, o: Owner) {
 async function payByCard(page: Page) {
   await payment(page).getByRole('radio', { name: 'Card' }).click();
   await payment(page).getByLabel('Card slip reference').fill('4242');
-  await payment(page).getByRole('button', { name: /^Record/ }).click();
+  await payment(page)
+    .getByRole('button', { name: /^Record/ })
+    .click();
 }
 
 async function addMenuItem(o: Owner, categoryId: string, name: string, price: number) {
@@ -132,12 +134,16 @@ test.beforeAll(async () => {
   };
   restTables = {};
   for (const n of ['S1', 'S2', 'S3']) {
-    const r = await rest.call<{ table?: { id: string }; id?: string }>('POST', `${biz(rest)}/tables`, {
-      tableNumber: n,
-      displayName: `Table ${n}`,
-      capacity: 4,
-      position: { x: 0, y: 0, section: 'Inside' },
-    });
+    const r = await rest.call<{ table?: { id: string }; id?: string }>(
+      'POST',
+      `${biz(rest)}/tables`,
+      {
+        tableNumber: n,
+        displayName: `Table ${n}`,
+        capacity: 4,
+        position: { x: 0, y: 0, section: 'Inside' },
+      },
+    );
     restTables[n] = r.table?.id ?? (r.id as string);
   }
   const staff = await member(rest, 'qa4-staff', 'staff');
@@ -163,7 +169,10 @@ test('P1-8: a cafe till starts on Takeaway, charges with no table, and keeps the
   await expect(charge).toBeEnabled();
   await charge.click();
   await payByCard(page);
-  await page.getByRole('region', { name: 'Paid' }).getByRole('button', { name: /^New order/ }).click();
+  await page
+    .getByRole('region', { name: 'Paid' })
+    .getByRole('button', { name: /^New order/ })
+    .click();
   // The next sale starts on Takeaway again (it used to reset to Dine-in).
   await expect(type).toContainText('Takeaway');
 
@@ -196,7 +205,9 @@ test('P2-2: hold a sale, serve the next guest, recall the held one', async ({ br
   await openTill(page, cafe);
   await tile(page, 'Lime soda').click();
   await tile(page, 'Lime soda').click();
-  await expect(ticket(page).getByRole('list', { name: 'Items on the order' })).toContainText('Lime soda');
+  await expect(ticket(page).getByRole('list', { name: 'Items on the order' })).toContainText(
+    'Lime soda',
+  );
 
   await ticket(page).getByRole('button', { name: 'Order options' }).click();
   await page.getByRole('menuitem', { name: 'Hold sale' }).click();
@@ -206,9 +217,14 @@ test('P2-2: hold a sale, serve the next guest, recall the held one', async ({ br
 
   // The next guest's sale is taken and paid meanwhile.
   await tile(page, 'Masala chai').click();
-  await ticket(page).getByRole('button', { name: /^Charge/ }).click();
+  await ticket(page)
+    .getByRole('button', { name: /^Charge/ })
+    .click();
   await payByCard(page);
-  await page.getByRole('region', { name: 'Paid' }).getByRole('button', { name: /^New order/ }).click();
+  await page
+    .getByRole('region', { name: 'Paid' })
+    .getByRole('button', { name: /^New order/ })
+    .click();
 
   await held.click();
   const panel = page.locator('[data-held-panel]');
@@ -228,7 +244,11 @@ type ApiOrder = {
   paymentStatus: string;
   invoiceNumber: string | null;
   balanceDue: string | number;
-  pricing: { total: number; serviceCharge: number; taxBreakdown?: { componentTotals: Record<string, number> } };
+  pricing: {
+    total: number;
+    serviceCharge: number;
+    taxBreakdown?: { componentTotals: Record<string, number> };
+  };
 };
 
 async function tableOrder(table: string): Promise<ApiOrder> {
@@ -267,9 +287,17 @@ async function payOpenOrder(page: Page) {
   } else {
     // Portrait tablet: the till's destinations are in its menu sheet.
     await page.getByRole('button', { name: 'Open menu' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: /Open orders/ }).first().click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /Open orders/ })
+      .first()
+      .click();
   }
-  await page.getByRole('region', { name: 'Open orders' }).getByRole('button', { name: 'Pay' }).first().click();
+  await page
+    .getByRole('region', { name: 'Open orders' })
+    .getByRole('button', { name: 'Pay' })
+    .first()
+    .click();
   await expect(payment(page)).toBeVisible();
 }
 
@@ -278,7 +306,10 @@ function expectSharesAddUp(order: ApiOrder, payments: ReceiptPayment[]) {
   expect(r2(payments.reduce((s, p) => s + p.amount, 0))).toBe(order.pricing.total);
   for (const [head, amount] of Object.entries(order.pricing.taxBreakdown?.componentTotals ?? {})) {
     const paid = r2(
-      payments.reduce((s, p) => s + (p.split!.taxLines.find((t) => t.name === head)?.amount ?? 0), 0),
+      payments.reduce(
+        (s, p) => s + (p.split!.taxLines.find((t) => t.name === head)?.amount ?? 0),
+        0,
+      ),
     );
     expect(paid, head).toBe(r2(amount));
   }
@@ -305,7 +336,9 @@ test('P2-1: split one table bill in equal parts: three payments, a receipt each,
     await expect(section.locator('[data-split-share-summary]')).toContainText(`Share ${part} of 3`);
     await payByCard(page);
     if (part < 3) {
-      await expect(payment(page).locator('[data-split-receipts] [data-split-share]')).toHaveCount(part);
+      await expect(payment(page).locator('[data-split-receipts] [data-split-share]')).toHaveCount(
+        part,
+      );
     }
   }
   const paid = page.getByRole('region', { name: 'Paid' });
@@ -351,7 +384,9 @@ test('P2-1: split by item: each guest pays their own lines with their share of s
   await section.getByRole('button', { name: 'One more Masala Chai' }).click();
   await expect(section.locator('[data-split-share-summary]')).toContainText('Guest 2');
   await payByCard(page);
-  await expect(page.getByRole('region', { name: 'Paid' }).locator('[data-split-share]')).toHaveCount(2);
+  await expect(
+    page.getByRole('region', { name: 'Paid' }).locator('[data-split-share]'),
+  ).toHaveCount(2);
 
   const after = await orderOf(order.id);
   expect(after.paymentStatus).toBe('paid');
@@ -437,7 +472,11 @@ test('Reviews: the staff page lists visit feedback; Appointments is not reachabl
   await db.connect();
   try {
     await db.query('update orders set feedback = $1 where id = $2 and restaurant_id = $3', [
-      JSON.stringify({ rating: 5, comment: 'Best naan in town', submittedAt: new Date().toISOString() }),
+      JSON.stringify({
+        rating: 5,
+        comment: 'Best naan in town',
+        submittedAt: new Date().toISOString(),
+      }),
       a.id,
       rest.business.id,
     ]);
@@ -504,16 +543,16 @@ test('P3-1, P3-7: the void error lists the reasons; bulk tables never clash', as
     capacity: 2,
     position: { x: 0, y: 0, section: 'Inside' },
   });
-  const created = await rest.call<{ tables?: { tableNumber: string }[] } | { tableNumber: string }[]>(
-    'POST',
-    `${biz(rest)}/tables/bulk`,
-    { count: 2 },
-  );
+  const created = await rest.call<
+    { tables?: { tableNumber: string }[] } | { tableNumber: string }[]
+  >('POST', `${biz(rest)}/tables/bulk`, { count: 2 });
   const list = Array.isArray(created) ? created : (created.tables ?? []);
   expect(list.map((t) => t.tableNumber)).toEqual(['T6', 'T7']);
 });
 
-test('P3-8: the KDS does not ask for sound again on a device that turned it on', async ({ browser }) => {
+test('P3-8: the KDS does not ask for sound again on a device that turned it on', async ({
+  browser,
+}) => {
   const ctx = await context(browser, 1280, 800);
   const page = await ctx.newPage();
   await signedIn(page, rest.email);

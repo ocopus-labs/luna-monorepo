@@ -421,7 +421,9 @@ export interface FeaturesView {
 }
 
 const tier = (v: unknown): FeatureTier =>
-  typeof v === 'string' && (FEATURE_TIERS as readonly string[]).includes(v) ? (v as FeatureTier) : 'FREE';
+  typeof v === 'string' && (FEATURE_TIERS as readonly string[]).includes(v)
+    ? (v as FeatureTier)
+    : 'FREE';
 
 export function parseFeaturesView(raw: unknown): FeaturesView {
   const r = isRecord(raw) ? raw : {};

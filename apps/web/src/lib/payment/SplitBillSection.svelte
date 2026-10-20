@@ -28,7 +28,9 @@
     orderId: string;
     currency: string;
     version: string;
-    onShare: (share: { request: BillSplitRequest; totalMinor: bigint; label: string } | null) => void;
+    onShare: (
+      share: { request: BillSplitRequest; totalMinor: bigint; label: string } | null,
+    ) => void;
   }
 
   let { client, businessId, orderId, currency, version, onShare }: Props = $props();
@@ -175,7 +177,11 @@
                 >
                 <span class="text-[0.8125rem] text-muted-foreground tabular-nums">
                   {left > 0
-                    ? m.pay_split_left_of({ left, quantity: line.quantity, each: fmt(line.unitMinor) })
+                    ? m.pay_split_left_of({
+                        left,
+                        quantity: line.quantity,
+                        each: fmt(line.unitMinor),
+                      })
                     : m.pay_split_line_paid()}
                 </span>
               </span>

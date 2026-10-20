@@ -633,12 +633,7 @@
       };
     if (station && !r.allReady)
       return { label: m.kds_station_ready(), variant: 'outline', run: () => bulk(o, 'ready') };
-    if (
-      !station &&
-      r.allReady &&
-      access.complete &&
-      canMoveOrder(o.status, 'serving')
-    ) {
+    if (!station && r.allReady && access.complete && canMoveOrder(o.status, 'serving')) {
       return { label: m.kds_complete(), variant: 'primary', run: () => complete(o) };
     }
     return null;
@@ -710,10 +705,7 @@
     // Kitchen done but not paid yet (`serving`, still on the board's feed)
     // and closed today, newest first; one row per order.
     const seen = new Set<string>();
-    return [
-      ...(board ?? []).filter((o) => o.status === 'serving'),
-      ...(recent.data?.orders ?? []),
-    ]
+    return [...(board ?? []).filter((o) => o.status === 'serving'), ...(recent.data?.orders ?? [])]
       .filter((o) => {
         const at = doneAt(o);
         if (!at || seen.has(o.id)) return false;

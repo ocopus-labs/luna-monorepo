@@ -275,7 +275,8 @@ export function callNumber(o: { orderNumber: string; dailyNumber?: number | null
 
 // ── Keypad entry (brief §8) ─────────────────────────────────────────────
 
-export type KeypadKey = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '00' | 'back' | 'clear';
+export type KeypadKey =
+  '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '00' | 'back' | 'clear';
 
 /**
  * Cash-register entry in minor units: each digit shifts in from the right

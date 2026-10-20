@@ -488,14 +488,14 @@
     splitOpen && billShare
       ? m.pay_record_share({ share: billShare.label, amount: fmt(amountMinor) })
       : method === 'split'
-      ? m.pay_record_split({ amount: fmt(balance) })
-      : method === 'upi'
-        ? m.pay_record_upi({ amount: fmt(amountMinor) })
-        : method === 'card'
-          ? m.pay_record_card({ amount: fmt(amountMinor) })
-          : method === 'cash'
-            ? m.pay_record_cash({ amount: fmt(amountMinor) })
-            : m.pay_record({ amount: fmt(amountMinor) }),
+        ? m.pay_record_split({ amount: fmt(balance) })
+        : method === 'upi'
+          ? m.pay_record_upi({ amount: fmt(amountMinor) })
+          : method === 'card'
+            ? m.pay_record_card({ amount: fmt(amountMinor) })
+            : method === 'cash'
+              ? m.pay_record_cash({ amount: fmt(amountMinor) })
+              : m.pay_record({ amount: fmt(amountMinor) }),
   );
   const pad4 = $derived((4 - (quick.length % 4)) % 4);
   const pad3 = $derived((3 - (quick.length % 3)) % 3);

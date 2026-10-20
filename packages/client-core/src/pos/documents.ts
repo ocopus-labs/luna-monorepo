@@ -129,7 +129,11 @@ export interface ReceiptSplit {
   readonly mode: 'equal' | 'items';
   readonly part: number;
   readonly parts: number | null;
-  readonly lines: readonly { readonly name: string; readonly quantity: number; readonly amountMinor: bigint }[];
+  readonly lines: readonly {
+    readonly name: string;
+    readonly quantity: number;
+    readonly amountMinor: bigint;
+  }[];
   readonly subtotalMinor: bigint;
   readonly discountMinor: bigint;
   readonly serviceChargeMinor: bigint;

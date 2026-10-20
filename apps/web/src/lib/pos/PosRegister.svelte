@@ -298,14 +298,7 @@
   );
 
   type Panel =
-    | 'menu'
-    | 'modifiers'
-    | 'payment'
-    | 'offline-pay'
-    | 'success'
-    | 'tables'
-    | 'orders'
-    | 'held';
+    'menu' | 'modifiers' | 'payment' | 'offline-pay' | 'success' | 'tables' | 'orders' | 'held';
   let panel = $state<Panel>('menu');
 
   const tablesQuery = createQuery(() =>
@@ -3029,7 +3022,9 @@
       <Dialog.Title
         >{m.pos_booking_choice_title({
           table:
-            tablesQuery.data?.find((x) => x.id === bookingChoice?.tableId)?.name ?? table?.name ?? '',
+            tablesQuery.data?.find((x) => x.id === bookingChoice?.tableId)?.name ??
+            table?.name ??
+            '',
         })}</Dialog.Title
       >
       <Dialog.Description>

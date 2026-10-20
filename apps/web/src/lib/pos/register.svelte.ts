@@ -28,7 +28,11 @@ import {
   type PosMenu,
   type ResolveOutcome,
 } from '@ocopus/client-core';
-import { normalizeExternalOrderId, type OrderPriority, type OrderType } from '@ocopus/domain/browser';
+import {
+  normalizeExternalOrderId,
+  type OrderPriority,
+  type OrderType,
+} from '@ocopus/domain/browser';
 import type { PosPage } from './access';
 
 /** A manager's approval for the current discount, in memory only (POS-FR-70). */
@@ -182,7 +186,9 @@ export class Register {
     // Stored as the server will (no `#`, no spaces, upper case), so the chip,
     // the KOT and the duplicate check all say the same id.
     const id = app ? (normalizeExternalOrderId(app.externalOrderId) ?? app.externalOrderId) : null;
-    this.#commit(setContext(this.cart, { app: app && id ? { ...app, externalOrderId: id } : null }));
+    this.#commit(
+      setContext(this.cart, { app: app && id ? { ...app, externalOrderId: id } : null }),
+    );
   }
 
   setTable(tableId: string | null) {
