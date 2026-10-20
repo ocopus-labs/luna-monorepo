@@ -19,6 +19,16 @@ function roundTo2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+/**
+ * QA P2-3: split a tax amount into two halves (CGST, SGST) that add up to it
+ * exactly, in paise. An odd paisa goes to the first half.
+ */
+export function splitHalves(amount: number): [number, number] {
+  const paise = Math.round(amount * 100);
+  const first = Math.ceil(paise / 2);
+  return [first / 100, (paise - first) / 100];
+}
+
 function calculateGstIndia(
   items: TaxableItem[],
   settings: TaxSettings,
@@ -35,27 +45,22 @@ function calculateGstIndia(
     const taxableValue = item.taxableValue;
     let components: TaxComponent[];
 
+    // QA P2-3: the line's tax is rounded once, on the whole rate; an
+    // intra-state split then halves that amount, so CGST + SGST is always
+    // exactly the tax (₹295 at 5 % = ₹14.75 = 7.38 + 7.37, never 7.38 × 2).
+    const lineTax = roundTo2((taxableValue * rate) / 100);
     if (isInterState) {
-      components = [
-        { name: 'IGST', rate, amount: roundTo2((taxableValue * rate) / 100) },
-      ];
+      components = [{ name: 'IGST', rate, amount: lineTax }];
     } else {
+      const halves = splitHalves(lineTax);
       const halfRate = rate / 2;
       components = [
-        {
-          name: 'CGST',
-          rate: halfRate,
-          amount: roundTo2((taxableValue * halfRate) / 100),
-        },
-        {
-          name: 'SGST',
-          rate: halfRate,
-          amount: roundTo2((taxableValue * halfRate) / 100),
-        },
+        { name: 'CGST', rate: halfRate, amount: halves[0] },
+        { name: 'SGST', rate: halfRate, amount: halves[1] },
       ];
     }
 
-    const totalTax = components.reduce((sum, c) => sum + c.amount, 0);
+    const totalTax = roundTo2(components.reduce((sum, c) => sum + c.amount, 0));
 
     itemBreakdowns.push({
       itemId: item.id,

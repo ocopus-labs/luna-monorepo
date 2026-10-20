@@ -199,6 +199,11 @@
   function roundTo2(n) {
     return Math.round(n * 100) / 100;
   }
+  function splitHalves(amount) {
+    const paise = Math.round(amount * 100);
+    const first = Math.ceil(paise / 2);
+    return [first / 100, (paise - first) / 100];
+  }
   function calculateGstIndia(items, settings, customerRegionCode) {
     const businessState = settings.regionCode;
     const customerState = customerRegionCode || businessState;
@@ -208,26 +213,18 @@
       const rate = item.customTaxRate ?? settings.defaultTaxRate;
       const taxableValue = item.taxableValue;
       let components;
+      const lineTax = roundTo2(taxableValue * rate / 100);
       if (isInterState) {
-        components = [
-          { name: "IGST", rate, amount: roundTo2(taxableValue * rate / 100) }
-        ];
+        components = [{ name: "IGST", rate, amount: lineTax }];
       } else {
+        const halves = splitHalves(lineTax);
         const halfRate = rate / 2;
         components = [
-          {
-            name: "CGST",
-            rate: halfRate,
-            amount: roundTo2(taxableValue * halfRate / 100)
-          },
-          {
-            name: "SGST",
-            rate: halfRate,
-            amount: roundTo2(taxableValue * halfRate / 100)
-          }
+          { name: "CGST", rate: halfRate, amount: halves[0] },
+          { name: "SGST", rate: halfRate, amount: halves[1] }
         ];
       }
-      const totalTax = components.reduce((sum, c) => sum + c.amount, 0);
+      const totalTax = roundTo2(components.reduce((sum, c) => sum + c.amount, 0));
       itemBreakdowns.push({
         itemId: item.id,
         itemName: item.name,
@@ -380,6 +377,10 @@
     return context?.orderTaxRegime === "ecom_9_5";
   }
   var round2 = (n) => Math.round(n * 100) / 100;
+  var SERVICE_CHARGE_ORDER_TYPES = ["dine_in"];
+  function serviceChargeApplies(orderType) {
+    return !!orderType && SERVICE_CHARGE_ORDER_TYPES.includes(orderType);
+  }
   function allocate(amount, weights) {
     const totalWeight = weights.reduce((s, w) => s + w, 0);
     if (!(totalWeight > 0) || amount === 0) return weights.map(() => 0);
@@ -409,7 +410,9 @@
       )
     );
     const discounted = round2(subtotal - discountAmount - pointsDiscount);
-    const serviceCharge = input.serviceChargeRate != null ? round2(discounted * input.serviceChargeRate / 100) : round2(Math.max(0, input.flatServiceCharge || 0));
+    const charged = input.orderType == null || serviceChargeApplies(input.orderType);
+    const serviceChargeRate = charged ? input.serviceChargeRate : void 0;
+    const serviceCharge = !charged ? 0 : serviceChargeRate != null ? round2(discounted * serviceChargeRate / 100) : round2(Math.max(0, input.flatServiceCharge || 0));
     const discountShares = allocate(
       round2(discountAmount + pointsDiscount),
       amounts
@@ -459,9 +462,7 @@
       discountAmount,
       ...pointsDiscount > 0 && { pointsDiscount },
       serviceCharge,
-      ...input.serviceChargeRate != null && {
-        serviceChargeRate: input.serviceChargeRate
-      },
+      ...serviceChargeRate != null && { serviceChargeRate },
       taxRate,
       taxAmount,
       ...deliveryFee > 0 && { deliveryFee },
@@ -720,6 +721,10 @@
       ...discount2 && { discount: discount2 },
       ...prior?.pointsDiscount ? { pointsValue: prior.pointsDiscount } : {},
       ...serviceChargeRate != null && { serviceChargeRate },
+      // QA P0-4: an order the device created takes the service charge by its
+      // type (dine-in only), as the server prices it; a server order keeps
+      // what it was priced with.
+      ...order.source !== "server" && { orderType: order.orderType },
       ...prior && "deliveryFee" in prior && typeof prior.deliveryFee === "number" ? { deliveryFee: prior.deliveryFee } : {},
       tax: prior?.taxContext ?? ctx.tax
     });
