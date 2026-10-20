@@ -12,6 +12,7 @@ import {
   ORDER_TRANSITIONS,
   ageBand,
   canAddItems,
+  invoiceIssued,
   closeOutcome,
   closesOnSettle,
   hasBalanceDue,
@@ -164,6 +165,15 @@ describe('ready to serve (no kitchen)', () => {
     const rts = { status: 'ready', readyToServe: true };
     expect(canAddItems({ status: 'active', items: [{ status: 'preparing' }] })).toBe(true);
     expect(canAddItems({ status: 'ready', items: [rts] })).toBe(true);
+    expect(invoiceIssued({ invoiceNumber: 'INV-1' })).toBe(true);
+    expect(invoiceIssued({ invoicedAt: '2026-10-01', total: 250, paymentStatus: 'paid' })).toBe(true);
+    // A zero-total order (only line voided, 100 % comp) is stamped but not invoiced.
+    expect(invoiceIssued({ invoicedAt: '2026-10-01', total: 0, paymentStatus: 'paid' })).toBe(false);
+    expect(invoiceIssued({ invoicedAt: '2026-10-01', total: 250, paymentStatus: 'pending' })).toBe(false);
+    expect(invoiceIssued({})).toBe(false);
+    // An issued invoice never changes (GST): no round on it, whatever the status.
+    expect(canAddItems({ status: 'active', items: [], invoiced: true })).toBe(false);
+    expect(canAddItems({ status: 'ready', items: [rts], invoiced: false })).toBe(true);
     expect(canAddItems({ status: 'serving', items: [{ status: 'served', readyToServe: true }] })).toBe(true);
     expect(canAddItems({ status: 'ready', items: [rts, { status: 'ready' }] })).toBe(true);
     expect(canAddItems({ status: 'preparing', items: [{ status: 'preparing' }] })).toBe(true);
@@ -187,6 +197,41 @@ describe('kitchen done vs closed (QA P0-1)', () => {
     expect(closesOnSettle({ status: 'serving', balanceDue: 0 })).toBe(true);
     expect(closesOnSettle({ status: 'serving', balanceDue: 1 })).toBe(false);
     expect(closesOnSettle({ status: 'preparing', balanceDue: 0 })).toBe(false);
+  });
+  describe('a prepaid dine-in order at a table (QA-1 follow-up)', () => {
+    const seated = { status: 'serving', balanceDue: 0, orderType: 'dine_in', tableId: 't-1' };
+    it('stays open when it was paid before the kitchen was done', () => {
+      expect(
+        closesOnSettle({
+          ...seated,
+          settledAt: '2026-10-20T10:00:00Z',
+          kitchenDoneAt: '2026-10-20T10:20:00Z',
+        }),
+      ).toBe(false);
+      expect(closesOnSettle({ ...seated, paidAfterKitchenDone: false })).toBe(false);
+      // Unknown order of events: the table is kept; staff close it.
+      expect(closesOnSettle({ ...seated, kitchenDoneAt: '2026-10-20T10:20:00Z' })).toBe(false);
+    });
+    it('closes when it was paid at or after kitchen done, or the party left', () => {
+      expect(
+        closesOnSettle({
+          ...seated,
+          settledAt: '2026-10-20T10:30:00Z',
+          kitchenDoneAt: '2026-10-20T10:20:00Z',
+        }),
+      ).toBe(true);
+      expect(closesOnSettle({ ...seated, paidAfterKitchenDone: true })).toBe(true);
+      expect(closesOnSettle({ ...seated, paidAfterKitchenDone: false, partyLeft: true })).toBe(true);
+    });
+    it('takeaway, online and dine-in without a table close as before', () => {
+      for (const o of [
+        { orderType: 'takeaway', tableId: null },
+        { orderType: 'delivery', tableId: null },
+        { orderType: 'dine_in', tableId: null },
+      ]) {
+        expect(closesOnSettle({ status: 'serving', balanceDue: 0, ...o, paidAfterKitchenDone: false })).toBe(true);
+      }
+    });
   });
   it('only open orders hold a table', () => {
     for (const s of ['pending_approval', 'active', 'preparing', 'ready', 'serving'])

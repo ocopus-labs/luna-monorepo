@@ -205,9 +205,21 @@ describe('QA P2-12: accept with "ready in N minutes"', () => {
   });
 });
 
+/** The party's first round, which staff accepted (in the current session). */
+const acceptedRound = () =>
+  qrOrder({
+    id: 'o-0',
+    orderNumber: 'ORD-0',
+    status: 'active',
+    createdAt: new Date('2026-10-20T09:30:00.000Z'),
+  });
+
 describe('QA P2-10: autoAcceptQrRound', () => {
   it('accepts a waiting table-QR order with no actor: active, performed by system, no staff user on the audit', async () => {
-    const { service, order, db, statusWrite } = setup();
+    const { service, order, db, statusWrite } = setup([
+      acceptedRound(),
+      qrOrder(),
+    ]);
     const res = await service.autoAcceptQrRound('r-1', 'o-1');
     expect(order().status).toBe('active');
     expect((res as any).order.status).toBe('active');
@@ -228,10 +240,51 @@ describe('QA P2-10: autoAcceptQrRound', () => {
   });
 
   it('no ETA is written on an auto-accept', async () => {
-    const { service, statusWrite } = setup();
+    const { service, statusWrite } = setup([acceptedRound(), qrOrder()]);
     await service.autoAcceptQrRound('r-1', 'o-1');
     expect(statusWrite()).not.toHaveProperty('estimatedCompletionTime');
   });
+
+  it('re-checks the accepted party under the order and table locks', async () => {
+    const { service, db } = setup([acceptedRound(), qrOrder()]);
+    await service.autoAcceptQrRound('r-1', 'o-1');
+    const orderLock = db.lockLog.indexOf('orders');
+    expect(orderLock).toBeGreaterThanOrEqual(0);
+    expect(db.lockLog.indexOf('tables')).toBeGreaterThan(orderLock);
+  });
+
+  it.each([
+    [
+      "the party's bill closed meanwhile (no accepted order left)",
+      (db: FakeMoneyDb) => {
+        db.orders.find((o) => o.id === 'o-0')!.status = 'completed';
+      },
+    ],
+    [
+      'a new session started meanwhile (the accepted order is the old party’s)',
+      (db: FakeMoneyDb) => {
+        db.tables[0].currentSession = {
+          startedAt: '2026-10-20T09:45:00.000Z',
+        };
+      },
+    ],
+    [
+      'the table has no session start',
+      (db: FakeMoneyDb) => {
+        db.tables[0].currentSession = null;
+      },
+    ],
+  ])(
+    'when %s it is refused and keeps waiting for staff',
+    async (_label, change) => {
+      const { service, order, db } = setup([acceptedRound(), qrOrder()]);
+      change(db);
+      const err = await service.autoAcceptQrRound('r-1', 'o-1').catch((e) => e);
+      expect(err.getStatus()).toBe(409);
+      expect(order().status).toBe('pending_approval');
+      expect(order().auditTrail).toEqual([]);
+    },
+  );
 
   it.each([
     [

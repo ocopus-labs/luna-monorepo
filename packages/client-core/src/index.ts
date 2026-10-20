@@ -13,6 +13,7 @@ export {
   ERROR_HANDLERS,
   HANDLED_ERROR_CODES,
   STATUS_SENTENCES,
+  UserInputError,
   toPresentedError,
   type ErrorHandler,
   type ErrorKind,

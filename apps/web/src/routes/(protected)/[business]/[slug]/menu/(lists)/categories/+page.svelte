@@ -10,6 +10,7 @@
     toPresentedError,
     toSectionState,
     type CatalogCategory,
+    UserInputError,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
@@ -118,7 +119,7 @@
       const count = /with (\d+) items?/i.exec(toPresentedError(failure).message)?.[1];
       if (!count) throw failure;
       // CAT-FR-31: guidance, not the raw 400.
-      throw new Error(
+      throw new UserInputError(
         m.catalog_cats_delete_blocked({ count: Number(count), name: deleting.name }),
         {
           cause: failure,

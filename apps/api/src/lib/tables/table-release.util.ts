@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import {
+  ACCEPTED_OPEN_ORDER_STATUSES,
   HOLDING_RESERVATION_STATUSES,
   TABLE_HOLDING_ORDER_STATUSES,
   TABLE_STATUSES,
@@ -189,4 +190,62 @@ export async function releaseTableIfIdle(
   });
   if (written.count !== 1) return { released: false, heldBy: null };
   return { released: true, status };
+}
+
+/**
+ * QA P2-10: staff already accepted this table's party: a table-QR order of
+ * the party seated now is open (accepted, not closed). Scoped to the
+ * current table session (`currentSessionScope`), so a bill left open from
+ * an earlier party doesn't wave a new party's first order through. A table
+ * with no session start never counts (its orders all wait for staff).
+ */
+export async function tableHasAcceptedParty(
+  db: Pick<Prisma.TransactionClient, 'order'>,
+  restaurantId: string,
+  table: { id: string; currentSession: unknown },
+): Promise<boolean> {
+  const scope = currentSessionScope(table.currentSession);
+  // No session start: we can't tell this party from an earlier one, so
+  // every order waits for staff.
+  if (!scope) return false;
+  const accepted = await db.order.findFirst({
+    where: {
+      restaurantId,
+      tableId: table.id,
+      orderSource: 'customer_qr',
+      status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
+      deletedAt: null,
+      ...scope,
+    },
+    select: { id: true },
+  });
+  return accepted !== null;
+}
+
+/**
+ * The same check for an auto-accept, inside the accepting transaction (QA-3
+ * follow-up): the table row is locked first (`SELECT … FOR UPDATE`, as the
+ * writers that end a session update it), then its session and the party's
+ * orders are read fresh. A session ending concurrently is serialised on the
+ * table row. A bill closing writes its order before the table, so this can
+ * still read it open and accept: the same outcome as the order arriving a
+ * moment before the close, which is fine. What it rules out is accepting a
+ * new party's first order after the old party's session has ended.
+ */
+export async function tableHasAcceptedPartyLocked(
+  tx: Pick<Prisma.TransactionClient, 'order' | 'table' | '$queryRawUnsafe'>,
+  restaurantId: string,
+  tableId: string,
+): Promise<boolean> {
+  await tx.$queryRawUnsafe(
+    'SELECT "id" FROM "tables" WHERE "id" = $1 AND "restaurant_id" = $2 FOR UPDATE',
+    tableId,
+    restaurantId,
+  );
+  const table = await tx.table.findFirst({
+    where: { id: tableId, restaurantId },
+    select: { id: true, currentSession: true },
+  });
+  if (!table) return false;
+  return tableHasAcceptedParty(tx, restaurantId, table);
 }

@@ -840,6 +840,8 @@ export async function requestApproval(
     discount?: { type: 'fixed' | 'percentage'; value: number };
     /** Required for an order action: the token is for that order only. */
     orderId?: string;
+    /** Required for `void_after_kot`: the token voids that line only. */
+    itemId?: string;
   },
 ): Promise<Approval> {
   const raw = await unwrap(

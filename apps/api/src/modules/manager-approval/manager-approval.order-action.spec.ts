@@ -59,6 +59,7 @@ const actionRow = (overrides: Row = {}): Row => ({
   action: 'void_after_kot',
   ...NO_DISCOUNT,
   orderId: 'o-1',
+  itemId: 'it-chai',
   tokenHash: hashApprovalToken('tok-1'),
   expiresAt: LATER,
   usedAt: null,
@@ -75,6 +76,7 @@ const req = (
   requestedByUserId: 'u-staff',
   action: 'void_after_kot',
   orderId: 'o-1',
+  itemId: 'it-chai',
   ...overrides,
 });
 
@@ -113,11 +115,13 @@ describe('consumeOrderActionApproval', () => {
   });
 
   it('a cancel_order token works for a cancel of its order', async () => {
-    const db = approvalsDb([actionRow({ action: 'cancel_order' })]);
+    const db = approvalsDb([
+      actionRow({ action: 'cancel_order', itemId: null }),
+    ]);
     await expect(
       consumeOrderActionApproval(
         db as never,
-        req({ action: 'cancel_order' }),
+        req({ action: 'cancel_order', itemId: undefined }),
         NOW,
       ),
     ).resolves.toMatchObject({ approverUserId: 'u-mgr' });
@@ -128,6 +132,9 @@ describe('consumeOrderActionApproval', () => {
     ['another business', {}, { restaurantId: 'r-2' }],
     ['another cashier', {}, { requestedByUserId: 'u-other' }],
     ['another action', {}, { action: 'cancel_order' }],
+    ['another line of the same order', {}, { itemId: 'it-biryani' }],
+    ['a void with no line named', {}, { itemId: undefined }],
+    ['an old order-wide void token (no line)', { itemId: null }, {}],
     ['another order', {}, { orderId: 'o-2' }],
     ['an already used token', { usedAt: new Date(NOW.getTime() - 1) }, {}],
     ['an expired token', { expiresAt: NOW }, {}],
@@ -262,7 +269,7 @@ function world() {
       findFirst: jest.fn(({ where }: { where: Row }) =>
         Promise.resolve(
           where.restaurantId === 'r-1' && where.id === 'o-1'
-            ? { id: 'o-1' }
+            ? { id: 'o-1', items: [{ id: 'it-chai' }, { id: 'it-biryani' }] }
             : null,
         ),
       ),
@@ -359,11 +366,13 @@ describe('ManagerApprovalService.approve — order actions (QA P1-7)', () => {
     '%s: stores the action, no discount (none / 0), the order; audited with the action',
     async (action) => {
       const { service, approvals, audit } = await withPin();
+      const itemId = action === 'void_after_kot' ? 'it-chai' : undefined;
       const res = await service.approve('r-1', 'u-staff', {
         approverMemberId: 'bu-mgr',
         pin: '2580',
         action,
         orderId: 'o-1',
+        ...(itemId && { itemId }),
       } as never);
       expect(res.approvalToken).toEqual(expect.any(String));
       expect(approvals).toHaveLength(1);
@@ -376,6 +385,7 @@ describe('ManagerApprovalService.approve — order actions (QA P1-7)', () => {
         discountType: 'none',
         discountValue: 0,
         orderId: 'o-1',
+        itemId: itemId ?? null,
         tokenHash: hashApprovalToken(res.approvalToken),
       });
       // The raw token is never stored.
@@ -385,29 +395,43 @@ describe('ManagerApprovalService.approve — order actions (QA P1-7)', () => {
           action: 'manager_approval.granted',
           userId: 'u-mgr',
           entityId: approvals[0].id,
-          details: { requestedBy: 'u-staff', action, orderId: 'o-1' },
+          details: {
+            requestedBy: 'u-staff',
+            action,
+            orderId: 'o-1',
+            ...(itemId && { itemId }),
+          },
         }),
       ]);
     },
   );
 
-  it('the issued token is usable once for that action on that order, by that cashier', async () => {
+  it('the issued token is usable once for that action on that order and line, by that cashier', async () => {
     const { service, prisma } = await withPin();
     const { approvalToken } = await service.approve('r-1', 'u-staff', {
       approverMemberId: 'bu-mgr',
       pin: '2580',
       action: 'void_after_kot',
       orderId: 'o-1',
+      itemId: 'it-chai',
     } as never);
     const base = {
       restaurantId: 'r-1',
       token: approvalToken,
       requestedByUserId: 'u-staff',
       orderId: 'o-1',
+      itemId: 'it-chai',
     };
-    // Wrong action first: refused and left unused.
+    // Wrong action, then another line: refused and left unused.
     await expect(
       consumeOrderActionApproval(prisma, { ...base, action: 'cancel_order' }),
+    ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_EXPIRED' } });
+    await expect(
+      consumeOrderActionApproval(prisma, {
+        ...base,
+        action: 'void_after_kot',
+        itemId: 'it-biryani',
+      }),
     ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_EXPIRED' } });
     await expect(
       consumeOrderActionApproval(prisma, { ...base, action: 'void_after_kot' }),
@@ -462,8 +486,32 @@ describe('ManagerApprovalService.approve — order actions (QA P1-7)', () => {
         pin: '2580',
         action: 'void_after_kot',
         orderId: 'o-elsewhere',
+        itemId: 'it-chai',
       } as never),
     ).rejects.toThrow('Order not found');
+    expect(approvals).toHaveLength(0);
+  });
+
+  it('a void names one line of that order: missing, unknown or on a cancel is refused, nothing issued', async () => {
+    const { service, approvals } = await withPin();
+    const ask = (extra: Row) =>
+      service
+        .approve('r-1', 'u-staff', {
+          approverMemberId: 'bu-mgr',
+          pin: '2580',
+          orderId: 'o-1',
+          ...extra,
+        } as never)
+        .catch((e) => e);
+    expect(await ask({ action: 'void_after_kot' })).toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(
+      await ask({ action: 'cancel_order', itemId: 'it-chai' }),
+    ).toBeInstanceOf(BadRequestException);
+    expect(
+      (await ask({ action: 'void_after_kot', itemId: 'it-naan' })).message,
+    ).toBe('Order item not found');
     expect(approvals).toHaveLength(0);
   });
 

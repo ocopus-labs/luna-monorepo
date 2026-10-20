@@ -13,8 +13,19 @@ import { SettledOrderSweepService } from './settled-order-sweep.service';
 describe('SettledOrderSweepService', () => {
   const NOW = new Date('2026-10-20T12:00:00.000Z');
 
-  function setup(rows: { id: string; restaurantId: string }[]) {
-    const prisma = { order: { findMany: jest.fn().mockResolvedValue(rows) } };
+  function setup(
+    rows: { id: string; restaurantId: string }[],
+    seated: { id: string; restaurantId: string }[] = [],
+  ) {
+    const prisma = {
+      order: {
+        findMany: jest
+          .fn()
+          .mockImplementation(({ where }: { where: Record<string, unknown> }) =>
+            Promise.resolve(where.orderType === 'dine_in' ? seated : rows),
+          ),
+      },
+    };
     const orders = { closeWhenSettled: jest.fn().mockResolvedValue(undefined) };
     const sweep = new SettledOrderSweepService(
       prisma as never,
@@ -34,8 +45,35 @@ describe('SettledOrderSweepService', () => {
       deletedAt: null,
       updatedAt: { lt: new Date(NOW.getTime() - 30_000) },
     });
+    expect(args.where.OR).toEqual([
+      { orderType: { not: 'dine_in' } },
+      { tableId: null },
+    ]);
     expect(args.orderBy).toEqual({ updatedAt: 'asc' });
     expect(args.take).toBe(200);
+  });
+
+  it('walks seated dine-in orders in id order across sweeps, so prepaid ones left open never starve the rest', async () => {
+    const page = Array.from({ length: 200 }, (_, i) => ({
+      id: `s-${String(i).padStart(3, '0')}`,
+      restaurantId: 'r-1',
+    }));
+    const { sweep, prisma } = setup([], page);
+    await sweep.closeSettled(NOW);
+    const seatedCall = (n: number) =>
+      prisma.order.findMany.mock.calls.filter(
+        ([a]: any) => a.where.orderType === 'dine_in',
+      )[n][0];
+    expect(seatedCall(0).where).toMatchObject({
+      status: 'serving',
+      orderType: 'dine_in',
+      tableId: { not: null },
+    });
+    expect(seatedCall(0).where.id).toBeUndefined();
+    expect(seatedCall(0).orderBy).toEqual({ id: 'asc' });
+    // A full page: the next sweep starts after its last id.
+    await sweep.closeSettled(NOW);
+    expect(seatedCall(1).where.id).toEqual({ gt: 's-199' });
   });
 
   it('closes each through the locked, idempotent settle-close, in its own business', async () => {

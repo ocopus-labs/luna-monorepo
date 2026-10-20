@@ -373,11 +373,14 @@ describe('DataExportService (staff export v2, compliance PR-4)', () => {
         '203.0.113.0/24',
       );
 
-      // The emailed link carries the token whose hash is stored; nothing else does.
+      // The emailed link carries the token whose hash is stored; nothing else
+      // does. It is in the fragment (never sent to a server), not the query.
       const notice = mail.sendBillingNotice.mock.calls[0][1];
       const url = new URL(notice.actions[0].url);
-      expect(url.pathname).toBe('/dashboard/privacy/export/job-1');
-      const token = url.searchParams.get('token')!;
+      expect(url.pathname).toBe('/export-link/job-1');
+      expect(url.search).toBe('');
+      const token = new URLSearchParams(url.hash.slice(1)).get('token')!;
+      expect(token.length).toBeGreaterThan(20);
       expect(sha(token)).toBe(ready.tokenHash);
       expect(JSON.stringify(ready)).not.toContain(token);
 

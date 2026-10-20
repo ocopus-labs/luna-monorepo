@@ -38,8 +38,12 @@ let discounted: { pricing: Record<string, number> };
 test.beforeAll(async () => {
   test.setTimeout(300_000);
   host = await teamOwner('e2e-gst', 'Masala Junction', 'Asha Kulkarni');
-  await registerForGst(host);
+  // Before any API call on the business: the grant is a direct DB write, and
+  // the API caches the business's feature set (biz-features) on first use,
+  // so granted later it stays invisible (Expenses missing on Exports) until
+  // that cache expires.
   await enableExpenses(host);
+  await registerForGst(host);
   menu = await seedGstMenu(host);
   neha = await teamMember(host, 'e2e-gst-neha', 'accountant', 'Neha Gupta');
   priya = await teamMember(host, 'e2e-gst-priya', 'staff', 'Priya Sharma');

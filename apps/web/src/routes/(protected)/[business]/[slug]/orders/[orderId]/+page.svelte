@@ -35,6 +35,7 @@
     POLL_INTERVALS,
     SETTLED_ORDER_PAYMENT_STATUSES,
     canAddItems,
+    invoiceIssued,
     canMoveOrder,
     lateByMinutes,
     nextOrderVerb,
@@ -478,6 +479,12 @@
       canAddItems({
         status: order.status,
         items: order.lines.map((l) => ({ status: l.status, readyToServe: l.readyToServe })),
+        invoiced: invoiceIssued({
+          invoiceNumber: order.invoiceNumber,
+          invoicedAt: order.invoicedAt,
+          total: Number(order.pricing.totalMinor),
+          paymentStatus: order.paymentStatus,
+        }),
       }),
   );
   const liveCount = $derived(

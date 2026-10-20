@@ -5,6 +5,7 @@ import {
   ERROR_HANDLERS,
   HANDLED_ERROR_CODES,
   STATUS_SENTENCES,
+  UserInputError,
   canSubmit,
   toPresentedError,
   toSectionState,
@@ -109,6 +110,12 @@ describe('toPresentedError precedence (§7.1)', () => {
     (timeout as { cause?: unknown }).cause = new DOMException('timed out', 'TimeoutError');
     expect(toPresentedError(timeout).message).toBe(STATUS_SENTENCES.timeout);
     expect(toPresentedError(new Error('boom')).kind).toBe('network');
+  });
+
+  it("a screen's own input check shows its sentence, not the network one", () => {
+    const presented = toPresentedError(new UserInputError('Give a reason.'));
+    expect(presented).toEqual({ kind: 'validation', status: 0, message: 'Give a reason.' });
+    expect(new UserInputError('x')).toBeInstanceOf(Error);
   });
 
   it('a codeless 403 is forbidden (reason role)', () => {

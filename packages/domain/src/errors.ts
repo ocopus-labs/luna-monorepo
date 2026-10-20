@@ -965,6 +965,12 @@ export const ERROR_CODES = {
     description:
       'Recalling a completed order (BE-ORD-08) needs a manager, or STAFF on the kitchen display (`source: "kds"`) of a business with the KDS on.',
   },
+  ORDER_INVOICE_ISSUED: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "The order's tax invoice is already issued (it was paid in full), so its lines, quantities, discounts and promotions can't change (GST: an issued invoice is never edited). More items go on a new order; money back goes through a refund (credit note). `details.invoiceNumber`.",
+  },
   ORDER_RECALL_NOT_ALLOWED: {
     httpStatus: 409,
     area: "orders",

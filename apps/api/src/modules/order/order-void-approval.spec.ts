@@ -150,6 +150,8 @@ function setup(orders: Row[] = [activeOrder()]) {
       action,
       ...NO_DISCOUNT,
       orderId: 'o-1',
+      // A void token names its line (the sent chai); a cancel names none.
+      itemId: action === 'void_after_kot' ? 'i-sent' : null,
       tokenHash: hashApprovalToken(token),
       expiresAt: new Date(Date.now() + 2 * 60 * 1000),
       usedAt: null,
@@ -272,7 +274,9 @@ describe('QA P1-7: void after the KOT (cancelItem)', () => {
   it.each([
     ['issued to another cashier', { requestedByUserId: 'u-other' }],
     ['for another order', { orderId: 'o-2' }],
-    ['for a cancel, not a void', { action: 'cancel_order' }],
+    ['for another line of the same order', { itemId: 'i-new' }],
+    ['naming no line', { itemId: null }],
+    ['for a cancel, not a void', { action: 'cancel_order', itemId: null }],
     ['already used', { usedAt: new Date() }],
     ['expired', { expiresAt: new Date(Date.now() - 1) }],
     ['from another business', { restaurantId: 'r-2' }],

@@ -85,6 +85,7 @@
     offlineTakingsTotal,
     parsePricing,
     uiDateLocale,
+    UserInputError,
   } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
@@ -505,7 +506,7 @@
    * failed on the manager cap has no total, so this asks again.
    */
   async function remoteSubtotal(): Promise<number> {
-    if (!menu) throw new Error(m.pos_menu_still_loading());
+    if (!menu) throw new UserInputError(m.pos_menu_still_loading());
     const { discount: _discount, ...body } = quoteBody(register.cart, menu, null);
     const priced = await quoteOrder(client, businessId, body);
     return toApiAmount(priced.pricing.subtotalMinor, currency);

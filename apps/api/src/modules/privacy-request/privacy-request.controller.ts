@@ -57,6 +57,7 @@ function actorOf(session: UserSession, req: Request): PrivacyActor {
   const ua = req.headers['user-agent'];
   return {
     userId: session.user.id,
+    sessionId: session.session?.id ?? null,
     ipAddress: truncateIp(req.ip ?? null),
     userAgent: typeof ua === 'string' ? ua : (ua?.[0] ?? null),
   };

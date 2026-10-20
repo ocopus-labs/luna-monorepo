@@ -11,6 +11,7 @@
     toPresentedError,
     type BillingDriftListParams,
     type BillingDriftRow,
+    UserInputError,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
@@ -118,7 +119,7 @@
   );
   async function acknowledge() {
     if (!target) return;
-    if (reasonError) throw new Error(reasonError);
+    if (reasonError) throw new UserInputError(reasonError);
     // A failure stays in the dialog (ConfirmDialog shows it inline).
     await acknowledgeBillingDrift(client, target.id, reason.trim());
     toast.success('Finding closed');

@@ -314,7 +314,6 @@
         >
         <Button type="submit" variant="destructive" loading={busy}>
           {busy ? m.account_delete_requesting() : m.account_delete_account()}
-
         </Button>
       </Dialog.Footer>
     </form>

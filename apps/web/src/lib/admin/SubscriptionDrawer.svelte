@@ -13,6 +13,7 @@
     sourceLabel,
     type AdminSubscriptionTimelineItem,
     type PolicyClient,
+    UserInputError,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import { INDIAN_STATES } from '@ocopus/domain/browser';
@@ -90,7 +91,7 @@
   async function runAction() {
     if (!id || !action) return;
     const why = reason.trim();
-    if (why.length < 3) throw new Error('Give a reason of at least 3 characters.');
+    if (why.length < 3) throw new UserInputError('Give a reason of at least 3 characters.');
     let done: string;
     switch (action) {
       case 'cancel': {
@@ -102,7 +103,7 @@
         break;
       }
       case 'change-plan': {
-        if (!planSlug) throw new Error('Choose a plan.');
+        if (!planSlug) throw new UserInputError('Choose a plan.');
         const r = await adminBillingAction(client, id, {
           kind: 'change-plan',
           planSlug,
@@ -124,7 +125,7 @@
         break;
       }
       case 'comp': {
-        if (!planSlug) throw new Error('Choose a plan.');
+        if (!planSlug) throw new UserInputError('Choose a plan.');
         // End of the chosen day in IST.
         const until = new Date(`${compUntil}T23:59:59+05:30`).toISOString();
         await adminBillingAction(client, id, { kind: 'comp', planSlug, until, reason: why });

@@ -22,6 +22,7 @@
   import { listFreshness } from '$lib/admin/list/freshness.svelte';
   import { AdminList } from '$lib/admin/list/list-state.svelte';
   import PrivacyRequestPanel from '$lib/privacy/PrivacyRequestPanel.svelte';
+  import { customersHrefForRequest } from '$lib/customers/privacy-handoff';
   import PrivacyRequestTable from '$lib/privacy/PrivacyRequestTable.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
 
@@ -202,7 +203,7 @@
         request={detail.data}
         {canEdit}
         onUpdate={update}
-        customersHref={`${ws.tenant}/customers`}
+        customersHref={customersHrefForRequest(ws.tenant, detail.data)}
       />
     {:else if detail.isError}
       <ErrorState

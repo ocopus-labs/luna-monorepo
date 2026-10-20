@@ -136,13 +136,26 @@ async function cookingOrder(): Promise<{ id: string; itemId: string; secondItemI
   return { id: order.id, itemId: order.items[0]!.id, secondItemId: order.items[1]!.id };
 }
 
-async function approvalToken(action: 'void_after_kot' | 'cancel_order', orderId: string): Promise<string> {
-  const r = await staffRaw<{ approvalToken: string }>('POST', `${biz()}/manager-approvals`, {
-    approverMemberId: manager.memberId,
-    pin: PIN,
-    action,
-    orderId,
-  });
+async function approvalToken(
+  action: 'void_after_kot' | 'cancel_order',
+  orderId: string,
+  itemId?: string,
+): Promise<string> {
+  // A void approval names its line (QA-3 follow-up: bound to the line).
+  const ask = () =>
+    staffRaw<{ approvalToken: string }>('POST', `${biz()}/manager-approvals`, {
+      approverMemberId: manager.memberId,
+      pin: PIN,
+      action,
+      orderId,
+      ...(itemId && { itemId }),
+    });
+  let r = await ask();
+  // The PIN route allows 2 a second; back-to-back approvals wait it out.
+  if (r.status === 429) {
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    r = await ask();
+  }
   expect(r.status).toBe(200);
   return r.body.approvalToken;
 }
@@ -302,7 +315,16 @@ test('P1-7: STAFF void of a line the kitchen has needs a manager; the manager ap
   });
   expect(free.status).toBe(200);
 
-  const token = await approvalToken('void_after_kot', order.id);
+  // An approval to void another line of the same order can't void this one.
+  const otherLine = await approvalToken('void_after_kot', order.id, order.secondItemId);
+  const wrongLine = await staffRaw('PATCH', `${biz()}/orders/${order.id}/items/${order.itemId}/cancel`, {
+    reason: 'customer_changed_mind',
+    managerApprovalToken: otherLine,
+  });
+  expect(wrongLine.status).toBe(403);
+  expect(wrongLine.body.code).toBe('MANAGER_APPROVAL_EXPIRED');
+
+  const token = await approvalToken('void_after_kot', order.id, order.itemId);
   const ok = await staffRaw<{ order: { items: { id: string; status: string }[]; auditTrail?: unknown } }>(
     'PATCH',
     `${biz()}/orders/${order.id}/items/${order.itemId}/cancel`,

@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { assertStepUp } from 'src/lib/auth/step-up';
 import { Cron } from '@nestjs/schedule';
 import { Prisma, type DataSubjectRequest } from '@prisma/client';
 import {
@@ -51,6 +52,8 @@ import { grievanceOfficerEmail, privacyAdminEmail } from './privacy-config';
 
 export interface PrivacyActor {
   userId: string;
+  /** The admin's session, for actions that need a recent step-up. */
+  sessionId?: string | null;
   ipAddress?: string | null;
   userAgent?: string | null;
 }
@@ -362,6 +365,14 @@ export class PrivacyRequestService {
     actor: PrivacyActor,
     now: Date = new Date(),
   ): Promise<LegalHoldResponseDto> {
+    // Setting or lifting a hold changes what retention may erase: a fresh
+    // 2FA code on this session, like the other sensitive admin actions.
+    await assertStepUp(
+      this.prisma,
+      actor.sessionId,
+      'business.legal_hold',
+      now,
+    );
     const business = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
       select: { id: true, legalHoldUntil: true },

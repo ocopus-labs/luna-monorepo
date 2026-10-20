@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createSecurityIncident, type PolicyClient } from '@ocopus/client-core';
+  import { createSecurityIncident, type PolicyClient, UserInputError } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import {
     INCIDENT_CATEGORIES,
@@ -65,10 +65,11 @@
 
   async function create() {
     const name = title.trim();
-    if (name.length < 3) throw new Error('Give the incident a short title (3 characters or more).');
+    if (name.length < 3)
+      throw new UserInputError('Give the incident a short title (3 characters or more).');
     const detected = fromLocalInput(detectedAt);
     const aware = fromLocalInput(awareAt);
-    if (!detected || !aware) throw new Error('Enter when it was detected and confirmed.');
+    if (!detected || !aware) throw new UserInputError('Enter when it was detected and confirmed.');
     const incident = await createSecurityIncident(client, {
       title: name,
       severity,

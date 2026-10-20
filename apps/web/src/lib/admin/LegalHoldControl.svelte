@@ -1,7 +1,13 @@
 <script lang="ts">
-  import { formatDate, setBusinessLegalHold, type PolicyClient } from '@ocopus/client-core';
+  import {
+    formatDate,
+    setBusinessLegalHold,
+    type PolicyClient,
+    UserInputError,
+  } from '@ocopus/client-core';
   import { Button, Field, Input, Select, toast } from '@ocopus/ui';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
+  import { withStepUp } from './step-up.svelte';
 
   /**
    * A business's legal hold (compliance PR-3/PR-4): while it lasts, the
@@ -44,14 +50,18 @@
   async function save() {
     let iso: string | null = null;
     if (!clearing) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Choose the day the hold ends.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+        throw new UserInputError('Choose the day the hold ends.');
       // The end of that day in India.
       iso = new Date(`${date}T23:59:59+05:30`).toISOString();
     }
-    await setBusinessLegalHold(client, businessId, {
-      until: iso,
-      reason: reason as 'litigation',
-    });
+    // A fresh 2FA code (step-up) is required: the prompt opens, then this retries.
+    await withStepUp(() =>
+      setBusinessLegalHold(client, businessId, {
+        until: iso,
+        reason: reason as 'litigation',
+      }),
+    );
     await onChanged();
     toast.success(clearing ? 'Legal hold lifted' : 'Legal hold set');
   }

@@ -198,6 +198,9 @@ test('two-step verification: wrong code, backup code (single use), TOTP (AUTH-FR
   expect(new URL(page.url()).pathname).toBe('/dashboard');
 
   // Signed out, the same backup code no longer works; the authenticator does.
+  // Leave the app first: with the cookies gone, the dashboard's own session
+  // check redirects to /login, which raced (ERR_ABORTED) with this goto.
+  await page.goto('about:blank');
   await page.context().clearCookies();
   await page.goto('/login');
   await page.waitForLoadState('networkidle');

@@ -16,6 +16,7 @@
     sourceLabel,
     transferAdminBusiness,
     verifyBusinessAuditChain,
+    UserInputError,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
@@ -147,7 +148,7 @@
   let statusTarget = $state<'active' | 'suspended'>('suspended');
   let statusReason = $state('');
   async function changeStatus() {
-    if (statusReason.trim().length < 3) throw new Error('Give a reason.');
+    if (statusReason.trim().length < 3) throw new UserInputError('Give a reason.');
     await setAdminBusinessStatus(client, id, statusTarget, statusReason.trim());
     statusReason = '';
     await refresh();
@@ -169,8 +170,8 @@
       .map((u) => ({ value: u.id, label: u.name ? `${u.name} · ${u.email}` : u.email })),
   );
   async function transfer() {
-    if (!transferTo) throw new Error('Choose the new owner.');
-    if (transferReason.trim().length < 3) throw new Error('Give a reason.');
+    if (!transferTo) throw new UserInputError('Choose the new owner.');
+    if (transferReason.trim().length < 3) throw new UserInputError('Give a reason.');
     await transferAdminBusiness(client, id, transferTo, transferReason.trim());
     transferTo = '';
     transferReason = '';

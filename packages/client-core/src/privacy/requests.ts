@@ -181,15 +181,19 @@ export async function fetchAccountExport(client: PolicyClient): Promise<DataExpo
   return r.job ?? null;
 }
 
-/** The ZIP behind an emailed link, for the signed-in owner of the export. */
+/**
+ * The ZIP behind an emailed link, for the signed-in owner of the export. The
+ * token goes in the POST body: a URL (query or path) ends up in logs.
+ */
 export async function downloadAccountExport(
   client: PolicyClient,
   id: string,
   token: string,
 ): Promise<Blob> {
   const blob = await unwrap(
-    client.api.GET('/api/v1/users/me/export/{id}/download', {
-      params: { path: { id }, query: { token } },
+    client.api.POST('/api/v1/users/me/export/{id}/download', {
+      params: { path: { id } },
+      body: { token },
       parseAs: 'blob',
     }),
   );

@@ -475,6 +475,38 @@ describe('#6 item status transitions (ORD-08)', () => {
 });
 
 describe('#4 discounts (ORD-07)', () => {
+  it.each(['preparing', 'ready', 'serving'])(
+    'an open %s bill takes a discount (a ready-to-serve order starts ready; bills are discounted at the end)',
+    async (status) => {
+      const { service, order } = setup({ orders: [seedOrder({ status })] });
+      await service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        { type: 'fixed', value: 10 } as never,
+        STAFF,
+      );
+      expect(order().pricing.discountAmount).toBe(10);
+      expect(order().pricing.total).toBe(90);
+    },
+  );
+
+  it.each(['completed', 'cancelled'])(
+    'a %s order refuses a discount',
+    async (status) => {
+      const { service } = setup({ orders: [seedOrder({ status })] });
+      await expect(
+        service.applyDiscount(
+          'r-1',
+          'o-1',
+          'u-1',
+          { type: 'fixed', value: 10 } as never,
+          STAFF,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    },
+  );
+
   it('STAFF 150% → 400, STAFF above the 20% cap → 403, fixed above the subtotal → 400', async () => {
     const { service, order } = setup();
     await expect(
@@ -2266,6 +2298,13 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       orderType: 'dine_in',
       tableId: 't-1',
       tableNumber: 'T1',
+      // A kitchen-done order carries when the kitchen was done.
+      ...(overrides.status === 'serving' && {
+        timestamps: {
+          placedAt: '2026-10-01T00:00:00.000Z',
+          servingAt: '2026-10-01T00:20:00.000Z',
+        },
+      }),
       ...overrides,
     });
   const seated = (orderId = 'o-1', extra: Record<string, unknown> = {}) => ({
@@ -2445,12 +2484,16 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     expect(cooking.db.tables[0].status).toBe('occupied');
   });
 
-  it('kitchen done on an order already paid closes it at once', async () => {
-    const { service, db, order } = setup({
+  it('kitchen done on a takeaway order already paid closes it at once', async () => {
+    const { service, order } = setup({
       orders: [
-        dineIn({ status: 'preparing', paymentStatus: 'paid', balanceDue: 0 }),
+        seedOrder({
+          status: 'preparing',
+          orderType: 'takeaway',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+        }),
       ],
-      tables: [seated()],
       payments: [paidCash(100)],
     });
     await service.updateOrderStatus(
@@ -2465,7 +2508,71 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       servingAt: expect.any(String),
       completedAt: expect.any(String),
     });
+  });
+
+  it('kitchen done on a dine-in order prepaid at the table: served, the table stays until staff close it', async () => {
+    const { service, db, order } = setup({
+      orders: [
+        dineIn({ status: 'preparing', paymentStatus: 'paid', balanceDue: 0 }),
+      ],
+      tables: [seated()],
+      payments: [paidCash(100)],
+    });
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-1',
+      { status: 'serving' } as never,
+      STAFF,
+    );
+    // The party has just been served and is eating.
+    expect(order().status).toBe('serving');
+    expect(order().timestamps.servingAt).toEqual(expect.any(String));
+    expect(order().timestamps.completedAt).toBeUndefined();
+    expect(db.tables[0].status).toBe('occupied');
+    expect(sessionEnded()).toHaveLength(0);
+    // The settle-close and the sweep leave it open too (paid before kitchen done).
+    db.orders[0].invoicedAt = new Date('2026-10-01T00:05:00.000Z');
+    await service.closeWhenSettled({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      cause: 'settlement',
+    });
+    expect(order().status).toBe('serving');
+    expect(db.tables[0].status).toBe('occupied');
+    // Staff close it: settled, so STAFF may, and the table frees.
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-1',
+      { status: 'completed' } as never,
+      STAFF,
+    );
+    expect(order().status).toBe('completed');
     expect(db.tables[0].status).toBe('available');
+  });
+
+  it('a prepaid dine-in order left open closes once its party has left the table', async () => {
+    const { service, order } = setup({
+      orders: [
+        dineIn({
+          status: 'serving',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoicedAt: new Date('2026-10-01T00:05:00.000Z'),
+        }),
+      ],
+      // Staff ended the session: no current session on the table.
+      tables: [{ ...seated(), status: 'available', currentSession: null }],
+      payments: [paidCash(100)],
+    });
+    await service.closeSettledAfterSessionEnd({
+      businessId: 'r-1',
+      tableId: 't-1',
+      status: 'available',
+      reason: 'session_ended',
+    } as never);
+    expect(order().status).toBe('completed');
   });
 
   it('a close never marks a line the kitchen did not make as served (P2-4)', async () => {
@@ -2665,6 +2772,107 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     expect(db.tables[0].status).toBe('available');
   });
 
+  it('an invoiced order never changes: a recalled paid order refuses new items, quantity, void and discount (GST)', async () => {
+    const { service, order } = setup({
+      orders: [
+        dineIn({
+          status: 'completed',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoiceNumber: 'INV-0042',
+          invoicedAt: new Date('2026-10-01T00:30:00.000Z'),
+          actualCompletionTime: new Date(),
+        }),
+      ],
+      tables: [freeTable('t-1')],
+      payments: [paidCash(100)],
+    });
+    await service.recallOrder('r-1', 'o-1', 'u-1', { source: 'kds' }, MANAGER);
+    expect(order().status).toBe('ready');
+    const pricing = structuredClone(order().pricing);
+    const items = structuredClone(order().items);
+    const refused = { response: { code: 'ORDER_INVOICE_ISSUED' } };
+    // Even a manager (the old paid-order edit path) is refused.
+    await expect(addOne(service, MANAGER)).rejects.toMatchObject(refused);
+    await expect(
+      service.updateItemQuantity(
+        'r-1',
+        'o-1',
+        'u-1',
+        { itemId: 'i-1', quantity: 3 } as never,
+        MANAGER,
+      ),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        { type: 'fixed', value: 10, reason: 'regular' } as never,
+        MANAGER,
+      ),
+    ).rejects.toMatchObject(refused);
+    // The issued invoice's lines and totals are untouched.
+    expect(order().pricing).toEqual(pricing);
+    expect(order().items).toEqual(items);
+  });
+
+  it('a zero-total order stamped invoicedAt (its only line voided) is not an issued invoice: the right dish can still be added', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({
+          status: 'active',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoicedAt: new Date('2026-10-01T00:10:00.000Z'),
+          items: [item('i-1', 0, 'cancelled')],
+          pricing: {
+            subtotal: 0,
+            taxRate: 0,
+            taxAmount: 0,
+            discountAmount: 0,
+            serviceCharge: 0,
+            total: 0,
+          },
+        }),
+      ],
+    });
+    // (A zero-total "paid" order still takes the existing paid-order manager rule.)
+    await addOne(service, MANAGER);
+    expect(
+      order().items.filter((i: { status: string }) => i.status !== 'cancelled'),
+    ).toHaveLength(1);
+  });
+
+  it('a paid but not yet invoiced order still takes a manager edit; an invoiced open order refuses a round', async () => {
+    const notInvoiced = setup({
+      orders: [dineIn({ paymentStatus: 'paid', balanceDue: 0 })],
+      tables: [seated()],
+      payments: [paidCash(100)],
+    });
+    await expect(addOne(notInvoiced.service, MANAGER)).resolves.toBeDefined();
+
+    const invoiced = setup({
+      orders: [
+        dineIn({
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoiceNumber: 'INV-0043',
+          invoicedAt: new Date('2026-10-01T00:10:00.000Z'),
+        }),
+      ],
+      tables: [seated()],
+      payments: [paidCash(100)],
+    });
+    const err = await addOne(invoiced.service, MANAGER).catch((e) => e);
+    expect(err.getStatus()).toBe(409);
+    expect(err.getResponse()).toMatchObject({
+      code: 'ORDER_INVOICE_ISSUED',
+      details: { invoiceNumber: 'INV-0043' },
+    });
+    expect(invoiced.order().items).toHaveLength(2);
+  });
+
   it('a recall finding its table taken leaves it to the new party', async () => {
     const other = { orderId: 'o-9', orderNumber: 'ORD-9', startedAt: 'y' };
     const { service, db, order } = setup({
@@ -2719,7 +2927,12 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
   it('closeWhenSettled resolves the order from a payment id (tenant-scoped)', async () => {
     const { service, db, order } = setup({
       orders: [
-        dineIn({ status: 'serving', paymentStatus: 'paid', balanceDue: 0 }),
+        dineIn({
+          status: 'serving',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoicedAt: new Date('2026-10-01T00:30:00.000Z'),
+        }),
       ],
       tables: [seated()],
       payments: [paidCash(100, { id: 'p-full' })],
@@ -2745,7 +2958,12 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
   it('the settle-close re-checks under the lock: a round added meanwhile wins', async () => {
     const { service, db, order } = setup({
       orders: [
-        dineIn({ status: 'serving', paymentStatus: 'paid', balanceDue: 0 }),
+        dineIn({
+          status: 'serving',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoicedAt: new Date('2026-10-01T00:30:00.000Z'),
+        }),
       ],
       tables: [seated()],
       payments: [paidCash(100)],
@@ -2798,6 +3016,7 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
           paymentStatus: 'paid',
           balanceDue: 0,
           customerId: 'c-1',
+          invoicedAt: new Date('2026-10-01T00:30:00.000Z'),
         }),
       ],
       tables: [seated()],
@@ -2815,13 +3034,32 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     );
   });
 
-  it('serving the last line of a paid order closes it (item taps, not only the KDS Complete)', async () => {
+  it('serving the last line of a paid takeaway order closes it (item taps, not only the KDS Complete)', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({
+          status: 'ready',
+          orderType: 'takeaway',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          invoicedAt: new Date('2026-10-01T00:05:00.000Z'),
+          items: [item('i-1', 50, 'served'), item('i-2', 50, 'ready')],
+        }),
+      ],
+      payments: [paidCash(100)],
+    });
+    await service.updateItemStatus('r-1', 'o-1', 'u-1', 'i-2', 'served');
+    expect(order().status).toBe('completed');
+  });
+
+  it('serving the last line of a dine-in order prepaid at the table keeps it open on its table', async () => {
     const { service, db, order } = setup({
       orders: [
         dineIn({
           status: 'ready',
           paymentStatus: 'paid',
           balanceDue: 0,
+          invoicedAt: new Date('2026-10-01T00:05:00.000Z'),
           items: [item('i-1', 50, 'served'), item('i-2', 50, 'ready')],
         }),
       ],
@@ -2829,8 +3067,8 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       payments: [paidCash(100)],
     });
     await service.updateItemStatus('r-1', 'o-1', 'u-1', 'i-2', 'served');
-    expect(order().status).toBe('completed');
-    expect(db.tables[0].status).toBe('available');
+    expect(order().status).toBe('serving');
+    expect(db.tables[0].status).toBe('occupied');
   });
 
   it('a bill an earlier party left open neither holds the table nor frees it later (P1-4 confirmUnpaid)', async () => {

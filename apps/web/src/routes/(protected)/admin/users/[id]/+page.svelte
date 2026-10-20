@@ -13,6 +13,7 @@
     revokeAdminUserSessions,
     setAdminUserRole,
     toPresentedError,
+    UserInputError,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
@@ -79,7 +80,7 @@
   let banReason = $state('');
   let banFor = $state('7d');
   async function ban() {
-    if (banReason.trim().length < 3) throw new Error('Give a reason.');
+    if (banReason.trim().length < 3) throw new UserInputError('Give a reason.');
     const seconds = BAN_DURATIONS.find((d) => d.value === banFor)?.seconds ?? null;
     await banAdminUser(client, id, {
       reason: banReason.trim(),
@@ -93,7 +94,7 @@
   let roleOpen = $state(false);
   let roleReason = $state('');
   async function changeRole(next: 'user' | 'super_admin') {
-    if (roleReason.trim().length < 3) throw new Error('Give a reason.');
+    if (roleReason.trim().length < 3) throw new UserInputError('Give a reason.');
     await withStepUp(() => setAdminUserRole(client, id, next, roleReason.trim()));
     roleReason = '';
     await refresh();

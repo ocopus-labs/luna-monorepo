@@ -50,6 +50,8 @@
     action?: {
       kind: 'void_after_kot' | 'cancel_order';
       orderId: string;
+      /** The line a void acts on (required for `void_after_kot`). */
+      itemId?: string;
       /** What is being approved, in words (shown under the title). */
       summary: string;
     } | null;
@@ -120,7 +122,13 @@
         client,
         businessId,
         action
-          ? { approverMemberId: approverId, pin, action: action.kind, orderId: action.orderId }
+          ? {
+              approverMemberId: approverId,
+              pin,
+              action: action.kind,
+              orderId: action.orderId,
+              ...(action.itemId ? { itemId: action.itemId } : {}),
+            }
           : {
               approverMemberId: approverId,
               pin,

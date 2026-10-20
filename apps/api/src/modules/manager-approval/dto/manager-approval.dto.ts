@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  MaxLength,
   Max,
   Min,
   ValidateNested,
@@ -74,6 +75,15 @@ export class RequestManagerApprovalDto {
   )
   @IsString()
   orderId?: string;
+
+  /** The line a `void_after_kot` voids (the order item id): required for it, refused otherwise. */
+  @ValidateIf(
+    (o: { action?: string; itemId?: unknown }) =>
+      o.action === 'void_after_kot' || o.itemId !== undefined,
+  )
+  @IsString()
+  @MaxLength(64)
+  itemId?: string;
 }
 
 export class ManagerApprovalResponseApproverDto {

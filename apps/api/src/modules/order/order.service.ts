@@ -27,6 +27,10 @@ import {
   canAddItems,
   closeOutcome,
   closesOnSettle,
+  invoiceIssued,
+  OPEN_ORDER_STATUSES,
+  type OrderStatus,
+  type SettleCloseFacts,
   hasBalanceDue,
   TABLE_HOLDING_ORDER_STATUSES,
   type TableStatus,
@@ -140,7 +144,10 @@ import {
 } from './order-approval-access';
 import { isSpamReason, recordQrSpamReject } from 'src/lib/qr-abuse';
 import { ensureTableQrPin } from 'src/lib/tables/table-qr-pin';
-import { releaseTableIfIdle } from 'src/lib/tables/table-release.util';
+import {
+  releaseTableIfIdle,
+  tableHasAcceptedPartyLocked,
+} from 'src/lib/tables/table-release.util';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { TableService } from 'src/modules/table/table.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
@@ -226,7 +233,9 @@ import {
   OrderCompletedEvent,
   OrderStatusChangedEvent,
   ORDER_MONEY_CHANGED_EVENT,
+  TABLE_UPDATED_EVENT,
   type OrderMoneyChangedEvent,
+  type TableUpdatedEvent,
   emitTableUpdated,
 } from 'src/lib/events';
 import {
@@ -1319,6 +1328,8 @@ export class OrderService {
       sentToKitchen: boolean;
       paid?: boolean;
       token?: string;
+      /** The line a void acts on: a void token is bound to it. */
+      itemId?: string;
     },
   ): Promise<string | null> {
     if (!p.actor) return null;
@@ -1336,6 +1347,7 @@ export class OrderService {
       requestedByUserId: p.actor.userId ?? p.staffId,
       action: needed,
       orderId: p.orderId,
+      ...(p.itemId !== undefined && { itemId: p.itemId }),
     });
     return grant.approverUserId;
   }
@@ -1806,6 +1818,7 @@ export class OrderService {
       orderId,
       async (tx, existing) => {
         assertAppOrderEditable(existing);
+        OrderService.assertInvoiceNotIssued(existing);
         OrderService.assertPromotionsEditable(
           existing,
           dto.expectedUpdatedAt,
@@ -1902,6 +1915,7 @@ export class OrderService {
       orderId,
       async (tx, existing) => {
         assertAppOrderEditable(existing);
+        OrderService.assertInvoiceNotIssued(existing);
         OrderService.assertPromotionsEditable(
           existing,
           dto.expectedUpdatedAt,
@@ -3793,6 +3807,38 @@ export class OrderService {
    * then re-derived through recomputeOrderPaymentState — adding items re-opens
    * it as `partial`, removing items flags the excess for refund — and audited.
    */
+  /**
+   * GST (QA-1 follow-up): an order whose tax invoice is issued (numbered
+   * when it was paid in full) never changes: no new lines (a recalled order
+   * included), no quantity change, void, removal, discount, coupon, points
+   * or merge, since each would rewrite an invoice already given to the
+   * guest. More food goes on a new order (its own invoice); money back goes
+   * through a refund, which issues a credit note. 409 `ORDER_INVOICE_ISSUED`.
+   */
+  static assertInvoiceNotIssued(order: {
+    invoiceNumber?: string | null;
+    invoicedAt?: Date | null;
+    pricing?: unknown;
+    paymentStatus?: string | null;
+  }): void {
+    if (
+      !invoiceIssued({
+        invoiceNumber: order.invoiceNumber,
+        invoicedAt: order.invoicedAt,
+        total: (order.pricing as { total?: unknown } | null)?.total as number,
+        paymentStatus: order.paymentStatus,
+      })
+    ) {
+      return;
+    }
+    throw new ConflictException({
+      code: 'ORDER_INVOICE_ISSUED',
+      message:
+        'This order’s tax invoice is already issued, so it can’t change. Start a new order for more items; give money back with a refund.',
+      details: { invoiceNumber: order.invoiceNumber ?? null },
+    });
+  }
+
   private static assertCanEditSettledOrder(
     order: { paymentStatus: string },
     actor?: OrderActor,
@@ -4187,6 +4233,11 @@ export class OrderService {
             !closesOnSettle({
               status: existing.status,
               balanceDue: settleState.balanceDue,
+              ...(await OrderService.settleCloseFacts(
+                tx,
+                businessId,
+                existing,
+              )),
             })
           ) {
             return {
@@ -4350,6 +4401,27 @@ export class OrderService {
             details: { status: existing.status },
           });
         }
+        // QA-3 follow-up: the "staff already accepted this party" check the
+        // QR place ran before the order existed is repeated here, under the
+        // order lock and a lock on the table, so a bill closing in between
+        // can't let a new party's first order skip the queue. When it no
+        // longer holds the order waits for staff (the caller catches this).
+        if (
+          autoAccept &&
+          (!existing.tableId ||
+            !(await tableHasAcceptedPartyLocked(
+              tx,
+              businessId,
+              existing.tableId,
+            )))
+        ) {
+          throw new ConflictException({
+            code: 'ORDER_ALREADY_DECIDED',
+            message:
+              'The table’s party changed before this order could be accepted; it waits for staff.',
+            details: { status: existing.status, autoAccept: false },
+          });
+        }
         if (
           existing.status === 'pending_approval' &&
           !publicCancel &&
@@ -4444,7 +4516,20 @@ export class OrderService {
             await loadOrderPayments(tx, existing),
           );
           if (dto.status === 'serving') {
-            if (!hasBalanceDue(payState.balanceDue)) target = 'completed';
+            // Kitchen done on a settled order closes it, except a prepaid
+            // dine-in order at a table: the party has just been served and
+            // keeps its table until staff close it or end the session.
+            if (
+              closesOnSettle({
+                status: 'serving',
+                balanceDue: payState.balanceDue,
+                orderType: existing.orderType,
+                tableId: existing.tableId,
+                paidAfterKitchenDone: false,
+              })
+            ) {
+              target = 'completed';
+            }
           } else {
             const outcome = closeOutcome({
               status: existing.status,
@@ -4953,6 +5038,93 @@ export class OrderService {
   }
 
   /**
+   * What `closesOnSettle` needs beyond status and balance (QA-1 follow-up):
+   * the order's type and table, when the kitchen was done and when it became
+   * fully paid (the time of supply when earlier, else the invoice date), and
+   * whether its party has left the table (the session ended, or a new party
+   * started one). Only a dine-in order at a table reads the table.
+   */
+  static async settleCloseFacts(
+    db: Pick<Prisma.TransactionClient, 'table'>,
+    businessId: string,
+    order: {
+      id: string;
+      orderType: string | null;
+      tableId: string | null;
+      timestamps: unknown;
+      invoicedAt: Date | null;
+      suppliedAt: Date | null;
+      createdAt: Date;
+    },
+  ): Promise<SettleCloseFacts> {
+    const facts: SettleCloseFacts = {
+      orderType: order.orderType,
+      tableId: order.tableId,
+      kitchenDoneAt:
+        ((order.timestamps ?? {}) as OrderTimestamps).servingAt ?? null,
+      settledAt: order.suppliedAt ?? order.invoicedAt ?? null,
+    };
+    if (order.orderType !== 'dine_in' || !order.tableId) return facts;
+    const table = await db.table.findFirst({
+      where: { id: order.tableId, restaurantId: businessId },
+      select: { currentSession: true },
+    });
+    const session = (table?.currentSession ?? null) as {
+      startedAt?: unknown;
+      orderId?: unknown;
+    } | null;
+    if (!session) return { ...facts, partyLeft: true };
+    const started =
+      typeof session.startedAt === 'string'
+        ? new Date(session.startedAt).getTime()
+        : NaN;
+    // A session we can't date: assume the party is still there.
+    if (!Number.isFinite(started)) return facts;
+    const created =
+      order.createdAt instanceof Date ? order.createdAt.getTime() : NaN;
+    const ours =
+      session.orderId === order.id ||
+      !Number.isFinite(created) ||
+      created >= started;
+    return ours ? facts : { ...facts, partyLeft: true };
+  }
+
+  /**
+   * Staff ended a table's session (the party left): its settled kitchen-done
+   * orders that stayed open because they were prepaid close now, through the
+   * same locked, idempotent settle-close. Best effort; the settled-order
+   * sweep catches anything this misses.
+   */
+  @OnEvent(TABLE_UPDATED_EVENT, { async: true })
+  async closeSettledAfterSessionEnd(event: TableUpdatedEvent): Promise<void> {
+    if (event.reason !== 'session_ended') return;
+    try {
+      const rows = await this.prisma.order.findMany({
+        where: {
+          restaurantId: event.businessId,
+          tableId: event.tableId,
+          status: 'serving',
+          balanceDue: { lte: 0 },
+          deletedAt: null,
+        },
+        select: { id: true },
+        take: 50,
+      });
+      for (const row of rows) {
+        await this.closeWhenSettled({
+          businessId: event.businessId,
+          orderId: row.id,
+          cause: 'settlement',
+        });
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Orders on table ${event.tableId} not closed after its session ended: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  /**
    * QA P0-1: a payment, settlement or confirmed self-report committed. A
    * kitchen-done order (`serving`) that is now paid in full closes, and its
    * table frees when no other open order holds it. Every money writer emits
@@ -4982,13 +5154,28 @@ export class OrderService {
           restaurantId: event.businessId,
           deletedAt: null,
         },
-        select: { status: true, balanceDue: true },
+        select: {
+          id: true,
+          status: true,
+          balanceDue: true,
+          orderType: true,
+          tableId: true,
+          timestamps: true,
+          invoicedAt: true,
+          suppliedAt: true,
+          createdAt: true,
+        },
       });
       if (
         !order ||
         !closesOnSettle({
           status: order.status,
           balanceDue: Number(order.balanceDue),
+          ...(await OrderService.settleCloseFacts(
+            this.prisma,
+            event.businessId,
+            order,
+          )),
         })
       ) {
         return;
@@ -5039,6 +5226,7 @@ export class OrderService {
       orderId,
       async (tx, existing) => {
         assertAppOrderEditable(existing);
+        OrderService.assertInvoiceNotIssued(existing);
         // Open while `active`, and on an order the kitchen has nothing on
         // (only ready-to-serve lines: the water went first, food follows).
         if (
@@ -5217,6 +5405,7 @@ export class OrderService {
       orderId,
       async (tx, existing) => {
         assertAppOrderEditable(existing);
+        OrderService.assertInvoiceNotIssued(existing);
         if (existing.status !== 'active') {
           throw new BadRequestException('Cannot modify a non-active order');
         }
@@ -5243,6 +5432,7 @@ export class OrderService {
                 action: 'void',
                 sentToKitchen: OrderService.lineSentToKitchen(existing, item),
                 token: dto.managerApprovalToken,
+                itemId: item.id,
               })
             : null;
 
@@ -5611,6 +5801,7 @@ export class OrderService {
       orderId,
       async (tx, existing) => {
         assertAppOrderEditable(existing);
+        OrderService.assertInvoiceNotIssued(existing);
         if (existing.status !== 'active') {
           throw new BadRequestException('Cannot modify a non-active order');
         }
@@ -5641,6 +5832,7 @@ export class OrderService {
           actor,
           action: 'void',
           sentToKitchen: OrderService.lineSentToKitchen(existing, itemToRemove),
+          itemId: itemToRemove.id,
         });
 
         const pricing = this.repriceFrom(
@@ -5768,6 +5960,7 @@ export class OrderService {
             `Cannot cancel items on an order with status '${existing.status}'`,
           );
         }
+        OrderService.assertInvoiceNotIssued(existing);
         if (
           (existing.timestamps as { recalledAt?: unknown } | null)?.recalledAt
         ) {
@@ -5809,6 +6002,7 @@ export class OrderService {
                   action: 'void',
                   sentToKitchen: OrderService.lineSentToKitchen(existing, item),
                   token: offline ? undefined : dto.managerApprovalToken,
+                  itemId: item.id,
                 });
 
         const now = new Date().toISOString();
@@ -6212,6 +6406,7 @@ export class OrderService {
 
       for (const o of [targetOrder, sourceOrder]) {
         assertAppOrderEditable(o);
+        OrderService.assertInvoiceNotIssued(o);
         if (['completed', 'cancelled', 'pending_approval'].includes(o.status)) {
           throw new BadRequestException(
             `Order ${o.orderNumber} is ${o.status} and cannot be merged`,
@@ -6453,6 +6648,7 @@ export class OrderService {
       orderId,
       async (tx, sourceOrder) => {
         assertAppOrderEditable(sourceOrder);
+        OrderService.assertInvoiceNotIssued(sourceOrder);
         const modifiableStatuses = ['active', 'preparing', 'ready'];
         if (!modifiableStatuses.includes(sourceOrder.status)) {
           throw new BadRequestException(
@@ -6670,8 +6866,12 @@ export class OrderService {
       orderId,
       async (tx, existing) => {
         assertAppOrderEditable(existing);
-        if (existing.status !== 'active') {
-          throw new BadRequestException('Cannot modify a non-active order');
+        OrderService.assertInvoiceNotIssued(existing);
+        // Any open bill takes a discount, as a coupon or points do (the bill
+        // is often discounted at the end, once the food is out): not only an
+        // `active` one. A ready-to-serve order starts `ready`.
+        if (!OPEN_ORDER_STATUSES.includes(existing.status as OrderStatus)) {
+          throw new BadRequestException('Cannot modify a closed order');
         }
         const afterPayment = OrderService.assertCanEditSettledOrder(
           existing,

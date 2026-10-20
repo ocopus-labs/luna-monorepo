@@ -25,7 +25,7 @@ import {
   type OfflineCommandKind,
   type OfflineFlag,
 } from './offline-commands';
-import { closeOutcome, closesOnSettle, hasBalanceDue, isKitchenLine, resolveReadyToServe } from './order-flow';
+import { closeOutcome, closesOnSettle, isKitchenLine, resolveReadyToServe } from './order-flow';
 import {
   lineTaxInfo,
   priceOrder,
@@ -475,7 +475,12 @@ function orderStatus(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
     });
     if (outcome === 'unpaid') return order;
     if (outcome === 'kitchen_done') next = 'serving';
-  } else if (next === 'serving' && !hasBalanceDue(order.balanceDue)) {
+  } else if (
+    next === 'serving' &&
+    closesOnSettle({ ...order, status: 'serving', paidAfterKitchenDone: false })
+  ) {
+    // Kitchen done on a settled order closes it, except a prepaid dine-in
+    // order at a table: the party is still eating (it stays `serving`).
     next = 'completed';
   }
   const have = OFFLINE_ORDER_STATUS_RANK[order.status] ?? 0;
@@ -531,8 +536,11 @@ function payment(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
     amountPaid: round2(order.amountPaid + amount),
     paymentIds: [...order.paymentIds, id],
   });
-  // QA P0-1: paying a kitchen-done order in full closes it (its table frees).
-  return closesOnSettle(settled) ? { ...settled, status: 'completed' } : settled;
+  // QA P0-1: paying a kitchen-done order in full closes it (its table frees):
+  // the money lands now, after the kitchen was done.
+  return closesOnSettle({ ...settled, paidAfterKitchenDone: true })
+    ? { ...settled, status: 'completed' }
+    : settled;
 }
 
 

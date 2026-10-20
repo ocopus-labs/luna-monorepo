@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Browser, type Page, type Request } from '@playwright/test';
-import { formatMoney } from '@ocopus/client-core';
+// The money formatter alone: the package root also loads the native store's
+// statements.json, which Node's ESM loader (Playwright) refuses without an
+// import attribute the API's CommonJS typecheck can't parse.
+import { formatMoney } from '@ocopus/client-core/format/money';
 import type { Owner } from './catalog-fixtures';
 import { restaurantOwner } from './orders-fixtures';
 import { fin } from './finance-fixtures';
@@ -131,7 +134,7 @@ test('the sales register downloads under business-day names, every bill and cred
   const text = await readFile((await download.path()) as string, 'utf8');
   const lines = text.trim().split('\n');
   expect(lines[0]).toBe(
-    'Document,Invoice no,Date,Time,Order no,Source,Type,Status,Gross,Discount,Service charge,Tax,Refunded,Net,Currency,Customer',
+    'Document,Invoice no,Credit note no,Date,Time,Order no,Source,Type,Status,Gross,Discount,Service charge,Tax,Refunded,Net,Currency,Customer',
   );
   expect(lines[0]).not.toMatch(/phone|email/i);
   const hub = await host.call<Hub>('GET', `${fin(host)}/analytics/report?from=${from}&to=${to}`);
@@ -140,8 +143,8 @@ test('the sales register downloads under business-day names, every bill and cred
     lines
       .slice(1)
       .map((l) => l.split(','))
-      .filter((c) => c[14] === 'INR')
-      .reduce((a, c) => a + Math.round(Number(c[13]) * 100), 0) / 100;
+      .filter((c) => c[15] === 'INR')
+      .reduce((a, c) => a + Math.round(Number(c[14]) * 100), 0) / 100;
   expect(net).toBe(hub.summary.netSales);
   expect(lines.some((l) => l.startsWith('Credit note,'))).toBe(true);
 });
