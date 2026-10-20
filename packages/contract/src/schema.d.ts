@@ -14545,6 +14545,8 @@ export interface components {
             drawerRecorded?: boolean;
             /** @description Present when `drawerRecorded` is false and the business uses drawers. */
             drawerWarning?: components["schemas"]["DrawerWarningDto"];
+            /** @description QA P0-3: a manager's cash part landed late in this closed session. */
+            lateCash?: components["schemas"]["LateCashDto"];
             message: string;
             /** @enum {string} */
             orderPaymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
@@ -18478,7 +18480,11 @@ export interface components {
             /** @description Payments that took money in the period (completed, partly or fully refunded since). */
             settledCount: number;
             timeZone: string;
-            /** @description QA P0-5: tips taken with the period's payments; never in gross or net. */
+            /**
+             * @description QA P0-5: tips taken with the period's payments; never in gross or net.
+             *     Sums `payments.tip_amount`: tips on payments recorded before that column
+             *     existed (kept only in their receipt) are not included.
+             */
             tipsAmount: number;
             to: string;
             /** @description Aliases kept for one release: `totalAmount` = net, `totalPayments` = settledCount, `pendingAmount` = pendingSelfReportAmount. */

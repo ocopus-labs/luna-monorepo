@@ -11845,6 +11845,14 @@
             ],
             "description": "Present when `drawerRecorded` is false and the business uses drawers."
           },
+          "lateCash": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LateCashDto"
+              }
+            ],
+            "description": "QA P0-3: a manager's cash part landed late in this closed session."
+          },
           "message": {
             "type": "string"
           },
@@ -25172,7 +25180,7 @@
             "type": "string"
           },
           "tipsAmount": {
-            "description": "QA P0-5: tips taken with the period's payments; never in gross or net.",
+            "description": "QA P0-5: tips taken with the period's payments; never in gross or net.\nSums `payments.tip_amount`: tips on payments recorded before that column\nexisted (kept only in their receipt) are not included.",
             "type": "number"
           },
           "to": {

@@ -6247,6 +6247,7 @@ export const zCreatePaymentResponseDto = z.object({
 export const zCreateSplitPaymentResponseDto = z.object({
     drawerRecorded: z.boolean().optional(),
     drawerWarning: zDrawerWarningDto.optional(),
+    lateCash: zLateCashDto.optional(),
     message: z.string(),
     orderPaymentStatus: z.enum([
         'pending',
