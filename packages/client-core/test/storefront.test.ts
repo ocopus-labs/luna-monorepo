@@ -22,6 +22,7 @@ import {
   paymentLine,
   pollIntervalMs,
   readyToCollect,
+  tableBillLine,
   statusDetail,
   statusHeadline,
   trackerSteps,
@@ -228,10 +229,29 @@ describe('tracker', () => {
       'Ready by 8:40 pm',
     );
     expect(
-      statusDetail(order({ status: 'completed', completedAt: '2026-10-11T15:22:00.000Z', isTerminal: true })),
+      statusDetail(
+        order({ status: 'completed', completedAt: '2026-10-11T15:22:00.000Z', isTerminal: true, balanceDue: 0 }),
+      ),
     ).toBe('Collected at 8:52 pm');
-    expect(statusHeadline(order({ status: 'completed' }))).toBe('Collected');
-    expect(statusHeadline(order({ status: 'completed', orderType: 'dine_in' }))).toBe('Enjoy your meal');
+    expect(statusHeadline(order({ status: 'completed', balanceDue: 0 }))).toBe('Collected');
+    expect(statusHeadline(order({ status: 'completed', orderType: 'dine_in', balanceDue: 0 }))).toBe(
+      'Enjoy your meal',
+    );
+  });
+
+  it('pay at pickup: the kitchen finished it but it is unpaid, so say where to pay (QA P2-5)', () => {
+    const served = order({ status: 'serving' });
+    expect(readyToCollect(served)).toBe(true);
+    expect(statusHeadline(served)).toBe('Ready. Collect at the counter');
+    expect(statusDetail(served)).toBe('Pay ₹210.00 at the counter.');
+    // Still "Ready" on the steps, not "Picked up".
+    expect(trackerSteps(served).find((s) => s.state === 'current')?.id).toBe('ready');
+    // Closed by the restaurant with money still due: never "Collected".
+    const closed = order({ status: 'completed', isTerminal: true });
+    expect(statusHeadline(closed)).toBe('Your bill is still open');
+    expect(statusDetail(closed)).toBe('Pay ₹210.00 at the counter.');
+    // Paid at the counter: closed as before.
+    expect(readyToCollect(order({ status: 'serving', balanceDue: 0 }))).toBe(false);
   });
 
   it('recognises an expired link (410 TRACKING_EXPIRED) and keeps only the business', () => {
@@ -296,9 +316,12 @@ describe('table-QR tracker (qr-ordering-simple-brief §3.1)', () => {
     ['preparing', {}, 'Preparing your order', ''],
     ['preparing', { estimatedReadyAt: '2026-10-11T15:10:00.000Z' }, 'Preparing your order', 'Ready by 8:40 pm'],
     ['ready', {}, 'On its way to Table 4', ''],
-    ['serving', {}, 'On its way to Table 4', ''],
-    ['serving', { tableNumber: null }, 'On its way to your table', ''],
-    ['completed', { isTerminal: true }, 'Enjoy your meal', ''],
+    // QA P2-5: kitchen done with the bill open says so, never "Enjoy" alone.
+    ['serving', {}, 'Your food is served', '₹450.00 to pay. Pay here, or at the counter when you’re ready.'],
+    ['serving', { tableNumber: null }, 'Your food is served', '₹450.00 to pay. Pay here, or at the counter when you’re ready.'],
+    ['serving', { balanceDue: 0, paymentStatus: 'paid' }, 'Enjoy your meal', ''],
+    ['completed', { isTerminal: true, balanceDue: 0, paymentStatus: 'paid' }, 'Enjoy your meal', ''],
+    ['completed', { isTerminal: true }, 'Your bill is still open', '₹450.00 to pay. Pay here, or at the counter when you’re ready.'],
     ['cancelled', { cancelledBy: 'restaurant' }, 'The restaurant couldn’t take this order', 'Nothing was charged. Please ask the staff.'],
     ['cancelled', { cancelledBy: 'customer' }, 'You cancelled this order', 'Nothing was charged.'],
     ['cancelled', { paymentStatus: 'refunded' }, 'The restaurant couldn’t take this order', 'Your online payment was refunded.'],
@@ -306,6 +329,14 @@ describe('table-QR tracker (qr-ordering-simple-brief §3.1)', () => {
     const o = qr({ status, ...extra });
     expect(statusHeadline(o)).toBe(headline);
     expect(statusDetail(o)).toBe(detail);
+  });
+
+  it('shows the whole table bill when the table has more than this order (QA P2-6)', () => {
+    expect(tableBillLine(qr({ status: 'serving', tableBill: { balanceDue: 1240.5, orders: 3 } }))).toBe(
+      'Table bill ₹1,240.50 · 3 orders',
+    );
+    expect(tableBillLine(qr({ status: 'serving', tableBill: { balanceDue: 450, orders: 1 } }))).toBeNull();
+    expect(tableBillLine(qr({ status: 'serving' }))).toBeNull();
   });
 
   it('four steps: Sent · Accepted · Preparing · Served', () => {

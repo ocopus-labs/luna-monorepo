@@ -591,6 +591,11 @@ export interface TrackedOrder {
   readonly deliveryArea: { readonly lat: number; readonly lng: number } | null;
   readonly deliveryEstimatedMinutes: number | null;
   readonly courier: { readonly name: string; readonly phone: string | null } | null;
+  /**
+   * QA P2-6: a table-QR order's whole table bill (money due over every open
+   * order on the table, and how many); null elsewhere.
+   */
+  readonly tableBill: { readonly balanceDue: number; readonly orders: number } | null;
   readonly pricing: QuotePricing;
   readonly lines: readonly TrackedLine[];
   /**
@@ -660,6 +665,9 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
     expiresAt: strOrNull(o.expiresAt),
     isTerminal: bool(o.isTerminal),
     deliveryTrackingToken: strOrNull(o.deliveryTrackingToken),
+    tableBill: o.tableBill
+      ? { balanceDue: num(obj(o.tableBill).balanceDue), orders: num(obj(o.tableBill).orders) }
+      : null,
     deliveryArea: (() => {
       const a = o.deliveryArea ? obj(o.deliveryArea) : null;
       const lat = a ? numOrNull(a.lat) : null;

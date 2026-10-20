@@ -1209,27 +1209,41 @@
   </Dialog.Content>
 </Dialog.Root>
 
-<ConfirmDialog
-  bind:open={endOpen}
-  title={m.tables_layout_free_title({ table: ending?.table.name ?? '' })}
-  description={m.tables_layout_free_body({
-    order: ending?.order ?? '',
-    amount: ending ? tileMoney(ending.due, t.currency) : '',
-  })}
-  confirmLabel={m.tables_details_free_table()}
-  cancelLabel={m.tables_layout_keep_table()}
-  tone="destructive"
-  onConfirm={() => {
-    endOpen = false;
-    const e = ending;
-    if (e)
-      void act(
-        e.table,
-        () => endTableSession(w.client, t.businessId, e.table.id),
-        m.tables_layout_is_free({ table: e.table.name }),
-      );
-  }}
-/>
+{#if a.endSessionUnpaid}
+  <ConfirmDialog
+    bind:open={endOpen}
+    title={m.tables_layout_free_title({ table: ending?.table.name ?? '' })}
+    description={m.tables_layout_free_body({
+      order: ending?.order ?? '',
+      amount: ending ? tileMoney(ending.due, t.currency) : '',
+    })}
+    confirmLabel={m.tables_details_free_table()}
+    cancelLabel={m.tables_layout_keep_table()}
+    tone="destructive"
+    onConfirm={() => {
+      endOpen = false;
+      const e = ending;
+      if (e)
+        void act(
+          e.table,
+          // A manager confirmed: the bill stays open on the till (QA P1-4).
+          () => endTableSession(w.client, t.businessId, e.table.id, { confirmUnpaid: true }),
+          m.tables_layout_is_free({ table: e.table.name }),
+        );
+    }}
+  />
+{:else}
+  <!-- STAFF: a table with an unpaid bill frees when it is paid (QA P1-4). -->
+  <ConfirmDialog
+    bind:open={endOpen}
+    title={m.tables_layout_unpaid_title({ table: ending?.table.name ?? '' })}
+    description={m.tables_layout_unpaid_staff_body({
+      amount: ending ? tileMoney(ending.due, t.currency) : '',
+    })}
+    confirmLabel={m.common_ok()}
+    onConfirm={() => (endOpen = false)}
+  />
+{/if}
 
 <QrDialog bind:open={qrOpen} {w} table={qrTable} onChanged={refresh} />
 

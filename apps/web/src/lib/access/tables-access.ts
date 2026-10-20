@@ -40,6 +40,7 @@ export function tablesAccess(context: BusinessContext, set: UiCapabilitySet): Ta
     remove: allowed('tables.remove'),
     setStatus: statusWrite.allowed,
     endSession: allowed('tables.session.end'),
+    endSessionUnpaid: allowed('tables.session.end') && MANAGER_PLUS.has(context.role),
     maintenance: allowed('tables.maintenance'),
     startOrder: allowed('tables.startOrder'),
     takePayment: allowed('tables.pay'),

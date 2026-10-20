@@ -685,6 +685,9 @@ export function parseOpenOrders(raw: unknown): PosOpenOrder[] {
         },
       ];
     })
-    .filter((o) => o.paymentStatus !== 'paid' && o.paymentStatus !== 'refunded')
+    // Driven by money due, not kitchen status or a payment label (QA P0-1,
+    // P1-11): a kitchen-done bill with money due stays here until it is paid;
+    // a part-refunded bill with nothing due never shows at ₹0.00.
+    .filter((o) => o.balanceDueMinor > 0n)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

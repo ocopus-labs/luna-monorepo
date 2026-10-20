@@ -403,9 +403,23 @@ export async function seatWalkIn(
   await setTableStatus(client, businessId, id, 'occupied');
 }
 
-export async function endTableSession(client: PolicyClient, businessId: string, id: string): Promise<void> {
+/**
+ * End a party's time at the table. QA P1-4: with an unpaid open bill on it
+ * the server answers 403 `TABLE_SESSION_UNPAID_REQUIRES_MANAGER` below
+ * MANAGER, or 409 `TABLE_SESSION_UNPAID` until a manager confirms
+ * (`confirmUnpaid`: the bills stay open on the till).
+ */
+export async function endTableSession(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  opts: { confirmUnpaid?: boolean } = {},
+): Promise<void> {
   await unwrap(
-    client.api.POST('/api/v1/business/{businessId}/tables/{id}/session/end', { ...byId(businessId, id), body: {} as never }),
+    client.api.POST('/api/v1/business/{businessId}/tables/{id}/session/end', {
+      ...byId(businessId, id),
+      body: opts.confirmUnpaid ? { confirmUnpaid: true } : {},
+    }),
   );
 }
 

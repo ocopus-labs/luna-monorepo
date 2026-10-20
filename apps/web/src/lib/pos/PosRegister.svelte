@@ -3,6 +3,8 @@
   import type { ClockAccess } from '$lib/team/access';
   import {
     ApiError,
+    reservedTableBooking,
+    type ReservedTableBooking,
     CartNotSendableError,
     searchPosItems,
     localSeats,
@@ -159,6 +161,7 @@
     offlineDiscountVerdict,
     type LocalOrder,
     type OfflineApproval,
+    type TableSeatChoice,
   } from '@ocopus/domain/browser';
   import { OfflineBlockedError, captureLines, offlineOutbox } from '$lib/offline/outbox.svelte';
   import { reachability } from '$lib/offline/reachability.svelte';
@@ -239,6 +242,17 @@
    * `stockOverride`. `run` is what happens on "Sell anyway".
    */
   let stockConfirm = $state.raw<{ what: string; run: () => void } | null>(null);
+  /**
+   * QA P1-6: the table is reserved for a booking that is due. Staff choose
+   * to seat that booking or a walk-in; the send is retried with the choice.
+   */
+  let bookingChoice = $state.raw<{
+    tableId: string;
+    booking: ReservedTableBooking;
+    retry: () => void;
+  } | null>(null);
+  /** The choice made for this table, sent with the order until it goes through. */
+  let tableChoice = $state.raw<{ tableId: string; choice: TableSeatChoice } | null>(null);
   /** Unsent lines on this device when the till is opened for another table or round. */
   let entryConfirm = $state.raw<{ lines: number; entry: TillEntry } | null>(null);
   const client = browserStaffClient();
@@ -994,6 +1008,9 @@
         tableNumber: table?.number ?? null,
         managerApprovalToken: approvalToken,
       });
+      if (tableChoice && body.tableId === tableChoice.tableId) {
+        body = { ...body, tableChoice: tableChoice.choice };
+      }
       register.replace({ ...cart, attempt: { key, hash, unresolved: true } });
     } catch (e) {
       createError = e instanceof Error ? e.message : String(e);
@@ -1003,6 +1020,7 @@
     createError = null;
     try {
       const { order } = await createOrder(client, businessId, body);
+      tableChoice = null;
       register.replace({
         ...register.cart,
         attempt: { ...register.cart.attempt!, unresolved: false },
@@ -1024,6 +1042,11 @@
       register.replace({ ...register.cart, attempt: null });
       if (retry && applyStockError(failure, retry)) return null;
       if (applyLineError(failure)) return null;
+      const booking = reservedTableBooking(failure);
+      if (booking && retry) {
+        bookingChoice = { tableId: booking.tableId, booking: booking.reservation, retry };
+        return null;
+      }
       if (failure instanceof ApiError && failure.code === 'MANAGER_APPROVAL_EXPIRED') {
         register.approval = null;
         createError = m.pos_approval_expired();
@@ -2925,6 +2948,46 @@
           register.reset();
           applyEntry(entry);
         }}>{m.common_discard()}</Button
+      >
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root open={!!bookingChoice} onOpenChange={(o) => !o && (bookingChoice = null)}>
+  <Dialog.Content class="max-w-sm">
+    <Dialog.Header>
+      <Dialog.Title>{m.pos_booking_choice_title({ table: table?.name ?? '' })}</Dialog.Title>
+      <Dialog.Description>
+        {m.pos_booking_choice_body({
+          name: bookingChoice?.booking.customerName ?? '',
+          time: bookingChoice?.booking.time ?? '',
+          guests: bookingChoice?.booking.partySize ?? 0,
+        })}
+      </Dialog.Description>
+    </Dialog.Header>
+    <Dialog.Footer>
+      <Button
+        variant="outline"
+        size="touch"
+        data-testid="booking-choice-walk-in"
+        onclick={() => {
+          const c = bookingChoice;
+          bookingChoice = null;
+          if (!c) return;
+          tableChoice = { tableId: c.tableId, choice: 'walk_in' };
+          c.retry();
+        }}>{m.pos_booking_choice_walk_in()}</Button
+      >
+      <Button
+        size="touch"
+        data-testid="booking-choice-seat"
+        onclick={() => {
+          const c = bookingChoice;
+          bookingChoice = null;
+          if (!c) return;
+          tableChoice = { tableId: c.tableId, choice: 'seat_booking' };
+          c.retry();
+        }}>{m.pos_booking_choice_seat({ name: bookingChoice?.booking.customerName ?? '' })}</Button
       >
     </Dialog.Footer>
   </Dialog.Content>

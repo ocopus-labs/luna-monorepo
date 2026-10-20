@@ -378,18 +378,29 @@ export async function fetchEinvoice(
 
 // ── Writes ─────────────────────────────────────────────────────────────
 
+/**
+ * Move an order. QA P0-1: `completed` closes it only when nothing is left to
+ * pay; with money due the server treats it as "kitchen done" (`serving`) or,
+ * already served, refuses it (409 `ORDER_UNPAID`) unless a MANAGER+ sends
+ * `closeUnpaid` (403 `ORDER_CLOSE_UNPAID_REQUIRES_MANAGER` below that).
+ */
 export async function setOrderStatus(
   client: PolicyClient,
   businessId: string,
   orderId: string,
   status: SettableOrderStatus,
   reason?: string,
+  opts: { closeUnpaid?: boolean } = {},
 ): Promise<OrderView> {
   return parseOrder(
     await unwrap(
       client.api.PATCH('/api/v1/business/{businessId}/orders/{orderId}/status', {
         params: { path: { businessId, orderId } },
-        body: { status, ...(reason ? { reason } : {}) },
+        body: {
+          status,
+          ...(reason ? { reason } : {}),
+          ...(opts.closeUnpaid ? { closeUnpaid: true } : {}),
+        },
       }),
     ),
   );

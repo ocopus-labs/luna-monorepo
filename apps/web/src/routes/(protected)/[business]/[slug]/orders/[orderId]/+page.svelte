@@ -317,11 +317,12 @@
   // ── Status: complete / cancel / delete ──────────────────────────────
   let statusBusy = $state(false);
   let completeOpen = $state(false);
-  async function moveTo(to: 'preparing' | 'serving' | 'completed') {
+  async function moveTo(to: 'preparing' | 'serving' | 'completed', closeUnpaid = false) {
     if (!order) return;
     statusBusy = true;
     try {
-      await setOrderStatus(client, o.businessId, order.id, to);
+      // QA P0-1: an unpaid bill closes only when a manager says so.
+      await setOrderStatus(client, o.businessId, order.id, to, undefined, { closeUnpaid });
       completeOpen = false;
       toast.success(
         to === 'completed'
@@ -1009,16 +1010,32 @@
     </div>
 
     <!-- Dialogs -->
-    <ConfirmDialog
-      bind:open={completeOpen}
-      title={m.orders_complete_due_title({ amount: money(order.balanceDueMinor, order.currency) })}
-      description={m.orders_complete_due_body()}
-      confirmLabel={m.orders_complete_unpaid()}
-      secondaryLabel={access.pay ? m.orders_take_payment() : undefined}
-      onSecondary={access.pay ? takePayment : undefined}
-      busy={statusBusy}
-      onConfirm={() => moveTo('completed')}
-    />
+    {#if access.closeUnpaid}
+      <ConfirmDialog
+        bind:open={completeOpen}
+        title={m.orders_complete_due_title({ amount: money(order.balanceDueMinor, order.currency) })}
+        description={m.orders_complete_due_body()}
+        confirmLabel={m.orders_complete_unpaid()}
+        tone="destructive"
+        secondaryLabel={access.pay ? m.orders_take_payment() : undefined}
+        onSecondary={access.pay ? takePayment : undefined}
+        busy={statusBusy}
+        onConfirm={() => moveTo('completed', true)}
+      />
+    {:else}
+      <!-- STAFF: the bill closes when it is paid (QA P0-1). -->
+      <ConfirmDialog
+        bind:open={completeOpen}
+        title={m.orders_complete_due_title({ amount: money(order.balanceDueMinor, order.currency) })}
+        description={m.orders_due_staff_body({ number: shortNumber(order) })}
+        confirmLabel={access.pay ? m.orders_take_payment() : m.common_ok()}
+        busy={statusBusy}
+        onConfirm={() => {
+          completeOpen = false;
+          if (access.pay) takePayment();
+        }}
+      />
+    {/if}
     <ConfirmDialog
       bind:open={overrideOpen}
       title={m.orders_override_title()}
