@@ -302,6 +302,36 @@ export class PaymentService {
     return this.restock.post(tx, businessId, input);
   }
 
+  /**
+   * QA P2-8: loyalty points are earned when the bill is settled (fully
+   * paid), in the payment's transaction, so a cafe that never taps Complete
+   * still earns. A savepoint keeps a failed earn from blocking the payment
+   * (the nightly sweep awards it); `earn:<orderId>` keeps completion's earn
+   * from adding a second one. Refund reversals are unchanged.
+   */
+  private async earnOnSettlementTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    order: {
+      id: string;
+      customerId: string | null;
+      status: string;
+      pricing: unknown;
+      orderNumber: string;
+    },
+  ): Promise<void> {
+    if (!this.loyalty || !order.customerId) return;
+    if (order.status === 'cancelled') return;
+    await this.loyalty.earnOnCompletionTx(tx, businessId, {
+      id: order.id,
+      customerId: order.customerId,
+      status: order.status,
+      paymentStatus: 'paid',
+      pricing: order.pricing,
+      orderNumber: order.orderNumber,
+    });
+  }
+
   /** BE-ORD-03: tell open order screens, after the write committed. */
   private notifyOrderChanged(
     businessId: string,
@@ -645,6 +675,8 @@ export class PaymentService {
         if (touchOrder && newPaymentStatus === 'paid') {
           await supersedePendingSelfReport(tx, businessId, dto.orderId);
           await clearGatewayAttempts(tx, businessId, dto.orderId);
+          // QA P2-8: the settling payment earns the loyalty points.
+          await this.earnOnSettlementTx(tx, businessId, order);
         }
 
         await tx.auditLog.create({
@@ -1601,6 +1633,8 @@ export class PaymentService {
         if (newPaymentStatus === 'paid') {
           await supersedePendingSelfReport(tx, businessId, dto.orderId);
           await clearGatewayAttempts(tx, businessId, dto.orderId);
+          // QA P2-8: the settling split earns the loyalty points.
+          await this.earnOnSettlementTx(tx, businessId, order);
         }
 
         await tx.auditLog.create({
@@ -2891,6 +2925,10 @@ export class PaymentService {
       // The rollup (BE-ANA-10): this bill may have been invoiced now. Same
       // transaction, savepointed: never blocks the payment.
       await markOrderSalesDays(tx, businessId, [order.id]);
+      // QA P2-8: the confirmed payment that settles the bill earns.
+      if (newPaymentStatus === 'paid') {
+        await this.earnOnSettlementTx(tx, businessId, order);
+      }
 
       await tx.auditLog.create({
         data: {

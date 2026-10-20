@@ -705,10 +705,12 @@ export class LoyaltyService {
   // ==================== EARN (BE-CUS-03/05/19/32) ====================
 
   /**
-   * Earn on a completed order, inside the completing transaction.
+   * Earn on a settled order, inside the transaction that settled it.
    *
-   * The order is the source of truth: it must be `completed` and have a
-   * customer, and only that customer earns (BE-CUS-03). Nothing happens when
+   * The order is the source of truth: it must be fully paid (QA P2-8: the
+   * payment that settles it earns, so a cafe that never taps Complete still
+   * earns) or `completed`, never cancelled, and have a customer; only that
+   * customer earns (BE-CUS-03). Nothing happens when
    * the programme is off (D17: no backfill later either). Base = subtotal −
    * discount − points redeemed (D6); × the tier multiplier (one tier model,
    * BE-CUS-05); plus the single best active promotion (D13, BE-CUS-32). The
@@ -723,15 +725,17 @@ export class LoyaltyService {
       id: string;
       customerId: string | null;
       status: string;
+      /** QA P2-8: a fully `paid` order earns, whatever its status. */
+      paymentStatus?: string | null;
       pricing: unknown;
       orderNumber?: string | null;
     },
   ) {
     if (!order.customerId) return null;
-    if (order.status !== 'completed') {
+    if (!LoyaltyService.earnEligible(order)) {
       throw new UnprocessableEntityException({
         code: 'LOYALTY_ORDER_NOT_ELIGIBLE',
-        message: 'Points are earned only on a completed order.',
+        message: 'Points are earned only on a paid or completed order.',
       });
     }
     const program = await this.getProgram(businessId, tx);
@@ -851,8 +855,21 @@ export class LoyaltyService {
   }
 
   /**
-   * Earn inside the completing transaction without ever blocking the
-   * completion (BE-CUS-19): the earn runs in a savepoint; on failure it is
+   * QA P2-8: an order earns once it is settled (fully paid) or completed,
+   * and never when cancelled. The `earn:<orderId>` key keeps it to one earn
+   * whichever happens first.
+   */
+  static earnEligible(order: {
+    status: string;
+    paymentStatus?: string | null;
+  }): boolean {
+    if (order.status === 'cancelled') return false;
+    return order.status === 'completed' || order.paymentStatus === 'paid';
+  }
+
+  /**
+   * Earn inside the completing (or settling, QA P2-8) transaction without
+   * ever blocking it (BE-CUS-19): the earn runs in a savepoint; on failure it is
    * rolled back to the savepoint, an audit row marks the order
    * `loyalty.earn_pending`, and the nightly sweep awards it.
    */
@@ -902,6 +919,7 @@ export class LoyaltyService {
             id: true,
             customerId: true,
             status: true,
+            paymentStatus: true,
             pricing: true,
             orderNumber: true,
           },
@@ -922,8 +940,10 @@ export class LoyaltyService {
   }
 
   /**
-   * Nightly sweep (BE-CUS-19): completed orders of the last 30 days with a
-   * customer, on a live programme, and no earn row yet → award once.
+   * Nightly sweep (BE-CUS-19): completed orders, and (QA P2-8) fully paid
+   * ones that were never completed (a gateway-settled bill, an earn that
+   * failed in its savepoint), of the last 30 days with a customer, on a live
+   * programme, and no earn row yet → award once.
    */
   @Cron('50 3 * * *')
   @CronLock('loyalty:earn-sweep', { ttlMs: 60 * 60 * 1000 })
@@ -944,17 +964,23 @@ export class LoyaltyService {
       SELECT o."id", o."restaurant_id", o."customer_id"
       FROM "orders" o
       JOIN "restaurants" r ON r."id" = o."restaurant_id"
-      WHERE o."status" = 'completed'
+      WHERE (
+          (o."status" = 'completed' AND o."actual_completion_time" >= ${since})
+          OR (
+            o."status" <> 'cancelled'
+            AND o."payment_status" = 'paid'
+            AND o."invoiced_at" >= ${since}
+          )
+        )
         AND o."customer_id" IS NOT NULL
         AND o."deleted_at" IS NULL
-        AND o."actual_completion_time" >= ${since}
         AND 'loyalty' = ANY (COALESCE(r."enabled_features", ARRAY[]::TEXT[]))
         AND COALESCE((r."settings" -> 'loyalty' ->> 'enabled')::BOOLEAN, false)
         AND NOT EXISTS (
           SELECT 1 FROM "loyalty_transactions" t
           WHERE t."idempotency_key" = 'earn:' || o."id"
         )
-      ORDER BY o."actual_completion_time" ASC
+      ORDER BY COALESCE(o."actual_completion_time", o."invoiced_at") ASC
       LIMIT ${batch}`;
     let awarded = 0;
     for (const r of rows) {
