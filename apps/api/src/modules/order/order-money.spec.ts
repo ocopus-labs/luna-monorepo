@@ -246,7 +246,11 @@ function setup(
   const payments = new PaymentService(
     db.client,
     {} as never,
-    { recordTransaction: jest.fn() } as never,
+    {
+      recordTransaction: jest.fn(),
+      hasOpenSession: jest.fn().mockResolvedValue(false),
+      usesDrawers: jest.fn().mockResolvedValue(false),
+    } as never,
   );
   const order = (id = 'o-1') => db.orders.find((o) => o.id === id);
   return {
@@ -1218,7 +1222,10 @@ describe('POS quote (round 2, item 7)', () => {
       cart({ orderType: 'takeaway' }),
       { actorRole: 'staff' },
     );
-    expect(db.orders[0].pricing).toMatchObject({ serviceCharge: 0, total: 105 });
+    expect(db.orders[0].pricing).toMatchObject({
+      serviceCharge: 0,
+      total: 105,
+    });
     const dine = await service.quoteOrder('r-1', cart(), STAFF);
     expect(dine.pricing).toMatchObject({ serviceCharge: 10, total: 115.5 });
   });

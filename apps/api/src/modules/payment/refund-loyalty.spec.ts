@@ -202,7 +202,11 @@ function setup(
       generateInvoiceNumber: jest.fn().mockRejectedValue(new Error('off')),
       generateInvoiceNumberInTx: jest.fn().mockResolvedValue(null),
     } as never,
-    { recordTransaction: jest.fn().mockResolvedValue(true) } as never,
+    {
+      recordTransaction: jest.fn().mockResolvedValue(true),
+      hasOpenSession: jest.fn().mockResolvedValue(true),
+      usesDrawers: jest.fn().mockResolvedValue(true),
+    } as never,
     razorpay as never,
     undefined,
     undefined,

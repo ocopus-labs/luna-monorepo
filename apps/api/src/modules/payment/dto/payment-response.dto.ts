@@ -60,6 +60,15 @@ export class CreatePaymentResponseDto {
   drawerRecorded?: boolean;
   /** Present when `drawerRecorded` is false and the business uses drawers. */
   drawerWarning?: DrawerWarningDto;
+  /**
+   * QA P0-3: a manager's `lateCash` landed in this (closed) drawer session,
+   * whose expected amount and variance were recomputed.
+   */
+  lateCash?: LateCashDto;
+}
+
+export class LateCashDto {
+  sessionId: string;
 }
 
 export class CreateSplitPaymentResponseDto {

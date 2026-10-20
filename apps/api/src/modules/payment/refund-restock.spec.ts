@@ -106,7 +106,11 @@ function setup(seed: { payments?: any[] } = {}) {
       generateInvoiceNumber: jest.fn().mockRejectedValue(new Error('off')),
       generateInvoiceNumberInTx: jest.fn().mockResolvedValue(null),
     } as never,
-    { recordTransaction: jest.fn().mockResolvedValue(true) } as never,
+    {
+      recordTransaction: jest.fn().mockResolvedValue(true),
+      hasOpenSession: jest.fn().mockResolvedValue(true),
+      usesDrawers: jest.fn().mockResolvedValue(true),
+    } as never,
     razorpay as never,
     undefined,
     undefined,
@@ -338,7 +342,11 @@ describe('without the inventory module wired', () => {
     const service = new PaymentService(
       db.client,
       {} as never,
-      { recordTransaction: jest.fn() } as never,
+      {
+        recordTransaction: jest.fn(),
+        hasOpenSession: jest.fn().mockResolvedValue(false),
+        usesDrawers: jest.fn().mockResolvedValue(false),
+      } as never,
     );
     await expect(
       service.processRefund('r-1', 'p-1', 'mgr-1', cash({ restock: RESTOCK })),
@@ -435,7 +443,11 @@ describe('gateway refund completing after the restock went stale (real RefundRes
         generateInvoiceNumber: jest.fn().mockRejectedValue(new Error('off')),
         generateInvoiceNumberInTx: jest.fn().mockResolvedValue(null),
       } as never,
-      { recordTransaction: jest.fn().mockResolvedValue(true) } as never,
+      {
+        recordTransaction: jest.fn().mockResolvedValue(true),
+        hasOpenSession: jest.fn().mockResolvedValue(true),
+        usesDrawers: jest.fn().mockResolvedValue(true),
+      } as never,
       razorpay as never,
       undefined,
       undefined,

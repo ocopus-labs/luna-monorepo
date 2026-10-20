@@ -57,7 +57,11 @@ function setup(seed: { payments?: any[]; refunds?: any[] } = {}) {
     payments: seed.payments ?? [cashPayment()],
     refunds: seed.refunds ?? [],
   });
-  const drawer = { recordTransaction: jest.fn() };
+  const drawer = {
+    recordTransaction: jest.fn(),
+    hasOpenSession: jest.fn().mockResolvedValue(false),
+    usesDrawers: jest.fn().mockResolvedValue(false),
+  };
   const service = new PaymentService(
     db.client,
     {

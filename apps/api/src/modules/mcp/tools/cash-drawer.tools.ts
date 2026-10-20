@@ -140,6 +140,7 @@ export function registerCashDrawerTools(server: McpServer, ctx: McpContext) {
           ctx.businessId,
           ctx.userId,
           { actualAmount, denominations, notes },
+          { role: ctx.role },
         );
         await ctx.audit('cash_drawer.close', 'cash_drawer', null, {
           actualAmount,

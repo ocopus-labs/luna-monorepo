@@ -27,17 +27,19 @@ import { ConflictException } from '@nestjs/common';
 import { PaymentService } from './payment.service';
 import { CashDrawerService } from 'src/modules/cash-drawer/cash-drawer.service';
 import { assignInvoiceNumberInTx } from 'src/modules/tax/utils/invoice-number';
+import { drawerTotals } from 'src/modules/cash-drawer/cash-drawer.totals';
+import { paymentTip, tipFromRequest } from 'src/lib/payments';
 import {
   createFakeMoneyDb,
   type FakeMoneyDb,
 } from '../../../test/helpers/fake-money-db';
 
 /**
- * Load benchmark bug #5: cash taken with no drawer open was left out of every
- * drawer count and nothing told the cashier. The payment must still succeed
- * (drawers are optional), but the response now says so: `drawerRecorded:
- * false` always, plus a ready-to-show `drawerWarning` when the business keeps
- * drawers (has opened one before).
+ * Load benchmark bug #5, then QA P0-3: cash taken with no drawer open was left
+ * out of every drawer count. A business that has never opened a drawer still
+ * takes cash with none (`drawerRecorded: false`); one that keeps drawers now
+ * refuses it (409 `CASH_DRAWER_CLOSED`) unless a MANAGER+ records it as late
+ * cash in the most recent session. Cash refunds still only warn.
  */
 
 const RESTAURANT = { id: 'r-1', settings: {} };
@@ -111,84 +113,194 @@ describe('cash payment with a drawer open', () => {
   });
 });
 
-describe('cash payment with no drawer open (bench #5)', () => {
-  it('a business that keeps drawers: payment succeeds, flag false, warning CASH_NOT_IN_DRAWER', async () => {
+describe('cash payment with no drawer open (QA P0-3)', () => {
+  const STAFF = { actorRole: 'staff' };
+  const MANAGER = { actorRole: 'manager' };
+  const codeOf = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (e) {
+      const err = e as {
+        getStatus: () => number;
+        getResponse: () => { code: string; details?: Record<string, unknown> };
+      };
+      return { status: err.getStatus(), ...err.getResponse() };
+    }
+    throw new Error('expected a refusal');
+  };
+
+  it('a business that keeps drawers refuses the cash: 409 CASH_DRAWER_CLOSED, nothing written', async () => {
     const { db, service } = setup([CLOSED_DRAWER]);
-
-    const res = await service.createPayment('r-1', 'staff-1', cash(40));
-
-    expect(res).toMatchObject({
-      message: 'Payment processed successfully',
-      orderPaymentStatus: 'partial',
-      remainingBalance: 60,
-      drawerRecorded: false,
-      drawerWarning: {
-        code: 'CASH_NOT_IN_DRAWER',
-        message: expect.stringMatching(/No cash drawer is open/),
-      },
+    const refusal = await codeOf(
+      service.createPayment('r-1', 'staff-1', cash(40), STAFF),
+    );
+    expect(refusal).toMatchObject({
+      status: 409,
+      code: 'CASH_DRAWER_CLOSED',
+      message: expect.stringMatching(/Open the drawer/),
+      details: { canRecordLate: false },
     });
-    expect(db.payments).toHaveLength(1);
-    expect(db.payments[0]).toMatchObject({ method: 'cash', amount: 40 });
-    expect(db.orders[0]).toMatchObject({ balanceDue: 60 });
-    // Nothing was pushed into the closed session.
+    expect(db.payments).toHaveLength(0);
+    expect(db.orders[0]).toMatchObject({ balanceDue: 100 });
     expect(db.cashDrawerSessions[0].cashIn).toEqual([]);
+  });
+
+  it('a manager is told they may record it late', async () => {
+    const { service } = setup([CLOSED_DRAWER]);
+    expect(
+      await codeOf(service.createPayment('r-1', 'mgr-1', cash(40), MANAGER)),
+    ).toMatchObject({
+      code: 'CASH_DRAWER_CLOSED',
+      details: { canRecordLate: true },
+    });
+  });
+
+  it('STAFF asking for late cash: 403 LATE_CASH_REQUIRES_MANAGER', async () => {
+    const { db, service } = setup([CLOSED_DRAWER]);
+    expect(
+      await codeOf(
+        service.createPayment(
+          'r-1',
+          'staff-1',
+          { ...cash(40), lateCash: true },
+          STAFF,
+        ),
+      ),
+    ).toMatchObject({ status: 403, code: 'LATE_CASH_REQUIRES_MANAGER' });
+    expect(db.payments).toHaveLength(0);
+  });
+
+  it('a manager records it as late cash in the most recent session: expected and variance recomputed', async () => {
+    const older = {
+      ...CLOSED_DRAWER,
+      id: 'd-older',
+      openedAt: new Date('2026-10-19T03:00:00Z'),
+      openingAmount: 1000,
+      cashIn: [],
+      cashOut: [],
+      expectedAmount: 1000,
+      actualAmount: 1000,
+      difference: 0,
+    };
+    const latest = {
+      ...CLOSED_DRAWER,
+      openedAt: new Date('2026-10-20T03:00:00Z'),
+      openingAmount: 500,
+      cashIn: [],
+      cashOut: [],
+      expectedAmount: 500,
+      actualAmount: 540,
+      difference: 40,
+    };
+    const { db, service } = setup([older, latest]);
+    const res = await service.createPayment(
+      'r-1',
+      'mgr-1',
+      { ...cash(40), lateCash: true },
+      MANAGER,
+    );
+    expect(res).toMatchObject({
+      drawerRecorded: true,
+      lateCash: { sessionId: 'd-closed' },
+      remainingBalance: 60,
+    });
+    expect(res).not.toHaveProperty('drawerWarning');
+    const session = db.cashDrawerSessions.find((c) => c.id === 'd-closed')!;
+    expect(session.cashIn).toEqual([
+      expect.objectContaining({
+        type: 'payment',
+        amount: 40,
+        paymentId: res.payment.id,
+        late: true,
+      }),
+    ]);
+    // The ₹40 over at close was this cash: expected 540, variance 0.
+    expect(Number(session.expectedAmount)).toBe(540);
+    expect(Number(session.difference)).toBe(0);
+    expect(
+      db.cashDrawerSessions.find((c) => c.id === 'd-older')!.cashIn,
+    ).toEqual([]);
+    expect(db.auditLogs).toContainEqual(
+      expect.objectContaining({ action: 'LATE_CASH', resourceId: 'd-closed' }),
+    );
+  });
+
+  it('a close that lands between the check and the payment still refuses (re-checked under the drawer lock)', async () => {
+    const { db, service, cashDrawer } = setup([CLOSED_DRAWER]);
+    jest.spyOn(cashDrawer, 'hasOpenSession').mockResolvedValue(true);
+    expect(
+      await codeOf(service.createPayment('r-1', 'staff-1', cash(40), STAFF)),
+    ).toMatchObject({ code: 'CASH_DRAWER_CLOSED' });
+    // The transaction rolled back: no payment, no balance change.
+    expect(db.payments).toHaveLength(0);
+    expect(db.orders[0]).toMatchObject({ balanceDue: 100 });
   });
 
   it('a business that never used drawers: payment succeeds, flag false, no warning', async () => {
     // Another business's drawer must not count as this one using drawers.
     const { db, service } = setup([OTHER_BUSINESS_DRAWER]);
 
-    const res = await service.createPayment('r-1', 'staff-1', cash(40));
+    const res = await service.createPayment('r-1', 'staff-1', cash(40), STAFF);
 
     expect(res).toMatchObject({ drawerRecorded: false });
     expect(res).not.toHaveProperty('drawerWarning');
     expect(db.payments).toHaveLength(1);
   });
 
-  it('a failing warning lookup never fails the recorded payment', async () => {
-    const { db, service, cashDrawer } = setup([CLOSED_DRAWER]);
-    jest
-      .spyOn(cashDrawer, 'unrecordedCashWarning')
-      .mockRejectedValue(new Error('boom'));
-
-    const res = await service.createPayment('r-1', 'staff-1', cash(40));
-
-    expect(res).toMatchObject({ drawerRecorded: false });
-    expect(res).not.toHaveProperty('drawerWarning');
-    expect(db.payments).toHaveLength(1);
-  });
-
-  it('a card payment carries neither the flag nor a warning', async () => {
+  it('a card payment needs no drawer', async () => {
     const { service } = setup([CLOSED_DRAWER]);
-    const res = await service.createPayment('r-1', 'staff-1', {
-      orderId: 'o-1',
-      amount: 40,
-      method: 'card',
-      idempotencyKey: 'k-card',
-    });
+    const res = await service.createPayment(
+      'r-1',
+      'staff-1',
+      {
+        orderId: 'o-1',
+        amount: 40,
+        method: 'card',
+        idempotencyKey: 'k-card',
+      },
+      STAFF,
+    );
     expect(res).not.toHaveProperty('drawerRecorded');
     expect(res).not.toHaveProperty('drawerWarning');
   });
 
-  it('a split with a cash part is flagged and warned; the whole split is recorded', async () => {
-    const { db, service } = setup([CLOSED_DRAWER]);
+  it('a split with a cash part is refused as a whole; a manager can record it late', async () => {
+    const { db, service } = setup([
+      { ...CLOSED_DRAWER, cashIn: [], cashOut: [], openingAmount: 0 },
+    ]);
+    const split = (lateCash?: boolean) =>
+      ({
+        orderId: 'o-1',
+        idempotencyKey: lateCash ? 'k-split-late' : 'k-split',
+        ...(lateCash && { lateCash }),
+        payments: [
+          { method: 'cash', amount: 50, cashReceived: 50 },
+          { method: 'card', amount: 50 },
+        ],
+      }) as never;
 
-    const res = await service.createSplitPayment('r-1', 'staff-1', {
-      orderId: 'o-1',
-      idempotencyKey: 'k-split',
-      payments: [
-        { method: 'cash', amount: 50, cashReceived: 50 },
-        { method: 'card', amount: 50 },
-      ],
-    } as never);
+    expect(
+      await codeOf(
+        service.createSplitPayment('r-1', 'staff-1', split(), STAFF),
+      ),
+    ).toMatchObject({ code: 'CASH_DRAWER_CLOSED' });
+    expect(db.payments).toHaveLength(0);
 
+    const res = await service.createSplitPayment(
+      'r-1',
+      'mgr-1',
+      split(true),
+      MANAGER,
+    );
     expect(res).toMatchObject({
       orderPaymentStatus: 'paid',
       remainingBalance: 0,
-      drawerRecorded: false,
-      drawerWarning: { code: 'CASH_NOT_IN_DRAWER' },
+      drawerRecorded: true,
     });
     expect(db.payments).toHaveLength(2);
+    expect(db.cashDrawerSessions[0].cashIn).toEqual([
+      expect.objectContaining({ amount: 50, split: true, late: true }),
+    ]);
   });
 
   it('a card-only split carries neither the flag nor a warning', async () => {
@@ -203,6 +315,87 @@ describe('cash payment with no drawer open (bench #5)', () => {
     } as never);
     expect(res).not.toHaveProperty('drawerRecorded');
     expect(res).not.toHaveProperty('drawerWarning');
+  });
+});
+
+describe('tips (QA P0-5)', () => {
+  it('a card tip is stored on its own, outside the amount and the bill; no drawer entry', async () => {
+    const { db, service } = setup([OPEN_DRAWER]);
+    const res = await service.createPayment('r-1', 'staff-1', {
+      orderId: 'o-1',
+      amount: 100,
+      method: 'card',
+      tipAmount: 20,
+      idempotencyKey: 'k-tip-card',
+    });
+    expect(res).toMatchObject({
+      orderPaymentStatus: 'paid',
+      remainingBalance: 0,
+    });
+    expect(db.payments[0]).toMatchObject({ amount: 100, tipAmount: 20 });
+    expect(db.payments[0].receipt).toMatchObject({
+      amountPaid: 100,
+      tipAmount: 20,
+    });
+    expect(db.orders[0]).toMatchObject({
+      balanceDue: 0,
+      paymentStatus: 'paid',
+    });
+    expect(db.cashDrawerSessions[0].cashIn).toEqual([]);
+  });
+
+  it('a cash tip is in the drawer (expected cash) but reported apart from sales; change is net of it', async () => {
+    const { db, service } = setup([
+      { ...OPEN_DRAWER, cashIn: [], cashOut: [], openingAmount: 0 },
+    ]);
+    const res = await service.createPayment('r-1', 'staff-1', {
+      orderId: 'o-1',
+      amount: 100,
+      method: 'cash',
+      cashReceived: 200,
+      tipAmount: 30,
+      idempotencyKey: 'k-tip-cash',
+    });
+    expect(res.change).toBe(70);
+    expect(db.payments[0]).toMatchObject({ amount: 100, tipAmount: 30 });
+    expect(db.cashDrawerSessions[0].cashIn).toEqual([
+      expect.objectContaining({
+        amount: 130,
+        tip: 30,
+        paymentId: res.payment.id,
+      }),
+    ]);
+    const totals = drawerTotals(db.cashDrawerSessions[0]);
+    expect(totals).toMatchObject({
+      salesTotal: 100,
+      tipsTotal: 30,
+      tipsCount: 1,
+      expectedAmount: 130,
+    });
+  });
+
+  it('cash short of the bill plus the tip is refused', async () => {
+    const { service } = setup([OPEN_DRAWER]);
+    await expect(
+      service.createPayment('r-1', 'staff-1', {
+        orderId: 'o-1',
+        amount: 100,
+        method: 'cash',
+        cashReceived: 110,
+        tipAmount: 20,
+        idempotencyKey: 'k-tip-short',
+      }),
+    ).rejects.toThrow(/Cash received is less/);
+  });
+
+  it('paymentTip reads the column, else the receipt of an older row', () => {
+    expect(paymentTip({ tipAmount: '12.50', receipt: { tipAmount: 99 } })).toBe(
+      12.5,
+    );
+    expect(paymentTip({ tipAmount: 0, receipt: { tipAmount: 15 } })).toBe(15);
+    expect(paymentTip({ tipAmount: null, receipt: null })).toBe(0);
+    expect(tipFromRequest(-5)).toBe(0);
+    expect(tipFromRequest(10.004)).toBe(10);
   });
 });
 
@@ -237,7 +430,7 @@ describe('idempotency is unchanged', () => {
   });
 
   it('a retried split (same key) is refused and nothing is duplicated', async () => {
-    const { db, service } = setup([CLOSED_DRAWER]);
+    const { db, service } = setup([OPEN_DRAWER]);
     const split = {
       orderId: 'o-1',
       idempotencyKey: 'k-split-retry',

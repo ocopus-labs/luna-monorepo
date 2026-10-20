@@ -80,7 +80,11 @@ const serviceFor = (db: FakeMoneyDb) =>
     {
       generateInvoiceNumber: jest.fn().mockRejectedValue(new Error('off')),
     } as never,
-    { recordTransaction: jest.fn() } as never,
+    {
+      recordTransaction: jest.fn(),
+      hasOpenSession: jest.fn().mockResolvedValue(false),
+      usesDrawers: jest.fn().mockResolvedValue(false),
+    } as never,
   );
 
 const order = (db: FakeMoneyDb) => db.orders.find((o) => o.id === 'o-1');

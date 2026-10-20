@@ -2,6 +2,7 @@ import {
   IsString,
   IsOptional,
   IsNumber,
+  IsBoolean,
   IsEnum,
   IsArray,
   ValidateNested,
@@ -69,6 +70,17 @@ export class CreatePaymentDto {
   @IsString()
   orderId: string;
 
+  /**
+   * QA P0-3: MANAGER+ only. With no cash drawer open, record the cash as
+   * late cash in the most recent drawer session (its expected amount and
+   * variance are recomputed) instead of being refused with 409
+   * `CASH_DRAWER_CLOSED`. STAFF sending it get 403
+   * `LATE_CASH_REQUIRES_MANAGER`.
+   */
+  @IsOptional()
+  @IsBoolean()
+  lateCash?: boolean;
+
   @IsNumber()
   @Min(0.01)
   @Max(999999.99)
@@ -132,6 +144,17 @@ export class SplitPaymentItemDto {
 export class CreateSplitPaymentDto {
   @IsString()
   orderId: string;
+
+  /**
+   * QA P0-3: MANAGER+ only. With no cash drawer open, record the cash as
+   * late cash in the most recent drawer session (its expected amount and
+   * variance are recomputed) instead of being refused with 409
+   * `CASH_DRAWER_CLOSED`. STAFF sending it get 403
+   * `LATE_CASH_REQUIRES_MANAGER`.
+   */
+  @IsOptional()
+  @IsBoolean()
+  lateCash?: boolean;
 
   @IsString()
   idempotencyKey: string;

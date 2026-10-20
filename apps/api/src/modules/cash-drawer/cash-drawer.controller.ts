@@ -108,7 +108,7 @@ export class CashDrawerController {
       businessId,
       session.user.id,
       dto,
-      { blind },
+      { blind, role: bu?.role },
     );
     return blind ? blindSessionResponse(closed) : closed;
   }

@@ -178,7 +178,7 @@ const OPEN = {
   id: '00000000-0000-4000-8000-0000000000aa',
   restaurantId: 'r-1',
   status: 'open',
-  openedById: 'u-priya',
+  openedById: 'u-ravi',
   openingAmount: 2000,
 };
 
@@ -249,7 +249,7 @@ describe('CashDrawerService', () => {
       direction: 'out',
       amount: -50,
     });
-    expect(current.session?.openedBy).toEqual({ id: 'u-priya', name: 'Priya' });
+    expect(current.session?.openedBy).toEqual({ id: 'u-ravi', name: 'Ravi' });
     expect(current.varianceNoteThreshold).toBe(100);
 
     const closed = await service.closeDrawer('r-1', 'u-ravi', {
@@ -331,12 +331,83 @@ describe('CashDrawerService', () => {
     });
   });
 
+  describe('close someone else\'s drawer (QA P2-7)', () => {
+    it('STAFF cannot close a drawer another person opened (403 DRAWER_CLOSE_NOT_OPENER), nothing written', async () => {
+      const { state, service } = makeDb({ sessions: [OPEN] });
+      expect(
+        await codeOf(
+          service.closeDrawer(
+            'r-1',
+            'u-asha',
+            { actualAmount: 2000 },
+            { role: 'staff', blind: true },
+          ),
+        ),
+      ).toBe('DRAWER_CLOSE_NOT_OPENER');
+      // No role at all is not a manager either.
+      expect(
+        await codeOf(
+          service.closeDrawer('r-1', 'u-asha', { actualAmount: 2000 }),
+        ),
+      ).toBe('DRAWER_CLOSE_NOT_OPENER');
+      expect(state.sessions[0]).toMatchObject({ status: 'open' });
+      expect(state.audit).toHaveLength(0);
+    });
+
+    it('the opener closes their own drawer as STAFF', async () => {
+      const { service } = makeDb({ sessions: [OPEN] });
+      const closed = await service.closeDrawer(
+        'r-1',
+        'u-ravi',
+        { actualAmount: 2000 },
+        { role: 'staff', blind: true },
+      );
+      expect(closed.session.status).toBe('closed');
+    });
+
+    it('a manager may close it; the variance stays the opener\'s', async () => {
+      const { state, service } = makeDb({ sessions: [OPEN] });
+      const closed = await service.closeDrawer(
+        'r-1',
+        'u-asha',
+        { actualAmount: 1990 },
+        { role: 'manager' },
+      );
+      expect(closed.session.difference).toBe(-10);
+      expect(closed.session.closedBy).toEqual({ id: 'u-asha', name: 'Asha' });
+      expect(closed.session.varianceOwner).toEqual({
+        id: 'u-ravi',
+        name: 'Ravi',
+      });
+      const audit = state.audit.find((a) => a.action === 'CLOSE');
+      expect(audit?.details).toMatchObject({
+        difference: -10,
+        openedBy: 'u-ravi',
+        closedForOpener: true,
+      });
+    });
+
+    it('canCloseOthers is MANAGER and above', () => {
+      expect(CashDrawerService.canCloseOthers('staff')).toBe(false);
+      expect(CashDrawerService.canCloseOthers('accountant')).toBe(false);
+      expect(CashDrawerService.canCloseOthers(null)).toBe(false);
+      for (const r of ['manager', 'restaurant_owner', 'franchise_owner', 'super_admin']) {
+        expect(CashDrawerService.canCloseOthers(r)).toBe(true);
+      }
+    });
+  });
+
   describe('close (BE-FIN-03)', () => {
     it('concurrent closes: one closed row, the other 409 DRAWER_NOT_OPEN', async () => {
       const { state, service } = makeDb({ sessions: [OPEN] });
       const results = await Promise.allSettled([
         service.closeDrawer('r-1', 'u-ravi', { actualAmount: 2000 }),
-        service.closeDrawer('r-1', 'u-asha', { actualAmount: 1990 }),
+        service.closeDrawer(
+          'r-1',
+          'u-asha',
+          { actualAmount: 1990 },
+          { role: 'manager' },
+        ),
       ]);
       expect(results.map((r) => r.status).sort()).toEqual([
         'fulfilled',

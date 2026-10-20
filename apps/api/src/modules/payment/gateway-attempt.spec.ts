@@ -163,7 +163,11 @@ function setup(
   const payments = new PaymentService(
     db.client,
     {} as never,
-    { recordTransaction: jest.fn() } as never,
+    {
+      recordTransaction: jest.fn(),
+      hasOpenSession: jest.fn().mockResolvedValue(false),
+      usesDrawers: jest.fn().mockResolvedValue(false),
+    } as never,
   );
   const order = () => db.orders.find((o) => o.id === ORDER_ID)!;
   return {

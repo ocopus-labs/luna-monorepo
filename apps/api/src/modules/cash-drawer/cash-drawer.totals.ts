@@ -44,6 +44,8 @@ export function drawerTotals(session: DrawerSessionLike): DrawerTotalsDto {
   let lateCount = 0;
   let adjustments = 0;
   let adjustmentsCount = 0;
+  let tips = 0;
+  let tipsCount = 0;
   let inTotal = 0;
   for (const e of cashIn) {
     const m = toMinor(e.amount);
@@ -52,7 +54,13 @@ export function drawerTotals(session: DrawerSessionLike): DrawerTotalsDto {
       adjustments += m;
       adjustmentsCount += 1;
     } else {
-      sales += m;
+      // QA P0-5: a cash tip is in the drawer but is not a sale.
+      const tip = Math.min(Math.max(0, toMinor(e.tip)), m);
+      if (tip > 0) {
+        tips += tip;
+        tipsCount += 1;
+      }
+      sales += m - tip;
       salesCount += 1;
     }
     if (e.late) {
@@ -96,6 +104,8 @@ export function drawerTotals(session: DrawerSessionLike): DrawerTotalsDto {
     expectedAmount: fromMinor(opening + inTotal - outTotal),
     lateCashCount: lateCount,
     lateCashTotal: fromMinor(late),
+    tipsCount,
+    tipsTotal: fromMinor(tips),
   };
 }
 
@@ -143,6 +153,7 @@ export function drawerMovements(
       performedBy: by,
       performedAt: String(e.performedAt ?? ''),
       ...(e.late && { late: true }),
+      ...(!out && toMinor(e.tip) > 0 && { tip: fromMinor(toMinor(e.tip)) }),
     };
   };
   return [
