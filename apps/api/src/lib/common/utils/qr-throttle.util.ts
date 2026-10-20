@@ -106,9 +106,7 @@ export function guestDeviceTracker(param: string) {
       param
     ];
     const value =
-      typeof rawParam === 'string'
-        ? rawParam.toLowerCase().slice(0, 120)
-        : '-';
+      typeof rawParam === 'string' ? rawParam.toLowerCase().slice(0, 120) : '-';
     const device = guestDeviceId(req);
     return Promise.resolve(
       device

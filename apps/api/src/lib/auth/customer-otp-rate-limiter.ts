@@ -80,13 +80,7 @@ export class CustomerOtpRateLimiter {
     // `9876543210` are one handset but three buckets, which turns the OTP
     // endpoint into an SMS-pumping vector against any number an attacker picks.
     const key = phoneKey(phone);
-    this.check(
-      this.phoneHour,
-      key,
-      OTP_LIMITS.phoneHour,
-      now,
-      'phone_hour',
-    );
+    this.check(this.phoneHour, key, OTP_LIMITS.phoneHour, now, 'phone_hour');
     this.check(this.phoneDay, key, OTP_LIMITS.phoneDay, now, 'phone_day');
     if (deviceId) {
       this.check(

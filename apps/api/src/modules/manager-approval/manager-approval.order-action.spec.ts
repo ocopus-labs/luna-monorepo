@@ -123,17 +123,20 @@ describe('consumeOrderActionApproval', () => {
     ).resolves.toMatchObject({ approverUserId: 'u-mgr' });
   });
 
-  const refusals: Array<[string, Row, Partial<OrderActionApprovalRequest>]> =
+  const refusals: Array<[string, Row, Partial<OrderActionApprovalRequest>]> = [
+    ['an unknown token', {}, { token: 'nope' }],
+    ['another business', {}, { restaurantId: 'r-2' }],
+    ['another cashier', {}, { requestedByUserId: 'u-other' }],
+    ['another action', {}, { action: 'cancel_order' }],
+    ['another order', {}, { orderId: 'o-2' }],
+    ['an already used token', { usedAt: new Date(NOW.getTime() - 1) }, {}],
+    ['an expired token', { expiresAt: NOW }, {}],
     [
-      ['an unknown token', {}, { token: 'nope' }],
-      ['another business', {}, { restaurantId: 'r-2' }],
-      ['another cashier', {}, { requestedByUserId: 'u-other' }],
-      ['another action', {}, { action: 'cancel_order' }],
-      ['another order', {}, { orderId: 'o-2' }],
-      ['an already used token', { usedAt: new Date(NOW.getTime() - 1) }, {}],
-      ['an expired token', { expiresAt: NOW }, {}],
-      ['a discount token', { action: 'discount', discountType: 'percentage', discountValue: 10 }, {}],
-    ];
+      'a discount token',
+      { action: 'discount', discountType: 'percentage', discountValue: 10 },
+      {},
+    ],
+  ];
 
   it.each(refusals)(
     '%s: 403 MANAGER_APPROVAL_EXPIRED and nothing is used',
@@ -155,11 +158,9 @@ describe('consumeOrderActionApproval', () => {
 
   it('a token bound to no order (orderId null) is refused for an order action', async () => {
     const db = approvalsDb([actionRow({ orderId: null })]);
-    const err = await consumeOrderActionApproval(
-      db as never,
-      req(),
-      NOW,
-    ).catch((e) => e);
+    const err = await consumeOrderActionApproval(db as never, req(), NOW).catch(
+      (e) => e,
+    );
     expect(codeOf(err)).toBe('MANAGER_APPROVAL_EXPIRED');
   });
 
@@ -174,30 +175,25 @@ describe('consumeOrderActionApproval', () => {
     expect(db.managerApproval.findUnique).toHaveBeenCalledTimes(2);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     const rejected = results.find((r) => r.status === 'rejected') as
-      | PromiseRejectedResult
-      | undefined;
+      PromiseRejectedResult | undefined;
     expect(codeOf(rejected?.reason)).toBe('MANAGER_APPROVAL_EXPIRED');
   });
 
   it('a second, sequential use of the same token is refused', async () => {
     const db = approvalsDb([actionRow()]);
     await consumeOrderActionApproval(db as never, req(), NOW);
-    const err = await consumeOrderActionApproval(
-      db as never,
-      req(),
-      NOW,
-    ).catch((e) => e);
+    const err = await consumeOrderActionApproval(db as never, req(), NOW).catch(
+      (e) => e,
+    );
     expect(codeOf(err)).toBe('MANAGER_APPROVAL_EXPIRED');
   });
 
   it('when the conditional write loses (count 0) it is 403, not a grant', async () => {
     const db = approvalsDb([actionRow()]);
     db.managerApproval.updateMany.mockResolvedValueOnce({ count: 0 } as never);
-    const err = await consumeOrderActionApproval(
-      db as never,
-      req(),
-      NOW,
-    ).catch((e) => e);
+    const err = await consumeOrderActionApproval(db as never, req(), NOW).catch(
+      (e) => e,
+    );
     expect(codeOf(err)).toBe('MANAGER_APPROVAL_EXPIRED');
   });
 });

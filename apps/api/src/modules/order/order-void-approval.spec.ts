@@ -332,7 +332,14 @@ describe('QA P1-7: void after the KOT (cancelItem)', () => {
 
   it('MANAGER voids a sent line with no token; no approval is looked up or recorded', async () => {
     const { service, item, order, db } = setup();
-    await service.cancelItem('r-1', 'o-1', 'u-mgr2', 'i-sent', voidDto(), MANAGER);
+    await service.cancelItem(
+      'r-1',
+      'o-1',
+      'u-mgr2',
+      'i-sent',
+      voidDto(),
+      MANAGER,
+    );
     expect(item('i-sent').status).toBe('cancelled');
     expect(db.client.managerApproval.findUnique).not.toHaveBeenCalled();
     expect(order().auditTrail.at(-1).details).not.toHaveProperty('approvedBy');
@@ -340,7 +347,14 @@ describe('QA P1-7: void after the KOT (cancelItem)', () => {
 
   it('a line never sent (no kotPrintedAt, pending, no legacy KOT trail): STAFF voids it, no token', async () => {
     const { service, item, db } = setup();
-    await service.cancelItem('r-1', 'o-1', 'u-staff', 'i-new', voidDto(), STAFF);
+    await service.cancelItem(
+      'r-1',
+      'o-1',
+      'u-staff',
+      'i-new',
+      voidDto(),
+      STAFF,
+    );
     expect(item('i-new').status).toBe('cancelled');
     expect(db.client.managerApproval.findUnique).not.toHaveBeenCalled();
   });
@@ -403,7 +417,14 @@ describe('QA P1-7: void after the KOT (cancelItem)', () => {
         ],
       }),
     ]);
-    await service.cancelItem('r-1', 'o-1', 'u-staff', 'i-drink', voidDto(), STAFF);
+    await service.cancelItem(
+      'r-1',
+      'o-1',
+      'u-staff',
+      'i-drink',
+      voidDto(),
+      STAFF,
+    );
     expect(item('i-drink').status).toBe('cancelled');
   });
 
@@ -501,7 +522,13 @@ describe('QA P1-7: cancelling an order the kitchen has or that has a payment', (
     const { service, order, db } = setup([
       activeOrder({ items: [line('i-new')] }),
     ]);
-    await service.updateOrderStatus('r-1', 'o-1', 'u-staff', cancel as never, STAFF);
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-staff',
+      cancel as never,
+      STAFF,
+    );
     expect(order().status).toBe('cancelled');
     expect(db.client.managerApproval.findUnique).not.toHaveBeenCalled();
   });
@@ -515,13 +542,25 @@ describe('QA P1-7: cancelling an order the kitchen has or that has a payment', (
         ],
       }),
     ]);
-    await service.updateOrderStatus('r-1', 'o-1', 'u-staff', cancel as never, STAFF);
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-staff',
+      cancel as never,
+      STAFF,
+    );
     expect(order().status).toBe('cancelled');
   });
 
   it('MANAGER cancels a sent order with no token; no approval recorded', async () => {
     const { service, order } = setup();
-    await service.updateOrderStatus('r-1', 'o-1', 'u-mgr2', cancel as never, MANAGER);
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-mgr2',
+      cancel as never,
+      MANAGER,
+    );
     expect(order().status).toBe('cancelled');
     const entry = order().auditTrail.find(
       (e: Row) => e.action === 'order.status_cancelled',
@@ -566,7 +605,13 @@ describe('QA P1-7: cancelling an order the kitchen has or that has a payment', (
         items: [line('i-1', { kotPrintedAt: 'x' })],
       }),
     ]);
-    await service.rejectQrOrder('r-1', 'o-1', 'u-staff', 'Kitchen closed', STAFF);
+    await service.rejectQrOrder(
+      'r-1',
+      'o-1',
+      'u-staff',
+      'Kitchen closed',
+      STAFF,
+    );
     expect(order().status).toBe('cancelled');
   });
 
@@ -601,7 +646,11 @@ describe('QA P1-7: fewer of a sent line (updateItemQuantity)', () => {
       'r-1',
       'o-1',
       'u-staff',
-      { itemId: 'i-sent', quantity: 1, managerApprovalToken: 'tok-void' } as never,
+      {
+        itemId: 'i-sent',
+        quantity: 1,
+        managerApprovalToken: 'tok-void',
+      } as never,
       STAFF,
     );
     expect(item('i-sent').quantity).toBe(1);
@@ -672,7 +721,13 @@ describe('QA P1-7: removing a sent line (removeItemFromOrder)', () => {
 
   it('MANAGER removes a sent line', async () => {
     const { service, order } = setup();
-    await service.removeItemFromOrder('r-1', 'o-1', 'u-mgr2', 'i-sent', MANAGER);
+    await service.removeItemFromOrder(
+      'r-1',
+      'o-1',
+      'u-mgr2',
+      'i-sent',
+      MANAGER,
+    );
     expect(order().items.map((i: Row) => i.id)).toEqual(['i-new']);
   });
 });

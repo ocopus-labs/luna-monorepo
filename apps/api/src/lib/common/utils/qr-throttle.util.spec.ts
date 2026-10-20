@@ -98,7 +98,9 @@ describe('guestDeviceTracker', () => {
   });
 
   it('keys the IP too, so a copied id elsewhere is another bucket', async () => {
-    const here = await tracker(req({ cookies: { qr_did: 'cccccccccccccccccccc' } }));
+    const here = await tracker(
+      req({ cookies: { qr_did: 'cccccccccccccccccccc' } }),
+    );
     const there = await tracker(
       req({ ip: '198.51.100.4', cookies: { qr_did: 'cccccccccccccccccccc' } }),
     );

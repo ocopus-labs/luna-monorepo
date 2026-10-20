@@ -709,6 +709,23 @@ export class OnlineOrderService {
     dto: OnlineOrderCheckoutDto,
     endCustomer?: Record<string, unknown>,
   ) {
+    // The phone's burst slot is held from the check; a place that fails gives
+    // it back (QA P2-11).
+    const phoneHold: { release?: () => void } = {};
+    try {
+      return await this.doCheckout(slug, dto, endCustomer, phoneHold);
+    } catch (err) {
+      phoneHold.release?.();
+      throw err;
+    }
+  }
+
+  private async doCheckout(
+    slug: string,
+    dto: OnlineOrderCheckoutDto,
+    endCustomer: Record<string, unknown> | undefined,
+    phoneHold: { release?: () => void },
+  ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
       select: {
@@ -790,7 +807,10 @@ export class OnlineOrderService {
     }
 
     // Per-phone spam protection
-    this.phoneBurst.assert(restaurant.id, dto.customerPhone);
+    phoneHold.release = this.phoneBurst.reserve(
+      restaurant.id,
+      dto.customerPhone,
+    );
 
     // Server-side price validation: the same resolution the quote runs.
     const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
@@ -1055,8 +1075,6 @@ export class OnlineOrderService {
       throw error;
     }
 
-    // The placed order counts against the phone's burst cap.
-    this.phoneBurst.record(restaurant.id, dto.customerPhone);
     // Emit WebSocket event so POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);
     // Push E2 (an online order needs a manager); after commit, never throws.

@@ -75,7 +75,11 @@ describe('CustomerOtpRateLimiter', () => {
 
     it('rejects the 31st send from the same IP within one hour', () => {
       for (let i = 0; i < 30; i++) {
-        limiter.assertCanSend(`+15550000${String(i).padStart(3, '0')}`, IP, T0 + i);
+        limiter.assertCanSend(
+          `+15550000${String(i).padStart(3, '0')}`,
+          IP,
+          T0 + i,
+        );
       }
       expect(() => limiter.assertCanSend('+15550009999', IP, T0 + 100)).toThrow(
         HttpException,
@@ -87,7 +91,12 @@ describe('CustomerOtpRateLimiter', () => {
     const DEVICE = 'abcdefghijklmnop1234';
     it('rejects the 6th send from one device, across phones and IPs', () => {
       for (let i = 0; i < 5; i++) {
-        limiter.assertCanSend(`+1555000100${i}`, `198.51.100.${i}`, T0 + i, DEVICE);
+        limiter.assertCanSend(
+          `+1555000100${i}`,
+          `198.51.100.${i}`,
+          T0 + i,
+          DEVICE,
+        );
       }
       expect(() =>
         limiter.assertCanSend('+15550001099', '198.51.100.99', T0 + 10, DEVICE),

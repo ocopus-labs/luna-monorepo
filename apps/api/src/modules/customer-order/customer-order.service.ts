@@ -638,6 +638,23 @@ export class CustomerOrderService {
     dto: CustomerPlaceOrderDto,
     device: QrDevice = mintDevice(),
   ) {
+    // The phone's burst slot is held from the check; a place that fails gives
+    // it back (QA P2-11).
+    const phoneHold: { release?: () => void } = {};
+    try {
+      return await this.doPlaceCustomerOrder(slug, dto, device, phoneHold);
+    } catch (err) {
+      phoneHold.release?.();
+      throw err;
+    }
+  }
+
+  private async doPlaceCustomerOrder(
+    slug: string,
+    dto: CustomerPlaceOrderDto,
+    device: QrDevice,
+    phoneHold: { release?: () => void },
+  ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
       select: {
@@ -685,7 +702,10 @@ export class CustomerOrderService {
     }
 
     // Per-phone spam protection
-    this.phoneBurst.assert(restaurant.id, dto.customerPhone);
+    phoneHold.release = this.phoneBurst.reserve(
+      restaurant.id,
+      dto.customerPhone,
+    );
 
     // Validate table exists
     const table = await this.prisma.table.findUnique({
@@ -909,7 +929,6 @@ export class CustomerOrderService {
       deviceHash,
       phoneHash,
     });
-    this.phoneBurst.record(restaurant.id, dto.customerPhone);
 
     // Emit WebSocket event — POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);

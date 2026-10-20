@@ -18,8 +18,9 @@ const PHONE_LIMIT = {
  *
  * In process memory, like the cooldown it replaces (one instance today;
  * the hourly per-phone cap in Redis, BE-OO-27, holds across instances).
- * Only placed orders count (`record` after the order is written), so a
- * refused or failed attempt doesn't use the guest's budget.
+ * Places hold a slot up front (`reserve`) and give it back if they fail,
+ * so a refused or failed attempt doesn't use the guest's budget and
+ * concurrent places can't slip past the cap.
  *
  * A refusal is a 429 with the route's code (QA P2-11: `QR_PHONE_LIMIT` for
  * a QR table, `ORDER_PHONE_LIMIT` online) and `Retry-After` in seconds.
@@ -62,6 +63,32 @@ export class PhoneBurstLimiter {
       },
       HttpStatus.TOO_MANY_REQUESTS,
     );
+  }
+
+  /**
+   * Check and hold a slot in one step, so concurrent places from one phone
+   * can't all pass the check before any is counted. Returns `release`, to
+   * give the slot back when the place fails (a failed attempt never uses
+   * the guest's budget).
+   */
+  reserve(
+    businessId: string,
+    phone: string,
+    now: number = Date.now(),
+  ): () => void {
+    this.assert(businessId, phone, now);
+    this.record(businessId, phone, now);
+    const key = this.key(businessId, phone);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const kept = this.hits.get(key) ?? [];
+      const i = kept.indexOf(now);
+      if (i >= 0) kept.splice(i, 1);
+      if (kept.length === 0) this.hits.delete(key);
+      else this.hits.set(key, kept);
+    };
   }
 
   /** Count a placed order. */

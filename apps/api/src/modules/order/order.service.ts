@@ -4365,7 +4365,6 @@ export class OrderService {
           );
         }
 
-
         // A settled order can't be cancelled with the money still held: the
         // refund has to be processed first (it goes back through the gateway
         // for online payments), then the order can be cancelled (ORD-16).
@@ -4390,25 +4389,29 @@ export class OrderService {
         let cancelApprovedBy: string | null = null;
         if (
           dto.status === 'cancelled' &&
-          !offline &&
+          (!offline || offline.online) &&
           !publicCancel &&
           !opts?.decision &&
           existing.status !== 'pending_approval'
         ) {
-          cancelApprovedBy = await this.requireOrderActionApproval(tx, {
-            businessId,
-            orderId,
-            staffId,
-            actor,
-            action: 'cancel',
-            sentToKitchen: (existing.items as unknown as OrderItem[]).some(
-              (i) =>
-                i.status !== 'cancelled' &&
-                OrderService.lineSentToKitchen(existing, i),
-            ),
-            paid: existing.paymentStatus !== 'pending',
-            token: dto.managerApprovalToken,
-          });
+          // Captured online and sent through sync: the online rule, with a
+          // manager's device-PIN approval standing in for the token.
+          cancelApprovedBy = offline?.approver
+            ? offline.approver.userId
+            : await this.requireOrderActionApproval(tx, {
+                businessId,
+                orderId,
+                staffId,
+                actor,
+                action: 'cancel',
+                sentToKitchen: (existing.items as unknown as OrderItem[]).some(
+                  (i) =>
+                    i.status !== 'cancelled' &&
+                    OrderService.lineSentToKitchen(existing, i),
+                ),
+                paid: existing.paymentStatus !== 'pending',
+                token: offline ? undefined : dto.managerApprovalToken,
+              });
         }
         if (dto.status === 'cancelled') {
           const state = deriveOrderPaymentState(
@@ -5790,17 +5793,23 @@ export class OrderService {
         );
         // QA P1-7: a void after the KOT needs MANAGER+ or their approval,
         // online as offline (offline replays were judged above).
-        const voidApprovedBy = offline
-          ? null
-          : await this.requireOrderActionApproval(tx, {
-              businessId,
-              orderId,
-              staffId,
-              actor,
-              action: 'void',
-              sentToKitchen: OrderService.lineSentToKitchen(existing, item),
-              token: dto.managerApprovalToken,
-            });
+        // A command captured online and sent through sync follows the
+        // online rule: a manager's device-PIN approval stands in for the
+        // token (nothing else can carry one there).
+        const voidApprovedBy =
+          offline && !offline.online
+            ? null
+            : offline?.approver
+              ? offline.approver.userId
+              : await this.requireOrderActionApproval(tx, {
+                  businessId,
+                  orderId,
+                  staffId,
+                  actor,
+                  action: 'void',
+                  sentToKitchen: OrderService.lineSentToKitchen(existing, item),
+                  token: offline ? undefined : dto.managerApprovalToken,
+                });
 
         const now = new Date().toISOString();
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
