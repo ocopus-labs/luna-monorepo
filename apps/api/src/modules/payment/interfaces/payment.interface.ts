@@ -86,6 +86,8 @@ export interface PaymentSummary {
   grossAmount: number;
   refundedAmount: number;
   netAmount: number;
+  /** QA P0-5: tips taken with the period's payments; outside gross and net. */
+  tipsAmount: number;
   settledCount: number;
   refundCount: number;
   pendingSelfReportAmount: number;
@@ -100,6 +102,8 @@ export interface PaymentSummary {
       refunds: number;
       net: number;
       amount: number;
+      /** QA P0-5: tips on this method (card tips = the card batch's extra). */
+      tips: number;
     }
   >;
   /** Alias of `netAmount`, kept for one release. */

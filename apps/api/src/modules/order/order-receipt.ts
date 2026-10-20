@@ -1,6 +1,7 @@
 import type { MenuNameTranslations } from '@ocopus/domain';
 import {
   deriveOrderPaymentState,
+  paymentTip,
   RECEIVED_PAYMENT_STATUSES,
   refundedOn,
   roundMoney,
@@ -164,6 +165,8 @@ interface ReceiptPaymentRow extends PaymentLike {
   method: string;
   status: string;
   receipt?: unknown;
+  /** QA P0-5: `payments.tip_amount` (older rows: `receipt.tipAmount`). */
+  tipAmount?: unknown;
   createdAt: Date | string;
 }
 
@@ -225,7 +228,8 @@ export function buildOrderReceipt(
       status: p.status,
       amount: roundMoney(Number(p.amount) || 0),
       refundedAmount: refundedOn(p),
-      ...(num(r.tipAmount) !== undefined && { tipAmount: num(r.tipAmount) }),
+      // QA P0-5: the tip column, else an older row's receipt JSON.
+      ...(paymentTip(p) > 0 && { tipAmount: paymentTip(p) }),
       ...(num(r.cashReceived) !== undefined && {
         cashReceived: num(r.cashReceived),
       }),

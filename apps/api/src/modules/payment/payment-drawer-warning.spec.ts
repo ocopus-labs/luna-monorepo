@@ -365,7 +365,7 @@ describe('tips (QA P0-5)', () => {
         paymentId: res.payment.id,
       }),
     ]);
-    const totals = drawerTotals(db.cashDrawerSessions[0]);
+    const totals = drawerTotals(db.cashDrawerSessions[0] as never);
     expect(totals).toMatchObject({
       salesTotal: 100,
       tipsTotal: 30,

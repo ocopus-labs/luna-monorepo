@@ -100,6 +100,7 @@ import {
   roundMoney,
   selfReportIdempotencyKey,
   supersedePendingSelfReport,
+  paymentTip,
   tipFromRequest,
 } from 'src/lib/payments';
 import type { Payment, Prisma, Refund } from '@prisma/client';
@@ -164,6 +165,8 @@ export interface PaymentExportRow {
   status: string;
   currency: string;
   amount: number;
+  /** QA P0-5: the tip on top of `amount` (0 when none or not received). */
+  tipAmount: number;
   refundedAmount: number;
   netAmount: number;
 }
@@ -3230,6 +3233,7 @@ export class PaymentService {
           idempotencyKey: true,
           customerInfo: true,
           receipt: true,
+          tipAmount: true,
           processedAt: true,
           createdAt: true,
           processor: { select: { id: true, name: true } },
@@ -3273,6 +3277,8 @@ export class PaymentService {
         orderNumber: p.orderNumber,
         paymentNumber: p.paymentNumber,
         amount: toMinorUnits(p.amount) / 100,
+        // QA P0-5: the tip on top, never in `amount`.
+        tipAmount: paymentTip(p),
         currency: p.currency,
         method: p.method,
         status: p.status as PaymentRowStatus,
@@ -3359,6 +3365,8 @@ export class PaymentService {
           status: true,
           currency: true,
           amount: true,
+          tipAmount: true,
+          receipt: true,
           order: { select: { orderType: true } },
         },
       });
@@ -3388,6 +3396,8 @@ export class PaymentService {
           status: p.status,
           currency: p.currency || currency,
           amount: amountMinor / 100,
+          // QA P0-5: tips in their own column, outside Amount and Net.
+          tipAmount: received ? paymentTip(p) : 0,
           refundedAmount: refundedMinor / 100,
           netAmount: received ? (amountMinor - refundedMinor) / 100 : 0,
         });
@@ -3463,7 +3473,7 @@ export class PaymentService {
             OR: [{ verification: null }, { verification: { not: 'disputed' } }],
           },
           _count: { _all: true },
-          _sum: { amount: true },
+          _sum: { amount: true, tipAmount: true },
         }),
         this.prisma.refund.groupBy({
           by: ['method'],
@@ -3520,6 +3530,7 @@ export class PaymentService {
           status: g.status,
           count: g._count._all,
           amountMinor: toMinorUnits(g._sum.amount),
+          tipsMinor: toMinorUnits(g._sum.tipAmount),
         })),
         refunds: refundGroups.map((g) => ({
           method: g.method,

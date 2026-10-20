@@ -303,6 +303,21 @@ describe('buildOrderReceipt (BE-POS-07)', () => {
     expect(r.order).toMatchObject({ tableNumber: 'T4', staffName: 'Asha' });
   });
 
+  it('QA P0-5: the tip column is read first, and summed apart from what was paid', () => {
+    const r = buildOrderReceipt(
+      order,
+      [
+        { ...payments[0], tipAmount: '15.00' },
+        { ...payments[1], tipAmount: '0' },
+      ],
+      business,
+    );
+    expect(r.payments[0]).toMatchObject({ tipAmount: 15 });
+    // An older row with no column value keeps its receipt JSON tip.
+    expect(r.payments[1]).toMatchObject({ tipAmount: 20 });
+    expect(r.totals).toMatchObject({ paid: 231, tips: 35, balanceDue: 0 });
+  });
+
   it('drops cancelled lines and shows option names and unit prices', () => {
     const r = buildOrderReceipt(order, payments, business);
     expect(r.lines).toEqual([
