@@ -213,6 +213,107 @@ export function parseStoreMenu(raw: unknown): StoreMenu {
   return { categories: categories.filter((c) => c.items.length > 0) };
 }
 
+// ─────────────────────────── Business home (CX1/CX2) ───────────────────────────
+
+/** A home action (`GET public/business/:slug/home` → `home.actions`). */
+export type StoreHomeAction = 'order' | 'menu' | 'book' | 'reviews' | 'call' | 'directions';
+const HOME_ACTIONS: readonly StoreHomeAction[] = ['order', 'menu', 'book', 'reviews', 'call', 'directions'];
+
+/**
+ * The business home on the guest host (consumer-pages-plan v2 §4, CX2):
+ * who the business is, open or closed, whether it takes orders online, what
+ * `/<slug>` opens and which actions the home offers. Works with online
+ * ordering off; the page reads nothing else to render the home.
+ */
+export interface StoreHome {
+  readonly business: {
+    readonly id: string;
+    readonly name: string;
+    readonly slug: string;
+    readonly type: string;
+    readonly logo: string | null;
+    readonly currency: string;
+    readonly timezone: string;
+    readonly palette: string;
+  };
+  readonly store: StoreState & { readonly hoursConfigured: boolean };
+  readonly ordering: {
+    readonly enabled: boolean;
+    readonly acceptsDelivery: boolean;
+    readonly acceptsTakeaway: boolean;
+  };
+  /** `landing` is already resolved by the API: `order` only when ordering is on. */
+  readonly home: { readonly landing: 'home' | 'order'; readonly actions: readonly StoreHomeAction[] };
+  readonly reviews: { readonly public: boolean; readonly dishRatings: boolean };
+  readonly storefront: PublicStorefront;
+  /** Opening hours, Monday first; null when hidden or never saved. */
+  readonly hours: readonly GuestDayHours[] | null;
+}
+
+export function parseStoreHome(raw: unknown): StoreHome {
+  const r = obj(raw);
+  const b = obj(r.business);
+  const s = obj(r.store);
+  const o = obj(r.ordering);
+  const h = obj(r.home);
+  const rv = obj(r.reviews);
+  const palette = str(b.palette, DEFAULT_BUSINESS_PALETTE);
+  const enabled = bool(o.enabled);
+  const actions = arr(h.actions).filter((a): a is StoreHomeAction =>
+    HOME_ACTIONS.includes(a as StoreHomeAction),
+  );
+  return {
+    business: {
+      id: str(b.id),
+      name: str(b.name),
+      slug: str(b.slug),
+      type: str(b.type, 'restaurant'),
+      logo: strOrNull(b.logo),
+      currency: str(b.currency, 'INR'),
+      timezone: str(b.timezone, 'Asia/Kolkata'),
+      palette,
+    },
+    store: {
+      isOpen: s.isOpen !== false,
+      nextOpenAt: strOrNull(s.nextOpenAt),
+      closesAt: strOrNull(s.closesAt),
+      hoursConfigured: bool(s.hoursConfigured),
+    },
+    ordering: {
+      enabled,
+      acceptsDelivery: enabled && bool(o.acceptsDelivery),
+      acceptsTakeaway: enabled && bool(o.acceptsTakeaway),
+    },
+    home: {
+      // Never `order` without ordering: the home is the page that can't dead-end.
+      landing: h.landing === 'order' && enabled ? 'order' : 'home',
+      actions: enabled ? actions : actions.filter((a) => a !== 'order'),
+    },
+    reviews: { public: bool(rv.public), dishRatings: bool(rv.public) && bool(rv.dishRatings) },
+    storefront: parsePublicStorefront(r.storefront, palette),
+    hours: parseGuestWeekHours(r.businessHours),
+  };
+}
+
+/** One dish for its own page (`GET public/business/:slug/item/:itemId`). */
+export interface StoreItem {
+  readonly item: MenuItem;
+  readonly category: Omit<StoreMenuCategory, 'items'>;
+}
+
+/** The dish in the menu's item shape (same parse as the menu), or null when it isn't one. */
+export function parseStoreItem(raw: unknown): StoreItem | null {
+  const r = obj(raw);
+  const category = obj(r.category);
+  const menu = parseStoreMenu({ categories: [{ ...category, items: [r.item] }] });
+  const cat = menu.categories[0];
+  const item = cat?.items[0];
+  if (!cat || !item?.id || !item.name) return null;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the category without its items
+  const { items: _items, ...rest } = cat;
+  return { item, category: rest };
+}
+
 // ─────────────────────────────── Config ───────────────────────────────
 
 export interface StoreState {

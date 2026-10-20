@@ -4,6 +4,8 @@ import {
   GUEST_LANGUAGES,
   SOCIAL_PLATFORMS,
   STOREFRONT_FONTS,
+  STOREFRONT_HOME_ACTIONS,
+  STOREFRONT_HOME_LANDINGS,
   STOREFRONT_LIMITS,
   STOREFRONT_LINK_KINDS,
   STOREFRONT_SURFACES,
@@ -216,6 +218,15 @@ export const storefrontAppearanceSchema = (opts: { blockedHosts?: readonly strin
     }),
     surfaces: z.object({ online: toggles, table: toggles }),
     languages: storefrontLanguagesSchema.optional(),
+    /** Guest pages › Home (CX2): what `/<slug>` opens and the actions the owner hides. */
+    home: z
+      .object({
+        landing: z.enum(STOREFRONT_HOME_LANDINGS),
+        hidden: z
+          .array(z.enum(STOREFRONT_HOME_ACTIONS))
+          .transform((h) => STOREFRONT_HOME_ACTIONS.filter((a) => h.includes(a))),
+      })
+      .optional(),
   });
 };
 export type StorefrontAppearanceInput = z.input<ReturnType<typeof storefrontAppearanceSchema>>;
