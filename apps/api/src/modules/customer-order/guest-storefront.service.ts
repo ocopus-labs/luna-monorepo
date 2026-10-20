@@ -41,7 +41,10 @@ export class GuestStorefrontService {
   ) {}
 
   /** `GET public/business/:slug/home`: one query (the business row). */
-  async home(slug: string, now: Date = new Date()): Promise<GuestHomeResponseDto> {
+  async home(
+    slug: string,
+    now: Date = new Date(),
+  ): Promise<GuestHomeResponseDto> {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
       select: {
@@ -87,8 +90,7 @@ export class GuestStorefrontService {
         type: restaurant.type,
         logo: restaurant.logo,
         description: restaurant.description,
-        currency:
-          restaurant.currency || (settings.currency as string) || 'INR',
+        currency: restaurant.currency || (settings.currency as string) || 'INR',
         timezone: store.timezone,
         palette: resolveBusinessPalette(settings.palette),
       },

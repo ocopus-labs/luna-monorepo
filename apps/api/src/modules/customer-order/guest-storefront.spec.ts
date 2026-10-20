@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method -- jest mock calls and decorator metadata reads */
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -27,8 +28,20 @@ const MENU = {
     { id: 'c3', name: 'Mains' },
   ],
   items: [
-    { id: 'i1', categoryId: 'c1', name: 'Samosa', price: 40, isVegetarian: true },
-    { id: 'i2', categoryId: 'c1', name: 'Pakora', price: 60, isAvailable: false },
+    {
+      id: 'i1',
+      categoryId: 'c1',
+      name: 'Samosa',
+      price: 40,
+      isVegetarian: true,
+    },
+    {
+      id: 'i2',
+      categoryId: 'c1',
+      name: 'Pakora',
+      price: 60,
+      isAvailable: false,
+    },
     { id: 'i3', categoryId: 'c2', name: 'Secret', price: 99 },
     {
       id: 'i4',
@@ -73,14 +86,24 @@ function business(b: Biz = {}) {
   };
 }
 
-const orderingOn = { ordering: { onlineOrdering: { enabled: true, acceptsDelivery: true, acceptsTakeaway: true } } };
+const orderingOn = {
+  ordering: {
+    onlineOrdering: {
+      enabled: true,
+      acceptsDelivery: true,
+      acceptsTakeaway: true,
+    },
+  },
+};
 
 function setup(b: Biz | null = {}, menu: unknown = MENU) {
   const row = b === null ? null : business(b);
   const prisma = {
     restaurant: { findUnique: jest.fn().mockResolvedValue(row) },
     menuItem: {
-      findFirst: jest.fn().mockResolvedValue(menu ? { categories: menu } : null),
+      findFirst: jest
+        .fn()
+        .mockResolvedValue(menu ? { categories: menu } : null),
     },
     menuItemReview: {
       groupBy: jest
@@ -98,27 +121,51 @@ describe('GuestStorefrontService.home', () => {
   it('ordering on, nothing saved: `/<slug>` opens ordering, every working action offered', async () => {
     const { service, prisma } = setup({ settings: orderingOn });
     const res = await service.home('apla-adda', NOW);
-    expect(res.home).toEqual({ landing: 'order', actions: ['order', 'menu', 'directions'] });
-    expect(res.ordering).toEqual({ enabled: true, acceptsDelivery: true, acceptsTakeaway: true });
+    expect(res.home).toEqual({
+      landing: 'order',
+      actions: ['order', 'menu', 'directions'],
+    });
+    expect(res.ordering).toEqual({
+      enabled: true,
+      acceptsDelivery: true,
+      acceptsTakeaway: true,
+    });
     expect(res.reviews).toEqual({ public: false, dishRatings: false });
-    expect(res.business).toMatchObject({ id: 'biz-1', slug: 'apla-adda', currency: 'INR', timezone: 'Asia/Kolkata' });
+    expect(res.business).toMatchObject({
+      id: 'biz-1',
+      slug: 'apla-adda',
+      currency: 'INR',
+      timezone: 'Asia/Kolkata',
+    });
     // One query: the business row. No menu read for the home.
     expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(1);
-    expect(prisma.restaurant.findUnique.mock.calls[0][0].where).toEqual({ slug: 'apla-adda' });
+    expect(prisma.restaurant.findUnique.mock.calls[0][0].where).toEqual({
+      slug: 'apla-adda',
+    });
     expect(prisma.menuItem.findFirst).not.toHaveBeenCalled();
   });
 
   it('ordering off: the home, never a dead end; no order action, delivery/takeaway off', async () => {
     const { service } = setup({
       settings: {
-        ordering: { onlineOrdering: { enabled: false, acceptsDelivery: true, acceptsTakeaway: true } },
+        ordering: {
+          onlineOrdering: {
+            enabled: false,
+            acceptsDelivery: true,
+            acceptsTakeaway: true,
+          },
+        },
         storefront: { home: { landing: 'order', hidden: [] } },
       },
     });
     const res = await service.home('apla-adda', NOW);
     expect(res.home.landing).toBe('home');
     expect(res.home.actions).not.toContain('order');
-    expect(res.ordering).toEqual({ enabled: false, acceptsDelivery: false, acceptsTakeaway: false });
+    expect(res.ordering).toEqual({
+      enabled: false,
+      acceptsDelivery: false,
+      acceptsTakeaway: false,
+    });
   });
 
   it('owner choices: landing home, hidden actions, phone shown, public reviews', async () => {
@@ -126,14 +173,23 @@ describe('GuestStorefrontService.home', () => {
       settings: {
         ...orderingOn,
         storefront: {
-          contactVisibility: { phone: true, email: false, address: true, map: true, hours: true },
+          contactVisibility: {
+            phone: true,
+            email: false,
+            address: true,
+            map: true,
+            hours: true,
+          },
           home: { landing: 'home', hidden: ['directions'] },
           reviews: { public: true, dishReviews: false },
         },
       },
     });
     const res = await service.home('apla-adda', NOW);
-    expect(res.home).toEqual({ landing: 'home', actions: ['order', 'menu', 'reviews', 'call'] });
+    expect(res.home).toEqual({
+      landing: 'home',
+      actions: ['order', 'menu', 'reviews', 'call'],
+    });
     expect(res.reviews).toEqual({ public: true, dishRatings: false });
     expect((res.storefront as any).contact.phone).toBe('+919876543210');
   });
@@ -142,7 +198,13 @@ describe('GuestStorefrontService.home', () => {
     const { service } = setup({
       settings: {
         storefront: {
-          contactVisibility: { phone: false, email: false, address: false, map: false, hours: false },
+          contactVisibility: {
+            phone: false,
+            email: false,
+            address: false,
+            map: false,
+            hours: false,
+          },
           home: { landing: 'home', hidden: [] },
         },
         businessHours: { monday: { open: '09:00', close: '22:00' } },
@@ -161,9 +223,15 @@ describe('GuestStorefrontService.home', () => {
   });
 
   it('a suspended business is closed (403); an unknown or deleted one is 404', async () => {
-    await expect(setup({ status: 'suspended' }).service.home('x', NOW)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(setup(null).service.home('x', NOW)).rejects.toBeInstanceOf(NotFoundException);
-    await expect(setup({ status: 'deleted' }).service.home('x', NOW)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      setup({ status: 'suspended' }).service.home('x', NOW),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(setup(null).service.home('x', NOW)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(
+      setup({ status: 'deleted' }).service.home('x', NOW),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 
@@ -183,24 +251,35 @@ describe('GuestStorefrontService.menu', () => {
       tags: ['popular'],
     });
     // Tenant: every read keyed on the slug's business id.
-    expect(prisma.menuItem.findFirst.mock.calls[0][0].where).toEqual({ restaurantId: 'biz-1' });
-    expect(prisma.menuItemReview.groupBy.mock.calls[0][0].where).toEqual({ restaurantId: 'biz-1' });
+    expect(prisma.menuItem.findFirst.mock.calls[0][0].where).toEqual({
+      restaurantId: 'biz-1',
+    });
+    expect(prisma.menuItemReview.groupBy.mock.calls[0][0].where).toEqual({
+      restaurantId: 'biz-1',
+    });
   });
 
   it('is the same projection as the online menu (one code path)', async () => {
     const { service, prisma } = setup({ settings: orderingOn });
     const browse = await service.menu('apla-adda');
-    const online = await projectPublicMenu({ prisma: prisma as never }, business({ settings: orderingOn }));
+    const online = await projectPublicMenu(
+      { prisma: prisma as never },
+      business({ settings: orderingOn }),
+    );
     expect(browse).toEqual(online);
   });
 
   it('an empty business has an empty menu', async () => {
     const { service } = setup({}, null);
-    await expect(service.menu('apla-adda')).resolves.toEqual({ categories: [] });
+    await expect(service.menu('apla-adda')).resolves.toEqual({
+      categories: [],
+    });
   });
 
   it('is closed for a suspended business', async () => {
-    await expect(setup({ status: 'suspended' }).service.menu('x')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      setup({ status: 'suspended' }).service.menu('x'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
 
@@ -208,8 +287,19 @@ describe('GuestStorefrontService.item', () => {
   it('returns the dish in the menu shape with its category, rating narrowed to the dish', async () => {
     const { service, prisma } = setup();
     const res = await service.item('apla-adda', 'i4');
-    expect(res.item).toMatchObject({ id: 'i4', name: 'Thali', price: 220, avgRating: 4.3, isAvailable: true });
-    expect(res.category).toEqual({ id: 'c3', name: 'Mains', description: undefined, image: undefined });
+    expect(res.item).toMatchObject({
+      id: 'i4',
+      name: 'Thali',
+      price: 220,
+      avgRating: 4.3,
+      isAvailable: true,
+    });
+    expect(res.category).toEqual({
+      id: 'c3',
+      name: 'Mains',
+      description: undefined,
+      image: undefined,
+    });
     expect(prisma.menuItemReview.groupBy.mock.calls[0][0].where).toEqual({
       restaurantId: 'biz-1',
       menuItemId: 'i4',
@@ -218,7 +308,9 @@ describe('GuestStorefrontService.item', () => {
 
   it('a sold-out dish still has its page, flagged', async () => {
     const { service } = setup();
-    await expect(service.item('apla-adda', 'i2')).resolves.toMatchObject({ item: { id: 'i2', isAvailable: false } });
+    await expect(service.item('apla-adda', 'i2')).resolves.toMatchObject({
+      item: { id: 'i2', isAvailable: false },
+    });
   });
 
   it.each([
@@ -228,25 +320,40 @@ describe('GuestStorefrontService.item', () => {
     const { service } = setup();
     const err = await service.item('apla-adda', id).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(NotFoundException);
-    expect((err as NotFoundException).getResponse()).toMatchObject({ code: 'MENU_ITEM_NOT_FOUND' });
+    expect((err as NotFoundException).getResponse()).toMatchObject({
+      code: 'MENU_ITEM_NOT_FOUND',
+    });
   });
 
   it('refuses an overlong id without reading the menu', async () => {
     const { service, prisma } = setup();
-    await expect(service.item('apla-adda', 'x'.repeat(65))).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service.item('apla-adda', 'x'.repeat(65)),
+    ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.menuItem.findFirst).not.toHaveBeenCalled();
   });
 
   it("another business's dish id is not found on this business", async () => {
-    const { service, prisma } = setup({}, { categories: MENU.categories, items: [] });
-    await expect(service.item('apla-adda', 'i4')).rejects.toBeInstanceOf(NotFoundException);
-    expect(prisma.menuItem.findFirst.mock.calls[0][0].where).toEqual({ restaurantId: 'biz-1' });
+    const { service, prisma } = setup(
+      {},
+      { categories: MENU.categories, items: [] },
+    );
+    await expect(service.item('apla-adda', 'i4')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(prisma.menuItem.findFirst.mock.calls[0][0].where).toEqual({
+      restaurantId: 'biz-1',
+    });
   });
 });
 
 describe('the online config stays byte-identical (CX1 acceptance)', () => {
   it('home and reviews settings never reach the public storefront slice', () => {
-    const plain = publicStorefront(business({ settings: { storefront: { about: 'Hi' } } }), 'online', NOW);
+    const plain = publicStorefront(
+      business({ settings: { storefront: { about: 'Hi' } } }),
+      'online',
+      NOW,
+    );
     const withHome = publicStorefront(
       business({
         settings: {
@@ -273,9 +380,15 @@ describe('GuestStorefrontController throttles (GUEST_THROTTLE)', () => {
     expect(meta('THROTTLER:TTLshort')).toBe(2000);
     expect(meta('THROTTLER:LIMITmedium')).toBe(300);
     expect(meta('THROTTLER:TTLmedium')).toBe(60000);
-    const tracker = meta('THROTTLER:TRACKERshort') as (req: unknown) => Promise<string>;
+    const tracker = meta('THROTTLER:TRACKERshort') as (
+      req: unknown,
+    ) => Promise<string>;
     return expect(
-      tracker({ ip: '1.2.3.4', params: { slug: 'Apla-Adda' }, headers: { 'x-device-id': 'd'.repeat(20) } }),
+      tracker({
+        ip: '1.2.3.4',
+        params: { slug: 'Apla-Adda' },
+        headers: { 'x-device-id': 'd'.repeat(20) },
+      }),
     ).resolves.toBe(`1.2.3.4|slug:apla-adda|guest:${'d'.repeat(20)}`);
   });
 });

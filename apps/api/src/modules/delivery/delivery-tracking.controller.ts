@@ -30,8 +30,10 @@ export class DeliveryTrackingController {
     medium: { ttl: 60000, limit: 60 },
   })
   async trackDelivery(@Param('token') token: string) {
-    const delivery = await this.deliveryService.trackDelivery(token);
-    return { delivery };
+    // CX1: the same guest-safe projection as `public/delivery/track/:token`
+    // (no guest name, address or pin; rider number only while under way).
+    // It used to return the decrypted address to any token holder.
+    return this.deliveryService.trackDeliveryPublic(token.slice(0, 128));
   }
 
   @Get('fee')

@@ -76,10 +76,11 @@ describe('Settings › Guest pages form rules (GC1): same rules and codes as the
     expect(out.theme.accent).toBeNull();
   });
 
-  it('refuses a fourth link, nine dishes, duplicate dishes and an end before the start', () => {
+  it('refuses a ninth link (CX1: up to 8), nine dishes, duplicate dishes and an end before the start', () => {
     const s = storefrontAppearanceSchema();
     const link = { label: 'a', url: 'https://a.in', kind: 'other' };
-    expect(s.safeParse(form({ links: [link, link, link, link] })).success).toBe(false);
+    expect(s.safeParse(form({ links: Array.from({ length: 8 }, () => link) })).success).toBe(true);
+    expect(s.safeParse(form({ links: Array.from({ length: 9 }, () => link) })).success).toBe(false);
     expect(s.safeParse(form({ featured: { title: null, itemIds: Array.from({ length: 9 }, (_, i) => `i${i}`) } })).success).toBe(false);
     expect(s.safeParse(form({ featured: { title: null, itemIds: ['a', 'a'] } })).success).toBe(false);
     expect(

@@ -250,7 +250,8 @@ describe('guest env (PR D1)', () => {
 
 describe('guest path words come from @ocopus/domain (CX1)', () => {
   it('every reserved business slug keeps the long form; every page word is not a table', async () => {
-    const { GUEST_RESERVED_SEGMENTS, GUEST_BUSINESS_PAGES } = await import('@ocopus/domain/browser');
+    const { GUEST_RESERVED_SEGMENTS, GUEST_BUSINESS_PAGES } =
+      await import('@ocopus/domain/browser');
     for (const seg of GUEST_RESERVED_SEGMENTS) {
       expect(toGuestPath(`/order-online/${seg}`)).toBe(`/order-online/${seg}`);
     }

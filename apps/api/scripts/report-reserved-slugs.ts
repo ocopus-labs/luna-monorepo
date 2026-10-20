@@ -51,14 +51,20 @@ async function main() {
 
     console.log(
       `Businesses with a reserved slug: ${businesses.length}` +
-        (businesses.length ? ' (they keep the long /order-online/<slug> link)' : ''),
+        (businesses.length
+          ? ' (they keep the long /order-online/<slug> link)'
+          : ''),
     );
     for (const b of businesses) {
-      console.log(`  ${b.slug}${b.status && b.status !== 'active' ? ` [${b.status}]` : ''}`);
+      console.log(
+        `  ${b.slug}${b.status && b.status !== 'active' ? ` [${b.status}]` : ''}`,
+      );
     }
     console.log(
       `Tables numbered like a guest page: ${tables.length}` +
-        (tables.length ? ' (they keep the long /order/<slug>/<table> link)' : ''),
+        (tables.length
+          ? ' (they keep the long /order/<slug>/<table> link)'
+          : ''),
     );
     for (const t of tables) console.log(`  ${t.slug} / ${t.table_number}`);
   } finally {

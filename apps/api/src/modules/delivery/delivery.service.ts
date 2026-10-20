@@ -322,46 +322,11 @@ export class DeliveryService {
     return rows.map((d) => presentDelivery(d));
   }
 
-  async trackDelivery(trackingToken: string) {
-    const delivery = await this.prisma.delivery.findUnique({
-      where: { trackingToken },
-      include: {
-        driver: {
-          select: {
-            id: true,
-            name: true,
-            phone: true,
-            vehicleType: true,
-            status: true,
-          },
-        },
-      },
-    });
-
-    if (!delivery) {
-      throw new NotFoundException('Delivery not found');
-    }
-
-    return {
-      id: delivery.id,
-      status: delivery.status,
-      customerAddress: openText(delivery.customerAddress),
-      customerName: delivery.customerName,
-      deliveryFee: delivery.deliveryFee,
-      estimatedMinutes: delivery.estimatedMinutes,
-      driver: delivery.driver,
-      assignedAt: delivery.assignedAt,
-      pickedUpAt: delivery.pickedUpAt,
-      deliveredAt: delivery.deliveredAt,
-      createdAt: delivery.createdAt,
-    };
-  }
-
   /**
    * `GET public/delivery/track/:token` (consumer-pages-plan v2 §12.2, CX1):
    * the delivery tracker for guests, under `public/` so the guest host's API
-   * proxy forwards it. Unlike the legacy `delivery/track/:token` it carries
-   * nothing about the guest (no name, address, phone or pin) and nothing
+   * proxy forwards it (the legacy `delivery/track/:token` answers the same).
+   * It carries nothing about the guest (no name, address, phone or pin) and nothing
    * internal (no driver id or availability): status, times, the fee, and
    * the rider's name and vehicle, with their number only while the delivery
    * is under way. Answers like an unknown link when the business turned
@@ -401,9 +366,7 @@ export class DeliveryService {
     assertBusinessPubliclyUsable(business.status);
 
     const ended = TERMINAL_STATUSES.includes(delivery.status);
-    const endedAt = ended
-      ? (delivery.deliveredAt ?? delivery.updatedAt)
-      : null;
+    const endedAt = ended ? (delivery.deliveredAt ?? delivery.updatedAt) : null;
     if (
       endedAt &&
       now.getTime() - endedAt.getTime() >

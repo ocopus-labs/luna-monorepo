@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method -- jest mock calls and decorator metadata reads */
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -166,5 +167,18 @@ describe('DeliveryPublicController', () => {
       't'.repeat(500),
     );
     expect(service.trackDeliveryPublic).toHaveBeenCalledWith('t'.repeat(128));
+  });
+});
+
+describe('legacy GET delivery/track/:token (CX1)', () => {
+  it('answers with the same guest-safe projection', async () => {
+    const { DeliveryTrackingController } =
+      await import('./delivery-tracking.controller');
+    const service = {
+      trackDeliveryPublic: jest.fn().mockResolvedValue({ delivery: {} }),
+    };
+    const c = new DeliveryTrackingController(service as never, {} as never);
+    await expect(c.trackDelivery('tok')).resolves.toEqual({ delivery: {} });
+    expect(service.trackDeliveryPublic).toHaveBeenCalledWith('tok');
   });
 });

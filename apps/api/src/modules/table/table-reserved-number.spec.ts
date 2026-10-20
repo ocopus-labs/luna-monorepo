@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method -- jest mock calls and decorator metadata reads */
 /** Same ESM stubs as `table.service.spec.ts` (the common barrel reaches Better Auth). */
 jest.mock('@thallesp/nestjs-better-auth', () => {
   const noopDecorator = () => () => undefined;
@@ -20,7 +21,7 @@ import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { AuditLogService } from 'src/lib/common';
 import type { PrismaService } from '../prisma/prisma.service';
 import { TableService } from './table.service';
-import type { CreateTableDto, UpdateTableDto } from './dto';
+import type { CreateTableDto } from './dto';
 
 /**
  * TABLE_NUMBER_RESERVED (consumer-pages-plan v2 §5.3): a table numbered like
@@ -70,7 +71,11 @@ describe('TableService: reserved table numbers', () => {
       const res = await codeOf(
         service.create(
           'r-1',
-          { tableNumber, displayName: tableNumber, capacity: 2 } as CreateTableDto,
+          {
+            tableNumber,
+            displayName: tableNumber,
+            capacity: 2,
+          } as CreateTableDto,
           'u-1',
         ),
       );
@@ -86,7 +91,7 @@ describe('TableService: reserved table numbers', () => {
   it('rename refuses a page word and writes nothing', async () => {
     const { service, prisma } = setup();
     const res = await codeOf(
-      service.update('r-1', 't-1', { tableNumber: 'home' } as UpdateTableDto, 'u-1'),
+      service.update('r-1', 't-1', { tableNumber: 'home' }, 'u-1'),
     );
     expect(res.code).toBe('TABLE_NUMBER_RESERVED');
     expect(prisma.table.update).not.toHaveBeenCalled();

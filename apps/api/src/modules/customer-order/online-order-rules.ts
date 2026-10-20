@@ -8,7 +8,9 @@ import {
 } from './interfaces';
 
 /** `settings.ordering.onlineOrdering` over its defaults (never throws). */
-export function onlineOrderingConfigOf(settings: unknown): OnlineOrderingConfig {
+export function onlineOrderingConfigOf(
+  settings: unknown,
+): OnlineOrderingConfig {
   const s = (settings ?? {}) as Record<string, unknown>;
   const ordering = {
     ...DEFAULT_ORDERING_SETTINGS,

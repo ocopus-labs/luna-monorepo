@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method -- jest mock calls and decorator metadata reads */
 jest.mock('@thallesp/nestjs-better-auth', () => ({
   Session: () => () => undefined,
   AllowAnonymous: () => () => undefined,

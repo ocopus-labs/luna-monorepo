@@ -136,7 +136,11 @@ function tokenShortPath(parts: readonly string[]): string | null {
   for (const [prefix, route] of TOKEN_LINKS) {
     const routeParts = route.split('/').slice(1);
     const token = parts[routeParts.length];
-    if (parts.length === routeParts.length + 1 && token && routeParts.every((p, i) => parts[i] === p)) {
+    if (
+      parts.length === routeParts.length + 1 &&
+      token &&
+      routeParts.every((p, i) => parts[i] === p)
+    ) {
       return `/${prefix}/${token}`;
     }
   }
