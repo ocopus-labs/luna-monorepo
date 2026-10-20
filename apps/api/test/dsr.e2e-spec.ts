@@ -510,8 +510,11 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
       auditRef: `data_export_jobs:${job.id}`,
     });
 
+    // The token rides in the fragment (never sent to a server), not the query.
     const link = new URL(/https?:\/\/\S+/.exec(sent[0].body)![0]);
-    const token = link.searchParams.get('token')!;
+    expect(link.pathname).toBe(`/export-link/${job.id}`);
+    expect(link.search).toBe('');
+    const token = new URLSearchParams(link.hash.slice(1)).get('token')!;
     expect(sent[0].to).toBe(`dsr-mgr-${run}@example.test`);
 
     // Another account, or a wrong token: the same 404.
