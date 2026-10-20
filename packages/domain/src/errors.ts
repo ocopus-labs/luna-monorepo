@@ -868,7 +868,19 @@ export const ERROR_CODES = {
     httpStatus: 409,
     area: 'orders',
     description:
-      'Only a completed order (with a completion time) can be recalled; and a recalled order is completed again, never cancelled, item-cancelled or split. `details.status` is its current status; refetch.',
+      'Only a completed order (with a completion time), or a kitchen-done (`serving`) one within the window of going out, can be recalled; a recalled completed order is completed again, never cancelled, item-cancelled or split. `details.status` is its current status; refetch.',
+  },
+  ORDER_UNPAID: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'QA P0-1: closing (`completed`) a kitchen-done (`serving`) order that still has money due. Take the payment (paying it in full closes it), or a MANAGER+ closes it unpaid with `closeUnpaid: true`. A close request on an unpaid order still in the kitchen is not refused: it means "kitchen done" and moves it to `serving`.',
+  },
+  ORDER_CLOSE_UNPAID_REQUIRES_MANAGER: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'QA P0-1: `closeUnpaid: true` (close an order with money still due) needs a MANAGER or above (offline: the actor or the command's device-PIN approver).',
   },
   ORDER_RECALL_WINDOW_PASSED: {
     httpStatus: 409,
@@ -1049,6 +1061,24 @@ export const ERROR_CODES = {
     area: 'tables',
     description:
       'The table cannot be seated: it is occupied, under maintenance, out of service, or another device seated it first. `details.status` is its current status; refetch the floor.',
+  },
+  TABLE_SESSION_UNPAID: {
+    httpStatus: 409,
+    area: 'tables',
+    description:
+      'QA P1-4: ending a table session while an accepted open order on it has money due. A MANAGER+ confirms with `confirmUnpaid: true` (the bills stay open on the till). `details.unpaidOrders` = [{id, orderNumber, dailyNumber}].',
+  },
+  TABLE_SESSION_UNPAID_REQUIRES_MANAGER: {
+    httpStatus: 403,
+    area: 'tables',
+    description:
+      'QA P1-4: a table with an unpaid open order can only be ended by a MANAGER or above. Take the payment first. `details.unpaidOrders` = how many.',
+  },
+  TABLE_RESERVED_NOW: {
+    httpStatus: 409,
+    area: 'tables',
+    description:
+      'QA P1-6: a dine-in order on a table reserved for a booking due now (within the hour, or late). Ask staff and resend with `tableChoice`: `seat_booking` (seat that booking) or `walk_in` (seat a walk-in, the booking keeps waiting). `details.reservation` = {id, customerName, time, partySize}; `details.tableId`.',
   },
   TABLE_QR_INVALID: {
     httpStatus: 403,

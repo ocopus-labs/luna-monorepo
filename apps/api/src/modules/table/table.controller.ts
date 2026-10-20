@@ -305,6 +305,7 @@ export class TableController {
       businessId,
       id,
       session.user.id,
+      { role: member.role, confirmUnpaid: dto.confirmUnpaid === true },
     );
 
     return {

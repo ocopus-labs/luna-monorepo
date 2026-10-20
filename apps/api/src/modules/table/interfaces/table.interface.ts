@@ -44,6 +44,8 @@ export interface TableSession {
   currentTotal?: number | null;
   /** Line-item count on the live order. Same read-time resolution as above. */
   itemCount?: number;
+  /** Accepted open orders on the table (QA P1-3). */
+  openOrderCount?: number;
 }
 
 export interface TableReservation {

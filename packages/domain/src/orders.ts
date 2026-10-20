@@ -84,6 +84,14 @@ export const ORDER_ITEM_CANCEL_REASONS = [
 ] as const;
 export type OrderItemCancelReason = (typeof ORDER_ITEM_CANCEL_REASONS)[number];
 
+/**
+ * QA P1-6: what staff chose when a dine-in order lands on a table reserved
+ * for a booking that is due (`TABLE_RESERVED_NOW`): seat that booking with
+ * the order, or seat a walk-in and leave the booking waiting.
+ */
+export const TABLE_SEAT_CHOICES = ['seat_booking', 'walk_in'] as const;
+export type TableSeatChoice = (typeof TABLE_SEAT_CHOICES)[number];
+
 export const ORDER_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 export type OrderPriority = (typeof ORDER_PRIORITIES)[number];
 

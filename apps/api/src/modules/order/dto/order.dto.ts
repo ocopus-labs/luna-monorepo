@@ -35,6 +35,8 @@ import {
   ORDER_TYPES,
   SETTABLE_ORDER_ITEM_STATUSES,
   SETTABLE_ORDER_STATUSES,
+  TABLE_SEAT_CHOICES,
+  type TableSeatChoice,
 } from '@ocopus/domain';
 import { DeliveryLocationDto } from 'src/modules/delivery/dto/delivery-location.dto';
 
@@ -293,6 +295,19 @@ export class CreateOrderDto {
   @IsOptional()
   @IsString()
   tableId?: string;
+
+  /**
+   * QA P1-6: the dine-in table is reserved for a booking due now (within
+   * the hour, or late). The first request without this is refused with 409
+   * `TABLE_RESERVED_NOW` (details: the booking's name, time and party
+   * size); staff then choose: `seat_booking` seats that booking with this
+   * order, `walk_in` seats a walk-in and leaves the booking waiting. A
+   * booking later today never asks: the walk-in sits and the table goes
+   * back to `reserved` when they leave.
+   */
+  @IsOptional()
+  @IsIn(TABLE_SEAT_CHOICES)
+  tableChoice?: TableSeatChoice;
 
   @IsOptional()
   @IsString()

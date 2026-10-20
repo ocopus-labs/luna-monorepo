@@ -38,6 +38,8 @@ export async function seatOrderAtTable(
      * starts is marked `qrSeated`, so cancelling that order frees the table.
      */
     seatedByQrAccept?: boolean;
+    /** Guests on the session it starts (a move keeps the party's count). */
+    customerCount?: number | null;
   },
 ): Promise<TableSeatOutcome> {
   const table = await tx.table.findFirst({
@@ -97,6 +99,7 @@ export async function seatOrderAtTable(
         staffName: p.staffName,
         // BE-OO-26: the session's QR PIN (staff reads only).
         qrPin: generateTablePin(),
+        ...(p.customerCount != null && { customerCount: p.customerCount }),
         ...(p.seatedByQrAccept && { source: 'order', qrSeated: true }),
       },
     },

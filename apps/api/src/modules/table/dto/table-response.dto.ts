@@ -18,9 +18,16 @@ export class TableSessionResponseDto {
   reservationId?: string;
   waitlistEntryId?: string;
   qrSeated?: boolean;
-  /** Live running total of the session's order; null when unresolvable. */
+  /**
+   * The table's running bill (QA P1-3): balance due summed over every
+   * accepted open order on the table; null when the session's order can't
+   * be resolved.
+   */
   currentTotal?: number | null;
+  /** Live lines over those orders. */
   itemCount?: number;
+  /** Accepted open orders (bills) on the table. */
+  openOrderCount?: number;
 }
 
 /** The QR link on a table (MANAGER+ only). */
