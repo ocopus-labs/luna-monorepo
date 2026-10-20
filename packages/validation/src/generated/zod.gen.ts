@@ -3357,6 +3357,7 @@ export const zEndCustomerProfileResponseDto = z.object({
 });
 
 export const zEndTableSessionDto = z.object({
+    confirmUnpaid: z.boolean().optional(),
     notes: z.string().max(500).optional()
 });
 
@@ -5507,6 +5508,7 @@ export const zCreateOrderDto = z.object({
         'urgent'
     ]).optional(),
     serviceCharge: z.number().gte(0).optional(),
+    tableChoice: z.enum(['seat_booking', 'walk_in']).optional(),
     tableId: z.string().optional(),
     tableNumber: z.string().optional(),
     taxRate: z.number().gte(0).optional()
@@ -9477,6 +9479,7 @@ export const zTableSessionResponseDto = z.object({
     currentTotal: z.number().nullish(),
     customerCount: z.number().optional(),
     itemCount: z.number().optional(),
+    openOrderCount: z.number().optional(),
     orderId: z.string().optional(),
     orderNumber: z.string().optional(),
     partySize: z.number().optional(),
@@ -10575,6 +10578,7 @@ export const zUpdateOnlineOrderingSettingsDto = z.object({
 });
 
 export const zUpdateOrderStatusDto = z.object({
+    closeUnpaid: z.boolean().optional(),
     reason: z.string().max(1000).optional(),
     status: z.enum([
         'active',

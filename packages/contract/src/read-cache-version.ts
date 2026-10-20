@@ -4,4 +4,4 @@
  * D-R4): part of the read cache's buster, so a deploy that changes none of
  * those shapes keeps devices' caches warm.
  */
-export const READ_CACHE_SCHEMA_HASH = 'ec9007d73864d879';
+export const READ_CACHE_SCHEMA_HASH = 'f0f2f7373860300c';
