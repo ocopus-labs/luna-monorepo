@@ -475,20 +475,37 @@ export class PaymentService {
   }
 
   private static splitRefused(code: SplitRefusal): HttpException {
-    const message: Record<SplitRefusal, string> = {
-      SPLIT_NOT_AVAILABLE:
-        'This bill already has a payment that is not part of a split. Take the rest as a normal payment.',
-      SPLIT_MODE_MISMATCH:
-        'This bill is already split another way (mode or number of parts).',
-      SPLIT_ALREADY_PAID: 'Every share of this bill is already paid.',
-      SPLIT_LINES_INVALID:
-        'Choose lines on this order that are still unpaid, at most what is left of each.',
-      SPLIT_BALANCE_MISMATCH:
-        'The bill changed since this split was worked out. Check the split again.',
-    };
-    return code === 'SPLIT_LINES_INVALID'
-      ? new UnprocessableEntityException({ code, message: message[code] })
-      : new ConflictException({ code, message: message[code] });
+    switch (code) {
+      case 'SPLIT_NOT_AVAILABLE':
+        return new ConflictException({
+          code: 'SPLIT_NOT_AVAILABLE',
+          message:
+            'This bill already has a payment that is not part of a split. Take the rest as a normal payment.',
+        });
+      case 'SPLIT_MODE_MISMATCH':
+        return new ConflictException({
+          code: 'SPLIT_MODE_MISMATCH',
+          message:
+            'This bill is already split another way (mode or number of parts).',
+        });
+      case 'SPLIT_ALREADY_PAID':
+        return new ConflictException({
+          code: 'SPLIT_ALREADY_PAID',
+          message: 'Every share of this bill is already paid.',
+        });
+      case 'SPLIT_LINES_INVALID':
+        return new UnprocessableEntityException({
+          code: 'SPLIT_LINES_INVALID',
+          message:
+            'Choose lines on this order that are still unpaid, at most what is left of each.',
+        });
+      default:
+        return new ConflictException({
+          code: 'SPLIT_BALANCE_MISMATCH',
+          message:
+            'The bill changed since this split was worked out. Check the split again.',
+        });
+    }
   }
 
   /**
