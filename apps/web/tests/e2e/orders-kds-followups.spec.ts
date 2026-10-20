@@ -179,6 +179,8 @@ test('the hall board lists recent pickups and can switch this screen to light (B
   test.skip(!pro, 'The KDS needs the Pro plan (set E2E_SUPER_ADMIN_EMAIL / _PASSWORD).');
   const order = await createOrder(host, { orderType: 'takeaway', items: [chai(1)] });
   await allItems(host, order, 'ready');
+  // Picked up = paid and handed over (QA P0-1: unpaid stays open).
+  await payCash(host, order.id, await orderTotal(host, order.id));
   await orderStatus(host, order.id, 'completed');
   await page.setViewportSize({ width: 1280, height: 800 });
   await go('/kitchen-display/status');

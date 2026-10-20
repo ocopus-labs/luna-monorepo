@@ -292,11 +292,13 @@ export async function seedOrdersScenario(host: Owner): Promise<OrdersScenario> {
   const soda = (q = 1): Line => ({ menuItemId: menu.soda, name: 'Lime soda', quantity: q, basePrice: 90 });
 
   // Paid and part refunded (completed earlier).
+  // Paid at the counter, then handed over (an unpaid order closes only once
+  // it is paid, QA P0-1).
   const completed = await createOrder(host, { orderType: 'takeaway', items: [paneer(1), chai(2)] });
   await allItems(host, completed, 'ready');
-  await orderStatus(host, completed.id, 'completed');
   const total = await orderTotal(host, completed.id);
   const payment = await payCash(host, completed.id, total);
+  await orderStatus(host, completed.id, 'completed');
   await refund(host, payment.id, 40);
 
   // Drinks are ready to serve (`seedPosMenu`): their lines start `ready`,
