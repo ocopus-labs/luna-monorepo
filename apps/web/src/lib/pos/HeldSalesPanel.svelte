@@ -34,7 +34,7 @@
   function summary(sale: ParkedSale): string {
     return sale.cart.lines
       .map((l) => {
-        const name = menu ? lineView(l, menu).name : '';
+        const name = (menu ? lineView(l, menu).item?.name : null) ?? l.name;
         return l.quantity > 1 ? `${l.quantity} × ${name}` : name;
       })
       .filter(Boolean)

@@ -120,6 +120,24 @@ export interface ReceiptPayment {
   readonly tipMinor: bigint | null;
   readonly refundedMinor: bigint;
   readonly reference: string | null;
+  /** QA P2-1: the share of a split bill this payment covers; null for a plain payment. */
+  readonly split?: ReceiptSplit | null;
+}
+
+/** One split payment's share (QA P2-1), in minor units. */
+export interface ReceiptSplit {
+  readonly mode: 'equal' | 'items';
+  readonly part: number;
+  readonly parts: number | null;
+  readonly lines: readonly { readonly name: string; readonly quantity: number; readonly amountMinor: bigint }[];
+  readonly subtotalMinor: bigint;
+  readonly discountMinor: bigint;
+  readonly serviceChargeMinor: bigint;
+  readonly deliveryFeeMinor: bigint;
+  readonly taxLines: readonly TaxLine[];
+  readonly taxMinor: bigint;
+  readonly totalMinor: bigint;
+  readonly final: boolean;
 }
 
 /** `GET …/orders/:id/receipt` (BE-POS-07): the whole order, every payment, the GST lines. */
@@ -169,6 +187,16 @@ export interface PosReceipt {
   readonly paidMinor: bigint;
   readonly balanceDueMinor: bigint;
   readonly tipsMinor: bigint;
+  /**
+   * QA P2-1: set on one split payment's own receipt (`receiptForSplit`):
+   * which share it is and the whole bill's total. Absent on the bill.
+   */
+  readonly splitOf?: {
+    readonly mode: 'equal' | 'items';
+    readonly part: number;
+    readonly parts: number | null;
+    readonly billTotalMinor: bigint;
+  } | null;
 }
 
 export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt {
@@ -240,6 +268,26 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
       tipMinor: opt(p.tipAmount),
       refundedMinor: m(p.refundedAmount),
       reference: p.transactionReference || null,
+      split: p.split
+        ? {
+            mode: p.split.mode,
+            part: p.split.part,
+            parts: p.split.parts ?? null,
+            lines: (p.split.lines ?? []).map((l) => ({
+              name: l.name,
+              quantity: l.quantity,
+              amountMinor: m(l.amount),
+            })),
+            subtotalMinor: m(p.split.subtotal),
+            discountMinor: m(p.split.discount),
+            serviceChargeMinor: m(p.split.serviceCharge),
+            deliveryFeeMinor: m(p.split.deliveryFee),
+            taxLines: p.split.taxLines.map((t) => ({ label: t.name, amountMinor: m(t.amount) })),
+            taxMinor: m(p.split.taxAmount),
+            totalMinor: m(p.split.total),
+            final: p.split.final,
+          }
+        : null,
     })),
     paidMinor: m(r.totals.netPaid),
     balanceDueMinor: m(r.totals.balanceDue),
@@ -414,4 +462,74 @@ export function lineErrorMessage(e: LineError, groupName?: string | null): strin
     default:
       return m.pos_line_attention();
   }
+}
+
+/**
+ * QA P2-1: one split payment's own receipt, from the order's receipt: its
+ * items (by item) or its share (equal), its part of the subtotal, discount,
+ * service charge and each tax head, and only that payment. Not a tax
+ * invoice: the bill's invoice is the whole order, issued once when it is
+ * settled, so the invoice number is left off. Null when the payment isn't a
+ * split share on this receipt.
+ */
+export function receiptForSplit(receipt: PosReceipt, paymentId: string): PosReceipt | null {
+  const payment = receipt.payments.find((p) => p.id === paymentId);
+  const split = payment?.split;
+  if (!payment || !split) return null;
+  const lines: ReceiptLine[] =
+    split.mode === 'items'
+      ? split.lines.map((l) => ({
+          name: l.name,
+          quantity: l.quantity,
+          unitMinor: l.quantity > 0 ? l.amountMinor / BigInt(l.quantity) : l.amountMinor,
+          totalMinor: l.amountMinor,
+          details: [],
+          note: null,
+        }))
+      : [
+          {
+            name: `Share ${split.part} of ${split.parts ?? split.part}`,
+            quantity: 1,
+            unitMinor: split.subtotalMinor,
+            totalMinor: split.subtotalMinor,
+            details: [],
+            note: null,
+          },
+        ];
+  return {
+    ...receipt,
+    invoiceNumber: null,
+    invoicedAt: null,
+    suppliedAt: null,
+    lines,
+    discounts:
+      split.discountMinor > 0n ? [{ label: 'Discount', amountMinor: split.discountMinor }] : [],
+    subtotalMinor: split.subtotalMinor,
+    discountMinor: split.discountMinor,
+    couponCode: null,
+    pointsDiscountMinor: 0n,
+    pointsRedeemed: 0,
+    serviceChargeMinor: split.serviceChargeMinor,
+    deliveryFeeMinor: split.deliveryFeeMinor,
+    taxMinor: split.taxMinor,
+    taxLines: split.taxLines,
+    totalMinor: split.totalMinor,
+    payments: [payment],
+    paidMinor: payment.amountMinor - payment.refundedMinor,
+    balanceDueMinor: 0n,
+    tipsMinor: payment.tipMinor ?? 0n,
+    splitOf: {
+      mode: split.mode,
+      part: split.part,
+      parts: split.parts,
+      billTotalMinor: receipt.totalMinor,
+    },
+  };
+}
+
+/** The split payments on a receipt, in order (QA P2-1). */
+export function splitPaymentsOf(receipt: PosReceipt): ReceiptPayment[] {
+  return receipt.payments.filter(
+    (p) => !!p.split && (p.status === 'completed' || p.status === 'partially_refunded'),
+  );
 }

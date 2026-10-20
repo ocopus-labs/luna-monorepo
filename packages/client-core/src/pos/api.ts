@@ -584,7 +584,17 @@ export interface ManualPaymentInput {
    * in the most recent drawer session instead of being refused.
    */
   readonly lateCash?: boolean;
+  /** QA P2-1: this payment is one share of a split bill (the amount must be the server's share). */
+  readonly split?: BillSplitRequest | null;
 }
+
+/** A split bill share to pay (QA P2-1): equal parts or the lines one guest pays for. */
+export type BillSplitRequest =
+  | { readonly mode: 'equal'; readonly parts: number }
+  | {
+      readonly mode: 'items';
+      readonly lines: readonly { readonly lineId: string; readonly quantity: number }[];
+    };
 
 export interface RecordedPayment {
   readonly payment: PosPayment | null;
@@ -610,6 +620,85 @@ export function paymentBody(
     ...(input.reference?.trim() ? { transactionReference: input.reference.trim() } : {}),
     ...(input.tipMinor && input.tipMinor > 0n ? { tipAmount: amt(input.tipMinor) } : {}),
     ...(input.lateCash ? { lateCash: true } : {}),
+    ...(input.split ? { split: billSplitBody(input.split) } : {}),
+  };
+}
+
+function billSplitBody(split: BillSplitRequest): Schema<'BillSplitDto'> {
+  return split.mode === 'equal'
+    ? { mode: 'equal', parts: split.parts }
+    : { mode: 'items', lines: split.lines.map((l) => ({ lineId: l.lineId, quantity: l.quantity })) };
+}
+
+/** Where a bill's split stands, and the next share (QA P2-1), in minor units. */
+export interface BillSplitPreview {
+  readonly mode: 'equal' | 'items' | null;
+  readonly parts: number | null;
+  /** Splits already paid. */
+  readonly paid: number;
+  /** A plain payment is on the bill: no split now. */
+  readonly blocked: boolean;
+  readonly lines: readonly {
+    readonly lineId: string;
+    readonly name: string;
+    readonly quantity: number;
+    readonly paidQuantity: number;
+    readonly unitMinor: bigint;
+  }[];
+  readonly share: {
+    readonly part: number;
+    readonly parts: number | null;
+    readonly subtotalMinor: bigint;
+    readonly discountMinor: bigint;
+    readonly serviceChargeMinor: bigint;
+    readonly taxLines: readonly { readonly label: string; readonly amountMinor: bigint }[];
+    readonly totalMinor: bigint;
+    readonly final: boolean;
+  } | null;
+  /** Why the asked split can't be taken (an error code), else null. */
+  readonly refusal: string | null;
+}
+
+export async function previewBillSplit(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  split: BillSplitRequest | null,
+  currency: string,
+): Promise<BillSplitPreview> {
+  const raw = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/payments/split/preview', {
+      ...biz(businessId),
+      body: { orderId, ...(split ? { split: billSplitBody(split) } : {}) },
+    }),
+  );
+  const m = (v: unknown) => minorFromApi(v, currency);
+  const s = raw.share;
+  return {
+    mode: raw.state.mode,
+    parts: raw.state.parts,
+    paid: raw.state.paid,
+    blocked: raw.state.blocked,
+    lines: raw.state.lines.map((l) => ({
+      lineId: l.lineId,
+      name: l.name,
+      quantity: l.quantity,
+      paidQuantity: l.paidQuantity,
+      unitMinor: m(l.unitAmount),
+    })),
+    share: s
+      ? {
+          part: s.part,
+          parts: s.parts ?? null,
+          subtotalMinor: m(s.subtotal),
+          discountMinor: m(s.discount),
+          serviceChargeMinor: m(s.serviceCharge),
+          taxLines: s.taxLines.map((t) => ({ label: t.name, amountMinor: m(t.amount) })),
+          totalMinor: m(s.total),
+          final: s.final,
+        }
+      : null,
+    refusal: raw.refusal,
   };
 }
 

@@ -73,6 +73,17 @@
     <p class="text-xs text-muted-foreground">
       {formatDateTime(receipt.createdAt, { timeZone: timezone })}
     </p>
+    {#if receipt.splitOf}
+      <!-- QA P2-1: one guest's share of a split bill; the tax invoice is the whole bill. -->
+      <p class="pt-1 text-sm font-semibold text-foreground" data-receipt-split>
+        Split bill · {receipt.splitOf.mode === 'equal'
+          ? `share ${receipt.splitOf.part} of ${receipt.splitOf.parts ?? receipt.splitOf.part}`
+          : `by item, part ${receipt.splitOf.part}`}
+      </p>
+      <p class="text-xs text-muted-foreground">
+        Bill total {m(receipt.splitOf.billTotalMinor)}
+      </p>
+    {/if}
     {#if invoiceDates}
       <!-- OFF-05a: a sale taken offline is invoiced at sync; its capture day is the date of supply. -->
       <p class="text-xs text-muted-foreground" data-invoice-dates>

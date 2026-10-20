@@ -5,6 +5,7 @@
     changeDue,
     drawerClosedRefusal,
     fetchGatewayAttempt,
+    fetchOrderReceipt,
     fetchPosOrder,
     gatewayAttemptKey,
     fromMinorUnits,
@@ -20,8 +21,10 @@
     splitProblems,
     toMinorUnits,
     toPresentedError,
+    type BillSplitRequest,
     type ManualTender,
     type PosOrder,
+    type PosReceipt,
   } from '@ocopus/client-core';
   import {
     Alert,
@@ -44,6 +47,8 @@
   import { cardReferenceSchema, firstIssue, upiReferenceSchema } from '@ocopus/validation';
   import { untrack } from 'svelte';
   import GatewayGuard from './GatewayGuard.svelte';
+  import SplitBillSection from './SplitBillSection.svelte';
+  import SplitReceipts from './SplitReceipts.svelte';
   import { m } from '@ocopus/i18n/messages';
   import { orderTypeLabel } from '$lib/i18n/labels';
   import RichText from '$lib/i18n/RichText.svelte';
@@ -132,7 +137,29 @@
   let unknown = $state(false);
   let attempt: { key: string; fingerprint: string } | null = null;
 
-  const amountMinor = $derived(partialMinor ?? balance);
+  // ── Split bill (QA P2-1): one guest's share as its own payment ─────────
+  let splitOpen = $state(false);
+  let billShare = $state.raw<{
+    request: BillSplitRequest;
+    totalMinor: bigint;
+    label: string;
+  } | null>(null);
+  /** The order's receipt after a share was paid: each share's own receipt. */
+  let shareReceipt = $state.raw<PosReceipt | null>(null);
+  function toggleSplit() {
+    splitOpen = !splitOpen;
+    billShare = null;
+    partialMinor = null;
+    keypadTarget = 'cash';
+    tenderedMinor = null;
+    attempt = null;
+    error = null;
+    if (splitOpen && method === 'split') method = tenders[0] ?? 'cash';
+  }
+
+  const amountMinor = $derived(
+    splitOpen ? (billShare?.totalMinor ?? 0n) : (partialMinor ?? balance),
+  );
   const change = $derived(
     method === 'cash' && tenderedMinor !== null ? changeDue(tenderedMinor, amountMinor) : null,
   );
@@ -341,6 +368,10 @@
       });
       return;
     }
+    if (splitOpen && !billShare) {
+      error = m.pay_split_pick_items();
+      return;
+    }
     if (amountMinor <= 0n) {
       error = m.pay_amount_required();
       return;
@@ -361,7 +392,10 @@
       return;
     }
     const tip = method === 'cash' ? 0n : tipMinor;
-    const k = key(`${method}|${order.id}|${amountMinor}|${tip}|${lateCash}`);
+    const split = splitOpen && billShare ? billShare.request : null;
+    const k = key(
+      `${method}|${order.id}|${amountMinor}|${tip}|${lateCash}|${split ? JSON.stringify(split) : ''}`,
+    );
     await settle(async () => {
       const r = await recordPayment(
         client,
@@ -375,12 +409,19 @@
           tipMinor: tip,
           idempotencyKey: k,
           lateCash,
+          split,
         },
         currency,
       );
       const changeMinor = r.changeMinor ?? (cashIn !== null ? cashIn - amountMinor : null);
       if (method === 'cash') onCashTendered?.();
       reference = '';
+      if (split) {
+        billShare = null;
+        void fetchOrderReceipt(client, businessId, order.id)
+          .then((r) => (shareReceipt = r))
+          .catch(() => {});
+      }
       const fresh = await fetchPosOrder(client, businessId, order.id).catch(() => ({
         ...order,
         balanceDueMinor: r.remainingMinor,
@@ -444,7 +485,9 @@
   }
 
   const recordLabel = $derived(
-    method === 'split'
+    splitOpen && billShare
+      ? m.pay_record_share({ share: billShare.label, amount: fmt(amountMinor) })
+      : method === 'split'
       ? m.pay_record_split({ amount: fmt(balance) })
       : method === 'upi'
         ? m.pay_record_upi({ amount: fmt(amountMinor) })
@@ -491,7 +534,11 @@
       <div class="flex min-w-0 flex-col gap-5">
         <div class="flex flex-col gap-1">
           <span class="text-sm text-muted-foreground"
-            >{partialMinor !== null ? m.pay_paying_now() : m.pay_due()}</span
+            >{splitOpen
+              ? (billShare?.label ?? m.pay_split_bill())
+              : partialMinor !== null
+                ? m.pay_paying_now()
+                : m.pay_due()}</span
           >
           <span
             class="text-[2.5rem] leading-[3rem] font-bold tracking-tight text-foreground tabular-nums"
@@ -499,7 +546,11 @@
           >
             {fmt(amountMinor)}
           </span>
-          {#if partialMinor !== null}
+          {#if splitOpen}
+            <span class="text-sm text-muted-foreground tabular-nums"
+              >{m.pay_partial_of_due({ due: fmt(balance), rest: fmt(balance - amountMinor) })}</span
+            >
+          {:else if partialMinor !== null}
             <span class="text-sm text-muted-foreground tabular-nums"
               >{m.pay_partial_of_due({ due: fmt(balance), rest: fmt(balance - amountMinor) })}</span
             >
@@ -547,7 +598,37 @@
         {:else if tenders.length === 0}
           <Alert tone="warning" role="status">{m.pay_no_methods()}</Alert>
         {:else}
-          <TenderTiles value={method} {options} onValueChange={choose} />
+          {#if order.orderType === 'dine_in' || order.payments.length > 0 || splitOpen}
+            <Button
+              variant={splitOpen ? 'secondary' : 'outline'}
+              class="h-12 self-start rounded-xl shadow-none"
+              aria-pressed={splitOpen}
+              onclick={toggleSplit}
+              data-split-toggle
+            >
+              <Icon name="split" size={20} />{splitOpen
+                ? m.pay_split_bill_close()
+                : m.pay_split_bill()}
+            </Button>
+          {/if}
+          {#if splitOpen}
+            <SplitBillSection
+              {client}
+              {businessId}
+              orderId={order.id}
+              {currency}
+              version={`${balance}`}
+              onShare={(s) => (billShare = s)}
+            />
+          {/if}
+          {#if shareReceipt}
+            <SplitReceipts receipt={shareReceipt} {timezone} />
+          {/if}
+          <TenderTiles
+            value={method}
+            options={splitOpen ? options.filter((o) => o.value !== 'split') : options}
+            onValueChange={choose}
+          />
 
           {#if method === 'cash'}
             <div class="flex flex-col gap-3">
@@ -799,7 +880,7 @@
             <div class="flex flex-wrap gap-x-4">
               <Button
                 variant="link"
-                class="h-12 px-0"
+                class={cn('h-12 px-0', splitOpen && 'hidden')}
                 aria-pressed={keypadTarget === 'amount'}
                 onclick={() => {
                   if (keypadTarget === 'amount') {

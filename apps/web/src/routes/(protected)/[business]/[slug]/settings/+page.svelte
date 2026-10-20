@@ -546,7 +546,6 @@
           bind:value={defaults.draft.orderType}
           class="max-w-md"
           disabled={!defaults.editable}
-          data-testid="default-order-type"
         />
         <Field.Description>{m.settings_general_order_type_hint()}</Field.Description>
       </Field.Root>
