@@ -1,7 +1,24 @@
 <script lang="ts">
-  import { acceptOrder, rejectOrder, type OrderView, type PolicyClient } from '@ocopus/client-core';
+  import {
+    ACCEPT_ETA_MINUTES,
+    acceptOrder,
+    rejectOrder,
+    type OrderView,
+    type PolicyClient,
+  } from '@ocopus/client-core';
   import { APPROVAL_THRESHOLDS, localizedMenuName } from '@ocopus/domain/browser';
-  import { Badge, Button, Checkbox, ConfirmDialog, Field, Icon, IconButton, cn, toast } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    Checkbox,
+    ConfirmDialog,
+    Field,
+    Icon,
+    IconButton,
+    SegmentedControl,
+    cn,
+    toast,
+  } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { i18n } from '$lib/i18n/locale.svelte';
   import { money } from '$lib/pos/money';
@@ -73,6 +90,15 @@
   /** A table-QR order: pay at the end, spam reject, decided on the floor. */
   const tableQr = $derived(order.orderSource === 'customer_qr');
   let busy = $state<'accept' | 'reject' | null>(null);
+  /** QA P2-12: "ready in" minutes sent with Accept ('' = none). */
+  let eta = $state('');
+  const etaOptions = [
+    { value: '', label: m.orders_approval_eta_none() },
+    ...ACCEPT_ETA_MINUTES.map((n) => ({
+      value: String(n),
+      label: m.orders_approval_eta_minutes({ minutes: n }),
+    })),
+  ];
   let rejectOpen = $state(false);
   let reason = $state('');
   let spam = $state(false);
@@ -80,7 +106,7 @@
   async function accept() {
     busy = 'accept';
     try {
-      await acceptOrder(client, businessId, order.id);
+      await acceptOrder(client, businessId, order.id, eta ? Number(eta) : undefined);
       onDecided(order.id);
       toast.success(m.orders_approval_accepted({ number: shortNumber(order) }), {
         description: m.orders_approval_sent_kitchen(),
@@ -291,6 +317,13 @@
           >{m.orders_total_amount({ amount: money(order.pricing.totalMinor, order.currency) })}</span
         >
       </p>
+      {#if canDecide}
+        <Field.Root class="border-t pt-3" disabled={busy !== null}>
+          <Field.Label>{m.orders_approval_ready_in()}</Field.Label>
+          <SegmentedControl bind:value={eta} options={etaOptions} />
+          <Field.Description>{m.orders_approval_eta_hint()}</Field.Description>
+        </Field.Root>
+      {/if}
     </div>
   {/if}
 </div>

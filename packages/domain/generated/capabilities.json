@@ -18417,16 +18417,17 @@
       "allowGraceWrites": false,
       "throttle": {
         "short": {
-          "ttl": 5000,
-          "limit": 1
+          "ttl": 10000,
+          "limit": 3,
+          "getTracker": "ip+route-param+guest-device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 5
+          "limit": 60
         },
         "long": {
           "ttl": 3600000,
-          "limit": 20
+          "limit": 400
         }
       },
       "skipThrottle": false,
@@ -18452,11 +18453,12 @@
       "throttle": {
         "short": {
           "ttl": 2000,
-          "limit": 5
+          "limit": 5,
+          "getTracker": "ip+route-param+guest-device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 30
+          "limit": 300
         }
       },
       "skipThrottle": false,
@@ -18623,11 +18625,12 @@
       "throttle": {
         "short": {
           "ttl": 2000,
-          "limit": 5
+          "limit": 5,
+          "getTracker": "ip+route-param+guest-device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 30
+          "limit": 300
         }
       },
       "skipThrottle": false,
@@ -18653,11 +18656,12 @@
       "throttle": {
         "short": {
           "ttl": 2000,
-          "limit": 6
+          "limit": 6,
+          "getTracker": "ip+route-param+guest-device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 60
+          "limit": 300
         }
       },
       "skipThrottle": false,
@@ -18854,11 +18858,12 @@
       "throttle": {
         "short": {
           "ttl": 2000,
-          "limit": 5
+          "limit": 5,
+          "getTracker": "ip+route-param+guest-device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 30
+          "limit": 300
         }
       },
       "skipThrottle": false,
@@ -18884,11 +18889,12 @@
       "throttle": {
         "short": {
           "ttl": 2000,
-          "limit": 5
+          "limit": 5,
+          "getTracker": "ip+route-param+guest-device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 30
+          "limit": 300
         }
       },
       "skipThrottle": false,
@@ -18943,16 +18949,17 @@
       "allowGraceWrites": false,
       "throttle": {
         "short": {
-          "ttl": 5000,
-          "limit": 1
+          "ttl": 10000,
+          "limit": 3,
+          "getTracker": "ip+route-param+guest-device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 5
+          "limit": 60
         },
         "long": {
           "ttl": 3600000,
-          "limit": 20
+          "limit": 400
         }
       },
       "skipThrottle": false,
@@ -18978,11 +18985,12 @@
       "throttle": {
         "short": {
           "ttl": 2000,
-          "limit": 6
+          "limit": 6,
+          "getTracker": "ip+route-param+guest-device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 60
+          "limit": 300
         }
       },
       "skipThrottle": false,
@@ -19128,11 +19136,12 @@
       "throttle": {
         "short": {
           "ttl": 2000,
-          "limit": 3
+          "limit": 3,
+          "getTracker": "ip+route-param"
         },
-        "medium": {
+        "long": {
           "ttl": 60000,
-          "limit": 60
+          "limit": 600
         }
       },
       "skipThrottle": false,

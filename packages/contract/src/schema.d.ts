@@ -10141,8 +10141,13 @@ export interface paths {
          *     `TABLE_PIN_INVALID` / 429 `TABLE_PIN_LOCKED` (BE-OO-26), 409
          *     `TABLE_PENDING_LIMIT`, 429 `QR_DEVICE_LIMIT` / `QR_PHONE_LIMIT`
          *     (BE-OO-27), 403 `QR_ORDERING_BLOCKED`, 409 `TABLE_QR_PAUSED` (BE-OO-29).
-         *     The order waits for staff to accept it; the guest pays at the end
-         *     (qr-ordering-simple-brief).
+         *     The order waits for staff to accept it, unless staff already accepted
+         *     this table's party (QA P2-10, `ordering.qrSkipApprovalAfterAccept`);
+         *     the guest pays at the end (qr-ordering-simple-brief).
+         *
+         *     Throttled per guest device (3 / 10 s) with a per-IP ceiling (60 / min,
+         *     400 / h) so diners on one Wi-Fi don't block each other (QA P0-2,
+         *     `GUEST_THROTTLE`); the table, device and phone caps above do the rest.
          */
         post: operations["CustomerOrderController_placeCustomerOrder"];
         delete?: never;
@@ -10977,6 +10982,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptOrderDto: {
+            /**
+             * @description QA P2-12: "ready in N minutes" (1–240). Sets the order's
+             *     `estimatedCompletionTime`; the guest tracker shows "Ready by 8:40 pm".
+             */
+            estimatedMinutes?: number;
+        };
         AccountBillingResponseDto: {
             businesses: components["schemas"]["AccountBillingRowDto"][];
             migration: components["schemas"]["AccountMigrationNoticeDto"] | null;
@@ -13196,6 +13208,13 @@ export interface components {
             updatedAt: string;
         };
         CancelItemDto: {
+            /**
+             * @description QA P1-7: below MANAGER, a manager's approval for this action on this
+             *     order (`POST /business/:businessId/manager-approvals` with
+             *     `action: 'void_after_kot'` and the `orderId`). Single use, two minutes. Without it
+             *     the request is refused with 403 `MANAGER_APPROVAL_REQUIRED`.
+             */
+            managerApprovalToken?: string;
             note?: string;
             /** @enum {string} */
             reason: "other" | "out_of_stock" | "customer_changed_mind" | "wrong_item" | "kitchen_error";
@@ -18096,6 +18115,8 @@ export interface components {
         OrderingSettingsViewDto: {
             onlineOrdering?: components["schemas"]["OnlineOrderingConfigDto"];
             qrRequireSeated: boolean;
+            /** @description QA P2-10: later rounds from an accepted table skip approval (default true). */
+            qrSkipApprovalAfterAccept: boolean;
             qrTablePin: boolean;
             selfOrderEnabled: boolean;
             /** @description Guests can call staff from the table QR (default true). */
@@ -19770,11 +19791,19 @@ export interface components {
             value: number;
         };
         RequestManagerApprovalDto: {
+            /**
+             * @description What is approved (QA P1-7): `discount` (the default), `void_after_kot`
+             *     (cancel a line the kitchen already has) or `cancel_order` (cancel an
+             *     order the kitchen has or that has a payment). An order action needs
+             *     `orderId`; the token is valid for that action on that order only.
+             * @enum {string}
+             */
+            action?: "discount" | "void_after_kot" | "cancel_order";
             /** @description The approving manager's membership id (from `GET …/manager-pin/approvers`). */
             approverMemberId: string;
-            /** @description The exact discount being approved; the token is valid for it only. */
-            discount: components["schemas"]["ManagerApprovalDiscountDto"];
-            /** @description Bind the approval to an existing order (apply-discount); omit for a new order. */
+            /** @description The exact discount being approved; the token is valid for it only. Required for `discount`. */
+            discount?: components["schemas"]["ManagerApprovalDiscountDto"];
+            /** @description Bind the approval to an existing order (apply-discount); omit for a new order. Required for an order action. */
             orderId?: string;
             pin: string;
         };
@@ -22153,6 +22182,13 @@ export interface components {
         };
         UpdateItemQuantityDto: {
             itemId: string;
+            /**
+             * @description QA P1-7: below MANAGER, a manager's approval for this action on this
+             *     order (`POST /business/:businessId/manager-approvals` with
+             *     `action: 'void_after_kot'` and the `orderId`). Single use, two minutes. Without it
+             *     the request is refused with 403 `MANAGER_APPROVAL_REQUIRED`.
+             */
+            managerApprovalToken?: string;
             quantity: number;
             /** @description POS: raise the quantity although stock says the dish is out (confirmed). */
             stockOverride?: boolean;
@@ -22318,6 +22354,13 @@ export interface components {
              *     `serving`, is refused with 409 `ORDER_UNPAID`.
              */
             closeUnpaid?: boolean;
+            /**
+             * @description QA P1-7: below MANAGER, a manager's approval for this action on this
+             *     order (`POST /business/:businessId/manager-approvals` with
+             *     `action: 'cancel_order'` and the `orderId`). Single use, two minutes. Without it
+             *     the request is refused with 403 `MANAGER_APPROVAL_REQUIRED`.
+             */
+            managerApprovalToken?: string;
             reason?: string;
             /** @enum {string} */
             status: "active" | "cancelled" | "completed" | "ready" | "refunded" | "preparing" | "serving";
@@ -22330,6 +22373,11 @@ export interface components {
             expectedVersion?: number;
             /** @description BE-OO-25: QR place only while the table is seated. Default false. */
             qrRequireSeated?: boolean;
+            /**
+             * @description QA P2-10: later QR rounds from a table staff already accepted skip the
+             *     approval queue. Default true.
+             */
+            qrSkipApprovalAfterAccept?: boolean;
             /** @description BE-OO-26: QR place needs the table session PIN. Default false. */
             qrTablePin?: boolean;
             selfOrderEnabled?: boolean;
@@ -33958,7 +34006,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AcceptOrderDto"];
+            };
+        };
         responses: {
             201: {
                 headers: {

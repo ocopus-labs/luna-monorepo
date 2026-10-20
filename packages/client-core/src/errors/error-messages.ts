@@ -151,6 +151,7 @@ export const ERROR_MESSAGES = {
   MANAGER_PIN_LOCKED: m.err_manager_pin_locked,
   MANAGER_PIN_NOT_ALLOWED: m.err_manager_pin_not_allowed,
   MANAGER_APPROVAL_EXPIRED: m.err_manager_approval_expired,
+  MANAGER_APPROVAL_REQUIRED: m.err_manager_approval_required,
   MANAGER_APPROVAL_REQUEST_NOT_FOUND: m.err_manager_approval_request_not_found,
   MANAGER_APPROVAL_REQUEST_CLOSED: m.err_manager_approval_request_closed,
   MANAGER_APPROVAL_REQUEST_LIMIT: m.err_manager_approval_request_limit,

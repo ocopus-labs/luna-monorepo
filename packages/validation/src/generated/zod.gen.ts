@@ -2,6 +2,10 @@
 
 import * as z from 'zod';
 
+export const zAcceptOrderDto = z.object({
+    estimatedMinutes: z.number().gte(1).lte(240).optional()
+});
+
 export const zAccountMigrationNoticeDto = z.object({
     canMove: z.boolean(),
     compBusinesses: z.number(),
@@ -1729,6 +1733,7 @@ export const zCampaignSendResponseDto = z.object({
 });
 
 export const zCancelItemDto = z.object({
+    managerApprovalToken: z.string().max(200).optional(),
     note: z.string().max(200).optional(),
     reason: z.enum([
         'other',
@@ -5945,6 +5950,7 @@ export const zOrderQuoteResponseDto = z.object({
 export const zOrderingSettingsViewDto = z.object({
     onlineOrdering: zOnlineOrderingConfigDto.optional(),
     qrRequireSeated: z.boolean(),
+    qrSkipApprovalAfterAccept: z.boolean(),
     qrTablePin: z.boolean(),
     selfOrderEnabled: z.boolean(),
     serviceRequestsEnabled: z.boolean(),
@@ -7701,8 +7707,13 @@ export const zReportTotalsDto = z.object({
 });
 
 export const zRequestManagerApprovalDto = z.object({
+    action: z.enum([
+        'discount',
+        'void_after_kot',
+        'cancel_order'
+    ]).optional(),
     approverMemberId: z.string(),
-    discount: zManagerApprovalDiscountDto,
+    discount: zManagerApprovalDiscountDto.optional(),
     orderId: z.string().optional(),
     pin: z.string().regex(/^\d{4,8}$/)
 });
@@ -10481,6 +10492,7 @@ export const zUpdateInventorySettingsDto = z.object({
 
 export const zUpdateItemQuantityDto = z.object({
     itemId: z.string(),
+    managerApprovalToken: z.string().max(200).optional(),
     quantity: z.number().gte(1).lte(999),
     stockOverride: z.boolean().optional()
 });
@@ -10602,6 +10614,7 @@ export const zUpdateOnlineOrderingSettingsDto = z.object({
 
 export const zUpdateOrderStatusDto = z.object({
     closeUnpaid: z.boolean().optional(),
+    managerApprovalToken: z.string().max(200).optional(),
     reason: z.string().max(1000).optional(),
     status: z.enum([
         'active',
@@ -10617,6 +10630,7 @@ export const zUpdateOrderStatusDto = z.object({
 export const zUpdateOrderingSettingsDto = z.object({
     expectedVersion: z.number().gte(0).optional(),
     qrRequireSeated: z.boolean().optional(),
+    qrSkipApprovalAfterAccept: z.boolean().optional(),
     qrTablePin: z.boolean().optional(),
     selfOrderEnabled: z.boolean().optional(),
     serviceRequestsEnabled: z.boolean().optional()
@@ -15147,6 +15161,8 @@ export const zOrderControllerGetOrderByIdPath = z.object({
 });
 
 export const zOrderControllerGetOrderByIdResponse = zOrderDetailResponseDto;
+
+export const zOrderControllerAcceptQrOrderBody = zAcceptOrderDto;
 
 export const zOrderControllerAcceptQrOrderPath = z.object({
     businessId: z.string(),

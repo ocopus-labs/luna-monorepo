@@ -390,7 +390,7 @@ export async function setOrderStatus(
   orderId: string,
   status: SettableOrderStatus,
   reason?: string,
-  opts: { closeUnpaid?: boolean } = {},
+  opts: { closeUnpaid?: boolean; managerApprovalToken?: string } = {},
 ): Promise<OrderView> {
   return parseOrder(
     await unwrap(
@@ -400,6 +400,8 @@ export async function setOrderStatus(
           status,
           ...(reason ? { reason } : {}),
           ...(opts.closeUnpaid ? { closeUnpaid: true } : {}),
+          // QA P1-7: a manager's approval to cancel a sent or paid order.
+          ...(opts.managerApprovalToken ? { managerApprovalToken: opts.managerApprovalToken } : {}),
         },
       }),
     ),
@@ -447,12 +449,18 @@ export async function cancelItem(
   itemId: string,
   reason: OrderItemCancelReason,
   note?: string,
+  /** QA P1-7: a manager's approval to void a line the kitchen has. */
+  managerApprovalToken?: string,
 ): Promise<OrderView> {
   return parseOrder(
     await unwrap(
       client.api.PATCH('/api/v1/business/{businessId}/orders/{orderId}/items/{itemId}/cancel', {
         params: { path: { businessId, orderId, itemId } },
-        body: { reason, ...(note ? { note } : {}) },
+        body: {
+          reason,
+          ...(note ? { note } : {}),
+          ...(managerApprovalToken ? { managerApprovalToken } : {}),
+        },
       }),
     ),
   );
@@ -464,12 +472,14 @@ export async function setItemQuantity(
   orderId: string,
   itemId: string,
   quantity: number,
+  /** QA P1-7: a manager's approval to lower a line the kitchen has. */
+  managerApprovalToken?: string,
 ): Promise<OrderView> {
   return parseOrder(
     await unwrap(
       client.api.PATCH('/api/v1/business/{businessId}/orders/{orderId}/items/quantity', {
         params: { path: { businessId, orderId } },
-        body: { itemId, quantity },
+        body: { itemId, quantity, ...(managerApprovalToken ? { managerApprovalToken } : {}) },
       }),
     ),
   );
@@ -490,14 +500,23 @@ export async function removeItem(
   );
 }
 
+/** "Ready in" choices on accept (QA P2-12), in minutes. */
+export const ACCEPT_ETA_MINUTES = [10, 15, 20, 30, 45] as const;
+
+/**
+ * Accept a waiting order. `estimatedMinutes` (QA P2-12) sets "Ready by …"
+ * on the guest's tracker.
+ */
 export async function acceptOrder(
   client: PolicyClient,
   businessId: string,
   orderId: string,
+  estimatedMinutes?: number,
 ): Promise<void> {
   await unwrap(
     client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/accept', {
       params: { path: { businessId, orderId } },
+      ...(estimatedMinutes ? { body: { estimatedMinutes } } : {}),
     }),
   );
 }
