@@ -316,7 +316,7 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     purpose:
       'Product usage statistics, error reports and, with consent, session recordings, so we can see what works and fix what breaks.',
     data: [
-      'A random user id (never a name, email or phone number), the business id, role, plan and app type',
+      'An internal account id (never a name, email or phone number), the business id, role, plan and app type',
       'Which screens and actions were used (never amounts or what was typed)',
       'Error reports with contact details removed',
       'Session recordings with all text, inputs and images hidden',
