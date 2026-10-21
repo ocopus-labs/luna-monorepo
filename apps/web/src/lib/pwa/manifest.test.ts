@@ -8,6 +8,8 @@ import {
   MANIFEST_ID,
   SHORTCUTS,
   buildManifest,
+  buildGuestManifest,
+  GUEST_MANIFEST_ID,
   themeColorFor,
 } from './manifest';
 import { offlinePage } from './offline-page';
@@ -86,5 +88,23 @@ describe('/offline.html (pwa-brief §4.7, §5.5)', () => {
     expect(html.match(/<script>/g)?.length).toBe(1);
     expect(html).toContain("addEventListener('online'");
     expect(html).toContain(PALETTE_HEX.luna.dark.background);
+  });
+});
+
+describe('guest manifest (CX3, per-host)', () => {
+  const g = buildGuestManifest('Luna');
+
+  it('is its own app, opening the hub, standalone, installable icons', () => {
+    expect(g.id).toBe(GUEST_MANIFEST_ID);
+    expect(g.id).not.toBe(MANIFEST_ID);
+    expect(g.start_url).toBe('/?source=pwa');
+    expect(g.scope).toBe('/');
+    expect(g.display).toBe('standalone');
+    expect(g.name).toBe('Luna');
+    for (const size of ['192x192', '512x512']) {
+      expect(g.icons.some((i) => i.purpose === 'any' && i.sizes === size)).toBe(true);
+    }
+    // Nothing in it points at the staff app.
+    expect(JSON.stringify(g)).not.toMatch(/\/launch|\/pos|kds/);
   });
 });

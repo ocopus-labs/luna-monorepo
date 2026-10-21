@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { absoluteGuestLink } from '$lib/guest-host';
   import { m } from '@ocopus/i18n/messages';
   import {
     cancelWaitlistEntry,
@@ -7,7 +8,6 @@
     notifyWaitlistEntry,
     seatWaitlistEntry,
     tablesKeys,
-    waitlistTrackingUrl,
     type TableView,
     type WaitlistEntryView,
   } from '@ocopus/client-core';
@@ -197,9 +197,11 @@
     }
   }
 
+  // The guest's link: `/w/<token>` on the guest domain when one is set (CX3),
+  // else this app's own `/waitlist/track/<token>` as before.
   const trackUrl = (e: WaitlistEntryView) =>
     e.trackingToken
-      ? waitlistTrackingUrl(typeof location === 'undefined' ? '' : location.origin, e.trackingToken)
+      ? absoluteGuestLink(`/waitlist/track/${encodeURIComponent(e.trackingToken)}`)
       : null;
   async function copyLink(e: WaitlistEntryView) {
     const url = trackUrl(e);

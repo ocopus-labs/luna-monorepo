@@ -10,6 +10,7 @@
     type OnlineOrderType,
   } from '@ocopus/client-core';
   import StoreMenuView from './StoreMenuView.svelte';
+  import LiveOrderPill from './LiveOrderPill.svelte';
   import StoreFooter from './StoreFooter.svelte';
   import StoreHead from './StoreHead.svelte';
   import { businessPaths, guestBusiness } from './business.svelte';
@@ -67,6 +68,34 @@
       reorderNote = err instanceof ApiError ? toPresentedError(err).message : m.store_reorder_failed();
     }
   }
+
+  /*
+   * "Order again" from the hub or the account (CX3): `?reorder=<orderId>`
+   * puts that order's lines in this cart (re-priced by the API, checked
+   * against this menu), says what changed, and drops the parameter so a
+   * reload doesn't add them twice. Signed out: sign-in first.
+   */
+  let reorderAsked = $state(page.url.searchParams.get('reorder'));
+  $effect(() => {
+    const id = reorderAsked;
+    if (!id || !customer.resolved) return;
+    if (!customer.user) {
+      customer.signInOpen = true;
+      return;
+    }
+    reorderAsked = null;
+    const url = new URL(page.url);
+    url.searchParams.delete('reorder');
+    void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
+    reorder(storeClient(), id)
+      .then((result) => {
+        if (result.slug && result.slug !== slug) return;
+        reorderNote = applyReorder(cart, menu, result);
+      })
+      .catch((err: unknown) => {
+        reorderNote = err instanceof ApiError ? toPresentedError(err).message : m.store_reorder_failed();
+      });
+  });
 
   function surprise() {
     const pool = menu.categories.flatMap((c) => c.items).filter((i: MenuItem) => i.isAvailable);
@@ -131,6 +160,7 @@
   cartOpenOnArrival={page.url.searchParams.get('cart') === '1'}
   ratings={business.home.reviews.dishRatings}
 >
+  {#snippet dock()}<LiveOrderPill class="flex w-full justify-center" />{/snippet}
   {#snippet top()}
     {#if config.orderTypes.length > 1}
       <SegmentedControl

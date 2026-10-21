@@ -23,6 +23,8 @@
     googleAvailable: boolean;
     required?: boolean;
     menuHref?: string;
+    /** Where the Google round trip lands if this page can't be returned to (the hub and account: `/`). */
+    fallbackPath?: string;
   }
 
   let {
@@ -32,6 +34,7 @@
     googleAvailable,
     required = false,
     menuHref,
+    fallbackPath,
   }: Props = $props();
 
   let busy = $state(false);
@@ -48,7 +51,10 @@
     holdNoticeAcceptance();
     try {
       const path = page.url.pathname + page.url.search;
-      await signInWithGoogle(path, storePath(`/order-online/${page.params.slug ?? ''}`));
+      await signInWithGoogle(
+        path,
+        fallbackPath ?? storePath(`/order-online/${page.params.slug ?? ''}`),
+      );
     } catch {
       error = m.store_signin_google_failed();
       busy = false;

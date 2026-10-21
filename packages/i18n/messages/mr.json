@@ -10606,6 +10606,64 @@
   "store_account_under_age": "माझे वय {age} वर्षांपेक्षा कमी आहे",
   "store_account_under_age_warning": "{age} वर्षांखालील लोकांची अकाउंट आम्ही ठेवू शकत नाही, म्हणून तुमचे अकाउंट आता डिलीट होईल. तुम्ही केलेल्या ऑर्डर रेस्टॉरंटच्या नोंदीसाठी त्यांच्याकडे राहतील.",
   "store_account_unknown_device": "अनोळखी डिव्हाइस",
+  "store_acct_add_address": "पत्ता जोडा",
+  "store_acct_address_privacy": "तुमच्या खात्यात ठेवला जातो. एखादे ठिकाण पत्ता तेव्हाच पाहते जेव्हा तुम्ही तिथून डिलिव्हरी मागवता.",
+  "store_acct_addresses_hint": "डिलिव्हरीसाठी मॅप पिनसह जतन",
+  "store_acct_addresses_intro": "तुम्ही जिथून डिलिव्हरी मागवता त्या प्रत्येक ठिकाणी चेकआउटला वापरले जाते. रायडर पिनप्रमाणे येतो.",
+  "store_acct_all_places": "सर्व ठिकाणे",
+  "store_acct_clear_action": "साफ करा",
+  "store_acct_clear_device": "या डिव्हाइसचा इतिहास",
+  "store_acct_clear_device_body": "या ब्राउझरने उघडलेली ठिकाणे आणि ज्या ऑर्डरवर तो लक्ष ठेवतो. हे याच डिव्हाइसवर राहते आणि आम्हाला कधीही पाठवले जात नाही.",
+  "store_acct_clear_title": "या डिव्हाइसचा इतिहास साफ करायचा?",
+  "store_acct_delete_address_named": "{label} हटवा",
+  "store_acct_delete_body": "30 दिवसांनी तुमचे खाते हटवले जाईल. तोपर्यंत तुम्ही रद्द करू शकता.",
+  "store_acct_device_cleared": "या डिव्हाइसचा इतिहास साफ झाला.",
+  "store_acct_download_action": "डाउनलोड",
+  "store_acct_download_body": "तुमचे खाते, ऑर्डर आणि पत्त्यांची एक फाइल.",
+  "store_acct_edit_address": "{label} बदला",
+  "store_acct_edit_address_title": "पत्ता बदला",
+  "store_acct_filter_place": "यांच्या ऑर्डर दाखवा",
+  "store_acct_find_place": "तुमची ठिकाणे",
+  "store_acct_label_address": "पत्ता",
+  "store_acct_label_home": "घर",
+  "store_acct_label_other": "इतर",
+  "store_acct_label_title": "लेबल",
+  "store_acct_label_work": "ऑफिस",
+  "store_acct_more_title": "तुमच्या खात्यात आणखी",
+  "store_acct_notifications": "सूचना",
+  "store_acct_notifications_hint": "तुमच्या ऑर्डरची माहिती कशी मिळते",
+  "store_acct_notifications_intro": "आज तुमच्या ऑर्डरबद्दल तुम्हाला काय मिळते.",
+  "store_acct_notify_email": "ईमेल",
+  "store_acct_notify_email_body": "ईमेलवर पावती आणि ऑर्डर संदेश अजून उपलब्ध नाहीत.",
+  "store_acct_notify_later": "अजून नाही",
+  "store_acct_notify_off": "बंद",
+  "store_acct_notify_offers": "ऑफर",
+  "store_acct_notify_offers_body": "तुमच्या होकाराशिवाय {name} तुम्हाला कोणतीही ऑफर पाठवत नाही.",
+  "store_acct_notify_orders": "ऑर्डर अपडेट",
+  "store_acct_notify_orders_body": "प्रत्येक ऑर्डरवरील फोन नंबरवर पाठवले जातात, त्या ठिकाणी ते चालू असल्यास.",
+  "store_acct_notify_push": "या डिव्हाइसवर",
+  "store_acct_notify_push_body": "फोनच्या लॉक स्क्रीनवर अपडेट अजून उपलब्ध नाहीत.",
+  "store_acct_notify_sms": "SMS",
+  "store_acct_orders_empty": "अजून कोणतीही ऑर्डर नाही. साइन इन असताना केलेल्या ऑर्डर इथे दिसतील.",
+  "store_acct_orders_hint": "प्रत्येक ठिकाणच्या प्रत्येक ऑर्डर",
+  "store_acct_orders_past": "आधीच्या",
+  "store_acct_phone_masked": "फोन •••• {last4}",
+  "store_acct_privacy_hint": "डिव्हाइस, तुमचा डेटा, खाते हटवा",
+  "store_acct_privacy_intro": "{name} तुमच्याबद्दल काय ठेवते, आणि तुमची नियंत्रणे.",
+  "store_acct_profile_hint": "नाव आणि साइन-इन",
+  "store_acct_rewards": "रिवॉर्ड्स",
+  "store_acct_rewards_hint": "प्रत्येक ठिकाणी तुमचे पॉइंट्स",
+  "store_acct_rewards_intro": "पॉइंट्स प्रत्येक ठिकाणाचे स्वतःचे असतात आणि त्याच्या चेकआउटला वापरले जातात.",
+  "store_acct_rewards_notice": "तुमचे पॉइंट्स पाहण्यासाठी गोपनीयता सूचना वाचा आणि तुमचे वय 18 किंवा अधिक असल्याची खात्री करा.",
+  "store_acct_rewards_notice_action": "वाचा आणि खात्री करा",
+  "store_acct_rewards_tier": "{tier} सदस्य",
+  "store_acct_scoped_signed_out_body": "{name} येथील तुमच्या ऑर्डर, जतन केलेले पत्ते आणि पॉइंट्स पाहण्यासाठी साइन इन करा.",
+  "store_acct_scoped_signed_out_title": "तुमचे खाते",
+  "store_acct_show_more": "आणखी दाखवा",
+  "store_acct_signed_out_body": "तुम्ही जिथून ऑर्डर करता त्या प्रत्येक ठिकाणासाठी एक {name} खाते: तुमच्या ऑर्डर, जतन केलेले पत्ते आणि पॉइंट्स. पाहण्यासाठी साइन इन करा.",
+  "store_acct_title": "{section} · {name}",
+  "store_acct_use_as_default": "चेकआउटला आधी हाच पत्ता वापरा",
+  "store_acct_your_data": "तुमचा डेटा",
   "store_add_item": "{name} जोडा",
   "store_address_area": "परिसर",
   "store_address_city": "शहर",
@@ -10824,6 +10882,62 @@
   "store_hours_closes": "{time} बंद होईल",
   "store_hours_open": "उघडे आहे",
   "store_hours_prep": "~{minutes} मिनिटे",
+  "store_hub_again": "पुन्हा ऑर्डर करा",
+  "store_hub_again_empty": "पूर्ण झालेल्या ऑर्डर इथे दिसतील, एका टॅपमध्ये पुन्हा ऑर्डर करण्यासाठी.",
+  "store_hub_again_label": "{name} कडून पुन्हा ऑर्डर करा",
+  "store_hub_again_line": [
+    {
+      "declarations": [
+        "input count",
+        "input total",
+        "input date",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आयटम · {total} · {date}",
+        "countPlural=other": "{count} आयटम · {total} · {date}"
+      }
+    }
+  ],
+  "store_hub_find": "एखादे ठिकाण उघडा",
+  "store_hub_find_hint": "रेस्टॉरंटची लिंक, किंवा तुमच्या टेबलवर छापलेला 8 अक्षरी कोड.",
+  "store_hub_find_invalid": "ही रेस्टॉरंटची लिंक किंवा टेबल कोड नाही. तपासून पुन्हा प्रयत्न करा.",
+  "store_hub_find_label": "लिंक किंवा टेबल कोड",
+  "store_hub_find_open": "उघडा",
+  "store_hub_find_placeholder": "लिंक पेस्ट करा किंवा कोड लिहा",
+  "store_hub_greeting": "नमस्कार, {name}",
+  "store_hub_heading": "तुमची ठिकाणे",
+  "store_hub_home_label": "{name}, तुमची ठिकाणे",
+  "store_hub_intro": "तुम्ही जिथून ऑर्डर करता ती ठिकाणे आणि तुमच्या ऑर्डर, एकाच ठिकाणी.",
+  "store_hub_live": "आत्ता सुरू असलेल्या",
+  "store_hub_place_last_order": [
+    {
+      "declarations": [
+        "input count",
+        "input date",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "शेवटची ऑर्डर {date} · {count} ऑर्डर",
+        "countPlural=other": "शेवटची ऑर्डर {date} · {count} ऑर्डर"
+      }
+    }
+  ],
+  "store_hub_place_visited": "या डिव्हाइसवर {when} उघडले",
+  "store_hub_places": "तुमची ठिकाणे",
+  "store_hub_places_empty_body": "एखाद्या रेस्टॉरंटची लिंक उघडा किंवा टेबलचा कोड स्कॅन करा, ते या डिव्हाइसवर इथे दिसेल.",
+  "store_hub_places_empty_title": "अजून कोणतेही ठिकाण नाही",
+  "store_hub_privacy": "गोपनीयता",
+  "store_hub_remove_place": "{name} या डिव्हाइसवरून काढा",
+  "store_hub_signin_body": "तुमच्या ऑर्डर, जतन केलेले पत्ते आणि पॉइंट्स प्रत्येक ठिकाणाहून पाहण्यासाठी साइन इन करा.",
+  "store_hub_signin_title": "प्रत्येक डिव्हाइसवर तुमच्या ऑर्डर",
+  "store_hub_title": "{name} · तुमची ठिकाणे आणि ऑर्डर",
   "store_info_about": "परिचय",
   "store_info_address": "पत्ता",
   "store_info_closed": "बंद",
@@ -10857,6 +10971,25 @@
   "store_line_sold_out": "सध्या संपले आहे. पुढे जाण्यासाठी हे काढून टाका.",
   "store_line_without": "{item} नको",
   "store_link_new_tab": "(नवीन टॅबमध्ये उघडते)",
+  "store_live_order_label": "{name} · {status}",
+  "store_live_orders_many": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} ऑर्डर येत आहे",
+        "countPlural=other": "{count} ऑर्डर येत आहेत"
+      }
+    }
+  ],
+  "store_live_ready_by": "{time} पर्यंत तयार",
+  "store_live_see_all": "सर्व पाहा",
+  "store_live_track": "पाहा",
   "store_location_failed": "तुमचे लोकेशन मिळाले नाही. त्याऐवजी नकाशावर पिन टाका.",
   "store_location_finding": "तुमचे लोकेशन शोधत आहोत…",
   "store_location_help": "{label}. पिन टाकण्यासाठी नकाशावर टॅप करा, जुळवण्यासाठी ओढा, किंवा ॲरो कीजने थोडी हलवा.",

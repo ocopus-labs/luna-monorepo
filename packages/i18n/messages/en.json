@@ -10606,6 +10606,64 @@
   "store_account_under_age": "I’m under {age}",
   "store_account_under_age_warning": "We can’t keep accounts for people under {age}, so this deletes your account now. Orders you placed stay with the restaurant for its records.",
   "store_account_unknown_device": "Unknown device",
+  "store_acct_add_address": "Add address",
+  "store_acct_address_privacy": "Kept in your account. A place sees an address only when you order delivery from it.",
+  "store_acct_addresses_hint": "Saved with a map pin for delivery",
+  "store_acct_addresses_intro": "Used at checkout by every place you order delivery from. The pin is what the rider follows.",
+  "store_acct_all_places": "All places",
+  "store_acct_clear_action": "Clear",
+  "store_acct_clear_device": "This device’s history",
+  "store_acct_clear_device_body": "The places this browser opened and the orders it follows. It stays on this device and is never sent to us.",
+  "store_acct_clear_title": "Clear this device’s history?",
+  "store_acct_delete_address_named": "Delete {label}",
+  "store_acct_delete_body": "Deletes your account after 30 days. You can cancel until then.",
+  "store_acct_device_cleared": "This device’s history is cleared.",
+  "store_acct_download_action": "Download",
+  "store_acct_download_body": "A copy of your account, orders and addresses as a file.",
+  "store_acct_edit_address": "Edit {label}",
+  "store_acct_edit_address_title": "Edit address",
+  "store_acct_filter_place": "Show orders from",
+  "store_acct_find_place": "Your places",
+  "store_acct_label_address": "Address",
+  "store_acct_label_home": "Home",
+  "store_acct_label_other": "Other",
+  "store_acct_label_title": "Label",
+  "store_acct_label_work": "Work",
+  "store_acct_more_title": "More in your account",
+  "store_acct_notifications": "Notifications",
+  "store_acct_notifications_hint": "How you hear about your orders",
+  "store_acct_notifications_intro": "What reaches you about your orders today.",
+  "store_acct_notify_email": "Email",
+  "store_acct_notify_email_body": "Receipts and order messages by email are not available yet.",
+  "store_acct_notify_later": "Not yet",
+  "store_acct_notify_off": "Off",
+  "store_acct_notify_offers": "Offers",
+  "store_acct_notify_offers_body": "{name} sends you no offers unless you say yes.",
+  "store_acct_notify_orders": "Order updates",
+  "store_acct_notify_orders_body": "Sent to the phone number on each order, when the place has them switched on.",
+  "store_acct_notify_push": "On this device",
+  "store_acct_notify_push_body": "Updates on your phone’s lock screen are not available yet.",
+  "store_acct_notify_sms": "SMS",
+  "store_acct_orders_empty": "No orders yet. Orders you place while signed in show up here.",
+  "store_acct_orders_hint": "Every order, from every place",
+  "store_acct_orders_past": "Earlier",
+  "store_acct_phone_masked": "Phone •••• {last4}",
+  "store_acct_privacy_hint": "Devices, your data, delete account",
+  "store_acct_privacy_intro": "What {name} keeps about you, and your controls.",
+  "store_acct_profile_hint": "Name and sign-in",
+  "store_acct_rewards": "Rewards",
+  "store_acct_rewards_hint": "Your points at each place",
+  "store_acct_rewards_intro": "Points belong to each place and are spent at its checkout.",
+  "store_acct_rewards_notice": "Read the privacy notice and confirm you are 18 or older to see your points.",
+  "store_acct_rewards_notice_action": "Read and confirm",
+  "store_acct_rewards_tier": "{tier} member",
+  "store_acct_scoped_signed_out_body": "Sign in to see your orders at {name}, and your saved addresses and points.",
+  "store_acct_scoped_signed_out_title": "Your account",
+  "store_acct_show_more": "Show more",
+  "store_acct_signed_out_body": "One {name} account for every place you order from: your orders, saved addresses and points. Sign in to see them.",
+  "store_acct_title": "{section} · {name}",
+  "store_acct_use_as_default": "Use this address first at checkout",
+  "store_acct_your_data": "Your data",
   "store_add_item": "Add {name}",
   "store_address_area": "Area",
   "store_address_city": "City",
@@ -10824,6 +10882,62 @@
   "store_hours_closes": "closes {time}",
   "store_hours_open": "Open",
   "store_hours_prep": "~{minutes} min",
+  "store_hub_again": "Order again",
+  "store_hub_again_empty": "Your finished orders show up here to order again in a tap.",
+  "store_hub_again_label": "Order again from {name}",
+  "store_hub_again_line": [
+    {
+      "declarations": [
+        "input count",
+        "input total",
+        "input date",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} item · {total} · {date}",
+        "countPlural=other": "{count} items · {total} · {date}"
+      }
+    }
+  ],
+  "store_hub_find": "Find a place",
+  "store_hub_find_hint": "A restaurant’s link, or the 8-letter code printed on your table.",
+  "store_hub_find_invalid": "That isn’t a restaurant link or a table code. Check it and try again.",
+  "store_hub_find_label": "Link or table code",
+  "store_hub_find_open": "Open",
+  "store_hub_find_placeholder": "Paste a link or type a code",
+  "store_hub_greeting": "Hi, {name}",
+  "store_hub_heading": "Your places",
+  "store_hub_home_label": "{name}, your places",
+  "store_hub_intro": "The places you order from and your orders, in one spot.",
+  "store_hub_live": "Happening now",
+  "store_hub_place_last_order": [
+    {
+      "declarations": [
+        "input count",
+        "input date",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Last order {date} · {count} order",
+        "countPlural=other": "Last order {date} · {count} orders"
+      }
+    }
+  ],
+  "store_hub_place_visited": "Opened {when} on this device",
+  "store_hub_places": "Your places",
+  "store_hub_places_empty_body": "Open a restaurant’s link or scan its table code, and it shows up here on this device.",
+  "store_hub_places_empty_title": "No places yet",
+  "store_hub_privacy": "Privacy",
+  "store_hub_remove_place": "Remove {name} from this device",
+  "store_hub_signin_body": "Sign in to see your orders, saved addresses and points from every place you use.",
+  "store_hub_signin_title": "Your orders on every device",
+  "store_hub_title": "{name} · Your places and orders",
   "store_info_about": "About",
   "store_info_address": "Address",
   "store_info_closed": "Closed",
@@ -10857,6 +10971,25 @@
   "store_line_sold_out": "Sold out right now. Remove it to continue.",
   "store_line_without": "No {item}",
   "store_link_new_tab": "(opens in a new tab)",
+  "store_live_order_label": "{name} · {status}",
+  "store_live_orders_many": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} order on its way",
+        "countPlural=other": "{count} orders on their way"
+      }
+    }
+  ],
+  "store_live_ready_by": "Ready by {time}",
+  "store_live_see_all": "See all",
+  "store_live_track": "Track",
   "store_location_failed": "We couldn’t get your location. Drop the pin on the map instead.",
   "store_location_finding": "Finding you…",
   "store_location_help": "{label}. Tap the map to drop the pin, drag it to adjust, or use the arrow keys to nudge it.",

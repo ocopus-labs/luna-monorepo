@@ -68,8 +68,11 @@ describe('fromGuestPath: the reroute table on the guest host', () => {
     expect(fromGuestPath(path)).toBe(route);
   });
 
+  it('/ is the customer hub (CX3)', () => {
+    expect(fromGuestPath('/')).toBe('/hub');
+  });
+
   it.each([
-    ['/'],
     ['/t/K7Q2M9XD'],
     ['/order/cafe-one/T1'],
     ['/order-online/cafe-one'],
@@ -124,6 +127,9 @@ describe('toGuestPath: links handed out on the guest host', () => {
     ['/rider/tok', '/r/tok'],
     ['/waitlist/track/tok', '/w/tok'],
     ['/booking/tok', '/b/tok'],
+    // CX3: the hub is the guest host's root.
+    ['/hub', '/'],
+    ['/hub?signin=1', '/?signin=1'],
   ])('%s → %s', (path, short) => {
     expect(toGuestPath(path)).toBe(short);
     // Every short link routes back to exactly the page it came from.
@@ -150,6 +156,9 @@ describe('toGuestPath: links handed out on the guest host', () => {
     ['/dashboard'],
     ['/privacy/cafe-one'],
     ['/order/cafe-one/1.5'],
+    // The account is already its own short path.
+    ['/account'],
+    ['/account/orders?business=x'],
   ])('%s keeps its path', (path) => {
     expect(toGuestPath(path)).toBe(path);
   });
@@ -196,6 +205,12 @@ describe('guestHostServes: what renders on the guest host', () => {
     '/(public)/credits',
     '/(public)/privacy',
     '/(public)/privacy/request',
+    // CX3: the hub and account are store routes; the waitlist tracker and
+    // the per-host manifest are served too.
+    '/(store)/hub',
+    '/(store)/account/orders',
+    '/(public)/waitlist/track/[token]',
+    '/manifest.webmanifest',
   ])('serves %s', (id) => {
     expect(guestHostServes(id)).toBe(true);
   });
@@ -209,10 +224,8 @@ describe('guestHostServes: what renders on the guest host', () => {
     '/(public)/display/[slug]',
     '/(public)/invite/[token]',
     '/(public)/unsubscribe/[token]',
-    '/(public)/waitlist/track/[token]',
     '/(public)/terms',
     '/launch',
-    '/manifest.webmanifest',
   ])('refuses %s', (id) => {
     expect(guestHostServes(id)).toBe(false);
   });

@@ -275,18 +275,23 @@ describe('routeByHost (hooks.server handle)', () => {
     expect(api?.status).toBe(404);
   });
 
-  it('guest host: guest pages render, / goes to marketing, the guest API is forwarded', async () => {
+  it('guest host: guest pages render, / is the hub, the guest API is forwarded', async () => {
     for (const [href, id] of [
       ['https://luna.menu/cafe-one/T1?t=x', '/(store)/order/[slug]/[table]'],
       ['https://luna.menu/t/K7Q2M9XD', '/(store)/t/[code]'],
       ['https://luna.menu/order/cafe-one/T1', '/(store)/order/[slug]/[table]'],
       ['https://luna.menu/maintenance', '/(public)/maintenance'],
+      // CX3: the hub, the account, the waitlist tracker and the guest manifest.
+      ['https://luna.menu/', '/(store)/hub'],
+      ['https://luna.menu/account/orders', '/(store)/account/orders'],
+      ['https://luna.menu/w/WaitTok123', '/(public)/waitlist/track/[token]'],
+      ['https://luna.menu/manifest.webmanifest', '/manifest.webmanifest'],
     ] as const) {
       expect(await routeByHost(event(href, id), 'guest', config)).toBeNull();
     }
-    const root = await routeByHost(event('https://luna.menu/', null), 'guest', config);
-    expect(root?.status).toBe(307);
-    expect(root?.headers.get('location')).toBe('https://luna.example');
+    // `/` no longer leaves for the marketing site.
+    const root = await routeByHost(event('https://luna.menu/', '/(store)/hub'), 'guest', config);
+    expect(root).toBeNull();
 
     const fetchMock = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
     const res = await routeByHost(

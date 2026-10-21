@@ -87,3 +87,45 @@ export function themeColorFor(palette: string | undefined, dark: boolean): strin
     PALETTE_HEX[DEFAULT_BUSINESS_PALETTE];
   return dark ? set.dark.background : set.light.background;
 }
+
+/**
+ * The guest app's identity (CX3, consumer-pages-plan v2 §12.4, the per-host
+ * manifest of domains-plan D3). Served only on the guest host, where the
+ * same `/manifest.webmanifest` URL answers with this one, so the installed
+ * app is the customer hub, never the staff app. Never change the id.
+ */
+export const GUEST_MANIFEST_ID = '/?app=guest';
+export const GUEST_START_URL = '/?source=pwa';
+
+/** The guest app's launcher shortcut: the orders list. */
+export const GUEST_SHORTCUTS = [
+  {
+    name: 'Your orders',
+    short_name: 'Orders',
+    url: '/account/orders?source=pwa',
+    icon: '/icons/shortcut-orders-96.png',
+  },
+] as const;
+
+export function buildGuestManifest(appName: string) {
+  return {
+    id: GUEST_MANIFEST_ID,
+    name: appName,
+    short_name: appName,
+    description: 'Your places, orders and account',
+    start_url: GUEST_START_URL,
+    scope: '/',
+    display: 'standalone',
+    orientation: 'portrait',
+    background_color: THEME_LIGHT,
+    theme_color: THEME_LIGHT,
+    icons: ICONS,
+    shortcuts: GUEST_SHORTCUTS.map((s) => ({
+      name: s.name,
+      short_name: s.short_name,
+      url: s.url,
+      icons: [{ src: s.icon, sizes: '96x96', type: 'image/png' }],
+    })),
+    prefer_related_applications: false,
+  };
+}

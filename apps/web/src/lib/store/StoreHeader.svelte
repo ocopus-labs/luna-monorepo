@@ -43,7 +43,7 @@
     /**
      * The guest's account (CX2, plan §5.2): their initial, linking to the
      * account, once signed in; a person mark that opens sign-in before.
-     * Absent where there is no account to go to (ordering off, until CX3).
+     * Shown on every business page since CX3 (the account no longer needs ordering on).
      */
     account?: { name: string | null; href: string; onSignIn: () => void };
     /** The name is the page's heading, unless the page has its own `h1` (menu, dish). */

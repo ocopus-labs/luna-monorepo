@@ -362,10 +362,14 @@ export async function createAddress(c: PolicyClient, a: AddressInput): Promise<v
 }
 
 export async function updateAddress(c: PolicyClient, id: string, a: Partial<AddressInput>): Promise<void> {
+  // A field given as '' is cleared (the editor emptied it); one left out stays.
+  const cleared = Object.fromEntries(
+    (['label', 'line2', 'landmark'] as const).filter((k) => a[k] === '').map((k) => [k, '']),
+  );
   await unwrap(
     c.api.PATCH('/api/v1/customer-auth/me/addresses/{id}', {
       params: { path: { id } },
-      body: addressBody({ line1: '', city: '', pincode: '', ...a }) as Schema<'UpdateAddressDto'>,
+      body: { ...addressBody({ line1: '', city: '', pincode: '', ...a }), ...cleared } as Schema<'UpdateAddressDto'>,
     }),
   );
 }

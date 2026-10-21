@@ -93,6 +93,8 @@
     cartOpenOnArrival?: boolean;
     /** Show dish stars (the owner shows reviews publicly). */
     ratings?: boolean;
+    /** Above the phone's cart pill, in the same bottom dock (the live-order pill, CX3). */
+    dock?: Snippet;
   }
 
   let {
@@ -122,6 +124,7 @@
     itemHref,
     cartOpenOnArrival = false,
     ratings = true,
+    dock,
   }: Props = $props();
 
   // Usage statistics (PR 5): a no-op outside the guest pages (the staff preview).
@@ -546,10 +549,22 @@
     </aside>
   </div>
 
+  {#if dock}
+    <!-- Alone at the bottom when the cart pill isn't there (empty cart; the rail's screens). -->
+    <div
+      class={cn(
+        'pointer-events-none fixed inset-x-0 bottom-0 z-30 justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]',
+        cart.count === 0 ? 'flex' : 'hidden lg:flex',
+      )}
+    >
+      {@render dock()}
+    </div>
+  {/if}
   {#if cart.count > 0}
     <div
-      class="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden"
+      class="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col items-center gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden"
     >
+      {@render dock?.()}
       <Button
         size="touch"
         class="pointer-events-auto h-14 w-full max-w-md justify-between rounded-full bg-foreground px-6 text-background shadow-lg hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground"

@@ -10,6 +10,9 @@
   import { i18n } from '$lib/i18n/locale.svelte';
   import { guestAnalytics } from '$lib/store/guest-analytics.svelte';
   import { guestFontHref } from '$lib/store/guest-fonts';
+  import { hostConfig } from '$lib/host-config';
+  import { resolveHost } from '$lib/hosts';
+  import { APPLE_TOUCH_ICON } from '$lib/pwa/manifest';
 
   /**
    * Every guest page (GC2): the heading font faces are declared here (they
@@ -19,6 +22,15 @@
   let { children }: { children: Snippet } = $props();
 
   const fontHref = $derived(guestFontHref(page.data.guestTheme?.font));
+
+  /*
+   * The guest app (CX3, plan §12.4): on the guest host every guest page
+   * links that host's manifest (`/manifest.webmanifest` answers per host),
+   * so Android Chrome offers to install the customer hub. Never on a single
+   * origin or the app host, where the manifest is the staff app's.
+   */
+  const installable = $derived(resolveHost(page.url, hostConfig()).kind === 'guest');
+  const appName = publicEnv().PUBLIC_APP_NAME;
 
   /*
    * The guest's language (i18n PR 4): the one this page's server load chose
@@ -81,6 +93,11 @@
 </script>
 
 <svelte:head>
+  {#if installable}
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href={APPLE_TOUCH_ICON} />
+    <meta name="apple-mobile-web-app-title" content={appName} />
+  {/if}
   {#each alternates as alt (alt.hreflang)}
     <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
   {/each}
