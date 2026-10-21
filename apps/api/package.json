@@ -83,6 +83,7 @@
     "nodemailer": "^10.0.15",
     "pdfmake": "^0.3.11",
     "pg": "8.23.1",
+    "posthog-node": "5.56.2",
     "qrcode": "^1.5.4",
     "razorpay": "^2.9.8",
     "reflect-metadata": "^0.2.2",

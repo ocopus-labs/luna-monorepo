@@ -94,6 +94,7 @@ import { AuditIntegrityModule } from './modules/audit-integrity';
 import { SecurityIncidentModule } from './modules/security-incident';
 import { PrivacyRequestModule } from './modules/privacy-request';
 import { RetentionModule } from './modules/retention';
+import { ProductAnalyticsModule } from './modules/product-analytics';
 
 @Module({
   imports: [
@@ -161,6 +162,7 @@ import { RetentionModule } from './modules/retention';
     SecurityIncidentModule,
     PrivacyRequestModule,
     RetentionModule,
+    ProductAnalyticsModule,
     MenuModule,
     OrderModule,
     PaymentModule,

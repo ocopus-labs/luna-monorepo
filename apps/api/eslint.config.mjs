@@ -32,4 +32,24 @@ export default tseslint.config(
       "prettier/prettier": ["error", { endOfLine: "auto" }],
     },
   },
+  {
+    // PostHog plan §1.5: the SDK lives in one module, so every event goes
+    // through its catalog-typed, no-person, never-awaited capture.
+    files: ['src/**/*.ts', 'test/**/*.ts'],
+    ignores: ['src/modules/product-analytics/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['posthog-node', 'posthog-node/*', '@posthog/*'],
+              message:
+                'Use ProductAnalyticsService / ProductFlagsService from src/modules/product-analytics.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

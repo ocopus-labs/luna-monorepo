@@ -36,6 +36,11 @@ import {
   DeviceAttentionEvent,
   emitDeviceAttention,
 } from 'src/lib/events/push.events';
+import {
+  OFFLINE_BATCH_SYNCED_EVENT,
+  OfflineBatchSyncedEvent,
+  emitUsageEvent,
+} from 'src/lib/events/usage.events';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
 import { OrderService } from 'src/modules/order/order.service';
 import { PaymentService } from 'src/modules/payment/payment.service';
@@ -281,6 +286,18 @@ export class SyncService {
           member,
           reqCtx,
         ),
+      );
+    }
+    // Each command committed in its own transaction above: business-level
+    // usage statistics (PostHog plan §1.7), the count only.
+    const applied = results.filter(
+      (r) => r.outcome === 'applied' || r.outcome === 'applied_with_flags',
+    ).length;
+    if (applied > 0) {
+      emitUsageEvent(
+        this.events,
+        OFFLINE_BATCH_SYNCED_EVENT,
+        new OfflineBatchSyncedEvent(businessId, applied),
       );
     }
     const cursor = await headCursor(this.prisma);

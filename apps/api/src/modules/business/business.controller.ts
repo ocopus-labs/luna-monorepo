@@ -15,9 +15,11 @@ import {
   UseGuards,
   Query,
   Req,
+  Optional,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { CapabilitiesService } from 'src/modules/capabilities';
+import { ProductFlagsService } from 'src/modules/product-analytics';
 import { requestDevice } from 'src/lib/auth/device-auth';
 import { Session, Roles } from '@thallesp/nestjs-better-auth';
 import { ApiBody, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
@@ -104,6 +106,9 @@ export class BusinessController {
     private businessService: BusinessService,
     private prisma: PrismaService,
     private capabilities: CapabilitiesService,
+    // Optional so specs that build the controller by hand keep working; the
+    // app always has it (ProductAnalyticsModule is global).
+    @Optional() private readonly productFlags?: ProductFlagsService,
   ) {}
 
   /**
@@ -232,6 +237,17 @@ export class BusinessController {
       ),
       ...(include === 'capabilities' &&
         (await this.contextCapabilities(req, session, result.business.id))),
+      ...(this.productFlags && {
+        // From what this request already loaded: no extra read, and no
+        // network (local evaluation, memoised 60 s per user and business).
+        flags: await this.productFlags.forUser({
+          userId: session.user.id,
+          businessId: result.business.id,
+          businessType: result.business.type,
+          planTier: result.billing.tier.toLowerCase(),
+          role: result.role,
+        }),
+      }),
     };
   }
 

@@ -31,6 +31,10 @@ import { RedisIoAdapter } from './lib/realtime/redis-io.adapter';
 import { assertPiiKeysConsistent } from './lib/crypto/pii-keys';
 import { assertKeyRotationConfig } from './lib/crypto/field-encryption';
 import { assertAiProviderEnv } from './lib/ai/ai-provider-mode';
+import {
+  assertProductAnalyticsEnv,
+  ProductAnalyticsService,
+} from './modules/product-analytics';
 import { smsSenderBootWarning } from './lib/sms/sms-boot-check';
 import { configureKeepAlive } from './lib/common/utils/http-server.util';
 
@@ -97,6 +101,9 @@ function validateEnv() {
   // The fake AI provider never in production; a real one never under
   // NODE_ENV=test (src/lib/ai/ai-provider-mode.ts).
   assertAiProviderEnv(process.env);
+  // Product analytics (PostHog plan §1.7): never a key under NODE_ENV=test,
+  // and an https host (modules/product-analytics/config).
+  assertProductAnalyticsEnv(process.env);
 
   // Both PII keys or neither, in every environment (BE-CUS-14): one without
   // the other silently breaks phone dedupe. Throws PII_KEYS_INCOMPLETE.
@@ -319,7 +326,14 @@ async function bootstrap() {
   );
 
   // Global exception filter — sanitizes error responses and logs
-  app.useGlobalFilters(new AllExceptionsFilter());
+  // With product analytics on, 5xx reports (scrubbed, rate limited) go to it;
+  // off, the filter gets no sink at all.
+  const productAnalytics = app.get(ProductAnalyticsService);
+  app.useGlobalFilters(
+    new AllExceptionsFilter(
+      productAnalytics.enabled ? productAnalytics : undefined,
+    ),
+  );
 
   // Global validation: strip properties not declared on the DTO (prevents
   // mass-assignment / over-posting across the API) and transform payloads to

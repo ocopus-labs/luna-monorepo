@@ -5,7 +5,7 @@
  * serialise as strings ("499.00").
  */
 
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UiCapabilitiesResponseDto } from 'src/modules/capabilities/dto/ui-capabilities.dto';
 import {
   BUSINESS_PALETTES,
@@ -179,4 +179,17 @@ export class BusinessContextResponseDto {
    * device paired to another business): then read that endpoint (perf PR 5).
    */
   capabilities?: UiCapabilitiesResponseDto;
+  /**
+   * The caller's product flags here (PostHog plan §1.6): every key of
+   * `PRODUCT_FLAGS` (`@ocopus/domain`), evaluated on the API from locally
+   * held definitions, else its default. Rollout switches only, never a
+   * permission: gate on `capabilities`. Clients read them through
+   * `productFlagsFrom`, which drops unknown keys.
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    // Each value is a boolean or a variant string (`ProductFlagSpec`).
+    additionalProperties: true,
+  })
+  flags?: Record<string, boolean | string>;
 }

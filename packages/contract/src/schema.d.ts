@@ -13044,6 +13044,16 @@ export interface components {
              *     computed exactly as `@RequirePermission` checks them (BE-35).
              */
             effectivePermissions: string[];
+            /**
+             * @description The caller's product flags here (PostHog plan §1.6): every key of
+             *     `PRODUCT_FLAGS` (`@ocopus/domain`), evaluated on the API from locally
+             *     held definitions, else its default. Rollout switches only, never a
+             *     permission: gate on `capabilities`. Clients read them through
+             *     `productFlagsFrom`, which drops unknown keys.
+             */
+            flags?: {
+                [key: string]: unknown;
+            };
             /** @description True when access comes from a franchise membership (BE-35). */
             franchiseAccess: boolean;
             /** @description Impersonation state of the current session; null when not impersonating. */
@@ -14510,7 +14520,7 @@ export interface components {
              */
             lateCash?: boolean;
             /** @enum {string} */
-            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking" | "aggregator";
+            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
             orderId: string;
             /** @description QA P2-1: this payment is one share of a split bill (see `BillSplitDto`). */
             split?: components["schemas"]["BillSplitDto"];
@@ -18642,7 +18652,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking" | "aggregator";
+            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -19134,7 +19144,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking" | "aggregator";
+            refundMethod: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -20759,7 +20769,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking" | "aggregator";
+            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -35089,7 +35099,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking" | "aggregator";
+                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -35150,7 +35160,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking" | "aggregator";
+                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;

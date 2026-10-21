@@ -207,6 +207,26 @@ describe('shell snapshot', () => {
     expect(await readShell(cache, 'b2')).toBeNull();
   });
 
+  it('keeps the product flags (catalog keys only) through a cold offline start', async () => {
+    const flagged = {
+      ...context,
+      flags: { replay_android: true, stray: 'x' },
+    } as unknown as BusinessContext;
+    expect(toPersistedContext(flagged).flags).toEqual({ replay_android: true });
+    const projected = projectForPersist('shellContext', flagged, 'staff') as { flags?: unknown };
+    expect(projected.flags).toEqual({ replay_android: true });
+
+    const { store, cache } = await sealedCache();
+    await cache.setUser('u1');
+    await reconcileBusinessNamespace(store, 'u1', 'b1', { role: 'staff', capabilityHash: 'm1:c1' });
+    cache.openGate('b1', 'staff');
+    expect(await persistShell(cache, 'b1', { context: flagged, capabilities })).toBe(true);
+    expect((await readShell(cache, 'b1'))!.context.flags).toEqual({ replay_android: true });
+
+    // An older snapshot without flags reads as the defaults.
+    expect(toPersistedContext(context).flags).toEqual({ replay_android: false });
+  });
+
   it('persist projections cover the floor plan and the shell (part C)', () => {
     const floor = projectForPersist(
       'floorNoSecrets',
