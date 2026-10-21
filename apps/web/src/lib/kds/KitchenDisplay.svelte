@@ -77,6 +77,7 @@
   import { persisted } from '$lib/local/persisted';
   import { useSavedLabel } from '$lib/local/saved-label.svelte';
   import { markBoot } from '$lib/local/telemetry';
+  import { track } from '$lib/analytics/gate';
   import OfflineBanner from '$lib/offline/OfflineBanner.svelte';
   import { hubLink } from '$lib/hub/hub.svelte';
   import { hubReplica } from '$lib/hub/replica.svelte';
@@ -500,6 +501,7 @@
                 { kind: 'order.status', payload: { orderId: o.id, status: 'serving' } },
                 { orderPending: true },
               );
+              track('kds_ticket_bumped');
             }
           } catch (e) {
             toast.error(m.kds_couldnt_complete({ order: shortNumber(o) }), {
@@ -514,6 +516,7 @@
           // Kitchen done, not closed (QA P0-1): a paid order closes on the
           // server, an unpaid one stays open and payable.
           await setOrderStatus(client, businessId, o.id, 'serving');
+          track('kds_ticket_bumped');
         } catch (e) {
           report(e, m.kds_couldnt_complete({ order: shortNumber(o) }));
         } finally {

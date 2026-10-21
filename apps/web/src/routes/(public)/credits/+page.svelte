@@ -74,6 +74,19 @@
         </dd>
         <!-- i18n-ignore-end -->
       </div>
+      <div class="flex flex-col gap-1 py-4">
+        <dt class="text-sm font-medium text-foreground">{m.pwa_credits_analytics()}</dt>
+        <!-- i18n-ignore-start -->
+        <dd class="text-sm leading-6 text-muted-foreground">
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://github.com/PostHog/posthog-js">posthog-js</a
+          >
+          by PostHog, portions by Mixpanel, under the Apache License 2.0, with fflate by Arjun Barrett
+          under the MIT licence.
+        </dd>
+        <!-- i18n-ignore-end -->
+      </div>
     </dl>
     <p class="text-sm text-muted-foreground">
       {m.pwa_credits_by({ app: appName, company: BRAND.company })}

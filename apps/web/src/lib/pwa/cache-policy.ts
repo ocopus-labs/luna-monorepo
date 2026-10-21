@@ -222,6 +222,8 @@ const NEVER = [
   /^\/api(?:\/|$)/,
   /^\/socket\.io(?:\/|$)/,
   /^\/webhook(?:\/|$)/,
+  // Product analytics (PostHog plan §1.8): straight to the network, never stored.
+  /^\/ingest(?:\/|$)/,
   // Page data of any route, and the deploy version SvelteKit polls.
   /(?:^|\/)__data\.json$/,
   /^\/_app\/version\.json$/,

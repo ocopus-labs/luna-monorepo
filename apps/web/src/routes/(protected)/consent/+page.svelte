@@ -18,6 +18,7 @@
   import { m } from '@ocopus/i18n/messages';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
+  import { productAnalytics, track } from '$lib/analytics/gate';
   import type { PageProps } from './$types';
 
   // Compliance PR-5 (PRD 01 AUTH-FR-30): held here until the current privacy
@@ -59,6 +60,9 @@
         marketing: marketingValue,
         analytics: analyticsValue,
       });
+      // Product analytics follows the choice at once (PostHog plan PR 3).
+      productAnalytics.setConsent(analyticsValue);
+      if (analyticsValue) track('consent_changed', { type: 'analytics', granted: true });
       await goto(safeReturnTo(page.url.searchParams.get('returnTo')), {
         invalidateAll: true,
         replaceState: true,

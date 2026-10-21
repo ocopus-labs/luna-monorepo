@@ -34,6 +34,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { cancelReasonLabel } from '$lib/i18n/labels';
   import ApprovalDialog from '$lib/pos/ApprovalDialog.svelte';
+  import { track } from '$lib/analytics/gate';
 
   /**
    * The order's lines with their kitchen state (orders-kds-brief §8.1; R04;
@@ -161,11 +162,18 @@
     }
   }
 
+  /** How far the order had gone (product analytics: never the line or the reason). */
+  function voidStage(line: OrderLine): 'draft' | 'sent' | 'paid' {
+    if (order.paymentStatus === 'paid') return 'paid';
+    return line.status === 'pending' ? 'draft' : 'sent';
+  }
+
   async function confirmCancel() {
     if (!cancelling) return;
     cancelBusy = true;
     try {
       await cancelItem(client, businessId, order.id, cancelling.id, cancelReason);
+      track('pos_order_voided', { stage: voidStage(cancelling) });
       toast.success(m.orders_line_cancelled_toast({ name: cancelling.name }));
       cancelOpen = false;
       selected = null;
@@ -180,6 +188,7 @@
           lineId: line.id,
           retry: (token) => cancelItem(client, businessId, order.id, line.id, reason, undefined, token),
           done: () => {
+            track('pos_order_voided', { stage: voidStage(line) });
             toast.success(m.orders_line_cancelled_toast({ name: line.name }));
             selected = null;
           },

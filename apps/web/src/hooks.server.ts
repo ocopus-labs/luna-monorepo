@@ -4,6 +4,7 @@ import { DEFAULT_BUSINESS_PALETTE, isBusinessPalette } from '@ocopus/domain/brow
 import { loadErrorMessages } from '@ocopus/client-core';
 import { paraglideMiddleware } from '@ocopus/i18n/server';
 import { serverConfig } from '$lib/server/env';
+import { ingestUpstream } from '$lib/env-schema';
 import { routeByHost } from '$lib/server/host-routing';
 import { rememberWorkspace } from '$lib/server/launch';
 import { hostConfig } from '$lib/host-config';
@@ -48,6 +49,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     marketingUrl: config.marketingUrl,
     guestOrigin: hostConfig().guestOrigin,
     guestRedirect: config.serverEnv.GUEST_REDIRECT === 'on',
+    ingestUpstream: ingestUpstream(config.publicEnv, config.serverEnv),
   });
   if (routed) return routed;
   // Dev only: ?palette= previews a palette on any page (design reviews).

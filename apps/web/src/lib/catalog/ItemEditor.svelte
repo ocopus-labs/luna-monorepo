@@ -49,6 +49,7 @@
   import OptionTranslationFields from './OptionTranslationFields.svelte';
   import TextTranslationFields from './TextTranslationFields.svelte';
   import { m } from '@ocopus/i18n/messages';
+  import { track } from '$lib/analytics/gate';
   import RecipeSection from './recipe/RecipeSection.svelte';
 
   /**
@@ -264,6 +265,7 @@
       } else {
         const body = createItemBody(draft, flags);
         const saved = await createCatalogItem(client, catalog.businessId, body);
+        track('menu_item_created');
         await settleItems(queryClient, catalog.businessId, [saved]);
         const lost = droppedFields(body, saved);
         form.rebase(draft);

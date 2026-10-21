@@ -17,6 +17,8 @@ if (pseudoLocale && process.argv.includes('build')) {
 // Dev only: the browser calls the API same-origin (`PUBLIC_API_BASE` empty) and
 // Vite forwards /api/** (REST, Better Auth at /api/auth, customer auth) to it.
 const apiTarget = process.env.API_PROXY_TARGET ?? 'http://localhost:3000';
+// Dev only: where `/ingest` (product analytics) goes; PostHog Cloud EU by default.
+const ingestTarget = process.env.POSTHOG_INGEST_UPSTREAM || 'https://eu.i.posthog.com';
 // Extra hosts the dev server answers to (a tunnel, a LAN name), comma-separated.
 const allowedHosts = (process.env.VITE_ALLOWED_HOSTS ?? '')
   .split(',')
@@ -83,6 +85,23 @@ export default defineConfig({
       '/socket.io': { target: apiTarget, changeOrigin: false, ws: true },
       // Payment webhooks (Settings › Payment gateways shows this origin in dev).
       '/webhook': { target: apiTarget, changeOrigin: false },
+      // Product analytics (PostHog plan §1.8), as the server's `/ingest` does:
+      // no cookies or credentials upstream, no cookies back.
+      '/ingest': {
+        target: ingestTarget,
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/ingest/, ''),
+        configure: (proxy) => {
+          proxy.on('proxyReq', (req) => {
+            for (const h of ['cookie', 'authorization', 'x-forwarded-for', 'forwarded', 'referer']) {
+              req.removeHeader(h);
+            }
+          });
+          proxy.on('proxyRes', (res) => {
+            delete res.headers['set-cookie'];
+          });
+        },
+      },
     },
   },
   test: {

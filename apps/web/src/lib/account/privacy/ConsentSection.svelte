@@ -17,6 +17,7 @@
   import { m } from '@ocopus/i18n/messages';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import { CONSENT_VERSION, browserStaffClient } from '$lib/session/staff';
+  import { productAnalytics, track } from '$lib/analytics/gate';
 
   /**
    * Privacy and consent (PRD 01 AUTH-FR-29, compliance PR-5): the privacy
@@ -113,6 +114,9 @@
     pending = type;
     try {
       await grantConsent(client, type, CONSENT_VERSION);
+      // Product analytics starts (or stays off) at once, not on the next load.
+      if (type === 'analytics') productAnalytics.setConsent(true);
+      track('consent_changed', { type, granted: true });
       await refresh();
       toast.success(m.account_privacy_consent_turned_on({ label: COPY[type].label() }));
     } catch (error) {
@@ -126,7 +130,12 @@
 
   async function withdraw() {
     if (!withdrawType) return;
-    await revokeConsent(client, withdrawType);
+    const type = withdrawType;
+    // Withdrawing analytics stops sending before the request: nothing more
+    // leaves this device, and PostHog's stored id is cleared (PostHog plan PR 3).
+    if (type === 'analytics') productAnalytics.setConsent(false);
+    else track('consent_changed', { type, granted: false });
+    await revokeConsent(client, type);
     await refresh();
     toast.success(m.account_privacy_consent_withdrawn_toast({ label: COPY[withdrawType].label() }));
   }

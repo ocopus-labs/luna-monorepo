@@ -57,6 +57,7 @@
   import { browserStaffClient } from '$lib/session/staff';
   import { money } from '$lib/pos/money';
   import { tenderLabel, tenderOptions, type TenderChoice } from '$lib/pos/tenders';
+  import { track } from '$lib/analytics/gate';
 
   /**
    * Taking payment, in the menu's place (pos-redesign-brief §8). It always
@@ -363,6 +364,7 @@
       );
       await settle(async () => {
         await recordSplitPayment(client, businessId, order.id, list, k, currency, { lateCash });
+        track('pos_payment_completed', { method: 'split' });
         if (list.some((p) => p.method === 'cash')) onCashTendered?.();
         finish(await fetchPosOrder(client, businessId, order.id), null);
       });
@@ -413,6 +415,7 @@
         },
         currency,
       );
+      track('pos_payment_completed', { method });
       const changeMinor = r.changeMinor ?? (cashIn !== null ? cashIn - amountMinor : null);
       if (method === 'cash') onCashTendered?.();
       reference = '';

@@ -36,6 +36,8 @@ import {
   type OutboxStatusSnapshot,
 } from '@ocopus/client-core';
 import { hubLink } from '$lib/hub/hub.svelte';
+import { countBucket } from '@ocopus/domain/browser';
+import { track } from '$lib/analytics/gate';
 import {
   OFFLINE_COMMAND_VERSION,
   OFFLINE_ONLINE_GRANT,
@@ -135,6 +137,19 @@ class OfflineOutbox {
   #android: typeof import('$lib/native/capacitor-store') | null = null;
   #onVisible: (() => void) | null = null;
   #offHub: (() => void) | null = null;
+  #synced = 0;
+  #syncedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Product analytics: one `outbox_synced` per burst, with the count bucketed. */
+  #countSynced(): void {
+    this.#synced++;
+    if (this.#syncedTimer) return;
+    this.#syncedTimer = setTimeout(() => {
+      track('outbox_synced', { count: countBucket(this.#synced) });
+      this.#synced = 0;
+      this.#syncedTimer = null;
+    }, 2_000);
+  }
 
   get businessId(): string | null {
     return this.#businessId;
@@ -361,7 +376,10 @@ class OfflineOutbox {
       // LAN-02: while the outlet hub is authority, its outlet-wide label (`H12`).
       hubCallLabel: (day) => hubLink.label(businessId, day),
       replayer: {
-        onSynced: () => this.#changed(true),
+        onSynced: () => {
+          this.#changed(true);
+          this.#countSynced();
+        },
         onRejected: () => this.#changed(false),
         // One sender at a time with the Android background drain (§3.5 rule 5).
         ...(android && { lock: android.drainLock() }),

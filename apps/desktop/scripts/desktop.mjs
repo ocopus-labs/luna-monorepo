@@ -38,7 +38,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { desktopConfig, parseApiOrigin } from './config.mjs';
+import { desktopConfig, parseApiOrigin, parsePosthogOrigin } from './config.mjs';
 
 const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,6 +73,7 @@ function overrides({ requireApi }) {
   });
   const config = desktopConfig({
     apiOrigin: origin,
+    posthogOrigin: parsePosthogOrigin(process.env.PUBLIC_POSTHOG_KEY, process.env.PUBLIC_POSTHOG_HOST),
     updaterPubkey: process.env.TAURI_UPDATER_PUBKEY,
     signUpdaterArtifacts: !!process.env.TAURI_SIGNING_PRIVATE_KEY,
     signCommand: process.env.WINDOWS_SIGN_COMMAND,

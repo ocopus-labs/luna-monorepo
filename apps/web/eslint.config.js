@@ -13,6 +13,15 @@ const LAYERING = [
   },
 ];
 
+// PostHog plan PR 3: the product analytics SDK loads only through
+// $lib/analytics (a dynamic import after consent); anywhere else a static
+// import would put it in the first screen's JS (check-lazy-vendors.mjs
+// fails the build on that too).
+const POSTHOG = {
+  group: ['posthog-js', 'posthog-js/*'],
+  message: 'Product analytics goes through $lib/analytics (track() from $lib/analytics/gate).',
+};
+
 // TAURI-01: the capability manifest and the code that evaluates it never
 // ship to a client. The app imports `@ocopus/domain/browser` and reads the
 // evaluated set from `GET /business/:id/capabilities` (`uiCapabilities`);
@@ -57,7 +66,10 @@ export default [
       // built from the generated nav list at runtime, so `resolve()` adds
       // nothing here. Revisit if a base path is ever introduced.
       'svelte/no-navigation-without-resolve': 'off',
-      'no-restricted-imports': ['error', { paths: MANIFEST_OFF_CLIENT, patterns: LAYERING }],
+      'no-restricted-imports': [
+        'error',
+        { paths: MANIFEST_OFF_CLIENT, patterns: [...LAYERING, POSTHOG] },
+      ],
       // FND-FR-95: no hand-built API URLs; the typed clients own every path.
       'no-restricted-syntax': [
         'error',
@@ -89,7 +101,14 @@ export default [
       'src/routes/(protected)/business/setup/+page.server.ts',
     ],
     rules: {
-      'no-restricted-imports': ['error', { patterns: LAYERING }],
+      'no-restricted-imports': ['error', { patterns: [...LAYERING, POSTHOG] }],
+    },
+  },
+  {
+    // The one place posthog-js may be imported (lazily, from the gate's loader).
+    files: ['src/lib/analytics/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: MANIFEST_OFF_CLIENT, patterns: LAYERING }],
     },
   },
 ];

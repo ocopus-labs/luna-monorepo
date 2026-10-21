@@ -124,6 +124,33 @@ export const publicEnvSchema = z.object({
     ),
     [],
   ),
+  /**
+   * Product analytics (PostHog plan PR 3): the PostHog project key
+   * (`phc_…`). Empty (default): off, nothing is ever loaded or sent. Set:
+   * still only with the person's analytics consent.
+   */
+  PUBLIC_POSTHOG_KEY: z._default(
+    trimmed().check(
+      z.refine((v) => v === '' || /^phc_[A-Za-z0-9_-]{8,}$/.test(v), {
+        message: 'must be a PostHog project key (phc_…), or empty',
+      }),
+    ),
+    '',
+  ),
+  /**
+   * Where the browser sends product analytics. Empty: this app's own
+   * `/ingest` (the server forwards it to `POSTHOG_INGEST_UPSTREAM`; web
+   * build only). The app builds (`build:spa`) need an absolute https origin
+   * (`https://eu.i.posthog.com`), and `build-spa.mjs` refuses a key without one.
+   */
+  PUBLIC_POSTHOG_HOST: z._default(
+    text((v) => v.replace(/\/+$/, '')).check(
+      z.refine((v) => v === '' || /^https:\/\/[^/]+$/.test(v), {
+        message: 'must be an https origin like https://eu.i.posthog.com (no path), or empty',
+      }),
+    ),
+    '',
+  ),
   /** Attribution shown on the map, required by the tile host's terms. */
   PUBLIC_MAP_TILE_ATTRIBUTION: z._default(
     text((v) => v || '© OpenStreetMap contributors'),
@@ -178,7 +205,30 @@ export const serverEnvSchema = z.object({
    * domain's DNS and TLS are live; old links work on both hosts either way.
    */
   GUEST_REDIRECT: z._default(z.enum(['on', 'off']), 'off'),
+  /**
+   * The PostHog capture origin `/ingest` forwards to (PostHog plan §1.8).
+   * Default: PostHog Cloud EU.
+   */
+  POSTHOG_INGEST_UPSTREAM: z._default(
+    text((v) => v.replace(/\/+$/, '') || 'https://eu.i.posthog.com').check(
+      z.refine((v) => /^https:\/\/[^/]+$/.test(v), {
+        message: 'must be an https origin like https://eu.i.posthog.com (no path)',
+      }),
+    ),
+    'https://eu.i.posthog.com',
+  ),
+  /**
+   * `off`: this server doesn't answer `/ingest` (an edge proxy in front of it
+   * does). Default `on`, which only matters while `PUBLIC_POSTHOG_KEY` is set.
+   */
+  POSTHOG_INGEST_PROXY: z._default(z.enum(['on', 'off']), 'on'),
 });
+
+/** The `/ingest` upstream when this server forwards it, else null (no key, or `off`). */
+export function ingestUpstream(publicEnv: PublicEnv, serverEnv: ServerEnv): string | null {
+  if (!publicEnv.PUBLIC_POSTHOG_KEY || serverEnv.POSTHOG_INGEST_PROXY === 'off') return null;
+  return serverEnv.POSTHOG_INGEST_UPSTREAM;
+}
 
 export type PublicEnv = z.infer<typeof publicEnvSchema>;
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

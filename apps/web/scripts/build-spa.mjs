@@ -11,13 +11,16 @@
  * values, which are baked into `_app/env.js` (no server reads them later).
  *
  * After the build, the client bundle check (no capability manifest in a
- * client asset) runs over the SPA output too.
+ * client asset) and the lazy-vendor check (no posthog-js in a first-render
+ * chunk) run over the SPA output too. A `PUBLIC_POSTHOG_KEY` without an
+ * absolute https `PUBLIC_POSTHOG_HOST` fails before building.
  */
 import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spaPosthogProblem } from './posthog-env.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const env = { ...process.env, KIT_TARGET: 'spa' };
@@ -42,6 +45,12 @@ if (
   );
   process.exit(1);
 }
+// Product analytics (PostHog plan §1.8): an app has no `/ingest` to send to.
+const posthogProblem = spaPosthogProblem(process.env);
+if (posthogProblem) {
+  console.error(`build-spa: ${posthogProblem}`);
+  process.exit(1);
+}
 const out = process.env.KIT_OUT_DIR
   ? join(process.env.KIT_OUT_DIR, 'spa')
   : join(root, 'build-spa');
@@ -64,4 +73,5 @@ run([vite, 'build'], () =>
   rmSync(join(root, 'src', '.spa-routes'), { recursive: true, force: true }),
 );
 run([join(root, 'scripts', 'check-client-bundle.mjs'), out]);
+run([join(root, 'scripts', 'check-lazy-vendors.mjs')]);
 run([join(root, 'scripts', 'bundle-report.mjs')]);
