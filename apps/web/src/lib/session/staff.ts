@@ -27,6 +27,7 @@ import { apiFetch, bearerTransport } from './transport';
 import { lockLocal, wipeAllUsersLocal } from '$lib/local/store';
 import { clearServiceWorkerRuntime } from '$lib/pwa/clear-runtime';
 import { forgetDevicePinOnSignOut } from '$lib/offline/pin-signout';
+import { clearPostHogStorage, productAnalytics } from '$lib/analytics/gate';
 
 /**
  * The browser's Better Auth client (`/api/auth`, via the dev proxy when
@@ -145,6 +146,9 @@ export async function leaveSupportSession(
   } finally {
     await clearAllQueries(queryClient);
     disposeSessionResources();
+    // Product analytics forgets this person (PostHog plan §1.3).
+    productAnalytics.reset();
+    clearPostHogStorage();
     clearUserStorage(browserStorage());
     // Neither identity's device cache survives a support session (§9.2).
     await Promise.all([wipeAllUsersLocal(), clearServiceWorkerRuntime()]);

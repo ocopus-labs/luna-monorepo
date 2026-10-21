@@ -57,3 +57,9 @@ Assets bundled into the apps that carry attribution requirements.
 - **What:** `com.sunmi:printerlibrary` 1.0.24, the AIDL client the Android staff app uses to reach the printer built into Sunmi terminals (`packages/capacitor-print`, NAT-05). Linked into the APK; only bound on a device that has Sunmi's print service.
 - **Author:** SUNMI.
 - **License:** [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
+## PostHog JavaScript SDK (posthog-js)
+
+- **What:** the product analytics SDK in the staff web app, PWA and Windows app (`posthog-js/dist/module.slim.no-external`, loaded only after the person's analytics consent; the Android app loads it only when the `replay_android` flag is on). The bundle inlines `@posthog/core`, `@posthog/browser-common`, `@posthog/types` (PostHog, MIT) and `fflate` (Arjun Barrett, MIT).
+- **Author:** PostHog Inc. (Hiberly, Inc.); portions derived from Mixpanel, Inc.'s library.
+- **License:** Apache License 2.0 for PostHog's code (with Mixpanel's copyright notice kept in its `LICENSE`), MIT for the bundled packages: [posthog-js LICENSE](https://github.com/PostHog/posthog-js/blob/main/LICENSE).

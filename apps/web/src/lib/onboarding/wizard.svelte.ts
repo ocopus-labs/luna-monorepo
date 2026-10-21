@@ -15,6 +15,7 @@ import {
   type OnboardingState,
 } from '@ocopus/client-core';
 import { browserStaffClient } from '$lib/session/staff';
+import { track } from '$lib/analytics/gate';
 
 /**
  * The setup wizard's client state (PRD 02 §5.7). After the business exists
@@ -117,6 +118,7 @@ export class Wizard {
     };
     if (target) await this.go(target, patch);
     else await this.sync(patch);
+    track('onboarding_step_completed', { step });
   }
 }
 

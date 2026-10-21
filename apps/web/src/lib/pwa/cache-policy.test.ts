@@ -86,6 +86,18 @@ describe('service worker cache policy (pwa-brief §4.4)', () => {
     ).toBe('pass');
   });
 
+  it('never intercepts product analytics (/ingest), even a GET or a navigation', () => {
+    for (const path of ['/ingest/flags/?v=2', '/ingest/e/', '/ingest']) {
+      expect(fetchDecision(req(path), precached), path).toBe('pass');
+      expect(fetchDecision(req(path, { method: 'POST' }), precached), path).toBe('pass');
+      expect(fetchDecision(req(path, { mode: 'navigate' }), precached), path).toBe(
+        'navigate-network',
+      );
+    }
+    // A route that merely starts with the word is still ours.
+    expect(fetchDecision(req('/ingestion-report', { mode: 'navigate' }), precached)).toBe('navigate');
+  });
+
   it('serves precached files cache-first and lets missing immutable chunks fill the cache', () => {
     expect(fetchDecision(req('/_app/immutable/entry/start.abc.js'), precached)).toBe('precache');
     expect(fetchDecision(req(OFFLINE_URL), precached)).toBe('precache');

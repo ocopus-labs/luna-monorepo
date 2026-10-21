@@ -32,6 +32,7 @@
   import { deviceProfile } from '$lib/device/profile.svelte';
   import { useBusinessSignals } from '$lib/tenant/business-signals.svelte';
   import { reconcileBusinessLocal, wipeBusinessLocal } from '$lib/local/store';
+  import { useBusinessAnalytics } from '$lib/analytics/staff.svelte';
   import type { LayoutProps } from './$types';
 
   let { data, children }: LayoutProps = $props();
@@ -76,6 +77,19 @@
     if (last?.id === id && last.slug === slug && last.type === type && last.name === name) return;
     deviceProfile.setPersonal(data.user.id, { lastBusiness: { id, name, slug, type } });
   });
+
+  // Product analytics (PostHog plan §1.3): the business group by id, its
+  // type and plan tier, and the role here as an event property.
+  useBusinessAnalytics(() =>
+    data.outcome === 'ok'
+      ? {
+          id: data.context.business.id,
+          type: data.context.business.type,
+          tier: data.context.tier,
+          role: data.context.role,
+        }
+      : null,
+  );
 
   // Leaving business A for B drops every A query (FND-FR-09). Socket rooms
   // and in-memory stores join this release as they land.

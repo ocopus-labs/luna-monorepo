@@ -75,6 +75,7 @@ async function read(event: Parameters<LayoutLoad>[0]) {
           emailVerified: true,
         },
         impersonatedBy: null,
+        analyticsConsent: null,
         impersonation: null,
         maintenance: null,
         deletion: null,
@@ -127,6 +128,13 @@ async function read(event: Parameters<LayoutLoad>[0]) {
       emailVerified: user.emailVerified,
     },
     impersonatedBy,
+    /**
+     * Product analytics consent (PostHog plan PR 3) from the notice status
+     * read above: false while an admin acts as this person; null when it
+     * wasn't read (the consent screen, a failed read: the gate keeps the
+     * same person's last answer).
+     */
+    analyticsConsent: impersonatedBy ? false : notice ? notice.optional.analytics : null,
     /** The support-session banner (pa19); null unless an admin acts as this user. */
     impersonation: impersonation
       ? {

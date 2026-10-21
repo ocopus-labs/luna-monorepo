@@ -29,7 +29,8 @@ export let readTelemetry: ReadTelemetry | null = null;
 const BOOT_WINDOW_MS = 30_000;
 const FLUSH_EVERY_MS = 5 * 60_000;
 
-function shell(): ClientMetricShell {
+/** Which shell this page runs in (also the `platform` person property of product analytics). */
+export function shell(): ClientMetricShell {
   if (IS_SPA) {
     const runtime = detectRuntime();
     return runtime === 'tauri' ? 'tauri' : runtime === 'capacitor-android' ? 'capacitor-android' : 'spa';

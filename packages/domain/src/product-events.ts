@@ -22,24 +22,13 @@ import { ORDER_SOURCES, ORDER_TYPES } from './orders';
 import { ONBOARDING_STEP_IDS } from './onboarding';
 import { ORDER_PAYMENT_METHODS } from './payments';
 import { DEVICE_KINDS } from './devices';
+import { COUNT_BUCKETS, type CountBucket } from './count-bucket';
+
+export { COUNT_BUCKETS, countBucket, type CountBucket } from './count-bucket';
 
 /** Where an event may come from. */
 export const PRODUCT_EVENT_SOURCES = ['staff', 'guest', 'marketing', 'server'] as const;
 export type ProductEventSource = (typeof PRODUCT_EVENT_SOURCES)[number];
-
-/** Count buckets: a batch size is reported as one of these, never exactly. */
-export const COUNT_BUCKETS = ['0', '1', '2-5', '6-20', '21-100', 'over_100'] as const;
-export type CountBucket = (typeof COUNT_BUCKETS)[number];
-
-/** The bucket a count falls in (a negative or non-finite count is `0`). */
-export function countBucket(n: number): CountBucket {
-  if (!Number.isFinite(n) || n <= 0) return '0';
-  if (n === 1) return '1';
-  if (n <= 5) return '2-5';
-  if (n <= 20) return '6-20';
-  if (n <= 100) return '21-100';
-  return 'over_100';
-}
 
 export type ProductEventProp =
   | { readonly kind: 'enum'; readonly values: readonly string[] }
@@ -63,6 +52,9 @@ const bucket = { kind: 'bucket' } as const;
 
 /** Where a guest is ordering from. */
 export const GUEST_SURFACES = ['qr', 'online'] as const;
+
+/** How a payment was taken: one method, or a split across several. */
+export const PAYMENT_EVENT_METHODS = [...ORDER_PAYMENT_METHODS, 'split'] as const;
 
 /** How far an order had gone when it was voided. */
 export const VOID_STAGES = ['draft', 'sent', 'paid'] as const;
@@ -141,7 +133,7 @@ const BUSINESS_TYPE_VALUES = Object.values(BUSINESS_TYPES);
 export const PRODUCT_EVENTS = {
   // ── Staff apps (web, PWA, Windows, Android), with the person's consent ──
   pos_order_submitted: { source: 'staff', props: { order_type: oneOf(ORDER_TYPES), offline: flag } },
-  pos_payment_completed: { source: 'staff', props: { method: oneOf(ORDER_PAYMENT_METHODS) } },
+  pos_payment_completed: { source: 'staff', props: { method: oneOf(PAYMENT_EVENT_METHODS) } },
   pos_order_voided: { source: 'staff', props: { stage: oneOf(VOID_STAGES) } },
   kds_ticket_bumped: { source: 'staff', props: {} },
   onboarding_step_completed: { source: 'staff', props: { step: oneOf(ONBOARDING_STEP_IDS) } },

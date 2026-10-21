@@ -20,6 +20,10 @@
       "types": "./src/format/money.ts",
       "default": "./src/format/money.ts"
     },
+    "./product-analytics": {
+      "types": "./src/product-analytics/index.ts",
+      "default": "./src/product-analytics/index.ts"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

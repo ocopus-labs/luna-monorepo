@@ -1,6 +1,7 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { guestHostServes, toGuestPath, type HostKind } from '$lib/hosts';
 import { forwardGuestApi, guestApiAllowed } from './guest-proxy';
+import { forwardIngest, isIngestPath } from './ingest-proxy';
 
 export interface HostRoutingConfig {
   readonly apiOrigin: string;
@@ -8,6 +9,8 @@ export interface HostRoutingConfig {
   readonly guestOrigin: string;
   /** `GUEST_REDIRECT=on`. */
   readonly guestRedirect: boolean;
+  /** The `/ingest` upstream (PostHog plan §1.8), or null when this server doesn't forward it. */
+  readonly ingestUpstream?: string | null;
   readonly fetch?: typeof fetch;
 }
 
@@ -26,6 +29,9 @@ type RoutingEvent = Pick<RequestEvent, 'url' | 'request' | 'getClientAddress'> &
  *   on the guest origin (its short path where there is one);
  * - single origin: nothing, exactly as before.
  *
+ * On every host, `/ingest/…` (product analytics, `./ingest-proxy`) is
+ * forwarded to PostHog when keyed, else a 404.
+ *
  * Returns the response to send, or null to carry on.
  */
 export async function routeByHost(
@@ -33,8 +39,15 @@ export async function routeByHost(
   host: HostKind,
   config: HostRoutingConfig,
 ): Promise<Response | null> {
-  if (host === 'single') return null;
   const { pathname, search } = event.url;
+  if (isIngestPath(pathname)) {
+    if (!config.ingestUpstream) return notFound();
+    return forwardIngest(event.request, event.url, {
+      upstream: config.ingestUpstream,
+      fetch: config.fetch,
+    });
+  }
+  if (host === 'single') return null;
   if (host === 'guest') {
     // eslint-disable-next-line no-restricted-syntax -- matches API paths to forward them
     if (pathname === '/api' || pathname.startsWith('/api/')) {

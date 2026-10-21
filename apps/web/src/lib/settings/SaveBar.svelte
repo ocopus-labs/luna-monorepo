@@ -2,6 +2,9 @@
   import { m } from '@ocopus/i18n/messages';
   import { Button, ConfirmDialog, toast } from '@ocopus/ui';
   import { beforeNavigate, goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import { track } from '$lib/analytics/gate';
+  import { settingsArea } from '$lib/analytics/events';
   import type { PageForms } from './form.svelte';
 
   /**
@@ -38,6 +41,7 @@
     const ok = await forms.saveAll();
     if (ok) {
       toast.success(m.settings_saved_toast());
+      track('settings_saved', { area: settingsArea(page.route.id) });
       await onSaved?.();
     }
   }

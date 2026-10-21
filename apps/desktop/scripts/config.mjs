@@ -37,18 +37,48 @@ export function socketOrigin(origin) {
 }
 
 /**
- * `connect-src`: the app's own assets, Tauri's IPC, and the API (HTTP and
- * Socket.IO) only. No wildcard, no other origin.
+ * The product analytics origin the app sends to (PostHog plan §1.8), from
+ * `PUBLIC_POSTHOG_KEY` and `PUBLIC_POSTHOG_HOST`: '' without a key; with one,
+ * the host must be an absolute https origin (the app has no `/ingest`).
  */
-export function connectSrc(origin) {
+export function parsePosthogOrigin(key, host) {
+  if (!(key ?? '').trim()) return '';
+  const value = (host ?? '').trim();
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('PUBLIC_POSTHOG_HOST must be an https origin when PUBLIC_POSTHOG_KEY is set.');
+  }
+  if (url.protocol !== 'https:' || (url.pathname !== '/' && url.pathname !== '')) {
+    throw new Error(
+      'PUBLIC_POSTHOG_HOST must be an https origin (no path) when PUBLIC_POSTHOG_KEY is set.',
+    );
+  }
+  return url.origin;
+}
+
+/**
+ * `connect-src`: the app's own assets, Tauri's IPC, the API (HTTP and
+ * Socket.IO) and, only when analytics is keyed, the PostHog origin. No
+ * wildcard, no other origin.
+ */
+export function connectSrc(origin, posthogOrigin = '') {
   const parts = ["'self'", 'ipc:', 'http://ipc.localhost'];
   if (origin) parts.push(origin, socketOrigin(origin));
+  if (posthogOrigin) parts.push(posthogOrigin);
   return parts.join(' ');
 }
 
-export function desktopConfig({ apiOrigin, updaterPubkey, signUpdaterArtifacts, signCommand }) {
+export function desktopConfig({
+  apiOrigin,
+  posthogOrigin = '',
+  updaterPubkey,
+  signUpdaterArtifacts,
+  signCommand,
+}) {
   const config = {
-    app: { security: { csp: { 'connect-src': connectSrc(apiOrigin) } } },
+    app: { security: { csp: { 'connect-src': connectSrc(apiOrigin, posthogOrigin) } } },
     bundle: { createUpdaterArtifacts: !!signUpdaterArtifacts },
     plugins: { updater: {} },
   };

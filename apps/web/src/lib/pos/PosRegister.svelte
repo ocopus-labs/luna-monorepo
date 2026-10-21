@@ -179,6 +179,7 @@
   } from './OfflineCashPanel.svelte';
   import OfflineOrdersPanel from './OfflineOrdersPanel.svelte';
   import OfflineOrderDialog from './OfflineOrderDialog.svelte';
+  import { track } from '$lib/analytics/gate';
   import {
     captureOrderFromCart,
     captureRound,
@@ -1024,6 +1025,7 @@
     createError = null;
     try {
       const { order } = await createOrder(client, businessId, body);
+      track('pos_order_submitted', { order_type: cart.orderType, offline: false });
       tableChoice = null;
       register.replace({
         ...register.cart,
@@ -1364,6 +1366,7 @@
         table ? { id: table.id, number: table.number } : null,
         cartDiscountCapture(),
       );
+      track('pos_order_submitted', { order_type: register.cart.orderType, offline: true });
       offlineApproval = null; // used once (OFF-07)
       const forKitchen = order.items.some(isKitchenItem);
       if (forKitchen) await offlinePrintKot(order, { quiet: true });
@@ -1424,6 +1427,7 @@
     createError = null;
     try {
       const order = await captureOrderFromCart(register.cart, menu, null, cartDiscountCapture());
+      track('pos_order_submitted', { order_type: register.cart.orderType, offline: true });
       offlineApproval = null; // used once (OFF-07)
       if (order.items.some(isKitchenItem)) await offlinePrintKot(order, { quiet: true });
       sheetOpen = false;
@@ -1496,6 +1500,7 @@
         { orderPending: true },
       );
       tenderApproval = null; // used once
+      track('pos_payment_completed', { method: p.method });
       if (p.method === 'cash') void cashTendered();
       const change =
         p.method === 'cash' && p.received !== undefined

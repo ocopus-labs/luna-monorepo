@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain ESM script, no types
-import { connectSrc, desktopConfig, parseApiOrigin, socketOrigin } from '../scripts/config.mjs';
+import {
+  connectSrc,
+  desktopConfig,
+  parseApiOrigin,
+  parsePosthogOrigin,
+  socketOrigin,
+} from '../scripts/config.mjs';
 
 const crate = join(import.meta.dirname, '..', 'src-tauri');
 
@@ -24,6 +30,26 @@ describe('desktop build config', () => {
       "'self' ipc: http://ipc.localhost https://api.example.in wss://api.example.in",
     );
     expect(csp).not.toContain('*');
+  });
+
+  it('adds the PostHog origin to connect-src only when analytics is keyed', () => {
+    expect(parsePosthogOrigin('', 'https://eu.i.posthog.com')).toBe('');
+    expect(parsePosthogOrigin(undefined, undefined)).toBe('');
+    expect(parsePosthogOrigin('phc_abc', 'https://eu.i.posthog.com/')).toBe(
+      'https://eu.i.posthog.com',
+    );
+    expect(() => parsePosthogOrigin('phc_abc', '')).toThrow();
+    expect(() => parsePosthogOrigin('phc_abc', 'http://eu.i.posthog.com')).toThrow();
+    expect(() => parsePosthogOrigin('phc_abc', 'https://eu.i.posthog.com/ingest')).toThrow();
+    const off = desktopConfig({ apiOrigin: 'https://api.example.in' });
+    expect(off.app.security.csp['connect-src']).not.toContain('posthog');
+    const on = desktopConfig({
+      apiOrigin: 'https://api.example.in',
+      posthogOrigin: 'https://eu.i.posthog.com',
+    });
+    expect(on.app.security.csp['connect-src']).toBe(
+      "'self' ipc: http://ipc.localhost https://api.example.in wss://api.example.in https://eu.i.posthog.com",
+    );
   });
 
   it('points the updater at the API and keeps the key placeholder without one', () => {

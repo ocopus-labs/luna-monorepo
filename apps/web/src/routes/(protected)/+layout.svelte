@@ -8,6 +8,7 @@
   import { readTelemetry, startReadTelemetry } from '$lib/local/telemetry';
   import { syncAccountLocale } from '$lib/i18n/account-locale';
   import { browserStaffClient } from '$lib/session/staff';
+  import { useStaffAnalytics } from '$lib/analytics/staff.svelte';
   import type { LayoutProps } from './$types';
 
   // The support-session banner (pa19) sits above every protected shell:
@@ -39,6 +40,9 @@
     },
   );
   startReadTelemetry();
+  // Product analytics (PostHog plan PR 3): consent-gated, loaded lazily after
+  // the first paint and interaction; a no-op without PUBLIC_POSTHOG_KEY.
+  useStaffAnalytics(() => data, queryClient);
   $effect.pre(bind);
   // The account's language (i18n): applied once the session loads, unless
   // this device has its own; a choice made on the sign-in screen is saved.
