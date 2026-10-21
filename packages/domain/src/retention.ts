@@ -79,6 +79,10 @@ export const RETENTION = {
    * row, ids and codes only, stays).
    */
   privacyIntakeClosedDays: YEAR_DAYS,
+  /** Product analytics events and error reports at PostHog. [legal] */
+  productAnalyticsEventDays: YEAR_DAYS,
+  /** Session recordings at PostHog. [legal] */
+  sessionRecordingDays: 30,
 } as const;
 
 /** The retention sweeps the API runs (`RetentionService`), by id. */
@@ -99,11 +103,14 @@ export type RetentionSweepId = (typeof RETENTION_SWEEPS)[number];
 
 /**
  * Who enforces a row: one of the sweeps above, a job that predates them
- * (named), or `none` for a term that can't come due yet (said in the row).
+ * (named), a sub-processor's own retention setting (data we never store
+ * ourselves; `processor` is a `SUBPROCESSORS` id, `setting` what to set
+ * there), or `none` for a term that can't come due yet (said in the row).
  */
 export type RetentionEnforcer =
   | { readonly kind: 'sweep'; readonly sweep: RetentionSweepId }
   | { readonly kind: 'job'; readonly job: string }
+  | { readonly kind: 'processor'; readonly processor: string; readonly setting: string }
   | { readonly kind: 'none'; readonly why: string };
 
 export interface RetentionPolicyRow {
@@ -237,6 +244,28 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
       `otherwise kept ${retentionTerm(R.privacyIntakeClosedDays)} after the request is closed, as proof of our answer, ` +
       `then the name, email, message and address are removed`,
     enforcedBy: { kind: 'job', job: 'privacy-requests:intake-retention' },
+  },
+  {
+    id: 'product-analytics',
+    data: 'Product usage statistics and error reports',
+    rule: `Deleted after ${retentionTerm(R.productAnalyticsEventDays)}`,
+    pendingLegal: true,
+    enforcedBy: {
+      kind: 'processor',
+      processor: 'posthog',
+      setting: `project data retention: events ${R.productAnalyticsEventDays} days`,
+    },
+  },
+  {
+    id: 'session-recordings',
+    data: 'Session recordings (only with consent; text and inputs hidden)',
+    rule: `Deleted after ${retentionTerm(R.sessionRecordingDays)}`,
+    pendingLegal: true,
+    enforcedBy: {
+      kind: 'processor',
+      processor: 'posthog',
+      setting: `project recording retention: ${R.sessionRecordingDays} days`,
+    },
   },
   {
     id: 'business-closing',

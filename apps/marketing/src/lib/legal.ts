@@ -93,7 +93,8 @@ export const SUBPROCESSOR_GROUPS = {
  * Fill the legal markdown's placeholders: brand (`{name}`, `{endorsed}`,
  * `{company}`), contacts (`{supportEmail}`, `{grievanceEmail}`,
  * `{securityEmail}`), the privacy request form (`{requestForm}`), the notice version, the notice period, the closing
- * period and invoice term (`{closingDays}`, `{invoiceYears}`), and the
+ * period and invoice term (`{closingDays}`, `{invoiceYears}`), the product
+ * analytics terms (`{analyticsDays}`, `{recordingDays}`), and the
  * generated tables (`{retentionTable}`, `{subprocessorSummary}`). Anything in
  * `[Square brackets]` is a placeholder still to fill and is highlighted.
  */
@@ -111,7 +112,9 @@ export function brandText(html: string): string {
     .replaceAll('{noticeVersion}', CONSENT_POLICY_VERSION)
     .replaceAll('{noticeDays}', String(SUBPROCESSOR_NOTICE_DAYS))
     .replaceAll('{closingDays}', String(RETENTION.businessClosingDays))
-    .replaceAll('{invoiceYears}', String(RETENTION.invoiceFieldYears));
+    .replaceAll('{invoiceYears}', String(RETENTION.invoiceFieldYears))
+    .replaceAll('{analyticsDays}', String(RETENTION.productAnalyticsEventDays))
+    .replaceAll('{recordingDays}', String(RETENTION.sessionRecordingDays));
   return markPlaceholders(out);
 }
 

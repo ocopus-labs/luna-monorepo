@@ -1,6 +1,6 @@
 <script lang="ts">
   import { BRAND } from '@ocopus/brand';
-  import { GUEST_NOTICE_VERSION } from '@ocopus/domain/browser';
+  import { GUEST_NOTICE_VERSION, RETENTION } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import { EmptyState, ErrorState } from '@ocopus/ui';
   import { invalidateAll } from '$app/navigation';
@@ -16,6 +16,8 @@
    * for it as its processor. Plain words, one page, nothing to click through.
    * Offered in English, Hindi and Marathi (DPDP ss.5(3), 6(3): English or an
    * Eighth Schedule language); hi/mr need a professional translator's review.
+   * `#analytics` (notice 1.1) is ours, not the restaurant's: the usage
+   * statistics the guest pages count, linked from the analytics prompt.
    */
   let { data }: PageProps = $props();
   const product = publicEnv().PUBLIC_APP_NAME;
@@ -160,6 +162,25 @@
             </RichText>
           </p>
         {/if}
+      </section>
+
+      <section
+        id="analytics"
+        class="flex scroll-mt-6 flex-col gap-2 py-6"
+        aria-labelledby="analytics-title"
+      >
+        <h2 id="analytics-title" class="text-base font-semibold text-foreground">
+          {m.store_privacy_analytics()}
+        </h2>
+        <p class="text-sm leading-6 text-muted-foreground">
+          {m.store_privacy_analytics_body({ company: BRAND.company, name })}
+        </p>
+        <p class="text-sm leading-6 text-muted-foreground">
+          {m.store_privacy_analytics_allowed({
+            eventDays: String(RETENTION.productAnalyticsEventDays),
+            recordingDays: String(RETENTION.sessionRecordingDays),
+          })}
+        </p>
       </section>
 
       <section class="flex flex-col gap-2 py-6" aria-labelledby="software">

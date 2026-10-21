@@ -1,13 +1,13 @@
 ---
 title: Privacy notice
-lastUpdated: 2026-10-17
+lastUpdated: 2026-11-22
 ---
 
 This notice explains what personal data {endorsed} keeps, why, for how long, who else handles it, and the rights you have over it. It is written for India, under the Digital Personal Data Protection Act, 2023 (the DPDP Act) and the DPDP Rules, 2025, and the Information Technology Act, 2000 and its rules on sensitive personal data.
 
 It has two parts, because we play two roles:
 
-- **Part A — where we decide how your data is used.** Restaurant owners and staff, their accounts, devices and billing; storefront customers' accounts; this website. Here {company} is the *data fiduciary*.
+- **Part A — where we decide how your data is used.** Restaurant owners and staff, their accounts, devices and billing; storefront customers' accounts; usage statistics; this website. Here {company} is the *data fiduciary*.
 - **Part B — where a restaurant decides.** The guests a restaurant serves through {name}: their orders, bookings and customer records. Here the restaurant is the data fiduciary and {company} is its *data processor*, acting only on its instructions.
 
 ## Who we are
@@ -40,6 +40,22 @@ Menus, orders, bills, payments, tables, stock, expenses, shifts and reports, inc
 - **Selling without an internet connection:** on a device set up for it, unsent sales are kept in an encrypted store on the device until they reach us, and each person's device PIN is kept only as a scrambled hash on that device. On an owner's or manager's own device, today's business figures may also be saved, encrypted. Nothing a guest typed is kept on a device for this.
 - **Outlet hub:** if you make a Windows computer your outlet hub, it keeps a copy of open orders and tables (no guest contact details) so tills keep working together when the internet drops.
 
+### Usage analytics in the apps
+
+This is optional and off until you turn it on, on the screen that asks you to read this notice or in Account › Privacy. If you agree, the staff apps (web, Android and Windows) send us:
+
+- **Which screens you open and which actions you take**, such as "an order was sent to the kitchen" or "a setting was saved", with the kind of order or payment but never the amount, what you typed, or a guest's details.
+- **Error reports** when something breaks, with email addresses, phone numbers and other long numbers removed.
+- **For some sessions, a recording of how the screens were used**, with all text, everything typed and every image hidden. PIN pads and approval screens are never recorded, and nothing is recorded on the Android app unless we switch it on for a specific device to fix a problem.
+
+These carry your account's internal id (a code, not your name), the business, your role, its plan and the kind of app, never your name, email or phone number. They go to **PostHog** (PostHog Cloud EU, Frankfurt, in the European Union), which we have set to discard your IP address. We use them to see which parts of {name} work and to fix what breaks, never for advertising, and we don't sell them. Statistics and error reports are kept for {analyticsDays} days and recordings for {recordingDays} days. Nothing is sent while you haven't agreed, while the app is offline, or while our support team is signed in to your account to help you.
+
+You can withdraw in Account › Privacy at any time; the app stops sending and forgets its id on that device. When your account is erased, we also ask PostHog to delete what it holds under your id.
+
+### Service usage statistics about a business
+
+Our servers also count what happens in each business, for example that a business was set up, an order was placed (its channel and type, never its amount), the plan changed or a device was paired. These are usage statistics about a business, not about a person: they carry the business id and never a person's id, name or contact details, so they can't be tied to you. They go to PostHog in the European Union and are kept for {analyticsDays} days. We rely on legitimate use to run and improve the service. Our servers also send PostHog a report when one of their own requests fails, with the route and the error but not the request's contents.
+
 ### Daily summary
 
 If an owner turns it on, the email address or WhatsApp number of each person who gets the daily summary, encrypted, with a record of when they opted in. To send it, and to stop when they reply STOP or are removed.
@@ -56,9 +72,11 @@ The billing contact, legal name, address and GSTIN of a business (encrypted), it
 
 A customer who signs in to a restaurant's online store gets one account that works at every restaurant using {name}: name, email, phone number, profile photo from Google if they sign in with Google, saved delivery addresses, and the orders they placed. To let them order, track orders, reorder and collect points. Accounts are for people aged 18 or older: we ask before an account is used, and refuse and delete an account whose holder is younger.
 
-### This website
+### This website and guest pages
 
-This site counts visits without cookies, fingerprinting or cross-site identifiers (through Plausible, in the European Union), so it shows no cookie banner. The app uses only the cookies needed to keep you signed in.
+This site and the ordering pages guests use count visits with **PostHog** (PostHog Cloud EU, in the European Union). Until you allow more, a visit is counted without cookies, without storing anything on your device and without fingerprinting: we see which pages were opened and which buttons were tapped, never who you are. If you choose Allow, we also keep a random id in your browser's storage so repeat visits count once, and on the ordering pages some visits may be recorded with all text, numbers and amounts hidden. You can change your choice on that device at any time.
+
+On a guest page, this is ours, not the restaurant's: {company} decides it and is responsible for it. Statistics are kept for {analyticsDays} days and recordings for {recordingDays} days. The app uses only the cookies needed to keep you signed in; if you agree to usage analytics, it also keeps a random id in the browser's storage.
 
 ## How long we keep it
 
@@ -72,7 +90,7 @@ We use these services to run {name}. Each handles personal data only for us, und
 
 {subprocessorSummary}
 
-Some of these services are outside India (mostly in the United States). Indian law allows this unless the Government restricts a country, and none is restricted. We plan to keep the database, backups and logs in India. We disclose personal data to the authorities only when the law requires it.
+Some of these services are outside India: most of them in the United States, and PostHog in the European Union. Indian law allows this unless the Government restricts a country, and none of these is restricted. We plan to keep the database, backups and logs in India. We disclose personal data to the authorities only when the law requires it.
 
 ## How we protect it
 
@@ -85,7 +103,7 @@ You can:
 - **See what we hold and who we shared it with.** Account › Privacy › Export (staff) or Account › Export (storefront customers).
 - **Correct or update it.** In your account, or by writing to the Grievance Officer.
 - **Delete your account.** In your account. It is erased 30 days after you ask, and you can cancel until then. Staff who own an active business close or hand it over first. Some records stay as the law requires (GST invoices, and the audit log for at least a year), with your name removed where we can.
-- **Withdraw a consent** you gave (product email, usage analytics, the assistant) as easily as you gave it, in Account › Privacy. Withdrawing doesn't affect what was done before.
+- **Withdraw a consent** you gave (product email, usage analytics, the assistant) as easily as you gave it, in Account › Privacy. Withdrawing doesn't affect what was done before. A website or guest page visitor changes their choice on the page.
 - **Name someone** to exercise these rights for you if you die or cannot act.
 - **Complain.** Write to the Grievance Officer first. If you are not satisfied with our answer, you can complain to the Data Protection Board of India.
 
@@ -109,7 +127,8 @@ When this notice changes we update the date and version at the top. Staff are as
 
 **Version history**
 
-- **{noticeVersion}** (17 October 2026): rewritten in the DPDP Rules' notice form; two parts; apps and devices, retention, sub-processors, the assistant's provider, the Grievance Officer and the Data Protection Board added.
+- **{noticeVersion}** (takes effect 22 November 2026): usage analytics in the apps (optional), service usage statistics about a business, error reports, and PostHog in place of Plausible for this website and guest pages.
+- **2.0** (17 October 2026): rewritten in the DPDP Rules' notice form; two parts; apps and devices, retention, sub-processors, the assistant's provider, the Grievance Officer and the Data Protection Board added.
 - **1.0**: the earlier short draft.
 
 ## Languages
