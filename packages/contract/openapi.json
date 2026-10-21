@@ -13211,6 +13211,44 @@
         ],
         "type": "object"
       },
+      "CustomerPlaceDto": {
+        "properties": {
+          "id": {
+            "description": "The business id.",
+            "type": "string"
+          },
+          "lastOrderAt": {
+            "description": "The guest's most recent order there.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "logo": {
+            "description": "Logo URL, or null.",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orderCount": {
+            "description": "How many orders the guest placed there.",
+            "type": "number"
+          },
+          "slug": {
+            "description": "The guest page slug (`/<slug>` on the guest host).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "logo",
+          "lastOrderAt",
+          "orderCount"
+        ],
+        "type": "object"
+      },
       "CustomerPlaceOrderDto": {
         "properties": {
           "customerName": {
@@ -13277,6 +13315,20 @@
           "customerName",
           "customerPhone",
           "items"
+        ],
+        "type": "object"
+      },
+      "CustomerPlacesResponseDto": {
+        "properties": {
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerPlaceDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "places"
         ],
         "type": "object"
       },
@@ -68719,6 +68771,22 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "live",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "business",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -68726,6 +68794,7 @@
             "description": ""
           }
         },
+        "summary": "The account's orders, newest first. `business` (or the older `slug`)\nkeeps one business; `live=1` keeps the orders still moving that this\naccount placed (CX3: the hub and the live-order pill).",
         "tags": [
           "CustomerMe"
         ]
@@ -68749,6 +68818,28 @@
             "description": ""
           }
         },
+        "tags": [
+          "CustomerMe"
+        ]
+      }
+    },
+    "/api/v1/customer-auth/me/places": {
+      "get": {
+        "operationId": "CustomerMeController_places",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerPlacesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The businesses this account ordered from, newest first (CX3, the\ncustomer hub). Only the caller's own per-business rows.",
         "tags": [
           "CustomerMe"
         ]
