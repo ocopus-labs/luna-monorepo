@@ -125,6 +125,34 @@ export function personDeleteConfig(
   };
 }
 
+/**
+ * True when this API has nothing to do with PostHog at all: none of
+ * `POSTHOG_KEY`, `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID` is set
+ * (dev, test, CI, production before go-live). Erasure jobs then complete as
+ * a no-op instead of flagging every erasure as failed.
+ */
+export function postHogFullyOff(env: Env = process.env): boolean {
+  return (
+    !value(env, 'POSTHOG_KEY') &&
+    !value(env, 'POSTHOG_PERSONAL_API_KEY') &&
+    !value(env, 'POSTHOG_PROJECT_ID')
+  );
+}
+
+/**
+ * A boot warning (never a refusal) when PostHog is partly configured, so
+ * staff erasures here would be flagged as failed at PostHog; null otherwise.
+ */
+export function personDeleteWarning(env: Env = process.env): string | null {
+  if (postHogFullyOff(env)) return null;
+  const cfg = personDeleteConfig(env);
+  if (!('error' in cfg)) return null;
+  return (
+    `${cfg.error} Until then every staff erasure here records ` +
+    'user.analytics_erasure_failed (PostHog is partly configured).'
+  );
+}
+
 /** Throws when the product analytics env would break a boot rule. */
 export function assertProductAnalyticsEnv(env: Env = process.env): void {
   assertPersonDeleteEnv(env);

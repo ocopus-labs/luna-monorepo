@@ -12,6 +12,8 @@ import { analyticsJobId } from './product-analytics-job';
 import {
   assertProductAnalyticsEnv,
   personDeleteConfig,
+  personDeleteWarning,
+  postHogFullyOff,
 } from 'src/modules/product-analytics';
 
 /**
@@ -25,6 +27,8 @@ const ENV = {
   POSTHOG_PROJECT_ID: '314295',
   POSTHOG_APP_HOST: 'https://eu.posthog.com',
 };
+/** Capture on, but no person-delete key or project id. */
+const PARTLY = { NODE_ENV: 'production', POSTHOG_KEY: 'phc_fake' };
 const NOW = Date.parse('2026-10-21T12:00:00.000Z');
 
 function response(
@@ -265,8 +269,20 @@ describe('ProductAnalyticsProcessor (PostHog person delete)', () => {
     expect(prisma.platformAuditLog.create).not.toHaveBeenCalled();
   });
 
-  it('unset keys: dead-letters at once with a clear error and an audit row, no network', async () => {
-    const { processor, tx, fetch } = make({ NODE_ENV: 'production' });
+  it('PostHog entirely off here: completes as a no-op, no network, no failure row or flag', async () => {
+    const { processor, prisma, tx, fetch } = make({ NODE_ENV: 'production' });
+
+    await expect(processor.process(job() as never)).resolves.toBeUndefined();
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(tx.platformAuditLog.create).not.toHaveBeenCalled();
+    expect(tx.user.updateMany).not.toHaveBeenCalled();
+    expect(prisma.platformAuditLog.create).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('partly configured (capture on, delete key/project missing): dead-letters at once with a clear error and an audit row, no network', async () => {
+    const { processor, tx, fetch } = make(PARTLY);
 
     const err = await processor
       .process(job() as never)
@@ -284,7 +300,7 @@ describe('ProductAnalyticsProcessor (PostHog person delete)', () => {
   });
 
   it('a failure to write the audit row never hides the job failure', async () => {
-    const { processor, prisma } = make({ NODE_ENV: 'production' });
+    const { processor, prisma } = make(PARTLY);
     prisma.$transaction.mockRejectedValueOnce(new Error('db down'));
     await expect(processor.process(job() as never)).rejects.toBeInstanceOf(
       UnrecoverableError,
@@ -334,6 +350,24 @@ describe('person-delete env (PostHog plan PR 6)', () => {
         appHost: 'https://eu.posthog.com',
       },
     });
+  });
+
+  it('fully off vs partly configured: only the latter warns at boot', () => {
+    expect(postHogFullyOff({})).toBe(true);
+    expect(personDeleteWarning({ NODE_ENV: 'production' })).toBeNull();
+    expect(postHogFullyOff(PARTLY)).toBe(false);
+    expect(personDeleteWarning(PARTLY)).toMatch(
+      /POSTHOG_PERSONAL_API_KEY.*user\.analytics_erasure_failed/,
+    );
+    expect(
+      personDeleteWarning({
+        NODE_ENV: 'production',
+        POSTHOG_PROJECT_ID: '314295',
+      }),
+    ).toMatch(/POSTHOG_PERSONAL_API_KEY/);
+    expect(personDeleteWarning(ENV)).toBeNull();
+    // A warning, never a refusal.
+    expect(() => assertProductAnalyticsEnv(PARTLY)).not.toThrow();
   });
 
   it('boot refuses a key under test, a non-numeric project id or a non-https app host', () => {

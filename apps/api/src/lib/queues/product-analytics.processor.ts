@@ -3,7 +3,10 @@ import { Inject, Logger, Optional } from '@nestjs/common';
 import { DelayedError, Job, UnrecoverableError } from 'bullmq';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { writePlatformAudit } from 'src/lib/billing/platform-audit';
-import { personDeleteConfig } from 'src/modules/product-analytics';
+import {
+  personDeleteConfig,
+  postHogFullyOff,
+} from 'src/modules/product-analytics';
 import {
   ANALYTICS_PERSON_DELETE,
   PRODUCT_ANALYTICS_ATTEMPTS,
@@ -35,6 +38,10 @@ import {
  * `person_profiles: 'never'`) and server events name a business, never a
  * person, so their erasures and business offboarding have nothing to delete
  * here (docs/compliance/posthog.md).
+ *
+ * PostHog entirely off here (no `POSTHOG_KEY`, `POSTHOG_PERSONAL_API_KEY`
+ * or `POSTHOG_PROJECT_ID`): the job completes as a no-op (nothing was ever
+ * sent). Partly configured (e.g. capture on, no delete key): a failure.
  *
  * Retries: 5 attempts with exponential backoff (`queues.module.ts`). A 429
  * waits out `Retry-After` without spending an attempt (capped). A missing
@@ -126,6 +133,17 @@ export class ProductAnalyticsProcessor extends WorkerHost {
       throw new UnrecoverableError(
         'analytics.person_delete without a distinctId',
       );
+    }
+
+    // PostHog not used by this deployment at all: nothing can have been
+    // sent, so there is nothing to delete and nothing has failed. Decided per
+    // job, so rows queued before a later config change are still processed
+    // correctly then.
+    if (postHogFullyOff(this.env)) {
+      this.logger.log(
+        `PostHog not configured here; nothing to delete for user ${distinctId}`,
+      );
+      return;
     }
 
     try {

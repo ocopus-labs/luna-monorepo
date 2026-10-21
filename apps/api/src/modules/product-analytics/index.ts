@@ -18,6 +18,8 @@ export {
   assertProductAnalyticsEnv,
   productAnalyticsConfig,
   personDeleteConfig,
+  personDeleteWarning,
+  postHogFullyOff,
   DEFAULT_POSTHOG_HOST,
   DEFAULT_POSTHOG_APP_HOST,
   type ProductAnalyticsConfig,
