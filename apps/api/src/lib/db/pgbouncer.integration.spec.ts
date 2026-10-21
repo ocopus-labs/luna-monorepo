@@ -234,8 +234,16 @@ dbDescribe('PgBouncer transaction pooling (pos_test)', () => {
 
     it('two instances claiming at once (CronLock lost) never claim a row twice', async () => {
       const fakeQueue = { addBulk: jest.fn(), add: jest.fn() };
-      const a = new OutboxPollerService(prisma, fakeQueue as never);
-      const b = new OutboxPollerService(second, fakeQueue as never);
+      const a = new OutboxPollerService(
+        prisma,
+        fakeQueue as never,
+        fakeQueue as never,
+      );
+      const b = new OutboxPollerService(
+        second,
+        fakeQueue as never,
+        fakeQueue as never,
+      );
       const claim = (p: OutboxPollerService) =>
         (
           p as unknown as {
@@ -272,7 +280,11 @@ dbDescribe('PgBouncer transaction pooling (pos_test)', () => {
         }),
         add: jest.fn(),
       };
-      const poller = new OutboxPollerService(prisma, fakeQueue as never);
+      const poller = new OutboxPollerService(
+        prisma,
+        fakeQueue as never,
+        fakeQueue as never,
+      );
       await poller.pollOutbox();
       const left = await prisma.outboxEvent.count({
         where: { type, processed: false },

@@ -110,11 +110,20 @@ function fakeOutbox(rows: Row[]) {
     add: jest.fn(() => Promise.resolve({})),
     addBulk: jest.fn(() => Promise.resolve([])),
   };
-  const service = new OutboxPollerService(prisma as any, queue as any);
+  const analyticsQueue = {
+    add: jest.fn(() => Promise.resolve({})),
+    addBulk: jest.fn(() => Promise.resolve([])),
+  };
+  const service = new OutboxPollerService(
+    prisma as never,
+    queue as never,
+    analyticsQueue as never,
+  );
   return {
     service,
     prisma,
     queue,
+    analyticsQueue,
     table,
     advance: (ms: number) => (clock += ms),
     now: () => clock,
@@ -228,6 +237,83 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
     expect(table[0].processed).toBe(true);
   });
 
+  it('routes analytics.* to the product-analytics queue with a per-person job id; order rows are unchanged', async () => {
+    const { service, queue, analyticsQueue, table } = fakeOutbox([
+      {
+        id: 'e1',
+        type: 'order.created',
+        payload: { businessId: 'b1', orderId: 'o1' },
+        created_at: new Date('2026-10-21T10:00:00.000Z'),
+      },
+      {
+        id: 'e2',
+        type: 'analytics.person_delete',
+        payload: { distinctId: 'user-1' },
+        created_at: new Date('2026-10-21T10:00:01.000Z'),
+      },
+    ]);
+
+    await service.pollOutbox();
+
+    expect(queue.addBulk).toHaveBeenCalledTimes(1);
+    expect(queue.addBulk).toHaveBeenCalledWith([
+      {
+        name: 'order.created',
+        data: {
+          businessId: 'b1',
+          orderId: 'o1',
+          type: 'order.created',
+          occurredAt: '2026-10-21T10:00:00.000Z',
+        },
+        opts: { jobId: 'order.created-o1' },
+      },
+    ]);
+    expect(analyticsQueue.addBulk).toHaveBeenCalledTimes(1);
+    expect(analyticsQueue.addBulk).toHaveBeenCalledWith([
+      {
+        name: 'analytics.person_delete',
+        data: {
+          distinctId: 'user-1',
+          type: 'analytics.person_delete',
+          occurredAt: '2026-10-21T10:00:01.000Z',
+        },
+        opts: { jobId: 'analytics.person_delete-user-1' },
+      },
+    ]);
+    expect(table.every((r) => r.processed)).toBe(true);
+  });
+
+  it('an analytics queue outage backs off only the analytics row; the order row is still processed', async () => {
+    const { service, queue, analyticsQueue, table } = fakeOutbox([
+      {
+        id: 'e1',
+        type: 'analytics.person_delete',
+        payload: { distinctId: 'user-1' },
+      },
+      { id: 'e2', type: 'order.created', payload: { orderId: 'o1' } },
+    ]);
+    analyticsQueue.addBulk.mockRejectedValueOnce(new Error('redis down'));
+    analyticsQueue.add.mockRejectedValueOnce(new Error('redis down'));
+
+    await service.pollOutbox();
+
+    expect(queue.addBulk).toHaveBeenCalledTimes(1);
+    expect(table[1].processed).toBe(true);
+    const failed = table[0];
+    expect(failed.processed).toBe(false);
+    expect(failed.attempts).toBe(1);
+    expect(failed.lastError).toBe('redis down');
+  });
+
+  it('an order-only batch never touches the analytics queue', async () => {
+    const { service, analyticsQueue } = fakeOutbox([
+      { id: 'e1', type: 'order.created', payload: { orderId: 'o1' } },
+    ]);
+    await service.pollOutbox();
+    expect(analyticsQueue.addBulk).not.toHaveBeenCalled();
+    expect(analyticsQueue.add).not.toHaveBeenCalled();
+  });
+
   it('when addBulk fails, adds row by row: a poison row backs off, the newer rows behind it are processed', async () => {
     const { service, queue, table, now } = fakeOutbox([
       { id: 'poison', type: 'order.created', payload: { orderId: 'p' } },
@@ -316,7 +402,7 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
   });
 
   it('a row whose enqueue hangs past the lease may be enqueued twice, never lost', async () => {
-    const { service, queue, table, advance } = fakeOutbox([
+    const { service, queue, analyticsQueue, table, advance } = fakeOutbox([
       { id: 'e1', type: 'order.created', payload: { orderId: 'o1' } },
     ]);
     let releaseFirst!: () => void;
@@ -332,6 +418,7 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
     const other = new OutboxPollerService(
       (service as any).prisma,
       queue as any,
+      analyticsQueue as never,
     );
     await other.pollOutbox();
     releaseFirst();

@@ -66,7 +66,14 @@
     "web#build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "!**/*.test.ts", "!.env*", ".env.example"],
-      "outputs": ["build/**", ".svelte-kit/output/**"]
+      "outputs": ["build/**", ".svelte-kit/output/**"],
+      "env": ["POSTHOG_SOURCEMAPS"],
+      "passThroughEnv": [
+        "GIT_SHA",
+        "POSTHOG_CLI_API_KEY",
+        "POSTHOG_CLI_PROJECT_ID",
+        "POSTHOG_CLI_HOST"
+      ]
     },
     "build:spa": {
       "dependsOn": ["^build"],
@@ -88,9 +95,16 @@
         "PUBLIC_POSTHOG_KEY",
         "PUBLIC_POSTHOG_HOST",
         "PUBLIC_POSTHOG_UI_HOST",
-        "PUBLIC_POSTHOG_REPLAY_SAMPLE"
+        "PUBLIC_POSTHOG_REPLAY_SAMPLE",
+        "POSTHOG_SOURCEMAPS"
       ],
-      "passThroughEnv": ["GIT_SHA", "KIT_OUT_DIR"]
+      "passThroughEnv": [
+        "GIT_SHA",
+        "KIT_OUT_DIR",
+        "POSTHOG_CLI_API_KEY",
+        "POSTHOG_CLI_PROJECT_ID",
+        "POSTHOG_CLI_HOST"
+      ]
     },
     "desktop#desktop:build": {
       "dependsOn": ["web#build:spa"],

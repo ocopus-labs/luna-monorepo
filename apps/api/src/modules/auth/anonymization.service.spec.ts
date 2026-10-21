@@ -53,6 +53,7 @@ function erasureDefaults<T extends object>(tx: T) {
     businessUser: { updateMany: counted() },
     franchiseUser: { updateMany: counted() },
     notificationLog: { updateMany: counted() },
+    outboxEvent: { create: jest.fn().mockResolvedValue({}) },
     ...tx,
     user: {
       count: jest.fn().mockResolvedValue(0),
@@ -708,6 +709,36 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
     expect(texts[1]).not.toContain('updated_at');
     expect(texts[2]).toContain('UPDATE "tables"');
     expect(tx.order.findMany).not.toHaveBeenCalled();
+  });
+
+  it('queues the PostHog person delete as an outbox row inside the erasure transaction (PostHog plan PR 6)', async () => {
+    const tx = makeTx([]);
+    await run(tx);
+    expect(tx.outboxEvent.create).toHaveBeenCalledTimes(1);
+    expect(tx.outboxEvent.create).toHaveBeenCalledWith({
+      data: {
+        type: 'analytics.person_delete',
+        payload: { distinctId: 'u-1' },
+      },
+    });
+    // Written before the erasure's own audit row, in the same transaction.
+    expect(tx.outboxEvent.create.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.platformAuditLog.create.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('an erasure refused inside the transaction writes no outbox row', async () => {
+    const tx = makeTx([]);
+    // Ownership gained since the cron's check: refused, rolled back.
+    tx.restaurant.findMany = jest.fn((args: { where: { status?: unknown } }) =>
+      Promise.resolve(
+        args.where.status === 'deleted'
+          ? []
+          : [{ id: 'r-9', name: 'Owned', slug: 'owned' }],
+      ),
+    ) as never;
+    await expect(run(tx)).rejects.toThrow('owns a business');
+    expect(tx.outboxEvent.create).not.toHaveBeenCalled();
   });
 
   it('drops their device PIN registrations and their name from issued offline grants (OFF-02b)', async () => {

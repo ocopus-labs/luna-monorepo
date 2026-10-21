@@ -17,6 +17,9 @@ export { ProductAnalyticsListeners } from './product-analytics.listeners';
 export {
   assertProductAnalyticsEnv,
   productAnalyticsConfig,
+  personDeleteConfig,
   DEFAULT_POSTHOG_HOST,
+  DEFAULT_POSTHOG_APP_HOST,
   type ProductAnalyticsConfig,
+  type PersonDeleteConfig,
 } from './config/product-analytics.config';

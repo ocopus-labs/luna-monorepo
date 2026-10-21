@@ -5,6 +5,7 @@ import { Queue } from 'bullmq';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CronLock } from 'src/lib/locks';
 import { orderEventJobId } from './order-event-job';
+import { analyticsJobId } from './product-analytics-job';
 
 /** Rows claimed per batch. */
 export const OUTBOX_BATCH_SIZE = 100;
@@ -43,7 +44,9 @@ export function outboxBackoffMs(attempts: number): number {
 
 /**
  * Polls the OutboxEvent table for unprocessed events and enqueues them to the
- * appropriate BullMQ queue (every 15 s).
+ * appropriate BullMQ queue (every 15 s): `order.*` → `order-events`,
+ * `analytics.*` → `product-analytics` (a staff erasure's PostHog person
+ * delete, PostHog plan PR 6); any other type is marked processed as is.
  *
  * This guarantees at-least-once delivery: events written inside a DB
  * transaction are picked up even if the process crashed before enqueuing
@@ -58,6 +61,8 @@ export class OutboxPollerService {
   constructor(
     private readonly prisma: PrismaService,
     @InjectQueue('order-events') private readonly orderEventsQueue: Queue,
+    @InjectQueue('product-analytics')
+    private readonly productAnalyticsQueue: Queue,
   ) {}
 
   /**
@@ -168,30 +173,43 @@ export class OutboxPollerService {
     events: OutboxRow[],
   ): Promise<{ done: number; failed: number }> {
     const jobs = events.map((event) => ({ event, job: toJob(event) }));
-    const queued = jobs.filter((j) => j.job !== null);
     const done: string[] = jobs
       .filter((j) => j.job === null)
       .map((j) => j.event.id);
     const failures: Array<{ event: OutboxRow; err: unknown }> = [];
 
-    let bulkOk = false;
-    if (queued.length > 0) {
+    // One addBulk per queue, so a Redis error on one queue's batch never
+    // holds back the other's.
+    for (const target of QUEUE_TARGETS) {
+      const queued = jobs.filter(
+        (j): j is { event: OutboxRow; job: OutboxJob } =>
+          j.job !== null && j.job.queue === target,
+      );
+      if (queued.length === 0) continue;
+      const queue = this.queueFor(target);
+      let bulkOk = false;
       try {
-        await this.orderEventsQueue.addBulk(queued.map((j) => j.job));
+        await queue.addBulk(
+          queued.map(({ job }) => ({
+            name: job.name,
+            data: job.data,
+            ...(job.opts ? { opts: job.opts } : {}),
+          })),
+        );
         bulkOk = true;
       } catch {
         // Fall through: find the row(s) that fail on their own.
       }
-    }
-    if (bulkOk) {
-      done.push(...queued.map((j) => j.event.id));
-    } else {
-      for (const { event, job } of queued) {
-        try {
-          await this.orderEventsQueue.add(job.name, job.data, job.opts);
-          done.push(event.id);
-        } catch (err) {
-          failures.push({ event, err });
+      if (bulkOk) {
+        done.push(...queued.map((j) => j.event.id));
+      } else {
+        for (const { event, job } of queued) {
+          try {
+            await queue.add(job.name, job.data, job.opts);
+            done.push(event.id);
+          } catch (err) {
+            failures.push({ event, err });
+          }
         }
       }
     }
@@ -225,6 +243,12 @@ export class OutboxPollerService {
     return { done: done.length, failed: failures.length };
   }
 
+  private queueFor(target: QueueTarget): Queue {
+    return target === 'order-events'
+      ? this.orderEventsQueue
+      : this.productAnalyticsQueue;
+  }
+
   private async recordFailure(event: OutboxRow, err: unknown): Promise<void> {
     const attempts = Number(event.attempts ?? 0) + 1;
     const message = (
@@ -253,7 +277,11 @@ export class OutboxPollerService {
   }
 }
 
+const QUEUE_TARGETS = ['order-events', 'product-analytics'] as const;
+type QueueTarget = (typeof QUEUE_TARGETS)[number];
+
 interface OutboxJob {
+  queue: QueueTarget;
   name: string;
   data: Record<string, unknown>;
   opts?: { jobId: string };
@@ -261,10 +289,12 @@ interface OutboxJob {
 
 /** The BullMQ job for a row, or null when the row has no queue (done as is). */
 function toJob(event: OutboxRow): OutboxJob | null {
+  if (event.type.startsWith('analytics.')) return toAnalyticsJob(event);
   if (!event.type.startsWith('order.')) return null;
   const payload = (event.payload ?? {}) as Record<string, unknown>;
   const orderId = payload.orderId as string | undefined;
   return {
+    queue: 'order-events',
     name: event.type,
     data: {
       ...payload,
@@ -276,6 +306,28 @@ function toJob(event: OutboxRow): OutboxJob | null {
     },
     ...(orderId
       ? { opts: { jobId: orderEventJobId(event.type, orderId) } }
+      : {}),
+  };
+}
+
+/**
+ * A `product-analytics` job: one per person (`analyticsJobId`), so an
+ * at-least-once re-enqueue is a no-op while the first job is kept.
+ */
+function toAnalyticsJob(event: OutboxRow): OutboxJob {
+  const payload = (event.payload ?? {}) as Record<string, unknown>;
+  const distinctId =
+    typeof payload.distinctId === 'string' ? payload.distinctId : undefined;
+  return {
+    queue: 'product-analytics',
+    name: event.type,
+    data: {
+      ...payload,
+      type: event.type,
+      occurredAt: toIso(event.created_at),
+    },
+    ...(distinctId
+      ? { opts: { jobId: analyticsJobId(event.type, distinctId) } }
       : {}),
   };
 }

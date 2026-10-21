@@ -63,6 +63,10 @@ export default defineConfig({
     precacheScope(),
   ],
   define,
+  // Source maps only for the PostHog upload (PostHog plan PR 6): `hidden`
+  // (no sourceMappingURL in the shipped JS), uploaded and then deleted by
+  // `scripts/sourcemaps.mjs`, which also fails the build if any is left.
+  build: { sourcemap: process.env.POSTHOG_SOURCEMAPS === 'upload' ? 'hidden' : false },
   // The app builds (APK cold start): no `<link rel=modulepreload>` per
   // dependency of each lazily loaded route. Vite's helper built one link per
   // file (about 300 for the till) on the main thread, ~0.2 s on the tablet,

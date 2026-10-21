@@ -7,6 +7,11 @@ import { NotificationsProcessor } from './notifications.processor';
 import { SmsProcessor } from './sms.processor';
 import { PushProcessor } from './push.processor';
 import { OutboxPollerService } from './outbox-poller.service';
+import { ProductAnalyticsProcessor } from './product-analytics.processor';
+import {
+  PRODUCT_ANALYTICS_ATTEMPTS,
+  PRODUCT_ANALYTICS_BACKOFF_MS,
+} from './product-analytics-job';
 import {
   ORDER_EVENTS_KEEP_COMPLETED,
   ORDER_EVENTS_KEEP_FAILED,
@@ -70,6 +75,20 @@ import { NotificationConfigService } from 'src/modules/notification/config/notif
           removeOnFail: 500,
         },
       },
+      {
+        // PostHog person deletes after a staff erasure (PostHog plan PR 6).
+        name: 'product-analytics',
+        defaultJobOptions: {
+          attempts: PRODUCT_ANALYTICS_ATTEMPTS,
+          backoff: { type: 'exponential', delay: PRODUCT_ANALYTICS_BACKOFF_MS },
+          // Kept a day: the dedupe window for the poller's re-enqueue.
+          removeOnComplete: { age: 24 * 60 * 60, count: 1_000 },
+          // A failed job is recorded in the platform audit log; removing it
+          // frees its job id so the outbox row can be re-queued
+          // (docs/compliance/posthog.md).
+          removeOnFail: true,
+        },
+      },
     ),
     PrismaModule,
     MailModule,
@@ -84,6 +103,7 @@ import { NotificationConfigService } from 'src/modules/notification/config/notif
     SmsProcessor,
     PushProcessor,
     OutboxPollerService,
+    ProductAnalyticsProcessor,
     NotificationConfigService,
     TwilioSmsProvider,
     FirebasePushProvider,

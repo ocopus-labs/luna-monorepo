@@ -85,6 +85,7 @@ describe('order-events job id (load-benchmark bug #2)', () => {
     await new OutboxPollerService(
       prisma as never,
       pollerQueue as never,
+      pollerQueue as never,
     ).pollOutbox();
 
     const listenerCall = listenerQueue.add.mock.calls[0] as unknown[];

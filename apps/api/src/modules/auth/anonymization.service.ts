@@ -25,6 +25,8 @@ import {
 } from 'src/lib/common/upload';
 import { primaryFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
 import { TenantContext } from 'src/lib/tenant';
+// The constants file, not the queues barrel (which pulls in every processor).
+import { ANALYTICS_PERSON_DELETE } from 'src/lib/queues/product-analytics-job';
 
 /** Days between a deletion request and anonymisation (`RETENTION.accountDeletionDays`). */
 export const DELETION_GRACE_PERIOD_DAYS = RETENTION.accountDeletionDays;
@@ -393,6 +395,20 @@ export class AnonymizationService {
         { subjectKind: 'staff', subjectId: userId, kind: 'erasure' },
         { status: 'completed', resolution: 'fulfilled' },
       );
+
+      // 6. Product analytics (PostHog plan PR 6): the staff app identified
+      // them by their user id, so PostHog holds a person and events under
+      // it. The delete is an HTTP call, so it can't run here: this row, in
+      // the same transaction, makes the outbox poller queue it once the
+      // erasure commits (`ProductAnalyticsProcessor`), and a rolled-back
+      // erasure leaves no row. Written even if they never consented (the
+      // job then finds no person): consent may have been given and withdrawn.
+      await tx.outboxEvent.create({
+        data: {
+          type: ANALYTICS_PERSON_DELETE,
+          payload: { distinctId: userId },
+        },
+      });
 
       // The erasure itself, PII-free (platform-admin brief §8).
       await writePlatformAudit(tx, {
