@@ -6775,6 +6775,11 @@
             },
             "type": "array"
           },
+          "flags": {
+            "additionalProperties": true,
+            "description": "The caller's product flags here (PostHog plan §1.6): every key of\n`PRODUCT_FLAGS` (`@ocopus/domain`), evaluated on the API from locally\nheld definitions, else its default. Rollout switches only, never a\npermission: gate on `capabilities`. Clients read them through\n`productFlagsFrom`, which drops unknown keys.",
+            "type": "object"
+          },
           "franchiseAccess": {
             "description": "True when access comes from a franchise membership (BE-35).",
             "type": "boolean"
@@ -11378,8 +11383,8 @@
               "stripe",
               "wallet",
               "cash",
-              "net_banking",
-              "aggregator"
+              "aggregator",
+              "net_banking"
             ],
             "type": "string"
           },
@@ -25244,8 +25249,8 @@
               "stripe",
               "wallet",
               "cash",
-              "net_banking",
-              "aggregator"
+              "aggregator",
+              "net_banking"
             ],
             "type": "string"
           },
@@ -26873,8 +26878,8 @@
               "stripe",
               "wallet",
               "cash",
-              "net_banking",
-              "aggregator"
+              "aggregator",
+              "net_banking"
             ],
             "type": "string"
           },
@@ -32411,8 +32416,8 @@
               "stripe",
               "wallet",
               "cash",
-              "net_banking",
-              "aggregator"
+              "aggregator",
+              "net_banking"
             ],
             "type": "string"
           },
@@ -61876,8 +61881,8 @@
                 "stripe",
                 "wallet",
                 "cash",
-                "net_banking",
-                "aggregator"
+                "aggregator",
+                "net_banking"
               ],
               "type": "string"
             }
@@ -62028,8 +62033,8 @@
                 "stripe",
                 "wallet",
                 "cash",
-                "net_banking",
-                "aggregator"
+                "aggregator",
+                "net_banking"
               ],
               "type": "string"
             }

@@ -17,6 +17,11 @@ import {
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
 import { emitSettingsChanged } from 'src/lib/events/settings.events';
+import {
+  BUSINESS_CREATED_EVENT,
+  BusinessCreatedEvent,
+  emitUsageEvent,
+} from 'src/lib/events/usage.events';
 import { normaliseBusinessHoursInput } from 'src/lib/common/utils/business-hours.util';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
@@ -339,6 +344,12 @@ export class BusinessService {
       `Business created: ${business.name} (${business.id}) by user ${ownerId}`,
     );
     await this.cacheManager.del(accessCacheKeys.userBusinesses(ownerId));
+    // After commit: business-level usage statistics (PostHog plan §1.7).
+    emitUsageEvent(
+      this.eventEmitter,
+      BUSINESS_CREATED_EVENT,
+      new BusinessCreatedEvent(business.id, business.type),
+    );
     return business;
   }
 

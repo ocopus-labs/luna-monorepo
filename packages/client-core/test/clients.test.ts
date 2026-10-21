@@ -257,6 +257,16 @@ describe('business context (§3)', () => {
     ).toBe('FREE');
   });
 
+  it('product flags: catalog keys only, defaults when absent or of the wrong kind', () => {
+    expect(parseBusinessContext(raw).flags).toEqual({ replay_android: false });
+    expect(
+      parseBusinessContext({ ...raw, flags: { replay_android: true, unknown_flag: true } }).flags,
+    ).toEqual({ replay_android: true });
+    expect(parseBusinessContext({ ...raw, flags: { replay_android: 'yes' } }).flags).toEqual({
+      replay_android: false,
+    });
+  });
+
   it('FY start: the stored month, else April in India and January elsewhere', () => {
     const fy = (b: Record<string, unknown>) =>
       parseBusinessContext({ ...raw, business: { ...business, ...b } } as typeof raw).business.fyStartMonth;

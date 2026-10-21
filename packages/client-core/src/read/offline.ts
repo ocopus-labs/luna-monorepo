@@ -1,4 +1,4 @@
-import type { StaffLanguage } from '@ocopus/domain/browser';
+import { productFlagsFrom, type ProductFlagValues, type StaffLanguage } from '@ocopus/domain/browser';
 import type { UiCapabilityId, UiCapabilitySet, CapabilityReason } from '@ocopus/domain/browser';
 import type { BusinessContext, BusinessPlanSummary } from '../business/context';
 import { assertPersistable } from '../query/classes';
@@ -173,6 +173,8 @@ export interface PersistedContext {
     readonly planName: string;
     readonly status: string;
   };
+  /** Product flags (PostHog plan §1.6); absent in older snapshots (defaults). */
+  readonly flags?: ProductFlagValues;
 }
 
 /** The business context as a device may store it. */
@@ -213,6 +215,8 @@ export function toPersistedContext(context: BusinessContext): PersistedContext {
       planName: context.billing.planName,
       status: context.billing.status,
     },
+    // Catalog keys only, so an offline start keeps the rollout it had.
+    flags: productFlagsFrom(context.flags),
   };
 }
 
@@ -252,6 +256,7 @@ export function fromPersistedContext(p: PersistedContext): BusinessContext {
       planFeatures: p.subscription.planFeatures,
     },
     billing,
+    flags: productFlagsFrom(p.flags),
   };
 }
 

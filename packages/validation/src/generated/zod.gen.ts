@@ -6325,8 +6325,8 @@ export const zCreatePaymentDto = z.object({
         'stripe',
         'wallet',
         'cash',
-        'net_banking',
-        'aggregator'
+        'aggregator',
+        'net_banking'
     ]),
     orderId: z.string(),
     split: zBillSplitDto.optional(),
@@ -6349,8 +6349,8 @@ export const zPaymentDto = z.object({
         'stripe',
         'wallet',
         'cash',
-        'net_banking',
-        'aggregator'
+        'aggregator',
+        'net_banking'
     ]),
     orderId: z.string(),
     orderNumber: z.string(),
@@ -7474,8 +7474,8 @@ export const zProcessRefundDto = z.object({
         'stripe',
         'wallet',
         'cash',
-        'net_banking',
-        'aggregator'
+        'aggregator',
+        'net_banking'
     ]),
     restock: z.array(zRefundRestockLineDto).max(200).optional()
 });
@@ -8634,8 +8634,8 @@ export const zSplitPaymentItemDto = z.object({
         'stripe',
         'wallet',
         'cash',
-        'net_banking',
-        'aggregator'
+        'aggregator',
+        'net_banking'
     ]),
     transactionReference: z.string().max(255).optional()
 });
@@ -10224,6 +10224,7 @@ export const zBusinessContextResponseDto = z.object({
     business: zBusinessDto,
     capabilities: zUiCapabilitiesResponseDto.optional(),
     effectivePermissions: z.array(z.string()),
+    flags: z.record(z.string(), z.unknown()).optional(),
     franchiseAccess: z.boolean(),
     impersonation: zImpersonationStateDto.nullish(),
     userRole: z.string()
@@ -15599,8 +15600,8 @@ export const zPaymentControllerGetPaymentsQuery = z.object({
         'stripe',
         'wallet',
         'cash',
-        'net_banking',
-        'aggregator'
+        'aggregator',
+        'net_banking'
     ]).optional(),
     status: z.enum([
         'pending',
@@ -15640,8 +15641,8 @@ export const zPaymentControllerExportPaymentsQuery = z.object({
         'stripe',
         'wallet',
         'cash',
-        'net_banking',
-        'aggregator'
+        'aggregator',
+        'net_banking'
     ]).optional(),
     status: z.enum([
         'pending',

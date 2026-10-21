@@ -27,6 +27,10 @@ import {
 } from 'src/lib/common';
 import { BusinessService } from './business.service';
 import { BusinessController } from './business.controller';
+import {
+  ProductAnalyticsService,
+  ProductFlagsService,
+} from 'src/modules/product-analytics';
 
 /**
  * The business list and context the web shell is built from (PRD 00 §3):
@@ -503,5 +507,76 @@ describe('loadImpersonationState', () => {
     };
     expect(await loadImpersonationState(prisma as never, undefined)).toBeNull();
     expect(prisma.impersonationSession.findUnique).not.toHaveBeenCalled();
+  });
+});
+
+describe('BusinessController.getContext — product flags (PostHog plan §1.6)', () => {
+  const session = {
+    user: { id: 'u-1', email: 'x@y.z' },
+    session: { id: 'sess-1' },
+  } as never;
+  const cafe = () => ({ ...biz('a'), type: 'cafe' }) as Biz;
+
+  function withFlags(forUser: jest.Mock) {
+    const world = makeWorld({
+      direct: [{ business: cafe(), role: 'manager' }],
+    });
+    const controller = new BusinessController(
+      world.service,
+      world.prisma as never,
+      world.capabilities as never,
+      { forUser } as never,
+    );
+    return { ...world, controller };
+  }
+
+  const prismaCalls = (prisma: Record<string, Record<string, jest.Mock>>) =>
+    Object.values(prisma).reduce(
+      (n, model) =>
+        n + Object.values(model).reduce((m, fn) => m + fn.mock.calls.length, 0),
+      0,
+    );
+
+  it('adds the flags, from what the context already loaded (no extra read)', async () => {
+    const forUser = jest.fn().mockResolvedValue({ replay_android: false });
+    const { controller, prisma } = withFlags(forUser);
+    const res = await controller.getContext('a-slug', session, {} as never);
+    expect(res.flags).toEqual({ replay_android: false });
+    expect(forUser).toHaveBeenCalledWith({
+      userId: 'u-1',
+      businessId: 'a',
+      businessType: 'cafe',
+      planTier: 'free',
+      role: 'manager',
+    });
+
+    // The same request without the flags service reads exactly as much.
+    const plain = makeWorld({
+      direct: [{ business: cafe(), role: 'manager' }],
+    });
+    const without = await plain.controller.getContext(
+      'a-slug',
+      session,
+      {} as never,
+    );
+    expect(without.flags).toBeUndefined();
+    expect(prismaCalls(prisma as never)).toBe(
+      prismaCalls(plain.prisma as never),
+    );
+  });
+
+  it('gives the defaults with analytics off (the real services)', async () => {
+    const flags = new ProductFlagsService(new ProductAnalyticsService());
+    const world = makeWorld({
+      direct: [{ business: biz('a'), role: 'restaurant_owner' }],
+    });
+    const controller = new BusinessController(
+      world.service,
+      world.prisma as never,
+      world.capabilities as never,
+      flags,
+    );
+    const res = await controller.getContext('a-slug', session, {} as never);
+    expect(res.flags).toEqual({ replay_android: false });
   });
 });

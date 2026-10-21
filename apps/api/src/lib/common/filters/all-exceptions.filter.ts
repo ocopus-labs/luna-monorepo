@@ -7,10 +7,19 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Response } from 'express';
+import { serverErrorReport, type ServerErrorSink } from './server-error-report';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger('ExceptionFilter');
+
+  /**
+   * `sink` (optional, PostHog plan §1.7): gets a scrubbed report of every
+   * 5xx (`serverErrorReport`: no body, params, query, headers or user). It
+   * returns at once and its failures are swallowed, so a reporting problem
+   * never changes the response.
+   */
+  constructor(private readonly sink?: ServerErrorSink) {}
 
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
@@ -59,6 +68,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
         );
       } else {
         this.logger.error(err?.message, err?.stack);
+      }
+      if (this.sink && host.getType() === 'http') {
+        try {
+          this.sink.reportServerError(
+            serverErrorReport(exception, status, ctx.getRequest()),
+          );
+        } catch {
+          // Reporting is best effort; the client still gets its 500.
+        }
       }
     }
 

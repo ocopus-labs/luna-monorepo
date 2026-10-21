@@ -40,7 +40,13 @@ import { writePlatformAudit } from 'src/lib/billing';
 import { isBusinessBlocked, isUniqueViolation } from 'src/lib/common';
 import { primaryFrontendUrl } from 'src/lib/common/utils';
 import { setSocketDeviceResolver } from 'src/lib/common/utils/socket-session.util';
-import { DEVICE_REVOKED_EVENT, DeviceRevokedEvent } from 'src/lib/events';
+import {
+  DEVICE_PAIRED_EVENT,
+  DEVICE_REVOKED_EVENT,
+  DevicePairedEvent,
+  DeviceRevokedEvent,
+  emitUsageEvent,
+} from 'src/lib/events';
 import type {
   CreatePairingCodeDto,
   DeviceDto,
@@ -357,6 +363,12 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       });
       return { device, business };
     });
+    // After commit: business-level usage statistics (PostHog plan §1.7).
+    emitUsageEvent(
+      this.events,
+      DEVICE_PAIRED_EVENT,
+      new DevicePairedEvent(result.business.id, result.device.kind),
+    );
 
     const [device] = await this.present([result.device]);
     return {

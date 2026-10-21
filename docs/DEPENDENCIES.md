@@ -18,6 +18,11 @@ release, see below); `pnpm audit --prod` clean.
 - **Charts: Apache ECharts** 6 (`echarts`, Apache-2.0, a dependency of `@ocopus/ui`) draws the charts on canvas, in the **EvilCharts SV** (MIT) visual language. Imports are tree-shaken (`echarts/core` + bar, line, grid, tooltip, canvas renderer, in `packages/ui/src/charts/engine/runtime.ts`) and that module is imported dynamically by `EChart.svelte`, so the engine is its own chunk, fetched only when a chart mounts. Replaced the vendored EvilCharts SV / `layerchart` 2.x / `d3-*` / `@humanspeak/svelte-motion` stack on 2026-10-16: on a budget Android tablet one LayerChart bar chart cost 2-3 s of main thread in Svelte proxy work. Notice: `packages/ui/src/charts/NOTICE.md`.
 - **Font: Inter** (`@fontsource-variable/inter`, OFL 1.1), self-hosted.
 
+## Product analytics (PostHog)
+
+- **`posthog-node`** 5.56.2 (MIT; pulls `@posthog/core` and `@posthog/types`, both MIT), a dependency of `apps/api`, pinned exactly. Server only, never shipped to a device, so it needs no entry in `THIRD_PARTY_NOTICES.md`. Imported only under `apps/api/src/modules/product-analytics/**` (ESLint `no-restricted-imports`). Off unless `POSTHOG_KEY` is set (no client, no timers); see `apps/api/.env.example` and the PostHog plan PR 2. Its optional peers `rxjs` and `@opentelemetry/api` resolve to the copies already in the graph.
+- When bumping it, re-check against the installed types that the options `ProductAnalyticsService` passes still exist (`flushAt`, `flushInterval`, `maxQueueSize`, `requestTimeout`, `fetchRetryCount`, `disableGeoip`, `secretKey`, `featureFlagsPollingInterval`, `strictLocalEvaluation`, `enableLocalEvaluation`) and that `getAllFlags` still fetches definitions when none are loaded (why the service checks `isLocalEvaluationReady()` first: a request must never wait on that fetch).
+
 ## Security overrides
 
 Pinned in `pnpm-workspace.yaml` under `overrides`. Each one exists only

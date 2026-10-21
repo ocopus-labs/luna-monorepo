@@ -10,7 +10,9 @@ import {
   planFeaturesForTier,
   planSlugToTier,
   resolveBusinessPalette,
+  productFlagsFrom,
   type BusinessPalette,
+  type ProductFlagValues,
   type FeatureTier,
   type UiCapabilitySet,
 } from '@ocopus/domain/browser';
@@ -105,6 +107,13 @@ export interface BusinessContext {
   readonly tier: FeatureTier;
   /** Feature grace is read-only while `featureGraceExpiresAt` is in the future. */
   readonly graceActive: boolean;
+  /**
+   * Product flags (PostHog plan §1.6), evaluated on the API: every catalog
+   * key, defaults where the API sent none. Rollout switches only, never a
+   * permission (gate on capabilities). Optional: older stored contexts and
+   * hand-built fixtures lack it; read through `$lib/flags` `flag()`.
+   */
+  readonly flags?: ProductFlagValues;
 }
 
 /** §3.2 outcomes other than OK, each with its own screen. */
@@ -195,6 +204,7 @@ export function parseBusinessContext(
     billing: raw.billing,
     tier,
     graceActive: Number.isFinite(grace) && grace > now.getTime(),
+    flags: productFlagsFrom(raw.flags),
   };
 }
 
