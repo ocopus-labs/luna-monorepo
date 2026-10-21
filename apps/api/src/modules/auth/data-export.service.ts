@@ -14,7 +14,11 @@ import {
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import type { DataExportJob } from '@prisma/client';
-import { DATA_EXPORT_LINK_HOURS, SUBPROCESSORS } from '@ocopus/domain';
+import {
+  DATA_EXPORT_LINK_HOURS,
+  RETENTION,
+  SUBPROCESSORS,
+} from '@ocopus/domain';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { openBillingField, writePlatformAudit } from 'src/lib/billing';
 import { generateCsv } from 'src/lib/common/utils/csv.util';
@@ -867,6 +871,10 @@ export class DataExportService implements OnModuleDestroy {
         count: platformActions.length,
         records: platformActions,
       },
+      // Product analytics (PostHog plan PR 6). Nothing is fetched from
+      // PostHog: this says where it is and under which id, so a request for
+      // it can be answered (Account › Privacy controls the consent).
+      analytics: analyticsSection(userId),
       // DPDP s.11(1)(b): the processors we share account data with.
       sharedWith: SUBPROCESSORS.filter(
         (p) => p.engagement === 'ours' && p.status !== 'standby',
@@ -879,6 +887,29 @@ export class DataExportService implements OnModuleDestroy {
       })),
     };
   }
+}
+
+/**
+ * The `analytics` section of a staff export: where usage statistics about
+ * this account go and under which id. No PostHog call: the export stays a
+ * read of our own database, and PostHog's copy is pseudonymous (the user
+ * id, never a name, email or phone).
+ */
+export function analyticsSection(userId: string) {
+  const posthog = SUBPROCESSORS.find((p) => p.id === 'posthog');
+  return {
+    provider: posthog?.name ?? 'PostHog Inc. (PostHog Cloud EU)',
+    region: posthog?.region ?? 'European Union (Frankfurt)',
+    pseudonymousId: userId,
+    collectedWhen:
+      'Only if you agreed to usage statistics (Account › Privacy). Your consent history is in "consents" (kind "analytics").',
+    data: posthog?.data ?? [],
+    retention: {
+      eventsDays: RETENTION.productAnalyticsEventDays,
+      recordingsDays: RETENTION.sessionRecordingDays,
+    },
+    note: 'Statistics are stored at PostHog under the id above, never with your name, email or phone number. Withdrawing consent stops new ones; erasing your account deletes them at PostHog too.',
+  };
 }
 
 /**
@@ -931,6 +962,9 @@ csv/*.csv           The same lists as spreadsheets (open with Excel, Numbers or 
 Left out on purpose: passwords, session tokens, two-step verification secrets,
 API key secrets (names and scopes only) and push notification keys (device
 labels only). IP addresses show the network only (for example 203.0.113.0/24).
+
+"analytics" says where usage statistics about you are kept (PostHog Cloud EU)
+and under which id; "consents" shows when you agreed to or withdrew them.
 
 "sharedWith" lists the service providers we use to run Luna and what each
 receives. Restaurants hold their own records about their guests; ask a

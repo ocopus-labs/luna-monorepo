@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "build": "node scripts/spa-routes.mjs && vite build && node scripts/check-client-bundle.mjs && node scripts/check-lazy-vendors.mjs && node scripts/precache-report.mjs && node scripts/bundle-report.mjs",
+    "build": "node scripts/spa-routes.mjs && vite build && node scripts/check-client-bundle.mjs && node scripts/check-lazy-vendors.mjs && node scripts/precache-report.mjs && node scripts/bundle-report.mjs && node scripts/sourcemaps.mjs",
     "build:spa": "node scripts/build-spa.mjs",
     "check:spa-routes": "node scripts/spa-routes.mjs",
     "preview": "vite preview",

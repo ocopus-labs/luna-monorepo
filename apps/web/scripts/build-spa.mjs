@@ -13,7 +13,9 @@
  * After the build, the client bundle check (no capability manifest in a
  * client asset) and the lazy-vendor check (no posthog-js in a first-render
  * chunk) run over the SPA output too. A `PUBLIC_POSTHOG_KEY` without an
- * absolute https `PUBLIC_POSTHOG_HOST` fails before building.
+ * absolute https `PUBLIC_POSTHOG_HOST` fails before building. Last,
+ * `sourcemaps.mjs` uploads and deletes the maps (`POSTHOG_SOURCEMAPS=upload`)
+ * or checks there are none.
  */
 import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
@@ -75,3 +77,6 @@ run([vite, 'build'], () =>
 run([join(root, 'scripts', 'check-client-bundle.mjs'), out]);
 run([join(root, 'scripts', 'check-lazy-vendors.mjs')]);
 run([join(root, 'scripts', 'bundle-report.mjs')]);
+// Last: source maps (PostHog plan PR 6) are uploaded and deleted, or checked
+// absent; an app shell never embeds one.
+run([join(root, 'scripts', 'sourcemaps.mjs'), '--spa', out]);

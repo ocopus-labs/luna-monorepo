@@ -8,6 +8,9 @@
 //    an API key, an assistant conversation, push addresses, a consent record,
 //    a personal and a shared device and a Cloudinary avatar through the cron.
 // 2. Guest names never land in tenant audit rows (the Prisma extension).
+// 3. (PostHog plan PR 6) The erasure writes its `analytics.person_delete`
+//    outbox row in its own transaction: there after a commit, absent after a
+//    rollback. Nothing here calls PostHog (no poller or processor runs).
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -29,12 +32,19 @@ const d = enabled ? describe : describe.skip;
 
 const DAY = 24 * 60 * 60 * 1000;
 
+/** The PostHog person-delete outbox row(s) of one user (any state). */
+const personDeleteRow = (userId: string) => ({
+  type: 'analytics.person_delete',
+  payload: { path: ['distinctId'], equals: userId },
+});
+
 d('compliance PR-1 on pos_test', () => {
   let prisma: PrismaService;
   const run = randomUUID().slice(0, 8);
   const ownerId = randomUUID();
   const staffId = randomUUID();
   const otherId = randomUUID();
+  const rollbackId = randomUUID();
   const businessId = randomUUID();
   const personalDeviceId = randomUUID();
   const sharedDeviceId = randomUUID();
@@ -74,6 +84,11 @@ d('compliance PR-1 on pos_test', () => {
           deletionRequestedAt: longAgo,
         },
         { id: otherId, email: `other-${run}@example.test`, name: 'Other' },
+        {
+          id: rollbackId,
+          email: `rollback-${run}@example.test`,
+          name: 'Rollback',
+        },
       ],
     });
     await prisma.restaurant.create({
@@ -245,7 +260,10 @@ d('compliance PR-1 on pos_test', () => {
 
   afterAll(async () => {
     if (!prisma) return;
-    const ids = [ownerId, staffId, otherId];
+    const ids = [ownerId, staffId, otherId, rollbackId];
+    for (const id of ids) {
+      await prisma.outboxEvent.deleteMany({ where: personDeleteRow(id) });
+    }
     // platform_audit_logs is append-only (a trigger refuses deletes): the
     // few PII-free rows this run wrote stay in pos_test.
     await prisma.agentToolCall.deleteMany({
@@ -396,6 +414,41 @@ d('compliance PR-1 on pos_test', () => {
     expect(trail.map((t) => t.action)).toContain('user.anonymized');
     // PII-free: no name or email in the platform row.
     expect(JSON.stringify(trail)).not.toMatch(/Asha|example\.test/);
+  });
+
+  it('the committed erasure leaves one PostHog person-delete outbox row; a rolled-back one leaves none (PostHog plan PR 6)', async () => {
+    // Written by the erasure in the test above, committed with it.
+    const rows = await prisma.outboxEvent.findMany({
+      where: personDeleteRow(staffId),
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].payload).toEqual({ distinctId: staffId });
+    expect(rows[0].deadLetteredAt).toBeNull();
+
+    // The same erasure body, rolled back after it ran in full.
+    const anonymization = new AnonymizationService(prisma, cloudinary);
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await (
+          anonymization as unknown as {
+            eraseInTx: (t: typeof tx, id: string) => Promise<unknown>;
+          }
+        ).eraseInTx(tx, rollbackId);
+        expect(
+          await tx.outboxEvent.count({ where: personDeleteRow(rollbackId) }),
+        ).toBe(1);
+        throw new Error('roll back');
+      }),
+    ).rejects.toThrow('roll back');
+
+    expect(
+      await prisma.outboxEvent.count({ where: personDeleteRow(rollbackId) }),
+    ).toBe(0);
+    const untouched = await prisma.user.findUniqueOrThrow({
+      where: { id: rollbackId },
+    });
+    expect(untouched.anonymizedAt).toBeNull();
+    expect(untouched.name).toBe('Rollback');
   });
 
   it('a failing avatar delete is flagged and retried, never only logged', async () => {

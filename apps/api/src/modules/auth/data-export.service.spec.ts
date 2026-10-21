@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import { SUBPROCESSORS } from '@ocopus/domain';
+import { RETENTION, SUBPROCESSORS } from '@ocopus/domain';
 import { createHash } from 'crypto';
 import { decryptField, encryptField } from 'src/lib/crypto';
 import { readZip } from 'src/lib/privacy';
@@ -261,6 +261,30 @@ describe('DataExportService (staff export v2, compliance PR-4)', () => {
       expect(shared.map((s) => s.name)).toEqual(ours.map((p) => p.name));
       // No ciphertext reaches the export.
       expect(JSON.stringify(doc)).not.toMatch(/"v1:[^"]+:[^"]+:/);
+    });
+
+    it('says where product analytics live and under which id, without calling PostHog (PostHog plan PR 6)', async () => {
+      const fetchSpy = jest.spyOn(globalThis, 'fetch');
+      const { service } = makeService();
+      const doc = await service.generateExport('u-1');
+      expect(doc.analytics).toEqual({
+        provider: 'PostHog Inc. (PostHog Cloud EU)',
+        region: 'European Union (Frankfurt)',
+        pseudonymousId: 'u-1',
+        collectedWhen: expect.stringContaining('"consents"') as unknown,
+        data: SUBPROCESSORS.find((p) => p.id === 'posthog')?.data,
+        retention: {
+          eventsDays: RETENTION.productAnalyticsEventDays,
+          recordingsDays: RETENTION.sessionRecordingDays,
+        },
+        note: expect.stringContaining('never with your name') as unknown,
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+      fetchSpy.mockRestore();
+      // An object, not a list: no CSV for it, it's in account-data.json.
+      expect(
+        service.entries(doc).some((e) => e.name === 'csv/analytics.csv'),
+      ).toBe(false);
     });
 
     it('never selects secrets: tokens, key hashes or prefixes, push endpoints or keys, device public keys', async () => {

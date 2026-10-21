@@ -33,6 +33,7 @@ import { assertKeyRotationConfig } from './lib/crypto/field-encryption';
 import { assertAiProviderEnv } from './lib/ai/ai-provider-mode';
 import {
   assertProductAnalyticsEnv,
+  personDeleteWarning,
   ProductAnalyticsService,
 } from './modules/product-analytics';
 import { smsSenderBootWarning } from './lib/sms/sms-boot-check';
@@ -104,6 +105,10 @@ function validateEnv() {
   // Product analytics (PostHog plan §1.7): never a key under NODE_ENV=test,
   // and an https host (modules/product-analytics/config).
   assertProductAnalyticsEnv(process.env);
+  // Partly configured PostHog: erasures at PostHog can't run (PR 6). A
+  // warning, not a refusal: the rest of analytics still works.
+  const personDeleteProblem = personDeleteWarning(process.env);
+  if (personDeleteProblem) logger.warn(personDeleteProblem);
 
   // Both PII keys or neither, in every environment (BE-CUS-14): one without
   // the other silently breaks phone dedupe. Throws PII_KEYS_INCOMPLETE.
