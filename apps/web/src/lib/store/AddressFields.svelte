@@ -21,10 +21,11 @@
   interface Props {
     value: AddressDraft;
     errors?: Partial<Record<keyof AddressDraft, string>>;
+    /** Unused since CX3 (the field names its inputs); kept for callers. */
     idPrefix?: string;
   }
 
-  let { value = $bindable(), errors = {}, idPrefix = 'addr' }: Props = $props();
+  let { value = $bindable(), errors = {} }: Props = $props();
 </script>
 
 <div class="flex flex-col gap-4">
@@ -33,8 +34,8 @@
 
   <Field.Root invalid={!!errors.line1} required>
     <Field.Label>{m.store_address_line1()}</Field.Label>
+    <!-- No own id: the field gives it one, which is what names it (CX3 fix). -->
     <Input
-      id={`${idPrefix}-line1`}
       bind:value={value.line1}
       autocomplete="address-line1"
       class="h-12 text-base"

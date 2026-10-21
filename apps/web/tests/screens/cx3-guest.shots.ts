@@ -120,6 +120,9 @@ test('signed in', async ({ browser }) => {
         if (lang !== 'en' && (theme === 'dark' || width > 400)) continue;
         const page = await guestPage(browser, width, height, theme, lang);
         if (!account) {
+          for (const s of [apla, rasoi]) {
+            await s.host.call('PUT', `/api/v1/business/${s.host.business.id}/online-ordering/settings`, { authEnabled: true });
+          }
           account = await signInGuest(page, GUEST, 'Asha Rao');
           const done = await placeOnlineOrder(page.request, GUEST, apla, { name: account.name, phone: account.phone });
           await placeOnlineOrder(page.request, GUEST, rasoi, { name: account.name, phone: account.phone });

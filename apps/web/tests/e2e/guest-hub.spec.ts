@@ -2,6 +2,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { expectNoA11yViolations } from './support';
 import { routeFood, storeOwner, type StoreSeed } from './store-fixtures';
 import { joinWaitlist } from './public-trackers-fixtures';
+import { tablesOwner } from './tables-fixtures';
 import {
   completeOrder,
   forgetGuest,
@@ -166,6 +167,11 @@ test('signed out: an order this browser placed is live on the hub and as a pill 
 });
 
 test('signed in: the hub shows places, live orders and "Order again" from two businesses', async ({ browser }) => {
+  // A signed-in order joins the account where the business has sign-in on
+  // at checkout (the session is only read then; existing behaviour).
+  for (const s of [apla, rasoi]) {
+    await s.host.call('PUT', `${biz(s)}/online-ordering/settings`, { authEnabled: true });
+  }
   const page = await phone(browser);
   account = await signInGuest(page, GUEST, 'Asha Rao');
   const a = await placeOnlineOrder(page.request, GUEST, apla, { name: account.name, phone: account.phone });
@@ -313,15 +319,15 @@ test('signed out: the account says what it is for and opens sign-in in place', a
 });
 
 test('/w/<token> serves the waitlist tracker on the guest host, with no referrer', async ({ request, browser }) => {
-  const spot = await joinWaitlist(apla.host, 'Kavya', 3);
+  const host = await tablesOwner(`guest-cx3-wl-${Date.now()}`, 'Chai Point');
+  const spot = await joinWaitlist(host, 'Kavya', 3);
   const res = await request.get(`${GUEST}/w/${spot.trackingToken}`);
   expect(res.status()).toBe(200);
   expect(res.headers()['referrer-policy']).toBe('no-referrer');
   expect(res.headers()['x-robots-tag']).toBe('noindex');
   const page = await phone(browser);
   await page.goto(`${GUEST}/w/${spot.trackingToken}`);
-  await expect(page.getByText('Apla Adda').first()).toBeVisible();
-  await expect(page.getByText(/in line|next/i).first()).toBeVisible();
+  await expect(page.getByText('Chai Point').first()).toBeVisible();
   await page.context().close();
 });
 

@@ -149,7 +149,8 @@ test('ordering off: /<slug> is the home, the menu and dishes browse, checkout li
     await page.goto(`${GUEST}/${seed.slug}`);
     await expect(page.getByTestId('store-home')).toBeVisible();
     await expect(page.getByTestId('home-order')).toHaveCount(0);
-    await expect(page.getByTestId('guest-account')).toHaveCount(0);
+    // CX3: the account works with ordering off, so its button shows.
+    await expect(page.getByTestId('guest-account')).toHaveAccessibleName('Sign in');
     await page.getByTestId('home-menu').click();
     await expect(page.getByTestId('browse-menu')).toBeVisible();
     await expect(page.getByTestId('menu-order-pill')).toHaveCount(0);
