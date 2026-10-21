@@ -50,12 +50,8 @@
         onRetry={retry}
         {retrying}
         level={2}
+        actions={home ? homeAction : undefined}
       />
-      {#if home}
-        <div class="mt-4 flex justify-center">
-          <Button variant="outline" href={home.href}>{home.label}</Button>
-        </div>
-      {/if}
     {:else if reason === 'not-found'}
       <EmptyState
         icon="not-found"

@@ -163,7 +163,7 @@
                 class={cn(
                   'h-11 shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap',
                   active === c.id
-                    ? 'bg-foreground text-background hover:bg-foreground/90 hover:text-background dark:bg-primary dark:text-primary-foreground'
+                    ? 'bg-foreground text-background hover:bg-foreground/90 hover:text-background dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90 dark:hover:text-primary-foreground'
                     : 'text-muted-foreground hover:text-foreground',
                 )}
                 onclick={() => goTo(c.id)}
@@ -248,7 +248,7 @@
         <Button
           href={cartCount > 0 ? cartHref : paths.order}
           size="touch"
-          class="pointer-events-auto h-14 w-full max-w-md justify-between rounded-full bg-foreground px-6 text-background shadow-lg hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground"
+          class="pointer-events-auto h-14 w-full max-w-md justify-between rounded-full bg-foreground px-6 text-background shadow-lg hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90"
           data-testid="menu-order-pill"
         >
           {#if cartCount > 0 && store}

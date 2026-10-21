@@ -20,6 +20,8 @@
     note: string;
     problems: Record<string, string>;
     showProblems: boolean;
+    /** The group headings' level: 3 under the sheet's title, 2 on the dish page. */
+    headingLevel?: 2 | 3;
     /** Section padding (the sheet's 20 px gutter; the page sets its own). */
     class?: string;
   }
@@ -32,6 +34,7 @@
     note = $bindable(),
     problems,
     showProblems,
+    headingLevel = 3,
     class: className = 'px-5',
   }: Props = $props();
 
@@ -47,9 +50,9 @@
     aria-labelledby={`g-${group.id}`}
   >
     <div class="flex items-baseline justify-between gap-3">
-      <h3 id={`g-${group.id}`} class="text-base font-semibold">
+      <svelte:element this={`h${headingLevel}`} id={`g-${group.id}`} class="text-base font-semibold">
         {groupName(group, i18n.locale)}
-      </h3>
+      </svelte:element>
       <Badge
         tone={problem
           ? 'destructive'
@@ -114,7 +117,7 @@
 
 {#if item.removals.length > 0}
   <section class={cn('border-t border-border py-4', className)} aria-labelledby="g-removals">
-    <h3 id="g-removals" class="text-base font-semibold">{m.store_item_leave_out()}</h3>
+    <svelte:element this={`h${headingLevel}`} id="g-removals" class="text-base font-semibold">{m.store_item_leave_out()}</svelte:element>
     <ul class="mt-2 flex flex-col">
       {#each item.removals as r (r)}
         <li>

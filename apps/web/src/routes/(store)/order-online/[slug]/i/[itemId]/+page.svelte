@@ -187,8 +187,7 @@
             onSignIn: () => (customer.signInOpen = true),
           }
         : undefined}
-    >
-    </StoreHeader>
+    />
 
     <div
       class={cn(
@@ -217,7 +216,7 @@
         {#if category}
           <a
             href={`${paths.menu}#cat-${category.id}`}
-            class="inline-flex min-h-8 items-center gap-1 rounded-sm text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            class="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-sm px-1 text-sm font-medium text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             {categoryName({ ...category, items: [] }, i18n.locale)}
           </a>
@@ -284,6 +283,7 @@
               bind:removals
               bind:note
               class="px-0"
+              headingLevel={2}
             />
           </div>
         {:else if item.groups.length > 0}
@@ -321,7 +321,13 @@
         class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur-sm pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       >
         {#if added && cartCount > 0}
-          <div class="mx-auto flex w-full max-w-[64rem] items-center justify-between gap-3 px-5 pt-3 text-sm" role="status">
+          <div
+            class={cn(
+              'mx-auto flex w-full max-w-[64rem] items-center justify-between gap-3 px-5 pt-3 text-sm',
+              item.image && 'md:pl-[calc(50%+1.5rem)]',
+            )}
+            role="status"
+          >
             <span class="flex items-center gap-2 font-medium">
               <Icon name="check-circle" size={20} class="text-success" />
               {m.store_dish_added()}
@@ -332,7 +338,14 @@
             </Button>
           </div>
         {/if}
-        <div class="mx-auto flex w-full max-w-[64rem] items-center gap-3 px-5 pt-3">
+        <!-- From 768 px the bar sits under the details column, beside the photo. -->
+        <div
+          class={cn(
+            'mx-auto flex w-full max-w-[64rem] items-center gap-3 px-5 pt-3',
+            item.image && 'md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-x-12',
+          )}
+        >
+          <div class={cn('flex w-full items-center gap-3', item.image && 'md:col-start-2')}>
           <QuantityStepper
             value={quantity}
             label={m.store_line_quantity({ name })}
@@ -344,13 +357,14 @@
           />
           <Button
             size="touch"
-            class="h-14 flex-1 justify-between rounded-full bg-foreground px-6 font-semibold text-background hover:bg-foreground/90 md:max-w-sm md:flex-none md:grow dark:bg-primary dark:text-primary-foreground"
+            class="h-14 flex-1 justify-between rounded-full bg-foreground px-6 font-semibold text-background hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90"
             onclick={add}
             data-testid="dish-add"
           >
             <span>{m.store_item_add_to_cart()}</span>
             <span class="tabular-nums">{menuMoney(unit * quantity, currency)}</span>
           </Button>
+          </div>
         </div>
       </div>
     {/if}

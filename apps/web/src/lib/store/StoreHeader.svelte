@@ -46,8 +46,6 @@
      * Absent where there is no account to go to (ordering off, until CX3).
      */
     account?: { name: string | null; href: string; onSignIn: () => void };
-    /** Beside the name's row, before the language (the dish page's Share). */
-    lead?: Snippet;
     /** The name is the page's heading, unless the page has its own `h1` (menu, dish). */
     nameIsHeading?: boolean;
     children?: Snippet;
@@ -71,7 +69,6 @@
     infoText,
     languages,
     account,
-    lead,
     nameIsHeading = true,
     children,
     class: className,
@@ -118,7 +115,6 @@
         </svelte:element>
       </div>
       <div class="contents print:hidden">
-      {@render lead?.()}
       <GuestLanguageSwitch languages={offered} />
       {@render actions?.()}
       {#if account}

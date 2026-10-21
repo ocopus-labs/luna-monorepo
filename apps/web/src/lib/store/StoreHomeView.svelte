@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Icon, Img, cn } from '@ocopus/ui';
+  import { Button, Icon, Img, Skeleton, cn } from '@ocopus/ui';
   import type {
     GuestDayHours,
     MenuItem,
@@ -48,7 +48,7 @@
     /** The owner's featured dishes (or suggestions) on sale now; empty hides the row. */
     featured?: readonly MenuItem[];
     featuredTitle?: string;
-    itemHref?: (item: MenuItem) => string;
+    itemHref: (item: MenuItem) => string;
     slug?: string;
     dismissedAnnouncement?: string | null;
     account?: { name: string | null; href: string; onSignIn: () => void };
@@ -250,7 +250,7 @@
               {#each featured as item (item.id)}
                 <li class="w-[9.5rem] shrink-0 snap-start md:w-auto">
                   <a
-                    href={itemHref?.(item)}
+                    href={itemHref(item)}
                     class="group block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <Img
@@ -325,9 +325,7 @@
                   {#if Picker}
                     <Picker value={contact.map} onChange={() => {}} readonly class="h-44" label={m.store_info_map({ name })} />
                   {:else}
-                    <div class="flex h-full items-center justify-center text-muted-foreground" aria-hidden="true">
-                      <Icon name="map-point" size={24} />
-                    </div>
+                    <Skeleton class="h-full w-full rounded-none" />
                   {/if}
                 </div>
               {/if}
