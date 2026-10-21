@@ -72,7 +72,8 @@
   }
 </script>
 
-<div class={cn('relative w-full', className as string)}>
+<!-- data-private: an amount is never in a session recording (PostHog plan §1.10). -->
+<div class={cn('relative w-full', className as string)} data-private>
   <span
     aria-hidden="true"
     class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-base text-muted-foreground sm:text-sm"

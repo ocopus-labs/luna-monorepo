@@ -84,7 +84,11 @@
         "PUBLIC_MARKETING_URL",
         "PUBLIC_MAP_TILE_URL",
         "PUBLIC_MAP_TILE_ATTRIBUTION",
-        "PUBLIC_DISTRIBUTION"
+        "PUBLIC_DISTRIBUTION",
+        "PUBLIC_POSTHOG_KEY",
+        "PUBLIC_POSTHOG_HOST",
+        "PUBLIC_POSTHOG_UI_HOST",
+        "PUBLIC_POSTHOG_REPLAY_SAMPLE"
       ],
       "passThroughEnv": ["GIT_SHA", "KIT_OUT_DIR"]
     },
@@ -92,7 +96,13 @@
       "dependsOn": ["web#build:spa"],
       "cache": false,
       "outputs": [],
-      "env": ["PUBLIC_API_BASE", "TAURI_UPDATER_PUBKEY", "WINDOWS_SIGN_COMMAND"],
+      "env": [
+        "PUBLIC_API_BASE",
+        "PUBLIC_POSTHOG_KEY",
+        "PUBLIC_POSTHOG_HOST",
+        "TAURI_UPDATER_PUBKEY",
+        "WINDOWS_SIGN_COMMAND"
+      ],
       "passThroughEnv": [
         "TAURI_SIGNING_PRIVATE_KEY",
         "TAURI_SIGNING_PRIVATE_KEY_PASSWORD",

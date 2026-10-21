@@ -168,6 +168,7 @@
     className,
   )}
   data-board-orientation={orientation}
+  data-private
 >
   <section
     aria-labelledby="board-preparing"

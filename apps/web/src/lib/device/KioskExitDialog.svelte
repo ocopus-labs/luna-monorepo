@@ -105,7 +105,7 @@
     onOpenChange(o);
   }}
 >
-  <Dialog.Content class="max-w-md">
+  <Dialog.Content class="max-w-md" data-private>
     <Dialog.Header>
       <Dialog.Title>{m.device_kiosk_leave_title()}</Dialog.Title>
       <Dialog.Description>

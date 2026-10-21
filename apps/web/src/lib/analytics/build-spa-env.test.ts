@@ -11,6 +11,13 @@ describe('build-spa: product analytics host (PostHog plan §1.8)', () => {
         PUBLIC_POSTHOG_HOST: 'https://eu.i.posthog.com/',
       }),
     ).toBeNull();
+    // PostHog's managed reverse proxy on our own domain.
+    expect(
+      spaPosthogProblem({
+        PUBLIC_POSTHOG_KEY: 'phc_x',
+        PUBLIC_POSTHOG_HOST: 'https://p.rohitk06.in',
+      }),
+    ).toBeNull();
   });
 
   it.each([

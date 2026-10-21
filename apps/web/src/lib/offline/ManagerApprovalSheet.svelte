@@ -164,7 +164,7 @@
 </script>
 
 <Dialog.Root {open} onOpenChange={(o) => !o && onClose()}>
-  <Dialog.Content class="max-w-md" data-manager-approval>
+  <Dialog.Content class="max-w-md" data-manager-approval data-private>
     <Dialog.Header>
       <Dialog.Title>{m.offline_approval_title()}</Dialog.Title>
       <Dialog.Description>{summary}</Dialog.Description>

@@ -35,6 +35,13 @@ export interface AnalyticsTransport {
   optOut(): void;
   /** Consent given again after `optOut`. */
   optIn(): void;
+  /**
+   * Session replay (PR 4): whether the gate allows sending right now
+   * (consent, not impersonated, not the console, online) and the current
+   * route id (null off the staff screens). Only a transport that records
+   * implements it; it stops and restarts the recorder from these.
+   */
+  replayContext?(ctx: { allowed: boolean; route: string | null }): void;
 }
 
 /** The props argument: optional when the event declares none. */

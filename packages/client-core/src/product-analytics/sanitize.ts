@@ -6,6 +6,7 @@ import {
   productEventProps,
   redactFreeText,
 } from '@ocopus/domain/browser';
+import { exceptionList, isErrorHint } from './errors';
 
 /**
  * The last word on what leaves a device for product analytics (PostHog plan
@@ -26,7 +27,13 @@ import {
  * - Person properties are `platform`, `distribution` and `locale` only; group
  *   properties `business_type` and `plan_tier` only.
  * - `$exception` messages go through `redactFreeText`; stack frame URLs lose
- *   their query and hash.
+ *   their query and hash, and a frame that isn't a script (an inline script
+ *   on a page URL) keeps only the origin. The gate's error hint (`__error`)
+ *   becomes the `$exception_list` here (PR 4).
+ * - `$snapshot` (session replay, PR 4) keeps its rrweb events, but every page
+ *   URL in them (the meta event's `href`, the SDK's `$url_changed` /
+ *   `$pageview` markers) is rebuilt from the route template, and console,
+ *   network and JSON-LD records are dropped.
  * - Offline (the API unreachable) every event is dropped, never queued.
  */
 
@@ -57,7 +64,14 @@ export const ROUTE_HINT = '__route';
 export const PREVIOUS_ROUTE_HINT = '__prev';
 
 /** SDK events we send ourselves; everything else from the SDK is dropped. */
-const SDK_EVENTS = new Set(['$pageview', '$identify', '$groupidentify', '$set', '$exception']);
+const SDK_EVENTS = new Set([
+  '$pageview',
+  '$identify',
+  '$groupidentify',
+  '$set',
+  '$exception',
+  '$snapshot',
+]);
 
 /** The SDK's technical properties that carry nothing about the person or the page. */
 const SDK_PROPS = new Set([
@@ -158,10 +172,54 @@ function originOf(url: unknown): string | null {
   }
 }
 
-/** A stack frame URL without its query and hash (chunk names stay). */
+/**
+ * A stack frame URL without its query and hash (chunk names stay). A frame
+ * that isn't a script file (an inline script or `eval` on the page's own
+ * URL, which may hold a slug or a token) keeps only its origin.
+ */
 function frameUrl(v: unknown): string | undefined {
   if (typeof v !== 'string') return undefined;
-  return v.replace(/[?#].*$/, '').slice(0, 300);
+  const bare = v.replace(/[?#].*$/, '').slice(0, 300);
+  if (/\.(?:m?js|cjs|ts|svelte)$/.test(bare)) return bare;
+  return originOf(bare) ?? '[inline]';
+}
+
+/** The rrweb record types replay may send: full/incremental snapshots, meta, custom. */
+const RRWEB_META = 4;
+const RRWEB_CUSTOM = 5;
+const RRWEB_KEEP = new Set([0, 1, 2, 3, RRWEB_META, RRWEB_CUSTOM]);
+/** The SDK's custom replay markers we keep (with their URL rebuilt). */
+const REPLAY_URL_TAGS = new Set(['$url_changed', '$pageview']);
+const REPLAY_TAGS = new Set([
+  ...REPLAY_URL_TAGS,
+  '$session_options',
+  'sessionIdle',
+  'sessionNoLongerIdle',
+  '$posthog_config',
+]);
+
+/**
+ * `$snapshot_data` with every page URL rebuilt from the route template;
+ * console / network plugin records, JSON-LD and unknown custom events go.
+ * A compressed record (`cv`) is a full snapshot or mutation already masked
+ * and blocked by the recorder; it passes as it is.
+ */
+function scrubSnapshot(data: unknown, url: string): unknown[] | undefined {
+  if (!Array.isArray(data)) return undefined;
+  const out: unknown[] = [];
+  for (const rec of data) {
+    if (!isRecord(rec) || typeof rec.type !== 'number' || !RRWEB_KEEP.has(rec.type)) continue;
+    if (rec.type === RRWEB_META) {
+      out.push({ ...rec, data: { ...(isRecord(rec.data) ? rec.data : {}), href: url } });
+    } else if (rec.type === RRWEB_CUSTOM) {
+      const d = isRecord(rec.data) ? rec.data : null;
+      if (!d || typeof d.tag !== 'string' || !REPLAY_TAGS.has(d.tag)) continue;
+      if (REPLAY_URL_TAGS.has(d.tag)) {
+        out.push({ ...rec, data: { tag: d.tag, payload: { href: url } } });
+      } else out.push(rec);
+    } else out.push(rec);
+  }
+  return out;
 }
 
 function scrubException(list: unknown): unknown[] | undefined {
@@ -212,6 +270,23 @@ export function sanitizeEvent<T extends CaptureLike>(input: T, ctx: SanitizeCont
   const raw = isRecord(input.properties) ? input.properties : {};
   const properties: Record<string, unknown> = {};
 
+  if (name === '$snapshot') {
+    // Replay: the recorder's technical fields and the scrubbed records only.
+    for (const key of Object.keys(raw)) if (SDK_PROPS.has(key)) properties[key] = raw[key];
+    const hinted = typeof raw[ROUTE_HINT] === 'string' ? (raw[ROUTE_HINT] as string) : null;
+    const t = routeTemplate(hinted ?? ctx.route?.() ?? null);
+    const records = scrubSnapshot(raw.$snapshot_data, `${ctx.origin}${t}`);
+    if (!records?.length) return null;
+    properties.$snapshot_data = records;
+    if (typeof raw.$snapshot_bytes === 'number') properties.$snapshot_bytes = raw.$snapshot_bytes;
+    if (typeof raw.$snapshot_source === 'string')
+      properties.$snapshot_source = raw.$snapshot_source;
+    const out = { ...input, properties } as T;
+    delete out.$set;
+    delete out.$set_once;
+    return out;
+  }
+
   for (const key of Object.keys(raw)) if (SDK_PROPS.has(key)) properties[key] = raw[key];
   for (const key of ['distinct_id', '$device_id', '$user_id', '$anon_distinct_id', '$session_id']) {
     if (key in properties && typeof properties[key] !== 'string') delete properties[key];
@@ -253,7 +328,9 @@ export function sanitizeEvent<T extends CaptureLike>(input: T, ctx: SanitizeCont
     const set = pick(raw.$group_set, GROUP_PROPS);
     if (set) properties.$group_set = set;
   } else if (name === '$exception') {
-    const list = scrubException(raw.$exception_list);
+    const list = scrubException(
+      isErrorHint(raw.__error) ? exceptionList(raw.__error) : raw.$exception_list,
+    );
     if (!list?.length) return null;
     properties.$exception_list = list;
   }

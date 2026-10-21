@@ -172,6 +172,7 @@
 
 <div
   data-device-lock
+  data-private="pause"
   class="fixed inset-0 z-100 flex flex-col overflow-y-auto bg-background px-6 py-6 sm:px-10"
 >
   <Brand name={appName} />

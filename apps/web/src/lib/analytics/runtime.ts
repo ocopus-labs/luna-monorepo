@@ -26,6 +26,12 @@ export interface RuntimeOptions {
   readonly key: string;
   /** `PUBLIC_POSTHOG_HOST`; empty = this origin's `/ingest`. */
   readonly host: string;
+  /** `PUBLIC_POSTHOG_UI_HOST`. */
+  readonly uiHost: string;
+  /** `PUBLIC_POSTHOG_REPLAY_SAMPLE`. */
+  readonly replaySample: number;
+  /** The current route id. */
+  readonly route: () => string | null;
   readonly userId: () => string | null;
   /** The current page's data (the tenant layout's `context.flags`). */
   readonly pageData: () => unknown;
@@ -42,11 +48,15 @@ export function load(o: RuntimeOptions): Promise<AnalyticsTransport> {
     },
     key: o.key,
     host: o.host || `${location.origin}/ingest`,
+    uiHost: o.uiHost,
+    replaySample: o.replaySample,
+    route: o.route,
     userId: o.userId,
     origin: location.origin,
     online: o.online,
     allowed: o.allowed,
     importSdk: () => import('./posthog-client'),
     importLite: () => import('@ocopus/client-core/product-analytics'),
+    importReplay: () => import('./replay'),
   })();
 }

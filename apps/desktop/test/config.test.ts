@@ -52,6 +52,30 @@ describe('desktop build config', () => {
     );
   });
 
+  it("accepts PostHog's managed reverse proxy (any https origin) as the analytics host", () => {
+    expect(parsePosthogOrigin('phc_abc', 'https://p.rohitk06.in')).toBe('https://p.rohitk06.in');
+    expect(parsePosthogOrigin('phc_abc', 'https://p.rohitk06.in/')).toBe('https://p.rohitk06.in');
+    expect(() => parsePosthogOrigin('phc_abc', 'https://p.rohitk06.in/ingest')).toThrow();
+    const on = desktopConfig({
+      apiOrigin: 'https://api.example.in',
+      posthogOrigin: parsePosthogOrigin('phc_abc', 'https://p.rohitk06.in'),
+    });
+    const csp = on.app.security.csp['connect-src'];
+    expect(csp.split(' ')).toContain('https://p.rohitk06.in');
+    expect(csp).not.toContain('posthog.com');
+  });
+
+  // The recorder (posthog-js 1.438 lazy-recorder) only starts a worker for
+  // canvas capture (off), from a blob URL first; a data: URL is only its
+  // fallback when blob fails, so `blob:` is what the CSP must allow.
+  it('lets session replay start its worker from a blob', () => {
+    const conf = JSON.parse(
+      readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'),
+    ) as { app: { security: { csp: Record<string, string> } } };
+    const worker = conf.app.security.csp['worker-src']!.split(' ');
+    expect(worker).toContain('blob:');
+  });
+
   it('points the updater at the API and keeps the key placeholder without one', () => {
     const c = desktopConfig({ apiOrigin: 'https://api.example.in' });
     expect(c.plugins.updater.endpoints).toEqual([

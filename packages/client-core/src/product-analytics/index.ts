@@ -4,6 +4,7 @@
  * (`@ocopus/client-core/product-analytics`) so the app loads it only after
  * consent, never with the first screen.
  */
+export * from './errors';
 export * from './facade';
 export * from './lite';
 export * from './sanitize';

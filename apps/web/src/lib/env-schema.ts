@@ -16,6 +16,14 @@ const trimmed = () => z.string().check(z.trim());
 /** A trimmed string that may be empty, run through `fn`, and checked. */
 const text = <T>(fn: (v: string) => T) => z.pipe(trimmed(), z.transform(fn));
 
+/** A share between 0 and 1 (empty: `fallback`). */
+const sampleRate = (fallback: number) =>
+  text((v) => (v === '' ? fallback : Number(v))).check(
+    z.refine((v) => Number.isFinite(v) && v >= 0 && v <= 1, {
+      message: 'must be a number between 0 and 1',
+    }),
+  );
+
 const optionalUrl = text((v) => v.replace(/\/+$/, '')).check(
   z.refine((v) => v === '' || /^https?:\/\/[^/]+$/.test(v), {
     message: 'must be an origin like https://api.example.com (no path), or empty',
@@ -107,13 +115,10 @@ export const publicEnvSchema = z.object({
           .map((k) => k.trim())
           .filter(Boolean),
       ).check(
-        z.refine(
-          (list) => list.every((k) => /^[A-Za-z0-9._-]{1,64}:[A-Za-z0-9_-]{43}$/.test(k)),
-          {
-            message:
-              'must be comma-separated kid:x pairs (x = base64url Ed25519 public key), or empty',
-          },
-        ),
+        z.refine((list) => list.every((k) => /^[A-Za-z0-9._-]{1,64}:[A-Za-z0-9_-]{43}$/.test(k)), {
+          message:
+            'must be comma-separated kid:x pairs (x = base64url Ed25519 public key), or empty',
+        }),
       ),
       z.transform((list) =>
         list.map((k) => {
@@ -151,6 +156,29 @@ export const publicEnvSchema = z.object({
     ),
     '',
   ),
+  /**
+   * PostHog's own app (links from the SDK, e.g. a replay), needed whenever
+   * `PUBLIC_POSTHOG_HOST` is a proxy (`/ingest`, a managed proxy such as
+   * `https://p.example.in`). Default PostHog Cloud EU.
+   */
+  PUBLIC_POSTHOG_UI_HOST: z._default(
+    text((v) => v.replace(/\/+$/, '') || 'https://eu.posthog.com').check(
+      z.refine((v) => /^https:\/\/[^/]+$/.test(v), {
+        message: 'must be an https origin like https://eu.posthog.com (no path)',
+      }),
+    ),
+    'https://eu.posthog.com',
+  ),
+  /**
+   * Session replay (PostHog plan PR 4): the share of consented staff tabs on
+   * the web, the PWA and the Windows app that are recorded (0–1, default
+   * 0.1), decided before the recorder is downloaded. The Android app never
+   * records unless the `replay_android` flag is on for that person or
+   * business (then every session): there is no Android rate.
+   */
+  PUBLIC_POSTHOG_REPLAY_SAMPLE: z._default(sampleRate(0.1), 0.1),
+  /** The same for guest pages after the guest allows it (PR 5; default 0.05). */
+  PUBLIC_POSTHOG_GUEST_REPLAY_SAMPLE: z._default(sampleRate(0.05), 0.05),
   /** Attribution shown on the map, required by the tile host's terms. */
   PUBLIC_MAP_TILE_ATTRIBUTION: z._default(
     text((v) => v || '© OpenStreetMap contributors'),
