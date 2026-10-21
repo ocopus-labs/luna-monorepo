@@ -6,6 +6,7 @@ import {
   createCustomerClient,
   fetchAccountOrders,
   fetchCustomerPlaces,
+  forgetFollowedOrders,
   forgetGuestOrder,
   forgetGuestPlace,
   mergeLiveOrders,
@@ -125,6 +126,15 @@ describe('guest orders', () => {
     rememberGuestOrder(a, ref({ placedAt: NOW - GUEST_ORDER_TTL_MS + 60_000 }), NOW);
     expect(readGuestOrders(a, NOW)).toHaveLength(1);
     expect(readGuestOrders(a, NOW + 2 * 60_000)).toEqual([]);
+  });
+
+  it('sign-out forgets every followed order (tokens are credentials) but keeps the places', () => {
+    const a = areas();
+    rememberGuestPlace(a, { slug: 'apla-adda', name: 'Apla Adda', logo: null }, NOW);
+    rememberGuestOrder(a, ref(), NOW);
+    forgetFollowedOrders(a);
+    expect(readGuestOrders(a, NOW)).toEqual([]);
+    expect(readGuestPlaces(a)).toHaveLength(1);
   });
 
   it('refuses malformed tokens and forgets one on request', () => {

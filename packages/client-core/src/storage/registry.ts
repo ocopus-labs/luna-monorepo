@@ -47,8 +47,9 @@ export const STORAGE_KEYS = {
   /**
    * The guest host's "Your places" (CX3, consumer-pages-plan v2 §4.1): the
    * businesses this browser opened (slug, public name and logo, when), at
-   * most 12, newest first, removable one by one. Public business data only;
-   * the hub's signed-out view is built from it. 180 days.
+   * most 12, newest first, removable one by one or all at once from the hub.
+   * Public business data only; the hub's signed-out view is built from it.
+   * 90 days after the last visit.
    */
   guestPlaces: {
     name: 'guest-places',
@@ -56,13 +57,15 @@ export const STORAGE_KEYS = {
     scope: 'device',
     pii: false,
     clearOn: 'never',
-    maxAgeMs: 180 * 24 * 60 * 60 * 1000,
+    maxAgeMs: 90 * 24 * 60 * 60 * 1000,
   },
   /**
    * Orders this browser placed and can still follow (CX3, the live-order
    * pill): the tracking token, the business's public name and slug, the
-   * order number and its last seen status. No contact details. An entry
-   * leaves when its order closes or after 24 hours.
+   * order number and its last seen status. No contact details, but the
+   * token is a credential for that order's tracker: cleared on customer
+   * sign-out (`forgetFollowedOrders`), and an entry leaves when its order
+   * closes or after 24 hours.
    */
   guestOrders: {
     name: 'guest-orders',

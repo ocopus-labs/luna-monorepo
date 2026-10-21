@@ -242,6 +242,102 @@ d('CX3 customer hub reads on pos_test', () => {
     expect(shared?.trackingToken).toBeNull();
   });
 
+  it('guest B’s orders, live orders and filters never include A’s', async () => {
+    const all = await service.getOrders(guestB, { limit: 50 });
+    expect(all.orders.map((o) => o.id)).toEqual([orders.bOneLive]);
+    const live = await service.getOrders(guestB, { live: true });
+    expect(live.orders.map((o) => o.id)).toEqual([orders.bOneLive]);
+    // Business Two is A's only: B filtering by it gets nothing.
+    const two = await service.getOrders(guestB, { slug: `cx3-two-${run}` });
+    expect(two.orders).toEqual([]);
+    // A's cursor under live, from B: nothing.
+    const foreign = await service.getOrders(guestB, {
+      live: true,
+      cursor: orders.aOneLive,
+    });
+    expect(foreign).toEqual({ orders: [], nextCursor: null });
+  });
+
+  it('live: a cursor on A’s own closed order ends the live list', async () => {
+    const page = await service.getOrders(guestA, {
+      live: true,
+      cursor: orders.aOneDone,
+    });
+    expect(page).toEqual({ orders: [], nextCursor: null });
+  });
+
+  it('live: an open order older than 24 h, or without a token, is not live', async () => {
+    const old = await order({
+      restaurantId: bizOne,
+      customerId: ids.aOne,
+      status: 'active',
+      placedBy: guestA,
+      ageMs: 30 * HOUR,
+    });
+    const tokenless = await order({
+      restaurantId: bizOne,
+      customerId: ids.aOne,
+      status: 'active',
+      placedBy: guestA,
+      ageMs: 0.1 * HOUR,
+    });
+    await prisma.order.update({
+      where: { id: tokenless },
+      data: { trackingToken: null },
+    });
+    try {
+      const page = await service.getOrders(guestA, { live: true });
+      const got = page.orders.map((o) => o.id);
+      expect(got).not.toContain(old);
+      expect(got).not.toContain(tokenless);
+    } finally {
+      await prisma.order.deleteMany({
+        where: { id: { in: [old, tokenless] } },
+      });
+    }
+  });
+
+  it('a soft-deleted order is in no list, live list or place count', async () => {
+    await prisma.order.update({
+      where: { id: orders.aTwoLive },
+      data: { deletedAt: new Date() },
+    });
+    try {
+      const all = await service.getOrders(guestA, { limit: 50 });
+      expect(all.orders.map((o) => o.id)).not.toContain(orders.aTwoLive);
+      const live = await service.getOrders(guestA, { live: true });
+      expect(live.orders.map((o) => o.id)).toEqual([orders.aOneLive]);
+      const { places } = await service.getPlaces(guestA);
+      expect(places.map((p) => p.id)).toEqual([bizOne]);
+    } finally {
+      await prisma.order.update({
+        where: { id: orders.aTwoLive },
+        data: { deletedAt: null },
+      });
+    }
+  });
+
+  it('a closing (deleted) business: out of places and live, its history kept without tokens', async () => {
+    await prisma.restaurant.update({
+      where: { id: bizTwo },
+      data: { status: 'deleted' },
+    });
+    try {
+      const { places } = await service.getPlaces(guestA);
+      expect(places.map((p) => p.id)).toEqual([bizOne]);
+      const live = await service.getOrders(guestA, { live: true });
+      expect(live.orders.map((o) => o.id)).toEqual([orders.aOneLive]);
+      const all = await service.getOrders(guestA, { limit: 50 });
+      const kept = all.orders.find((o) => o.id === orders.aTwoLive);
+      expect(kept?.trackingToken).toBeNull();
+    } finally {
+      await prisma.restaurant.update({
+        where: { id: bizTwo },
+        data: { status: 'active' },
+      });
+    }
+  });
+
   it('a suspended business drops out of places', async () => {
     await prisma.restaurant.update({
       where: { id: bizTwo },

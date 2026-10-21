@@ -124,11 +124,14 @@ export class CustomerMeController {
     @Query('live') liveStr?: string,
     @Query('business') business?: string,
   ) {
-    const limit = limitStr ? Number.parseInt(limitStr, 10) : undefined;
+    // A repeated query key arrives as an array: only a single value counts.
+    const one = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+    const limitOne = one(limitStr);
+    const limit = limitOne ? Number.parseInt(limitOne, 10) : undefined;
     const live = liveStr === '1' || liveStr === 'true';
     return this.service.getOrders(ec.id, {
-      slug: business || slug,
-      cursor,
+      slug: one(business) ?? one(slug),
+      cursor: one(cursor),
       limit,
       ...(live && { live }),
     });

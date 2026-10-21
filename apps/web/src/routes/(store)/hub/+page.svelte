@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { Button, Field, Icon, IconButton, Input, Skeleton } from '@ocopus/ui';
+  import { Button, ConfirmDialog, Field, Icon, IconButton, Input, Skeleton } from '@ocopus/ui';
   import {
     browserStorage,
+    clearGuestHistory,
     fetchAccountOrders,
     fetchCustomerPlaces,
     forgetGuestPlace,
@@ -79,7 +80,21 @@
     if (!customer.resolved) return;
     void liveOrders.refresh(true);
     if (customer.user) void loadAccount();
+    else {
+      // Signed out in place (the 18+ refusal): nothing of the account stays on screen.
+      accountPlaces = { state: 'ready', value: [] };
+      recent = { state: 'ready', value: [] };
+    }
   });
+
+  let clearOpen = $state(false);
+  function clearDevice() {
+    clearOpen = false;
+    clearGuestHistory(browserStorage());
+    devicePlaces = [];
+    editing = false;
+    void liveOrders.refresh(true);
+  }
 
   /** One row per business: the account's (with its last order) and this browser's visits. */
   interface PlaceRow {
@@ -290,6 +305,16 @@
                 </li>
               {/each}
             </ul>
+            {#if devicePlaces.length > 0 || liveOrders.orders.length > 0}
+              <Button
+                variant="link"
+                size="sm"
+                class="mt-2 h-11 px-0 text-muted-foreground"
+                onclick={() => (clearOpen = true)}
+              >
+                {m.store_hub_clear_device()}
+              </Button>
+            {/if}
             {#if accountPlaces.state === 'error'}
               <p class="mt-3 flex items-center justify-between gap-3 text-sm text-muted-foreground">
                 {m.store_account_failed()}
@@ -400,5 +425,14 @@
     </div>
   </footer>
 </div>
+
+<ConfirmDialog
+  bind:open={clearOpen}
+  title={m.store_acct_clear_title()}
+  description={m.store_acct_clear_device_body()}
+  confirmLabel={m.store_acct_clear_action()}
+  cancelLabel={m.common_cancel()}
+  onConfirm={clearDevice}
+/>
 
 <GuestSession />

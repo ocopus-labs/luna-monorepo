@@ -184,7 +184,12 @@ export function forgetGuestOrder(areas: StorageAreas, token: string): GuestOrder
   return list;
 }
 
-/** Forget everything the hub remembers on this browser (Account › Privacy). */
+/** Stop following every order on this browser (customer sign-out: the tokens are credentials). */
+export function forgetFollowedOrders(areas: StorageAreas): void {
+  removeStored(areas, STORAGE_KEYS.guestOrders);
+}
+
+/** Forget everything the hub remembers on this browser (Account › Privacy, the hub). */
 export function clearGuestHistory(areas: StorageAreas): void {
   removeStored(areas, STORAGE_KEYS.guestPlaces);
   removeStored(areas, STORAGE_KEYS.guestOrders);

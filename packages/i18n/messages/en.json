@@ -10902,6 +10902,7 @@
       }
     }
   ],
+  "store_hub_clear_device": "Clear this device’s history",
   "store_hub_find": "Find a place",
   "store_hub_find_hint": "A restaurant’s link, or the 8-letter code printed on your table.",
   "store_hub_find_invalid": "That isn’t a restaurant link or a table code. Check it and try again.",

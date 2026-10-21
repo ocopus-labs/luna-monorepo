@@ -421,7 +421,7 @@ describe('CustomerMeService', () => {
     it('without live, closed and older orders stay in the list', async () => {
       await service.getOrders('ec-1', {});
       const where = prisma.order.findMany.mock.calls[0][0].where;
-      expect(where).toEqual({ customerId: { in: ['c-1'] } });
+      expect(where).toEqual({ customerId: { in: ['c-1'] }, deletedAt: null });
     });
 
     it('a cursor that is not one of the caller’s orders ends the list', async () => {
@@ -431,7 +431,11 @@ describe('CustomerMeService', () => {
       });
       expect(page).toEqual({ orders: [], nextCursor: null });
       expect(prisma.order.findFirst).toHaveBeenCalledWith({
-        where: { customerId: { in: ['c-1'] }, id: 'other-guest-order' },
+        where: {
+          customerId: { in: ['c-1'] },
+          deletedAt: null,
+          id: 'other-guest-order',
+        },
         select: { id: true },
       });
       expect(prisma.order.findMany).not.toHaveBeenCalled();
@@ -454,6 +458,48 @@ describe('CustomerMeService', () => {
         );
       },
     );
+
+    it('a suspended or closing business: never live, and no token in the list', async () => {
+      prisma.customer.findMany.mockResolvedValue([
+        {
+          id: 'c-1',
+          restaurant: {
+            id: 'r-1',
+            slug: 'res-a',
+            name: 'Res A',
+            logo: null,
+            status: 'suspended',
+          },
+        },
+      ]);
+      expect(await service.getOrders('ec-1', { live: true })).toEqual({
+        orders: [],
+        nextCursor: null,
+      });
+      prisma.order.findMany.mockResolvedValue([
+        {
+          id: 'o-1',
+          orderNumber: 'ON-1',
+          status: 'preparing',
+          paymentStatus: 'pending',
+          items: [],
+          pricing: {},
+          createdAt: new Date(),
+          restaurantId: 'r-1',
+          customerId: 'c-1',
+          trackingToken: 'tok',
+          customerInfo: { endCustomerId: 'ec-1' },
+        },
+      ]);
+      const { orders } = await service.getOrders('ec-1', {});
+      expect(orders[0].trackingToken).toBeNull();
+      expect(orders[0].restaurant).toEqual({
+        id: 'r-1',
+        slug: 'res-a',
+        name: 'Res A',
+        logo: null,
+      });
+    });
 
     it('carries the business logo and the ready-by time', async () => {
       const at = new Date('2026-10-22T10:00:00Z');
@@ -516,18 +562,30 @@ describe('CustomerMeService', () => {
       prisma.order.groupBy.mockResolvedValue([]);
       await service.getPlaces('ec-1');
       expect(prisma.order.groupBy).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { customerId: { in: ['c-1'] } } }),
+        expect.objectContaining({
+          where: { customerId: { in: ['c-1'] }, deletedAt: null },
+        }),
       );
     });
 
     it('newest first, one per business, rows merged, no order = not a place', async () => {
       const d = (s: string) => new Date(`2026-10-${s}T12:00:00Z`);
-      const r1 = { id: 'r-1', name: 'Apla Adda', slug: 'apla-adda', logo: null };
+      const r1 = {
+        id: 'r-1',
+        name: 'Apla Adda',
+        slug: 'apla-adda',
+        logo: null,
+      };
       prisma.customer.findMany.mockResolvedValue([
         { id: 'c-1', restaurant: r1 },
         {
           id: 'c-2',
-          restaurant: { id: 'r-2', name: 'Rasoi', slug: 'rasoi', logo: 'https://x/l.png' },
+          restaurant: {
+            id: 'r-2',
+            name: 'Rasoi',
+            slug: 'rasoi',
+            logo: 'https://x/l.png',
+          },
         },
         { id: 'c-3', restaurant: r1 },
         {
@@ -536,9 +594,21 @@ describe('CustomerMeService', () => {
         },
       ]);
       prisma.order.groupBy.mockResolvedValue([
-        { customerId: 'c-1', _max: { createdAt: d('10') }, _count: { _all: 2 } },
-        { customerId: 'c-2', _max: { createdAt: d('15') }, _count: { _all: 1 } },
-        { customerId: 'c-3', _max: { createdAt: d('20') }, _count: { _all: 3 } },
+        {
+          customerId: 'c-1',
+          _max: { createdAt: d('10') },
+          _count: { _all: 2 },
+        },
+        {
+          customerId: 'c-2',
+          _max: { createdAt: d('15') },
+          _count: { _all: 1 },
+        },
+        {
+          customerId: 'c-3',
+          _max: { createdAt: d('20') },
+          _count: { _all: 3 },
+        },
       ]);
       const { places } = await service.getPlaces('ec-1');
       expect(places).toEqual([

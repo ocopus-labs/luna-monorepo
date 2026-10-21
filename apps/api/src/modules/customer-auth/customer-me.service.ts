@@ -211,7 +211,10 @@ export class CustomerMeService {
 
     const stats = await this.prisma.order.groupBy({
       by: ['customerId'],
-      where: { customerId: { in: customers.map((c) => c.id) } },
+      where: {
+        customerId: { in: customers.map((c) => c.id) },
+        deletedAt: null,
+      },
       _max: { createdAt: true },
       _count: { _all: true },
     });
@@ -277,7 +280,7 @@ export class CustomerMeService {
       MAX_ORDER_LIMIT,
     );
 
-    const customers = await this.prisma.customer.findMany({
+    const rows = await this.prisma.customer.findMany({
       where: {
         endCustomerId,
         ...(opts.slug ? { restaurant: { slug: opts.slug } } : {}),
@@ -285,21 +288,46 @@ export class CustomerMeService {
       select: {
         id: true,
         restaurant: {
-          select: { id: true, slug: true, name: true, logo: true },
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            logo: true,
+            status: true,
+          },
         },
       },
     });
+    // A suspended or closing business can't be followed (its tracker
+    // refuses): its orders never count as live, and the list keeps them as
+    // history without a tracking token.
+    const hidden = new Set(
+      rows
+        .filter((c) => HIDDEN_BUSINESS_STATUSES.includes(c.restaurant.status))
+        .map((c) => c.id),
+    );
+    const customers = opts.live ? rows.filter((c) => !hidden.has(c.id)) : rows;
 
     const customerIds = customers.map((c) => c.id);
     if (customerIds.length === 0) return { orders: [], nextCursor: null };
 
     // Build a map from customerId -> restaurant for O(1) enrichment per order
     const restaurantByCustomerId = new Map(
-      customers.map((c) => [c.id, c.restaurant]),
+      customers.map((c) => [
+        c.id,
+        {
+          id: c.restaurant.id,
+          slug: c.restaurant.slug,
+          name: c.restaurant.name,
+          logo: c.restaurant.logo,
+        },
+      ]),
     );
 
     const where: Prisma.OrderWhereInput = {
       customerId: { in: customerIds },
+      // Staff removed it: the tracker treats it as not found, and so do we.
+      deletedAt: null,
       ...(opts.live
         ? {
             status: { notIn: CLOSED_ORDER_STATUSES },
@@ -367,7 +395,10 @@ export class CustomerMeService {
         // Open orders link to their tracker (BE-DR-06), but only orders this
         // account placed: the per-restaurant Customer row can be shared
         // through an unverified phone, and the token is a bearer credential.
-        trackingToken: trackingTokenFor(o, endCustomerId),
+        trackingToken:
+          o.customerId && hidden.has(o.customerId)
+            ? null
+            : trackingTokenFor(o, endCustomerId),
         createdAt: o.createdAt,
         estimatedReadyAt: o.estimatedCompletionTime ?? null,
         restaurantId: o.restaurantId,
