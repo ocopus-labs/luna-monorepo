@@ -155,6 +155,9 @@ test('guest host: the customer app words are not a business or a table (account 
     expect(res.status(), path).toBe(200);
     expect(res.headers()['content-type'], path).toContain('text/html');
   }
+  // Each of those pages reads the business home; the guest reads allow 5
+  // per 2 s per address and route, and every request here is one address.
+  await new Promise((r) => setTimeout(r, 2100));
   // A real table still opens at its short path (its page needs the QR token
   // to order, but the route is the table page, not a 404).
   const table = await request.get(`${GUEST}/${seed.slug}/${seed.tables[0]!.tableNumber}`, {

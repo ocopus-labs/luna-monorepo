@@ -95,6 +95,7 @@
 
 <StoreHead
   title={m.store_title_online({ name: config.business.name })}
+  shareTitle={config.business.name}
   description={canonical ? share.description : m.store_meta_order_from({ name: config.business.name })}
   canonical={`/order-online/${slug}`}
   indexable={canonical}

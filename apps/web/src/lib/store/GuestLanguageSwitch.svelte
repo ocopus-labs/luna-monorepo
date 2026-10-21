@@ -30,15 +30,16 @@
           variant="ghost"
           size="md"
           data-testid="guest-language"
-          aria-label={m.store_language_label({ language: LOCALE_NAMES[current].native })}
           class={cn(
             'shrink-0 gap-1 rounded-xl px-2.5 font-medium text-background/85 hover:bg-background/10 hover:text-background dark:text-muted-foreground dark:hover:bg-background/40 dark:hover:text-foreground',
             className,
           )}
         >
           <!-- Narrow phones: the short code, so the business name keeps its room (CX2). -->
+          <!-- The name is "Language: " + what shows (WCAG 2.5.3: the visible words are in it). -->
+          <span class="sr-only">{m.store_language_label({ language: '' })}</span>
           <span lang={current} class="hidden sm:inline">{LOCALE_NAMES[current].native}</span>
-          <span lang={current} class="uppercase sm:hidden" aria-hidden="true">{current}</span>
+          <span lang={current} class="uppercase sm:hidden">{current}</span>
           <Icon name="chevron-down" size={16} />
         </Button>
       {/snippet}

@@ -61,6 +61,8 @@
           .catch(() => undefined);
       }
     };
+    // The ordering pages re-read the config at once, as before CX2.
+    if (store) refresh();
     const every = setInterval(refresh, 60_000);
     online = navigator.onLine;
     const up = () => (online = true);

@@ -14,6 +14,8 @@
    */
   interface Props {
     title: string;
+    /** The share card's title (the business name on its own pages), else `title`. */
+    shareTitle?: string;
     description: string;
     /** The route path this page is canonically at (`/order-online/<slug>/menu`). */
     canonical: string;
@@ -28,6 +30,7 @@
 
   let {
     title,
+    shareTitle,
     description,
     canonical,
     indexable = false,
@@ -54,7 +57,7 @@
   <meta name="robots" content={robots} />
   <link rel="canonical" href={href} />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content={title} />
+  <meta property="og:title" content={shareTitle ?? title} />
   <meta property="og:description" content={description} />
   <meta property="og:url" content={href} />
   {#if image}
