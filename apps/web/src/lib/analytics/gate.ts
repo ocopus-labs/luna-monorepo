@@ -1,10 +1,10 @@
 import type { ProductEventFrom } from '@ocopus/domain/browser';
-import {
-  errorHint,
-  type AnalyticsTransport,
-  type ProductGroupProps,
-  type ProductPersonProps,
-  type TrackArgs,
+import type {
+  AnalyticsTransport,
+  ErrorHint,
+  ProductGroupProps,
+  ProductPersonProps,
+  TrackArgs,
 } from '@ocopus/client-core/product-analytics';
 
 /**
@@ -42,6 +42,32 @@ export interface GateEnv {
   /** Loads a transport (a dynamic import); called at most once per page. */
   readonly load: () => Promise<AnalyticsTransport>;
   readonly person: () => ProductPersonProps;
+}
+
+/**
+ * An error as plain strings (client-core's `ErrorHint`, which turns it into
+ * `$exception_list` on the way out). Kept here, not imported: the gate is
+ * in every route's first JS, and the client-core analytics module (the
+ * sanitiser, the catalogs) must stay in the lazy chunks.
+ */
+function errorHint(error: unknown, handled: boolean, mechanism: string): ErrorHint {
+  const e =
+    error && typeof error === 'object'
+      ? (error as { name?: unknown; message?: unknown; stack?: unknown })
+      : null;
+  const value =
+    e && 'message' in e
+      ? String(e.message ?? '')
+      : typeof error === 'string'
+        ? error
+        : 'Non-Error value thrown';
+  return {
+    type: (typeof e?.name === 'string' && e.name) || 'Error',
+    value: value.slice(0, 1_000),
+    stack: typeof e?.stack === 'string' ? e.stack.slice(0, 8_000) : '',
+    handled,
+    mechanism,
+  };
 }
 
 const MAX_EVENTS = 50;
