@@ -5,8 +5,11 @@ import { describe, expect, it } from 'vitest';
 import {
   CONSENT_POLICY_VERSION,
   CONSENT_TYPES,
+  END_CUSTOMER_NOTICE_VERSION,
+  GUEST_NOTICE_VERSION,
   NOTICE_ACK_CONSENT,
   OPTIONAL_STAFF_CONSENTS,
+  PRIVACY_NOTICE_DATE,
   SUBPROCESSORS,
   SUBPROCESSOR_CHANGES,
   SUBPROCESSOR_NOTICE_DAYS,
@@ -76,6 +79,47 @@ describe('SUBPROCESSORS drift (compliance PR-5)', () => {
       expect(c.effectiveFrom, c.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
     expect(SUBPROCESSOR_NOTICE_DAYS).toBe(30);
+  });
+
+  it('has unique change ids, each naming a listed sub-processor', () => {
+    const ids = SUBPROCESSOR_CHANGES.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const names = new Set(SUBPROCESSORS.map((s) => s.name));
+    for (const c of SUBPROCESSOR_CHANGES) expect(names.has(c.subprocessor), c.id).toBe(true);
+  });
+});
+
+describe('PostHog (PostHog plan PR 1)', () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const posthog = SUBPROCESSORS.find((s) => s.id === 'posthog');
+  const add = SUBPROCESSOR_CHANGES.find((c) => c.id === '2026-11-add-posthog');
+
+  it('is listed in the EU, consent-only, configured by POSTHOG_*', () => {
+    expect(posthog).toMatchObject({ status: 'active', engagement: 'ours', envPrefixes: ['POSTHOG_'] });
+    expect(posthog?.region).toMatch(/European Union/);
+    expect(posthog?.when).toMatch(/consent/);
+  });
+
+  it('is announced at least 30 days before it receives data', () => {
+    expect(add).toMatchObject({ kind: 'add', subprocessor: posthog?.name });
+    // The owners' notice goes out at the first daily run (04:10 IST) after
+    // this lands, at the earliest on 22 October 2026; the service counts
+    // from the start of `effectiveFrom` (IST) and flags anything shorter.
+    const firstRun = new Date('2026-10-22T04:10:00+05:30').getTime();
+    const effective = new Date(`${add!.effectiveFrom}T00:00:00+05:30`).getTime();
+    expect(effective - firstRun).toBeGreaterThanOrEqual(SUBPROCESSOR_NOTICE_DAYS * DAY_MS);
+  });
+
+  it('removes Plausible on the same day PostHog starts counting website visits', () => {
+    const remove = SUBPROCESSOR_CHANGES.find((c) => c.kind === 'remove' && c.subprocessor.startsWith('Plausible'));
+    expect(remove?.effectiveFrom).toBe(add?.effectiveFrom);
+  });
+
+  it('dates the staff notice 2.1 to the day PostHog starts, and bumps only the staff and guest notices', () => {
+    expect(CONSENT_POLICY_VERSION).toBe('2.1');
+    expect(PRIVACY_NOTICE_DATE).toBe(add?.effectiveFrom);
+    expect(GUEST_NOTICE_VERSION).toBe('1.1');
+    expect(END_CUSTOMER_NOTICE_VERSION).toBe('2.0');
   });
 });
 

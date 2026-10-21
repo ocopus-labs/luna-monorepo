@@ -170,12 +170,13 @@ export async function fetchNoticeStatus(client: PolicyClient): Promise<NoticeSta
 
 /**
  * Acknowledge the notice version the screen showed, with the optional
- * marketing choice. A notice that changed in between is a 409
+ * marketing choice and, when the screen asked (notice 2.1), the optional
+ * usage-analytics choice. A notice that changed in between is a 409
  * `NOTICE_VERSION_STALE`: re-read the status and show it again.
  */
 export async function acknowledgeNotice(
   client: PolicyClient,
-  input: { version: string; marketing: boolean },
+  input: { version: string; marketing: boolean; analytics?: boolean },
 ): Promise<void> {
   await unwrap(
     client.api.POST('/api/v1/users/consent', {
@@ -184,6 +185,9 @@ export async function acknowledgeNotice(
         consents: [
           { type: 'notice_ack', granted: true },
           { type: 'marketing', granted: input.marketing },
+          ...(input.analytics === undefined
+            ? []
+            : [{ type: 'analytics' as const, granted: input.analytics }]),
         ],
       },
     }),

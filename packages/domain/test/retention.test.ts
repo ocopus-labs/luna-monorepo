@@ -5,6 +5,7 @@ import {
   RETENTION_PENDING_LEGAL,
   RETENTION_POLICY,
   RETENTION_SWEEPS,
+  SUBPROCESSORS,
   PRIVACY_INTAKE_CLOSED_DAYS,
   PRIVACY_INTAKE_UNVERIFIED_HOURS,
   privacySettingsOf,
@@ -57,6 +58,20 @@ describe('retention policy (compliance PR-3)', () => {
     expect(rule('assistant')).toContain(`${ASSISTANT_RETENTION.inactiveDays} days`);
   });
 
+  it('names a listed sub-processor and its setting for every processor-enforced row (PostHog plan PR 1)', () => {
+    const ids = new Set(SUBPROCESSORS.map((s) => s.id));
+    const rows = RETENTION_POLICY.filter((r) => r.enforcedBy.kind === 'processor');
+    expect(rows.map((r) => r.id).sort()).toEqual(['product-analytics', 'session-recordings']);
+    for (const r of rows) {
+      if (r.enforcedBy.kind !== 'processor') continue;
+      expect(ids.has(r.enforcedBy.processor), r.id).toBe(true);
+      expect(r.enforcedBy.setting.length, r.id).toBeGreaterThan(5);
+    }
+    const rule = (id: string) => RETENTION_POLICY.find((r) => r.id === id)!.rule;
+    expect(rule('product-analytics')).toContain(retentionTerm(RETENTION.productAnalyticsEventDays));
+    expect(rule('session-recordings')).toContain(retentionTerm(RETENTION.sessionRecordingDays));
+  });
+
   it('keeps audit logs at least the DPDP Rule 8(3) year and purges no earlier', () => {
     expect(RETENTION.auditMinDays).toBeGreaterThanOrEqual(365);
     expect(RETENTION.auditPurgeDays).toBeGreaterThanOrEqual(RETENTION.auditMinDays);
@@ -68,7 +83,7 @@ describe('retention policy (compliance PR-3)', () => {
 
   it('flags the values that still need legal confirmation', () => {
     expect(RETENTION_PENDING_LEGAL.map((r) => r.id).sort()).toEqual(
-      ['business-closing', 'order-guest-contacts', 'platform-invoices'].sort(),
+      ['business-closing', 'order-guest-contacts', 'platform-invoices', 'product-analytics', 'session-recordings'].sort(),
     );
   });
 

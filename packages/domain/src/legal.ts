@@ -19,17 +19,24 @@
  * Nothing here names the brand: copy that needs it is filled at render.
  */
 
-/** Privacy-notice version staff acknowledge (was `'1.0'` before PR-5). */
-export const CONSENT_POLICY_VERSION = '2.0';
+/**
+ * Privacy-notice version staff acknowledge (was `'1.0'` before PR-5; `'2.1'`
+ * adds product analytics, PostHog plan PR 1).
+ */
+export const CONSENT_POLICY_VERSION = '2.1';
 
-/** When the current privacy notice took effect (YYYY-MM-DD, IST). */
-export const PRIVACY_NOTICE_DATE = '2026-10-17';
+/**
+ * When the current privacy notice takes effect (YYYY-MM-DD, IST): the day
+ * PostHog may start receiving data (`2026-11-add-posthog`). The notice is
+ * published, and staff asked to read it, ahead of that day.
+ */
+export const PRIVACY_NOTICE_DATE = '2026-11-22';
 
 /** The storefront-customer notice version recorded with the age declaration. */
 export const END_CUSTOMER_NOTICE_VERSION = '2.0';
 
-/** The per-restaurant guest notice version. */
-export const GUEST_NOTICE_VERSION = '1.0';
+/** The per-restaurant guest notice version (`'1.1'` adds usage statistics). */
+export const GUEST_NOTICE_VERSION = '1.1';
 
 /**
  * The staff consent kinds that are optional and withdrawable. Account
@@ -304,6 +311,24 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     envPrefixes: [],
   },
   {
+    id: 'posthog',
+    name: 'PostHog Inc. (PostHog Cloud EU)',
+    purpose:
+      'Product usage statistics, error reports and, with consent, session recordings, so we can see what works and fix what breaks.',
+    data: [
+      'A random user id (never a name, email or phone number), the business id, role, plan and app type',
+      'Which screens and actions were used (never amounts or what was typed)',
+      'Error reports with contact details removed',
+      'Session recordings with all text, inputs and images hidden',
+    ],
+    region: 'European Union (Frankfurt)',
+    status: 'active',
+    engagement: 'ours',
+    when: 'Only with your consent; on guest and website pages, visits are counted without cookies until you allow more.',
+    dpaUrl: null,
+    envPrefixes: ['POSTHOG_'],
+  },
+  {
     id: 'plausible',
     name: 'Plausible Insights OÜ',
     purpose: 'Counts visits to this website, without cookies.',
@@ -408,4 +433,20 @@ export interface SubprocessorChange {
 /** Notice period before a new sub-processor starts receiving data. */
 export const SUBPROCESSOR_NOTICE_DAYS = 30;
 
-export const SUBPROCESSOR_CHANGES: readonly SubprocessorChange[] = [];
+export const SUBPROCESSOR_CHANGES: readonly SubprocessorChange[] = [
+  {
+    id: '2026-11-add-posthog',
+    kind: 'add',
+    subprocessor: 'PostHog Inc. (PostHog Cloud EU)',
+    summary:
+      'Product usage statistics, error reports and session recordings, processed in the European Union. Staff are included only if they agree, in Account › Privacy; guests and website visitors are counted without cookies until they allow more. Statistics our servers send about a business name no person.',
+    effectiveFrom: '2026-11-22',
+  },
+  {
+    id: '2026-11-remove-plausible',
+    kind: 'remove',
+    subprocessor: 'Plausible Insights OÜ',
+    summary: 'Website visits are counted with PostHog instead, still without cookies until a visitor allows more.',
+    effectiveFrom: '2026-11-22',
+  },
+];

@@ -236,6 +236,32 @@ describe('notice acknowledgement (compliance PR-5)', () => {
     expect((await service.noticeStatus('u-1')).required).toBe(false);
   });
 
+  it('asks 2.0 acknowledgers again for 2.1 and records the analytics choice with it (PostHog plan PR 1)', async () => {
+    expect(CURRENT_CONSENT_VERSION).toBe('2.1');
+    const { service, prisma } = makeService();
+    prisma.consentRecord.findFirst.mockResolvedValue({
+      version: '2.0',
+      createdAt: new Date('2026-10-18T00:00:00Z'),
+    });
+    expect((await service.noticeStatus('u-1')).required).toBe(true);
+    await service.record({
+      userId: 'u-1',
+      consents: [
+        { type: 'notice_ack', granted: true },
+        { type: 'marketing', granted: false },
+        { type: 'analytics', granted: true },
+      ],
+      version: CURRENT_CONSENT_VERSION,
+    });
+    expect(prisma.consentRecord.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        consentType: 'analytics',
+        granted: true,
+        version: '2.1',
+      }),
+    });
+  });
+
   it('cannot withdraw the acknowledgement or essential', async () => {
     const { service } = makeService();
     await expect(service.revoke('u-1', 'notice_ack')).rejects.toThrow(

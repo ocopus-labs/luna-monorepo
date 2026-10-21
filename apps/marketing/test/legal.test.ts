@@ -1,7 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { RETENTION_POLICY, SUBPROCESSORS } from '@ocopus/domain';
+import {
+  MARKETING_FAQ_IDS,
+  MARKETING_PLACEMENTS,
+  PRIVACY_NOTICE_DATE,
+  RETENTION,
+  RETENTION_POLICY,
+  SUBPROCESSORS,
+} from '@ocopus/domain';
+import { objections, pricingFaq } from '../src/content/faq';
+import { PLACEMENTS } from '../src/lib/cta';
 import { LEGAL_STATUS, brandText, retentionTableHtml, subprocessorTableHtml } from '../src/lib/legal';
 
 /**
@@ -83,6 +92,26 @@ describe('legal pages', () => {
     ]) {
       expect(privacy, part).toContain(part);
     }
+  });
+
+  it('describes PostHog analytics as of the notice date (PostHog plan PR 1)', () => {
+    const privacy = doc('privacy');
+    expect(privacy).toMatch(new RegExp(`^lastUpdated: ${PRIVACY_NOTICE_DATE}$`, 'm'));
+    for (const part of ['PostHog', 'European Union', 'without cookies', 'Account › Privacy', 'usage statistics about a business']) {
+      expect(privacy, part).toContain(part);
+    }
+    // Plausible stays only in the version history.
+    expect(privacy.match(/Plausible/g) ?? []).toHaveLength(1);
+    const html = brandText(privacy);
+    expect(html).toContain(`kept for ${RETENTION.productAnalyticsEventDays} days and recordings for ${RETENTION.sessionRecordingDays} days`);
+  });
+
+  it('lists every CTA placement and FAQ id in the product-event catalog', () => {
+    expect([...MARKETING_PLACEMENTS].sort()).toEqual([...PLACEMENTS].sort());
+    const faqIds = new Set(
+      [...objections({ trialDays: 14, trialPlan: 'pro' }), ...pricingFaq({ days: 14, plan: 'pro' })].map((f) => f.id),
+    );
+    expect([...faqIds].filter((id) => !(MARKETING_FAQ_IDS as readonly string[]).includes(id))).toEqual([]);
   });
 
   it('no longer says the app needs an internet connection to work, and links the DPA from the terms', () => {

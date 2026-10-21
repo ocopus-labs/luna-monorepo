@@ -23,8 +23,9 @@
   // Compliance PR-5 (PRD 01 AUTH-FR-30): held here until the current privacy
   // notice is acknowledged. Running the account rests on our contract with
   // the user, so this is an acknowledgement of a notice, not a consent;
-  // marketing is the one optional choice here and stays withdrawable. The
-  // assistant asks separately, per business, before its first question.
+  // marketing and usage analytics (2.1) are the optional choices here and
+  // stay withdrawable. The assistant asks separately, per business, before
+  // its first question.
   let { data }: PageProps = $props();
   const env = publicEnv();
   const appName = env.PUBLIC_APP_NAME;
@@ -40,6 +41,9 @@
 
   let marketing = $state<boolean | null>(null);
   const marketingValue = $derived(marketing ?? status.data?.optional.marketing ?? false);
+  // Usage analytics (notice 2.1, PostHog plan): off unless already given.
+  let analytics = $state<boolean | null>(null);
+  const analyticsValue = $derived(analytics ?? status.data?.optional.analytics ?? false);
   let saving = $state(false);
   let signingOut = $state(false);
   let failure = $state<PresentedError | null>(null);
@@ -53,6 +57,7 @@
       await acknowledgeNotice(client, {
         version: status.data.currentVersion,
         marketing: marketingValue,
+        analytics: analyticsValue,
       });
       await goto(safeReturnTo(page.url.searchParams.get('returnTo')), {
         invalidateAll: true,
@@ -150,6 +155,15 @@
             />
             <Field.Label class="font-normal">
               {m.privacy_consent_marketing()}
+            </Field.Label>
+          </Field.Root>
+          <Field.Root orientation="horizontal">
+            <Checkbox
+              bind:checked={() => analyticsValue, (v) => (analytics = v)}
+              name="analytics"
+            />
+            <Field.Label class="font-normal">
+              {m.privacy_consent_analytics()}
             </Field.Label>
           </Field.Root>
         {/if}
