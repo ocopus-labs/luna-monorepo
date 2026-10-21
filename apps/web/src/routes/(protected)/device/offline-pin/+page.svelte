@@ -248,7 +248,13 @@
           >
         </div>
       {:else}
-        <form class="flex max-w-sm flex-col gap-5" onsubmit={save} novalidate autocomplete="off">
+        <form
+          class="flex max-w-sm flex-col gap-5"
+          onsubmit={save}
+          novalidate
+          autocomplete="off"
+          data-private="pause"
+        >
           <Field.Root required invalid={!!error}>
             <Field.Label>{mine ? m.device_pin_new() : 'PIN'}</Field.Label>
             <Input

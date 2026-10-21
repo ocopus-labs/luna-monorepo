@@ -26,3 +26,15 @@
     <div class="max-w-xs"><Keypad label="Manager PIN" pin onKey={() => {}} /></div>
   {/snippet}
 </Story>
+
+<!-- The keypad carries data-private="pause": session replay blocks it and pauses while it is on screen. -->
+<Story name="Private in session recordings">
+  {#snippet template()}
+    <div class="flex max-w-xs flex-col gap-3">
+      <p class="text-sm text-muted-foreground">
+        Marked data-private="pause": session replay never records it and stops while it is shown.
+      </p>
+      <Keypad label="Device PIN" pin onKey={() => {}} />
+    </div>
+  {/snippet}
+</Story>

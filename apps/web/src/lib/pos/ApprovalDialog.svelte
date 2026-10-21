@@ -162,7 +162,7 @@
     onOpenChange(o);
   }}
 >
-  <Dialog.Content class="max-w-md">
+  <Dialog.Content class="max-w-md" data-private>
     <Dialog.Header>
       <Dialog.Title>{m.pos_approval_title()}</Dialog.Title>
       <Dialog.Description>

@@ -40,3 +40,18 @@
     </div>
   {/snippet}
 </Story>
+
+<!-- The field carries data-private: session replay blocks the amount. -->
+<Story name="Private in session recordings">
+  {#snippet template()}
+    <div class="max-w-xs">
+      <Field.Root>
+        <Field.Label>Cash received</Field.Label>
+        <MoneyInput value="1200" />
+        <Field.Description
+          >Marked data-private: session replay never records the amount.</Field.Description
+        >
+      </Field.Root>
+    </div>
+  {/snippet}
+</Story>

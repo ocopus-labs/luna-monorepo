@@ -83,7 +83,8 @@ describe('AnalyticsGate: nothing without consent (PostHog plan PR 3)', () => {
     const { gate, fake, go } = setup();
     gate.setUser('u1', true);
     for (let i = 0; i < 80; i++) gate.track('kds_ticket_bumped');
-    for (let i = 0; i < 30; i++) gate.captureException({ $exception_list: [] });
+    for (let i = 0; i < 30; i++)
+      gate.captureException({ $exception_list: [{ type: 'Error', value: `e${i}` }] });
     await go();
     const captured = fake.captured();
     expect(captured.filter((n) => n === 'kds_ticket_bumped')).toHaveLength(50);

@@ -13,6 +13,10 @@
    * backspace. It only emits keys; the caller turns them into an amount
    * (minor units) or a PIN. Keys are 64 px tall with 24 px digits. Set
    * `pin` to swap `00` for nothing (a PIN has no double zero).
+   *
+   * `data-private="pause"` (PostHog plan §1.10): a session recording never
+   * sees it and pauses while it's on screen, since a tap shows where it
+   * landed even when the keys are hidden.
    */
   interface Props {
     onKey: (key: KeypadKeyValue) => void;
@@ -35,6 +39,7 @@
 <div
   role="group"
   aria-label={m.ui_keypad_label({ label })}
+  data-private="pause"
   class={cn('grid grid-cols-3 gap-2', className)}
 >
   {#each rows.flat() as key (key)}

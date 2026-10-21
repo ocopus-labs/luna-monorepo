@@ -83,6 +83,9 @@ export function useStaffAnalytics(
             r.load({
               key: env.PUBLIC_POSTHOG_KEY,
               host: env.PUBLIC_POSTHOG_HOST,
+              uiHost: env.PUBLIC_POSTHOG_UI_HOST,
+              replaySample: env.PUBLIC_POSTHOG_REPLAY_SAMPLE,
+              route: () => page.route.id,
               userId: () => data().user.id,
               pageData: () => page.data,
               online,
@@ -94,6 +97,8 @@ export function useStaffAnalytics(
     return () => {
       removeEventListener('online', sync);
       removeEventListener('offline', sync);
+      // Off the staff screens (sign-out, a sign-in or public page): nothing is recorded.
+      productAnalytics.leave();
     };
   });
 }

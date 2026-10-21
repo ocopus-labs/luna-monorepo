@@ -22,7 +22,8 @@
   let revealed = $state(false);
 </script>
 
-<div class="relative">
+<!-- data-private: never in a session recording (PostHog plan §1.10). -->
+<div class="relative" data-private>
   <Input
     bind:value
     bind:ref

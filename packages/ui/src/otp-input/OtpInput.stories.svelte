@@ -25,3 +25,16 @@
     </Field.Root>
   {/snippet}
 </Story>
+
+<!-- The code cells carry data-private: session replay blocks them (and pauses inside a dialog). -->
+<Story name="Private in session recordings">
+  {#snippet template()}
+    <Field.Root>
+      <Field.Label>Verification code</Field.Label>
+      <OtpInput value="123" />
+      <Field.Description
+        >Marked data-private: session replay never records the code.</Field.Description
+      >
+    </Field.Root>
+  {/snippet}
+</Story>
