@@ -36,7 +36,9 @@
             className,
           )}
         >
-          <span lang={current}>{LOCALE_NAMES[current].native}</span>
+          <!-- Narrow phones: the short code, so the business name keeps its room (CX2). -->
+          <span lang={current} class="hidden sm:inline">{LOCALE_NAMES[current].native}</span>
+          <span lang={current} class="uppercase sm:hidden" aria-hidden="true">{current}</span>
           <Icon name="chevron-down" size={16} />
         </Button>
       {/snippet}

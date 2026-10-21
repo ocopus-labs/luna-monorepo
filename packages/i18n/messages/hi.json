@@ -10797,6 +10797,7 @@
   "store_dish_not_found_body": "शायद इसे हटा दिया गया है। बाकी मेन्यू एक टैप दूर है।",
   "store_dish_share": "{name} शेयर करें",
   "store_dish_share_failed": "शेयर नहीं हो सका। पता बार से लिंक कॉपी करें।",
+  "store_dish_share_short": "शेयर करें",
   "store_dish_sold_out": "अभी खत्म हो गया है।",
   "store_featured_title": "शेफ़ की पसंद",
   "store_field_city": "शहर डालें",

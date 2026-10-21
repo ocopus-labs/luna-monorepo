@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { Button, EmptyState, Icon, IconButton, Img, QuantityStepper, cn, toast } from '@ocopus/ui';
+  import { Button, EmptyState, Icon, Img, QuantityStepper, cn, toast } from '@ocopus/ui';
   import {
     defaultSelection,
     displayUnitPrice,
@@ -178,7 +178,7 @@
       tone={home.store.hoursConfigured || !home.store.isOpen ? status.tone : 'none'}
       back={{ href: back, label: store ? m.store_back_to({ name: home.business.name }) : m.store_dish_back_menu() }}
       cartCount={cartCount}
-      onCart={store ? () => goto(`${paths.order}?cart=1`) : undefined}
+      onCart={store && cartCount > 0 ? () => goto(`${paths.order}?cart=1`) : undefined}
       account={store
         ? {
             name: customer.user ? customer.user.name || customer.user.email || '' : null,
@@ -187,16 +187,6 @@
           }
         : undefined}
     >
-      {#snippet lead()}
-        <IconButton
-          label={m.store_dish_share({ name })}
-          icon="share"
-          variant="ghost"
-          data-testid="dish-share"
-          class="size-11 shrink-0 rounded-full text-background/85 hover:bg-background/10 hover:text-background dark:text-muted-foreground dark:hover:bg-background/40 dark:hover:text-foreground"
-          onclick={shareDish}
-        />
-      {/snippet}
     </StoreHeader>
 
     <div
@@ -234,7 +224,20 @@
         <h1 class="mt-1 font-heading text-[1.75rem] leading-9 font-semibold tracking-[-0.015em] text-pretty">
           {name}
         </h1>
-        <p class="mt-1.5 text-lg font-semibold tabular-nums">{menuMoney(item.price, currency)}</p>
+        <div class="mt-1 flex items-center justify-between gap-4">
+          <p class="text-lg font-semibold tabular-nums">{menuMoney(item.price, currency)}</p>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={m.store_dish_share({ name })}
+            data-testid="dish-share"
+            class="-mr-2 h-11 gap-1.5 rounded-full px-3 text-muted-foreground hover:text-foreground"
+            onclick={shareDish}
+          >
+            <Icon name="share" size={16} />
+            {m.store_dish_share_short()}
+          </Button>
+        </div>
 
         {#if item.veg !== null || tags.length > 0 || (home.reviews.dishRatings && item.avgRating !== null && item.reviewCount > 0)}
           <p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">

@@ -107,7 +107,12 @@
   const showCall = $derived(can.has('call') && !!contact.phone);
   const showDirections = $derived(can.has('directions') && !!directions);
   const hasDetails = $derived(
-    !!shownHours || !!contact.address || !!contact.map || !!contact.phone || !!contact.email || !!contact.website,
+    !!shownHours ||
+      !!contact.map ||
+      (!!contact.address && !showDirections) ||
+      !!contact.phone ||
+      !!contact.email ||
+      !!contact.website,
   );
 
   // The map (Leaflet + tiles) loads only once its box scrolls near view.
@@ -306,7 +311,7 @@
             </section>
           {/if}
 
-          {#if contact.address || contact.map}
+          {#if contact.map || (contact.address && !showDirections)}
             <section aria-labelledby="home-address">
               <h2 id="home-address" class="font-heading text-lg font-semibold">{m.store_info_address()}</h2>
               {#if contact.address}
@@ -319,6 +324,10 @@
                 >
                   {#if Picker}
                     <Picker value={contact.map} onChange={() => {}} readonly class="h-44" label={m.store_info_map({ name })} />
+                  {:else}
+                    <div class="flex h-full items-center justify-center text-muted-foreground" aria-hidden="true">
+                      <Icon name="map-point" size={24} />
+                    </div>
                   {/if}
                 </div>
               {/if}

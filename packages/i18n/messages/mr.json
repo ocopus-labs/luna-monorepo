@@ -10797,6 +10797,7 @@
   "store_dish_not_found_body": "कदाचित ती काढली गेली आहे. बाकीचा मेन्यू एका टॅपवर आहे.",
   "store_dish_share": "{name} शेअर करा",
   "store_dish_share_failed": "शेअर करता आले नाही. ॲड्रेस बारमधून लिंक कॉपी करा.",
+  "store_dish_share_short": "शेअर करा",
   "store_dish_sold_out": "सध्या संपले आहे.",
   "store_featured_title": "शेफची निवड",
   "store_field_city": "शहर टाका",

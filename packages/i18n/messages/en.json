@@ -10797,6 +10797,7 @@
   "store_dish_not_found_body": "It may have been taken off. The rest of the menu is a tap away.",
   "store_dish_share": "Share {name}",
   "store_dish_share_failed": "Couldn’t share. Copy the link from the address bar.",
+  "store_dish_share_short": "Share",
   "store_dish_sold_out": "Sold out right now.",
   "store_featured_title": "Chef’s picks",
   "store_field_city": "Enter the city",

@@ -132,16 +132,13 @@ test('guest host: /<slug> still opens ordering', async ({ browser }) => {
   await context.close();
 });
 
-test('guest host: the customer app words are not a business or a table (pages ship in CX2/CX3)', async ({
+test('guest host: the customer app words are not a business or a table (account and token pages ship in CX3+)', async ({
   request,
 }) => {
   for (const path of [
     '/account',
     '/account/orders',
     '/hub',
-    `/${seed.slug}/menu`,
-    `/${seed.slug}/home`,
-    `/${seed.slug}/i/${seed.items.chai}`,
     '/w/some-token',
     '/r/some-token',
     '/b/some-token',
@@ -151,6 +148,12 @@ test('guest host: the customer app words are not a business or a table (pages sh
     // or the table page for a table called "menu".
     expect(res.status(), path).toBe(404);
     expect(res.headers()['content-type'], path).toContain('text/plain');
+  }
+  // The business pages shipped in CX2 (guest-business-pages.spec.ts).
+  for (const path of [`/${seed.slug}/menu`, `/${seed.slug}/home`, `/${seed.slug}/i/${seed.items.chai}`]) {
+    const res = await request.get(`${GUEST}${path}`, { maxRedirects: 0 });
+    expect(res.status(), path).toBe(200);
+    expect(res.headers()['content-type'], path).toContain('text/html');
   }
   // A real table still opens at its short path (its page needs the QR token
   // to order, but the route is the table page, not a 404).
