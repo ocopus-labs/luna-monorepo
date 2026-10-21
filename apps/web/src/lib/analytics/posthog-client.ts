@@ -108,8 +108,14 @@ export function maskReplayAttribute(name: string, value: string): string {
   const n = name.toLowerCase();
   // `rr_*` are the recorder's own layout notes (a blocked element's size and place).
   if (REPLAY_KEPT_ATTRIBUTES.has(n) || n.startsWith('rr_')) return value;
-  // Our own built assets (stylesheets the recorder didn't inline) stay loadable.
-  if ((n === 'href' || n === 'src') && /^\/_app\/[\w./-]+$/.test(value)) return value;
+  // `_cssText` is the stylesheet the recorder inlined for a `<link>`: our own
+  // CSS (tokens and utilities, no data). Masked, the replay has no styles.
+  if (n === '_csstext') return value;
+  // Our own built assets (stylesheets the recorder didn't inline) stay
+  // loadable. The recorder hands us absolute URLs.
+  if ((n === 'href' || n === 'src') && /^(?:https?:\/\/[^/?#]+)?\/_app\/[\w./-]+$/.test(value)) {
+    return value;
+  }
   return value ? '*' : value;
 }
 
