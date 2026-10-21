@@ -258,7 +258,7 @@ test('account: an address with a map pin, labelled, edited and deleted', async (
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('radio', { name: 'Work' }).click();
   await sheet.getByRole('button', { name: /Use my location/ }).click();
-  await sheet.getByLabel('House / flat, street').fill('Flat 4, Lane 7');
+  await sheet.getByLabel('House or flat, street').fill('Flat 4, Lane 7');
   await sheet.getByLabel('City').fill('Pune');
   await sheet.getByLabel('Pincode').fill('411001');
   await sheet.getByLabel('State').fill('Maharashtra');
@@ -274,7 +274,7 @@ test('account: an address with a map pin, labelled, edited and deleted', async (
 
   await list.getByRole('button', { name: 'Delete Home' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
-  await expect(page.getByText('No saved addresses yet.').or(page.getByTestId('address-list'))).toBeVisible();
+  await expect(page.getByText('No saved addresses.').or(page.getByTestId('address-list'))).toBeVisible();
   await context.close();
 });
 

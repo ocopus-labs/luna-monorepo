@@ -31,7 +31,7 @@
 <div class="min-h-dvh bg-background text-foreground">
   <GuestAppHeader />
 
-  <div class="mx-auto flex w-full max-w-[72rem] gap-12 px-5 pt-6 pb-28 md:pt-10">
+  <div class="mx-auto flex w-full max-w-6xl gap-12 px-5 pt-6 pb-28 md:pt-10">
     <nav aria-label={m.store_account_open()} class="hidden w-56 shrink-0 md:block">
       <ul class="sticky top-24 flex flex-col gap-1">
         {#each ACCOUNT_SECTIONS as s (s.id)}
@@ -75,13 +75,13 @@
         </div>
       {:else if !customer.user}
         <section class="max-w-[32rem]" aria-labelledby="acct-signed-out">
-          <h1 id="acct-signed-out" class="font-heading text-[1.875rem] leading-tight font-semibold tracking-[-0.02em]">
+          <h1 id="acct-signed-out" class="font-heading text-3xl leading-tight font-semibold tracking-[-0.02em]">
             {current.id === 'profile' ? m.store_account_open() : current.label()}
           </h1>
           <p class="mt-2 text-[0.9375rem] leading-6 text-muted-foreground">
             {m.store_acct_signed_out_body({ name: appName })}
           </p>
-          <Button class="mt-6 h-12 rounded-full px-6" onclick={() => (customer.signInOpen = true)}>
+          <Button size="lg" class="mt-6 rounded-full" onclick={() => (customer.signInOpen = true)}>
             {m.store_account_sign_in()}
           </Button>
         </section>

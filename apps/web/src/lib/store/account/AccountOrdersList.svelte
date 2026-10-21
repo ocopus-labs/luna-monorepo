@@ -27,20 +27,26 @@
     showBusiness?: boolean;
     /** Order again here (the business page, with its cart); else a link to its ordering page. */
     onReorder?: (order: AccountOrder) => void;
+    /** The level of the "Happening now" / "Earlier" group headings (2 under a page h1, 3 under a section h2). */
+    groupLevel?: 2 | 3;
     /** Shown when there are none. */
     empty?: { text: string; action?: { label: string; href: string } };
   }
 
-  let { business, showBusiness = true, onReorder, empty }: Props = $props();
+  let { business, showBusiness = true, onReorder, groupLevel = 3, empty }: Props = $props();
 
   let orders = $state<AccountOrder[]>([]);
   let status = $state<'loading' | 'ready' | 'error'>('loading');
   let cursor = $state<string | null>(null);
   let more = $state(false);
+  let moreFailed = $state(false);
   let expanded = $state<string | null>(null);
 
   async function load(next = false) {
-    if (next) more = true;
+    if (next) {
+      more = true;
+      moreFailed = false;
+    }
     else status = 'loading';
     try {
       const page = await fetchAccountOrders(storeClient(), {
@@ -53,6 +59,7 @@
       status = 'ready';
     } catch {
       if (!next) status = 'error';
+      else moreFailed = true;
     } finally {
       more = false;
     }
@@ -162,13 +169,13 @@
   </div>
 {:else}
   {#if live.length}
-    <h3 class="mt-2 text-sm font-medium text-muted-foreground">{m.store_hub_live()}</h3>
+    <p role="heading" aria-level={groupLevel} class="mt-2 text-sm font-medium text-muted-foreground">{m.store_hub_live()}</p>
     <ul class="mt-1 divide-y divide-border" data-testid="orders-live">
       {#each live as o (o.id)}{@render row(o)}{/each}
     </ul>
   {/if}
   {#if past.length}
-    {#if live.length}<h3 class="mt-6 text-sm font-medium text-muted-foreground">{m.store_acct_orders_past()}</h3>{/if}
+    {#if live.length}<p role="heading" aria-level={groupLevel} class="mt-6 text-sm font-medium text-muted-foreground">{m.store_acct_orders_past()}</p>{/if}
     <ul class="mt-1 divide-y divide-border" data-testid="orders-past">
       {#each past as o (o.id)}{@render row(o)}{/each}
     </ul>
@@ -177,5 +184,6 @@
     <Button variant="outline" class="mt-4 rounded-full" disabled={more} onclick={() => load(true)}>
       {more ? m.common_loading() : m.store_acct_show_more()}
     </Button>
+    {#if moreFailed}<p role="alert" class="mt-2 text-sm text-destructive">{m.store_account_failed()}</p>{/if}
   {/if}
 {/if}

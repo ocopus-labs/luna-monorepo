@@ -79,6 +79,7 @@
   let makeDefault = $state(false);
   let errors = $state<Record<string, string>>({});
   let saving = $state(false);
+  let saveError = $state<string | null>(null);
 
   function openNew() {
     editing = null;
@@ -112,6 +113,7 @@
     if (!parsed.success) for (const i of parsed.error.issues) next[String(i.path[0])] ??= guestFieldError(i.message);
     if (!draft.pin) next.pin = m.store_checkout_drop_pin();
     errors = next;
+    saveError = null;
     if (Object.keys(next).length) return;
     saving = true;
     const body = {
@@ -132,7 +134,7 @@
       editorOpen = false;
       await load();
     } catch (err) {
-      errors = { line1: err instanceof ApiError ? toPresentedError(err).message : m.store_account_save_failed() };
+      saveError = err instanceof ApiError ? toPresentedError(err).message : m.store_account_save_failed();
     } finally {
       saving = false;
     }
@@ -165,7 +167,7 @@
 <svelte:head><title>{m.store_acct_title({ section: m.store_account_addresses(), name: appName })}</title></svelte:head>
 
 <div class="flex flex-wrap items-center justify-between gap-4">
-  <h1 class="font-heading text-[1.875rem] leading-tight font-semibold tracking-[-0.02em]">
+  <h1 class="font-heading text-3xl leading-tight font-semibold tracking-[-0.02em]">
     {m.store_account_addresses()}
   </h1>
   <Button class="h-11 gap-1.5 rounded-full px-5" onclick={openNew}>
@@ -214,7 +216,7 @@
               {#if !a.isDefault}
                 <Button variant="ghost" size="sm" onclick={() => makeItDefault(a)}>{m.store_account_make_default()}</Button>
               {/if}
-              <Button variant="ghost" size="sm" class="text-destructive hover:text-destructive" onclick={() => (removing = a)} aria-label={m.store_acct_delete_address_named({ label: labelText(a.label) })}>
+              <Button variant="destructive-ghost" size="sm" onclick={() => (removing = a)} aria-label={m.store_acct_delete_address_named({ label: labelText(a.label) })}>
                 {m.common_delete()}
               </Button>
             </div>
@@ -260,6 +262,7 @@
       {/if}
     </div>
     <div class="border-t border-border px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {#if saveError}<Alert tone="destructive" role="alert" class="mb-3">{saveError}</Alert>{/if}
       <Button size="touch" class="h-14 w-full rounded-full" onclick={save} disabled={saving}>
         {saving ? m.common_saving() : m.store_account_save_address()}
       </Button>

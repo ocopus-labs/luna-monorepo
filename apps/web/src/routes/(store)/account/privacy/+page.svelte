@@ -140,13 +140,13 @@
 
 <svelte:head><title>{m.store_acct_title({ section: m.store_account_privacy(), name: appName })}</title></svelte:head>
 
-<h1 class="font-heading text-[1.875rem] leading-tight font-semibold tracking-[-0.02em]">{m.store_account_privacy()}</h1>
+<h1 class="font-heading text-3xl leading-tight font-semibold tracking-[-0.02em]">{m.store_account_privacy()}</h1>
 <p class="mt-2 text-[0.9375rem] leading-6 text-muted-foreground">
   {m.store_acct_privacy_intro({ name: appName })}
   <a href="/privacy" class="font-medium text-foreground underline underline-offset-4 hover:text-primary">{m.store_account_notice_link()}</a>
 </p>
 
-{#if note}<Alert tone={note.tone} role="status" class="mt-4">{note.text}</Alert>{/if}
+{#if note}<Alert tone={note.tone} role={note.tone === 'destructive' ? 'alert' : 'status'} class="mt-4">{note.text}</Alert>{/if}
 {#if deletionDate}
   <Alert tone="warning" class="mt-4" title={m.store_account_deletion_on({ date: deletionDate })}>
     {m.store_account_deletion_body()}
@@ -204,7 +204,12 @@
       </div>
       <Button variant="outline" class="rounded-full" onclick={() => (clearOpen = true)}>{m.store_acct_clear_action()}</Button>
     </li>
-    {#if !deletionDate}
+    {#if profile.state === 'error'}
+      <li class="flex items-center justify-between gap-3 py-4 text-sm">
+        <p class="text-muted-foreground">{m.store_account_failed()}</p>
+        <Button variant="outline" size="sm" onclick={loadProfile}>{m.common_retry()}</Button>
+      </li>
+    {:else if profile.state === 'ready' && !deletionDate}
       <li class="flex flex-wrap items-center justify-between gap-3 py-4">
         <div class="min-w-0 flex-1">
           <p class="font-medium">{m.store_account_delete_mine()}</p>

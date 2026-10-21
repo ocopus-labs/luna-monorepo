@@ -35,7 +35,7 @@
     className,
   )}
 >
-  <div class="mx-auto flex h-16 w-full max-w-[72rem] items-center gap-2 px-5">
+  <div class="mx-auto flex h-16 w-full max-w-6xl items-center gap-2 px-5">
     {@render leading?.()}
     <a
       href={storePath('/hub')}
@@ -50,19 +50,20 @@
         {#if name !== null}
           <Button
             href={storePath('/account')}
-            variant="ghost"
+            variant="secondary"
+            size="icon"
             aria-label={m.store_account_open()}
             data-testid="guest-account"
-            class="size-11 shrink-0 rounded-full bg-muted p-0 text-base font-semibold text-foreground hover:bg-border"
+            class="shrink-0 rounded-full text-base font-semibold"
           >
             <span aria-hidden="true">{initialOf(name)}</span>
           </Button>
         {:else}
           <Button
             variant="outline"
-            size="sm"
+            size="md"
             data-testid="guest-account"
-            class="h-10 rounded-full px-4"
+            class="rounded-full px-4"
             onclick={() => (customer.signInOpen = true)}
           >
             {m.store_account_sign_in()}

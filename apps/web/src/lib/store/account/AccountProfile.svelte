@@ -76,7 +76,7 @@
         <p class="font-medium">{fallbackName}</p>
         <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           {m.store_account_failed()}
-          <Button variant="link" size="sm" class="h-auto px-0" onclick={load}>{m.common_retry()}</Button>
+          <Button variant="link" size="sm" class="px-0" onclick={load}>{m.common_retry()}</Button>
         </p>
       {:else}
         <p class="truncate text-lg font-semibold" data-testid="account-name">{profile.value.name || '—'}</p>

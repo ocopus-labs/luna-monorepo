@@ -43,7 +43,7 @@
 
 <svelte:head><title>{m.store_acct_title({ section: m.store_acct_rewards(), name: appName })}</title></svelte:head>
 
-<h1 class="font-heading text-[1.875rem] leading-tight font-semibold tracking-[-0.02em]">{m.store_acct_rewards()}</h1>
+<h1 class="font-heading text-3xl leading-tight font-semibold tracking-[-0.02em]">{m.store_acct_rewards()}</h1>
 <p class="mt-2 text-[0.9375rem] leading-6 text-muted-foreground">{m.store_acct_rewards_intro()}</p>
 
 <div class="mt-6">

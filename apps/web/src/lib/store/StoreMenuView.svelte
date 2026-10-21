@@ -553,7 +553,7 @@
     <!-- Alone at the bottom when the cart pill isn't there (empty cart; the rail's screens). -->
     <div
       class={cn(
-        'pointer-events-none fixed inset-x-0 bottom-0 z-30 justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]',
+        'pointer-events-none fixed inset-x-0 bottom-0 z-30 justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] print:hidden',
         cart.count === 0 ? 'flex' : 'hidden lg:flex',
       )}
     >

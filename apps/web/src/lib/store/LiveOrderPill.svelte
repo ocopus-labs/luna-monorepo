@@ -54,8 +54,9 @@
   >
     <Button
       href={shown.length > 1 ? storePath('/hub') : storePath(trackerPath(first.token))}
+      variant="outline"
       data-testid="live-order-pill"
-      class="pointer-events-auto h-12 w-full max-w-md justify-between gap-3 rounded-full border border-border bg-card px-4 text-card-foreground shadow-lg hover:bg-muted dark:bg-muted dark:hover:bg-card"
+      class="pointer-events-auto h-12 w-full max-w-md justify-between gap-3 rounded-full px-4 shadow-lg dark:bg-muted dark:hover:bg-card"
     >
       <span class="flex min-w-0 items-center gap-2.5">
         <span class="size-2.5 shrink-0 rounded-full bg-success" aria-hidden="true"></span>

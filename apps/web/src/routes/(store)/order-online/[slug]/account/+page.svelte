@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { Button, Icon, SegmentedControl } from '@ocopus/ui';
+  import { Button, Icon, SegmentedControl, Skeleton } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import { storePath } from '$lib/guest-host';
   import StoreHeader from '$lib/store/StoreHeader.svelte';
@@ -45,14 +45,28 @@
 
   <main class="mx-auto flex w-full max-w-[44rem] flex-col px-5 pt-6 pb-28">
     {#if !customer.resolved}
-      <div aria-busy="true" class="h-40"></div>
+      <div class="flex flex-col gap-5" aria-busy="true">
+        <div class="flex items-center gap-4">
+          <Skeleton class="size-12 rounded-full" />
+          <div class="flex flex-1 flex-col gap-2"><Skeleton class="h-5 w-40" /><Skeleton class="h-4 w-56" /></div>
+        </div>
+        <div class="mt-3 flex items-center justify-between"><Skeleton class="h-6 w-28" /><Skeleton class="h-11 w-48 rounded-xl" /></div>
+        <ul class="divide-y divide-border" aria-hidden="true">
+          {#each [0, 1, 2] as i (i)}
+            <li class="flex items-center gap-4 py-3.5">
+              <div class="flex flex-1 flex-col gap-2"><Skeleton class="h-4 w-44" /><Skeleton class="h-3.5 w-32" /></div>
+              <Skeleton class="h-4 w-16" />
+            </li>
+          {/each}
+        </ul>
+      </div>
     {:else if !customer.user}
       <section aria-labelledby="scoped-signed-out" class="py-2">
         <h2 id="scoped-signed-out" class="text-lg font-semibold">{m.store_acct_scoped_signed_out_title()}</h2>
         <p class="mt-1 text-[0.9375rem] leading-6 text-muted-foreground">
           {m.store_acct_scoped_signed_out_body({ name: home.business.name })}
         </p>
-        <Button class="mt-5 h-12 rounded-full px-6" onclick={() => (customer.signInOpen = true)}>
+        <Button size="lg" class="mt-5 rounded-full" onclick={() => (customer.signInOpen = true)}>
           {m.store_account_sign_in()}
         </Button>
       </section>
@@ -64,6 +78,7 @@
           <h2 id="scoped-orders" class="text-lg font-semibold">{m.store_account_orders()}</h2>
           <SegmentedControl
             value={tab}
+            size="touch"
             options={[
               { value: 'here', label: m.store_account_this_restaurant() },
               { value: 'all', label: m.common_all() },
@@ -104,7 +119,7 @@
         </ul>
       </section>
 
-      <Button variant="outline" class="mt-8 h-12 self-start rounded-full px-6" onclick={signOut}>
+      <Button variant="outline" size="lg" class="mt-8 self-start rounded-full" onclick={signOut}>
         <Icon name="logout" size={20} />
         {m.store_account_sign_out()}
       </Button>

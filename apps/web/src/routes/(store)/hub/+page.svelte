@@ -147,8 +147,11 @@
     return [...rows.values()].sort((a, b) => b.at - a.at);
   });
 
+  // No "No places yet" flash while the session (and so the account's places) is still unknown.
   const placesLoading = $derived(
-    !mounted || (signedIn && accountPlaces.state === 'loading' && devicePlaces.length === 0),
+    !mounted ||
+      (devicePlaces.length === 0 &&
+        (!customer.resolved || (signedIn && accountPlaces.state === 'loading'))),
   );
   const canEdit = $derived(places.some((p) => p.deviceOnly));
 
@@ -223,9 +226,9 @@
 <div class="min-h-dvh bg-background text-foreground">
   <GuestAppHeader />
 
-  <main class="mx-auto w-full max-w-[72rem] px-5 pt-8 pb-28 lg:pt-12">
+  <main class="mx-auto w-full max-w-6xl px-5 pt-8 pb-28 lg:pt-12">
     <div class="max-w-[40rem]">
-      <h1 class="font-heading text-[1.875rem] leading-tight font-semibold tracking-[-0.02em] sm:text-4xl">
+      <h1 class="font-heading text-3xl leading-tight font-semibold tracking-[-0.02em] sm:text-4xl">
         {#if firstName}{m.store_hub_greeting({ name: firstName })}{:else}{m.store_hub_heading()}{/if}
       </h1>
       <p class="mt-2 text-[0.9375rem] leading-6 text-muted-foreground">{m.store_hub_intro()}</p>
@@ -262,7 +265,7 @@
           </section>
         {/if}
 
-        <section aria-labelledby="hub-places">
+        <section aria-labelledby="hub-places" aria-busy={placesLoading}>
           <div class="flex min-h-11 items-center justify-between gap-3">
             <h2 id="hub-places" class="text-lg font-semibold">{m.store_hub_places()}</h2>
             {#if canEdit}
@@ -298,7 +301,7 @@
                       icon="close"
                       variant="ghost"
                       label={m.store_hub_remove_place({ name: p.name })}
-                      class="size-11 shrink-0 rounded-full"
+                      class="shrink-0 rounded-full"
                       onclick={() => remove(p.slug)}
                     />
                   {/if}
@@ -373,7 +376,7 @@
           <section aria-labelledby="hub-signin" class="border-t border-border pt-6 lg:border-t-0 lg:pt-0">
             <h2 id="hub-signin" class="text-lg font-semibold">{m.store_hub_signin_title()}</h2>
             <p class="mt-1 text-sm leading-6 text-muted-foreground">{m.store_hub_signin_body()}</p>
-            <Button class="mt-4 h-12 rounded-full px-6" onclick={() => (customer.signInOpen = true)}>
+            <Button size="lg" class="mt-4 rounded-full" onclick={() => (customer.signInOpen = true)}>
               {m.store_account_sign_in()}
             </Button>
           </section>
@@ -416,7 +419,7 @@
     </div>
   </main>
 
-  <footer class="mx-auto w-full max-w-[72rem] border-t border-border px-5 pt-6 pb-[max(2rem,env(safe-area-inset-bottom))] text-sm text-muted-foreground">
+  <footer class="mx-auto w-full max-w-6xl border-t border-border px-5 pt-6 pb-[max(2rem,env(safe-area-inset-bottom))] text-sm text-muted-foreground">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <span>{BRAND.endorsed}</span>
       <a href="/privacy" class="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline">

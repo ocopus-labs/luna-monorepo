@@ -17,11 +17,12 @@
    */
   const appName = publicEnv().PUBLIC_APP_NAME;
   let places = $state<CustomerPlace[]>([]);
+  let placesFailed = $state(false);
 
   onMount(() => {
     fetchCustomerPlaces(storeClient())
       .then((p) => (places = p))
-      .catch(() => undefined);
+      .catch(() => (placesFailed = true));
   });
 
   const business = $derived(page.url.searchParams.get('business') || null);
@@ -43,10 +44,10 @@
 <svelte:head><title>{m.store_acct_title({ section: m.store_account_orders(), name: appName })}</title></svelte:head>
 
 <div class="flex flex-wrap items-end justify-between gap-4">
-  <h1 class="font-heading text-[1.875rem] leading-tight font-semibold tracking-[-0.02em]">
+  <h1 class="font-heading text-3xl leading-tight font-semibold tracking-[-0.02em]">
     {m.store_account_orders()}
   </h1>
-  {#if places.length > 1 || business}
+  {#if places.length > 1 || business || placesFailed}
     <Field.Root class="w-full sm:w-64">
       <Field.Label class="sr-only">{m.store_acct_filter_place()}</Field.Label>
       <Select value={business ?? ''} {options} onValueChange={choose} />
@@ -58,6 +59,7 @@
   <AccountOrdersList
     {business}
     showBusiness={!business}
+    groupLevel={2}
     empty={{ text: m.store_acct_orders_empty(), action: { label: m.store_acct_find_place(), href: storePath('/hub') } }}
   />
 </div>

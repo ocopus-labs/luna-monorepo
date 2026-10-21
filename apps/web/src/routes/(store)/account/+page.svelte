@@ -23,7 +23,7 @@
 
 <svelte:head><title>{m.store_acct_title({ section: m.store_account_open(), name: appName })}</title></svelte:head>
 
-<h1 class="font-heading text-[1.875rem] leading-tight font-semibold tracking-[-0.02em]">
+<h1 class="font-heading text-3xl leading-tight font-semibold tracking-[-0.02em]">
   {m.store_account_open()}
 </h1>
 
@@ -47,7 +47,7 @@
   {/each}
 </ul>
 
-<Button variant="outline" class="mt-8 h-12 rounded-full px-6" onclick={signOut}>
+<Button variant="outline" size="lg" class="mt-8 rounded-full" onclick={signOut}>
   <Icon name="logout" size={20} />
   {m.store_account_sign_out()}
 </Button>
