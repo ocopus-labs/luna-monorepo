@@ -125,6 +125,7 @@
   {#snippet footer()}
     <StoreFooter
       name={config.business.name}
+      {slug}
       accountHref={storePath(`/order-online/${slug}/account`)}
       signedIn={!!customer.user}
       storefront={config.storefront}

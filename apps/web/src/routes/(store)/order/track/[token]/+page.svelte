@@ -56,6 +56,7 @@
   import { selfReportSchema } from '@ocopus/validation';
   import LocationPicker from '$lib/store/LocationPicker.svelte';
   import CallStaffButton from '$lib/store/CallStaffButton.svelte';
+  import { guestAnalytics } from '$lib/store/guest-analytics.svelte';
   import CallStrip from '$lib/store/CallStrip.svelte';
   import StoreSocialLinks from '$lib/store/StoreSocialLinks.svelte';
   import { m } from '@ocopus/i18n/messages';
@@ -110,6 +111,12 @@
 
   const returned = page.url.searchParams.get('return');
   const justPlaced = page.url.searchParams.has('placed') || page.url.searchParams.has('paid');
+  // Asked once per device, right after an order (latched after hydration:
+  // the choice is in localStorage, so the answer line stays in place).
+  let askAnalytics = $state(false);
+  $effect(() => {
+    if (justPlaced && guestAnalytics.asking) askAnalytics = true;
+  });
   const paymentFailed = page.url.searchParams.get('payment') === 'failed';
   if (returned) confirmingSince = Date.now();
 
@@ -1066,6 +1073,15 @@
             >{m.store_track_refresh()}</Button
           >
         </section>
+
+        {#if askAnalytics && order.business?.slug}
+          <!-- The usage statistics question on the order-placed screen (PostHog plan PR 5). -->
+          <section class="py-4">
+            {#await import('$lib/store/GuestAnalyticsPrompt.svelte') then { default: GuestAnalyticsPrompt }}
+              <GuestAnalyticsPrompt slug={order.business.slug} />
+            {/await}
+          </section>
+        {/if}
 
         {#if order.business && order.storefront.social.length > 0}
           <!-- The restaurant's social links (GC2), under its own name. -->

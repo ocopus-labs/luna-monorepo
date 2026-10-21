@@ -8,6 +8,7 @@ import {
   type SanitizeContext,
 } from '@ocopus/client-core/product-analytics';
 import { clearPostHogStorage } from './gate';
+import { guestRecordableRoute } from './replay-policy';
 import {
   REPLAY_BLOCK_SELECTOR,
   createReplayControl,
@@ -50,7 +51,15 @@ export interface PostHogTransportOptions {
   readonly apiHost: string;
   /** PostHog's app (`https://eu.posthog.com`), for links when `apiHost` is a proxy. */
   readonly uiHost?: string;
+  /** The staff person (empty for a guest). */
   readonly userId: string;
+  /**
+   * A guest who chose Allow on a guest page (PR 5): never identified
+   * (`person_profiles: 'never'`, no bootstrap id; the SDK keeps a random
+   * anonymous id in localStorage), no flags, and recorded only on the menus
+   * (`guestRecordableRoute`).
+   */
+  readonly guest?: boolean;
   readonly flags?: ProductFlagValues;
   readonly sanitize: Pick<SanitizeContext, 'online' | 'origin'> & {
     /** The gate still allows sending (consent, not impersonated, …). */
@@ -158,13 +167,15 @@ export function posthogConfig(
     api_host: opts.apiHost,
     ui_host: opts.uiHost || null,
     persistence: 'localStorage',
-    person_profiles: 'identified_only',
+    person_profiles: opts.guest ? 'never' : 'identified_only',
     opt_out_capturing_by_default: true,
-    bootstrap: {
-      distinctID: opts.userId,
-      isIdentifiedID: true,
-      ...(opts.flags && { featureFlags: { ...opts.flags } }),
-    },
+    ...(!opts.guest && {
+      bootstrap: {
+        distinctID: opts.userId,
+        isIdentifiedID: true,
+        ...(opts.flags && { featureFlags: { ...opts.flags } }),
+      },
+    }),
     advanced_disable_flags: true,
     disable_external_dependency_loading: true,
     autocapture: false,
@@ -236,7 +247,10 @@ export function createPostHogTransport(opts: PostHogTransportOptions): Analytics
         start: () => posthog.startSessionRecording(),
         stop: () => posthog.stopSessionRecording(),
       },
-      { watchPrivate: opts.watchPrivate ?? watchPrivateDom() },
+      {
+        watchPrivate: opts.watchPrivate ?? watchPrivateDom(),
+        ...(opts.guest && { recordable: guestRecordableRoute }),
+      },
     );
   }
 
@@ -246,12 +260,15 @@ export function createPostHogTransport(opts: PostHogTransportOptions): Analytics
       posthog.capture(name, props, { timestamp: at });
     },
     identify(userId, person) {
+      // A guest is never identified.
+      if (opts.guest) return;
       // reset() clears the stored opt-in too: opt in again after it, never before.
       if (posthog.get_distinct_id() !== userId) posthog.reset();
       optIn();
       posthog.identify(userId, { ...person });
     },
     group(businessId, props) {
+      if (opts.guest) return;
       posthog.group('business', businessId, { ...props });
     },
     reset() {

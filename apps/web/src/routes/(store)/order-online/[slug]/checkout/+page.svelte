@@ -40,6 +40,7 @@
   import BillRows from '$lib/store/BillRows.svelte';
   import CartLines from '$lib/store/CartLines.svelte';
   import GuestNotice from '$lib/store/GuestNotice.svelte';
+  import { guestTrack } from '$lib/store/guest-analytics.svelte';
   import LocationPicker from '$lib/store/LocationPicker.svelte';
   import SignInSheet from '$lib/store/SignInSheet.svelte';
   import StoreHeader from '$lib/store/StoreHeader.svelte';
@@ -152,6 +153,7 @@
   );
 
   onMount(() => {
+    guestTrack('guest_checkout_started', { surface: 'online' });
     online = navigator.onLine;
     const up = () => (online = true);
     const down = () => (online = false);
@@ -285,6 +287,7 @@
       };
       attempts.write(bound);
       cart.clear();
+      guestTrack('guest_order_placed', { surface: 'online', prepaid: paymentMethod !== 'cash' });
       await pay(bound, placed.total);
     } catch (err) {
       placing = false;

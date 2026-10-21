@@ -8,7 +8,13 @@ import {
 } from '@ocopus/client-core/product-analytics';
 import { AnalyticsGate } from './gate';
 import { createLoader } from './loader';
-import { isKitchenRoute, recordableRoute, replayRate, sampleReplay } from './replay-policy';
+import {
+  guestRecordableRoute,
+  isKitchenRoute,
+  recordableRoute,
+  replayRate,
+  sampleReplay,
+} from './replay-policy';
 import { PRIVATE_PAUSE_SELECTOR, createReplayControl } from './replay-control';
 import { validateEnv } from '$lib/env-schema';
 
@@ -357,5 +363,47 @@ describe('env (PR 4)', () => {
     ]) {
       expect(() => validateEnv(bad, { production: false, dev: true })).toThrow();
     }
+  });
+});
+
+describe('guest replay (PR 5)', () => {
+  const MENU = '/(store)/order/[slug]/[table]';
+  it('records only the two menus, never a checkout, the tracker, a /t/ link or staff screens', () => {
+    expect(guestRecordableRoute(MENU)).toBe(true);
+    expect(guestRecordableRoute('/(store)/order-online/[slug]')).toBe(true);
+    for (const r of [
+      '/(store)/order/[slug]/[table]/checkout',
+      '/(store)/order-online/[slug]/checkout',
+      '/(store)/order-online/[slug]/account',
+      '/(store)/order/track/[token]',
+      '/(store)/t/[code]',
+      '/(store)/privacy/[slug]',
+      POS,
+      null,
+    ])
+      expect(guestRecordableRoute(r)).toBe(false);
+  });
+
+  it('samples a guest tab only when it starts on a menu, kept under its own key', () => {
+    const store = memory();
+    const deps = { store, random: () => 0, recordable: guestRecordableRoute, key: 'g' };
+    expect(sampleReplay(0.05, '/(store)/order/track/[token]', deps)).toBe(false);
+    expect(sampleReplay(0.05, MENU, deps)).toBe(true);
+    expect(store.getItem('g')).toBe('0.05:1');
+    expect(store.getItem('ocopus:replay-sample')).toBeNull();
+  });
+
+  it('a guest replay control stops on the checkout', () => {
+    const driver = { start: vi.fn(), stop: vi.fn() };
+    const c = createReplayControl(driver, {
+      watchPrivate: () => () => undefined,
+      recordable: guestRecordableRoute,
+    });
+    c.context({ allowed: true, route: MENU });
+    expect(c.recording).toBe(true);
+    c.context({ allowed: true, route: '/(store)/order/[slug]/[table]/checkout' });
+    expect(c.recording).toBe(false);
+    expect(driver.stop).toHaveBeenCalledOnce();
+    c.dispose();
   });
 });

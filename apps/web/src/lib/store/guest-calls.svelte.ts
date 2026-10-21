@@ -10,6 +10,7 @@ import {
 } from '@ocopus/client-core';
 import type { ServiceRequestType } from '@ocopus/domain/browser';
 import { m } from '@ocopus/i18n/messages';
+import { guestTrack } from './guest-analytics.svelte';
 import { storeClient } from './customer.svelte';
 
 /**
@@ -91,6 +92,7 @@ export class GuestCallsState {
         this.message = { tone: 'note', text: m.store_call_already() };
       } else {
         this.sheetOpen = false;
+        guestTrack('guest_staff_called');
       }
       await this.refresh();
     } catch (err) {

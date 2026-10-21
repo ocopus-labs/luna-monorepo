@@ -1,10 +1,14 @@
 <script lang="ts">
   import '$lib/store/guest-fonts.css';
   import type { Snippet } from 'svelte';
+  import { browser } from '$app/environment';
+  import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { onDestroy } from 'svelte';
   import { isLunaLocale, type LunaLocale } from '@ocopus/i18n';
+  import { publicEnv } from '$lib/env';
   import { i18n } from '$lib/i18n/locale.svelte';
+  import { guestAnalytics } from '$lib/store/guest-analytics.svelte';
   import { guestFontHref } from '$lib/store/guest-fonts';
 
   /**
@@ -40,6 +44,21 @@
     }
   });
   onDestroy(() => i18n.leaveGuest());
+
+  /*
+   * Usage statistics (PostHog plan PR 5): configured during init, so a
+   * page's first event (its child mounts first) isn't dropped. Nothing is
+   * imported until the page is idle; then the cookieless beacon, or the
+   * full SDK on a menu once the guest chose Allow
+   * (`$lib/store/guest-analytics.svelte`). No key, nothing at all.
+   */
+  if (browser && publicEnv().PUBLIC_POSTHOG_KEY) {
+    guestAnalytics.configure({
+      route: page.route.id,
+      start: () => import('$lib/store/guest-analytics-runtime').then((r) => r.start()),
+    });
+  }
+  afterNavigate(() => guestAnalytics.pageview(page.route.id));
 
   // `hreflang` alternates (plan §8 PR 4): the same page in each offered
   // language (`?lang=`), plus `x-default`. The pages stay `noindex`; this

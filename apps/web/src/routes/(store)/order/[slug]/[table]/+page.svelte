@@ -120,6 +120,6 @@
     {/if}
   {/snippet}
   {#snippet footer()}
-    <StoreFooter name={info.business.name} storefront={info.storefront} />
+    <StoreFooter name={info.business.name} {slug} storefront={info.storefront} />
   {/snippet}
 </StoreMenuView>

@@ -3,6 +3,8 @@ import '../styles/global.css';
 import '../styles/v2.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import AnalyticsPrompt from '../components/AnalyticsPrompt.astro';
+import { CONSENT_POLICY_VERSION } from '@ocopus/domain/browser';
 import { BRAND, CONFIG } from '../lib/config';
 import { tokensCss } from '../styles/tokens';
 import { breadcrumbLd, organizationLd, websiteLd, type Crumb } from '../lib/ld';
@@ -45,8 +47,9 @@ const boot = `document.documentElement.classList.add('js')`;
 <!doctype html>
 <html
   lang="en-IN"
-  data-analytics={CONFIG.analytics?.domain}
-  data-analytics-host={CONFIG.analytics?.host}
+  data-ph-key={CONFIG.analytics?.key}
+  data-ph-url={CONFIG.analytics && `${CONFIG.analytics.host}/i/v0/e/`}
+  data-ph-v={CONFIG.analytics ? CONSENT_POLICY_VERSION : undefined}
 >
   <head>
     <meta charset="utf-8" />
@@ -88,6 +91,7 @@ const boot = `document.documentElement.classList.add('js')`;
       <slot />
     </main>
     <Footer />
+    <AnalyticsPrompt />
     <script>
       import '../scripts/site';
     </script>

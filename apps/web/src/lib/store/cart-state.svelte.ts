@@ -21,6 +21,7 @@ import {
 } from '@ocopus/client-core';
 import { m } from '@ocopus/i18n/messages';
 import { storeClient } from './customer.svelte';
+import { guestTrack } from './guest-analytics.svelte';
 import { menuIndex, type MenuIndex } from './menu-text';
 
 export interface LatLng {
@@ -91,9 +92,16 @@ export class CartState {
     this.requestQuote();
   }
 
-  add(line: Omit<StoreCartLine, 'key'>): void {
+  /** Where the guest is ordering from (product analytics). */
+  get surface(): 'qr' | 'online' {
+    return this.opts.mode === 'table' ? 'qr' : 'online';
+  }
+
+  /** A line the guest added (`reorder`: copied from a past order, not counted as an add). */
+  add(line: Omit<StoreCartLine, 'key'>, source: 'guest' | 'reorder' = 'guest'): void {
     this.cart = addLine(this.cart, line);
     this.changed();
+    if (source === 'guest') guestTrack('guest_item_added');
   }
 
   setQuantity(key: string, quantity: number): void {

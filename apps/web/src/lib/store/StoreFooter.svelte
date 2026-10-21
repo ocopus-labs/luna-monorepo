@@ -4,22 +4,34 @@
   import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
   import { customer } from './customer.svelte';
+  import { guestAnalytics } from './guest-analytics.svelte';
   import { EXTERNAL_REL } from './social';
   import StoreSocialLinks from './StoreSocialLinks.svelte';
 
   /**
    * The store footer: account entry, the owner's extra links, address and
    * social marks (once Guest pages is set up; plan §7.1), and our name once,
-   * small (brief §3.4).
+   * small (brief §3.4). With a `slug` (the guest pages, not the staff
+   * preview), the usage statistics question while this device hasn't
+   * answered it (PostHog plan PR 5), its code loaded only then.
    */
   interface Props {
     name: string;
+    /** The business slug: the analytics question links to its notice. */
+    slug?: string;
     accountHref?: string;
     signedIn?: boolean;
     storefront?: PublicStorefront;
   }
 
-  let { name, accountHref, signedIn = false, storefront }: Props = $props();
+  let { name, slug, accountHref, signedIn = false, storefront }: Props = $props();
+
+  // Latched after hydration (the choice is in localStorage, never on the
+  // server), so the answer line stays where the question was.
+  let ask = $state(false);
+  $effect(() => {
+    if (slug && guestAnalytics.asking) ask = true;
+  });
 
   const sf = $derived(storefront?.configured ? storefront : null);
   const linkIcon = { menu: 'menu', booking: 'date', other: 'link' } as const;
@@ -63,6 +75,11 @@
   {/if}
   {#if sf && sf.social.length > 0}
     <StoreSocialLinks links={sf.social} label={m.store_social_title({ name })} />
+  {/if}
+  {#if ask && slug}
+    {#await import('./GuestAnalyticsPrompt.svelte') then { default: GuestAnalyticsPrompt }}
+      <GuestAnalyticsPrompt {slug} class="max-w-md" />
+    {/await}
   {/if}
   <p>
     {name}{storefront?.poweredBy === false

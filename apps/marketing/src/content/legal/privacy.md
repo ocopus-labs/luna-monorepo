@@ -74,7 +74,7 @@ A customer who signs in to a restaurant's online store gets one account that wor
 
 ### This website and guest pages
 
-This site and the ordering pages guests use count visits with **PostHog** (PostHog Cloud EU, in the European Union). Until you allow more, a visit is counted without cookies, without storing anything on your device and without fingerprinting: we see which pages were opened and which buttons were tapped, never who you are. If you choose Allow, we also keep a random id in your browser's storage so repeat visits count once, and on the ordering pages some visits may be recorded with all text, numbers and amounts hidden. You can change your choice on that device at any time.
+<span id="choice"></span>This site and the ordering pages guests use count visits with **PostHog** (PostHog Cloud EU, in the European Union). Until you allow more, a visit is counted without cookies, without storing anything on your device and without fingerprinting: we see which pages were opened and which buttons were tapped, never who you are. If you choose Allow, we also keep a random id in your browser's storage so repeat visits count once, and on the ordering pages some visits may be recorded with all text, numbers and amounts hidden. You can change your choice on that device at any time.
 
 On a guest page, this is ours, not the restaurant's: {company} decides it and is responsible for it. Statistics are kept for {analyticsDays} days and recordings for {recordingDays} days. The app uses only the cookies needed to keep you signed in; if you agree to usage analytics, it also keeps a random id in the browser's storage.
 
