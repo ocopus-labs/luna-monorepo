@@ -2,6 +2,7 @@ import { ApiError, toApiError, unwrap, type Schema } from '@ocopus/contract';
 import { DEFAULT_TIMEOUT_MS, apiUrl, type PolicyClient } from '../http/clients';
 import {
   parseAccountOrders,
+  parseCustomerPlaces,
   parseAddresses,
   parseCustomerProfile,
   parseCustomerSessions,
@@ -17,6 +18,7 @@ import {
   parseTrackedOrder,
   type AccountOrder,
   type CustomerAddress,
+  type CustomerPlace,
   type CustomerProfile,
   type CustomerSession,
   type GuestPrivacy,
@@ -376,17 +378,29 @@ export async function setDefaultAddress(c: PolicyClient, id: string): Promise<vo
   await unwrap(c.api.POST('/api/v1/customer-auth/me/addresses/{id}/default', { params: { path: { id } } }));
 }
 
+/**
+ * The account's orders, newest first: every business, or one (`slug`); `live`
+ * keeps the ones still moving that this account placed (CX3).
+ */
 export async function fetchAccountOrders(
   c: PolicyClient,
-  opts: { slug?: string; cursor?: string; limit?: number },
+  opts: { slug?: string; cursor?: string; limit?: number; live?: boolean },
 ): Promise<{ orders: AccountOrder[]; nextCursor: string | null }> {
+  const { slug, live, ...rest } = opts;
   return parseAccountOrders(
     await unwrap(
       c.api.GET('/api/v1/customer-auth/me/orders', {
-        params: { query: { ...opts } as never },
+        params: {
+          query: { ...rest, ...(slug && { business: slug }), ...(live && { live: '1' }) } as never,
+        },
       }),
     ),
   );
+}
+
+/** The businesses this account ordered from, newest first (CX3, the hub). */
+export async function fetchCustomerPlaces(c: PolicyClient): Promise<CustomerPlace[]> {
+  return parseCustomerPlaces(await unwrap(c.api.GET('/api/v1/customer-auth/me/places')));
 }
 
 export interface ReorderResult {
