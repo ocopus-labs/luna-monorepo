@@ -18,6 +18,8 @@ import {
   type PublicStorefront,
   type SocialPlatform,
   type StorefrontFont,
+  type StorefrontHomeAction,
+  type StorefrontHomeLanding,
   type StorefrontLinkKind,
   type StorefrontSurface,
   type StorefrontThemeMode,
@@ -88,6 +90,8 @@ export interface GuestDraft {
   surfaces: Record<StorefrontSurface, { cover: boolean; featured: boolean; quickActions: boolean }>;
   /** i18n PR 4: the languages guests may pick, and their default. */
   languages: { offered: GuestLanguage[]; default: GuestLanguage };
+  /** CX2: what `/<slug>` opens, and the home actions the owner hides. */
+  home: { landing: StorefrontHomeLanding; hidden: StorefrontHomeAction[] };
 }
 
 /** A suggested starting colour when "Use my own colour" is first turned on. */
@@ -135,6 +139,10 @@ export function toGuestDraft(view: StorefrontSettingsView): GuestDraft {
       offered: GUEST_LANGUAGES.filter((l) => (s.languages?.offered ?? ['en']).includes(l)),
       default: s.languages?.default ?? 'en',
     },
+    home: {
+      landing: s.home?.landing ?? 'auto',
+      hidden: [...(s.home?.hidden ?? [])],
+    },
   };
 }
 
@@ -178,6 +186,7 @@ function rawSettings(d: GuestDraft) {
     },
     surfaces: { online: { ...d.surfaces.online }, table: { ...d.surfaces.table } },
     languages: { offered: [...d.languages.offered], default: d.languages.default },
+    home: { landing: d.home.landing, hidden: [...d.home.hidden] },
   };
 }
 

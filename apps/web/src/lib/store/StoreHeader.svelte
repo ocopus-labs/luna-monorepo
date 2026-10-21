@@ -40,6 +40,14 @@
      * page's `guestLanguages` (the store loads put them there).
      */
     languages?: readonly LunaLocale[];
+    /**
+     * The guest's account (CX2, plan §5.2): their initial, linking to the
+     * account, once signed in; a person mark that opens sign-in before.
+     * Absent where there is no account to go to (ordering off, until CX3).
+     */
+    account?: { name: string | null; href: string; onSignIn: () => void };
+    /** The name is the page's heading, unless the page has its own `h1` (menu, dish). */
+    nameIsHeading?: boolean;
     children?: Snippet;
     class?: string;
   }
@@ -60,9 +68,14 @@
     infoLabel,
     infoText,
     languages,
+    account,
+    nameIsHeading = true,
     children,
     class: className,
   }: Props = $props();
+
+  /** The first letter of the guest's name, else a neutral mark. */
+  const initial = (name: string) => [...name.trim()][0]?.toLocaleUpperCase() ?? '·';
 
   const offered = $derived(
     languages ?? (page.data.guestLanguages as readonly LunaLocale[] | undefined) ?? [],
@@ -76,17 +89,17 @@
   )}
 >
   <div class="mx-auto flex w-full max-w-[75rem] flex-col px-5">
-    <div class="flex min-h-12 items-center gap-3">
+    <div class="flex min-h-12 items-center gap-2">
       {#if back}
         <a
           href={back.href}
-          class="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-background/10 dark:hover:bg-muted"
+          class="-ml-2 flex print:hidden size-11 shrink-0 items-center justify-center rounded-full hover:bg-background/10 dark:hover:bg-muted"
           aria-label={back.label}
         >
           <Icon name="arrow-left" size={24} />
         </a>
       {/if}
-      <div class="flex min-w-0 flex-1 items-center gap-3">
+      <div class="mr-1 flex min-w-0 flex-1 items-center gap-3">
         {#if logo}
           <Img
             image={cloudImage(logo, 'logo')}
@@ -95,14 +108,37 @@
           />
         {/if}
         <svelte:element
-          this={subtitle ? 'p' : 'h1'}
+          this={subtitle || !nameIsHeading ? 'p' : 'h1'}
           class="truncate font-heading text-[1.625rem] leading-8 font-semibold tracking-[-0.02em]"
         >
           {name}
         </svelte:element>
       </div>
+      <div class="contents print:hidden">
       <GuestLanguageSwitch languages={offered} />
       {@render actions?.()}
+      {#if account}
+        {#if account.name !== null}
+          <Button
+            href={account.href}
+            variant="ghost"
+            aria-label={m.store_account_open()}
+            data-testid="guest-account"
+            class="size-11 shrink-0 rounded-full bg-background/10 p-0 text-base font-semibold text-background hover:bg-background/20 hover:text-background dark:bg-background/40 dark:text-foreground dark:hover:bg-background/60"
+          >
+            <span aria-hidden="true">{initial(account.name)}</span>
+          </Button>
+        {:else}
+          <IconButton
+            label={m.store_account_sign_in()}
+            icon="profile"
+            variant="ghost"
+            data-testid="guest-account"
+            class="size-11 shrink-0 rounded-full text-background/85 hover:bg-background/10 hover:text-background dark:text-muted-foreground dark:hover:bg-background/40 dark:hover:text-foreground"
+            onclick={account.onSignIn}
+          />
+        {/if}
+      {/if}
       {#if onCart}
         <IconButton
           label={cartCount > 0
@@ -117,6 +153,7 @@
           {#if cartCount > 0}<span class="tabular-nums">{cartCount}</span>{/if}
         </IconButton>
       {/if}
+      </div>
     </div>
 
     {#if status}
@@ -151,7 +188,7 @@
     {/if}
 
     {#if search}
-      <div class="relative mt-4">
+      <div class="relative mt-4 print:hidden">
         <Icon
           name="search"
           size={20}

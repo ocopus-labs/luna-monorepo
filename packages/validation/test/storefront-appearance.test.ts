@@ -87,4 +87,14 @@ describe('Settings › Guest pages form rules (GC1): same rules and codes as the
       s.safeParse(form({ announcement: { text: 'x', startsAt: '2026-10-20', endsAt: '2026-10-19', surfaces: ['online'] } })).success,
     ).toBe(false);
   });
+
+  it('reads the home block (CX2): a known landing, known actions in page order, no repeats', () => {
+    const s = storefrontAppearanceSchema();
+    const r = s.safeParse(form({ home: { landing: 'home', hidden: ['directions', 'call', 'call'] } }));
+    expect(r.success && r.data.home).toEqual({ landing: 'home', hidden: ['call', 'directions'] });
+    expect(s.safeParse(form({ home: { landing: 'lobby', hidden: [] } })).success).toBe(false);
+    expect(s.safeParse(form({ home: { landing: 'auto', hidden: ['tip'] } })).success).toBe(false);
+    const none = s.safeParse(form());
+    expect(none.success && none.data.home).toBeUndefined();
+  });
 });

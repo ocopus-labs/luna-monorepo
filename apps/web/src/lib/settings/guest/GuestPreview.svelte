@@ -2,8 +2,7 @@
   import { onMount } from 'svelte';
   import { SegmentedControl, Skeleton, cn } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
-  import type { StorefrontSurface } from '@ocopus/domain/browser';
-  import { PREVIEW_MESSAGE, PREVIEW_READY, type PreviewPayload } from './preview-protocol';
+  import { PREVIEW_MESSAGE, PREVIEW_READY, type PreviewPayload, type PreviewView } from './preview-protocol';
 
   /**
    * The live preview of Settings › Guest pages (GC3, plan §7.2): the guest
@@ -19,8 +18,9 @@
     /** The frame page (`…/settings/guest-pages/preview`). */
     src: string;
     /** The draft as the frame should render it, for the current view choices. */
-    payload: (surface: StorefrontSurface, dark: boolean) => PreviewPayload;
-    surface: StorefrontSurface;
+    payload: (surface: PreviewView, dark: boolean) => PreviewPayload;
+    /** Online / Table menu, or the business home (CX2). */
+    surface: PreviewView;
     device: Device;
     dark: boolean;
     /** The owner forced a mode: the light/dark choice is shown, not offered. */
@@ -102,6 +102,7 @@
   const surfaceOptions = $derived([
     { value: 'online', label: m.settings_guest_preview_online() },
     { value: 'table', label: m.settings_guest_preview_table() },
+    { value: 'home', label: m.settings_guest_preview_home() },
   ]);
   const deviceOptions = $derived([
     { value: 'phone', label: m.settings_guest_preview_phone(), icon: 'device-phone' as const },
@@ -116,7 +117,7 @@
 <div class={cn('flex min-h-0 flex-col gap-3', fill && 'flex-1', className)} data-testid="guest-preview">
   <div class={cn('flex flex-wrap items-center gap-2', !fill && 'justify-between')}>
     <SegmentedControl
-      bind:value={() => surface, (v) => (surface = v as StorefrontSurface)}
+      bind:value={() => surface, (v) => (surface = v as PreviewView)}
       options={surfaceOptions}
       aria-label={m.settings_guest_preview_surface()}
       block={!fill}

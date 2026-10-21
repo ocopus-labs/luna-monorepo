@@ -313,6 +313,42 @@ test('the exact map pin can be hidden for a home kitchen', async ({ browser }) =
   expect(config.storefront?.contact?.address).toBeTruthy();
 });
 
+test('CX2 Home block: landing and hidden actions save, the Home preview follows, the guest home shows it', async ({
+  browser,
+}) => {
+  const page = await s.page(browser, seed.host.email);
+  await open(page);
+  await expect(page.getByRole('heading', { name: 'Home page' }).first()).toBeVisible();
+  await page.getByTestId('home-landing').getByRole('radio', { name: /^Home page/ }).click();
+  await page.getByRole('checkbox', { name: 'Call' }).click();
+  // The preview's Home view renders the business home without the hidden action.
+  await page.getByTestId('guest-preview').getByRole('radio', { name: 'Home' }).click();
+  const frame = await previewFrame(page);
+  await expect(frame.getByTestId('guest-preview-page')).toHaveAttribute('data-surface', 'home');
+  await expect(frame.getByTestId('store-home')).toBeAttached();
+  await expect(frame.getByTestId('home-call')).toHaveCount(0);
+  await expect(frame.getByTestId('home-directions')).toBeAttached();
+  await save(page);
+  const stored = await seed.host.call<{ settings: { home: { landing: string; hidden: string[] } } }>(
+    'GET',
+    `${biz()}/storefront/settings`,
+  );
+  expect(stored.settings.home).toEqual({ landing: 'home', hidden: ['call'] });
+  const guest = await s.page(browser, seed.host.email);
+  await guest.goto(`${GUEST}/${seed.slug}`);
+  await expect(guest.getByTestId('store-home')).toBeVisible();
+  await expect(guest.getByTestId('home-call')).toHaveCount(0);
+  await saveHomeDefaults();
+});
+
+async function saveHomeDefaults() {
+  const current = await seed.host.call<{ version: number }>('GET', `${biz()}/storefront/settings`);
+  await seed.host.call('PUT', `${biz()}/storefront/settings`, {
+    expectedVersion: current.version,
+    home: { landing: 'auto', hidden: [] },
+  });
+}
+
 test('a manager edits and saves', async ({ browser }) => {
   const page = await s.page(browser, manager.email);
   await page.setViewportSize({ width: 1280, height: 900 });

@@ -4,6 +4,7 @@ import {
   type MenuItem,
   type PublicStorefront,
   type StoreMenu,
+  type StoreHomeAction,
   type StoreMenuCategory,
 } from '@ocopus/client-core';
 import {
@@ -26,8 +27,17 @@ import {
 export const PREVIEW_MESSAGE = 'luna:guest-preview';
 export const PREVIEW_READY = 'luna:guest-preview-ready';
 
+/** What the preview shows: a menu surface, or the business home (CX2, on the online slice). */
+export type PreviewView = StorefrontSurface | 'home';
+
+const HOME_ACTIONS: readonly StoreHomeAction[] = ['order', 'menu', 'book', 'reviews', 'call', 'directions'];
+
 export interface PreviewPayload {
   readonly surface: StorefrontSurface;
+  /** `home` renders the business home with the online slice (CX2). */
+  readonly page: 'menu' | 'home';
+  /** The home's actions as guests would get them (the draft's hidden ones removed). */
+  readonly homeActions: readonly StoreHomeAction[];
   readonly dark: boolean;
   readonly palette: BusinessPalette;
   readonly storefront: PublicStorefront;
@@ -90,6 +100,10 @@ export function parsePreviewMessage(data: unknown): PreviewPayload | null {
     : null;
   return {
     surface: p.surface === 'table' ? 'table' : 'online',
+    page: p.page === 'home' ? 'home' : 'menu',
+    homeActions: Array.isArray(p.homeActions)
+      ? HOME_ACTIONS.filter((a) => (p.homeActions as unknown[]).includes(a))
+      : [],
     dark: p.dark === true,
     palette,
     // The same defensive parse the guest pages run on the API's slice.

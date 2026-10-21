@@ -11,9 +11,14 @@
   interface Props {
     reason: 'not-found' | 'disabled' | 'suspended' | 'unreachable';
     mode: 'online' | 'table';
+    /**
+     * The business's home (CX2): a page that needs online ordering, reached
+     * while it's off or out of reach, offers the way back instead of ending.
+     */
+    home?: { href: string; label: string };
   }
 
-  let { reason, mode }: Props = $props();
+  let { reason, mode, home }: Props = $props();
   let retrying = $state(false);
 
   async function retry() {
@@ -28,6 +33,10 @@
 
 <svelte:head><meta name="robots" content="noindex" /></svelte:head>
 
+{#snippet homeAction()}
+  {#if home}<Button variant="outline" href={home.href}>{home.label}</Button>{/if}
+{/snippet}
+
 <main
   class="flex min-h-dvh items-center justify-center bg-background px-6 py-16"
   data-testid="store-unavailable"
@@ -41,6 +50,7 @@
         onRetry={retry}
         {retrying}
         level={2}
+        actions={home ? homeAction : undefined}
       />
     {:else if reason === 'not-found'}
       <EmptyState
@@ -59,6 +69,7 @@
           ? m.store_unavailable_table_off_body()
           : m.store_unavailable_online_off_body()}
         level={2}
+        actions={home ? homeAction : undefined}
       />
     {:else}
       <EmptyState

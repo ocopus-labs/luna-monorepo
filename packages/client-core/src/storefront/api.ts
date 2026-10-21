@@ -10,6 +10,8 @@ import {
   parsePlaced,
   parseStoreQuote,
   parseStoreConfig,
+  parseStoreHome,
+  parseStoreItem,
   parseStoreMenu,
   parseTableInfo,
   parseTrackedOrder,
@@ -21,6 +23,8 @@ import {
   type LoyaltyBalance,
   type PlacedOrder,
   type StoreConfig,
+  type StoreHome,
+  type StoreItem,
   type StoreMenu,
   type StoreQuote,
   type TableInfo,
@@ -49,6 +53,35 @@ export async function fetchStoreMenu(c: PolicyClient, slug: string): Promise<Sto
   return parseStoreMenu(
     await unwrap(c.api.GET('/api/v1/order-online/{slug}/menu', { params: slugPath(slug) })),
   );
+}
+
+// ── Business pages (CX2): work with online ordering on or off ──
+
+/** The business home (`/<slug>`, `/<slug>/home`). */
+export async function fetchStoreHome(c: PolicyClient, slug: string): Promise<StoreHome> {
+  return parseStoreHome(
+    await unwrap(c.api.GET('/api/v1/public/business/{slug}/home', { params: slugPath(slug) })),
+  );
+}
+
+/** The menu to browse (`/<slug>/menu`), ordering on or off. */
+export async function fetchBrowseMenu(c: PolicyClient, slug: string): Promise<StoreMenu> {
+  return parseStoreMenu(
+    await unwrap(c.api.GET('/api/v1/public/business/{slug}/menu', { params: slugPath(slug) })),
+  );
+}
+
+/** One dish (`/<slug>/i/<id>`). 404 `MENU_ITEM_NOT_FOUND` when it isn't on the menu. */
+export async function fetchStoreItem(c: PolicyClient, slug: string, itemId: string): Promise<StoreItem> {
+  const parsed = parseStoreItem(
+    await unwrap(
+      c.api.GET('/api/v1/public/business/{slug}/item/{itemId}', {
+        params: { path: { slug, itemId } },
+      }),
+    ),
+  );
+  if (!parsed) throw new ApiError({ status: 404, code: 'MENU_ITEM_NOT_FOUND', message: 'This dish is not on the menu.' });
+  return parsed;
 }
 
 export async function quoteOnline(

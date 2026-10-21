@@ -1,24 +1,10 @@
 <script lang="ts">
-  import {
-    Badge,
-    Button,
-    Icon,
-    Checkbox,
-    Field,
-    Img,
-    QuantityStepper,
-    RadioGroup,
-    Sheet,
-    Textarea,
-    cn,
-  } from '@ocopus/ui';
+  import { Badge, Button, Icon, Img, QuantityStepper, Sheet, cn } from '@ocopus/ui';
   import {
     defaultSelection,
     displayUnitPrice,
-    groupRule,
     lineFromSelection,
     selectionProblems,
-    toggleChoice,
     type MenuItem,
     type Selection,
     type StoreCartLine,
@@ -28,7 +14,8 @@
   import { i18n } from '$lib/i18n/locale.svelte';
   import { cloudImage } from '$lib/media/image';
   import { menuMoney as money } from './customer.svelte';
-  import { groupName, itemDescription, itemName, optionName } from './menu-text';
+  import ItemChoices from './ItemChoices.svelte';
+  import { itemDescription, itemName } from './menu-text';
 
   /**
    * The item sheet (brief §3.1): options by group with their rule, removals,
@@ -41,9 +28,11 @@
     open: boolean;
     currency: string;
     onAdd: (line: Omit<StoreCartLine, 'key'>) => void;
+    /** The dish's own page (CX2): "Open full page" to share or read it in full. */
+    fullHref?: (item: MenuItem) => string;
   }
 
-  let { item, open = $bindable(false), currency, onAdd }: Props = $props();
+  let { item, open = $bindable(false), currency, onAdd, fullHref }: Props = $props();
 
   let selection = $state<Selection>({});
   let removals = $state<string[]>([]);
@@ -86,7 +75,6 @@
     open = false;
   }
 
-  const priceDelta = (p: number) => (p > 0 ? `+${money(p, currency)}` : '');
 </script>
 
 <Sheet.Root bind:open>
@@ -149,116 +137,29 @@
           {:else}
             <Sheet.Description class="sr-only">{m.store_item_choose_options({ name })}</Sheet.Description>
           {/if}
+          {#if fullHref}
+            <Button
+              href={fullHref(item)}
+              variant="link"
+              size="sm"
+              class="mt-1 -ml-0.5 h-11 gap-1 px-0 text-muted-foreground hover:text-foreground"
+              data-testid="item-full-page"
+            >
+              {m.store_item_open_page()}
+              <Icon name="arrow-right" size={16} />
+            </Button>
+          {/if}
         </div>
 
-        {#each item.groups as group (group.id)}
-          {@const picked = selection[group.id] ?? []}
-          {@const problem = showProblems ? problems[group.id] : undefined}
-          <section
-            class="border-t border-border px-5 py-4"
-            data-group={group.id}
-            aria-labelledby={`g-${group.id}`}
-          >
-            <div class="flex items-baseline justify-between gap-3">
-              <h3 id={`g-${group.id}`} class="text-base font-semibold">
-                {groupName(group, i18n.locale)}
-              </h3>
-              <Badge
-                tone={problem
-                  ? 'destructive'
-                  : group.min > 0 && !problems[group.id]
-                    ? 'success'
-                    : 'neutral'}
-              >
-                {problem ?? groupRule(group)}
-              </Badge>
-            </div>
-            {#if group.max === 1}
-              <RadioGroup
-                class="mt-2"
-                aria-labelledby={`g-${group.id}`}
-                value={picked[0] ?? ''}
-                options={group.options.map((o) => ({
-                  value: o.id,
-                  label: optionName(o, i18n.locale),
-                  disabled: !o.isAvailable,
-                  description: o.isAvailable ? undefined : m.store_item_sold_out(),
-                }))}
-                onValueChange={(v) => (selection = { ...selection, [group.id]: [v] })}
-              >
-                {#snippet trailing(option)}
-                  {@const o = group.options.find((x) => x.id === option.value)}
-                  <span class="text-sm text-muted-foreground tabular-nums">
-                    {o ? priceDelta(o.price) : ''}
-                  </span>
-                {/snippet}
-              </RadioGroup>
-            {:else}
-              <ul class="mt-2 flex flex-col">
-                {#each group.options as o (o.id)}
-                  {@const on = picked.includes(o.id)}
-                  <li>
-                    <Field.Root
-                      class={cn(
-                        'flex min-h-12 flex-row items-center gap-3 py-1',
-                        !o.isAvailable && 'opacity-60',
-                      )}
-                      disabled={!o.isAvailable || (!on && picked.length >= group.max)}
-                    >
-                      <Checkbox
-                        checked={on}
-                        onCheckedChange={() => (selection = toggleChoice(group, selection, o.id))}
-                      />
-                      <Field.Label class="flex-1 cursor-pointer text-sm font-medium">
-                        {optionName(o, i18n.locale)}{#if !o.isAvailable}<span
-                            class="ml-1 text-muted-foreground">{m.store_item_option_sold_out()}</span
-                          >{/if}
-                      </Field.Label>
-                      <span class="text-sm text-muted-foreground tabular-nums"
-                        >{priceDelta(o.price)}</span
-                      >
-                    </Field.Root>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          </section>
-        {/each}
-
-        {#if item.removals.length > 0}
-          <section class="border-t border-border px-5 py-4" aria-labelledby="g-removals">
-            <h3 id="g-removals" class="text-base font-semibold">{m.store_item_leave_out()}</h3>
-            <ul class="mt-2 flex flex-col">
-              {#each item.removals as r (r)}
-                <li>
-                  <Field.Root class="flex min-h-12 flex-row items-center gap-3 py-1">
-                    <Checkbox
-                      checked={removals.includes(r)}
-                      onCheckedChange={(c) =>
-                        (removals = c ? [...removals, r] : removals.filter((x) => x !== r))}
-                    />
-                    <Field.Label class="flex-1 cursor-pointer text-sm font-medium">
-                      {m.store_line_without({ item: r })}
-                    </Field.Label>
-                  </Field.Root>
-                </li>
-              {/each}
-            </ul>
-          </section>
-        {/if}
-
-        <section class="border-t border-border px-5 py-4">
-          <Field.Root>
-            <Field.Label class="text-base font-semibold">{m.store_item_note_label()}</Field.Label>
-            <Textarea
-              bind:value={note}
-              rows={2}
-              maxlength={200}
-              placeholder={m.store_item_note_placeholder()}
-              class="mt-2 text-base"
-            />
-          </Field.Root>
-        </section>
+        <ItemChoices
+          {item}
+          {currency}
+          {problems}
+          {showProblems}
+          bind:selection
+          bind:removals
+          bind:note
+        />
       </div>
 
       <div
