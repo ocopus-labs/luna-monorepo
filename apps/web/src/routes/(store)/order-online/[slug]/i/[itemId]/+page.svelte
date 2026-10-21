@@ -174,6 +174,7 @@
     <StoreHeader
       name={home.business.name}
       logo={home.business.logo}
+      nameIsHeading={false}
       status={store ? status.text : undefined}
       tone={home.store.hoursConfigured || !home.store.isOpen ? status.tone : 'none'}
       back={{ href: back, label: store ? m.store_back_to({ name: home.business.name }) : m.store_dish_back_menu() }}

@@ -46,6 +46,18 @@ const draft = (patch: (d: GuestDraft) => void = () => undefined): GuestDraft => 
 };
 
 describe('toGuestDraft / parseGuestDraft', () => {
+  it('carries the home block (CX2): landing and hidden actions, defaulting to auto', () => {
+    expect(draft().home).toEqual({ landing: 'auto', hidden: [] });
+    const { body } = parseGuestDraft(
+      draft((d) => {
+        d.home = { landing: 'home', hidden: ['directions', 'call'] };
+      }),
+    );
+    expect(body?.home).toEqual({ landing: 'home', hidden: ['call', 'directions'] });
+    const saved = toGuestDraft(view({ home: { landing: 'order', hidden: ['menu'] } }));
+    expect(saved.home).toEqual({ landing: 'order', hidden: ['menu'] });
+  });
+
   it('round-trips the defaults into the body the API stores', () => {
     const { body, errors } = parseGuestDraft(draft());
     expect(errors).toEqual({});

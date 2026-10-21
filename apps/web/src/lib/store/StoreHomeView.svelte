@@ -170,7 +170,7 @@
               data-testid="home-order"
             >
               <span class="text-base font-semibold">{m.store_home_order()}</span>
-              <span class="flex items-center gap-2 text-sm font-medium opacity-80">
+              <span class="flex items-center gap-2 text-sm font-normal">
                 {#if orderTypes}<span class="text-right">{orderTypes}</span>{/if}
                 <Icon name="arrow-right" size={20} />
               </span>

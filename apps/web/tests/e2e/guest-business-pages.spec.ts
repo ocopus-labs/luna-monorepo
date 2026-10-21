@@ -52,6 +52,9 @@ async function phone(browser: Browser, scheme: 'light' | 'dark' = 'light'): Prom
   return page;
 }
 
+/** The guest reads are throttled per IP and route (5 in 2 s); every SSR here comes from one address. */
+const pause = () => new Promise((r) => setTimeout(r, 2100));
+
 async function setOrdering(s: StoreSeed, enabled: boolean) {
   await s.host.call('PUT', `${biz(s)}/online-ordering/settings`, { enabled });
 }
@@ -103,9 +106,7 @@ test('guest host: the dish page is shareable (SSR, canonical, share tags) and ad
 });
 
 test('guest host: a dish that is not on the menu is a 404 with the way back', async ({ browser }) => {
-  // The guest reads are throttled per IP and route (5 in 2 s); every SSR
-  // here comes from one address.
-  await new Promise((r) => setTimeout(r, 2100));
+  await pause();
   const page = await phone(browser);
   const res = await page.goto(`${GUEST}/${seed.slug}/i/not-a-dish`);
   expect(res?.status()).toBe(404);
@@ -142,6 +143,7 @@ test('ordering off: /<slug> is the home, the menu and dishes browse, checkout li
   browser,
 }) => {
   await setOrdering(seed, false);
+  await pause();
   try {
     const page = await phone(browser);
     await page.goto(`${GUEST}/${seed.slug}`);
@@ -155,7 +157,7 @@ test('ordering off: /<slug> is the home, the menu and dishes browse, checkout li
     await expect(page.getByTestId('dish-page')).toBeVisible();
     // No adding; the choices are listed to read.
     await expect(page.getByTestId('dish-add')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Dressing' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Size' })).toBeVisible();
     // /order is the home too, and checkout says why with the way back.
     await page.goto(`${GUEST}/${seed.slug}/order`);
     await expect(page.getByTestId('store-home')).toBeVisible();
@@ -172,7 +174,9 @@ test('ordering off: /<slug> is the home, the menu and dishes browse, checkout li
 test('landing "home" and hidden actions; LocalBusiness data without a rating', async ({ browser, request }) => {
   await saveStorefront(rasoi, { home: { landing: 'home', hidden: ['call'] } });
   const html = await (await request.get(`${GUEST}/${rasoi.slug}`)).text();
-  expect(html).toContain('"@type":"Restaurant"');
+  // The test owners are cafes: schema.org's CafeOrCoffeeShop (a Restaurant for a restaurant).
+  expect(html).toContain('"@type":"CafeOrCoffeeShop"');
+  expect(html).toContain(`"hasMenu":"${GUEST}/${rasoi.slug}/menu"`);
   expect(html).toContain('"telephone"');
   expect(html).not.toContain('aggregateRating');
   expect(html).toContain(`<link rel="canonical" href="${GUEST}/${rasoi.slug}"`);

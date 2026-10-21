@@ -48,6 +48,8 @@
     account?: { name: string | null; href: string; onSignIn: () => void };
     /** Beside the name's row, before the language (the dish page's Share). */
     lead?: Snippet;
+    /** The name is the page's heading, unless the page has its own `h1` (menu, dish). */
+    nameIsHeading?: boolean;
     children?: Snippet;
     class?: string;
   }
@@ -70,6 +72,7 @@
     languages,
     account,
     lead,
+    nameIsHeading = true,
     children,
     class: className,
   }: Props = $props();
@@ -108,7 +111,7 @@
           />
         {/if}
         <svelte:element
-          this={subtitle ? 'p' : 'h1'}
+          this={subtitle || !nameIsHeading ? 'p' : 'h1'}
           class="truncate font-heading text-[1.625rem] leading-8 font-semibold tracking-[-0.02em]"
         >
           {name}

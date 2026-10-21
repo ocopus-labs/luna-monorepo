@@ -126,6 +126,7 @@
     <StoreHeader
       name={home.business.name}
       logo={home.business.logo}
+      nameIsHeading={false}
       status={status.text}
       tone={home.store.hoursConfigured || !home.store.isOpen ? status.tone : 'none'}
       back={{ href: paths.landing, label: m.store_back_to({ name: home.business.name }) }}

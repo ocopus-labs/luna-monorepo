@@ -58,4 +58,16 @@ describe('parsePreviewMessage', () => {
     expect(p!.menu.categories).toEqual([]);
     expect(p!.hours).toBeNull();
   });
+
+  it('reads the home view (CX2): known actions only, menu by default', () => {
+    const home = parsePreviewMessage({
+      type: PREVIEW_MESSAGE,
+      payload: { surface: 'online', page: 'home', homeActions: ['order', 'nope', 'call'], storefront: {} },
+    });
+    expect(home?.page).toBe('home');
+    expect(home?.homeActions).toEqual(['order', 'call']);
+    const menu = parsePreviewMessage({ type: PREVIEW_MESSAGE, payload: { surface: 'online', storefront: {} } });
+    expect(menu?.page).toBe('menu');
+    expect(menu?.homeActions).toEqual([]);
+  });
 });
