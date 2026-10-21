@@ -41,6 +41,8 @@ export interface ReplayControlOptions {
   /** Calls `onChange(private)` now and whenever it changes; returns a disposer. */
   readonly watchPrivate: (onChange: (isPrivate: boolean) => void) => () => void;
   readonly capMs?: number;
+  /** Which routes may be recorded (default `recordableRoute`; guests: `guestRecordableRoute`). */
+  readonly recordable?: (routeId: string | null) => boolean;
   readonly setTimer?: (fn: () => void, ms: number) => unknown;
   readonly clearTimer?: (handle: unknown) => void;
 }
@@ -53,6 +55,7 @@ export interface ReplayControl {
 
 export function createReplayControl(driver: ReplayDriver, o: ReplayControlOptions): ReplayControl {
   const capMs = o.capMs ?? 30 * 60_000;
+  const recordable = o.recordable ?? recordableRoute;
   const setTimer = o.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
   const clearTimer = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
   let allowed = false;
@@ -64,7 +67,7 @@ export function createReplayControl(driver: ReplayDriver, o: ReplayControlOption
   let cap: unknown = null;
 
   function update() {
-    const want = !disposed && allowed && !hidden && !capped && recordableRoute(route);
+    const want = !disposed && allowed && !hidden && !capped && recordable(route);
     if (want === recording) return;
     recording = want;
     try {

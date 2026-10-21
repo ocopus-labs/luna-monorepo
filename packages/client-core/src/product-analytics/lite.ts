@@ -10,7 +10,7 @@ import type { CaptureLike } from './sanitize';
  * The Android app uses it instead of posthog-js (the SDK's start-up and
  * timers cost too much on a low-end tablet; the full SDK loads there only
  * when the `replay_android` flag is on). Guest and marketing pages get it in
- * PR 5.
+ * PR 5 (cookieless, below).
  *
  * - Every event goes through `sanitize` (the same `sanitizeEvent` as the
  *   SDK's `before_send`); a null drops it.
@@ -19,7 +19,20 @@ import type { CaptureLike } from './sanitize';
  * - Offline (`online()` false at send time) a batch is dropped, not kept;
  *   a failed send is dropped too (no retries, no storage).
  * - Nothing without a person: events before `identify` are dropped.
+ *
+ * Cookieless (PR 5, guest pages before a choice or after "No thanks"): no
+ * person, no id and nothing stored. Every event carries PostHog's cookieless
+ * sentinel (`distinct_id: '$posthog_cookieless'`, `$cookieless_mode: true`,
+ * `$process_person_profile: false`, as posthog-js sends in
+ * `cookieless_mode: 'always'`); PostHog replaces it with a daily-salted hash
+ * of the IP, user agent and host, so `$raw_user_agent` and `$host` must
+ * reach it. No `$session_id` (the server derives one). `identify` and
+ * `group` do nothing. Needs "Cookieless server hash mode" on in the PostHog
+ * project, else PostHog drops these events.
  */
+
+/** PostHog's cookieless distinct id (posthog-js `COOKIELESS_SENTINEL_VALUE`). */
+export const COOKIELESS_DISTINCT_ID = '$posthog_cookieless';
 
 export interface LiteTransportOptions {
   /** The project key (`phc_…`). */
@@ -38,6 +51,8 @@ export interface LiteTransportOptions {
   readonly onHidden?: (flush: () => void) => () => void;
   readonly random?: () => number;
   readonly now?: () => number;
+  /** Cookieless: no person, no id, no session (see above). */
+  readonly cookieless?: boolean;
 }
 
 export interface LiteTransport extends AnalyticsTransport {
@@ -77,8 +92,9 @@ export function createLiteTransport(opts: LiteTransportOptions): LiteTransport {
   const maxQueue = opts.maxQueue ?? 100;
   const endpoint = `${opts.host.replace(/\/+$/, '')}/batch/`;
 
+  const cookieless = opts.cookieless === true;
   let queue: CaptureLike[] = [];
-  let distinctId: string | null = null;
+  let distinctId: string | null = cookieless ? COOKIELESS_DISTINCT_ID : null;
   let groups: Record<string, string> | null = null;
   let stopped = false;
   let session = { id: uuidv7(now(), random), last: now() };
@@ -94,6 +110,7 @@ export function createLiteTransport(opts: LiteTransportOptions): LiteTransport {
   function enqueue(event: string, props: Record<string, unknown>, at: Date) {
     if (stopped || !distinctId) return;
     const loc = typeof location === 'undefined' ? null : location;
+    const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
     const sanitized = opts.sanitize({
       event,
       timestamp: at.toISOString(),
@@ -102,8 +119,9 @@ export function createLiteTransport(opts: LiteTransportOptions): LiteTransport {
         ...props,
         distinct_id: distinctId,
         $lib: opts.lib ?? 'luna-lite',
-        $session_id: sessionId(),
-        $process_person_profile: true,
+        ...(cookieless
+          ? { $cookieless_mode: true, $process_person_profile: false, $raw_user_agent: ua }
+          : { $session_id: sessionId(), $process_person_profile: true }),
         ...(groups && { $groups: groups }),
         ...(loc && { $current_url: loc.href }),
       },
@@ -150,10 +168,13 @@ export function createLiteTransport(opts: LiteTransportOptions): LiteTransport {
     },
     capture: enqueue,
     identify(userId: string, person: ProductPersonProps) {
+      // Cookieless never names anyone.
+      if (cookieless) return;
       distinctId = userId;
       enqueue('$identify', { $set: { ...person } }, new Date(now()));
     },
     group(businessId: string, props: ProductGroupProps) {
+      if (cookieless) return;
       groups = { business: businessId };
       enqueue(
         '$groupidentify',
@@ -163,7 +184,7 @@ export function createLiteTransport(opts: LiteTransportOptions): LiteTransport {
     },
     reset() {
       queue = [];
-      distinctId = null;
+      distinctId = cookieless ? COOKIELESS_DISTINCT_ID : null;
       groups = null;
       session = { id: uuidv7(now(), random), last: now() };
     },

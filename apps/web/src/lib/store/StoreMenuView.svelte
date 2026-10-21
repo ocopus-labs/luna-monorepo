@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import {
     Button,
     CategoryChip,
@@ -30,6 +30,7 @@
   import StoreCover from './StoreCover.svelte';
   import StoreHeader from './StoreHeader.svelte';
   import type { CartState } from './cart-state.svelte';
+  import { guestTrack } from './guest-analytics.svelte';
   import { menuMoney, money } from './customer.svelte';
   import { categoryDescription, categoryName, itemDescription, itemName } from './menu-text';
 
@@ -110,6 +111,9 @@
     dismissedAnnouncement = null,
     coverPriority = false,
   }: Props = $props();
+
+  // Usage statistics (PR 5): a no-op outside the guest pages (the staff preview).
+  onMount(() => guestTrack('guest_menu_viewed', { surface: cart.surface }));
 
   let query = $state('');
   let sheetItem = $state<MenuItem | null>(null);

@@ -20,6 +20,7 @@
   import BillRows from '$lib/store/BillRows.svelte';
   import CartLines from '$lib/store/CartLines.svelte';
   import GuestNotice from '$lib/store/GuestNotice.svelte';
+  import { guestTrack } from '$lib/store/guest-analytics.svelte';
   import StoreHeader from '$lib/store/StoreHeader.svelte';
   import { tableStore } from '$lib/store/context.svelte';
   import { afterRateLimit, money, storeClient } from '$lib/store/customer.svelte';
@@ -91,6 +92,7 @@
   );
 
   onMount(() => {
+    guestTrack('guest_checkout_started', { surface: 'qr' });
     online = navigator.onLine;
     const up = () => (online = true);
     const down = () => (online = false);
@@ -153,6 +155,8 @@
       // Kept until we've left, so a reload in between can't place it twice.
       attempts.write(bound);
       cart.clear();
+      // Table orders are paid at the end, never at checkout.
+      guestTrack('guest_order_placed', { surface: 'qr', prepaid: false });
       await openTracker(result.trackingToken);
     } catch (err) {
       handleError(err);

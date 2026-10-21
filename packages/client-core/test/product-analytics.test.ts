@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
+  COOKIELESS_DISTINCT_ID,
   createLiteTransport,
   exceptionProps,
   routeTemplate,
@@ -439,5 +440,61 @@ describe('createLiteTransport', () => {
     });
     lite.identify('u', { platform: 'web', distribution: 'web', locale: 'en' });
     await expect(lite.flush()).resolves.toBeUndefined();
+  });
+});
+
+describe('createLiteTransport cookieless (guest pages, PR 5)', () => {
+  it('sends the cookieless sentinel with no person, session or id, and never identifies', async () => {
+    const fetch = vi.fn(async () => new Response('{}'));
+    const lite = createLiteTransport({
+      key: 'phc_test',
+      host: 'https://restaurant.example.in/ingest',
+      cookieless: true,
+      sanitize: (e) =>
+        sanitizeEvent(e, {
+          online: () => true,
+          origin: 'https://restaurant.example.in',
+          route: () => '/(store)/order/[slug]/[table]',
+        }),
+      online: () => true,
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      flushMs: 60_000,
+      onHidden: () => () => undefined,
+    });
+    lite.identify('someone', { platform: 'web', distribution: 'web', locale: 'en' });
+    lite.group('biz_1', { business_type: 'restaurant', plan_tier: 'free' });
+    lite.capture('guest_item_added', {}, new Date());
+    await lite.flush();
+    // A reset (another page) keeps it cookieless.
+    lite.reset();
+    lite.capture('guest_menu_viewed', { surface: 'qr' }, new Date());
+    await lite.flush();
+    type Batch = { event: string; distinct_id: string; properties: Record<string, unknown> }[];
+    const body = {
+      batch: (fetch.mock.calls as unknown as [string, RequestInit][]).flatMap(
+        ([, init]) => (JSON.parse(String(init.body)) as { batch: Batch }).batch,
+      ),
+    };
+    expect(body.batch.map((e) => e.event)).toEqual(['guest_item_added', 'guest_menu_viewed']);
+    for (const e of body.batch) {
+      expect(e.distinct_id).toBe(COOKIELESS_DISTINCT_ID);
+      expect(e.properties.$cookieless_mode).toBe(true);
+      expect(e.properties.$process_person_profile).toBe(false);
+      expect(e.properties).toHaveProperty('$raw_user_agent');
+      expect(e.properties).not.toHaveProperty('$session_id');
+      expect(e.properties).not.toHaveProperty('$groups');
+      expect(e.properties.$current_url).toBe('https://restaurant.example.in/order/[slug]/[table]');
+    }
+    expect(JSON.stringify(body)).not.toContain('someone');
+  });
+
+  it('sanitizeEvent keeps $cookieless_mode only as true', () => {
+    const out = (v: unknown) =>
+      sanitizeEvent(
+        { event: '$pageview', properties: { distinct_id: 'x', $cookieless_mode: v } },
+        ctx(),
+      )!.properties;
+    expect(out(true).$cookieless_mode).toBe(true);
+    expect(out('yes')).not.toHaveProperty('$cookieless_mode');
   });
 });

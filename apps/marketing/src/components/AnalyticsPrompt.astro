@@ -1,0 +1,29 @@
+---
+import { BRAND, CONFIG } from '../lib/config';
+
+/**
+ * The website's analytics question (PostHog plan §1.12, PR 5): a fixed strip
+ * at the bottom, hidden in the HTML, so showing it moves nothing (CLS 0).
+ * Its script (public/choice.js) loads only while this device
+ * hasn't answered, on the first scroll or tap. Two equal buttons, the link
+ * to what it means; no modal, nothing in the way of the page. Rendered only
+ * when analytics are on (`PUBLIC_POSTHOG_KEY`).
+ */
+---
+
+{
+  CONFIG.analytics && (
+    <div id="analytics-prompt" class="analytics-prompt" role="region" aria-label="Usage analytics" hidden>
+      <div class="wrap flex flex-wrap items-center gap-x-6 gap-y-3 py-3">
+        <p class="muted min-w-[16rem] flex-1 text-[0.9375rem]">
+          Help {BRAND.name} improve this site? We’d keep a random id in your browser so repeat visits count once. It never says who you are.{' '}
+          <a class="link" href="/privacy#this-website-and-guest-pages">How we use it</a>
+        </p>
+        <div class="flex gap-3">
+          <button type="button" class="choice" data-choice="allow">Allow</button>
+          <button type="button" class="choice" data-choice="decline">No thanks</button>
+        </div>
+      </div>
+    </div>
+  )
+}

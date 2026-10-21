@@ -70,8 +70,9 @@ export function writeSiteFiles({ dist, env = process.env }) {
   );
 
   const api = originOf(env.PUBLIC_API_BASE) ?? originOf(env.API_ORIGIN);
-  const analytics = env.PUBLIC_ANALYTICS_DOMAIN
-    ? (originOf(env.PUBLIC_ANALYTICS_HOST) ?? 'https://plausible.io')
+  // PostHog plan PR 5: the lite beacon posts straight to the capture host.
+  const analytics = env.PUBLIC_POSTHOG_KEY?.trim()
+    ? (originOf(env.PUBLIC_POSTHOG_HOST) ?? 'https://eu.i.posthog.com')
     : null;
   const connect = ["'self'", api, analytics].filter(Boolean).join(' ');
   const csp = [

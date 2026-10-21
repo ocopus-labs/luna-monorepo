@@ -40,12 +40,27 @@ export function recordableRoute(routeId: string | null): boolean {
   return !/\[{1,2}(?:token|code)\]{1,2}/.test(routeId);
 }
 
+/**
+ * Guest pages (PR 5) a guest who allowed analytics may be recorded on: the
+ * two menus only. Never a checkout (the pay step), the tracker (its URL is
+ * a bearer token), a `/t/<code>` short link, the account or the notice.
+ */
+const GUEST_RECORDABLE = new Set(['/(store)/order/[slug]/[table]', '/(store)/order-online/[slug]']);
+
+export function guestRecordableRoute(routeId: string | null): boolean {
+  return !!routeId && GUEST_RECORDABLE.has(routeId);
+}
+
 const KEY = 'ocopus:replay-sample';
 
 export interface SampleDeps {
   readonly random?: () => number;
   /** Where the tab's decision is kept (sessionStorage), so a reload doesn't re-roll. */
   readonly store?: Pick<Storage, 'getItem' | 'setItem'> | null;
+  /** Which routes may be recorded (default: the staff screens, `recordableRoute`). */
+  readonly recordable?: (routeId: string | null) => boolean;
+  /** The sessionStorage key (guests keep their own). */
+  readonly key?: string;
 }
 
 /**
@@ -59,10 +74,11 @@ export function sampleReplay(
   startRoute: string | null,
   deps: SampleDeps = {},
 ): boolean {
-  if (!(rate > 0) || !recordableRoute(startRoute)) return false;
+  if (!(rate > 0) || !(deps.recordable ?? recordableRoute)(startRoute)) return false;
+  const key = deps.key ?? KEY;
   const store = deps.store === undefined ? safeSessionStorage() : deps.store;
   try {
-    const saved = store?.getItem(KEY);
+    const saved = store?.getItem(key);
     if (saved) {
       const [r, s] = saved.split(':');
       if (Number(r) === rate) return s === '1';
@@ -72,7 +88,7 @@ export function sampleReplay(
   }
   const sampled = rate >= 1 || (deps.random ?? Math.random)() < rate;
   try {
-    store?.setItem(KEY, `${rate}:${sampled ? 1 : 0}`);
+    store?.setItem(key, `${rate}:${sampled ? 1 : 0}`);
   } catch {
     // Not kept: this page still uses the answer.
   }

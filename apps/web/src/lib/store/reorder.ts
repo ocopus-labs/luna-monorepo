@@ -21,19 +21,22 @@ export function applyReorder(cart: CartState, menu: StoreMenu, result: ReorderRe
       removals?: string[];
       specialInstructions?: string;
     };
-    cart.add({
-      menuItemId: item.id,
-      name: item.name,
-      image: item.image,
-      veg: item.veg,
-      basePrice: item.price,
-      ...(mods.size && { size: mods.size }),
-      ...(mods.spiceLevel && { spiceLevel: mods.spiceLevel }),
-      addOns: mods.addOns ?? [],
-      removals: mods.removals ?? [],
-      ...(mods.specialInstructions && { specialInstructions: mods.specialInstructions }),
-      quantity: line.quantity,
-    });
+    cart.add(
+      {
+        menuItemId: item.id,
+        name: item.name,
+        image: item.image,
+        veg: item.veg,
+        basePrice: item.price,
+        ...(mods.size && { size: mods.size }),
+        ...(mods.spiceLevel && { spiceLevel: mods.spiceLevel }),
+        addOns: mods.addOns ?? [],
+        removals: mods.removals ?? [],
+        ...(mods.specialInstructions && { specialInstructions: mods.specialInstructions }),
+        quantity: line.quantity,
+      },
+      'reorder',
+    );
     added += 1;
     if (line.optionsChanged) plain += 1;
   }

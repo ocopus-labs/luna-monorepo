@@ -6,6 +6,7 @@
   import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
+  import { guestAnalytics } from '$lib/store/guest-analytics.svelte';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import type { PageProps } from './$types';
@@ -21,6 +22,11 @@
    */
   let { data }: PageProps = $props();
   const product = publicEnv().PUBLIC_APP_NAME;
+  // Only once the guest gate is configured (a key is set), after hydration.
+  let analyticsOn = $state(false);
+  $effect(() => {
+    if (guestAnalytics.enabled) analyticsOn = true;
+  });
   const notice = $derived(data.notice);
   const name = $derived(notice?.business.name ?? m.store_notice_this_restaurant());
   const uses = $derived(new Set(notice?.uses ?? []));
@@ -181,6 +187,12 @@
             recordingDays: String(RETENTION.sessionRecordingDays),
           })}
         </p>
+        {#if analyticsOn && notice}
+          <!-- Change the choice at any time (PostHog plan PR 5). -->
+          {#await import('$lib/store/GuestAnalyticsPrompt.svelte') then { default: GuestAnalyticsPrompt }}
+            <GuestAnalyticsPrompt slug={page.params.slug ?? ''} variant="settings" class="pt-2" />
+          {/await}
+        {/if}
       </section>
 
       <section class="flex flex-col gap-2 py-6" aria-labelledby="software">

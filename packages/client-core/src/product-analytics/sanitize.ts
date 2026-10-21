@@ -105,6 +105,8 @@ const SDK_PROPS = new Set([
   '$viewport_width',
   '$is_identified',
   '$process_person_profile',
+  // PostHog's cookieless server hash mode (guest pages, PR 5): `true` only.
+  '$cookieless_mode',
   '$configured_session_timeout_ms',
   '$lib_rate_limit_remaining_tokens',
   '$event_time_override_provided',
@@ -290,6 +292,9 @@ export function sanitizeEvent<T extends CaptureLike>(input: T, ctx: SanitizeCont
   for (const key of Object.keys(raw)) if (SDK_PROPS.has(key)) properties[key] = raw[key];
   for (const key of ['distinct_id', '$device_id', '$user_id', '$anon_distinct_id', '$session_id']) {
     if (key in properties && typeof properties[key] !== 'string') delete properties[key];
+  }
+  if ('$cookieless_mode' in properties && properties.$cookieless_mode !== true) {
+    delete properties.$cookieless_mode;
   }
 
   // URLs: the route template, on this page's origin.

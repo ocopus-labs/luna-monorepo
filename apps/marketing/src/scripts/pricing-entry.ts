@@ -1,7 +1,8 @@
 /**
  * On pages that show plans: revalidate the build's prices in the browser
  * (brief §4.4). /pricing does it on load; the home page's block when it's
- * scrolled near. Events go through site.ts.
+ * scrolled near. Its `mkt:track` events stay on the page (tests listen to
+ * them); they are not in the product-event catalog, so nothing sends them.
  */
 const root = document.querySelector<HTMLElement>('[data-pricing]');
 const track = (name: string, props?: Record<string, string>) =>
