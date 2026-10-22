@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -21,6 +22,23 @@ export class CancelReservationDto {
   @IsOptional()
   @MaxLength(TABLE_LIMITS.notesMax)
   reason?: string;
+}
+
+/**
+ * `POST …/reservations/:id/reject` (CX11): turn down a booking request. The
+ * guest hears it (with the reason) unless it is marked `spam`: then nothing
+ * is sent and the requesting phone and device are blocked from booking and
+ * QR ordering here for 30 days (online requests only).
+ */
+export class RejectReservationDto {
+  @IsString()
+  @IsOptional()
+  @MaxLength(TABLE_LIMITS.notesMax)
+  reason?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  spam?: boolean;
 }
 
 /** `POST …/reservations/:id/seat`. */
@@ -83,6 +101,11 @@ export class ListReservationsQueryDto {
   @IsOptional()
   @IsString()
   tableId?: string;
+
+  /** `online` = the online booking queue (CX11); `manual` | `phone` | `online`. */
+  @IsOptional()
+  @IsIn(['manual', 'phone', 'online'])
+  source?: string;
 
   /** By date then time. `desc` for past views. Default `asc`. */
   @IsOptional()

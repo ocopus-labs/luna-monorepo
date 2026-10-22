@@ -220,6 +220,12 @@ export class CustomerDsrService {
           notes: true,
           specialRequests: true,
           source: true,
+          // CX11 online bookings.
+          locale: true,
+          startsAt: true,
+          cancelledBy: true,
+          cancellationReason: true,
+          spamAt: true,
           createdAt: true,
         },
       }),
@@ -265,10 +271,22 @@ export class CustomerDsrService {
       // CX8: the reviews written about these orders, and the private
       // delivery ratings (thumbs and reasons, no person data).
       this.prisma.businessReview.findMany({
-        where: { restaurantId: businessId, orderId: { in: orderIds } },
+        // Order reviews, and (CX11) reviews of their online bookings.
+        where: {
+          restaurantId: businessId,
+          OR: [
+            { orderId: { in: orderIds } },
+            {
+              reservation: {
+                is: { restaurantId: businessId, phoneIndex: { in: indexes } },
+              },
+            },
+          ],
+        },
         orderBy: { createdAt: 'asc' },
         select: {
           orderId: true,
+          reservationId: true,
           rating: true,
           text: true,
           visibility: true,

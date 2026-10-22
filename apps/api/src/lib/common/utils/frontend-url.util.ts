@@ -136,6 +136,23 @@ export function guestTrackUrl(token: string): string {
   return `${guestOrigin()}${guestOriginConfigured() ? '/track/' : '/order/track/'}${encodeURIComponent(token)}`;
 }
 
+/**
+ * The online booking tracker for a token (CX11): `/b/<token>` on the guest
+ * host, else the app's `/booking/<token>`.
+ */
+export function guestBookingUrl(token: string): string {
+  return `${guestOrigin()}${guestOriginConfigured() ? '/b/' : '/booking/'}${encodeURIComponent(token)}`;
+}
+
+/**
+ * A business's guest booking page (CX11/CX12, Settings › Online bookings
+ * shares it): `/<slug>/book` on the guest host, else `/order-online/<slug>/book`.
+ */
+export function guestBookingPageUrl(slug: string): string {
+  const s = encodeURIComponent(slug);
+  return `${guestOrigin()}${guestOriginConfigured() ? `/${s}/book` : `/order-online/${s}/book`}`;
+}
+
 /** The printable receipt / tax invoice behind a tracking token (CX4 page). */
 export function guestReceiptUrl(token: string): string {
   return `${guestTrackUrl(token)}/receipt`;

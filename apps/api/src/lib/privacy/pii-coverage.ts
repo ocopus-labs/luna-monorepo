@@ -74,7 +74,8 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
     CouponRedemption: [r(GUEST_EXPORT), r(END_CUSTOMER_EXPORT)],
     CampaignRecipient: [r(GUEST_EXPORT)],
     Appointment: [r(GUEST_EXPORT)],
-    Reservation: [r(GUEST_EXPORT)],
+    // CX11: online bookings are also the account's (by end_customer_id).
+    Reservation: [r(GUEST_EXPORT), r(END_CUSTOMER_EXPORT)],
     WaitlistEntry: [r(GUEST_EXPORT)],
     Delivery: [r(GUEST_EXPORT)],
     ReceiptDelivery: [r(GUEST_EXPORT)],

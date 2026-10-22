@@ -5,7 +5,10 @@ import { MailModule } from 'src/modules/mail/mail.module';
 import { PushModule } from 'src/modules/push';
 import { NotificationModule } from 'src/modules/notification';
 import { CustomerAuthModule } from 'src/modules/customer-auth';
-import { GUEST_NOTIFY_QUEUE } from './guest-notify-queue';
+import {
+  GUEST_NOTIFY_JOB_OPTIONS,
+  GUEST_NOTIFY_QUEUE,
+} from './guest-notify-queue';
 import { GuestPushService } from './guest-push.service';
 import { GuestNotifyPrefsService } from './guest-notify-prefs.service';
 import { GuestNotifyService } from './guest-notify.service';
@@ -33,13 +36,7 @@ import {
     CustomerAuthModule,
     BullModule.registerQueue({
       name: GUEST_NOTIFY_QUEUE,
-      defaultJobOptions: {
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 2000 },
-        // Kept a week: also the window in which a repeated event is a no-op.
-        removeOnComplete: { age: 7 * 24 * 3600, count: 5000 },
-        removeOnFail: { age: 7 * 24 * 3600, count: 1000 },
-      },
+      defaultJobOptions: GUEST_NOTIFY_JOB_OPTIONS,
     }),
   ],
   controllers: [GuestPushController, GuestNotifyPrefsController],

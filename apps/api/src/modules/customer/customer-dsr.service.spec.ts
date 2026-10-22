@@ -129,7 +129,9 @@ function makeMocks(
     businessReview: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     menuItemReview: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     deliveryFeedback: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
-    guestPushSubscription: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    guestPushSubscription: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     customer: {
       update: jest.fn().mockResolvedValue({}),
       // The phone blind index the reservation/waitlist redaction matches on.
@@ -436,6 +438,10 @@ describe('CustomerDsrService', () => {
           customerPhone: null,
           customerEmail: null,
           phoneIndex: null,
+          specialRequests: null,
+          trackingToken: null,
+          deviceHash: null,
+          endCustomerId: null,
         },
       });
       expect(tx.waitlistEntry.updateMany).toHaveBeenCalledWith({
@@ -611,7 +617,6 @@ describe('CustomerDsrService', () => {
         { orderId: 'o-1', thumbs: 'down', reasons: ['late'] },
       ]);
       for (const m of [
-        prisma.businessReview.findMany,
         prisma.menuItemReview.findMany,
         prisma.deliveryFeedback.findMany,
       ]) {
@@ -620,6 +625,11 @@ describe('CustomerDsrService', () => {
           orderId: { in: ['o-1', 'o-2'] },
         });
       }
+      // CX11: visit reviews also come from the guest's online bookings here.
+      const reviewWhere = prisma.businessReview.findMany.mock.calls[0][0].where;
+      expect(reviewWhere.restaurantId).toBe('r-1');
+      expect(reviewWhere.OR[0]).toEqual({ orderId: { in: ['o-1', 'o-2'] } });
+      expect(reviewWhere.OR[1].reservation.is.restaurantId).toBe('r-1');
     });
 
     it('writes a customer.data_export audit with no PII', async () => {

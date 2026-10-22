@@ -98,6 +98,12 @@ export const RETENTION = {
    */
   guestPushIdleDays: 180,
   guestPushOrderEndDays: 30,
+  /**
+   * Online booking tracker links (CX11): the link token and the requesting
+   * device's hash are cleared this long after the booked date (the tracker
+   * then answers 404). The booking's contact follows `bookingContactDays`.
+   */
+  bookingTrackerDays: 60,
 } as const;
 
 /** The retention sweeps the API runs (`RetentionService`), by id. */
@@ -116,6 +122,7 @@ export const RETENTION_SWEEPS = [
   'guest-reviews',
   'delivery-feedback',
   'guest-push',
+  'booking-trackers',
 ] as const;
 export type RetentionSweepId = (typeof RETENTION_SWEEPS)[number];
 
@@ -210,6 +217,12 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
     data: 'Reservation and waitlist contact details',
     rule: `Removed ${retentionTerm(R.bookingContactDays)} after the booking or visit date`,
     enforcedBy: sweep('booking-contacts'),
+  },
+  {
+    id: 'booking-trackers',
+    data: 'Online booking tracker links and the requesting device (hashed)',
+    rule: `Cleared ${retentionTerm(R.bookingTrackerDays)} after the booking date`,
+    enforcedBy: sweep('booking-trackers'),
   },
   {
     id: 'order-guest-contacts',

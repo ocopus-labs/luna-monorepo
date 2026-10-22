@@ -1,7 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../../lib/tenant';
-import { decryptCustomerPii } from '../../lib/crypto';
+import { decryptCustomerPii, decryptField } from '../../lib/crypto';
 import { recordFulfilledDsr, truncateIp } from '../../lib/privacy';
 
 /**
@@ -155,6 +155,7 @@ export class EndCustomerDataExportService {
         select: {
           restaurantId: true,
           orderId: true,
+          reservationId: true,
           rating: true,
           text: true,
           visibility: true,
@@ -204,6 +205,36 @@ export class EndCustomerDataExportService {
         take: 1000,
       });
 
+      // CX11: the tables this account booked online (the phone on them is
+      // the account's own verified number; the tracker token and device
+      // hash are credentials/abuse hashes and stay out).
+      const bookingRows = await this.prisma.reservation.findMany({
+        where: { endCustomerId, source: 'online' },
+        select: {
+          id: true,
+          restaurantId: true,
+          customerName: true,
+          customerPhone: true,
+          partySize: true,
+          reservationDate: true,
+          reservationTime: true,
+          status: true,
+          specialRequests: true,
+          notes: true,
+          locale: true,
+          cancelledBy: true,
+          cancellationReason: true,
+          spamAt: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10000,
+      });
+      const bookings = bookingRows.map((b) => ({
+        ...b,
+        customerPhone: b.customerPhone ? decryptField(b.customerPhone) : null,
+      }));
+
       // The ledger (compliance PR-4): answered on the spot.
       const request = await recordFulfilledDsr(this.prisma, {
         subjectKind: 'end_customer',
@@ -238,6 +269,7 @@ export class EndCustomerDataExportService {
           records: deliveryRatings,
         },
         pushDevices: { count: pushDevices.length, records: pushDevices },
+        bookings: { count: bookings.length, records: bookings },
         couponRedemptions: {
           count: couponUses.length,
           records: couponUses.map((r) => ({

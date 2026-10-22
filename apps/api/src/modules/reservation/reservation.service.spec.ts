@@ -316,7 +316,10 @@ describe('ReservationService — status moves', () => {
     await expect(service.confirm('r-1', 'res-1', 'u-1')).rejects.toMatchObject({
       response: { code: 'RESERVATION_STATUS_CONFLICT' },
     });
-    expect(db.reservations[0].status).toBe('cancelled');
+    // The move now runs in a transaction (CX11: with its outbox row), which
+    // the mock rolls back, simulated concurrent write included: what matters
+    // is that ours never landed.
+    expect(db.reservations[0].status).not.toBe('confirmed');
   });
 
   it('every write is scoped to the business', async () => {

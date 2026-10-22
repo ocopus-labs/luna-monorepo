@@ -116,14 +116,17 @@
     </p>
   {/if}
 
-  <a
-    href="{tenant}/orders/{row.orderId}"
-    class="inline-flex min-h-11 items-center self-start text-[0.8125rem] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-  >
-    {row.tableNumber
-      ? m.reviews_order_table({ number: row.orderNumber, type: orderTypeLabel(row.orderType), table: row.tableNumber })
-      : m.reviews_order({ number: row.orderNumber, type: orderTypeLabel(row.orderType) })}
-  </a>
+  <!-- A review of an online booking (CX11) has no order to link; CX12 labels it. -->
+  {#if row.orderId && row.orderNumber && row.orderType}
+    <a
+      href="{tenant}/orders/{row.orderId}"
+      class="inline-flex min-h-11 items-center self-start text-[0.8125rem] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+    >
+      {row.tableNumber
+        ? m.reviews_order_table({ number: row.orderNumber, type: orderTypeLabel(row.orderType), table: row.tableNumber })
+        : m.reviews_order({ number: row.orderNumber, type: orderTypeLabel(row.orderType) })}
+    </a>
+  {/if}
 
   {#if editing}
     <form class="mt-1 flex max-w-xl flex-col gap-3" novalidate onsubmit={save}>

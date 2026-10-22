@@ -114,16 +114,22 @@ function fakeOutbox(rows: Row[]) {
     add: jest.fn(() => Promise.resolve({})),
     addBulk: jest.fn(() => Promise.resolve([])),
   };
+  const guestQueue = {
+    add: jest.fn(() => Promise.resolve({})),
+    addBulk: jest.fn(() => Promise.resolve([])),
+  };
   const service = new OutboxPollerService(
     prisma as never,
     queue as never,
     analyticsQueue as never,
+    guestQueue as never,
   );
   return {
     service,
     prisma,
     queue,
     analyticsQueue,
+    guestQueue,
     table,
     advance: (ms: number) => (clock += ms),
     now: () => clock,
@@ -280,6 +286,35 @@ describe('OutboxPollerService (claim under a lease, enqueue outside any transact
         opts: { jobId: 'analytics.person_delete-user-1' },
       },
     ]);
+    expect(table.every((r) => r.processed)).toBe(true);
+  });
+
+  it('routes booking.* to the guest-notify queue with the listener’s job id (CX11)', async () => {
+    const { service, queue, guestQueue, table } = fakeOutbox([
+      {
+        id: 'e1',
+        type: 'booking.requested',
+        payload: { businessId: 'b1', reservationId: 'r1' },
+      },
+      { id: 'e2', type: 'booking.bogus', payload: { businessId: 'b1' } },
+    ]);
+
+    await service.pollOutbox();
+
+    expect(queue.addBulk).not.toHaveBeenCalled();
+    expect(guestQueue.addBulk).toHaveBeenCalledWith([
+      {
+        name: 'event',
+        data: {
+          kind: 'booking',
+          event: 'booking_requested',
+          businessId: 'b1',
+          reservationId: 'r1',
+        },
+        opts: { jobId: 'gn-booking_requested-r1' },
+      },
+    ]);
+    // An unreadable booking row has nothing to send: marked done as is.
     expect(table.every((r) => r.processed)).toBe(true);
   });
 

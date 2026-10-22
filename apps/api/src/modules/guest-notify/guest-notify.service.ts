@@ -3,6 +3,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import {
   GUEST_PUSH_LIMITS,
+  type BookingEvent,
   guestNotifyAllows,
   resolveGuestNotifyPrefs,
   type GuestNotifyPrefs,
@@ -16,13 +17,16 @@ import type { PushTarget } from 'src/modules/push/senders/push-sender';
 import { decryptField, openContact } from 'src/lib/crypto';
 import {
   guestAccountUrl,
+  guestBookingUrl,
   guestReceiptUrl,
   guestTrackUrl,
 } from 'src/lib/common/utils/frontend-url.util';
+import { publicTimeZone } from 'src/lib/common/utils/public-time-zone.util';
 import { guestLocale, type ServerLocale } from 'src/lib/i18n/locale';
 import { signGuestUnsubscribeToken } from 'src/lib/notify/guest-unsubscribe-token';
 import { API_PUBLIC_PATH, apiPublicUrl } from './guest-notify-urls';
-import { guestEmailCopy, guestPushBody } from './guest-copy';
+import { bookingWhen, guestEmailCopy, guestPushBody } from './guest-copy';
+import { GuestChannelsService } from './guest-channels.service';
 import {
   GUEST_NOTIFY_QUEUE,
   type GuestNotifyEventJob,
@@ -63,6 +67,8 @@ export interface GuestNotifyResult {
   emailReason?: string;
   push: number;
   pushReason?: string;
+  /** CX11: the flagged booking SMS (`off` until DLT). */
+  sms?: string;
 }
 
 function orderLabel(o: {
@@ -108,6 +114,7 @@ export class GuestNotifyService {
     @Optional()
     @InjectQueue(GUEST_NOTIFY_QUEUE)
     private readonly queue?: Queue,
+    @Optional() private readonly channels?: GuestChannelsService,
   ) {}
 
   /** The account's switches, or null for a guest without one (everything on). */
@@ -139,9 +146,9 @@ export class GuestNotifyService {
     job: GuestNotifyEventJob,
     jobId: string,
   ): Promise<GuestNotifyResult> {
-    return job.kind === 'order'
-      ? this.orderEvent(job, jobId)
-      : this.reviewReply(job, jobId);
+    if (job.kind === 'order') return this.orderEvent(job, jobId);
+    if (job.kind === 'booking') return this.bookingEvent(job, jobId);
+    return this.reviewReply(job, jobId);
   }
 
   // ─────────────────────────────── Orders ───────────────────────────────
@@ -393,6 +400,158 @@ export class GuestNotifyService {
     return result;
   }
 
+  // ─────────────────────────────── Bookings (CX11) ───────────────────────────────
+
+  /**
+   * An online booking moment: email (verified account address only), push
+   * to the account's browsers, and the flagged SMS (`BOOKING_SMS_ENABLE` +
+   * DLT template; off by default). The guest's language is the one they
+   * booked in (if the business still offers it). Nothing goes out when the
+   * guest cancelled it themselves or staff marked the request as spam.
+   */
+  private async bookingEvent(
+    job: Extract<GuestNotifyEventJob, { kind: 'booking' }>,
+    jobId: string,
+  ): Promise<GuestNotifyResult> {
+    const none: GuestNotifyResult = { email: 'skipped', push: 0 };
+    const booking = await this.prisma.reservation.findFirst({
+      where: {
+        id: job.reservationId,
+        restaurantId: job.businessId,
+        source: 'online',
+      },
+      select: {
+        id: true,
+        trackingToken: true,
+        endCustomerId: true,
+        locale: true,
+        partySize: true,
+        startsAt: true,
+        cancellationReason: true,
+        cancelledBy: true,
+        spamAt: true,
+      },
+    });
+    if (!booking?.trackingToken || !booking.startsAt)
+      return { ...none, emailReason: 'no-booking', pushReason: 'no-booking' };
+    if (job.event === 'booking_cancelled') {
+      if (booking.spamAt)
+        return { ...none, emailReason: 'spam', pushReason: 'spam' };
+      if (booking.cancelledBy === 'guest')
+        return { ...none, emailReason: 'by-guest', pushReason: 'by-guest' };
+    }
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: job.businessId },
+      select: { name: true, settings: true, status: true, timezone: true },
+    });
+    if (!business || BLOCKED_BUSINESS.has(business.status)) {
+      return { ...none, emailReason: 'business', pushReason: 'business' };
+    }
+    const locale = guestLocale(booking.locale, business.settings);
+    const prefs = await this.prefsOf(booking.endCustomerId);
+    const when = bookingWhen(
+      booking.startsAt,
+      publicTimeZone(business.timezone),
+      locale,
+    );
+    const bookingUrl = guestBookingUrl(booking.trackingToken);
+    const result: GuestNotifyResult = { email: 'skipped', push: 0 };
+    const event: BookingEvent = job.event;
+
+    if (!guestNotifyAllows(prefs, 'bookings', 'push')) {
+      result.pushReason = 'prefs';
+    } else if (!booking.endCustomerId) {
+      result.pushReason = 'no-account';
+    } else {
+      const content = this.content(event, locale, {
+        title: business.name,
+        body: guestPushBody(event, locale, { business: business.name, when }),
+        url: bookingUrl,
+        tag: `guest-booking:${booking.id}`,
+        topicSeed: `guest-booking:${booking.id}`,
+        ttlSeconds: 86_400,
+      });
+      result.push = await this.fanOut(
+        job.businessId,
+        { orderId: null, endCustomerId: booking.endCustomerId },
+        event,
+        content,
+        jobId,
+        booking.id,
+      );
+      if (!result.push) result.pushReason = 'no-browser';
+    }
+
+    if (!guestNotifyAllows(prefs, 'bookings', 'email')) {
+      result.emailReason = 'prefs';
+    } else {
+      const to = await this.verifiedEmail(booking.endCustomerId);
+      if (!to) {
+        result.emailReason = 'no-verified-email';
+      } else {
+        const t = guestEmailCopy(locale);
+        const ctx = {
+          business: business.name,
+          when,
+          partySize: booking.partySize,
+          bookingUrl,
+        };
+        const copy =
+          event === 'booking_requested'
+            ? t.bookingRequested(ctx)
+            : event === 'booking_confirmed'
+              ? t.bookingConfirmed(ctx)
+              : t.bookingCancelled({
+                  ...ctx,
+                  reason: booking.cancellationReason ?? null,
+                });
+        const sent = await this.mail.sendGuestNotice(to, copy, locale, {
+          fromName: business.name,
+          footerNote: t.because(business.name),
+          idempotencyKey: jobId,
+        });
+        result.email = sent.suppressed ? 'suppressed' : 'sent';
+      }
+    }
+
+    // The flagged text (off until DLT): only to the account's verified phone
+    // (staff can edit a booking's phone; the link must not follow an edit),
+    // never after a deletion request. Never logged.
+    if (this.channels) {
+      try {
+        const account = booking.endCustomerId
+          ? await this.prisma.endCustomer.findUnique({
+              where: { id: booking.endCustomerId },
+              select: {
+                phoneNumber: true,
+                phoneNumberVerified: true,
+                deletionRequestedAt: true,
+              },
+            })
+          : null;
+        const phone =
+          account?.phoneNumberVerified && !account.deletionRequestedAt
+            ? account.phoneNumber
+            : null;
+        result.sms = await this.channels.sendBookingSms(event, {
+          businessId: job.businessId,
+          businessName: business.name,
+          phone,
+          when,
+          url: bookingUrl,
+          locale,
+          prefs,
+        });
+      } catch (err) {
+        result.sms = 'failed';
+        this.logger.warn(
+          `Booking SMS not sent: ${(err as Error).name || 'error'}`,
+        );
+      }
+    }
+    return result;
+  }
+
   // ─────────────────────────────── Push ───────────────────────────────
 
   private content(
@@ -445,6 +604,7 @@ export class GuestNotifyService {
     event: GuestPushEvent,
     content: PushContent,
     jobId: string,
+    reservationId?: string,
   ): Promise<number> {
     if (!this.push.isChannelOn('webpush') || !this.queue) return 0;
     // An account that asked to be deleted hears nothing more (as email).
@@ -466,9 +626,11 @@ export class GuestNotifyService {
     // The tracker link holds the order's token (a credential): the job keeps
     // the order id only and `deliver` rebuilds the link, so Redis never
     // stores it.
-    const stored: PushContent = who.orderId
-      ? { ...content, url: '', path: '' }
-      : content;
+    // A booking's link holds its tracker token too (CX11): rebuilt the same way.
+    const stored: PushContent =
+      who.orderId || reservationId
+        ? { ...content, url: '', path: '' }
+        : content;
     const subs = await this.prisma.guestPushSubscription.findMany({
       where: { OR: or },
       select: { id: true, addressHash: true },
@@ -488,6 +650,7 @@ export class GuestNotifyService {
           event,
           content: stored,
           ...(who.orderId && { orderId: who.orderId }),
+          ...(reservationId && { reservationId }),
         } satisfies GuestPushSendJob,
         // The event's job id (already `gn-…`) + the browser: one push each.
         opts: { jobId: `${jobId}-${s.id}`.replace(/:/g, '_') },
@@ -530,6 +693,14 @@ export class GuestNotifyService {
       });
       if (!order?.trackingToken) return 'skipped';
       const url = guestTrackUrl(order.trackingToken);
+      content = { ...content, url, path: new URL(url).pathname };
+    } else if (job.reservationId) {
+      const booking = await this.prisma.reservation.findFirst({
+        where: { id: job.reservationId, restaurantId: job.businessId },
+        select: { trackingToken: true },
+      });
+      if (!booking?.trackingToken) return 'skipped';
+      const url = guestBookingUrl(booking.trackingToken);
       content = { ...content, url, path: new URL(url).pathname };
     }
     const target = GuestNotifyService.targetOf(sub);

@@ -1391,6 +1391,70 @@ export const zBillingReconcileResultDto = z.object({
     startedAt: z.iso.datetime()
 });
 
+export const zBookingCancelStateDto = z.object({
+    allowed: z.boolean(),
+    until: z.string().nullable()
+});
+
+export const zBookingLocationDto = z.object({
+    lat: z.number(),
+    lng: z.number()
+});
+
+export const zBookingSlotDto = z.object({
+    available: z.boolean(),
+    reason: z.enum(['full', 'too_soon']).optional(),
+    time: z.string()
+});
+
+export const zBookingSlotsResponseDto = z.object({
+    date: z.string(),
+    partySize: z.number(),
+    slots: z.array(zBookingSlotDto),
+    timezone: z.string()
+});
+
+export const zBookingTrackerBusinessDto = z.object({
+    location: zBookingLocationDto.nullable(),
+    logo: z.string().nullable(),
+    name: z.string(),
+    slug: z.string()
+});
+
+export const zBookingTrackerReviewDto = z.object({
+    canReview: z.boolean(),
+    eligibility: z.enum([
+        'ok',
+        'not_yet',
+        'window_closed'
+    ]),
+    reviewed: z.boolean()
+});
+
+export const zBookingTrackerDto = z.object({
+    business: zBookingTrackerBusinessDto,
+    calendar: z.boolean(),
+    cancel: zBookingCancelStateDto,
+    cancellationReason: z.string().nullable(),
+    cancelledBy: z.enum(['guest', 'staff']),
+    date: z.string(),
+    durationMinutes: z.number(),
+    note: z.string().nullable(),
+    partySize: z.number(),
+    review: zBookingTrackerReviewDto,
+    startsAt: z.string(),
+    status: z.enum([
+        'pending',
+        'confirmed',
+        'seated',
+        'completed',
+        'cancelled',
+        'no_show'
+    ]),
+    time: z.string(),
+    timezone: z.string()
+});
+
 export const zBranchSessionDto = z.object({
     messageId: z.string(),
     title: z.string().min(1).optional()
@@ -2283,6 +2347,44 @@ export const zCreateAutoReorderRuleDto = z.object({
     reorderPoint: z.number().gte(0).lte(1000000),
     reorderQuantity: z.number().gte(0.001).lte(1000000),
     supplierId: z.string().nullish()
+});
+
+export const zCreateBookingDto = z.object({
+    date: z.string(),
+    locale: z.enum([
+        'en',
+        'hi',
+        'mr'
+    ]).optional(),
+    name: z.string().optional(),
+    note: z.string().optional(),
+    partySize: z.number().gte(1),
+    time: z.string()
+});
+
+export const zCreateBookingResponseDto = z.object({
+    business: zBookingTrackerBusinessDto,
+    calendar: z.boolean(),
+    cancel: zBookingCancelStateDto,
+    cancellationReason: z.string().nullable(),
+    cancelledBy: z.enum(['guest', 'staff']),
+    date: z.string(),
+    durationMinutes: z.number(),
+    note: z.string().nullable(),
+    partySize: z.number(),
+    review: zBookingTrackerReviewDto,
+    startsAt: z.string(),
+    status: z.enum([
+        'pending',
+        'confirmed',
+        'seated',
+        'completed',
+        'cancelled',
+        'no_show'
+    ]),
+    time: z.string(),
+    timezone: z.string(),
+    token: z.string()
 });
 
 export const zCreateBusinessSettingsDto = z.object({
@@ -5574,6 +5676,36 @@ export const zMutedTableDto = z.object({
     until: z.string()
 });
 
+export const zMyBookingBusinessDto = z.object({
+    id: z.string(),
+    logo: z.string().nullable(),
+    name: z.string(),
+    slug: z.string()
+});
+
+export const zMyBookingRowDto = z.object({
+    business: zMyBookingBusinessDto,
+    date: z.string(),
+    id: z.string(),
+    partySize: z.number(),
+    startsAt: z.string().nullable(),
+    status: z.enum([
+        'pending',
+        'confirmed',
+        'seated',
+        'completed',
+        'cancelled',
+        'no_show'
+    ]),
+    time: z.string(),
+    token: z.string().nullable(),
+    upcoming: z.boolean()
+});
+
+export const zMyBookingsResponseDto = z.object({
+    bookings: z.array(zMyBookingRowDto)
+});
+
 export const zMyReviewBusinessDto = z.object({
     id: z.string(),
     logo: z.string().nullable(),
@@ -5613,12 +5745,13 @@ export const zMyReviewRowDto = z.object({
     editedAt: z.string().nullable(),
     hidden: z.boolean(),
     id: z.string(),
-    orderNumber: z.string(),
+    orderNumber: z.string().nullable(),
     rating: z.number(),
     repliedAt: z.string().nullable(),
     reply: z.string().nullable(),
     text: z.string().nullable(),
-    visibility: z.enum(['public', 'private'])
+    visibility: z.enum(['public', 'private']),
+    visit: z.enum(['order', 'booking'])
 });
 
 export const zMyReviewListResponseDto = z.object({
@@ -5740,6 +5873,40 @@ export const zOnboardingStatusDto = z.object({
     completedAt: z.iso.datetime().nullish(),
     isComplete: z.boolean(),
     state: zOnboardingStateDto
+});
+
+export const zOnlineBookingNoteTranslationsDto = z.object({
+    hi: z.string().optional(),
+    mr: z.string().optional()
+});
+
+export const zOnlineBookingSettingsDto = z.object({
+    cancelCutoffMinutes: z.number(),
+    durationMinutes: z.number(),
+    enabled: z.boolean(),
+    lastSeatingMinutes: z.number(),
+    leadMinutes: z.number(),
+    maxBookingsPerSlot: z.number(),
+    maxCoversPerSlot: z.number().nullable(),
+    maxDaysAhead: z.number(),
+    maxPartySize: z.number(),
+    maxPerPhonePerDay: z.number(),
+    minPartySize: z.number(),
+    mode: z.enum(['request', 'instant']),
+    note: z.string().nullable(),
+    noteTranslations: zOnlineBookingNoteTranslationsDto.optional(),
+    slotMinutes: z.union([
+        z.literal(15),
+        z.literal(30),
+        z.literal(60)
+    ])
+});
+
+export const zOnlineBookingSettingsResponseDto = z.object({
+    bookingUrl: z.string(),
+    hoursConfigured: z.boolean(),
+    settings: zOnlineBookingSettingsDto,
+    version: z.number()
 });
 
 export const zOnlineDeliveryCodForDto = z.object({
@@ -6574,6 +6741,23 @@ export const zOwnReviewDto = z.object({
     visibility: z.enum(['public', 'private'])
 });
 
+export const zBookingReviewResultDto = z.object({
+    googleReviewUrl: z.string().nullable(),
+    review: zOwnReviewDto
+});
+
+export const zBookingReviewSheetDto = z.object({
+    canReview: z.boolean(),
+    eligibility: z.enum([
+        'ok',
+        'not_yet',
+        'window_closed'
+    ]),
+    googleReviewUrl: z.string().nullable(),
+    review: zOwnReviewDto.nullable(),
+    windowEndsAt: z.string()
+});
+
 export const zOwnerHomeHourDto = z.object({
     hour: z.number(),
     previousValue: z.number(),
@@ -7205,6 +7389,40 @@ export const zPublicAnnouncementDto = z.object({
 
 export const zActiveAnnouncementsDto = z.object({
     announcements: z.array(zPublicAnnouncementDto)
+});
+
+export const zPublicBookingBusinessDto = z.object({
+    logo: z.string().nullable(),
+    name: z.string(),
+    slug: z.string()
+});
+
+export const zPublicBookingDateDto = z.object({
+    date: z.string(),
+    open: z.boolean()
+});
+
+export const zPublicBookingNoteTranslationsDto = z.object({
+    hi: z.string().optional(),
+    mr: z.string().optional()
+});
+
+export const zPublicBookingPartyDto = z.object({
+    max: z.number(),
+    min: z.number()
+});
+
+export const zPublicBookingConfigDto = z.object({
+    business: zPublicBookingBusinessDto,
+    cancelCutoffMinutes: z.number(),
+    dates: z.array(zPublicBookingDateDto),
+    durationMinutes: z.number(),
+    mode: z.enum(['request', 'instant']),
+    note: z.string().nullable(),
+    noteTranslations: zPublicBookingNoteTranslationsDto.optional(),
+    party: zPublicBookingPartyDto,
+    timezone: z.string(),
+    today: z.string()
 });
 
 export const zPublicReviewReplyDto = z.object({
@@ -7903,6 +8121,11 @@ export const zRejectExpenseDto = z.object({
 
 export const zRejectOrderDto = z.object({
     reason: z.string().max(500).optional()
+});
+
+export const zRejectReservationDto = z.object({
+    reason: z.string().optional(),
+    spam: z.boolean().optional()
 });
 
 export const zRejectSelfReportDto = z.object({
@@ -11370,6 +11593,29 @@ export const zUpdateOnboardingStateDto = z.object({
     summaries: z.record(z.string(), z.string()).optional()
 });
 
+export const zUpdateOnlineBookingSettingsDto = z.object({
+    cancelCutoffMinutes: z.number().gte(0).optional(),
+    durationMinutes: z.number().optional(),
+    enabled: z.boolean().optional(),
+    expectedVersion: z.number().gte(0).optional(),
+    lastSeatingMinutes: z.number().gte(0).optional(),
+    leadMinutes: z.number().gte(0).optional(),
+    maxBookingsPerSlot: z.number().gte(1).optional(),
+    maxCoversPerSlot: z.number().gte(1).nullish(),
+    maxDaysAhead: z.number().optional(),
+    maxPartySize: z.number().gte(1).optional(),
+    maxPerPhonePerDay: z.number().gte(1).optional(),
+    minPartySize: z.number().gte(1).optional(),
+    mode: z.enum(['request', 'instant']).optional(),
+    note: z.string().nullish(),
+    noteTranslations: zOnlineBookingNoteTranslationsDto.nullish(),
+    slotMinutes: z.union([
+        z.literal(15),
+        z.literal(30),
+        z.literal(60)
+    ]).optional()
+});
+
 export const zUpdateOnlineOrderingSettingsDto = z.object({
     acceptedPaymentMethods: z.array(z.enum([
         'card',
@@ -12038,7 +12284,15 @@ export const zVerifyPrivacyRequestDto = z.object({
     code: z.string().regex(/^\d{6}$/)
 });
 
+export const zVisitBookingRefDto = z.object({
+    date: z.string(),
+    partySize: z.number(),
+    reservationId: z.string(),
+    time: z.string()
+});
+
 export const zVisitFeedbackRowDto = z.object({
+    booking: zVisitBookingRefDto.nullable(),
     comment: z.string().nullable(),
     dailyNumber: z.number().nullable(),
     displayName: z.string().nullable(),
@@ -12053,9 +12307,9 @@ export const zVisitFeedbackRowDto = z.object({
         'illegal'
     ]),
     id: z.string(),
-    orderId: z.string(),
-    orderNumber: z.string(),
-    orderType: z.string(),
+    orderId: z.string().nullable(),
+    orderNumber: z.string().nullable(),
+    orderType: z.string().nullable(),
     rating: z.number(),
     repliedAt: z.string().nullable(),
     reply: z.string().nullable(),
@@ -15831,6 +16085,20 @@ export const zOnboardingControllerUpdateStatePath = z.object({
 
 export const zOnboardingControllerUpdateStateResponse = zOnboardingStatusDto;
 
+export const zOnlineBookingSettingsControllerGetPath = z.object({
+    businessId: z.string()
+});
+
+export const zOnlineBookingSettingsControllerGetResponse = zOnlineBookingSettingsResponseDto;
+
+export const zOnlineBookingSettingsControllerUpdateBody = zUpdateOnlineBookingSettingsDto;
+
+export const zOnlineBookingSettingsControllerUpdatePath = z.object({
+    businessId: z.string()
+});
+
+export const zOnlineBookingSettingsControllerUpdateResponse = zOnlineBookingSettingsResponseDto;
+
 export const zOnlineOrderControllerGetOnlineOrderingSettingsPath = z.object({
     businessId: z.string()
 });
@@ -16742,6 +17010,7 @@ export const zReservationControllerFindAllQuery = z.object({
     fromTime: z.string().optional(),
     status: z.array(z.string()).optional(),
     tableId: z.string().optional(),
+    source: z.string().optional(),
     sort: z.enum(['asc', 'desc']).optional(),
     limit: z.number().gte(1).lte(100).optional(),
     offset: z.number().gte(0).optional()
@@ -16792,6 +17061,13 @@ export const zReservationControllerConfirmPath = z.object({
 });
 
 export const zReservationControllerNoShowPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zReservationControllerRejectBody = zRejectReservationDto;
+
+export const zReservationControllerRejectPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
@@ -17676,6 +17952,8 @@ export const zCustomerMeControllerSetDefaultAddressPath = z.object({
     id: z.string()
 });
 
+export const zOnlineBookingMeControllerMineResponse = zMyBookingsResponseDto;
+
 export const zCustomerMeControllerExportDataResponse = z.record(z.string(), z.unknown());
 
 export const zCustomerMeControllerAcceptNoticeBody = zEndCustomerNoticeDto;
@@ -18007,6 +18285,69 @@ export const zPublicPrivacyRequestControllerVerifyPath = z.object({
 });
 
 export const zPublicPrivacyRequestControllerVerifyResponse = zPrivacyRequestVerifiedDto;
+
+export const zOnlineBookingPublicControllerTrackerPath = z.object({
+    token: z.string()
+});
+
+export const zOnlineBookingPublicControllerTrackerResponse = zBookingTrackerDto;
+
+export const zOnlineBookingPublicControllerCancelPath = z.object({
+    token: z.string()
+});
+
+export const zOnlineBookingPublicControllerCancelResponse = zBookingTrackerDto;
+
+export const zOnlineBookingPublicControllerIcsPath = z.object({
+    token: z.string()
+});
+
+export const zOnlineBookingPublicControllerIcsResponse = z.string();
+
+export const zReviewControllerDeleteBookingReviewPath = z.object({
+    token: z.string()
+});
+
+export const zReviewControllerDeleteBookingReviewResponse = zReviewDeletedDto;
+
+export const zReviewControllerBookingReviewPath = z.object({
+    token: z.string()
+});
+
+export const zReviewControllerBookingReviewResponse = zBookingReviewSheetDto;
+
+export const zReviewControllerSubmitBookingReviewBody = zUpdateMyReviewDto;
+
+export const zReviewControllerSubmitBookingReviewPath = z.object({
+    token: z.string()
+});
+
+export const zReviewControllerSubmitBookingReviewResponse = zBookingReviewResultDto;
+
+export const zOnlineBookingPublicControllerConfigPath = z.object({
+    slug: z.string()
+});
+
+export const zOnlineBookingPublicControllerConfigResponse = zPublicBookingConfigDto;
+
+export const zOnlineBookingPublicControllerCreateBody = zCreateBookingDto;
+
+export const zOnlineBookingPublicControllerCreatePath = z.object({
+    slug: z.string()
+});
+
+export const zOnlineBookingPublicControllerCreateResponse = zCreateBookingResponseDto;
+
+export const zOnlineBookingPublicControllerSlotsPath = z.object({
+    slug: z.string()
+});
+
+export const zOnlineBookingPublicControllerSlotsQuery = z.object({
+    date: z.string(),
+    party: z.number().gte(1)
+});
+
+export const zOnlineBookingPublicControllerSlotsResponse = zBookingSlotsResponseDto;
 
 export const zOnlineOrderControllerCheckDeliveryBody = zDeliveryCheckDto;
 

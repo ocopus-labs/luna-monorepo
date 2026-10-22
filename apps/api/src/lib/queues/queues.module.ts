@@ -7,6 +7,10 @@ import { NotificationsProcessor } from './notifications.processor';
 import { SmsProcessor } from './sms.processor';
 import { PushProcessor } from './push.processor';
 import { OutboxPollerService } from './outbox-poller.service';
+import {
+  GUEST_NOTIFY_JOB_OPTIONS,
+  GUEST_NOTIFY_QUEUE,
+} from 'src/modules/guest-notify/guest-notify-queue';
 import { ProductAnalyticsProcessor } from './product-analytics.processor';
 import {
   PRODUCT_ANALYTICS_ATTEMPTS,
@@ -74,6 +78,12 @@ import { NotificationConfigService } from 'src/modules/notification/config/notif
           removeOnComplete: 100,
           removeOnFail: 500,
         },
+      },
+      {
+        // CX11: booking rows from the outbox reach the guest notifications
+        // queue (its processor lives in GuestNotifyModule).
+        name: GUEST_NOTIFY_QUEUE,
+        defaultJobOptions: GUEST_NOTIFY_JOB_OPTIONS,
       },
       {
         // PostHog person deletes after a staff erasure (PostHog plan PR 6).

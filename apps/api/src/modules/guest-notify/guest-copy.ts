@@ -1,6 +1,6 @@
 import type { GuestEmailMessage, GuestPushEvent } from '@ocopus/domain';
 import type { NoticeCopy } from 'src/lib/i18n/email-copy';
-import { pick, type ServerLocale } from 'src/lib/i18n/locale';
+import { dateLocaleOf, pick, type ServerLocale } from 'src/lib/i18n/locale';
 
 /**
  * What guests are told (consumer-pages-plan v2 §10, CX10), per language:
@@ -447,3 +447,26 @@ export const GUEST_EMAIL_KEYS: Readonly<
   booking_confirmed: 'bookingConfirmed',
   booking_cancelled: 'bookingCancelled',
 };
+
+/**
+ * A booking's slot as guests read it ("Fri, 24 Oct, 8:00 pm"): the outlet's
+ * time zone, the guest's language, Western digits (CX11).
+ */
+export function bookingWhen(
+  startsAt: Date,
+  timeZone: string,
+  locale: ServerLocale,
+): string {
+  try {
+    return new Intl.DateTimeFormat(dateLocaleOf(locale), {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone,
+    }).format(startsAt);
+  } catch {
+    return startsAt.toISOString();
+  }
+}

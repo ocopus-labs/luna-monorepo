@@ -36,6 +36,51 @@ export async function isQrBlocked(
   return hit !== null;
 }
 
+/**
+ * CX11: a staff "reject as spam" of an online booking request, inside the
+ * reject's transaction: blocks the request's device hash and phone (hashed)
+ * at this business for 30 days, the same list QR ordering and online
+ * bookings read (an existing block is renewed). No table pause: a booking
+ * has no table to pause.
+ */
+export async function recordBookingSpamBlock(
+  tx: BlockDb,
+  p: {
+    restaurantId: string;
+    deviceHash: string | null;
+    phone: string | null;
+    staffId: string | null;
+    now?: Date;
+  },
+): Promise<number> {
+  const now = p.now ?? new Date();
+  const expiresAt = new Date(now.getTime() + QR_BLOCK_DAYS * 86_400_000);
+  const blocks: Array<{ kind: 'device' | 'phone'; valueHash: string }> = [];
+  if (p.deviceHash) blocks.push({ kind: 'device', valueHash: p.deviceHash });
+  if (p.phone) blocks.push({ kind: 'phone', valueHash: qrPhoneHash(p.phone) });
+  for (const b of blocks) {
+    await tx.qrBlock.upsert({
+      where: {
+        restaurantId_kind_valueHash: {
+          restaurantId: p.restaurantId,
+          kind: b.kind,
+          valueHash: b.valueHash,
+        },
+      },
+      create: {
+        restaurantId: p.restaurantId,
+        kind: b.kind,
+        valueHash: b.valueHash,
+        orderId: null,
+        createdBy: p.staffId,
+        expiresAt,
+      },
+      update: { createdBy: p.staffId, expiresAt },
+    });
+  }
+  return blocks.length;
+}
+
 type SpamTx = Pick<Prisma.TransactionClient, 'qrBlock' | 'order' | 'table'>;
 
 /**

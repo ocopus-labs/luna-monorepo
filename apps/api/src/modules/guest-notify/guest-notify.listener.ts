@@ -5,10 +5,12 @@ import type { Queue } from 'bullmq';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   DELIVERY_UPDATED_EVENT,
+  GUEST_BOOKING_EVENT,
   GUEST_ORDER_PLACED_EVENT,
   GUEST_REVIEW_REPLIED_EVENT,
   ORDER_MONEY_CHANGED_EVENT,
   type DeliveryUpdatedEvent,
+  type GuestBookingEvent,
   type GuestOrderPlacedEvent,
   type GuestReviewRepliedEvent,
   type OrderMoneyChangedEvent,
@@ -16,6 +18,7 @@ import {
 } from 'src/lib/events';
 import {
   GUEST_NOTIFY_QUEUE,
+  bookingJobFromOutbox,
   guestNotifyJobId,
   type GuestNotifyEventJob,
   type GuestOrderEvent,
@@ -181,6 +184,20 @@ export class GuestNotifyListener {
         `Refund notification skipped: ${(err as Error).message}`,
       );
     }
+  }
+
+  /**
+   * CX11: an online booking moment, right after its commit. The outbox row
+   * written in the same transaction is the safety net; both build the job
+   * from the same helper, so the second add is a no-op.
+   */
+  @OnEvent(GUEST_BOOKING_EVENT, { async: true })
+  async onBooking(e: GuestBookingEvent): Promise<void> {
+    const job = bookingJobFromOutbox(`booking.${e.moment}`, {
+      businessId: e.businessId,
+      reservationId: e.reservationId,
+    });
+    if (job) await this.enqueue(job.data, job.jobId);
   }
 
   @OnEvent(GUEST_REVIEW_REPLIED_EVENT, { async: true })

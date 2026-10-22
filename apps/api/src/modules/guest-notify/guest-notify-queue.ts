@@ -1,4 +1,4 @@
-import type { GuestPushEvent } from '@ocopus/domain';
+import type { BookingEvent, GuestPushEvent } from '@ocopus/domain';
 import type { PushContent } from 'src/modules/push/push-payload';
 
 /**
@@ -32,7 +32,14 @@ export type GuestNotifyEventJob =
       /** refund_started: the refund row (one message per refund). */
       refundId?: string;
     }
-  | { kind: 'review_reply'; businessId: string; reviewId: string };
+  | { kind: 'review_reply'; businessId: string; reviewId: string }
+  | {
+      /** CX11: an online booking moment (requested / confirmed / cancelled). */
+      kind: 'booking';
+      event: BookingEvent;
+      businessId: string;
+      reservationId: string;
+    };
 
 export interface GuestPushSendJob {
   subscriptionId: string;
@@ -45,6 +52,43 @@ export interface GuestPushSendJob {
    */
   content: PushContent;
   orderId?: string;
+  /** CX11: a booking push; its tracker link is rebuilt from this id at send time. */
+  reservationId?: string;
+}
+
+/**
+ * The queue's job options, shared by the module's registration and the
+ * outbox poller's (CX11 booking rows), so a job behaves the same whichever
+ * path added it.
+ */
+export const GUEST_NOTIFY_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: { type: 'exponential' as const, delay: 2000 },
+  // Kept a week: also the window in which a repeated event is a no-op.
+  removeOnComplete: { age: 7 * 24 * 3600, count: 5000 },
+  removeOnFail: { age: 7 * 24 * 3600, count: 1000 },
+};
+
+/** The outbox row type of a booking moment → its guest notification job (CX11). */
+export function bookingJobFromOutbox(
+  type: string,
+  payload: unknown,
+): { data: GuestNotifyEventJob; jobId: string } | null {
+  const moment = type.startsWith('booking.') ? type.slice(8) : '';
+  if (!['requested', 'confirmed', 'cancelled'].includes(moment)) return null;
+  const p = (payload ?? {}) as Record<string, unknown>;
+  if (typeof p.businessId !== 'string' || typeof p.reservationId !== 'string')
+    return null;
+  const event = `booking_${moment}` as BookingEvent;
+  return {
+    data: {
+      kind: 'booking',
+      event,
+      businessId: p.businessId,
+      reservationId: p.reservationId,
+    },
+    jobId: guestNotifyJobId(event, p.reservationId),
+  };
 }
 
 /** BullMQ rejects `:` in a custom id; one id per moment keeps a repeat a no-op. */

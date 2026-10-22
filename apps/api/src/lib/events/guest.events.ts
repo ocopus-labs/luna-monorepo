@@ -64,3 +64,60 @@ export function emitGuestReviewReplied(
     new GuestReviewRepliedEvent(businessId, reviewId),
   );
 }
+
+/**
+ * An online booking moment (CX11): requested (a guest sent it), confirmed
+ * (instant mode or staff), cancelled (staff, a reject). The same moment is
+ * also written to `outbox_events` (`booking.<moment>`) inside the write's
+ * transaction, so the guest's message survives a crash between the commit
+ * and this emit; both paths build the same job id, so it is sent once.
+ */
+export const GUEST_BOOKING_EVENT = 'guest.booking';
+
+export type GuestBookingMoment = 'requested' | 'confirmed' | 'cancelled';
+
+export class GuestBookingEvent {
+  constructor(
+    public readonly businessId: string,
+    public readonly reservationId: string,
+    public readonly moment: GuestBookingMoment,
+  ) {}
+}
+
+export function emitGuestBooking(
+  emitter: Emitter | undefined,
+  businessId: string,
+  reservationId: string,
+  moment: GuestBookingMoment,
+): void {
+  emitSafely(
+    emitter,
+    GUEST_BOOKING_EVENT,
+    new GuestBookingEvent(businessId, reservationId, moment),
+  );
+}
+
+/** The `outbox_events` row for a booking moment (ids only). */
+export function bookingOutboxRow(
+  businessId: string,
+  reservationId: string,
+  moment: GuestBookingMoment,
+): {
+  type: `booking.${GuestBookingMoment}`;
+  payload: { businessId: string; reservationId: string };
+} {
+  return { type: `booking.${moment}`, payload: { businessId, reservationId } };
+}
+
+/** Write the booking moment's outbox row inside the caller's transaction. */
+export async function recordBookingOutbox(
+  tx: { outboxEvent: { create(args: { data: any }): Promise<unknown> } },
+  businessId: string,
+  reservationId: string,
+  moment: GuestBookingMoment,
+): Promise<void> {
+  const row = bookingOutboxRow(businessId, reservationId, moment);
+  await tx.outboxEvent.create({
+    data: { type: row.type, payload: row.payload },
+  });
+}
