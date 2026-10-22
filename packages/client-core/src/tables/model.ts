@@ -366,7 +366,10 @@ export function reservationStartMs(
 export interface WaitlistEntryView {
   readonly id: string;
   readonly name: string;
+  /** Null for STAFF (CX13 follow-up): they read {@link phoneMasked} only. */
   readonly phone: string | null;
+  /** `•••• 3210` for every role; '' without a phone. */
+  readonly phoneMasked: string;
   readonly partySize: number;
   readonly status: string;
   readonly position: number;
@@ -384,6 +387,7 @@ export function parseWaitlistEntry(e: unknown): WaitlistEntryView | null {
     id: e.id,
     name: s(e.customerName),
     phone: sn(e.customerPhone),
+    phoneMasked: s(e.customerPhoneMasked),
     partySize: n(e.partySize, 1),
     status: s(e.status) || 'waiting',
     position: n(e.position, 0),

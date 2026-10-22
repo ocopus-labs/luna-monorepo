@@ -19,6 +19,13 @@ import {
   ipAndParamTracker,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+// From their files: specs that load this module stub 'src/lib/common'.
+import { CurrentBusinessUser } from 'src/lib/common/decorators/business-user.decorator';
+import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
+import {
+  presentWaitlistContact,
+  presentWaitlistsContact,
+} from 'src/lib/tables/reservation-contact';
 import { WaitlistService } from './waitlist.service';
 import {
   AddToWaitlistDto,
@@ -26,6 +33,12 @@ import {
   WaitlistTrackDto,
 } from './dto';
 
+/**
+ * Guest contact (CX follow-up to CX13): every entry in a response passes
+ * `presentWaitlistContact`, so STAFF and ACCOUNTANT read the guest's phone
+ * as its last four digits (`customerPhoneMasked`); MANAGER+ keep the full
+ * number. There is no edit route, so no form can send a masked phone back.
+ */
 @Controller('business/:businessId/waitlist')
 @UsePipes(new ValidationPipe({ transform: true }))
 @RequireBusinessFeature('reservations')
@@ -41,10 +54,14 @@ export class WaitlistController {
   )
   async addToWaitlist(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Body() dto: AddToWaitlistDto,
   ) {
     const entry = await this.waitlistService.addToWaitlist(businessId, dto);
-    return { message: 'Added to waitlist', entry };
+    return {
+      message: 'Added to waitlist',
+      entry: presentWaitlistContact(entry, bu?.role),
+    };
   }
 
   @Get('active')
@@ -54,9 +71,12 @@ export class WaitlistController {
     USER_ROLES.MANAGER,
     USER_ROLES.STAFF,
   )
-  async getActiveQueue(@Param('businessId') businessId: string) {
+  async getActiveQueue(
+    @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
+  ) {
     const queue = await this.waitlistService.getActiveQueue(businessId);
-    return { queue };
+    return { queue: presentWaitlistsContact(queue, bu?.role) };
   }
 
   @Patch(':id/notify')
@@ -68,10 +88,14 @@ export class WaitlistController {
   )
   async notifyCustomer(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Param('id') id: string,
   ) {
     const entry = await this.waitlistService.notifyCustomer(businessId, id);
-    return { message: 'Customer notified', entry };
+    return {
+      message: 'Customer notified',
+      entry: presentWaitlistContact(entry, bu?.role),
+    };
   }
 
   @Patch(':id/seat')
@@ -83,6 +107,7 @@ export class WaitlistController {
   )
   async seatCustomer(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Param('id') id: string,
     @Body() body: SeatWaitlistEntryDto,
     @Session() session: UserSession,
@@ -92,7 +117,10 @@ export class WaitlistController {
       staffId: session.user.id,
       staffName: session.user.name || null,
     });
-    return { message: 'Customer seated', entry };
+    return {
+      message: 'Customer seated',
+      entry: presentWaitlistContact(entry, bu?.role),
+    };
   }
 
   @Patch(':id/cancel')
@@ -104,10 +132,14 @@ export class WaitlistController {
   )
   async cancelEntry(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Param('id') id: string,
   ) {
     const entry = await this.waitlistService.cancelEntry(businessId, id);
-    return { message: 'Waitlist entry cancelled', entry };
+    return {
+      message: 'Waitlist entry cancelled',
+      entry: presentWaitlistContact(entry, bu?.role),
+    };
   }
 
   @Patch(':id/no-show')
@@ -119,10 +151,14 @@ export class WaitlistController {
   )
   async markNoShow(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Param('id') id: string,
   ) {
     const entry = await this.waitlistService.markNoShow(businessId, id);
-    return { message: 'Marked as no-show', entry };
+    return {
+      message: 'Marked as no-show',
+      entry: presentWaitlistContact(entry, bu?.role),
+    };
   }
 }
 

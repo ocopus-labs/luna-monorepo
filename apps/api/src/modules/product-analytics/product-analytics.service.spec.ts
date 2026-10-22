@@ -207,12 +207,19 @@ describe('ProductAnalyticsService', () => {
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
     const sent: number[] = [];
+    // Resolved by the first request. The SDK gzips a batch before sending it
+    // (zlib on the thread pool), so how many event-loop turns that takes
+    // depends on machine load: wait for the request itself, not a count of
+    // turns (a fixed count failed under a parallel full-suite run).
+    let firstRequest!: () => void;
+    const requested = new Promise<void>((resolve) => (firstRequest = resolve));
     const client = createPostHogClient(
       { key: 'phc_test', host: 'https://eu.i.posthog.com', flagsKey: null },
       {
         fetch: (_url, options) => {
           const body = typeof options.body === 'string' ? options.body : '';
           sent.push(body.length);
+          firstRequest();
           return new Promise(() => undefined);
         },
       },
@@ -224,8 +231,10 @@ describe('ProductAnalyticsService', () => {
         properties: { i },
       });
     }
-    // Let the SDK's per-event preparation run.
-    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    // Every event's preparation is promise-only, so all 2,500 are queued
+    // (oldest dropped past the cap) before the gzip of the first batch
+    // finishes and the request goes; the hanging request keeps them queued.
+    await requested;
     const queue = (client.getPersistedProperty('queue' as never) ??
       []) as unknown[];
     expect(queue.length).toBeLessThanOrEqual(

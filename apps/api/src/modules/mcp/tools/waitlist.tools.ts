@@ -1,6 +1,23 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
+import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import {
+  presentWaitlistContact,
+  presentWaitlistsContact,
+} from 'src/lib/tables/reservation-contact';
+
+/**
+ * The role the guest-contact rule reads (CX13, as in `reservation.tools`):
+ * the caller's, but never more than the key's permissions allow
+ * (`customers:export` = full contact). STAFF on the in-app assistant see the
+ * phone's last four digits only, as on the Waitlist screen.
+ */
+function contactRole(ctx: McpContext): string {
+  return ctx.hasPermission('customers:export')
+    ? (ctx.role ?? USER_ROLES.MANAGER)
+    : USER_ROLES.STAFF;
+}
 
 export function registerWaitlistTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('waitlist')) return;
@@ -11,7 +28,10 @@ export function registerWaitlistTools(server: McpServer, ctx: McpContext) {
       'Get the current active waitlist queue in position order',
       {},
       async () => {
-        const result = await ctx.waitlistService.getActiveQueue(ctx.businessId);
+        const result = presentWaitlistsContact(
+          await ctx.waitlistService.getActiveQueue(ctx.businessId),
+          contactRole(ctx),
+        );
         await ctx.audit('waitlist.list', 'waitlist', null);
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
@@ -52,12 +72,15 @@ export function registerWaitlistTools(server: McpServer, ctx: McpContext) {
         notes: z.string().optional().describe('Internal notes'),
       },
       async (params) => {
-        const result = await ctx.waitlistService.addToWaitlist(ctx.businessId, {
-          customerName: params.customerName,
-          customerPhone: params.customerPhone,
-          partySize: params.partySize,
-          notes: params.notes,
-        });
+        const result = presentWaitlistContact(
+          await ctx.waitlistService.addToWaitlist(ctx.businessId, {
+            customerName: params.customerName,
+            customerPhone: params.customerPhone,
+            partySize: params.partySize,
+            notes: params.notes,
+          }),
+          contactRole(ctx),
+        );
         await ctx.audit('waitlist.add', 'waitlist', result?.id ?? null, {
           customerName: params.customerName,
           partySize: params.partySize,
@@ -75,9 +98,9 @@ export function registerWaitlistTools(server: McpServer, ctx: McpContext) {
       'Mark a waitlist entry as seated and remove it from the active queue',
       { entryId: z.string().describe('The waitlist entry UUID') },
       async ({ entryId }) => {
-        const result = await ctx.waitlistService.seatCustomer(
-          ctx.businessId,
-          entryId,
+        const result = presentWaitlistContact(
+          await ctx.waitlistService.seatCustomer(ctx.businessId, entryId),
+          contactRole(ctx),
         );
         await ctx.audit('waitlist.seat', 'waitlist', entryId);
         return {
@@ -93,9 +116,9 @@ export function registerWaitlistTools(server: McpServer, ctx: McpContext) {
       'IRREVERSIBLE. Send a real SMS to the guest telling them their table is ready. The message cannot be recalled once sent.',
       { entryId: z.string().describe('The waitlist entry UUID') },
       async ({ entryId }) => {
-        const result = await ctx.waitlistService.notifyCustomer(
-          ctx.businessId,
-          entryId,
+        const result = presentWaitlistContact(
+          await ctx.waitlistService.notifyCustomer(ctx.businessId, entryId),
+          contactRole(ctx),
         );
         await ctx.audit('waitlist.notify', 'waitlist', entryId);
         return {
@@ -109,9 +132,9 @@ export function registerWaitlistTools(server: McpServer, ctx: McpContext) {
       'IRREVERSIBLE. Cancel a waitlist entry and remove the party from the queue. Their original position is not recoverable.',
       { entryId: z.string().describe('The waitlist entry UUID') },
       async ({ entryId }) => {
-        const result = await ctx.waitlistService.cancelEntry(
-          ctx.businessId,
-          entryId,
+        const result = presentWaitlistContact(
+          await ctx.waitlistService.cancelEntry(ctx.businessId, entryId),
+          contactRole(ctx),
         );
         await ctx.audit('waitlist.cancel', 'waitlist', entryId);
         return {
@@ -125,9 +148,9 @@ export function registerWaitlistTools(server: McpServer, ctx: McpContext) {
       'IRREVERSIBLE. Mark a waitlist entry as a no-show and drop the party from the queue.',
       { entryId: z.string().describe('The waitlist entry UUID') },
       async ({ entryId }) => {
-        const result = await ctx.waitlistService.markNoShow(
-          ctx.businessId,
-          entryId,
+        const result = presentWaitlistContact(
+          await ctx.waitlistService.markNoShow(ctx.businessId, entryId),
+          contactRole(ctx),
         );
         await ctx.audit('waitlist.no_show', 'waitlist', entryId);
         return {

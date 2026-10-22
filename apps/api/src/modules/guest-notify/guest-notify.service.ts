@@ -535,6 +535,7 @@ export class GuestNotifyService {
             : null;
         result.sms = await this.channels.sendBookingSms(event, {
           businessId: job.businessId,
+          reservationId: booking.id,
           businessName: business.name,
           phone,
           when,

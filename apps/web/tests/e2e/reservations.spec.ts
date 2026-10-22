@@ -52,14 +52,15 @@ test('the lifecycle: confirm, seat at a table, complete', async ({ browser }) =>
 test('no-show and cancel with a reason', async ({ browser }) => {
   const page = await s.page(browser, scenario.host.email);
   await page.goto(book(scenario));
-  const arjun = page.getByRole('listitem').filter({ hasText: 'Arjun Kapoor' });
+  // The booking row in the page, not the toast ("Arjun Kapoor marked as a no-show").
+  const arjun = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Arjun Kapoor' });
   await arjun.getByRole('button', { name: /More for Arjun/ }).click();
   await page.getByRole('menuitem', { name: 'No-show' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'No-show' }).click();
   await expect(arjun.getByText('No-show')).toBeVisible({ timeout: 15_000 });
 
   await page.goto(book(scenario, '?view=upcoming'));
-  const rohan = page.getByRole('listitem').filter({ hasText: 'Rohan Mehta' });
+  const rohan = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Rohan Mehta' });
   await rohan.getByRole('button', { name: /More for Rohan/ }).click();
   await page.getByRole('menuitem', { name: 'Cancel…' }).click();
   const cancel = page.getByRole('dialog', { name: /Cancel Rohan/ });

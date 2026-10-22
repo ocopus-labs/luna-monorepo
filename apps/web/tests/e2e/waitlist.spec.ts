@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { member } from './catalog-fixtures';
+import { apiSession, member } from './catalog-fixtures';
 import { seedTablesScenario, sessions, tablesOwner, type TablesScenario } from './tables-fixtures';
 import { expectNoA11yViolations, settle } from './support';
 
@@ -12,11 +12,13 @@ test.describe.configure({ mode: 'serial' });
 const s = sessions();
 let scenario: TablesScenario;
 let accountant: { email: string };
+let staff: { email: string };
 
 test.beforeAll(async () => {
   test.setTimeout(240_000);
   scenario = await seedTablesScenario(await tablesOwner('tables-queue'));
   accountant = await member(scenario.host, 'tables-queue-acct', 'accountant');
+  staff = await member(scenario.host, 'tables-queue-staff', 'staff');
 });
 test.afterAll(() => s.close());
 
@@ -106,6 +108,57 @@ test('ACCOUNTANT: no Waitlist tab and a forbidden state with no request', async 
   await page.goto(queue(scenario));
   await expect(page.getByText("You can't open the waitlist")).toBeVisible();
   expect(requested).toBe(false);
+});
+
+test('STAFF read a waitlist guest’s phone as its last four digits, live too; the owner sees it and can call', async ({
+  browser,
+}) => {
+  const biz = `/api/v1/business/${scenario.host.business.id}`;
+  type E = { id: string; customerName: string; customerPhone: string | null; customerPhoneMasked: string };
+  // The STAFF screen is open first, so the party below reaches it over the socket.
+  const sp = await s.page(browser, staff.email);
+  await sp.setViewportSize({ width: 1280, height: 900 });
+  await sp.goto(queue(scenario));
+  await settle(sp);
+  await expect(sp.getByRole('status').filter({ hasText: 'Live' })).toBeVisible({ timeout: 15_000 });
+  const added = await scenario.host.call<{ entry: E }>('POST', `${biz}/waitlist`, {
+    customerName: 'Priya Masked',
+    customerPhone: '+919876543210',
+    partySize: 2,
+  });
+  // The owner's own echo keeps the number.
+  expect(added.entry.customerPhone).toBe('+919876543210');
+
+  // Live (socket, masked room): last four only, no Call.
+  await expect(sp.getByText('Priya Masked')).toBeVisible({ timeout: 5_000 });
+  const row = sp.getByRole('listitem').filter({ hasText: 'Priya Masked' });
+  await expect(row.getByTestId('wait-phone')).toHaveText('· •••• 3210');
+  await expect(sp.locator('body')).not.toContainText('9876543210');
+  await row.getByRole('button', { name: /More for Priya Masked/ }).click();
+  await expect(sp.getByRole('menuitem', { name: /^Call/ })).toHaveCount(0);
+  await sp.keyboard.press('Escape');
+  await expectNoA11yViolations(sp);
+
+  // HTTP: the queue and an action's echo, as STAFF.
+  const staffCall = await apiSession(staff.email);
+  const list = await staffCall<{ queue: E[] }>('GET', `${biz}/waitlist/active`);
+  const mine = list.queue.find((e) => e.id === added.entry.id)!;
+  expect(mine).toMatchObject({ customerPhone: null, customerPhoneMasked: '•••• 3210' });
+  expect(JSON.stringify(list)).not.toContain('9876543210');
+  const notified = await staffCall<{ entry: E }>('PATCH', `${biz}/waitlist/${added.entry.id}/notify`);
+  expect(notified.entry.customerPhone).toBeNull();
+  expect(notified.entry.customerPhoneMasked).toBe('•••• 3210');
+
+  // The owner: the full number and Call in the row's menu.
+  const op = await s.page(browser, scenario.host.email);
+  await op.setViewportSize({ width: 1280, height: 900 });
+  await op.goto(queue(scenario));
+  await settle(op);
+  const orow = op.getByRole('listitem').filter({ hasText: 'Priya Masked' });
+  await expect(orow.getByTestId('wait-phone')).toHaveText('· +919876543210');
+  await orow.getByRole('button', { name: /More for Priya Masked/ }).click();
+  await expect(op.getByRole('menuitem', { name: 'Call Priya Masked' })).toBeVisible();
+  await op.keyboard.press('Escape');
 });
 
 test('/waitlist redirects to /tables/waitlist', async ({ browser }) => {

@@ -190,7 +190,9 @@ describe('legacy device tokens', () => {
 describe('order status SMS', () => {
   it('opens the sealed phone only to send', async () => {
     const sendSms = jest.fn().mockResolvedValue({ id: 'log-1' });
-    const listener = new OrderNotificationListener({ sendSms } as any);
+    const listener = new OrderNotificationListener({
+      queueSms: sendSms,
+    } as any);
     await listener.handleStatusChanged(
       new OrderStatusChangedEvent('biz-1', 'ord-1', 'preparing', 'ready', {
         orderNumber: 'A1',
@@ -203,7 +205,12 @@ describe('order status SMS', () => {
         }),
       }),
     );
-    expect(sendSms.mock.calls[0][1]).toBe(PHONE);
+    // Opened only to mask into the history row; the job carries ids.
+    expect(sendSms.mock.calls[0][1].recipient).toBe(PHONE);
+    expect(sendSms.mock.calls[0][1].refs).toEqual({
+      orderId: 'ord-1',
+      status: 'ready',
+    });
   });
 });
 

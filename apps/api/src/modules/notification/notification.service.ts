@@ -5,6 +5,7 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { maskPhone } from 'src/lib/common/utils/pii-mask';
 import { openText, sealText } from 'src/lib/crypto';
 import { createHash } from 'crypto';
+import type { SmsJobData, SmsJobRefs, SmsTemplateKey } from './sms-job';
 
 /** SHA-256 lookup key of a legacy device token (the token is ciphertext). */
 export function deviceTokenHash(token: string): string {
@@ -22,44 +23,51 @@ export class NotificationService {
     @InjectQueue('email') private readonly emailQueue: Queue,
   ) {}
 
-  async sendSms(
+  /**
+   * Queue a text. The job carries ids and a template key only
+   * ({@link SmsJobData}): the worker rebuilds the number and the words at
+   * send time, so no phone, body or link (a bearer credential) sits in
+   * Redis. `recipient` is only masked into the history row; `logBody` is
+   * what the row keeps, with any link replaced by a placeholder.
+   */
+  async queueSms(
     restaurantId: string,
-    to: string,
-    body: string,
-    recipientId?: string,
-    /**
-     * CX10: `logBody` is what the history row keeps when the text carries a
-     * credential (a rider link: only its hash is stored anywhere else);
-     * `dltTemplateId` is the DLT-registered template the provider must name
-     * (Indian SMS; the flagged guest channels).
-     */
-    opts: { logBody?: string; dltTemplateId?: string } = {},
+    p: {
+      recipient: string;
+      logBody: string;
+      template: SmsTemplateKey;
+      refs: SmsJobRefs;
+      sealedSecret?: string;
+      dltTemplateId?: string;
+      recipientId?: string;
+    },
   ) {
     const log = await this.prisma.notificationLog.create({
       data: {
         restaurantId,
-        recipientId,
+        recipientId: p.recipientId,
         type: 'sms',
         channel: 'twilio',
-        // Masked: the SMS job sends to `to` from its payload, never from this
-        // row, and notifications/history only needs a recognisable suffix
-        // (BE-CUS-29).
-        recipient: maskPhone(to),
-        body: opts.logBody ?? body,
+        // Masked: the worker re-reads the number from the order, booking or
+        // delivery, never from this row, and notifications/history only
+        // needs a recognisable suffix (BE-CUS-29).
+        recipient: maskPhone(p.recipient),
+        body: p.logBody,
         status: 'pending',
       },
     });
 
-    await this.smsQueue.add('send-sms', {
+    const job: SmsJobData = {
       restaurantId,
-      recipientId,
-      to,
-      body,
       notificationLogId: log.id,
-      ...(opts.dltTemplateId && { dltTemplateId: opts.dltTemplateId }),
-    });
+      template: p.template,
+      refs: p.refs,
+      ...(p.sealedSecret && { sealedSecret: p.sealedSecret }),
+      ...(p.dltTemplateId && { dltTemplateId: p.dltTemplateId }),
+    };
+    await this.smsQueue.add('send-sms', job);
 
-    this.logger.log(`SMS queued: ${log.id} → ${maskPhone(to)}`);
+    this.logger.log(`SMS queued: ${log.id} (${p.template})`);
     return log;
   }
 

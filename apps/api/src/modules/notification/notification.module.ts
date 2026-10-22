@@ -7,6 +7,7 @@ import { NotificationConfigService } from './config/notification.config';
 import { TwilioSmsProvider } from './providers/twilio-sms.provider';
 import { FirebasePushProvider } from './providers/firebase-push.provider';
 import { OrderNotificationListener } from './order-notification.listener';
+import { SmsComposerRegistry } from './sms-job';
 
 /**
  * SMS and the notification history. Push moved to `modules/push`
@@ -33,7 +34,8 @@ import { OrderNotificationListener } from './order-notification.listener';
     TwilioSmsProvider,
     FirebasePushProvider,
     OrderNotificationListener,
+    SmsComposerRegistry,
   ],
-  exports: [NotificationService],
+  exports: [NotificationService, SmsComposerRegistry],
 })
 export class NotificationModule {}

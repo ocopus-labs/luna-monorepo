@@ -7,6 +7,7 @@ import {
 import { NotificationConfigService } from '../config/notification.config';
 import Twilio from 'twilio';
 import { maskPhone } from 'src/lib/common/utils/pii-mask';
+import { scrubContactDetails } from 'src/lib/common/utils/audit-redaction.util';
 
 @Injectable()
 export class TwilioSmsProvider implements NotificationProvider {
@@ -40,8 +41,12 @@ export class TwilioSmsProvider implements NotificationProvider {
       this.logger.log(`SMS sent: ${message.sid} → ${maskPhone(payload.to)}`);
       return { success: true, providerMessageId: message.sid };
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error';
+      // Twilio's message often quotes the rejected number ("The 'To'
+      // number +91… is not valid"): it reaches the logs and the history
+      // row's `error`, so numbers and emails are taken out first.
+      const errorMessage = scrubContactDetails(
+        error instanceof Error ? error.message : 'Unknown error',
+      );
       this.logger.error(
         `SMS failed → ${maskPhone(payload.to)}: ${errorMessage}`,
       );

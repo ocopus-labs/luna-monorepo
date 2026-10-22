@@ -796,9 +796,10 @@ export class DeliveryService {
     this.emit(businessId, deliveryId, row.orderId, null, 'rider_link');
     const url = riderLinkUrl(token);
     // CX10: texted to the driver only with RIDER_SMS_ENABLE + a DLT template
-    // + the business's rider SMS setting (all off by default). Handed over
-    // in memory, never awaited, never on an event.
-    this.guestChannels?.riderLinkIssued(businessId, deliveryId, url);
+    // + the business's rider SMS setting (all off by default). The token is
+    // handed over in memory, never awaited, never on an event; the SMS job
+    // keeps it sealed, never the URL.
+    this.guestChannels?.riderLinkIssued(businessId, deliveryId, token);
     return {
       url,
       expiresAt: expiresAt.toISOString(),

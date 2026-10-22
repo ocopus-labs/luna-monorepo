@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { defaultProductFlags } from '@ocopus/domain/browser';
+import * as liteTransport from '@ocopus/client-core/product-analytics';
 import {
   sanitizeEvent,
   type AnalyticsTransport,
   type CaptureLike,
 } from '@ocopus/client-core/product-analytics';
-import { AnalyticsGate } from './gate';
+import { AnalyticsGate, productAnalytics } from './gate';
+// Static, like every other module here: a dynamic import inside a test body
+// waits for Vite to transform the module, and under a full parallel run that
+// wait (seen at 3.5 s) counts against the 5 s test timeout.
+import { handleError } from '../../hooks.client';
 import { createLoader } from './loader';
 import {
   guestRecordableRoute,
@@ -89,7 +94,7 @@ describe('loader: the replay chunk is imported only for a sampled session', () =
     const importReplay = vi.fn(async () => ({
       replayExtensions: { sessionRecording: class {} } as never,
     }));
-    const importLite = vi.fn(() => import('@ocopus/client-core/product-analytics'));
+    const importLite = vi.fn(async () => liteTransport);
     const load = createLoader({
       runtime: () => o.runtime ?? 'web',
       flags: () => ({ ...flags, replay_android: !!o.replay }),
@@ -141,7 +146,7 @@ describe('loader: the replay chunk is imported only for a sampled session', () =
     expect(d.importLite).toHaveBeenCalledTimes(1);
     expect(d.importSdk).not.toHaveBeenCalled();
     expect(d.importReplay).not.toHaveBeenCalled();
-  }, 30_000);
+  });
 
   it('Android with replay_android: the SDK and the recorder, every session', async () => {
     const d = deps({ runtime: 'capacitor-android', replay: true, sample: 0, random: 0.999 });
@@ -322,10 +327,8 @@ describe('client errors through the gate (§1.11)', () => {
 });
 
 describe('SvelteKit handleError (hooks.client.ts)', () => {
-  it('reports unexpected errors to the gate, not 404s, and keeps the default error', async () => {
-    const { productAnalytics } = await import('./gate');
+  it('reports unexpected errors to the gate, not 404s, and keeps the default error', () => {
     const spy = vi.spyOn(productAnalytics, 'captureError');
-    const { handleError } = await import('../../hooks.client');
     const event = {} as never;
     expect(
       handleError({ error: new Error('x'), event, status: 500, message: 'Internal Error' }),
@@ -333,6 +336,7 @@ describe('SvelteKit handleError (hooks.client.ts)', () => {
     handleError({ error: new Error('nope'), event, status: 404, message: 'Not Found' });
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith(expect.any(Error), 'sveltekit', false);
+    spy.mockRestore();
   });
 });
 
