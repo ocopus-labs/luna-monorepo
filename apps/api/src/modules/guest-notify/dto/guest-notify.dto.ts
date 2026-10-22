@@ -62,6 +62,14 @@ export class GuestPushSubscribeDto {
   @IsString()
   @MaxLength(10)
   locale?: string;
+
+  /**
+   * A page load's quiet refresh: update the row if it still exists, never
+   * create one (a browser removed from the account list stays removed).
+   */
+  @IsOptional()
+  @IsBoolean()
+  refresh?: boolean;
 }
 
 export class GuestPushRemoveQueryDto {

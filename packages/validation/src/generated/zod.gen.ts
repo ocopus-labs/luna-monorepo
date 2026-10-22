@@ -4328,6 +4328,7 @@ export const zGuestPushSubscribeDto = z.object({
     endpoint: z.string().max(2048),
     keys: zGuestPushKeysDto,
     locale: z.string().max(10).optional(),
+    refresh: z.boolean().optional(),
     trackingToken: z.string().max(200).optional()
 });
 

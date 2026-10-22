@@ -17089,6 +17089,11 @@ export interface components {
             keys: components["schemas"]["GuestPushKeysDto"];
             /** @description The page language (`en`, `hi`, `mr`); the order's language wins at send time. */
             locale?: string;
+            /**
+             * @description A page load's quiet refresh: update the row if it still exists, never
+             *     create one (a browser removed from the account list stays removed).
+             */
+            refresh?: boolean;
             /** @description The order's tracking token, from the tracker. */
             trackingToken?: string;
         };

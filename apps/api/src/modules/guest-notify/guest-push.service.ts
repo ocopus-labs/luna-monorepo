@@ -200,6 +200,7 @@ export class GuestPushService {
         where: { addressHash, ...owner },
         select: { id: true },
       });
+      if (!existing && dto.refresh) return null;
       const saved = existing
         ? await tx.guestPushSubscription.update({
             where: { id: existing.id },
@@ -232,6 +233,8 @@ export class GuestPushService {
       }
       return saved;
     });
+    // A refresh for a row that was removed meanwhile: it stays removed.
+    if (!row) throw notFound();
     // Never the endpoint: the id and the scope kind only.
     this.logger.log(
       `Guest push ${row.id} on (${account ? 'account' : 'order'})`,

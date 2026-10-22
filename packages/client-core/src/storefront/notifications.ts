@@ -46,6 +46,8 @@ export async function subscribeGuestPush(
     readonly trackingToken?: string | null;
     readonly deviceLabel?: string;
     readonly locale?: string;
+    /** A page load's refresh: never re-creates a row removed elsewhere (404 instead). */
+    readonly refresh?: boolean;
   },
 ): Promise<GuestPushSubscription> {
   return unwrap(
@@ -56,6 +58,7 @@ export async function subscribeGuestPush(
         ...(input.trackingToken && { trackingToken: input.trackingToken }),
         ...(input.deviceLabel && { deviceLabel: input.deviceLabel.slice(0, 60) }),
         ...(input.locale && { locale: input.locale }),
+        ...(input.refresh && { refresh: true }),
       },
     }),
   );

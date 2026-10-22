@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { expectNoA11yViolations } from './support';
 import { routeFood, storeOwner, type StoreSeed } from './store-fixtures';
+import { saveStorefront } from './guest-customization-fixtures';
 import { completeOrder, db, forgetGuest, signInGuest, testPhone, type GuestAccount } from './guest-hub-fixtures';
 import { orderStatus } from './orders-fixtures';
 
@@ -110,6 +111,8 @@ async function phone(browser: Browser, opts: { scheme?: 'light' | 'dark'; width?
 test.beforeAll(async () => {
   test.setTimeout(300_000);
   seed = await storeOwner(`cx10-${Date.now().toString(36)}`, 'Apla Adda');
+  // Guests may order in Hindi and Marathi: their updates follow the order's language.
+  await saveStorefront(seed, { languages: { offered: ['en', 'hi', 'mr'], default: 'en' } });
 });
 
 test.afterAll(async () => {
@@ -131,7 +134,8 @@ test('tracker: nothing asks before the tap; one tap turns updates on; staff acce
     await shot(page, 'tracker-push-off-390-hi');
 
     await page.getByTestId('guest-push-on').click();
-    await expect(card).toHaveAttribute('data-state', 'on', { timeout: 30_000 });
+    // Headless Chrome's first push-service registration takes ~30 s.
+    await expect(card).toHaveAttribute('data-state', 'on', { timeout: 120_000 });
     await shot(page, 'tracker-push-on-390-hi');
 
     // Sealed at rest: only the hash is readable; scoped to this order.
@@ -146,6 +150,12 @@ test('tracker: nothing asks before the tap; one tap turns updates on; staff acce
     expect(row.restaurant_id).toBe(seed.host.business.id);
     for (const v of [row.endpoint, row.p256dh, row.auth]) expect(v.startsWith('https://')).toBe(false);
     expect(row.endpoint).toMatch(/^v\d+:/);
+
+    // A reload refreshes it quietly (never a second prompt, never a second row).
+    await page.reload();
+    await expect(card).toHaveAttribute('data-state', 'on', { timeout: 30_000 });
+    const again = await db((c) => c.query('select 1 from guest_push_subscriptions where order_id = $1', [order.orderId]));
+    expect(again.rowCount).toBe(1);
 
     // Staff accept: the guest's browser gets the update, in Hindi.
     await orderStatus(seed.host, order.orderId, 'active');

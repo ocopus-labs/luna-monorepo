@@ -18579,6 +18579,10 @@
             "maxLength": 10,
             "type": "string"
           },
+          "refresh": {
+            "description": "A page load's quiet refresh: update the row if it still exists, never\ncreate one (a browser removed from the account list stays removed).",
+            "type": "boolean"
+          },
           "trackingToken": {
             "description": "The order's tracking token, from the tracker.",
             "maxLength": 200,

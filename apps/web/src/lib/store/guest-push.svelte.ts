@@ -210,6 +210,7 @@ export class GuestPush {
         trackingToken: this.#token,
         deviceLabel: deviceLabel(),
         locale: i18n.locale,
+        refresh: true,
       });
       this.#local().write({ id: fresh.id, scope: fresh.scope });
       this.scope = fresh.scope;

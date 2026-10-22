@@ -346,6 +346,24 @@ describe('GuestPushService.subscribe: sealing and logs', () => {
     expect(JSON.stringify(call.data)).not.toContain(ENDPOINT);
   });
 
+  it('a refresh never re-creates a row removed elsewhere (404, nothing written)', async () => {
+    const { service, tx } = makeMocks({ existing: null });
+    const err = await rejectionOf(
+      service.subscribe(dto({ refresh: true }), { endCustomerId: GUEST }, NOW),
+    );
+    expect(err.getStatus()).toBe(404);
+    expect(err.getResponse()).toMatchObject({ code: 'GUEST_PUSH_NOT_FOUND' });
+    expect(tx.guestPushSubscription.create).not.toHaveBeenCalled();
+    expect(tx.guestPushSubscription.update).not.toHaveBeenCalled();
+  });
+
+  it('a refresh of a live row updates it', async () => {
+    const { service, tx } = makeMocks({ existing: { id: 'sub-old' }, all: [{ id: 'sub-old' }] });
+    const res = await service.subscribe(dto({ refresh: true }), { endCustomerId: GUEST }, NOW);
+    expect(res.id).toBe('sub-old');
+    expect(tx.guestPushSubscription.update).toHaveBeenCalledTimes(1);
+  });
+
   it('the push endpoint is never logged on subscribe or remove', async () => {
     const methods = ['log', 'warn', 'error', 'debug', 'verbose'] as const;
     const spies = methods.map((m) =>
