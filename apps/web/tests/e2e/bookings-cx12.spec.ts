@@ -4,6 +4,7 @@ import { expectNoA11yViolations, grantFeatures, settle } from './support';
 import { routeFood, storeOwner, type StoreSeed } from './store-fixtures';
 import { db, forgetGuest, signInGuest, testPhone, type GuestAccount } from './guest-hub-fixtures';
 import { sessions } from './tables-fixtures';
+import { setFeature } from './catalog-fixtures';
 
 /**
  * CX12 (consumer-pages-plan v2 §8): online table bookings on the web,
@@ -24,7 +25,9 @@ import { sessions } from './tables-fixtures';
  */
 
 const GUEST = process.env.E2E_GUEST_ORIGIN ?? '';
-const SINGLE = process.env.E2E_SINGLE_ORIGIN ?? process.env.E2E_BASE_URL ?? 'http://localhost:5173';
+// The single origin on `localhost` (as the API): its customer cookie is host-only on `localhost`.
+const SINGLE = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
+const API = process.env.E2E_API_URL ?? 'http://localhost:3000';
 const SHOTS = process.env.CX12_SHOTS_DIR ?? '';
 const ZONE = 'Asia/Kolkata';
 
@@ -86,7 +89,12 @@ async function guestPhone(
   });
   const page = await context.newPage();
   await routeFood(page);
-  const account = await signInGuest(page, origin, opts.name ?? 'Meera Joshi');
+  // The guest host proxies customer auth; a single origin calls the API itself (PUBLIC_API_BASE).
+  const account = await signInGuest(
+    page,
+    origin === GUEST ? GUEST : API,
+    opts.name ?? 'Meera Joshi',
+  );
   accounts.push(account);
   if (!opts.verified) {
     await db((c) =>
@@ -102,7 +110,7 @@ async function guestPhone(
 /** The short path on the guest host, the app's route path on a single origin. */
 const paths = (origin: string) =>
   origin === GUEST
-    ? { home: `/${seed.slug}`, book: `/${seed.slug}/book`, tracker: (t: string) => `/b/${t}` }
+    ? { home: `/${seed.slug}/home`, book: `/${seed.slug}/book`, tracker: (t: string) => `/b/${t}` }
     : {
         home: `/order-online/${seed.slug}/home`,
         book: `/order-online/${seed.slug}/book`,
@@ -151,7 +159,10 @@ async function staffQueue(browser: Browser): Promise<Page> {
 test.beforeAll(async () => {
   test.setTimeout(300_000);
   seed = await storeOwner(`cx12-${Date.now().toString(36)}`, 'Apla Adda');
-  await grantFeatures(seed.host.business.id, ['reservations', 'tables']);
+  // Through Settings › Features (it fits the plan), so the API's feature cache follows.
+  await setFeature(seed.host, 'reservations', true).catch(() =>
+    grantFeatures(seed.host.business.id, ['reservations']),
+  );
   const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
   // Open 11:00–23:00 every day except the day after tomorrow (a closed day in the strip).
   const closed = weekdayOf(dayKey(2));
@@ -330,23 +341,15 @@ test('instant mode books on the spot; once seated the tracker takes a review, la
     const rate = page.getByTestId('booking-rate');
     await expect(rate).toBeVisible();
     await shot(page, 'tracker-guest-390-seated-review');
-    await rate.getByRole('radio', { name: /4/ }).click();
-    const sheet = page.getByRole('dialog');
+    await rate.getByRole('radio', { name: '4 of 5 stars' }).click();
+    const sheet = page.getByTestId('review-sheet');
     await expect(sheet).toBeVisible();
     await sheet.getByRole('textbox').first().fill('Warm service, lovely window table.');
-    for (let i = 0; i < 4; i++) {
-      const next = sheet.getByRole('button', { name: /^(Next|Send|Send review|Done)$/ });
-      if (
-        !(await next
-          .first()
-          .isVisible()
-          .catch(() => false))
-      )
-        break;
-      const label = (await next.first().textContent())?.trim();
-      await next.first().click();
-      if (label === 'Done') break;
-    }
+    await sheet.getByTestId('review-next').click();
+    // Private by default (no gating): send as it is.
+    await sheet.getByTestId('review-next').click();
+    await expect(sheet.getByTestId('review-done')).toBeVisible({ timeout: 20_000 });
+    await sheet.getByTestId('review-close').click();
     await expect(page.getByTestId('booking-review')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('booking-review')).toContainText('Warm service');
 
@@ -495,4 +498,113 @@ test('settings › online bookings: load, save, link and QR; off → the page an
   await guest.close();
 
   await bookingSettings({ enabled: true });
+});
+
+/**
+ * The en-XA pseudo-locale (`I18N_PSEUDO=1` vite dev on a single origin,
+ * E2E_PSEUDO_ORIGIN): every new page is translated (no plain English left)
+ * and nothing is clipped or scrolls sideways at 390 and 1280 px.
+ */
+const PSEUDO = process.env.E2E_PSEUDO_ORIGIN ?? '';
+
+async function pseudoCheck(page: Page, label: string): Promise<void> {
+  await expect(page.locator('body')).toContainText('क्ष');
+  const r = await page.evaluate(() => {
+    const clipped: string[] = [];
+    const english: string[] = [];
+    for (const el of Array.from(
+      document.querySelectorAll<HTMLElement>('main *, [data-testid="booking-bar"] *'),
+    )) {
+      if (!el.offsetParent && getComputedStyle(el).position !== 'fixed') continue;
+      const own = Array.from(el.childNodes)
+        .filter((n) => n.nodeType === Node.TEXT_NODE)
+        .map((n) => (n.textContent ?? '').trim())
+        .join(' ')
+        .trim();
+      if (own.length <= 1) continue;
+      // The owner's own text is shown as written (translations are the owner's).
+      if (el.closest('[data-testid="booking-owner-note"]')) continue;
+      const style = getComputedStyle(el);
+      if (el.clientWidth > 2 && el.clientHeight > 2 && !style.clipPath.includes('inset(50%)')) {
+        const hides = ['hidden', 'clip'].includes(style.overflowX);
+        if (hides && style.textOverflow !== 'ellipsis' && el.scrollWidth > el.clientWidth + 1)
+          clipped.push(own.slice(0, 60));
+      }
+      // Plain English words (3+ ASCII letters) outside data: names, the slug, URLs, and dates
+      // and times from Intl in the formatting locale (en for en-XA), not from messages.
+      const rest = own
+        .replace(/Apla Adda|Meera|Pseudo|https?:\S+/g, '')
+        .replace(
+          /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|IST|am|pm)\b/g,
+          '',
+        );
+      if (/[a-z]{3,}/i.test(rest) && !/क्ष|[àéîöüƀçðƒĝĥĵķļɱñþǫŕ]/.test(own))
+        english.push(own.slice(0, 60));
+    }
+    return {
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      clipped,
+      english,
+    };
+  });
+  expect(r.page, `${label}: page scrolls sideways`).toBeLessThanOrEqual(0);
+  expect(r.clipped, `${label}: clipped text`).toEqual([]);
+  expect(r.english, `${label}: untranslated text`).toEqual([]);
+}
+
+test('en-XA pseudo-locale: the new pages are translated and nothing is clipped', async ({
+  browser,
+}) => {
+  test.skip(!PSEUDO, 'needs E2E_PSEUDO_ORIGIN (vite dev with I18N_PSEUDO=1)');
+  test.setTimeout(300_000);
+  for (const width of [390, 1280]) {
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+      reducedMotion: 'reduce',
+      baseURL: PSEUDO,
+    });
+    const page = await context.newPage();
+    const account = await signInGuest(page, PSEUDO, 'Meera Pseudo');
+    accounts.push(account);
+    await page.goto(`${PSEUDO}/order-online/${seed.slug}/book`);
+    // vite dev hydrates slowly: click until the day is chosen.
+    const day = page.locator(`[data-date="${dayKey(1)}"]`);
+    await expect(async () => {
+      await day.click();
+      await expect(day).toHaveAttribute('aria-pressed', 'true', { timeout: 2000 });
+    }).toPass({ timeout: 60_000 });
+    await page.locator(width === 390 ? '[data-time="14:00"]' : '[data-time="14:30"]').click();
+    await pseudoCheck(page, `book ${width}`);
+    await shot(page, `book-${width}-en-XA`);
+    await page.getByTestId(width >= 1024 ? 'booking-send-wide' : 'booking-send').click();
+    await tokenOf(page);
+    await expect(page.getByTestId('booking-tracker')).toBeVisible();
+    await pseudoCheck(page, `tracker ${width}`);
+    await shot(page, `tracker-${width}-en-XA`);
+    await page.goto(`${PSEUDO}/account/bookings`);
+    await expect(page.getByTestId('my-booking').first()).toBeVisible();
+    await pseudoCheck(page, `account ${width}`);
+    await shot(page, `account-bookings-${width}-en-XA`);
+    await context.close();
+
+    const desk = await browser.newContext({
+      viewport: { width, height: 900 },
+      reducedMotion: 'reduce',
+      baseURL: PSEUDO,
+    });
+    // The staff session from the regular build (cookies are per host, both on `localhost`):
+    // the pseudo sign-in form's own labels are pseudo text.
+    const signedIn = await staff.page(browser, seed.host.email);
+    await desk.addCookies(await signedIn.context().cookies());
+    const sp = await desk.newPage();
+    await sp.goto(`${seed.host.business.base}/settings/online-bookings`);
+    await expect(sp.getByTestId('booking-url')).toBeVisible({ timeout: 30_000 });
+    await pseudoCheck(sp, `settings ${width}`);
+    await shot(sp, `settings-online-bookings-${width}-en-XA`);
+    await sp.goto(`${seed.host.business.base}/tables/reservations`);
+    await expect(sp.getByTestId('online-requests')).toBeVisible({ timeout: 30_000 });
+    await pseudoCheck(sp, `reservations ${width}`);
+    await shot(sp, `reservations-queue-${width}-en-XA`);
+    await desk.close();
+  }
 });

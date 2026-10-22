@@ -11335,7 +11335,6 @@
   "store_book_closed": "Closed",
   "store_book_confirm_instant": "Book table",
   "store_book_confirm_request": "Send request",
-  "store_book_day_closed_label": "{day}, closed",
   "store_book_day_title": "Which day?",
   "store_book_days": [
     {

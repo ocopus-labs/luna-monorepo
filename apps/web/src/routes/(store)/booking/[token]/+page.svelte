@@ -23,6 +23,7 @@
     fetchBookingReview,
     fetchBookingTracker,
     formatClockTime,
+    formatDayKey,
     toPresentedError,
     submitBookingReview,
     type BookingReviewSheet,
@@ -74,7 +75,7 @@
   const live = $derived(!!b && (b.status === 'pending' || b.status === 'confirmed'));
   const today = $derived(dateKey(Date.now(), { timeZone: zone }));
   const when = (iso: string) =>
-    `${bookingDay(dateKey(iso, { timeZone: zone }), today)}, ${formatClockTime(iso, { timeZone: zone })}`;
+    `${formatDayKey(dateKey(iso, { timeZone: zone }))}, ${formatClockTime(iso, { timeZone: zone })}`;
 
   const headline = $derived.by(() => {
     if (!b) return '';

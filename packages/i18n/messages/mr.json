@@ -11307,7 +11307,6 @@
   "store_book_closed": "बंद",
   "store_book_confirm_instant": "टेबल बुक करा",
   "store_book_confirm_request": "रिक्वेस्ट पाठवा",
-  "store_book_day_closed_label": "{day}, बंद",
   "store_book_day_title": "कोणता दिवस?",
   "store_book_days": "{count} दिवस",
   "store_book_description": "{name} मध्ये टेबलसाठी दिवस आणि वेळ निवडा.",

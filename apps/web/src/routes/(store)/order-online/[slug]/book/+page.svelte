@@ -420,7 +420,7 @@
                   variant={bigParty ? 'primary' : 'outline'}
                   aria-pressed={bigParty}
                   class="h-12 rounded-full px-5 text-base tabular-nums"
-                  aria-label={m.store_book_more_people({ count: CHIP_MAX })}
+                  aria-label={`${CHIP_MAX + 1}+ · ${m.store_book_more_people({ count: CHIP_MAX })}`}
                   onclick={() => {
                     bigParty = true;
                     pickParty(Math.max(party, CHIP_MAX + 1));
@@ -460,7 +460,7 @@
           <section class="mt-9" aria-labelledby="day-title">
             <h2 id="day-title" class={sectionTitle}>{m.store_book_day_title()}</h2>
             <ul
-              class="-mx-5 mt-3 flex snap-x scroll-px-5 [scrollbar-width:none] gap-2 overflow-x-auto overscroll-x-contain px-5 pb-1 [&::-webkit-scrollbar]:hidden"
+              class="-mx-5 mt-3 flex snap-x scroll-px-5 [scrollbar-width:none] gap-2 overflow-x-auto overscroll-x-contain px-5 pb-1 md:mx-0 md:flex-wrap md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden"
               aria-labelledby="day-title"
               data-testid="booking-days"
             >
@@ -473,9 +473,6 @@
                     aria-pressed={on}
                     disabled={!d.open}
                     class="h-auto min-h-[4.75rem] w-[4.25rem] flex-col gap-0.5 rounded-2xl px-1 py-2 whitespace-normal"
-                    aria-label={d.open
-                      ? bookingDay(d.date, today)
-                      : m.store_book_day_closed_label({ day: bookingDay(d.date, today) })}
                     onclick={() => pickDate(d.date)}
                     data-date={d.date}
                   >

@@ -176,8 +176,9 @@
           <div class="flex min-w-0 flex-1 flex-col">
             <span class="truncate text-[0.9375rem] font-medium">{r.name}</span>
             <span class="truncate text-[0.8125rem] text-muted-foreground tabular-nums">
-              {m.tables_guests_count({ count: String(r.partySize) })}{#if r.phone}
-                · {r.phone}{/if}
+              {[m.tables_guests_count({ count: String(r.partySize) }), r.phone]
+                .filter(Boolean)
+                .join(' · ')}
             </span>
             {#if r.specialRequests}
               <span class="mt-0.5 line-clamp-2 text-[0.8125rem] text-foreground"
