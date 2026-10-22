@@ -99,7 +99,7 @@ export async function placeOnlineOrder(
   opts: { name: string; phone: string; item?: string },
 ): Promise<PlacedTestOrder> {
   const itemKey = opts.item ?? 'chai';
-  const res = await request.post(`${origin}/api/v1/order-online/${seed.slug}/checkout`, {
+  const send = () => request.post(`${origin}/api/v1/order-online/${seed.slug}/checkout`, {
     headers: { origin, 'content-type': 'application/json', 'x-device-id': `e2e-${randomUUID()}` },
     data: {
       customerName: opts.name,
@@ -117,6 +117,13 @@ export async function placeOnlineOrder(
       ],
     },
   });
+  let res = await send();
+  // The checkout is throttled per address (one every few seconds): wait it out once.
+  if (res.status() === 429) {
+    const wait = Number(res.headers()['retry-after'] ?? '6');
+    await new Promise((r) => setTimeout(r, (Math.min(wait, 15) + 1) * 1000));
+    res = await send();
+  }
   const body = (await res.json()) as Record<string, unknown>;
   expect(res.status(), JSON.stringify(body)).toBeLessThan(300);
   const order = (body.order ?? body) as Record<string, unknown>;

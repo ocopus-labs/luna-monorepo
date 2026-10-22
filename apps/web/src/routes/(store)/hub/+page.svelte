@@ -308,7 +308,7 @@
                 </li>
               {/each}
             </ul>
-            {#if devicePlaces.length > 0 || liveOrders.orders.length > 0}
+            {#if devicePlaces.length > 0}
               <Button
                 variant="link"
                 size="sm"

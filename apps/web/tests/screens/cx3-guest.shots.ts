@@ -40,6 +40,8 @@ type Lang = 'en' | 'hi' | 'mr';
 
 let apla: StoreSeed;
 let rasoi: StoreSeed;
+/** Open around the clock (Rasoi keeps opening hours, so it can be closed when this runs). */
+let chai: StoreSeed;
 let account: GuestAccount | null = null;
 let liveToken = '';
 
@@ -73,6 +75,7 @@ test.beforeAll(async () => {
   const tag = Date.now();
   apla = await storeOwner(`cx3-shots-a-${tag}`, 'Apla Adda');
   rasoi = await rasoiHouse(`cx3-shots-b-${tag}`);
+  chai = await storeOwner(`cx3-shots-c-${tag}`, 'Chai Point');
 });
 
 test.afterAll(async () => {
@@ -120,12 +123,12 @@ test('signed in', async ({ browser }) => {
         if (lang !== 'en' && (theme === 'dark' || width > 400)) continue;
         const page = await guestPage(browser, width, height, theme, lang);
         if (!account) {
-          for (const s of [apla, rasoi]) {
+          for (const s of [apla, chai]) {
             await s.host.call('PUT', `/api/v1/business/${s.host.business.id}/online-ordering/settings`, { authEnabled: true });
           }
           account = await signInGuest(page, GUEST, 'Asha Rao');
           const done = await placeOnlineOrder(page.request, GUEST, apla, { name: account.name, phone: account.phone });
-          await placeOnlineOrder(page.request, GUEST, rasoi, { name: account.name, phone: account.phone });
+          await placeOnlineOrder(page.request, GUEST, chai, { name: account.name, phone: account.phone });
           await completeOrder(done.orderId);
         } else {
           const { db } = await import('../e2e/guest-hub-fixtures');
@@ -148,7 +151,7 @@ test('signed in', async ({ browser }) => {
           ['rewards', '/account/rewards'],
           ['notifications', '/account/notifications'],
           ['privacy', '/account/privacy'],
-          ['scoped', `/${rasoi.slug}/account`],
+          ['scoped', `/${chai.slug}/account`],
         ] as const) {
           if (ONLY && ONLY !== name) continue;
           await page.goto(`${GUEST}${path}${q(lang)}`);
