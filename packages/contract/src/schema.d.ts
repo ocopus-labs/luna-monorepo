@@ -6132,6 +6132,22 @@ export interface paths {
         patch: operations["OnboardingController_updateState"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/online-booking/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OnlineBookingSettingsController_get"];
+        put: operations["OnlineBookingSettingsController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/online-ordering/settings": {
         parameters: {
             query?: never;
@@ -7724,6 +7740,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/reservations/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn down a booking request (CX11). With `spam: true` (online requests
+         *     only, else 400 `RESERVATION_NOT_ONLINE`) the guest hears nothing and
+         *     their phone and device are blocked here for 30 days.
+         */
+        post: operations["ReservationController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/reservations/{id}/seat": {
         parameters: {
             query?: never;
@@ -9289,6 +9326,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-auth/me/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OnlineBookingMeController_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-auth/me/cancel-deletion": {
         parameters: {
             query?: never;
@@ -10281,6 +10334,105 @@ export interface paths {
         put?: never;
         /** Confirm the emailed code; starts the clock and routes the request */
         post: operations["PublicPrivacyRequestController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/booking/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The guest's booking behind its link (`/b/<token>`); never another one. */
+        get: operations["OnlineBookingPublicController_tracker"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/booking/{token}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OnlineBookingPublicController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/booking/{token}/ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Add to calendar": the slot in the outlet's zone (`text/calendar`). */
+        get: operations["OnlineBookingPublicController_ics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/booking/{token}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReviewController_bookingReview"];
+        put?: never;
+        /** Stars + text + visibility for the booked visit; a second send edits. */
+        post: operations["ReviewController_submitBookingReview"];
+        delete: operations["ReviewController_deleteBookingReview"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/business/{slug}/booking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OnlineBookingPublicController_config"];
+        put?: never;
+        post: operations["OnlineBookingPublicController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/business/{slug}/booking/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OnlineBookingPublicController_slots"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13335,6 +13487,82 @@ export interface components {
             /** Format: date-time */
             startedAt: string;
         };
+        BookingCancelStateDto: {
+            /** @description The guest can cancel on the tracker now. */
+            allowed: boolean;
+            /** @description Until when (ISO); null once seated, finished or cancelled. */
+            until: string | null;
+        };
+        BookingLocationDto: {
+            lat: number;
+            lng: number;
+        };
+        BookingReviewResultDto: {
+            googleReviewUrl: string | null;
+            review: components["schemas"]["OwnReviewDto"];
+        };
+        BookingReviewSheetDto: {
+            /** @description Seated or finished, inside the 30 days from the booked slot. */
+            canReview: boolean;
+            /** @enum {string} */
+            eligibility: "ok" | "not_yet" | "window_closed";
+            /** @description Offered the same way whatever the rating (no gating). */
+            googleReviewUrl: string | null;
+            review: components["schemas"]["OwnReviewDto"] | null;
+            windowEndsAt: string;
+        };
+        BookingSlotDto: {
+            available: boolean;
+            /** @enum {string} */
+            reason?: "full" | "too_soon";
+            /** @description `HH:mm` on the date, outlet time. */
+            time: string;
+        };
+        BookingSlotsResponseDto: {
+            date: string;
+            partySize: number;
+            slots: components["schemas"]["BookingSlotDto"][];
+            timezone: string;
+        };
+        BookingTrackerBusinessDto: {
+            /** @description The outlet's pin for directions, only when the owner shows the map. */
+            location: components["schemas"]["BookingLocationDto"] | null;
+            logo: string | null;
+            name: string;
+            slug: string;
+        };
+        BookingTrackerDto: {
+            business: components["schemas"]["BookingTrackerBusinessDto"];
+            /** @description `GET public/booking/:token/ics` answers (pending or confirmed). */
+            calendar: boolean;
+            cancel: components["schemas"]["BookingCancelStateDto"];
+            /** @description The business's reason, when they cancelled it with one. */
+            cancellationReason: string | null;
+            /**
+             * @description `guest` | `staff` once cancelled.
+             * @enum {string|null}
+             */
+            cancelledBy: "guest" | "staff" | null;
+            /** @description `YYYY-MM-DD` and `HH:mm` in `timezone`. */
+            date: string;
+            durationMinutes: number;
+            /** @description The guest's own note, as they sent it. */
+            note: string | null;
+            partySize: number;
+            review: components["schemas"]["BookingTrackerReviewDto"];
+            /** @description The slot as an instant (ISO). */
+            startsAt: string;
+            /** @enum {string} */
+            status: "pending" | "confirmed" | "seated" | "completed" | "cancelled" | "no_show";
+            time: string;
+            timezone: string;
+        };
+        BookingTrackerReviewDto: {
+            canReview: boolean;
+            /** @enum {string} */
+            eligibility: "ok" | "not_yet" | "window_closed";
+            reviewed: boolean;
+        };
         BranchSessionDto: {
             messageId: string;
             /** @description Omit to inherit the source thread's title. */
@@ -14518,6 +14746,48 @@ export interface components {
             reorderQuantity: number;
             /** @description The supplier the draft goes to; null/absent = no default (draft without supplier). */
             supplierId?: string | null;
+        };
+        CreateBookingDto: {
+            date: string;
+            /**
+             * @description The guest's page language, for their messages.
+             * @enum {string}
+             */
+            locale?: "en" | "hi" | "mr";
+            /** @description The name the table is under; defaults to the account's name. */
+            name?: string;
+            /** @description A note to the restaurant ("a high chair, please"). */
+            note?: string;
+            partySize: number;
+            time: string;
+        };
+        CreateBookingResponseDto: {
+            business: components["schemas"]["BookingTrackerBusinessDto"];
+            /** @description `GET public/booking/:token/ics` answers (pending or confirmed). */
+            calendar: boolean;
+            cancel: components["schemas"]["BookingCancelStateDto"];
+            /** @description The business's reason, when they cancelled it with one. */
+            cancellationReason: string | null;
+            /**
+             * @description `guest` | `staff` once cancelled.
+             * @enum {string|null}
+             */
+            cancelledBy: "guest" | "staff" | null;
+            /** @description `YYYY-MM-DD` and `HH:mm` in `timezone`. */
+            date: string;
+            durationMinutes: number;
+            /** @description The guest's own note, as they sent it. */
+            note: string | null;
+            partySize: number;
+            review: components["schemas"]["BookingTrackerReviewDto"];
+            /** @description The slot as an instant (ISO). */
+            startsAt: string;
+            /** @enum {string} */
+            status: "pending" | "confirmed" | "seated" | "completed" | "cancelled" | "no_show";
+            time: string;
+            timezone: string;
+            /** @description The tracker token (`/b/<token>`); keep it, it is the guest's link. */
+            token: string;
         };
         CreateBusinessDto: {
             address: components["schemas"]["AddressDto"];
@@ -18349,6 +18619,30 @@ export interface components {
             /** @description ISO time the mute ends. */
             until: string;
         };
+        MyBookingBusinessDto: {
+            id: string;
+            logo: string | null;
+            name: string;
+            slug: string;
+        };
+        MyBookingRowDto: {
+            business: components["schemas"]["MyBookingBusinessDto"];
+            date: string;
+            id: string;
+            partySize: number;
+            startsAt: string | null;
+            /** @enum {string} */
+            status: "pending" | "confirmed" | "seated" | "completed" | "cancelled" | "no_show";
+            time: string;
+            /** @description The tracker token; null once the link was cleared (retention). */
+            token: string | null;
+            /** @description Not yet past and still live. */
+            upcoming: boolean;
+        };
+        MyBookingsResponseDto: {
+            /** @description Upcoming soonest first, then past newest first. */
+            bookings: components["schemas"]["MyBookingRowDto"][];
+        };
         MyReviewBusinessDto: {
             id: string;
             logo: string | null;
@@ -18368,7 +18662,8 @@ export interface components {
             /** @description Hidden by the business (with a listed reason); the author still sees it. */
             hidden: boolean;
             id: string;
-            orderNumber: string;
+            /** @description The order reviewed; null for a booking review (CX11). */
+            orderNumber: string | null;
             rating: number;
             repliedAt: string | null;
             /** @description The owner's public reply, if any. */
@@ -18376,6 +18671,11 @@ export interface components {
             text: string | null;
             /** @enum {string} */
             visibility: "public" | "private";
+            /**
+             * @description `order` (a visit from an order) or `booking` (from an online booking, CX11).
+             * @enum {string}
+             */
+            visit: "order" | "booking";
         };
         NoRecipeSaleDto: {
             menuItemId: string | null;
@@ -18542,6 +18842,38 @@ export interface components {
             completedAt?: string | null;
             isComplete: boolean;
             state: components["schemas"]["OnboardingStateDto"];
+        };
+        OnlineBookingNoteTranslationsDto: {
+            hi?: string;
+            mr?: string;
+        };
+        OnlineBookingSettingsDto: {
+            cancelCutoffMinutes: number;
+            durationMinutes: number;
+            enabled: boolean;
+            lastSeatingMinutes: number;
+            leadMinutes: number;
+            maxBookingsPerSlot: number;
+            maxCoversPerSlot: number | null;
+            maxDaysAhead: number;
+            maxPartySize: number;
+            maxPerPhonePerDay: number;
+            minPartySize: number;
+            /** @enum {string} */
+            mode: "request" | "instant";
+            note: string | null;
+            noteTranslations?: components["schemas"]["OnlineBookingNoteTranslationsDto"];
+            /** @enum {number} */
+            slotMinutes: 15 | 30 | 60;
+        };
+        OnlineBookingSettingsResponseDto: {
+            /** @description The guest booking page (share it, print its QR). */
+            bookingUrl: string;
+            /** @description False when the business has no opening hours set: no slot can be offered. */
+            hoursConfigured: boolean;
+            settings: components["schemas"]["OnlineBookingSettingsDto"];
+            /** @description `settings.versions.onlineBooking` (send back as `expectedVersion`). */
+            version: number;
         };
         OnlineDeliveryCodForDto: {
             delivery?: boolean;
@@ -20017,6 +20349,40 @@ export interface components {
             /** @description info | warning | critical | maintenance */
             type: string;
         };
+        PublicBookingBusinessDto: {
+            logo: string | null;
+            name: string;
+            slug: string;
+        };
+        PublicBookingConfigDto: {
+            business: components["schemas"]["PublicBookingBusinessDto"];
+            cancelCutoffMinutes: number;
+            dates: components["schemas"]["PublicBookingDateDto"][];
+            durationMinutes: number;
+            /** @enum {string} */
+            mode: "request" | "instant";
+            note: string | null;
+            noteTranslations?: components["schemas"]["PublicBookingNoteTranslationsDto"];
+            party: components["schemas"]["PublicBookingPartyDto"];
+            /** @description The IANA zone every date and time here is in. */
+            timezone: string;
+            /** @description Today in that zone. */
+            today: string;
+        };
+        PublicBookingDateDto: {
+            /** @description `YYYY-MM-DD` in the outlet's zone. */
+            date: string;
+            /** @description The business has opening hours that day (it may still be full). */
+            open: boolean;
+        };
+        PublicBookingNoteTranslationsDto: {
+            hi?: string;
+            mr?: string;
+        };
+        PublicBookingPartyDto: {
+            max: number;
+            min: number;
+        };
         PublicReviewListResponseDto: {
             /** @description The owner shows reviews publicly (`storefront.reviews.public`). */
             public: boolean;
@@ -20599,6 +20965,10 @@ export interface components {
              *     QR ordering on the table is now paused (`table.qrPausedAt`).
              */
             tableQrPaused?: boolean;
+        };
+        RejectReservationDto: {
+            reason?: string;
+            spam?: boolean;
         };
         RejectSelfReportDto: {
             expectedUpdatedAt: string;
@@ -23707,6 +24077,28 @@ export interface components {
                 [key: string]: string;
             };
         };
+        UpdateOnlineBookingSettingsDto: {
+            cancelCutoffMinutes?: number;
+            durationMinutes?: number;
+            enabled?: boolean;
+            /** @description The section version the form loaded (409 `SETTINGS_CONFLICT` when stale). */
+            expectedVersion?: number;
+            lastSeatingMinutes?: number;
+            leadMinutes?: number;
+            maxBookingsPerSlot?: number;
+            /** @description null = no cover cap. */
+            maxCoversPerSlot?: number | null;
+            maxDaysAhead?: number;
+            maxPartySize?: number;
+            maxPerPhonePerDay?: number;
+            minPartySize?: number;
+            /** @enum {string} */
+            mode?: "request" | "instant";
+            note?: string | null;
+            noteTranslations?: components["schemas"]["OnlineBookingNoteTranslationsDto"] | null;
+            /** @enum {number} */
+            slotMinutes?: 15 | 30 | 60;
+        };
         UpdateOnlineOrderingSettingsDto: {
             /** @description From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway. */
             acceptedPaymentMethods?: ("card" | "online" | "cash")[];
@@ -24434,6 +24826,13 @@ export interface components {
         VerifyPrivacyRequestDto: {
             code: string;
         };
+        VisitBookingRefDto: {
+            /** @description `YYYY-MM-DD` and `HH:mm`, outlet time. */
+            date: string;
+            partySize: number;
+            reservationId: string;
+            time: string;
+        };
         VisitFeedbackListResponseDto: {
             /** @description Average stars over every review of the business (not just this page); null when none. */
             average: number | null;
@@ -24441,6 +24840,8 @@ export interface components {
             total: number;
         };
         VisitFeedbackRowDto: {
+            /** @description CX11: the online booking reviewed (else null). */
+            booking: components["schemas"]["VisitBookingRefDto"] | null;
             /** @description The guest's text (private reviews included: staff read them). */
             comment: string | null;
             /** @description The call number the guest saw, when the order has one. */
@@ -24455,14 +24856,15 @@ export interface components {
             hiddenReason: "spam" | "abusive" | "personal_data" | "off_topic" | "conflict_of_interest" | "illegal" | null;
             /** @description The review's id (reply / hide / unhide take it). */
             id: string;
-            orderId: string;
-            orderNumber: string;
-            orderType: string;
+            /** @description The order reviewed; null for a review of an online booking (CX11). */
+            orderId: string | null;
+            orderNumber: string | null;
+            orderType: string | null;
             rating: number;
             repliedAt: string | null;
             /** @description The owner's public reply. */
             reply: string | null;
-            /** @description `tracker` | `account` | `backfill`. */
+            /** @description `tracker` | `account` | `backfill` | `booking` (CX11). */
             source: string;
             /** @description When the guest sent it. */
             submittedAt: string;
@@ -35096,6 +35498,52 @@ export interface operations {
             };
         };
     };
+    OnlineBookingSettingsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineBookingSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    OnlineBookingSettingsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOnlineBookingSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineBookingSettingsResponseDto"];
+                };
+            };
+        };
+    };
     OnlineOrderController_getOnlineOrderingSettings: {
         parameters: {
             query?: never;
@@ -37469,6 +37917,8 @@ export interface operations {
                 status?: string[];
                 /** @description Bookings for one table (e.g. today's booking on a reserved table). */
                 tableId?: string;
+                /** @description `online` = the online booking queue (CX11); `manual` | `phone` | `online`. */
+                source?: string;
                 /** @description By date then time. `desc` for past views. Default `asc`. */
                 sort?: "asc" | "desc";
                 /** @description Page size, 1–100 (default 20). */
@@ -37672,6 +38122,30 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReservationController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectReservationDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -40357,6 +40831,25 @@ export interface operations {
             };
         };
     };
+    OnlineBookingMeController_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyBookingsResponseDto"];
+                };
+            };
+        };
+    };
     CustomerMeController_cancelDeletion: {
         parameters: {
             query?: never;
@@ -41789,6 +42282,206 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrivacyRequestVerifiedDto"];
+                };
+            };
+        };
+    };
+    OnlineBookingPublicController_tracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingTrackerDto"];
+                };
+            };
+        };
+    };
+    OnlineBookingPublicController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingTrackerDto"];
+                };
+            };
+        };
+    };
+    OnlineBookingPublicController_ics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/calendar": string;
+                };
+            };
+        };
+    };
+    ReviewController_bookingReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingReviewSheetDto"];
+                };
+            };
+        };
+    };
+    ReviewController_submitBookingReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMyReviewDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingReviewResultDto"];
+                };
+            };
+        };
+    };
+    ReviewController_deleteBookingReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewDeletedDto"];
+                };
+            };
+        };
+    };
+    OnlineBookingPublicController_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBookingConfigDto"];
+                };
+            };
+        };
+    };
+    OnlineBookingPublicController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBookingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateBookingResponseDto"];
+                };
+            };
+        };
+    };
+    OnlineBookingPublicController_slots: {
+        parameters: {
+            query: {
+                date: string;
+                party: number;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSlotsResponseDto"];
                 };
             };
         };

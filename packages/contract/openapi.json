@@ -6175,6 +6175,284 @@
         ],
         "type": "object"
       },
+      "BookingCancelStateDto": {
+        "properties": {
+          "allowed": {
+            "description": "The guest can cancel on the tracker now.",
+            "type": "boolean"
+          },
+          "until": {
+            "description": "Until when (ISO); null once seated, finished or cancelled.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "until",
+          "allowed"
+        ],
+        "type": "object"
+      },
+      "BookingLocationDto": {
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "type": "object"
+      },
+      "BookingReviewResultDto": {
+        "properties": {
+          "googleReviewUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "review": {
+            "$ref": "#/components/schemas/OwnReviewDto"
+          }
+        },
+        "required": [
+          "googleReviewUrl",
+          "review"
+        ],
+        "type": "object"
+      },
+      "BookingReviewSheetDto": {
+        "properties": {
+          "canReview": {
+            "description": "Seated or finished, inside the 30 days from the booked slot.",
+            "type": "boolean"
+          },
+          "eligibility": {
+            "enum": [
+              "ok",
+              "not_yet",
+              "window_closed"
+            ],
+            "type": "string"
+          },
+          "googleReviewUrl": {
+            "description": "Offered the same way whatever the rating (no gating).",
+            "nullable": true,
+            "type": "string"
+          },
+          "review": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OwnReviewDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "windowEndsAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "eligibility",
+          "googleReviewUrl",
+          "canReview",
+          "windowEndsAt",
+          "review"
+        ],
+        "type": "object"
+      },
+      "BookingSlotDto": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "reason": {
+            "enum": [
+              "full",
+              "too_soon"
+            ],
+            "type": "string"
+          },
+          "time": {
+            "description": "`HH:mm` on the date, outlet time.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "available"
+        ],
+        "type": "object"
+      },
+      "BookingSlotsResponseDto": {
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "partySize": {
+            "type": "number"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/BookingSlotDto"
+            },
+            "type": "array"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "timezone",
+          "partySize",
+          "slots"
+        ],
+        "type": "object"
+      },
+      "BookingTrackerBusinessDto": {
+        "properties": {
+          "location": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BookingLocationDto"
+              }
+            ],
+            "description": "The outlet's pin for directions, only when the owner shows the map.",
+            "nullable": true,
+            "type": "object"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "logo",
+          "location",
+          "name",
+          "slug"
+        ],
+        "type": "object"
+      },
+      "BookingTrackerDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/BookingTrackerBusinessDto"
+          },
+          "calendar": {
+            "description": "`GET public/booking/:token/ics` answers (pending or confirmed).",
+            "type": "boolean"
+          },
+          "cancel": {
+            "$ref": "#/components/schemas/BookingCancelStateDto"
+          },
+          "cancellationReason": {
+            "description": "The business's reason, when they cancelled it with one.",
+            "nullable": true,
+            "type": "string"
+          },
+          "cancelledBy": {
+            "description": "`guest` | `staff` once cancelled.",
+            "enum": [
+              "guest",
+              "staff"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "date": {
+            "description": "`YYYY-MM-DD` and `HH:mm` in `timezone`.",
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": "number"
+          },
+          "note": {
+            "description": "The guest's own note, as they sent it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "partySize": {
+            "type": "number"
+          },
+          "review": {
+            "$ref": "#/components/schemas/BookingTrackerReviewDto"
+          },
+          "startsAt": {
+            "description": "The slot as an instant (ISO).",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "confirmed",
+              "seated",
+              "completed",
+              "cancelled",
+              "no_show"
+            ],
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "note",
+          "cancelledBy",
+          "cancellationReason",
+          "date",
+          "time",
+          "startsAt",
+          "timezone",
+          "partySize",
+          "durationMinutes",
+          "cancel",
+          "calendar",
+          "review",
+          "business"
+        ],
+        "type": "object"
+      },
+      "BookingTrackerReviewDto": {
+        "properties": {
+          "canReview": {
+            "type": "boolean"
+          },
+          "eligibility": {
+            "enum": [
+              "ok",
+              "not_yet",
+              "window_closed"
+            ],
+            "type": "string"
+          },
+          "reviewed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "eligibility",
+          "canReview",
+          "reviewed"
+        ],
+        "type": "object"
+      },
       "BranchSessionDto": {
         "properties": {
           "messageId": {
@@ -10075,6 +10353,132 @@
           "inventoryItemId",
           "reorderPoint",
           "reorderQuantity"
+        ],
+        "type": "object"
+      },
+      "CreateBookingDto": {
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "locale": {
+            "description": "The guest's page language, for their messages.",
+            "enum": [
+              "en",
+              "hi",
+              "mr"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The name the table is under; defaults to the account's name.",
+            "type": "string"
+          },
+          "note": {
+            "description": "A note to the restaurant (\"a high chair, please\").",
+            "type": "string"
+          },
+          "partySize": {
+            "minimum": 1,
+            "type": "number"
+          },
+          "time": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "time",
+          "partySize"
+        ],
+        "type": "object"
+      },
+      "CreateBookingResponseDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/BookingTrackerBusinessDto"
+          },
+          "calendar": {
+            "description": "`GET public/booking/:token/ics` answers (pending or confirmed).",
+            "type": "boolean"
+          },
+          "cancel": {
+            "$ref": "#/components/schemas/BookingCancelStateDto"
+          },
+          "cancellationReason": {
+            "description": "The business's reason, when they cancelled it with one.",
+            "nullable": true,
+            "type": "string"
+          },
+          "cancelledBy": {
+            "description": "`guest` | `staff` once cancelled.",
+            "enum": [
+              "guest",
+              "staff"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "date": {
+            "description": "`YYYY-MM-DD` and `HH:mm` in `timezone`.",
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": "number"
+          },
+          "note": {
+            "description": "The guest's own note, as they sent it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "partySize": {
+            "type": "number"
+          },
+          "review": {
+            "$ref": "#/components/schemas/BookingTrackerReviewDto"
+          },
+          "startsAt": {
+            "description": "The slot as an instant (ISO).",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "confirmed",
+              "seated",
+              "completed",
+              "cancelled",
+              "no_show"
+            ],
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "token": {
+            "description": "The tracker token (`/b/<token>`); keep it, it is the guest's link.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "note",
+          "cancelledBy",
+          "cancellationReason",
+          "token",
+          "date",
+          "time",
+          "startsAt",
+          "timezone",
+          "partySize",
+          "durationMinutes",
+          "cancel",
+          "calendar",
+          "review",
+          "business"
         ],
         "type": "object"
       },
@@ -22970,6 +23374,100 @@
         ],
         "type": "object"
       },
+      "MyBookingBusinessDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "logo",
+          "id",
+          "name",
+          "slug"
+        ],
+        "type": "object"
+      },
+      "MyBookingRowDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/MyBookingBusinessDto"
+          },
+          "date": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "partySize": {
+            "type": "number"
+          },
+          "startsAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "confirmed",
+              "seated",
+              "completed",
+              "cancelled",
+              "no_show"
+            ],
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "token": {
+            "description": "The tracker token; null once the link was cleared (retention).",
+            "nullable": true,
+            "type": "string"
+          },
+          "upcoming": {
+            "description": "Not yet past and still live.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "startsAt",
+          "token",
+          "id",
+          "date",
+          "time",
+          "partySize",
+          "upcoming",
+          "business"
+        ],
+        "type": "object"
+      },
+      "MyBookingsResponseDto": {
+        "properties": {
+          "bookings": {
+            "description": "Upcoming soonest first, then past newest first.",
+            "items": {
+              "$ref": "#/components/schemas/MyBookingRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bookings"
+        ],
+        "type": "object"
+      },
       "MyReviewBusinessDto": {
         "properties": {
           "id": {
@@ -23036,6 +23534,8 @@
             "type": "string"
           },
           "orderNumber": {
+            "description": "The order reviewed; null for a booking review (CX11).",
+            "nullable": true,
             "type": "string"
           },
           "rating": {
@@ -23060,12 +23560,21 @@
               "private"
             ],
             "type": "string"
+          },
+          "visit": {
+            "description": "`order` (a visit from an order) or `booking` (from an online booking, CX11).",
+            "enum": [
+              "order",
+              "booking"
+            ],
+            "type": "string"
           }
         },
         "required": [
           "visibility",
-          "business",
           "orderNumber",
+          "visit",
+          "business",
           "canEdit",
           "id",
           "rating",
@@ -23619,6 +24128,120 @@
         "required": [
           "state",
           "isComplete"
+        ],
+        "type": "object"
+      },
+      "OnlineBookingNoteTranslationsDto": {
+        "properties": {
+          "hi": {
+            "type": "string"
+          },
+          "mr": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "OnlineBookingSettingsDto": {
+        "properties": {
+          "cancelCutoffMinutes": {
+            "type": "number"
+          },
+          "durationMinutes": {
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "lastSeatingMinutes": {
+            "type": "number"
+          },
+          "leadMinutes": {
+            "type": "number"
+          },
+          "maxBookingsPerSlot": {
+            "type": "number"
+          },
+          "maxCoversPerSlot": {
+            "nullable": true,
+            "type": "number"
+          },
+          "maxDaysAhead": {
+            "type": "number"
+          },
+          "maxPartySize": {
+            "type": "number"
+          },
+          "maxPerPhonePerDay": {
+            "type": "number"
+          },
+          "minPartySize": {
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "request",
+              "instant"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "noteTranslations": {
+            "$ref": "#/components/schemas/OnlineBookingNoteTranslationsDto"
+          },
+          "slotMinutes": {
+            "enum": [
+              15,
+              30,
+              60
+            ],
+            "type": "number"
+          }
+        },
+        "required": [
+          "mode",
+          "slotMinutes",
+          "maxCoversPerSlot",
+          "note",
+          "enabled",
+          "durationMinutes",
+          "minPartySize",
+          "maxPartySize",
+          "leadMinutes",
+          "maxDaysAhead",
+          "maxBookingsPerSlot",
+          "maxPerPhonePerDay",
+          "cancelCutoffMinutes",
+          "lastSeatingMinutes"
+        ],
+        "type": "object"
+      },
+      "OnlineBookingSettingsResponseDto": {
+        "properties": {
+          "bookingUrl": {
+            "description": "The guest booking page (share it, print its QR).",
+            "type": "string"
+          },
+          "hoursConfigured": {
+            "description": "False when the business has no opening hours set: no slot can be offered.",
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/OnlineBookingSettingsDto"
+          },
+          "version": {
+            "description": "`settings.versions.onlineBooking` (send back as `expectedVersion`).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "settings",
+          "version",
+          "bookingUrl",
+          "hoursConfigured"
         ],
         "type": "object"
       },
@@ -28317,6 +28940,125 @@
         ],
         "type": "object"
       },
+      "PublicBookingBusinessDto": {
+        "properties": {
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "logo",
+          "name",
+          "slug"
+        ],
+        "type": "object"
+      },
+      "PublicBookingConfigDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/PublicBookingBusinessDto"
+          },
+          "cancelCutoffMinutes": {
+            "type": "number"
+          },
+          "dates": {
+            "items": {
+              "$ref": "#/components/schemas/PublicBookingDateDto"
+            },
+            "type": "array"
+          },
+          "durationMinutes": {
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "request",
+              "instant"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "noteTranslations": {
+            "$ref": "#/components/schemas/PublicBookingNoteTranslationsDto"
+          },
+          "party": {
+            "$ref": "#/components/schemas/PublicBookingPartyDto"
+          },
+          "timezone": {
+            "description": "The IANA zone every date and time here is in.",
+            "type": "string"
+          },
+          "today": {
+            "description": "Today in that zone.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "note",
+          "business",
+          "party",
+          "durationMinutes",
+          "timezone",
+          "today",
+          "dates",
+          "cancelCutoffMinutes"
+        ],
+        "type": "object"
+      },
+      "PublicBookingDateDto": {
+        "properties": {
+          "date": {
+            "description": "`YYYY-MM-DD` in the outlet's zone.",
+            "type": "string"
+          },
+          "open": {
+            "description": "The business has opening hours that day (it may still be full).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "date",
+          "open"
+        ],
+        "type": "object"
+      },
+      "PublicBookingNoteTranslationsDto": {
+        "properties": {
+          "hi": {
+            "type": "string"
+          },
+          "mr": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PublicBookingPartyDto": {
+        "properties": {
+          "max": {
+            "type": "number"
+          },
+          "min": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "min",
+          "max"
+        ],
+        "type": "object"
+      },
       "PublicReviewListResponseDto": {
         "properties": {
           "public": {
@@ -30193,6 +30935,17 @@
           "message",
           "order"
         ],
+        "type": "object"
+      },
+      "RejectReservationDto": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "spam": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "RejectSelfReportDto": {
@@ -40874,6 +41627,87 @@
         },
         "type": "object"
       },
+      "UpdateOnlineBookingSettingsDto": {
+        "properties": {
+          "cancelCutoffMinutes": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "durationMinutes": {
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "description": "The section version the form loaded (409 `SETTINGS_CONFLICT` when stale).",
+            "minimum": 0,
+            "type": "number"
+          },
+          "lastSeatingMinutes": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "leadMinutes": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "maxBookingsPerSlot": {
+            "minimum": 1,
+            "type": "number"
+          },
+          "maxCoversPerSlot": {
+            "description": "null = no cover cap.",
+            "minimum": 1,
+            "nullable": true,
+            "type": "number"
+          },
+          "maxDaysAhead": {
+            "type": "number"
+          },
+          "maxPartySize": {
+            "minimum": 1,
+            "type": "number"
+          },
+          "maxPerPhonePerDay": {
+            "minimum": 1,
+            "type": "number"
+          },
+          "minPartySize": {
+            "minimum": 1,
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "request",
+              "instant"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "noteTranslations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OnlineBookingNoteTranslationsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "slotMinutes": {
+            "enum": [
+              15,
+              30,
+              60
+            ],
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "UpdateOnlineOrderingSettingsDto": {
         "properties": {
           "acceptedPaymentMethods": {
@@ -42882,6 +43716,30 @@
         ],
         "type": "object"
       },
+      "VisitBookingRefDto": {
+        "properties": {
+          "date": {
+            "description": "`YYYY-MM-DD` and `HH:mm`, outlet time.",
+            "type": "string"
+          },
+          "partySize": {
+            "type": "number"
+          },
+          "reservationId": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reservationId",
+          "date",
+          "time",
+          "partySize"
+        ],
+        "type": "object"
+      },
       "VisitFeedbackListResponseDto": {
         "properties": {
           "average": {
@@ -42908,6 +43766,16 @@
       },
       "VisitFeedbackRowDto": {
         "properties": {
+          "booking": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VisitBookingRefDto"
+              }
+            ],
+            "description": "CX11: the online booking reviewed (else null).",
+            "nullable": true,
+            "type": "object"
+          },
           "comment": {
             "description": "The guest's text (private reviews included: staff read them).",
             "nullable": true,
@@ -42950,12 +43818,16 @@
             "type": "string"
           },
           "orderId": {
+            "description": "The order reviewed; null for a review of an online booking (CX11).",
+            "nullable": true,
             "type": "string"
           },
           "orderNumber": {
+            "nullable": true,
             "type": "string"
           },
           "orderType": {
+            "nullable": true,
             "type": "string"
           },
           "rating": {
@@ -42971,7 +43843,7 @@
             "type": "string"
           },
           "source": {
-            "description": "`tracker` | `account` | `backfill`.",
+            "description": "`tracker` | `account` | `backfill` | `booking` (CX11).",
             "type": "string"
           },
           "submittedAt": {
@@ -42991,13 +43863,14 @@
           }
         },
         "required": [
+          "orderId",
+          "orderNumber",
+          "orderType",
+          "booking",
           "visibility",
           "hiddenReason",
           "id",
-          "orderId",
-          "orderNumber",
           "dailyNumber",
-          "orderType",
           "tableNumber",
           "rating",
           "comment",
@@ -62184,6 +63057,74 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/online-booking/settings": {
+      "get": {
+        "operationId": "OnlineBookingSettingsController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlineBookingSettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "OnlineBookingSettings"
+        ]
+      },
+      "put": {
+        "operationId": "OnlineBookingSettingsController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOnlineBookingSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlineBookingSettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "OnlineBookingSettings"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/online-ordering/settings": {
       "get": {
         "operationId": "OnlineOrderController_getOnlineOrderingSettings",
@@ -66623,6 +67564,15 @@
             }
           },
           {
+            "description": "`online` = the online booking queue (CX11); `manual` | `phone` | `online`.",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "By date then time. `desc` for past views. Default `asc`.",
             "in": "query",
             "name": "sort",
@@ -66950,6 +67900,48 @@
             "description": ""
           }
         },
+        "tags": [
+          "Reservation"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/reservations/{id}/reject": {
+      "post": {
+        "operationId": "ReservationController_reject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectReservationDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Turn down a booking request (CX11). With `spam: true` (online requests\nonly, else 400 `RESERVATION_NOT_ONLINE`) the guest hears nothing and\ntheir phone and device are blocked here for 30 days.",
         "tags": [
           "Reservation"
         ]
@@ -71513,6 +72505,27 @@
         ]
       }
     },
+    "/api/v1/customer-auth/me/bookings": {
+      "get": {
+        "operationId": "OnlineBookingMeController_mine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyBookingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "OnlineBookingMe"
+        ]
+      }
+    },
     "/api/v1/customer-auth/me/cancel-deletion": {
       "post": {
         "operationId": "CustomerMeController_cancelDeletion",
@@ -73501,6 +74514,310 @@
         "summary": "Confirm the emailed code; starts the clock and routes the request",
         "tags": [
           "PublicPrivacyRequest"
+        ]
+      }
+    },
+    "/api/v1/public/booking/{token}": {
+      "get": {
+        "operationId": "OnlineBookingPublicController_tracker",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingTrackerDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The guest's booking behind its link (`/b/<token>`); never another one.",
+        "tags": [
+          "OnlineBookingPublic"
+        ]
+      }
+    },
+    "/api/v1/public/booking/{token}/cancel": {
+      "post": {
+        "operationId": "OnlineBookingPublicController_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingTrackerDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "OnlineBookingPublic"
+        ]
+      }
+    },
+    "/api/v1/public/booking/{token}/ics": {
+      "get": {
+        "operationId": "OnlineBookingPublicController_ics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/calendar": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "\"Add to calendar\": the slot in the outlet's zone (`text/calendar`).",
+        "tags": [
+          "OnlineBookingPublic"
+        ]
+      }
+    },
+    "/api/v1/public/booking/{token}/review": {
+      "delete": {
+        "operationId": "ReviewController_deleteBookingReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDeletedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Review"
+        ]
+      },
+      "get": {
+        "operationId": "ReviewController_bookingReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingReviewSheetDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Review"
+        ]
+      },
+      "post": {
+        "operationId": "ReviewController_submitBookingReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMyReviewDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingReviewResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Stars + text + visibility for the booked visit; a second send edits.",
+        "tags": [
+          "Review"
+        ]
+      }
+    },
+    "/api/v1/public/business/{slug}/booking": {
+      "get": {
+        "operationId": "OnlineBookingPublicController_config",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicBookingConfigDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "OnlineBookingPublic"
+        ]
+      },
+      "post": {
+        "operationId": "OnlineBookingPublicController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBookingDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateBookingResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "OnlineBookingPublic"
+        ]
+      }
+    },
+    "/api/v1/public/business/{slug}/booking/slots": {
+      "get": {
+        "operationId": "OnlineBookingPublicController_slots",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "party",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingSlotsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "OnlineBookingPublic"
         ]
       }
     },

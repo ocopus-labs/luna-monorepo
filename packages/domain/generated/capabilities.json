@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 825,
+  "routeCount": 838,
   "routes": [
     {
       "method": "GET",
@@ -11591,6 +11591,67 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/online-booking/settings",
+      "routePath": "/business/:businessId/online-booking/settings",
+      "controller": "OnlineBookingSettingsController",
+      "handler": "get",
+      "file": "src/modules/online-booking/online-booking.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "reservations"
+      ],
+      "plan": "reservations",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/online-booking/settings",
+      "routePath": "/business/:businessId/online-booking/settings",
+      "controller": "OnlineBookingSettingsController",
+      "handler": "update",
+      "file": "src/modules/online-booking/online-booking.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "reservations"
+      ],
+      "plan": "reservations",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "long": {
+          "ttl": 60000,
+          "limit": 20
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/online-ordering/settings",
       "routePath": "/business/:businessId/online-ordering/settings",
       "controller": "OnlineOrderController",
@@ -14423,6 +14484,34 @@
       "routePath": "/business/:businessId/reservations/:id/no-show",
       "controller": "ReservationController",
       "handler": "noShow",
+      "file": "src/modules/reservation/reservation.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "reservations"
+      ],
+      "plan": "reservations",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/reservations/:id/reject",
+      "routePath": "/business/:businessId/reservations/:id/reject",
+      "controller": "ReservationController",
+      "handler": "reject",
       "file": "src/modules/reservation/reservation.controller.ts",
       "mounted": true,
       "public": false,
@@ -17619,6 +17708,27 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "GET",
+      "path": "/api/v1/customer-auth/me/bookings",
+      "routePath": "/customer-auth/me/bookings",
+      "controller": "OnlineBookingMeController",
+      "handler": "mine",
+      "file": "src/modules/online-booking/online-booking.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/customer-auth/me/cancel-deletion",
       "routePath": "/customer-auth/me/cancel-deletion",
@@ -19394,6 +19504,303 @@
         "medium": {
           "ttl": 3600000,
           "limit": 30
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/booking/:token",
+      "routePath": "/public/booking/:token",
+      "controller": "OnlineBookingPublicController",
+      "handler": "tracker",
+      "file": "src/modules/online-booking/online-booking.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 3,
+          "getTracker": "ip+route-param"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 600
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/public/booking/:token/cancel",
+      "routePath": "/public/booking/:token/cancel",
+      "controller": "OnlineBookingPublicController",
+      "handler": "cancel",
+      "file": "src/modules/online-booking/online-booking.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 5000,
+          "limit": 1,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 3,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "long": {
+          "ttl": 60000,
+          "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/booking/:token/ics",
+      "routePath": "/public/booking/:token/ics",
+      "controller": "OnlineBookingPublicController",
+      "handler": "ics",
+      "file": "src/modules/online-booking/online-booking.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 3,
+          "getTracker": "ip+route-param"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 600
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/public/booking/:token/review",
+      "routePath": "/public/booking/:token/review",
+      "controller": "ReviewController",
+      "handler": "deleteBookingReview",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 5000,
+          "limit": 1,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 3,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "long": {
+          "ttl": 60000,
+          "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/booking/:token/review",
+      "routePath": "/public/booking/:token/review",
+      "controller": "ReviewController",
+      "handler": "bookingReview",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 10
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/public/booking/:token/review",
+      "routePath": "/public/booking/:token/review",
+      "controller": "ReviewController",
+      "handler": "submitBookingReview",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 5000,
+          "limit": 1,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 3,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "long": {
+          "ttl": 60000,
+          "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/business/:slug/booking",
+      "routePath": "/public/business/:slug/booking",
+      "controller": "OnlineBookingPublicController",
+      "handler": "config",
+      "file": "src/modules/online-booking/online-booking.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 5,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 300
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/public/business/:slug/booking",
+      "routePath": "/public/business/:slug/booking",
+      "controller": "OnlineBookingPublicController",
+      "handler": "create",
+      "file": "src/modules/online-booking/online-booking.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 10000,
+          "limit": 3,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 60
+        },
+        "long": {
+          "ttl": 3600000,
+          "limit": 400
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/business/:slug/booking/slots",
+      "routePath": "/public/business/:slug/booking/slots",
+      "controller": "OnlineBookingPublicController",
+      "handler": "slots",
+      "file": "src/modules/online-booking/online-booking.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 5,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 300
         }
       },
       "skipThrottle": false,
