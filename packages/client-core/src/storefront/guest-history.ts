@@ -188,12 +188,32 @@ export function forgetGuestOrder(areas: StorageAreas, token: string): GuestOrder
 /** Stop following every order on this browser (customer sign-out: the tokens are credentials). */
 export function forgetFollowedOrders(areas: StorageAreas): void {
   removeStored(areas, STORAGE_KEYS.guestOrders);
+  removeStored(areas, STORAGE_KEYS.reviewAsked);
+}
+
+// ── Review sheet: asked once per order (CX9) ──
+
+const REVIEW_ASKED_MAX = 50;
+
+/** Has the review sheet already opened by itself for this order on this device? */
+export function reviewAskedFor(areas: StorageAreas, orderId: string): boolean {
+  const ids = readStored<unknown>(areas, STORAGE_KEYS.reviewAsked);
+  return Array.isArray(ids) && ids.includes(orderId);
+}
+
+/** Remember that it did (order ids only; the newest 50). */
+export function markReviewAskedFor(areas: StorageAreas, orderId: string): void {
+  if (!orderId) return;
+  const prior = readStored<unknown>(areas, STORAGE_KEYS.reviewAsked);
+  const ids = Array.isArray(prior) ? prior.filter((t): t is string => typeof t === 'string' && t !== orderId) : [];
+  writeStored(areas, STORAGE_KEYS.reviewAsked, [...ids, orderId].slice(-REVIEW_ASKED_MAX));
 }
 
 /** Forget everything the hub remembers on this browser (Account › Privacy, the hub). */
 export function clearGuestHistory(areas: StorageAreas): void {
   removeStored(areas, STORAGE_KEYS.guestPlaces);
   removeStored(areas, STORAGE_KEYS.guestOrders);
+  removeStored(areas, STORAGE_KEYS.reviewAsked);
   // CX7: the "Deliver to" addresses and pins this device kept.
   forgetDeliverySpots(areas);
 }

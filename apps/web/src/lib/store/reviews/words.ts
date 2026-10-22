@@ -22,29 +22,3 @@ export function reviewerLabel(displayName: string | null | undefined): string {
   const t = displayName?.trim();
   return t ? t : m.store_reviews_verified_guest();
 }
-
-/** "Asked once" per order on this device: the sheet opens by itself only the first time. */
-const ASKED_KEY = 'ocopus:review-asked';
-
-export function reviewAsked(token: string): boolean {
-  try {
-    const raw = localStorage.getItem(ASKED_KEY);
-    const list: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) && list.includes(token);
-  } catch {
-    return true;
-  }
-}
-
-export function markReviewAsked(token: string): void {
-  try {
-    const raw = localStorage.getItem(ASKED_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    const list = Array.isArray(parsed) ? parsed.filter((t): t is string => typeof t === 'string') : [];
-    if (list.includes(token)) return;
-    // The last 50 orders are plenty; old tokens fall off.
-    localStorage.setItem(ASKED_KEY, JSON.stringify([...list, token].slice(-50)));
-  } catch {
-    /* private mode: the sheet simply may ask again */
-  }
-}

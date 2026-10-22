@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { Button, EmptyState, Icon, PageTabs, SegmentedControl, Stars, cn, type PageTab } from '@ocopus/ui';
+  import { Button, EmptyState, Icon, PageTabs, SegmentedControl, Stars, type PageTab } from '@ocopus/ui';
   import {
     fetchPublicReviews,
     formatDate,
@@ -171,7 +171,7 @@
                 <span class="font-heading text-5xl font-semibold tabular-nums">{summary.average?.toFixed(1) ?? '–'}</span>
                 <span class="text-sm text-muted-foreground">{m.store_reviews_out_of_five()}</span>
               </p>
-              <Stars rating={summary.average ?? 0} size={20} />
+              <Stars rating={summary.average ?? 0} size={20} decorative />
               <p class="text-sm text-muted-foreground">{m.store_reviews_verified_count({ count: summary.count })}</p>
             </div>
             <ul class="flex flex-col gap-1.5" aria-label={m.store_reviews_distribution()}>
@@ -236,8 +236,8 @@
             </ul>
             {#if rows.length < total}
               <div class="mt-4 flex flex-col items-start gap-2">
-                <Button variant="outline" class="rounded-full" disabled={loadingMore} onclick={more} data-testid="reviews-more">
-                  {loadingMore ? m.store_reviews_loading() : m.store_reviews_more({ count: Math.min(PUBLIC_REVIEWS_PAGE, total - rows.length) })}
+                <Button variant="outline" class="rounded-full" loading={loadingMore} onclick={more} data-testid="reviews-more">
+                  {m.store_reviews_more({ count: Math.min(PUBLIC_REVIEWS_PAGE, total - rows.length) })}
                 </Button>
                 {#if moreFailed}<p class="text-sm text-destructive" role="alert">{m.store_reviews_more_failed()}</p>{/if}
               </div>
@@ -268,7 +268,7 @@
           {/if}
         {/if}
 
-        <section class={cn('mt-10 max-w-[38rem]')} aria-labelledby="rules-title" data-testid="reviews-rules">
+        <section class="mt-10 max-w-[38rem]" aria-labelledby="rules-title" data-testid="reviews-rules">
           <h2 id="rules-title" class="text-base font-semibold">{m.store_reviews_rules_title()}</h2>
           <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm leading-6 text-muted-foreground">
             <li>{m.store_reviews_rule_verified()}</li>

@@ -76,7 +76,7 @@
 <section aria-label={m.reviews_summary_label()} data-testid="reviews-summary">
   {#if loading && !summary}
     <div class="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:flex lg:gap-0 lg:divide-x" aria-busy="true">
-      {#each [0, 1, 2, 3, 4] as i (i)}
+      {#each Array.from({ length: showDelivery ? 6 : 5 }, (_, i) => i) as i (i)}
         <div class="flex flex-col gap-1.5 lg:flex-1 lg:px-6 lg:first:pl-0">
           <Skeleton class="h-4 w-20" /><Skeleton class="h-7 w-16" /><Skeleton class="h-4 w-24" />
         </div>

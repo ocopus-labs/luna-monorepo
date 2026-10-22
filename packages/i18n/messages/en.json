@@ -9328,6 +9328,7 @@
   "reviews_stat_public_hint": "{count} only for you",
   "reviews_stat_replied": "Replied",
   "reviews_stat_replied_hint": "of {count}",
+  "reviews_summary_failed": "The summary didn’t load.",
   "reviews_summary_label": "Review summary",
   "reviews_tab_delivery": "Delivery",
   "reviews_tab_dishes": "Dishes",

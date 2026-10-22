@@ -118,7 +118,7 @@
 
   <a
     href="{tenant}/orders/{row.orderId}"
-    class="self-start text-[0.8125rem] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+    class="inline-flex min-h-11 items-center self-start text-[0.8125rem] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
   >
     {row.tableNumber
       ? m.reviews_order_table({ number: row.orderNumber, type: orderTypeLabel(row.orderType), table: row.tableNumber })
@@ -159,7 +159,7 @@
         <Button variant="ghost" size="sm" onclick={startReply} data-testid="review-reply-{row.id}">
           <Icon name="chat" size={16} />{m.reviews_reply_edit()}
         </Button>
-        <Button variant="ghost" size="sm" onclick={() => (removeOpen = true)} data-testid="review-reply-remove-{row.id}">
+        <Button variant="destructive-ghost" size="sm" onclick={() => (removeOpen = true)} data-testid="review-reply-remove-{row.id}">
           {m.reviews_reply_remove()}
         </Button>
       {:else}

@@ -87,7 +87,7 @@
       <p class="mt-1 flex items-center gap-1 text-xs text-muted-foreground" data-testid="liked-percent">
         <Icon name="thumb-up" size={16} />
         <span class="tabular-nums">{m.store_liked_percent({ percent: item.likedPercent ?? 0 })}</span>
-        <span class="tabular-nums">({item.reviewCount})</span>
+        <span class="tabular-nums">· {m.store_ratings_count({ count: item.reviewCount })}</span>
       </p>
     {/if}
     {#if description}

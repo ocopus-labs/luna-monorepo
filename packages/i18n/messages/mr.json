@@ -9328,6 +9328,7 @@
   "reviews_stat_public_hint": "{count} फक्त तुमच्यासाठी",
   "reviews_stat_replied": "उत्तर दिले",
   "reviews_stat_replied_hint": "{count} पैकी",
+  "reviews_summary_failed": "सारांश लोड झाला नाही.",
   "reviews_summary_label": "रिव्ह्यूचा सारांश",
   "reviews_tab_delivery": "डिलिव्हरी",
   "reviews_tab_dishes": "पदार्थ",

@@ -114,6 +114,11 @@
   let sending = $state(false);
   let error = $state<string | null>(null);
   let googleUrl = $state<string | null>(null);
+  let closeRef = $state<HTMLElement | null>(null);
+  // The thanks replaces the focused Send button: focus moves to Done.
+  $effect(() => {
+    if (step === 'done') closeRef?.focus();
+  });
 
   // Each opening starts from the caller's values (the stars tapped, or the saved review).
   let wasOpen = false;
@@ -196,7 +201,7 @@
     data-testid="review-sheet"
   >
     {#if step !== 'done' && flow.length > 1}
-      <p class="text-xs font-medium text-muted-foreground tabular-nums" data-testid="review-step">
+      <p class="text-xs font-medium text-muted-foreground tabular-nums" aria-live="polite" data-testid="review-step">
         {m.store_review_step({ n: index + 1, total: flow.length })}
       </p>
     {/if}
@@ -292,7 +297,7 @@
       {/if}
       {#if noticeHref}
         <p class="text-sm text-muted-foreground">
-          <a href={noticeHref} class="underline underline-offset-2 hover:text-foreground" target="_blank" rel="noopener"
+          <a href={noticeHref} class="underline underline-offset-2 hover:text-foreground" target="_blank" rel={EXTERNAL_REL}
             >{m.store_review_notice({ business })}<span class="sr-only"> {m.store_link_new_tab()}</span></a
           >
         </p>
@@ -316,7 +321,7 @@
           </Button>
         </div>
       {/if}
-      <Button size="touch" class="w-full rounded-full" onclick={() => (open = false)} data-testid="review-close">
+      <Button bind:ref={closeRef} size="touch" class="w-full rounded-full" onclick={() => (open = false)} data-testid="review-close">
         {m.store_review_close()}
       </Button>
     {/if}
@@ -330,12 +335,13 @@
         <Button
           size="touch"
           class="ml-auto min-w-36 rounded-full"
-          disabled={rating < 1 || sending || (isLast && !online)}
+          loading={sending}
+          disabled={rating < 1 || (isLast && !online)}
           onclick={next}
           data-testid="review-next"
         >
           {#if isLast}
-            {sending ? m.store_checkout_sending() : editing ? m.store_review_save() : m.store_review_send()}
+            {editing ? m.store_review_save() : m.store_review_send()}
           {:else if (step === 'dishes' && !Object.values(thumbs).some(Boolean)) || (step === 'delivery' && !deliveryThumbs)}
             {m.store_review_skip()}
           {:else}

@@ -53,6 +53,8 @@
     trackingExpiredOf,
     formatDate,
     deleteTrackerReview,
+    markReviewAskedFor,
+    reviewAskedFor,
     fetchTrackerReview,
     submitTrackerReview,
     type TrackerReviewState,
@@ -71,7 +73,6 @@
   import { m } from '@ocopus/i18n/messages';
   import { deliverySteps, localizedMenuName, suggestedReviewName, type DeliveryStepId } from '@ocopus/domain/browser';
   import ReviewSheet, { type ReviewSheetStart, type ReviewSheetValue } from '$lib/store/reviews/ReviewSheet.svelte';
-  import { markReviewAsked, reviewAsked } from '$lib/store/reviews/words';
   import { i18n } from '$lib/i18n/locale.svelte';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
@@ -476,6 +477,8 @@
   let pickedStars = $state(0);
   let sheetStart = $state<ReviewSheetStart>({ rating: 0, text: '', visibility: 'private', displayName: '' });
   const wantsReview = page.url.searchParams.get('review') === '1';
+  /** The sheet opened by itself on this visit (never twice). */
+  let autoAsked = false;
 
   async function loadReview() {
     if (reviewLoading) return;
@@ -494,10 +497,12 @@
   });
   // The order is done: ask once (dismissible), or when the link says so (`?review=1`).
   $effect(() => {
-    if (!review || review.review || !review.canReview || sheetOpen) return;
+    if (!review || review.review || !review.canReview || sheetOpen || autoAsked) return;
     const done = order?.status === 'completed' || order?.deliveryStatus === 'delivered';
-    if (wantsReview || (done && !reviewAsked(token))) {
-      markReviewAsked(token);
+    if (!order) return;
+    if (wantsReview || (done && !reviewAskedFor(browserStorage(), order.id))) {
+      markReviewAskedFor(browserStorage(), order.id);
+      autoAsked = true;
       openSheet(0);
     }
   });
@@ -534,7 +539,7 @@
         dishes: v.dishes,
         ...(v.delivery && { delivery: v.delivery }),
       });
-      markReviewAsked(token);
+      if (order) markReviewAskedFor(browserStorage(), order.id);
       review = review ? { ...review, review: r.review } : review;
       void loadReview();
       return { googleReviewUrl: r.googleReviewUrl };
@@ -632,23 +637,23 @@
         <div class="mt-3 flex flex-wrap gap-2">
           <Button
             variant="outline"
-            size="sm"
-            class="h-11 rounded-full"
+            class="rounded-full"
             disabled={!online}
             onclick={() => openSheet(0)}
             data-testid="tracker-review-edit">{m.store_review_edit()}</Button
           >
           <Button
-            variant="ghost"
-            size="sm"
-            class="h-11 rounded-full text-muted-foreground"
+            variant="destructive-ghost"
+            class="rounded-full"
             disabled={!online}
-            onclick={() => (deleteOpen = true)}
+            onclick={() => {
+              reviewError = null;
+              deleteOpen = true;
+            }}
             data-testid="tracker-review-delete">{m.store_review_delete()}</Button
           >
         </div>
       {/if}
-      {#if reviewError}<p class="mt-2 text-sm text-destructive" role="alert">{reviewError}</p>{/if}
     </section>
   {:else if review?.canReview}
     <section class="py-5" aria-labelledby="fb-title" data-testid="tracker-rate">
@@ -659,7 +664,7 @@
         aria-labelledby="fb-title"
         bind:value={pickedStars}
         disabled={!online}
-        onValueChange={(n) => openSheet(n)}
+        onCommit={(n) => openSheet(n)}
       />
     </section>
   {/if}
@@ -1367,7 +1372,9 @@
       tone="destructive"
       busy={deleting}
       onConfirm={removeReview}
-    />
+    >
+      {#if reviewError}<Alert tone="destructive">{reviewError}</Alert>{/if}
+    </ConfirmDialog>
   {/if}
 
   <Sheet.Root bind:open={reportOpen}>

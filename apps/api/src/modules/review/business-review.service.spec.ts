@@ -221,6 +221,20 @@ describe('tracker review: the one write (plan §12.2)', () => {
     });
   });
 
+  it('keeps a name only with a public review (CX9)', async () => {
+    const { prisma, service } = setup();
+    await service.submitTrackerReview(
+      'tok',
+      { rating: 3, visibility: 'private', displayName: 'Asha K.' },
+      {},
+      NOW,
+    );
+    expect(prisma.businessReview.create.mock.calls[0][0].data).toMatchObject({
+      visibility: 'private',
+      displayName: null,
+    });
+  });
+
   it('saves dish thumbs as 5/1 per dish per order, and edits an existing one', async () => {
     const { prisma, service } = setup();
     prisma.menuItemReview.findFirst

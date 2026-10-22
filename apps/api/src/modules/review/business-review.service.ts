@@ -390,8 +390,11 @@ export class BusinessReviewService {
         : null;
 
     const text = guestText(dto.text, 1000, true);
-    const displayName = guestText(dto.displayName, 40);
     const visibility = dto.visibility ?? DEFAULT_REVIEW_VISIBILITY;
+    // A name is kept only with a public review (CX9): a private one never
+    // holds a name that a later switch to public could show unasked.
+    const displayName =
+      visibility === 'public' ? guestText(dto.displayName, 40) : null;
 
     const saved = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.businessReview.findFirst({
@@ -597,7 +600,11 @@ export class BusinessReviewService {
         rating: dto.rating,
         text: guestText(dto.text, 1000, true),
         visibility: dto.visibility ?? DEFAULT_REVIEW_VISIBILITY,
-        displayName: guestText(dto.displayName, 40),
+        // Only with a public review (CX9).
+        displayName:
+          (dto.visibility ?? DEFAULT_REVIEW_VISIBILITY) === 'public'
+            ? guestText(dto.displayName, 40)
+            : null,
         editedAt: now,
       },
       select: OWN_REVIEW_SELECT,

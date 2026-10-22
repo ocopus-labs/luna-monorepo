@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Button, ConfirmDialog, Skeleton, Stars } from '@ocopus/ui';
+  import { Alert, Button, ConfirmDialog, Skeleton, Stars } from '@ocopus/ui';
   import {
     ApiError,
     deleteMyReview,
@@ -114,7 +114,6 @@
       <Button variant="outline" class="mt-4 rounded-full" href={storePath('/account/orders')}>{m.store_acct_reviews_to_orders()}</Button>
     </div>
   {:else}
-    {#if actionError}<p class="mb-3 text-sm text-destructive" role="alert">{actionError}</p>{/if}
     <ul class="divide-y divide-border border-t border-border" data-testid="my-reviews">
       {#each list.value as r (r.id)}
         <li class="flex gap-4 py-5" data-testid="my-review">
@@ -147,13 +146,13 @@
             <p class="mt-2 text-[0.8125rem] text-muted-foreground">{m.store_acct_reviews_order({ number: r.orderNumber })}</p>
             {#if r.canEdit}
               <div class="mt-3 flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" class="h-11 rounded-full" onclick={() => edit(r)} data-testid="my-review-edit">{m.store_review_edit()}</Button>
+                <Button variant="outline" class="rounded-full" onclick={() => edit(r)} data-testid="my-review-edit">{m.store_review_edit()}</Button>
                 <Button
-                  variant="ghost"
-                  size="sm"
-                  class="h-11 rounded-full text-muted-foreground"
+                  variant="destructive-ghost"
+                  class="rounded-full"
                   onclick={() => {
                     removing = r;
+                    actionError = null;
                     deleteOpen = true;
                   }}
                   data-testid="my-review-delete">{m.store_review_delete()}</Button
@@ -191,4 +190,6 @@
   tone="destructive"
   busy={deleting}
   onConfirm={remove}
-/>
+>
+  {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
+</ConfirmDialog>

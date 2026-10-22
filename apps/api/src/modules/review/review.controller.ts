@@ -223,6 +223,10 @@ export class ReviewController {
     @Param('menuItemId') menuItemId: string,
   ) {
     const restaurantId = await this.reviews.getRestaurantIdBySlug(slug);
+    // Nothing while the owner keeps reviews (or dish ratings) private (CX9).
+    if (!(await this.reviews.dishReviewsPublic(restaurantId))) {
+      return { avgRating: null, reviewCount: 0, reviews: [] };
+    }
     return this.reviews.listItemReviews(restaurantId, menuItemId);
   }
 

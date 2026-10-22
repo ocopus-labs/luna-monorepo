@@ -14,6 +14,11 @@
   interface Props {
     value?: number;
     onValueChange?: (value: number) => void;
+    /**
+     * A star was chosen on purpose: a click or tap, or Enter/Space on the
+     * focused star; never an arrow key moving through the stars (WCAG 3.2.2).
+     */
+    onCommit?: (value: number) => void;
     disabled?: boolean;
     size?: 'md' | 'lg';
     /** The star's name; default "{n} of 5 stars". */
@@ -27,6 +32,7 @@
   let {
     value = $bindable(0),
     onValueChange,
+    onCommit,
     disabled,
     size = 'lg',
     starLabel = (n: number) => m.ui_star_rating_value({ n }),
@@ -65,6 +71,7 @@
       value={String(n)}
       aria-label={starLabel(n)}
       data-star={n}
+      onclick={() => onCommit?.(n)}
       onpointerenter={(e: PointerEvent) => {
         if (e.pointerType === 'mouse') hover = n;
       }}
@@ -80,7 +87,7 @@
         name="favourite"
         variant={n <= shown ? 'duotone' : 'linear'}
         size={24}
-        class={cn(size === 'lg' ? 'size-9' : 'size-7', n <= shown ? 'text-warning' : 'text-muted-foreground')}
+        class={cn(size === 'lg' ? 'size-9' : 'size-7', n <= shown ? 'text-warning-soft-foreground' : 'text-muted-foreground')}
       />
     </RadioGroupPrimitive.Item>
   {/each}

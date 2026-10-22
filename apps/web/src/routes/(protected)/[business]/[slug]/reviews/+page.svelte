@@ -24,6 +24,7 @@
     type Thumbs,
   } from '@ocopus/domain/browser';
   import {
+    Badge,
     Button,
     EmptyState,
     Field,
@@ -198,7 +199,8 @@
   const riderOptions = $derived([
     { value: '', label: m.reviews_driver_any() },
     ...riders.map((d) => ({ value: d.driverId, label: d.name })),
-    ...(driverId && !riders.some((d) => d.driverId === driverId) ? [{ value: driverId, label: driverId }] : []),
+    // A rider not in this list (an old link): named as "a rider", never by a raw id.
+    ...(driverId && !riders.some((d) => d.driverId === driverId) ? [{ value: driverId, label: m.reviews_delivery_no_rider() }] : []),
   ]);
 
   const when = (iso: string | Date) => formatDateTime(iso, { timeZone: timezone });
@@ -306,7 +308,16 @@
         <p class="text-[0.875rem] leading-6 text-muted-foreground">{m.reviews_lead()}</p>
       </header>
       {#if access.read}
-        <ReviewSummaryStrip summary={summary.data} loading={summary.isPending} />
+        {#if summary.isError && !summary.data}
+          <div class="flex flex-wrap items-center justify-between gap-3 border-y py-3 text-sm" role="status">
+            <p class="text-muted-foreground">{m.reviews_summary_failed()}</p>
+            <Button variant="outline" size="sm" loading={summary.isFetching} onclick={() => summary.refetch()}
+              >{m.common_retry()}</Button
+            >
+          </div>
+        {:else}
+          <ReviewSummaryStrip summary={summary.data} loading={summary.isPending} />
+        {/if}
         <div class="border-b"><PageTabs label={m.reviews_tabs()} {tabs} /></div>
       {/if}
     </div>
@@ -518,8 +529,9 @@
                   {#if r.reasons.length > 0}
                     <ul class="flex flex-wrap gap-1.5" aria-label={m.common_reason()}>
                       {#each r.reasons as reason (reason)}
-                        <li class="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                          {deliveryReasonLabel(reason)}
+                        <li><Badge tone="neutral">
+                          {deliveryReasonLabel(reason)}</Badge
+                          >
                         </li>
                       {/each}
                     </ul>
@@ -556,12 +568,13 @@
                     {#if reasons.length > 0}
                       <ul class="flex flex-wrap gap-1.5">
                         {#each reasons as reason (reason)}
-                          <li class="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                          <li><Badge tone="neutral">
                             {m.reviews_delivery_reason_count({
                               reason: deliveryReasonLabel(reason),
                               count: d.reasons[reason],
-                            })}
-                          </li>
+                            })}</Badge
+                          >
+                        </li>
                         {/each}
                       </ul>
                     {:else}

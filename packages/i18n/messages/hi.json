@@ -9328,6 +9328,7 @@
   "reviews_stat_public_hint": "{count} सिर्फ़ आपके लिए",
   "reviews_stat_replied": "जवाब दिया",
   "reviews_stat_replied_hint": "{count} में से",
+  "reviews_summary_failed": "सारांश लोड नहीं हुआ।",
   "reviews_summary_label": "रिव्यू का सार",
   "reviews_tab_delivery": "डिलीवरी",
   "reviews_tab_dishes": "व्यंजन",

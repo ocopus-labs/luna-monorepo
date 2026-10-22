@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { Prisma } from '@prisma/client';
-import type { ReviewHideReason } from '@ocopus/domain';
+import {
+  resolveStorefrontSettings,
+  type ReviewHideReason,
+} from '@ocopus/domain';
 import { assertBusinessPubliclyUsable } from 'src/lib/common';
 import { SubmitReviewDto } from './dto/review.dto';
 
@@ -20,6 +23,21 @@ export class ReviewService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Resolve a public slug to a restaurant id (customer/public routes). */
+  /**
+   * CX9: written dish reviews are public only while the owner shows reviews
+   * and dish ratings (`storefront.reviews`), like the visit list and the
+   * menu's "liked %".
+   */
+  async dishReviewsPublic(restaurantId: string): Promise<boolean> {
+    const r = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { settings: true },
+    });
+    const settings = (r?.settings ?? {}) as { storefront?: unknown };
+    const reviews = resolveStorefrontSettings(settings.storefront).reviews;
+    return reviews.public && reviews.dishReviews;
+  }
+
   async getRestaurantIdBySlug(slug: string): Promise<string> {
     const r = await this.prisma.restaurant.findUnique({
       where: { slug },
@@ -131,7 +149,7 @@ export class ReviewService {
         rating: r.rating,
         comment: r.comment,
         createdAt: r.createdAt,
-        authorName: null as string | null,
+        authorName: null,
       })),
     };
   }

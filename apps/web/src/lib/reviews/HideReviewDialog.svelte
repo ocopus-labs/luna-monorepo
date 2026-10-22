@@ -35,7 +35,7 @@
 </script>
 
 <Dialog.Root bind:open>
-  <Dialog.Content class="sm:max-w-md">
+  <Dialog.Content class="max-w-md">
     <Dialog.Header>
       <Dialog.Title>{m.reviews_hide_title()}</Dialog.Title>
       <Dialog.Description>{m.reviews_hide_body()}</Dialog.Description>

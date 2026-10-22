@@ -169,7 +169,10 @@ describe('ReviewService', () => {
       expect(res.reviews.map((r) => r.authorName)).toEqual([null, null]);
       const args = prisma.menuItemReview.findMany.mock.calls[0][0];
       expect(args.select.endCustomer).toBeUndefined();
-      expect(args.where).toMatchObject({ restaurantId: RESTAURANT_ID, hiddenAt: null });
+      expect(args.where).toMatchObject({
+        restaurantId: RESTAURANT_ID,
+        hiddenAt: null,
+      });
     });
   });
 
