@@ -7751,8 +7751,9 @@ export interface paths {
         put?: never;
         /**
          * Turn down a booking request (CX11). With `spam: true` (online requests
-         *     only, else 400 `RESERVATION_NOT_ONLINE`) the guest hears nothing and
-         *     their phone and device are blocked here for 30 days.
+         *     only, else 400 `RESERVATION_NOT_ONLINE`; MANAGER+, else 403
+         *     `RESERVATION_SPAM_REQUIRES_MANAGER`) the guest hears nothing and their
+         *     phone and device are blocked here for 30 days.
          */
         post: operations["ReservationController_reject"];
         delete?: never;

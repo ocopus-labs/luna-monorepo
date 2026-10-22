@@ -67941,7 +67941,7 @@
             "description": ""
           }
         },
-        "summary": "Turn down a booking request (CX11). With `spam: true` (online requests\nonly, else 400 `RESERVATION_NOT_ONLINE`) the guest hears nothing and\ntheir phone and device are blocked here for 30 days.",
+        "summary": "Turn down a booking request (CX11). With `spam: true` (online requests\nonly, else 400 `RESERVATION_NOT_ONLINE`; MANAGER+, else 403\n`RESERVATION_SPAM_REQUIRES_MANAGER`) the guest hears nothing and their\nphone and device are blocked here for 30 days.",
         "tags": [
           "Reservation"
         ]
