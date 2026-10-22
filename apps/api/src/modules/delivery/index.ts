@@ -1,5 +1,10 @@
 export { DeliveryModule } from './delivery.module';
-export { DeliveryService } from './delivery.service';
+export {
+  DeliveryService,
+  guestRiderLocation,
+  hashRiderToken,
+  trackingExpiresAt,
+} from './delivery.service';
 export { DeliveryZoneService } from './delivery-zone.service';
 export { DeliveryController } from './delivery.controller';
 export {

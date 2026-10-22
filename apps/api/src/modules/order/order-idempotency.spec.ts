@@ -352,12 +352,15 @@ describe('POS delivery fee from the zone (BE-24)', () => {
     const pin = { lat: 18.5, lng: 73.85 };
 
     const quote = await service.quoteOrder('r-1', deliveryDto(pin));
-    // 100 + 5% tax on the food only + 40 delivery.
+    // CX5 (plan §4.13): 100 + 5% on the food + 40 delivery + 5% on the fee
+    // (the restaurant's own delivery is a composite supply).
     expect(quote.pricing).toMatchObject({
       subtotal: 100,
-      taxAmount: 5,
+      taxAmount: 7,
       deliveryFee: 40,
-      total: 145,
+      deliveryFeeTax: 2,
+      deliveryFeeTaxed: true,
+      total: 147,
     });
     expect(quote.deliveryZone).toMatchObject({
       zoneId: 'z-1',
@@ -365,11 +368,12 @@ describe('POS delivery fee from the zone (BE-24)', () => {
     });
 
     const { order } = await create(service, deliveryDto(pin));
-    expect((order.pricing as { total: number }).total).toBe(145);
-    expect(Number(order.balanceDue)).toBe(145);
+    expect((order.pricing as { total: number }).total).toBe(147);
+    expect(Number(order.balanceDue)).toBe(147);
     const row = store.sideEffects.find((e) => e.table === 'delivery')!.data;
     expect(row).toMatchObject({
       deliveryFee: 40,
+      feeTax: 2,
       zoneId: 'z-1',
       estimatedMinutes: 35,
       latitude: 18.5,

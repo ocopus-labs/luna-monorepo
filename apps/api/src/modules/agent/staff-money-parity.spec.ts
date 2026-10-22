@@ -87,12 +87,11 @@ const MONEY_AGGREGATE_TOOLS = [
  * floor can ask the assistant, so it has to be made on purpose: check the new
  * tool's output for money totals before adding it.
  */
+// CX5: drivers, zones and assigning are MANAGER+ (as over HTTP), so a
+// STAFF member's assistant no longer gets them.
 const STAFF_TOOLS = [
-  'assign-delivery',
   'calculate-delivery-fee',
   'create-customer',
-  'create-delivery-driver',
-  'create-delivery-zone',
   'create-expense',
   'estimate-wait-time',
   'find-customer-by-phone',
@@ -147,9 +146,7 @@ const STAFF_TOOLS = [
   'list-reviews',
   'list-tables',
   'update-customer',
-  'update-delivery-driver',
   'update-delivery-status',
-  'update-delivery-zone',
   'update-order-status',
   'validate-coupon',
 ];

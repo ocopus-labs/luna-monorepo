@@ -62,8 +62,9 @@ describe('resolveDeliveryCharge (BE-24)', () => {
     minOrderAmount: '200.00',
     estimatedMinutes: 35,
   };
-  const prismaWith = (zones: unknown[]) => ({
+  const prismaWith = (zones: unknown[], bands: unknown[] = []) => ({
     deliveryZone: { findMany: jest.fn().mockResolvedValue(zones) },
+    deliveryBand: { findMany: jest.fn().mockResolvedValue(bands) },
   });
   const inside = { lat: 18.5, lng: 73.85 };
 
@@ -77,8 +78,12 @@ describe('resolveDeliveryCharge (BE-24)', () => {
     );
     expect(charge).toEqual({
       fee: 40,
+      source: 'zone',
       zoneId: 'z-1',
       zoneName: 'Kothrud',
+      bandId: null,
+      bandMaxKm: null,
+      distanceKm: null,
       estimatedMinutes: 35,
       minOrderAmount: 200,
     });

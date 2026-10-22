@@ -14,6 +14,7 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsIn,
+  IsObject,
   Length,
 } from 'class-validator';
 import {
@@ -445,6 +446,66 @@ export class PreviewCouponDto {
   orderType: 'takeaway' | 'delivery';
 }
 
+/** CX5: where "pay on delivery / pickup" is offered. */
+export class OnlineDeliveryCodForDto {
+  @IsOptional()
+  @IsBoolean()
+  delivery?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  takeaway?: boolean;
+}
+
+/**
+ * CX5 (plan §6.3, §4.12): Settings › Online store › Delivery. Every key is
+ * optional (a partial save keeps the others); `null` clears a threshold.
+ */
+export class OnlineDeliverySettingsDto {
+  /** Free delivery when the items after coupon reach this; null = never. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(1000000)
+  freeAbove?: number | null;
+
+  /** Cash on delivery only up to this total; null = no cap (default ₹2,000). */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(1000000)
+  codCap?: number | null;
+
+  @IsOptional()
+  @IsBoolean()
+  codNeedsVerifiedPhone?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  firstOrderPrepaid?: boolean;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OnlineDeliveryCodForDto)
+  codFor?: OnlineDeliveryCodForDto;
+
+  /**
+   * Delivery hours in the business-hours shape (`{ Monday: { open, close,
+   * isClosed? }, … }`, outlet timezone); null = the business hours.
+   */
+  @IsOptional()
+  @IsObject()
+  windows?: Record<string, unknown> | null;
+
+  @IsOptional()
+  @IsBoolean()
+  riderSms?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  liveLocation?: boolean;
+}
+
 export class UpdateOnlineOrderingSettingsDto {
   @IsOptional()
   @IsBoolean()
@@ -486,6 +547,12 @@ export class UpdateOnlineOrderingSettingsDto {
   @IsOptional()
   @IsBoolean()
   requirePhoneVerification?: boolean;
+
+  /** CX5: the delivery rules (partial; merged over what is stored). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OnlineDeliverySettingsDto)
+  delivery?: OnlineDeliverySettingsDto;
 
   /**
    * The section version the form loaded (BE-SET-02); a stale one is 409

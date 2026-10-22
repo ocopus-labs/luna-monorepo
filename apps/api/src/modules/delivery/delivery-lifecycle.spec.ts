@@ -4,7 +4,7 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { ConflictException } from '@nestjs/common';
 import { DeliveryService } from './delivery.service';
 import { DeliveryOrderListener } from './delivery-order.listener';
 import {
@@ -50,11 +50,36 @@ function world(seed: { deliveries?: Row[]; drivers?: Row[]; orders?: Row[] }) {
   };
   const matches = (row: Row, where: Row) =>
     Object.entries(where).every(([k, v]) => {
-      if (v && typeof v === 'object' && 'not' in v) return row[k] !== v.not;
+      if (v && typeof v === 'object' && 'not' in v)
+        return v.not === null ? row[k] != null : row[k] !== v.not;
       if (v && typeof v === 'object' && 'notIn' in v)
         return !(v.notIn as unknown[]).includes(row[k]);
-      return row[k] === v;
+      if (v && typeof v === 'object' && 'in' in v)
+        return (v.in as unknown[]).includes(row[k]);
+      return (row[k] ?? null) === v;
     });
+  // A board row: the delivery with its order summary and driver (BE-DLV-12).
+  const boardRow = (d: Row): Row => {
+    const order = db.orders.find((o) => o.id === d.orderId) ?? {};
+    return {
+      feeTax: 0,
+      ...d,
+      createdAt: d.createdAt ?? new Date('2026-10-22T10:00:00Z'),
+      order: {
+        id: d.orderId,
+        orderNumber: order.orderNumber ?? 'ORD-1',
+        dailyNumber: null,
+        status: order.status ?? 'active',
+        orderType: 'delivery',
+        paymentStatus: 'pending',
+        balanceDue: 140,
+        createdAt: new Date('2026-10-22T10:00:00Z'),
+      },
+      driver: db.drivers.find((x) => x.id === d.driverId) ?? null,
+      zone: null,
+      band: null,
+    };
+  };
   let seq = 0;
   const client: any = {
     order: {
@@ -72,9 +97,18 @@ function world(seed: { deliveries?: Row[]; drivers?: Row[]; orders?: Row[] }) {
         return Promise.resolve({ count: rows.length });
       }),
     },
+    auditLog: { create: jest.fn(() => Promise.resolve({})) },
     delivery: {
       findFirst: jest.fn(({ where }: { where: Row }) =>
         Promise.resolve(db.deliveries.find((d) => matches(d, where)) ?? null),
+      ),
+      findMany: jest.fn(({ where }: { where: Row }) =>
+        Promise.resolve(
+          db.deliveries.filter((d) => matches(d, where)).map(boardRow),
+        ),
+      ),
+      count: jest.fn(({ where }: { where: Row }) =>
+        Promise.resolve(db.deliveries.filter((d) => matches(d, where)).length),
       ),
       create: jest.fn(({ data }: { data: Row }) => {
         if (db.deliveries.some((d) => d.orderId === data.orderId)) {
@@ -197,9 +231,13 @@ describe('assignDelivery: one delivery per order (BE-14)', () => {
   it('a busy driver is refused before anything changes', async () => {
     const { db, service } = world({ deliveries: [pending()] });
     db.drivers[0].status = 'busy';
-    await expect(
-      service.assignDelivery('r-1', 'o-1', 'd-1'),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    const err = await service
+      .assignDelivery('r-1', 'o-1', 'd-1')
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).getResponse()).toMatchObject({
+      code: 'DRIVER_BUSY',
+    });
     expect(db.deliveries[0].status).toBe('pending');
   });
 
@@ -215,7 +253,7 @@ describe('assignDelivery: one delivery per order (BE-14)', () => {
     client.deliveryDriver.findFirst.mockResolvedValue({ ...db.drivers[0] });
     await service.assignDelivery('r-1', 'o-1', 'd-1');
     await expect(service.assignDelivery('r-1', 'o-2', 'd-1')).rejects.toThrow(
-      'Driver is currently busy',
+      'This driver is on another delivery',
     );
     expect(db.deliveries.find((d) => d.id === 'del-q')?.status).toBe('pending');
   });

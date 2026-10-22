@@ -14,6 +14,7 @@ import {
 } from 'src/lib/common';
 import { DeliveryService } from './delivery.service';
 import { DeliveryZoneService } from './delivery-zone.service';
+import { DeliveryFeeQueryDto } from './dto';
 
 @Controller('delivery')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -42,15 +43,13 @@ export class DeliveryTrackingController {
     short: { ttl: 2000, limit: 5 },
     medium: { ttl: 60000, limit: 30 },
   })
-  async calculateFee(
-    @Query('businessId') businessId: string,
-    @Query('lat') lat: string,
-    @Query('lng') lng: string,
-  ) {
+  async calculateFee(@Query() query: DeliveryFeeQueryDto) {
+    // BE-DLV-13: validated pin (never NaN); a business without delivery
+    // switched on answers `available: false`. Zones first, then bands.
     const result = await this.deliveryZoneService.calculateDeliveryFee(
-      businessId,
-      parseFloat(lat),
-      parseFloat(lng),
+      query.businessId,
+      query.lat,
+      query.lng,
     );
 
     if (!result) {

@@ -23,7 +23,12 @@ import {
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { createPendingDelivery } from 'src/modules/delivery/delivery-record';
+import {
+  createPendingDelivery,
+  initialEtaWindow,
+} from 'src/modules/delivery/delivery-record';
+import { emitDeliveryUpdated } from 'src/lib/events/delivery.events';
+import { normalizePhone } from 'src/lib/common/utils/phone.util';
 import {
   resolveDeliveryCharge,
   type DeliveryCharge,
@@ -52,7 +57,10 @@ import {
   storeOpenState,
   type StoreOpenState,
 } from 'src/lib/common/utils/store-hours.util';
-import type { BusinessHours } from 'src/lib/common/utils/business-hours.util';
+import {
+  normaliseBusinessHoursInput,
+  type BusinessHours,
+} from 'src/lib/common/utils/business-hours.util';
 import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
 import {
   applyCartTax,
@@ -66,8 +74,12 @@ import {
   resolveCartItems,
 } from './customer-cart-pricing';
 import {
+  PAY_AT_DOOR_METHODS,
   belowMinimumBlocker,
+  codRefusalError,
   deliveryBlockerFrom,
+  deliveryClosedBlocker,
+  deliverySettingsFrom,
   exceptionMessage,
   onlineOrderingConfigOf,
   onlineOrderingDisabled,
@@ -79,7 +91,13 @@ import {
 import { Prisma } from '@prisma/client';
 import {
   BUSINESS_GATEWAYS,
+  COD_REFUSAL_CODES,
+  codRefusal,
+  freeDeliveryApplies,
+  haversineKm,
   isCheckoutMethodAccepted,
+  storefrontMapPoint,
+  type DeliverySettings,
   resolveBusinessPalette,
   settingsVersionOf,
   type BusinessGateway,
@@ -121,6 +139,75 @@ import {
   type EndCustomerSummary,
 } from 'src/modules/customer-auth';
 import { CouponService, type CouponResult } from 'src/modules/coupon';
+
+/**
+ * CX5 (plan §4.12): a signed-in account whose phone is verified and, when a
+ * checkout phone is given, is that phone (canonical E.164). A typed number
+ * alone never counts as verified.
+ */
+export function hasVerifiedPhone(
+  endCustomer: Record<string, unknown> | undefined,
+  checkoutPhone: string | null,
+): boolean {
+  if (!endCustomer || endCustomer.phoneNumberVerified !== true) return false;
+  const own = normalizePhone(
+    typeof endCustomer.phoneNumber === 'string'
+      ? endCustomer.phoneNumber
+      : null,
+  );
+  if (!own) return false;
+  return checkoutPhone === null || normalizePhone(checkoutPhone) === own;
+}
+
+/**
+ * CX5: a partial delivery-settings save over what is stored. Delivery hours
+ * are checked like business hours (BE-SET-06) and stored normalised; `null`
+ * clears them (= the business hours).
+ */
+export function mergeDeliverySettings(
+  stored: unknown,
+  patch: object,
+): Partial<DeliverySettings> {
+  const base =
+    stored && typeof stored === 'object'
+      ? { ...(stored as Record<string, unknown>) }
+      : {};
+  const next: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) continue;
+    if (key === 'codFor' && value && typeof value === 'object') {
+      next.codFor = {
+        ...((base.codFor as Record<string, unknown>) ?? {}),
+        ...Object.fromEntries(
+          Object.entries(value).filter(([, v]) => v !== undefined),
+        ),
+      };
+    } else if (key === 'windows') {
+      if (value === null) {
+        next.windows = null;
+      } else {
+        const checked = normaliseBusinessHoursInput(value);
+        if (checked.ok === false) {
+          const bad = checked as { day: string | null; reason: string };
+          throw new BadRequestException({
+            code: 'ONLINE_ORDERING_INVALID',
+            message:
+              'Check the delivery hours: each day needs an opening and a closing time.',
+            details: {
+              reason: 'delivery_hours',
+              day: bad.day,
+              problem: bad.reason,
+            },
+          });
+        }
+        next.windows = (checked as { hours: Record<string, unknown> }).hours;
+      }
+    } else {
+      next[key] = value;
+    }
+  }
+  return next as Partial<DeliverySettings>;
+}
 
 @Injectable()
 export class OnlineOrderService {
@@ -169,7 +256,12 @@ export class OnlineOrderService {
     menuItemMap: Map<string, any>,
     delivery: DeliveryCharge | null,
     couponResult: CouponResult | null,
-  ): Promise<{ pricing: OrderPricing; deliveryFeeWaived: boolean }> {
+    freeAbove: number | null = null,
+  ): Promise<{
+    pricing: OrderPricing;
+    deliveryFeeWaived: boolean;
+    freeDeliveryApplied: boolean;
+  }> {
     const taxContext = await applyCartTax(
       { taxService: this.taxService, logger: this.logger },
       restaurant,
@@ -179,7 +271,17 @@ export class OnlineOrderService {
     // A free-delivery coupon waives the zone fee; the fee is a pricing line
     // computed here, never settled out of band (BE-24).
     const deliveryFeeWaived = couponResult?.freeDelivery === true;
-    const deliveryFee = delivery && !deliveryFeeWaived ? delivery.fee : 0;
+    // CX5: "free delivery above ₹X", on the items after the coupon.
+    const itemsAfterCoupon =
+      orderItems.reduce((sum, item) => sum + item.totalPrice, 0) -
+      (couponResult?.discountAmount ?? 0);
+    const freeDeliveryApplied =
+      !!delivery &&
+      delivery.fee > 0 &&
+      !deliveryFeeWaived &&
+      freeDeliveryApplies(freeAbove, Math.round(itemsAfterCoupon * 100) / 100);
+    const deliveryFee =
+      delivery && !deliveryFeeWaived && !freeDeliveryApplied ? delivery.fee : 0;
     const pricing: OrderPricing = priceOrder({
       lines: toPricingLines(orderItems),
       ...(couponResult?.discountAmount
@@ -191,6 +293,9 @@ export class OnlineOrderService {
           }
         : {}),
       ...(deliveryFee > 0 && { deliveryFee }),
+      // CX5 (plan §4.13): the business's own delivery is part of a composite
+      // supply; its fee is taxed at the principal (restaurant) rate.
+      ...(delivery && { deliveryFeeTaxed: true }),
       // QA P0-4: online takeaway / delivery never carries the service
       // charge; the rule lives in `priceOrder` (dine-in only).
       ...cartServiceCharge(restaurant.settings, 'online'),
@@ -199,13 +304,35 @@ export class OnlineOrderService {
     // The coupon's terms ride on the order, so a staff edit re-prices the
     // coupon instead of keeping a stale amount (BE-CUS-28).
     if (couponResult) pricing.coupon = couponResult.terms;
-    return { pricing, deliveryFeeWaived };
+    return { pricing, deliveryFeeWaived, freeDeliveryApplied };
   }
 
   private getOnlineOrderingConfig(
     settings: Record<string, unknown>,
   ): OnlineOrderingConfig {
     return onlineOrderingConfigOf(settings);
+  }
+
+  /**
+   * The online config as guests get it: delivery rides the `delivery`
+   * business feature (plan §4.21), like the trackers and the board, so a
+   * business with the feature off takes no delivery orders whatever its
+   * `acceptsDelivery` says (config, delivery check, quote and checkout).
+   */
+  private publicOnlineConfig(restaurant: {
+    settings: unknown;
+    enabledFeatures?: string[] | null;
+  }): OnlineOrderingConfig {
+    const config = this.getOnlineOrderingConfig(
+      (restaurant.settings ?? {}) as Record<string, unknown>,
+    );
+    if (
+      Array.isArray(restaurant.enabledFeatures) &&
+      !restaurant.enabledFeatures.includes('delivery')
+    ) {
+      config.acceptsDelivery = false;
+    }
+    return config;
   }
 
   // ==================== Public Endpoints ====================
@@ -249,6 +376,7 @@ export class OnlineOrderService {
         // contact, shown only where the owner switched them on.
         address: true,
         contact: true,
+        enabledFeatures: true,
       },
     });
 
@@ -256,7 +384,7 @@ export class OnlineOrderService {
     assertBusinessPubliclyUsable(restaurant?.status);
 
     const settings = restaurant.settings as Record<string, unknown>;
-    const onlineConfig = this.getOnlineOrderingConfig(settings);
+    const onlineConfig = this.publicOnlineConfig(restaurant);
 
     if (!onlineConfig.enabled) throw onlineOrderingDisabled();
 
@@ -280,6 +408,30 @@ export class OnlineOrderService {
         // delivery zones not configured - that's OK
       }
     }
+    // CX5: distance bands (maxKm from the outlet's pin) and the owner's
+    // public delivery rules; the fee itself always comes from the quote.
+    const deliveryRules = deliverySettingsFrom(onlineConfig);
+    const deliveryBands = onlineConfig.acceptsDelivery
+      ? (
+          await this.prisma.deliveryBand.findMany({
+            where: { restaurantId: restaurant.id, isActive: true },
+            orderBy: { maxKm: 'asc' },
+            select: {
+              id: true,
+              maxKm: true,
+              fee: true,
+              minOrder: true,
+              extraMinutes: true,
+            },
+          })
+        ).map((b) => ({
+          id: b.id,
+          maxKm: Number(b.maxKm),
+          fee: Number(b.fee),
+          minOrder: Number(b.minOrder),
+          extraMinutes: b.extraMinutes,
+        }))
+      : [];
 
     // The column is the source of truth (checkout charges in it).
     const currency =
@@ -355,6 +507,21 @@ export class OnlineOrderService {
           onlineConfig.requirePhoneVerification === true,
       },
       deliveryZones,
+      // CX5: distance bands and what the storefront explains (free-above
+      // hint, COD messages); only when delivery is on, so a pickup-only
+      // store's payload stays as it was.
+      ...(onlineConfig.acceptsDelivery && {
+        deliveryBands,
+        delivery: {
+          freeAbove: deliveryRules.freeAbove,
+          codCap: deliveryRules.codCap,
+          codNeedsVerifiedPhone: deliveryRules.codNeedsVerifiedPhone,
+          firstOrderPrepaid: deliveryRules.firstOrderPrepaid,
+          codFor: deliveryRules.codFor,
+          liveLocation: deliveryRules.liveLocation,
+          hoursConfigured: deliveryRules.windows !== null,
+        },
+      }),
       businessHours,
       paymentMethods: {
         dodo: this.dodoService.isOrderPaymentConfigured(),
@@ -668,14 +835,16 @@ export class OnlineOrderService {
         settings: true,
         currency: true,
         timezone: true,
+        // CX5: the outlet pin distance bands are measured from.
+        address: true,
+        enabledFeatures: true,
       },
     });
 
     // Suspended / deleted businesses are closed to the public (M4).
     assertBusinessPubliclyUsable(restaurant?.status);
 
-    const settings = restaurant.settings as Record<string, unknown>;
-    const onlineConfig = this.getOnlineOrderingConfig(settings);
+    const onlineConfig = this.publicOnlineConfig(restaurant);
 
     if (!onlineConfig.enabled) throw onlineOrderingDisabled();
 
@@ -714,6 +883,12 @@ export class OnlineOrderService {
     // Validate order type
     const typeBlock = orderTypeBlocker(onlineConfig, dto.orderType);
     if (typeBlock) throw new BadRequestException(typeBlock);
+    // CX5: the owner's delivery hours, when set (pickup may still be open).
+    const deliveryRules = deliverySettingsFrom(onlineConfig);
+    if (dto.orderType === 'delivery') {
+      const closed = deliveryClosedBlocker(deliveryRules, restaurant.timezone);
+      if (closed) throw new BadRequestException(closed);
+    }
 
     // Delivery requires an address
     if (dto.orderType === 'delivery' && !dto.deliveryAddress) {
@@ -783,10 +958,20 @@ export class OnlineOrderService {
             restaurant.id,
             dto.deliveryLocation,
             Math.round(subtotal * 100) / 100,
+            restaurant.address,
           )
         : null;
     const minBlock = belowMinimumBlocker(onlineConfig.minOrderAmount, subtotal);
     if (minBlock) throw new BadRequestException(minBlock);
+    // CX5: COD switched off or needing a verified phone is known before the
+    // total, so it refuses before the customer record is touched.
+    const codEarly = codRefusalError(deliveryRules, dto.paymentMethod, {
+      orderType: dto.orderType,
+      total: 0,
+      verifiedPhone: hasVerifiedPhone(endCustomer, dto.customerPhone),
+      isFirstOrder: undefined,
+    });
+    if (codEarly) throw codEarly;
 
     // Find or create customer by phone; if a verified end-customer session is
     // present, use the linker so loyalty/order history stitches together.
@@ -856,13 +1041,36 @@ export class OnlineOrderService {
     }
 
     // Per-line tax rate, then one pricing pass shared with the quote and POS.
-    const { pricing, deliveryFeeWaived } = await this.priceOnlineCart(
-      restaurant,
-      orderItems,
-      menuItemMap,
-      delivery,
-      couponResult,
-    );
+    const { pricing, deliveryFeeWaived, freeDeliveryApplied } =
+      await this.priceOnlineCart(
+        restaurant,
+        orderItems,
+        menuItemMap,
+        delivery,
+        couponResult,
+        deliveryRules.freeAbove,
+      );
+
+    // CX5: cash on delivery / pickup rules (plan §4.12), on the server's
+    // total. The first-order count runs only when that rule can refuse.
+    const firstOrderMatters =
+      PAY_AT_DOOR_METHODS.includes(dto.paymentMethod) &&
+      dto.orderType === 'delivery' &&
+      deliveryRules.firstOrderPrepaid;
+    const codError = codRefusalError(deliveryRules, dto.paymentMethod, {
+      orderType: dto.orderType,
+      total: pricing.total,
+      verifiedPhone: hasVerifiedPhone(endCustomer, dto.customerPhone),
+      isFirstOrder: firstOrderMatters
+        ? (await this.prisma.order.count({
+            where: OnlineOrderService.settledOrdersWhere(
+              restaurant.id,
+              customer.id,
+            ),
+          })) === 0
+        : undefined,
+    });
+    if (codError) throw codError;
 
     const discountsApplied = couponResult
       ? [
@@ -899,6 +1107,7 @@ export class OnlineOrderService {
             discountAmount: couponResult.discountAmount,
             deliveryFeeWaived,
           }),
+          ...(freeDeliveryApplied && { freeDeliveryAbove: true }),
         },
       },
     ];
@@ -971,10 +1180,13 @@ export class OnlineOrderService {
             customerPhone: dto.customerPhone,
             customerAddress: dto.deliveryAddress ?? '',
             deliveryFee: pricing.deliveryFee ?? 0,
+            feeTax: pricing.deliveryFeeTax ?? 0,
             notes: dto.deliveryNotes,
             zoneId: delivery?.zoneId,
+            bandId: delivery?.bandId,
             estimatedMinutes: delivery?.estimatedMinutes,
             location: dto.deliveryLocation,
+            prepMinutes: onlineConfig.estimatedPrepTime,
           });
         }
 
@@ -1042,6 +1254,15 @@ export class OnlineOrderService {
     phoneHold.release = undefined;
     // Emit WebSocket event so POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);
+    // BE-DLV-02: the delivery board hears its new pending ticket.
+    if (dto.orderType === 'delivery') {
+      emitDeliveryUpdated(this.events, restaurant.id, {
+        deliveryId: null,
+        orderId: order.id,
+        status: 'pending',
+        reason: 'created',
+      });
+    }
     // Push E2 (an online order needs a manager); after commit, never throws.
     if (order.status === 'pending_approval') {
       emitOrderAwaitingApproval(this.events, restaurant.id, order.id);
@@ -1138,6 +1359,138 @@ export class OnlineOrderService {
     };
   }
 
+  // ==================== Delivery check (CX5) ====================
+
+  /**
+   * `POST public/business/:slug/delivery/check` (plan §12.2, §6.1): can this
+   * pin get a delivery, for how much, when, and how far is pickup. One
+   * answer for the address sheet's live check (debounced by the page); the
+   * quote stays the price of record (it adds GST on the fee and coupons).
+   * Never echoes the pin. `serviceable: false` carries the blocker code
+   * (`DELIVERY_OUT_OF_ZONE`, `DELIVERY_LOCATION_REQUIRED`, `DELIVERY_CLOSED`,
+   * `ORDER_TYPE_NOT_ACCEPTED`); below the minimum is still serviceable,
+   * with `shortBy`.
+   */
+  async checkDelivery(
+    slug: string,
+    dto: { lat: number; lng: number; subtotal?: number },
+    now: Date = new Date(),
+  ) {
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      select: {
+        status: true,
+        id: true,
+        settings: true,
+        timezone: true,
+        address: true,
+        currency: true,
+        enabledFeatures: true,
+      },
+    });
+    assertBusinessPubliclyUsable(restaurant?.status);
+    const onlineConfig = this.publicOnlineConfig(restaurant);
+    if (!onlineConfig.enabled) throw onlineOrderingDisabled();
+    const rules = deliverySettingsFrom(onlineConfig);
+    const outlet = storefrontMapPoint(restaurant.address);
+    // To 0.1 km: enough for "Pickup is 2.4 km away", too coarse to place
+    // the outlet's pin by triangulation when its address is hidden.
+    const pickupDistanceKm = outlet
+      ? Math.round(
+          haversineKm([outlet.lat, outlet.lng], [dto.lat, dto.lng]) * 10,
+        ) / 10
+      : null;
+    const base = {
+      currency: restaurant.currency || 'INR',
+      acceptsTakeaway: onlineConfig.acceptsTakeaway,
+      pickupDistanceKm,
+      freeAbove: rules.freeAbove,
+    };
+    const refused = (code: string, message: string, extra: object = {}) => ({
+      ...base,
+      serviceable: false as const,
+      reason: code,
+      message,
+      fee: null,
+      minOrder: null,
+      shortBy: null,
+      freeDelivery: false,
+      etaFrom: null,
+      etaTo: null,
+      area: null,
+      ...extra,
+    });
+    const typeBlock = orderTypeBlocker(onlineConfig, 'delivery');
+    if (typeBlock) return refused(typeBlock.code, typeBlock.message);
+
+    let charge: DeliveryCharge;
+    try {
+      charge = await resolveDeliveryCharge(
+        this.prisma,
+        restaurant.id,
+        { lat: dto.lat, lng: dto.lng },
+        null,
+        restaurant.address,
+      );
+    } catch (error) {
+      const blocker = deliveryBlockerFrom(error);
+      if (!blocker) throw error;
+      return refused(blocker.code, blocker.message);
+    }
+    const closed = deliveryClosedBlocker(rules, restaurant.timezone, now);
+    const subtotal =
+      dto.subtotal !== undefined ? Math.round(dto.subtotal * 100) / 100 : null;
+    const minOrder = Math.max(
+      charge.minOrderAmount ?? 0,
+      onlineConfig.minOrderAmount || 0,
+    );
+    const shortBy =
+      subtotal !== null && minOrder > 0 && subtotal < minOrder
+        ? Math.round((minOrder - subtotal) * 100) / 100
+        : null;
+    const freeDelivery =
+      subtotal !== null && charge.fee > 0
+        ? freeDeliveryApplies(rules.freeAbove, subtotal)
+        : false;
+    const eta = initialEtaWindow(
+      now,
+      onlineConfig.estimatedPrepTime,
+      charge.estimatedMinutes,
+    );
+    const area =
+      charge.source === 'zone'
+        ? { kind: 'zone' as const, id: charge.zoneId, name: charge.zoneName }
+        : charge.source === 'band'
+          ? {
+              kind: 'band' as const,
+              id: charge.bandId,
+              maxKm: charge.bandMaxKm,
+            }
+          : null;
+    if (closed) {
+      return refused(closed.code, closed.message, {
+        details: closed.details,
+        fee: charge.fee,
+        minOrder,
+        area,
+      });
+    }
+    return {
+      ...base,
+      serviceable: true as const,
+      reason: null,
+      message: null,
+      // Before GST and before coupons; the quote is the price of record.
+      fee: freeDelivery ? 0 : charge.fee,
+      minOrder,
+      shortBy,
+      freeDelivery,
+      etaFrom: eta?.from.toISOString() ?? null,
+      etaTo: eta?.to.toISOString() ?? null,
+      area,
+    };
+  }
+
   // ==================== Public Quote ====================
 
   /**
@@ -1167,13 +1520,16 @@ export class OnlineOrderService {
         settings: true,
         currency: true,
         timezone: true,
+        // CX5: the outlet pin distance bands are measured from.
+        address: true,
+        enabledFeatures: true,
       },
     });
     assertBusinessPubliclyUsable(restaurant?.status);
 
-    const settings = restaurant.settings as Record<string, unknown>;
-    const onlineConfig = this.getOnlineOrderingConfig(settings);
+    const onlineConfig = this.publicOnlineConfig(restaurant);
     if (!onlineConfig.enabled) throw onlineOrderingDisabled();
+    const deliveryRules = deliverySettingsFrom(onlineConfig);
 
     const blockers: OrderBlocker[] = [];
     const store = this.storeState(restaurant);
@@ -1199,12 +1555,16 @@ export class OnlineOrderService {
 
     let delivery: DeliveryCharge | null = null;
     if (dto.orderType === 'delivery') {
+      // CX5: outside the owner's delivery hours.
+      const closed = deliveryClosedBlocker(deliveryRules, restaurant.timezone);
+      if (closed) blockers.push(closed);
       try {
         delivery = await resolveDeliveryCharge(
           this.prisma,
           restaurant.id,
           dto.deliveryLocation,
           Math.round(subtotal * 100) / 100,
+          restaurant.address,
         );
       } catch (error) {
         const blocker = deliveryBlockerFrom(error);
@@ -1218,6 +1578,7 @@ export class OnlineOrderService {
             restaurant.id,
             dto.deliveryLocation,
             null,
+            restaurant.address,
           );
         }
       }
@@ -1284,13 +1645,36 @@ export class OnlineOrderService {
       }
     }
 
-    const { pricing } = await this.priceOnlineCart(
+    const { pricing, freeDeliveryApplied } = await this.priceOnlineCart(
       restaurant,
       orderItems,
       menuItemMap,
       delivery,
       couponResult,
+      deliveryRules.freeAbove,
     );
+
+    // CX5 (plan §4.12): whether "pay on delivery / pickup" is open for this
+    // cart, so the page can explain before Place. A guest's first-order
+    // status is only known from the phone at checkout.
+    const signedInId = endCustomer?.id as string | undefined;
+    const codBlocked = codRefusal(deliveryRules, {
+      orderType: dto.orderType,
+      total: pricing.total,
+      verifiedPhone: hasVerifiedPhone(endCustomer, null),
+      isFirstOrder:
+        dto.orderType === 'delivery' && deliveryRules.firstOrderPrepaid
+          ? await this.isFirstSettledOrderFor(restaurant.id, signedInId)
+          : undefined,
+    });
+    const eta =
+      delivery && delivery.estimatedMinutes
+        ? initialEtaWindow(
+            new Date(),
+            onlineConfig.estimatedPrepTime,
+            delivery.estimatedMinutes,
+          )
+        : null;
 
     return {
       currency: restaurant.currency || 'INR',
@@ -1302,12 +1686,33 @@ export class OnlineOrderService {
         ? {
             zoneId: delivery.zoneId,
             zoneName: delivery.zoneName,
+            // CX5: what priced it (zone wins over band) and how far it is.
+            source: delivery.source,
+            bandId: delivery.bandId,
+            bandMaxKm: delivery.bandMaxKm,
+            distanceKm:
+              delivery.distanceKm !== null
+                ? Math.round(delivery.distanceKm * 10) / 10
+                : null,
+            // The matched fee before any waiver; the charged one (and its
+            // GST) is `pricing.deliveryFee` / `pricing.deliveryFeeTax`.
             fee: delivery.fee,
             feeWaived: couponResult?.freeDelivery === true,
+            freeAboveApplied: freeDeliveryApplied,
+            freeAbove: deliveryRules.freeAbove,
+            feeTax: pricing.deliveryFeeTax ?? 0,
+            feeTaxRate: pricing.deliveryFeeTaxRate ?? 0,
             estimatedMinutes: delivery.estimatedMinutes,
+            etaFrom: eta?.from.toISOString() ?? null,
+            etaTo: eta?.to.toISOString() ?? null,
             minOrderAmount: delivery.minOrderAmount,
           }
         : null,
+      cod: {
+        available: codBlocked === null,
+        reason: codBlocked ? COD_REFUSAL_CODES[codBlocked] : null,
+        codCap: dto.orderType === 'delivery' ? deliveryRules.codCap : null,
+      },
       minOrderAmount: onlineConfig.minOrderAmount,
       store: {
         isOpen: store.isOpen,
@@ -1317,6 +1722,41 @@ export class OnlineOrderService {
       blockers,
       canPlace: blockers.length === 0,
     };
+  }
+
+  /**
+   * CX5 (plan §4.12): "first order must be prepaid" counts only orders the
+   * guest actually paid or received, so an abandoned unpaid order doesn't
+   * unlock cash on delivery. (Coupons' first-order rule keeps
+   * `priorOrdersWhere`.)
+   */
+  static settledOrdersWhere(
+    restaurantId: string,
+    customerId: string,
+  ): Prisma.OrderWhereInput {
+    return {
+      restaurantId,
+      customerId,
+      deletedAt: null,
+      OR: [{ paymentStatus: 'paid' }, { status: 'completed' }],
+    };
+  }
+
+  /** The quote's view of {@link settledOrdersWhere} for a signed-in guest. */
+  private async isFirstSettledOrderFor(
+    restaurantId: string,
+    endCustomerId: string | undefined,
+  ): Promise<boolean | undefined> {
+    if (!endCustomerId) return undefined;
+    const linked = await this.prisma.customer.findFirst({
+      where: { restaurantId, endCustomerId },
+      select: { id: true },
+    });
+    if (!linked) return true;
+    const settled = await this.prisma.order.count({
+      where: OnlineOrderService.settledOrdersWhere(restaurantId, linked.id),
+    });
+    return settled === 0;
   }
 
   /**
@@ -1403,8 +1843,11 @@ export class OnlineOrderService {
     }
 
     const settings = restaurant.settings as Record<string, unknown>;
+    const config = this.getOnlineOrderingConfig(settings);
     return {
-      ...this.getOnlineOrderingConfig(settings),
+      ...config,
+      // CX5: the delivery rules with their defaults filled in.
+      delivery: deliverySettingsFrom(config),
       version: settingsVersionOf(settings, 'onlineOrdering'),
     };
   }
@@ -1446,10 +1889,19 @@ export class OnlineOrderService {
           'onlineOrdering',
           expectedVersion,
         );
+        const storedOnline = (existingOrdering.onlineOrdering ||
+          {}) as Partial<OnlineOrderingConfig>;
         const newOnlineConfig: OnlineOrderingConfig = {
           ...DEFAULT_ONLINE_ORDERING_CONFIG,
-          ...(existingOrdering.onlineOrdering || {}),
+          ...storedOnline,
           ...dto,
+          // CX5: delivery rules merge key by key over what is stored.
+          ...(dto.delivery && {
+            delivery: mergeDeliverySettings(
+              storedOnline.delivery,
+              dto.delivery,
+            ),
+          }),
         };
         assertOnlineOrderingConfig(newOnlineConfig, readiness);
 
@@ -1482,6 +1934,7 @@ export class OnlineOrderService {
         });
         return {
           ...newOnlineConfig,
+          delivery: deliverySettingsFrom(newOnlineConfig),
           version: settingsVersionOf(nextSettings, 'onlineOrdering'),
         };
       })

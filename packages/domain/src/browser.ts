@@ -35,6 +35,8 @@ export * from './storefront';
 export * from './storefront-home';
 export * from './guest-paths';
 export * from './eta-window';
+export * from './delivery';
+export * from './delivery-rules';
 export * from './menu-translations';
 export * from './preferences';
 export * from './tables';

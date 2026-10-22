@@ -209,6 +209,12 @@ export async function redactCustomerCopies(
       customerName: ERASED_CUSTOMER_NAME,
       customerPhone: 'REDACTED',
       customerAddress: 'REDACTED',
+      // CX5: the exact pin, the guest's notes and staff's failed reason go
+      // too (they were left for the 90-day sweep before).
+      latitude: null,
+      longitude: null,
+      notes: null,
+      failedReason: null,
     },
   });
   const receipts = await tx.receiptDelivery.updateMany({

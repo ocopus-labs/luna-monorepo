@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import type { Prisma } from '@prisma/client';
+import { etaWindow } from '@ocopus/domain';
 import { sealText } from 'src/lib/crypto';
 
 /**
@@ -22,11 +23,38 @@ export interface PendingDeliveryInput {
   customerPhone?: string | null;
   customerAddress: string;
   deliveryFee: number;
+  /** CX5 (plan §4.13): GST on the fee, as on the order's pricing. */
+  feeTax?: number | null;
   zoneId?: string | null;
+  /** CX5: the distance band that priced it. */
+  bandId?: string | null;
   estimatedMinutes?: number | null;
   notes?: string | null;
   /** The customer's map pin (BE-24). */
   location?: { lat: number; lng: number } | null;
+  /** Minutes until the order should be ready (for the arrival window). */
+  prepMinutes?: number | null;
+  /** The clock (tests). */
+  now?: Date;
+}
+
+/**
+ * The first arrival window (plan §4.11): now + preparation + minutes on the
+ * road, as a 15-minute window. Null without road minutes.
+ */
+export function initialEtaWindow(
+  now: Date,
+  prepMinutes: number | null | undefined,
+  travelMinutes: number | null | undefined,
+): { from: Date; to: Date } | null {
+  if (!travelMinutes || !(travelMinutes > 0)) return null;
+  const prep = prepMinutes && prepMinutes > 0 ? prepMinutes : 0;
+  const w = etaWindow(
+    new Date(now.getTime() + (prep + travelMinutes) * 60_000),
+    undefined,
+    now,
+  );
+  return w ? { from: new Date(w.from), to: new Date(w.to) } : null;
 }
 
 export function newDeliveryTrackingToken(): string {
@@ -37,6 +65,11 @@ export function createPendingDelivery(
   tx: Pick<Prisma.TransactionClient, 'delivery'>,
   input: PendingDeliveryInput,
 ) {
+  const eta = initialEtaWindow(
+    input.now ?? new Date(),
+    input.prepMinutes,
+    input.estimatedMinutes,
+  );
   return tx.delivery.create({
     data: {
       restaurantId: input.restaurantId,
@@ -49,7 +82,11 @@ export function createPendingDelivery(
       customerAddress:
         sealText(input.customerAddress, { untrusted: true }) ?? '',
       deliveryFee: input.deliveryFee,
+      feeTax: input.feeTax ?? 0,
       zoneId: input.zoneId ?? null,
+      bandId: input.bandId ?? null,
+      etaFrom: eta?.from ?? null,
+      etaTo: eta?.to ?? null,
       estimatedMinutes: input.estimatedMinutes ?? null,
       notes: input.notes?.trim() || null,
       latitude: input.location?.lat ?? null,

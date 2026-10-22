@@ -464,6 +464,9 @@ export function publicOrderPricing(pricing: unknown): Record<string, unknown> {
     taxRate: finite(p.taxRate),
     taxAmount: finite(p.taxAmount),
     deliveryFee: finite(p.deliveryFee),
+    // CX5: the GST on the delivery fee (already inside taxAmount).
+    deliveryFeeTax: finite(p.deliveryFeeTax),
+    deliveryFeeTaxRate: finite(p.deliveryFeeTaxRate),
     total: finite(p.total),
     coupon: coupon ? { code: coupon } : undefined,
   });

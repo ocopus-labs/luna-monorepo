@@ -254,6 +254,8 @@ import {
   selfReportIdempotencyKey,
 } from 'src/lib/payments';
 import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
+import { scrubContactDetails } from 'src/lib/common/utils/audit-redaction.util';
+import { emitDeliveryUpdated } from 'src/lib/events/delivery.events';
 import {
   ORDER_TABLE_INCLUDE,
   ORDER_TABLE_SELECT,
@@ -296,6 +298,15 @@ export interface CreateOrderContext {
  * pricing and inventory settings, features, timezone, and the tax
  * registration inputs (address, type).
  */
+/** BE-DLV-07: a manager's delivery fee on a till order, as audited. */
+export interface DeliveryFeeOverrideRecord {
+  amount: number;
+  /** Scrubbed of phone numbers and emails (audit rows are append-only). */
+  reason: string;
+  /** The zone/band fee it replaced; null when nothing matched. */
+  matchedFee: number | null;
+}
+
 export const ORDER_OUTLET_SELECT = {
   currency: true,
   settings: true,
@@ -973,6 +984,8 @@ export class OrderService {
       ...(Number(existing.deliveryFee) > 0 && {
         deliveryFee: Number(existing.deliveryFee),
       }),
+      // CX5: a taxed delivery fee stays taxed on every re-price.
+      ...(existing.deliveryFeeTaxed === true && { deliveryFeeTaxed: true }),
       tax: existing.taxContext,
     });
     return {
@@ -2053,6 +2066,14 @@ export class OrderService {
       estimatedMinutes: number | null;
       minOrderAmount: number | null;
     } | null;
+    deliveryBand?: {
+      bandId: string;
+      maxKm: number;
+      distanceKm: number | null;
+      estimatedMinutes: number | null;
+      minOrderAmount: number | null;
+    } | null;
+    deliveryFeeOverride?: { amount: number; matchedFee: number | null };
   }> {
     const { menu, lines: priced } = await this.priceLines(
       businessId,
@@ -2129,8 +2150,10 @@ export class OrderService {
       dto.orderType === 'delivery' && !app
         ? await this.deliveryChargeFor(
             businessId,
-            dto.deliveryLocation,
+            dto,
             lines.reduce((sum, l) => sum + l.totalPrice, 0),
+            outlet?.address,
+            actor?.role,
           )
         : null;
 
@@ -2149,6 +2172,8 @@ export class OrderService {
         // QA P0-4: dine-in only (one rule in `priceOrder`).
         orderType: dto.orderType ?? 'dine_in',
         ...(delivery && { deliveryFee: delivery.fee }),
+        // CX5 (plan §4.13): the fee is taxed at the principal supply's rate.
+        ...(delivery && { deliveryFeeTaxed: true }),
         tax: tax.context,
       });
     let pricing: OrderPricing = priceWith();
@@ -2189,22 +2214,93 @@ export class OrderService {
               minOrderAmount: delivery.minOrderAmount,
             }
           : null,
+        // CX5: the distance band that matched (no zone), else null.
+        deliveryBand: delivery.bandId
+          ? {
+              bandId: delivery.bandId,
+              maxKm: delivery.bandMaxKm!,
+              distanceKm: delivery.distanceKm,
+              estimatedMinutes: delivery.estimatedMinutes,
+              minOrderAmount: delivery.minOrderAmount,
+            }
+          : null,
+        // BE-DLV-07: the manager's fee and the matched fee it replaces.
+        ...(delivery.override && {
+          deliveryFeeOverride: {
+            amount: delivery.override.amount,
+            matchedFee: delivery.override.matchedFee,
+          },
+        }),
       }),
     };
   }
 
-  /** The zone fee for a delivery pin (BE-24); see resolveDeliveryCharge. */
-  private deliveryChargeFor(
+  /**
+   * The delivery fee for a till order's pin (BE-24): the matched zone's or
+   * distance band's (CX5), see resolveDeliveryCharge.
+   *
+   * BE-DLV-07: a manager's `deliveryFeeOverride` replaces that fee and lets
+   * an out-of-area, unpinned or below-minimum delivery through; STAFF get 403
+   * `DELIVERY_FEE_OVERRIDE_FORBIDDEN`. The matched fee (null when nothing
+   * matched) rides along for the audit row.
+   */
+  private async deliveryChargeFor(
     businessId: string,
-    location: { lat: number; lng: number } | undefined,
+    dto: {
+      deliveryLocation?: { lat: number; lng: number };
+      deliveryFeeOverride?: { amount: number; reason: string };
+    },
     subtotal: number,
-  ): Promise<DeliveryCharge> {
-    return resolveDeliveryCharge(
-      this.prisma,
-      businessId,
-      location,
-      roundMoney(subtotal),
-    );
+    outletAddress: unknown,
+    actorRole: string | null | undefined,
+  ): Promise<DeliveryCharge & { override?: DeliveryFeeOverrideRecord }> {
+    const override = dto.deliveryFeeOverride;
+    if (!override) {
+      return resolveDeliveryCharge(
+        this.prisma,
+        businessId,
+        dto.deliveryLocation,
+        roundMoney(subtotal),
+        outletAddress,
+      );
+    }
+    if (getRoleRank(actorRole ?? '') < getRoleRank(USER_ROLES.MANAGER)) {
+      throw new ForbiddenException({
+        code: 'DELIVERY_FEE_OVERRIDE_FORBIDDEN',
+        message: 'Only a manager or owner can change the delivery fee.',
+      });
+    }
+    let matched: DeliveryCharge | null = null;
+    try {
+      matched = await resolveDeliveryCharge(
+        this.prisma,
+        businessId,
+        dto.deliveryLocation,
+        null,
+        outletAddress,
+      );
+    } catch (error) {
+      if (!(error instanceof BadRequestException)) throw error;
+    }
+    const amount = roundMoney(Math.max(0, Number(override.amount) || 0));
+    return {
+      ...(matched ?? {
+        source: 'none' as const,
+        zoneId: null,
+        zoneName: null,
+        bandId: null,
+        bandMaxKm: null,
+        distanceKm: null,
+        estimatedMinutes: null,
+        minOrderAmount: null,
+      }),
+      fee: amount,
+      override: {
+        amount,
+        reason: scrubContactDetails(override.reason.trim(), 200),
+        matchedFee: matched ? matched.fee : null,
+      },
+    };
   }
 
   async createOrder(
@@ -2515,8 +2611,10 @@ export class OrderService {
       dto.orderType === 'delivery' && !app
         ? await this.deliveryChargeFor(
             businessId,
-            dto.deliveryLocation,
+            dto,
             orderItems.reduce((sum, i) => sum + i.totalPrice, 0),
+            outlet?.address,
+            context?.actorRole,
           )
         : null;
 
@@ -2538,6 +2636,8 @@ export class OrderService {
         // QA P0-4: dine-in only (one rule in `priceOrder`).
         orderType: dto.orderType ?? 'dine_in',
         ...(delivery && { deliveryFee: delivery.fee }),
+        // CX5 (plan §4.13): the fee is taxed at the principal supply's rate.
+        ...(delivery && { deliveryFeeTaxed: true }),
         tax: tax.context,
       });
     let pricing: OrderPricing = priceWith();
@@ -2716,10 +2816,12 @@ export class OrderService {
         }),
         ...(approval && { managerApprovalToken: dto.managerApprovalToken }),
         ...(app && { app }),
-        ...(delivery?.zoneId && {
+        ...(delivery && {
           deliveryZone: {
             zoneId: delivery.zoneId,
+            bandId: delivery.bandId,
             estimatedMinutes: delivery.estimatedMinutes,
+            ...(delivery.override && { override: delivery.override }),
           },
         }),
       });
@@ -2764,6 +2866,16 @@ export class OrderService {
 
     // Dishes the sale took out of stock: POS and menus patch in place.
     emitCatalogStockState(this.eventEmitter, businessId, stock.states);
+
+    // BE-DLV-02: a till delivery order put a pending ticket on the board.
+    if (dto.orderType === 'delivery' && !app) {
+      emitDeliveryUpdated(this.eventEmitter, businessId, {
+        deliveryId: null,
+        orderId: order.id,
+        status: 'pending',
+        reason: 'created',
+      });
+    }
 
     // The table changed inside the order transaction: tell the floor now that
     // it committed (BE-TBL-03).
@@ -2886,7 +2998,13 @@ export class OrderService {
     earnings: Awaited<ReturnType<OrderService['resolveCommissions']>>;
     idempotencyKey: string | null;
     idempotencyHash: string | null;
-    deliveryZone?: { zoneId: string; estimatedMinutes?: number | null };
+    deliveryZone?: {
+      zoneId: string | null;
+      bandId?: string | null;
+      estimatedMinutes?: number | null;
+      /** BE-DLV-07: a manager's fee, audited in the transaction. */
+      override?: DeliveryFeeOverrideRecord;
+    };
     managerApprovalToken?: string;
     /** A POS coupon, redeemed in the transaction (BE-CUS-27). */
     coupon?: { terms: OrderCouponTerms; discountAmount: number };
@@ -3130,10 +3248,39 @@ export class OrderService {
           customerPhone: dto.customerInfo?.phone,
           customerAddress: formatDeliveryAddress(dto.customerInfo?.address),
           deliveryFee: pricing.deliveryFee ?? 0,
+          feeTax: pricing.deliveryFeeTax ?? 0,
           zoneId: p.deliveryZone?.zoneId,
+          bandId: p.deliveryZone?.bandId,
           estimatedMinutes: p.deliveryZone?.estimatedMinutes,
           location: dto.deliveryLocation,
+          prepMinutes: p.estimatedCompletionTime
+            ? Math.max(
+                0,
+                Math.round(
+                  (p.estimatedCompletionTime.getTime() - Date.now()) / 60_000,
+                ),
+              )
+            : null,
         });
+        // BE-DLV-07: who overrode the fee, by how much and why (no PII).
+        const override = p.deliveryZone?.override;
+        if (override) {
+          await tx.auditLog.create({
+            data: {
+              restaurantId: businessId,
+              userId: staffId || null,
+              action: 'delivery.fee_override',
+              resource: 'order',
+              resourceId: created.id,
+              details: {
+                orderNumber,
+                amount: override.amount,
+                matchedFee: override.matchedFee,
+                reason: override.reason,
+              } as object,
+            },
+          });
+        }
       }
 
       // Create audit log

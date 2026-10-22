@@ -1,0 +1,1274 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument -- fake-db rows and jest mock args are untyped */
+// DeliveryService core (CX5): status moves (BE-DLV-10), reassign (BE-DLV-03),
+// cancel close, rider links, the board DTO (BE-DLV-12) and drivers
+// (BE-DLV-11), on small in-memory tables whose conditional `updateMany`
+// behaves like Postgres (only rows matching `where` change) and whose
+// `$transaction` rolls every table back when the callback throws. The tests
+// assert on the resulting rows, not on the calls the service happened to make,
+// except where the contract *is* the query (tenant scope, conditional write).
+jest.mock('src/modules/prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  DELIVERY_TRANSITIONS,
+  RIDER_LINK_GRACE_MINUTES,
+  TERMINAL_DELIVERY_STATUSES,
+} from '@ocopus/domain';
+import { sealText } from 'src/lib/crypto';
+import { DeliveryService, hashRiderToken } from './delivery.service';
+
+type Row = Record<string, any>;
+
+const MIN = 60_000;
+const HOUR = 3_600_000;
+const DAY = 86_400_000;
+
+function matches(row: Row, where: Row): boolean {
+  return Object.entries(where).every(([k, v]) => {
+    if (k === 'OR') return (v as Row[]).some((w) => matches(row, w));
+    if (v && typeof v === 'object' && !(v instanceof Date)) {
+      if ('not' in v) return v.not === null ? row[k] != null : row[k] !== v.not;
+      if ('notIn' in v) return !(v.notIn as unknown[]).includes(row[k]);
+      if ('in' in v) return (v.in as unknown[]).includes(row[k]);
+      if ('gte' in v) return row[k] != null && row[k] >= v.gte;
+    }
+    return (row[k] ?? null) === v;
+  });
+}
+
+function world(seed: { deliveries?: Row[]; drivers?: Row[]; orders?: Row[] }) {
+  const db = {
+    deliveries: seed.deliveries ?? [],
+    drivers: seed.drivers ?? [
+      {
+        id: 'd-1',
+        restaurantId: 'r-1',
+        name: 'Ravi',
+        phone: '+919811111111',
+        vehicleType: 'scooter',
+        isActive: true,
+        status: 'busy',
+      },
+      {
+        id: 'd-2',
+        restaurantId: 'r-1',
+        name: 'Sunil',
+        phone: '+919822222222',
+        vehicleType: 'motorcycle',
+        isActive: true,
+        status: 'available',
+      },
+    ],
+    orders: seed.orders ?? [
+      {
+        id: 'o-1',
+        restaurantId: 'r-1',
+        orderNumber: 'ORD-1',
+        dailyNumber: 7,
+        status: 'active',
+        orderType: 'delivery',
+        paymentStatus: 'pending',
+        balanceDue: 540,
+        createdAt: new Date('2026-10-22T10:00:00Z'),
+        // Present on the real row; must never reach the board.
+        items: [{ name: 'Paneer tikka', price: 250 }],
+        customerInfo: { name: 'Asha', phone: '+919800000001' },
+      },
+    ],
+    audits: [] as Row[],
+  };
+  const boardRow = (d: Row): Row => {
+    const order = db.orders.find((o) => o.id === d.orderId) ?? {};
+    return {
+      feeTax: 0,
+      ...d,
+      createdAt: d.createdAt ?? new Date('2026-10-22T10:00:00Z'),
+      // The fake returns the whole order row; the service must pick fields.
+      order: { ...order },
+      driver: db.drivers.find((x) => x.id === d.driverId) ?? null,
+      zone: null,
+      band: null,
+    };
+  };
+  let seq = 0;
+  const client: any = {
+    order: {
+      findFirst: jest.fn(({ where }: { where: Row }) =>
+        Promise.resolve(db.orders.find((o) => matches(o, where)) ?? null),
+      ),
+    },
+    deliveryDriver: {
+      findFirst: jest.fn(({ where }: { where: Row }) =>
+        Promise.resolve(db.drivers.find((d) => matches(d, where)) ?? null),
+      ),
+      findMany: jest.fn(({ where }: { where: Row }) =>
+        Promise.resolve(db.drivers.filter((d) => matches(d, where))),
+      ),
+      create: jest.fn(({ data }: { data: Row }) => {
+        const row = { id: `drv-${++seq}`, isActive: true, ...data };
+        db.drivers.push(row);
+        return Promise.resolve(row);
+      }),
+      update: jest.fn(({ where, data }: { where: Row; data: Row }) => {
+        const row = db.drivers.find((d) => d.id === where.id);
+        if (!row) throw new Error('P2025');
+        Object.assign(row, data);
+        return Promise.resolve(row);
+      }),
+      updateMany: jest.fn(({ where, data }: { where: Row; data: Row }) => {
+        const rows = db.drivers.filter((d) => matches(d, where));
+        rows.forEach((r) => Object.assign(r, data));
+        return Promise.resolve({ count: rows.length });
+      }),
+    },
+    auditLog: {
+      create: jest.fn(({ data }: { data: Row }) => {
+        db.audits.push(data);
+        return Promise.resolve({});
+      }),
+    },
+    delivery: {
+      findFirst: jest.fn(({ where }: { where: Row }) =>
+        Promise.resolve(
+          (() => {
+            const r = db.deliveries.find((d) => matches(d, where));
+            return r ? { ...r } : null;
+          })(),
+        ),
+      ),
+      findMany: jest.fn(({ where, take }: { where: Row; take?: number }) => {
+        const rows = db.deliveries
+          .filter((d) => matches(d, where))
+          .map(boardRow);
+        return Promise.resolve(take ? rows.slice(0, take) : rows);
+      }),
+      count: jest.fn(({ where }: { where: Row }) =>
+        Promise.resolve(db.deliveries.filter((d) => matches(d, where)).length),
+      ),
+      updateMany: jest.fn(({ where, data }: { where: Row; data: Row }) => {
+        const rows = db.deliveries.filter((d) => matches(d, where));
+        rows.forEach((r) => Object.assign(r, data));
+        return Promise.resolve({ count: rows.length });
+      }),
+    },
+    $transaction: jest.fn(async (cb: (tx: any) => Promise<unknown>) => {
+      const snap = structuredClone({
+        deliveries: db.deliveries,
+        drivers: db.drivers,
+        audits: db.audits,
+      });
+      try {
+        return await cb(client);
+      } catch (e) {
+        db.deliveries.splice(0, db.deliveries.length, ...snap.deliveries);
+        db.drivers.splice(0, db.drivers.length, ...snap.drivers);
+        db.audits.splice(0, db.audits.length, ...snap.audits);
+        throw e;
+      }
+    }),
+  };
+  const events = { emit: jest.fn() };
+  return {
+    db,
+    client,
+    events,
+    service: new DeliveryService(client, events as any),
+  };
+}
+
+const delivery = (overrides: Row = {}): Row => ({
+  id: 'del-1',
+  restaurantId: 'r-1',
+  orderId: 'o-1',
+  status: 'assigned',
+  driverId: 'd-1',
+  customerName: 'Asha',
+  customerPhone: '+919800000001',
+  customerAddress: '12 MG Road, Pune',
+  deliveryFee: 40,
+  feeTax: 0,
+  estimatedMinutes: null,
+  etaFrom: null,
+  etaTo: null,
+  trackingToken: 'track-tok',
+  riderToken: null,
+  riderTokenExpiresAt: null,
+  riderLat: null,
+  riderLng: null,
+  riderLocatedAt: null,
+  endedAt: null,
+  failedReason: null,
+  ...overrides,
+});
+
+const responseOf = (e: unknown) =>
+  (e as ConflictException).getResponse() as Record<string, any>;
+
+const PII = ['Asha', '+919800000001', '9800000001', 'MG Road'];
+const expectNoPii = (value: unknown) => {
+  const json = JSON.stringify(value);
+  for (const p of PII) expect(json).not.toContain(p);
+};
+
+// ─────────────────────────────────────────────────────────────────────────
+
+describe('updateDeliveryStatus (BE-DLV-10)', () => {
+  const statuses = Object.keys(DELIVERY_TRANSITIONS);
+  const pairs = statuses.flatMap((from) => statuses.map((to) => [from, to]));
+  const allowed = pairs.filter(([f, t]) =>
+    (DELIVERY_TRANSITIONS as Record<string, readonly string[]>)[f].includes(t),
+  );
+  const refused = pairs.filter(
+    ([f, t]) =>
+      !(DELIVERY_TRANSITIONS as Record<string, readonly string[]>)[f].includes(
+        t,
+      ),
+  );
+
+  it.each(allowed)('allows %s → %s and writes it', async (from, to) => {
+    const { db, service } = world({
+      deliveries: [
+        delivery({ status: from, driverId: from === 'pending' ? null : 'd-1' }),
+      ],
+    });
+    await service.updateDeliveryStatus('r-1', 'del-1', to);
+    expect(db.deliveries[0].status).toBe(to);
+    expect(db.audits).toHaveLength(1);
+  });
+
+  it.each(refused)(
+    'refuses %s → %s with 409 DELIVERY_INVALID_TRANSITION and writes nothing',
+    async (from, to) => {
+      const { db, client, events, service } = world({
+        deliveries: [delivery({ status: from })],
+      });
+      const before = structuredClone(db.deliveries[0]);
+      const err = await service
+        .updateDeliveryStatus('r-1', 'del-1', to)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+      expect(responseOf(err)).toMatchObject({
+        code: 'DELIVERY_INVALID_TRANSITION',
+        details: { from, to },
+      });
+      expect(db.deliveries[0]).toEqual(before);
+      expect(client.delivery.updateMany).not.toHaveBeenCalled();
+      expect(db.audits).toHaveLength(0);
+      expect(events.emit).not.toHaveBeenCalled();
+    },
+  );
+
+  it('the write is conditional on the status read: a concurrent move makes it a 409 with nothing written', async () => {
+    const { db, client, events, service } = world({
+      deliveries: [delivery({ status: 'assigned', estimatedMinutes: 20 })],
+    });
+    // The service reads 'assigned'; another request moves it before the write.
+    client.delivery.findFirst.mockImplementationOnce(
+      ({ where }: { where: Row }) => {
+        const read = { ...db.deliveries.find((d) => matches(d, where)) };
+        db.deliveries[0].status = 'failed';
+        return Promise.resolve(read);
+      },
+    );
+
+    const err = await service
+      .updateDeliveryStatus('r-1', 'del-1', 'picked_up')
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(responseOf(err)).toMatchObject({
+      code: 'DELIVERY_INVALID_TRANSITION',
+      details: { from: 'assigned', to: 'picked_up' },
+    });
+    expect(client.delivery.updateMany.mock.calls[0][0].where).toEqual({
+      id: 'del-1',
+      restaurantId: 'r-1',
+      status: 'assigned',
+    });
+    expect(db.deliveries[0].status).toBe('failed');
+    expect(db.deliveries[0].pickedUpAt).toBeUndefined();
+    expect(db.deliveries[0].etaFrom).toBeNull();
+    expect(db.drivers[0].status).toBe('busy');
+    expect(db.audits).toHaveLength(0);
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('writes one audit row per move with ids and statuses only', async () => {
+    const { db, service } = world({
+      deliveries: [delivery({ status: 'assigned' })],
+    });
+    await service.updateDeliveryStatus(
+      'r-1',
+      'del-1',
+      'picked_up',
+      undefined,
+      'u-7',
+    );
+    await service.updateDeliveryStatus(
+      'r-1',
+      'del-1',
+      'in_transit',
+      undefined,
+      'u-7',
+    );
+
+    expect(db.audits).toHaveLength(2);
+    expect(db.audits[0]).toMatchObject({
+      restaurantId: 'r-1',
+      userId: 'u-7',
+      action: 'delivery.status_changed',
+      resource: 'delivery',
+      resourceId: 'del-1',
+    });
+    expect(db.audits[0].details).toEqual({
+      orderId: 'o-1',
+      from: 'assigned',
+      to: 'picked_up',
+    });
+    expect(db.audits[1].details).toEqual({
+      orderId: 'o-1',
+      from: 'picked_up',
+      to: 'in_transit',
+    });
+    expectNoPii(db.audits);
+  });
+
+  it('failed with a reason stores it scrubbed, in the row and the audit', async () => {
+    const { db, service } = world({
+      deliveries: [delivery({ status: 'in_transit' })],
+    });
+    await service.updateDeliveryStatus(
+      'r-1',
+      'del-1',
+      'failed',
+      '  Customer not reachable on 98765 43210  ',
+    );
+    expect(db.deliveries[0].failedReason).toBe(
+      'Customer not reachable on [number]',
+    );
+    expect(db.audits[0].details).toEqual({
+      orderId: 'o-1',
+      from: 'in_transit',
+      to: 'failed',
+      reason: 'Customer not reachable on [number]',
+    });
+    expect(JSON.stringify(db.audits)).not.toContain('43210');
+  });
+
+  it('a reason is not stored on a non-failed move', async () => {
+    const { db, service } = world({
+      deliveries: [delivery({ status: 'in_transit' })],
+    });
+    await service.updateDeliveryStatus(
+      'r-1',
+      'del-1',
+      'delivered',
+      'left at door',
+    );
+    expect(db.deliveries[0].failedReason).toBeNull();
+    expect(db.audits[0].details).not.toHaveProperty('reason');
+  });
+
+  describe.each(['delivered', 'failed'])('terminal move to %s', (to) => {
+    it('stamps endedAt, clears the rider location and frees an active driver', async () => {
+      const { db, service } = world({
+        deliveries: [
+          delivery({
+            status: 'in_transit',
+            riderLat: 18.52,
+            riderLng: 73.85,
+            riderLocatedAt: new Date(),
+          }),
+        ],
+      });
+      const t0 = Date.now();
+      await service.updateDeliveryStatus('r-1', 'del-1', to);
+      const row = db.deliveries[0];
+      expect(row.endedAt).toBeInstanceOf(Date);
+      expect(row.endedAt.getTime()).toBeGreaterThanOrEqual(t0);
+      expect(row.endedAt.getTime()).toBeLessThanOrEqual(Date.now());
+      expect(row.deliveredAt).toEqual(row.endedAt);
+      expect(row.riderLat).toBeNull();
+      expect(row.riderLng).toBeNull();
+      expect(row.riderLocatedAt).toBeNull();
+      expect(db.drivers[0].status).toBe('available');
+    });
+
+    it('frees a deactivated driver as offline', async () => {
+      const { db, service } = world({
+        deliveries: [delivery({ status: 'in_transit' })],
+      });
+      db.drivers[0].isActive = false;
+      await service.updateDeliveryStatus('r-1', 'del-1', to);
+      expect(db.drivers[0].status).toBe('offline');
+    });
+
+    it('shortens a long rider link to end + grace', async () => {
+      const { db, service } = world({
+        deliveries: [
+          delivery({
+            status: 'in_transit',
+            riderToken: 'h',
+            riderTokenExpiresAt: new Date(Date.now() + 20 * HOUR),
+          }),
+        ],
+      });
+      await service.updateDeliveryStatus('r-1', 'del-1', to);
+      const row = db.deliveries[0];
+      expect(RIDER_LINK_GRACE_MINUTES).toBe(120);
+      expect(row.riderTokenExpiresAt.getTime()).toBe(
+        row.endedAt.getTime() + 120 * MIN,
+      );
+    });
+
+    it('never lengthens a rider link that expires sooner', async () => {
+      const soon = new Date(Date.now() + 30 * MIN);
+      const { db, service } = world({
+        deliveries: [
+          delivery({
+            status: 'in_transit',
+            riderToken: 'h',
+            riderTokenExpiresAt: soon,
+          }),
+        ],
+      });
+      await service.updateDeliveryStatus('r-1', 'del-1', to);
+      expect(db.deliveries[0].riderTokenExpiresAt.getTime()).toBe(
+        soon.getTime(),
+      );
+    });
+
+    it('leaves a delivery without a rider link without one', async () => {
+      const { db, service } = world({
+        deliveries: [delivery({ status: 'in_transit' })],
+      });
+      await service.updateDeliveryStatus('r-1', 'del-1', to);
+      expect(db.deliveries[0].riderTokenExpiresAt).toBeNull();
+    });
+  });
+
+  it('a non-terminal move keeps the driver busy and the rider location', async () => {
+    const at = new Date();
+    const { db, service } = world({
+      deliveries: [
+        delivery({
+          status: 'picked_up',
+          riderLat: 18.5,
+          riderLng: 73.8,
+          riderLocatedAt: at,
+        }),
+      ],
+    });
+    await service.updateDeliveryStatus('r-1', 'del-1', 'in_transit');
+    expect(db.drivers[0].status).toBe('busy');
+    expect(db.deliveries[0]).toMatchObject({
+      riderLat: 18.5,
+      riderLng: 73.8,
+      endedAt: null,
+    });
+  });
+
+  it('picked_up stamps pickedUpAt and re-estimates the arrival window from now', async () => {
+    const { db, service } = world({
+      deliveries: [delivery({ status: 'assigned', estimatedMinutes: 25 })],
+    });
+    const t0 = Date.now();
+    await service.updateDeliveryStatus('r-1', 'del-1', 'picked_up');
+    const t1 = Date.now();
+    const row = db.deliveries[0];
+    expect(row.pickedUpAt).toBeInstanceOf(Date);
+    expect(row.pickedUpAt.getTime()).toBeGreaterThanOrEqual(t0);
+    expect(row.etaFrom).toBeInstanceOf(Date);
+    expect(row.etaTo).toBeInstanceOf(Date);
+    // A 15-minute-aligned window starting no earlier than now and no later
+    // than now + 25 min.
+    expect(row.etaFrom.getTime()).toBeGreaterThan(t0);
+    expect(row.etaFrom.getTime()).toBeLessThanOrEqual(t1 + 25 * MIN);
+    expect(row.etaTo.getTime()).toBeGreaterThan(row.etaFrom.getTime());
+  });
+
+  it('picked_up without minutes on the road keeps the old window', async () => {
+    const old = new Date('2026-10-22T11:00:00Z');
+    const { db, service } = world({
+      deliveries: [
+        delivery({
+          status: 'assigned',
+          estimatedMinutes: null,
+          etaFrom: old,
+          etaTo: old,
+        }),
+      ],
+    });
+    await service.updateDeliveryStatus('r-1', 'del-1', 'picked_up');
+    expect(db.deliveries[0].pickedUpAt).toBeInstanceOf(Date);
+    expect(db.deliveries[0].etaFrom).toBe(old);
+  });
+
+  it('another business cannot move it (404, nothing written)', async () => {
+    const { db, client, events, service } = world({
+      deliveries: [delivery({ status: 'assigned' })],
+    });
+    await expect(
+      service.updateDeliveryStatus('r-2', 'del-1', 'picked_up'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(client.delivery.findFirst.mock.calls[0][0].where).toEqual({
+      id: 'del-1',
+      restaurantId: 'r-2',
+    });
+    expect(db.deliveries[0].status).toBe('assigned');
+    expect(db.audits).toHaveLength(0);
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('emits delivery.updated after the write, with ids and status only', async () => {
+    const { client, events, service } = world({
+      deliveries: [delivery({ status: 'in_transit' })],
+    });
+    await service.updateDeliveryStatus('r-1', 'del-1', 'delivered');
+    expect(events.emit).toHaveBeenCalledTimes(1);
+    const [name, payload] = events.emit.mock.calls[0];
+    expect(name).toBe('delivery.updated');
+    expect({ ...payload }).toEqual({
+      businessId: 'r-1',
+      deliveryId: 'del-1',
+      orderId: 'o-1',
+      status: 'delivered',
+      reason: 'status',
+    });
+    expectNoPii(payload);
+    expect(events.emit.mock.invocationCallOrder[0]).toBeGreaterThan(
+      client.delivery.updateMany.mock.invocationCallOrder[0],
+    );
+    expect(events.emit.mock.invocationCallOrder[0]).toBeGreaterThan(
+      client.auditLog.create.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('does not emit when the transaction fails', async () => {
+    const { db, client, events, service } = world({
+      deliveries: [delivery({ status: 'in_transit' })],
+    });
+    client.auditLog.create.mockRejectedValueOnce(new Error('db down'));
+    await expect(
+      service.updateDeliveryStatus('r-1', 'del-1', 'delivered'),
+    ).rejects.toThrow('db down');
+    // Rolled back: the status and the driver are as before.
+    expect(db.deliveries[0].status).toBe('in_transit');
+    expect(db.drivers[0].status).toBe('busy');
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+
+describe('reassignDelivery (BE-DLV-03)', () => {
+  const withRider = (overrides: Row = {}) =>
+    delivery({
+      status: 'assigned',
+      riderToken: 'old-hash',
+      riderTokenExpiresAt: new Date(Date.now() + 10 * HOUR),
+      riderLat: 18.5,
+      riderLng: 73.8,
+      riderLocatedAt: new Date(),
+      ...overrides,
+    });
+
+  it.each(['assigned', 'picked_up'])(
+    'from %s: swaps the driver, revokes the rider link and location, frees the old driver',
+    async (status) => {
+      const { db, service, events } = world({
+        deliveries: [withRider({ status })],
+      });
+      await service.reassignDelivery('r-1', 'del-1', 'd-2', undefined, 'u-1');
+      expect(db.deliveries[0]).toMatchObject({
+        status,
+        driverId: 'd-2',
+        riderToken: null,
+        riderTokenExpiresAt: null,
+        riderLat: null,
+        riderLng: null,
+        riderLocatedAt: null,
+      });
+      expect(db.drivers.find((d) => d.id === 'd-1')?.status).toBe('available');
+      expect(db.drivers.find((d) => d.id === 'd-2')?.status).toBe('busy');
+      expect(events.emit).toHaveBeenCalledWith(
+        'delivery.updated',
+        expect.objectContaining({ deliveryId: 'del-1', reason: 'reassigned' }),
+      );
+    },
+  );
+
+  it('frees a deactivated old driver as offline', async () => {
+    const { db, service } = world({ deliveries: [withRider()] });
+    db.drivers[0].isActive = false;
+    await service.reassignDelivery('r-1', 'del-1', 'd-2', undefined, null);
+    expect(db.drivers[0].status).toBe('offline');
+  });
+
+  it('writes a delivery.reassigned audit row with both drivers and a scrubbed reason', async () => {
+    const { db, service } = world({ deliveries: [withRider()] });
+    await service.reassignDelivery(
+      'r-1',
+      'del-1',
+      'd-2',
+      ' Bike broke down, ring Ravi on +91 98111 11111 ',
+      'u-1',
+    );
+    expect(db.audits).toHaveLength(1);
+    expect(db.audits[0]).toMatchObject({
+      restaurantId: 'r-1',
+      userId: 'u-1',
+      action: 'delivery.reassigned',
+      resourceId: 'del-1',
+    });
+    expect(db.audits[0].details).toEqual({
+      orderId: 'o-1',
+      fromDriverId: 'd-1',
+      toDriverId: 'd-2',
+      reason: 'Bike broke down, ring Ravi on [number]',
+    });
+    expectNoPii(db.audits);
+  });
+
+  it.each([
+    ['pending', null],
+    ['in_transit', 'd-1'],
+    ['delivered', 'd-1'],
+    ['assigned', null],
+  ])(
+    'refuses status %s / driver %s with 409 DELIVERY_NOT_REASSIGNABLE',
+    async (status, driverId) => {
+      const { db, client, service } = world({
+        deliveries: [withRider({ status, driverId })],
+      });
+      const err = await service
+        .reassignDelivery('r-1', 'del-1', 'd-2', undefined, null)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+      expect(responseOf(err).code).toBe('DELIVERY_NOT_REASSIGNABLE');
+      expect(client.$transaction).not.toHaveBeenCalled();
+      expect(db.drivers[1].status).toBe('available');
+    },
+  );
+
+  it('a busy new driver is a 409 DRIVER_BUSY and nothing changes', async () => {
+    const { db, events, service } = world({ deliveries: [withRider()] });
+    db.drivers[1].status = 'busy';
+    const before = structuredClone(db.deliveries[0]);
+
+    const err = await service
+      .reassignDelivery('r-1', 'del-1', 'd-2', 'x', 'u-1')
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(responseOf(err).code).toBe('DRIVER_BUSY');
+    expect(db.deliveries[0]).toEqual(before);
+    expect(db.drivers[0].status).toBe('busy');
+    expect(db.drivers[1].status).toBe('busy');
+    expect(db.audits).toHaveLength(0);
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('a delivery that moved meanwhile rolls back the new driver claim', async () => {
+    const { db, client, service } = world({ deliveries: [withRider()] });
+    client.delivery.findFirst.mockImplementationOnce(
+      ({ where }: { where: Row }) => {
+        const read = { ...db.deliveries.find((d) => matches(d, where)) };
+        db.deliveries[0].status = 'in_transit';
+        return Promise.resolve(read);
+      },
+    );
+    const err = await service
+      .reassignDelivery('r-1', 'del-1', 'd-2', undefined, null)
+      .catch((e: unknown) => e);
+    expect(responseOf(err).code).toBe('DELIVERY_NOT_REASSIGNABLE');
+    expect(db.deliveries[0].driverId).toBe('d-1');
+    expect(db.drivers[1].status).toBe('available');
+    expect(db.drivers[0].status).toBe('busy');
+  });
+
+  it("can't claim another business's driver", async () => {
+    const { db, service } = world({ deliveries: [withRider()] });
+    db.drivers.push({
+      id: 'd-x',
+      restaurantId: 'r-2',
+      isActive: true,
+      status: 'available',
+    });
+    const err = await service
+      .reassignDelivery('r-1', 'del-1', 'd-x', undefined, null)
+      .catch((e: unknown) => e);
+    expect(responseOf(err).code).toBe('DRIVER_BUSY');
+    expect(db.drivers.find((d) => d.id === 'd-x')?.status).toBe('available');
+    expect(db.deliveries[0].driverId).toBe('d-1');
+  });
+
+  it('another business gets a 404', async () => {
+    const { service } = world({ deliveries: [withRider()] });
+    await expect(
+      service.reassignDelivery('r-2', 'del-1', 'd-2', undefined, null),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+
+describe('closeForCancelledOrder', () => {
+  it('cancels, stamps endedAt, clears the rider location, frees the driver, emits once; idempotent', async () => {
+    const { db, events, service } = world({
+      deliveries: [
+        delivery({
+          status: 'picked_up',
+          riderLat: 18.5,
+          riderLng: 73.8,
+          riderLocatedAt: new Date(),
+          riderToken: 'h',
+          riderTokenExpiresAt: new Date(Date.now() + 20 * HOUR),
+        }),
+      ],
+    });
+
+    expect(await service.closeForCancelledOrder('r-1', 'o-1')).toBe('del-1');
+    const row = db.deliveries[0];
+    expect(row.status).toBe('cancelled');
+    expect(row.endedAt).toBeInstanceOf(Date);
+    expect(row.riderLat).toBeNull();
+    expect(row.riderLng).toBeNull();
+    expect(row.riderLocatedAt).toBeNull();
+    expect(row.riderTokenExpiresAt.getTime()).toBe(
+      row.endedAt.getTime() + 120 * MIN,
+    );
+    expect(db.drivers[0].status).toBe('available');
+    expect(events.emit).toHaveBeenCalledTimes(1);
+    expect({ ...events.emit.mock.calls[0][1] }).toEqual({
+      businessId: 'r-1',
+      deliveryId: 'del-1',
+      orderId: 'o-1',
+      status: 'cancelled',
+      reason: 'cancelled',
+    });
+
+    const endedAt = row.endedAt;
+    expect(await service.closeForCancelledOrder('r-1', 'o-1')).toBeNull();
+    expect(db.deliveries[0].endedAt).toBe(endedAt);
+    expect(events.emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a delivered delivery alone', async () => {
+    const { db, events, service } = world({
+      deliveries: [delivery({ status: 'delivered' })],
+    });
+    db.drivers[0].status = 'busy';
+    expect(await service.closeForCancelledOrder('r-1', 'o-1')).toBeNull();
+    expect(db.deliveries[0].status).toBe('delivered');
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('a pending delivery without a driver closes without touching drivers', async () => {
+    const { db, client, service } = world({
+      deliveries: [delivery({ status: 'pending', driverId: null })],
+    });
+    await service.closeForCancelledOrder('r-1', 'o-1');
+    expect(db.deliveries[0].status).toBe('cancelled');
+    expect(client.deliveryDriver.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+
+describe('issueRiderLink (plan §4.9)', () => {
+  const savedOrigin = process.env.GUEST_ORIGIN;
+  beforeAll(() => {
+    process.env.GUEST_ORIGIN = 'https://guest.example.test';
+  });
+  afterAll(() => {
+    if (savedOrigin === undefined) delete process.env.GUEST_ORIGIN;
+    else process.env.GUEST_ORIGIN = savedOrigin;
+  });
+  const now = new Date('2026-10-22T12:00:00.000Z');
+  const tokenOf = (url: string) => url.split('/r/')[1];
+
+  it.each(['assigned', 'picked_up', 'in_transit'])(
+    'for %s: returns a 22-char base64url token URL and stores only its SHA-256',
+    async (status) => {
+      const { db, service } = world({ deliveries: [delivery({ status })] });
+      const res = await service.issueRiderLink('r-1', 'del-1', 'u-1', now);
+
+      expect(res.url).toMatch(
+        /^https:\/\/guest\.example\.test\/r\/[A-Za-z0-9_-]{22}$/,
+      );
+      const token = tokenOf(res.url);
+      const stored = db.deliveries[0].riderToken;
+      expect(stored).toMatch(/^[0-9a-f]{64}$/);
+      expect(stored).toBe(hashRiderToken(token));
+      expect(stored).not.toBe(token);
+      expect(res.expiresAt).toBe(
+        new Date(now.getTime() + 24 * HOUR).toISOString(),
+      );
+      expect(db.deliveries[0].riderTokenExpiresAt.getTime()).toBe(
+        now.getTime() + 24 * HOUR,
+      );
+    },
+  );
+
+  it('a second call rotates the token (the old hash is gone)', async () => {
+    const { db, service } = world({ deliveries: [delivery()] });
+    const a = await service.issueRiderLink('r-1', 'del-1', null, now);
+    const first = db.deliveries[0].riderToken;
+    const b = await service.issueRiderLink('r-1', 'del-1', null, now);
+    expect(tokenOf(b.url)).not.toBe(tokenOf(a.url));
+    expect(db.deliveries[0].riderToken).not.toBe(first);
+    expect(db.deliveries[0].riderToken).toBe(hashRiderToken(tokenOf(b.url)));
+  });
+
+  it('writes a delivery.rider_link_issued audit row without the token or its hash', async () => {
+    const { db, events, service } = world({ deliveries: [delivery()] });
+    const res = await service.issueRiderLink('r-1', 'del-1', 'u-1', now);
+    expect(db.audits).toHaveLength(1);
+    expect(db.audits[0]).toMatchObject({
+      action: 'delivery.rider_link_issued',
+      userId: 'u-1',
+      resourceId: 'del-1',
+      details: { orderId: 'o-1' },
+    });
+    const json = JSON.stringify(db.audits);
+    expect(json).not.toContain(tokenOf(res.url));
+    expect(json).not.toContain(db.deliveries[0].riderToken);
+    expect(JSON.stringify(events.emit.mock.calls)).not.toContain(
+      tokenOf(res.url),
+    );
+  });
+
+  it.each([
+    ['pending', null],
+    ['delivered', 'd-1'],
+    ['failed', 'd-1'],
+    ['cancelled', 'd-1'],
+    ['assigned', null],
+  ])(
+    'refuses %s (driver %s) with 409 RIDER_LINK_UNAVAILABLE',
+    async (status, driverId) => {
+      const { db, events, service } = world({
+        deliveries: [delivery({ status, driverId })],
+      });
+      const err = await service
+        .issueRiderLink('r-1', 'del-1', null, now)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+      expect(responseOf(err).code).toBe('RIDER_LINK_UNAVAILABLE');
+      expect(db.deliveries[0].riderToken).toBeNull();
+      expect(db.audits).toHaveLength(0);
+      expect(events.emit).not.toHaveBeenCalled();
+    },
+  );
+
+  it('another business gets a 404', async () => {
+    const { db, service } = world({ deliveries: [delivery()] });
+    await expect(
+      service.issueRiderLink('r-2', 'del-1', null, now),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(db.deliveries[0].riderToken).toBeNull();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+
+describe('board (BE-DLV-12)', () => {
+  const now = new Date('2026-10-22T12:00:00.000Z');
+  const ORDER_KEYS = [
+    'balanceDue',
+    'createdAt',
+    'dailyNumber',
+    'id',
+    'orderNumber',
+    'orderType',
+    'paymentStatus',
+    'status',
+  ];
+
+  it('getBoard: active and recent lists, order summary only, money as strings', async () => {
+    const { client, service } = world({
+      deliveries: [
+        delivery({
+          id: 'a-1',
+          status: 'assigned',
+          deliveryFee: 40,
+          feeTax: 7.2,
+        }),
+        delivery({
+          id: 'p-1',
+          orderId: 'o-1',
+          status: 'pending',
+          driverId: null,
+        }),
+        delivery({
+          id: 'r-ok',
+          status: 'delivered',
+          endedAt: new Date(now.getTime() - 2 * HOUR),
+        }),
+        delivery({
+          id: 'r-old',
+          status: 'delivered',
+          endedAt: new Date(now.getTime() - 13 * HOUR),
+        }),
+        delivery({
+          id: 'r-legacy',
+          status: 'failed',
+          endedAt: null,
+          updatedAt: new Date(now.getTime() - HOUR),
+        }),
+        delivery({ id: 'other', restaurantId: 'r-2', status: 'assigned' }),
+      ],
+    });
+
+    const board = await service.getBoard('r-1', now);
+
+    expect(board.deliveries.map((d) => d.id).sort()).toEqual(['a-1', 'p-1']);
+    expect(board.recent.map((d) => d.id).sort()).toEqual(['r-legacy', 'r-ok']);
+
+    const a = board.deliveries.find((d) => d.id === 'a-1');
+    expect(a.deliveryFee).toBe('40.00');
+    expect(a.feeTax).toBe('7.20');
+    expect(Object.keys(a.order).sort()).toEqual(ORDER_KEYS);
+    expect(a.order).toEqual({
+      id: 'o-1',
+      orderNumber: 'ORD-1',
+      dailyNumber: 7,
+      status: 'active',
+      orderType: 'delivery',
+      paymentStatus: 'pending',
+      balanceDue: '540.00',
+      createdAt: '2026-10-22T10:00:00.000Z',
+    });
+    expect(JSON.stringify(board)).not.toContain('Paneer');
+    expect(a).not.toHaveProperty('customerInfo');
+    expect(a).not.toHaveProperty('items');
+
+    // The query itself selects only the summary, never lines or guest JSON.
+    for (const call of client.delivery.findMany.mock.calls) {
+      const args = call[0];
+      expect(args.where.restaurantId).toBe('r-1');
+      expect(Object.keys(args.select.order.select).sort()).toEqual(ORDER_KEYS);
+    }
+    const recentArgs = client.delivery.findMany.mock.calls.find(
+      (c: any[]) => c[0].take,
+    )![0];
+    expect([...recentArgs.where.status.in].sort()).toEqual(
+      [...TERMINAL_DELIVERY_STATUSES].sort(),
+    );
+    const since = new Date(now.getTime() - 12 * HOUR);
+    expect(recentArgs.where.OR).toEqual([
+      { endedAt: { gte: since } },
+      { endedAt: null, updatedAt: { gte: since } },
+    ]);
+    expect(recentArgs.take).toBe(30);
+    const activeArgs = client.delivery.findMany.mock.calls.find(
+      (c: any[]) => !c[0].take,
+    )![0];
+    expect([...activeArgs.where.status.in].sort()).toEqual([
+      'assigned',
+      'in_transit',
+      'pending',
+      'picked_up',
+    ]);
+  });
+
+  const row = (overrides: Row = {}): any => ({
+    ...delivery(),
+    deliveryFee: 40,
+    feeTax: null,
+    latitude: null,
+    longitude: null,
+    notes: null,
+    assignedAt: null,
+    pickedUpAt: null,
+    deliveredAt: null,
+    createdAt: new Date('2026-10-22T10:00:00Z'),
+    updatedAt: new Date('2026-10-22T10:00:00Z'),
+    order: {
+      id: 'o-1',
+      orderNumber: 'ORD-1',
+      dailyNumber: null,
+      status: 'active',
+      orderType: 'delivery',
+      paymentStatus: 'pending',
+      balanceDue: null,
+      createdAt: new Date('2026-10-22T10:00:00Z'),
+    },
+    driver: null,
+    zone: null,
+    band: null,
+    ...overrides,
+  });
+
+  it('toBoardItem: decimal strings even for Decimal-like and null values', () => {
+    const item = DeliveryService.toBoardItem(
+      row({
+        deliveryFee: { valueOf: () => 40.5, toString: () => '40.5' },
+        feeTax: null,
+      }),
+      now,
+    );
+    expect(item.deliveryFee).toBe('40.50');
+    expect(item.feeTax).toBe('0.00');
+    expect(item.order.balanceDue).toBe('0.00');
+    expect(item.order.dailyNumber).toBeNull();
+  });
+
+  it('toBoardItem: plain-text contact passes through', () => {
+    const item = DeliveryService.toBoardItem(row(), now);
+    expect(item.customerPhone).toBe('+919800000001');
+    expect(item.customerAddress).toBe('12 MG Road, Pune');
+  });
+
+  it('toBoardItem: an empty phone is null, a missing address is ""', () => {
+    const item = DeliveryService.toBoardItem(
+      row({ customerPhone: '', customerAddress: null }),
+      now,
+    );
+    expect(item.customerPhone).toBeNull();
+    expect(item.customerAddress).toBe('');
+  });
+
+  describe('with field encryption on', () => {
+    const saved = process.env.FIELD_ENCRYPTION_KEY;
+    beforeAll(() => {
+      process.env.FIELD_ENCRYPTION_KEY = '0123456789abcdef'.repeat(4);
+    });
+    afterAll(() => {
+      if (saved === undefined) delete process.env.FIELD_ENCRYPTION_KEY;
+      else process.env.FIELD_ENCRYPTION_KEY = saved;
+    });
+
+    it('opens sealed phone and address for staff', () => {
+      const phone = sealText('+919800000001', { untrusted: true });
+      const address = sealText('12 MG Road, Pune', { untrusted: true });
+      expect(phone).not.toContain('9800000001');
+      const item = DeliveryService.toBoardItem(
+        row({ customerPhone: phone, customerAddress: address }),
+        now,
+      );
+      expect(item.customerPhone).toBe('+919800000001');
+      expect(item.customerAddress).toBe('12 MG Road, Pune');
+    });
+
+    it('legacy plaintext still passes through', () => {
+      const item = DeliveryService.toBoardItem(row(), now);
+      expect(item.customerPhone).toBe('+919800000001');
+    });
+  });
+
+  it('toBoardItem: tracking token while under way and within 30 days of the end, null after', () => {
+    expect(
+      DeliveryService.toBoardItem(row({ status: 'in_transit' }), now)
+        .trackingToken,
+    ).toBe('track-tok');
+    const fresh = DeliveryService.toBoardItem(
+      row({ status: 'delivered', endedAt: new Date(now.getTime() - 29 * DAY) }),
+      now,
+    );
+    expect(fresh.trackingToken).toBe('track-tok');
+    expect(fresh.trackingExpiresAt).toBe(
+      new Date(now.getTime() + DAY).toISOString(),
+    );
+    const expired = DeliveryService.toBoardItem(
+      row({ status: 'delivered', endedAt: new Date(now.getTime() - 31 * DAY) }),
+      now,
+    );
+    expect(expired.trackingToken).toBeNull();
+    const exactly = DeliveryService.toBoardItem(
+      row({ status: 'failed', endedAt: new Date(now.getTime() - 30 * DAY) }),
+      now,
+    );
+    expect(exactly.trackingToken).toBeNull();
+  });
+
+  it('toBoardItem: riderLinkActive only while the link expiry is in the future', () => {
+    const live = DeliveryService.toBoardItem(
+      row({ riderTokenExpiresAt: new Date(now.getTime() + MIN) }),
+      now,
+    );
+    expect(live.riderLinkActive).toBe(true);
+    expect(live.riderLinkExpiresAt).toBe(
+      new Date(now.getTime() + MIN).toISOString(),
+    );
+    for (const exp of [now, new Date(now.getTime() - MIN), null]) {
+      const item = DeliveryService.toBoardItem(
+        row({ riderTokenExpiresAt: exp }),
+        now,
+      );
+      expect(item.riderLinkActive).toBe(false);
+      expect(item.riderLinkExpiresAt).toBeNull();
+    }
+  });
+
+  it('toBoardItem never exposes the stored rider token hash', () => {
+    const item = DeliveryService.toBoardItem(
+      row({ riderToken: 'secret-hash' }),
+      now,
+    );
+    expect(JSON.stringify(item)).not.toContain('secret-hash');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+
+describe('drivers (BE-DLV-11)', () => {
+  const savedRegion = process.env.DEFAULT_PHONE_REGION;
+  beforeAll(() => {
+    delete process.env.DEFAULT_PHONE_REGION;
+  });
+  afterAll(() => {
+    if (savedRegion !== undefined)
+      process.env.DEFAULT_PHONE_REGION = savedRegion;
+  });
+
+  it('createDriver normalises a local number to E.164 and starts available', async () => {
+    const { db, service } = world({ drivers: [] });
+    const d = await service.createDriver('r-1', {
+      name: '  Ravi  ',
+      phone: '98765 43210',
+      vehicleType: 'scooter',
+    });
+    expect(d).toMatchObject({
+      restaurantId: 'r-1',
+      name: 'Ravi',
+      phone: '+919876543210',
+      vehicleType: 'scooter',
+      status: 'available',
+    });
+    expect(db.drivers).toHaveLength(1);
+  });
+
+  it('createDriver: no vehicle is stored as null', async () => {
+    const { service } = world({ drivers: [] });
+    const d = await service.createDriver('r-1', {
+      name: 'Ravi',
+      phone: '9876543210',
+    });
+    expect(d.vehicleType).toBeNull();
+  });
+
+  it.each(['12345', 'not a phone', '987654321'])(
+    'createDriver refuses phone %p with 400 DRIVER_PHONE_INVALID',
+    async (phone) => {
+      const { db, client, service } = world({ drivers: [] });
+      const err = await service
+        .createDriver('r-1', { name: 'Ravi', phone })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect(responseOf(err).code).toBe('DRIVER_PHONE_INVALID');
+      expect(client.deliveryDriver.create).not.toHaveBeenCalled();
+      expect(db.drivers).toHaveLength(0);
+    },
+  );
+
+  it('createDriver refuses a vehicle outside VEHICLE_TYPES', async () => {
+    const { client, service } = world({ drivers: [] });
+    await expect(
+      service.createDriver('r-1', {
+        name: 'Ravi',
+        phone: '9876543210',
+        vehicleType: 'rocket',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(client.deliveryDriver.create).not.toHaveBeenCalled();
+  });
+
+  it('updateDriver ignores a status in the body', async () => {
+    const { db, client, service } = world({});
+    await service.updateDriver('r-1', 'd-2', {
+      name: 'Sunil K',
+      status: 'busy',
+    } as any);
+    expect(
+      client.deliveryDriver.update.mock.calls[0][0].data,
+    ).not.toHaveProperty('status');
+    expect(db.drivers[1]).toMatchObject({
+      name: 'Sunil K',
+      status: 'available',
+    });
+  });
+
+  it('updateDriver normalises the phone and refuses an invalid one', async () => {
+    const { db, service } = world({});
+    await service.updateDriver('r-1', 'd-2', { phone: '098765 43210' });
+    expect(db.drivers[1].phone).toBe('+919876543210');
+    const err = await service
+      .updateDriver('r-1', 'd-2', { phone: '123' })
+      .catch((e: unknown) => e);
+    expect(responseOf(err).code).toBe('DRIVER_PHONE_INVALID');
+    expect(db.drivers[1].phone).toBe('+919876543210');
+  });
+
+  it('updateDriver refuses a vehicle outside VEHICLE_TYPES', async () => {
+    const { db, service } = world({});
+    await expect(
+      service.updateDriver('r-1', 'd-2', { vehicleType: 'tank' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(db.drivers[1].vehicleType).toBe('motorcycle');
+  });
+
+  it('deactivating a driver on an active delivery keeps them busy', async () => {
+    const { db, client, service } = world({
+      deliveries: [delivery({ status: 'in_transit' })],
+    });
+    await service.updateDriver('r-1', 'd-1', { isActive: false });
+    expect(db.drivers[0]).toMatchObject({ isActive: false, status: 'busy' });
+    expect(client.delivery.count.mock.calls[0][0].where).toMatchObject({
+      restaurantId: 'r-1',
+      driverId: 'd-1',
+    });
+  });
+
+  it('deactivating a free driver sets offline; a finished delivery does not count', async () => {
+    const { db, service } = world({
+      deliveries: [delivery({ driverId: 'd-2', status: 'delivered' })],
+    });
+    await service.updateDriver('r-1', 'd-2', { isActive: false });
+    expect(db.drivers[1]).toMatchObject({ isActive: false, status: 'offline' });
+  });
+
+  it("another business's active delivery doesn't keep the driver busy", async () => {
+    const { db, service } = world({
+      deliveries: [
+        delivery({ restaurantId: 'r-2', driverId: 'd-2', status: 'assigned' }),
+      ],
+    });
+    await service.updateDriver('r-1', 'd-2', { isActive: false });
+    expect(db.drivers[1].status).toBe('offline');
+  });
+
+  it('reactivating a driver sets available', async () => {
+    const { db, service } = world({});
+    db.drivers[1].isActive = false;
+    db.drivers[1].status = 'offline';
+    await service.updateDriver('r-1', 'd-2', { isActive: true });
+    expect(db.drivers[1]).toMatchObject({
+      isActive: true,
+      status: 'available',
+    });
+  });
+
+  it('isActive unchanged leaves the status alone', async () => {
+    const { db, client, service } = world({});
+    await service.updateDriver('r-1', 'd-1', { isActive: true });
+    expect(db.drivers[0].status).toBe('busy');
+    expect(client.delivery.count).not.toHaveBeenCalled();
+  });
+
+  it("another business can't edit the driver (404)", async () => {
+    const { db, client, service } = world({});
+    await expect(
+      service.updateDriver('r-2', 'd-2', { name: 'X' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(client.deliveryDriver.update).not.toHaveBeenCalled();
+    expect(db.drivers[1].name).toBe('Sunil');
+  });
+});

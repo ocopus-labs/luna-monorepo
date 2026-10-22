@@ -104,6 +104,15 @@ export interface OrderPricing {
    * (BE-24). Added after tax; carried through every re-price.
    */
   deliveryFee?: number;
+  /**
+   * CX5 (plan §4.13): the delivery fee is taxed at the principal supply's
+   * rate. Carried through every re-price (`priceOrder` `deliveryFeeTaxed`).
+   */
+  deliveryFeeTaxed?: true;
+  /** CX5: GST on the delivery fee, inside `taxAmount`. */
+  deliveryFeeTax?: number;
+  /** CX5: the rate the delivery fee was taxed at, percent. */
+  deliveryFeeTaxRate?: number;
   total: number;
   taxBreakdown?: import('src/modules/tax/interfaces').TaxBreakdown;
   /**

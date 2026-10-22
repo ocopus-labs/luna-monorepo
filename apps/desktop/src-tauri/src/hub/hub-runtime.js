@@ -393,6 +393,7 @@
   function operatorPaysTax(context) {
     return context?.orderTaxRegime === "ecom_9_5";
   }
+  var DELIVERY_FEE_TAX_LINE_ID = "delivery-fee";
   var round2 = (n) => Math.round(n * 100) / 100;
   var SERVICE_CHARGE_ORDER_TYPES = ["dine_in"];
   function serviceChargeApplies(orderType) {
@@ -409,6 +410,24 @@
       shares[last] = round2(shares[last] + drift);
     }
     return shares;
+  }
+  function principalSupplyRate(lines, taxable) {
+    if (lines.length === 0) return null;
+    const weights = taxable.some((v) => v > 0) ? taxable : lines.map((l) => Math.max(0, l.amount));
+    const groups = /* @__PURE__ */ new Map();
+    lines.forEach((l, i) => {
+      const rate = Number(l.taxRate) || 0;
+      const g = groups.get(rate);
+      if (g) g.value += weights[i] ?? 0;
+      else groups.set(rate, { value: weights[i] ?? 0, taxCode: l.taxCode });
+    });
+    let best = null;
+    for (const [rate, g] of groups) {
+      if (!best || g.value > best.value + 1e-9 || Math.abs(g.value - best.value) <= 1e-9 && rate > best.rate) {
+        best = { rate, value: g.value, taxCode: g.taxCode };
+      }
+    }
+    return best ? { taxRate: best.rate, ...best.taxCode && { taxCode: best.taxCode } } : null;
   }
   function priceOrder(input) {
     const lines = input.lines;
@@ -439,6 +458,10 @@
       (a, i) => round2(a - discountShares[i] + chargeShares[i])
     );
     const taxableTotal = round2(discounted + serviceCharge);
+    const deliveryFee = round2(Math.max(0, Number(input.deliveryFee) || 0));
+    const feeRate = input.deliveryFeeTaxed === true && !operatorPaysTax(input.tax) ? principalSupplyRate(lines, taxable) : null;
+    const taxFee = feeRate !== null && deliveryFee > 0 && feeRate.taxRate > 0;
+    let deliveryFeeTax = 0;
     let taxAmount;
     let taxBreakdown;
     if (operatorPaysTax(input.tax)) {
@@ -451,25 +474,43 @@
         regionCode: input.tax.regionCode ?? ""
       };
       taxBreakdown = calculateTaxForOrder(
-        lines.map((l, i) => ({
-          id: l.id,
-          name: l.name,
-          taxCode: l.taxCode,
-          customTaxRate: l.taxRate,
-          taxableValue: taxable[i]
-        })),
+        [
+          ...lines.map((l, i) => ({
+            id: l.id,
+            name: l.name,
+            taxCode: l.taxCode,
+            customTaxRate: l.taxRate,
+            taxableValue: taxable[i]
+          })),
+          ...taxFee ? [
+            {
+              id: DELIVERY_FEE_TAX_LINE_ID,
+              name: "Delivery charge",
+              taxCode: feeRate.taxCode,
+              customTaxRate: feeRate.taxRate,
+              taxableValue: deliveryFee
+            }
+          ] : []
+        ],
         settings,
         input.tax.placeOfSupply
       );
       taxAmount = round2(taxBreakdown.totalTax);
+      if (taxFee) {
+        const line = taxBreakdown.items.find(
+          (i) => i.itemId === DELIVERY_FEE_TAX_LINE_ID
+        );
+        deliveryFeeTax = round2(line?.totalTax ?? 0);
+      }
     } else {
+      if (taxFee) deliveryFeeTax = round2(deliveryFee * feeRate.taxRate / 100);
       taxAmount = round2(
-        lines.reduce((s, l, i) => s + taxable[i] * (l.taxRate || 0) / 100, 0)
+        lines.reduce((s, l, i) => s + taxable[i] * (l.taxRate || 0) / 100, 0) + deliveryFeeTax
       );
     }
-    const deliveryFee = round2(Math.max(0, Number(input.deliveryFee) || 0));
     const total = round2(Math.max(0, taxableTotal + taxAmount) + deliveryFee);
-    const taxRate = taxableTotal > 0 ? Math.round(taxAmount / taxableTotal * 1e4) / 100 : 0;
+    const taxedBase = taxableTotal + (taxFee ? deliveryFee : 0);
+    const taxRate = taxedBase > 0 ? Math.round(taxAmount / taxedBase * 1e4) / 100 : 0;
     return {
       subtotal,
       ...input.discount && {
@@ -485,7 +526,12 @@
       ...deliveryFee > 0 && { deliveryFee },
       total,
       ...taxBreakdown && { taxBreakdown },
-      taxContext: input.tax
+      taxContext: input.tax,
+      ...input.deliveryFeeTaxed === true && {
+        deliveryFeeTaxed: true,
+        deliveryFeeTax,
+        deliveryFeeTaxRate: taxFee ? feeRate.taxRate : 0
+      }
     };
   }
   function lineTaxInfo(context, menuItem, defaults) {
@@ -743,6 +789,8 @@
       // what it was priced with.
       ...order.source !== "server" && { orderType: order.orderType },
       ...prior && "deliveryFee" in prior && typeof prior.deliveryFee === "number" ? { deliveryFee: prior.deliveryFee } : {},
+      // CX5: a taxed delivery fee stays taxed, as the server's re-price does.
+      ...prior?.deliveryFeeTaxed === true && { deliveryFeeTaxed: true },
       tax: prior?.taxContext ?? ctx.tax
     });
     return settle({ ...order, pricing });
@@ -1094,6 +1142,10 @@
       taxRate: num(p.taxRate),
       taxAmount: num(p.taxAmount),
       ...typeof p.deliveryFee === "number" && p.deliveryFee > 0 && { deliveryFee: p.deliveryFee },
+      // CX5: GST on the delivery fee (plan §4.13), so a re-price keeps it.
+      ...p.deliveryFeeTaxed === true && { deliveryFeeTaxed: true },
+      ...typeof p.deliveryFeeTax === "number" && { deliveryFeeTax: p.deliveryFeeTax },
+      ...typeof p.deliveryFeeTaxRate === "number" && { deliveryFeeTaxRate: p.deliveryFeeTaxRate },
       total: num(p.total),
       taxContext
     };
@@ -1300,7 +1352,14 @@
       const fresh = payloadLines(p).filter((i) => i.id && !known.has(i.id));
       const items = [...order.items, ...fresh];
       const live = items.filter((i) => i.status !== "cancelled");
-      const pricing = priceOrder({ lines: toPricingLines(live), tax: order.pricing?.taxContext ?? tax });
+      const prior = order.pricing;
+      const pricing = priceOrder({
+        lines: toPricingLines(live),
+        // The delivery fee (and its GST, CX5) the order was priced with.
+        ...typeof prior?.deliveryFee === "number" && prior.deliveryFee > 0 && { deliveryFee: prior.deliveryFee },
+        ...prior?.deliveryFeeTaxed === true && { deliveryFeeTaxed: true },
+        tax: prior?.taxContext ?? tax
+      });
       const balanceDue = round23(Math.max(0, pricing.total - order.amountPaid));
       return {
         ...state,

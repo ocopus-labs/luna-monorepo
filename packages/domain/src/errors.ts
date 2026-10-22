@@ -1127,6 +1127,96 @@ export const ERROR_CODES = {
     description:
       "The delivery for this order already has a driver (or has moved past pending); refresh the board.",
   },
+  DELIVERY_INVALID_TRANSITION: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "The delivery isn't in a status that allows this move (it changed meanwhile, or the move isn't in DELIVERY_TRANSITIONS). `details {from, to}`; refresh the board.",
+  },
+  DELIVERY_NOT_REASSIGNABLE: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "Only an assigned or picked-up delivery can be given to another driver (BE-DLV-03).",
+  },
+  DRIVER_BUSY: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "The chosen driver is on another delivery or inactive; refetch the available drivers.",
+  },
+  DRIVER_PHONE_INVALID: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "The driver's phone isn't a valid number (stored as E.164, default region IN; BE-DLV-11).",
+  },
+  DELIVERY_ZONE_INVALID_POLYGON: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "A zone outline needs 3–200 `[lat, lng]` points in range and must not cross itself (BE-DLV-04). `details.problem`.",
+  },
+  DELIVERY_ZONE_OVERLAP: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "The zone overlaps another active zone (touching edges are allowed; BE-DLV-05). `details {zoneId, zoneName}`.",
+  },
+  DELIVERY_BANDS_INVALID: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "Distance bands: at most 6, each reaching more than 0 and at most 50 km, each farther than the one before. `details.problem`.",
+  },
+  DELIVERY_OUTLET_PIN_REQUIRED: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "Distance bands are measured from the business's map pin; set the address pin in Settings first.",
+  },
+  DELIVERY_CLOSED: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "Outside the business's delivery hours (Settings › Online store › Delivery). `details.nextOpenAt` when known; pickup may still be open.",
+  },
+  DELIVERY_FEE_OVERRIDE_FORBIDDEN: {
+    httpStatus: 403,
+    area: "orders",
+    description:
+      "Only a manager or owner can override the delivery fee on a till order (BE-DLV-07).",
+  },
+  RIDER_LINK_UNAVAILABLE: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "A rider link is only issued for a delivery with a driver that hasn't ended.",
+  },
+  COD_NOT_AVAILABLE: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "Pay on delivery / pickup is switched off for this order type (Settings › Online store › Delivery).",
+  },
+  COD_ABOVE_CAP: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "The delivery order total is above the business's cash-on-delivery cap. `details.codCap`.",
+  },
+  COD_NEEDS_VERIFIED_PHONE: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "Cash on delivery needs a signed-in account whose verified phone is the checkout phone.",
+  },
+  COD_FIRST_ORDER_PREPAID: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "The business asks a guest's first delivery order to be paid online.",
+  },
 
   // ── Tables, reservations and waitlist (PRD 05) ───────────────────────
   RESERVATION_INVALID_TRANSITION: {

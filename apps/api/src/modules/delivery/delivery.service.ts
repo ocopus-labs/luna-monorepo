@@ -1,3 +1,4 @@
+import * as crypto from 'crypto';
 import {
   GoneException,
   Injectable,
@@ -5,66 +6,139 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  ACTIVE_DELIVERY_STATUSES,
+  DELIVERY_RECENT_HOURS,
+  DELIVERY_TRACKING_TTL_DAYS,
+  REASSIGNABLE_DELIVERY_STATUSES,
+  RIDER_LINK_GRACE_MINUTES,
+  RIDER_LINK_MAX_HOURS,
+  TERMINAL_DELIVERY_STATUSES,
+  VEHICLE_TYPES,
+  canMoveDelivery,
+  normalizeDriverPhone,
+  isTerminalDeliveryStatus,
+  type DeliveryUpdateReason,
+} from '@ocopus/domain';
 import { assertBusinessPubliclyUsable } from 'src/lib/common';
+import { guestOrigin } from 'src/lib/common/utils/frontend-url.util';
+import { scrubContactDetails } from 'src/lib/common/utils/audit-redaction.util';
+import { emitDeliveryUpdated } from 'src/lib/events/delivery.events';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateDriverDto, UpdateDriverDto } from './dto';
+import type {
+  DeliveryBoardItemDto,
+  DeliveryBoardResponseDto,
+} from './dto/delivery-board.dto';
 import {
   createPendingDelivery,
   formatDeliveryAddress,
+  initialEtaWindow,
 } from './delivery-record';
-import { openContact, openText, presentOrderContact } from 'src/lib/crypto';
+import { openContact, openText } from 'src/lib/crypto';
+import {
+  guestRiderLocation,
+  hashRiderToken,
+  trackingExpiresAt,
+} from './delivery-tracking-rules';
 
-const VALID_TRANSITIONS: Record<string, string[]> = {
-  pending: ['assigned'],
-  assigned: ['picked_up', 'failed'],
-  picked_up: ['in_transit', 'failed'],
-  in_transit: ['delivered', 'failed'],
-};
+export { guestRiderLocation, hashRiderToken, trackingExpiresAt };
 
-const TERMINAL_STATUSES = ['delivered', 'failed', 'cancelled'];
+const TERMINAL_STATUSES: string[] = [...TERMINAL_DELIVERY_STATUSES];
 
-/**
- * Days a public delivery link keeps answering after the delivery ended, the
- * same window as the order tracker that links to it (BE-PUB-08).
- */
-export const DELIVERY_TRACKING_TTL_DAYS = 30;
+// Days a public delivery link keeps answering after the delivery ended (the
+// same window as the order tracker that links to it, BE-PUB-08).
+export { DELIVERY_TRACKING_TTL_DAYS };
 
 /** The rider's number shows only while the delivery is under way. */
 const RIDER_CONTACT_STATUSES = ['assigned', 'picked_up', 'in_transit'];
 
-/**
- * A delivery as the board and the rider see it (compliance PR-2): the guest's
- * phone and address decrypted, the included order's contact masked.
- */
-function presentDelivery<T>(delivery: T): T {
-  if (!delivery || typeof delivery !== 'object') return delivery;
-  const d = delivery as Record<string, unknown>;
+/** How many finished deliveries the board's "Done" column carries. */
+const RECENT_LIMIT = 30;
+
+/** The columns a delivery's end writes (BE-DLV-08, plan §14.2). */
+function endColumns(
+  now: Date,
+  riderTokenExpiresAt: Date | null | undefined,
+): Record<string, unknown> {
+  const grace = new Date(now.getTime() + RIDER_LINK_GRACE_MINUTES * 60_000);
   return {
-    ...d,
-    ...(typeof d.customerPhone === 'string' && {
-      customerPhone: openText(d.customerPhone),
+    endedAt: now,
+    // The rider's location is theirs: cleared the moment it ends.
+    riderLat: null,
+    riderLng: null,
+    riderLocatedAt: null,
+    // A rider link keeps working a short while after the end, never longer.
+    ...(riderTokenExpiresAt && {
+      riderTokenExpiresAt:
+        riderTokenExpiresAt < grace ? riderTokenExpiresAt : grace,
     }),
-    ...(typeof d.customerAddress === 'string' && {
-      customerAddress: openText(d.customerAddress),
-    }),
-    ...(d.order != null && { order: presentOrderContact(d.order) }),
-  } as T;
+  };
 }
+
+type BoardRow = Awaited<ReturnType<DeliveryService['boardRows']>>[number];
 
 @Injectable()
 export class DeliveryService {
   private readonly logger = new Logger(DeliveryService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private readonly events?: EventEmitter2,
+  ) {}
+
+  private emit(
+    businessId: string,
+    deliveryId: string | null,
+    orderId: string,
+    status: string | null,
+    reason: DeliveryUpdateReason,
+  ) {
+    emitDeliveryUpdated(this.events, businessId, {
+      deliveryId,
+      orderId,
+      status,
+      reason,
+    });
+  }
+
+  // ==================== Drivers (BE-DLV-11) ====================
+
+  private static vehicle(value: string | null | undefined): string | null {
+    if (value == null || value === '') return null;
+    if (!(VEHICLE_TYPES as readonly string[]).includes(value)) {
+      throw new BadRequestException(
+        `vehicleType must be one of: ${VEHICLE_TYPES.join(', ')}`,
+      );
+    }
+    return value;
+  }
+
+  private static driverPhone(input: string): string {
+    // A rider's mobile (the web's form uses the same rule): Indian local
+    // input becomes +91…, an international number keeps its code.
+    const phone = normalizeDriverPhone(input);
+    if (!phone) {
+      throw new BadRequestException({
+        code: 'DRIVER_PHONE_INVALID',
+        message: 'Enter the driver’s mobile number.',
+      });
+    }
+    return phone;
+  }
 
   async createDriver(businessId: string, dto: CreateDriverDto) {
     const driver = await this.prisma.deliveryDriver.create({
       data: {
         restaurantId: businessId,
-        name: dto.name,
-        phone: dto.phone,
-        vehicleType: dto.vehicleType,
+        name: dto.name.trim(),
+        phone: DeliveryService.driverPhone(dto.phone),
+        vehicleType: DeliveryService.vehicle(dto.vehicleType),
+        // D3: availability is server-derived; a new driver is free.
+        status: 'available',
       },
     });
 
@@ -72,6 +146,11 @@ export class DeliveryService {
     return driver;
   }
 
+  /**
+   * Edit a driver. Availability is never set by the client (D3): active and
+   * free → available, on a delivery → busy (a deactivated busy driver keeps
+   * their delivery), inactive → offline.
+   */
   async updateDriver(
     businessId: string,
     driverId: string,
@@ -85,14 +164,30 @@ export class DeliveryService {
       throw new NotFoundException('Driver not found');
     }
 
+    let status: string | undefined;
+    if (dto.isActive !== undefined && dto.isActive !== driver.isActive) {
+      const onDelivery = await this.prisma.delivery.count({
+        where: {
+          restaurantId: businessId,
+          driverId,
+          status: { in: [...ACTIVE_DELIVERY_STATUSES] },
+        },
+      });
+      status = onDelivery > 0 ? 'busy' : dto.isActive ? 'available' : 'offline';
+    }
+
     const updated = await this.prisma.deliveryDriver.update({
       where: { id: driverId },
       data: {
-        ...(dto.name !== undefined && { name: dto.name }),
-        ...(dto.phone !== undefined && { phone: dto.phone }),
-        ...(dto.vehicleType !== undefined && { vehicleType: dto.vehicleType }),
-        ...(dto.status !== undefined && { status: dto.status }),
+        ...(dto.name !== undefined && { name: dto.name.trim() }),
+        ...(dto.phone !== undefined && {
+          phone: DeliveryService.driverPhone(dto.phone),
+        }),
+        ...(dto.vehicleType !== undefined && {
+          vehicleType: DeliveryService.vehicle(dto.vehicleType),
+        }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+        ...(status && { status }),
       },
     });
 
@@ -100,16 +195,58 @@ export class DeliveryService {
   }
 
   async getDrivers(businessId: string, status?: string) {
-    const where: Record<string, unknown> = { restaurantId: businessId };
-    if (status) {
-      where.status = status;
-    }
-
     return this.prisma.deliveryDriver.findMany({
-      where,
+      where: { restaurantId: businessId, ...(status && { status }) },
       orderBy: { createdAt: 'desc' },
     });
   }
+
+  /**
+   * Free a driver once their delivery is over: available when still active,
+   * offline when deactivated meanwhile.
+   */
+  private static async freeDriver(
+    tx: Pick<PrismaService, 'deliveryDriver'>,
+    businessId: string,
+    driverId: string,
+  ) {
+    await tx.deliveryDriver.updateMany({
+      where: { id: driverId, restaurantId: businessId, isActive: true },
+      data: { status: 'available' },
+    });
+    await tx.deliveryDriver.updateMany({
+      where: { id: driverId, restaurantId: businessId, isActive: false },
+      data: { status: 'offline' },
+    });
+  }
+
+  /**
+   * Claim a driver for a delivery: only one claim can flip an active, free
+   * driver to busy (the conditional update is the lock).
+   */
+  private static async claimDriver(
+    tx: Pick<PrismaService, 'deliveryDriver'>,
+    businessId: string,
+    driverId: string,
+  ) {
+    const claimed = await tx.deliveryDriver.updateMany({
+      where: {
+        id: driverId,
+        restaurantId: businessId,
+        isActive: true,
+        status: { not: 'busy' },
+      },
+      data: { status: 'busy' },
+    });
+    if (claimed.count !== 1) {
+      throw new ConflictException({
+        code: 'DRIVER_BUSY',
+        message: 'This driver is on another delivery. Choose someone else.',
+      });
+    }
+  }
+
+  // ==================== Assign / reassign ====================
 
   /**
    * Assign a driver to an order's delivery (BE-14).
@@ -118,9 +255,15 @@ export class DeliveryService {
    * BE-DLV-01) instead of inserting another. An order placed before that
    * existed gets its row here, filled from the order. Only a `pending`
    * delivery can be assigned; the conditional updates make two concurrent
-   * assigns of the same order, or of the same driver, resolve to one winner.
+   * assigns of the same order, or of the same driver, resolve to one winner
+   * (the loser's transaction rolls back, so its driver stays free).
    */
-  async assignDelivery(businessId: string, orderId: string, driverId: string) {
+  async assignDelivery(
+    businessId: string,
+    orderId: string,
+    driverId: string,
+    actorId: string | null = null,
+  ) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, restaurantId: businessId },
     });
@@ -141,30 +284,21 @@ export class DeliveryService {
     }
 
     if (driver.status === 'busy') {
-      throw new BadRequestException('Driver is currently busy');
+      throw new ConflictException({
+        code: 'DRIVER_BUSY',
+        message: 'This driver is on another delivery. Choose someone else.',
+      });
     }
 
-    const delivery = await this.prisma.$transaction(async (tx) => {
-      // Claim the driver first: only one assign can flip them to busy.
-      const claimed = await tx.deliveryDriver.updateMany({
-        where: {
-          id: driverId,
-          restaurantId: businessId,
-          isActive: true,
-          status: { not: 'busy' },
-        },
-        data: { status: 'busy' },
-      });
-      if (claimed.count !== 1) {
-        throw new BadRequestException('Driver is currently busy');
-      }
+    const deliveryId = await this.prisma.$transaction(async (tx) => {
+      await DeliveryService.claimDriver(tx, businessId, driverId);
 
       const existing = await tx.delivery.findFirst({
         where: { orderId, restaurantId: businessId },
         select: { id: true, status: true },
       });
 
-      let deliveryId: string;
+      let id: string;
       if (!existing) {
         // An order from before deliveries were created with the order.
         // Sealed copies (compliance PR-2): open, then createPendingDelivery
@@ -174,7 +308,10 @@ export class DeliveryService {
           phone?: string;
           address?: Parameters<typeof formatDeliveryAddress>[0];
         };
-        const pricing = (order.pricing ?? {}) as { deliveryFee?: number };
+        const pricing = (order.pricing ?? {}) as {
+          deliveryFee?: number;
+          deliveryFeeTax?: number;
+        };
         const row = await createPendingDelivery(tx, {
           restaurantId: businessId,
           orderId,
@@ -184,15 +321,16 @@ export class DeliveryService {
             openText(order.deliveryAddress) ||
             formatDeliveryAddress(info.address),
           deliveryFee: Number(pricing.deliveryFee ?? 0),
+          feeTax: Number(pricing.deliveryFeeTax ?? 0),
           notes: order.deliveryNotes,
         });
-        deliveryId = row.id;
+        id = row.id;
       } else {
-        deliveryId = existing.id;
+        id = existing.id;
       }
 
       const assigned = await tx.delivery.updateMany({
-        where: { id: deliveryId, restaurantId: businessId, status: 'pending' },
+        where: { id, restaurantId: businessId, status: 'pending' },
         data: { driverId, status: 'assigned', assignedAt: new Date() },
       });
       if (assigned.count !== 1) {
@@ -203,17 +341,117 @@ export class DeliveryService {
         });
       }
 
-      return tx.delivery.findFirst({
-        where: { id: deliveryId, restaurantId: businessId },
-        include: { driver: true, order: true },
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId: actorId,
+          action: 'delivery.assigned',
+          resource: 'delivery',
+          resourceId: id,
+          details: { orderId, driverId } as object,
+        },
       });
+      return id;
     });
 
     this.logger.log(
-      `Delivery assigned: order=${orderId} driver=${driverId} delivery=${delivery?.id}`,
+      `Delivery assigned: order=${orderId} driver=${driverId} delivery=${deliveryId}`,
     );
+    this.emit(businessId, deliveryId, orderId, 'assigned', 'assigned');
+    return this.boardItem(businessId, deliveryId);
+  }
 
-    return presentDelivery(delivery);
+  /**
+   * Give an assigned or picked-up delivery to another driver (BE-DLV-03,
+   * Q60). One transaction: claim the new driver (conditional), swap the row
+   * only if it still has the old driver and a reassignable status, free the
+   * old driver, revoke the old rider link and its shared location, and write
+   * an audit row with the actor.
+   */
+  async reassignDelivery(
+    businessId: string,
+    deliveryId: string,
+    driverId: string,
+    reason: string | undefined,
+    actorId: string | null,
+  ) {
+    const delivery = await this.prisma.delivery.findFirst({
+      where: { id: deliveryId, restaurantId: businessId },
+      select: { id: true, orderId: true, status: true, driverId: true },
+    });
+    if (!delivery) throw new NotFoundException('Delivery not found');
+    if (
+      !(REASSIGNABLE_DELIVERY_STATUSES as readonly string[]).includes(
+        delivery.status,
+      ) ||
+      !delivery.driverId
+    ) {
+      throw new ConflictException({
+        code: 'DELIVERY_NOT_REASSIGNABLE',
+        message:
+          'Only a delivery with a driver that hasn’t left yet or is picked up can be reassigned.',
+      });
+    }
+    if (delivery.driverId === driverId) {
+      throw new BadRequestException('This driver already has the delivery.');
+    }
+    const oldDriverId = delivery.driverId;
+
+    await this.prisma.$transaction(async (tx) => {
+      await DeliveryService.claimDriver(tx, businessId, driverId);
+      const swapped = await tx.delivery.updateMany({
+        where: {
+          id: deliveryId,
+          restaurantId: businessId,
+          driverId: oldDriverId,
+          status: { in: [...REASSIGNABLE_DELIVERY_STATUSES] },
+        },
+        data: {
+          driverId,
+          assignedAt: new Date(),
+          // The old rider's link and location go with them.
+          riderToken: null,
+          riderTokenExpiresAt: null,
+          riderLat: null,
+          riderLng: null,
+          riderLocatedAt: null,
+        },
+      });
+      if (swapped.count !== 1) {
+        throw new ConflictException({
+          code: 'DELIVERY_NOT_REASSIGNABLE',
+          message:
+            'This delivery changed meanwhile. Refresh the board to see its current state.',
+        });
+      }
+      await DeliveryService.freeDriver(tx, businessId, oldDriverId);
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId: actorId,
+          action: 'delivery.reassigned',
+          resource: 'delivery',
+          resourceId: deliveryId,
+          details: {
+            orderId: delivery.orderId,
+            fromDriverId: oldDriverId,
+            toDriverId: driverId,
+            ...(reason?.trim() && {
+              reason: scrubContactDetails(reason.trim()),
+            }),
+          } as object,
+        },
+      });
+    });
+
+    this.emit(
+      businessId,
+      deliveryId,
+      delivery.orderId,
+      delivery.status,
+      'reassigned',
+    );
+    return this.boardItem(businessId, deliveryId);
   }
 
   /**
@@ -228,108 +466,376 @@ export class DeliveryService {
         restaurantId: businessId,
         status: { notIn: TERMINAL_STATUSES },
       },
-      select: { id: true, driverId: true },
+      select: { id: true, driverId: true, riderTokenExpiresAt: true },
     });
     if (!delivery) return null;
 
-    await this.prisma.$transaction(async (tx) => {
-      const closed = await tx.delivery.updateMany({
+    const now = new Date();
+    const closed = await this.prisma.$transaction(async (tx) => {
+      const res = await tx.delivery.updateMany({
         where: {
           id: delivery.id,
           restaurantId: businessId,
           status: { notIn: TERMINAL_STATUSES },
         },
-        data: { status: 'cancelled' },
+        data: {
+          status: 'cancelled',
+          ...endColumns(now, delivery.riderTokenExpiresAt),
+        },
       });
-      if (closed.count === 1 && delivery.driverId) {
-        await tx.deliveryDriver.updateMany({
-          where: { id: delivery.driverId, restaurantId: businessId },
-          data: { status: 'available' },
-        });
+      if (res.count === 1 && delivery.driverId) {
+        await DeliveryService.freeDriver(tx, businessId, delivery.driverId);
       }
+      return res.count === 1;
     });
-    this.logger.log(
-      `Delivery ${delivery.id} closed: order ${orderId} cancelled`,
-    );
+    if (closed) {
+      this.logger.log(
+        `Delivery ${delivery.id} closed: order ${orderId} cancelled`,
+      );
+      this.emit(businessId, delivery.id, orderId, 'cancelled', 'cancelled');
+    }
     return delivery.id;
   }
 
+  /**
+   * Move a delivery along `DELIVERY_TRANSITIONS` (BE-DLV-10). The write is
+   * conditional on the status read, inside a transaction that also frees the
+   * driver at the end and writes an audit row; a concurrent move makes this
+   * one a 409 instead of overwriting it. The end stamps `endedAt` (tracking
+   * expiry), clears the rider's location and starts the rider link's grace
+   * period. At pick-up the arrival window is re-estimated from now.
+   */
   async updateDeliveryStatus(
     businessId: string,
     deliveryId: string,
     status: string,
+    reason?: string,
+    actorId: string | null = null,
   ) {
     const delivery = await this.prisma.delivery.findFirst({
       where: { id: deliveryId, restaurantId: businessId },
+      select: {
+        id: true,
+        orderId: true,
+        status: true,
+        driverId: true,
+        estimatedMinutes: true,
+        riderTokenExpiresAt: true,
+      },
     });
 
     if (!delivery) {
       throw new NotFoundException('Delivery not found');
     }
 
-    const allowedNext = VALID_TRANSITIONS[delivery.status];
-    if (!allowedNext || !allowedNext.includes(status)) {
-      throw new BadRequestException(
-        `Cannot transition from '${delivery.status}' to '${status}'. Allowed: ${allowedNext?.join(', ') || 'none'}`,
-      );
-    }
-
-    const timestamps: Record<string, Date> = {};
-    if (status === 'picked_up') {
-      timestamps.pickedUpAt = new Date();
-    } else if (status === 'delivered' || status === 'failed') {
-      timestamps.deliveredAt = new Date();
-    }
-
-    const updated = await this.prisma.delivery.update({
-      where: { id: deliveryId },
-      data: {
-        status,
-        ...timestamps,
-      },
-      include: {
-        driver: true,
-        order: true,
-      },
-    });
-
-    // Free up driver when delivery reaches a terminal status
-    if (TERMINAL_STATUSES.includes(status) && updated.driverId) {
-      await this.prisma.deliveryDriver.update({
-        where: { id: updated.driverId },
-        data: { status: 'available' },
+    if (!canMoveDelivery(delivery.status, status)) {
+      throw new ConflictException({
+        code: 'DELIVERY_INVALID_TRANSITION',
+        message: `This delivery can’t move from ${delivery.status.replace('_', ' ')} to ${status.replace('_', ' ')}. Refresh the board.`,
+        details: { from: delivery.status, to: status },
       });
     }
 
-    this.logger.log(`Delivery ${deliveryId} status updated to '${status}'`);
+    const now = new Date();
+    const data: Record<string, unknown> = { status };
+    if (status === 'picked_up') {
+      data.pickedUpAt = now;
+      const eta = initialEtaWindow(now, 0, delivery.estimatedMinutes);
+      if (eta) {
+        data.etaFrom = eta.from;
+        data.etaTo = eta.to;
+      }
+    }
+    if (status === 'delivered' || status === 'failed') {
+      data.deliveredAt = now;
+      Object.assign(data, endColumns(now, delivery.riderTokenExpiresAt));
+    }
+    if (status === 'failed' && reason?.trim()) {
+      data.failedReason = scrubContactDetails(reason.trim(), 200);
+    }
 
-    return presentDelivery(updated);
+    await this.prisma.$transaction(async (tx) => {
+      const moved = await tx.delivery.updateMany({
+        where: {
+          id: deliveryId,
+          restaurantId: businessId,
+          status: delivery.status,
+        },
+        data,
+      });
+      if (moved.count !== 1) {
+        throw new ConflictException({
+          code: 'DELIVERY_INVALID_TRANSITION',
+          message: 'This delivery changed meanwhile. Refresh the board.',
+          details: { from: delivery.status, to: status },
+        });
+      }
+      if (isTerminalDeliveryStatus(status) && delivery.driverId) {
+        await DeliveryService.freeDriver(tx, businessId, delivery.driverId);
+      }
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId: actorId,
+          action: 'delivery.status_changed',
+          resource: 'delivery',
+          resourceId: deliveryId,
+          details: {
+            orderId: delivery.orderId,
+            from: delivery.status,
+            to: status,
+            ...(data.failedReason ? { reason: data.failedReason } : {}),
+          } as object,
+        },
+      });
+    });
+
+    this.logger.log(`Delivery ${deliveryId} status updated to '${status}'`);
+    this.emit(businessId, deliveryId, delivery.orderId, status, 'status');
+    return this.boardItem(businessId, deliveryId);
   }
 
-  async getActiveDeliveries(businessId: string) {
-    const rows = await this.prisma.delivery.findMany({
-      where: {
-        restaurantId: businessId,
-        status: { notIn: TERMINAL_STATUSES },
-      },
-      include: {
-        driver: true,
-        order: true,
-        zone: true,
+  // ==================== Rider link (plan §4.9) ====================
+
+  /**
+   * Issue (or rotate) the rider link for a delivery with a driver that
+   * hasn't ended (plan §12.3). 128 random bits; only the SHA-256 is stored,
+   * so the URL is shown once and a new share rotates it (the old link stops
+   * working). Valid at most {@link RIDER_LINK_MAX_HOURS} h, and only
+   * {@link RIDER_LINK_GRACE_MINUTES} min after the delivery ends.
+   */
+  async issueRiderLink(
+    businessId: string,
+    deliveryId: string,
+    actorId: string | null,
+    now: Date = new Date(),
+  ): Promise<{ url: string; expiresAt: string }> {
+    const token = crypto.randomBytes(16).toString('base64url');
+    const expiresAt = new Date(
+      now.getTime() + RIDER_LINK_MAX_HOURS * 3_600_000,
+    );
+    const row = await this.prisma.delivery.findFirst({
+      where: { id: deliveryId, restaurantId: businessId },
+      select: { id: true, orderId: true },
+    });
+    if (!row) throw new NotFoundException('Delivery not found');
+    const issued = await this.prisma.$transaction(async (tx) => {
+      const res = await tx.delivery.updateMany({
+        where: {
+          id: deliveryId,
+          restaurantId: businessId,
+          driverId: { not: null },
+          status: { in: ['assigned', 'picked_up', 'in_transit'] },
+        },
+        data: {
+          riderToken: hashRiderToken(token),
+          riderTokenExpiresAt: expiresAt,
+        },
+      });
+      if (res.count !== 1) return false;
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId: actorId,
+          action: 'delivery.rider_link_issued',
+          resource: 'delivery',
+          resourceId: deliveryId,
+          details: { orderId: row.orderId } as object,
+        },
+      });
+      return true;
+    });
+    if (!issued) {
+      throw new ConflictException({
+        code: 'RIDER_LINK_UNAVAILABLE',
+        message:
+          'A rider link needs a delivery with a driver that hasn’t finished.',
+      });
+    }
+    this.emit(businessId, deliveryId, row.orderId, null, 'rider_link');
+    return {
+      url: `${guestOrigin()}/r/${token}`,
+      expiresAt: expiresAt.toISOString(),
+    };
+  }
+
+  // ==================== Board (BE-DLV-12) ====================
+
+  private boardRows(
+    businessId: string,
+    where: Record<string, unknown>,
+    take?: number,
+  ) {
+    return this.prisma.delivery.findMany({
+      where: { restaurantId: businessId, ...where },
+      select: {
+        id: true,
+        orderId: true,
+        status: true,
+        customerName: true,
+        customerPhone: true,
+        customerAddress: true,
+        latitude: true,
+        longitude: true,
+        deliveryFee: true,
+        feeTax: true,
+        estimatedMinutes: true,
+        etaFrom: true,
+        etaTo: true,
+        notes: true,
+        trackingToken: true,
+        assignedAt: true,
+        pickedUpAt: true,
+        deliveredAt: true,
+        endedAt: true,
+        failedReason: true,
+        createdAt: true,
+        updatedAt: true,
+        riderTokenExpiresAt: true,
+        riderLat: true,
+        riderLng: true,
+        riderLocatedAt: true,
+        order: {
+          select: {
+            id: true,
+            orderNumber: true,
+            dailyNumber: true,
+            status: true,
+            orderType: true,
+            paymentStatus: true,
+            balanceDue: true,
+            createdAt: true,
+          },
+        },
+        driver: {
+          select: { id: true, name: true, phone: true, vehicleType: true },
+        },
+        zone: { select: { id: true, name: true } },
+        band: { select: { id: true, maxKm: true } },
       },
       orderBy: { createdAt: 'desc' },
+      ...(take && { take }),
     });
-    return rows.map((d) => presentDelivery(d));
   }
+
+  /** One board row as the typed DTO: guest contact opened for staff. */
+  static toBoardItem(row: BoardRow, now: Date): DeliveryBoardItemDto {
+    const trackingExpiry = trackingExpiresAt(row);
+    const linkExpiry = row.riderTokenExpiresAt;
+    return {
+      id: row.id,
+      orderId: row.orderId,
+      status: row.status,
+      order: {
+        id: row.order.id,
+        orderNumber: row.order.orderNumber,
+        dailyNumber: row.order.dailyNumber ?? null,
+        status: row.order.status,
+        orderType: row.order.orderType,
+        paymentStatus: row.order.paymentStatus,
+        // Cash to collect on delivery (the rider's "Collect ₹540").
+        balanceDue: Number(row.order.balanceDue ?? 0).toFixed(2),
+        createdAt: row.order.createdAt.toISOString(),
+      },
+      customerName: row.customerName ?? null,
+      customerPhone: openText(row.customerPhone) || null,
+      customerAddress: openText(row.customerAddress) || '',
+      location:
+        row.latitude != null && row.longitude != null
+          ? { lat: row.latitude, lng: row.longitude }
+          : null,
+      notes: row.notes ?? null,
+      deliveryFee: Number(row.deliveryFee).toFixed(2),
+      feeTax: Number(row.feeTax ?? 0).toFixed(2),
+      zone: row.zone ? { id: row.zone.id, name: row.zone.name } : null,
+      band: row.band
+        ? { id: row.band.id, maxKm: Number(row.band.maxKm) }
+        : null,
+      estimatedMinutes: row.estimatedMinutes ?? null,
+      etaFrom: row.etaFrom?.toISOString() ?? null,
+      etaTo: row.etaTo?.toISOString() ?? null,
+      driver: row.driver
+        ? {
+            id: row.driver.id,
+            name: row.driver.name,
+            phone: row.driver.phone,
+            vehicleType: row.driver.vehicleType ?? null,
+          }
+        : null,
+      assignedAt: row.assignedAt?.toISOString() ?? null,
+      pickedUpAt: row.pickedUpAt?.toISOString() ?? null,
+      deliveredAt: row.deliveredAt?.toISOString() ?? null,
+      endedAt: row.endedAt?.toISOString() ?? null,
+      failedReason: row.failedReason ?? null,
+      createdAt: row.createdAt.toISOString(),
+      trackingToken:
+        trackingExpiry && trackingExpiry <= now ? null : row.trackingToken,
+      trackingExpiresAt: trackingExpiry?.toISOString() ?? null,
+      riderLinkActive: !!linkExpiry && linkExpiry > now,
+      riderLinkExpiresAt:
+        linkExpiry && linkExpiry > now ? linkExpiry.toISOString() : null,
+      riderLocation:
+        row.riderLat != null && row.riderLng != null && row.riderLocatedAt
+          ? {
+              lat: row.riderLat,
+              lng: row.riderLng,
+              at: row.riderLocatedAt.toISOString(),
+            }
+          : null,
+    };
+  }
+
+  /** One delivery as the board shows it (the response of every write). */
+  async boardItem(businessId: string, deliveryId: string) {
+    const [row] = await this.boardRows(businessId, { id: deliveryId }, 1);
+    if (!row) throw new NotFoundException('Delivery not found');
+    return DeliveryService.toBoardItem(row, new Date());
+  }
+
+  /**
+   * `GET …/delivery/active` (BE-DLV-12): the open deliveries and the "Done"
+   * column (delivered, failed or cancelled in the last
+   * {@link DELIVERY_RECENT_HOURS} h, newest first, at most 30). The order is
+   * a summary, never its lines or the guest's order JSON.
+   */
+  async getBoard(
+    businessId: string,
+    now: Date = new Date(),
+  ): Promise<DeliveryBoardResponseDto> {
+    const since = new Date(now.getTime() - DELIVERY_RECENT_HOURS * 3_600_000);
+    const [active, recent] = await Promise.all([
+      this.boardRows(businessId, {
+        status: { in: [...ACTIVE_DELIVERY_STATUSES] },
+      }),
+      this.boardRows(
+        businessId,
+        {
+          status: { in: TERMINAL_STATUSES },
+          OR: [
+            { endedAt: { gte: since } },
+            { endedAt: null, updatedAt: { gte: since } },
+          ],
+        },
+        RECENT_LIMIT,
+      ),
+    ]);
+    return {
+      deliveries: active.map((r) => DeliveryService.toBoardItem(r, now)),
+      recent: recent.map((r) => DeliveryService.toBoardItem(r, now)),
+    };
+  }
+
+  // ==================== Public tracker (BE-DLV-08/09) ====================
 
   /**
    * `GET public/delivery/track/:token` (consumer-pages-plan v2 §12.2, CX1):
    * the delivery tracker for guests, under `public/` so the guest host's API
    * proxy forwards it (the legacy `delivery/track/:token` answers the same).
-   * It carries nothing about the guest (no name, address, phone or pin) and nothing
-   * internal (no driver id or availability): status, times, the fee, and
-   * the rider's name and vehicle, with their number only while the delivery
-   * is under way. Answers like an unknown link when the business turned
+   * It carries nothing about the guest (no name, address, phone or pin) and
+   * nothing internal (no driver id or availability): status, times, the fee,
+   * the arrival window, the rider's name and vehicle, their number only while
+   * the delivery is under way, and their shared point only while on the way
+   * and fresh. Answers like an unknown link when the business turned
    * delivery off, 403/404 for a suspended or deleted business, and 410
    * `TRACKING_EXPIRED` {@link DELIVERY_TRACKING_TTL_DAYS} days after the end.
    */
@@ -339,12 +845,20 @@ export class DeliveryService {
       select: {
         status: true,
         deliveryFee: true,
+        feeTax: true,
         estimatedMinutes: true,
+        etaFrom: true,
+        etaTo: true,
         assignedAt: true,
         pickedUpAt: true,
         deliveredAt: true,
+        endedAt: true,
         createdAt: true,
         updatedAt: true,
+        riderLat: true,
+        riderLng: true,
+        riderLocatedAt: true,
+        order: { select: { orderNumber: true, dailyNumber: true } },
         driver: { select: { name: true, phone: true, vehicleType: true } },
         restaurant: {
           select: {
@@ -365,13 +879,8 @@ export class DeliveryService {
     const business = delivery.restaurant;
     assertBusinessPubliclyUsable(business.status);
 
-    const ended = TERMINAL_STATUSES.includes(delivery.status);
-    const endedAt = ended ? (delivery.deliveredAt ?? delivery.updatedAt) : null;
-    if (
-      endedAt &&
-      now.getTime() - endedAt.getTime() >
-        DELIVERY_TRACKING_TTL_DAYS * 86_400_000
-    ) {
+    const expiresAt = trackingExpiresAt(delivery);
+    if (expiresAt && now.getTime() >= expiresAt.getTime()) {
       throw new GoneException({
         code: 'TRACKING_EXPIRED',
         message: 'This delivery link has expired.',
@@ -379,15 +888,24 @@ export class DeliveryService {
       });
     }
 
+    const ended = isTerminalDeliveryStatus(delivery.status);
     const driver = delivery.driver;
     return {
       delivery: {
+        state: ended ? ('ended' as const) : ('active' as const),
         status: delivery.status,
+        orderNumber: delivery.order?.orderNumber ?? null,
         deliveryFee: Number(delivery.deliveryFee),
+        feeTax: Number(delivery.feeTax ?? 0),
         estimatedMinutes: delivery.estimatedMinutes,
+        etaFrom: ended ? null : (delivery.etaFrom?.toISOString() ?? null),
+        etaTo: ended ? null : (delivery.etaTo?.toISOString() ?? null),
         assignedAt: delivery.assignedAt,
         pickedUpAt: delivery.pickedUpAt,
         deliveredAt: delivery.deliveredAt,
+        endedAt: ended
+          ? (delivery.endedAt ?? delivery.deliveredAt ?? delivery.updatedAt)
+          : null,
         createdAt: delivery.createdAt,
         driver: driver
           ? {
@@ -396,6 +914,7 @@ export class DeliveryService {
               phone: RIDER_CONTACT_STATUSES.includes(delivery.status)
                 ? driver.phone
                 : null,
+              location: guestRiderLocation(delivery, now),
             }
           : null,
       },

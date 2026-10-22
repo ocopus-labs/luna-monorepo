@@ -63,12 +63,16 @@ import {
   type CatalogStockStateEvent,
 } from 'src/lib/events/inventory.events';
 import {
+  DELIVERY_UPDATED_SOCKET_EVENT,
   FLOOR_UPDATED_SOCKET_EVENT,
   TABLE_UPDATED_SOCKET_EVENT,
+  type DeliveryUpdatedPayload,
   type FloorUpdatedPayload,
   type TableUpdatedPayload,
 } from '@ocopus/domain';
 import {
+  DELIVERY_UPDATED_EVENT,
+  DeliveryUpdatedEvent,
   DEVICE_REVOKED_EVENT,
   DeviceRevokedEvent,
   FLOOR_UPDATED_EVENT,
@@ -555,6 +559,29 @@ export class OrderGateway
     this.server
       ?.to(`business:${businessId}`)
       .emit(TABLE_UPDATED_SOCKET_EVENT, payload);
+  }
+
+  /**
+   * Delivery changes (BE-DLV-02): `delivery:updated {deliveryId, orderId,
+   * status, reason}` on the business room after the write committed
+   * (created, assigned, reassigned, status, cancelled, rider link). Ids and
+   * a status only, no PII; the board refetches on it. Never sent to display
+   * rooms.
+   */
+  @OnEvent(DELIVERY_UPDATED_EVENT)
+  handleDeliveryUpdated(event: DeliveryUpdatedEvent) {
+    this.emitDeliveryUpdated(event.businessId, {
+      deliveryId: event.deliveryId,
+      orderId: event.orderId,
+      status: event.status,
+      reason: event.reason,
+    });
+  }
+
+  emitDeliveryUpdated(businessId: string, payload: DeliveryUpdatedPayload) {
+    this.server
+      ?.to(`business:${businessId}`)
+      .emit(DELIVERY_UPDATED_SOCKET_EVENT, payload);
   }
 
   /**
