@@ -494,7 +494,8 @@ test('Reviews: the staff page lists visit feedback; Appointments is not reachabl
   await expect(page.locator('[data-review-row]').first()).toContainText('Best naan in town');
   await expect(page.locator('[data-reviews-average]')).toContainText('5.0');
   await shot(page, 'reviews-feedback-1280');
-  await page.getByRole('radio', { name: '1 ★' }).click();
+  // CX9: the star filter is one of the page's filters, kept in the URL.
+  await page.goto(`${rest.business.base}/reviews?stars=1`);
   await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
   await page.getByRole('link', { name: 'Dishes' }).click();
   await expect(page.getByText('No dish reviews yet')).toBeVisible();
