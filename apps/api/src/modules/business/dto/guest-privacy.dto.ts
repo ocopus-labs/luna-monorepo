@@ -25,7 +25,8 @@ export class GuestPrivacyResponseDto {
   noticeUrl: string | null;
   /**
    * Where this restaurant collects guest details through the service:
-   * `qr`, `online`, `reservation`, `waitlist`, `loyalty`, `campaigns`.
+   * `qr`, `online`, `reservation`, `waitlist`, `loyalty`, `campaigns`, and
+   * (notice 1.2, CX8) `reviews`, `delivery`.
    */
   uses: string[];
   /** `GUEST_NOTICE_VERSION`. */

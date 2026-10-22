@@ -91,7 +91,9 @@ export const RIDER_ARRIVING_M = 150;
 
 export type GuestRiderView =
   | { readonly kind: 'point'; readonly lat: number; readonly lng: number }
-  | { readonly kind: 'arriving' };
+  | { readonly kind: 'arriving' }
+  /** No drop pin to measure "arriving" against: the guest gets no point at all. */
+  | { readonly kind: 'hidden' };
 
 const roundTo = (v: number, decimals: number) => {
   const f = 10 ** decimals;
@@ -101,17 +103,19 @@ const roundTo = (v: number, decimals: number) => {
 /**
  * What a guest may see of a fresh rider point: rounded to
  * {@link RIDER_GUEST_DECIMALS}, or just "arriving" once the exact point is
- * within {@link RIDER_ARRIVING_M} of the drop pin. The distance is measured
- * on the exact points (server-side only); the guest never gets either.
+ * within {@link RIDER_ARRIVING_M} of the drop pin, or nothing without a drop
+ * pin. The distance is measured on the exact points (server-side only); the
+ * guest never gets either.
  */
 export function guestRiderView(
   rider: { readonly lat: number; readonly lng: number },
   drop: { readonly lat: number; readonly lng: number } | null | undefined,
 ): GuestRiderView {
-  if (drop && Number.isFinite(drop.lat) && Number.isFinite(drop.lng)) {
-    const metres = haversineKm([rider.lat, rider.lng], [drop.lat, drop.lng]) * 1000;
-    if (metres < RIDER_ARRIVING_M) return { kind: 'arriving' };
-  }
+  // Without a drop pin a rounded dot would still follow the rider to the
+  // door: send nothing (the tracker map needs the pin anyway).
+  if (!drop || !Number.isFinite(drop.lat) || !Number.isFinite(drop.lng)) return { kind: 'hidden' };
+  const metres = haversineKm([rider.lat, rider.lng], [drop.lat, drop.lng]) * 1000;
+  if (metres < RIDER_ARRIVING_M) return { kind: 'arriving' };
   return {
     kind: 'point',
     lat: roundTo(rider.lat, RIDER_GUEST_DECIMALS),

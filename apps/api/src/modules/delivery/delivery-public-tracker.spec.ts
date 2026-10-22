@@ -108,7 +108,12 @@ describe('DeliveryService.trackDeliveryPublic', () => {
 
     it('is rounded to 3 decimals (~100 m) far from the drop pin', async () => {
       const { service } = setup(
-        row({ ...PIN, riderLat: 18.5255432, riderLng: 73.8455432, riderLocatedAt: fresh }),
+        row({
+          ...PIN,
+          riderLat: 18.5255432,
+          riderLng: 73.8455432,
+          riderLocatedAt: fresh,
+        }),
       );
       const res = await service.trackDeliveryPublic('tok', NOW);
       expect(res.delivery.driver?.location).toEqual({
@@ -122,9 +127,27 @@ describe('DeliveryService.trackDeliveryPublic', () => {
       expect(json).not.toContain('18.5312345');
     });
 
+    it('is not sent at all without a drop pin to measure against', async () => {
+      const { service } = setup(
+        row({
+          riderLat: 18.5255432,
+          riderLng: 73.8455432,
+          riderLocatedAt: fresh,
+        }),
+      );
+      const res = await service.trackDeliveryPublic('tok', NOW);
+      expect(res.delivery.driver?.location).toBeNull();
+      expect(res.delivery.driver?.arriving).toBe(false);
+    });
+
     it('is not sent within ~150 m of the drop pin: "arriving" instead', async () => {
       const { service } = setup(
-        row({ ...PIN, riderLat: 18.5320345, riderLng: 73.8512345, riderLocatedAt: fresh }),
+        row({
+          ...PIN,
+          riderLat: 18.5320345,
+          riderLng: 73.8512345,
+          riderLocatedAt: fresh,
+        }),
       );
       const res = await service.trackDeliveryPublic('tok', NOW);
       expect(res.delivery.driver?.location).toBeNull();

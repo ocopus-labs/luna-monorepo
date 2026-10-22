@@ -1024,7 +1024,10 @@ export class CustomerOrderService {
     const order = await this.prisma.order.findUnique({
       where: { trackingToken },
       // CX8: whether the guest reviewed it (one join on a unique index).
-      include: { ...ORDER_TABLE_INCLUDE, businessReview: { select: { id: true } } },
+      include: {
+        ...ORDER_TABLE_INCLUDE,
+        businessReview: { select: { id: true } },
+      },
     });
     if (!order || order.deletedAt) {
       throw new NotFoundException('Order not found');
@@ -1289,7 +1292,7 @@ export class CustomerOrderService {
         // CX8: a review in `business_reviews` (or the earlier JSON feedback).
         feedbackSubmitted: !!order.businessReview || !!order.feedback,
         // CX8: the post-order sheet may open (served, inside 30 days).
-        canReview: reviewEligibility(order, now) === 'ok',
+        canReview: !!order.createdAt && reviewEligibility(order, now) === 'ok',
         canCancel: CustomerOrderService.customerCancellable(order, awaiting),
         // BE-QR-03: a table-QR order pays at the end, so only once the
         // restaurant accepted it (nothing to pay on an order it may reject).

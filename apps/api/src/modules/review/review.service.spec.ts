@@ -184,6 +184,8 @@ describe('ReviewService', () => {
   });
 
   it('has no hard delete: a dish rating is hidden with a reason instead (CX8)', () => {
-    expect((service as unknown as Record<string, unknown>).adminDelete).toBeUndefined();
+    expect(
+      (service as unknown as Record<string, unknown>).adminDelete,
+    ).toBeUndefined();
   });
 });

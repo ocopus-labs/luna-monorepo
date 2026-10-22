@@ -90,9 +90,9 @@ function setup(
         };
   const prisma: any = {
     order: {
-      findUnique: jest.fn().mockResolvedValue(
-        opts.order === undefined ? orderRow() : opts.order,
-      ),
+      findUnique: jest
+        .fn()
+        .mockResolvedValue(opts.order === undefined ? orderRow() : opts.order),
     },
     restaurant: { findUnique: jest.fn().mockResolvedValue(business) },
     endCustomer: {
@@ -139,6 +139,7 @@ function setup(
     },
     deliveryDriver: { findMany: jest.fn().mockResolvedValue([]) },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
+    $executeRaw: jest.fn().mockResolvedValue(0),
   };
   prisma.$transaction = jest.fn((cb: (tx: unknown) => unknown) => cb(prisma));
   return { prisma, service: new BusinessReviewService(prisma) };
@@ -273,6 +274,19 @@ describe('tracker review: the one write (plan §12.2)', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('an unlinked order reviewed while signed in goes into that guest’s account', async () => {
+    const { prisma, service } = setup({ order: orderRow({ customer: null }) });
+    await service.submitTrackerReview(
+      'tok',
+      { rating: 4 },
+      { endCustomerId: 'ec-9' },
+      NOW,
+    );
+    expect(
+      prisma.businessReview.create.mock.calls[0][0].data.endCustomerId,
+    ).toBe('ec-9');
+  });
+
   it('a guest who was not signed in rates dishes without an account', async () => {
     const { prisma, service } = setup({ order: orderRow({ customer: null }) });
     await service.submitTrackerReview(
@@ -281,8 +295,12 @@ describe('tracker review: the one write (plan §12.2)', () => {
       {},
       NOW,
     );
-    expect(prisma.businessReview.create.mock.calls[0][0].data.endCustomerId).toBeNull();
-    expect(prisma.menuItemReview.create.mock.calls[0][0].data.endCustomerId).toBeNull();
+    expect(
+      prisma.businessReview.create.mock.calls[0][0].data.endCustomerId,
+    ).toBeNull();
+    expect(
+      prisma.menuItemReview.create.mock.calls[0][0].data.endCustomerId,
+    ).toBeNull();
     expect(prisma.endCustomer.findMany).not.toHaveBeenCalled();
   });
 
@@ -309,7 +327,7 @@ describe('tracker review: the one write (plan §12.2)', () => {
         restaurantId: 'r-1',
       });
       expect(prisma.deliveryFeedback.upsert.mock.calls[0][0]).toEqual({
-        where: { orderId: 'o-1' },
+        where: { orderId: 'o-1', restaurantId: 'r-1' },
         create: {
           restaurantId: 'r-1',
           orderId: 'o-1',
@@ -346,9 +364,9 @@ describe('tracker review: the one write (plan §12.2)', () => {
         {},
         NOW,
       );
-      expect(prisma.deliveryFeedback.upsert.mock.calls[0][0].create.reasons).toEqual(
-        [],
-      );
+      expect(
+        prisma.deliveryFeedback.upsert.mock.calls[0][0].create.reasons,
+      ).toEqual([]);
     });
   });
 
@@ -381,7 +399,9 @@ describe('tracker review: the one write (plan §12.2)', () => {
 
     it('410 TRACKING_EXPIRED past the tracker retention, with the business only', async () => {
       const { service } = setup({
-        order: orderRow({ actualCompletionTime: new Date(NOW.getTime() - 40 * DAY) }),
+        order: orderRow({
+          actualCompletionTime: new Date(NOW.getTime() - 40 * DAY),
+        }),
       });
       const err = await errorOf(
         service.submitTrackerReview('tok', { rating: 5 }, {}, NOW),
@@ -473,17 +493,27 @@ describe('no gating (Google review policy; FTC 16 CFR 465)', () => {
         text: 'honest words',
       });
       // Nothing is held back for a low rating (no hidden flag, no delay).
-      expect(prisma.businessReview.create.mock.calls[0][0].data).not.toHaveProperty(
-        'hiddenAt',
-      );
+      expect(
+        prisma.businessReview.create.mock.calls[0][0].data,
+      ).not.toHaveProperty('hiddenAt');
     }
   });
 
   it('the Google hand-off is identical for a 1-star and a 5-star review', async () => {
     const low = setup();
     const high = setup();
-    const a = await low.service.submitTrackerReview('tok', { rating: 1 }, {}, NOW);
-    const b = await high.service.submitTrackerReview('tok', { rating: 5 }, {}, NOW);
+    const a = await low.service.submitTrackerReview(
+      'tok',
+      { rating: 1 },
+      {},
+      NOW,
+    );
+    const b = await high.service.submitTrackerReview(
+      'tok',
+      { rating: 5 },
+      {},
+      NOW,
+    );
     expect(a.googleReviewUrl).toBe(GOOGLE);
     expect(b.googleReviewUrl).toBe(a.googleReviewUrl);
     const sa = await low.service.trackerState('tok', NOW);
@@ -506,7 +536,10 @@ describe('no gating (Google review policy; FTC 16 CFR 465)', () => {
 
   it('the public list carries every star rating: the guest filters, not the business', async () => {
     const { prisma, service } = setup({
-      business: { id: 'r-1', settings: { storefront: { reviews: { public: true } } } },
+      business: {
+        id: 'r-1',
+        settings: { storefront: { reviews: { public: true } } },
+      },
     });
     await service.publicList('apla-adda', {});
     const where = prisma.businessReview.findMany.mock.calls[0][0].where;
@@ -523,7 +556,11 @@ describe('the tracker sheet state', () => {
   it('lists the dishes with the guest’s thumbs and never the delivery rating’s content', async () => {
     const { prisma, service } = setup({
       order: orderRow({ orderType: 'delivery' }),
-      existing: reviewRow({ rating: 2, text: 'Cold food', visibility: 'private' }),
+      existing: reviewRow({
+        rating: 2,
+        text: 'Cold food',
+        visibility: 'private',
+      }),
     });
     prisma.menuItemReview.findMany.mockResolvedValue([
       { menuItemId: 'm-dal', rating: 1 },
@@ -562,13 +599,19 @@ describe('the author deletes from the tracker', () => {
       deleted: true,
     });
     const scope = { restaurantId: 'r-1', orderId: 'o-1' };
-    expect(prisma.businessReview.deleteMany).toHaveBeenCalledWith({ where: scope });
+    expect(prisma.businessReview.deleteMany).toHaveBeenCalledWith({
+      where: scope,
+    });
     expect(prisma.menuItemReview.deleteMany).toHaveBeenCalledWith({
       where: { ...scope, kind: 'thumbs' },
     });
     expect(prisma.deliveryFeedback.deleteMany).toHaveBeenCalledWith({
       where: scope,
     });
+    // The pre-CX8 JSON copy on the order goes too (pii audit M1).
+    const sql = (prisma.$executeRaw.mock.calls[0][0] as string[]).join('?');
+    expect(sql).toContain('UPDATE "orders" SET "feedback" = NULL');
+    expect(prisma.$executeRaw.mock.calls[0].slice(1)).toEqual(['o-1', 'r-1']);
   });
 
   it('404 REVIEW_NOT_FOUND when there is nothing to delete', async () => {
@@ -581,7 +624,9 @@ describe('the author deletes from the tracker', () => {
 
 describe('public list', () => {
   it('is empty and says so while the owner keeps reviews private', async () => {
-    const { prisma, service } = setup({ business: { id: 'r-1', settings: {} } });
+    const { prisma, service } = setup({
+      business: { id: 'r-1', settings: {} },
+    });
     await expect(service.publicList('apla-adda', {})).resolves.toEqual({
       public: false,
       summary: null,
@@ -593,7 +638,10 @@ describe('public list', () => {
 
   it('shows public, not hidden reviews with the reply; no order, account or delivery data', async () => {
     const { prisma, service } = setup({
-      business: { id: 'r-1', settings: { storefront: { reviews: { public: true } } } },
+      business: {
+        id: 'r-1',
+        settings: { storefront: { reviews: { public: true } } },
+      },
     });
     prisma.businessReview.findMany.mockResolvedValue([
       {
@@ -722,8 +770,12 @@ describe('staff (MANAGER+)', () => {
       _sum: { rating: 5 },
       _count: { _all: 1 },
     });
-    prisma.businessReview.count.mockResolvedValueOnce(1).mockResolvedValueOnce(2);
-    prisma.menuItemReview.count.mockResolvedValueOnce(25).mockResolvedValueOnce(23);
+    prisma.businessReview.count
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(2);
+    prisma.menuItemReview.count
+      .mockResolvedValueOnce(25)
+      .mockResolvedValueOnce(23);
     prisma.deliveryFeedback.groupBy.mockResolvedValue([
       { thumbs: 'up', _count: { _all: 7 } },
       { thumbs: 'down', _count: { _all: 2 } },
@@ -916,15 +968,26 @@ describe('account (signed-in guest)', () => {
     prisma.businessReview.findMany.mockResolvedValue([
       {
         ...reviewRow(),
-        order: { orderNumber: 'ORD-1', createdAt: new Date(NOW.getTime() - 40 * DAY) },
-        restaurant: { id: 'r-1', name: 'Apla Adda', slug: 'apla-adda', logo: null },
+        order: {
+          orderNumber: 'ORD-1',
+          createdAt: new Date(NOW.getTime() - 40 * DAY),
+        },
+        restaurant: {
+          id: 'r-1',
+          name: 'Apla Adda',
+          slug: 'apla-adda',
+          logo: null,
+        },
       },
     ]);
     const res = await service.myReviews('ec-1', NOW);
     expect(prisma.businessReview.findMany.mock.calls[0][0].where).toEqual({
       endCustomerId: 'ec-1',
     });
-    expect(res.reviews[0]).toMatchObject({ canEdit: false, orderNumber: 'ORD-1' });
+    expect(res.reviews[0]).toMatchObject({
+      canEdit: false,
+      orderNumber: 'ORD-1',
+    });
   });
 
   it("another guest's review is a 404", async () => {
@@ -948,9 +1011,7 @@ describe('account (signed-in guest)', () => {
         order: { createdAt: new Date(NOW.getTime() - 31 * DAY) },
       },
     });
-    const err = await errorOf(
-      service.deleteMyReview('ec-1', 'rev-1', NOW),
-    );
+    const err = await errorOf(service.deleteMyReview('ec-1', 'rev-1', NOW));
     expect(code(err)).toBe('REVIEW_WINDOW_CLOSED');
   });
 });
@@ -965,7 +1026,12 @@ describe('platform restore', () => {
       hiddenAt: NOW,
     });
     const platform = jest.fn().mockResolvedValue({});
-    await service.adminRestore('visit', 'rev-1', { userId: 'admin-1' }, platform);
+    await service.adminRestore(
+      'visit',
+      'rev-1',
+      { userId: 'admin-1' },
+      platform,
+    );
     expect(prisma.businessReview.updateMany).toHaveBeenCalledWith({
       where: { id: 'rev-1', restaurantId: 'r-9' },
       data: { hiddenAt: null, hiddenReason: null, hiddenBy: null },
@@ -1021,7 +1087,10 @@ describe('platform restore', () => {
       },
     ]);
     prisma.menuItemReview.count.mockResolvedValue(1);
-    const res = await service.adminHidden({ reason: 'spam', businessId: 'r-1' });
+    const res = await service.adminHidden({
+      reason: 'spam',
+      businessId: 'r-1',
+    });
     expect(prisma.businessReview.findMany.mock.calls[0][0].where).toEqual({
       hiddenAt: { not: null },
       restaurantId: 'r-1',

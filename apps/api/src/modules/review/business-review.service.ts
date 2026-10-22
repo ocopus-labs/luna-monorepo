@@ -223,6 +223,20 @@ export class BusinessReviewService {
     return { order, business };
   }
 
+  /**
+   * Clear the order's earlier tracker feedback JSON (`orders.feedback`), the
+   * pre-CX8 copy of a review, when the author deletes theirs. Raw SQL so the
+   * order's `updated_at` is not bumped. Returns the rows changed.
+   */
+  private static clearLegacyFeedback(
+    tx: Prisma.TransactionClient,
+    scope: { restaurantId: string; orderId: string },
+  ): Promise<number> {
+    return tx.$executeRaw`UPDATE "orders" SET "feedback" = NULL
+      WHERE "id" = ${scope.orderId} AND "restaurant_id" = ${scope.restaurantId}
+        AND "feedback" IS NOT NULL`;
+  }
+
   private static googleReviewUrl(settings: unknown): string | null {
     const sf = resolveStorefrontSettings(
       (settings as { storefront?: unknown } | null)?.storefront,
@@ -334,12 +348,18 @@ export class BusinessReviewService {
   ) {
     const { order, business } = await this.trackerOrder(token, now);
     const eligibility = reviewEligibility(order, now);
-    if (eligibility !== 'ok') BusinessReviewService.eligibilityError(eligibility);
+    if (eligibility !== 'ok')
+      BusinessReviewService.eligibilityError(eligibility);
     if (!Number.isInteger(dto.rating) || dto.rating < 1 || dto.rating > 5) {
-      throw new BadRequestException('Rating must be a whole number from 1 to 5');
+      throw new BadRequestException(
+        'Rating must be a whole number from 1 to 5',
+      );
     }
     const restaurantId = order.restaurantId;
-    const endCustomerId = order.customer?.endCustomerId ?? null;
+    // The order's account; else the signed-in guest holding the link, so the
+    // review is in their account (export, erase, edit) (pii audit M2).
+    const endCustomerId =
+      order.customer?.endCustomerId ?? viewer.endCustomerId ?? null;
     await this.assertNotInsider(restaurantId, [
       endCustomerId,
       viewer.endCustomerId,
@@ -405,7 +425,12 @@ export class BusinessReviewService {
 
       for (const [menuItemId, thumbs] of dishes) {
         const found = await tx.menuItemReview.findFirst({
-          where: { restaurantId, orderId: order.id, menuItemId, kind: 'thumbs' },
+          where: {
+            restaurantId,
+            orderId: order.id,
+            menuItemId,
+            kind: 'thumbs',
+          },
           select: { id: true },
         });
         if (found) {
@@ -433,7 +458,7 @@ export class BusinessReviewService {
           dto.delivery.reasons,
         );
         await tx.deliveryFeedback.upsert({
-          where: { orderId: order.id },
+          where: { orderId: order.id, restaurantId },
           create: {
             restaurantId,
             orderId: order.id,
@@ -488,7 +513,9 @@ export class BusinessReviewService {
         where: { ...scope, kind: 'thumbs' },
       });
       const c = await tx.deliveryFeedback.deleteMany({ where: scope });
-      return a.count + b.count + c.count;
+      // The earlier JSON copy too, so nothing can bring the words back.
+      const d = await BusinessReviewService.clearLegacyFeedback(tx, scope);
+      return a.count + b.count + c.count + d;
     });
     if (!removed) {
       throw new NotFoundException({
@@ -564,7 +591,7 @@ export class BusinessReviewService {
     const row = await this.myReview(endCustomerId, id, now);
     await this.assertNotInsider(row.restaurantId, [endCustomerId]);
     const saved = await this.prisma.businessReview.update({
-      where: { id: row.id },
+      where: { id: row.id, endCustomerId },
       data: {
         rating: dto.rating,
         text: guestText(dto.text, 1000, true),
@@ -592,6 +619,7 @@ export class BusinessReviewService {
         where: { ...scope, kind: 'thumbs' },
       });
       await tx.deliveryFeedback.deleteMany({ where: scope });
+      await BusinessReviewService.clearLegacyFeedback(tx, scope);
     });
     forgetPublicReviewSummary(row.restaurantId);
     return { deleted: true };
@@ -897,7 +925,7 @@ export class BusinessReviewService {
     if (!clean.trim()) throw new BadRequestException('Write a reply first.');
     const saved = await this.prisma.$transaction(async (tx) => {
       const r = await tx.businessReview.update({
-        where: { id },
+        where: { id, restaurantId },
         data: { reply: clean.trim(), repliedAt: now, repliedBy: actor.userId },
         select: { id: true, reply: true, repliedAt: true },
       });
@@ -912,7 +940,11 @@ export class BusinessReviewService {
       );
       return r;
     });
-    return { id: saved.id, reply: saved.reply, repliedAt: iso(saved.repliedAt) };
+    return {
+      id: saved.id,
+      reply: saved.reply,
+      repliedAt: iso(saved.repliedAt),
+    };
   }
 
   /** `DELETE business/:id/reviews/visits/:reviewId/reply`. */
@@ -920,7 +952,7 @@ export class BusinessReviewService {
     await this.staffReview(restaurantId, id);
     await this.prisma.$transaction(async (tx) => {
       await tx.businessReview.update({
-        where: { id },
+        where: { id, restaurantId },
         data: { reply: null, repliedAt: null, repliedBy: null },
       });
       await BusinessReviewService.audit(
@@ -953,7 +985,7 @@ export class BusinessReviewService {
     await this.staffReview(restaurantId, id);
     const saved = await this.prisma.$transaction(async (tx) => {
       const r = await tx.businessReview.update({
-        where: { id },
+        where: { id, restaurantId },
         data: { hiddenAt: now, hiddenReason: reason, hiddenBy: actor.userId },
         select: { id: true, hiddenAt: true, hiddenReason: true },
       });
@@ -981,7 +1013,7 @@ export class BusinessReviewService {
     const row = await this.staffReview(restaurantId, id);
     await this.prisma.$transaction(async (tx) => {
       await tx.businessReview.update({
-        where: { id },
+        where: { id, restaurantId },
         data: { hiddenAt: null, hiddenReason: null, hiddenBy: null },
       });
       await BusinessReviewService.audit(
@@ -1026,7 +1058,7 @@ export class BusinessReviewService {
     await this.staffDish(restaurantId, id);
     const saved = await this.prisma.$transaction(async (tx) => {
       const r = await tx.menuItemReview.update({
-        where: { id },
+        where: { id, restaurantId },
         data: { hiddenAt: now, hiddenReason: reason, hiddenBy: actor.userId },
         select: { id: true, hiddenAt: true, hiddenReason: true },
       });
@@ -1052,7 +1084,7 @@ export class BusinessReviewService {
     const row = await this.staffDish(restaurantId, id);
     await this.prisma.$transaction(async (tx) => {
       await tx.menuItemReview.update({
-        where: { id },
+        where: { id, restaurantId },
         data: { hiddenAt: null, hiddenReason: null, hiddenBy: null },
       });
       await BusinessReviewService.audit(
@@ -1185,52 +1217,69 @@ export class BusinessReviewService {
     const want = (k: 'visit' | 'dish') => !q.kind || q.kind === k;
     // Enough of each kind to fill this page after merging by hide time.
     const window = skip + take;
-    const [visits, visitCount, dishes, dishCount] = await Promise.all([
+    type HiddenRow = {
+      id: string;
+      kind: 'visit' | 'dish';
+      rating: number;
+      text: string | null;
+      hiddenAt: Date;
+      hiddenReason: string | null;
+      hiddenBy: string | null;
+      createdAt: Date;
+      restaurant: {
+        id: string;
+        name: string;
+        slug: string;
+        logo: string | null;
+      };
+    };
+    const select = {
+      id: true,
+      rating: true,
+      hiddenAt: true,
+      hiddenReason: true,
+      hiddenBy: true,
+      createdAt: true,
+      restaurant: business,
+    } as const;
+    const run = limitConcurrency(dbFanoutLimit());
+    const visits: HiddenRow[] = want('visit')
+      ? (
+          await run(() =>
+            this.prisma.businessReview.findMany({
+              where: filter,
+              orderBy: { hiddenAt: 'desc' },
+              take: window,
+              select: { ...select, text: true },
+            }),
+          )
+        ).map((r) => ({ ...r, kind: 'visit' }))
+      : [];
+    const dishes: HiddenRow[] = want('dish')
+      ? (
+          await run(() =>
+            this.prisma.menuItemReview.findMany({
+              where: filter,
+              orderBy: { hiddenAt: 'desc' },
+              take: window,
+              select: { ...select, comment: true },
+            }),
+          )
+        ).map(({ comment, ...r }) => ({
+          ...r,
+          kind: 'dish',
+          text: comment,
+        }))
+      : [];
+    const [visitCount, dishCount] = await Promise.all([
       want('visit')
-        ? this.prisma.businessReview.findMany({
-            where: filter,
-            orderBy: { hiddenAt: 'desc' },
-            take: window,
-            select: {
-              id: true,
-              rating: true,
-              text: true,
-              hiddenAt: true,
-              hiddenReason: true,
-              hiddenBy: true,
-              createdAt: true,
-              restaurant: business,
-            },
-          })
-        : Promise.resolve([]),
-      want('visit')
-        ? this.prisma.businessReview.count({ where: filter })
-        : Promise.resolve(0),
+        ? run(() => this.prisma.businessReview.count({ where: filter }))
+        : 0,
       want('dish')
-        ? this.prisma.menuItemReview.findMany({
-            where: filter,
-            orderBy: { hiddenAt: 'desc' },
-            take: window,
-            select: {
-              id: true,
-              rating: true,
-              comment: true,
-              hiddenAt: true,
-              hiddenReason: true,
-              hiddenBy: true,
-              createdAt: true,
-              restaurant: business,
-            },
-          })
-        : Promise.resolve([]),
-      want('dish')
-        ? this.prisma.menuItemReview.count({ where: filter })
-        : Promise.resolve(0),
+        ? run(() => this.prisma.menuItemReview.count({ where: filter }))
+        : 0,
     ]);
-    const items = [
-      ...visits.map((r) => ({ kind: 'visit' as const, text: r.text, ...r })),
-      ...dishes.map((r) => ({ kind: 'dish' as const, text: r.comment, ...r })),
-    ]
+    const items = [...visits, ...dishes]
       .sort((a, b) => b.hiddenAt.getTime() - a.hiddenAt.getTime())
       .slice(skip, skip + take)
       .map((r) => ({
@@ -1272,11 +1321,21 @@ export class BusinessReviewService {
       kind === 'visit'
         ? await this.prisma.businessReview.findUnique({
             where: { id },
-            select: { id: true, restaurantId: true, hiddenReason: true, hiddenAt: true },
+            select: {
+              id: true,
+              restaurantId: true,
+              hiddenReason: true,
+              hiddenAt: true,
+            },
           })
         : await this.prisma.menuItemReview.findUnique({
             where: { id },
-            select: { id: true, restaurantId: true, hiddenReason: true, hiddenAt: true },
+            select: {
+              id: true,
+              restaurantId: true,
+              hiddenReason: true,
+              hiddenAt: true,
+            },
           });
     if (!row || !row.hiddenAt) {
       throw new NotFoundException({

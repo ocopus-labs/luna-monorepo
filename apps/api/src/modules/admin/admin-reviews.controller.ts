@@ -19,7 +19,7 @@ import { Roles, Session } from '@thallesp/nestjs-better-auth';
 import type { Request } from 'express';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { writePlatformAudit } from 'src/lib/billing/platform-audit';
-import type { UserSession } from 'src/lib/common';
+import { scrubContactDetails, type UserSession } from 'src/lib/common';
 import {
   AdminHiddenReviewListResponseDto,
   AdminHiddenReviewQueryDto,
@@ -72,7 +72,8 @@ export class AdminReviewsController {
   ) {
     const ua: unknown = req.headers['user-agent'];
     const userAgent = typeof ua === 'string' ? ua.slice(0, 500) : null;
-    const note = dto.note?.trim() || null;
+    // Free text: a name or number typed into it is scrubbed (PR-1 rule).
+    const note = dto.note?.trim() ? scrubContactDetails(dto.note.trim()) : null;
     return this.reviews.adminRestore(
       kind,
       id,

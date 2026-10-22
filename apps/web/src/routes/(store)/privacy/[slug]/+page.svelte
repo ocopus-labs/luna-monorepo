@@ -19,6 +19,8 @@
    * Eighth Schedule language); hi/mr need a professional translator's review.
    * `#analytics` (notice 1.1) is ours, not the restaurant's: the usage
    * statistics the guest pages count, linked from the analytics prompt.
+   * `#reviews` and `#delivery` (notice 1.2, CX8): what a review shares and
+   * what a delivery shares with the rider.
    */
   let { data }: PageProps = $props();
   const product = publicEnv().PUBLIC_APP_NAME;
@@ -98,6 +100,30 @@
           {/if}
         </p>
       </section>
+
+      {#if uses.has('reviews')}
+        <!-- Notice 1.2 (CX8): what is public and what stays with the restaurant. -->
+        <section id="reviews" class="flex scroll-mt-6 flex-col gap-2 py-6" aria-labelledby="reviews-title">
+          <h2 id="reviews-title" class="text-base font-semibold text-foreground">
+            {m.store_privacy_reviews()}
+          </h2>
+          <p class="text-sm leading-6 text-muted-foreground">
+            {m.store_privacy_reviews_body({ name, years: String(RETENTION.guestReviewYears) })}
+          </p>
+        </section>
+      {/if}
+
+      {#if uses.has('delivery')}
+        <!-- Notice 1.2 (CX8): the rider gets the drop details; the guest sees the rider only roughly. -->
+        <section id="delivery" class="flex scroll-mt-6 flex-col gap-2 py-6" aria-labelledby="delivery-title">
+          <h2 id="delivery-title" class="text-base font-semibold text-foreground">
+            {m.store_privacy_delivery()}
+          </h2>
+          <p class="text-sm leading-6 text-muted-foreground">
+            {m.store_privacy_delivery_body()}
+          </p>
+        </section>
+      {/if}
 
       <section class="flex flex-col gap-2 py-6" aria-labelledby="how-long">
         <h2 id="how-long" class="text-base font-semibold text-foreground">

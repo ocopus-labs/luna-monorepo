@@ -132,11 +132,8 @@ describe('guest view of the rider point (CX8 privacy)', () => {
     expect(v.kind).toBe('point');
   });
 
-  it('only rounds when there is no drop pin', () => {
-    expect(guestRiderView({ lat: 18.5204321, lng: 73.8567456 }, null)).toEqual({
-      kind: 'point',
-      lat: 18.52,
-      lng: 73.857,
-    });
+  it('sends nothing when there is no drop pin to measure against', () => {
+    expect(guestRiderView({ lat: 18.5204321, lng: 73.8567456 }, null)).toEqual({ kind: 'hidden' });
+    expect(guestRiderView({ lat: 18.52, lng: 73.85 }, { lat: Number.NaN, lng: 73.85 })).toEqual({ kind: 'hidden' });
   });
 });

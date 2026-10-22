@@ -1,4 +1,4 @@
-import { GUEST_NOTICE_VERSION } from '@ocopus/domain/browser';
+import { GUEST_ANALYTICS_NOTICE_VERSION } from '@ocopus/domain/browser';
 import type { AnalyticsTransport } from '@ocopus/client-core/product-analytics';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -76,7 +76,7 @@ describe('guest analytics choice', () => {
     expect(readGuestChoice()).toBeNull();
     writeGuestChoice(true);
     expect(JSON.parse(store.data.get(GUEST_ANALYTICS_KEY)!)).toEqual({
-      v: GUEST_NOTICE_VERSION,
+      v: GUEST_ANALYTICS_NOTICE_VERSION,
       granted: true,
     });
     expect(readGuestChoice()).toBe('granted');
@@ -100,7 +100,7 @@ describe('guest analytics choice', () => {
     gate.choose(false);
     expect(gate.asking).toBe(false);
     memoryStore({
-      [GUEST_ANALYTICS_KEY]: JSON.stringify({ v: GUEST_NOTICE_VERSION, granted: false }),
+      [GUEST_ANALYTICS_KEY]: JSON.stringify({ v: GUEST_ANALYTICS_NOTICE_VERSION, granted: false }),
     });
     const again = setup();
     expect(again.gate.asking).toBe(false);

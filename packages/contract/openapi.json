@@ -1663,6 +1663,82 @@
         ],
         "type": "object"
       },
+      "AdminHiddenReviewListResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminHiddenReviewRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "type": "object"
+      },
+      "AdminHiddenReviewRowDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/MyReviewBusinessDto"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "hiddenAt": {
+            "type": "string"
+          },
+          "hiddenBy": {
+            "description": "The staff user id who hid it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "hiddenReason": {
+            "enum": [
+              "spam",
+              "abusive",
+              "personal_data",
+              "off_topic",
+              "conflict_of_interest",
+              "illegal"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "visit",
+              "dish"
+            ],
+            "type": "string"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "text": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "hiddenReason",
+          "id",
+          "business",
+          "rating",
+          "text",
+          "hiddenAt",
+          "hiddenBy",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "AdminImpersonationTargetDto": {
         "properties": {
           "id": {
@@ -8990,8 +9066,8 @@
           "boot": {
             "enum": [
               "offline",
-              "warm",
-              "cold"
+              "cold",
+              "warm"
             ],
             "type": "string"
           },
@@ -10376,8 +10452,8 @@
           },
           "paymentMethod": {
             "enum": [
-              "upi",
               "other",
+              "upi",
               "card",
               "cash",
               "bank_transfer",
@@ -11385,8 +11461,8 @@
           },
           "method": {
             "enum": [
-              "upi",
               "other",
+              "upi",
               "razorpay",
               "card",
               "stripe",
@@ -14379,6 +14455,91 @@
         ],
         "type": "object"
       },
+      "DeliveryFeedbackListResponseDto": {
+        "properties": {
+          "drivers": {
+            "items": {
+              "$ref": "#/components/schemas/DriverFeedbackDto"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryFeedbackRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "items",
+          "drivers"
+        ],
+        "type": "object"
+      },
+      "DeliveryFeedbackRowDto": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "dailyNumber": {
+            "nullable": true,
+            "type": "number"
+          },
+          "driverId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "driverName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "enum": [
+                "late",
+                "cold",
+                "spilled",
+                "rude",
+                "couldnt_find"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "thumbs": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "thumbs",
+          "reasons",
+          "id",
+          "orderId",
+          "orderNumber",
+          "dailyNumber",
+          "driverId",
+          "driverName",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "DeliveryLocationDto": {
         "properties": {
           "lat": {
@@ -14391,6 +14552,52 @@
         "required": [
           "lat",
           "lng"
+        ],
+        "type": "object"
+      },
+      "DeliveryReasonCountsDto": {
+        "properties": {
+          "cold": {
+            "type": "number"
+          },
+          "couldnt_find": {
+            "type": "number"
+          },
+          "late": {
+            "type": "number"
+          },
+          "rude": {
+            "type": "number"
+          },
+          "spilled": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "late",
+          "cold",
+          "spilled",
+          "rude",
+          "couldnt_find"
+        ],
+        "type": "object"
+      },
+      "DeliverySummaryDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "down": {
+            "type": "number"
+          },
+          "up": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "up",
+          "down"
         ],
         "type": "object"
       },
@@ -14896,7 +15103,28 @@
             "format": "date-time",
             "type": "string"
           },
+          "hiddenAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "hiddenReason": {
+            "enum": [
+              "spam",
+              "abusive",
+              "personal_data",
+              "off_topic",
+              "conflict_of_interest",
+              "illegal"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
           "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "`stars` (1–5) or `thumbs` (5 = up, 1 = down).",
             "type": "string"
           },
           "menuItemId": {
@@ -14910,13 +15138,32 @@
           }
         },
         "required": [
+          "hiddenReason",
           "id",
           "menuItemId",
           "menuItemName",
+          "kind",
           "rating",
           "comment",
           "createdAt",
-          "authorName"
+          "authorName",
+          "hiddenAt"
+        ],
+        "type": "object"
+      },
+      "DishSummaryDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "likedPercent": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "likedPercent"
         ],
         "type": "object"
       },
@@ -15597,6 +15844,33 @@
         "required": [
           "code",
           "message"
+        ],
+        "type": "object"
+      },
+      "DriverFeedbackDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "down": {
+            "type": "number"
+          },
+          "driverId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reasons": {
+            "$ref": "#/components/schemas/DeliveryReasonCountsDto"
+          }
+        },
+        "required": [
+          "driverId",
+          "name",
+          "count",
+          "down",
+          "reasons"
         ],
         "type": "object"
       },
@@ -16297,8 +16571,8 @@
           },
           "paymentMethod": {
             "enum": [
-              "upi",
               "other",
+              "upi",
               "card",
               "cash",
               "bank_transfer",
@@ -17927,6 +18201,23 @@
         ],
         "type": "object"
       },
+      "GuestHomeReviewSummaryDto": {
+        "properties": {
+          "average": {
+            "description": "Average stars of public, not hidden visit reviews; null with none.",
+            "nullable": true,
+            "type": "number"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "average",
+          "count"
+        ],
+        "type": "object"
+      },
       "GuestHomeReviewsDto": {
         "properties": {
           "dishRatings": {
@@ -17936,11 +18227,22 @@
           "public": {
             "description": "Verified visit reviews are public (`/<slug>/reviews`).",
             "type": "boolean"
+          },
+          "summary": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestHomeReviewSummaryDto"
+              }
+            ],
+            "description": "The rating line (CX8); null unless `public`.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
           "public",
-          "dishRatings"
+          "dishRatings",
+          "summary"
         ],
         "type": "object"
       },
@@ -18065,7 +18367,7 @@
             "description": "The restaurant's guest page theme (Settings › Guest pages, GC1)."
           },
           "uses": {
-            "description": "Where this restaurant collects guest details through the service:\n`qr`, `online`, `reservation`, `waitlist`, `loyalty`, `campaigns`.",
+            "description": "Where this restaurant collects guest details through the service:\n`qr`, `online`, `reservation`, `waitlist`, `loyalty`, `campaigns`, and\n(notice 1.2, CX8) `reviews`, `delivery`.",
             "items": {
               "type": "string"
             },
@@ -18196,6 +18498,25 @@
           "hour",
           "orders",
           "value"
+        ],
+        "type": "object"
+      },
+      "HideReviewDto": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "spam",
+              "abusive",
+              "personal_data",
+              "off_topic",
+              "conflict_of_interest",
+              "illegal"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -22418,6 +22739,115 @@
         ],
         "type": "object"
       },
+      "MyReviewBusinessDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "logo"
+        ],
+        "type": "object"
+      },
+      "MyReviewListResponseDto": {
+        "properties": {
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/MyReviewRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "reviews"
+        ],
+        "type": "object"
+      },
+      "MyReviewRowDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/MyReviewBusinessDto"
+          },
+          "canEdit": {
+            "description": "Still inside the 30 days: edit and delete allowed.",
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "displayName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "editedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hidden": {
+            "description": "Hidden by the business (with a listed reason); the author still sees it.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "repliedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reply": {
+            "description": "The owner's public reply, if any.",
+            "nullable": true,
+            "type": "string"
+          },
+          "text": {
+            "nullable": true,
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "public",
+              "private"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "visibility",
+          "business",
+          "orderNumber",
+          "canEdit",
+          "id",
+          "rating",
+          "text",
+          "displayName",
+          "createdAt",
+          "editedAt",
+          "reply",
+          "repliedAt",
+          "hidden"
+        ],
+        "type": "object"
+      },
       "NoRecipeSaleDto": {
         "properties": {
           "menuItemId": {
@@ -25445,6 +25875,64 @@
         ],
         "type": "object"
       },
+      "OwnReviewDto": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "displayName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "editedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hidden": {
+            "description": "Hidden by the business (with a listed reason); the author still sees it.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "repliedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reply": {
+            "description": "The owner's public reply, if any.",
+            "nullable": true,
+            "type": "string"
+          },
+          "text": {
+            "nullable": true,
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "public",
+              "private"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "visibility",
+          "id",
+          "rating",
+          "text",
+          "displayName",
+          "createdAt",
+          "editedAt",
+          "reply",
+          "repliedAt",
+          "hidden"
+        ],
+        "type": "object"
+      },
       "OwnerHomeHourDto": {
         "properties": {
           "hour": {
@@ -25740,8 +26228,8 @@
           },
           "method": {
             "enum": [
-              "upi",
               "other",
+              "upi",
               "razorpay",
               "card",
               "stripe",
@@ -27369,8 +27857,8 @@
           },
           "refundMethod": {
             "enum": [
-              "upi",
               "other",
+              "upi",
               "razorpay",
               "card",
               "stripe",
@@ -27595,6 +28083,118 @@
           "publishAt",
           "expiresAt",
           "createdAt"
+        ],
+        "type": "object"
+      },
+      "PublicReviewListResponseDto": {
+        "properties": {
+          "public": {
+            "description": "The owner shows reviews publicly (`storefront.reviews.public`).",
+            "type": "boolean"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/PublicReviewRowDto"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicReviewSummaryDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "public",
+          "summary",
+          "total",
+          "reviews"
+        ],
+        "type": "object"
+      },
+      "PublicReviewReplyDto": {
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "at"
+        ],
+        "type": "object"
+      },
+      "PublicReviewRowDto": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "displayName": {
+            "description": "The guest's chosen name; null = show \"Verified guest\".",
+            "nullable": true,
+            "type": "string"
+          },
+          "edited": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "reply": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicReviewReplyDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "text": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rating",
+          "text",
+          "displayName",
+          "createdAt",
+          "edited",
+          "reply"
+        ],
+        "type": "object"
+      },
+      "PublicReviewSummaryDto": {
+        "properties": {
+          "average": {
+            "nullable": true,
+            "type": "number"
+          },
+          "count": {
+            "type": "number"
+          },
+          "distribution": {
+            "$ref": "#/components/schemas/StarDistributionDto"
+          }
+        },
+        "required": [
+          "average",
+          "count",
+          "distribution"
         ],
         "type": "object"
       },
@@ -30850,6 +31450,16 @@
         ],
         "type": "object"
       },
+      "RestoreReviewDto": {
+        "properties": {
+          "note": {
+            "description": "Why the platform restored it (kept in the platform audit row).",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RevealDto": {
         "properties": {
           "reason": {
@@ -30912,6 +31522,151 @@
           "date",
           "revenue",
           "orders"
+        ],
+        "type": "object"
+      },
+      "ReviewDeletedDto": {
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "ReviewDishDto": {
+        "properties": {
+          "menuItemId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "thumbs": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "translations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReviewDishTranslationsDto"
+              }
+            ],
+            "description": "The dish in Hindi / Marathi, when the menu has them."
+          }
+        },
+        "required": [
+          "thumbs",
+          "menuItemId",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ReviewDishNameDto": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "ReviewDishTranslationsDto": {
+        "properties": {
+          "hi": {
+            "$ref": "#/components/schemas/ReviewDishNameDto"
+          },
+          "mr": {
+            "$ref": "#/components/schemas/ReviewDishNameDto"
+          }
+        },
+        "type": "object"
+      },
+      "ReviewModerationResultDto": {
+        "properties": {
+          "hiddenAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hiddenReason": {
+            "enum": [
+              "spam",
+              "abusive",
+              "personal_data",
+              "off_topic",
+              "conflict_of_interest",
+              "illegal"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "hiddenReason",
+          "id",
+          "hiddenAt"
+        ],
+        "type": "object"
+      },
+      "ReviewReplyDto": {
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "ReviewReplyResultDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "repliedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reply": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reply",
+          "repliedAt"
+        ],
+        "type": "object"
+      },
+      "ReviewSummaryResponseDto": {
+        "properties": {
+          "delivery": {
+            "$ref": "#/components/schemas/DeliverySummaryDto"
+          },
+          "dishes": {
+            "$ref": "#/components/schemas/DishSummaryDto"
+          },
+          "visits": {
+            "$ref": "#/components/schemas/VisitSummaryDto"
+          }
+        },
+        "required": [
+          "visits",
+          "dishes",
+          "delivery"
         ],
         "type": "object"
       },
@@ -33310,8 +34065,8 @@
           },
           "method": {
             "enum": [
-              "upi",
               "other",
+              "upi",
               "razorpay",
               "card",
               "stripe",
@@ -33486,6 +34241,33 @@
           "requests",
           "mutedTables",
           "serverTime"
+        ],
+        "type": "object"
+      },
+      "StarDistributionDto": {
+        "properties": {
+          "1": {
+            "type": "number"
+          },
+          "2": {
+            "type": "number"
+          },
+          "3": {
+            "type": "number"
+          },
+          "4": {
+            "type": "number"
+          },
+          "5": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
         ],
         "type": "object"
       },
@@ -37727,6 +38509,188 @@
         ],
         "type": "object"
       },
+      "TrackerDeliveryFeedbackDto": {
+        "properties": {
+          "reasons": {
+            "description": "Quick reasons on a thumbs down (ignored on a thumbs up).",
+            "items": {
+              "enum": [
+                "late",
+                "cold",
+                "spilled",
+                "rude",
+                "couldnt_find"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "thumbs": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "thumbs"
+        ],
+        "type": "object"
+      },
+      "TrackerDishThumbDto": {
+        "properties": {
+          "menuItemId": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "thumbs": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "thumbs",
+          "menuItemId"
+        ],
+        "type": "object"
+      },
+      "TrackerReviewDeliveryDto": {
+        "properties": {
+          "asked": {
+            "description": "A delivery order: the sheet asks \"How was the delivery?\".",
+            "type": "boolean"
+          },
+          "submitted": {
+            "description": "The guest already rated it (its content is never sent back).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asked",
+          "submitted"
+        ],
+        "type": "object"
+      },
+      "TrackerReviewDto": {
+        "properties": {
+          "delivery": {
+            "$ref": "#/components/schemas/TrackerDeliveryFeedbackDto"
+          },
+          "dishes": {
+            "items": {
+              "$ref": "#/components/schemas/TrackerDishThumbDto"
+            },
+            "type": "array"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "rating": {
+            "maximum": 5,
+            "minimum": 1,
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          },
+          "visibility": {
+            "description": "Default `private`: published only when the guest picks public.",
+            "enum": [
+              "public",
+              "private"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "rating"
+        ],
+        "type": "object"
+      },
+      "TrackerReviewResultDto": {
+        "properties": {
+          "delivery": {
+            "description": "A delivery rating was saved.",
+            "type": "boolean"
+          },
+          "dishes": {
+            "description": "Dish ratings saved in this send.",
+            "type": "number"
+          },
+          "googleReviewUrl": {
+            "description": "Same for every rating (no gating).",
+            "nullable": true,
+            "type": "string"
+          },
+          "review": {
+            "$ref": "#/components/schemas/OwnReviewDto"
+          }
+        },
+        "required": [
+          "review",
+          "dishes",
+          "delivery",
+          "googleReviewUrl"
+        ],
+        "type": "object"
+      },
+      "TrackerReviewStateDto": {
+        "properties": {
+          "canReview": {
+            "description": "The guest may write or edit now (served, inside the 30 days).",
+            "type": "boolean"
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/TrackerReviewDeliveryDto"
+          },
+          "dishes": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewDishDto"
+            },
+            "type": "array"
+          },
+          "eligibility": {
+            "description": "`ok` · `not_yet` (not served yet) · `window_closed`.",
+            "enum": [
+              "ok",
+              "not_yet",
+              "window_closed"
+            ],
+            "type": "string"
+          },
+          "googleReviewUrl": {
+            "description": "The business's Google reviews link, offered after sending exactly the\nsame way whatever the rating (no gating); null when the owner set none.",
+            "nullable": true,
+            "type": "string"
+          },
+          "review": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OwnReviewDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "windowEndsAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "eligibility",
+          "canReview",
+          "windowEndsAt",
+          "review",
+          "dishes",
+          "delivery",
+          "googleReviewUrl"
+        ],
+        "type": "object"
+      },
       "TransferOrderDto": {
         "properties": {
           "targetTableId": {
@@ -38737,8 +39701,8 @@
           },
           "paymentMethod": {
             "enum": [
-              "upi",
               "other",
+              "upi",
               "card",
               "cash",
               "bank_transfer",
@@ -39553,6 +40517,32 @@
             "type": "object"
           }
         },
+        "type": "object"
+      },
+      "UpdateMyReviewDto": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "rating": {
+            "maximum": 5,
+            "minimum": 1,
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "public",
+              "private"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "rating"
+        ],
         "type": "object"
       },
       "UpdateOfflineSettingsDto": {
@@ -41651,7 +42641,7 @@
       "VisitFeedbackListResponseDto": {
         "properties": {
           "average": {
-            "description": "Average stars over every rated visit (not just this page); null when none.",
+            "description": "Average stars over every review of the business (not just this page); null when none.",
             "nullable": true,
             "type": "number"
           },
@@ -41675,6 +42665,7 @@
       "VisitFeedbackRowDto": {
         "properties": {
           "comment": {
+            "description": "The guest's text (private reviews included: staff read them).",
             "nullable": true,
             "type": "string"
           },
@@ -41682,6 +42673,37 @@
             "description": "The call number the guest saw, when the order has one.",
             "nullable": true,
             "type": "number"
+          },
+          "displayName": {
+            "description": "The name the guest chose to show on a public review; null = \"Verified guest\".",
+            "nullable": true,
+            "type": "string"
+          },
+          "editedAt": {
+            "description": "When the guest last edited it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "hiddenAt": {
+            "description": "Set while hidden (with the listed reason).",
+            "nullable": true,
+            "type": "string"
+          },
+          "hiddenReason": {
+            "enum": [
+              "spam",
+              "abusive",
+              "personal_data",
+              "off_topic",
+              "conflict_of_interest",
+              "illegal"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "The review's id (reply / hide / unhide take it).",
+            "type": "string"
           },
           "orderId": {
             "type": "string"
@@ -41695,16 +42717,39 @@
           "rating": {
             "type": "number"
           },
+          "repliedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reply": {
+            "description": "The owner's public reply.",
+            "nullable": true,
+            "type": "string"
+          },
+          "source": {
+            "description": "`tracker` | `account` | `backfill`.",
+            "type": "string"
+          },
           "submittedAt": {
-            "description": "When the guest sent it (else the order's last update).",
+            "description": "When the guest sent it.",
             "type": "string"
           },
           "tableNumber": {
             "nullable": true,
             "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "public",
+              "private"
+            ],
+            "type": "string"
           }
         },
         "required": [
+          "visibility",
+          "hiddenReason",
+          "id",
           "orderId",
           "orderNumber",
           "dailyNumber",
@@ -41712,7 +42757,58 @@
           "tableNumber",
           "rating",
           "comment",
-          "submittedAt"
+          "submittedAt",
+          "displayName",
+          "reply",
+          "repliedAt",
+          "hiddenAt",
+          "editedAt",
+          "source"
+        ],
+        "type": "object"
+      },
+      "VisitSummaryDto": {
+        "properties": {
+          "average": {
+            "nullable": true,
+            "type": "number"
+          },
+          "count": {
+            "type": "number"
+          },
+          "distribution": {
+            "$ref": "#/components/schemas/StarDistributionDto"
+          },
+          "hiddenCount": {
+            "type": "number"
+          },
+          "last30Average": {
+            "nullable": true,
+            "type": "number"
+          },
+          "last30Count": {
+            "type": "number"
+          },
+          "privateCount": {
+            "type": "number"
+          },
+          "publicCount": {
+            "type": "number"
+          },
+          "repliedCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "average",
+          "last30Count",
+          "last30Average",
+          "publicCount",
+          "privateCount",
+          "hiddenCount",
+          "repliedCount",
+          "distribution"
         ],
         "type": "object"
       },
@@ -45511,6 +46607,135 @@
         "summary": "Retired (410)",
         "tags": [
           "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/reviews/hidden": {
+      "get": {
+        "operationId": "AdminReviewsController_hidden",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "visit",
+                "dish"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "enum": [
+                "spam",
+                "abusive",
+                "personal_data",
+                "off_topic",
+                "conflict_of_interest",
+                "illegal"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "skip",
+            "required": false,
+            "schema": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminHiddenReviewListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Hidden visit reviews and dish ratings, newest hide first, with filters.",
+        "tags": [
+          "AdminReviews"
+        ]
+      }
+    },
+    "/api/v1/admin/reviews/{kind}/{id}/restore": {
+      "post": {
+        "operationId": "AdminReviewsController_restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreReviewDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewModerationResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Restore a hidden review; the platform audit row commits with it.",
+        "tags": [
+          "AdminReviews"
         ]
       }
     },
@@ -62929,8 +64154,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "upi",
                 "other",
+                "upi",
                 "razorpay",
                 "card",
                 "stripe",
@@ -63081,8 +64306,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "upi",
                 "other",
+                "upi",
                 "razorpay",
                 "card",
                 "stripe",
@@ -65730,6 +66955,20 @@
             }
           },
           {
+            "description": "`all` (default) · `only` · `exclude`.",
+            "in": "query",
+            "name": "hidden",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "only",
+                "exclude"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "skip",
             "required": false,
@@ -65778,6 +67017,194 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/reviews/delivery": {
+      "get": {
+        "operationId": "ReviewController_deliveryFeedback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "thumbs",
+            "required": false,
+            "schema": {
+              "enum": [
+                "up",
+                "down"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "skip",
+            "required": false,
+            "schema": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "driverId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryFeedbackListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Private delivery ratings and each driver's reasons (no leaderboard).",
+        "tags": [
+          "Review"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/reviews/dishes/{reviewId}/hide": {
+      "post": {
+        "operationId": "ReviewController_hideDish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "reviewId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HideReviewDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewModerationResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Review"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/reviews/dishes/{reviewId}/unhide": {
+      "post": {
+        "operationId": "ReviewController_unhideDish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "reviewId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewModerationResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Review"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/reviews/summary": {
+      "get": {
+        "operationId": "ReviewController_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewSummaryResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Review"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/reviews/visits": {
       "get": {
         "operationId": "ReviewController_visitFeedback",
@@ -65787,6 +67214,45 @@
             "name": "businessId",
             "required": true,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "visibility",
+            "required": false,
+            "schema": {
+              "enum": [
+                "public",
+                "private"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`all` (default: hidden ones too, flagged) · `only` · `exclude`.",
+            "in": "query",
+            "name": "hidden",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "only",
+                "exclude"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`yes` = replied, `no` = not yet.",
+            "in": "query",
+            "name": "replied",
+            "required": false,
+            "schema": {
+              "enum": [
+                "yes",
+                "no"
+              ],
               "type": "string"
             }
           },
@@ -65834,15 +67300,15 @@
             "description": ""
           }
         },
-        "summary": "Guests' ratings of their visit from the order tracker (`orders.feedback`),\nnewest first, with the average over all of them. Read-only; MANAGER+.\nThe staff Reviews page reads it until the reviews feature (CP3) moves\nthem to their own table.",
+        "summary": "Visit reviews (public and private), newest first, with filters.",
         "tags": [
           "Review"
         ]
       }
     },
-    "/api/v1/business/{businessId}/reviews/{id}": {
-      "delete": {
-        "operationId": "ReviewController_adminDelete",
+    "/api/v1/business/{businessId}/reviews/visits/{reviewId}/hide": {
+      "post": {
+        "operationId": "ReviewController_hideVisit",
         "parameters": [
           {
             "in": "path",
@@ -65854,7 +67320,55 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "reviewId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HideReviewDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewModerationResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Review"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/reviews/visits/{reviewId}/reply": {
+      "delete": {
+        "operationId": "ReviewController_removeReply",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "reviewId",
             "required": true,
             "schema": {
               "type": "string"
@@ -65863,6 +67377,97 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewReplyResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Review"
+        ]
+      },
+      "put": {
+        "operationId": "ReviewController_reply",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "reviewId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewReplyDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewReplyResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Review"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/reviews/visits/{reviewId}/unhide": {
+      "post": {
+        "operationId": "ReviewController_unhideVisit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "reviewId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewModerationResultDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -69856,6 +71461,96 @@
         ]
       }
     },
+    "/api/v1/customer-auth/me/reviews": {
+      "get": {
+        "operationId": "ReviewController_myVisitReviews",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyReviewListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The signed-in guest's visit reviews across every business (account).",
+        "tags": [
+          "Review"
+        ]
+      }
+    },
+    "/api/v1/customer-auth/me/reviews/{id}": {
+      "delete": {
+        "operationId": "ReviewController_deleteMyVisitReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDeletedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Review"
+        ]
+      },
+      "put": {
+        "operationId": "ReviewController_updateMyVisitReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMyReviewDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnReviewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Review"
+        ]
+      }
+    },
     "/api/v1/customer-auth/me/sessions": {
       "get": {
         "operationId": "CustomerMeController_sessions",
@@ -71640,6 +73335,67 @@
         ]
       }
     },
+    "/api/v1/public/business/{slug}/reviews": {
+      "get": {
+        "operationId": "ReviewController_publicReviews",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rating",
+            "required": false,
+            "schema": {
+              "maximum": 5,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "skip",
+            "required": false,
+            "schema": {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "maximum": 50,
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicReviewListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The business's public visit reviews (only when the owner shows them).",
+        "tags": [
+          "Review"
+        ]
+      }
+    },
     "/api/v1/public/delivery/track/{token}": {
       "get": {
         "operationId": "DeliveryPublicController_trackDelivery",
@@ -71752,7 +73508,7 @@
     },
     "/api/v1/public/order/track/{trackingToken}/feedback": {
       "post": {
-        "operationId": "CustomerOrderController_submitFeedback",
+        "operationId": "ReviewController_submitFeedback",
         "parameters": [
           {
             "in": "path",
@@ -71778,8 +73534,9 @@
             "description": ""
           }
         },
+        "summary": "The earlier tracker feedback (`{ rating, comment }`): the same write, private.",
         "tags": [
-          "CustomerOrder"
+          "Review"
         ]
       }
     },
@@ -71838,6 +73595,103 @@
         "summary": "The printable receipt / tax invoice for the print page (CX4,\n`/track/<token>/receipt`): stored server figures only, no guest\ncontact details. The token is the only credential, as for the tracker.",
         "tags": [
           "CustomerOrder"
+        ]
+      }
+    },
+    "/api/v1/public/order/track/{trackingToken}/review": {
+      "delete": {
+        "operationId": "ReviewController_deleteTrackerReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trackingToken",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDeletedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Review"
+        ]
+      },
+      "get": {
+        "operationId": "ReviewController_trackerReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trackingToken",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerReviewStateDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Review"
+        ]
+      },
+      "post": {
+        "operationId": "ReviewController_submitTrackerReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trackingToken",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackerReviewDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerReviewResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Stars + text + visibility, dish thumbs, delivery thumbs; a second send edits.",
+        "tags": [
+          "Review"
         ]
       }
     },

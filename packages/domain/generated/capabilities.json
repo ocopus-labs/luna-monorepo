@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 802,
+  "routeCount": 818,
   "routes": [
     {
       "method": "GET",
@@ -1758,6 +1758,57 @@
       "controller": "AdminController",
       "handler": "getRevenueBreakdown",
       "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/reviews/:kind/:id/restore",
+      "routePath": "/admin/reviews/:kind/:id/restore",
+      "controller": "AdminReviewsController",
+      "handler": "restore",
+      "file": "src/modules/admin/admin-reviews.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 30,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reviews/hidden",
+      "routePath": "/admin/reviews/hidden",
+      "controller": "AdminReviewsController",
+      "handler": "hidden",
+      "file": "src/modules/admin/admin-reviews.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,
@@ -14639,11 +14690,89 @@
       "cacheTtlSeconds": null
     },
     {
-      "method": "DELETE",
-      "path": "/api/v1/business/:businessId/reviews/:id",
-      "routePath": "/business/:businessId/reviews/:id",
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/reviews/delivery",
+      "routePath": "/business/:businessId/reviews/delivery",
       "controller": "ReviewController",
-      "handler": "adminDelete",
+      "handler": "deliveryFeedback",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/reviews/dishes/:reviewId/hide",
+      "routePath": "/business/:businessId/reviews/dishes/:reviewId/hide",
+      "controller": "ReviewController",
+      "handler": "hideDish",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/reviews/dishes/:reviewId/unhide",
+      "routePath": "/business/:businessId/reviews/dishes/:reviewId/unhide",
+      "controller": "ReviewController",
+      "handler": "unhideDish",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/reviews/summary",
+      "routePath": "/business/:businessId/reviews/summary",
+      "controller": "ReviewController",
+      "handler": "summary",
       "file": "src/modules/review/review.controller.ts",
       "mounted": true,
       "public": false,
@@ -14670,6 +14799,110 @@
       "routePath": "/business/:businessId/reviews/visits",
       "controller": "ReviewController",
       "handler": "visitFeedback",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/reviews/visits/:reviewId/hide",
+      "routePath": "/business/:businessId/reviews/visits/:reviewId/hide",
+      "controller": "ReviewController",
+      "handler": "hideVisit",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/reviews/visits/:reviewId/reply",
+      "routePath": "/business/:businessId/reviews/visits/:reviewId/reply",
+      "controller": "ReviewController",
+      "handler": "removeReply",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/reviews/visits/:reviewId/reply",
+      "routePath": "/business/:businessId/reviews/visits/:reviewId/reply",
+      "controller": "ReviewController",
+      "handler": "reply",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/reviews/visits/:reviewId/unhide",
+      "routePath": "/business/:businessId/reviews/visits/:reviewId/unhide",
+      "controller": "ReviewController",
+      "handler": "unhideVisit",
       "file": "src/modules/review/review.controller.ts",
       "mounted": true,
       "public": false,
@@ -17553,6 +17786,87 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/customer-auth/me/reviews",
+      "routePath": "/customer-auth/me/reviews",
+      "controller": "ReviewController",
+      "handler": "myVisitReviews",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/customer-auth/me/reviews/:id",
+      "routePath": "/customer-auth/me/reviews/:id",
+      "controller": "ReviewController",
+      "handler": "deleteMyVisitReview",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 5000,
+          "limit": 1
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 3
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/customer-auth/me/reviews/:id",
+      "routePath": "/customer-auth/me/reviews/:id",
+      "controller": "ReviewController",
+      "handler": "updateMyVisitReview",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 5000,
+          "limit": 1
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 3
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/customer-auth/me/sessions",
       "routePath": "/customer-auth/me/sessions",
       "controller": "CustomerMeController",
@@ -19152,6 +19466,36 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/public/business/:slug/reviews",
+      "routePath": "/public/business/:slug/reviews",
+      "controller": "ReviewController",
+      "handler": "publicReviews",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 10
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/public/delivery/track/:token",
       "routePath": "/public/delivery/track/:token",
       "controller": "DeliveryPublicController",
@@ -19524,9 +19868,9 @@
       "method": "POST",
       "path": "/api/v1/public/order/track/:trackingToken/feedback",
       "routePath": "/public/order/track/:trackingToken/feedback",
-      "controller": "CustomerOrderController",
+      "controller": "ReviewController",
       "handler": "submitFeedback",
-      "file": "src/modules/customer-order/customer-order.controller.ts",
+      "file": "src/modules/review/review.controller.ts",
       "mounted": true,
       "public": true,
       "optionalAuth": false,
@@ -19607,6 +19951,96 @@
           "ttl": 60000,
           "limit": 10,
           "getTracker": "ip+route-param"
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/public/order/track/:trackingToken/review",
+      "routePath": "/public/order/track/:trackingToken/review",
+      "controller": "ReviewController",
+      "handler": "deleteTrackerReview",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 5000,
+          "limit": 1
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 3
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/order/track/:trackingToken/review",
+      "routePath": "/public/order/track/:trackingToken/review",
+      "controller": "ReviewController",
+      "handler": "trackerReview",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 10
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/public/order/track/:trackingToken/review",
+      "routePath": "/public/order/track/:trackingToken/review",
+      "controller": "ReviewController",
+      "handler": "submitTrackerReview",
+      "file": "src/modules/review/review.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 5000,
+          "limit": 1
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 3
         }
       },
       "skipThrottle": false,

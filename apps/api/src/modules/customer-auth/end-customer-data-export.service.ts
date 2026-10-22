@@ -144,8 +144,12 @@ export class EndCustomerDataExportService {
       // CX8: their visit reviews (text, stars, the name they showed, the
       // owner's reply) and the private delivery ratings on their orders
       // (thumbs and reasons only: no person data, exported by order).
+      const orderIds = orders.map((o) => o.id);
       const visitReviews = await this.prisma.businessReview.findMany({
-        where: { endCustomerId },
+        // Their account's reviews, and any on their profiles' orders.
+        where: orderIds.length
+          ? { OR: [{ endCustomerId }, { orderId: { in: orderIds } }] }
+          : { endCustomerId },
         select: {
           restaurantId: true,
           orderId: true,
@@ -163,7 +167,6 @@ export class EndCustomerDataExportService {
         orderBy: { createdAt: 'desc' },
         take: 10000,
       });
-      const orderIds = orders.map((o) => o.id);
       const deliveryRatings = orderIds.length
         ? await this.prisma.deliveryFeedback.findMany({
             where: { orderId: { in: orderIds } },

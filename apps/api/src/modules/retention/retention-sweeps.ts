@@ -504,6 +504,7 @@ export async function sweepAuditLogs(
 }
 
 // ── Guest reviews: deleted 3 years after written / last edited (CX8) ─────
+// Visit reviews, dish ratings, and the pre-CX8 `orders.feedback` JSON.
 
 export async function sweepGuestReviews(
   db: Db,
@@ -512,7 +513,10 @@ export async function sweepGuestReviews(
 ): Promise<SweepResult> {
   const cut = utcTimestamp(daysBefore(now, RETENTION.guestReviewYears * 365));
   const visit = Prisma.sql`COALESCE("edited_at", "created_at") < ${cut}`;
-  const dish = Prisma.sql`"updated_at" < ${cut}`;
+  // Created, not updated: a hide or a re-rate must not restart the term.
+  const dish = Prisma.sql`"created_at" < ${cut}`;
+  // The pre-CX8 copy of a visit review on the order itself.
+  const legacy = Prisma.sql`"feedback" IS NOT NULL AND "created_at" < ${cut}`;
   const visits = await runBatched(
     opts,
     () =>
@@ -535,16 +539,31 @@ export async function sweepGuestReviews(
       DELETE FROM "menu_item_reviews" WHERE "id" IN (
         SELECT "id" FROM "menu_item_reviews" WHERE ${dish} LIMIT ${limit})`,
   );
+  const feedback = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "orders" WHERE ${legacy}`,
+      ),
+    (limit) => db.$executeRaw`
+      UPDATE "orders" SET "feedback" = NULL WHERE "id" IN (
+        SELECT "id" FROM "orders" WHERE ${legacy} LIMIT ${limit})`,
+  );
   return result(
     'guest-reviews',
     opts,
     {
-      due: visits.due + dishes.due,
-      affected: visits.affected + dishes.affected,
-      batches: visits.batches + dishes.batches,
-      capped: visits.capped || dishes.capped,
+      due: visits.due + dishes.due + feedback.due,
+      affected: visits.affected + dishes.affected + feedback.affected,
+      batches: visits.batches + dishes.batches + feedback.batches,
+      capped: visits.capped || dishes.capped || feedback.capped,
     },
-    { visits: visits.affected, dishes: dishes.affected },
+    {
+      visits: visits.affected,
+      dishes: dishes.affected,
+      orderFeedback: feedback.affected,
+    },
   );
 }
 

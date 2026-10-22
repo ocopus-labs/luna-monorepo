@@ -79,6 +79,7 @@ export function guestRiderPosition(
       : null;
   const view = guestRiderView({ lat: d.riderLat, lng: d.riderLng }, drop);
   if (view.kind === 'arriving') return { location: null, arriving: true };
+  if (view.kind === 'hidden') return none;
   return {
     location: {
       lat: view.lat,

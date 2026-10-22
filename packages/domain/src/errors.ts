@@ -1109,12 +1109,6 @@ export const ERROR_CODES = {
     description:
       "A customer cancel from the tracker was refused: the order was accepted, paid, has a pending self-report, or is already cancelled.",
   },
-  FEEDBACK_ALREADY_SUBMITTED: {
-    httpStatus: 409,
-    area: "orders",
-    description:
-      "Feedback for this order was already submitted from the tracker.",
-  },
   REVIEW_NOT_ELIGIBLE: {
     httpStatus: 400,
     area: "orders",

@@ -53,6 +53,8 @@ const makeService = (
     $queryRaw: jest.fn().mockResolvedValue([]),
     reservation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     menuItemReview: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    businessReview: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    deliveryFeedback: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     waitlistEntry: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     // The ledger (compliance PR-4).
     dataSubjectRequest: {
@@ -127,7 +129,11 @@ describe('EndCustomerAnonymizationService', () => {
     const { service, tx } = makeService();
     await service.cancelDeletion('ec-1');
     expect(tx.dataSubjectRequest.updateMany.mock.calls[0][0]).toMatchObject({
-      where: { subjectKind: 'end_customer', subjectId: 'ec-1', kind: 'erasure' },
+      where: {
+        subjectKind: 'end_customer',
+        subjectId: 'ec-1',
+        kind: 'erasure',
+      },
       data: { status: 'withdrawn', resolution: 'withdrawn' },
     });
     tx.endCustomer.findUnique.mockResolvedValue({
@@ -137,7 +143,9 @@ describe('EndCustomerAnonymizationService', () => {
       phoneNumberVerified: false,
     });
     await service.anonymizeEndCustomer('ec-1');
-    expect(tx.dataSubjectRequest.updateMany.mock.calls.at(-1)![0]).toMatchObject({
+    expect(
+      tx.dataSubjectRequest.updateMany.mock.calls.at(-1)![0],
+    ).toMatchObject({
       data: { status: 'completed', resolution: 'fulfilled' },
     });
   });
@@ -215,6 +223,44 @@ describe('EndCustomerAnonymizationService', () => {
       });
     });
 
+    it('CX8: visit review words and shown name go; delivery ratings on their orders are deleted', async () => {
+      const { service, tx } = makeService();
+      tx.endCustomer.findUnique.mockResolvedValue({
+        id: 'ec-1',
+        email: 'jane@example.com',
+        phoneNumber: '+919876543210',
+        phoneNumberVerified: false,
+      });
+      tx.customer.findMany.mockResolvedValue([
+        { id: 'c-1', restaurantId: 'r-1' },
+      ]);
+      tx.order.findMany.mockResolvedValue([{ id: 'o-1' }]);
+      await service.anonymizeEndCustomer('ec-1');
+      expect(tx.order.findMany).toHaveBeenCalledWith({
+        where: { customerId: { in: ['c-1'] } },
+        select: { id: true },
+      });
+      expect(tx.businessReview.updateMany).toHaveBeenCalledWith({
+        where: {
+          OR: [{ endCustomerId: 'ec-1' }, { orderId: { in: ['o-1'] } }],
+        },
+        data: { text: null, displayName: null },
+      });
+      expect(tx.menuItemReview.updateMany).toHaveBeenCalledWith({
+        where: { orderId: { in: ['o-1'] }, comment: { not: null } },
+        data: { comment: null },
+      });
+      expect(tx.deliveryFeedback.deleteMany).toHaveBeenCalledWith({
+        where: { orderId: { in: ['o-1'] } },
+      });
+      // The pre-CX8 JSON copy, so a backfill can't bring the words back.
+      expect(
+        tx.order.updateMany.mock.calls.some(
+          (c: any) => c[0].data.feedback === Prisma.DbNull,
+        ),
+      ).toBe(true);
+    });
+
     it('an unverified phone does not reach walk-in rows (a typed number proves nothing)', async () => {
       const { service, tx } = makeService([
         { id: 'c-walk', restaurantId: 'r-1' },
@@ -246,8 +292,12 @@ describe('EndCustomerAnonymizationService', () => {
       });
       await service.anonymizeEndCustomer('ec-1');
       const sql = allStatements(tx.$executeRaw).map((q) => q.text);
-      const withdraw = sql.findIndex((t) => t.includes('INSERT INTO "customer_consent_events"'));
-      const zero = sql.findIndex((t) => t.includes('INSERT INTO "loyalty_transactions"'));
+      const withdraw = sql.findIndex((t) =>
+        t.includes('INSERT INTO "customer_consent_events"'),
+      );
+      const zero = sql.findIndex((t) =>
+        t.includes('INSERT INTO "loyalty_transactions"'),
+      );
       const erase = sql.findIndex((t) => t.includes('md5("id")'));
       expect(withdraw).toBeGreaterThanOrEqual(0);
       expect(sql[withdraw]).toContain("'erasure'");
@@ -326,7 +376,9 @@ describe('EndCustomerAnonymizationService', () => {
         phoneNumber: '+919800000000',
         phoneNumberVerified: false,
       });
-      tx.customer.findMany.mockResolvedValue([{ id: 'c-1', restaurantId: 'r-1' }]);
+      tx.customer.findMany.mockResolvedValue([
+        { id: 'c-1', restaurantId: 'r-1' },
+      ]);
       tx.$queryRaw.mockImplementation((strings: TemplateStringsArray) =>
         Promise.resolve(
           strings.join('?').includes('c."tax_id"')

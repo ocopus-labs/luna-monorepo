@@ -49,6 +49,18 @@ export class BusinessPrivacyService {
     if (features.has('tables')) uses.push('waitlist');
     if (features.has('loyalty')) uses.push('loyalty');
     if (features.has('campaigns')) uses.push('campaigns');
+    // Notice 1.2 (CX8): guests who order can review (what is public, what
+    // stays with the business), and delivery shares the address with a rider.
+    if (features.has('qr-ordering') || online.enabled === true) {
+      uses.push('reviews');
+    }
+    if (
+      online.enabled === true &&
+      online.acceptsDelivery === true &&
+      features.has('delivery')
+    ) {
+      uses.push('delivery');
+    }
 
     return {
       business: { name: b.name, slug: b.slug, locality },

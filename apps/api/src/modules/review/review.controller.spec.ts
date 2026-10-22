@@ -53,8 +53,7 @@ describe('ReviewController role floors', () => {
     '%s is MANAGER+ only (never STAFF or ACCOUNTANT)',
     (_, r) => {
       const roles = Reflect.getMetadata(BUSINESS_ROLES_KEY, r.handler) as
-        | string[]
-        | undefined;
+        string[] | undefined;
       expect(roles).toEqual([...REVIEW_MANAGE_ROLES]);
       expect(roles).not.toContain(USER_ROLES.STAFF);
       expect(roles).not.toContain('ACCOUNTANT');

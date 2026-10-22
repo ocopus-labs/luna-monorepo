@@ -2014,8 +2014,8 @@ export const zClientMetricDto = z.object({
 export const zClientMetricsBatchDto = z.object({
     boot: z.enum([
         'offline',
-        'warm',
-        'cold'
+        'cold',
+        'warm'
     ]),
     memory: z.enum([
         'unknown',
@@ -2375,8 +2375,8 @@ export const zCreateExpenseDto = z.object({
     isRecurring: z.boolean().optional(),
     notes: z.string().max(500).optional(),
     paymentMethod: z.enum([
-        'upi',
         'other',
+        'upi',
         'card',
         'cash',
         'bank_transfer',
@@ -3186,6 +3186,24 @@ export const zDeliveryFeeOverrideDto = z.object({
     reason: z.string().min(1).max(200)
 });
 
+export const zDeliveryFeedbackRowDto = z.object({
+    createdAt: z.string(),
+    dailyNumber: z.number().nullable(),
+    driverId: z.string().nullable(),
+    driverName: z.string().nullable(),
+    id: z.string(),
+    orderId: z.string(),
+    orderNumber: z.string(),
+    reasons: z.array(z.enum([
+        'late',
+        'cold',
+        'spilled',
+        'rude',
+        'couldnt_find'
+    ])),
+    thumbs: z.enum(['up', 'down'])
+});
+
 export const zDeliveryLocationDto = z.object({
     lat: z.number(),
     lng: z.number()
@@ -3206,6 +3224,20 @@ export const zCustomerPlaceOrderDto = z.object({
     tableNumber: z.string().max(20),
     tablePin: z.string().regex(/^\d{4}$/).optional(),
     tableToken: z.string().max(64).optional()
+});
+
+export const zDeliveryReasonCountsDto = z.object({
+    cold: z.number(),
+    couldnt_find: z.number(),
+    late: z.number(),
+    rude: z.number(),
+    spilled: z.number()
+});
+
+export const zDeliverySummaryDto = z.object({
+    count: z.number(),
+    down: z.number(),
+    up: z.number()
 });
 
 export const zDesktopUpdateDto = z.object({
@@ -3333,7 +3365,17 @@ export const zDishReviewRowDto = z.object({
     authorName: z.string(),
     comment: z.string().nullable(),
     createdAt: z.iso.datetime(),
+    hiddenAt: z.iso.datetime().nullable(),
+    hiddenReason: z.enum([
+        'spam',
+        'abusive',
+        'personal_data',
+        'off_topic',
+        'conflict_of_interest',
+        'illegal'
+    ]),
     id: z.string(),
+    kind: z.string(),
     menuItemId: z.string(),
     menuItemName: z.string(),
     rating: z.number()
@@ -3342,6 +3384,11 @@ export const zDishReviewRowDto = z.object({
 export const zDishReviewListResponseDto = z.object({
     reviews: z.array(zDishReviewRowDto),
     total: z.number()
+});
+
+export const zDishSummaryDto = z.object({
+    count: z.number(),
+    likedPercent: z.number().nullable()
 });
 
 export const zDisplayQueueOrderDto = z.object({
@@ -3509,6 +3556,20 @@ export const zDrawerSessionResponseDto = z.object({
 export const zDrawerWarningDto = z.object({
     code: z.enum(['CASH_NOT_IN_DRAWER']),
     message: z.string()
+});
+
+export const zDriverFeedbackDto = z.object({
+    count: z.number(),
+    down: z.number(),
+    driverId: z.string(),
+    name: z.string(),
+    reasons: zDeliveryReasonCountsDto
+});
+
+export const zDeliveryFeedbackListResponseDto = z.object({
+    drivers: z.array(zDriverFeedbackDto),
+    items: z.array(zDeliveryFeedbackRowDto),
+    total: z.number()
 });
 
 export const zDuplicateCustomerRefDto = z.object({
@@ -3679,8 +3740,8 @@ export const zExpenseRowDto = z.object({
     paidAt: z.iso.datetime().nullable(),
     paidBy: zExpensePersonDto.nullable(),
     paymentMethod: z.enum([
-        'upi',
         'other',
+        'upi',
         'card',
         'cash',
         'bank_transfer',
@@ -4158,9 +4219,15 @@ export const zGuestHomeOrderingDto = z.object({
     enabled: z.boolean()
 });
 
+export const zGuestHomeReviewSummaryDto = z.object({
+    average: z.number().nullable(),
+    count: z.number()
+});
+
 export const zGuestHomeReviewsDto = z.object({
     dishRatings: z.boolean(),
-    public: z.boolean()
+    public: z.boolean(),
+    summary: zGuestHomeReviewSummaryDto.nullable()
 });
 
 export const zGuestHomeStoreDto = z.object({
@@ -4258,6 +4325,17 @@ export const zAnalyticsHeatmapResponseDto = z.object({
     totalOrders: z.number(),
     totalValue: z.number(),
     weekdayDays: z.array(z.number())
+});
+
+export const zHideReviewDto = z.object({
+    reason: z.enum([
+        'spam',
+        'abusive',
+        'personal_data',
+        'off_topic',
+        'conflict_of_interest',
+        'illegal'
+    ])
 });
 
 export const zHomeApprovalsDto = z.object({
@@ -5429,6 +5507,57 @@ export const zMutedTableDto = z.object({
     until: z.string()
 });
 
+export const zMyReviewBusinessDto = z.object({
+    id: z.string(),
+    logo: z.string().nullable(),
+    name: z.string(),
+    slug: z.string()
+});
+
+export const zAdminHiddenReviewRowDto = z.object({
+    business: zMyReviewBusinessDto,
+    createdAt: z.string(),
+    hiddenAt: z.string(),
+    hiddenBy: z.string().nullable(),
+    hiddenReason: z.enum([
+        'spam',
+        'abusive',
+        'personal_data',
+        'off_topic',
+        'conflict_of_interest',
+        'illegal'
+    ]),
+    id: z.string(),
+    kind: z.enum(['visit', 'dish']),
+    rating: z.number(),
+    text: z.string().nullable()
+});
+
+export const zAdminHiddenReviewListResponseDto = z.object({
+    items: z.array(zAdminHiddenReviewRowDto),
+    total: z.number()
+});
+
+export const zMyReviewRowDto = z.object({
+    business: zMyReviewBusinessDto,
+    canEdit: z.boolean(),
+    createdAt: z.string(),
+    displayName: z.string().nullable(),
+    editedAt: z.string().nullable(),
+    hidden: z.boolean(),
+    id: z.string(),
+    orderNumber: z.string(),
+    rating: z.number(),
+    repliedAt: z.string().nullable(),
+    reply: z.string().nullable(),
+    text: z.string().nullable(),
+    visibility: z.enum(['public', 'private'])
+});
+
+export const zMyReviewListResponseDto = z.object({
+    reviews: z.array(zMyReviewRowDto)
+});
+
 export const zNoRecipeSaleDto = z.object({
     menuItemId: z.string().nullable(),
     name: z.string(),
@@ -6365,6 +6494,19 @@ export const zAnalyticsOverviewResponseDto = z.object({
     topItems: zOverviewItemsDto
 });
 
+export const zOwnReviewDto = z.object({
+    createdAt: z.string(),
+    displayName: z.string().nullable(),
+    editedAt: z.string().nullable(),
+    hidden: z.boolean(),
+    id: z.string(),
+    rating: z.number(),
+    repliedAt: z.string().nullable(),
+    reply: z.string().nullable(),
+    text: z.string().nullable(),
+    visibility: z.enum(['public', 'private'])
+});
+
 export const zOwnerHomeHourDto = z.object({
     hour: z.number(),
     previousValue: z.number(),
@@ -6442,8 +6584,8 @@ export const zCreatePaymentDto = z.object({
     idempotencyKey: z.string(),
     lateCash: z.boolean().optional(),
     method: z.enum([
-        'upi',
         'other',
+        'upi',
         'razorpay',
         'card',
         'stripe',
@@ -6466,8 +6608,8 @@ export const zPaymentDto = z.object({
     gatewayPaymentId: z.string().nullish(),
     id: z.string(),
     method: z.enum([
-        'upi',
         'other',
+        'upi',
         'razorpay',
         'card',
         'stripe',
@@ -6996,6 +7138,21 @@ export const zPublicAnnouncementDto = z.object({
 
 export const zActiveAnnouncementsDto = z.object({
     announcements: z.array(zPublicAnnouncementDto)
+});
+
+export const zPublicReviewReplyDto = z.object({
+    at: z.string(),
+    text: z.string()
+});
+
+export const zPublicReviewRowDto = z.object({
+    createdAt: z.string(),
+    displayName: z.string().nullable(),
+    edited: z.boolean(),
+    id: z.string(),
+    rating: z.number(),
+    reply: zPublicReviewReplyDto.nullable(),
+    text: z.string().nullable()
 });
 
 export const zPurchaseOrderLineDto = z.object({
@@ -7597,8 +7754,8 @@ export const zProcessRefundDto = z.object({
     idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
     reason: z.string().max(500).optional(),
     refundMethod: z.enum([
-        'upi',
         'other',
+        'upi',
         'razorpay',
         'card',
         'stripe',
@@ -8107,6 +8264,10 @@ export const zRestockableResponseDto = z.object({
     lines: z.array(zRestockableLineDto)
 });
 
+export const zRestoreReviewDto = z.object({
+    note: z.string().max(200).optional()
+});
+
 export const zRevealDto = z.object({
     reason: z.string().min(3).max(500)
 });
@@ -8123,6 +8284,49 @@ export const zRevenuePointDto = z.object({
     date: z.string(),
     orders: z.number(),
     revenue: z.number()
+});
+
+export const zReviewDeletedDto = z.object({
+    deleted: z.boolean()
+});
+
+export const zReviewDishNameDto = z.object({
+    name: z.string()
+});
+
+export const zReviewDishTranslationsDto = z.object({
+    hi: zReviewDishNameDto.optional(),
+    mr: zReviewDishNameDto.optional()
+});
+
+export const zReviewDishDto = z.object({
+    menuItemId: z.string(),
+    name: z.string(),
+    thumbs: z.enum(['up', 'down']),
+    translations: zReviewDishTranslationsDto.optional()
+});
+
+export const zReviewModerationResultDto = z.object({
+    hiddenAt: z.string().nullable(),
+    hiddenReason: z.enum([
+        'spam',
+        'abusive',
+        'personal_data',
+        'off_topic',
+        'conflict_of_interest',
+        'illegal'
+    ]),
+    id: z.string()
+});
+
+export const zReviewReplyDto = z.object({
+    text: z.string()
+});
+
+export const zReviewReplyResultDto = z.object({
+    id: z.string(),
+    repliedAt: z.string().nullable(),
+    reply: z.string().nullable()
 });
 
 export const zRiderBusinessDto = z.object({
@@ -8871,8 +9075,8 @@ export const zSplitPaymentItemDto = z.object({
     amount: z.number().gte(0.01).lte(999999.99),
     cashReceived: z.number().gte(0).lte(999999.99).optional(),
     method: z.enum([
-        'upi',
         'other',
+        'upi',
         'razorpay',
         'card',
         'stripe',
@@ -8962,6 +9166,27 @@ export const zStaffServiceRequestsResponseDto = z.object({
     mutedTables: z.array(zMutedTableDto),
     requests: z.array(zStaffServiceRequestDto),
     serverTime: z.string()
+});
+
+export const zStarDistributionDto = z.object({
+    1: z.number(),
+    2: z.number(),
+    3: z.number(),
+    4: z.number(),
+    5: z.number()
+});
+
+export const zPublicReviewSummaryDto = z.object({
+    average: z.number().nullable(),
+    count: z.number(),
+    distribution: zStarDistributionDto
+});
+
+export const zPublicReviewListResponseDto = z.object({
+    public: z.boolean(),
+    reviews: z.array(zPublicReviewRowDto),
+    summary: zPublicReviewSummaryDto.nullable(),
+    total: z.number()
 });
 
 export const zStartImpersonationDto = z.object({
@@ -10403,6 +10628,57 @@ export const zTopItemsResponseDto = z.object({
     totalValue: z.number()
 });
 
+export const zTrackerDeliveryFeedbackDto = z.object({
+    reasons: z.array(z.enum([
+        'late',
+        'cold',
+        'spilled',
+        'rude',
+        'couldnt_find'
+    ])).optional(),
+    thumbs: z.enum(['up', 'down'])
+});
+
+export const zTrackerDishThumbDto = z.object({
+    menuItemId: z.string().max(200),
+    thumbs: z.enum(['up', 'down'])
+});
+
+export const zTrackerReviewDeliveryDto = z.object({
+    asked: z.boolean(),
+    submitted: z.boolean()
+});
+
+export const zTrackerReviewDto = z.object({
+    delivery: zTrackerDeliveryFeedbackDto.optional(),
+    dishes: z.array(zTrackerDishThumbDto).optional(),
+    displayName: z.string().optional(),
+    rating: z.number().gte(1).lte(5),
+    text: z.string().optional(),
+    visibility: z.enum(['public', 'private']).optional()
+});
+
+export const zTrackerReviewResultDto = z.object({
+    delivery: z.boolean(),
+    dishes: z.number(),
+    googleReviewUrl: z.string().nullable(),
+    review: zOwnReviewDto
+});
+
+export const zTrackerReviewStateDto = z.object({
+    canReview: z.boolean(),
+    delivery: zTrackerReviewDeliveryDto,
+    dishes: z.array(zReviewDishDto),
+    eligibility: z.enum([
+        'ok',
+        'not_yet',
+        'window_closed'
+    ]),
+    googleReviewUrl: z.string().nullable(),
+    review: zOwnReviewDto.nullable(),
+    windowEndsAt: z.string()
+});
+
 export const zTransferOrderDto = z.object({
     targetTableId: z.string()
 });
@@ -10738,8 +11014,8 @@ export const zUpdateExpenseDto = z.object({
     isRecurring: z.boolean().optional(),
     notes: z.string().max(500).optional(),
     paymentMethod: z.enum([
-        'upi',
         'other',
+        'upi',
         'card',
         'cash',
         'bank_transfer',
@@ -10988,6 +11264,13 @@ export const zUpdateModifierGroupDto = z.object({
     required: z.boolean().optional(),
     sortOrder: z.number().optional(),
     translations: zMenuNameTranslationsDto.nullish()
+});
+
+export const zUpdateMyReviewDto = z.object({
+    displayName: z.string().optional(),
+    rating: z.number().gte(1).lte(5),
+    text: z.string().optional(),
+    visibility: z.enum(['public', 'private']).optional()
 });
 
 export const zUpdateOfflineSettingsDto = z.object({
@@ -11687,18 +11970,52 @@ export const zVerifyPrivacyRequestDto = z.object({
 export const zVisitFeedbackRowDto = z.object({
     comment: z.string().nullable(),
     dailyNumber: z.number().nullable(),
+    displayName: z.string().nullable(),
+    editedAt: z.string().nullable(),
+    hiddenAt: z.string().nullable(),
+    hiddenReason: z.enum([
+        'spam',
+        'abusive',
+        'personal_data',
+        'off_topic',
+        'conflict_of_interest',
+        'illegal'
+    ]),
+    id: z.string(),
     orderId: z.string(),
     orderNumber: z.string(),
     orderType: z.string(),
     rating: z.number(),
+    repliedAt: z.string().nullable(),
+    reply: z.string().nullable(),
+    source: z.string(),
     submittedAt: z.string(),
-    tableNumber: z.string().nullable()
+    tableNumber: z.string().nullable(),
+    visibility: z.enum(['public', 'private'])
 });
 
 export const zVisitFeedbackListResponseDto = z.object({
     average: z.number().nullable(),
     items: z.array(zVisitFeedbackRowDto),
     total: z.number()
+});
+
+export const zVisitSummaryDto = z.object({
+    average: z.number().nullable(),
+    count: z.number(),
+    distribution: zStarDistributionDto,
+    hiddenCount: z.number(),
+    last30Average: z.number().nullable(),
+    last30Count: z.number(),
+    privateCount: z.number(),
+    publicCount: z.number(),
+    repliedCount: z.number()
+});
+
+export const zReviewSummaryResponseDto = z.object({
+    delivery: zDeliverySummaryDto,
+    dishes: zDishSummaryDto,
+    visits: zVisitSummaryDto
 });
 
 export const zWaitlistTrackBusinessDto = z.object({
@@ -12434,6 +12751,32 @@ export const zAdminPrivacyRequestControllerUpdatePath = z.object({
 });
 
 export const zAdminPrivacyRequestControllerUpdateResponse = zPrivacyRequestResponseDto;
+
+export const zAdminReviewsControllerHiddenQuery = z.object({
+    kind: z.enum(['visit', 'dish']).optional(),
+    reason: z.enum([
+        'spam',
+        'abusive',
+        'personal_data',
+        'off_topic',
+        'conflict_of_interest',
+        'illegal'
+    ]).optional(),
+    businessId: z.string().max(64).optional(),
+    skip: z.number().gte(0).lte(100000).optional(),
+    take: z.number().gte(1).lte(100).optional()
+});
+
+export const zAdminReviewsControllerHiddenResponse = zAdminHiddenReviewListResponseDto;
+
+export const zAdminReviewsControllerRestoreBody = zRestoreReviewDto;
+
+export const zAdminReviewsControllerRestorePath = z.object({
+    kind: z.string(),
+    id: z.string()
+});
+
+export const zAdminReviewsControllerRestoreResponse = zReviewModerationResultDto;
 
 export const zSecurityIncidentControllerListQuery = z.object({
     sortBy: z.enum([
@@ -15864,8 +16207,8 @@ export const zPaymentControllerGetPaymentsPath = z.object({
 
 export const zPaymentControllerGetPaymentsQuery = z.object({
     method: z.enum([
-        'upi',
         'other',
+        'upi',
         'razorpay',
         'card',
         'stripe',
@@ -15905,8 +16248,8 @@ export const zPaymentControllerExportPaymentsPath = z.object({
 
 export const zPaymentControllerExportPaymentsQuery = z.object({
     method: z.enum([
-        'upi',
         'other',
+        'upi',
         'razorpay',
         'card',
         'stripe',
@@ -16429,6 +16772,11 @@ export const zReviewControllerAdminListPath = z.object({
 });
 
 export const zReviewControllerAdminListQuery = z.object({
+    hidden: z.enum([
+        'all',
+        'only',
+        'exclude'
+    ]).optional(),
     skip: z.number().gte(0).lte(100000).optional(),
     take: z.number().gte(1).lte(100).optional(),
     rating: z.number().gte(1).lte(5).optional()
@@ -16436,11 +16784,53 @@ export const zReviewControllerAdminListQuery = z.object({
 
 export const zReviewControllerAdminListResponse = zDishReviewListResponseDto;
 
+export const zReviewControllerDeliveryFeedbackPath = z.object({
+    businessId: z.string()
+});
+
+export const zReviewControllerDeliveryFeedbackQuery = z.object({
+    thumbs: z.enum(['up', 'down']).optional(),
+    skip: z.number().gte(0).lte(100000).optional(),
+    take: z.number().gte(1).lte(100).optional(),
+    driverId: z.string().max(64).optional()
+});
+
+export const zReviewControllerDeliveryFeedbackResponse = zDeliveryFeedbackListResponseDto;
+
+export const zReviewControllerHideDishBody = zHideReviewDto;
+
+export const zReviewControllerHideDishPath = z.object({
+    businessId: z.string(),
+    reviewId: z.string()
+});
+
+export const zReviewControllerHideDishResponse = zReviewModerationResultDto;
+
+export const zReviewControllerUnhideDishPath = z.object({
+    businessId: z.string(),
+    reviewId: z.string()
+});
+
+export const zReviewControllerUnhideDishResponse = zReviewModerationResultDto;
+
+export const zReviewControllerSummaryPath = z.object({
+    businessId: z.string()
+});
+
+export const zReviewControllerSummaryResponse = zReviewSummaryResponseDto;
+
 export const zReviewControllerVisitFeedbackPath = z.object({
     businessId: z.string()
 });
 
 export const zReviewControllerVisitFeedbackQuery = z.object({
+    visibility: z.enum(['public', 'private']).optional(),
+    hidden: z.enum([
+        'all',
+        'only',
+        'exclude'
+    ]).optional(),
+    replied: z.enum(['yes', 'no']).optional(),
     skip: z.number().gte(0).lte(100000).optional(),
     take: z.number().gte(1).lte(100).optional(),
     rating: z.number().gte(1).lte(5).optional()
@@ -16448,10 +16838,37 @@ export const zReviewControllerVisitFeedbackQuery = z.object({
 
 export const zReviewControllerVisitFeedbackResponse = zVisitFeedbackListResponseDto;
 
-export const zReviewControllerAdminDeletePath = z.object({
+export const zReviewControllerHideVisitBody = zHideReviewDto;
+
+export const zReviewControllerHideVisitPath = z.object({
     businessId: z.string(),
-    id: z.string()
+    reviewId: z.string()
 });
+
+export const zReviewControllerHideVisitResponse = zReviewModerationResultDto;
+
+export const zReviewControllerRemoveReplyPath = z.object({
+    businessId: z.string(),
+    reviewId: z.string()
+});
+
+export const zReviewControllerRemoveReplyResponse = zReviewReplyResultDto;
+
+export const zReviewControllerReplyBody = zReviewReplyDto;
+
+export const zReviewControllerReplyPath = z.object({
+    businessId: z.string(),
+    reviewId: z.string()
+});
+
+export const zReviewControllerReplyResponse = zReviewReplyResultDto;
+
+export const zReviewControllerUnhideVisitPath = z.object({
+    businessId: z.string(),
+    reviewId: z.string()
+});
+
+export const zReviewControllerUnhideVisitResponse = zReviewModerationResultDto;
 
 export const zScheduleControllerCheckConflictsPath = z.object({
     businessId: z.string()
@@ -17209,6 +17626,22 @@ export const zCustomerMeControllerReorderPath = z.object({
 
 export const zCustomerMeControllerPlacesResponse = zCustomerPlacesResponseDto;
 
+export const zReviewControllerMyVisitReviewsResponse = zMyReviewListResponseDto;
+
+export const zReviewControllerDeleteMyVisitReviewPath = z.object({
+    id: z.string()
+});
+
+export const zReviewControllerDeleteMyVisitReviewResponse = zReviewDeletedDto;
+
+export const zReviewControllerUpdateMyVisitReviewBody = zUpdateMyReviewDto;
+
+export const zReviewControllerUpdateMyVisitReviewPath = z.object({
+    id: z.string()
+});
+
+export const zReviewControllerUpdateMyVisitReviewResponse = zOwnReviewDto;
+
 export const zCustomerMeControllerRevokeSessionPath = z.object({
     id: z.string()
 });
@@ -17521,6 +17954,18 @@ export const zBusinessPrivacyControllerGuestNoticePath = z.object({
 
 export const zBusinessPrivacyControllerGuestNoticeResponse = zGuestPrivacyResponseDto;
 
+export const zReviewControllerPublicReviewsPath = z.object({
+    slug: z.string()
+});
+
+export const zReviewControllerPublicReviewsQuery = z.object({
+    rating: z.number().gte(1).lte(5).optional(),
+    skip: z.number().gte(0).lte(10000).optional(),
+    take: z.number().gte(1).lte(50).optional()
+});
+
+export const zReviewControllerPublicReviewsResponse = zPublicReviewListResponseDto;
+
 export const zDeliveryPublicControllerTrackDeliveryPath = z.object({
     token: z.string()
 });
@@ -17541,9 +17986,9 @@ export const zCustomerOrderControllerCancelOrderPath = z.object({
     trackingToken: z.string()
 });
 
-export const zCustomerOrderControllerSubmitFeedbackBody = zOrderFeedbackDto;
+export const zReviewControllerSubmitFeedbackBody = zOrderFeedbackDto;
 
-export const zCustomerOrderControllerSubmitFeedbackPath = z.object({
+export const zReviewControllerSubmitFeedbackPath = z.object({
     trackingToken: z.string()
 });
 
@@ -17556,6 +18001,26 @@ export const zCustomerOrderControllerCreateCustomerPaymentPath = z.object({
 export const zCustomerOrderControllerGetOrderReceiptPath = z.object({
     trackingToken: z.string()
 });
+
+export const zReviewControllerDeleteTrackerReviewPath = z.object({
+    trackingToken: z.string()
+});
+
+export const zReviewControllerDeleteTrackerReviewResponse = zReviewDeletedDto;
+
+export const zReviewControllerTrackerReviewPath = z.object({
+    trackingToken: z.string()
+});
+
+export const zReviewControllerTrackerReviewResponse = zTrackerReviewStateDto;
+
+export const zReviewControllerSubmitTrackerReviewBody = zTrackerReviewDto;
+
+export const zReviewControllerSubmitTrackerReviewPath = z.object({
+    trackingToken: z.string()
+});
+
+export const zReviewControllerSubmitTrackerReviewResponse = zTrackerReviewResultDto;
 
 export const zCustomerOrderControllerGetPublicBusinessInfoPath = z.object({
     slug: z.string()

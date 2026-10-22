@@ -195,17 +195,42 @@ export class EndCustomerAnonymizationService {
         });
         // CX8: the same for visit reviews: their words and the name they
         // showed go (a public review then reads "Verified guest"); the stars
-        // stay with the anonymised account.
+        // stay with the anonymised account. Reviews on their profiles'
+        // orders count too (written before a profile was linked, or on a
+        // walk-in profile with their verified phone), as do the private
+        // delivery ratings and the pre-CX8 JSON copy on those orders.
+        const profileIds = [
+          ...[...linkedIds.values()].flat(),
+          ...[...walkInIds.values()].flat(),
+        ];
+        const profileOrderIds = profileIds.length
+          ? (
+              await tx.order.findMany({
+                where: { customerId: { in: profileIds } },
+                select: { id: true },
+              })
+            ).map((o) => o.id)
+          : [];
         await tx.businessReview.updateMany({
-          where: { endCustomerId },
+          where: profileOrderIds.length
+            ? { OR: [{ endCustomerId }, { orderId: { in: profileOrderIds } }] }
+            : { endCustomerId },
           data: { text: null, displayName: null },
         });
-        // Private delivery ratings on their orders (no text, but tied to
-        // the person through the order).
-        const linkedProfileIds = [...linkedIds.values()].flat();
-        if (linkedProfileIds.length) {
+        if (profileOrderIds.length) {
+          await tx.menuItemReview.updateMany({
+            where: { orderId: { in: profileOrderIds }, comment: { not: null } },
+            data: { comment: null },
+          });
           await tx.deliveryFeedback.deleteMany({
-            where: { order: { customerId: { in: linkedProfileIds } } },
+            where: { orderId: { in: profileOrderIds } },
+          });
+          await tx.order.updateMany({
+            where: {
+              id: { in: profileOrderIds },
+              NOT: { feedback: { equals: Prisma.AnyNull } },
+            },
+            data: { feedback: Prisma.DbNull },
           });
         }
 
