@@ -10,6 +10,22 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
 import { isNoticeAccepted } from './customer-me.service';
 
+/**
+ * The online checkout's customer gate (and the payment calls that follow it).
+ *
+ * - `authEnabled` on ("sign-in at checkout"): a customer session is required,
+ *   with the notice accepted (18+) and, when asked, a verified phone.
+ * - `authEnabled` off: sign-in is never required, but a valid customer
+ *   session that is present still counts (CX4): the order joins that
+ *   account, so it shows in the hub and `/account/orders`. Only a holder who
+ *   accepted the notice is attached (compliance PR-5: linking the account to
+ *   a business's guest record needs it); anyone else orders as a guest, as
+ *   before. Nothing here ever refuses the request in this mode.
+ *
+ * The attached session is marked `endCustomerOptional`, so the checkout
+ * falls back to a guest order rather than failing when the account can't be
+ * linked (the typed phone is held by another account).
+ */
 @Injectable()
 export class CheckoutAuthGuard implements CanActivate {
   private readonly logger = new Logger(CheckoutAuthGuard.name);
@@ -23,6 +39,7 @@ export class CheckoutAuthGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<{
       params?: Record<string, string>;
       endCustomer?: { id?: string; phoneNumberVerified?: boolean };
+      endCustomerOptional?: boolean;
     }>();
     const slug: string | undefined = req.params?.slug;
     if (!slug) throw new NotFoundException('Restaurant not found');
@@ -44,7 +61,10 @@ export class CheckoutAuthGuard implements CanActivate {
     const requirePhoneVerification =
       onlineOrdering?.requirePhoneVerification === true;
 
-    if (!authEnabled) return true;
+    if (!authEnabled) {
+      await this.attachOptionalSession(context, req);
+      return true;
+    }
 
     await this.customerAuth.canActivate(context);
     const endCustomer = req.endCustomer;
@@ -78,5 +98,41 @@ export class CheckoutAuthGuard implements CanActivate {
       });
     }
     return true;
+  }
+
+  /**
+   * `authEnabled` off: read the customer session if there is one and attach
+   * it when its holder accepted the notice. Never throws: no session, an
+   * expired one, a lookup failure or a notice still to accept all leave the
+   * request anonymous.
+   */
+  private async attachOptionalSession(
+    context: ExecutionContext,
+    req: {
+      endCustomer?: { id?: string };
+      endCustomerOptional?: boolean;
+    },
+  ): Promise<void> {
+    try {
+      await this.customerAuth.canActivate(context);
+    } catch {
+      delete req.endCustomer;
+      return;
+    }
+    const id = req.endCustomer?.id;
+    const holder = id
+      ? await this.prisma.endCustomer
+          .findUnique({
+            where: { id },
+            select: { ageConfirmedAt: true, noticeVersion: true },
+          })
+          .catch(() => null)
+      : null;
+    if (!holder || !isNoticeAccepted(holder)) {
+      delete req.endCustomer;
+      delete (req as { endCustomerSession?: unknown }).endCustomerSession;
+      return;
+    }
+    req.endCustomerOptional = true;
   }
 }

@@ -107,9 +107,17 @@ export class OnlineOrderController {
   async checkout(
     @Param('slug') slug: string,
     @Body() dto: OnlineOrderCheckoutDto,
-    @Req() req: { endCustomer?: Record<string, unknown> },
+    @Req()
+    req: {
+      endCustomer?: Record<string, unknown>;
+      endCustomerOptional?: boolean;
+    },
   ) {
-    return this.onlineOrderService.checkout(slug, dto, req.endCustomer);
+    // CX4: with sign-in at checkout off, a session that is present still
+    // attaches the order to the account (CheckoutAuthGuard marks it optional).
+    return this.onlineOrderService.checkout(slug, dto, req.endCustomer, {
+      optionalSession: req.endCustomerOptional === true,
+    });
   }
 
   /**

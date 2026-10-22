@@ -67,30 +67,37 @@ function makeCustomerAuthGuard(result: boolean | Error) {
 // ---- tests ----
 
 describe('CheckoutAuthGuard', () => {
-  it('returns true without touching customerAuth when authEnabled is false', async () => {
+  it('lets a guest without a session through when authEnabled is false', async () => {
     const prisma = makePrisma({
       settings: { ordering: { onlineOrdering: { authEnabled: false } } },
     });
-    const customerAuth = makeCustomerAuthGuard(true);
+    const customerAuth = makeCustomerAuthGuard(
+      new UnauthorizedException('Customer authentication required'),
+    );
     const guard = new CheckoutAuthGuard(prisma as any, customerAuth as any);
 
-    const ctx = makeContext({ slug: 'my-restaurant' });
+    const req: Record<string, unknown> = { params: { slug: 'my-restaurant' } };
+    const ctx = makeContext({ slug: 'my-restaurant' }, req);
     const result = await guard.canActivate(ctx);
 
     expect(result).toBe(true);
-    expect(customerAuth.canActivate).not.toHaveBeenCalled();
+    const seen = ctx.switchToHttp().getRequest<Record<string, unknown>>();
+    expect(seen.endCustomer).toBeUndefined();
+    expect(seen.endCustomerOptional).toBeUndefined();
+    expect(prisma.endCustomer.findUnique).not.toHaveBeenCalled();
   });
 
-  it('returns true without touching customerAuth when settings are missing (default off)', async () => {
+  it('lets a guest without a session through when settings are missing (default off)', async () => {
     const prisma = makePrisma({ settings: null });
-    const customerAuth = makeCustomerAuthGuard(true);
+    const customerAuth = makeCustomerAuthGuard(
+      new UnauthorizedException('Customer authentication required'),
+    );
     const guard = new CheckoutAuthGuard(prisma as any, customerAuth as any);
 
     const ctx = makeContext({ slug: 'my-restaurant' });
     const result = await guard.canActivate(ctx);
 
     expect(result).toBe(true);
-    expect(customerAuth.canActivate).not.toHaveBeenCalled();
   });
 
   it('propagates CustomerAuthGuard rejection when authEnabled and no session', async () => {
@@ -259,6 +266,99 @@ describe('CheckoutAuthGuard', () => {
       );
       await expect(guard.canActivate(ctxFor())).resolves.toBe(true);
       expect(prisma.endCustomer.findUnique).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('sign-in at checkout off, a session present (CX4)', () => {
+    const off = { ordering: { onlineOrdering: { authEnabled: false } } };
+    const reqOf = (ctx: ExecutionContext) =>
+      ctx.switchToHttp().getRequest<Record<string, unknown>>();
+
+    it('attaches an accepted holder and marks the session optional', async () => {
+      const prisma = makePrisma({ settings: off });
+      const guard = new CheckoutAuthGuard(
+        prisma as any,
+        signedIn({ id: 'ec-1', phoneNumberVerified: false }) as any,
+      );
+      const ctx = makeContext({ slug: 'my-restaurant' });
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(reqOf(ctx).endCustomer).toEqual({
+        id: 'ec-1',
+        phoneNumberVerified: false,
+      });
+      expect(reqOf(ctx).endCustomerOptional).toBe(true);
+    });
+
+    it('never asks for a verified phone, even when the store would with sign-in on', async () => {
+      const prisma = makePrisma({
+        settings: {
+          ordering: {
+            onlineOrdering: {
+              authEnabled: false,
+              requirePhoneVerification: true,
+            },
+          },
+        },
+      });
+      const guard = new CheckoutAuthGuard(
+        prisma as any,
+        signedIn({ id: 'ec-1', phoneNumberVerified: false }) as any,
+      );
+      const ctx = makeContext({ slug: 'my-restaurant' });
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(reqOf(ctx).endCustomerOptional).toBe(true);
+    });
+
+    it('orders as a guest when the holder has not accepted the notice (no 403)', async () => {
+      const prisma = makePrisma(
+        { settings: off },
+        { ageConfirmedAt: null, noticeVersion: null },
+      );
+      const guard = new CheckoutAuthGuard(
+        prisma as any,
+        signedIn({ id: 'ec-1' }) as any,
+      );
+      const ctx = makeContext({ slug: 'my-restaurant' });
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(reqOf(ctx).endCustomer).toBeUndefined();
+      expect(reqOf(ctx).endCustomerOptional).toBeUndefined();
+    });
+
+    it('orders as a guest when the session lookup fails', async () => {
+      const prisma = makePrisma({ settings: off });
+      const guard = new CheckoutAuthGuard(
+        prisma as any,
+        makeCustomerAuthGuard(new Error('auth store down')) as any,
+      );
+      const ctx = makeContext({ slug: 'my-restaurant' });
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(reqOf(ctx).endCustomer).toBeUndefined();
+    });
+
+    it('orders as a guest when the holder lookup fails', async () => {
+      const prisma = makePrisma({ settings: off });
+      prisma.endCustomer.findUnique.mockRejectedValue(new Error('db'));
+      const guard = new CheckoutAuthGuard(
+        prisma as any,
+        signedIn({ id: 'ec-1' }) as any,
+      );
+      const ctx = makeContext({ slug: 'my-restaurant' });
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(reqOf(ctx).endCustomer).toBeUndefined();
+    });
+
+    it('with sign-in on, the session is required and never marked optional', async () => {
+      const prisma = makePrisma({
+        settings: { ordering: { onlineOrdering: { authEnabled: true } } },
+      });
+      const guard = new CheckoutAuthGuard(
+        prisma as any,
+        signedIn({ id: 'ec-1' }) as any,
+      );
+      const ctx = makeContext({ slug: 'my-restaurant' });
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(reqOf(ctx).endCustomer).toEqual({ id: 'ec-1' });
+      expect(reqOf(ctx).endCustomerOptional).toBeUndefined();
     });
   });
 });
