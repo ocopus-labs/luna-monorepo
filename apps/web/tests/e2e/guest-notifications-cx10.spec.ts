@@ -39,7 +39,6 @@ test.skip(!GUEST, 'needs E2E_GUEST_ORIGIN');
 
 let seed: StoreSeed;
 let account: GuestAccount | null = null;
-const biz = () => `/api/v1/business/${seed.host.business.id}`;
 
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return;
