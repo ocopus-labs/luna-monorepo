@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DELIVERY_FEEDBACK_REASONS,
+  REVIEW_HIDE_REASONS,
+  REVIEW_WINDOW_DAYS,
+  averageStars,
+  cleanDeliveryReasons,
+  isReviewHideReason,
+  likedPercent,
+  ratingToThumbs,
+  reviewEligibility,
+  reviewWindowEndsAt,
+  thumbsToRating,
+} from '../src';
+
+describe('reviews vocabulary (CX8)', () => {
+  it('stores thumbs as 5/1 and reads them back', () => {
+    expect(thumbsToRating('up')).toBe(5);
+    expect(thumbsToRating('down')).toBe(1);
+    expect(ratingToThumbs(5)).toBe('up');
+    expect(ratingToThumbs(4)).toBe('up');
+    expect(ratingToThumbs(3)).toBe('down');
+  });
+
+  it('a low rating is never a reason to hide (no gating)', () => {
+    for (const r of REVIEW_HIDE_REASONS) expect(r).not.toMatch(/negative|low|bad|unfair|rating/);
+    expect(isReviewHideReason('spam')).toBe(true);
+    expect(isReviewHideReason('negative')).toBe(false);
+    expect(isReviewHideReason(1)).toBe(false);
+  });
+
+  it('keeps known delivery reasons once, none on a thumbs up', () => {
+    expect(cleanDeliveryReasons('down', ['cold', 'late', 'cold', 'bogus', 3])).toEqual(['late', 'cold']);
+    expect(cleanDeliveryReasons('up', ['late'])).toEqual([]);
+    expect(cleanDeliveryReasons('down', undefined)).toEqual([]);
+    expect(DELIVERY_FEEDBACK_REASONS).toContain('couldnt_find');
+  });
+
+  it('liked % and average stars', () => {
+    expect(likedPercent(23, 25)).toBe(92);
+    expect(likedPercent(0, 0)).toBeNull();
+    expect(likedPercent(5, 3)).toBe(100);
+    expect(averageStars(23, 5)).toBe(4.6);
+    expect(averageStars(0, 0)).toBeNull();
+  });
+
+  it('eligibility: served orders inside the 30-day window', () => {
+    const placed = new Date('2026-10-01T10:00:00Z');
+    expect(REVIEW_WINDOW_DAYS).toBe(30);
+    expect(reviewWindowEndsAt(placed).toISOString()).toBe('2026-10-31T10:00:00.000Z');
+    const soon = new Date('2026-10-02T10:00:00Z');
+    expect(reviewEligibility({ status: 'completed', createdAt: placed }, soon)).toBe('ok');
+    expect(reviewEligibility({ status: 'ready', createdAt: placed }, soon)).toBe('ok');
+    expect(reviewEligibility({ status: 'preparing', createdAt: placed }, soon)).toBe('not_yet');
+    expect(reviewEligibility({ status: 'cancelled', createdAt: placed }, soon)).toBe('not_yet');
+    expect(reviewEligibility({ status: 'completed', createdAt: placed }, new Date('2026-10-31T10:00:00Z'))).toBe(
+      'window_closed',
+    );
+  });
+});

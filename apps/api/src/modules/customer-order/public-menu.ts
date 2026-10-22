@@ -1,3 +1,8 @@
+import {
+  DISH_LIKED_MIN_RATING,
+  averageStars,
+  likedPercent,
+} from '@ocopus/domain';
 import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
 import { publicTranslations } from 'src/lib/menu/menu-name-translations';
 import type { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -79,23 +84,34 @@ export async function projectPublicMenu(
     return { categories: [] };
   }
 
-  // Per-item rating aggregates (avg + count), keyed by menu-item id.
+  // Per-item rating aggregates, keyed by menu-item id: avg + count over
+  // stars and thumbs (stored 5/1), and "liked %" (CX8: 4+ = liked). Hidden
+  // ratings never count. One query: grouped by item and rating.
   const ratingRows = await deps.prisma.menuItemReview.groupBy({
-    by: ['menuItemId'],
+    by: ['menuItemId', 'rating'],
     where: {
       restaurantId: business.id,
+      hiddenAt: null,
       ...(onlyItemId !== undefined && { menuItemId: onlyItemId }),
     },
-    _avg: { rating: true },
-    _count: { rating: true },
+    _count: { _all: true },
   });
+  const sums = new Map<string, { sum: number; count: number; liked: number }>();
+  for (const r of ratingRows) {
+    const n = r._count._all;
+    const agg = sums.get(r.menuItemId) ?? { sum: 0, count: 0, liked: 0 };
+    agg.sum += r.rating * n;
+    agg.count += n;
+    if (r.rating >= DISH_LIKED_MIN_RATING) agg.liked += n;
+    sums.set(r.menuItemId, agg);
+  }
   const ratingMap = new Map(
-    ratingRows.map((r) => [
-      r.menuItemId,
+    [...sums].map(([id, a]) => [
+      id,
       {
-        avgRating:
-          r._avg.rating != null ? Math.round(r._avg.rating * 10) / 10 : null,
-        reviewCount: r._count.rating,
+        avgRating: averageStars(a.sum, a.count),
+        reviewCount: a.count,
+        likedPercent: likedPercent(a.liked, a.count),
       },
     ]),
   );
@@ -129,7 +145,11 @@ export async function projectPublicMenu(
           ),
           tags: item.tags || [],
           isAvailable: item.isAvailable !== false,
-          ...(ratingMap.get(item.id) ?? { avgRating: null, reviewCount: 0 }),
+          ...(ratingMap.get(item.id) ?? {
+            avgRating: null,
+            reviewCount: 0,
+            likedPercent: null,
+          }),
         }))
         // Stock-based sold-out (auto-86), when inventory drives online.
         .map((item: any) => withPublicStock(item, stock))

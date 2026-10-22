@@ -18,7 +18,9 @@ import {
   sweepBookingContacts,
   sweepConsentRecords,
   sweepDeliveryContacts,
+  sweepDeliveryFeedback,
   sweepDepartedRecipients,
+  sweepGuestReviews,
   sweepNotificationLogs,
   sweepOrderGuestContacts,
   sweepReceiptRecipients,
@@ -130,6 +132,10 @@ export class RetentionService implements OnModuleInit {
         return sweepAuditLogs(db, now, opts);
       case 'business-offboarding':
         return this.offboarding.sweep(now, opts);
+      case 'guest-reviews':
+        return sweepGuestReviews(db, now, opts);
+      case 'delivery-feedback':
+        return sweepDeliveryFeedback(db, now, opts);
     }
   }
 }

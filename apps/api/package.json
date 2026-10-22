@@ -29,7 +29,8 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "seed": "ts-node prisma/seed.ts",
     "pii:backfill-guest-copies": "ts-node -r tsconfig-paths/register scripts/backfill-guest-copies.ts",
-    "pii:rekey": "ts-node -r tsconfig-paths/register scripts/rekey-pii.ts"
+    "pii:rekey": "ts-node -r tsconfig-paths/register scripts/rekey-pii.ts",
+    "reviews:backfill": "ts-node -r tsconfig-paths/register scripts/backfill-business-reviews.ts"
   },
   "dependencies": {
     "@ai-sdk/mcp": "^2.0.67",

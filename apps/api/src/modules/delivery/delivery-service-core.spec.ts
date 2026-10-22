@@ -1278,6 +1278,68 @@ describe('drivers (BE-DLV-11)', () => {
     expect(db.drivers[1].status).toBe('offline');
   });
 
+  describe('CX8: deactivating a driver revokes their live rider links', () => {
+    const now = Date.now();
+    const live = (over: Row = {}) =>
+      delivery({
+        status: 'in_transit',
+        riderToken: hashRiderToken('Rider_Token-deactivate1'),
+        riderTokenExpiresAt: new Date(now + 2 * HOUR),
+        riderLat: 18.5255,
+        riderLng: 73.8455,
+        riderLocatedAt: new Date(now - 10_000),
+        ...over,
+      });
+
+    it('expires the link and clears the shared point, in one transaction', async () => {
+      const { db, client, events, service } = world({ deliveries: [live()] });
+      await service.updateDriver('r-1', 'd-1', { isActive: false });
+      expect(client.$transaction).toHaveBeenCalledTimes(1);
+      const d = db.deliveries[0];
+      expect(d.riderTokenExpiresAt.getTime()).toBeLessThanOrEqual(Date.now());
+      expect(d).toMatchObject({
+        riderLat: null,
+        riderLng: null,
+        riderLocatedAt: null,
+      });
+      expect(db.drivers[0]).toMatchObject({ isActive: false, status: 'busy' });
+      // The board hears it (no PII in the event).
+      expect(events.emit).toHaveBeenCalled();
+    });
+
+    it('the rider page then answers 410 RIDER_LINK_EXPIRED', async () => {
+      const { service } = world({ deliveries: [live()] });
+      await service.updateDriver('r-1', 'd-1', { isActive: false });
+      const err = await service
+        .riderJob('Rider_Token-deactivate1', new Date(Date.now() + 1000))
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(GoneException);
+      expect(responseOf(err).code).toBe('RIDER_LINK_EXPIRED');
+    });
+
+    it("never touches another driver's or another business's links", async () => {
+      const { db, service } = world({
+        deliveries: [
+          live({ id: 'del-2', orderId: 'o-2', driverId: 'd-2' }),
+          live({ id: 'del-3', orderId: 'o-3', restaurantId: 'r-2' }),
+        ],
+      });
+      await service.updateDriver('r-1', 'd-1', { isActive: false });
+      expect(db.deliveries[0].riderLat).toBe(18.5255);
+      expect(db.deliveries[1].riderLat).toBe(18.5255);
+      expect(db.deliveries[1].riderTokenExpiresAt.getTime()).toBeGreaterThan(
+        Date.now(),
+      );
+    });
+
+    it('an edit that keeps the driver active revokes nothing', async () => {
+      const { db, client, service } = world({ deliveries: [live()] });
+      await service.updateDriver('r-1', 'd-1', { name: 'Ravi K' });
+      expect(client.$transaction).not.toHaveBeenCalled();
+      expect(db.deliveries[0].riderLat).toBe(18.5255);
+    });
+  });
+
   it('reactivating a driver sets available', async () => {
     const { db, service } = world({});
     db.drivers[1].isActive = false;

@@ -1,3 +1,4 @@
+import { publicReviewSummary } from 'src/lib/reviews';
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   resolveBusinessPalette,
@@ -119,6 +120,11 @@ export class GuestStorefrontService {
       reviews: {
         public: section.reviews.public,
         dishRatings: section.reviews.public && section.reviews.dishReviews,
+        // CX8: the rating line ("4.6 · 132 verified visits"), public reviews
+        // only, memoised 60 s; null while the owner keeps reviews private.
+        summary: section.reviews.public
+          ? await publicReviewSummary(this.prisma, restaurant.id)
+          : null,
       },
       businessHours,
       storefront: storefront as unknown as Record<string, unknown>,

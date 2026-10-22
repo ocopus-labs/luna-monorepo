@@ -1139,6 +1139,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/reviews/hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hidden visit reviews and dish ratings, newest hide first, with filters. */
+        get: operations["AdminReviewsController_hidden"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reviews/{kind}/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore a hidden review; the platform audit row commits with it. */
+        post: operations["AdminReviewsController_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/security-incidents": {
         parameters: {
             query?: never;
@@ -7779,6 +7813,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/reviews/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Private delivery ratings and each driver's reasons (no leaderboard). */
+        get: operations["ReviewController_deliveryFeedback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/reviews/dishes/{reviewId}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReviewController_hideDish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/reviews/dishes/{reviewId}/unhide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReviewController_unhideDish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/reviews/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReviewController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/reviews/visits": {
         parameters: {
             query?: never;
@@ -7786,12 +7885,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Guests' ratings of their visit from the order tracker (`orders.feedback`),
-         *     newest first, with the average over all of them. Read-only; MANAGER+.
-         *     The staff Reviews page reads it until the reviews feature (CP3) moves
-         *     them to their own table.
-         */
+        /** Visit reviews (public and private), newest first, with filters. */
         get: operations["ReviewController_visitFeedback"];
         put?: never;
         post?: never;
@@ -7801,7 +7895,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/business/{businessId}/reviews/{id}": {
+    "/api/v1/business/{businessId}/reviews/visits/{reviewId}/hide": {
         parameters: {
             query?: never;
             header?: never;
@@ -7810,8 +7904,40 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        post: operations["ReviewController_hideVisit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/reviews/visits/{reviewId}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ReviewController_reply"];
         post?: never;
-        delete: operations["ReviewController_adminDelete"];
+        delete: operations["ReviewController_removeReply"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/reviews/visits/{reviewId}/unhide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReviewController_unhideVisit"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -9296,6 +9422,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-auth/me/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in guest's visit reviews across every business (account). */
+        get: operations["ReviewController_myVisitReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-auth/me/reviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ReviewController_updateMyVisitReview"];
+        post?: never;
+        delete: operations["ReviewController_deleteMyVisitReview"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-auth/me/sessions": {
         parameters: {
             query?: never;
@@ -10181,6 +10340,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/business/{slug}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The business's public visit reviews (only when the owner shows them). */
+        get: operations["ReviewController_publicReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/delivery/track/{token}": {
         parameters: {
             query?: never;
@@ -10259,7 +10435,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["CustomerOrderController_submitFeedback"];
+        /** The earlier tracker feedback (`{ rating, comment }`): the same write, private. */
+        post: operations["ReviewController_submitFeedback"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10303,6 +10480,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/order/track/{trackingToken}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReviewController_trackerReview"];
+        put?: never;
+        /** Stars + text + visibility, dish thumbs, delivery thumbs; a second send edits. */
+        post: operations["ReviewController_submitTrackerReview"];
+        delete: operations["ReviewController_deleteTrackerReview"];
         options?: never;
         head?: never;
         patch?: never;
@@ -11745,6 +11939,24 @@ export interface components {
             percentage: number;
             totalMb: number;
             usedMb: number;
+        };
+        AdminHiddenReviewListResponseDto: {
+            items: components["schemas"]["AdminHiddenReviewRowDto"][];
+            total: number;
+        };
+        AdminHiddenReviewRowDto: {
+            business: components["schemas"]["MyReviewBusinessDto"];
+            createdAt: string;
+            hiddenAt: string;
+            /** @description The staff user id who hid it. */
+            hiddenBy: string | null;
+            /** @enum {string} */
+            hiddenReason: "spam" | "abusive" | "personal_data" | "off_topic" | "conflict_of_interest" | "illegal";
+            id: string;
+            /** @enum {string} */
+            kind: "visit" | "dish";
+            rating: number;
+            text: string | null;
         };
         AdminImpersonationTargetDto: {
             id: string;
@@ -13906,7 +14118,7 @@ export interface components {
         };
         ClientMetricsBatchDto: {
             /** @enum {string} */
-            boot: "offline" | "warm" | "cold";
+            boot: "offline" | "cold" | "warm";
             /** @enum {string} */
             memory: "unknown" | "low" | "high" | "mid";
             metrics: components["schemas"]["ClientMetricDto"][];
@@ -14332,7 +14544,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod: "upi" | "other" | "card" | "cash" | "bank_transfer" | "cheque";
+            paymentMethod: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /**
              * Format: uri
@@ -14699,7 +14911,7 @@ export interface components {
              */
             lateCash?: boolean;
             /** @enum {string} */
-            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+            method: "other" | "upi" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
             orderId: string;
             /** @description QA P2-1: this payment is one share of a split bill (see `BillSplitDto`). */
             split?: components["schemas"]["BillSplitDto"];
@@ -15585,9 +15797,38 @@ export interface components {
             amount: number;
             reason: string;
         };
+        DeliveryFeedbackListResponseDto: {
+            drivers: components["schemas"]["DriverFeedbackDto"][];
+            items: components["schemas"]["DeliveryFeedbackRowDto"][];
+            total: number;
+        };
+        DeliveryFeedbackRowDto: {
+            createdAt: string;
+            dailyNumber: number | null;
+            driverId: string | null;
+            driverName: string | null;
+            id: string;
+            orderId: string;
+            orderNumber: string;
+            reasons: ("late" | "cold" | "spilled" | "rude" | "couldnt_find")[];
+            /** @enum {string} */
+            thumbs: "up" | "down";
+        };
         DeliveryLocationDto: {
             lat: number;
             lng: number;
+        };
+        DeliveryReasonCountsDto: {
+            cold: number;
+            couldnt_find: number;
+            late: number;
+            rude: number;
+            spilled: number;
+        };
+        DeliverySummaryDto: {
+            count: number;
+            down: number;
+            up: number;
         };
         DesktopUpdateDto: {
             /** @description Release notes shown before installing. */
@@ -15736,10 +15977,20 @@ export interface components {
             comment: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            hiddenAt: string | null;
+            /** @enum {string|null} */
+            hiddenReason: "spam" | "abusive" | "personal_data" | "off_topic" | "conflict_of_interest" | "illegal" | null;
             id: string;
+            /** @description `stars` (1–5) or `thumbs` (5 = up, 1 = down). */
+            kind: string;
             menuItemId: string;
             menuItemName: string;
             rating: number;
+        };
+        DishSummaryDto: {
+            count: number;
+            likedPercent: number | null;
         };
         DisplayQueueDto: {
             businessLogo: string | null;
@@ -15950,6 +16201,13 @@ export interface components {
             code: "CASH_NOT_IN_DRAWER";
             /** @description Ready-to-show sentence for the cashier. */
             message: string;
+        };
+        DriverFeedbackDto: {
+            count: number;
+            down: number;
+            driverId: string;
+            name: string;
+            reasons: components["schemas"]["DeliveryReasonCountsDto"];
         };
         DuplicateCustomerRefDto: {
             createdAt: string;
@@ -16166,7 +16424,7 @@ export interface components {
             paidAt: string | null;
             paidBy: components["schemas"]["ExpensePersonDto"] | null;
             /** @enum {string} */
-            paymentMethod: "upi" | "other" | "card" | "cash" | "bank_transfer" | "cheque";
+            paymentMethod: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             /**
              * @description Who has to decide on a pending expense (D8): `owner` for a manager's,
              *     `manager_or_owner` for a staff member's. Null unless pending.
@@ -16616,11 +16874,18 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        GuestHomeReviewSummaryDto: {
+            /** @description Average stars of public, not hidden visit reviews; null with none. */
+            average: number | null;
+            count: number;
+        };
         GuestHomeReviewsDto: {
             /** @description Dish ratings show on the menu (only when `public`). */
             dishRatings: boolean;
             /** @description Verified visit reviews are public (`/<slug>/reviews`). */
             public: boolean;
+            /** @description The rating line (CX8); null unless `public`. */
+            summary: components["schemas"]["GuestHomeReviewSummaryDto"] | null;
         };
         GuestHomeStoreDto: {
             closesAt: string | null;
@@ -16658,7 +16923,8 @@ export interface components {
             storefront: components["schemas"]["PublicStorefrontThemeOnlyDto"];
             /**
              * @description Where this restaurant collects guest details through the service:
-             *     `qr`, `online`, `reservation`, `waitlist`, `loyalty`, `campaigns`.
+             *     `qr`, `online`, `reservation`, `waitlist`, `loyalty`, `campaigns`, and
+             *     (notice 1.2, CX8) `reviews`, `delivery`.
              */
             uses: string[];
         };
@@ -16695,6 +16961,10 @@ export interface components {
             value: number;
             /** @description ISO weekday on the business clock: 1 = Monday … 7 = Sunday. */
             weekday: number;
+        };
+        HideReviewDto: {
+            /** @enum {string} */
+            reason: "spam" | "abusive" | "personal_data" | "off_topic" | "conflict_of_interest" | "illegal";
         };
         HomeApprovalsDto: {
             pending: number;
@@ -17902,6 +18172,34 @@ export interface components {
             /** @description ISO time the mute ends. */
             until: string;
         };
+        MyReviewBusinessDto: {
+            id: string;
+            logo: string | null;
+            name: string;
+            slug: string;
+        };
+        MyReviewListResponseDto: {
+            reviews: components["schemas"]["MyReviewRowDto"][];
+        };
+        MyReviewRowDto: {
+            business: components["schemas"]["MyReviewBusinessDto"];
+            /** @description Still inside the 30 days: edit and delete allowed. */
+            canEdit: boolean;
+            createdAt: string;
+            displayName: string | null;
+            editedAt: string | null;
+            /** @description Hidden by the business (with a listed reason); the author still sees it. */
+            hidden: boolean;
+            id: string;
+            orderNumber: string;
+            rating: number;
+            repliedAt: string | null;
+            /** @description The owner's public reply, if any. */
+            reply: string | null;
+            text: string | null;
+            /** @enum {string} */
+            visibility: "public" | "private";
+        };
         NoRecipeSaleDto: {
             menuItemId: string | null;
             name: string;
@@ -18878,6 +19176,21 @@ export interface components {
             date: string;
             netSales: number;
         };
+        OwnReviewDto: {
+            createdAt: string;
+            displayName: string | null;
+            editedAt: string | null;
+            /** @description Hidden by the business (with a listed reason); the author still sees it. */
+            hidden: boolean;
+            id: string;
+            rating: number;
+            repliedAt: string | null;
+            /** @description The owner's public reply, if any. */
+            reply: string | null;
+            text: string | null;
+            /** @enum {string} */
+            visibility: "public" | "private";
+        };
         OwnerHomeHourDto: {
             /** @description 0–23 on the business clock. */
             hour: number;
@@ -18965,7 +19278,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+            method: "other" | "upi" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -19457,7 +19770,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+            refundMethod: "other" | "upi" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -19526,6 +19839,32 @@ export interface components {
             title: string;
             /** @description info | warning | critical | maintenance */
             type: string;
+        };
+        PublicReviewListResponseDto: {
+            /** @description The owner shows reviews publicly (`storefront.reviews.public`). */
+            public: boolean;
+            reviews: components["schemas"]["PublicReviewRowDto"][];
+            summary: components["schemas"]["PublicReviewSummaryDto"] | null;
+            total: number;
+        };
+        PublicReviewReplyDto: {
+            at: string;
+            text: string;
+        };
+        PublicReviewRowDto: {
+            createdAt: string;
+            /** @description The guest's chosen name; null = show "Verified guest". */
+            displayName: string | null;
+            edited: boolean;
+            id: string;
+            rating: number;
+            reply: components["schemas"]["PublicReviewReplyDto"] | null;
+            text: string | null;
+        };
+        PublicReviewSummaryDto: {
+            average: number | null;
+            count: number;
+            distribution: components["schemas"]["StarDistributionDto"];
         };
         PublicStorefrontThemeDto: {
             /** @description AA-checked tokens; null = the base palette's own primary. */
@@ -20480,6 +20819,10 @@ export interface components {
         RestockableResponseDto: {
             lines: components["schemas"]["RestockableLineDto"][];
         };
+        RestoreReviewDto: {
+            /** @description Why the platform restored it (kept in the platform audit row). */
+            note?: string;
+        };
         RevealDto: {
             /** @description Why: goes on the platform audit (3 to 500 characters). */
             reason: string;
@@ -20496,6 +20839,43 @@ export interface components {
             date: string;
             orders: number;
             revenue: number;
+        };
+        ReviewDeletedDto: {
+            deleted: boolean;
+        };
+        ReviewDishDto: {
+            menuItemId: string;
+            name: string;
+            /** @enum {string|null} */
+            thumbs: "up" | "down" | null;
+            /** @description The dish in Hindi / Marathi, when the menu has them. */
+            translations?: components["schemas"]["ReviewDishTranslationsDto"];
+        };
+        ReviewDishNameDto: {
+            name: string;
+        };
+        ReviewDishTranslationsDto: {
+            hi?: components["schemas"]["ReviewDishNameDto"];
+            mr?: components["schemas"]["ReviewDishNameDto"];
+        };
+        ReviewModerationResultDto: {
+            hiddenAt: string | null;
+            /** @enum {string|null} */
+            hiddenReason: "spam" | "abusive" | "personal_data" | "off_topic" | "conflict_of_interest" | "illegal" | null;
+            id: string;
+        };
+        ReviewReplyDto: {
+            text: string;
+        };
+        ReviewReplyResultDto: {
+            id: string;
+            repliedAt: string | null;
+            reply: string | null;
+        };
+        ReviewSummaryResponseDto: {
+            delivery: components["schemas"]["DeliverySummaryDto"];
+            dishes: components["schemas"]["DishSummaryDto"];
+            visits: components["schemas"]["VisitSummaryDto"];
         };
         RiderBusinessDto: {
             logo: string | null;
@@ -21185,7 +21565,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+            method: "other" | "upi" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -21225,6 +21605,13 @@ export interface components {
             mutedTables: components["schemas"]["MutedTableDto"][];
             requests: components["schemas"]["StaffServiceRequestDto"][];
             serverTime: string;
+        };
+        StarDistributionDto: {
+            1: number;
+            2: number;
+            3: number;
+            4: number;
+            5: number;
         };
         StartImpersonationDto: {
             /** @description 5 to 60 minutes; default 30. */
@@ -22452,6 +22839,62 @@ export interface components {
             totalQuantity: number;
             totalValue: number;
         };
+        TrackerDeliveryFeedbackDto: {
+            /** @description Quick reasons on a thumbs down (ignored on a thumbs up). */
+            reasons?: ("late" | "cold" | "spilled" | "rude" | "couldnt_find")[];
+            /** @enum {string} */
+            thumbs: "up" | "down";
+        };
+        TrackerDishThumbDto: {
+            menuItemId: string;
+            /** @enum {string} */
+            thumbs: "up" | "down";
+        };
+        TrackerReviewDeliveryDto: {
+            /** @description A delivery order: the sheet asks "How was the delivery?". */
+            asked: boolean;
+            /** @description The guest already rated it (its content is never sent back). */
+            submitted: boolean;
+        };
+        TrackerReviewDto: {
+            delivery?: components["schemas"]["TrackerDeliveryFeedbackDto"];
+            dishes?: components["schemas"]["TrackerDishThumbDto"][];
+            displayName?: string;
+            rating: number;
+            text?: string;
+            /**
+             * @description Default `private`: published only when the guest picks public.
+             * @enum {string}
+             */
+            visibility?: "public" | "private";
+        };
+        TrackerReviewResultDto: {
+            /** @description A delivery rating was saved. */
+            delivery: boolean;
+            /** @description Dish ratings saved in this send. */
+            dishes: number;
+            /** @description Same for every rating (no gating). */
+            googleReviewUrl: string | null;
+            review: components["schemas"]["OwnReviewDto"];
+        };
+        TrackerReviewStateDto: {
+            /** @description The guest may write or edit now (served, inside the 30 days). */
+            canReview: boolean;
+            delivery: components["schemas"]["TrackerReviewDeliveryDto"];
+            dishes: components["schemas"]["ReviewDishDto"][];
+            /**
+             * @description `ok` · `not_yet` (not served yet) · `window_closed`.
+             * @enum {string}
+             */
+            eligibility: "ok" | "not_yet" | "window_closed";
+            /**
+             * @description The business's Google reviews link, offered after sending exactly the
+             *     same way whatever the rating (no gating); null when the owner set none.
+             */
+            googleReviewUrl: string | null;
+            review: components["schemas"]["OwnReviewDto"] | null;
+            windowEndsAt: string;
+        };
         TransferOrderDto: {
             targetTableId: string;
         };
@@ -22777,7 +23220,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod?: "upi" | "other" | "card" | "cash" | "bank_transfer" | "cheque";
+            paymentMethod?: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /**
              * Format: uri
@@ -23042,6 +23485,13 @@ export interface components {
             sortOrder?: number;
             /** @description The name in Hindi / Marathi (i18n PR 4); `null` removes it. */
             translations?: components["schemas"]["MenuNameTranslationsDto"] | null;
+        };
+        UpdateMyReviewDto: {
+            displayName?: string;
+            rating: number;
+            text?: string;
+            /** @enum {string} */
+            visibility?: "public" | "private";
         };
         UpdateOfflineSettingsDto: {
             approveMaxPct?: number;
@@ -23801,22 +24251,51 @@ export interface components {
             code: string;
         };
         VisitFeedbackListResponseDto: {
-            /** @description Average stars over every rated visit (not just this page); null when none. */
+            /** @description Average stars over every review of the business (not just this page); null when none. */
             average: number | null;
             items: components["schemas"]["VisitFeedbackRowDto"][];
             total: number;
         };
         VisitFeedbackRowDto: {
+            /** @description The guest's text (private reviews included: staff read them). */
             comment: string | null;
             /** @description The call number the guest saw, when the order has one. */
             dailyNumber: number | null;
+            /** @description The name the guest chose to show on a public review; null = "Verified guest". */
+            displayName: string | null;
+            /** @description When the guest last edited it. */
+            editedAt: string | null;
+            /** @description Set while hidden (with the listed reason). */
+            hiddenAt: string | null;
+            /** @enum {string|null} */
+            hiddenReason: "spam" | "abusive" | "personal_data" | "off_topic" | "conflict_of_interest" | "illegal" | null;
+            /** @description The review's id (reply / hide / unhide take it). */
+            id: string;
             orderId: string;
             orderNumber: string;
             orderType: string;
             rating: number;
-            /** @description When the guest sent it (else the order's last update). */
+            repliedAt: string | null;
+            /** @description The owner's public reply. */
+            reply: string | null;
+            /** @description `tracker` | `account` | `backfill`. */
+            source: string;
+            /** @description When the guest sent it. */
             submittedAt: string;
             tableNumber: string | null;
+            /** @enum {string} */
+            visibility: "public" | "private";
+        };
+        VisitSummaryDto: {
+            average: number | null;
+            count: number;
+            distribution: components["schemas"]["StarDistributionDto"];
+            hiddenCount: number;
+            last30Average: number | null;
+            last30Count: number;
+            privateCount: number;
+            publicCount: number;
+            repliedCount: number;
         };
         WaitlistTrackBusinessDto: {
             logo: string | null;
@@ -25709,6 +26188,57 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AdminReviewsController_hidden: {
+        parameters: {
+            query?: {
+                kind?: "visit" | "dish";
+                reason?: "spam" | "abusive" | "personal_data" | "off_topic" | "conflict_of_interest" | "illegal";
+                businessId?: string;
+                skip?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminHiddenReviewListResponseDto"];
+                };
+            };
+        };
+    };
+    AdminReviewsController_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreReviewDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewModerationResultDto"];
+                };
             };
         };
     };
@@ -35608,7 +36138,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+                method?: "other" | "upi" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -35669,7 +36199,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+                method?: "other" | "upi" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
@@ -37121,6 +37651,8 @@ export interface operations {
     ReviewController_adminList: {
         parameters: {
             query?: {
+                /** @description `all` (default) · `only` · `exclude`. */
+                hidden?: "all" | "only" | "exclude";
                 skip?: number;
                 take?: number;
                 /** @description Only reviews with this many stars (1–5). */
@@ -37144,9 +37676,109 @@ export interface operations {
             };
         };
     };
+    ReviewController_deliveryFeedback: {
+        parameters: {
+            query?: {
+                thumbs?: "up" | "down";
+                skip?: number;
+                take?: number;
+                driverId?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryFeedbackListResponseDto"];
+                };
+            };
+        };
+    };
+    ReviewController_hideDish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HideReviewDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewModerationResultDto"];
+                };
+            };
+        };
+    };
+    ReviewController_unhideDish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewModerationResultDto"];
+                };
+            };
+        };
+    };
+    ReviewController_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSummaryResponseDto"];
+                };
+            };
+        };
+    };
     ReviewController_visitFeedback: {
         parameters: {
             query?: {
+                visibility?: "public" | "private";
+                /** @description `all` (default: hidden ones too, flagged) · `only` · `exclude`. */
+                hidden?: "all" | "only" | "exclude";
+                /** @description `yes` = replied, `no` = not yet. */
+                replied?: "yes" | "no";
                 skip?: number;
                 take?: number;
                 /** @description Only reviews with this many stars (1–5). */
@@ -37170,13 +37802,65 @@ export interface operations {
             };
         };
     };
-    ReviewController_adminDelete: {
+    ReviewController_hideVisit: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 businessId: string;
-                id: string;
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HideReviewDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewModerationResultDto"];
+                };
+            };
+        };
+    };
+    ReviewController_reply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewReplyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewReplyResultDto"];
+                };
+            };
+        };
+    };
+    ReviewController_removeReply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                reviewId: string;
             };
             cookie?: never;
         };
@@ -37186,7 +37870,31 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ReviewReplyResultDto"];
+                };
+            };
+        };
+    };
+    ReviewController_unhideVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewModerationResultDto"];
+                };
             };
         };
     };
@@ -39603,6 +40311,71 @@ export interface operations {
             };
         };
     };
+    ReviewController_myVisitReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyReviewListResponseDto"];
+                };
+            };
+        };
+    };
+    ReviewController_updateMyVisitReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMyReviewDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnReviewDto"];
+                };
+            };
+        };
+    };
+    ReviewController_deleteMyVisitReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewDeletedDto"];
+                };
+            };
+        };
+    };
     CustomerMeController_sessions: {
         parameters: {
             query?: never;
@@ -40879,6 +41652,31 @@ export interface operations {
             };
         };
     };
+    ReviewController_publicReviews: {
+        parameters: {
+            query?: {
+                rating?: number;
+                skip?: number;
+                take?: number;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReviewListResponseDto"];
+                };
+            };
+        };
+    };
     DeliveryPublicController_trackDelivery: {
         parameters: {
             query?: never;
@@ -40961,7 +41759,7 @@ export interface operations {
             };
         };
     };
-    CustomerOrderController_submitFeedback: {
+    ReviewController_submitFeedback: {
         parameters: {
             query?: never;
             header?: never;
@@ -41023,6 +41821,73 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ReviewController_trackerReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackingToken: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerReviewStateDto"];
+                };
+            };
+        };
+    };
+    ReviewController_submitTrackerReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackingToken: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackerReviewDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerReviewResultDto"];
+                };
+            };
+        };
+    };
+    ReviewController_deleteTrackerReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackingToken: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewDeletedDto"];
+                };
             };
         };
     };

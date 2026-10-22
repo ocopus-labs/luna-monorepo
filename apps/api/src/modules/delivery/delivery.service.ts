@@ -55,11 +55,17 @@ import {
 import { openContact, openText } from 'src/lib/crypto';
 import {
   guestRiderLocation,
+  guestRiderPosition,
   hashRiderToken,
   trackingExpiresAt,
 } from './delivery-tracking-rules';
 
-export { guestRiderLocation, hashRiderToken, trackingExpiresAt };
+export {
+  guestRiderLocation,
+  guestRiderPosition,
+  hashRiderToken,
+  trackingExpiresAt,
+};
 
 const TERMINAL_STATUSES: string[] = [...TERMINAL_DELIVERY_STATUSES];
 
@@ -237,21 +243,67 @@ export class DeliveryService {
       status = onDelivery > 0 ? 'busy' : dto.isActive ? 'available' : 'offline';
     }
 
-    const updated = await this.prisma.deliveryDriver.update({
-      where: { id: driverId },
-      data: {
-        ...(dto.name !== undefined && { name: dto.name.trim() }),
-        ...(dto.phone !== undefined && {
-          phone: DeliveryService.driverPhone(dto.phone),
-        }),
-        ...(dto.vehicleType !== undefined && {
-          vehicleType: DeliveryService.vehicle(dto.vehicleType),
-        }),
-        ...(dto.isActive !== undefined && { isActive: dto.isActive }),
-        ...(status && { status }),
-      },
-    });
+    const data = {
+      ...(dto.name !== undefined && { name: dto.name.trim() }),
+      ...(dto.phone !== undefined && {
+        phone: DeliveryService.driverPhone(dto.phone),
+      }),
+      ...(dto.vehicleType !== undefined && {
+        vehicleType: DeliveryService.vehicle(dto.vehicleType),
+      }),
+      ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+      ...(status && { status }),
+    };
+    const deactivating = dto.isActive === false && driver.isActive;
+    if (!deactivating) {
+      return this.prisma.deliveryDriver.update({
+        where: { id: driverId },
+        data,
+      });
+    }
 
+    // CX8: a deactivated driver's live rider links stop at once (410
+    // RIDER_LINK_EXPIRED on the rider page) and their shared point is
+    // cleared, in the same transaction as the deactivation. Their delivery
+    // stays assigned for staff to reassign.
+    const now = new Date();
+    const { updated, revoked } = await this.prisma.$transaction(async (tx) => {
+      const u = await tx.deliveryDriver.update({
+        where: { id: driverId },
+        data,
+      });
+      const r = await tx.delivery.updateMany({
+        where: {
+          restaurantId: businessId,
+          driverId,
+          OR: [
+            { riderTokenExpiresAt: { gt: now } },
+            { riderLat: { not: null } },
+            { riderLocatedAt: { not: null } },
+          ],
+        },
+        data: {
+          riderTokenExpiresAt: now,
+          riderLat: null,
+          riderLng: null,
+          riderLocatedAt: null,
+        },
+      });
+      return { updated: u, revoked: r.count };
+    });
+    if (revoked > 0) {
+      const affected = await this.prisma.delivery.findMany({
+        where: {
+          restaurantId: businessId,
+          driverId,
+          status: { in: [...ACTIVE_DELIVERY_STATUSES] },
+        },
+        select: { id: true, orderId: true, status: true },
+      });
+      for (const d of affected) {
+        this.emit(businessId, d.id, d.orderId, d.status, 'rider_link');
+      }
+    }
     return updated;
   }
 
@@ -1233,6 +1285,9 @@ export class DeliveryService {
         riderLat: true,
         riderLng: true,
         riderLocatedAt: true,
+        // CX8: the exact drop pin, only to measure "arriving" (never sent).
+        latitude: true,
+        longitude: true,
         order: { select: { orderNumber: true, dailyNumber: true } },
         driver: { select: { name: true, phone: true, vehicleType: true } },
         restaurant: {
@@ -1265,6 +1320,7 @@ export class DeliveryService {
 
     const ended = isTerminalDeliveryStatus(delivery.status);
     const driver = delivery.driver;
+    const rider = guestRiderPosition(delivery, now);
     return {
       delivery: {
         state: ended ? ('ended' as const) : ('active' as const),
@@ -1289,7 +1345,9 @@ export class DeliveryService {
               phone: RIDER_CONTACT_STATUSES.includes(delivery.status)
                 ? driver.phone
                 : null,
-              location: guestRiderLocation(delivery, now),
+              location: rider.location,
+              // CX8: near the drop pin the tracker says "Arriving" instead of a dot.
+              arriving: rider.arriving,
             }
           : null,
       },

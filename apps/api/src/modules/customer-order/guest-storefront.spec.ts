@@ -108,9 +108,18 @@ function setup(b: Biz | null = {}, menu: unknown = MENU) {
     menuItemReview: {
       groupBy: jest
         .fn()
+        // CX8: grouped by item and rating (stars and thumbs stored 5/1):
+        // 6×5 + 3×4 + 3×3 over 12 = 4.25 → 4.3, 9 of 12 liked = 75 %.
         .mockResolvedValue([
-          { menuItemId: 'i4', _avg: { rating: 4.26 }, _count: { rating: 12 } },
+          { menuItemId: 'i4', rating: 5, _count: { _all: 6 } },
+          { menuItemId: 'i4', rating: 4, _count: { _all: 3 } },
+          { menuItemId: 'i4', rating: 3, _count: { _all: 3 } },
         ]),
+    },
+    businessReview: {
+      aggregate: jest
+        .fn()
+        .mockResolvedValue({ _sum: { rating: 23 }, _count: { _all: 5 } }),
     },
   };
   const service = new GuestStorefrontService(prisma as never);
@@ -130,7 +139,11 @@ describe('GuestStorefrontService.home', () => {
       acceptsDelivery: true,
       acceptsTakeaway: true,
     });
-    expect(res.reviews).toEqual({ public: false, dishRatings: false });
+    expect(res.reviews).toEqual({
+      public: false,
+      dishRatings: false,
+      summary: null,
+    });
     expect(res.business).toMatchObject({
       id: 'biz-1',
       slug: 'apla-adda',
@@ -169,7 +182,7 @@ describe('GuestStorefrontService.home', () => {
   });
 
   it('owner choices: landing home, hidden actions, phone shown, public reviews', async () => {
-    const { service } = setup({
+    const { service, prisma: setupPrisma } = setup({
       settings: {
         ...orderingOn,
         storefront: {
@@ -185,12 +198,23 @@ describe('GuestStorefrontService.home', () => {
         },
       },
     });
+    const prisma = setupPrisma;
     const res = await service.home('apla-adda', NOW);
     expect(res.home).toEqual({
       landing: 'home',
       actions: ['order', 'menu', 'reviews', 'call'],
     });
-    expect(res.reviews).toEqual({ public: true, dishRatings: false });
+    // CX8: the rating line from public, not hidden reviews only.
+    expect(res.reviews).toEqual({
+      public: true,
+      dishRatings: false,
+      summary: { average: 4.6, count: 5 },
+    });
+    expect(prisma.businessReview.aggregate.mock.calls[0][0].where).toEqual({
+      restaurantId: 'biz-1',
+      visibility: 'public',
+      hiddenAt: null,
+    });
     expect((res.storefront as any).contact.phone).toBe('+919876543210');
   });
 
@@ -248,6 +272,7 @@ describe('GuestStorefrontService.menu', () => {
       id: 'i4',
       avgRating: 4.3,
       reviewCount: 12,
+      likedPercent: 75,
       tags: ['popular'],
     });
     // Tenant: every read keyed on the slug's business id.
@@ -256,6 +281,7 @@ describe('GuestStorefrontService.menu', () => {
     });
     expect(prisma.menuItemReview.groupBy.mock.calls[0][0].where).toEqual({
       restaurantId: 'biz-1',
+      hiddenAt: null,
     });
   });
 
@@ -302,6 +328,7 @@ describe('GuestStorefrontService.item', () => {
     });
     expect(prisma.menuItemReview.groupBy.mock.calls[0][0].where).toEqual({
       restaurantId: 'biz-1',
+      hiddenAt: null,
       menuItemId: 'i4',
     });
   });

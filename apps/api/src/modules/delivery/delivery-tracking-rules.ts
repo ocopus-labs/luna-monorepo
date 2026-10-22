@@ -2,6 +2,7 @@ import * as crypto from 'crypto';
 import {
   DELIVERY_TRACKING_TTL_DAYS,
   RIDER_LOCATION_FRESH_MS,
+  guestRiderView,
   isTerminalDeliveryStatus,
 } from '@ocopus/domain';
 
@@ -36,30 +37,63 @@ export function trackingExpiresAt(d: {
     : null;
 }
 
+/** What a guest tracker may say about the rider's position (CX5, CX8). */
+export interface GuestRiderPosition {
+  /** Rounded to ~100 m (`RIDER_GUEST_DECIMALS`); null when not sent. */
+  location: { lat: number; lng: number; at: string } | null;
+  /** Within `RIDER_ARRIVING_M` of the drop pin: say "Arriving", send no point. */
+  arriving: boolean;
+}
+
 /**
  * The rider's shared point, for a guest: only while the delivery is on the
- * way and the point is fresh (plan §12.2). Never after the end (the columns
- * are cleared then anyway).
+ * way and the point is fresh (plan §12.2), rounded to ~100 m, and not at all
+ * once the rider is within ~150 m of the drop pin (CX8: near the end a
+ * precise dot would show the guest's door to anyone holding the link). Never
+ * after the end (the columns are cleared then anyway). The rider's own page
+ * and the staff board are unaffected.
  */
-export function guestRiderLocation(
+export function guestRiderPosition(
   d: {
     status: string;
     riderLat?: number | null;
     riderLng?: number | null;
     riderLocatedAt?: Date | null;
+    /** The exact drop pin (server-side only). */
+    latitude?: number | null;
+    longitude?: number | null;
   },
   now: Date,
-): { lat: number; lng: number; at: string } | null {
-  if (d.status !== 'in_transit') return null;
+): GuestRiderPosition {
+  const none = { location: null, arriving: false };
+  if (d.status !== 'in_transit') return none;
   if (d.riderLat == null || d.riderLng == null || !d.riderLocatedAt) {
-    return null;
+    return none;
   }
   if (now.getTime() - d.riderLocatedAt.getTime() > RIDER_LOCATION_FRESH_MS) {
-    return null;
+    return none;
   }
+  const drop =
+    d.latitude != null && d.longitude != null
+      ? { lat: d.latitude, lng: d.longitude }
+      : null;
+  const view = guestRiderView({ lat: d.riderLat, lng: d.riderLng }, drop);
+  if (view.kind === 'arriving') return { location: null, arriving: true };
+  if (view.kind === 'hidden') return none;
   return {
-    lat: d.riderLat,
-    lng: d.riderLng,
-    at: d.riderLocatedAt.toISOString(),
+    location: {
+      lat: view.lat,
+      lng: view.lng,
+      at: d.riderLocatedAt.toISOString(),
+    },
+    arriving: false,
   };
+}
+
+/** {@link guestRiderPosition}'s point alone. */
+export function guestRiderLocation(
+  d: Parameters<typeof guestRiderPosition>[0],
+  now: Date,
+): { lat: number; lng: number; at: string } | null {
+  return guestRiderPosition(d, now).location;
 }

@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Put,
   Delete,
   Param,
   Body,
@@ -10,31 +11,89 @@ import {
   UseGuards,
   UsePipes,
   ValidationPipe,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { AllowAnonymous, BusinessRoles } from 'src/lib/common';
+import { ApiOkResponse } from '@nestjs/swagger';
+import { Session } from '@thallesp/nestjs-better-auth';
+import type { Request } from 'express';
+import {
+  AllowAnonymous,
+  BusinessRoles,
+  type UserSession,
+} from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { CustomerAuthGuard } from 'src/lib/common/guards/customer-auth.guard';
+import { OptionalCustomerAuthGuard } from 'src/modules/customer-auth';
 import { ReviewService } from './review.service';
 import {
+  BusinessReviewService,
+  type ReviewActor,
+} from './business-review.service';
+import {
+  DeliveryFeedbackListResponseDto,
+  DeliveryFeedbackQueryDto,
+  DishReviewListQueryDto,
   DishReviewListResponseDto,
-  StaffReviewListQueryDto,
+  HideReviewDto,
+  OrderFeedbackDto,
+  MyReviewListResponseDto,
+  OwnReviewDto,
+  PublicReviewListQueryDto,
+  PublicReviewListResponseDto,
+  ReviewDeletedDto,
+  ReviewModerationResultDto,
+  ReviewReplyDto,
+  ReviewReplyResultDto,
+  ReviewSummaryResponseDto,
   SubmitReviewDto,
+  TrackerReviewDto,
+  TrackerReviewResultDto,
+  TrackerReviewStateDto,
+  UpdateMyReviewDto,
   VisitFeedbackListResponseDto,
+  VisitReviewListQueryDto,
 } from './dto/review.dto';
-import { ApiOkResponse } from '@nestjs/swagger';
 
-const MANAGE_ROLES = [
+/**
+ * Reviews are MANAGER+ on the staff side (CX8; CX9: STAFF has no nav entry
+ * and the API denies them). ACCOUNTANT and STAFF are not listed.
+ */
+export const REVIEW_MANAGE_ROLES = [
   USER_ROLES.SUPER_ADMIN,
   USER_ROLES.FRANCHISE_OWNER,
   USER_ROLES.RESTAURANT_OWNER,
   USER_ROLES.MANAGER,
 ] as const;
 
+/** The guest's tracker review writes (plan §12.2: 1 per 5 s, 3 a minute). */
+const TRACKER_WRITE_THROTTLE = {
+  short: { ttl: 5000, limit: 1 },
+  medium: { ttl: 60000, limit: 3 },
+};
+
+const READ_THROTTLE = {
+  short: { ttl: 2000, limit: 10 },
+  medium: { ttl: 60000, limit: 60 },
+};
+
+function actorOf(session: UserSession, req: Request): ReviewActor {
+  const ua: unknown = req.headers['user-agent'];
+  return {
+    userId: session.user.id,
+    ip: req.ip ?? null,
+    userAgent: typeof ua === 'string' ? ua.slice(0, 500) : null,
+  };
+}
+
 @Controller()
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class ReviewController {
-  constructor(private readonly reviews: ReviewService) {}
+  constructor(
+    private readonly reviews: ReviewService,
+    private readonly visits: BusinessReviewService,
+  ) {}
 
   // ==================== Customer (signed in) ====================
   //
@@ -73,14 +132,92 @@ export class ReviewController {
     return { reviews };
   }
 
+  /** The signed-in guest's visit reviews across every business (account). */
+  @Get('customer-auth/me/reviews')
+  @UseGuards(CustomerAuthGuard)
+  @AllowAnonymous()
+  @ApiOkResponse({ type: MyReviewListResponseDto })
+  myVisitReviews(@Req() req: { endCustomer?: { id?: string } }) {
+    return this.visits.myReviews(req.endCustomer.id);
+  }
+
+  @Put('customer-auth/me/reviews/:id')
+  @UseGuards(CustomerAuthGuard)
+  @AllowAnonymous()
+  @Throttle(TRACKER_WRITE_THROTTLE)
+  @ApiOkResponse({ type: OwnReviewDto })
+  updateMyVisitReview(
+    @Param('id') id: string,
+    @Body() dto: UpdateMyReviewDto,
+    @Req() req: { endCustomer?: { id?: string } },
+  ) {
+    return this.visits.updateMyReview(req.endCustomer.id, id, dto);
+  }
+
+  @Delete('customer-auth/me/reviews/:id')
+  @UseGuards(CustomerAuthGuard)
+  @AllowAnonymous()
+  @Throttle(TRACKER_WRITE_THROTTLE)
+  @ApiOkResponse({ type: ReviewDeletedDto })
+  deleteMyVisitReview(
+    @Param('id') id: string,
+    @Req() req: { endCustomer?: { id?: string } },
+  ) {
+    return this.visits.deleteMyReview(req.endCustomer.id, id);
+  }
+
+  // ==================== Tracker (token holder) ====================
+
+  /** What the post-order sheet needs: eligibility, the guest's review, the dishes. */
+  @Get('public/order/track/:trackingToken/review')
+  @AllowAnonymous()
+  @Throttle(READ_THROTTLE)
+  @ApiOkResponse({ type: TrackerReviewStateDto })
+  trackerReview(@Param('trackingToken') token: string) {
+    return this.visits.trackerState(token);
+  }
+
+  /** Stars + text + visibility, dish thumbs, delivery thumbs; a second send edits. */
+  @Post('public/order/track/:trackingToken/review')
+  @AllowAnonymous()
+  @UseGuards(OptionalCustomerAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Throttle(TRACKER_WRITE_THROTTLE)
+  @ApiOkResponse({ type: TrackerReviewResultDto })
+  submitTrackerReview(
+    @Param('trackingToken') token: string,
+    @Body() dto: TrackerReviewDto,
+    @Req() req: { endCustomer?: { id?: string } },
+  ) {
+    return this.visits.submitTrackerReview(token, dto, {
+      endCustomerId: req.endCustomer?.id ?? null,
+    });
+  }
+
+  @Delete('public/order/track/:trackingToken/review')
+  @AllowAnonymous()
+  @Throttle(TRACKER_WRITE_THROTTLE)
+  @ApiOkResponse({ type: ReviewDeletedDto })
+  deleteTrackerReview(@Param('trackingToken') token: string) {
+    return this.visits.deleteTrackerReview(token);
+  }
+
+  /** The earlier tracker feedback (`{ rating, comment }`): the same write, private. */
+  @Post('public/order/track/:trackingToken/feedback')
+  @AllowAnonymous()
+  @Throttle(TRACKER_WRITE_THROTTLE)
+  submitFeedback(
+    @Param('trackingToken') token: string,
+    @Body() body: OrderFeedbackDto,
+  ) {
+    return this.visits.submitLegacyFeedback(token, body);
+  }
+
   // ==================== Public ====================
 
   @Get('order-online/:slug/items/:menuItemId/reviews')
   @AllowAnonymous()
-  @Throttle({
-    short: { ttl: 2000, limit: 10 },
-    medium: { ttl: 60000, limit: 60 },
-  })
+  @Throttle(READ_THROTTLE)
   async itemReviews(
     @Param('slug') slug: string,
     @Param('menuItemId') menuItemId: string,
@@ -89,41 +226,151 @@ export class ReviewController {
     return this.reviews.listItemReviews(restaurantId, menuItemId);
   }
 
-  // ==================== Admin ====================
+  /** The business's public visit reviews (only when the owner shows them). */
+  @Get('public/business/:slug/reviews')
+  @AllowAnonymous()
+  @Throttle(READ_THROTTLE)
+  @ApiOkResponse({ type: PublicReviewListResponseDto })
+  publicReviews(
+    @Param('slug') slug: string,
+    @Query() query: PublicReviewListQueryDto,
+  ) {
+    return this.visits.publicList(slug, query);
+  }
 
-  /** Dish reviews, newest first (the staff Reviews page; MANAGER+). */
+  // ==================== Staff (MANAGER+) ====================
+
+  /** Dish ratings (stars and thumbs), newest first. */
   @Get('business/:businessId/reviews')
-  @BusinessRoles(...MANAGE_ROLES)
+  @BusinessRoles(...REVIEW_MANAGE_ROLES)
   @ApiOkResponse({ type: DishReviewListResponseDto })
   adminList(
     @Param('businessId') businessId: string,
-    @Query() query: StaffReviewListQueryDto,
+    @Query() query: DishReviewListQueryDto,
   ) {
     return this.reviews.adminList(businessId, query);
   }
 
-  /**
-   * Guests' ratings of their visit from the order tracker (`orders.feedback`),
-   * newest first, with the average over all of them. Read-only; MANAGER+.
-   * The staff Reviews page reads it until the reviews feature (CP3) moves
-   * them to their own table.
-   */
+  /** Visit reviews (public and private), newest first, with filters. */
   @Get('business/:businessId/reviews/visits')
-  @BusinessRoles(...MANAGE_ROLES)
+  @BusinessRoles(...REVIEW_MANAGE_ROLES)
   @ApiOkResponse({ type: VisitFeedbackListResponseDto })
   visitFeedback(
     @Param('businessId') businessId: string,
-    @Query() query: StaffReviewListQueryDto,
+    @Query() query: VisitReviewListQueryDto,
   ) {
-    return this.reviews.visitFeedback(businessId, query);
+    return this.visits.staffVisits(businessId, query);
   }
 
-  @Delete('business/:businessId/reviews/:id')
-  @BusinessRoles(...MANAGE_ROLES)
-  adminDelete(
+  @Get('business/:businessId/reviews/summary')
+  @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  @ApiOkResponse({ type: ReviewSummaryResponseDto })
+  summary(@Param('businessId') businessId: string) {
+    return this.visits.staffSummary(businessId);
+  }
+
+  /** Private delivery ratings and each driver's reasons (no leaderboard). */
+  @Get('business/:businessId/reviews/delivery')
+  @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  @ApiOkResponse({ type: DeliveryFeedbackListResponseDto })
+  deliveryFeedback(
     @Param('businessId') businessId: string,
-    @Param('id') id: string,
+    @Query() query: DeliveryFeedbackQueryDto,
   ) {
-    return this.reviews.adminDelete(businessId, id);
+    return this.visits.deliveryFeedback(businessId, query);
+  }
+
+  @Put('business/:businessId/reviews/visits/:reviewId/reply')
+  @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  @ApiOkResponse({ type: ReviewReplyResultDto })
+  reply(
+    @Param('businessId') businessId: string,
+    @Param('reviewId') reviewId: string,
+    @Body() dto: ReviewReplyDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.visits.reply(
+      businessId,
+      reviewId,
+      dto.text,
+      actorOf(session, req),
+    );
+  }
+
+  @Delete('business/:businessId/reviews/visits/:reviewId/reply')
+  @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  @ApiOkResponse({ type: ReviewReplyResultDto })
+  removeReply(
+    @Param('businessId') businessId: string,
+    @Param('reviewId') reviewId: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.visits.removeReply(businessId, reviewId, actorOf(session, req));
+  }
+
+  @Post('business/:businessId/reviews/visits/:reviewId/hide')
+  @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: ReviewModerationResultDto })
+  hideVisit(
+    @Param('businessId') businessId: string,
+    @Param('reviewId') reviewId: string,
+    @Body() dto: HideReviewDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.visits.hideVisit(
+      businessId,
+      reviewId,
+      dto.reason,
+      actorOf(session, req),
+    );
+  }
+
+  @Post('business/:businessId/reviews/visits/:reviewId/unhide')
+  @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: ReviewModerationResultDto })
+  unhideVisit(
+    @Param('businessId') businessId: string,
+    @Param('reviewId') reviewId: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.visits.unhideVisit(businessId, reviewId, actorOf(session, req));
+  }
+
+  @Post('business/:businessId/reviews/dishes/:reviewId/hide')
+  @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: ReviewModerationResultDto })
+  hideDish(
+    @Param('businessId') businessId: string,
+    @Param('reviewId') reviewId: string,
+    @Body() dto: HideReviewDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.visits.hideDish(
+      businessId,
+      reviewId,
+      dto.reason,
+      actorOf(session, req),
+    );
+  }
+
+  @Post('business/:businessId/reviews/dishes/:reviewId/unhide')
+  @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: ReviewModerationResultDto })
+  unhideDish(
+    @Param('businessId') businessId: string,
+    @Param('reviewId') reviewId: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.visits.unhideDish(businessId, reviewId, actorOf(session, req));
   }
 }

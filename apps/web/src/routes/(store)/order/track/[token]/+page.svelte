@@ -475,8 +475,8 @@
         order = null;
         return;
       }
-      feedbackState =
-        err instanceof ApiError && err.code === 'FEEDBACK_ALREADY_SUBMITTED' ? 'sent' : 'error';
+      // A second send edits the review (CX8), so a failure is a real one.
+      feedbackState = 'error';
     }
   }
 
@@ -639,6 +639,16 @@
           >
             <span class="size-2 rounded-full bg-success motion-safe:animate-pulse" aria-hidden="true"></span>
             {m.store_track_rider_live()}
+          </p>
+        {:else if order.riderArriving && !order.isTerminal}
+          <!-- CX8: near the drop pin the API stops sending the rider's point. -->
+          <p
+            class="absolute top-[max(0.75rem,env(safe-area-inset-top))] left-3 z-[600] flex items-center gap-2 rounded-full bg-background/95 px-3 py-1.5 text-sm font-medium shadow-md"
+            data-testid="rider-arriving"
+            role="status"
+          >
+            <span class="size-2 rounded-full bg-success" aria-hidden="true"></span>
+            {m.store_track_rider_arriving()}
           </p>
         {/if}
       </div>

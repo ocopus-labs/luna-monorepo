@@ -79,6 +79,8 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   loyaltyTiers loyalty_tiers [not null]
   coupons coupons [not null]
   menuItemReviews menu_item_reviews [not null]
+  businessReviews business_reviews [not null]
+  deliveryFeedback delivery_feedback [not null]
   loyaltyReferrals loyalty_referrals [not null]
   loyaltyPromotions loyalty_promotions [not null]
   invoiceCounters invoice_counters [not null]
@@ -819,6 +821,7 @@ are 18 or older. NULL = not yet; checkout and loyalty ask first.']
   customerProfiles customers [not null]
   addresses end_customer_addresses [not null]
   menuItemReviews menu_item_reviews [not null]
+  businessReviews business_reviews [not null]
 }
 
 Table end_customer_addresses {
@@ -906,14 +909,18 @@ Table menu_item_reviews {
   id String [pk]
   restaurantId String [not null]
   menuItemId String [not null]
-  endCustomerId String [not null]
+  endCustomerId String
   orderId String [not null]
+  kind String [not null, default: 'stars']
   rating Int [not null]
   comment String
+  hiddenAt DateTime
+  hiddenReason String
+  hiddenBy String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
-  endCustomer end_customers [not null]
+  endCustomer end_customers
 
   indexes {
     (restaurantId, menuItemId, endCustomerId) [unique]
@@ -923,7 +930,67 @@ Table menu_item_reviews {
 id inside the restaurant\'s menu JSON (menu items are not their own table),
 so there is no FK to a MenuItem row. orderId is the completed order that
 proves the purchase. One review per (restaurant, item, end-customer) — the
-customer edits their existing review via upsert.'
+customer edits their existing review via upsert.
+A dish rating. `kind` `stars` (1–5, a signed-in guest\'s dish review, one
+per dish per account) or `thumbs` (CX8: from the post-order sheet, stored
+as 5 up / 1 down, one per dish per order; a partial unique index
+`menu_item_reviews_order_item_thumbs_key` on (order_id, menu_item_id) WHERE
+kind = \'thumbs\'). A thumbs row from a guest who wasn\'t signed in has no
+`endCustomerId`. Hidden rows (reason from `REVIEW_HIDE_REASONS`) leave
+every public aggregate.'
+}
+
+Table business_reviews {
+  id String [pk]
+  restaurantId String [not null]
+  orderId String [unique, not null]
+  endCustomerId String
+  rating Int [not null]
+  text String
+  visibility String [not null, default: 'private']
+  displayName String
+  source String [not null, default: 'tracker']
+  reply String
+  repliedAt DateTime
+  repliedBy String
+  hiddenAt DateTime
+  hiddenReason String
+  hiddenBy String
+  editedAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  order orders [not null]
+  endCustomer end_customers
+
+  Note: 'CX8 (consumer-pages-plan v2 §7, v1 CP3): a guest\'s review of a visit, one
+per order, from the tracker (or the account). `visibility` is the guest\'s
+choice (`public` | `private`, default private); nothing about the rating
+changes how it is stored or shown (no gating). The owner may reply in
+public and may hide it only with a reason from `REVIEW_HIDE_REASONS`
+(audited; a platform admin can restore). `displayName` is the name the
+guest chose to show (EndCustomer domain, plaintext like the rest of it).
+`source` `tracker` | `account` | `backfill` (from `orders.feedback`).'
+}
+
+Table delivery_feedback {
+  id String [pk]
+  restaurantId String [not null]
+  orderId String [unique, not null]
+  deliveryId String [unique]
+  driverId String
+  thumbs String [not null]
+  reasons String[] [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  order orders [not null]
+  delivery deliveries
+  driver delivery_drivers
+
+  Note: 'CX8: a guest\'s private rating of a delivery: thumbs `up` | `down` and quick
+reasons from `DELIVERY_FEEDBACK_REASONS`. No text and no person data; only
+the business\'s managers see it (never public, never the rider\'s score).'
 }
 
 Table end_customer_sessions {
@@ -1067,6 +1134,8 @@ a later command adds re-opens it.']
   orderItems order_items_rel [not null]
   receiptDeliveries receipt_deliveries [not null]
   delivery deliveries
+  businessReview business_reviews [note: 'CX8: the guest\'s review of this visit and their private delivery rating.']
+  deliveryFeedback delivery_feedback
   appointment appointments
   staffCommissions staff_commissions [not null]
   gatewayAttempt pending_gateway_attempts
@@ -3178,6 +3247,7 @@ Table delivery_drivers {
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
   deliveries deliveries [not null]
+  feedback delivery_feedback [not null]
 }
 
 Table delivery_zones {
@@ -3255,6 +3325,7 @@ URL handed to staff. Null = no rider link.']
   driver delivery_drivers
   zone delivery_zones
   band delivery_bands
+  feedback delivery_feedback
 }
 
 Table purchase_orders {
@@ -3857,6 +3928,20 @@ Ref: coupon_redemptions.customerId > customers.id [delete: Set Null]
 Ref: menu_item_reviews.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: menu_item_reviews.endCustomerId > end_customers.id [delete: Cascade]
+
+Ref: business_reviews.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: business_reviews.orderId - orders.id [delete: Cascade]
+
+Ref: business_reviews.endCustomerId > end_customers.id [delete: Set Null]
+
+Ref: delivery_feedback.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: delivery_feedback.orderId - orders.id [delete: Cascade]
+
+Ref: delivery_feedback.deliveryId - deliveries.id [delete: Set Null]
+
+Ref: delivery_feedback.driverId > delivery_drivers.id [delete: Set Null]
 
 Ref: end_customer_sessions.endCustomerId > end_customers.id [delete: Cascade]
 

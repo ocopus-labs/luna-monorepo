@@ -102,6 +102,8 @@ model Restaurant {
   loyaltyTiers            LoyaltyTier[]
   coupons                 Coupon[]
   menuItemReviews         MenuItemReview[]
+  businessReviews         BusinessReview[]
+  deliveryFeedback        DeliveryFeedback[]
   loyaltyReferrals        LoyaltyReferral[]
   loyaltyPromotions       LoyaltyPromotion[]
   invoiceCounters         InvoiceCounter[]
@@ -999,6 +1001,7 @@ model EndCustomer {
   customerProfiles Customer[]
   addresses        EndCustomerAddress[]
   menuItemReviews  MenuItemReview[]
+  businessReviews  BusinessReview[]
 
   @@index([phoneNumber])
   @@index([email])
@@ -1110,24 +1113,100 @@ model CouponRedemption {
 /// so there is no FK to a MenuItem row. orderId is the completed order that
 /// proves the purchase. One review per (restaurant, item, end-customer) — the
 /// customer edits their existing review via upsert.
+/// A dish rating. `kind` `stars` (1–5, a signed-in guest's dish review, one
+/// per dish per account) or `thumbs` (CX8: from the post-order sheet, stored
+/// as 5 up / 1 down, one per dish per order; a partial unique index
+/// `menu_item_reviews_order_item_thumbs_key` on (order_id, menu_item_id) WHERE
+/// kind = 'thumbs'). A thumbs row from a guest who wasn't signed in has no
+/// `endCustomerId`. Hidden rows (reason from `REVIEW_HIDE_REASONS`) leave
+/// every public aggregate.
 model MenuItemReview {
-  id            String   @id @default(uuid())
-  restaurantId  String   @map("restaurant_id")
-  menuItemId    String   @map("menu_item_id")
-  endCustomerId String   @map("end_customer_id")
-  orderId       String   @map("order_id")
+  id            String    @id @default(uuid())
+  restaurantId  String    @map("restaurant_id")
+  menuItemId    String    @map("menu_item_id")
+  endCustomerId String?   @map("end_customer_id")
+  orderId       String    @map("order_id")
+  kind          String    @default("stars")
   rating        Int
   comment       String?
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  hiddenAt      DateTime? @map("hidden_at")
+  hiddenReason  String?   @map("hidden_reason")
+  hiddenBy      String?   @map("hidden_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  restaurant  Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  endCustomer EndCustomer @relation(fields: [endCustomerId], references: [id], onDelete: Cascade)
+  restaurant  Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  endCustomer EndCustomer? @relation(fields: [endCustomerId], references: [id], onDelete: Cascade)
 
   @@unique([restaurantId, menuItemId, endCustomerId])
   @@index([restaurantId, menuItemId])
   @@index([endCustomerId])
+  @@index([orderId])
+  @@index([hiddenAt])
   @@map("menu_item_reviews")
+}
+
+/// CX8 (consumer-pages-plan v2 §7, v1 CP3): a guest's review of a visit, one
+/// per order, from the tracker (or the account). `visibility` is the guest's
+/// choice (`public` | `private`, default private); nothing about the rating
+/// changes how it is stored or shown (no gating). The owner may reply in
+/// public and may hide it only with a reason from `REVIEW_HIDE_REASONS`
+/// (audited; a platform admin can restore). `displayName` is the name the
+/// guest chose to show (EndCustomer domain, plaintext like the rest of it).
+/// `source` `tracker` | `account` | `backfill` (from `orders.feedback`).
+model BusinessReview {
+  id            String    @id @default(uuid())
+  restaurantId  String    @map("restaurant_id")
+  orderId       String    @unique @map("order_id")
+  endCustomerId String?   @map("end_customer_id")
+  rating        Int
+  text          String?
+  visibility    String    @default("private")
+  displayName   String?   @map("display_name")
+  source        String    @default("tracker")
+  reply         String?
+  repliedAt     DateTime? @map("replied_at")
+  repliedBy     String?   @map("replied_by")
+  hiddenAt      DateTime? @map("hidden_at")
+  hiddenReason  String?   @map("hidden_reason")
+  hiddenBy      String?   @map("hidden_by")
+  editedAt      DateTime? @map("edited_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  restaurant  Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  endCustomer EndCustomer? @relation(fields: [endCustomerId], references: [id], onDelete: SetNull)
+
+  @@index([restaurantId, createdAt(sort: Desc)])
+  @@index([restaurantId, visibility, hiddenAt])
+  @@index([endCustomerId])
+  @@index([hiddenAt])
+  @@map("business_reviews")
+}
+
+/// CX8: a guest's private rating of a delivery: thumbs `up` | `down` and quick
+/// reasons from `DELIVERY_FEEDBACK_REASONS`. No text and no person data; only
+/// the business's managers see it (never public, never the rider's score).
+model DeliveryFeedback {
+  id           String   @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  orderId      String   @unique @map("order_id")
+  deliveryId   String?  @unique @map("delivery_id")
+  driverId     String?  @map("driver_id")
+  thumbs       String
+  reasons      String[] @default([])
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  restaurant Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  order      Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  delivery   Delivery?       @relation(fields: [deliveryId], references: [id], onDelete: SetNull)
+  driver     DeliveryDriver? @relation(fields: [driverId], references: [id], onDelete: SetNull)
+
+  @@index([restaurantId, createdAt(sort: Desc)])
+  @@index([driverId])
+  @@map("delivery_feedback")
 }
 
 model EndCustomerSession {
@@ -1304,6 +1383,9 @@ model Order {
   orderItems              OrderItem[]
   receiptDeliveries       ReceiptDelivery[]
   delivery                Delivery?
+  /// CX8: the guest's review of this visit and their private delivery rating.
+  businessReview          BusinessReview?
+  deliveryFeedback        DeliveryFeedback?
   appointment             Appointment?
   staffCommissions        StaffCommission[]
   gatewayAttempt          PendingGatewayAttempt?
@@ -4097,6 +4179,7 @@ model DeliveryDriver {
 
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   deliveries Delivery[]
+  feedback   DeliveryFeedback[]
 
   @@index([restaurantId, status])
   @@map("delivery_drivers")
@@ -4195,6 +4278,7 @@ model Delivery {
   driver     DeliveryDriver? @relation(fields: [driverId], references: [id])
   zone       DeliveryZone?   @relation(fields: [zoneId], references: [id])
   band       DeliveryBand?   @relation(fields: [bandId], references: [id], onDelete: SetNull)
+  feedback   DeliveryFeedback?
 
   @@index([restaurantId, status])
   @@index([driverId, status])

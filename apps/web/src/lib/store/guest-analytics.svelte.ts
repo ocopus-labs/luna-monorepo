@@ -1,4 +1,4 @@
-import { GUEST_NOTICE_VERSION, type ProductEventFrom } from '@ocopus/domain/browser';
+import { GUEST_ANALYTICS_NOTICE_VERSION, type ProductEventFrom } from '@ocopus/domain/browser';
 import type { TrackArgs } from '@ocopus/client-core/product-analytics';
 
 /**
@@ -17,7 +17,7 @@ import type { TrackArgs } from '@ocopus/client-core/product-analytics';
  *   counts instead, and an SDK already running there doesn't record.
  *
  * The choice lives in localStorage (`ocopus:guest-analytics`,
- * `{ v, granted }`) and is asked again when `GUEST_NOTICE_VERSION` changes.
+ * `{ v, granted }`) and is asked again when `GUEST_ANALYTICS_NOTICE_VERSION` changes.
  * There is no server record: the guest is anonymous. No flags on guest pages.
  * With `PUBLIC_POSTHOG_KEY` empty nothing is configured, the prompt never
  * shows and every call is dropped.
@@ -34,7 +34,7 @@ export function readGuestChoice(): GuestChoice | null {
       v?: unknown;
       granted?: unknown;
     } | null;
-    if (saved?.v !== GUEST_NOTICE_VERSION || typeof saved.granted !== 'boolean') return null;
+    if (saved?.v !== GUEST_ANALYTICS_NOTICE_VERSION || typeof saved.granted !== 'boolean') return null;
     return saved.granted ? 'granted' : 'denied';
   } catch {
     return null;
@@ -43,7 +43,7 @@ export function readGuestChoice(): GuestChoice | null {
 
 export function writeGuestChoice(granted: boolean): void {
   try {
-    localStorage.setItem(GUEST_ANALYTICS_KEY, JSON.stringify({ v: GUEST_NOTICE_VERSION, granted }));
+    localStorage.setItem(GUEST_ANALYTICS_KEY, JSON.stringify({ v: GUEST_ANALYTICS_NOTICE_VERSION, granted }));
   } catch {
     // Not kept: this page still honours it; the next visit asks again.
   }

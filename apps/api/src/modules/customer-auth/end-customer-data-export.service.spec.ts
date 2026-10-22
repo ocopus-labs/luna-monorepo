@@ -16,6 +16,8 @@ const makeService = () => {
     endCustomerAddress: { findMany: jest.fn().mockResolvedValue([]) },
     couponRedemption: { findMany: jest.fn().mockResolvedValue([]) },
     menuItemReview: { findMany: jest.fn().mockResolvedValue([]) },
+    businessReview: { findMany: jest.fn().mockResolvedValue([]) },
+    deliveryFeedback: { findMany: jest.fn().mockResolvedValue([]) },
     dataSubjectRequest: {
       create: jest
         .fn()

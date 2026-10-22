@@ -141,6 +141,47 @@ export class EndCustomerDataExportService {
         take: 10000,
       });
 
+      // CX8: their visit reviews (text, stars, the name they showed, the
+      // owner's reply) and the private delivery ratings on their orders
+      // (thumbs and reasons only: no person data, exported by order).
+      const orderIds = orders.map((o) => o.id);
+      const visitReviews = await this.prisma.businessReview.findMany({
+        // Their account's reviews, and any on their profiles' orders.
+        where: orderIds.length
+          ? { OR: [{ endCustomerId }, { orderId: { in: orderIds } }] }
+          : { endCustomerId },
+        select: {
+          restaurantId: true,
+          orderId: true,
+          rating: true,
+          text: true,
+          visibility: true,
+          displayName: true,
+          reply: true,
+          repliedAt: true,
+          hiddenAt: true,
+          hiddenReason: true,
+          createdAt: true,
+          editedAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10000,
+      });
+      const deliveryRatings = orderIds.length
+        ? await this.prisma.deliveryFeedback.findMany({
+            where: { orderId: { in: orderIds } },
+            select: {
+              restaurantId: true,
+              orderId: true,
+              thumbs: true,
+              reasons: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 10000,
+          })
+        : [];
+
       // The ledger (compliance PR-4): answered on the spot.
       const request = await recordFulfilledDsr(this.prisma, {
         subjectKind: 'end_customer',
@@ -169,6 +210,11 @@ export class EndCustomerDataExportService {
         },
         orders: { count: orders.length, records: orders },
         reviews: { count: reviews.length, records: reviews },
+        visitReviews: { count: visitReviews.length, records: visitReviews },
+        deliveryRatings: {
+          count: deliveryRatings.length,
+          records: deliveryRatings,
+        },
         couponRedemptions: {
           count: couponUses.length,
           records: couponUses.map((r) => ({

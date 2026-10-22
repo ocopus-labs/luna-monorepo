@@ -125,6 +125,10 @@ function makeMocks(
     payment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     delivery: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     receiptDelivery: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    // CX8: the guest's reviews on these orders.
+    businessReview: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    menuItemReview: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    deliveryFeedback: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
     customer: {
       update: jest.fn().mockResolvedValue({}),
       // The phone blind index the reservation/waitlist redaction matches on.
@@ -195,6 +199,21 @@ function makeMocks(
           recipient: sealText('asha@x.in'),
         },
       ]),
+    },
+    businessReview: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue([
+          { orderId: 'o-1', rating: 2, text: 'Cold', visibility: 'private' },
+        ]),
+    },
+    menuItemReview: { findMany: jest.fn().mockResolvedValue([]) },
+    deliveryFeedback: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue([
+          { orderId: 'o-1', thumbs: 'down', reasons: ['late'] },
+        ]),
     },
     campaignRecipient: {
       findMany: jest.fn().mockResolvedValue([
@@ -580,6 +599,27 @@ describe('CustomerDsrService', () => {
       });
     });
 
+    it('CX8: exports the reviews and private delivery ratings of their orders, scoped', async () => {
+      const { service, prisma } = makeMocks();
+      const out = await service.exportData('r-1', 'c-1', MANAGER);
+      expect(out.visitReviews).toEqual([
+        { orderId: 'o-1', rating: 2, text: 'Cold', visibility: 'private' },
+      ]);
+      expect(out.deliveryRatings).toEqual([
+        { orderId: 'o-1', thumbs: 'down', reasons: ['late'] },
+      ]);
+      for (const m of [
+        prisma.businessReview.findMany,
+        prisma.menuItemReview.findMany,
+        prisma.deliveryFeedback.findMany,
+      ]) {
+        expect(m.mock.calls[0][0].where).toEqual({
+          restaurantId: 'r-1',
+          orderId: { in: ['o-1', 'o-2'] },
+        });
+      }
+    });
+
     it('writes a customer.data_export audit with no PII', async () => {
       const { service, tx } = makeMocks();
       await service.exportData('r-1', 'c-1', MANAGER);
@@ -787,6 +827,23 @@ describe('CustomerDsrService', () => {
       expect(tx.dataSubjectRequest.create.mock.calls[0][0].data).toMatchObject({
         kind: 'erasure',
         resolution: 'fulfilled',
+      });
+    });
+
+    it('CX8: erase removes the guest’s review words and name, dish comments and delivery ratings on their orders', async () => {
+      const { service, tx } = makeMocks();
+      await service.erase('r-1', 'c-1', 'Asha Rao', MANAGER);
+      const scope = { restaurantId: 'r-1', orderId: { in: ['o-1'] } };
+      expect(tx.businessReview.updateMany).toHaveBeenCalledWith({
+        where: scope,
+        data: { text: null, displayName: null, endCustomerId: null },
+      });
+      expect(tx.menuItemReview.updateMany).toHaveBeenCalledWith({
+        where: { ...scope, comment: { not: null } },
+        data: { comment: null },
+      });
+      expect(tx.deliveryFeedback.deleteMany).toHaveBeenCalledWith({
+        where: scope,
       });
     });
 

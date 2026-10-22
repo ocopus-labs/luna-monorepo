@@ -1096,6 +1096,8 @@ describe('guest routes resolve the tracking token on its unique column', () => {
             status: true,
           },
         },
+        // CX8: whether the guest reviewed it (the review's id only).
+        businessReview: { select: { id: true } },
       },
     });
     // No tenant-wide scan, and nothing filters `customerInfo`.

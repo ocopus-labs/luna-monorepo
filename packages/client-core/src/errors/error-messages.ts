@@ -194,7 +194,6 @@ export const ERROR_MESSAGES = {
   PAYMENT_METHOD_NOT_ACCEPTED: m.err_payment_method_not_accepted,
   BELOW_MINIMUM_ORDER: m.err_below_minimum_order,
   ORDER_NOT_CANCELLABLE: m.err_order_not_cancellable,
-  FEEDBACK_ALREADY_SUBMITTED: m.err_feedback_already_submitted,
   INVALID_RETURN_URL: m.err_invalid_return_url,
   DELIVERY_ALREADY_ASSIGNED: m.err_delivery_already_assigned,
   // CX5 delivery core.
@@ -212,6 +211,11 @@ export const ERROR_MESSAGES = {
   // CX7: the rider page.
   RIDER_LINK_NOT_FOUND: m.err_rider_link_not_found,
   RIDER_LINK_EXPIRED: m.err_rider_link_expired,
+  REVIEW_NOT_ELIGIBLE: m.err_review_not_eligible,
+  REVIEW_WINDOW_CLOSED: m.err_review_window_closed,
+  REVIEW_CONFLICT_OF_INTEREST: m.err_review_conflict_of_interest,
+  REVIEW_NOT_FOUND: m.err_review_not_found,
+  REVIEW_DISH_NOT_IN_ORDER: m.err_review_dish_not_in_order,
   COD_NOT_AVAILABLE: m.err_cod_not_available,
   COD_ABOVE_CAP: m.err_cod_above_cap,
   COD_NEEDS_VERIFIED_PHONE: m.err_cod_needs_verified_phone,

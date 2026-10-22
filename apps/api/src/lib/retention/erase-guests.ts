@@ -116,6 +116,30 @@ export async function eraseGuestsForRetention(
     FROM "customers" c
     WHERE o."customer_id" = c."id" AND o."restaurant_id" = c."restaurant_id"
       AND ${inScope} AND o."feedback" IS NOT NULL`;
+  // CX8: the same orders' reviews, as in the DSR erase: the guest's words and
+  // shown name go (stars stay, unlinked), dish comments go, and the private
+  // delivery ratings are deleted.
+  await tx.$executeRaw`
+    UPDATE "business_reviews" r SET "text" = NULL, "display_name" = NULL,
+      "end_customer_id" = NULL
+    FROM "orders" o JOIN "customers" c
+      ON o."customer_id" = c."id" AND o."restaurant_id" = c."restaurant_id"
+    WHERE r."order_id" = o."id" AND r."restaurant_id" = o."restaurant_id"
+      AND ${inScope}
+      AND (r."text" IS NOT NULL OR r."display_name" IS NOT NULL
+           OR r."end_customer_id" IS NOT NULL)`;
+  await tx.$executeRaw`
+    UPDATE "menu_item_reviews" r SET "comment" = NULL
+    FROM "orders" o JOIN "customers" c
+      ON o."customer_id" = c."id" AND o."restaurant_id" = c."restaurant_id"
+    WHERE r."order_id" = o."id" AND r."restaurant_id" = o."restaurant_id"
+      AND ${inScope} AND r."comment" IS NOT NULL`;
+  await tx.$executeRaw`
+    DELETE FROM "delivery_feedback" f
+    USING "orders" o JOIN "customers" c
+      ON o."customer_id" = c."id" AND o."restaurant_id" = c."restaurant_id"
+    WHERE f."order_id" = o."id" AND f."restaurant_id" = o."restaurant_id"
+      AND ${inScope}`;
   // Bookings carry no customer id: matched by the phone index, before
   // eraseCustomerPii nulls it.
   const bookings = await redactGuestBookings(tx, scope);

@@ -792,8 +792,13 @@ export interface TrackedOrder {
   readonly deliveryStatus: string | null;
   /** CX7: the outlet pin, when the owner shows their map; delivery only. */
   readonly outlet: { readonly lat: number; readonly lng: number } | null;
-  /** CX7: the rider's shared point, only while on the way and fresh. */
+  /**
+   * CX7: the rider's shared point, only while on the way and fresh. CX8:
+   * rounded to ~100 m by the API, and null near the drop pin (see below).
+   */
   readonly riderLocation: { readonly lat: number; readonly lng: number; readonly at: string } | null;
+  /** CX8: the rider is within ~150 m of the drop pin: show "Arriving", no dot. */
+  readonly riderArriving: boolean;
   /**
    * CX4: money going back once staff recorded a refund on a paid order
    * ("Refund of ₹X started"), else null. The guest never starts one.
@@ -892,6 +897,7 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
       const at = o.riderLocation ? strOrNull(obj(o.riderLocation).at) : null;
       return p && at ? { ...p, at } : null;
     })(),
+    riderArriving: bool(o.riderArriving),
     refund: parseRefund(o.refund),
     // An empty name = the page's own "Your rider".
     courier: o.courier

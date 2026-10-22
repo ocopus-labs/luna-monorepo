@@ -95,12 +95,13 @@ import {
   orderCallNumber,
   resolveBusinessPalette,
   resolveDisplaySettings,
+  reviewEligibility,
   SELF_REPORT_PAYMENT_METHODS,
   settingsVersionOf,
 } from '@ocopus/domain';
 import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
 import {
-  guestRiderLocation,
+  guestRiderPosition,
   trackingExpiresAt,
 } from 'src/modules/delivery/delivery-tracking-rules';
 import {
@@ -1022,7 +1023,11 @@ export class CustomerOrderService {
   private async findOrderForToken(trackingToken: string) {
     const order = await this.prisma.order.findUnique({
       where: { trackingToken },
-      include: ORDER_TABLE_INCLUDE,
+      // CX8: whether the guest reviewed it (one join on a unique index).
+      include: {
+        ...ORDER_TABLE_INCLUDE,
+        businessReview: { select: { id: true } },
+      },
     });
     if (!order || order.deletedAt) {
       throw new NotFoundException('Order not found');
@@ -1187,6 +1192,10 @@ export class CustomerOrderService {
             },
           })
         : null;
+    // CX8: what the guest may see of the rider's position.
+    const riderPosition = delivery
+      ? guestRiderPosition(delivery, now)
+      : { location: null, arriving: false };
     // BE-DLV-08: an expired delivery link is no longer handed out.
     const deliveryLinkExpiry = delivery ? trackingExpiresAt(delivery) : null;
     const deliveryLinkLive =
@@ -1280,7 +1289,10 @@ export class CustomerOrderService {
                 ? 'system'
                 : 'restaurant'
             : null,
-        feedbackSubmitted: !!order.feedback,
+        // CX8: a review in `business_reviews` (or the earlier JSON feedback).
+        feedbackSubmitted: !!order.businessReview || !!order.feedback,
+        // CX8: the post-order sheet may open (served, inside 30 days).
+        canReview: !!order.createdAt && reviewEligibility(order, now) === 'ok',
         canCancel: CustomerOrderService.customerCancellable(order, awaiting),
         // BE-QR-03: a table-QR order pays at the end, so only once the
         // restaurant accepted it (nothing to pay on an order it may reject).
@@ -1349,8 +1361,11 @@ export class CustomerOrderService {
               )?.toISOString() ?? null)
             : null,
         // CX5 (plan §4.10): the rider's shared point, only while on the way
-        // and under 2 minutes old; cleared when the delivery ends.
-        riderLocation: delivery ? guestRiderLocation(delivery, now) : null,
+        // and under 2 minutes old; cleared when the delivery ends. CX8:
+        // rounded to ~100 m, and none within ~150 m of the drop pin, where
+        // `riderArriving` says "Arriving" instead.
+        riderLocation: riderPosition.location,
+        riderArriving: riderPosition.arriving,
         // CX4 (plan §4.11): when it should arrive, as a window ("8:10–8:25
         // pm"): ready time (the accept ETA, else placed + usual prep) plus
         // the zone's minutes; from pick-up once the rider has it.
@@ -1996,53 +2011,5 @@ export class CustomerOrderService {
    */
   isDodoPaymentAvailable(): boolean {
     return this.dodoService.isOrderPaymentConfigured();
-  }
-
-  /**
-   * Submit customer feedback/rating for a completed order.
-   */
-  async submitFeedback(
-    trackingToken: string,
-    feedback: { rating: number; comment?: string },
-  ) {
-    if (
-      !Number.isInteger(feedback.rating) ||
-      feedback.rating < 1 ||
-      feedback.rating > 5
-    ) {
-      throw new BadRequestException(
-        'Rating must be a whole number from 1 to 5',
-      );
-    }
-
-    const order = await this.orderForToken(trackingToken);
-
-    // Only allow feedback on completed/served orders
-    if (!['completed', 'serving', 'ready'].includes(order.status)) {
-      throw new BadRequestException(
-        'Feedback can only be submitted for completed orders',
-      );
-    }
-
-    // Don't allow duplicate feedback
-    if (order.feedback) {
-      throw new ConflictException({
-        code: 'FEEDBACK_ALREADY_SUBMITTED',
-        message: 'Feedback already submitted for this order',
-      });
-    }
-
-    await this.prisma.order.updateMany({
-      where: { id: order.id, restaurantId: order.restaurantId },
-      data: {
-        feedback: {
-          rating: feedback.rating,
-          comment: feedback.comment?.trim().slice(0, 1000) || null,
-          submittedAt: new Date().toISOString(),
-        },
-      },
-    });
-
-    return { message: 'Thank you for your feedback!' };
   }
 }

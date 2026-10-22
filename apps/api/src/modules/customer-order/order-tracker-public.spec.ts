@@ -393,13 +393,6 @@ describe('order tracker retention (BE-PUB-08, D10)', () => {
       ).toBe(410);
       expect(report.prisma.payment.findFirst).not.toHaveBeenCalled();
 
-      const feedback = setup(old());
-      expect(
-        (
-          await errorOf(feedback.service.submitFeedback('tok', { rating: 5 }))
-        ).getStatus(),
-      ).toBe(410);
-
       const checkout = setup(old());
       expect(
         (
@@ -428,7 +421,8 @@ describe('order tracker retention (BE-PUB-08, D10)', () => {
         ['suspended', 403],
       ] as const) {
         const { service } = setup(old, business({ status }));
-        const err = await errorOf(service.submitFeedback('tok', { rating: 5 }));
+        // (The review routes, CX8, are covered in business-review-tracker.spec.)
+        const err = await errorOf(service.cancelByCustomer('tok'));
         expect(err.getStatus()).toBe(code);
         expect(JSON.stringify(err.getResponse())).not.toContain('chai-point');
       }
@@ -461,31 +455,6 @@ describe('order tracker retention (BE-PUB-08, D10)', () => {
         ),
       );
       expect(err.getStatus()).toBe(404);
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('still serves the token routes at 29 days (feedback goes through)', async () => {
-    jest.useFakeTimers({ now: NOW });
-    try {
-      const { service, prisma } = setup(
-        orderRow({ status: 'completed', actualCompletionTime: daysAgo(29) }),
-      );
-      (prisma.order as Record<string, unknown>).update = jest
-        .fn()
-        .mockResolvedValue({});
-      (prisma.order as Record<string, unknown>).updateMany = jest
-        .fn()
-        .mockResolvedValue({ count: 1 });
-      let status = 0;
-      try {
-        await service.submitFeedback('tok', { rating: 5 });
-      } catch (e) {
-        status = e instanceof HttpException ? e.getStatus() : -1;
-      }
-      // Whatever feedback does next, it isn't the retention refusal.
-      expect(status).not.toBe(410);
     } finally {
       jest.useRealTimers();
     }
@@ -654,7 +623,7 @@ describe('order tracker write routes refuse suspended / deleted businesses (phas
     ['suspended', 403, 'BUSINESS_SUSPENDED'],
     ['deleted', 404, 'BUSINESS_NOT_FOUND'],
   ] as const)(
-    'a %s business: self-report, checkout, feedback and cancel answer %i before acting',
+    'a %s business: self-report, checkout and cancel answer %i before acting (reviews: business-review-tracker.spec)',
     async (status, http, code) => {
       const report = setup(unpaid(), business({ status }));
       const r = await errorOf(
@@ -678,19 +647,6 @@ describe('order tracker write routes refuse suspended / deleted businesses (phas
       );
       expect(c.getStatus()).toBe(http);
 
-      const feedback = setup(
-        orderRow({ status: 'completed' }),
-        business({ status }),
-      );
-      (feedback.prisma.order as Record<string, unknown>).updateMany = jest.fn();
-      const f = await errorOf(
-        feedback.service.submitFeedback('tok', { rating: 5 }),
-      );
-      expect(f.getStatus()).toBe(http);
-      expect(
-        (feedback.prisma.order as Record<string, jest.Mock>).updateMany,
-      ).not.toHaveBeenCalled();
-
       const cancel = setup(unpaid(), business({ status }));
       const x = await errorOf(cancel.service.cancelByCustomer('tok'));
       expect(x.getStatus()).toBe(http);
@@ -700,7 +656,7 @@ describe('order tracker write routes refuse suspended / deleted businesses (phas
 
   it('a missing business row reads as deleted', async () => {
     const { service } = setup(unpaid(), null);
-    const err = await errorOf(service.submitFeedback('tok', { rating: 5 }));
+    const err = await errorOf(service.cancelByCustomer('tok'));
     expect(err.getStatus()).toBe(404);
   });
 });
@@ -931,8 +887,42 @@ describe('CX7: the delivery tracker map (plan §6.1, §12.2)', () => {
     prisma.delivery.findFirst.mockResolvedValue(deliveryRow());
     const { order } = await service.getOrderByToken('tok', NOW);
     expect(order.outlet).toEqual({ lat: 18.52, lng: 73.84 });
-    expect(order.riderLocation).toMatchObject({ lat: 18.5255, lng: 73.8455 });
+    // CX8: rounded to 3 decimals (~100 m), never the rider's ~1 m fix.
+    expect(order.riderLocation).toMatchObject({ lat: 18.526, lng: 73.846 });
+    expect(order.riderArriving).toBe(false);
+    expect(JSON.stringify(order)).not.toContain('18.5255');
+    expect(JSON.stringify(order)).not.toContain('73.8455');
     expect(order.deliveryStatus).toBe('in_transit');
+  });
+
+  it('CX8: no rider point within ~150 m of the drop pin; says arriving instead', async () => {
+    const { service, prisma } = setup(
+      deliveryOrder(),
+      business({ address: outlet }),
+    );
+    // ~100 m north of the exact drop pin (18.5312345, 73.8512345).
+    prisma.delivery.findFirst.mockResolvedValue(
+      deliveryRow({ riderLat: 18.5321345, riderLng: 73.8512345 }),
+    );
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.riderLocation).toBeNull();
+    expect(order.riderArriving).toBe(true);
+    const json = JSON.stringify(order);
+    expect(json).not.toContain('18.532');
+    expect(json).not.toContain('18.5312345');
+  });
+
+  it('CX8: a rider ~200 m out still shows, rounded', async () => {
+    const { service, prisma } = setup(
+      deliveryOrder(),
+      business({ address: outlet }),
+    );
+    prisma.delivery.findFirst.mockResolvedValue(
+      deliveryRow({ riderLat: 18.5330345, riderLng: 73.8512345 }),
+    );
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.riderArriving).toBe(false);
+    expect(order.riderLocation).toMatchObject({ lat: 18.533, lng: 73.851 });
   });
 
   it('no outlet pin when the owner hides the map on their guest pages', async () => {

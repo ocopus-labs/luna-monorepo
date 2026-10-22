@@ -193,6 +193,46 @@ export class EndCustomerAnonymizationService {
           where: { endCustomerId },
           data: { comment: null },
         });
+        // CX8: the same for visit reviews: their words and the name they
+        // showed go (a public review then reads "Verified guest"); the stars
+        // stay with the anonymised account. Reviews on their profiles'
+        // orders count too (written before a profile was linked, or on a
+        // walk-in profile with their verified phone), as do the private
+        // delivery ratings and the pre-CX8 JSON copy on those orders.
+        const profileIds = [
+          ...[...linkedIds.values()].flat(),
+          ...[...walkInIds.values()].flat(),
+        ];
+        const profileOrderIds = profileIds.length
+          ? (
+              await tx.order.findMany({
+                where: { customerId: { in: profileIds } },
+                select: { id: true },
+              })
+            ).map((o) => o.id)
+          : [];
+        await tx.businessReview.updateMany({
+          where: profileOrderIds.length
+            ? { OR: [{ endCustomerId }, { orderId: { in: profileOrderIds } }] }
+            : { endCustomerId },
+          data: { text: null, displayName: null },
+        });
+        if (profileOrderIds.length) {
+          await tx.menuItemReview.updateMany({
+            where: { orderId: { in: profileOrderIds }, comment: { not: null } },
+            data: { comment: null },
+          });
+          await tx.deliveryFeedback.deleteMany({
+            where: { orderId: { in: profileOrderIds } },
+          });
+          await tx.order.updateMany({
+            where: {
+              id: { in: profileOrderIds },
+              NOT: { feedback: { equals: Prisma.AnyNull } },
+            },
+            data: { feedback: Prisma.DbNull },
+          });
+        }
 
         // 2b. Saved addresses are the account's own PII.
         await tx.endCustomerAddress.deleteMany({ where: { endCustomerId } });

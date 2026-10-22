@@ -31,6 +31,30 @@ const row = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('BusinessPrivacyService.guestNotice', () => {
+  it('notice 1.2 (CX8): delivery is listed only with delivery on and online delivery accepted', async () => {
+    const on = make(
+      row({
+        settings: {
+          ordering: {
+            onlineOrdering: { enabled: true, acceptsDelivery: true },
+          },
+        },
+        enabledFeatures: ['delivery'],
+      }),
+    );
+    expect((await on.service.guestNotice('spice-route')).uses).toEqual([
+      'online',
+      'reviews',
+      'delivery',
+    ]);
+    const off = make(row({ enabledFeatures: [] }));
+    expect((await off.service.guestNotice('spice-route')).uses).toEqual([
+      'online',
+      'reviews',
+    ]);
+    expect(GUEST_NOTICE_VERSION).toBe('1.2');
+  });
+
   it('returns the published contact, notice link and where details are collected', async () => {
     const { service, prisma } = make(row());
     await expect(service.guestNotice('spice-route')).resolves.toEqual({
@@ -41,7 +65,7 @@ describe('BusinessPrivacyService.guestNotice', () => {
       },
       contact: { email: 'privacy@spiceroute.test', phone: '+91 98200 00000' },
       noticeUrl: 'https://spiceroute.test/privacy',
-      uses: ['qr', 'online', 'waitlist', 'loyalty'],
+      uses: ['qr', 'online', 'waitlist', 'loyalty', 'reviews'],
       noticeVersion: GUEST_NOTICE_VERSION,
       // No Guest pages settings: the business palette, device theme, Inter.
       storefront: {

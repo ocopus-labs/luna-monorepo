@@ -83,7 +83,7 @@ describe('retention policy (compliance PR-3)', () => {
 
   it('flags the values that still need legal confirmation', () => {
     expect(RETENTION_PENDING_LEGAL.map((r) => r.id).sort()).toEqual(
-      ['business-closing', 'order-guest-contacts', 'platform-invoices', 'product-analytics', 'session-recordings'].sort(),
+      ['business-closing', 'guest-reviews', 'order-guest-contacts', 'platform-invoices', 'product-analytics', 'session-recordings'].sort(),
     );
   });
 
