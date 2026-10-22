@@ -72,6 +72,7 @@ import { PushModule } from './modules/push';
 import { CouponModule } from './modules/coupon';
 import { ReviewModule } from './modules/review';
 import { GuestNotifyModule } from './modules/guest-notify';
+import { OnlineBookingModule } from './modules/online-booking';
 import { ReceiptDeliveryModule } from './modules/receipt';
 import { StaffScheduleModule } from './modules/schedule';
 import { AppointmentModule } from './modules/appointment';
@@ -204,6 +205,7 @@ import { ProductAnalyticsModule } from './modules/product-analytics';
     CouponModule,
     ReviewModule,
     GuestNotifyModule,
+    OnlineBookingModule,
     ReceiptDeliveryModule,
     StaffScheduleModule,
     AppointmentModule,

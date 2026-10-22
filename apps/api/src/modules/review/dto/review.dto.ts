@@ -98,12 +98,19 @@ export class DishReviewListResponseDto {
 export class VisitFeedbackRowDto {
   /** The review's id (reply / hide / unhide take it). */
   id: string;
-  orderId: string;
-  orderNumber: string;
+  /** The order reviewed; null for a review of an online booking (CX11). */
+  @ApiProperty({ nullable: true, type: String })
+  orderId: string | null;
+  @ApiProperty({ nullable: true, type: String })
+  orderNumber: string | null;
   /** The call number the guest saw, when the order has one. */
   dailyNumber: number | null;
-  orderType: string;
+  @ApiProperty({ nullable: true, type: String })
+  orderType: string | null;
   tableNumber: string | null;
+  /** CX11: the online booking reviewed (else null). */
+  @ApiProperty({ nullable: true, type: () => VisitBookingRefDto })
+  booking: VisitBookingRefDto | null;
   rating: number;
   /** The guest's text (private reviews included: staff read them). */
   comment: string | null;
@@ -122,8 +129,17 @@ export class VisitFeedbackRowDto {
   hiddenReason: ReviewHideReason | null;
   /** When the guest last edited it. */
   editedAt: string | null;
-  /** `tracker` | `account` | `backfill`. */
+  /** `tracker` | `account` | `backfill` | `booking` (CX11). */
   source: string;
+}
+
+/** The online booking behind a visit review (CX11). */
+export class VisitBookingRefDto {
+  reservationId: string;
+  /** `YYYY-MM-DD` and `HH:mm`, outlet time. */
+  date: string;
+  time: string;
+  partySize: number;
 }
 
 export class VisitFeedbackListResponseDto {
@@ -530,7 +546,12 @@ export class MyReviewBusinessDto {
 
 export class MyReviewRowDto extends OwnReviewDto {
   business: MyReviewBusinessDto;
-  orderNumber: string;
+  /** The order reviewed; null for a booking review (CX11). */
+  @ApiProperty({ nullable: true, type: String })
+  orderNumber: string | null;
+  /** `order` (a visit from an order) or `booking` (from an online booking, CX11). */
+  @ApiProperty({ enum: ['order', 'booking'] })
+  visit: 'order' | 'booking';
   /** Still inside the 30 days: edit and delete allowed. */
   canEdit: boolean;
 }
@@ -559,6 +580,27 @@ export class UpdateMyReviewDto {
   @IsString()
   @MaxLength(REVIEW_LIMITS.displayNameMax)
   displayName?: string;
+}
+
+// ── CX11: a review of an online booking (the booking tracker) ─────────────
+
+/** `GET public/booking/:token/review`: what the booking's review sheet needs. */
+export class BookingReviewSheetDto {
+  /** Seated or finished, inside the 30 days from the booked slot. */
+  canReview: boolean;
+  @ApiProperty({ enum: ['ok', 'not_yet', 'window_closed'] })
+  eligibility: 'ok' | 'not_yet' | 'window_closed';
+  windowEndsAt: string;
+  review: OwnReviewDto | null;
+  /** Offered the same way whatever the rating (no gating). */
+  @ApiProperty({ nullable: true, type: String })
+  googleReviewUrl: string | null;
+}
+
+export class BookingReviewResultDto {
+  review: OwnReviewDto;
+  @ApiProperty({ nullable: true, type: String })
+  googleReviewUrl: string | null;
 }
 
 // ── CX8: platform admin ───────────────────────────────────────────────────

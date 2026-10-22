@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -6,6 +6,10 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CronLock } from 'src/lib/locks';
 import { orderEventJobId } from './order-event-job';
 import { analyticsJobId } from './product-analytics-job';
+import {
+  GUEST_NOTIFY_QUEUE,
+  bookingJobFromOutbox,
+} from 'src/modules/guest-notify/guest-notify-queue';
 
 /** Rows claimed per batch. */
 export const OUTBOX_BATCH_SIZE = 100;
@@ -46,7 +50,9 @@ export function outboxBackoffMs(attempts: number): number {
  * Polls the OutboxEvent table for unprocessed events and enqueues them to the
  * appropriate BullMQ queue (every 15 s): `order.*` → `order-events`,
  * `analytics.*` → `product-analytics` (a staff erasure's PostHog person
- * delete, PostHog plan PR 6); any other type is marked processed as is.
+ * delete, PostHog plan PR 6), `booking.*` → `guest-notify` (CX11: the
+ * guest's booking messages, same job id as the listener's fast path); any
+ * other type is marked processed as is.
  *
  * This guarantees at-least-once delivery: events written inside a DB
  * transaction are picked up even if the process crashed before enqueuing
@@ -63,6 +69,9 @@ export class OutboxPollerService {
     @InjectQueue('order-events') private readonly orderEventsQueue: Queue,
     @InjectQueue('product-analytics')
     private readonly productAnalyticsQueue: Queue,
+    @Optional()
+    @InjectQueue(GUEST_NOTIFY_QUEUE)
+    private readonly guestNotifyQueue?: Queue,
   ) {}
 
   /**
@@ -244,9 +253,9 @@ export class OutboxPollerService {
   }
 
   private queueFor(target: QueueTarget): Queue {
-    return target === 'order-events'
-      ? this.orderEventsQueue
-      : this.productAnalyticsQueue;
+    if (target === 'order-events') return this.orderEventsQueue;
+    if (target === GUEST_NOTIFY_QUEUE) return this.guestNotifyQueue;
+    return this.productAnalyticsQueue;
   }
 
   private async recordFailure(event: OutboxRow, err: unknown): Promise<void> {
@@ -277,7 +286,11 @@ export class OutboxPollerService {
   }
 }
 
-const QUEUE_TARGETS = ['order-events', 'product-analytics'] as const;
+const QUEUE_TARGETS = [
+  'order-events',
+  'product-analytics',
+  GUEST_NOTIFY_QUEUE,
+] as const;
 type QueueTarget = (typeof QUEUE_TARGETS)[number];
 
 interface OutboxJob {
@@ -290,6 +303,18 @@ interface OutboxJob {
 /** The BullMQ job for a row, or null when the row has no queue (done as is). */
 function toJob(event: OutboxRow): OutboxJob | null {
   if (event.type.startsWith('analytics.')) return toAnalyticsJob(event);
+  if (event.type.startsWith('booking.')) {
+    // An unreadable booking row has nothing to send: done as is.
+    const job = bookingJobFromOutbox(event.type, event.payload);
+    return job
+      ? {
+          queue: GUEST_NOTIFY_QUEUE,
+          name: 'event',
+          data: job.data as unknown as Record<string, unknown>,
+          opts: { jobId: job.jobId },
+        }
+      : null;
+  }
   if (!event.type.startsWith('order.')) return null;
   const payload = (event.payload ?? {}) as Record<string, unknown>;
   const orderId = payload.orderId as string | undefined;

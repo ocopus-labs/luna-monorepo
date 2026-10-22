@@ -14,6 +14,8 @@ import { emitGuestReviewReplied } from 'src/lib/events/guest.events';
 import {
   DEFAULT_REVIEW_VISIBILITY,
   DELIVERY_FEEDBACK_REASONS,
+  bookingReviewEligibility,
+  bookingReviewWindowEndsAt,
   averageStars,
   cleanDeliveryReasons,
   cleanGuestText,
@@ -42,6 +44,8 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type {
   AdminHiddenReviewQueryDto,
+  BookingReviewResultDto,
+  BookingReviewSheetDto,
   DeliveryFeedbackQueryDto,
   PublicReviewListQueryDto,
   TrackerReviewDto,
@@ -551,6 +555,171 @@ export class BusinessReviewService {
     return { deleted: true };
   }
 
+  // ==================== Booking tracker (CX11) ====================
+
+  /** The 30 days from an order (placed) or a booking (its slot). */
+  private static windowEndOf(r: {
+    order?: { createdAt: Date } | null;
+    reservation?: { startsAt: Date | null; createdAt: Date } | null;
+  }): Date {
+    if (r.order) return reviewWindowEndsAt(r.order.createdAt);
+    const at = r.reservation?.startsAt ?? r.reservation?.createdAt;
+    return at ? bookingReviewWindowEndsAt(at) : new Date(0);
+  }
+
+  /**
+   * The online booking behind a booking tracker token, refused like the
+   * booking tracker: unknown → 404 `BOOKING_NOT_FOUND`, a blocked business
+   * → its code. Everything after is keyed on the booking id + its
+   * `restaurantId`.
+   */
+  private async trackerBooking(token: string) {
+    if (typeof token !== 'string' || !/^[a-f0-9]{32}$/.test(token)) {
+      throw new NotFoundException({
+        code: 'BOOKING_NOT_FOUND',
+        message: 'Booking not found.',
+      });
+    }
+    const booking = await this.prisma.reservation.findUnique({
+      where: { trackingToken: token },
+      select: {
+        id: true,
+        restaurantId: true,
+        status: true,
+        source: true,
+        startsAt: true,
+        createdAt: true,
+        endCustomerId: true,
+      },
+    });
+    if (!booking || booking.source !== 'online') {
+      throw new NotFoundException({
+        code: 'BOOKING_NOT_FOUND',
+        message: 'Booking not found.',
+      });
+    }
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: booking.restaurantId },
+      select: { status: true, settings: true },
+    });
+    assertBusinessPubliclyUsable(business?.status);
+    return {
+      booking: { ...booking, startsAt: booking.startsAt ?? booking.createdAt },
+      business,
+    };
+  }
+
+  /** `GET public/booking/:token/review`: the booking review sheet's state. */
+  async bookingReviewState(
+    token: string,
+    now: Date = new Date(),
+  ): Promise<BookingReviewSheetDto> {
+    const { booking, business } = await this.trackerBooking(token);
+    const review = await this.prisma.businessReview.findFirst({
+      where: { restaurantId: booking.restaurantId, reservationId: booking.id },
+      select: OWN_REVIEW_SELECT,
+    });
+    const eligibility = bookingReviewEligibility(booking, now);
+    return {
+      canReview: eligibility === 'ok',
+      eligibility,
+      windowEndsAt: bookingReviewWindowEndsAt(booking.startsAt).toISOString(),
+      review: review ? ownReview(review) : null,
+      googleReviewUrl: BusinessReviewService.googleReviewUrl(business.settings),
+    };
+  }
+
+  /**
+   * `POST public/booking/:token/review`: write or edit the guest's review of
+   * the visit they booked, under the same rules as an order review: once
+   * seated, 30 days from the slot, one per booking, stored as given with the
+   * guest's visibility choice (private by default; no gating), insiders
+   * refused. Tied to the booking's account.
+   */
+  async submitBookingReview(
+    token: string,
+    dto: UpdateMyReviewDto,
+    viewer: { endCustomerId?: string | null } = {},
+    now: Date = new Date(),
+  ): Promise<BookingReviewResultDto> {
+    const { booking, business } = await this.trackerBooking(token);
+    const eligibility = bookingReviewEligibility(booking, now);
+    if (eligibility !== 'ok')
+      BusinessReviewService.eligibilityError(eligibility);
+    if (!Number.isInteger(dto.rating) || dto.rating < 1 || dto.rating > 5) {
+      throw new BadRequestException(
+        'Rating must be a whole number from 1 to 5',
+      );
+    }
+    const restaurantId = booking.restaurantId;
+    const endCustomerId =
+      booking.endCustomerId ?? viewer.endCustomerId ?? null;
+    await this.assertNotInsider(restaurantId, [
+      endCustomerId,
+      viewer.endCustomerId,
+    ]);
+    const text = guestText(dto.text, 1000, true);
+    const visibility = dto.visibility ?? DEFAULT_REVIEW_VISIBILITY;
+    const displayName =
+      visibility === 'public' ? guestText(dto.displayName, 40) : null;
+    const saved = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.businessReview.findFirst({
+        where: { restaurantId, reservationId: booking.id },
+        select: { id: true },
+      });
+      return existing
+        ? tx.businessReview.update({
+            where: { id: existing.id },
+            data: {
+              rating: dto.rating,
+              text,
+              visibility,
+              displayName,
+              editedAt: now,
+            },
+            select: OWN_REVIEW_SELECT,
+          })
+        : tx.businessReview.create({
+            data: {
+              restaurantId,
+              reservationId: booking.id,
+              endCustomerId,
+              rating: dto.rating,
+              text,
+              visibility,
+              displayName,
+              source: 'booking',
+            },
+            select: OWN_REVIEW_SELECT,
+          });
+    });
+    forgetPublicReviewSummary(restaurantId);
+    return {
+      review: ownReview(saved),
+      // The same link after every rating: never chosen by the stars.
+      googleReviewUrl: BusinessReviewService.googleReviewUrl(business.settings),
+    };
+  }
+
+  /** `DELETE public/booking/:token/review`: the author removes it (inside the 30 days). */
+  async deleteBookingReview(token: string, now: Date = new Date()) {
+    const { booking } = await this.trackerBooking(token);
+    if (now.getTime() >= bookingReviewWindowEndsAt(booking.startsAt).getTime()) {
+      BusinessReviewService.eligibilityError('window_closed');
+    }
+    const removed = await this.prisma.businessReview.deleteMany({
+      where: { restaurantId: booking.restaurantId, reservationId: booking.id },
+    });
+    if (!removed.count) {
+      throw new NotFoundException({
+        code: 'REVIEW_NOT_FOUND',
+        message: 'There is no review of this booking.',
+      });
+    }
+    forgetPublicReviewSummary(booking.restaurantId);
+    return { deleted: true };
+  }
+
   // ==================== Account (signed-in guest) ====================
 
   /** `GET customer-auth/me/reviews`: the guest's own visit reviews, every business. */
@@ -562,6 +731,7 @@ export class BusinessReviewService {
       select: {
         ...OWN_REVIEW_SELECT,
         order: { select: { orderNumber: true, createdAt: true } },
+        reservation: { select: { startsAt: true, createdAt: true } },
         restaurant: {
           select: { id: true, name: true, slug: true, logo: true },
         },
@@ -576,9 +746,10 @@ export class BusinessReviewService {
           slug: r.restaurant.slug,
           logo: r.restaurant.logo ?? null,
         },
-        orderNumber: r.order.orderNumber,
+        orderNumber: r.order?.orderNumber ?? null,
+        visit: r.order ? ('order' as const) : ('booking' as const),
         canEdit:
-          now.getTime() < reviewWindowEndsAt(r.order.createdAt).getTime(),
+          now.getTime() < BusinessReviewService.windowEndOf(r).getTime(),
       })),
     };
   }
@@ -591,6 +762,7 @@ export class BusinessReviewService {
         restaurantId: true,
         orderId: true,
         order: { select: { createdAt: true } },
+        reservation: { select: { startsAt: true, createdAt: true } },
       },
     });
     if (!row) {
@@ -599,7 +771,7 @@ export class BusinessReviewService {
         message: 'Review not found',
       });
     }
-    if (now.getTime() >= reviewWindowEndsAt(row.order.createdAt).getTime()) {
+    if (now.getTime() >= BusinessReviewService.windowEndOf(row).getTime()) {
       BusinessReviewService.eligibilityError('window_closed');
     }
     return row;
@@ -640,6 +812,14 @@ export class BusinessReviewService {
     now: Date = new Date(),
   ) {
     const row = await this.myReview(endCustomerId, id, now);
+    if (!row.orderId) {
+      // CX11: a booking review has no dish thumbs, delivery rating or JSON copy.
+      await this.prisma.businessReview.deleteMany({
+        where: { id: row.id, restaurantId: row.restaurantId, endCustomerId },
+      });
+      forgetPublicReviewSummary(row.restaurantId);
+      return { deleted: true };
+    }
     const scope = { restaurantId: row.restaurantId, orderId: row.orderId };
     await this.prisma.$transaction(async (tx) => {
       await tx.businessReview.deleteMany({ where: { id: row.id, ...scope } });
@@ -779,6 +959,15 @@ export class BusinessReviewService {
                 table: { select: { displayName: true, tableNumber: true } },
               },
             },
+            reservation: {
+              select: {
+                id: true,
+                reservationDate: true,
+                reservationTime: true,
+                partySize: true,
+                table: { select: { displayName: true, tableNumber: true } },
+              },
+            },
           },
         }),
       ),
@@ -796,15 +985,25 @@ export class BusinessReviewService {
       average: averageStars(all._sum.rating ?? 0, all._count._all),
       items: rows.map((r) => ({
         id: r.id,
-        orderId: r.orderId,
-        orderNumber: r.order.orderNumber,
-        dailyNumber: r.order.dailyNumber ?? null,
-        orderType: r.order.orderType,
+        orderId: r.orderId ?? null,
+        orderNumber: r.order?.orderNumber ?? null,
+        dailyNumber: r.order?.dailyNumber ?? null,
+        orderType: r.order?.orderType ?? null,
         tableNumber:
-          r.order.tableNumber ??
-          r.order.table?.displayName ??
-          r.order.table?.tableNumber ??
+          r.order?.tableNumber ??
+          r.order?.table?.displayName ??
+          r.order?.table?.tableNumber ??
+          r.reservation?.table?.displayName ??
+          r.reservation?.table?.tableNumber ??
           null,
+        booking: r.reservation
+          ? {
+              reservationId: r.reservation.id,
+              date: r.reservation.reservationDate,
+              time: r.reservation.reservationTime,
+              partySize: r.reservation.partySize,
+            }
+          : null,
         rating: r.rating,
         comment: r.text,
         submittedAt: r.createdAt.toISOString(),

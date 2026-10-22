@@ -33,6 +33,8 @@ import {
   type ReviewActor,
 } from './business-review.service';
 import {
+  BookingReviewResultDto,
+  BookingReviewSheetDto,
   DeliveryFeedbackListResponseDto,
   DeliveryFeedbackQueryDto,
   DishReviewListQueryDto,
@@ -86,6 +88,13 @@ const TRACKER_WRITE_THROTTLE = {
 const ACCOUNT_WRITE_THROTTLE = {
   short: { ttl: 5000, limit: 1, getTracker: perAccountReview },
   medium: { ttl: 60000, limit: 3, getTracker: perAccountReview },
+  long: { ttl: 60000, limit: 60 },
+};
+
+const perBookingReview = guestDeviceTracker('token');
+const BOOKING_WRITE_THROTTLE = {
+  short: { ttl: 5000, limit: 1, getTracker: perBookingReview },
+  medium: { ttl: 60000, limit: 3, getTracker: perBookingReview },
   long: { ttl: 60000, limit: 60 },
 };
 
@@ -227,6 +236,42 @@ export class ReviewController {
     @Body() body: OrderFeedbackDto,
   ) {
     return this.visits.submitLegacyFeedback(token, body);
+  }
+
+  // ==================== Booking tracker (CX11) ====================
+
+  /** The review sheet of an online booking (seated or finished). */
+  @Get('public/booking/:token/review')
+  @AllowAnonymous()
+  @Throttle(READ_THROTTLE)
+  @ApiOkResponse({ type: BookingReviewSheetDto })
+  bookingReview(@Param('token') token: string) {
+    return this.visits.bookingReviewState(token);
+  }
+
+  /** Stars + text + visibility for the booked visit; a second send edits. */
+  @Post('public/booking/:token/review')
+  @AllowAnonymous()
+  @UseGuards(OptionalCustomerAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Throttle(BOOKING_WRITE_THROTTLE)
+  @ApiOkResponse({ type: BookingReviewResultDto })
+  submitBookingReview(
+    @Param('token') token: string,
+    @Body() dto: UpdateMyReviewDto,
+    @Req() req: { endCustomer?: { id?: string } },
+  ) {
+    return this.visits.submitBookingReview(token, dto, {
+      endCustomerId: req.endCustomer?.id ?? null,
+    });
+  }
+
+  @Delete('public/booking/:token/review')
+  @AllowAnonymous()
+  @Throttle(BOOKING_WRITE_THROTTLE)
+  @ApiOkResponse({ type: ReviewDeletedDto })
+  deleteBookingReview(@Param('token') token: string) {
+    return this.visits.deleteBookingReview(token);
   }
 
   // ==================== Public ====================

@@ -825,6 +825,7 @@ only the ones turned off are stored, `{}` = everything on.']
   addresses end_customer_addresses [not null]
   menuItemReviews menu_item_reviews [not null]
   businessReviews business_reviews [not null]
+  reservations reservations [not null]
   guestPushSubscriptions guest_push_subscriptions [not null]
 }
 
@@ -947,7 +948,9 @@ every public aggregate.'
 Table business_reviews {
   id String [pk]
   restaurantId String [not null]
-  orderId String [unique, not null]
+  orderId String [unique, note: 'One of `orderId` (a visit from an order) or `reservationId` (CX11: a
+visit from an online booking), never both (SQL CHECK).']
+  reservationId String [unique]
   endCustomerId String
   rating Int [not null]
   text String
@@ -964,7 +967,8 @@ Table business_reviews {
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
-  order orders [not null]
+  order orders
+  reservation reservations
   endCustomer end_customers
 
   Note: 'CX8 (consumer-pages-plan v2 §7, v1 CP3): a guest\'s review of a visit, one
@@ -1576,10 +1580,21 @@ field-encrypted), so a guest DSR and a phone lookup can find the row.']
   completedAt DateTime
   cancelledAt DateTime
   cancellationReason String
+  trackingToken String [unique, note: 'CX11 online bookings: the guest\'s tracker link (`/b/<token>`, 128-bit
+hex; cleared `RETENTION.bookingTrackerDays` after the date).']
+  endCustomerId String [note: 'CX11: the verified account that booked online (EndCustomer domain).']
+  locale String [note: 'CX11: the guest\'s language for messages (`en` | `hi` | `mr`).']
+  deviceHash String [note: 'CX11: `qrAbuseHash(\'device\', …)` of the requesting guest device, so a
+reject-as-spam can block it (cleared with the tracker token).']
+  startsAt DateTime [note: 'CX11: the booked slot as an instant (date + time in the outlet\'s zone).']
+  cancelledBy String [note: 'CX11: `guest` | `staff` (who cancelled).']
+  spamAt DateTime [note: 'CX11: staff rejected the online request as spam (phone + device blocked).']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
   table tables
+  endCustomer end_customers
+  review business_reviews
 }
 
 Table appointments {
@@ -3972,6 +3987,8 @@ Ref: business_reviews.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: business_reviews.orderId - orders.id [delete: Cascade]
 
+Ref: business_reviews.reservationId - reservations.id [delete: Cascade]
+
 Ref: business_reviews.endCustomerId > end_customers.id [delete: Set Null]
 
 Ref: delivery_feedback.restaurantId > restaurants.id [delete: Cascade]
@@ -4045,6 +4062,8 @@ Ref: staff_favorites.restaurantId > restaurants.id [delete: Cascade]
 Ref: reservations.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: reservations.tableId > tables.id [delete: Set Null]
+
+Ref: reservations.endCustomerId > end_customers.id [delete: Set Null]
 
 Ref: appointments.restaurantId > restaurants.id [delete: Cascade]
 

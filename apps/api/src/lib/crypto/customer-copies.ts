@@ -238,27 +238,48 @@ export async function redactCustomerCopies(
  * rows stay (covers, history) with the name replaced and contact and index
  * nulled. `restaurantIds` mode (owner-account erasure of deleted businesses)
  * redacts every booking of those businesses.
+ *
+ * CX11 online bookings: the tracker token, the device hash and the guest's
+ * note go too (the token is a credential to the row), and a review written
+ * from one of those bookings loses its words and shown name (the stars stay,
+ * as for an order review). `endCustomerId` mode also takes the bookings the
+ * account made online, whatever phone they carry.
  */
 export async function redactGuestBookings(
-  tx: Pick<Tx, 'customer' | 'reservation' | 'waitlistEntry'>,
+  tx: Pick<Tx, 'customer' | 'reservation' | 'waitlistEntry'> &
+    Partial<Pick<Tx, 'businessReview'>>,
   scope:
     | { restaurantId: string; customerIds: string[] }
     | { restaurantIds: string[] }
     | { endCustomerId: string },
 ): Promise<{ reservations: number; waitlist: number }> {
   const none = { reservations: 0, waitlist: 0 };
-  const erase = async (
-    where: Prisma.ReservationWhereInput & Prisma.WaitlistEntryWhereInput,
-  ) => {
-    const reservations = await tx.reservation.updateMany({
+  const eraseReservations = async (where: Prisma.ReservationWhereInput) => {
+    // Reviews first: the reservation filter still matches before its index goes.
+    await tx.businessReview?.updateMany({
+      where: {
+        reservation: { is: where },
+        OR: [{ text: { not: null } }, { displayName: { not: null } }],
+      },
+      data: { text: null, displayName: null },
+    });
+    return tx.reservation.updateMany({
       where,
       data: {
         customerName: ERASED_CUSTOMER_NAME,
         customerPhone: null,
         customerEmail: null,
         phoneIndex: null,
+        specialRequests: null,
+        trackingToken: null,
+        deviceHash: null,
       },
     });
+  };
+  const erase = async (
+    where: Prisma.ReservationWhereInput & Prisma.WaitlistEntryWhereInput,
+  ) => {
+    const reservations = await eraseReservations(where);
     const waitlist = await tx.waitlistEntry.updateMany({
       where,
       data: {
@@ -287,6 +308,12 @@ export async function redactGuestBookings(
     const n = await erase({ restaurantId, phoneIndex: { in: indexes } });
     total.reservations += n.reservations;
     total.waitlist += n.waitlist;
+  }
+  if ('endCustomerId' in scope) {
+    const online = await eraseReservations({
+      endCustomerId: scope.endCustomerId,
+    });
+    total.reservations += online.count;
   }
   return total;
 }

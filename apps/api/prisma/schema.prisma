@@ -1006,6 +1006,7 @@ model EndCustomer {
   addresses        EndCustomerAddress[]
   menuItemReviews  MenuItemReview[]
   businessReviews  BusinessReview[]
+  reservations     Reservation[]
   guestPushSubscriptions GuestPushSubscription[]
 
   @@index([phoneNumber])
@@ -1162,7 +1163,10 @@ model MenuItemReview {
 model BusinessReview {
   id            String    @id @default(uuid())
   restaurantId  String    @map("restaurant_id")
-  orderId       String    @unique @map("order_id")
+  /// One of `orderId` (a visit from an order) or `reservationId` (CX11: a
+  /// visit from an online booking), never both (SQL CHECK).
+  orderId       String?   @unique @map("order_id")
+  reservationId String?   @unique @map("reservation_id")
   endCustomerId String?   @map("end_customer_id")
   rating        Int
   text          String?
@@ -1180,7 +1184,8 @@ model BusinessReview {
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
   restaurant  Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order       Order?       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  reservation Reservation? @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   endCustomer EndCustomer? @relation(fields: [endCustomerId], references: [id], onDelete: SetNull)
 
   @@index([restaurantId, createdAt(sort: Desc)])
@@ -1945,13 +1950,33 @@ model Reservation {
   completedAt        DateTime? @map("completed_at")
   cancelledAt        DateTime? @map("cancelled_at")
   cancellationReason String?   @map("cancellation_reason") @db.Text
+  /// CX11 online bookings: the guest's tracker link (`/b/<token>`, 128-bit
+  /// hex; cleared `RETENTION.bookingTrackerDays` after the date).
+  trackingToken      String?   @unique @map("tracking_token")
+  /// CX11: the verified account that booked online (EndCustomer domain).
+  endCustomerId      String?   @map("end_customer_id")
+  /// CX11: the guest's language for messages (`en` | `hi` | `mr`).
+  locale             String?
+  /// CX11: `qrAbuseHash('device', …)` of the requesting guest device, so a
+  /// reject-as-spam can block it (cleared with the tracker token).
+  deviceHash         String?   @map("device_hash")
+  /// CX11: the booked slot as an instant (date + time in the outlet's zone).
+  startsAt           DateTime? @map("starts_at")
+  /// CX11: `guest` | `staff` (who cancelled).
+  cancelledBy        String?   @map("cancelled_by")
+  /// CX11: staff rejected the online request as spam (phone + device blocked).
+  spamAt             DateTime? @map("spam_at")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
-  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  table      Table?     @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  restaurant  Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  table       Table?          @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  endCustomer EndCustomer?    @relation(fields: [endCustomerId], references: [id], onDelete: SetNull)
+  review      BusinessReview?
 
   @@index([restaurantId, reservationDate])
+  @@index([endCustomerId, startsAt])
+  @@index([restaurantId, source, status])
   @@index([restaurantId, status])
   @@index([restaurantId, reservationDate, status])
   @@index([restaurantId, phoneIndex])

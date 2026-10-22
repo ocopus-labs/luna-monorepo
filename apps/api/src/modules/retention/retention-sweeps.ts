@@ -623,3 +623,30 @@ export async function sweepGuestPush(
   );
   return result('guest-push', opts, o);
 }
+
+// ── Online booking trackers: token and device hash cleared 60 days after the date (CX11) ──
+
+export async function sweepBookingTrackers(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  // reservation_date is the outlet's YYYY-MM-DD; a day out at most on 60 days.
+  const day = daysBefore(now, RETENTION.bookingTrackerDays)
+    .toISOString()
+    .slice(0, 10);
+  const due = Prisma.sql`"reservation_date" < ${day}
+    AND ("tracking_token" IS NOT NULL OR "device_hash" IS NOT NULL)`;
+  const o = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "reservations" WHERE ${due}`,
+      ),
+    (limit) => db.$executeRaw`
+      UPDATE "reservations" SET "tracking_token" = NULL, "device_hash" = NULL
+      WHERE "id" IN (SELECT "id" FROM "reservations" WHERE ${due} LIMIT ${limit})`,
+  );
+  return result('booking-trackers', opts, o);
+}

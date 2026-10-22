@@ -17,6 +17,7 @@ import { ReservationService } from './reservation.service';
 import {
   CancelReservationDto,
   CreateReservationDto,
+  RejectReservationDto,
   ListReservationsQueryDto,
   SeatReservationDto,
   UpdateReservationDto,
@@ -80,6 +81,7 @@ export class ReservationController {
       fromTime: query.fromTime,
       status: query.status,
       tableId: query.tableId,
+      source: query.source,
       sort: query.sort,
       limit: pagination.limit,
       offset: pagination.offset,
@@ -188,6 +190,40 @@ export class ReservationController {
 
     return {
       message: 'Reservation cancelled successfully',
+      reservation,
+    };
+  }
+
+  /**
+   * Turn down a booking request (CX11). With `spam: true` (online requests
+   * only, else 400 `RESERVATION_NOT_ONLINE`) the guest hears nothing and
+   * their phone and device are blocked here for 30 days.
+   */
+  @Post(':id/reject')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async reject(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() body: RejectReservationDto,
+    @Session() session: UserSession,
+  ) {
+    const reservation = await this.reservationService.reject(
+      businessId,
+      id,
+      session.user.id,
+      { reason: body?.reason, spam: body?.spam === true },
+    );
+
+    return {
+      message: body?.spam
+        ? 'Booking request rejected as spam'
+        : 'Booking request rejected',
       reservation,
     };
   }

@@ -45,7 +45,7 @@ export class GuestNotifyProcessor extends WorkerHost {
       data,
       job.id ?? `${data.kind}-${Date.now()}`,
     );
-    const what = data.kind === 'order' ? data.event : data.kind;
+    const what = 'event' in data ? data.event : data.kind;
     this.logger.log(
       `guest ${what}: email ${r.email}${r.emailReason ? ` (${r.emailReason})` : ''}, push ${r.push}${r.pushReason ? ` (${r.pushReason})` : ''}`,
     );

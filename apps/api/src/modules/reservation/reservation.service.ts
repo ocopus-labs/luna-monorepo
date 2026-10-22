@@ -11,6 +11,7 @@ import { Prisma } from '@prisma/client';
 import {
   ACTIVE_RESERVATION_STATUSES,
   HOLDING_RESERVATION_STATUSES,
+  bookingTimeToMinutes,
   SEATABLE_TABLE_STATUSES,
   TABLE_STATUSES,
   canMoveReservation,
@@ -19,7 +20,15 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateReservationDto, UpdateReservationDto } from './dto';
 import { AuditLogService, businessToday } from 'src/lib/common';
-import { emitTableUpdated } from 'src/lib/events';
+import {
+  emitGuestBooking,
+  emitTableUpdated,
+  recordBookingOutbox,
+  type GuestBookingMoment,
+} from 'src/lib/events';
+import { recordBookingSpamBlock } from 'src/lib/qr-abuse';
+import { publicTimeZone } from 'src/lib/common/utils/public-time-zone.util';
+import { wallClockMinutesToUtc } from 'src/lib/common/utils/date.util';
 import { startTableSession } from 'src/lib/tables';
 import {
   encryptField,
@@ -47,10 +56,18 @@ export interface ReservationListParams {
   fromTime?: string;
   status?: string | string[];
   tableId?: string;
+  /** CX11: `online` = the online booking queue. */
+  source?: string;
   sort?: 'asc' | 'desc';
   limit?: number;
   offset?: number;
 }
+
+/** A status move that is a guest moment on an online booking (CX11). */
+const GUEST_MOMENT: Partial<Record<ReservationStatus, GuestBookingMoment>> = {
+  confirmed: 'confirmed',
+  cancelled: 'cancelled',
+};
 
 /** 400 `RESERVATION_INVALID_TRANSITION`. */
 export function invalidReservationTransition(
@@ -95,8 +112,15 @@ export class ReservationService {
    */
   private decrypt<T extends Record<string, any> | null>(reservation: T): T {
     if (!reservation) return reservation;
-    // The blind index never leaves the service (compliance PR-2).
-    const { phoneIndex: _idx, ...rest } = reservation as Record<string, any>;
+    // The blind index never leaves the service (compliance PR-2), nor do an
+    // online booking's tracker token (the guest's credential) and device
+    // hash (CX11).
+    const {
+      phoneIndex: _idx,
+      trackingToken: _token,
+      deviceHash: _device,
+      ...rest
+    } = reservation as Record<string, any>;
     return {
       ...(rest as T),
       ...(reservation.customerPhone != null && {
@@ -260,6 +284,7 @@ export class ReservationService {
     else if (statuses.length > 1) where.status = { in: statuses };
 
     if (params.tableId) where.tableId = params.tableId;
+    if (params.source) where.source = params.source;
 
     const direction = params.sort === 'desc' ? 'desc' : 'asc';
     const limit = params.limit || 20;
@@ -341,6 +366,22 @@ export class ReservationService {
     if (dto.partySize !== undefined) updateData.partySize = dto.partySize;
     if (dto.reservationDate) updateData.reservationDate = dto.reservationDate;
     if (dto.reservationTime) updateData.reservationTime = dto.reservationTime;
+    // CX11: an online booking's instant follows a moved date or time (its
+    // tracker, cancel cut-off and `.ics` read it).
+    if (
+      (existing as { startsAt?: Date | null }).startsAt &&
+      (dto.reservationDate || dto.reservationTime)
+    ) {
+      const business = await this.prisma.restaurant.findUnique({
+        where: { id: restaurantId },
+        select: { timezone: true },
+      });
+      updateData.startsAt = wallClockMinutesToUtc(
+        dto.reservationDate || existing.reservationDate,
+        bookingTimeToMinutes(dto.reservationTime || existing.reservationTime),
+        publicTimeZone(business?.timezone),
+      );
+    }
     if (dto.duration !== undefined) updateData.duration = dto.duration || null;
     if (dto.notes !== undefined) updateData.notes = dto.notes || null;
     if (dto.specialRequests !== undefined)
@@ -444,15 +485,24 @@ export class ReservationService {
     }
 
     const stamp = STATUS_TIMESTAMP[to];
-    const written = await this.prisma.reservation.updateMany({
-      where: { id, restaurantId, status: reservation.status },
-      data: {
-        status: to,
-        ...(stamp && { [stamp]: new Date() }),
-        ...extra,
-      },
+    // CX11: an online booking's confirm / cancel is a guest moment, written
+    // to the outbox in the same transaction as the move.
+    const moment =
+      reservation.source === 'online' ? GUEST_MOMENT[to] : undefined;
+    await this.prisma.$transaction(async (tx) => {
+      const written = await tx.reservation.updateMany({
+        where: { id, restaurantId, status: reservation.status },
+        data: {
+          status: to,
+          ...(stamp && { [stamp]: new Date() }),
+          ...(to === 'cancelled' && { cancelledBy: 'staff' }),
+          ...extra,
+        },
+      });
+      if (written.count !== 1) throw reservationRaced();
+      if (moment) await recordBookingOutbox(tx, restaurantId, id, moment);
     });
-    if (written.count !== 1) throw reservationRaced();
+    if (moment) emitGuestBooking(this.eventEmitter, restaurantId, id, moment);
 
     if (reservation.tableId) {
       await this.syncTableStatus(reservation.tableId, restaurantId);
@@ -490,6 +540,91 @@ export class ReservationService {
       { action: 'CANCEL', details: { reason: reason ?? null } },
       { cancellationReason: reason || null },
     );
+  }
+
+  /**
+   * Turn down a booking request (CX11): `pending` or `confirmed` →
+   * `cancelled` by staff, with the reason the guest will read. `spam`
+   * (online requests only) stamps `spamAt`, sends the guest nothing and
+   * blocks the request's phone and device at this business for 30 days
+   * (`qr_blocks`, the same list QR ordering reads), in one transaction.
+   */
+  async reject(
+    restaurantId: string,
+    id: string,
+    userId: string,
+    opts: { reason?: string; spam?: boolean },
+  ) {
+    const reservation = await this.prisma.reservation.findFirst({
+      where: { id, restaurantId },
+      select: {
+        id: true,
+        status: true,
+        source: true,
+        tableId: true,
+        customerPhone: true,
+        deviceHash: true,
+      },
+    });
+    if (!reservation) {
+      throw new NotFoundException(`Reservation with ID ${id} not found`);
+    }
+    if (opts.spam && reservation.source !== 'online') {
+      throw new BadRequestException({
+        code: 'RESERVATION_NOT_ONLINE',
+        message:
+          'Only online booking requests can be rejected as spam. Cancel it instead.',
+      });
+    }
+    if (!canMoveReservation(reservation.status, 'cancelled')) {
+      throw invalidReservationTransition(reservation.status, 'cancelled');
+    }
+    const now = new Date();
+    const reason = opts.reason?.trim() || null;
+    const notify = reservation.source === 'online' && !opts.spam;
+    await this.prisma.$transaction(async (tx) => {
+      const written = await tx.reservation.updateMany({
+        where: { id, restaurantId, status: reservation.status },
+        data: {
+          status: 'cancelled',
+          cancelledAt: now,
+          cancelledBy: 'staff',
+          cancellationReason: opts.spam ? null : reason,
+          ...(opts.spam && { spamAt: now }),
+        },
+      });
+      if (written.count !== 1) throw reservationRaced();
+      if (opts.spam) {
+        await recordBookingSpamBlock(tx, {
+          restaurantId,
+          deviceHash: reservation.deviceHash,
+          phone: reservation.customerPhone
+            ? decryptField(reservation.customerPhone)
+            : null,
+          staffId: userId,
+          now,
+        });
+      }
+      // The outbox row is written either way (an audit of the moment); the
+      // notifier sends nothing for a spam reject.
+      if (reservation.source === 'online') {
+        await recordBookingOutbox(tx, restaurantId, id, 'cancelled');
+      }
+    });
+    if (notify) emitGuestBooking(this.eventEmitter, restaurantId, id, 'cancelled');
+    if (reservation.tableId) {
+      await this.syncTableStatus(reservation.tableId, restaurantId);
+    }
+    await this.auditLogService.create(
+      restaurantId,
+      userId,
+      opts.spam ? 'REJECT_SPAM' : 'REJECT',
+      'reservation',
+      id,
+      // Codes only: the reason is the business's text to the guest.
+      { from: reservation.status, to: 'cancelled', spam: !!opts.spam },
+    );
+    return this.findById(restaurantId, id);
   }
 
   async markNoShow(restaurantId: string, id: string, userId: string) {
