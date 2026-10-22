@@ -206,10 +206,12 @@ d('QA-5 delivery closes the order on pos_test', () => {
     await prisma.cashDrawerSession.deleteMany({ where });
     await prisma.order.deleteMany({ where });
     await prisma.invoiceCounter.deleteMany({ where });
-    await prisma.$executeRawUnsafe(
-      `DELETE FROM sales_day_dirty WHERE restaurant_id = $1`,
-      businessId,
-    ).catch(() => undefined);
+    await prisma
+      .$executeRawUnsafe(
+        `DELETE FROM sales_day_dirty WHERE restaurant_id = $1`,
+        businessId,
+      )
+      .catch(() => undefined);
     await deleteTestAuditRows(prisma, [businessId]);
     await prisma.restaurant.deleteMany({ where: { id: businessId } });
     await prisma.user.deleteMany({ where: { id: ownerId } });
@@ -225,8 +227,11 @@ d('QA-5 delivery closes the order on pos_test', () => {
       .catch((e: unknown) => e);
     expect(code(early)).toBe('DELIVERY_ORDER_NOT_ACCEPTED');
     expect(
-      (await prisma.deliveryDriver.findUniqueOrThrow({ where: { id: driverIds[0] } }))
-        .status,
+      (
+        await prisma.deliveryDriver.findUniqueOrThrow({
+          where: { id: driverIds[0] },
+        })
+      ).status,
     ).toBe('available');
 
     // 2. Accept, assign, rider link, picked up = kitchen done.
@@ -286,7 +291,13 @@ d('QA-5 delivery closes the order on pos_test', () => {
     );
     expect(done.state).toBe('ended');
     // The offline queue resends it: replayed, not paid twice.
-    await delivery.riderMove(token, 'delivered', undefined, new Date(), collected);
+    await delivery.riderMove(
+      token,
+      'delivered',
+      undefined,
+      new Date(),
+      collected,
+    );
 
     const order = await prisma.order.findFirstOrThrow({
       where: { id: orderId, restaurantId: businessId },
@@ -318,8 +329,11 @@ d('QA-5 delivery closes the order on pos_test', () => {
     });
     expect(row.status).toBe('delivered');
     expect(
-      (await prisma.deliveryDriver.findUniqueOrThrow({ where: { id: driverIds[0] } }))
-        .status,
+      (
+        await prisma.deliveryDriver.findUniqueOrThrow({
+          where: { id: driverIds[0] },
+        })
+      ).status,
     ).toBe('available');
   });
 
@@ -396,7 +410,10 @@ d('QA-5 delivery closes the order on pos_test', () => {
     }
     const pays = await prisma.payment.findMany({ where: { orderId } });
     expect(pays).toHaveLength(1);
-    expect(pays[0]).toMatchObject({ method: 'upi', verification: 'unverified' });
+    expect(pays[0]).toMatchObject({
+      method: 'upi',
+      verification: 'unverified',
+    });
     const order = await prisma.order.findFirstOrThrow({
       where: { id: orderId, restaurantId: businessId },
     });
@@ -420,8 +437,11 @@ d('QA-5 delivery closes the order on pos_test', () => {
     expect(board.recent.some((x) => x.id === deliveryId)).toBe(false);
     // The order is off the KDS (kitchen done at pick-up) and still open.
     expect(
-      (await prisma.order.findFirstOrThrow({ where: { id: orderId, restaurantId: businessId } }))
-        .status,
+      (
+        await prisma.order.findFirstOrThrow({
+          where: { id: orderId, restaurantId: businessId },
+        })
+      ).status,
     ).toBe('serving');
 
     await delivery.switchToPickup(businessId, deliveryId, ownerId);
