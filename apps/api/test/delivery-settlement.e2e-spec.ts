@@ -367,6 +367,42 @@ d('QA-5 delivery closes the order on pos_test', () => {
     expect(audit).not.toBeNull();
   });
 
+  it('two sends of the same collection at once (the queue after a timeout): one payment', async () => {
+    const { orderId, deliveryId } = await placeCod(4);
+    await accept(orderId);
+    const free = await prisma.deliveryDriver.findFirstOrThrow({
+      where: { restaurantId: businessId, status: 'available' },
+    });
+    await delivery.assignDelivery(businessId, orderId, free.id, ownerId);
+    const token = tokenOf(
+      (await delivery.issueRiderLink(businessId, deliveryId, ownerId)).url,
+    );
+    await delivery.riderMove(token, 'picked_up');
+    await delivery.riderMove(token, 'in_transit');
+    const collected = {
+      method: 'upi' as const,
+      amount: '586.96',
+      idempotencyKey: randomUUID(),
+    };
+    const results = await Promise.allSettled([
+      delivery.riderMove(token, 'delivered', undefined, new Date(), collected),
+      delivery.riderMove(token, 'delivered', undefined, new Date(), collected),
+    ]);
+    // Neither send is a money refusal (a lost move race is a 409 the page refreshes on).
+    for (const r of results) {
+      if (r.status === 'rejected') {
+        expect(code(r.reason)).toBe('DELIVERY_INVALID_TRANSITION');
+      }
+    }
+    const pays = await prisma.payment.findMany({ where: { orderId } });
+    expect(pays).toHaveLength(1);
+    expect(pays[0]).toMatchObject({ method: 'upi', verification: 'unverified' });
+    const order = await prisma.order.findFirstOrThrow({
+      where: { id: orderId, restaurantId: businessId },
+    });
+    expect(order).toMatchObject({ status: 'completed', paymentStatus: 'paid' });
+  });
+
   it('a failed delivery stays in Needs action until staff decide; pickup clears it', async () => {
     const { orderId, deliveryId } = await placeCod(3);
     await accept(orderId);

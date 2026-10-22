@@ -115,7 +115,11 @@
     {#if needsAction}
       <Badge tone="destructive">{m.dlv_stage_needs_action()}</Badge>
     {:else if ended}
-      <Badge tone={statusTone(item.status)}>{item.resolution === 'pickup' ? m.dlv_action_pickup() : statusLabel(item.status)}</Badge>
+      {#if item.resolution === 'pickup'}
+        <Badge tone="neutral">{m.dlv_resolved_pickup()}</Badge>
+      {:else}
+        <Badge tone={statusTone(item.status)}>{statusLabel(item.status)}</Badge>
+      {/if}
     {:else if elapsed !== null}
       <span
         class={cn(

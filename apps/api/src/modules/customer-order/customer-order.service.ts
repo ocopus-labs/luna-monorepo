@@ -1316,6 +1316,9 @@ export class CustomerOrderService {
         // restaurant accepted it (nothing to pay on an order it may reject).
         canPayOnline:
           !isTill &&
+          // QA-5: cash on delivery (chosen, or switched by staff) is paid to
+          // the rider; online too would collect the bill twice.
+          !(order.orderType === 'delivery' && choseAtDoor) &&
           this.dodoService.isOrderPaymentConfigured() &&
           unpaid &&
           !terminal &&

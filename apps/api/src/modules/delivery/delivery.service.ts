@@ -49,6 +49,10 @@ import { riderLinkUrl } from 'src/lib/common/utils/frontend-url.util';
 import { scrubContactDetails } from 'src/lib/common/utils/audit-redaction.util';
 import { emitDeliveryUpdated } from 'src/lib/events/delivery.events';
 import { OrderMoneyChangedEvent } from 'src/lib/events/order.events';
+import {
+  gatewayAttemptPending,
+  gatewayPaymentInFlight,
+} from 'src/lib/payments';
 import { GuestChannelsService } from 'src/modules/guest-notify';
 import { OrderService } from 'src/modules/order/order.service';
 import { PaymentService } from 'src/modules/payment/payment.service';
@@ -507,6 +511,17 @@ export class DeliveryService {
       block === 'awaiting_online_payment' && opts.convertToCod === true;
     if (block && !convertToCod) {
       throw dispatchBlockError(block, Number(order.balanceDue ?? 0));
+    }
+    // Never switch to cash while the guest's online payment may still
+    // capture (the bill would be collected twice).
+    if (convertToCod) {
+      const armed = await this.prisma.pendingGatewayAttempt.findFirst({
+        where: { restaurantId: businessId, orderId },
+        select: { id: true },
+      });
+      if (armed || gatewayPaymentInFlight(order.timestamps)) {
+        throw gatewayAttemptPending();
+      }
     }
 
     const driver = await this.prisma.deliveryDriver.findFirst({
@@ -1332,6 +1347,8 @@ export class DeliveryService {
     now: Date = new Date(),
     /** QA-5: "Collected ₹X — Cash / UPI", with `delivered` only. */
     collected?: RiderCollection,
+    /** Where the request came from (the payment's audit row). */
+    origin?: { ipAddress?: string; userAgent?: string },
   ): Promise<RiderJob> {
     const { row, tokenHash } = await this.riderDelivery(token, now);
     if (collected && status !== 'delivered') {
@@ -1349,7 +1366,7 @@ export class DeliveryService {
           details: { from: row.status, to: status },
         });
       }
-      await this.collectAtDoor(row, collected);
+      await this.collectAtDoor(row, collected, origin);
     }
     if (riderMoveSettled(row.status, status)) {
       // A resend of Delivered (lost answer): the order close is idempotent.
@@ -1419,6 +1436,7 @@ export class DeliveryService {
       status: string;
     },
     collected: RiderCollection | undefined,
+    origin?: { ipAddress?: string; userAgent?: string },
   ): Promise<void> {
     const order = await this.prisma.order.findFirst({
       where: { id: row.orderId, restaurantId: row.restaurantId },
@@ -1443,23 +1461,35 @@ export class DeliveryService {
       );
       if (recorded) {
         // The same request again replays; another body with this key 409s.
-        await this.payments.recordDeliveryCollection(row.restaurantId, {
-          orderId: row.orderId,
-          deliveryId: row.id,
-          driverId: row.driverId,
-          method: collected.method,
-          amount: Number(collected.amount),
-          idempotencyKey: collected.idempotencyKey,
-        });
+        await this.payments.recordDeliveryCollection(
+          row.restaurantId,
+          {
+            orderId: row.orderId,
+            deliveryId: row.id,
+            driverId: row.driverId,
+            method: collected.method,
+            amount: Number(collected.amount),
+            idempotencyKey: collected.idempotencyKey,
+          },
+          origin,
+        );
         return;
       }
     }
     const due = Number(order.balanceDue ?? 0);
     const unpaid = ['pending', 'partial'].includes(order.paymentStatus);
     const owed = unpaid && due > 0.004 && order.status !== 'cancelled';
-    const payAtDoor = isPayAtDoorMethod(orderPaymentMethod(order.customerInfo));
+    const method = orderPaymentMethod(order.customerInfo);
+    const payAtDoor = isPayAtDoorMethod(method);
     if (!collected) {
-      if (owed && payAtDoor && row.status !== 'delivered') {
+      // A card on delivery is settled at the till (the rider records cash
+      // or UPI only); everything else paid at the door needs a collection.
+      if (
+        owed &&
+        payAtDoor &&
+        method !== 'card' &&
+        row.status !== 'delivered'
+      ) {
         throw new ConflictException({
           code: 'DELIVERY_COLLECTION_REQUIRED',
           message: `Record the ${currency} ${due.toFixed(2)} you collected before marking it delivered.`,
@@ -1486,13 +1516,87 @@ export class DeliveryService {
         details: { expected: due.toFixed(2), currency },
       });
     }
-    await this.payments!.recordDeliveryCollection(row.restaurantId, {
-      orderId: row.orderId,
-      deliveryId: row.id,
-      driverId: row.driverId,
-      method: collected.method,
-      amount: due,
-      idempotencyKey: collected.idempotencyKey,
+    try {
+      await this.payments!.recordDeliveryCollection(
+        row.restaurantId,
+        {
+          orderId: row.orderId,
+          deliveryId: row.id,
+          driverId: row.driverId,
+          method: collected.method,
+          amount: due,
+          idempotencyKey: collected.idempotencyKey,
+        },
+        origin,
+      );
+    } catch (err) {
+      await this.collectionLost(row, collected, due, currency, err);
+    }
+  }
+
+  /**
+   * The rider's collection was refused under the order lock (money review):
+   * a resend of the same key that just committed replays; a payment that
+   * landed meanwhile (the till, a gateway) is the coded
+   * `DELIVERY_ALREADY_PAID` with an audit row of what the rider says they
+   * took, so a manager can hand it back. Anything else is rethrown.
+   */
+  private async collectionLost(
+    row: {
+      id: string;
+      restaurantId: string;
+      orderId: string;
+      driverId: string | null;
+    },
+    collected: RiderCollection,
+    claimed: number,
+    currency: string,
+    err: unknown,
+  ): Promise<void> {
+    if (
+      await this.payments!.findDeliveryCollection(
+        row.restaurantId,
+        row.id,
+        collected.idempotencyKey,
+      )
+    ) {
+      return;
+    }
+    const now = await this.prisma.order.findFirst({
+      where: { id: row.orderId, restaurantId: row.restaurantId },
+      select: { paymentStatus: true, balanceDue: true },
+    });
+    const settledMeanwhile =
+      !!now &&
+      (!['pending', 'partial'].includes(now.paymentStatus) ||
+        Number(now.balanceDue ?? 0) < claimed - 0.004);
+    const code = (
+      err as { getResponse?: () => { code?: string } }
+    ).getResponse?.()?.code;
+    if (!settledMeanwhile && code !== 'GATEWAY_ATTEMPT_PENDING') throw err;
+    await this.prisma.auditLog.create({
+      data: {
+        restaurantId: row.restaurantId,
+        userId: null,
+        action: 'delivery.collection_refused',
+        resource: 'delivery',
+        resourceId: row.id,
+        details: {
+          orderId: row.orderId,
+          driverId: row.driverId,
+          method: collected.method,
+          claimedAmount: claimed,
+          via: 'rider_link',
+          reason:
+            code === 'GATEWAY_ATTEMPT_PENDING'
+              ? 'gateway_attempt'
+              : 'paid_meanwhile',
+        } as object,
+      },
+    });
+    throw new ConflictException({
+      code: 'DELIVERY_ALREADY_PAID',
+      message: `This order was paid meanwhile, so the ${currency} ${claimed.toFixed(2)} wasn\u2019t recorded. Tell the restaurant; then mark it delivered.`,
     });
   }
 

@@ -8,7 +8,7 @@
     EmptyState,
     Field,
     Icon,
-    Input,
+    MoneyInput,
     RadioGroup,
     Switch,
     Textarea,
@@ -91,6 +91,11 @@
     { value: 'upi', label: m.rider_collect_upi() },
   ]);
   const amountValid = $derived(DELIVERY_LIMITS.moneyPattern.test(collectAmount.trim()));
+  const collectCurrency = $derived(job?.order.collect?.currency ?? 'INR');
+  // The title asks about the amount actually typed, not the balance.
+  const collectedTitle = $derived(
+    amountValid ? formatMoney(collectAmount.trim(), collectCurrency) : (collect ?? ''),
+  );
   function tapNext() {
     if (!next) return;
     if (next === 'delivered' && collect && job?.order.collect) {
@@ -331,7 +336,7 @@
 
   <ConfirmDialog
     bind:open={confirmDelivered}
-    title={m.rider_confirm_collected_title({ amount: collect ?? '' })}
+    title={m.rider_confirm_collected_title({ amount: collectedTitle })}
     description={m.rider_confirm_collected_body()}
     confirmLabel={m.rider_confirm_collected_yes()}
     confirmDisabled={!amountValid}
@@ -343,13 +348,20 @@
         <RadioGroup
           bind:value={() => collectMethod, (v) => (collectMethod = v as RiderCollectMethod)}
           options={collectOptions}
-          aria-label={m.rider_collect_how()}
         />
       </Field.Root>
       <Field.Root>
         <Field.Label>{m.rider_collect_amount()}</Field.Label>
-        <Input bind:value={collectAmount} inputmode="decimal" autocomplete="off" data-testid="rider-collect-amount" />
+        <MoneyInput
+          bind:value={collectAmount}
+          currency={collectCurrency}
+          autocomplete="off"
+          data-testid="rider-collect-amount"
+        />
         <Field.Description>{m.rider_collect_amount_help({ amount: collect ?? '' })}</Field.Description>
+        {#if collectAmount.trim() !== '' && !amountValid}
+          <Field.Error message={m.rider_collect_amount_invalid()} />
+        {/if}
       </Field.Root>
     </div>
   </ConfirmDialog>

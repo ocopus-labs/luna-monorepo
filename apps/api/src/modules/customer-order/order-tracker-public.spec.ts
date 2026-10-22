@@ -994,7 +994,12 @@ describe('QA-5: the tracker payment block and review after delivery', () => {
     const { service, prisma } = setup(codOrder());
     prisma.delivery.findFirst.mockResolvedValue(del('in_transit'));
     const { order } = await service.getOrderByToken('tok', NOW);
-    expect(order).toMatchObject({ payRider: true, canSelfReport: false });
+    // Never online on top of paying the rider (the bill twice).
+    expect(order).toMatchObject({
+      payRider: true,
+      canSelfReport: false,
+      canPayOnline: false,
+    });
   });
 
   it('delivered + collected: paid, no rider prompt, reviewable', async () => {

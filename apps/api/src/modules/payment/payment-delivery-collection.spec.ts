@@ -264,3 +264,19 @@ describe('rider collection: amounts and retries (QA-5)', () => {
     );
   });
 });
+
+describe('rider collection: concurrent resends (QA-5 money review)', () => {
+  it('a send that committed while this one waited on the order lock is replayed, not refused', async () => {
+    const { db, service } = setup([OPEN_DRAWER]);
+    const first = await service.recordDeliveryCollection('r-1', collect());
+    // The race window: this send's pre-check ran before the other committed.
+    jest.spyOn(db.client.payment, 'findFirst').mockResolvedValueOnce(null);
+    const again = await service.recordDeliveryCollection('r-1', collect());
+    expect(again).toMatchObject({
+      idempotentReplay: true,
+      payment: { id: first.payment.id },
+    });
+    expect(db.payments).toHaveLength(1);
+    expect(db.cashDrawerSessions[0].cashIn).toHaveLength(1);
+  });
+});

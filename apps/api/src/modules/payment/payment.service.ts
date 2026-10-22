@@ -134,6 +134,17 @@ import {
   type OrderMoneyChangeCause,
 } from 'src/lib/events/order.events';
 
+/**
+ * QA-5 (money review): a concurrent send of the same key committed while this
+ * one waited on the order lock; replay it instead of refusing for the
+ * balance it already paid.
+ */
+class IdempotentReplay extends Error {
+  constructor(readonly payment: Payment) {
+    super('idempotent replay');
+  }
+}
+
 /** Order payment statuses with nothing left to collect. */
 const SETTLED_ORDER_STATUSES = ['paid', 'partially_refunded', 'refunded'];
 
@@ -646,7 +657,24 @@ export class PaymentService {
       !offline.online &&
       (OFFLINE_SYNC_TENDERS as readonly string[]).includes(dto.method);
     const offlineCash = offlineMoney && dto.method === 'cash';
-    if (!offlineMoney) PaymentService.assertPayable(preview, dto.amount);
+    if (!offlineMoney) {
+      try {
+        PaymentService.assertPayable(preview, dto.amount);
+      } catch (refusal) {
+        // QA-5: the same key committed between the key check and this read
+        // (a rider's queue resending): replay it, don't refuse it.
+        const committed = await this.prisma.payment.findFirst({
+          where: {
+            restaurantId: businessId,
+            idempotencyKey: dto.idempotencyKey,
+          },
+        });
+        if (committed) {
+          return this.replayPayment(businessId, committed, fingerprint);
+        }
+        throw refusal;
+      }
+    }
 
     PaymentService.assertManualMethod(dto.method);
 
@@ -685,6 +713,17 @@ export class PaymentService {
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
         let order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
+        // QA-5: the same key committed while we waited for the lock (a
+        // rider's queue resending after a timeout): replay it.
+        if (dto.idempotencyKey) {
+          const committed = await tx.payment.findFirst({
+            where: {
+              restaurantId: businessId,
+              idempotencyKey: dto.idempotencyKey,
+            },
+          });
+          if (committed) throw new IdempotentReplay(committed);
+        }
         // OFF-06 (§4.1): the write-off of a re-priced bill commits with the
         // payment (same transaction, order already locked); re-read after.
         if (offline?.beforePayment) {
@@ -1059,6 +1098,9 @@ export class PaymentService {
         };
       });
     } catch (error) {
+      if (error instanceof IdempotentReplay) {
+        return this.replayPayment(businessId, error.payment, fingerprint);
+      }
       if (this.isIdempotencyConflict(error)) {
         // Lost a race with a concurrent send of the same key: replay the
         // winner's payment (or 409 when the bodies differ).
@@ -1116,6 +1158,8 @@ export class PaymentService {
   async recordDeliveryCollection(
     businessId: string,
     input: DeliveryCollectionInput,
+    /** Where the rider's request came from (audit). */
+    origin?: { ipAddress?: string; userAgent?: string },
   ) {
     return this.createPayment(
       businessId,
@@ -1130,6 +1174,7 @@ export class PaymentService {
         ),
       } as CreatePaymentDto,
       {
+        ...origin,
         riderCollection: {
           deliveryId: input.deliveryId,
           driverId: input.driverId,

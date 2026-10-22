@@ -100,7 +100,11 @@
       <h2 class="text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-foreground tabular-nums">
         <span class="text-muted-foreground">#</span>{call}
       </h2>
-      <StatusBadge tone={statusTone(item.status)} label={statusLabel(item.status)} />
+      {#if item.resolution === 'pickup'}
+        <StatusBadge tone="neutral" label={m.dlv_resolved_pickup()} />
+      {:else}
+        <StatusBadge tone={statusTone(item.status)} label={statusLabel(item.status)} />
+      {/if}
     </div>
     <a
       href="{w.page.tenant}/orders/{item.orderId}"
@@ -130,6 +134,7 @@
           <Button
             variant="destructive-ghost"
             block
+            disabled={frozen || busy}
             href="{w.page.tenant}/orders/{item.orderId}?cancel=1"
             data-testid="delivery-cancel-order">{m.dlv_action_cancel_order()}</Button
           >

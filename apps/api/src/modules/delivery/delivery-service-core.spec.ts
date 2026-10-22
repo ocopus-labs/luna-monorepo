@@ -207,6 +207,9 @@ function world(seed: {
         return Promise.resolve({ count: rows.length });
       }),
     },
+    pendingGatewayAttempt: {
+      findFirst: jest.fn(() => Promise.resolve(null)),
+    },
     // QA-5: `customer_info->>'paymentMethod'` for the board ([biz, ...ids]).
     $queryRaw: jest.fn((q: { values: unknown[] }) => {
       const [biz, ...ids] = q.values;
@@ -1798,38 +1801,43 @@ describe('QA-5: delivery settles and closes the order', () => {
             ) ?? null,
           ),
       ),
-      recordDeliveryCollection: jest.fn((businessId: string, input: Row) => {
-        const seen = payments.find(
-          (p) =>
-            p.deliveryId === input.deliveryId && p.key === input.idempotencyKey,
-        );
-        if (seen) {
-          if (seen.method !== input.method || seen.amount !== input.amount) {
+      recordDeliveryCollection: jest.fn(
+        (businessId: string, input: Row): Promise<any> => {
+          const seen = payments.find(
+            (p) =>
+              p.deliveryId === input.deliveryId &&
+              p.key === input.idempotencyKey,
+          );
+          if (seen) {
+            if (seen.method !== input.method || seen.amount !== input.amount) {
+              return Promise.reject(
+                new ConflictException('IDEMPOTENCY_KEY_REUSED'),
+              );
+            }
+            return Promise.resolve({ idempotentReplay: true, payment: seen });
+          }
+          const order = w.db.orders.find((o) => o.id === input.orderId)!;
+          // The real service re-validates under the order lock.
+          if (input.amount > Number(order.balanceDue) + 0.001) {
             return Promise.reject(
-              new ConflictException('IDEMPOTENCY_KEY_REUSED'),
+              new BadRequestException('exceeds balance due'),
             );
           }
-          return Promise.resolve({ idempotentReplay: true, payment: seen });
-        }
-        const order = w.db.orders.find((o) => o.id === input.orderId)!;
-        // The real service re-validates under the order lock.
-        if (input.amount > Number(order.balanceDue) + 0.001) {
-          return Promise.reject(new BadRequestException('exceeds balance due'));
-        }
-        const row = {
-          id: `pay-${payments.length + 1}`,
-          businessId,
-          deliveryId: input.deliveryId,
-          key: input.idempotencyKey,
-          method: input.method,
-          amount: input.amount,
-        };
-        payments.push(row);
-        order.balanceDue =
-          Math.round((Number(order.balanceDue) - input.amount) * 100) / 100;
-        order.paymentStatus = order.balanceDue <= 0 ? 'paid' : 'partial';
-        return Promise.resolve({ payment: row });
-      }),
+          const row = {
+            id: `pay-${payments.length + 1}`,
+            businessId,
+            deliveryId: input.deliveryId,
+            key: input.idempotencyKey,
+            method: input.method,
+            amount: input.amount,
+          };
+          payments.push(row);
+          order.balanceDue =
+            Math.round((Number(order.balanceDue) - input.amount) * 100) / 100;
+          order.paymentStatus = order.balanceDue <= 0 ? 'paid' : 'partial';
+          return Promise.resolve({ payment: row });
+        },
+      ),
     };
     const moves: Row[] = [];
     const ordersSvc = {
@@ -1955,6 +1963,7 @@ describe('QA-5: delivery settles and closes the order', () => {
           amount: 586.96,
           driverId: 'd-1',
         }),
+        undefined,
       );
     });
 
@@ -2123,6 +2132,113 @@ describe('QA-5: delivery settles and closes the order', () => {
         status: 'serving',
         paymentStatus: 'pending',
       });
+    });
+  });
+
+  describe('money review follow-ups', () => {
+    it('the till paid meanwhile: coded DELIVERY_ALREADY_PAID and an audit row of what the rider took', async () => {
+      const { db, service, paymentsSvc } = settled({
+        orders: [cod({ status: 'serving' })],
+        deliveries: [riding({ status: 'in_transit' })],
+      });
+      // Between the rider's read and the order lock, the till takes it.
+      paymentsSvc.recordDeliveryCollection.mockImplementationOnce(() => {
+        db.orders[0].paymentStatus = 'paid';
+        db.orders[0].balanceDue = 0;
+        return Promise.reject(
+          new BadRequestException('Order is already fully paid'),
+        );
+      });
+      const err = await service
+        .riderMove(TOKEN, 'delivered', undefined, now, collected())
+        .catch((e) => e);
+      expect(responseOf(err).code).toBe('DELIVERY_ALREADY_PAID');
+      expect(db.audits).toContainEqual(
+        expect.objectContaining({
+          action: 'delivery.collection_refused',
+          userId: null,
+          details: expect.objectContaining({
+            orderId: 'o-1',
+            method: 'cash',
+            claimedAmount: 586.96,
+            reason: 'paid_meanwhile',
+          }),
+        }),
+      );
+      expect(db.deliveries[0].status).toBe('in_transit');
+      // The rider page refreshes (nothing to collect) and marks it delivered.
+      await service.riderMove(TOKEN, 'delivered', undefined, now);
+      expect(db.deliveries[0].status).toBe('delivered');
+    });
+
+    it('a concurrent resend that committed first replays instead of refusing', async () => {
+      const { db, service, payments, paymentsSvc } = settled({
+        orders: [cod({ status: 'serving' })],
+        deliveries: [riding({ status: 'in_transit' })],
+      });
+      paymentsSvc.recordDeliveryCollection.mockImplementationOnce(() => {
+        // The other send of this key committed while this one waited.
+        payments.push({
+          deliveryId: 'del-1',
+          key: 'collect-0001',
+          method: 'cash',
+          amount: 586.96,
+        });
+        db.orders[0].paymentStatus = 'paid';
+        db.orders[0].balanceDue = 0;
+        return Promise.reject(new BadRequestException('exceeds balance due'));
+      });
+      await service.riderMove(TOKEN, 'delivered', undefined, now, collected());
+      expect(payments).toHaveLength(1);
+      expect(db.deliveries[0].status).toBe('delivered');
+    });
+
+    it('card on delivery: Delivered needs no collection (the till settles the card)', async () => {
+      const { db, service, payments } = settled({
+        orders: [cod({ customerInfo: { paymentMethod: 'card' } })],
+        deliveries: [riding({ status: 'in_transit' })],
+      });
+      await service.riderMove(TOKEN, 'delivered', undefined, now);
+      expect(payments).toHaveLength(0);
+      expect(db.deliveries[0].status).toBe('delivered');
+      expect(db.orders[0]).toMatchObject({
+        status: 'serving',
+        paymentStatus: 'pending',
+      });
+    });
+
+    it('no switch to COD while the guest\u2019s online payment may still capture', async () => {
+      const { db, service, client } = settled({
+        orders: [
+          cod({ customerInfo: { paymentMethod: 'online' }, balanceDue: 669.9 }),
+        ],
+        deliveries: [delivery({ status: 'pending', driverId: null })],
+      });
+      client.pendingGatewayAttempt.findFirst.mockResolvedValueOnce({
+        id: 'att-1',
+      });
+      const err = await service
+        .assignDelivery('r-1', 'o-1', 'd-2', 'mgr-1', { convertToCod: true })
+        .catch((e) => e);
+      expect(responseOf(err).code).toBe('GATEWAY_ATTEMPT_PENDING');
+      expect(db.deliveries[0].status).toBe('pending');
+      expect(db.orders[0].customerInfo.paymentMethod).toBe('online');
+    });
+
+    it('the rider\u2019s request origin reaches the payment\u2019s audit', async () => {
+      const { service, paymentsSvc } = settled({
+        orders: [cod({ status: 'serving' })],
+        deliveries: [riding({ status: 'in_transit' })],
+      });
+      await service.riderMove(TOKEN, 'delivered', undefined, now, collected(), {
+        ipAddress: '10.0.0.7',
+        userAgent: 'Rider phone',
+      });
+      expect(paymentsSvc.recordDeliveryCollection).toHaveBeenCalledWith(
+        'r-1',
+        expect.anything(),
+        { ipAddress: '10.0.0.7', userAgent: 'Rider phone' },
+      );
     });
   });
 
