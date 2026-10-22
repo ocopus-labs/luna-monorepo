@@ -143,7 +143,9 @@
                 <p class="mt-1 text-sm leading-6 break-words whitespace-pre-line">{r.reply}</p>
               </div>
             {/if}
-            <p class="mt-2 text-[0.8125rem] text-muted-foreground">{m.store_acct_reviews_order({ number: r.orderNumber })}</p>
+            {#if r.orderNumber}
+              <p class="mt-2 text-[0.8125rem] text-muted-foreground">{m.store_acct_reviews_order({ number: r.orderNumber })}</p>
+            {/if}
             {#if r.canEdit}
               <div class="mt-3 flex flex-wrap gap-2">
                 <Button variant="outline" class="rounded-full" onclick={() => edit(r)} data-testid="my-review-edit">{m.store_review_edit()}</Button>
