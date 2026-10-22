@@ -45,6 +45,10 @@
     orderTypes?: string;
     orderHref: string;
     menuHref: string;
+    /** `/<slug>/reviews` (CX9); the action and the rating line link there. */
+    reviewsHref?: string;
+    /** The rating line ("4.6 · 132 verified visits"), public reviews only. */
+    rating?: { readonly average: number | null; readonly count: number } | null;
     /** The owner's featured dishes (or suggestions) on sale now; empty hides the row. */
     featured?: readonly MenuItem[];
     featuredTitle?: string;
@@ -69,6 +73,8 @@
     orderTypes,
     orderHref,
     menuHref,
+    reviewsHref = '#',
+    rating = null,
     featured = [],
     featuredTitle,
     itemHref,
@@ -106,6 +112,12 @@
   const linkIcon = { menu: 'menu', booking: 'date', other: 'link' } as const;
   const showCall = $derived(can.has('call') && !!contact.phone);
   const showDirections = $derived(can.has('directions') && !!directions);
+  const showReviews = $derived(can.has('reviews'));
+  const ratingLine = $derived(
+    showReviews && rating && rating.count > 0 && rating.average !== null
+      ? m.store_home_rating_line({ average: rating.average.toFixed(1), count: rating.count })
+      : null,
+  );
   const hasDetails = $derived(
     !!shownHours ||
       !!contact.map ||
@@ -149,6 +161,19 @@
       <main class="min-w-0">
         {#if storefront.announcement}
           <StoreAnnouncement announcement={storefront.announcement} {slug} dismissed={dismissedAnnouncement} />
+        {/if}
+
+        {#if ratingLine}
+          <!-- CX9: the rating line, from public reviews only; a link to them. -->
+          <a
+            href={reviewsHref}
+            class="mb-5 inline-flex min-h-11 items-center gap-2 rounded-full text-[0.9375rem] font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            data-testid="home-rating"
+          >
+            <Icon name="favourite" variant="duotone" size={20} class="text-warning" />
+            <span class="tabular-nums">{ratingLine}</span>
+            <Icon name="chevron-right" size={16} class="text-muted-foreground" />
+          </a>
         {/if}
 
         {#if about}
@@ -197,8 +222,8 @@
           {/if}
         </div>
 
-        {#if showCall || showDirections}
-          <ul class="mt-8 max-w-[38rem] divide-y divide-border border-y border-border" aria-label={m.store_home_reach()}>
+        {#if showCall || showDirections || showReviews}
+          <ul class="mt-8 max-w-[38rem] divide-y divide-border border-y border-border" aria-label={showReviews ? m.store_home_quick_links() : m.store_home_reach()}>
             {#if showCall && contact.phone}
               <li>
                 <a class={row} href={telHref(contact.phone)} data-testid="home-call">
@@ -208,6 +233,20 @@
                   <span class="min-w-0 flex-1">
                     <span class="block font-medium">{m.store_home_call()}</span>
                     <span class="block text-sm text-muted-foreground tabular-nums">{contact.phone}</span>
+                  </span>
+                  <Icon name="chevron-right" size={16} class="text-muted-foreground" />
+                </a>
+              </li>
+            {/if}
+            {#if showReviews}
+              <li>
+                <a class={row} href={reviewsHref} data-testid="home-reviews">
+                  <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted">
+                    <Icon name="reviews" size={20} />
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block font-medium">{m.store_home_reviews()}</span>
+                    <span class="block text-sm text-muted-foreground tabular-nums">{ratingLine ?? m.store_home_reviews_hint()}</span>
                   </span>
                   <Icon name="chevron-right" size={16} class="text-muted-foreground" />
                 </a>

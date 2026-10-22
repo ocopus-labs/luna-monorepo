@@ -92,6 +92,8 @@ export interface GuestDraft {
   languages: { offered: GuestLanguage[]; default: GuestLanguage };
   /** CX2: what `/<slug>` opens, and the home actions the owner hides. */
   home: { landing: StorefrontHomeLanding; hidden: StorefrontHomeAction[] };
+  /** CX9: public visit reviews (off by default) and dish ratings on the menu. */
+  reviews: { public: boolean; dishReviews: boolean };
 }
 
 /** A suggested starting colour when "Use my own colour" is first turned on. */
@@ -143,6 +145,10 @@ export function toGuestDraft(view: StorefrontSettingsView): GuestDraft {
       landing: s.home?.landing ?? 'auto',
       hidden: [...(s.home?.hidden ?? [])],
     },
+    reviews: {
+      public: s.reviews?.public ?? false,
+      dishReviews: s.reviews?.dishReviews ?? true,
+    },
   };
 }
 
@@ -187,6 +193,7 @@ function rawSettings(d: GuestDraft) {
     surfaces: { online: { ...d.surfaces.online }, table: { ...d.surfaces.table } },
     languages: { offered: [...d.languages.offered], default: d.languages.default },
     home: { landing: d.home.landing, hidden: [...d.home.hidden] },
+    reviews: { public: d.reviews.public, dishReviews: d.reviews.dishReviews },
   };
 }
 

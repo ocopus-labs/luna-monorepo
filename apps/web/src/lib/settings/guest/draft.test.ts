@@ -58,6 +58,18 @@ describe('toGuestDraft / parseGuestDraft', () => {
     expect(saved.home).toEqual({ landing: 'order', hidden: ['menu'] });
   });
 
+  it('carries the reviews block (CX9): public off and dish ratings on by default', () => {
+    expect(draft().reviews).toEqual({ public: false, dishReviews: true });
+    const { body } = parseGuestDraft(
+      draft((d) => {
+        d.reviews = { public: true, dishReviews: false };
+      }),
+    );
+    expect(body?.reviews).toEqual({ public: true, dishReviews: false });
+    const saved = toGuestDraft(view({ reviews: { public: true, dishReviews: true } }));
+    expect(saved.reviews).toEqual({ public: true, dishReviews: true });
+  });
+
   it('round-trips the defaults into the body the API stores', () => {
     const { body, errors } = parseGuestDraft(draft());
     expect(errors).toEqual({});

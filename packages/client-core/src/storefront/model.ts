@@ -792,6 +792,8 @@ export interface TrackedOrder {
   readonly updatedAt: string;
   readonly cancelledBy: 'customer' | 'system' | 'restaurant' | null;
   readonly feedbackSubmitted: boolean;
+  /** CX8: the order can be reviewed now (done, within 30 days); the sheet reads the rest. */
+  readonly canReview: boolean;
   readonly canCancel: boolean;
   readonly canPayOnline: boolean;
   /** Table QR, once accepted, with the business's UPI set up (WEB-QR-02). */
@@ -889,6 +891,7 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
     updatedAt: str(o.updatedAt),
     cancelledBy: by === 'customer' || by === 'system' || by === 'restaurant' ? by : null,
     feedbackSubmitted: bool(o.feedbackSubmitted),
+    canReview: bool(o.canReview),
     canCancel: bool(o.canCancel),
     canPayOnline: bool(o.canPayOnline),
     canPayUpi: bool(o.canPayUpi),

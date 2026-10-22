@@ -2,6 +2,7 @@
   import { Button, Icon, Img, QuantityStepper, cn } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
   import type { MenuItem } from '@ocopus/client-core';
+  import { showLikedPercent } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import VegMark from '$lib/catalog/VegMark.svelte';
   import { i18n } from '$lib/i18n/locale.svelte';
@@ -81,11 +82,12 @@
     <p class="mt-1 text-[0.9375rem] font-medium text-foreground tabular-nums">
       {money(item.price, currency)}
     </p>
-    {#if ratings && item.avgRating !== null && item.reviewCount > 0}
-      <p class="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-        <Icon name="favourite" variant="duotone" size={16} class="text-warning" />
-        <span class="tabular-nums">{item.avgRating.toFixed(1)}</span>
-        <span>({item.reviewCount})</span>
+    {#if ratings && showLikedPercent(item.likedPercent, item.reviewCount)}
+      <!-- CX9: "92% liked" from guests' dish ratings (only when the owner shows them). -->
+      <p class="mt-1 flex items-center gap-1 text-xs text-muted-foreground" data-testid="liked-percent">
+        <Icon name="thumb-up" size={16} />
+        <span class="tabular-nums">{m.store_liked_percent({ percent: item.likedPercent ?? 0 })}</span>
+        <span class="tabular-nums">({item.reviewCount})</span>
       </p>
     {/if}
     {#if description}
