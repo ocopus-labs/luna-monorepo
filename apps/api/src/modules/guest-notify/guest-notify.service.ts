@@ -398,7 +398,8 @@ export class GuestNotifyService {
       .map((s) => ({
         name: 'push',
         data: { subscriptionId: s.id, businessId, event, content } satisfies GuestPushSendJob,
-        opts: { jobId: guestNotifyJobId(jobId, s.id) },
+        // The event's job id (already `gn-…`) + the browser: one push each.
+        opts: { jobId: `${jobId}-${s.id}`.replace(/:/g, '_') },
       }));
     if (jobs.length) await this.queue.addBulk(jobs);
     return jobs.length;

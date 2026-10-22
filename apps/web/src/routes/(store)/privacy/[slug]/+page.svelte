@@ -125,6 +125,23 @@
         </section>
       {/if}
 
+      {#if uses.has('notifications')}
+        <!-- Notice 1.3 (CX10): order and booking updates; browser notifications only once turned on. -->
+        <section id="notifications" class="flex scroll-mt-6 flex-col gap-2 py-6" aria-labelledby="notifications-title">
+          <h2 id="notifications-title" class="text-base font-semibold text-foreground">
+            {m.store_privacy_notifications()}
+          </h2>
+          <p class="text-sm leading-6 text-muted-foreground">
+            {m.store_privacy_notifications_body({
+              name,
+              product,
+              idle: String(RETENTION.guestPushIdleDays),
+              ended: String(RETENTION.guestPushOrderEndDays),
+            })}
+          </p>
+        </section>
+      {/if}
+
       <section class="flex flex-col gap-2 py-6" aria-labelledby="how-long">
         <h2 id="how-long" class="text-base font-semibold text-foreground">
           {m.store_privacy_how_long()}

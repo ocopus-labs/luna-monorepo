@@ -143,6 +143,20 @@ export const STORAGE_KEYS = {
     clearOn: 'never',
     maxAgeMs: 24 * 60 * 60 * 1000,
   },
+  /**
+   * CX10: this browser turned guest updates on: the subscription id and its
+   * scope, one per order link (first characters of the token) or `account`.
+   * Ids only; the push address stays in the browser and (sealed) on the
+   * server. A month at most (an order ends long before).
+   */
+  guestPush: {
+    name: 'guest-push',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+    maxAgeMs: 30 * 24 * 60 * 60 * 1000,
+  },
   /** CX7: the rider switched live location on for this link (this tab only). */
   riderShare: {
     name: 'rider-share',

@@ -70,6 +70,7 @@
   import { guestAnalytics } from '$lib/store/guest-analytics.svelte';
   import CallStrip from '$lib/store/CallStrip.svelte';
   import StoreSocialLinks from '$lib/store/StoreSocialLinks.svelte';
+  import GuestPushPrompt from '$lib/store/GuestPushPrompt.svelte';
   import { m } from '@ocopus/i18n/messages';
   import { deliverySteps, localizedMenuName, suggestedReviewName, type DeliveryStepId } from '@ocopus/domain/browser';
   import ReviewSheet, { type ReviewSheetStart, type ReviewSheetValue } from '$lib/store/reviews/ReviewSheet.svelte';
@@ -992,6 +993,11 @@
                 : m.store_track_refund_started_body({ name: who, date: formatDate(r.startedAt, { timeZone: zone }) })}
             </Alert>
           </div>
+        {/if}
+
+        {#if !order.isTerminal && !tableQr}
+          <!-- CX10: "Get updates on this order" (one tap; the browser asks only then). -->
+          <GuestPushPrompt {token} delivery={order.orderType === 'delivery'} signedIn={!!customer.user} />
         {/if}
 
         {#if cooking && soundState !== 'unsupported'}

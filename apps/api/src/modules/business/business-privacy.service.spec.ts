@@ -45,14 +45,16 @@ describe('BusinessPrivacyService.guestNotice', () => {
     expect((await on.service.guestNotice('spice-route')).uses).toEqual([
       'online',
       'reviews',
+      'notifications',
       'delivery',
     ]);
     const off = make(row({ enabledFeatures: [] }));
     expect((await off.service.guestNotice('spice-route')).uses).toEqual([
       'online',
       'reviews',
+      'notifications',
     ]);
-    expect(GUEST_NOTICE_VERSION).toBe('1.2');
+    expect(GUEST_NOTICE_VERSION).toBe('1.3');
   });
 
   it('returns the published contact, notice link and where details are collected', async () => {
@@ -65,7 +67,7 @@ describe('BusinessPrivacyService.guestNotice', () => {
       },
       contact: { email: 'privacy@spiceroute.test', phone: '+91 98200 00000' },
       noticeUrl: 'https://spiceroute.test/privacy',
-      uses: ['qr', 'online', 'waitlist', 'loyalty', 'reviews'],
+      uses: ['qr', 'online', 'waitlist', 'loyalty', 'reviews', 'notifications'],
       noticeVersion: GUEST_NOTICE_VERSION,
       // No Guest pages settings: the business palette, device theme, Inter.
       storefront: {

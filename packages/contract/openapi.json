@@ -18303,6 +18303,110 @@
         ],
         "type": "object"
       },
+      "GuestNotifyChannelsDto": {
+        "properties": {
+          "email": {
+            "type": "boolean"
+          },
+          "push": {
+            "type": "boolean"
+          },
+          "sms": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "GuestNotifyEmailChannelDto": {
+        "properties": {
+          "address": {
+            "description": "\"a•••@gmail.com\" when available.",
+            "nullable": true,
+            "type": "string"
+          },
+          "available": {
+            "description": "Only a verified account email gets messages.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available",
+          "address"
+        ],
+        "type": "object"
+      },
+      "GuestNotifyPrefsDto": {
+        "properties": {
+          "bookings": {
+            "$ref": "#/components/schemas/GuestNotifyChannelsDto"
+          },
+          "orders": {
+            "$ref": "#/components/schemas/GuestNotifyChannelsDto"
+          },
+          "reviewReplies": {
+            "$ref": "#/components/schemas/GuestNotifyChannelsDto"
+          }
+        },
+        "required": [
+          "orders",
+          "bookings",
+          "reviewReplies"
+        ],
+        "type": "object"
+      },
+      "GuestNotifyPushChannelDto": {
+        "properties": {
+          "available": {
+            "description": "False when the server has no VAPID keys.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "type": "object"
+      },
+      "GuestNotifySettingsDto": {
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/GuestPushDeviceDto"
+            },
+            "type": "array"
+          },
+          "email": {
+            "$ref": "#/components/schemas/GuestNotifyEmailChannelDto"
+          },
+          "prefs": {
+            "$ref": "#/components/schemas/GuestNotifyPrefsDto"
+          },
+          "push": {
+            "$ref": "#/components/schemas/GuestNotifyPushChannelDto"
+          }
+        },
+        "required": [
+          "prefs",
+          "email",
+          "push",
+          "devices"
+        ],
+        "type": "object"
+      },
+      "GuestNotifyUnsubscribedDto": {
+        "properties": {
+          "type": {
+            "description": "The type that is now off for email.",
+            "enum": [
+              "reviewReplies"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
       "GuestPrivacyBusinessDto": {
         "properties": {
           "locality": {
@@ -18381,6 +18485,129 @@
           "uses",
           "noticeVersion",
           "storefront"
+        ],
+        "type": "object"
+      },
+      "GuestPushConfigDto": {
+        "properties": {
+          "enabled": {
+            "description": "False when the server has no VAPID keys: hide the switch.",
+            "type": "boolean"
+          },
+          "vapidPublicKey": {
+            "description": "The VAPID public key for `pushManager.subscribe`.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "vapidPublicKey"
+        ],
+        "type": "object"
+      },
+      "GuestPushDeviceDto": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "deviceLabel": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "deviceLabel",
+          "createdAt",
+          "lastUsedAt"
+        ],
+        "type": "object"
+      },
+      "GuestPushKeysDto": {
+        "properties": {
+          "auth": {
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9_=-]+$",
+            "type": "string"
+          },
+          "p256dh": {
+            "maxLength": 200,
+            "pattern": "^[A-Za-z0-9_=-]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "type": "object"
+      },
+      "GuestPushRemovedDto": {
+        "properties": {
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "type": "object"
+      },
+      "GuestPushSubscribeDto": {
+        "properties": {
+          "deviceLabel": {
+            "description": "\"Chrome on Android\", for the account's device list.",
+            "maxLength": 60,
+            "type": "string"
+          },
+          "endpoint": {
+            "description": "The push service URL (an allow-listed host; sealed at rest, never logged).",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/GuestPushKeysDto"
+          },
+          "locale": {
+            "description": "The page language (`en`, `hi`, `mr`); the order's language wins at send time.",
+            "maxLength": 10,
+            "type": "string"
+          },
+          "trackingToken": {
+            "description": "The order's tracking token, from the tracker.",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint",
+          "keys"
+        ],
+        "type": "object"
+      },
+      "GuestPushSubscriptionDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "description": "`account`: every order of the signed-in guest; `order`: this order only.",
+            "enum": [
+              "account",
+              "order"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "id"
         ],
         "type": "object"
       },
@@ -38545,10 +38772,12 @@
             "type": "string"
           },
           "thumbs": {
+            "description": "`up` / `down`; `null` clears this dish's thumb on an edit (CX10: an\nun-tapped thumb is removed and leaves \"liked %\").",
             "enum": [
               "up",
               "down"
             ],
+            "nullable": true,
             "type": "string"
           }
         },
@@ -39978,6 +40207,17 @@
             "type": "number"
           }
         },
+        "type": "object"
+      },
+      "UpdateGuestNotifyDto": {
+        "properties": {
+          "prefs": {
+            "$ref": "#/components/schemas/GuestNotifyPrefsDto"
+          }
+        },
+        "required": [
+          "prefs"
+        ],
         "type": "object"
       },
       "UpdateInventoryItemDto": {
@@ -71352,6 +71592,86 @@
         ]
       }
     },
+    "/api/v1/customer-auth/me/notifications": {
+      "get": {
+        "operationId": "GuestNotifyPrefsController_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestNotifySettingsDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GuestNotifyPrefs"
+        ]
+      },
+      "put": {
+        "operationId": "GuestNotifyPrefsController_update",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGuestNotifyDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestNotifySettingsDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GuestNotifyPrefs"
+        ]
+      }
+    },
+    "/api/v1/customer-auth/me/notifications/devices/{id}": {
+      "delete": {
+        "operationId": "GuestNotifyPrefsController_removeDevice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestPushRemovedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GuestNotifyPrefs"
+        ]
+      }
+    },
     "/api/v1/customer-auth/me/orders": {
       "get": {
         "operationId": "CustomerMeController_orders",
@@ -73419,6 +73739,37 @@
         ]
       }
     },
+    "/api/v1/public/notifications/unsubscribe/{token}": {
+      "post": {
+        "operationId": "GuestPushController_unsubscribe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestNotifyUnsubscribedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RFC 8058 one-click unsubscribe from review reply emails (the\n`List-Unsubscribe` header). A POST, so a link scanner's GET can't fire it.",
+        "tags": [
+          "GuestPush"
+        ]
+      }
+    },
     "/api/v1/public/order/pay/{trackingToken}/checkout": {
       "post": {
         "operationId": "CustomerOrderController_createPaymentCheckout",
@@ -74018,6 +74369,99 @@
         "summary": "Cancel this device's own call. Someone else's call is a 404.",
         "tags": [
           "ServiceRequestPublic"
+        ]
+      }
+    },
+    "/api/v1/public/push/config": {
+      "get": {
+        "operationId": "GuestPushController_config",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestPushConfigDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Whether guest push works here, and the VAPID key to subscribe with.",
+        "tags": [
+          "GuestPush"
+        ]
+      }
+    },
+    "/api/v1/public/push/subscribe": {
+      "post": {
+        "operationId": "GuestPushController_subscribe",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestPushSubscribeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestPushSubscriptionDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GuestPush"
+        ]
+      }
+    },
+    "/api/v1/public/push/{id}": {
+      "delete": {
+        "operationId": "GuestPushController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The order's tracking token (a guest who isn't signed in).",
+            "in": "query",
+            "name": "trackingToken",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestPushRemovedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GuestPush"
         ]
       }
     },

@@ -216,6 +216,11 @@ export const ERROR_MESSAGES = {
   REVIEW_CONFLICT_OF_INTEREST: m.err_review_conflict_of_interest,
   REVIEW_NOT_FOUND: m.err_review_not_found,
   REVIEW_DISH_NOT_IN_ORDER: m.err_review_dish_not_in_order,
+  // CX10: guest notifications.
+  GUEST_PUSH_UNAVAILABLE: m.err_guest_push_unavailable,
+  GUEST_PUSH_NOT_FOUND: m.err_guest_push_not_found,
+  GUEST_PUSH_ORDER_CLOSED: m.err_guest_push_order_closed,
+  GUEST_PUSH_SCOPE_REQUIRED: m.err_guest_push_scope_required,
   COD_NOT_AVAILABLE: m.err_cod_not_available,
   COD_ABOVE_CAP: m.err_cod_above_cap,
   COD_NEEDS_VERIFIED_PHONE: m.err_cod_needs_verified_phone,

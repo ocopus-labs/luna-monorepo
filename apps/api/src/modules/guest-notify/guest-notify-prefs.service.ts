@@ -86,7 +86,7 @@ export class GuestNotifyPrefsService {
     if (!payload || payload.type !== 'reviewReplies') throw this.gone();
     const ec = await this.prisma.endCustomer.findUnique({
       where: { id: payload.endCustomerId },
-      select: { notifyPrefs: true, deletionRequestedAt: true },
+      select: { notifyPrefs: true },
     });
     if (!ec) throw this.gone();
     const prefs = resolveGuestNotifyPrefs(ec.notifyPrefs) as Record<

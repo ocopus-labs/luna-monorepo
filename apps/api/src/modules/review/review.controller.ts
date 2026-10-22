@@ -76,22 +76,18 @@ export const REVIEW_MANAGE_ROLES = [
  * the per-IP ceiling (60 a minute), never each other's budget (CX10, the
  * QA-3 #236 `GUEST_THROTTLE` pattern; CX8 counted these per IP).
  */
-export const REVIEW_WRITE_LIMITS = {
-  burst: { ttl: 5000, limit: 1 },
-  perMinute: { ttl: 60000, limit: 3 },
-  ipPerMinute: { ttl: 60000, limit: 60 },
-} as const;
-
-function reviewWriteThrottle(param: 'trackingToken' | 'id') {
-  const perReview = guestDeviceTracker(param);
-  return {
-    short: { ...REVIEW_WRITE_LIMITS.burst, getTracker: perReview },
-    medium: { ...REVIEW_WRITE_LIMITS.perMinute, getTracker: perReview },
-    long: { ...REVIEW_WRITE_LIMITS.ipPerMinute },
-  };
-}
-const TRACKER_WRITE_THROTTLE = reviewWriteThrottle('trackingToken');
-const ACCOUNT_WRITE_THROTTLE = reviewWriteThrottle('id');
+const perTrackerReview = guestDeviceTracker('trackingToken');
+const perAccountReview = guestDeviceTracker('id');
+const TRACKER_WRITE_THROTTLE = {
+  short: { ttl: 5000, limit: 1, getTracker: perTrackerReview },
+  medium: { ttl: 60000, limit: 3, getTracker: perTrackerReview },
+  long: { ttl: 60000, limit: 60 },
+};
+const ACCOUNT_WRITE_THROTTLE = {
+  short: { ttl: 5000, limit: 1, getTracker: perAccountReview },
+  medium: { ttl: 60000, limit: 3, getTracker: perAccountReview },
+  long: { ttl: 60000, limit: 60 },
+};
 
 const READ_THROTTLE = {
   short: { ttl: 2000, limit: 10 },

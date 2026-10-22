@@ -9363,6 +9363,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-auth/me/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GuestNotifyPrefsController_settings"];
+        put: operations["GuestNotifyPrefsController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-auth/me/notifications/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["GuestNotifyPrefsController_removeDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-auth/me/orders": {
         parameters: {
             query?: never;
@@ -10373,6 +10405,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/notifications/unsubscribe/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * RFC 8058 one-click unsubscribe from review reply emails (the
+         *     `List-Unsubscribe` header). A POST, so a link scanner's GET can't fire it.
+         */
+        post: operations["GuestPushController_unsubscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/order/pay/{trackingToken}/checkout": {
         parameters: {
             query?: never;
@@ -10640,6 +10692,55 @@ export interface paths {
         /** Cancel this device's own call. Someone else's call is a 404. */
         post: operations["ServiceRequestPublicController_cancel"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/push/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether guest push works here, and the VAPID key to subscribe with. */
+        get: operations["GuestPushController_config"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/push/subscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GuestPushController_subscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/push/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["GuestPushController_remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -16902,6 +17003,39 @@ export interface components {
              */
             landing: "home" | "order";
         };
+        GuestNotifyChannelsDto: {
+            email?: boolean;
+            push?: boolean;
+            sms?: boolean;
+        };
+        GuestNotifyEmailChannelDto: {
+            /** @description "a•••@gmail.com" when available. */
+            address: string | null;
+            /** @description Only a verified account email gets messages. */
+            available: boolean;
+        };
+        GuestNotifyPrefsDto: {
+            bookings: components["schemas"]["GuestNotifyChannelsDto"];
+            orders: components["schemas"]["GuestNotifyChannelsDto"];
+            reviewReplies: components["schemas"]["GuestNotifyChannelsDto"];
+        };
+        GuestNotifyPushChannelDto: {
+            /** @description False when the server has no VAPID keys. */
+            available: boolean;
+        };
+        GuestNotifySettingsDto: {
+            devices: components["schemas"]["GuestPushDeviceDto"][];
+            email: components["schemas"]["GuestNotifyEmailChannelDto"];
+            prefs: components["schemas"]["GuestNotifyPrefsDto"];
+            push: components["schemas"]["GuestNotifyPushChannelDto"];
+        };
+        GuestNotifyUnsubscribedDto: {
+            /**
+             * @description The type that is now off for email.
+             * @enum {string}
+             */
+            type: "reviewReplies";
+        };
         GuestPrivacyBusinessDto: {
             /** @description "City, State" when the address has them; null otherwise. */
             locality: string | null;
@@ -16927,6 +17061,44 @@ export interface components {
              *     (notice 1.2, CX8) `reviews`, `delivery`.
              */
             uses: string[];
+        };
+        GuestPushConfigDto: {
+            /** @description False when the server has no VAPID keys: hide the switch. */
+            enabled: boolean;
+            /** @description The VAPID public key for `pushManager.subscribe`. */
+            vapidPublicKey: string | null;
+        };
+        GuestPushDeviceDto: {
+            createdAt: string;
+            deviceLabel: string;
+            id: string;
+            lastUsedAt: string;
+        };
+        GuestPushKeysDto: {
+            auth: string;
+            p256dh: string;
+        };
+        GuestPushRemovedDto: {
+            removed: boolean;
+        };
+        GuestPushSubscribeDto: {
+            /** @description "Chrome on Android", for the account's device list. */
+            deviceLabel?: string;
+            /** @description The push service URL (an allow-listed host; sealed at rest, never logged). */
+            endpoint: string;
+            keys: components["schemas"]["GuestPushKeysDto"];
+            /** @description The page language (`en`, `hi`, `mr`); the order's language wins at send time. */
+            locale?: string;
+            /** @description The order's tracking token, from the tracker. */
+            trackingToken?: string;
+        };
+        GuestPushSubscriptionDto: {
+            id: string;
+            /**
+             * @description `account`: every order of the signed-in guest; `order`: this order only.
+             * @enum {string}
+             */
+            scope: "account" | "order";
         };
         GuestServiceRequestDto: {
             /** @description ISO time someone tapped "On my way", else null. */
@@ -22847,8 +23019,12 @@ export interface components {
         };
         TrackerDishThumbDto: {
             menuItemId: string;
-            /** @enum {string} */
-            thumbs: "up" | "down";
+            /**
+             * @description `up` / `down`; `null` clears this dish's thumb on an edit (CX10: an
+             *     un-tapped thumb is removed and leaves "liked %").
+             * @enum {string|null}
+             */
+            thumbs: "up" | "down" | null;
         };
         TrackerReviewDeliveryDto: {
             /** @description A delivery order: the sheet asks "How was the delivery?". */
@@ -23310,6 +23486,9 @@ export interface components {
             itemIds?: string[];
             name?: string;
             sortOrder?: number;
+        };
+        UpdateGuestNotifyDto: {
+            prefs: components["schemas"]["GuestNotifyPrefsDto"];
         };
         UpdateInventoryItemDto: {
             barcode?: string;
@@ -40249,6 +40428,69 @@ export interface operations {
             };
         };
     };
+    GuestNotifyPrefsController_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestNotifySettingsDto"];
+                };
+            };
+        };
+    };
+    GuestNotifyPrefsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGuestNotifyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestNotifySettingsDto"];
+                };
+            };
+        };
+    };
+    GuestNotifyPrefsController_removeDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestPushRemovedDto"];
+                };
+            };
+        };
+    };
     CustomerMeController_orders: {
         parameters: {
             query: {
@@ -41696,6 +41938,27 @@ export interface operations {
             };
         };
     };
+    GuestPushController_unsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestNotifyUnsubscribedDto"];
+                };
+            };
+        };
+    };
     CustomerOrderController_createPaymentCheckout: {
         parameters: {
             query?: never;
@@ -42080,6 +42343,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CancelServiceRequestResponseDto"];
+                };
+            };
+        };
+    };
+    GuestPushController_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestPushConfigDto"];
+                };
+            };
+        };
+    };
+    GuestPushController_subscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestPushSubscribeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestPushSubscriptionDto"];
+                };
+            };
+        };
+    };
+    GuestPushController_remove: {
+        parameters: {
+            query?: {
+                /** @description The order's tracking token (a guest who isn't signed in). */
+                trackingToken?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestPushRemovedDto"];
                 };
             };
         };
