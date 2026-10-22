@@ -28,6 +28,7 @@ import {
   EndCustomerNoticeResponseDto,
   EndCustomerProfileResponseDto,
 } from './dto/notice.dto';
+import { CustomerPlacesResponseDto } from './dto/places.dto';
 import { ApiOkResponse } from '@nestjs/swagger';
 
 @UseInterceptors(GuestContactInterceptor)
@@ -97,15 +98,43 @@ export class CustomerMeController {
     return this.service.acceptNotice(ec.id, dto.noticeVersion);
   }
 
+  /**
+   * The businesses this account ordered from, newest first (CX3, the
+   * customer hub). Only the caller's own per-business rows.
+   */
+  @Get('places')
+  @ApiOkResponse({ type: CustomerPlacesResponseDto })
+  async places(
+    @EndCustomer() ec: { id: string },
+  ): Promise<CustomerPlacesResponseDto> {
+    return this.service.getPlaces(ec.id);
+  }
+
+  /**
+   * The account's orders, newest first. `business` (or the older `slug`)
+   * keeps one business; `live=1` keeps the orders still moving that this
+   * account placed (CX3: the hub and the live-order pill).
+   */
   @Get('orders')
   async orders(
     @EndCustomer() ec: { id: string },
     @Query('slug') slug?: string,
     @Query('cursor') cursor?: string,
     @Query('limit') limitStr?: string,
+    @Query('live') liveStr?: string,
+    @Query('business') business?: string,
   ) {
-    const limit = limitStr ? Number.parseInt(limitStr, 10) : undefined;
-    return this.service.getOrders(ec.id, { slug, cursor, limit });
+    // A repeated query key arrives as an array: only a single value counts.
+    const one = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+    const limitOne = one(limitStr);
+    const limit = limitOne ? Number.parseInt(limitOne, 10) : undefined;
+    const live = liveStr === '1' || liveStr === 'true';
+    return this.service.getOrders(ec.id, {
+      slug: one(business) ?? one(slug),
+      cursor: one(cursor),
+      limit,
+      ...(live && { live }),
+    });
   }
 
   @Get('sessions')

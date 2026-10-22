@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 791,
+  "routeCount": 792,
   "routes": [
     {
       "method": "GET",
@@ -17413,6 +17413,27 @@
           "limit": 20
         }
       },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/customer-auth/me/places",
+      "routePath": "/customer-auth/me/places",
+      "controller": "CustomerMeController",
+      "handler": "places",
+      "file": "src/modules/customer-auth/customer-me.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },

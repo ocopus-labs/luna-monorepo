@@ -22,6 +22,7 @@ const makeServiceMock = () => ({
   recordUnderAgeRefusal: jest.fn().mockResolvedValue(undefined),
   acceptNotice: jest.fn(),
   getOrders: jest.fn(),
+  getPlaces: jest.fn(),
   listSessions: jest.fn(),
   revokeSession: jest.fn(),
 });
@@ -120,6 +121,50 @@ describe('CustomerMeController', () => {
         cursor: undefined,
         limit: undefined,
       });
+    });
+  });
+
+  describe('orders() live + business (CX3)', () => {
+    it('live=1 and business are passed on; business wins over slug', async () => {
+      service.getOrders.mockResolvedValue({ orders: [], nextCursor: null });
+      await controller.orders(
+        { id: 'ec-1' },
+        'old',
+        undefined,
+        '5',
+        '1',
+        'res-b',
+      );
+      expect(service.getOrders).toHaveBeenCalledWith('ec-1', {
+        slug: 'res-b',
+        cursor: undefined,
+        limit: 5,
+        live: true,
+      });
+    });
+
+    it('anything but 1/true is not live', async () => {
+      service.getOrders.mockResolvedValue({ orders: [], nextCursor: null });
+      await controller.orders(
+        { id: 'ec-1' },
+        undefined,
+        undefined,
+        undefined,
+        'yes',
+      );
+      expect(service.getOrders).toHaveBeenCalledWith('ec-1', {
+        slug: undefined,
+        cursor: undefined,
+        limit: undefined,
+      });
+    });
+  });
+
+  describe('places()', () => {
+    it('delegates with the caller’s id only', async () => {
+      service.getPlaces.mockResolvedValue({ places: [] });
+      expect(await controller.places({ id: 'ec-1' })).toEqual({ places: [] });
+      expect(service.getPlaces).toHaveBeenCalledWith('ec-1');
     });
   });
 

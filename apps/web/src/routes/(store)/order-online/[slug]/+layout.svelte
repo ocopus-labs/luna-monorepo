@@ -8,7 +8,12 @@
   import AccountNoticeSheet from '$lib/store/AccountNoticeSheet.svelte';
   import { businessPaths, provideGuestBusiness } from '$lib/store/business.svelte';
   import { provideOnlineStore } from '$lib/store/context.svelte';
-  import { fetchStoreConfig, fetchStoreHome } from '@ocopus/client-core';
+  import {
+    browserStorage,
+    fetchStoreConfig,
+    fetchStoreHome,
+    rememberGuestPlace,
+  } from '@ocopus/client-core';
   import { customer, loadCustomer, storeClient } from '$lib/store/customer.svelte';
   import { m } from '@ocopus/i18n/messages';
   import type { LayoutData } from './$types';
@@ -17,7 +22,7 @@
    * Every page under `/<slug>` (CX2): the business (always) and, when it
    * takes orders online, the online store with its cart, shared by the
    * ordering page, the dish page and checkout. The pages that need ordering
-   * (checkout, account) say so and link home when it's off; the home, the
+   * (checkout) say so and link home when it's off; the home, the account,
    * menu and the dish page work either way. Each page writes its own title
    * and share tags (`StoreHead`).
    */
@@ -31,11 +36,11 @@
       ? provideOnlineStore(business.slug, data.config, data.menu)
       : null;
 
-  /** Pages that only work while the business takes orders online. */
-  const NEEDS_ORDERING = new Set([
-    '/(store)/order-online/[slug]/checkout',
-    '/(store)/order-online/[slug]/account',
-  ]);
+  /**
+   * Pages that only work while the business takes orders online. The
+   * account works either way (CX3): it is the guest's, not the store's.
+   */
+  const NEEDS_ORDERING = new Set(['/(store)/order-online/[slug]/checkout']);
   const blocked = $derived(!store && NEEDS_ORDERING.has(page.route.id ?? ''));
   const paths = $derived(business ? businessPaths(business.slug) : null);
 
@@ -43,7 +48,17 @@
 
   onMount(() => {
     if (store && data.menu) store.cart.init(data.menu);
-    if (store) void loadCustomer();
+    // The guest's session, for the header's account button on every
+    // business page (CX3), whether or not the business takes orders online.
+    if (!customer.resolved) void loadCustomer();
+    // "Your places" on the hub (CX3): this browser opened this business.
+    if (business) {
+      rememberGuestPlace(browserStorage(), {
+        slug: business.slug,
+        name: business.home.business.name,
+        logo: business.home.business.logo,
+      });
+    }
     // Open / closed is the server's (ONL-FR-09); re-read it so a tab left
     // open across opening time is right without a reload: the config when
     // the store is here (it carries the same state), else the home.
@@ -94,13 +109,11 @@
     </div>
   {/if}
   {@render children()}
-  {#if store}
-    <SignInSheet
-      bind:open={customer.signInOpen}
-      reason={customer.signInReason}
-      businessName={store.config.business.name}
-      googleAvailable={true}
-    />
-    <AccountNoticeSheet />
-  {/if}
+  <SignInSheet
+    bind:open={customer.signInOpen}
+    reason={customer.signInReason}
+    businessName={business.home.business.name}
+    googleAvailable={true}
+  />
+  <AccountNoticeSheet />
 {/if}

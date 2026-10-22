@@ -17,6 +17,7 @@
   import MenuItemRow from '$lib/store/MenuItemRow.svelte';
   import StoreFooter from '$lib/store/StoreFooter.svelte';
   import StoreHead from '$lib/store/StoreHead.svelte';
+  import LiveOrderPill from '$lib/store/LiveOrderPill.svelte';
   import StoreHeader from '$lib/store/StoreHeader.svelte';
   import StoreUnavailable from '$lib/store/StoreUnavailable.svelte';
   import type { PageData } from './$types';
@@ -134,13 +135,11 @@
       bind:query
       cartCount={cartCount}
       onCart={cartCount > 0 ? () => goto(cartHref) : undefined}
-      account={store
-        ? {
-            name: customer.user ? customer.user.name || customer.user.email || '' : null,
-            href: paths.account,
-            onSignIn: () => (customer.signInOpen = true),
-          }
-        : undefined}
+      account={{
+        name: customer.user ? customer.user.name || customer.user.email || '' : null,
+        href: paths.account,
+        onSignIn: () => (customer.signInOpen = true),
+      }}
       class="print:rounded-none print:bg-background print:pb-2 print:text-foreground"
     />
 
@@ -243,8 +242,10 @@
 
     {#if canOrder}
       <div
-        class="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] print:hidden"
+        class="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col items-center gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] print:hidden"
       >
+        <!-- An order still on its way sits above the order pill (CX3). -->
+        <LiveOrderPill class="flex w-full justify-center" />
         <Button
           href={cartCount > 0 ? cartHref : paths.order}
           size="touch"
@@ -260,6 +261,8 @@
           {/if}
         </Button>
       </div>
+    {:else}
+      <LiveOrderPill floating />
     {/if}
   </div>
 {/if}

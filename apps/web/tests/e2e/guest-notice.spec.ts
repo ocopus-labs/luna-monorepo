@@ -93,6 +93,8 @@ test.describe('guest surfaces', () => {
 
   test('a storefront account needs "I am 18 or older" before Google sign-in', async ({ page }) => {
     await open(page, `/order-online/${store.slug}/account`);
+    // CX3: the account says what it is for and opens sign-in in place.
+    await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
     const google = page.getByRole('button', { name: 'Continue with Google' });
     await expect(google).toBeVisible();
     await expect(google).toBeDisabled();

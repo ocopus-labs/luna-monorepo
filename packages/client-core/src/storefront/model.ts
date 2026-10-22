@@ -938,7 +938,15 @@ export interface AccountOrder {
   readonly pricing: QuotePricing;
   readonly lines: readonly TrackedLine[];
   readonly trackingToken: string | null;
-  readonly restaurant: { readonly name: string; readonly slug: string } | null;
+  readonly orderType: string;
+  /** "Ready by" when the business gave one (ISO), else null (CX3). */
+  readonly estimatedReadyAt: string | null;
+  readonly restaurant: {
+    readonly id: string;
+    readonly name: string;
+    readonly slug: string;
+    readonly logo: string | null;
+  } | null;
 }
 
 export function parseAccountOrders(raw: unknown): {
@@ -972,11 +980,46 @@ export function parseAccountOrders(raw: unknown): {
           };
         }),
         trackingToken: strOrNull(o.trackingToken),
-        restaurant: rest ? { name: str(rest.name), slug: str(rest.slug) } : null,
+        orderType: str(o.orderType),
+        estimatedReadyAt: strOrNull(o.estimatedReadyAt),
+        restaurant: rest
+          ? {
+              id: str(rest.id),
+              name: str(rest.name),
+              slug: str(rest.slug),
+              logo: strOrNull(rest.logo),
+            }
+          : null,
       };
     }),
     nextCursor: strOrNull(r.nextCursor),
   };
+}
+
+/** A business the signed-in guest ordered from (CX3, `me/places`). */
+export interface CustomerPlace {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+  readonly logo: string | null;
+  readonly lastOrderAt: string;
+  readonly orderCount: number;
+}
+
+export function parseCustomerPlaces(raw: unknown): CustomerPlace[] {
+  return arr(obj(raw).places)
+    .map((x) => {
+      const p = obj(x);
+      return {
+        id: str(p.id),
+        name: str(p.name),
+        slug: str(p.slug),
+        logo: strOrNull(p.logo),
+        lastOrderAt: str(p.lastOrderAt),
+        orderCount: num(p.orderCount),
+      };
+    })
+    .filter((p) => p.slug && p.name);
 }
 
 export interface LoyaltyBalance {

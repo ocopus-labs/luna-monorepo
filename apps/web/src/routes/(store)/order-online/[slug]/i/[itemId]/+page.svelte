@@ -180,13 +180,11 @@
       back={{ href: back, label: store ? m.store_back_to({ name: home.business.name }) : m.store_dish_back_menu() }}
       cartCount={cartCount}
       onCart={store && cartCount > 0 ? () => goto(`${paths.order}?cart=1`) : undefined}
-      account={store
-        ? {
-            name: customer.user ? customer.user.name || customer.user.email || '' : null,
-            href: paths.account,
-            onSignIn: () => (customer.signInOpen = true),
-          }
-        : undefined}
+      account={{
+        name: customer.user ? customer.user.name || customer.user.email || '' : null,
+        href: paths.account,
+        onSignIn: () => (customer.signInOpen = true),
+      }}
     />
 
     <div

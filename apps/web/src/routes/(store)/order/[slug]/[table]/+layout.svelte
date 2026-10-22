@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { Alert } from '@ocopus/ui';
+  import { browserStorage, rememberGuestPlace } from '@ocopus/client-core';
   import StoreUnavailable from '$lib/store/StoreUnavailable.svelte';
   import { provideTableStore } from '$lib/store/context.svelte';
   import { m } from '@ocopus/i18n/messages';
@@ -26,6 +27,14 @@
 
   onMount(() => {
     if (store && data.menu) store.cart.init(data.menu);
+    // "Your places" on the hub (CX3): a table scan is a visit too.
+    if (store && data.info) {
+      rememberGuestPlace(browserStorage(), {
+        slug: store.slug,
+        name: data.info.business.name,
+        logo: data.info.business.logo,
+      });
+    }
     online = navigator.onLine;
     const up = () => (online = true);
     const down = () => (online = false);

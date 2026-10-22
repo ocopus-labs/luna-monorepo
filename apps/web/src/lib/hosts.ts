@@ -76,12 +76,15 @@ const RESERVED_SEGMENTS: ReadonlySet<string> = new Set(GUEST_RESERVED_SEGMENTS);
  */
 const ONLINE_PAGES: ReadonlySet<string> = new Set(GUEST_BUSINESS_PAGES);
 
+/** The customer hub's route (CX3): `/` on the guest host. */
+export const HUB_ROUTE = '/hub';
+
 /** The page word that takes one more segment: `/<slug>/i/<itemId>`. */
 const ITEM_PAGE = 'i';
 
 /**
  * Token short links: `/<prefix>/<token>` ↔ the app's route path. The order
- * tracker today; the rider link (CX7), the waitlist tracker (CX3) and the
+ * tracker and the waitlist tracker (CX3) today; the rider link (CX7) and the
  * booking tracker (CX12) once their pages exist on the guest host.
  */
 const TOKEN_LINKS: readonly (readonly [short: string, route: string])[] = [
@@ -105,6 +108,8 @@ function isPlainValue(segment: string | undefined): segment is string {
  * page. Segments stay percent-encoded exactly as they arrived.
  */
 export function fromGuestPath(pathname: string): string | null {
+  // The guest host's root is the customer hub (CX3), not a business.
+  if (pathname === '/') return HUB_ROUTE;
   const parts = pathname.split('/').slice(1);
   if (parts.length > 1 && parts[parts.length - 1] === '') parts.pop();
   const [first, second, third, ...rest] = parts;
@@ -157,6 +162,7 @@ export function toGuestPath(path: string): string {
   const cut = path.search(/[?#]/);
   const pathname = cut === -1 ? path : path.slice(0, cut);
   const suffix = cut === -1 ? '' : path.slice(cut);
+  if (pathname === HUB_ROUTE) return `/${suffix}`;
   const parts = pathname.split('/').slice(1);
   let short = tokenShortPath(parts);
   if (!short && parts[0] === 'order-online' && parts[1] && parts.length <= 4) {
@@ -189,10 +195,11 @@ export function guestLink(path: string, config: HostConfig, pageOrigin: string):
 }
 
 /**
- * Route ids the guest host serves: the guest pages, the short-link route,
- * and the public pages a guest can reach from them (maintenance, credits,
- * the privacy notice and the privacy request form). Everything else (the
- * staff app, sign-in, the board) is a 404 there.
+ * Route ids the guest host serves: the guest pages (the hub and account
+ * included), the short-link route, the public pages a guest can reach from
+ * them (maintenance, credits, the privacy notice and request form, the
+ * waitlist tracker) and its own app manifest. Everything else (the staff
+ * app, sign-in, the board) is a 404 there.
  */
 export function guestHostServes(routeId: string | null): boolean {
   if (!routeId) return false;
@@ -201,6 +208,10 @@ export function guestHostServes(routeId: string | null): boolean {
     routeId === '/(public)/maintenance' ||
     routeId === '/(public)/credits' ||
     routeId === '/(public)/privacy' ||
-    routeId === '/(public)/privacy/request'
+    routeId === '/(public)/privacy/request' ||
+    // The waitlist tracker (CX3): `/w/<token>` from the waitlist SMS/link.
+    routeId === '/(public)/waitlist/track/[token]' ||
+    // The per-host manifest (CX3): the guest app's on the guest host.
+    routeId === '/manifest.webmanifest'
   );
 }

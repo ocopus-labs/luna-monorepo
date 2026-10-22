@@ -198,6 +198,7 @@ export * from './storefront/cart';
 export * from './storefront/api';
 export * from './storefront/tracker';
 export * from './storefront/guest-page';
+export * from './storefront/guest-history';
 export * from './settings/model';
 export * from './settings/api';
 export * from './settings/daily-summary';

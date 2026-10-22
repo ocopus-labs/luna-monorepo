@@ -132,17 +132,16 @@ test('guest host: /<slug> still opens ordering', async ({ browser }) => {
   await context.close();
 });
 
-test('guest host: the customer app words are not a business or a table (account and token pages ship in CX3+)', async ({
+test('guest host: the customer app words are not a business or a table (rider and booking pages ship in CX7/CX12)', async ({
   request,
 }) => {
-  for (const path of [
-    '/account',
-    '/account/orders',
-    '/hub',
-    '/w/some-token',
-    '/r/some-token',
-    '/b/some-token',
-  ]) {
+  // CX3 ships the hub, the account and the waitlist tracker on the guest host.
+  for (const path of ['/account', '/account/orders', '/hub', '/w/some-token']) {
+    const res = await request.get(`${GUEST}${path}`, { maxRedirects: 0 });
+    expect(res.status(), path).toBe(200);
+    expect(res.headers()['content-type'], path).toContain('text/html');
+  }
+  for (const path of ['/r/some-token', '/b/some-token']) {
     const res = await request.get(`${GUEST}${path}`, { maxRedirects: 0 });
     // Host routing's own 404 (no route), never a store page for "account"
     // or the table page for a table called "menu".

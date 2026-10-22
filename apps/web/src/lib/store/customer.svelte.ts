@@ -6,6 +6,7 @@ import {
   createCustomerClient,
   customerSignOut,
   fetchCustomerProfile,
+  forgetFollowedOrders,
   formatMoney,
   getCustomerSession,
   safeReturnTo,
@@ -165,12 +166,18 @@ export async function signInWithGoogle(returnPath: string, fallback: string): Pr
   window.location.assign(url);
 }
 
-/** Sign out (ONL-FR-59): the session, pending attempts and the in-memory profile. Carts stay. */
+/**
+ * Sign out (ONL-FR-59): the session, pending attempts, the orders this
+ * browser follows (their tracking tokens are credentials: on a shared phone
+ * the next person must not open them, CX3) and the in-memory profile. Carts
+ * and the list of places stay.
+ */
 export async function signOutCustomer(): Promise<void> {
   try {
     await customerSignOut(guestApiBase());
   } finally {
     clearCustomerAttempts(browserStorage());
+    forgetFollowedOrders(browserStorage());
     customer.user = null;
   }
 }

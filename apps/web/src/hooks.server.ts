@@ -103,7 +103,9 @@ export const handle: Handle = async ({ event, resolve }) => {
   // (public-display-tracking-brief §7.5).
   const isBoard = path.startsWith('/display/');
   // The waitlist tracker's token is a bearer secret too (§7.4, §7.5).
-  const isWaitlist = path.startsWith('/waitlist/track/');
+  // On the guest host its short path is `/w/<token>` (CX3): match the route too.
+  const isWaitlist =
+    path.startsWith('/waitlist/track/') || routeId === '/(public)/waitlist/track/[token]';
   const isTracker =
     path.startsWith('/order/track/') ||
     routeId === '/(store)/order/track/[token]' ||

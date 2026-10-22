@@ -9189,6 +9189,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The account's orders, newest first. `business` (or the older `slug`)
+         *     keeps one business; `live=1` keeps the orders still moving that this
+         *     account placed (CX3: the hub and the live-order pill).
+         */
         get: operations["CustomerMeController_orders"];
         put?: never;
         post?: never;
@@ -9208,6 +9213,26 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["CustomerMeController_reorder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-auth/me/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The businesses this account ordered from, newest first (CX3, the
+         *     customer hub). Only the caller's own per-business rows.
+         */
+        get: operations["CustomerMeController_places"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -15075,6 +15100,22 @@ export interface components {
             method: string;
             transactionReference?: string;
         };
+        CustomerPlaceDto: {
+            /** @description The business id. */
+            id: string;
+            /**
+             * Format: date-time
+             * @description The guest's most recent order there.
+             */
+            lastOrderAt: string;
+            /** @description Logo URL, or null. */
+            logo: string | null;
+            name: string;
+            /** @description How many orders the guest placed there. */
+            orderCount: number;
+            /** @description The guest page slug (`/<slug>` on the guest host). */
+            slug: string;
+        };
         CustomerPlaceOrderDto: {
             customerName: string;
             customerPhone: string;
@@ -15113,6 +15154,9 @@ export interface components {
              *     `TABLE_QR_INVALID`.
              */
             tableToken?: string;
+        };
+        CustomerPlacesResponseDto: {
+            places: components["schemas"]["CustomerPlaceDto"][];
         };
         CustomerProfileRecordDto: {
             address: components["schemas"]["CustomerAddressDto"] | null;
@@ -39038,6 +39082,8 @@ export interface operations {
                 slug: string;
                 cursor: string;
                 limit: string;
+                live: string;
+                business: string;
             };
             header?: never;
             path?: never;
@@ -39069,6 +39115,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    CustomerMeController_places: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerPlacesResponseDto"];
+                };
             };
         };
     };

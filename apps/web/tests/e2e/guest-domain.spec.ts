@@ -145,8 +145,9 @@ test('guest host: staff pages and the staff API are not served', async ({ reques
     const res = await request.get(`${GUEST}${path}`, { maxRedirects: 0 });
     expect(res.status(), path).toBe(404);
   }
+  // CX3: the guest host's root is the customer hub, no longer a redirect.
   const root = await request.get(`${GUEST}/`, { maxRedirects: 0 });
-  expect(root.status()).toBe(307);
+  expect(root.status()).toBe(200);
   // The same staff page on the app host is served.
   const appLogin = await request.get(`${APP}/login`, { maxRedirects: 0 });
   expect(appLogin.status()).toBe(200);

@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { END_CUSTOMER_NOTICE_VERSION } from '@ocopus/domain';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { writePlatformAudit } from 'src/lib/billing/platform-audit';
 import {
@@ -49,6 +50,12 @@ export function isNoticeAccepted(ec: {
 
 const MAX_ORDER_LIMIT = 50;
 const DEFAULT_ORDER_LIMIT = 20;
+/** The hub lists at most this many places (the most recent). */
+const MAX_PLACES = 50;
+/** `live` orders: placed in the last 24 hours and not closed. */
+const LIVE_ORDER_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** A business a guest can no longer open (`assertBusinessPubliclyUsable`). */
+const HIDDEN_BUSINESS_STATUSES = ['deleted', 'suspended'];
 
 @Injectable()
 export class CustomerMeService {
@@ -179,31 +186,173 @@ export class CustomerMeService {
       }));
   }
 
+  /**
+   * The businesses this account has ordered from (consumer-pages-plan v2
+   * §12.2, CX3), newest first, for the customer hub. Scoped by the guest's
+   * own per-business `Customer` rows (`end_customer_id`), so another guest's
+   * businesses can never appear; a closed or suspended business drops out.
+   * Two queries: the guest's rows, then one grouped read over their orders
+   * (`orders.customer_id` index).
+   */
+  async getPlaces(endCustomerId: string) {
+    const customers = await this.prisma.customer.findMany({
+      where: {
+        endCustomerId,
+        restaurant: { status: { notIn: HIDDEN_BUSINESS_STATUSES } },
+      },
+      select: {
+        id: true,
+        restaurant: {
+          select: { id: true, name: true, slug: true, logo: true },
+        },
+      },
+    });
+    if (customers.length === 0) return { places: [] };
+
+    const stats = await this.prisma.order.groupBy({
+      by: ['customerId'],
+      where: {
+        customerId: { in: customers.map((c) => c.id) },
+        deletedAt: null,
+      },
+      _max: { createdAt: true },
+      _count: { _all: true },
+    });
+    const byCustomer = new Map(stats.map((s) => [s.customerId, s]));
+
+    // One place per business: a guest can hold two rows at one business (a
+    // verified phone and an older typed one), so the rows are merged.
+    const places = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        slug: string;
+        logo: string | null;
+        lastOrderAt: Date;
+        orderCount: number;
+      }
+    >();
+    for (const c of customers) {
+      const s = byCustomer.get(c.id);
+      const last = s?._max.createdAt;
+      const count = s?._count._all ?? 0;
+      if (!last || count === 0) continue;
+      const r = c.restaurant;
+      const seen = places.get(r.id);
+      if (seen) {
+        seen.orderCount += count;
+        if (last > seen.lastOrderAt) seen.lastOrderAt = last;
+        continue;
+      }
+      places.set(r.id, {
+        id: r.id,
+        name: r.name,
+        slug: r.slug,
+        logo: r.logo ?? null,
+        lastOrderAt: last,
+        orderCount: count,
+      });
+    }
+    return {
+      places: [...places.values()]
+        .sort((a, b) => b.lastOrderAt.getTime() - a.lastOrderAt.getTime())
+        .slice(0, MAX_PLACES),
+    };
+  }
+
+  /**
+   * The account's orders, newest first, across every business or one
+   * (`slug`). `live` (CX3): only orders still moving that this account
+   * placed itself and can follow (a tracking token, the last 24 hours), for
+   * the hub and the live-order pill. Every read is scoped by the guest's own
+   * `Customer` rows; a cursor from outside that scope ends the list.
+   */
   async getOrders(
     endCustomerId: string,
-    opts: { slug?: string; cursor?: string; limit?: number },
+    opts: { slug?: string; cursor?: string; limit?: number; live?: boolean },
   ) {
-    const limit = Math.min(opts.limit ?? DEFAULT_ORDER_LIMIT, MAX_ORDER_LIMIT);
+    const asked = opts.limit;
+    const limit = Math.min(
+      asked !== undefined && Number.isFinite(asked) && asked >= 1
+        ? Math.floor(asked)
+        : DEFAULT_ORDER_LIMIT,
+      MAX_ORDER_LIMIT,
+    );
 
-    const customers = await this.prisma.customer.findMany({
+    const rows = await this.prisma.customer.findMany({
       where: {
         endCustomerId,
         ...(opts.slug ? { restaurant: { slug: opts.slug } } : {}),
       },
-      select: { id: true, restaurant: { select: { slug: true, name: true } } },
+      select: {
+        id: true,
+        restaurant: {
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            logo: true,
+            status: true,
+          },
+        },
+      },
     });
+    // A suspended or closing business can't be followed (its tracker
+    // refuses): its orders never count as live, and the list keeps them as
+    // history without a tracking token.
+    const hidden = new Set(
+      rows
+        .filter((c) => HIDDEN_BUSINESS_STATUSES.includes(c.restaurant.status))
+        .map((c) => c.id),
+    );
+    const customers = opts.live ? rows.filter((c) => !hidden.has(c.id)) : rows;
 
     const customerIds = customers.map((c) => c.id);
     if (customerIds.length === 0) return { orders: [], nextCursor: null };
 
     // Build a map from customerId -> restaurant for O(1) enrichment per order
     const restaurantByCustomerId = new Map(
-      customers.map((c) => [c.id, c.restaurant]),
+      customers.map((c) => [
+        c.id,
+        {
+          id: c.restaurant.id,
+          slug: c.restaurant.slug,
+          name: c.restaurant.name,
+          logo: c.restaurant.logo,
+        },
+      ]),
     );
 
+    const where: Prisma.OrderWhereInput = {
+      customerId: { in: customerIds },
+      // Staff removed it: the tracker treats it as not found, and so do we.
+      deletedAt: null,
+      ...(opts.live
+        ? {
+            status: { notIn: CLOSED_ORDER_STATUSES },
+            createdAt: { gte: new Date(Date.now() - LIVE_ORDER_WINDOW_MS) },
+            trackingToken: { not: null },
+            // Only orders this account placed: the per-business row can be
+            // shared through a typed phone, and the token is a credential.
+            customerInfo: { path: ['endCustomerId'], equals: endCustomerId },
+          }
+        : {}),
+    };
+
+    if (opts.cursor) {
+      // The cursor must be one of this guest's own orders; anything else
+      // (another guest's id, a stale one) is the end of the list.
+      const anchor = await this.prisma.order.findFirst({
+        where: { ...where, id: opts.cursor },
+        select: { id: true },
+      });
+      if (!anchor) return { orders: [], nextCursor: null };
+    }
+
     const orders = await this.prisma.order.findMany({
-      where: { customerId: { in: customerIds } },
-      orderBy: { createdAt: 'desc' },
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
       ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
       select: {
@@ -219,6 +368,7 @@ export class CustomerMeService {
         items: true,
         pricing: true,
         createdAt: true,
+        estimatedCompletionTime: true,
         restaurantId: true,
         customerId: true,
         customerInfo: true,
@@ -245,8 +395,12 @@ export class CustomerMeService {
         // Open orders link to their tracker (BE-DR-06), but only orders this
         // account placed: the per-restaurant Customer row can be shared
         // through an unverified phone, and the token is a bearer credential.
-        trackingToken: trackingTokenFor(o, endCustomerId),
+        trackingToken:
+          o.customerId && hidden.has(o.customerId)
+            ? null
+            : trackingTokenFor(o, endCustomerId),
         createdAt: o.createdAt,
+        estimatedReadyAt: o.estimatedCompletionTime ?? null,
         restaurantId: o.restaurantId,
         restaurant: o.customerId
           ? (restaurantByCustomerId.get(o.customerId) ?? null)

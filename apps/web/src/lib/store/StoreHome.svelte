@@ -13,6 +13,7 @@
   import { businessJsonLd, businessShare } from './share';
   import StoreHead from './StoreHead.svelte';
   import StoreHomeView from './StoreHomeView.svelte';
+  import LiveOrderPill from './LiveOrderPill.svelte';
 
   /**
    * The business home as a page (CX2): `/<slug>` when it lands on the home
@@ -92,14 +93,14 @@
   itemHref={(item) => paths.item(item.id)}
   slug={business.slug}
   {dismissedAnnouncement}
-  account={store
-    ? {
-        name: customer.user ? customer.user.name || customer.user.email || '' : null,
-        href: paths.account,
-        onSignIn: () => (customer.signInOpen = true),
-      }
-    : undefined}
+  account={{
+    name: customer.user ? customer.user.name || customer.user.email || '' : null,
+    href: paths.account,
+    onSignIn: () => (customer.signInOpen = true),
+  }}
   cartCount={store?.cart.count ?? 0}
   onCart={() => goto(`${paths.order}?cart=1`)}
   coverPriority
 />
+
+<LiveOrderPill floating />

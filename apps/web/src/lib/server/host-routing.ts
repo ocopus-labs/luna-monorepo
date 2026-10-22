@@ -22,7 +22,7 @@ type RoutingEvent = Pick<RequestEvent, 'url' | 'request' | 'getClientAddress'> &
  * Host routing (PR D1, domains-plan §3.3), the first thing `handle` does:
  *
  * - guest host: `/api/…` forwards the guest API allowlist to the API
- *   (`./guest-proxy`) and 404s the rest; `/` goes to the marketing site;
+ *   (`./guest-proxy`) and 404s the rest; `/` is the customer hub (CX3);
  *   only the guest pages render (`guestHostServes`); everything else (the
  *   staff app, sign-in, the order board) is a 404;
  * - app host with `GUEST_REDIRECT=on`: guest page URLs 301 to the same page
@@ -58,7 +58,7 @@ export async function routeByHost(
         fetch: config.fetch,
       });
     }
-    if (pathname === '/') return redirectTo(config.marketingUrl, 307);
+    // `/` is the customer hub (CX3, rerouted to `/(store)/hub`).
     if (!guestHostServes(event.route.id)) return notFound();
     return null;
   }

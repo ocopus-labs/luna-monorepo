@@ -2903,6 +2903,19 @@ export const zCustomerPaymentDto = z.object({
     transactionReference: z.string().max(255).optional()
 });
 
+export const zCustomerPlaceDto = z.object({
+    id: z.string(),
+    lastOrderAt: z.iso.datetime(),
+    logo: z.string().nullable(),
+    name: z.string(),
+    orderCount: z.number(),
+    slug: z.string()
+});
+
+export const zCustomerPlacesResponseDto = z.object({
+    places: z.array(zCustomerPlaceDto)
+});
+
 export const zCustomerProfileRecordDto = z.object({
     address: zCustomerAddressDto.nullable(),
     createdAt: z.string(),
@@ -16926,12 +16939,16 @@ export const zCustomerMeControllerAcceptNoticeResponse = zEndCustomerNoticeRespo
 export const zCustomerMeControllerOrdersQuery = z.object({
     slug: z.string(),
     cursor: z.string(),
-    limit: z.string()
+    limit: z.string(),
+    live: z.string(),
+    business: z.string()
 });
 
 export const zCustomerMeControllerReorderPath = z.object({
     orderId: z.string()
 });
+
+export const zCustomerMeControllerPlacesResponse = zCustomerPlacesResponseDto;
 
 export const zCustomerMeControllerRevokeSessionPath = z.object({
     id: z.string()

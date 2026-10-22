@@ -13,10 +13,12 @@
    */
   interface Props {
     languages: readonly LunaLocale[];
+    /** `dark`: on the business's dark header (default); `light`: on a page surface (the hub, CX3). */
+    tone?: 'dark' | 'light';
     class?: string;
   }
 
-  let { languages, class: className }: Props = $props();
+  let { languages, tone = 'dark', class: className }: Props = $props();
 
   const current = $derived(i18n.locale);
 </script>
@@ -31,7 +33,10 @@
           size="md"
           data-testid="guest-language"
           class={cn(
-            'shrink-0 gap-1 rounded-xl px-2.5 font-medium text-background/85 hover:bg-background/10 hover:text-background dark:text-muted-foreground dark:hover:bg-background/40 dark:hover:text-foreground',
+            'shrink-0 gap-1 rounded-xl px-2.5 font-medium',
+            tone === 'dark'
+              ? 'text-background/85 hover:bg-background/10 hover:text-background dark:text-muted-foreground dark:hover:bg-background/40 dark:hover:text-foreground'
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground',
             className,
           )}
         >

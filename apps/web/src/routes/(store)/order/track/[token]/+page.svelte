@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { liveOrders } from '$lib/store/live-orders.svelte';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { storePath } from '$lib/guest-host';
@@ -25,6 +26,7 @@
     TRACKER_STALE_MS,
     cancelTrackedOrder,
     createAlertSounds,
+    browserStorage,
     fetchTrackedOrder,
     fetchUpiQr,
     isCounterOrder,
@@ -35,6 +37,7 @@
     qrTrackerSteps,
     readyToCollect,
     receiptInvoiceDates,
+    rememberGuestPlace,
     reportPayment,
     sendFeedback,
     startDodoCheckout,
@@ -119,6 +122,19 @@
   });
   const paymentFailed = page.url.searchParams.get('payment') === 'failed';
   if (returned) confirmingSince = Date.now();
+
+  // The hub and the live-order pill (CX3): this browser follows the order
+  // until it closes (or a day passes); its business joins "Your places".
+  $effect(() => {
+    const o = order;
+    if (!o?.business) return;
+    liveOrders.track(o, token);
+    rememberGuestPlace(browserStorage(), {
+      slug: o.business.slug,
+      name: o.business.name,
+      logo: o.business.logo,
+    });
+  });
 
   const currency = $derived(order?.currency ?? 'INR');
   const fmt = (n: number) => money(n, currency);
