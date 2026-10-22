@@ -296,6 +296,8 @@ export interface LoyaltyProgramme {
   readonly pointsExpiryDays: number | null;
   /** Paying with points at the till (customers-brief §2.4). */
   readonly redemption: LoyaltyRedemption;
+  /** A signed-in guest sees their points on the guest pages (CX13). */
+  readonly showOnGuestPages: boolean;
   readonly version: number;
 }
 
@@ -326,6 +328,8 @@ export function parseLoyaltyProgramme(raw: unknown): LoyaltyProgramme {
       maxPctOfBill: pct >= 1 && pct <= 100 ? pct : 50,
       oncePerDay: bool(r.oncePerDay),
     },
+    // Defaults on, as the server does.
+    showOnGuestPages: bool(s.showOnGuestPages, true),
     version: version(s.version),
   };
 }

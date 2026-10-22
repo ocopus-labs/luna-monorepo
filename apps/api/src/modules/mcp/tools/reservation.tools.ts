@@ -1,6 +1,23 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
+import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import {
+  presentReservationContact,
+  presentReservationsContact,
+} from 'src/lib/tables/reservation-contact';
+
+/**
+ * The role the guest-contact rule reads (CX13): the caller's, but never more
+ * than the key's permissions allow, as for customers (`customers:export` =
+ * full contact). STAFF on the in-app assistant see the phone's last four
+ * digits only, as on the Reservations screen.
+ */
+function contactRole(ctx: McpContext): string {
+  return ctx.hasPermission('customers:export')
+    ? (ctx.role ?? USER_ROLES.MANAGER)
+    : USER_ROLES.STAFF;
+}
 
 export function registerReservationTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('reservations')) return;
@@ -34,7 +51,7 @@ export function registerReservationTools(server: McpServer, ctx: McpContext) {
         offset: z.number().min(0).default(0).describe('Pagination offset'),
       },
       async (params) => {
-        const result = await ctx.reservationService.findAll(ctx.businessId, {
+        const page = await ctx.reservationService.findAll(ctx.businessId, {
           date: params.date,
           startDate: params.startDate,
           endDate: params.endDate,
@@ -42,6 +59,13 @@ export function registerReservationTools(server: McpServer, ctx: McpContext) {
           limit: params.limit,
           offset: params.offset,
         });
+        const result = {
+          ...page,
+          reservations: presentReservationsContact(
+            page.reservations,
+            contactRole(ctx),
+          ),
+        };
         await ctx.audit('reservation.list', 'reservation', null, {
           filters: params,
         });
@@ -56,9 +80,9 @@ export function registerReservationTools(server: McpServer, ctx: McpContext) {
       'Get a specific reservation by its ID',
       { reservationId: z.string().describe('The reservation UUID') },
       async ({ reservationId }) => {
-        const result = await ctx.reservationService.findById(
-          ctx.businessId,
-          reservationId,
+        const result = presentReservationContact(
+          await ctx.reservationService.findById(ctx.businessId, reservationId),
+          contactRole(ctx),
         );
         await ctx.audit('reservation.read', 'reservation', reservationId);
         return {
@@ -113,21 +137,24 @@ export function registerReservationTools(server: McpServer, ctx: McpContext) {
           .describe('Guest special requests'),
       },
       async (params) => {
-        const result = await ctx.reservationService.create(
-          ctx.businessId,
-          {
-            tableId: params.tableId,
-            customerName: params.customerName,
-            customerPhone: params.customerPhone,
-            customerEmail: params.customerEmail,
-            partySize: params.partySize,
-            reservationDate: params.reservationDate,
-            reservationTime: params.reservationTime,
-            duration: params.duration,
-            notes: params.notes,
-            specialRequests: params.specialRequests,
-          },
-          ctx.userId,
+        const result = presentReservationContact(
+          await ctx.reservationService.create(
+            ctx.businessId,
+            {
+              tableId: params.tableId,
+              customerName: params.customerName,
+              customerPhone: params.customerPhone,
+              customerEmail: params.customerEmail,
+              partySize: params.partySize,
+              reservationDate: params.reservationDate,
+              reservationTime: params.reservationTime,
+              duration: params.duration,
+              notes: params.notes,
+              specialRequests: params.specialRequests,
+            },
+            ctx.userId,
+          ),
+          contactRole(ctx),
         );
         await ctx.audit(
           'reservation.create',
@@ -185,23 +212,26 @@ export function registerReservationTools(server: McpServer, ctx: McpContext) {
           .describe('Guest special requests'),
       },
       async (params) => {
-        const result = await ctx.reservationService.update(
-          ctx.businessId,
-          params.reservationId,
-          {
-            tableId: params.tableId,
-            customerName: params.customerName,
-            customerPhone: params.customerPhone,
-            customerEmail: params.customerEmail,
-            partySize: params.partySize,
-            reservationDate: params.reservationDate,
-            reservationTime: params.reservationTime,
-            duration: params.duration,
-            status: params.status,
-            notes: params.notes,
-            specialRequests: params.specialRequests,
-          },
-          ctx.userId,
+        const result = presentReservationContact(
+          await ctx.reservationService.update(
+            ctx.businessId,
+            params.reservationId,
+            {
+              tableId: params.tableId,
+              customerName: params.customerName,
+              customerPhone: params.customerPhone,
+              customerEmail: params.customerEmail,
+              partySize: params.partySize,
+              reservationDate: params.reservationDate,
+              reservationTime: params.reservationTime,
+              duration: params.duration,
+              status: params.status,
+              notes: params.notes,
+              specialRequests: params.specialRequests,
+            },
+            ctx.userId,
+          ),
+          contactRole(ctx),
         );
         await ctx.audit(
           'reservation.update',
@@ -219,10 +249,13 @@ export function registerReservationTools(server: McpServer, ctx: McpContext) {
       'Confirm a pending reservation',
       { reservationId: z.string().describe('The reservation UUID') },
       async ({ reservationId }) => {
-        const result = await ctx.reservationService.confirm(
-          ctx.businessId,
-          reservationId,
-          ctx.userId,
+        const result = presentReservationContact(
+          await ctx.reservationService.confirm(
+            ctx.businessId,
+            reservationId,
+            ctx.userId,
+          ),
+          contactRole(ctx),
         );
         await ctx.audit('reservation.confirm', 'reservation', reservationId);
         return {
@@ -242,11 +275,14 @@ export function registerReservationTools(server: McpServer, ctx: McpContext) {
           .describe('Table UUID to seat the party at'),
       },
       async ({ reservationId, tableId }) => {
-        const result = await ctx.reservationService.seat(
-          ctx.businessId,
-          reservationId,
-          ctx.userId,
-          tableId,
+        const result = presentReservationContact(
+          await ctx.reservationService.seat(
+            ctx.businessId,
+            reservationId,
+            ctx.userId,
+            tableId,
+          ),
+          contactRole(ctx),
         );
         await ctx.audit('reservation.seat', 'reservation', reservationId, {
           tableId,
@@ -262,10 +298,13 @@ export function registerReservationTools(server: McpServer, ctx: McpContext) {
       'Mark a seated reservation as completed',
       { reservationId: z.string().describe('The reservation UUID') },
       async ({ reservationId }) => {
-        const result = await ctx.reservationService.complete(
-          ctx.businessId,
-          reservationId,
-          ctx.userId,
+        const result = presentReservationContact(
+          await ctx.reservationService.complete(
+            ctx.businessId,
+            reservationId,
+            ctx.userId,
+          ),
+          contactRole(ctx),
         );
         await ctx.audit('reservation.complete', 'reservation', reservationId);
         return {
@@ -284,11 +323,14 @@ export function registerReservationTools(server: McpServer, ctx: McpContext) {
         reason: z.string().optional().describe('Cancellation reason'),
       },
       async ({ reservationId, reason }) => {
-        const result = await ctx.reservationService.cancel(
-          ctx.businessId,
-          reservationId,
-          ctx.userId,
-          reason,
+        const result = presentReservationContact(
+          await ctx.reservationService.cancel(
+            ctx.businessId,
+            reservationId,
+            ctx.userId,
+            reason,
+          ),
+          contactRole(ctx),
         );
         await ctx.audit('reservation.cancel', 'reservation', reservationId, {
           reason,

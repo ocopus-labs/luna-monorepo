@@ -21,6 +21,8 @@
 
   const current = $derived(sectionOf(page.url.pathname));
   const onOverview = $derived(current.id === 'profile');
+  // A page below a section (`/account/rewards/<slug>`) has its own way back.
+  const onSectionRoot = $derived(page.url.pathname.replace(/\/$/, '') === current.path);
   const appName = publicEnv().PUBLIC_APP_NAME;
 </script>
 
@@ -54,7 +56,7 @@
     </nav>
 
     <main class="min-w-0 flex-1 md:max-w-[44rem]">
-      {#if !onOverview}
+      {#if !onOverview && onSectionRoot}
         <!-- Phones: back to the account's list of pages. -->
         <a
           href="/account"

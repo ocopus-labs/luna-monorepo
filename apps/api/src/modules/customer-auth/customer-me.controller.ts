@@ -33,6 +33,7 @@ import {
   EndCustomerProfileResponseDto,
 } from './dto/notice.dto';
 import { CustomerPlacesResponseDto } from './dto/places.dto';
+import { GuestLoyaltyResponseDto } from './dto/loyalty.dto';
 import { ApiOkResponse } from '@nestjs/swagger';
 
 @UseInterceptors(GuestContactInterceptor)
@@ -58,11 +59,24 @@ export class CustomerMeController {
     return this.service.getProfile(ec.id);
   }
 
+  /**
+   * The guest's own loyalty accounts (CX13): balance, value, tier and
+   * progress, recent moves and how to earn and use points, per business.
+   * `business=<slug>` keeps one (the points line on its guest pages).
+   */
   @Get('loyalty')
-  async loyalty(@EndCustomer() ec: { id: string }) {
+  @ApiOkResponse({ type: GuestLoyaltyResponseDto })
+  async loyalty(
+    @EndCustomer() ec: { id: string },
+    @Query('business') business?: string,
+  ): Promise<GuestLoyaltyResponseDto> {
     // Loyalty enrolment follows the account: 18+ and the notice first.
     await this.service.assertNoticeAccepted(ec.id);
-    return { loyalty: await this.service.getLoyalty(ec.id) };
+    const slug =
+      typeof business === 'string' && business ? business : undefined;
+    return {
+      loyalty: await this.service.getLoyalty(ec.id, slug ? { slug } : {}),
+    };
   }
 
   /**

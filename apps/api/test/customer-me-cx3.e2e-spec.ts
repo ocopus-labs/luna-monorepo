@@ -11,6 +11,7 @@
 import { randomUUID } from 'crypto';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CustomerMeService } from 'src/modules/customer-auth/customer-me.service';
+import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -72,7 +73,7 @@ d('CX3 customer hub reads on pos_test', () => {
   beforeAll(async () => {
     prisma = new PrismaService();
     await prisma.$connect();
-    service = new CustomerMeService(prisma);
+    service = new CustomerMeService(prisma, new LoyaltyService(prisma));
     await prisma.user.create({
       data: { id: ownerId, email: `cx3-${run}@example.test`, name: 'Owner' },
     });

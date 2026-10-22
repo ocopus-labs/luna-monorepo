@@ -15,6 +15,7 @@
   import StoreHead from './StoreHead.svelte';
   import StoreHomeView from './StoreHomeView.svelte';
   import LiveOrderPill from './LiveOrderPill.svelte';
+  import PointsLine from './PointsLine.svelte';
 
   /**
    * The business home as a page (CX2): `/<slug>` when it lands on the home
@@ -105,7 +106,11 @@
   cartCount={store?.cart.count ?? 0}
   onCart={() => openCart(paths)}
   coverPriority
-/>
+>
+  {#snippet points()}
+    <PointsLine slug={business.slug} name={home.business.name} class="mb-4" />
+  {/snippet}
+</StoreHomeView>
 
 {#if store && store.cart.count > 0}
   <!-- CX4: the cart pill on the business home too, the live order above it. -->

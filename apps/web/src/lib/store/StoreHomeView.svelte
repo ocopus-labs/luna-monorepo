@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { Button, Icon, Img, Skeleton, cn } from '@ocopus/ui';
   import type {
     GuestDayHours,
@@ -61,6 +62,8 @@
     cartCount?: number;
     onCart?: () => void;
     coverPriority?: boolean;
+    /** CX13: the signed-in guest's points line (the live page only). */
+    points?: Snippet;
   }
 
   let {
@@ -87,6 +90,7 @@
     cartCount = 0,
     onCart,
     coverPriority = false,
+    points,
   }: Props = $props();
 
   /** Identity data shows once the owner set Guest pages up (GC2 rule). */
@@ -185,6 +189,8 @@
             dismissed={dismissedAnnouncement}
           />
         {/if}
+
+        {@render points?.()}
 
         {#if ratingLine}
           <!-- CX9: the rating line, from public reviews only; a link to them. -->

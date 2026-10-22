@@ -257,8 +257,12 @@ export interface ReservationView {
   readonly tableId: string | null;
   readonly tableName: string | null;
   readonly name: string;
+  /** Null for STAFF (CX13): they read {@link phoneMasked} only. */
   readonly phone: string | null;
   readonly email: string | null;
+  /** `•••• 3210` for every role; '' without a phone. */
+  readonly phoneMasked: string;
+  readonly emailMasked: string;
   readonly partySize: number;
   readonly date: string;
   readonly time: string;
@@ -285,6 +289,8 @@ export function parseReservation(r: unknown): ReservationView | null {
     name: s(r.customerName),
     phone: sn(r.customerPhone),
     email: sn(r.customerEmail),
+    phoneMasked: s(r.customerPhoneMasked),
+    emailMasked: s(r.customerEmailMasked),
     partySize: n(r.partySize, 1),
     date: s(r.reservationDate),
     time: s(r.reservationTime).slice(0, 5),

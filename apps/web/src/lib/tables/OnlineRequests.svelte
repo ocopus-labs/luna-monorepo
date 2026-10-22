@@ -177,7 +177,7 @@
           <div class="flex min-w-0 flex-1 flex-col">
             <span class="truncate text-[0.9375rem] font-medium">{r.name}</span>
             <span class="truncate text-[0.8125rem] text-muted-foreground tabular-nums">
-              {[m.tables_guests_count({ count: String(r.partySize) }), r.phone]
+              {[m.tables_guests_count({ count: String(r.partySize) }), r.phone ?? r.phoneMasked]
                 .filter(Boolean)
                 .join(' · ')}
             </span>

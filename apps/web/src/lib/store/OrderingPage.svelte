@@ -16,6 +16,7 @@
   import StoreMenuView from './StoreMenuView.svelte';
   import LiveOrderPill from './LiveOrderPill.svelte';
   import OrderAgainRow from './OrderAgainRow.svelte';
+  import PointsLine from './PointsLine.svelte';
   import DeliverToChip from './DeliverToChip.svelte';
   import ReorderDialog from './ReorderDialog.svelte';
   import StoreFooter from './StoreFooter.svelte';
@@ -193,6 +194,7 @@
 >
   {#snippet dock()}<LiveOrderPill class="flex w-full justify-center" />{/snippet}
   {#snippet top()}
+    <PointsLine {slug} name={config.business.name} class="-mt-1 mb-4" />
     {#if config.orderTypes.length > 1}
       <SegmentedControl
         value={cart.cart.orderType ?? config.orderTypes[0]}

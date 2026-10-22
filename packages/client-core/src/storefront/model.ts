@@ -1335,23 +1335,136 @@ export function parseCustomerPlaces(raw: unknown): CustomerPlace[] {
     .filter((p) => p.slug && p.name);
 }
 
-export interface LoyaltyBalance {
-  readonly restaurantName: string;
-  readonly restaurantSlug: string;
+/** A ledger move as the guest reads it (CX13). */
+export type GuestLoyaltyKind =
+  | 'earned'
+  | 'bonus'
+  | 'used'
+  | 'returned'
+  | 'reversed'
+  | 'expired'
+  | 'adjusted'
+  | 'moved';
+
+const GUEST_LOYALTY_KINDS: readonly GuestLoyaltyKind[] = [
+  'earned',
+  'bonus',
+  'used',
+  'returned',
+  'reversed',
+  'expired',
+  'adjusted',
+  'moved',
+];
+
+export interface GuestLoyaltyMove {
+  readonly id: string;
+  readonly at: string;
+  readonly kind: GuestLoyaltyKind;
+  /** Signed points. */
   readonly points: number;
-  readonly tier: string | null;
+  readonly orderNumber: string | null;
 }
 
+/**
+ * The guest's points at one business (`GET customer-auth/me/loyalty`, CX13):
+ * every figure is the server's (balance, its value, tier progress, what can
+ * be used), never worked out here.
+ */
+export interface LoyaltyBalance {
+  readonly businessId: string;
+  readonly name: string;
+  readonly slug: string;
+  readonly logo: string | null;
+  readonly currency: string;
+  /** The programme is running (paused: the balance stays, nothing to use). */
+  readonly active: boolean;
+  /** The owner shows points on the guest pages. */
+  readonly showOnGuestPages: boolean;
+  readonly points: number;
+  readonly pointsValue: number;
+  readonly lifetimePoints: number;
+  readonly tier: { readonly name: string; readonly minPoints: number; readonly multiplier: number } | null;
+  readonly nextTier: { readonly name: string; readonly minPoints: number; readonly pointsToGo: number } | null;
+  /** 0–1 toward the next tier; null at the top. */
+  readonly progress: number | null;
+  readonly expiring: { readonly points: number; readonly on: string } | null;
+  readonly earn: { readonly pointsPerUnit: number; readonly multiplier: number };
+  readonly redeem: {
+    readonly enabled: boolean;
+    readonly rate: number;
+    readonly minimumPoints: number;
+    readonly maxPctOfBill: number;
+    readonly oncePerDay: boolean;
+    readonly canRedeemNow: boolean;
+    readonly pointsToMinimum: number;
+  };
+  readonly recent: readonly GuestLoyaltyMove[];
+}
+
+function parseLoyaltyRow(x: unknown): LoyaltyBalance | null {
+  const r = obj(x);
+  const slug = str(r.slug) || str(r.restaurantSlug);
+  const name = str(r.name) || str(r.restaurantName);
+  if (!slug || !name) return null;
+  const tier = r.tier && typeof r.tier === 'object' ? obj(r.tier) : null;
+  const next = r.nextTier && typeof r.nextTier === 'object' ? obj(r.nextTier) : null;
+  const exp = r.expiring && typeof r.expiring === 'object' ? obj(r.expiring) : null;
+  const earn = obj(r.earn);
+  const redeem = obj(r.redeem);
+  const progress = numOrNull(r.progress);
+  return {
+    businessId: str(r.businessId),
+    name,
+    slug,
+    logo: strOrNull(r.logo),
+    currency: str(r.currency, 'INR') || 'INR',
+    active: bool(r.active),
+    showOnGuestPages: bool(r.showOnGuestPages),
+    points: num(r.points),
+    pointsValue: num(r.pointsValue),
+    lifetimePoints: num(r.lifetimePoints),
+    tier: tier
+      ? { name: str(tier.name), minPoints: num(tier.minPoints), multiplier: num(tier.multiplier, 1) || 1 }
+      : typeof r.tierName === 'string' && r.tierName
+        ? { name: r.tierName, minPoints: 0, multiplier: 1 }
+        : null,
+    nextTier: next
+      ? { name: str(next.name), minPoints: num(next.minPoints), pointsToGo: num(next.pointsToGo) }
+      : null,
+    progress: progress === null ? null : Math.min(1, Math.max(0, progress)),
+    expiring: exp && str(exp.on) ? { points: num(exp.points), on: str(exp.on) } : null,
+    earn: { pointsPerUnit: num(earn.pointsPerUnit), multiplier: num(earn.multiplier, 1) || 1 },
+    redeem: {
+      enabled: bool(redeem.enabled),
+      rate: num(redeem.rate),
+      minimumPoints: num(redeem.minimumPoints),
+      maxPctOfBill: num(redeem.maxPctOfBill),
+      oncePerDay: bool(redeem.oncePerDay),
+      canRedeemNow: bool(redeem.canRedeemNow),
+      pointsToMinimum: num(redeem.pointsToMinimum),
+    },
+    recent: arr(r.recent)
+      .map((m): GuestLoyaltyMove | null => {
+        const v = obj(m);
+        const kind = str(v.kind) as GuestLoyaltyKind;
+        if (!str(v.id) || !str(v.at)) return null;
+        return {
+          id: str(v.id),
+          at: str(v.at),
+          kind: GUEST_LOYALTY_KINDS.includes(kind) ? kind : 'adjusted',
+          points: num(v.points),
+          orderNumber: strOrNull(v.orderNumber),
+        };
+      })
+      .filter((m): m is GuestLoyaltyMove => m !== null),
+  };
+}
+
+/** `{ loyalty: [...] }` (or a bare list) → the guest's accounts. */
 export function parseLoyalty(raw: unknown): LoyaltyBalance[] {
-  return arr(raw).map((x) => {
-    const r = obj(x);
-    return {
-      restaurantName: str(r.restaurantName),
-      restaurantSlug: str(r.restaurantSlug),
-      points: num(r.points),
-      tier: strOrNull(r.tier),
-    };
-  });
+  const list = Array.isArray(raw) ? raw : arr(obj(raw).loyalty);
+  return list.map(parseLoyaltyRow).filter((r): r is LoyaltyBalance => r !== null);
 }
 
 export interface CustomerSession {

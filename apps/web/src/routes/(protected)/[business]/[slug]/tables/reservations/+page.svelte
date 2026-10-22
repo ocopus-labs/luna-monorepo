@@ -74,6 +74,9 @@
     tablesQuery,
   } from '$lib/tables/workspace';
 
+  /** A `tel:` link (MANAGER+ only get a full number to call, CX13). */
+  const telHref = (phone: string) => `tel:${phone.replace(/[^+\d]/g, '')}`;
+
   /**
    * Reservations (tables-brief §5; PRD 05 TBL-FR-21..30, -46). Day-first: Today
    * with a date stepper, a Next up card, stats, then a list grouped by time
@@ -759,8 +762,8 @@
                           {m.tables_guests_count({ count: String(b.partySize) })} · {b.tableName ??
                             (b.tableId
                               ? m.tables_res_table_removed()
-                              : m.tables_no_table())}{#if b.phone}
-                            · {b.phone}{/if}{#if b.notes}
+                              : m.tables_no_table())}{#if b.phone || b.phoneMasked}
+                            · {b.phone ?? b.phoneMasked}{/if}{#if b.notes}
                             · “{b.notes}”{/if}
                         </span>
                       </span>
@@ -836,8 +839,27 @@
                           {m.tables_res_requests()}
                         </dt>
                         <dd>{b.specialRequests}</dd>{/if}
-                      {#if b.email}<dt class="text-muted-foreground">{m.auth_email()}</dt>
-                        <dd>{b.email}</dd>{/if}
+                      {#if b.phone || b.phoneMasked}<dt class="text-muted-foreground">{m.common_phone()}</dt>
+                        <dd class="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="res-phone">
+                          <span class="tabular-nums">{b.phone ?? b.phoneMasked}</span>
+                          {#if b.phone}
+                            <!-- CX13: the full number (and the call) is MANAGER+ only. -->
+                            <Button
+                              variant="link"
+                              size="sm"
+                              class="h-auto min-h-11 px-0"
+                              href={telHref(b.phone)}
+                              aria-label={m.tables_res_call({ name: b.name })}
+                              data-testid="res-call"
+                            >
+                              <Icon name="phone" size={16} />{m.tables_res_call_short()}
+                            </Button>
+                          {:else}
+                            <span class="text-muted-foreground">{m.tables_res_phone_masked()}</span>
+                          {/if}
+                        </dd>{/if}
+                      {#if b.email || b.emailMasked}<dt class="text-muted-foreground">{m.auth_email()}</dt>
+                        <dd>{b.email ?? b.emailMasked}</dd>{/if}
                       <dt class="text-muted-foreground">{m.tables_res_length()}</dt>
                       <dd>{m.tables_minutes({ minutes: String(b.durationMin) })}</dd>
                       {#if b.source}<dt class="text-muted-foreground">{m.tables_res_source()}</dt>
@@ -1019,7 +1041,22 @@
         </Dialog.Description>
       </Dialog.Header>
       {#if b.notes}<p class="text-sm text-muted-foreground">“{b.notes}”</p>{/if}
-      {#if b.phone}<p class="text-sm tabular-nums">{b.phone}</p>{/if}
+      {#if b.phone}
+        <p class="flex flex-wrap items-center gap-x-3 text-sm">
+          <span class="tabular-nums">{b.phone}</span>
+          <Button
+            variant="link"
+            size="sm"
+            class="h-auto min-h-11 px-0"
+            href={telHref(b.phone)}
+            aria-label={m.tables_res_call({ name: b.name })}
+          >
+            <Icon name="phone" size={16} />{m.tables_res_call_short()}
+          </Button>
+        </p>
+      {:else if b.phoneMasked}
+        <p class="text-sm"><span class="tabular-nums">{b.phoneMasked}</span> · <span class="text-muted-foreground">{m.tables_res_phone_masked()}</span></p>
+      {/if}
       <Dialog.Footer>
         {#if r.write && !a.graceReadOnly}
           {#if b.status === 'pending' || b.status === 'confirmed'}

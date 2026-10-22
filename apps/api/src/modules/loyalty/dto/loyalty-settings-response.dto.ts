@@ -13,6 +13,8 @@ export class LoyaltySettingsViewDto {
   /** Days until earned points expire; null = never. */
   pointsExpiryDays?: number | null;
   redemption: LoyaltyRedemptionSettingsViewDto;
+  /** A signed-in guest sees their points on the guest pages (CX13). */
+  showOnGuestPages: boolean;
   /**
    * Save version of this section (BE-SET-02). Send it back as
    * `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.

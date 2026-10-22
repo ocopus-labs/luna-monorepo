@@ -7,6 +7,7 @@ import {
 import { END_CUSTOMER_NOTICE_VERSION } from '@ocopus/domain';
 import { CustomerMeService } from './customer-me.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { LoyaltyService } from '../loyalty';
 
 const makePrismaMock = () => {
   const prisma: any = {
@@ -51,13 +52,16 @@ const makePrismaMock = () => {
 describe('CustomerMeService', () => {
   let service: CustomerMeService;
   let prisma: ReturnType<typeof makePrismaMock>;
+  let loyalty: { getGuestView: jest.Mock };
 
   beforeEach(async () => {
     prisma = makePrismaMock();
+    loyalty = { getGuestView: jest.fn() };
     const module = await Test.createTestingModule({
       providers: [
         CustomerMeService,
         { provide: PrismaService, useValue: prisma },
+        { provide: LoyaltyService, useValue: loyalty },
       ],
     }).compile();
     service = module.get(CustomerMeService);
@@ -138,39 +142,117 @@ describe('CustomerMeService', () => {
     });
   });
 
-  // --------------- getLoyalty ---------------
+  // --------------- getLoyalty (CX13) ---------------
   describe('getLoyalty', () => {
-    it('filters out customers without loyaltyAccount', async () => {
-      prisma.customer.findMany.mockResolvedValue([
-        {
-          id: 'c-1',
-          restaurantId: 'r-1',
-          restaurant: { name: 'Res A', slug: 'res-a' },
-          loyaltyAccount: { points: 100, loyaltyTier: { name: 'Silver' } },
-        },
-        {
-          id: 'c-2',
-          restaurantId: 'r-2',
-          restaurant: { name: 'Res B', slug: 'res-b' },
-          loyaltyAccount: null,
-        },
-      ]);
-      const result = await service.getLoyalty('ec-1');
-      expect(result).toHaveLength(1);
-      expect(result[0]).toMatchObject({
-        customerId: 'c-1',
-        restaurantId: 'r-1',
-        restaurantName: 'Res A',
-        restaurantSlug: 'res-a',
-        points: 100,
-        tier: 'Silver',
-      });
+    const row = (
+      id: string,
+      restaurantId: string,
+      points: number,
+      name = `Biz ${restaurantId}`,
+    ) => ({
+      id,
+      restaurantId,
+      restaurant: {
+        name,
+        slug: `slug-${restaurantId}`,
+        logo: null,
+        currency: 'INR',
+      },
+      loyaltyAccount: { points },
+    });
+    const view = (points: number) => ({
+      active: true,
+      showOnGuestPages: true,
+      points,
+      pointsValue: points / 10,
+      lifetimePoints: points,
+      tier: { name: 'Silver', minPoints: 0, multiplier: 1 },
+      nextTier: null,
+      progress: null,
+      expiring: null,
+      earn: { pointsPerUnit: 1, multiplier: 1 },
+      redeem: {
+        enabled: true,
+        rate: 0.1,
+        minimumPoints: 100,
+        maxPctOfBill: 50,
+        oncePerDay: false,
+        canRedeemNow: points >= 100,
+        pointsToMinimum: Math.max(0, 100 - points),
+      },
+      recent: [],
     });
 
-    it('returns empty array when no linked customers', async () => {
-      prisma.customer.findMany.mockResolvedValue([]);
+    it("reads only the guest's own rows, and each business with that row's pair", async () => {
+      prisma.customer.findMany.mockResolvedValue([row('c-1', 'r-1', 120)]);
+      loyalty.getGuestView.mockResolvedValue(view(120));
       const result = await service.getLoyalty('ec-1');
-      expect(result).toEqual([]);
+
+      const where = prisma.customer.findMany.mock.calls[0][0].where;
+      expect(where.endCustomerId).toBe('ec-1');
+      expect(where.loyaltyAccount).toEqual({ isNot: null });
+      expect(where.restaurant.status).toEqual({
+        notIn: ['deleted', 'suspended'],
+      });
+      expect(loyalty.getGuestView).toHaveBeenCalledWith('r-1', 'c-1');
+      expect(result).toEqual([
+        expect.objectContaining({
+          businessId: 'r-1',
+          name: 'Biz r-1',
+          slug: 'slug-r-1',
+          currency: 'INR',
+          points: 120,
+          pointsValue: 12,
+          restaurantName: 'Biz r-1',
+          restaurantSlug: 'slug-r-1',
+          tierName: 'Silver',
+        }),
+      ]);
+    });
+
+    it('narrows to one business by slug', async () => {
+      prisma.customer.findMany.mockResolvedValue([]);
+      await service.getLoyalty('ec-1', { slug: 'apla-adda' });
+      const where = prisma.customer.findMany.mock.calls[0][0].where;
+      expect(where.endCustomerId).toBe('ec-1');
+      expect(where.restaurant.slug).toBe('apla-adda');
+    });
+
+    it('drops a business whose loyalty feature is off (no view)', async () => {
+      prisma.customer.findMany.mockResolvedValue([
+        row('c-1', 'r-1', 50),
+        row('c-2', 'r-2', 400),
+      ]);
+      loyalty.getGuestView.mockImplementation(async (biz: string) =>
+        biz === 'r-1' ? null : view(400),
+      );
+      const result = await service.getLoyalty('ec-1');
+      expect(result.map((r) => r.businessId)).toEqual(['r-2']);
+    });
+
+    it('shows one account per business (the larger balance), largest first', async () => {
+      prisma.customer.findMany.mockResolvedValue([
+        row('c-1', 'r-1', 30),
+        row('c-1b', 'r-1', 300),
+        row('c-2', 'r-2', 900),
+      ]);
+      loyalty.getGuestView.mockImplementation(async (_biz: string, c: string) =>
+        view(c === 'c-1' ? 30 : c === 'c-1b' ? 300 : 900),
+      );
+      const result = await service.getLoyalty('ec-1');
+      expect(loyalty.getGuestView).toHaveBeenCalledTimes(2);
+      expect(loyalty.getGuestView).toHaveBeenCalledWith('r-1', 'c-1b');
+      expect(loyalty.getGuestView).not.toHaveBeenCalledWith('r-1', 'c-1');
+      expect(result.map((r) => [r.businessId, r.points])).toEqual([
+        ['r-2', 900],
+        ['r-1', 300],
+      ]);
+    });
+
+    it('returns an empty list with no linked customers', async () => {
+      prisma.customer.findMany.mockResolvedValue([]);
+      await expect(service.getLoyalty('ec-1')).resolves.toEqual([]);
+      expect(loyalty.getGuestView).not.toHaveBeenCalled();
     });
   });
 

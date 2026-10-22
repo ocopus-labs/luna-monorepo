@@ -6,3 +6,4 @@ export * from './floor-area.util';
 export * from './table-qr-pin';
 export * from './table-projection';
 export * from './table-short-code';
+export * from './reservation-contact';
