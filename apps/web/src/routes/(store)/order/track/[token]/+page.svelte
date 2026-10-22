@@ -707,6 +707,9 @@
               {m.store_track_confirming_body()}
             {:else if eta}
               {m.store_track_eta_window({ window: eta })}
+            {:else if order.refund}
+              <!-- CX4: not "contact the restaurant" once it recorded the refund. -->
+              {m.store_track_refund_on_way()}
             {:else}
               {statusDetail(order)}
             {/if}

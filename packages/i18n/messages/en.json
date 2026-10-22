@@ -11301,6 +11301,7 @@
   "store_track_reference": "Reference",
   "store_track_reference_hint": "(optional, the UTR)",
   "store_track_refresh": "Refresh",
+  "store_track_refund_on_way": "Your money is on its way back.",
   "store_track_refund_sent_body": "{name} sent it on {date}. It can take up to 7 working days to reach your account.",
   "store_track_refund_sent_title": "Refund of {amount} sent",
   "store_track_refund_started_body": "{name} started it on {date}. Banks usually take 5–7 working days to show it.",

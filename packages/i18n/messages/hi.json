@@ -11301,6 +11301,7 @@
   "store_track_reference": "रेफ़रेंस",
   "store_track_reference_hint": "(वैकल्पिक, UTR)",
   "store_track_refresh": "रीफ़्रेश करें",
+  "store_track_refund_on_way": "आपका पैसा वापस आ रहा है।",
   "store_track_refund_sent_body": "{name} ने इसे {date} को भेजा। आपके खाते में पहुँचने में 7 कामकाजी दिन तक लग सकते हैं।",
   "store_track_refund_sent_title": "{amount} का रिफ़ंड भेज दिया गया",
   "store_track_refund_started_body": "{name} ने इसे {date} को शुरू किया। बैंक में दिखने में आम तौर पर 5–7 कामकाजी दिन लगते हैं।",

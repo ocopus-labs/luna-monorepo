@@ -11301,6 +11301,7 @@
   "store_track_reference": "रेफरन्स",
   "store_track_reference_hint": "(पर्यायी, UTR)",
   "store_track_refresh": "रिफ्रेश करा",
+  "store_track_refund_on_way": "तुमचे पैसे परत येत आहेत.",
   "store_track_refund_sent_body": "{name} यांनी तो {date} रोजी पाठवला. तुमच्या खात्यात पोहोचायला 7 कामकाजाच्या दिवसांपर्यंत लागू शकतात.",
   "store_track_refund_sent_title": "{amount} चा परतावा पाठवला",
   "store_track_refund_started_body": "{name} यांनी तो {date} रोजी सुरू केला. बँकेत दिसायला साधारण 5–7 कामकाजाचे दिवस लागतात.",
