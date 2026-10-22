@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
+  import { goto } from '$app/navigation';
   import {
     Button,
     CategoryChip,
@@ -29,6 +30,7 @@
   import StoreAnnouncement from './StoreAnnouncement.svelte';
   import StoreCover from './StoreCover.svelte';
   import StoreHeader from './StoreHeader.svelte';
+  import CartPill, { cartRailShown } from './CartPill.svelte';
   import type { CartState } from './cart-state.svelte';
   import { guestTrack } from './guest-analytics.svelte';
   import { menuMoney, money } from './customer.svelte';
@@ -95,6 +97,12 @@
     ratings?: boolean;
     /** Above the phone's cart pill, in the same bottom dock (the live-order pill, CX3). */
     dock?: Snippet;
+    /**
+     * The full-page cart (CX4, online store): below 1024 px the cart pill and
+     * the header's cart button go there instead of opening the sheet. The
+     * table page has none and keeps the sheet.
+     */
+    cartHref?: string;
   }
 
   let {
@@ -125,7 +133,14 @@
     cartOpenOnArrival = false,
     ratings = true,
     dock,
+    cartHref,
   }: Props = $props();
+
+  /** The header's cart button: the full page on phones and tablets (CX4), else the sheet. */
+  function openCart() {
+    if (cartHref && !cartRailShown()) void goto(cartHref);
+    else cartOpen = true;
+  }
 
   // Usage statistics (PR 5): a no-op outside the guest pages (the staff preview).
   onMount(() => guestTrack('guest_menu_viewed', { surface: cart.surface }));
@@ -304,7 +319,7 @@
     search
     bind:query
     cartCount={cart.count}
-    onCart={() => (cartOpen = true)}
+    onCart={openCart}
     actions={headerActions}
     onInfo={hasInfo ? openInfo : undefined}
     infoLabel={m.store_about_open({ name })}
@@ -560,7 +575,18 @@
       {@render dock()}
     </div>
   {/if}
-  {#if cart.count > 0}
+  {#if cart.count > 0 && cartHref}
+    <!-- CX4: a link to the full-page cart on phones (the rail takes over from 1024 px). -->
+    <CartPill
+      count={cart.count}
+      amount={pillTotal}
+      href={cartHref}
+      onWide={() => (cartOpen = true)}
+      label={checkoutDisabled ? checkoutLabel : undefined}
+      phoneOnly
+      {dock}
+    />
+  {:else if cart.count > 0}
     <div
       class="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col items-center gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden"
     >

@@ -137,6 +137,18 @@ export function trackerClock(iso: string, timeZone = 'Asia/Kolkata'): string {
   return formatUserTime(iso, { timeZone, dateFormat: 'DD/MM/YYYY', timeFormat: '12h' });
 }
 
+/**
+ * `8:10–8:25 pm` (CX4, plan §4.11): an arrival window in the business's
+ * zone, the shared am/pm said once.
+ */
+export function trackerWindow(window: { from: string; to: string }, timeZone = 'Asia/Kolkata'): string {
+  const from = trackerClock(window.from, timeZone);
+  const to = trackerClock(window.to, timeZone);
+  const [fromTime, fromPeriod] = from.split(' ');
+  const [, toPeriod] = to.split(' ');
+  return fromPeriod && fromPeriod === toPeriod ? `${fromTime}–${to}` : `${from}–${to}`;
+}
+
 /** The tab title: "Ready · Order 41" at the ready moment, so a background tab says so. */
 export function trackerTitle(order: TrackedOrder | null): string {
   if (!order) return m.store_track_your_order();
@@ -364,4 +376,9 @@ export function stillConfirming(order: TrackedOrder | null): boolean {
 /** The tracker's own path (also the gateway return URL). */
 export function trackerPath(token: string): string {
   return `/order/track/${encodeURIComponent(token)}`;
+}
+
+/** The tracker's printable receipt / tax invoice page (CX4). */
+export function receiptPath(token: string): string {
+  return `${trackerPath(token)}/receipt`;
 }

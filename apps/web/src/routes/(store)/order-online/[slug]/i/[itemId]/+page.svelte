@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { cartRailShown, openCart, plainClick } from '$lib/store/CartPill.svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { Button, EmptyState, Icon, Img, QuantityStepper, cn, toast } from '@ocopus/ui';
@@ -179,7 +180,7 @@
       tone={home.store.hoursConfigured || !home.store.isOpen ? status.tone : 'none'}
       back={{ href: back, label: store ? m.store_back_to({ name: home.business.name }) : m.store_dish_back_menu() }}
       cartCount={cartCount}
-      onCart={store && cartCount > 0 ? () => goto(`${paths.order}?cart=1`) : undefined}
+      onCart={store && cartCount > 0 ? () => openCart(paths) : undefined}
       account={{
         name: customer.user ? customer.user.name || customer.user.email || '' : null,
         href: paths.account,
@@ -330,7 +331,18 @@
               <Icon name="check-circle" size={20} class="text-success" />
               {m.store_dish_added()}
             </span>
-            <Button href={`${paths.order}?cart=1`} variant="link" size="sm" class="h-11 gap-1 px-0" data-testid="dish-view-cart">
+            <Button
+              href={paths.cart}
+              onclick={(e: MouseEvent) => {
+                if (!plainClick(e) || !cartRailShown()) return;
+                e.preventDefault();
+                void goto(`${paths.order}?cart=1`);
+              }}
+              variant="link"
+              size="sm"
+              class="h-11 gap-1 px-0"
+              data-testid="dish-view-cart"
+            >
               {m.store_view_cart({ count: cartCount })}
               <Icon name="arrow-right" size={16} />
             </Button>

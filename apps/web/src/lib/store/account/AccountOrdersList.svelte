@@ -5,8 +5,10 @@
     fetchAccountOrders,
     formatDate,
     isClosedOrderStatus,
+    receiptPath,
     trackerPath,
     type AccountOrder,
+    type AccountOrderFilter,
   } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
   import { storePath } from '$lib/guest-host';
@@ -17,12 +19,17 @@
   /**
    * The account's orders (CX3, plan §4.15): newest first, the ones still
    * moving on top, each opening to its lines with Track (its tracker is the
-   * order's detail page) and Order again. Every business, or one
-   * (`business`). Pages of 20 with "Show more".
+   * order's detail page, in every state: CX4), its receipt and Order again.
+   * Every business, or one (`business`); every state, or one (`status`,
+   * CX4). Pages of 20 with "Show more".
    */
   interface Props {
     /** One business's slug, or null for all. */
     business: string | null;
+    /** Active, completed or cancelled only (CX4), or null for all. */
+    status?: AccountOrderFilter | null;
+    /** "Show all orders" when a filter leaves the list empty. */
+    onClearFilter?: () => void;
     /** Name the business on each row (the all-businesses list). */
     showBusiness?: boolean;
     /** Order again here (the business page, with its cart); else a link to its ordering page. */
@@ -33,7 +40,15 @@
     empty?: { text: string; action?: { label: string; href: string } };
   }
 
-  let { business, showBusiness = true, onReorder, groupLevel = 3, empty }: Props = $props();
+  let {
+    business,
+    status: filter = null,
+    onClearFilter,
+    showBusiness = true,
+    onReorder,
+    groupLevel = 3,
+    empty,
+  }: Props = $props();
 
   let orders = $state<AccountOrder[]>([]);
   let status = $state<'loading' | 'ready' | 'error'>('loading');
@@ -51,6 +66,7 @@
     try {
       const page = await fetchAccountOrders(storeClient(), {
         ...(business && { slug: business }),
+        ...(filter && { status: filter }),
         limit: 20,
         ...(next && cursor ? { cursor } : {}),
       });
@@ -67,6 +83,7 @@
 
   $effect(() => {
     void business;
+    void filter;
     untrack(() => {
       expanded = null;
       cursor = null;
@@ -134,9 +151,22 @@
         </ul>
         <div class="mt-4 flex flex-wrap gap-2">
           {#if o.trackingToken}
+            <!-- The tracker is the order's detail page in every state (CX4). -->
             <Button size="sm" class="rounded-full" href={storePath(trackerPath(o.trackingToken))}>
-              {m.store_account_track()}
+              {isClosedOrderStatus(o.status) ? m.store_account_details() : m.store_account_track()}
             </Button>
+            {#if o.status !== 'pending_approval'}
+              <Button
+                size="sm"
+                variant="outline"
+                class="gap-1.5 rounded-full"
+                href={storePath(receiptPath(o.trackingToken))}
+                data-testid="account-order-receipt"
+              >
+                <Icon name="receipts" size={16} />
+                {m.store_account_receipt()}
+              </Button>
+            {/if}
           {/if}
           {#if onReorder}
             <Button size="sm" variant="outline" class="rounded-full" onclick={() => onReorder(o)}>
@@ -159,6 +189,13 @@
   <div class="flex items-center justify-between gap-3 border-t border-border py-4 text-sm">
     <p class="text-muted-foreground">{m.store_account_failed()}</p>
     <Button variant="outline" size="sm" onclick={() => load()}>{m.common_retry()}</Button>
+  </div>
+{:else if orders.length === 0 && filter}
+  <div class="border-t border-border py-6" data-testid="orders-filtered-empty">
+    <p class="text-[0.9375rem]">{m.store_acct_orders_filtered_empty()}</p>
+    {#if onClearFilter}
+      <Button variant="outline" class="mt-4 rounded-full" onclick={onClearFilter}>{m.store_acct_orders_show_all()}</Button>
+    {/if}
   </div>
 {:else if orders.length === 0}
   <div class="border-t border-border py-6">

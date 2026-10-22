@@ -653,6 +653,31 @@ export interface TrackedInvoice {
   readonly address: string | null;
 }
 
+/** A refund staff recorded on an order (CX4): the amount and when it started. */
+export interface TrackedRefund {
+  readonly amount: number;
+  /** ISO time the first refund was recorded. */
+  readonly startedAt: string;
+  /** Every refund reached the gateway / was handed back (else some are still going). */
+  readonly completed: boolean;
+}
+
+function parseRefund(v: unknown): TrackedRefund | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Json;
+  const amount = num(r.amount);
+  const startedAt = str(r.startedAt);
+  return amount > 0 && startedAt ? { amount, startedAt, completed: bool(r.completed) } : null;
+}
+
+function parseWindow(v: unknown): { from: string; to: string } | null {
+  if (!v || typeof v !== 'object') return null;
+  const w = v as Json;
+  const from = str(w.from);
+  const to = str(w.to);
+  return from && to && !Number.isNaN(Date.parse(from)) && !Number.isNaN(Date.parse(to)) ? { from, to } : null;
+}
+
 export interface TrackedOrder {
   readonly id: string;
   readonly orderNumber: string;
@@ -691,6 +716,13 @@ export interface TrackedOrder {
   /** The drop area (~110 m), for the tracker map; delivery only. */
   readonly deliveryArea: { readonly lat: number; readonly lng: number } | null;
   readonly deliveryEstimatedMinutes: number | null;
+  /** CX4: when a delivery should arrive, as a window (ISO ends), else null. */
+  readonly deliveryEta: { readonly from: string; readonly to: string } | null;
+  /**
+   * CX4: money going back once staff recorded a refund on a paid order
+   * ("Refund of ₹X started"), else null. The guest never starts one.
+   */
+  readonly refund: TrackedRefund | null;
   readonly courier: { readonly name: string; readonly phone: string | null } | null;
   /**
    * QA P2-6: a table-QR order's whole table bill (money due over every open
@@ -776,6 +808,8 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
       return lat !== null && lng !== null ? { lat, lng } : null;
     })(),
     deliveryEstimatedMinutes: numOrNull(o.deliveryEstimatedMinutes),
+    deliveryEta: parseWindow(o.deliveryEta),
+    refund: parseRefund(o.refund),
     // An empty name = the page's own "Your rider".
     courier: o.courier
       ? { name: str(obj(o.courier).name), phone: strOrNull(obj(o.courier).phone) }
@@ -818,6 +852,175 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
     storefront: {
       theme: parsePublicStorefrontTheme(r.storefront, str(b?.palette, DEFAULT_BUSINESS_PALETTE)),
       social: parsePublicSocial(r.storefront),
+      languages: resolveStorefrontLanguages(obj(r.storefront).languages),
+    },
+  };
+}
+
+// ─────────────────────────────── Receipt ───────────────────────────────
+
+export interface TrackedReceiptLine {
+  readonly name: string;
+  /** The menu's Hindi / Marathi names (the bill's local line). */
+  readonly translations?: MenuNameTranslations;
+  readonly quantity: number;
+  readonly unitPrice: number;
+  readonly totalPrice: number;
+  /** Option names (size, spice, add-ons) and removals, as chosen. */
+  readonly options: readonly string[];
+  readonly removals: readonly string[];
+}
+
+export interface TrackedReceiptPayment {
+  readonly method: string;
+  readonly amount: number;
+  readonly refundedAmount: number;
+  readonly tipAmount: number;
+  readonly paidAt: string;
+}
+
+/**
+ * `GET public/order/track/:token/receipt` (CX4): the printable receipt /
+ * tax invoice. Every amount is the server's stored figure; nothing here is
+ * summed into a total.
+ */
+export interface TrackedReceipt {
+  readonly business: {
+    readonly name: string;
+    readonly slug: string;
+    readonly logo: string | null;
+    readonly legalName: string | null;
+    readonly gstin: string | null;
+    readonly address: string | null;
+    readonly phone: string | null;
+    readonly palette: string;
+    readonly timezone: string;
+  };
+  readonly order: {
+    readonly orderNumber: string;
+    readonly callNumber: string;
+    readonly orderType: string;
+    readonly status: string;
+    readonly paymentStatus: string;
+    readonly tableNumber: string | null;
+    readonly currency: string;
+    readonly createdAt: string;
+    /** The tax invoice once issued, else null (a bill). */
+    readonly invoice: {
+      readonly number: string;
+      readonly invoicedAt: string;
+      readonly suppliedAt: string | null;
+    } | null;
+    readonly taxRegime: string;
+  };
+  readonly lines: readonly TrackedReceiptLine[];
+  readonly pricing: {
+    readonly subtotal: number;
+    readonly discountAmount: number;
+    readonly pointsDiscount: number;
+    readonly couponCode: string | null;
+    readonly serviceCharge: number;
+    readonly deliveryFee: number;
+    readonly taxAmount: number;
+    readonly taxLines: readonly { readonly name: string; readonly amount: number }[];
+    readonly taxNote: string | null;
+    readonly total: number;
+  };
+  readonly payments: readonly TrackedReceiptPayment[];
+  readonly totals: {
+    readonly paid: number;
+    readonly refunded: number;
+    readonly netPaid: number;
+    readonly tips: number;
+    readonly balanceDue: number;
+  };
+  readonly refund: TrackedRefund | null;
+  readonly storefront: Pick<PublicStorefront, 'theme' | 'languages'>;
+}
+
+export function parseTrackedReceipt(raw: unknown): TrackedReceipt {
+  const r = obj(raw);
+  const b = obj(r.business);
+  const o = obj(r.order);
+  const p = obj(r.pricing);
+  const t = obj(r.totals);
+  const inv = o.invoice ? obj(o.invoice) : null;
+  const strings = (v: unknown) => arr(v).filter((x): x is string => typeof x === 'string' && !!x);
+  const palette = str(b.palette, DEFAULT_BUSINESS_PALETTE);
+  return {
+    business: {
+      name: str(b.name),
+      slug: str(b.slug),
+      logo: strOrNull(b.logo),
+      legalName: strOrNull(b.legalName),
+      gstin: strOrNull(b.gstin),
+      address: strOrNull(b.address),
+      phone: strOrNull(b.phone),
+      palette,
+      timezone: str(b.timezone) || 'Asia/Kolkata',
+    },
+    order: {
+      orderNumber: str(o.orderNumber),
+      callNumber: str(o.callNumber) || str(o.orderNumber).slice(-4),
+      orderType: str(o.orderType),
+      status: str(o.status),
+      paymentStatus: str(o.paymentStatus, 'pending'),
+      tableNumber: strOrNull(o.tableNumber),
+      currency: str(o.currency, 'INR'),
+      createdAt: str(o.createdAt),
+      invoice:
+        inv && str(inv.number) && str(inv.invoicedAt)
+          ? { number: str(inv.number), invoicedAt: str(inv.invoicedAt), suppliedAt: strOrNull(inv.suppliedAt) }
+          : null,
+      taxRegime: str(o.taxRegime, 'regular'),
+    },
+    lines: arr(r.lines).map((l) => {
+      const x = obj(l);
+      const translations = menuNameTranslations(x.translations);
+      return {
+        name: str(x.name),
+        ...(translations && { translations }),
+        quantity: num(x.quantity, 1),
+        unitPrice: num(x.unitPrice),
+        totalPrice: num(x.totalPrice),
+        options: strings(x.modifiers),
+        removals: strings(x.removals),
+      };
+    }),
+    pricing: {
+      subtotal: num(p.subtotal),
+      discountAmount: num(p.discountAmount),
+      pointsDiscount: num(p.pointsDiscount),
+      couponCode: strOrNull(p.couponCode),
+      serviceCharge: num(p.serviceCharge),
+      deliveryFee: num(p.deliveryFee),
+      taxAmount: num(p.taxAmount),
+      taxLines: arr(p.taxLines)
+        .map((x) => ({ name: str(obj(x).name), amount: num(obj(x).amount) }))
+        .filter((x) => x.name),
+      taxNote: strOrNull(p.taxNote),
+      total: num(p.total),
+    },
+    payments: arr(r.payments).map((x) => {
+      const y = obj(x);
+      return {
+        method: str(y.method),
+        amount: num(y.amount),
+        refundedAmount: num(y.refundedAmount),
+        tipAmount: num(y.tipAmount),
+        paidAt: str(y.paidAt),
+      };
+    }),
+    totals: {
+      paid: num(t.paid),
+      refunded: num(t.refunded),
+      netPaid: num(t.netPaid),
+      tips: num(t.tips),
+      balanceDue: num(t.balanceDue),
+    },
+    refund: parseRefund(r.refund),
+    storefront: {
+      theme: parsePublicStorefrontTheme(r.storefront, palette),
       languages: resolveStorefrontLanguages(obj(r.storefront).languages),
     },
   };

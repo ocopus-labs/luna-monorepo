@@ -47,6 +47,8 @@ export function businessPaths(slug: string) {
     order: storePath(`${base}/order`),
     menu: storePath(`${base}/menu`),
     checkout: storePath(`${base}/checkout`),
+    /** The full-page cart (CX4): phones open it from the cart pill. */
+    cart: storePath(`${base}/cart`),
     account: storePath(`${base}/account`),
     item: (id: string) => storePath(`${base}/i/${encodeURIComponent(id)}`),
   };

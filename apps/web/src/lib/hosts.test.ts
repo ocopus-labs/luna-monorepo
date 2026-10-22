@@ -64,6 +64,8 @@ describe('fromGuestPath: the reroute table on the guest host', () => {
     ['/r/RiderTok_1', '/rider/RiderTok_1'],
     ['/w/WaitTok-2', '/waitlist/track/WaitTok-2'],
     ['/b/BookTok3', '/booking/BookTok3'],
+    // CX4: the printable receipt under the order tracker.
+    ['/track/abc_DEF-123/receipt', '/order/track/abc_DEF-123/receipt'],
   ])('%s → %s', (path, route) => {
     expect(fromGuestPath(path)).toBe(route);
   });
@@ -90,6 +92,11 @@ describe('fromGuestPath: the reroute table on the guest host', () => {
     ['/cafe-one/T1/receipt'],
     ['/cafe-one/file.txt'],
     ['/track/a/b'],
+    // Only the tracker has a receipt page, and only one level of it.
+    ['/track/a/receipt/x'],
+    ['/w/a/receipt'],
+    ['/r/a/receipt'],
+    ['/order/track/a/receipt'],
     // The customer app's own pages are never a business.
     ['/account'],
     ['/account/orders'],
@@ -127,6 +134,7 @@ describe('toGuestPath: links handed out on the guest host', () => {
     ['/rider/tok', '/r/tok'],
     ['/waitlist/track/tok', '/w/tok'],
     ['/booking/tok', '/b/tok'],
+    ['/order/track/abc/receipt', '/track/abc/receipt'],
     // CX3: the hub is the guest host's root.
     ['/hub', '/'],
     ['/hub?signin=1', '/?signin=1'],

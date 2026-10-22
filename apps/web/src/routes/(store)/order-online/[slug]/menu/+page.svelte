@@ -18,6 +18,7 @@
   import StoreFooter from '$lib/store/StoreFooter.svelte';
   import StoreHead from '$lib/store/StoreHead.svelte';
   import LiveOrderPill from '$lib/store/LiveOrderPill.svelte';
+  import { cartRailShown, plainClick } from '$lib/store/CartPill.svelte';
   import StoreHeader from '$lib/store/StoreHeader.svelte';
   import StoreUnavailable from '$lib/store/StoreUnavailable.svelte';
   import type { PageData } from './$types';
@@ -55,7 +56,13 @@
 
   const canOrder = $derived(!!store && home.home.actions.includes('order'));
   const cartCount = $derived(store?.cart.count ?? 0);
-  const cartHref = $derived(`${paths.order}?cart=1`);
+  // CX4: the full-page cart on phones; a wide screen opens the ordering page's cart.
+  const cartHref = $derived(paths.cart);
+  function wideCart(e: MouseEvent) {
+    if (cartCount === 0 || !plainClick(e) || !cartRailShown()) return;
+    e.preventDefault();
+    void goto(`${paths.order}?cart=1`);
+  }
 
   async function goTo(id: string) {
     query = '';
@@ -248,6 +255,7 @@
         <LiveOrderPill class="flex w-full justify-center" />
         <Button
           href={cartCount > 0 ? cartHref : paths.order}
+          onclick={wideCart}
           size="touch"
           class="pointer-events-auto h-14 w-full max-w-md justify-between rounded-full bg-foreground px-6 text-background shadow-lg hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90"
           data-testid="menu-order-pill"

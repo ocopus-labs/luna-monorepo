@@ -16,6 +16,7 @@ import {
   parseStoreMenu,
   parseTableInfo,
   parseTrackedOrder,
+  parseTrackedReceipt,
   type AccountOrder,
   type CustomerAddress,
   type CustomerPlace,
@@ -31,6 +32,7 @@ import {
   type StoreQuote,
   type TableInfo,
   type TrackedOrder,
+  type TrackedReceipt,
 } from './model';
 
 /**
@@ -230,6 +232,13 @@ export async function fetchTrackedOrder(c: PolicyClient, token: string): Promise
   );
 }
 
+/** The printable receipt / tax invoice behind a tracking token (CX4). */
+export async function fetchTrackedReceipt(c: PolicyClient, token: string): Promise<TrackedReceipt> {
+  return parseTrackedReceipt(
+    await unwrap(c.api.GET('/api/v1/public/order/track/{trackingToken}/receipt', { params: tokenPath(token) })),
+  );
+}
+
 export async function cancelTrackedOrder(c: PolicyClient, token: string): Promise<TrackedOrder> {
   return parseTrackedOrder(
     await unwrap(
@@ -382,20 +391,35 @@ export async function setDefaultAddress(c: PolicyClient, id: string): Promise<vo
   await unwrap(c.api.POST('/api/v1/customer-auth/me/addresses/{id}/default', { params: { path: { id } } }));
 }
 
+/** The account's order history filters (CX4, `status=`). */
+export const ACCOUNT_ORDER_FILTERS = ['active', 'completed', 'cancelled'] as const;
+export type AccountOrderFilter = (typeof ACCOUNT_ORDER_FILTERS)[number];
+
+/** A filter from a URL (`?status=`), or null for the whole list. */
+export function accountOrderFilter(v: string | null | undefined): AccountOrderFilter | null {
+  return (ACCOUNT_ORDER_FILTERS as readonly string[]).includes(v ?? '') ? (v as AccountOrderFilter) : null;
+}
+
 /**
  * The account's orders, newest first: every business, or one (`slug`); `live`
- * keeps the ones still moving that this account placed (CX3).
+ * keeps the ones still moving that this account placed (CX3); `status`
+ * filters the history (CX4).
  */
 export async function fetchAccountOrders(
   c: PolicyClient,
-  opts: { slug?: string; cursor?: string; limit?: number; live?: boolean },
+  opts: { slug?: string; cursor?: string; limit?: number; live?: boolean; status?: AccountOrderFilter | null },
 ): Promise<{ orders: AccountOrder[]; nextCursor: string | null }> {
-  const { slug, live, ...rest } = opts;
+  const { slug, live, status, ...rest } = opts;
   return parseAccountOrders(
     await unwrap(
       c.api.GET('/api/v1/customer-auth/me/orders', {
         params: {
-          query: { ...rest, ...(slug && { business: slug }), ...(live && { live: '1' }) } as never,
+          query: {
+            ...rest,
+            ...(slug && { business: slug }),
+            ...(live && { live: '1' }),
+            ...(status && { status }),
+          } as never,
         },
       }),
     ),
@@ -407,30 +431,74 @@ export async function fetchCustomerPlaces(c: PolicyClient): Promise<CustomerPlac
   return parseCustomerPlaces(await unwrap(c.api.GET('/api/v1/customer-auth/me/places')));
 }
 
+export interface ReorderLine {
+  readonly menuItemId: string;
+  readonly name: string;
+  readonly quantity: number;
+  readonly basePrice: number;
+  /** Today's price for one, options included (server; display only). */
+  readonly unitPrice: number;
+  /** One unit on the past order, options included (server; display only). */
+  readonly previousUnitPrice: number | null;
+  /** The server says today's price differs (same options). */
+  readonly priceChanged: boolean;
+  readonly modifiers?: Record<string, unknown>;
+  /** The past options no longer resolve: the line comes back without them. */
+  readonly optionsChanged?: boolean;
+}
+
+export interface ReorderUnavailable {
+  readonly name: string;
+  /** `removed`: no longer on the menu; `unavailable`: not on sale now. */
+  readonly reason: 'removed' | 'unavailable';
+}
+
 export interface ReorderResult {
-  slug: string;
-  items: Array<{
-    menuItemId: string;
-    name: string;
-    quantity: number;
-    basePrice: number;
-    modifiers?: Record<string, unknown>;
-    optionsChanged?: boolean;
-  }>;
-  unavailable: string[];
+  readonly slug: string;
+  readonly items: readonly ReorderLine[];
+  readonly unavailable: readonly ReorderUnavailable[];
+}
+
+export function parseReorderResult(raw: unknown): ReorderResult {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const n = (v: unknown) => {
+    const x = typeof v === 'string' ? Number(v) : v;
+    return typeof x === 'number' && Number.isFinite(x) ? x : null;
+  };
+  return {
+    slug: String(r.slug ?? ''),
+    items: (Array.isArray(r.items) ? r.items : [])
+      .filter((i): i is Record<string, unknown> => !!i && typeof i === 'object')
+      .map((i) => ({
+        menuItemId: String(i.menuItemId ?? ''),
+        name: String(i.name ?? ''),
+        quantity: Math.max(1, Math.floor(n(i.quantity) ?? 1)),
+        basePrice: n(i.basePrice) ?? 0,
+        unitPrice: n(i.unitPrice) ?? n(i.basePrice) ?? 0,
+        previousUnitPrice: n(i.previousUnitPrice),
+        priceChanged: i.priceChanged === true,
+        ...(i.modifiers && typeof i.modifiers === 'object'
+          ? { modifiers: i.modifiers as Record<string, unknown> }
+          : {}),
+        ...(i.optionsChanged === true && { optionsChanged: true }),
+      }))
+      .filter((i) => i.menuItemId),
+    unavailable: (Array.isArray(r.unavailable) ? r.unavailable : []).map((u) => {
+      const x = (u && typeof u === 'object' ? u : { name: u }) as Record<string, unknown>;
+      return {
+        name: String(x.name ?? ''),
+        reason: x.reason === 'unavailable' ? ('unavailable' as const) : ('removed' as const),
+      };
+    }),
+  };
 }
 
 export async function reorder(c: PolicyClient, orderId: string): Promise<ReorderResult> {
-  const r = (await unwrap(
-    c.api.POST('/api/v1/customer-auth/me/orders/{orderId}/reorder', { params: { path: { orderId } } }),
-  )) as unknown as Record<string, unknown>;
-  return {
-    slug: String(r.slug ?? ''),
-    items: (Array.isArray(r.items) ? r.items : []) as ReorderResult['items'],
-    unavailable: (Array.isArray(r.unavailable) ? r.unavailable : []).map((u) =>
-      String((u as { name?: string }).name ?? ''),
+  return parseReorderResult(
+    await unwrap(
+      c.api.POST('/api/v1/customer-auth/me/orders/{orderId}/reorder', { params: { path: { orderId } } }),
     ),
-  };
+  );
 }
 
 export async function fetchLoyalty(c: PolicyClient): Promise<LoyaltyBalance[]> {
