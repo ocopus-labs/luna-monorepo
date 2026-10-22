@@ -406,11 +406,27 @@ test('zones: the coordinate editor warns on overlap, the server refuses it, a cl
   await expect(page.getByText('Indiranagar saved')).toBeVisible();
   await expect(page.getByTestId('zone-rows').getByText('Indiranagar').first()).toBeVisible();
   await expectNoA11yViolations(page);
-  await viewports(page, 'zones', [
-    [375, 812],
-    [800, 1280],
-    [1280, 860],
-  ]);
+
+  // Test a point: the server prices the pin (the map centre sits on a zone).
+  await page.getByRole('switch', { name: /Test a point/ }).click();
+  const map = page.getByRole('application', { name: 'Delivery zones map' });
+  const box = (await map.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByTestId('test-point-result')).toBeVisible();
+  await shot(page, 'zones-test-point-1280');
+
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.reload();
+    await expect(page.getByTestId('zone-rows')).toBeVisible();
+    await viewports(page, `zones-${scheme}`, [
+      [375, 812],
+      [800, 1280],
+      [1280, 860],
+    ]);
+    await expectNoA11yViolations(page);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
   void zoneId;
 });
 

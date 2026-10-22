@@ -313,3 +313,10 @@
     </p>
   {/if}
 </div>
+
+<style>
+  /* Leaflet shapes take focus on click; the map region has its own ring. */
+  :global(.leaflet-container path.leaflet-interactive:focus) {
+    outline: none;
+  }
+</style>
