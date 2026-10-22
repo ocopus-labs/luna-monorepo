@@ -165,7 +165,7 @@ function business(extra: Record<string, unknown> = {}, online = {}) {
     slug: 'cafe',
     currency: 'INR',
     timezone: 'Asia/Kolkata',
-    enabledFeatures: ['qr-ordering'],
+    enabledFeatures: ['qr-ordering', 'delivery'],
     settings: {
       taxRate: '5',
       businessHours: OPEN_ALL_WEEK,

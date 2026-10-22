@@ -313,6 +313,28 @@ export class OnlineOrderService {
     return onlineOrderingConfigOf(settings);
   }
 
+  /**
+   * The online config as guests get it: delivery rides the `delivery`
+   * business feature (plan §4.21), like the trackers and the board, so a
+   * business with the feature off takes no delivery orders whatever its
+   * `acceptsDelivery` says (config, delivery check, quote and checkout).
+   */
+  private publicOnlineConfig(restaurant: {
+    settings: unknown;
+    enabledFeatures?: string[] | null;
+  }): OnlineOrderingConfig {
+    const config = this.getOnlineOrderingConfig(
+      (restaurant.settings ?? {}) as Record<string, unknown>,
+    );
+    if (
+      Array.isArray(restaurant.enabledFeatures) &&
+      !restaurant.enabledFeatures.includes('delivery')
+    ) {
+      config.acceptsDelivery = false;
+    }
+    return config;
+  }
+
   // ==================== Public Endpoints ====================
 
   async getOnlineMenu(slug: string) {
@@ -354,6 +376,7 @@ export class OnlineOrderService {
         // contact, shown only where the owner switched them on.
         address: true,
         contact: true,
+        enabledFeatures: true,
       },
     });
 
@@ -361,7 +384,7 @@ export class OnlineOrderService {
     assertBusinessPubliclyUsable(restaurant?.status);
 
     const settings = restaurant.settings as Record<string, unknown>;
-    const onlineConfig = this.getOnlineOrderingConfig(settings);
+    const onlineConfig = this.publicOnlineConfig(restaurant);
 
     if (!onlineConfig.enabled) throw onlineOrderingDisabled();
 
@@ -814,14 +837,14 @@ export class OnlineOrderService {
         timezone: true,
         // CX5: the outlet pin distance bands are measured from.
         address: true,
+        enabledFeatures: true,
       },
     });
 
     // Suspended / deleted businesses are closed to the public (M4).
     assertBusinessPubliclyUsable(restaurant?.status);
 
-    const settings = restaurant.settings as Record<string, unknown>;
-    const onlineConfig = this.getOnlineOrderingConfig(settings);
+    const onlineConfig = this.publicOnlineConfig(restaurant);
 
     if (!onlineConfig.enabled) throw onlineOrderingDisabled();
 
@@ -1366,13 +1389,7 @@ export class OnlineOrderService {
       },
     });
     assertBusinessPubliclyUsable(restaurant?.status);
-    const onlineConfig = this.getOnlineOrderingConfig(
-      restaurant.settings as Record<string, unknown>,
-    );
-    // Delivery rides the `delivery` feature (plan §4.21), like the trackers.
-    if (!restaurant.enabledFeatures?.includes('delivery')) {
-      onlineConfig.acceptsDelivery = false;
-    }
+    const onlineConfig = this.publicOnlineConfig(restaurant);
     if (!onlineConfig.enabled) throw onlineOrderingDisabled();
     const rules = deliverySettingsFrom(onlineConfig);
     const outlet = storefrontMapPoint(restaurant.address);
@@ -1505,12 +1522,12 @@ export class OnlineOrderService {
         timezone: true,
         // CX5: the outlet pin distance bands are measured from.
         address: true,
+        enabledFeatures: true,
       },
     });
     assertBusinessPubliclyUsable(restaurant?.status);
 
-    const settings = restaurant.settings as Record<string, unknown>;
-    const onlineConfig = this.getOnlineOrderingConfig(settings);
+    const onlineConfig = this.publicOnlineConfig(restaurant);
     if (!onlineConfig.enabled) throw onlineOrderingDisabled();
     const deliveryRules = deliverySettingsFrom(onlineConfig);
 
@@ -1708,11 +1725,6 @@ export class OnlineOrderService {
   }
 
   /**
-   * First-order status for a signed-in customer (firstOrderOnly coupons),
-   * keyed on the per-restaurant Customer linked to the end customer; unknown
-   * (undefined) for guests, whose phone isn't known until checkout.
-   */
-  /**
    * CX5 (plan §4.12): "first order must be prepaid" counts only orders the
    * guest actually paid or received, so an abandoned unpaid order doesn't
    * unlock cash on delivery. (Coupons' first-order rule keeps
@@ -1747,6 +1759,11 @@ export class OnlineOrderService {
     return settled === 0;
   }
 
+  /**
+   * First-order status for a signed-in customer (firstOrderOnly coupons),
+   * keyed on the per-restaurant Customer linked to the end customer; unknown
+   * (undefined) for guests, whose phone isn't known until checkout.
+   */
   private async isFirstOrderFor(
     restaurantId: string,
     endCustomerId: string | undefined,
