@@ -114,6 +114,21 @@ export function guestOrigin(): string {
 }
 
 /**
+ * Whether a separate guest origin is configured (`GUEST_ORIGIN`). Only there
+ * do the short token links (`/r/<token>`, `/track/<token>`) route: on a
+ * single origin `/r/…` is a staff path, so links use the app's own route
+ * (`/rider/<token>`).
+ */
+export function guestOriginConfigured(): boolean {
+  return originList(process.env.GUEST_ORIGIN ?? '').length > 0;
+}
+
+/** The rider link (CX7) for a token: `/r/<token>` on the guest host, else `/rider/<token>`. */
+export function riderLinkUrl(token: string): string {
+  return `${guestOrigin()}${guestOriginConfigured() ? '/r/' : '/rider/'}${token}`;
+}
+
+/**
  * True when `url` is on a frontend origin or the guest origin. For return
  * addresses a guest page hands us (a payment `returnUrl`): the guest pages
  * may run on either. Same parsing rules as {@link isFrontendUrl}.

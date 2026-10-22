@@ -209,6 +209,9 @@ export const ERROR_MESSAGES = {
   DELIVERY_CLOSED: m.err_delivery_closed,
   DELIVERY_FEE_OVERRIDE_FORBIDDEN: m.err_delivery_fee_override_forbidden,
   RIDER_LINK_UNAVAILABLE: m.err_rider_link_unavailable,
+  // CX7: the rider page.
+  RIDER_LINK_NOT_FOUND: m.err_rider_link_not_found,
+  RIDER_LINK_EXPIRED: m.err_rider_link_expired,
   COD_NOT_AVAILABLE: m.err_cod_not_available,
   COD_ABOVE_CAP: m.err_cod_above_cap,
   COD_NEEDS_VERIFIED_PHONE: m.err_cod_needs_verified_phone,

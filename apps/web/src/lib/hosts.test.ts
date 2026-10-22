@@ -209,6 +209,8 @@ describe('guestHostServes: what renders on the guest host', () => {
     '/(store)/order/track/[token]',
     '/(store)/privacy/[slug]',
     '/(store)/t/[code]',
+    // CX7: the rider link (`/r/<token>`).
+    '/(store)/rider/[token]',
     '/(public)/maintenance',
     '/(public)/credits',
     '/(public)/privacy',

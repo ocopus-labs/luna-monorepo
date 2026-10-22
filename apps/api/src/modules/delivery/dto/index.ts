@@ -16,3 +16,4 @@ export {
   DeliveryCheckDto,
 } from './delivery-queries.dto';
 export * from './delivery-board.dto';
+export * from './rider.dto';

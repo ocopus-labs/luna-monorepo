@@ -1,3 +1,4 @@
+import { isCustomerPhoneOtpEnabled } from 'src/lib/sms/sms-boot-check';
 import { publicStorefront } from 'src/lib/storefront';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitOrderAwaitingApproval } from 'src/lib/events/push.events';
@@ -505,6 +506,9 @@ export class OnlineOrderService {
         authEnabled: onlineConfig.authEnabled === true,
         requirePhoneVerification:
           onlineConfig.requirePhoneVerification === true,
+        // CX7: guests can verify a phone here (SMS configured), so "pay on
+        // delivery needs a verified phone" can offer it in place.
+        phoneSignIn: isCustomerPhoneOtpEnabled(),
       },
       deliveryZones,
       // CX5: distance bands and what the storefront explains (free-above

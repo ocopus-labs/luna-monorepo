@@ -23,14 +23,18 @@
     errors?: Partial<Record<keyof AddressDraft, string>>;
     /** Unused since CX3 (the field names its inputs); kept for callers. */
     idPrefix?: string;
+    /** CX7: the address sheet has its own centre-pin map; hide this one. */
+    showPin?: boolean;
   }
 
-  let { value = $bindable(), errors = {} }: Props = $props();
+  let { value = $bindable(), errors = {}, showPin = true }: Props = $props();
 </script>
 
 <div class="flex flex-col gap-4">
-  <LocationPicker value={value.pin} onChange={(at) => (value = { ...value, pin: at })} />
-  {#if errors.pin}<p class="-mt-2 text-sm text-destructive" role="alert">{errors.pin}</p>{/if}
+  {#if showPin}
+    <LocationPicker value={value.pin} onChange={(at) => (value = { ...value, pin: at })} />
+    {#if errors.pin}<p class="-mt-2 text-sm text-destructive" role="alert">{errors.pin}</p>{/if}
+  {/if}
 
   <Field.Root invalid={!!errors.line1} required>
     <Field.Label>{m.store_address_line1()}</Field.Label>

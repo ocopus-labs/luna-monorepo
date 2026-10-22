@@ -880,3 +880,94 @@ describe('the table bill on a table-QR tracker (QA P2-6)', () => {
     expect(order.tableBill).toBeNull();
   });
 });
+
+describe('CX7: the delivery tracker map (plan §6.1, §12.2)', () => {
+  const EXACT = { latitude: 18.5312345, longitude: 73.8512345 };
+  const outlet = { street: '1 FC Road', city: 'Pune', lat: 18.52, lng: 73.84 };
+  const deliveryRow = (overrides: Record<string, unknown> = {}) => ({
+    trackingToken: 'dtok',
+    status: 'in_transit',
+    ...EXACT,
+    estimatedMinutes: 20,
+    pickedUpAt: daysAgo(0.004),
+    deliveredAt: null,
+    endedAt: null,
+    updatedAt: daysAgo(0.004),
+    riderLat: 18.5255,
+    riderLng: 73.8455,
+    riderLocatedAt: new Date(NOW.getTime() - 30_000),
+    driver: { name: 'Ravi', phone: '+919811111111' },
+    ...overrides,
+  });
+  const deliveryOrder = () =>
+    orderRow({
+      orderType: 'delivery',
+      status: 'ready',
+      paymentStatus: 'pending',
+      balanceDue: 540,
+    });
+
+  it('never carries the exact guest pin: only the ~110 m drop area', async () => {
+    const { service, prisma } = setup(
+      deliveryOrder(),
+      business({ address: outlet }),
+    );
+    prisma.delivery.findFirst.mockResolvedValue(deliveryRow());
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.deliveryArea).toEqual({ lat: 18.531, lng: 73.851 });
+    const json = JSON.stringify(order);
+    expect(json).not.toContain('18.5312345');
+    expect(json).not.toContain('73.8512345');
+    expect(json).not.toContain('18.53123');
+    expect(json).not.toContain('73.85123');
+    expect(json).not.toMatch(/"latitude"|"longitude"/);
+  });
+
+  it('carries the outlet pin and the fresh rider point while on the way', async () => {
+    const { service, prisma } = setup(
+      deliveryOrder(),
+      business({ address: outlet }),
+    );
+    prisma.delivery.findFirst.mockResolvedValue(deliveryRow());
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.outlet).toEqual({ lat: 18.52, lng: 73.84 });
+    expect(order.riderLocation).toMatchObject({ lat: 18.5255, lng: 73.8455 });
+    expect(order.deliveryStatus).toBe('in_transit');
+  });
+
+  it('no outlet pin when the owner hides the map on their guest pages', async () => {
+    const { service, prisma } = setup(
+      deliveryOrder(),
+      business({
+        address: outlet,
+        settings: { storefront: { contactVisibility: { map: false } } },
+      }),
+    );
+    prisma.delivery.findFirst.mockResolvedValue(deliveryRow());
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.outlet).toBeNull();
+  });
+
+  it('no outlet pin on a counter order', async () => {
+    const { service } = setup(orderRow(), business({ address: outlet }));
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.outlet).toBeNull();
+  });
+
+  it.each([
+    ['picked up', { status: 'picked_up' }],
+    ['a stale point', { riderLocatedAt: new Date(NOW.getTime() - 3 * 60_000) }],
+    [
+      'delivered (the columns are cleared then; even a leftover is never shown)',
+      { status: 'delivered', deliveredAt: NOW, endedAt: NOW },
+    ],
+  ])('no rider point when %s', async (_, overrides) => {
+    const { service, prisma } = setup(
+      deliveryOrder(),
+      business({ address: outlet }),
+    );
+    prisma.delivery.findFirst.mockResolvedValue(deliveryRow(overrides));
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.riderLocation).toBeNull();
+  });
+});

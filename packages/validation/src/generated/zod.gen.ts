@@ -8125,9 +8125,114 @@ export const zRevenuePointDto = z.object({
     revenue: z.number()
 });
 
+export const zRiderBusinessDto = z.object({
+    logo: z.string().nullable(),
+    name: z.string(),
+    timezone: z.string()
+});
+
+export const zRiderCollectDto = z.object({
+    amount: z.string(),
+    currency: z.string()
+});
+
 export const zRiderLinkResponseDto = z.object({
     expiresAt: z.string(),
     url: z.string()
+});
+
+export const zRiderLiveLocationDto = z.object({
+    accepting: z.boolean(),
+    allowed: z.boolean(),
+    sharing: z.boolean()
+});
+
+export const zRiderLocationDto = z.object({
+    accuracy: z.number().gte(0).lte(100000).optional(),
+    lat: z.number(),
+    lng: z.number()
+});
+
+export const zRiderLocationResultDto = z.object({
+    accepted: z.boolean(),
+    reason: z.string().nullable()
+});
+
+export const zRiderOrderLineDto = z.object({
+    name: z.string(),
+    quantity: z.number()
+});
+
+export const zRiderOrderDto = z.object({
+    callNumber: z.string(),
+    collect: zRiderCollectDto.nullable(),
+    lines: z.array(zRiderOrderLineDto)
+});
+
+export const zRiderPointDto = z.object({
+    lat: z.number(),
+    lng: z.number()
+});
+
+export const zRiderDropoffDto = z.object({
+    address: z.string(),
+    location: zRiderPointDto.nullable(),
+    name: z.string().nullable(),
+    notes: z.string().nullable(),
+    phone: z.string().nullable()
+});
+
+export const zRiderPickupDto = z.object({
+    address: z.string().nullable(),
+    location: zRiderPointDto.nullable(),
+    name: z.string(),
+    phone: z.string().nullable()
+});
+
+export const zRiderStatusDto = z.object({
+    note: z.string().optional(),
+    reason: z.enum([
+        'other',
+        'refused',
+        'closed',
+        'unreachable',
+        'wrong_address'
+    ]).optional(),
+    status: z.enum([
+        'failed',
+        'picked_up',
+        'in_transit',
+        'delivered'
+    ])
+});
+
+export const zRiderWindowDto = z.object({
+    from: z.string(),
+    to: z.string()
+});
+
+export const zRiderJobDto = z.object({
+    business: zRiderBusinessDto,
+    dropoff: zRiderDropoffDto.nullable(),
+    eta: zRiderWindowDto.nullable(),
+    linkExpiresAt: z.string().nullable(),
+    liveLocation: zRiderLiveLocationDto,
+    moves: z.array(z.enum([
+        'failed',
+        'picked_up',
+        'in_transit',
+        'delivered'
+    ])),
+    next: z.enum([
+        'failed',
+        'picked_up',
+        'in_transit',
+        'delivered'
+    ]),
+    order: zRiderOrderDto,
+    pickup: zRiderPickupDto,
+    state: z.enum(['ended', 'active']),
+    status: z.string()
 });
 
 export const zRouteCategoryDto = z.object({
@@ -17521,6 +17626,34 @@ export const zPublicQrControllerResolvePath = z.object({
 });
 
 export const zPublicQrControllerResolveResponse = zShortLinkTargetDto;
+
+export const zDeliveryRiderControllerJobPath = z.object({
+    token: z.string()
+});
+
+export const zDeliveryRiderControllerJobResponse = zRiderJobDto;
+
+export const zDeliveryRiderControllerStopSharingPath = z.object({
+    token: z.string()
+});
+
+export const zDeliveryRiderControllerStopSharingResponse = zRiderLocationResultDto;
+
+export const zDeliveryRiderControllerLocationBody = zRiderLocationDto;
+
+export const zDeliveryRiderControllerLocationPath = z.object({
+    token: z.string()
+});
+
+export const zDeliveryRiderControllerLocationResponse = zRiderLocationResultDto;
+
+export const zDeliveryRiderControllerMoveBody = zRiderStatusDto;
+
+export const zDeliveryRiderControllerMovePath = z.object({
+    token: z.string()
+});
+
+export const zDeliveryRiderControllerMoveResponse = zRiderJobDto;
 
 export const zUnsubscribeControllerViewPath = z.object({
     token: z.string()

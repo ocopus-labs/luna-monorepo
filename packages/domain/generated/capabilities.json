@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 798,
+  "routeCount": 802,
   "routes": [
     {
       "method": "GET",
@@ -19637,6 +19637,130 @@
         "long": {
           "ttl": 60000,
           "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/rider/:token",
+      "routePath": "/public/rider/:token",
+      "controller": "DeliveryRiderController",
+      "handler": "job",
+      "file": "src/modules/delivery/delivery-tracking.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 10,
+          "getTracker": "ip+route-param"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 120
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/public/rider/:token/location",
+      "routePath": "/public/rider/:token/location",
+      "controller": "DeliveryRiderController",
+      "handler": "stopSharing",
+      "file": "src/modules/delivery/delivery-tracking.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 10,
+          "getTracker": "ip+route-param"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 120
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/public/rider/:token/location",
+      "routePath": "/public/rider/:token/location",
+      "controller": "DeliveryRiderController",
+      "handler": "location",
+      "file": "src/modules/delivery/delivery-tracking.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 10000,
+          "limit": 1,
+          "getTracker": "ip+route-param"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 120
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/public/rider/:token/status",
+      "routePath": "/public/rider/:token/status",
+      "controller": "DeliveryRiderController",
+      "handler": "move",
+      "file": "src/modules/delivery/delivery-tracking.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 10,
+          "getTracker": "ip+route-param"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 120
         }
       },
       "skipThrottle": false,

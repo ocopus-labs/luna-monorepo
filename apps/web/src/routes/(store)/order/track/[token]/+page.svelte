@@ -60,13 +60,13 @@
     type TrackedOrder,
   } from '@ocopus/client-core';
   import { selfReportSchema } from '@ocopus/validation';
-  import LocationPicker from '$lib/store/LocationPicker.svelte';
+  import TrackerMap from '$lib/store/TrackerMap.svelte';
   import CallStaffButton from '$lib/store/CallStaffButton.svelte';
   import { guestAnalytics } from '$lib/store/guest-analytics.svelte';
   import CallStrip from '$lib/store/CallStrip.svelte';
   import StoreSocialLinks from '$lib/store/StoreSocialLinks.svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { localizedMenuName } from '@ocopus/domain/browser';
+  import { deliverySteps, localizedMenuName, type DeliveryStepId } from '@ocopus/domain/browser';
   import { i18n } from '$lib/i18n/locale.svelte';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
@@ -275,6 +275,20 @@
     if (!order) return [];
     if (isTableQrOrder(order)) {
       return qrTrackerSteps(order).map((s) => ({ ...s, icon: QR_STEP_ICONS[s.id] }));
+    }
+    if (order.orderType === 'delivery' && order.status !== 'cancelled') {
+      const words: Record<DeliveryStepId, { label: string; icon: IconName }> = {
+        placed: { label: m.store_track_step_placed(), icon: 'order-placed' },
+        preparing: { label: m.store_track_step_cooking(), icon: 'cooking' },
+        picked_up: { label: m.store_track_step_rider_picked(), icon: 'delivery' },
+        on_the_way: { label: m.store_track_step_on_the_way(), icon: 'on-the-way' },
+        delivered: { label: m.store_track_step_delivered(), icon: 'check-circle' },
+      };
+      return deliverySteps({ orderStatus: order.status, deliveryStatus: order.deliveryStatus }).map((s) => ({
+        id: s.id,
+        state: s.state,
+        ...words[s.id],
+      }));
     }
     const flow = trackerSteps(order);
     const at = (ids: string[]) => {
@@ -610,14 +624,23 @@
     )}
   >
     {#if hasMap && order.deliveryArea}
-      <div class="relative h-[42dvh] lg:sticky lg:top-0 lg:order-1 lg:h-dvh">
-        <LocationPicker
-          value={order.deliveryArea}
-          onChange={() => {}}
-          readonly
-          class="h-[42dvh] lg:h-dvh"
-          label={m.store_track_delivery_area()}
+      <!-- CX7 (plan §6.1, U01): drop area, outlet, and the rider only while the API shares it. -->
+      <div class="relative h-[44dvh] lg:sticky lg:top-0 lg:order-1 lg:h-dvh" data-testid="tracker-map">
+        <TrackerMap
+          area={order.deliveryArea}
+          outlet={order.outlet}
+          rider={order.isTerminal ? null : order.riderLocation}
+          class="h-[44dvh] lg:h-dvh"
         />
+        {#if order.riderLocation && !order.isTerminal}
+          <p
+            class="absolute top-[max(0.75rem,env(safe-area-inset-top))] left-3 z-[600] flex items-center gap-2 rounded-full bg-background/95 px-3 py-1.5 text-sm font-medium shadow-md"
+            data-testid="rider-live"
+          >
+            <span class="size-2 rounded-full bg-success motion-safe:animate-pulse" aria-hidden="true"></span>
+            {m.store_track_rider_live()}
+          </p>
+        {/if}
       </div>
     {/if}
 
@@ -772,6 +795,34 @@
               >{/each}
           </div>
         {/if}
+        {#if order.orderType === 'delivery' && order.courier}
+          <!-- CX7 (U01): the rider, with a call button, inside the dark sheet. -->
+          <div class="mt-6 flex items-center gap-3 border-t border-background/15 pt-5 dark:border-border" data-testid="tracker-rider">
+            <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-background/10 dark:bg-background"
+              ><Icon name="on-the-way" variant="duotone" size={24} /></span
+            >
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-semibold">{order.courier.name || m.store_track_rider()}</p>
+              <p class="text-sm text-background/70 dark:text-muted-foreground">
+                {order.deliveryStatus === 'in_transit'
+                  ? m.store_track_rider_on_way()
+                  : order.deliveryStatus === 'picked_up'
+                    ? m.store_track_rider_picked_up()
+                    : m.store_track_rider_assigned()}
+              </p>
+            </div>
+            {#if order.courier.phone}
+              <Button
+                variant="secondary"
+                class="size-12 shrink-0 rounded-full p-0"
+                href={`tel:${order.courier.phone}`}
+                aria-label={m.store_track_call_rider({ name: order.courier.name || m.store_track_rider() })}
+              >
+                <Icon name="phone" size={20} />
+              </Button>
+            {/if}
+          </div>
+        {/if}
         {#if updatedAt !== null && !order.isTerminal}
           <p class="mt-5 text-xs text-background/60 tabular-nums dark:text-muted-foreground">
             {m.store_track_updated({ time: trackerClock(new Date(updatedAt).toISOString(), zone) })}
@@ -849,7 +900,7 @@
           </section>
         {/if}
 
-        {#if order.courier}
+        {#if order.courier && order.orderType !== 'delivery'}
           <section class="flex items-center gap-4 py-5" aria-label={m.store_track_rider()}>
             <span class="flex size-12 items-center justify-center rounded-full bg-muted"
               ><Icon name="on-the-way" size={24} /></span

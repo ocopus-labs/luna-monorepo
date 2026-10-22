@@ -6,6 +6,7 @@
   import StoreUnavailable from '$lib/store/StoreUnavailable.svelte';
   import SignInSheet from '$lib/store/SignInSheet.svelte';
   import AccountNoticeSheet from '$lib/store/AccountNoticeSheet.svelte';
+  import AddressSheet from '$lib/store/AddressSheet.svelte';
   import { businessPaths, provideGuestBusiness } from '$lib/store/business.svelte';
   import { provideOnlineStore } from '$lib/store/context.svelte';
   import {
@@ -50,8 +51,25 @@
 
   let online = $state(true);
 
+  // CX7: the "Deliver to" answer follows the cart's items total (minimum, free delivery).
+  let lastSubtotal: number | null = null;
+  let subtotalTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const sub = store?.cart.quote?.pricing.subtotal ?? null;
+    if (!store || sub === null || sub === lastSubtotal) return;
+    const first = lastSubtotal === null;
+    lastSubtotal = sub;
+    if (first) return;
+    clearTimeout(subtotalTimer);
+    subtotalTimer = setTimeout(() => void store.delivery.refresh(), 600);
+  });
+
   onMount(() => {
-    if (store && data.menu) store.cart.init(data.menu);
+    if (store && data.menu) {
+      store.cart.init(data.menu);
+      // CX7: the guest's saved delivery spot here (the chip, cart, checkout).
+      store.delivery.init();
+    }
     // The guest's session, for the header's account button on every
     // business page (CX3), whether or not the business takes orders online.
     if (!customer.resolved) void loadCustomer();
@@ -120,4 +138,8 @@
     googleAvailable={true}
   />
   <AccountNoticeSheet />
+  {#if store && store.config.orderTypes.includes('delivery')}
+    <!-- CX7: "Deliver to" for the ordering page, the cart and checkout. -->
+    <AddressSheet outlet={store.config.storefront.contact.map ?? null} />
+  {/if}
 {/if}

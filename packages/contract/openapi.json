@@ -30915,6 +30915,162 @@
         ],
         "type": "object"
       },
+      "RiderBusinessDto": {
+        "properties": {
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "logo",
+          "timezone"
+        ],
+        "type": "object"
+      },
+      "RiderCollectDto": {
+        "properties": {
+          "amount": {
+            "description": "Decimal string, 2 dp.",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "RiderDropoffDto": {
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "location": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiderPointDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "address",
+          "location",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "RiderJobDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/RiderBusinessDto"
+          },
+          "dropoff": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiderDropoffDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "eta": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiderWindowDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "linkExpiresAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "liveLocation": {
+            "$ref": "#/components/schemas/RiderLiveLocationDto"
+          },
+          "moves": {
+            "items": {
+              "enum": [
+                "failed",
+                "picked_up",
+                "in_transit",
+                "delivered"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "next": {
+            "enum": [
+              "failed",
+              "picked_up",
+              "in_transit",
+              "delivered"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "order": {
+            "$ref": "#/components/schemas/RiderOrderDto"
+          },
+          "pickup": {
+            "$ref": "#/components/schemas/RiderPickupDto"
+          },
+          "state": {
+            "enum": [
+              "ended",
+              "active"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "status",
+          "moves",
+          "next",
+          "linkExpiresAt",
+          "eta",
+          "order",
+          "pickup",
+          "dropoff",
+          "liveLocation",
+          "business"
+        ],
+        "type": "object"
+      },
       "RiderLinkResponseDto": {
         "properties": {
           "expiresAt": {
@@ -30928,6 +31084,200 @@
         "required": [
           "url",
           "expiresAt"
+        ],
+        "type": "object"
+      },
+      "RiderLiveLocationDto": {
+        "properties": {
+          "accepting": {
+            "type": "boolean"
+          },
+          "allowed": {
+            "type": "boolean"
+          },
+          "sharing": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allowed",
+          "accepting",
+          "sharing"
+        ],
+        "type": "object"
+      },
+      "RiderLocationDto": {
+        "properties": {
+          "accuracy": {
+            "description": "Metres (the browser's `coords.accuracy`).",
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "type": "object"
+      },
+      "RiderLocationResultDto": {
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "`not_allowed` | `not_on_the_way` | `imprecise`, else null.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "accepted",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "RiderOrderDto": {
+        "properties": {
+          "callNumber": {
+            "type": "string"
+          },
+          "collect": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiderCollectDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RiderOrderLineDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "callNumber",
+          "lines",
+          "collect"
+        ],
+        "type": "object"
+      },
+      "RiderOrderLineDto": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "quantity"
+        ],
+        "type": "object"
+      },
+      "RiderPickupDto": {
+        "properties": {
+          "address": {
+            "nullable": true,
+            "type": "string"
+          },
+          "location": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiderPointDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "address",
+          "location",
+          "phone"
+        ],
+        "type": "object"
+      },
+      "RiderPointDto": {
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "type": "object"
+      },
+      "RiderStatusDto": {
+        "properties": {
+          "note": {
+            "description": "With `failed`: a short note (scrubbed, ≤ 200).",
+            "type": "string"
+          },
+          "reason": {
+            "description": "With `failed`: why (the board shows the words).",
+            "enum": [
+              "other",
+              "refused",
+              "closed",
+              "unreachable",
+              "wrong_address"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "Picked up, On the way, Delivered or Couldn't deliver.",
+            "enum": [
+              "failed",
+              "picked_up",
+              "in_transit",
+              "delivered"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "RiderWindowDto": {
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
         ],
         "type": "object"
       },
@@ -71844,6 +72194,145 @@
         },
         "tags": [
           "PublicQr"
+        ]
+      }
+    },
+    "/api/v1/public/rider/{token}": {
+      "get": {
+        "operationId": "DeliveryRiderController_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderJobDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "DeliveryRider"
+        ]
+      }
+    },
+    "/api/v1/public/rider/{token}/location": {
+      "delete": {
+        "operationId": "DeliveryRiderController_stopSharing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderLocationResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "DeliveryRider"
+        ]
+      },
+      "post": {
+        "operationId": "DeliveryRiderController_location",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderLocationDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderLocationResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "At most one point per 10 s per link (the page sends every 15 s).",
+        "tags": [
+          "DeliveryRider"
+        ]
+      }
+    },
+    "/api/v1/public/rider/{token}/status": {
+      "post": {
+        "operationId": "DeliveryRiderController_move",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderStatusDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderJobDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "DeliveryRider"
         ]
       }
     },

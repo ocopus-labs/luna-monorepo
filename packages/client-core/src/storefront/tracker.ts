@@ -219,6 +219,13 @@ export function statusHeadline(order: TrackedOrder): string {
     if (order.expired) return m.store_track_expired();
     return order.cancelledBy === 'customer' ? m.store_track_you_cancelled() : m.store_track_cancelled();
   }
+  // CX7 (plan §6.1): once the rider has it, the delivery's own status leads.
+  if (order.orderType === 'delivery') {
+    if (order.deliveryStatus === 'delivered') return m.store_track_delivered();
+    if (order.deliveryStatus === 'in_transit') return m.store_track_on_way_to_you();
+    if (order.deliveryStatus === 'picked_up') return m.store_track_rider_has_it();
+    if (order.deliveryStatus === 'failed') return m.store_track_delivery_failed();
+  }
   switch (order.status) {
     case 'pending_approval':
       return m.store_track_waiting_restaurant();
@@ -262,6 +269,8 @@ export function statusDetail(order: TrackedOrder): string {
     return m.store_track_declined_detail();
   }
   if (order.status === 'pending_approval') return m.store_track_confirm_soon();
+  if (order.orderType === 'delivery' && order.deliveryStatus === 'delivered') return m.store_track_delivered_detail();
+  if (order.orderType === 'delivery' && order.deliveryStatus === 'failed') return m.store_track_delivery_failed_detail();
   const zone = order.business?.timezone;
   // QA P2-5: ready or closed with money still due: say where to pay.
   if (

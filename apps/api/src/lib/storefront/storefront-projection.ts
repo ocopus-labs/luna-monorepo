@@ -2,6 +2,8 @@ import {
   deriveAccentTokens,
   projectStorefront,
   projectStorefrontTheme,
+  resolveStorefrontSettings,
+  storefrontMapPoint,
   type AccentTokens,
   type BusinessPalette,
   type PublicStorefront,
@@ -77,4 +79,21 @@ export function themeOnlyStorefront(
   business: StorefrontBusinessSource,
 ): Pick<PublicStorefront, 'theme' | 'languages'> {
   return projectStorefrontTheme(business, memoAccentTokens);
+}
+
+/**
+ * The outlet's map pin as guests may see it (CX7, the tracker map): only
+ * when the owner shows the map on their guest pages (Settings › Guest
+ * pages › contact; on by default), else null. The same point the business
+ * page's map shows, never more.
+ */
+export function publicOutletPin(business: {
+  address?: unknown;
+  settings?: unknown;
+}): { lat: number; lng: number } | null {
+  const settings = (business.settings ?? {}) as { storefront?: unknown };
+  if (!resolveStorefrontSettings(settings.storefront).contactVisibility.map) {
+    return null;
+  }
+  return storefrontMapPoint(business.address);
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Button, Skeleton, cn } from '@ocopus/ui';
-  import type { StoreQuote } from '@ocopus/client-core';
+  import { Button, Icon, Skeleton, cn } from '@ocopus/ui';
+  import { freeDeliveryShortBy, type StoreQuote } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
   import { money } from './customer.svelte';
 
@@ -20,6 +20,9 @@
   }
 
   let { quote, status, error, currency, onRetry, showDelivery = false }: Props = $props();
+
+  // CX7 (plan §6.1): "Add ₹100 more for free delivery", from the quote's own threshold.
+  const freeShort = $derived(showDelivery ? freeDeliveryShortBy(quote) : null);
 </script>
 
 <section aria-labelledby="bill-title" aria-live="polite" class="flex flex-col gap-2">
@@ -51,7 +54,7 @@
         <div class="flex justify-between gap-4">
           <dt class="text-muted-foreground">{m.store_bill_delivery_fee()}</dt>
           <dd class="tabular-nums">
-            {#if quote.delivery?.feeWaived}
+            {#if quote.delivery?.feeWaived || quote.delivery?.freeAboveApplied}
               <span class="text-success">{m.store_bill_free()}</span>
             {:else if quote.delivery}
               {money(p.deliveryFee, currency)}
@@ -72,6 +75,13 @@
         <dd class="tabular-nums">{money(p.total, currency)}</dd>
       </div>
     </dl>
+    {#if freeShort !== null}
+      <!-- CX7 (plan §6.1): from the quote's own threshold. -->
+      <p class="flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-sm font-medium" data-testid="free-delivery-hint">
+        <Icon name="delivery" size={16} class="text-muted-foreground" />
+        {m.store_dlv_free_hint({ amount: money(freeShort, currency) })}
+      </p>
+    {/if}
   {:else if status === 'error'}
     <div
       class={cn('flex items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm')}

@@ -3,6 +3,7 @@ import {
   isFrontendUrl,
   marketingOrigins,
   primaryFrontendUrl,
+  riderLinkUrl,
 } from './frontend-url.util';
 
 describe('frontend-url.util', () => {
@@ -120,5 +121,26 @@ describe('frontend-url.util', () => {
       process.env.MARKETING_URL = 'https://example.in';
       expect(isFrontendUrl('https://example.in/x')).toBe(false);
     });
+  });
+});
+
+describe('riderLinkUrl (CX7)', () => {
+  const saved = { g: process.env.GUEST_ORIGIN, f: process.env.FRONTEND_URL };
+  afterEach(() => {
+    if (saved.g === undefined) delete process.env.GUEST_ORIGIN;
+    else process.env.GUEST_ORIGIN = saved.g;
+    if (saved.f === undefined) delete process.env.FRONTEND_URL;
+    else process.env.FRONTEND_URL = saved.f;
+  });
+
+  it('is the short /r/ link on the guest host', () => {
+    process.env.GUEST_ORIGIN = 'https://luna.menu';
+    expect(riderLinkUrl('tok')).toBe('https://luna.menu/r/tok');
+  });
+
+  it('is the app route on a single origin, where /r/ is a staff path', () => {
+    delete process.env.GUEST_ORIGIN;
+    process.env.FRONTEND_URL = 'https://app.example.in';
+    expect(riderLinkUrl('tok')).toBe('https://app.example.in/rider/tok');
   });
 });

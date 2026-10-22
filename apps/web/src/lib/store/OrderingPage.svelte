@@ -16,6 +16,7 @@
   import StoreMenuView from './StoreMenuView.svelte';
   import LiveOrderPill from './LiveOrderPill.svelte';
   import OrderAgainRow from './OrderAgainRow.svelte';
+  import DeliverToChip from './DeliverToChip.svelte';
   import ReorderDialog from './ReorderDialog.svelte';
   import StoreFooter from './StoreFooter.svelte';
   import StoreHead from './StoreHead.svelte';
@@ -205,6 +206,10 @@
       <p class="mb-5 text-sm text-muted-foreground">
         {config.orderTypes[0] === 'delivery' ? m.store_delivery_only() : m.store_takeaway_only()}
       </p>
+    {/if}
+    {#if cart.cart.orderType === 'delivery' && config.orderTypes.includes('delivery')}
+      <!-- CX7 (plan §6.1): where it goes, checked against the area before the cart. -->
+      <DeliverToChip class="mb-6 {config.orderTypes.length > 1 ? '-mt-3' : ''}" />
     {/if}
     {#if reorderNote}
       <Alert tone="info" class="mb-6" role="status">{reorderNote}</Alert>

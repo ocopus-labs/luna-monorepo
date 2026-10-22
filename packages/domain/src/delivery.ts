@@ -125,7 +125,7 @@ export function normalizeDriverPhone(input: string, defaultCountryCode = '91'): 
 /** Delivery events on the `/orders` business room (BE-DLV-02). */
 export const DELIVERY_UPDATED_SOCKET_EVENT = 'delivery:updated';
 
-export type DeliveryUpdateReason = 'created' | 'assigned' | 'reassigned' | 'status' | 'cancelled' | 'rider_link';
+export type DeliveryUpdateReason = 'created' | 'assigned' | 'reassigned' | 'status' | 'cancelled' | 'rider_link' | 'location';
 
 /** Payload of `delivery:updated`; no PII, the board refetches on it. */
 export interface DeliveryUpdatedPayload {
