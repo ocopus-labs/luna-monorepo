@@ -1,5 +1,6 @@
 import {
   ApiError,
+  STORAGE_KEYS,
   browserStorage,
   fetchGuestPushConfig,
   guestPushLocal,
@@ -66,7 +67,10 @@ export function pushApiAvailable(): boolean {
 }
 
 /** Wait for a registration's worker to be active (a fresh install takes a moment). */
-function whenActive(reg: ServiceWorkerRegistration, timeoutMs = 10_000): Promise<ServiceWorkerRegistration> {
+function whenActive(
+  reg: ServiceWorkerRegistration,
+  timeoutMs = 10_000,
+): Promise<ServiceWorkerRegistration> {
   if (reg.active) return Promise.resolve(reg);
   const worker = reg.installing ?? reg.waiting;
   return new Promise((resolve, reject) => {
@@ -117,7 +121,10 @@ function toJson(sub: PushSubscription): BrowserPushSubscriptionJson | null {
 }
 
 /** This browser's subscription, made with our VAPID key (asked for only when `create`). */
-async function browserSubscription(vapidKey: string, create: boolean): Promise<BrowserPushSubscriptionJson | null> {
+async function browserSubscription(
+  vapidKey: string,
+  create: boolean,
+): Promise<BrowserPushSubscriptionJson | null> {
   const reg = create ? await registration() : await findRegistration();
   if (!reg?.pushManager) return null;
   const current = await reg.pushManager.getSubscription();
@@ -131,7 +138,10 @@ async function browserSubscription(vapidKey: string, create: boolean): Promise<B
 }
 
 function deviceLabel(): string {
-  return describePushDevice({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints }).label;
+  return describePushDevice({
+    userAgent: navigator.userAgent,
+    maxTouchPoints: navigator.maxTouchPoints,
+  }).label;
 }
 
 /**
@@ -260,4 +270,32 @@ export class GuestPush {
       this.status = 'on';
     }
   }
+}
+
+/**
+ * Sign-out on a shared phone (CX10): the account's browser row goes (the
+ * session still proves it), every order this browser followed stops too
+ * (the browser's push subscription is dropped, so the push service answers
+ * 410 and the server forgets those rows on the next send), and the stored
+ * ids are cleared. Best effort: sign-out never waits on a failure here.
+ */
+export async function forgetGuestPushOnSignOut(): Promise<void> {
+  const areas = browserStorage();
+  const local = areas.local;
+  if (!local) return;
+  const prefix = `device:${STORAGE_KEYS.guestPush.name}:`;
+  const keys: string[] = [];
+  for (let i = 0; i < local.length; i++) {
+    const k = local.key(i);
+    if (k?.startsWith(prefix)) keys.push(k);
+  }
+  if (!keys.length) return;
+  const account = guestPushLocal(areas, guestPushScopeKey(null)).read();
+  if (account) await removeGuestPush(storeClient(), account.id).catch(() => undefined);
+  if (pushApiAvailable()) {
+    const reg = await findRegistration().catch(() => undefined);
+    const sub = await reg?.pushManager?.getSubscription().catch(() => null);
+    await sub?.unsubscribe().catch(() => false);
+  }
+  for (const k of keys) local.removeItem(k);
 }

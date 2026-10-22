@@ -381,11 +381,22 @@ export class GuestNotifyService {
     jobId: string,
   ): Promise<number> {
     if (!this.push.isChannelOn('webpush') || !this.queue) return 0;
+    // An account that asked to be deleted hears nothing more (as email).
+    const account = who.endCustomerId
+      ? await this.prisma.endCustomer.findUnique({
+          where: { id: who.endCustomerId },
+          select: { deletionRequestedAt: true },
+        })
+      : null;
     const or = [
       ...(who.orderId ? [{ orderId: who.orderId, restaurantId: businessId }] : []),
-      ...(who.endCustomerId ? [{ endCustomerId: who.endCustomerId }] : []),
+      ...(account && !account.deletionRequestedAt ? [{ endCustomerId: who.endCustomerId }] : []),
     ];
     if (!or.length) return 0;
+    // The tracker link holds the order's token (a credential): the job keeps
+    // the order id only and `deliver` rebuilds the link, so Redis never
+    // stores it.
+    const stored: PushContent = who.orderId ? { ...content, url: '', path: '' } : content;
     const subs = await this.prisma.guestPushSubscription.findMany({
       where: { OR: or },
       select: { id: true, addressHash: true },
@@ -397,7 +408,13 @@ export class GuestNotifyService {
       .filter((s) => (seen.has(s.addressHash) ? false : (seen.add(s.addressHash), true)))
       .map((s) => ({
         name: 'push',
-        data: { subscriptionId: s.id, businessId, event, content } satisfies GuestPushSendJob,
+        data: {
+          subscriptionId: s.id,
+          businessId,
+          event,
+          content: stored,
+          ...(who.orderId && { orderId: who.orderId }),
+        } satisfies GuestPushSendJob,
         // The event's job id (already `gn-…`) + the browser: one push each.
         opts: { jobId: `${jobId}-${s.id}`.replace(/:/g, '_') },
       }));
@@ -419,12 +436,22 @@ export class GuestNotifyService {
     if (sub.orderId && sub.restaurantId !== job.businessId) return 'skipped';
     const sender = this.push.sender('webpush');
     if (!sender.enabled) return 'skipped';
+    let content = job.content;
+    if (job.orderId) {
+      const order = await this.prisma.order.findFirst({
+        where: { id: job.orderId, restaurantId: job.businessId, deletedAt: null },
+        select: { trackingToken: true },
+      });
+      if (!order?.trackingToken) return 'skipped';
+      const url = guestTrackUrl(order.trackingToken);
+      content = { ...content, url, path: new URL(url).pathname };
+    }
     const target = GuestNotifyService.targetOf(sub);
     if (!target) {
       await this.prisma.guestPushSubscription.deleteMany({ where: { id: sub.id } });
       return 'prune';
     }
-    const outcome = await sender.send(target, job.content);
+    const outcome = await sender.send(target, content);
     switch (outcome.kind) {
       case 'sent':
         await this.prisma.guestPushSubscription.updateMany({

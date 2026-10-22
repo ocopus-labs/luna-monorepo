@@ -41,7 +41,7 @@ import { assertBusinessPubliclyUsable } from 'src/lib/common';
 import { riderLinkUrl } from 'src/lib/common/utils/frontend-url.util';
 import { scrubContactDetails } from 'src/lib/common/utils/audit-redaction.util';
 import { emitDeliveryUpdated } from 'src/lib/events/delivery.events';
-import { emitRiderLinkIssued } from 'src/lib/events/guest.events';
+import { GuestChannelsService } from 'src/modules/guest-notify';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateDriverDto, UpdateDriverDto } from './dto';
 import type {
@@ -156,6 +156,8 @@ export class DeliveryService {
   constructor(
     private prisma: PrismaService,
     @Optional() private readonly events?: EventEmitter2,
+    /** CX10: texts the rider link (flag-gated, off by default). */
+    @Optional() private readonly guestChannels?: GuestChannelsService,
   ) {}
 
   private emit(
@@ -794,8 +796,9 @@ export class DeliveryService {
     this.emit(businessId, deliveryId, row.orderId, null, 'rider_link');
     const url = riderLinkUrl(token);
     // CX10: texted to the driver only with RIDER_SMS_ENABLE + a DLT template
-    // + the business's rider SMS setting (all off by default).
-    emitRiderLinkIssued(this.events, businessId, deliveryId, url);
+    // + the business's rider SMS setting (all off by default). Handed over
+    // in memory, never awaited, never on an event.
+    this.guestChannels?.riderLinkIssued(businessId, deliveryId, url);
     return {
       url,
       expiresAt: expiresAt.toISOString(),

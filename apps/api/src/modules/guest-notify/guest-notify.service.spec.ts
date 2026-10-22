@@ -385,6 +385,26 @@ describe('push fan-out', () => {
     expect(mail.sendGuestNotice).not.toHaveBeenCalled();
   });
 
+  it('the job never stores the tracking link (a credential): only the order id', async () => {
+    const { service, queue } = makeMocks({ subs: [{ id: 's1', addressHash: 'h1' }] });
+    await service.handle(orderJob('order_accepted'), jobId);
+    const data = queue.addBulk.mock.calls[0][0][0].data;
+    expect(data.orderId).toBe(ORDER);
+    expect(data.content.url).toBe('');
+    expect(JSON.stringify(data)).not.toContain(TOKEN);
+  });
+
+  it('an account that asked to be deleted gets no push; the order link still does', async () => {
+    const { service, prisma } = makeMocks({
+      subs: [{ id: 's1', addressHash: 'h1' }],
+      endCustomer: { notifyPrefs: null, email: 'a@x.in', emailVerified: true, deletionRequestedAt: new Date() },
+    });
+    await service.handle(orderJob('order_accepted'), jobId);
+    expect(prisma.guestPushSubscription.findMany.mock.calls[0][0].where).toEqual({
+      OR: [{ orderId: ORDER, restaurantId: BIZ }],
+    });
+  });
+
   it('prefs orders.push = false → no push', async () => {
     const { service, queue } = makeMocks({
       endCustomer: {
@@ -678,6 +698,23 @@ describe('deliver()', () => {
     expect(call.where).toEqual({ id: 'sub-1' });
     expect(call.data.failureCount).toBe(0);
     expect(call.data.lastUsedAt).toBeInstanceOf(Date);
+  });
+
+  it('rebuilds the tracker link from the order id at send time (tenant-scoped)', async () => {
+    const { service, prisma, send } = makeMocks({ sub: row() });
+    await expect(
+      service.deliver(job({ orderId: ORDER, content: { ...content, url: '', path: '' } }), { made: 0, max: 3 }),
+    ).resolves.toBe('sent');
+    expect(prisma.order.findFirst.mock.calls[0][0].where).toEqual({ id: ORDER, restaurantId: BIZ, deletedAt: null });
+    const sent = send.mock.calls[0][1] as { url: string; path: string };
+    expect(sent.url).toContain(`/${TOKEN}`);
+    expect(sent.path).toContain(TOKEN);
+  });
+
+  it('an order gone since the fan-out → skipped', async () => {
+    const { service, send } = makeMocks({ sub: row(), order: null });
+    await expect(service.deliver(job({ orderId: ORDER }), { made: 0, max: 3 })).resolves.toBe('skipped');
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("'prune' deletes the row", async () => {

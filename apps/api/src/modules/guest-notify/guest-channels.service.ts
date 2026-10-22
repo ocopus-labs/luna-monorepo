@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
 import {
   GUEST_WHATSAPP_TEMPLATES,
   deliverySettingsOf,
@@ -14,10 +13,6 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { NotificationService } from 'src/modules/notification';
 import { normalizePhone } from 'src/lib/common/utils';
 import { staffLocale, type ServerLocale } from 'src/lib/i18n/locale';
-import {
-  RIDER_LINK_ISSUED_EVENT,
-  type RiderLinkIssuedEvent,
-} from 'src/lib/events';
 import {
   WhatsappProvider,
   cleanTemplateParam,
@@ -58,13 +53,15 @@ export class GuestChannelsService {
     private readonly notifications: NotificationService,
   ) {}
 
-  @OnEvent(RIDER_LINK_ISSUED_EVENT, { async: true })
-  async onRiderLink(e: RiderLinkIssuedEvent): Promise<void> {
-    try {
-      await this.sendRiderLink(e.businessId, e.deliveryId, e.url);
-    } catch (err) {
+  /**
+   * After a rider link is issued (DeliveryService calls this, never awaited):
+   * the URL is handed over in memory only. No event carries it (a socket
+   * relay must never see the token), and nothing here logs it.
+   */
+  riderLinkIssued(businessId: string, deliveryId: string, url: string): void {
+    this.sendRiderLink(businessId, deliveryId, url).catch((err: unknown) => {
       this.logger.warn(`Rider link SMS failed: ${(err as Error).message}`);
-    }
+    });
   }
 
   /**

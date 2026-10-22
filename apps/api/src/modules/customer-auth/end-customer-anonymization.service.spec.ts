@@ -55,6 +55,7 @@ const makeService = (
     menuItemReview: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     businessReview: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     deliveryFeedback: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    guestPushSubscription: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     waitlistEntry: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     // The ledger (compliance PR-4).
     dataSubjectRequest: {

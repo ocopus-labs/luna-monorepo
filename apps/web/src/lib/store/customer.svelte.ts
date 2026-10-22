@@ -174,6 +174,11 @@ export async function signInWithGoogle(returnPath: string, fallback: string): Pr
  * and the list of places stay.
  */
 export async function signOutCustomer(): Promise<void> {
+  // CX10: a shared phone must not keep showing this guest's order updates.
+  // Before the session goes (the account's row needs it); never blocks it.
+  await import('./guest-push.svelte')
+    .then((push) => push.forgetGuestPushOnSignOut())
+    .catch(() => undefined);
   try {
     await customerSignOut(guestApiBase());
   } finally {
