@@ -11231,7 +11231,6 @@
   "store_dish_sold_out": "Sold out right now.",
   "store_dlv_add_address_first": "Add your delivery address first.",
   "store_dlv_arrives": "Arrives {window}",
-  "store_dlv_arrives_if_now": "Arrives {window} if you order now",
   "store_dlv_change": "Change",
   "store_dlv_check_failed": "Couldn’t check this spot just now.",
   "store_dlv_checking": "Checking this spot…",

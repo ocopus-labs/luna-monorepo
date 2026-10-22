@@ -29,7 +29,6 @@
     toPresentedError,
     trackerClock,
     trackerPath,
-    trackerWindow,
     verifyRazorpay,
     type CheckoutAttempt,
   } from '@ocopus/client-core';
@@ -556,16 +555,6 @@
                   onPickup={config.orderTypes.includes('takeaway') ? () => cart.setOrderType('takeaway') : undefined}
                   onRetry={() => delivery.refresh()}
                 />
-                {#if cart.quote?.delivery?.eta && delivery.check?.serviceable !== false}
-                  <p class="mt-3 flex items-center gap-2 text-sm" data-testid="checkout-eta">
-                    <Icon name="time" size={16} class="text-muted-foreground" />
-                    <span>
-                      {m.store_dlv_arrives_if_now({
-                        window: trackerWindow(cart.quote.delivery.eta, config.business.timezone),
-                      })}
-                    </span>
-                  </p>
-                {/if}
                 {#if !deliverySpotComplete(spot)}
                   <p class="mt-3 text-sm text-destructive" role="alert">{m.store_dlv_finish_address()}</p>
                 {/if}

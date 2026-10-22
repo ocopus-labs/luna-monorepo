@@ -11231,7 +11231,6 @@
   "store_dish_sold_out": "सध्या संपले आहे.",
   "store_dlv_add_address_first": "आधी तुमचा डिलिव्हरीचा पत्ता जोडा.",
   "store_dlv_arrives": "{window} पर्यंत पोहोचेल",
-  "store_dlv_arrives_if_now": "आत्ता ऑर्डर केल्यास {window} पर्यंत पोहोचेल",
   "store_dlv_change": "बदला",
   "store_dlv_check_failed": "आत्ता ही जागा तपासता आली नाही.",
   "store_dlv_checking": "ही जागा तपासत आहोत…",

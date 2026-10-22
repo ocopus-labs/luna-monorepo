@@ -99,7 +99,9 @@
   // The rider's dot: added, moved (gliding) or removed as the API says.
   $effect(() => {
     const at = rider;
-    if (!map || !L || loading) return;
+    // Read `loading` first: it is what re-runs this once the map exists.
+    const ready = !loading;
+    if (!ready || !map || !L) return;
     if (!at) {
       riderMarker?.remove();
       riderMarker = undefined;

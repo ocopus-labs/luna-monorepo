@@ -85,7 +85,8 @@
   // A new centre from outside (a saved address, "Use my location"): jump there.
   $effect(() => {
     const at = center;
-    if (!map || same(known, at)) return;
+    const ready = !loading;
+    if (!ready || !map || same(known, at)) return;
     known = round(at);
     if (reduced()) map.setView(at, Math.max(map.getZoom(), 17), { animate: false });
     else map.flyTo(at, Math.max(map.getZoom(), 17), { duration: 0.2 });

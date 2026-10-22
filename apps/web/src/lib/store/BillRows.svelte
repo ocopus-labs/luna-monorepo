@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Skeleton, cn } from '@ocopus/ui';
+  import { Button, Icon, Skeleton, cn } from '@ocopus/ui';
   import { freeDeliveryShortBy, type StoreQuote } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
   import { money } from './customer.svelte';
@@ -63,11 +63,6 @@
             {/if}
           </dd>
         </div>
-        {#if freeShort !== null}
-          <p class="-mt-1 text-sm font-medium text-foreground" data-testid="free-delivery-hint">
-            {m.store_dlv_free_hint({ amount: money(freeShort, currency) })}
-          </p>
-        {/if}
       {/if}
       <div class="flex justify-between gap-4">
         <dt class="text-muted-foreground">{m.store_bill_tax()}</dt>
@@ -80,6 +75,13 @@
         <dd class="tabular-nums">{money(p.total, currency)}</dd>
       </div>
     </dl>
+    {#if freeShort !== null}
+      <!-- CX7 (plan §6.1): from the quote's own threshold. -->
+      <p class="flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-sm font-medium" data-testid="free-delivery-hint">
+        <Icon name="delivery" size={16} class="text-muted-foreground" />
+        {m.store_dlv_free_hint({ amount: money(freeShort, currency) })}
+      </p>
+    {/if}
   {:else if status === 'error'}
     <div
       class={cn('flex items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm')}

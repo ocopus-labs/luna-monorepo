@@ -274,7 +274,7 @@
 
     {#if !ended && (next || job.moves.includes('failed'))}
       <!-- The next step, always in the thumb zone. -->
-      <div class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+      <div class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div class="mx-auto flex max-w-xl flex-col gap-2">
           {#if next}
             <Button
