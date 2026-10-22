@@ -202,6 +202,8 @@ export * from './storefront/tracker';
 export * from './storefront/guest-page';
 export * from './storefront/guest-history';
 export * from './storefront/reorder';
+export * from './storefront/delivery';
+export * from './storefront/rider';
 export * from './settings/model';
 export * from './settings/api';
 export * from './settings/daily-summary';

@@ -10467,6 +10467,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/rider/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DeliveryRiderController_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/rider/{token}/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** At most one point per 10 s per link (the page sends every 15 s). */
+        post: operations["DeliveryRiderController_location"];
+        delete: operations["DeliveryRiderController_stopSharing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/rider/{token}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DeliveryRiderController_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/unsubscribe/{token}": {
         parameters: {
             query?: never;
@@ -20448,10 +20497,95 @@ export interface components {
             orders: number;
             revenue: number;
         };
+        RiderBusinessDto: {
+            logo: string | null;
+            name: string;
+            timezone: string;
+        };
+        RiderCollectDto: {
+            /** @description Decimal string, 2 dp. */
+            amount: string;
+            currency: string;
+        };
+        RiderDropoffDto: {
+            address: string;
+            location: components["schemas"]["RiderPointDto"] | null;
+            name: string | null;
+            notes: string | null;
+            phone: string | null;
+        };
+        RiderJobDto: {
+            business: components["schemas"]["RiderBusinessDto"];
+            dropoff: components["schemas"]["RiderDropoffDto"] | null;
+            eta: components["schemas"]["RiderWindowDto"] | null;
+            linkExpiresAt: string | null;
+            liveLocation: components["schemas"]["RiderLiveLocationDto"];
+            moves: ("failed" | "picked_up" | "in_transit" | "delivered")[];
+            /** @enum {string|null} */
+            next: "failed" | "picked_up" | "in_transit" | "delivered" | null;
+            order: components["schemas"]["RiderOrderDto"];
+            pickup: components["schemas"]["RiderPickupDto"];
+            /** @enum {string} */
+            state: "ended" | "active";
+            status: string;
+        };
         RiderLinkResponseDto: {
             expiresAt: string;
             /** @description Shown once: a new share rotates the token. */
             url: string;
+        };
+        RiderLiveLocationDto: {
+            accepting: boolean;
+            allowed: boolean;
+            sharing: boolean;
+        };
+        RiderLocationDto: {
+            /** @description Metres (the browser's `coords.accuracy`). */
+            accuracy?: number;
+            lat: number;
+            lng: number;
+        };
+        RiderLocationResultDto: {
+            accepted: boolean;
+            /** @description `not_allowed` | `not_on_the_way` | `imprecise`, else null. */
+            reason: string | null;
+        };
+        RiderOrderDto: {
+            callNumber: string;
+            collect: components["schemas"]["RiderCollectDto"] | null;
+            lines: components["schemas"]["RiderOrderLineDto"][];
+        };
+        RiderOrderLineDto: {
+            name: string;
+            quantity: number;
+        };
+        RiderPickupDto: {
+            address: string | null;
+            location: components["schemas"]["RiderPointDto"] | null;
+            name: string;
+            phone: string | null;
+        };
+        RiderPointDto: {
+            lat: number;
+            lng: number;
+        };
+        RiderStatusDto: {
+            /** @description With `failed`: a short note (scrubbed, ≤ 200). */
+            note?: string;
+            /**
+             * @description With `failed`: why (the board shows the words).
+             * @enum {string}
+             */
+            reason?: "other" | "refused" | "closed" | "unreachable" | "wrong_address";
+            /**
+             * @description Picked up, On the way, Delivered or Couldn't deliver.
+             * @enum {string}
+             */
+            status: "failed" | "picked_up" | "in_transit" | "delivered";
+        };
+        RiderWindowDto: {
+            from: string;
+            to: string;
         };
         RosterEntryDto: {
             businessUser: components["schemas"]["ScheduleMemberDto"];
@@ -41102,6 +41236,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShortLinkTargetDto"];
+                };
+            };
+        };
+    };
+    DeliveryRiderController_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderJobDto"];
+                };
+            };
+        };
+    };
+    DeliveryRiderController_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiderLocationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderLocationResultDto"];
+                };
+            };
+        };
+    };
+    DeliveryRiderController_stopSharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderLocationResultDto"];
+                };
+            };
+        };
+    };
+    DeliveryRiderController_move: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiderStatusDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderJobDto"];
                 };
             };
         };

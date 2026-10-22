@@ -9,6 +9,7 @@ import {
   type TableInfo,
 } from '@ocopus/client-core';
 import { CartState } from './cart-state.svelte';
+import { DeliverySpotState } from './delivery-spot.svelte';
 import { storeClient } from './customer.svelte';
 
 /**
@@ -25,6 +26,8 @@ export interface OnlineStore {
   config: StoreConfig;
   readonly menu: StoreMenu;
   readonly cart: CartState;
+  /** Where the guest wants delivery (CX7): the chip, cart and checkout share it. */
+  readonly delivery: DeliverySpotState;
 }
 
 export interface TableStore {
@@ -56,6 +59,7 @@ export function provideOnlineStore(
     defaultOrderType: config.orderTypes[0] ?? 'takeaway',
   });
   const holder = $state({ config });
+  const delivery = new DeliverySpotState(slug, cart);
   const store: OnlineStore = {
     mode: 'online',
     slug,
@@ -67,6 +71,7 @@ export function provideOnlineStore(
     },
     menu,
     cart,
+    delivery,
   };
   setContext(KEY, store);
   return store;

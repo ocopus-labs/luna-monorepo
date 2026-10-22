@@ -6,6 +6,7 @@
     Alert,
     Button,
     Field,
+    Icon,
     Input,
     RadioGroup,
     Spinner,
@@ -19,29 +20,29 @@
     browserStorage,
     checkoutOnline,
     checkoutPaymentOptions,
-    createAddress,
     createRazorpayOrder,
-    fetchAddresses,
+    deliverySpotComplete,
+    deliverySpotTitle,
     fetchTrackedOrder,
     startDodoCheckout,
     toOrderItems,
     toPresentedError,
+    trackerClock,
     trackerPath,
-    updateAddress,
+    trackerWindow,
     verifyRazorpay,
     type CheckoutAttempt,
-    type CustomerAddress,
   } from '@ocopus/client-core';
-  import { checkoutContactSchema, indianAddressSchema } from '@ocopus/validation';
+  import { checkoutContactSchema } from '@ocopus/validation';
   import { m } from '@ocopus/i18n/messages';
   import { i18n } from '$lib/i18n/locale.svelte';
   import { guestFieldError, localisePaymentOptions } from '$lib/store/field-error';
-  import AddressFields, { type AddressDraft } from '$lib/store/AddressFields.svelte';
   import BillRows from '$lib/store/BillRows.svelte';
   import CartLines from '$lib/store/CartLines.svelte';
   import GuestNotice from '$lib/store/GuestNotice.svelte';
   import { guestTrack } from '$lib/store/guest-analytics.svelte';
-  import LocationPicker from '$lib/store/LocationPicker.svelte';
+  import DeliveryCheckLine from '$lib/store/DeliveryCheckLine.svelte';
+  import PhoneVerifySheet from '$lib/store/PhoneVerifySheet.svelte';
   import SignInSheet from '$lib/store/SignInSheet.svelte';
   import StoreHeader from '$lib/store/StoreHeader.svelte';
   import { onlineStore, storeStatus } from '$lib/store/context.svelte';
@@ -56,7 +57,7 @@
    */
   const store = onlineStore();
   const config = $derived(store.config);
-  const { cart, slug } = store;
+  const { cart, slug, delivery } = store;
   const currency = $derived(config.business.currency);
   const menuHref = storePath(`/order-online/${slug}`);
   const attempts = attemptStore(browserStorage(), `online:${slug}`);
@@ -67,17 +68,7 @@
   let phone = $state('');
   let email = $state('');
   let couponInput = $state(cart.cart.couponCode ?? '');
-  let addresses = $state<CustomerAddress[]>([]);
-  let addressId = $state<string>('new');
-  let draft = $state<AddressDraft>({
-    line1: '',
-    line2: '',
-    landmark: '',
-    city: '',
-    state: '',
-    pincode: '',
-    pin: null,
-  });
+  let phoneSheetOpen = $state(false);
   let errors = $state<Record<string, string>>({});
   let placing = $state(false);
   let placeError = $state<{ title: string; body?: string } | null>(null);
@@ -89,31 +80,47 @@
   const gateRequired = $derived(config.authEnabled && customer.resolved && !customer.user);
   const phoneBlocked = $derived(config.requirePhoneVerification);
 
+  /**
+   * CX7 (plan §4.12): why "pay on delivery / pickup" is closed for this cart,
+   * from the quote (`COD_ABOVE_CAP`, `COD_NEEDS_VERIFIED_PHONE`, ...). The
+   * option stays listed, disabled, with the reason, so the guest sees what
+   * to do instead.
+   */
+  const codRefusal = $derived(cart.quote?.cod && !cart.quote.cod.available ? cart.quote.cod.reason : null);
+  const codWords = $derived.by(() => {
+    switch (codRefusal) {
+      case 'COD_ABOVE_CAP':
+        return m.store_cod_above_cap({
+          amount: money(cart.quote?.cod?.codCap ?? config.delivery?.codCap ?? 0, currency),
+        });
+      case 'COD_NEEDS_VERIFIED_PHONE':
+        return m.store_cod_needs_phone();
+      case 'COD_FIRST_ORDER_PREPAID':
+        return m.store_cod_first_order();
+      case 'COD_NOT_AVAILABLE':
+        return m.store_cod_off();
+      default:
+        return null;
+    }
+  });
   const paymentOptions = $derived<RadioOption[]>(
     localisePaymentOptions(
       checkoutPaymentOptions(config, isDelivery),
       isDelivery,
       !!config.gateways.razorpay.test,
-    ),
+    ).map((o) => (o.value === 'cash' && codWords ? { ...o, disabled: true, description: codWords } : o)),
   );
+  const payable = $derived(paymentOptions.filter((o) => !o.disabled));
   let paymentMethod = $state('');
   $effect(() => {
-    if (!paymentOptions.some((o) => o.value === paymentMethod)) {
-      paymentMethod = paymentOptions[0]?.value ?? '';
+    if (!payable.some((o) => o.value === paymentMethod)) {
+      paymentMethod = payable[0]?.value ?? '';
     }
   });
 
-  // The pin for delivery: the chosen saved address's, or the one dropped now.
-  const selectedSaved = $derived(addresses.find((a) => a.id === addressId) ?? null);
-  const pin = $derived(
-    !isDelivery
-      ? null
-      : selectedSaved
-        ? selectedSaved.lat !== null && selectedSaved.lng !== null
-          ? { lat: selectedSaved.lat, lng: selectedSaved.lng }
-          : null
-        : draft.pin,
-  );
+  // CX7: the pin and address are the "Deliver to" spot the menu and cart share.
+  const spot = $derived(delivery.spot);
+  const pin = $derived(isDelivery ? (spot?.pin ?? null) : null);
   $effect(() => {
     const at = pin;
     if (isDelivery) cart.setDeliveryLocation(at);
@@ -124,6 +131,8 @@
     if (!online) return m.store_checkout_offline_place();
     if (!config.store.isOpen) return status.closedLabel ?? m.store_checkout_closed();
     if (paymentOptions.length === 0) return m.store_checkout_no_payment();
+    // Only pay on delivery was offered, and the rules close it for this cart.
+    if (payable.length === 0 && codWords) return codWords;
     if (phoneBlocked) return m.store_checkout_phone_blocked();
     const b = blockers[0];
     if (!b) return null;
@@ -131,7 +140,13 @@
       case 'DELIVERY_OUT_OF_ZONE':
         return m.store_checkout_out_of_zone();
       case 'DELIVERY_LOCATION_REQUIRED':
-        return m.store_checkout_drop_pin();
+        return m.store_dlv_add_address_first();
+      case 'DELIVERY_CLOSED': {
+        const next = (b.details as { nextOpenAt?: unknown }).nextOpenAt;
+        return typeof next === 'string'
+          ? m.store_dlv_closed_until({ time: trackerClock(next, config.business.timezone) })
+          : m.store_dlv_closed_now();
+      }
       case 'BELOW_MINIMUM_ORDER':
         return m.store_checkout_min_short({ amount: money(Number(b.details.shortBy ?? 0), currency) });
       case 'DELIVERY_BELOW_MINIMUM':
@@ -166,25 +181,12 @@
     };
   });
 
-  // Prefill and saved addresses once signed in.
+  // Prefill once signed in (the address is the "Deliver to" spot, CX7).
   $effect(() => {
     const u = customer.user;
     if (!u) return;
     if (!name) name = u.name;
     if (!email && u.email) email = u.email;
-    fetchAddresses(storeClient())
-      .then((list) => {
-        addresses = list;
-        const def = list.find((a) => a.isDefault) ?? list[0];
-        if (def && addressId === 'new') addressId = def.id;
-      })
-      .catch(() => {
-        addresses = [];
-        placeError = {
-          title: m.store_checkout_addresses_failed(),
-          body: m.store_checkout_addresses_failed_body(),
-        };
-      });
   });
 
   /** ONL-FR-28: an attempt from this or another tab, read uncached by its order. */
@@ -217,16 +219,8 @@
     }
     let address: string | undefined;
     if (isDelivery) {
-      if (selectedSaved) {
-        address = addressText(selectedSaved);
-        if (!pin) next.pin = m.store_checkout_add_pin_here();
-      } else {
-        const a = indianAddressSchema.safeParse(draft);
-        if (!a.success)
-          for (const issue of a.error.issues) next[String(issue.path[0])] ??= guestFieldError(issue.message);
-        if (!draft.pin) next.pin = m.store_checkout_drop_pin();
-        address = addressText({ ...draft, line2: draft.line2 || null, landmark: draft.landmark || null });
-      }
+      if (!spot || !deliverySpotComplete(spot)) next.address = m.store_dlv_add_address_first();
+      else address = addressText({ ...spot, line2: spot.line2 || null, landmark: spot.landmark || null });
     }
     errors = next;
     if (Object.keys(next).length > 0 || !c.success) {
@@ -260,19 +254,6 @@
     attempts.write(attempt);
     placing = true;
     try {
-      // A signed-in customer's new delivery address is saved with its pin.
-      if (customer.user && isDelivery && !selectedSaved && draft.pin) {
-        await createAddress(storeClient(), {
-          line1: draft.line1,
-          line2: draft.line2 || undefined,
-          landmark: draft.landmark || undefined,
-          city: draft.city,
-          state: draft.state,
-          pincode: draft.pincode,
-          lat: draft.pin.lat,
-          lng: draft.pin.lng,
-        }).catch(() => undefined);
-      }
       const placed = await afterRateLimit(() =>
         // The checkout language goes on the order (i18n PR 4), not into the
         // retry key: a retry after a language switch is the same checkout.
@@ -412,6 +393,19 @@
         customer.noticeRequired = true;
         customer.noticeOpen = true;
         return;
+      case 'COD_ABOVE_CAP':
+      case 'COD_NEEDS_VERIFIED_PHONE':
+      case 'COD_FIRST_ORDER_PREPAID':
+      case 'COD_NOT_AVAILABLE':
+        // CX7: the rules changed under the guest (another phone typed, a
+        // bigger cart): re-price, and say how to pay instead.
+        cart.requestQuote(0);
+        placeError = { title: m.store_cod_pay_online_title(), body: toPresentedError(err).message };
+        return;
+      case 'DELIVERY_CLOSED':
+        cart.requestQuote(0);
+        placeError = { title: m.store_dlv_closed(), body: toPresentedError(err).message };
+        return;
       case 'PHONE_VERIFICATION_REQUIRED':
         placeError = { title: m.store_checkout_online_off(), body: m.store_checkout_contact_restaurant() };
         return;
@@ -439,12 +433,6 @@
     }
   }
 
-  async function pinSaved(at: { lat: number; lng: number }) {
-    // ONL-FR-66: a legacy address gets its pin saved back before any quote.
-    if (!selectedSaved) return;
-    await updateAddress(storeClient(), selectedSaved.id, { lat: at.lat, lng: at.lng }).catch(() => undefined);
-    addresses = addresses.map((x) => (x.id === selectedSaved!.id ? { ...x, lat: at.lat, lng: at.lng } : x));
-  }
 
   function applyCoupon() {
     cart.setCoupon(couponInput);
@@ -542,62 +530,62 @@
           </section>
 
           {#if isDelivery}
-            <section aria-labelledby="address-title" class="py-6">
+            <section aria-labelledby="address-title" class="py-6" data-testid="checkout-delivery">
               <h2 id="address-title" class="text-lg font-semibold">{m.store_checkout_deliver_to()}</h2>
-              {#if addresses.length > 0}
-                <RadioGroup
+              {#if spot}
+                <div class="mt-4 flex items-start gap-3">
+                  <span class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
+                    ><Icon name="map-point" variant="duotone" size={20} /></span
+                  >
+                  <div class="min-w-0 flex-1">
+                    <p class="font-semibold">{deliverySpotTitle(spot)}</p>
+                    <p class="text-sm text-pretty text-muted-foreground">
+                      {addressText({ ...spot, line2: spot.line2 || null, landmark: spot.landmark || null })}
+                    </p>
+                  </div>
+                  <Button variant="outline" size="sm" class="shrink-0 rounded-full" onclick={() => (delivery.sheetOpen = true)}>
+                    {m.store_dlv_change()}
+                  </Button>
+                </div>
+                <DeliveryCheckLine
                   class="mt-4"
-                  variant="card"
-                  aria-labelledby="address-title"
-                  bind:value={addressId}
-                  options={[
-                    ...addresses.map((a) => ({
-                      value: a.id,
-                      label: a.label ?? a.line1,
-                      description:
-                        a.lat === null
-                          ? m.store_checkout_address_needs_pin({ address: addressText(a) })
-                          : addressText(a),
-                    })),
-                    { value: 'new', label: m.store_checkout_new_address() },
-                  ]}
+                  check={delivery.check}
+                  status={delivery.checkStatus}
+                  {currency}
+                  timeZone={config.business.timezone}
+                  onPickup={config.orderTypes.includes('takeaway') ? () => cart.setOrderType('takeaway') : undefined}
+                  onRetry={() => delivery.refresh()}
                 />
-              {/if}
-              <div class="mt-4">
-                {#if selectedSaved && (selectedSaved.lat === null || selectedSaved.lng === null)}
-                  <p class="mb-3 text-sm text-muted-foreground">{m.store_checkout_pin_this_address()}</p>
-                  <LocationPicker value={draft.pin} onChange={(at) => (draft = { ...draft, pin: at })} />
-                {:else if !selectedSaved}
-                  <AddressFields bind:value={draft} {errors} />
+                {#if cart.quote?.delivery?.eta && delivery.check?.serviceable !== false}
+                  <p class="mt-3 flex items-center gap-2 text-sm" data-testid="checkout-eta">
+                    <Icon name="time" size={16} class="text-muted-foreground" />
+                    <span>
+                      {m.store_dlv_arrives_if_now({
+                        window: trackerWindow(cart.quote.delivery.eta, config.business.timezone),
+                      })}
+                    </span>
+                  </p>
                 {/if}
-              </div>
-              {#if selectedSaved && selectedSaved.lat === null}
+                {#if !deliverySpotComplete(spot)}
+                  <p class="mt-3 text-sm text-destructive" role="alert">{m.store_dlv_finish_address()}</p>
+                {/if}
+              {:else}
                 <Button
                   variant="outline"
-                  class="mt-3 rounded-full"
-                  disabled={!draft.pin}
-                  onclick={() => draft.pin && pinSaved(draft.pin)}
+                  class="mt-4 h-auto min-h-14 w-full justify-start gap-3 rounded-2xl border-dashed px-4 py-3 text-left"
+                  onclick={() => (delivery.sheetOpen = true)}
+                  aria-invalid={!!errors.address}
                 >
-                  {m.store_checkout_save_pin()}
+                  <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
+                    ><Icon name="map-point" variant="duotone" size={20} /></span
+                  >
+                  <span class="flex flex-col">
+                    <span class="font-semibold">{m.store_dlv_chip_add()}</span>
+                    <span class="text-sm font-normal text-muted-foreground">{m.store_dlv_chip_add_help()}</span>
+                  </span>
                 </Button>
               {/if}
-              {#if cart.quote?.delivery}
-                <p class="mt-3 text-sm text-muted-foreground">
-                  {cart.quote.delivery.estimatedMinutes
-                    ? m.store_checkout_delivering_in_eta({
-                        zone: cart.quote.delivery.zoneName ?? m.store_checkout_your_area(),
-                        minutes: cart.quote.delivery.estimatedMinutes,
-                      })
-                    : m.store_checkout_delivering_in({
-                        zone: cart.quote.delivery.zoneName ?? m.store_checkout_your_area(),
-                      })}
-                </p>
-              {/if}
-              {#if blockers.some((b) => b.code === 'DELIVERY_OUT_OF_ZONE') && config.orderTypes.includes('takeaway')}
-                <Button variant="link" class="mt-1 px-0" onclick={() => cart.setOrderType('takeaway')}>
-                  {m.store_checkout_switch_takeaway()}
-                </Button>
-              {/if}
+              {#if errors.address}<p class="mt-2 text-sm text-destructive" role="alert">{errors.address}</p>{/if}
             </section>
           {/if}
 
@@ -637,6 +625,28 @@
             <h2 id="pay-title" class="text-lg font-semibold">{m.store_checkout_payment()}</h2>
             {#if paymentOptions.length > 0}
               <RadioGroup class="mt-4" variant="card" aria-labelledby="pay-title" bind:value={paymentMethod} options={paymentOptions} />
+            {/if}
+            {#if codRefusal === 'COD_NEEDS_VERIFIED_PHONE' && isDelivery}
+              <!-- CX7: the way to pay on delivery, in place. -->
+              <div class="mt-4 flex flex-col gap-3 rounded-2xl bg-muted px-4 py-3" data-testid="cod-verify">
+                <p class="text-sm">
+                  {!customer.user
+                    ? m.store_cod_sign_in_first()
+                    : config.phoneSignIn
+                      ? m.store_cod_verify_body()
+                      : m.store_cod_verify_unavailable()}
+                </p>
+                {#if !customer.user}
+                  <Button variant="outline" size="sm" class="self-start rounded-full" onclick={() => (customer.signInOpen = true)}>
+                    {m.store_cod_sign_in()}
+                  </Button>
+                {:else if config.phoneSignIn}
+                  <Button variant="outline" size="sm" class="self-start rounded-full" onclick={() => (phoneSheetOpen = true)}>
+                    <Icon name="phone" size={16} />
+                    {m.store_cod_verify_phone()}
+                  </Button>
+                {/if}
+              </div>
             {/if}
           </section>
 
@@ -693,6 +703,15 @@
     </div>
   {/if}
 </div>
+
+<PhoneVerifySheet
+  bind:open={phoneSheetOpen}
+  initialPhone={phone}
+  onVerified={(p) => {
+    phone = p;
+    cart.requestQuote(0);
+  }}
+/>
 
 <SignInSheet
   open={gateRequired}

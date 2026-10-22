@@ -342,7 +342,14 @@ export interface StoreConfig {
   readonly estimatedPrepTime: number;
   readonly authEnabled: boolean;
   readonly requirePhoneVerification: boolean;
+  /** CX7: guests can verify a phone here (SMS is set up), so COD can offer it. */
+  readonly phoneSignIn: boolean;
   readonly hasDeliveryZones: boolean;
+  /**
+   * CX5/CX7: the owner's delivery rules the storefront explains (free-above
+   * hint, COD messages); null when delivery is off.
+   */
+  readonly delivery: StoreDeliveryRules | null;
   readonly gateways: {
     readonly stripe: {
       readonly enabled: boolean;
@@ -360,6 +367,15 @@ export interface StoreConfig {
   readonly storefront: PublicStorefront;
   /** Opening hours for the info sheet, Monday first; null when none are saved. */
   readonly hours: readonly GuestDayHours[] | null;
+}
+
+export interface StoreDeliveryRules {
+  /** Free delivery from this items amount (after coupon); null = never. */
+  readonly freeAbove: number | null;
+  /** Cash on delivery only up to this total; null = no cap. */
+  readonly codCap: number | null;
+  readonly codNeedsVerifiedPhone: boolean;
+  readonly firstOrderPrepaid: boolean;
 }
 
 export function parseStoreConfig(raw: unknown): StoreConfig {
@@ -397,7 +413,16 @@ export function parseStoreConfig(raw: unknown): StoreConfig {
     estimatedPrepTime: num(o.estimatedPrepTime, 20),
     authEnabled: bool(o.authEnabled),
     requirePhoneVerification: bool(o.requirePhoneVerification),
+    phoneSignIn: bool(o.phoneSignIn),
     hasDeliveryZones: arr(r.deliveryZones).length > 0,
+    delivery: r.delivery
+      ? {
+          freeAbove: numOrNull(obj(r.delivery).freeAbove),
+          codCap: numOrNull(obj(r.delivery).codCap),
+          codNeedsVerifiedPhone: obj(r.delivery).codNeedsVerifiedPhone !== false,
+          firstOrderPrepaid: bool(obj(r.delivery).firstOrderPrepaid),
+        }
+      : null,
     gateways: {
       stripe: {
         enabled: bool(stripe.enabled) && !!strOrNull(stripe.publishableKey),
@@ -552,9 +577,34 @@ export interface StoreQuote {
     readonly fee: number;
     readonly feeWaived: boolean;
     readonly estimatedMinutes: number | null;
+    /** CX5: the free-delivery threshold and whether this cart reached it. */
+    readonly freeAbove: number | null;
+    readonly freeAboveApplied: boolean;
+    /** CX5: when it should arrive (ISO window), from now. */
+    readonly eta: { readonly from: string; readonly to: string } | null;
+    /** Straight-line km from the outlet (one decimal), when a band priced it. */
+    readonly distanceKm: number | null;
   } | null;
+  /**
+   * CX5: whether "pay on delivery / pickup" is open for this cart, and why
+   * not (`COD_ABOVE_CAP`, `COD_NEEDS_VERIFIED_PHONE`, …). Null on an older API.
+   */
+  readonly cod: { readonly available: boolean; readonly reason: string | null; readonly codCap: number | null } | null;
   readonly blockers: readonly QuoteBlocker[];
   readonly canPlace: boolean;
+}
+
+/**
+ * "Add ₹X more for free delivery" (plan §6.1): how much more the items
+ * (after the coupon) need to reach the free-delivery threshold, or null when
+ * there is none, it's already free, or the fee is nothing anyway.
+ */
+export function freeDeliveryShortBy(quote: StoreQuote | null): number | null {
+  const d = quote?.delivery;
+  if (!quote || !d || d.freeAbove === null || d.freeAboveApplied || d.feeWaived || !(d.fee > 0)) return null;
+  const items = quote.pricing.subtotal - quote.pricing.discountAmount;
+  const short = Math.round((d.freeAbove - items) * 100) / 100;
+  return short > 0 ? short : null;
 }
 
 export function parseStorePricing(raw: unknown): QuotePricing {
@@ -598,6 +648,17 @@ export function parseStoreQuote(raw: unknown): StoreQuote {
           fee: num(d.fee),
           feeWaived: bool(d.feeWaived),
           estimatedMinutes: typeof d.estimatedMinutes === 'number' ? d.estimatedMinutes : null,
+          freeAbove: numOrNull(d.freeAbove),
+          freeAboveApplied: bool(d.freeAboveApplied),
+          eta: parseWindow({ from: d.etaFrom, to: d.etaTo }),
+          distanceKm: numOrNull(d.distanceKm),
+        }
+      : null,
+    cod: r.cod
+      ? {
+          available: obj(r.cod).available !== false,
+          reason: strOrNull(obj(r.cod).reason),
+          codCap: numOrNull(obj(r.cod).codCap),
         }
       : null,
     blockers: arr(r.blockers).map((b) => {
@@ -670,6 +731,15 @@ function parseRefund(v: unknown): TrackedRefund | null {
   return amount > 0 && startedAt ? { amount, startedAt, completed: bool(r.completed) } : null;
 }
 
+/** A `{lat, lng}` in range, else null. */
+export function parsePoint(v: unknown): { lat: number; lng: number } | null {
+  const a = v ? obj(v) : null;
+  const lat = a ? numOrNull(a.lat) : null;
+  const lng = a ? numOrNull(a.lng) : null;
+  if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+
 function parseWindow(v: unknown): { from: string; to: string } | null {
   if (!v || typeof v !== 'object') return null;
   const w = v as Json;
@@ -718,6 +788,12 @@ export interface TrackedOrder {
   readonly deliveryEstimatedMinutes: number | null;
   /** CX4: when a delivery should arrive, as a window (ISO ends), else null. */
   readonly deliveryEta: { readonly from: string; readonly to: string } | null;
+  /** CX7: the delivery's own status (`pending`, `assigned`, `picked_up`, `in_transit`, …). */
+  readonly deliveryStatus: string | null;
+  /** CX7: the outlet pin, when the owner shows their map; delivery only. */
+  readonly outlet: { readonly lat: number; readonly lng: number } | null;
+  /** CX7: the rider's shared point, only while on the way and fresh. */
+  readonly riderLocation: { readonly lat: number; readonly lng: number; readonly at: string } | null;
   /**
    * CX4: money going back once staff recorded a refund on a paid order
    * ("Refund of ₹X started"), else null. The guest never starts one.
@@ -809,6 +885,13 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
     })(),
     deliveryEstimatedMinutes: numOrNull(o.deliveryEstimatedMinutes),
     deliveryEta: parseWindow(o.deliveryEta),
+    deliveryStatus: strOrNull(o.deliveryStatus),
+    outlet: parsePoint(o.outlet),
+    riderLocation: (() => {
+      const p = parsePoint(o.riderLocation);
+      const at = o.riderLocation ? strOrNull(obj(o.riderLocation).at) : null;
+      return p && at ? { ...p, at } : null;
+    })(),
     refund: parseRefund(o.refund),
     // An empty name = the page's own "Your rider".
     courier: o.courier

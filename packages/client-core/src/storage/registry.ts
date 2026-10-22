@@ -100,6 +100,41 @@ export const STORAGE_KEYS = {
     clearOn: 'never',
     maxAgeMs: 7 * 24 * 60 * 60 * 1000,
   },
+  /**
+   * CX7: the guest's "Deliver to" spot, one per slug: the map pin and the
+   * address lines they typed (their own address, on their own device), so
+   * the menu, cart and checkout agree and a reload keeps it. Cleared on
+   * customer sign-out (a shared phone) and after 30 days.
+   */
+  storeDeliverySpot: {
+    name: 'store-delivery-spot',
+    storage: 'local',
+    scope: 'device',
+    pii: true,
+    clearOn: 'never',
+    maxAgeMs: 30 * 24 * 60 * 60 * 1000,
+  },
+  /**
+   * CX7: the rider page's unsent status moves, one per link (the first
+   * characters of the token): statuses, a fail reason and note. Sent when
+   * the network is back; a day at most.
+   */
+  riderQueue: {
+    name: 'rider-queue',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+    maxAgeMs: 24 * 60 * 60 * 1000,
+  },
+  /** CX7: the rider switched live location on for this link (this tab only). */
+  riderShare: {
+    name: 'rider-share',
+    storage: 'session',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** The QR table cart, one per slug + table, for the tab only (ONL-FR-02). */
   tableCart: {
     name: 'table-cart',

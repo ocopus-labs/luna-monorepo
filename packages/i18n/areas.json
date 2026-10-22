@@ -152,6 +152,10 @@
     "dlv": {
       "shipped": true,
       "description": "Delivery: the dispatch board, drivers, zones and distance bands (CX6)."
+    },
+    "rider": {
+      "shipped": true,
+      "description": "The rider link page (/r/<token>, CX7): the delivery job, status buttons, live location. Follows the device language."
     }
   },
   "dynamic": []

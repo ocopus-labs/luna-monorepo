@@ -6,6 +6,7 @@ import {
   createCustomerClient,
   customerSignOut,
   fetchCustomerProfile,
+  forgetDeliverySpots,
   forgetFollowedOrders,
   formatMoney,
   getCustomerSession,
@@ -178,6 +179,8 @@ export async function signOutCustomer(): Promise<void> {
   } finally {
     clearCustomerAttempts(browserStorage());
     forgetFollowedOrders(browserStorage());
+    // CX7: the "Deliver to" addresses are the person's; a shared phone forgets them.
+    forgetDeliverySpots(browserStorage());
     customer.user = null;
   }
 }

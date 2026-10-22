@@ -604,6 +604,49 @@ export async function startGoogleSignIn(
   return body.url;
 }
 
+/**
+ * CX7: send a 6-digit code to verify a phone on the signed-in account
+ * ("pay on delivery needs a verified phone"). `phoneNumber` in E.164.
+ * Refused with `CUSTOMER_PHONE_OTP_DISABLED` where SMS isn't set up.
+ */
+export async function sendCustomerPhoneCode(
+  baseUrl: string,
+  phoneNumber: string,
+  fetchImpl?: typeof fetch,
+): Promise<void> {
+  const res = await customerAuthFetch(
+    baseUrl,
+    '/phone-number/send-otp',
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phoneNumber }) },
+    fetchImpl,
+  );
+  if (!res.ok) throw toApiError(res, await res.json().catch(() => undefined));
+}
+
+/**
+ * CX7: confirm the code; the phone becomes the signed-in account's verified
+ * number (`updatePhoneNumber`), the session stays. A number already on
+ * another account is refused (`PHONE_NUMBER_EXIST`).
+ */
+export async function verifyCustomerPhone(
+  baseUrl: string,
+  phoneNumber: string,
+  code: string,
+  fetchImpl?: typeof fetch,
+): Promise<void> {
+  const res = await customerAuthFetch(
+    baseUrl,
+    '/phone-number/verify',
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ phoneNumber, code, updatePhoneNumber: true }),
+    },
+    fetchImpl,
+  );
+  if (!res.ok) throw toApiError(res, await res.json().catch(() => undefined));
+}
+
 export async function customerSignOut(baseUrl: string, fetchImpl?: typeof fetch): Promise<void> {
   await customerAuthFetch(
     baseUrl,
