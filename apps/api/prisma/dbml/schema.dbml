@@ -3372,6 +3372,10 @@ URL handed to staff. Null = no rider link.']
   feeTax Decimal [not null, default: 0, note: 'CX5 (plan §4.13): GST on `deliveryFee`, as on the order\'s pricing.']
   etaFrom DateTime [note: 'The arrival window shown to staff (set at creation, re-set at pick-up).']
   etaTo DateTime
+  resolution String [note: 'QA-5: what staff decided about a failed delivery (`pickup`: the guest
+collects it). Null = undecided (the board\'s "Needs action"), or not
+failed. Sending it again resets the row to `assigned` instead.']
+  resolvedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]

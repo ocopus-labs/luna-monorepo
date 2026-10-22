@@ -126,6 +126,12 @@ export interface SettleCloseFacts {
   readonly paidAfterKitchenDone?: boolean;
   /** The party left: its table session ended, or a new party sits there. */
   readonly partyLeft?: boolean;
+  /**
+   * QA-5: a delivery order whose rider has it (assigned, picked up, on the
+   * way) or whose failed delivery still waits for staff's decision. A
+   * settled order stays open until the delivery ends (`deliveryHoldsOrder`).
+   */
+  readonly deliveryUnderWay?: boolean;
 }
 
 const timeOf = (v: string | Date | null | undefined): number | null => {
@@ -134,8 +140,12 @@ const timeOf = (v: string | Date | null | undefined): number | null => {
   return Number.isFinite(t) ? t : null;
 };
 
-/** A settled kitchen-done order that stays open: prepaid dine-in, party still seated. */
+/**
+ * A settled kitchen-done order that stays open: prepaid dine-in, party still
+ * seated; or a delivery still under way (QA-5: delivered closes it).
+ */
 export function staysOpenWhenSettled(order: SettleCloseFacts): boolean {
+  if (order.deliveryUnderWay === true) return true;
   if (order.orderType !== 'dine_in' || !order.tableId) return false;
   if (order.partyLeft === true) return false;
   if (order.paidAfterKitchenDone !== undefined) return !order.paidAfterKitchenDone;

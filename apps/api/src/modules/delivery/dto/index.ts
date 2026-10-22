@@ -5,7 +5,7 @@ export {
   DeliveryBandInputDto,
   ReplaceDeliveryBandsDto,
 } from './create-zone.dto';
-export { AssignDeliveryDto } from './assign-delivery.dto';
+export { AssignDeliveryDto, RetryDeliveryDto } from './assign-delivery.dto';
 export { UpdateDeliveryStatusDto } from './update-delivery-status.dto';
 export { ReassignDeliveryDto } from './reassign-delivery.dto';
 export { DeliveryLocationDto } from './delivery-location.dto';

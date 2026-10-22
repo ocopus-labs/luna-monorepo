@@ -140,10 +140,13 @@ export class DeliveryRiderController {
     @Param('token') token: string,
     @Body() dto: RiderStatusDto,
   ): Promise<RiderJobDto> {
-    return this.deliveryService.riderMove(token.slice(0, 128), dto.status, {
-      code: dto.reason,
-      text: dto.note,
-    });
+    return this.deliveryService.riderMove(
+      token.slice(0, 128),
+      dto.status,
+      { code: dto.reason, text: dto.note },
+      new Date(),
+      dto.collected,
+    );
   }
 
   /** At most one point per 10 s per link (the page sends every 15 s). */

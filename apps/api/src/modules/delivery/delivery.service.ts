@@ -1,4 +1,5 @@
 import * as crypto from 'crypto';
+import { Prisma } from '@prisma/client';
 import {
   GoneException,
   Injectable,
@@ -23,7 +24,11 @@ import {
   RIDER_LOCATION_MAX_ACCURACY_M,
   canMoveDelivery,
   canRiderMove,
+  collectionMatches,
+  deliveryDispatchBlock,
+  deliveryNeedsAction,
   deliverySettingsOf,
+  isPayAtDoorMethod,
   normalizeDriverPhone,
   isTerminalDeliveryStatus,
   orderCallNumber,
@@ -34,6 +39,8 @@ import {
   storefrontAddressLine,
   storefrontMapPoint,
   type DeliveryUpdateReason,
+  type DispatchBlock,
+  type RiderCollectMethod,
   type RiderFailReason,
   type RiderTargetStatus,
 } from '@ocopus/domain';
@@ -41,7 +48,10 @@ import { assertBusinessPubliclyUsable } from 'src/lib/common';
 import { riderLinkUrl } from 'src/lib/common/utils/frontend-url.util';
 import { scrubContactDetails } from 'src/lib/common/utils/audit-redaction.util';
 import { emitDeliveryUpdated } from 'src/lib/events/delivery.events';
+import { OrderMoneyChangedEvent } from 'src/lib/events/order.events';
 import { GuestChannelsService } from 'src/modules/guest-notify';
+import { OrderService } from 'src/modules/order/order.service';
+import { PaymentService } from 'src/modules/payment/payment.service';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateDriverDto, UpdateDriverDto } from './dto';
 import type {
@@ -149,6 +159,36 @@ function endColumns(
 
 type BoardRow = Awaited<ReturnType<DeliveryService['boardRows']>>[number];
 
+/** QA-5: what a rider says they collected at the door. */
+export interface RiderCollection {
+  method: RiderCollectMethod;
+  /** Decimal string as sent; checked against the balance due. */
+  amount: string;
+  idempotencyKey: string;
+}
+
+/** The guest's checkout method on an order's contact JSON (a plain key, never sealed). */
+function orderPaymentMethod(customerInfo: unknown): string | null {
+  const m = (customerInfo as { paymentMethod?: unknown } | null)?.paymentMethod;
+  return typeof m === 'string' && m ? m : null;
+}
+
+/** QA-5: why a delivery can't go out yet, as the coded 409 the board explains. */
+function dispatchBlockError(block: DispatchBlock, balanceDue: number) {
+  return block === 'not_accepted'
+    ? new ConflictException({
+        code: 'DELIVERY_ORDER_NOT_ACCEPTED',
+        message:
+          'Accept this order first. The kitchen hasn’t seen it yet, so it can’t go out for delivery.',
+      })
+    : new ConflictException({
+        code: 'DELIVERY_AWAITING_ONLINE_PAYMENT',
+        message:
+          'The guest chose to pay online and hasn’t paid yet. Wait for the payment, or switch it to cash on delivery.',
+        details: { balanceDue: balanceDue.toFixed(2), canConvert: true },
+      });
+}
+
 @Injectable()
 export class DeliveryService {
   private readonly logger = new Logger(DeliveryService.name);
@@ -158,7 +198,70 @@ export class DeliveryService {
     @Optional() private readonly events?: EventEmitter2,
     /** CX10: texts the rider link (flag-gated, off by default). */
     @Optional() private readonly guestChannels?: GuestChannelsService,
+    /** QA-5: picked up = kitchen done, delivered closes the order. */
+    @Optional() private readonly orders?: OrderService,
+    /** QA-5: the rider's collection becomes a real payment. */
+    @Optional() private readonly payments?: PaymentService,
   ) {}
+
+  /**
+   * QA-5: the order follows its delivery (best effort, after the delivery
+   * commits; a failure is logged and the settled-order sweep or staff close
+   * it). Picked up = kitchen done: every live line served, off the KDS;
+   * a prepaid order stays open while the rider has it. Delivered = closed
+   * when settled, else kitchen done and on the till until it is paid (its
+   * payment closes it, QA-1).
+   */
+  private async moveOrderWithDelivery(
+    businessId: string,
+    orderId: string,
+    move: 'picked_up' | 'delivered',
+    actorId: string | null,
+  ): Promise<void> {
+    if (!this.orders) return;
+    try {
+      await this.orders.updateOrderStatus(
+        businessId,
+        orderId,
+        actorId ?? '',
+        { status: move === 'picked_up' ? 'serving' : 'completed' },
+        undefined,
+        { deliveryMove: move },
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Order ${orderId} not moved after delivery ${move}: ${(err as Error).message}`,
+      );
+    }
+  }
+
+  /** QA-5: the order's dispatch facts (status, balance, checkout method). */
+  private async orderDispatchFacts(businessId: string, orderId: string) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, restaurantId: businessId },
+      select: {
+        id: true,
+        status: true,
+        balanceDue: true,
+        paymentStatus: true,
+        currency: true,
+        customerInfo: true,
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const paymentMethod = orderPaymentMethod(order.customerInfo);
+    const balanceDue = Number(order.balanceDue ?? 0);
+    return {
+      order,
+      paymentMethod,
+      balanceDue,
+      block: deliveryDispatchBlock({
+        status: order.status,
+        paymentMethod,
+        balanceDue,
+      }),
+    };
+  }
 
   private emit(
     businessId: string,
@@ -379,6 +482,7 @@ export class DeliveryService {
     orderId: string,
     driverId: string,
     actorId: string | null = null,
+    opts: { convertToCod?: boolean } = {},
   ) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, restaurantId: businessId },
@@ -389,6 +493,20 @@ export class DeliveryService {
     }
     if (order.status === 'cancelled') {
       throw new BadRequestException('This order is cancelled');
+    }
+    // QA-5 P1-1: never before the restaurant accepted it (the kitchen never
+    // saw it), never an online-pay order the guest hasn't paid unless a
+    // manager switches it to cash on delivery on purpose.
+    const paymentMethod = orderPaymentMethod(order.customerInfo);
+    const block = deliveryDispatchBlock({
+      status: order.status,
+      paymentMethod,
+      balanceDue: Number(order.balanceDue ?? 0),
+    });
+    const convertToCod =
+      block === 'awaiting_online_payment' && opts.convertToCod === true;
+    if (block && !convertToCod) {
+      throw dispatchBlockError(block, Number(order.balanceDue ?? 0));
     }
 
     const driver = await this.prisma.deliveryDriver.findFirst({
@@ -413,6 +531,53 @@ export class DeliveryService {
         where: { orderId, restaurantId: businessId },
         select: { id: true, status: true },
       });
+
+      if (convertToCod) {
+        // The guest's choice is kept (`paymentMethodChosen`); the order now
+        // reads as cash on delivery everywhere (the rider collects it, the
+        // unpaid-online sweep leaves it alone). Conditional on the method
+        // and the money read above: a payment landing meanwhile wins.
+        const raw = (order.customerInfo ?? {}) as Record<string, unknown>;
+        const converted = await tx.order.updateMany({
+          where: {
+            id: orderId,
+            restaurantId: businessId,
+            paymentStatus: { in: ['pending', 'partial'] },
+            customerInfo: {
+              path: ['paymentMethod'],
+              equals: paymentMethod ?? '',
+            },
+          },
+          data: {
+            customerInfo: {
+              ...raw,
+              paymentMethod: 'cash',
+              paymentMethodChosen: paymentMethod,
+            } as object,
+          },
+        });
+        if (converted.count !== 1) {
+          throw new ConflictException({
+            code: 'DELIVERY_ALREADY_PAID',
+            message:
+              'This order’s payment changed meanwhile. Refresh the board to see it.',
+          });
+        }
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId: actorId,
+            action: 'order.converted_to_cod',
+            resource: 'order',
+            resourceId: orderId,
+            details: {
+              from: paymentMethod,
+              to: 'cash',
+              balanceDue: Number(order.balanceDue ?? 0),
+            } as object,
+          },
+        });
+      }
 
       let id: string;
       if (!existing) {
@@ -671,6 +836,13 @@ export class DeliveryService {
         details: { from: delivery.status, to: status },
       });
     }
+    // QA-5 P1-1: the food doesn't leave for an order that can't go out
+    // (not accepted, or online payment still due). A delivery already on
+    // its way may still finish.
+    if (status === 'picked_up') {
+      const facts = await this.orderDispatchFacts(businessId, delivery.orderId);
+      if (facts.block) throw dispatchBlockError(facts.block, facts.balanceDue);
+    }
 
     const now = new Date();
     const data: Record<string, unknown> = { status };
@@ -732,9 +904,177 @@ export class DeliveryService {
     });
 
     this.logger.log(`Delivery ${deliveryId} status updated to '${status}'`);
+    if (status === 'picked_up' || status === 'delivered') {
+      await this.moveOrderWithDelivery(
+        businessId,
+        delivery.orderId,
+        status,
+        actorId,
+      );
+    }
     this.emit(businessId, deliveryId, delivery.orderId, status, 'status');
     return this.boardItem(businessId, deliveryId);
   }
+
+  // ==================== Failed delivery: staff decide (QA-5 P1-6) ====================
+
+  /** A failed delivery still waiting for staff, or the coded 409. */
+  private async undecidedFailure(businessId: string, deliveryId: string) {
+    const delivery = await this.prisma.delivery.findFirst({
+      where: { id: deliveryId, restaurantId: businessId },
+      select: {
+        id: true,
+        orderId: true,
+        status: true,
+        resolution: true,
+        failedReason: true,
+        order: { select: { status: true } },
+      },
+    });
+    if (!delivery) throw new NotFoundException('Delivery not found');
+    if (
+      !deliveryNeedsAction({
+        status: delivery.status,
+        resolution: delivery.resolution,
+        orderStatus: delivery.order.status,
+      })
+    ) {
+      throw new ConflictException({
+        code: 'DELIVERY_NOT_FAILED',
+        message:
+          'This delivery isn’t waiting for a decision any more. Refresh the board.',
+        details: { status: delivery.status },
+      });
+    }
+    return delivery;
+  }
+
+  /**
+   * Send a failed delivery again (QA-5 P1-6): back to `assigned` with a
+   * driver (claimed like an assign: one winner), its end, rider link and
+   * reason cleared (the audit row keeps the reason). The order stays held
+   * open until the new delivery ends.
+   */
+  async retryDelivery(
+    businessId: string,
+    deliveryId: string,
+    driverId: string,
+    actorId: string | null,
+  ) {
+    const delivery = await this.undecidedFailure(businessId, deliveryId);
+    const facts = await this.orderDispatchFacts(businessId, delivery.orderId);
+    if (facts.block) throw dispatchBlockError(facts.block, facts.balanceDue);
+    const driver = await this.prisma.deliveryDriver.findFirst({
+      where: { id: driverId, restaurantId: businessId, isActive: true },
+      select: { id: true },
+    });
+    if (!driver) throw new NotFoundException('Driver not found or inactive');
+
+    await this.prisma.$transaction(async (tx) => {
+      await DeliveryService.claimDriver(tx, businessId, driverId);
+      const moved = await tx.delivery.updateMany({
+        where: {
+          id: deliveryId,
+          restaurantId: businessId,
+          status: 'failed',
+          resolution: null,
+        },
+        data: {
+          status: 'assigned',
+          driverId,
+          assignedAt: new Date(),
+          pickedUpAt: null,
+          deliveredAt: null,
+          endedAt: null,
+          failedReason: null,
+          etaFrom: null,
+          etaTo: null,
+          riderToken: null,
+          riderTokenExpiresAt: null,
+          riderLat: null,
+          riderLng: null,
+          riderLocatedAt: null,
+        },
+      });
+      if (moved.count !== 1) {
+        throw new ConflictException({
+          code: 'DELIVERY_NOT_FAILED',
+          message:
+            'This delivery changed meanwhile. Refresh the board to see its current state.',
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId: actorId,
+          action: 'delivery.sent_again',
+          resource: 'delivery',
+          resourceId: deliveryId,
+          details: {
+            orderId: delivery.orderId,
+            driverId,
+            ...(delivery.failedReason && {
+              previousReason: delivery.failedReason,
+            }),
+          } as object,
+        },
+      });
+    });
+    this.emit(businessId, deliveryId, delivery.orderId, 'assigned', 'assigned');
+    return this.boardItem(businessId, deliveryId);
+  }
+
+  /**
+   * The guest collects a failed delivery from the restaurant instead (QA-5
+   * P1-6). The delivery stays `failed` with the resolution `pickup`, so it
+   * leaves "Needs action" and no longer holds the order: a paid kitchen-done
+   * order closes like a prepaid takeaway, an unpaid one waits on the till
+   * and closes on its payment. The bill isn't changed (a fee refund, if
+   * any, is a normal refund).
+   */
+  async switchToPickup(
+    businessId: string,
+    deliveryId: string,
+    actorId: string | null,
+  ) {
+    const delivery = await this.undecidedFailure(businessId, deliveryId);
+    await this.prisma.$transaction(async (tx) => {
+      const res = await tx.delivery.updateMany({
+        where: {
+          id: deliveryId,
+          restaurantId: businessId,
+          status: 'failed',
+          resolution: null,
+        },
+        data: { resolution: 'pickup', resolvedAt: new Date() },
+      });
+      if (res.count !== 1) {
+        throw new ConflictException({
+          code: 'DELIVERY_NOT_FAILED',
+          message:
+            'This delivery changed meanwhile. Refresh the board to see its current state.',
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId: actorId,
+          action: 'delivery.switched_to_pickup',
+          resource: 'delivery',
+          resourceId: deliveryId,
+          details: { orderId: delivery.orderId } as object,
+        },
+      });
+    });
+    // A settled kitchen-done order is no longer held: close it now (the
+    // settled-order sweep would within a minute). Never throws.
+    await this.orders?.closeWhenSettled(
+      new OrderMoneyChangedEvent(businessId, delivery.orderId, 'settlement'),
+    );
+    this.emit(businessId, deliveryId, delivery.orderId, 'failed', 'status');
+    return this.boardItem(businessId, deliveryId);
+  }
+
 
   // ==================== Rider link (plan §4.9) ====================
 
@@ -760,6 +1100,9 @@ export class DeliveryService {
       select: { id: true, orderId: true },
     });
     if (!row) throw new NotFoundException('Delivery not found');
+    // QA-5 P1-1: no rider link for an order that can't go out yet.
+    const facts = await this.orderDispatchFacts(businessId, row.orderId);
+    if (facts.block) throw dispatchBlockError(facts.block, facts.balanceDue);
     const issued = await this.prisma.$transaction(async (tx) => {
       const res = await tx.delivery.updateMany({
         where: {
@@ -906,9 +1249,14 @@ export class DeliveryService {
         balanceDue: true,
         currency: true,
         items: true,
+        customerInfo: true,
       },
     });
     const ended = isTerminalDeliveryStatus(row.status);
+    // QA-5 P1-1: a rider is only ever told to collect an order paid at the
+    // door (cash / card on delivery, or one staff switched to COD), never
+    // money the guest chose to pay online.
+    const payAtDoor = isPayAtDoorMethod(orderPaymentMethod(order?.customerInfo));
     const rules = DeliveryService.deliveryRules(business.settings);
     const contact = (business.contact ?? {}) as Record<string, unknown>;
     const due = Number(order?.balanceDue ?? 0);
@@ -943,7 +1291,7 @@ export class DeliveryService {
         ),
         lines,
         collect:
-          !ended && unpaid && due > 0
+          !ended && unpaid && payAtDoor && due > 0
             ? {
                 amount: due.toFixed(2),
                 currency: order?.currency || business.currency || 'INR',
@@ -999,9 +1347,39 @@ export class DeliveryService {
     status: string,
     reason?: { code?: RiderFailReason; text?: string },
     now: Date = new Date(),
+    /** QA-5: "Collected ₹X — Cash / UPI", with `delivered` only. */
+    collected?: RiderCollection,
   ): Promise<RiderJob> {
     const { row, tokenHash } = await this.riderDelivery(token, now);
-    if (riderMoveSettled(row.status, status)) return this.riderJob(token, now);
+    if (collected && status !== 'delivered') {
+      throw new BadRequestException(
+        'A collection is recorded only with Delivered.',
+      );
+    }
+    if (status === 'delivered') {
+      // Before the move: no payment for a delivery that can't be delivered
+      // (moved meanwhile), and a resend after a lost answer replays.
+      if (row.status !== 'delivered' && !canRiderMove(row.status, status)) {
+        throw new ConflictException({
+          code: 'DELIVERY_INVALID_TRANSITION',
+          message: `This delivery can’t move from ${row.status.replace('_', ' ')} to delivered.`,
+          details: { from: row.status, to: status },
+        });
+      }
+      await this.collectAtDoor(row, collected);
+    }
+    if (riderMoveSettled(row.status, status)) {
+      // A resend of Delivered (lost answer): the order close is idempotent.
+      if (status === 'delivered' && row.status === 'delivered') {
+        await this.moveOrderWithDelivery(
+          row.restaurantId,
+          row.orderId,
+          'delivered',
+          null,
+        );
+      }
+      return this.riderJob(token, now);
+    }
     if (!canRiderMove(row.status, status)) {
       throw new ConflictException({
         code: 'DELIVERY_INVALID_TRANSITION',
@@ -1030,6 +1408,103 @@ export class DeliveryService {
       },
     );
     return this.riderJob(token, now);
+  }
+
+  /**
+   * QA-5 P0-1: the money a rider took at the door, as a real payment
+   * (`PaymentService.recordDeliveryCollection`: re-validated under the
+   * order lock, invoiced when it settles the bill, cash into the drawer or
+   * late cash, UPI to verify). The rules, all on the server's figures:
+   * - a resend of a collection already recorded replays it (idempotent per
+   *   collection key, never a second payment);
+   * - a cash-on-delivery order with money due can't be marked delivered
+   *   without one (`DELIVERY_COLLECTION_REQUIRED`, the amount in details);
+   * - the amount must be the balance due exactly: no partial or extra
+   *   collection on the link (`DELIVERY_COLLECTION_MISMATCH`), the till
+   *   settles any difference;
+   * - nothing to collect any more (paid meanwhile) is `DELIVERY_ALREADY_PAID`;
+   * - an online-pay order is never collected by a rider.
+   * A delivery already delivered (by staff, within the link's grace) may
+   * still record what the rider collected.
+   */
+  private async collectAtDoor(
+    row: { id: string; restaurantId: string; orderId: string; driverId: string | null; status: string },
+    collected: RiderCollection | undefined,
+  ): Promise<void> {
+    const order = await this.prisma.order.findFirst({
+      where: { id: row.orderId, restaurantId: row.restaurantId },
+      select: {
+        status: true,
+        balanceDue: true,
+        paymentStatus: true,
+        currency: true,
+        customerInfo: true,
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const currency = order.currency || 'INR';
+    if (collected) {
+      if (!this.payments) {
+        throw new Error('Payments are not wired into DeliveryService');
+      }
+      const recorded = await this.payments.findDeliveryCollection(
+        row.restaurantId,
+        row.id,
+        collected.idempotencyKey,
+      );
+      if (recorded) {
+        // The same request again replays; another body with this key 409s.
+        await this.payments.recordDeliveryCollection(row.restaurantId, {
+          orderId: row.orderId,
+          deliveryId: row.id,
+          driverId: row.driverId,
+          method: collected.method,
+          amount: Number(collected.amount),
+          idempotencyKey: collected.idempotencyKey,
+        });
+        return;
+      }
+    }
+    const due = Number(order.balanceDue ?? 0);
+    const unpaid = ['pending', 'partial'].includes(order.paymentStatus);
+    const owed = unpaid && due > 0.004 && order.status !== 'cancelled';
+    const payAtDoor = isPayAtDoorMethod(orderPaymentMethod(order.customerInfo));
+    if (!collected) {
+      if (owed && payAtDoor && row.status !== 'delivered') {
+        throw new ConflictException({
+          code: 'DELIVERY_COLLECTION_REQUIRED',
+          message: `Record the ${currency} ${due.toFixed(2)} you collected before marking it delivered.`,
+          details: { amount: due.toFixed(2), currency },
+        });
+      }
+      return;
+    }
+    if (!payAtDoor) {
+      throw dispatchBlockError('awaiting_online_payment', due);
+    }
+    if (!owed) {
+      throw new ConflictException({
+        code: 'DELIVERY_ALREADY_PAID',
+        message:
+          'This order is already paid. There is nothing to collect: mark it delivered.',
+      });
+    }
+    const amount = Number(collected.amount);
+    if (!collectionMatches(amount, due)) {
+      throw new ConflictException({
+        code: 'DELIVERY_COLLECTION_MISMATCH',
+        message: `The bill is ${currency} ${due.toFixed(2)}. Record exactly that, or ask the restaurant to settle the difference.`,
+        details: { expected: due.toFixed(2), currency },
+      });
+    }
+    await this.payments!.recordDeliveryCollection(row.restaurantId, {
+      orderId: row.orderId,
+      deliveryId: row.id,
+      driverId: row.driverId,
+      method: collected.method,
+      amount: due,
+      idempotencyKey: collected.idempotencyKey,
+    });
   }
 
   /**
@@ -1097,7 +1572,46 @@ export class DeliveryService {
 
   // ==================== Board (BE-DLV-12) ====================
 
-  private boardRows(
+  private async boardRows(
+    businessId: string,
+    where: Record<string, unknown>,
+    take?: number,
+  ) {
+    const rows = await this.boardQuery(businessId, where, take);
+    const methods = await this.orderPaymentMethods(
+      businessId,
+      rows.map((r) => r.orderId),
+    );
+    return rows.map((r) => ({
+      ...r,
+      paymentMethod: methods.get(r.orderId) ?? null,
+    }));
+  }
+
+  /**
+   * QA-5: the guest's checkout method of each order, read as the one plain
+   * JSON key (`customer_info->>'paymentMethod'`) so the board never loads the
+   * guest's contact JSON. Tenant-scoped.
+   */
+  private async orderPaymentMethods(
+    businessId: string,
+    orderIds: string[],
+  ): Promise<Map<string, string>> {
+    const ids = [...new Set(orderIds)];
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; paymentMethod: string | null }>
+    >(
+      Prisma.sql`SELECT id, customer_info->>'paymentMethod' AS "paymentMethod" FROM orders WHERE restaurant_id = ${businessId} AND id IN (${Prisma.join(ids)})`,
+    );
+    return new Map(
+      rows
+        .filter((r) => typeof r.paymentMethod === 'string' && r.paymentMethod)
+        .map((r) => [r.id, r.paymentMethod as string]),
+    );
+  }
+
+  private boardQuery(
     businessId: string,
     where: Record<string, unknown>,
     take?: number,
@@ -1131,6 +1645,7 @@ export class DeliveryService {
         riderLat: true,
         riderLng: true,
         riderLocatedAt: true,
+        resolution: true,
         order: {
           select: {
             id: true,
@@ -1155,9 +1670,14 @@ export class DeliveryService {
   }
 
   /** One board row as the typed DTO: guest contact opened for staff. */
-  static toBoardItem(row: BoardRow, now: Date): DeliveryBoardItemDto {
+  static toBoardItem(
+    row: Omit<BoardRow, 'paymentMethod'> & { paymentMethod?: string | null },
+    now: Date,
+  ): DeliveryBoardItemDto {
     const trackingExpiry = trackingExpiresAt(row);
     const linkExpiry = row.riderTokenExpiresAt;
+    const paymentMethod = row.paymentMethod ?? null;
+    const balanceDue = Number(row.order.balanceDue ?? 0);
     return {
       id: row.id,
       orderId: row.orderId,
@@ -1170,7 +1690,8 @@ export class DeliveryService {
         orderType: row.order.orderType,
         paymentStatus: row.order.paymentStatus,
         // Cash to collect on delivery (the rider's "Collect ₹540").
-        balanceDue: Number(row.order.balanceDue ?? 0).toFixed(2),
+        balanceDue: balanceDue.toFixed(2),
+        paymentMethod,
         createdAt: row.order.createdAt.toISOString(),
       },
       customerName: row.customerName ?? null,
@@ -1218,6 +1739,20 @@ export class DeliveryService {
               at: row.riderLocatedAt.toISOString(),
             }
           : null,
+      resolution: row.resolution ?? null,
+      needsAction: deliveryNeedsAction({
+        status: row.status,
+        resolution: row.resolution,
+        orderStatus: row.order.status,
+      }),
+      // Only while it hasn't left: a delivery on its way may still finish.
+      dispatchBlock: ['pending', 'assigned', 'failed'].includes(row.status)
+        ? deliveryDispatchBlock({
+            status: row.order.status,
+            paymentMethod,
+            balanceDue,
+          })
+        : null,
     };
   }
 
@@ -1239,9 +1774,16 @@ export class DeliveryService {
     now: Date = new Date(),
   ): Promise<DeliveryBoardResponseDto> {
     const since = new Date(now.getTime() - DELIVERY_RECENT_HOURS * 3_600_000);
+    // QA-5 P1-6: a failed delivery waiting for staff stays with the open
+    // ones (whatever its age) until someone decides; never in "Done".
+    const undecided = {
+      status: 'failed',
+      resolution: null,
+      order: { status: { not: 'cancelled' } },
+    };
     const [active, recent] = await Promise.all([
       this.boardRows(businessId, {
-        status: { in: [...ACTIVE_DELIVERY_STATUSES] },
+        OR: [{ status: { in: [...ACTIVE_DELIVERY_STATUSES] } }, undecided],
       }),
       this.boardRows(
         businessId,
@@ -1251,6 +1793,7 @@ export class DeliveryService {
             { endedAt: { gte: since } },
             { endedAt: null, updatedAt: { gte: since } },
           ],
+          NOT: undecided,
         },
         RECENT_LIMIT,
       ),

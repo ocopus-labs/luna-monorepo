@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import {
   IsIn,
   IsLatitude,
@@ -5,14 +6,18 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import {
   DELIVERY_LIMITS,
+  RIDER_COLLECT_METHODS,
   RIDER_FAIL_REASONS,
   RIDER_TARGET_STATUSES,
+  type RiderCollectMethod,
   type RiderFailReason,
   type RiderTargetStatus,
 } from '@ocopus/domain';
@@ -21,6 +26,27 @@ import {
  * The rider link's bodies and answers (`public/rider/:token`, CX7, plan
  * §4.9–§4.10, §12.2).
  */
+
+/**
+ * QA-5: "Collected ₹X — Cash / UPI", sent with `delivered`. The amount is
+ * checked against the order's balance due on the server (never trusted);
+ * the key makes a resend from the rider page's offline queue a replay.
+ */
+export class RiderCollectedDto {
+  @IsString()
+  @IsIn(RIDER_COLLECT_METHODS)
+  method: RiderCollectMethod;
+
+  /** Decimal string, ≤ 2 dp (the page pre-fills the balance due). */
+  @IsString()
+  @Matches(DELIVERY_LIMITS.moneyPattern)
+  amount: string;
+
+  /** One per collection, minted by the rider page (UUID). */
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{8,64}$/)
+  idempotencyKey: string;
+}
 
 export class RiderStatusDto {
   /** Picked up, On the way, Delivered or Couldn't deliver. */
@@ -39,6 +65,12 @@ export class RiderStatusDto {
   @IsString()
   @MaxLength(DELIVERY_LIMITS.reasonMax)
   note?: string;
+
+  /** With `delivered` on a cash-on-delivery order: what was collected. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RiderCollectedDto)
+  collected?: RiderCollectedDto;
 }
 
 export class RiderLocationDto {

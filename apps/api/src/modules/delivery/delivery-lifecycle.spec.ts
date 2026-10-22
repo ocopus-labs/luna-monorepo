@@ -124,6 +124,8 @@ function world(seed: { deliveries?: Row[]; drivers?: Row[]; orders?: Row[] }) {
         return Promise.resolve({ count: rows.length });
       }),
     },
+    // QA-5: the board's checkout-method read (none on these orders).
+    $queryRaw: jest.fn(() => Promise.resolve([])),
     $transaction: jest.fn(async (cb: (tx: any) => Promise<unknown>) => {
       const snap = JSON.stringify(db);
       try {

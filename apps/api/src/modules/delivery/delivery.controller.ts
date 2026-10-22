@@ -18,6 +18,7 @@ import {
   UpdateDriverDto,
   CreateZoneDto,
   AssignDeliveryDto,
+  RetryDeliveryDto,
   UpdateDeliveryStatusDto,
   ReassignDeliveryDto,
   ReplaceDeliveryBandsDto,
@@ -156,8 +157,43 @@ export class DeliveryController {
       dto.orderId,
       dto.driverId,
       session?.user?.id ?? null,
+      { convertToCod: dto.convertToCod === true },
     );
     return { message: 'Delivery assigned successfully', delivery };
+  }
+
+  /** QA-5 P1-6: send a failed delivery again with a driver. */
+  @Post(':id/retry')
+  @BusinessRoles(...MANAGER_UP)
+  async retryDelivery(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() dto: RetryDeliveryDto,
+    @Session() session: UserSession,
+  ) {
+    const delivery = await this.deliveryService.retryDelivery(
+      businessId,
+      id,
+      dto.driverId,
+      session?.user?.id ?? null,
+    );
+    return { message: 'Delivery sent again', delivery };
+  }
+
+  /** QA-5 P1-6: the guest collects a failed delivery from the restaurant. */
+  @Post(':id/pickup')
+  @BusinessRoles(...MANAGER_UP)
+  async switchToPickup(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Session() session: UserSession,
+  ) {
+    const delivery = await this.deliveryService.switchToPickup(
+      businessId,
+      id,
+      session?.user?.id ?? null,
+    );
+    return { message: 'Switched to pickup', delivery };
   }
 
   /** BE-DLV-03: another driver for an assigned or picked-up delivery. */

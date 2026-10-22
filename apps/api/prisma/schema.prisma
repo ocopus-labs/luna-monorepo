@@ -4340,6 +4340,11 @@ model Delivery {
   /// The arrival window shown to staff (set at creation, re-set at pick-up).
   etaFrom          DateTime? @map("eta_from")
   etaTo            DateTime? @map("eta_to")
+  /// QA-5: what staff decided about a failed delivery (`pickup`: the guest
+  /// collects it). Null = undecided (the board's "Needs action"), or not
+  /// failed. Sending it again resets the row to `assigned` instead.
+  resolution       String?
+  resolvedAt       DateTime? @map("resolved_at")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 

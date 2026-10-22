@@ -174,6 +174,7 @@
     return Number.isFinite(t) ? t : null;
   };
   function staysOpenWhenSettled(order) {
+    if (order.deliveryUnderWay === true) return true;
     if (order.orderType !== "dine_in" || !order.tableId) return false;
     if (order.partyLeft === true) return false;
     if (order.paidAfterKitchenDone !== void 0) return !order.paidAfterKitchenDone;
