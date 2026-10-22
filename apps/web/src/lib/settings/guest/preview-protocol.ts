@@ -70,6 +70,7 @@ function menuItem(raw: unknown): MenuItem | null {
     isAvailable: r.isAvailable !== false,
     avgRating: null,
     reviewCount: 0,
+    likedPercent: null,
     groups: [],
     removals: [],
   };

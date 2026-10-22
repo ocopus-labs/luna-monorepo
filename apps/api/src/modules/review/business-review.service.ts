@@ -17,6 +17,7 @@ import {
   isReviewHideReason,
   likedPercent,
   menuNameTranslations,
+  publicReviewerName,
   ratingToThumbs,
   resolveStorefrontSettings,
   reviewEligibility,
@@ -694,7 +695,8 @@ export class BusinessReviewService {
         id: r.id,
         rating: r.rating,
         text: r.text,
-        displayName: r.displayName,
+        // Only the name the guest typed; nothing from the account (CX9).
+        displayName: publicReviewerName(r.displayName),
         createdAt: r.createdAt.toISOString(),
         edited: !!r.editedAt,
         reply:

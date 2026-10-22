@@ -494,6 +494,7 @@
             isAvailable: i.isAvailable,
             avgRating: null,
             reviewCount: 0,
+            likedPercent: null,
             groups: [],
             removals: [],
           })),

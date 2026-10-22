@@ -115,7 +115,6 @@ export class ReviewService {
           rating: true,
           comment: true,
           createdAt: true,
-          endCustomer: { select: { name: true } },
         },
       }),
       this.getAggregate(restaurantId, menuItemId),
@@ -123,12 +122,16 @@ export class ReviewService {
 
     return {
       ...aggregate,
+      // CX9 (PII follow-up L4): a public dish rating carries no name. The
+      // account's name is never read for a public page (guest notice 1.2:
+      // "Dish ratings are counted on the menu without your name"); the web
+      // shows "Verified guest". `null` keeps the field for older clients.
       reviews: rows.map((r) => ({
         id: r.id,
         rating: r.rating,
         comment: r.comment,
         createdAt: r.createdAt,
-        authorName: displayName(r.endCustomer?.name),
+        authorName: null as string | null,
       })),
     };
   }
@@ -251,7 +254,10 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-/** Show only the first name (+ last initial) to keep reviews semi-anonymous. */
+/**
+ * Staff lists only (MANAGER+, private): first name + last initial. Never
+ * used on a public page (CX9, L4).
+ */
 function displayName(name?: string | null): string {
   if (!name) return 'Customer';
   const parts = name.trim().split(/\s+/);

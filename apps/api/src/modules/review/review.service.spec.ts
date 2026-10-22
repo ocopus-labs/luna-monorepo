@@ -154,22 +154,10 @@ describe('ReviewService', () => {
   });
 
   describe('listItemReviews', () => {
-    it('shortens author names for semi-anonymity', async () => {
+    it('shows no name on a public dish rating and never reads the account (CX9, L4)', async () => {
       prisma.menuItemReview.findMany.mockResolvedValue([
-        {
-          id: 'r1',
-          rating: 5,
-          comment: 'Nice',
-          createdAt: new Date(0),
-          endCustomer: { name: 'Alice Wonderland' },
-        },
-        {
-          id: 'r2',
-          rating: 4,
-          comment: 'Good',
-          createdAt: new Date(0),
-          endCustomer: { name: null },
-        },
+        { id: 'r1', rating: 5, comment: 'Nice', createdAt: new Date(0) },
+        { id: 'r2', rating: 4, comment: 'Good', createdAt: new Date(0) },
       ]);
       prisma.menuItemReview.aggregate.mockResolvedValue({
         _avg: { rating: 4.5 },
@@ -178,8 +166,10 @@ describe('ReviewService', () => {
 
       const res = await service.listItemReviews(RESTAURANT_ID, 'item-1');
       expect(res.avgRating).toBe(4.5);
-      expect(res.reviews[0].authorName).toBe('Alice W.');
-      expect(res.reviews[1].authorName).toBe('Customer');
+      expect(res.reviews.map((r) => r.authorName)).toEqual([null, null]);
+      const args = prisma.menuItemReview.findMany.mock.calls[0][0];
+      expect(args.select.endCustomer).toBeUndefined();
+      expect(args.where).toMatchObject({ restaurantId: RESTAURANT_ID, hiddenAt: null });
     });
   });
 

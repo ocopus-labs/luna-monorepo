@@ -58,3 +58,34 @@ describe('reviews vocabulary (CX8)', () => {
     );
   });
 });
+
+describe('public reviewer names (CX9, PII L4)', () => {
+  it('shows only the name the guest typed, never one from the account', async () => {
+    const { publicReviewerName } = await import('../src');
+    expect(publicReviewerName('  Asha K. ')).toBe('Asha K.');
+    expect(publicReviewerName('')).toBeNull();
+    expect(publicReviewerName('   ')).toBeNull();
+    expect(publicReviewerName(null)).toBeNull();
+    expect(publicReviewerName(undefined)).toBeNull();
+    expect(publicReviewerName('x'.repeat(60))).toHaveLength(40);
+  });
+
+  it('suggests first name + last initial (the initials rule)', async () => {
+    const { suggestedReviewName } = await import('../src');
+    expect(suggestedReviewName('Asha Kulkarni')).toBe('Asha K.');
+    expect(suggestedReviewName('  asha  devi  kulkarni ')).toBe('asha K.');
+    expect(suggestedReviewName('Ravi')).toBe('Ravi');
+    expect(suggestedReviewName('राहुल शर्मा')).toBe('राहुल श.');
+    expect(suggestedReviewName('')).toBe('');
+    expect(suggestedReviewName(null)).toBe('');
+  });
+
+  it('shows liked % only with enough ratings', async () => {
+    const { showLikedPercent, LIKED_PERCENT_MIN_RATINGS } = await import('../src');
+    expect(LIKED_PERCENT_MIN_RATINGS).toBe(3);
+    expect(showLikedPercent(100, 1)).toBe(false);
+    expect(showLikedPercent(0, 2)).toBe(false);
+    expect(showLikedPercent(67, 3)).toBe(true);
+    expect(showLikedPercent(null, 10)).toBe(false);
+  });
+});

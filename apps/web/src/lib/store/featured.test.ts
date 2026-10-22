@@ -14,6 +14,7 @@ const dish = (id: string, over: Partial<MenuItem> = {}): MenuItem => ({
   isAvailable: true,
   avgRating: null,
   reviewCount: 0,
+  likedPercent: null,
   groups: [],
   removals: [],
   ...over,
