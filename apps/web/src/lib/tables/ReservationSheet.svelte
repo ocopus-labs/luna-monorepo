@@ -132,8 +132,12 @@
    * field starts empty and a blank keeps the stored number (and email);
    * typing a new one replaces it.
    */
-  const keptPhone = $derived(editing && !editing.phone && editing.phoneMasked ? editing.phoneMasked : null);
-  const keptEmail = $derived(editing && !editing.email && editing.emailMasked ? editing.emailMasked : null);
+  const keptPhone = $derived(
+    editing && !editing.phone && editing.phoneMasked ? editing.phoneMasked : null,
+  );
+  const keptEmail = $derived(
+    editing && !editing.email && editing.emailMasked ? editing.emailMasked : null,
+  );
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -142,10 +146,15 @@
     const phone = e164(d.phone);
     const input = {
       customerName: d.name,
-      customerPhone:
-        phone && phone !== 'invalid' ? phone : keptPhone ? undefined : null,
+      customerPhone: phone && phone !== 'invalid' ? phone : keptPhone ? undefined : null,
       customerEmail:
-        d.showEmail && d.email.trim() ? d.email : keptEmail ? undefined : d.showEmail ? d.email : null,
+        d.showEmail && d.email.trim()
+          ? d.email
+          : keptEmail
+            ? undefined
+            : d.showEmail
+              ? d.email
+              : null,
       reservationDate: d.date,
       reservationTime: d.time,
       partySize: d.party,
@@ -221,9 +230,7 @@
             />
           </div>
           {#if keptPhone}
-            <Field.Description
-              >{m.tables_res_phone_keep({ masked: keptPhone })}</Field.Description
-            >
+            <Field.Description>{m.tables_res_phone_keep({ masked: keptPhone })}</Field.Description>
           {/if}
           {#if errors.phone}<Field.Error>{errors.phone}</Field.Error>{/if}
         </Field.Root>
@@ -237,7 +244,8 @@
               aria-invalid={errors.email ? 'true' : undefined}
             />
             {#if keptEmail}
-              <Field.Description>{m.tables_res_email_keep({ masked: keptEmail })}</Field.Description>
+              <Field.Description>{m.tables_res_email_keep({ masked: keptEmail })}</Field.Description
+              >
             {/if}
             {#if errors.email}<Field.Error>{errors.email}</Field.Error>{/if}
           </Field.Root>

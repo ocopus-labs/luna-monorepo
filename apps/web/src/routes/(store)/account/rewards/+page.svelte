@@ -45,9 +45,14 @@
   });
 </script>
 
-<svelte:head><title>{m.store_acct_title({ section: m.store_acct_rewards(), name: appName })}</title></svelte:head>
+<svelte:head
+  ><title>{m.store_acct_title({ section: m.store_acct_rewards(), name: appName })}</title
+  ></svelte:head
+>
 
-<h1 class="font-heading text-3xl leading-tight font-semibold tracking-[-0.02em]">{m.store_acct_rewards()}</h1>
+<h1 class="font-heading text-3xl leading-tight font-semibold tracking-[-0.02em]">
+  {m.store_acct_rewards()}
+</h1>
 <p class="mt-2 text-[0.9375rem] leading-6 text-muted-foreground">{m.store_acct_rewards_intro()}</p>
 
 <div class="mt-6">
@@ -56,7 +61,9 @@
       {#each [0, 1] as i (i)}
         <li class="flex items-center gap-4 py-4">
           <Skeleton class="size-12 rounded-2xl" />
-          <span class="flex flex-1 flex-col gap-2"><Skeleton class="h-4 w-40" /><Skeleton class="h-3.5 w-28" /></span>
+          <span class="flex flex-1 flex-col gap-2"
+            ><Skeleton class="h-4 w-40" /><Skeleton class="h-3.5 w-28" /></span
+          >
           <Skeleton class="h-5 w-20" />
         </li>
       {/each}
@@ -64,7 +71,11 @@
   {:else if points.state === 'notice'}
     <div class="border-t border-border py-6">
       <p class="text-[0.9375rem]">{m.store_acct_rewards_notice()}</p>
-      <Button variant="outline" class="mt-4 rounded-full" onclick={() => (customer.noticeOpen = true)}>
+      <Button
+        variant="outline"
+        class="mt-4 rounded-full"
+        onclick={() => (customer.noticeOpen = true)}
+      >
         {m.store_acct_rewards_notice_action()}
       </Button>
     </div>
@@ -92,7 +103,10 @@
                 {rewardRowDetail(p)}
               </span>
             </span>
-            <span class="shrink-0 text-right font-semibold tabular-nums" data-testid="reward-points">
+            <span
+              class="shrink-0 text-right font-semibold tabular-nums"
+              data-testid="reward-points"
+            >
               {formatPoints(p.points)}
             </span>
             <Icon name="chevron-right" size={20} class="shrink-0 text-muted-foreground" />

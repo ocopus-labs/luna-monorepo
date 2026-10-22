@@ -2,7 +2,13 @@ import { mkdirSync } from 'node:fs';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { expectNoA11yViolations, settle } from './support';
 import { routeFood, storeOwner, type StoreSeed } from './store-fixtures';
-import { db, forgetGuest, placeOnlineOrder, signInGuest, type GuestAccount } from './guest-hub-fixtures';
+import {
+  db,
+  forgetGuest,
+  placeOnlineOrder,
+  signInGuest,
+  type GuestAccount,
+} from './guest-hub-fixtures';
 import { enableLoyalty, adjustPoints, enableFeature } from './loyalty-fixtures';
 import { apiSession, member, type Call } from './catalog-fixtures';
 import { sessions } from './tables-fixtures';
@@ -34,7 +40,10 @@ const API = process.env.E2E_API_URL ?? 'http://localhost:3000';
 const SHOTS = process.env.CX13_SHOTS_DIR ?? '';
 
 test.describe.configure({ mode: 'serial' });
-test.skip(!GUEST || !SINGLE, 'needs E2E_GUEST_ORIGIN and E2E_BASE_URL (a single origin on localhost)');
+test.skip(
+  !GUEST || !SINGLE,
+  'needs E2E_GUEST_ORIGIN and E2E_BASE_URL (a single origin on localhost)',
+);
 
 let apla: StoreSeed;
 let chai: StoreSeed;
@@ -90,7 +99,10 @@ async function guestWithOrders(
 }
 
 /** Signed-in browser state per guest and origin: one phone sign-in each (OTP is throttled). */
-const states = new Map<string, Awaited<ReturnType<import('@playwright/test').BrowserContext['storageState']>>>();
+const states = new Map<
+  string,
+  Awaited<ReturnType<import('@playwright/test').BrowserContext['storageState']>>
+>();
 
 async function openGuest(
   browser: Browser,
@@ -163,7 +175,9 @@ test.beforeAll(async ({ browser }) => {
   const meeraApla = await customerAt(meera, apla);
   await adjustPoints(apla.host, meeraApla, 1234, 'Welcome points');
   await db(async (c) => {
-    await c.query('update loyalty_accounts set lifetime_points = 1500 where customer_id = $1', [meeraApla]);
+    await c.query('update loyalty_accounts set lifetime_points = 1500 where customer_id = $1', [
+      meeraApla,
+    ]);
     // The welcome points expire in 30 days (adjustments carry no expiry by themselves).
     await c.query(
       "update loyalty_transactions set expires_at = now() + interval '30 days' where loyalty_account_id = (select id from loyalty_accounts where customer_id = $1)",
@@ -180,7 +194,9 @@ test.afterAll(async () => {
   for (const a of accounts) await forgetGuest(a).catch(() => undefined);
 });
 
-test('only the guest’s own accounts, from the server (two guests, three businesses)', async ({ browser }) => {
+test('only the guest’s own accounts, from the server (two guests, three businesses)', async ({
+  browser,
+}) => {
   const page = await openGuest(browser, meera, GUEST, { width: 390 });
   const mine = await loyaltyOf(page, GUEST);
   expect(mine.map((p) => p.slug).sort()).toEqual([apla.slug, chai.slug].sort());
@@ -248,14 +264,22 @@ for (const width of [390, 1280]) {
         '75',
       );
       await expect(page.getByTestId('rewards-expiring')).toContainText('1,234 pts expire on');
-      await expect(page.getByTestId('rewards-use')).toContainText('Ask for your points when you pay at Apla Adda.');
-      await expect(page.getByTestId('rewards-use')).toContainText('Points can pay up to 50% of a bill.');
+      await expect(page.getByTestId('rewards-use')).toContainText(
+        'Ask for your points when you pay at Apla Adda.',
+      );
+      await expect(page.getByTestId('rewards-use')).toContainText(
+        'Points can pay up to 50% of a bill.',
+      );
       await expect(page.getByTestId('rewards-use')).toContainText('Each point is worth ₹0.10.');
-      await expect(page.getByTestId('rewards-earn')).toContainText('1 point for every ₹1 you spend.');
+      await expect(page.getByTestId('rewards-earn')).toContainText(
+        '1 point for every ₹1 you spend.',
+      );
       await expect(page.getByTestId('rewards-recent').locator('li').first()).toContainText(
         'Adjusted by Apla Adda',
       );
-      await expect(page.getByTestId('rewards-recent').locator('li').first()).toContainText('+1,234 pts');
+      await expect(page.getByTestId('rewards-recent').locator('li').first()).toContainText(
+        '+1,234 pts',
+      );
       await expectNoA11yViolations(page);
       await shot(page, `rewards-detail-${width}-${scheme}`);
       await page.context().close();
@@ -263,12 +287,16 @@ for (const width of [390, 1280]) {
   }
 }
 
-test('below the minimum, the detail says how many more; a business never used says so', async ({ browser }) => {
+test('below the minimum, the detail says how many more; a business never used says so', async ({
+  browser,
+}) => {
   const page = await openGuest(browser, meera, GUEST, { width: 390 });
   await page.goto(`${GUEST}/account/rewards/${chai.slug}`);
   await settle(page);
   await expect(page.getByTestId('rewards-points')).toHaveText('60 pts');
-  await expect(page.getByTestId('rewards-use')).toContainText('Collect 40 pts more to start using them.');
+  await expect(page.getByTestId('rewards-use')).toContainText(
+    'Collect 40 pts more to start using them.',
+  );
   await shot(page, 'rewards-detail-below-min-390');
   await page.goto(`${GUEST}/account/rewards/${other.slug}`);
   await expect(page.getByTestId('rewards-missing')).toBeVisible();
@@ -296,15 +324,21 @@ for (const lang of ['hi', 'mr'] as const) {
   });
 }
 
-test('points line on the business home and the ordering page (guest host and single origin)', async ({ browser }) => {
+test('points line on the business home and the ordering page (guest host and single origin)', async ({
+  browser,
+}) => {
   for (const origin of [GUEST, SINGLE]) {
     const page = await openGuest(browser, meera, origin, { width: 390 });
-    const home = origin === GUEST ? `${GUEST}/${apla.slug}/home` : `${SINGLE}/order-online/${apla.slug}/home`;
-    const order = origin === GUEST ? `${GUEST}/${apla.slug}/order` : `${SINGLE}/order-online/${apla.slug}/order`;
+    const home =
+      origin === GUEST ? `${GUEST}/${apla.slug}/home` : `${SINGLE}/order-online/${apla.slug}/home`;
+    const order =
+      origin === GUEST
+        ? `${GUEST}/${apla.slug}/order`
+        : `${SINGLE}/order-online/${apla.slug}/order`;
     await page.goto(home);
     await settle(page);
     const line = page.getByTestId('points-line');
-    await expect(line).toHaveText(/You have 1,234 pts · ₹123\.40 to spend/);
+    await expect(line).toHaveText(/You have 1,234 pts · worth ₹123.40/);
     await expect(line).toHaveAccessibleName(/Your points at Apla Adda/);
     await expectNoA11yViolations(page);
     await shot(page, `points-line-home-390-${origin === GUEST ? 'guest' : 'single'}`);
@@ -317,8 +351,12 @@ test('points line on the business home and the ordering page (guest host and sin
     await expect(page.getByTestId('rewards-detail')).toBeVisible();
 
     // Below the minimum: how many more.
-    await page.goto(origin === GUEST ? `${GUEST}/${chai.slug}/home` : `${SINGLE}/order-online/${chai.slug}/home`);
-    await expect(page.getByTestId('points-line')).toHaveText(/You have 60 pts · 40 pts more to use them/);
+    await page.goto(
+      origin === GUEST ? `${GUEST}/${chai.slug}/home` : `${SINGLE}/order-online/${chai.slug}/home`,
+    );
+    await expect(page.getByTestId('points-line')).toHaveText(
+      /You have 60 pts · 40 pts more to use them/,
+    );
     await page.context().close();
   }
 
@@ -385,31 +423,48 @@ test('Settings › Loyalty: "Show points on guest pages" off hides the line', as
   await expect(desk.getByRole('switch', { name: 'Show points on guest pages' })).toBeChecked();
 });
 
-test('STAFF read a booking guest’s phone as its last four digits; the owner sees it and can call', async ({ browser }) => {
+test('STAFF read a booking guest’s phone as its last four digits; the owner sees it and can call', async ({
+  browser,
+}) => {
   await enableFeature(apla.host, 'reservations');
   const biz = `/api/v1/business/${apla.host.business.id}`;
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
     new Date(Date.now() + 86_400_000),
   );
-  const created = await apla.host.call<{ reservation: { id: string } }>('POST', `${biz}/reservations`, {
-    customerName: 'Priya Desai',
-    customerPhone: '+919876543210',
-    customerEmail: 'priya@example.test',
-    reservationDate: day,
-    reservationTime: '19:30',
-    partySize: 2,
-  });
+  const created = await apla.host.call<{ reservation: { id: string } }>(
+    'POST',
+    `${biz}/reservations`,
+    {
+      customerName: 'Priya Desai',
+      customerPhone: '+919876543210',
+      customerEmail: 'priya@example.test',
+      reservationDate: day,
+      reservationTime: '19:30',
+      partySize: 2,
+    },
+  );
   const resId = created.reservation.id;
   // An online request too (the queue): mark it as one.
   await db((c) => c.query("update reservations set source = 'online' where id = $1", [resId]));
 
   const staffUser = await member(apla.host, `cx13-staff-${Date.now().toString(36)}`, 'staff');
   const staffCall: Call = await apiSession(staffUser.email);
-  type R = { customerPhone: string | null; customerEmail: string | null; customerPhoneMasked: string };
+  type R = {
+    customerPhone: string | null;
+    customerEmail: string | null;
+    customerPhoneMasked: string;
+  };
   const list = await staffCall<{ reservations: R[] }>('GET', `${biz}/reservations?date=${day}`);
   const row = list.reservations.find((r) => (r as unknown as { id: string }).id === resId)!;
-  expect(row).toMatchObject({ customerPhone: null, customerEmail: null, customerPhoneMasked: '•••• 3210' });
-  const queue = await staffCall<{ reservations: R[] }>('GET', `${biz}/reservations?source=online&status=pending`);
+  expect(row).toMatchObject({
+    customerPhone: null,
+    customerEmail: null,
+    customerPhoneMasked: '•••• 3210',
+  });
+  const queue = await staffCall<{ reservations: R[] }>(
+    'GET',
+    `${biz}/reservations?source=online&status=pending`,
+  );
   expect(JSON.stringify(queue)).not.toContain('9876543210');
   const one = await staffCall<{ reservation: R }>('GET', `${biz}/reservations/${resId}`);
   expect(one.reservation.customerPhone).toBeNull();

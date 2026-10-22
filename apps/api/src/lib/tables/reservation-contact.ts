@@ -12,9 +12,7 @@ import {
  * the number out. Unknown roles fail closed.
  */
 export function seesFullGuestContact(role: string | null | undefined): boolean {
-  return (
-    !!role && (CUSTOMER_MANAGER_ROLES as readonly string[]).includes(role)
-  );
+  return !!role && (CUSTOMER_MANAGER_ROLES as readonly string[]).includes(role);
 }
 
 /** `+91 98765 43210` → `3210`; null when there is no usable number. */

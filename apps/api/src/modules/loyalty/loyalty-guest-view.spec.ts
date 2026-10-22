@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- hand-built prisma mock */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access -- hand-built prisma mock */
 import 'reflect-metadata';
 import { Prisma } from '@prisma/client';
 import { LoyaltyService, guestLedgerKind } from './loyalty.service';
@@ -180,6 +180,15 @@ describe('LoyaltyService.getGuestView (CX13)', () => {
     });
   });
 
+  it('paying with points off: nothing to use, whatever the balance', async () => {
+    const service = new LoyaltyService(
+      makePrisma({ loyalty: { redemption: { enabled: false } } }) as any,
+    );
+    const v = await service.getGuestView(BIZ, 'c-1');
+    expect(v?.redeem).toMatchObject({ enabled: false, canRedeemNow: false });
+    expect(v?.active).toBe(true);
+  });
+
   it('honours "show points on guest pages" off', async () => {
     const service = new LoyaltyService(
       makePrisma({ loyalty: { showOnGuestPages: false } }) as any,
@@ -252,7 +261,7 @@ describe('LoyaltyService.getGuestView (CX13)', () => {
         orderNumber: null,
       },
     ]);
-    for (const r of v!.recent) {
+    for (const r of v.recent) {
       expect(r).not.toHaveProperty('description');
       expect(r).not.toHaveProperty('actorName');
       expect(r).not.toHaveProperty('createdBy');

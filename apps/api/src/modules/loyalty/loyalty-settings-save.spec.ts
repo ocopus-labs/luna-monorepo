@@ -159,6 +159,35 @@ describe('LoyaltyService.updateSettings', () => {
     expect(res.redemption).toEqual(s.loyalty.redemption);
   });
 
+  it('"show points on guest pages" (CX13): stored, versioned and audited; kept when omitted', async () => {
+    const m = makeMocks({
+      loyalty: { enabled: true },
+      versions: { loyalty: 4 },
+    });
+    const res = await m.service.updateSettings(
+      'r-1',
+      { showOnGuestPages: false, expectedVersion: 4 },
+      'u-1',
+    );
+    const s = written(m);
+    expect(s.loyalty.showOnGuestPages).toBe(false);
+    expect(s.versions.loyalty).toBe(5);
+    expect(res.showOnGuestPages).toBe(false);
+    expect(
+      m.tx.auditLog.create.mock.calls[0][0].data.details.changes,
+    ).toMatchObject({ showOnGuestPages: false });
+
+    const kept = makeMocks({
+      loyalty: { enabled: true, showOnGuestPages: false },
+    });
+    await kept.service.updateSettings('r-1', { pointsPerUnit: 2 }, 'u-1');
+    expect(written(kept).loyalty.showOnGuestPages).toBe(false);
+
+    const fresh = makeMocks({ loyalty: { enabled: true } });
+    await fresh.service.updateSettings('r-1', { pointsPerUnit: 2 }, 'u-1');
+    expect(written(fresh).loyalty.showOnGuestPages).toBe(true);
+  });
+
   it('fills redemption from the defaults when none was stored', async () => {
     const m = makeMocks({ loyalty: { enabled: true } });
     await m.service.updateSettings(

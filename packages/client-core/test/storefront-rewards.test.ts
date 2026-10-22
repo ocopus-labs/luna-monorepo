@@ -37,7 +37,13 @@ const row = {
   },
   recent: [
     { id: 't1', at: '2026-10-21T10:00:00.000Z', kind: 'earned', points: 250, orderNumber: 'ON-42' },
-    { id: 't2', at: '2026-10-20T10:00:00.000Z', kind: 'something-new', points: 5, orderNumber: null },
+    {
+      id: 't2',
+      at: '2026-10-20T10:00:00.000Z',
+      kind: 'something-new',
+      points: 5,
+      orderNumber: null,
+    },
   ],
   restaurantName: 'Apla Adda',
   restaurantSlug: 'apla-adda',

@@ -72,7 +72,8 @@ export class CustomerMeController {
   ): Promise<GuestLoyaltyResponseDto> {
     // Loyalty enrolment follows the account: 18+ and the notice first.
     await this.service.assertNoticeAccepted(ec.id);
-    const slug = typeof business === 'string' && business ? business : undefined;
+    const slug =
+      typeof business === 'string' && business ? business : undefined;
     return {
       loyalty: await this.service.getLoyalty(ec.id, slug ? { slug } : {}),
     };

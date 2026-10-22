@@ -32,24 +32,27 @@ describe('presentReservationContact', () => {
     });
   });
 
-  it.each([USER_ROLES.STAFF, USER_ROLES.ACCOUNTANT, 'unknown', null, undefined])(
-    '%s gets the last four digits only, no email',
-    (role) => {
-      expect(seesFullGuestContact(role)).toBe(false);
-      const out = presentReservationContact(booking, role) as Record<
-        string,
-        unknown
-      >;
-      expect(out.customerPhone).toBeNull();
-      expect(out.customerEmail).toBeNull();
-      expect(out.customerPhoneMasked).toBe('•••• 3210');
-      expect(out.customerEmailMasked).toBe('p•••@example.test');
-      expect(JSON.stringify(out)).not.toContain('98765');
-      expect(JSON.stringify(out)).not.toContain('priya@');
-      // Everything else is untouched.
-      expect(out).toMatchObject({ id: 'res-1', customerName: 'Priya' });
-    },
-  );
+  it.each([
+    USER_ROLES.STAFF,
+    USER_ROLES.ACCOUNTANT,
+    'unknown',
+    null,
+    undefined,
+  ])('%s gets the last four digits only, no email', (role) => {
+    expect(seesFullGuestContact(role)).toBe(false);
+    const out = presentReservationContact(booking, role) as Record<
+      string,
+      unknown
+    >;
+    expect(out.customerPhone).toBeNull();
+    expect(out.customerEmail).toBeNull();
+    expect(out.customerPhoneMasked).toBe('•••• 3210');
+    expect(out.customerEmailMasked).toBe('p•••@example.test');
+    expect(JSON.stringify(out)).not.toContain('98765');
+    expect(JSON.stringify(out)).not.toContain('priya@');
+    // Everything else is untouched.
+    expect(out).toMatchObject({ id: 'res-1', customerName: 'Priya' });
+  });
 
   it('a booking without contact gets empty masks', () => {
     const out = presentReservationContact(

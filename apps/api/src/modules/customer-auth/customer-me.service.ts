@@ -15,6 +15,7 @@ import {
   type ModifierMenuGroup,
 } from '../order/order-modifier-validation';
 import { roundMoney } from 'src/lib/payments';
+import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
 import {
   orderTrackingExpired,
   type TrackingRetentionOrder,
@@ -253,9 +254,13 @@ export class CustomerMeService {
       }
     }
 
+    // A few reads per business: bounded, so one guest can't take the pool.
+    const run = limitConcurrency(dbFanoutLimit());
     const views = await Promise.all(
       [...pick.values()].map(async (c) => {
-        const view = await this.loyalty.getGuestView(c.restaurantId, c.id);
+        const view = await run(() =>
+          this.loyalty.getGuestView(c.restaurantId, c.id),
+        );
         if (!view) return null;
         return {
           businessId: c.restaurantId,

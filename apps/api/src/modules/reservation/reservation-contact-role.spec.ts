@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access -- jest mock call tuples are untyped */
 import 'reflect-metadata';
 import { USER_ROLES } from '@ocopus/domain';
 import { ReservationController } from './reservation.controller';
@@ -59,8 +60,8 @@ const expectMasked = (r: Row) => {
 describe('ReservationController guest contact by role (CX13)', () => {
   it('STAFF: the list and the online queue show the last four digits only', async () => {
     const { controller, service } = makeController();
-    const list = await controller.findAll('biz-1', staff, {} as never);
-    expectMasked(list.reservations[0] as Row);
+    const list = await controller.findAll('biz-1', staff, {});
+    expectMasked(list.reservations[0]);
 
     const queue = await controller.findAll('biz-1', staff, {
       source: 'online',
@@ -70,40 +71,36 @@ describe('ReservationController guest contact by role (CX13)', () => {
       'biz-1',
       expect.objectContaining({ source: 'online' }),
     );
-    expectMasked(queue.reservations[0] as Row);
+    expectMasked(queue.reservations[0]);
   });
 
   it('STAFF: a booking detail and every action echo are masked', async () => {
     const { controller } = makeController();
     expectMasked(
-      (await controller.findById('biz-1', staff, 'res-1')).reservation as Row,
+      (await controller.findById('biz-1', staff, 'res-1')).reservation,
     );
     expectMasked(
-      (await controller.confirm('biz-1', staff, 'res-1', session))
-        .reservation as Row,
+      (await controller.confirm('biz-1', staff, 'res-1', session)).reservation,
     );
     expectMasked(
       (await controller.cancel('biz-1', staff, 'res-1', {}, session))
-        .reservation as Row,
+        .reservation,
     );
     expectMasked(
-      (await controller.seat('biz-1', staff, 'res-1', {}, session))
-        .reservation as Row,
+      (await controller.seat('biz-1', staff, 'res-1', {}, session)).reservation,
     );
     expectMasked(
-      (await controller.complete('biz-1', staff, 'res-1', session))
-        .reservation as Row,
+      (await controller.complete('biz-1', staff, 'res-1', session)).reservation,
     );
     expectMasked(
-      (await controller.noShow('biz-1', staff, 'res-1', session))
-        .reservation as Row,
+      (await controller.noShow('biz-1', staff, 'res-1', session)).reservation,
     );
     expectMasked(
       (
         await controller.reject('biz-1', 'res-1', {}, session, {
           businessUser: { role: USER_ROLES.STAFF },
         })
-      ).reservation as Row,
+      ).reservation,
     );
     expectMasked(
       (
@@ -113,7 +110,7 @@ describe('ReservationController guest contact by role (CX13)', () => {
           { customerName: 'Priya' } as never,
           session,
         )
-      ).reservation as Row,
+      ).reservation,
     );
   });
 
@@ -122,14 +119,14 @@ describe('ReservationController guest contact by role (CX13)', () => {
     const list = await controller.findAll(
       'biz-1',
       { role: USER_ROLES.ACCOUNTANT, permissions: [] },
-      {} as never,
+      {},
     );
-    expectMasked(list.reservations[0] as Row);
+    expectMasked(list.reservations[0]);
   });
 
   it('MANAGER+ keep the full phone (for the call action)', async () => {
     const { controller } = makeController();
-    const list = await controller.findAll('biz-1', manager, {} as never);
+    const list = await controller.findAll('biz-1', manager, {});
     expect(list.reservations[0]).toMatchObject({
       customerPhone: '+919876543210',
       customerEmail: 'priya@example.test',
@@ -151,7 +148,7 @@ describe('ReservationController guest contact by role (CX13)', () => {
       'biz-1',
       staff,
       'res-1',
-      { customerName: 'Priya', customerPhone: '', customerEmail: '' } as never,
+      { customerName: 'Priya', customerPhone: '', customerEmail: '' },
       session,
     );
     const dto = service.update.mock.calls[0][2] as Row;
@@ -162,7 +159,7 @@ describe('ReservationController guest contact by role (CX13)', () => {
       'biz-1',
       staff,
       'res-1',
-      { customerName: 'Priya', customerPhone: '+918888800001' } as never,
+      { customerName: 'Priya', customerPhone: '+918888800001' },
       session,
     );
     expect(service.update.mock.calls[1][2]).toMatchObject({
@@ -176,7 +173,7 @@ describe('ReservationController guest contact by role (CX13)', () => {
       'biz-1',
       manager,
       'res-1',
-      { customerName: 'Priya', customerPhone: '' } as never,
+      { customerName: 'Priya', customerPhone: '' },
       session,
     );
     expect(service.update.mock.calls[0][2]).toMatchObject({

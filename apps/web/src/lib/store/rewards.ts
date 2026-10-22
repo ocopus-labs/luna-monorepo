@@ -36,15 +36,16 @@ export function rewardValue(p: LoyaltyBalance): string {
 }
 
 /**
- * The line under a business's name ("You have 120 pts · ₹12 to spend"), or
+ * The line under a business's name ("You have 120 pts · worth ₹12"), or
  * null when there is nothing worth saying (no points, the owner hid it, the
- * programme is paused).
+ * programme is paused). Below the minimum it says how many more; with paying
+ * by points off, the balance alone (no money it can't buy).
  */
 export function pointsLine(p: LoyaltyBalance | null | undefined): string | null {
   if (!p || !p.showOnGuestPages || p.points <= 0) return null;
   const points = formatPoints(p.points);
-  if (p.redeem.canRedeemNow) return m.store_rewards_line({ points, amount: rewardValue(p) });
-  if (p.redeem.enabled && p.redeem.pointsToMinimum > 0)
+  if (!p.redeem.enabled) return m.store_rewards_line_points({ points });
+  if (!p.redeem.canRedeemNow && p.redeem.pointsToMinimum > 0)
     return m.store_rewards_line_need({ points, more: formatPoints(p.redeem.pointsToMinimum) });
   return m.store_rewards_line({ points, amount: rewardValue(p) });
 }

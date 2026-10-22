@@ -361,7 +361,9 @@
           </Field.Description>
         </div>
         <Switch
-          bind:checked={() => d.showOnGuestPages, (v) => (form.draft = { ...d, showOnGuestPages: v })}
+          bind:checked={
+            () => d.showOnGuestPages, (v) => (form.draft = { ...d, showOnGuestPages: v })
+          }
           class="mt-0.5"
           data-testid="loyalty-show-guest"
         />
