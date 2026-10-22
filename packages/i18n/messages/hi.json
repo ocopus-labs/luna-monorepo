@@ -9344,7 +9344,6 @@
   "settings_delivery_cod_takeaway": "पिकअप पर भुगतान",
   "settings_delivery_cod_takeaway_desc": "ग्राहक पिकअप ऑर्डर लेते समय भुगतान कर सकते हैं।",
   "settings_delivery_day_off": "डिलीवरी नहीं",
-  "settings_delivery_day_on": "{day} को डिलीवर करें",
   "settings_delivery_err_amount": "राशि लिखें, या खाली छोड़ें।",
   "settings_delivery_err_no_days": "कम से कम एक दिन चुनें, या खुलने का समय इस्तेमाल करें।",
   "settings_delivery_eta": "पहुँचने का समय",

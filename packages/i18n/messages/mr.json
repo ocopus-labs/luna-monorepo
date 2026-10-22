@@ -9344,7 +9344,6 @@
   "settings_delivery_cod_takeaway": "पिकअपवेळी पैसे",
   "settings_delivery_cod_takeaway_desc": "पिकअप ऑर्डर घेताना ग्राहक पैसे देऊ शकतात.",
   "settings_delivery_day_off": "डिलिव्हरी नाही",
-  "settings_delivery_day_on": "{day} ला डिलिव्हर करा",
   "settings_delivery_err_amount": "रक्कम लिहा, किंवा रिकामे ठेवा.",
   "settings_delivery_err_no_days": "किमान एक दिवस निवडा, किंवा उघडण्याच्या वेळा वापरा.",
   "settings_delivery_eta": "पोहोचण्याची वेळ",

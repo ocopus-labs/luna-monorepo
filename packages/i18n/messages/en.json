@@ -9344,7 +9344,6 @@
   "settings_delivery_cod_takeaway": "Pay at pickup",
   "settings_delivery_cod_takeaway_desc": "Guests can pay when they collect a pickup order.",
   "settings_delivery_day_off": "No delivery",
-  "settings_delivery_day_on": "Deliver on {day}",
   "settings_delivery_err_amount": "Enter an amount, or leave it empty.",
   "settings_delivery_err_no_days": "Pick at least one day, or use your opening hours.",
   "settings_delivery_eta": "Arrival window",

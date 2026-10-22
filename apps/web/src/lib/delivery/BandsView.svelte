@@ -51,6 +51,8 @@
   const zones = createQuery(() => zonesQuery(w));
 
   interface Row {
+    /** A stable key for the editable rows (removing one never shifts input state). */
+    uid: string;
     id?: string;
     km: string;
     fee: string;
@@ -59,6 +61,7 @@
   }
   const toRows = (list: readonly DeliveryBand[]): Row[] =>
     list.map((b) => ({
+      uid: b.id,
       id: b.id,
       km: String(b.maxKm),
       fee: b.fee,
@@ -75,7 +78,10 @@
     }
   });
   const dirty = $derived(
-    !!rows && !!seededFrom && JSON.stringify(rows) !== JSON.stringify(toRows(seededFrom)),
+    !!rows &&
+      !!seededFrom &&
+      JSON.stringify(rows.map(({ uid: _u, ...r }) => r)) !==
+        JSON.stringify(toRows(seededFrom).map(({ uid: _u, ...r }) => r)),
   );
 
   const editable = $derived(a.bands.save && !a.graceReadOnly);
@@ -96,7 +102,10 @@
   const listProblem = $derived(rows ? bandsProblem(rows.map((r) => ({ maxKm: Number(r.km) }))) : null);
   const rowErrors = $derived(
     (rows ?? []).map((r) => {
-      const e: { fee?: string; min?: string; extra?: string } = {};
+      const e: { km?: string; fee?: string; min?: string; extra?: string } = {};
+      const km = Number(r.km);
+      if (!Number.isFinite(km) || km <= 0 || km > DELIVERY_BAND_MAX_KM)
+        e.km = m.dlv_band_err_distance({ max: String(DELIVERY_BAND_MAX_KM) });
       if (!DELIVERY_LIMITS.moneyPattern.test(r.fee.trim() || '0')) e.fee = m.dlv_zone_err_money();
       if (!DELIVERY_LIMITS.moneyPattern.test(r.min.trim() || '0')) e.min = m.dlv_zone_err_money();
       const x = Number(r.extra || '0');
@@ -105,13 +114,15 @@
     }),
   );
 
-  const NO_ERRORS: { fee?: string; min?: string; extra?: string } = {};
+  const NO_ERRORS: { km?: string; fee?: string; min?: string; extra?: string } = {};
+  let nextUid = 0;
 
   function addRow() {
     if (!rows || rows.length >= DELIVERY_BANDS_MAX) return;
     const last = rows[rows.length - 1];
     const km = last ? Math.min(DELIVERY_BAND_MAX_KM, Number(last.km || '0') + 2) : 3;
-    rows = [...rows, { km: String(km), fee: last?.fee ?? '', min: last?.min ?? '', extra: last ? String(Number(last.extra || '0') + 5) : '0' }];
+    nextUid += 1;
+    rows = [...rows, { uid: `new-${nextUid}`, km: String(km), fee: last?.fee ?? '', min: last?.min ?? '', extra: last ? String(Number(last.extra || '0') + 5) : '0' }];
   }
   function removeRow(i: number) {
     if (!rows) return;
@@ -202,7 +213,7 @@
         />
       {:else}
         <ol class="flex flex-col divide-y border-y" aria-label={m.dlv_bands_title()} data-testid="band-rows">
-          {#each rows as r, i (i)}
+          {#each rows as r, i (r.uid)}
             {@const re = showErrors ? rowErrors[i]! : NO_ERRORS}
             <li class="flex flex-col gap-2 py-3">
               <div class="flex items-center gap-2">
@@ -220,26 +231,27 @@
               </div>
               {#if editable}
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <Field.Root>
+                  <Field.Root invalid={!!re.km}>
                     <Field.Label class="text-[0.75rem]">{m.dlv_band_km()}</Field.Label>
                     <Input bind:value={r.km} inputmode="decimal" maxlength={5} class="tabular-nums" />
+                    <Field.Error message={re.km} />
                   </Field.Root>
                   <Field.Root invalid={!!re.fee}>
                     <Field.Label class="text-[0.75rem]">{m.dlv_band_fee()}</Field.Label>
                     <MoneyInput bind:value={r.fee} currency={p.currency} />
+                    <Field.Error message={re.fee} />
                   </Field.Root>
                   <Field.Root invalid={!!re.min}>
                     <Field.Label class="text-[0.75rem]">{m.dlv_band_min()}</Field.Label>
                     <MoneyInput bind:value={r.min} currency={p.currency} />
+                    <Field.Error message={re.min} />
                   </Field.Root>
                   <Field.Root invalid={!!re.extra}>
                     <Field.Label class="text-[0.75rem]">{m.dlv_band_extra()}</Field.Label>
                     <Input bind:value={r.extra} inputmode="numeric" maxlength={3} class="tabular-nums" />
+                    <Field.Error message={re.extra} />
                   </Field.Root>
                 </div>
-                {#if re.fee || re.min || re.extra}
-                  <p class="text-[0.8125rem] text-destructive" role="alert">{re.fee ?? re.min ?? re.extra}</p>
-                {/if}
               {:else}
                 <p class="text-[0.875rem] text-foreground tabular-nums">
                   {m.dlv_band_summary({

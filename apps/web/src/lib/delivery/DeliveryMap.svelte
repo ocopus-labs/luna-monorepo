@@ -3,7 +3,7 @@
   import type * as Leaflet from 'leaflet';
   import { callNumber, type DeliveryBoardItem, type DeliveryZone } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
-  import { Spinner, cn } from '@ocopus/ui';
+  import { Skeleton, cn } from '@ocopus/ui';
   import { INDIA, addTiles, loadLeaflet, outletIcon, zoneClass } from './leaflet';
   import { statusLabel } from './workspace';
 
@@ -91,13 +91,13 @@
       const call = callNumber(d.order);
       const icon = lib.divIcon({
         className: '',
-        html: `<span class="${cn(
+        html: `<span class="flex size-11 items-center justify-center"><span class="${cn(
           'flex h-7 min-w-7 items-center justify-center rounded-full border-2 border-background px-1.5 text-xs font-semibold shadow-md tabular-nums transition-transform',
           DOT[d.status] ?? 'bg-muted text-foreground',
           lifted && 'scale-125 ring-4 ring-ring/40',
-        )}">${call}</span>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 14],
+        )}">${call}</span></span>`,
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
       });
       const marker = lib.marker([d.location!.lat, d.location!.lng], {
         icon,
@@ -139,9 +139,8 @@
 <div class={cn('relative isolate min-h-64 overflow-hidden rounded-2xl border bg-muted', className)}>
   <div bind:this={el} class="h-full w-full" role="region" aria-label={m.dlv_map_label()}></div>
   {#if loading}
-    <div class="absolute inset-0 flex items-center justify-center bg-muted">
-      <Spinner label={m.dlv_map_loading()} />
-    </div>
+    <Skeleton class="absolute inset-0 rounded-none" />
+    <span class="sr-only" role="status">{m.dlv_map_loading()}</span>
   {:else if pinned.length === 0}
     <p
       class="pointer-events-none absolute inset-x-3 top-3 z-[500] rounded-full bg-background/95 px-4 py-2 text-center text-[0.8125rem] text-muted-foreground shadow-sm"

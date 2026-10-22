@@ -4,7 +4,7 @@
   import type { DeliveryBand, DeliveryZone } from '@ocopus/client-core';
   import type { LatLng } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
-  import { Spinner, cn } from '@ocopus/ui';
+  import { Skeleton, cn } from '@ocopus/ui';
   import { INDIA, addTiles, loadLeaflet, outletIcon, zoneClass } from './leaflet';
 
   /**
@@ -184,12 +184,12 @@
     const vertexIcon = (i: number) =>
       lib.divIcon({
         className: '',
-        html: `<span class="${cn(
+        html: `<span class="flex size-11 items-center justify-center"><span class="${cn(
           'block size-4 rounded-full border-2 border-primary shadow-sm',
           selectedVertex === i ? 'bg-primary ring-4 ring-primary/30' : 'bg-background',
-        )}"></span>`,
-        iconSize: [16, 16],
-        iconAnchor: [8, 8],
+        )}"></span></span>`,
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
       });
     ring.forEach((p, i) => {
       const marker = lib.marker(p, { icon: vertexIcon(i), draggable: true, keyboard: false, title: m.dlv_zone_point({ n: String(i + 1) }) });
@@ -220,9 +220,9 @@
         const handle = lib.marker(mid, {
           icon: lib.divIcon({
             className: '',
-            html: '<span class="block size-3 rounded-full border-2 border-primary bg-background/80"></span>',
-            iconSize: [12, 12],
-            iconAnchor: [6, 6],
+            html: '<span class="flex size-11 items-center justify-center"><span class="block size-3 rounded-full border-2 border-primary bg-background/80"></span></span>',
+            iconSize: [44, 44],
+            iconAnchor: [22, 22],
           }),
           draggable: true,
           keyboard: false,
@@ -293,9 +293,8 @@
     onkeydown={onKey}
   ></div>
   {#if loading}
-    <div class="absolute inset-0 flex items-center justify-center bg-muted">
-      <Spinner label={m.dlv_map_loading()} />
-    </div>
+    <Skeleton class="absolute inset-0 rounded-none" />
+    <span class="sr-only" role="status">{m.dlv_map_loading()}</span>
   {/if}
   {#if tilesFailed}
     <p

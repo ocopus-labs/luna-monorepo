@@ -289,14 +289,14 @@
                   value={String(pt[0])}
                   inputmode="decimal"
                   aria-label={m.dlv_zone_lat({ n: String(i + 1) })}
-                  class="h-9 min-w-0 flex-1 text-[0.8125rem] tabular-nums"
+                  class="min-w-0 flex-1 text-[0.8125rem] tabular-nums"
                   onchange={(e) => setPoint(i, 0, (e.currentTarget as HTMLInputElement).value)}
                 />
                 <Input
                   value={String(pt[1])}
                   inputmode="decimal"
                   aria-label={m.dlv_zone_lng({ n: String(i + 1) })}
-                  class="h-9 min-w-0 flex-1 text-[0.8125rem] tabular-nums"
+                  class="min-w-0 flex-1 text-[0.8125rem] tabular-nums"
                   onchange={(e) => setPoint(i, 1, (e.currentTarget as HTMLInputElement).value)}
                 />
                 <IconButton icon="close" size="sm" label={m.dlv_zone_remove_point({ n: String(i + 1) })} onclick={() => removePoint(i)} />
@@ -359,7 +359,7 @@
               <Button
                 variant="ghost"
                 class="h-auto min-h-11 flex-1 justify-start gap-3 px-2 py-2 text-left whitespace-normal"
-                aria-pressed={selectedId === z.id}
+                aria-current={selectedId === z.id ? 'true' : undefined}
                 onclick={() => {
                   selectedId = selectedId === z.id ? null : z.id;
                   fitKey = `sel-${selectedId}-${Date.now()}`;

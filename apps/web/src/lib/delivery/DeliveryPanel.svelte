@@ -9,7 +9,7 @@
     type DeliveryBoardItem,
   } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
-  import { Button, Icon, StatusBadge } from '@ocopus/ui';
+  import { Alert, Button, Icon, StatusBadge, StatusTimeline } from '@ocopus/ui';
   import RiderLinkShare from './RiderLinkShare.svelte';
   import type { DeliveryWorkspace } from './workspace';
   import { etaWindow, mapsLink, money, statusLabel, statusTone, vehicleWord } from './workspace';
@@ -88,9 +88,7 @@
   </header>
 
   {#if item.status === 'failed' && item.failedReason}
-    <p class="rounded-xl bg-destructive-soft px-3.5 py-2.5 text-[0.875rem] text-destructive-soft-foreground">
-      {m.dlv_failed_reason({ reason: item.failedReason })}
-    </p>
+    <Alert tone="destructive" role="none">{m.dlv_failed_reason({ reason: item.failedReason })}</Alert>
   {/if}
 
   <dl class="flex flex-col divide-y border-y text-[0.9375rem]">
@@ -187,20 +185,21 @@
     <h3 id="timeline-{item.id}" class="text-[0.9375rem] font-semibold text-foreground">
       {m.dlv_timeline()}
     </h3>
-    <ol class="flex flex-col gap-2">
-      {#each timeline as step (step.label)}
-        <li class="flex items-center gap-3 text-[0.875rem]">
-          <span
-            class={step.at
-              ? 'size-2.5 shrink-0 rounded-full bg-primary-ink'
-              : 'size-2.5 shrink-0 rounded-full border border-border'}
-            aria-hidden="true"
-          ></span>
-          <span class={step.at ? 'text-foreground' : 'text-muted-foreground'}>{step.label}</span>
-          <span class="ml-auto text-muted-foreground tabular-nums">{step.at ?? m.dlv_timeline_not_yet()}</span>
-        </li>
-      {/each}
-    </ol>
+    <StatusTimeline
+      label={m.dlv_timeline()}
+      steps={timeline.map((s, i) => ({
+        id: String(i),
+        label: s.label,
+        detail: s.at ?? m.dlv_timeline_not_yet(),
+        tone: !s.at
+          ? 'waiting'
+          : i === 3 && item.status === 'failed'
+            ? 'destructive'
+            : i === 3 && item.status === 'delivered'
+              ? 'success'
+              : 'done',
+      }))}
+    />
   </section>
 
   {#if !ended && item.driver && a.riderLink}

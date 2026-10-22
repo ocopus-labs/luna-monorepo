@@ -269,8 +269,8 @@
 
   <SettingsBlock id="hours" title={m.settings_delivery_hours()} description={m.settings_delivery_hours_desc()}>
     <Field.Root disabled={ro}>
-      <Field.Label class="sr-only">{m.settings_delivery_hours()}</Field.Label>
       <RadioGroup
+        aria-label={m.settings_delivery_hours()}
         options={hoursOptions}
         bind:value={() => (d.customHours ? 'custom' : 'business'), (v) => (d.customHours = v === 'custom')}
         disabled={ro}
@@ -286,7 +286,6 @@
               <Switch
                 bind:checked={() => !h.closed, (open) => setDay(day, { closed: !open })}
                 disabled={ro}
-                aria-label={m.settings_delivery_day_on({ day: dayName(day) })}
               />
               <Field.Label class="text-sm font-medium text-foreground">{dayName(day)}</Field.Label>
             </Field.Root>

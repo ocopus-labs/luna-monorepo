@@ -392,16 +392,16 @@
             <Field.Error message={ie.postalCode} />
           </Field.Root>
         </div>
-        <Field.Root>
-          <Field.Label>{m.settings_general_pin()}</Field.Label>
-          <Field.Description>{m.settings_general_pin_hint()}</Field.Description>
+        <div class="flex flex-col gap-2">
+          <p class="text-sm font-medium text-foreground">{m.settings_general_pin()}</p>
+          <p class="text-sm text-muted-foreground">{m.settings_general_pin_hint()}</p>
           <LocationPicker
             value={identity.draft.pin}
             onChange={(at) => identity.draft && (identity.draft.pin = at)}
             label={m.settings_general_pin()}
             class="h-56"
           />
-        </Field.Root>
+        </div>
         <div class="grid gap-5 sm:grid-cols-2">
           <Field.Root invalid={!!ie.phone}>
             <Field.Label>{m.common_phone()}</Field.Label>

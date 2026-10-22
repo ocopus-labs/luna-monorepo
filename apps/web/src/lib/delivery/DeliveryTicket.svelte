@@ -96,7 +96,7 @@
       name: item.customerName ?? m.dlv_guest(),
       status: statusLabel(item.status),
     })}
-    aria-pressed={selected}
+    aria-current={selected ? 'true' : undefined}
     onclick={() => onOpen(item)}
   ></Button>
 

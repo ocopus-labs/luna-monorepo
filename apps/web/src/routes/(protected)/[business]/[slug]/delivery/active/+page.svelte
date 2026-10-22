@@ -300,7 +300,7 @@
 
         {#if docked && selected}
           <aside
-            class="sticky top-4 flex max-h-[calc(100dvh-8rem)] w-[24rem] shrink-0 flex-col overflow-y-auto rounded-[20px] border bg-card p-5"
+            class="sticky top-4 flex max-h-[calc(100dvh-8rem)] w-[24rem] shrink-0 flex-col overflow-y-auto rounded-2xl border bg-card p-5"
             aria-label={m.dlv_panel_label()}
           >
             <div class="relative">
