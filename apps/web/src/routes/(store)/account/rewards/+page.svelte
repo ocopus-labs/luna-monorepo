@@ -88,7 +88,7 @@
             <PlaceTile name={p.name} logo={p.logo} />
             <span class="min-w-0 flex-1">
               <span class="block truncate font-medium">{p.name}</span>
-              <span class="mt-0.5 block truncate text-sm text-muted-foreground tabular-nums">
+              <span class="mt-0.5 block text-sm leading-5 text-muted-foreground tabular-nums">
                 {rewardRowDetail(p)}
               </span>
             </span>

@@ -228,10 +228,12 @@
             <li class="flex gap-3 py-3">
               <Icon name="receipts" size={20} class="mt-0.5 shrink-0 text-muted-foreground" />
               <span class="tabular-nums">
-                {m.store_rewards_earn_rate({
-                  points: formatPoints(p.earn.pointsPerUnit),
-                  amount: menuMoney(1, p.currency),
-                })}
+                {p.earn.pointsPerUnit === 1
+                  ? m.store_rewards_earn_rate_one({ amount: menuMoney(1, p.currency) })
+                  : m.store_rewards_earn_rate({
+                      points: formatPoints(p.earn.pointsPerUnit),
+                      amount: menuMoney(1, p.currency),
+                    })}
               </span>
             </li>
           {/if}

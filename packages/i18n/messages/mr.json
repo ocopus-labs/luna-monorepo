@@ -12076,6 +12076,7 @@
   "store_rewards_earn_after": "बिल भरल्यानंतर पॉइंट्स मिळतात.",
   "store_rewards_earn_multiplier": "{tier} सदस्य म्हणून तुम्हाला {times}× पॉइंट्स मिळतात.",
   "store_rewards_earn_rate": "प्रत्येक {amount} खर्चावर {points}.",
+  "store_rewards_earn_rate_one": "प्रत्येक {amount} खर्चावर 1 पॉइंट.",
   "store_rewards_earn_title": "पॉइंट्स कसे मिळवायचे",
   "store_rewards_expiring": "{points} {date} रोजी संपतील",
   "store_rewards_kind_adjusted": "{name} ने बदलले",

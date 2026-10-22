@@ -12146,6 +12146,7 @@
   "store_rewards_earn_after": "Points arrive once your bill is paid.",
   "store_rewards_earn_multiplier": "As a {tier} member you earn {times}× points.",
   "store_rewards_earn_rate": "{points} for every {amount} you spend.",
+  "store_rewards_earn_rate_one": "1 point for every {amount} you spend.",
   "store_rewards_earn_title": "Earning points",
   "store_rewards_expiring": "{points} expire on {date}",
   "store_rewards_kind_adjusted": "Adjusted by {name}",
