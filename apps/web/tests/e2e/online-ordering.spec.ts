@@ -61,12 +61,14 @@ test('browse, add with options, cart, and a cash takeaway order that survives a 
   await addQuinoaLarge(page);
   await page.getByRole('button', { name: 'Add Masala chai' }).first().click();
 
-  await page.getByRole('button', { name: /View cart · 2 items/ }).click();
-  const cart = page.getByRole('dialog', { name: 'Your order' });
+  // The cart pill opens the full-page cart on a phone (CX4).
+  await page.getByRole('link', { name: /View cart · 2 items/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/order-online/${seed.slug}/cart$`));
+  const cart = page.getByRole('main');
   await expect(cart.getByText('Large · Paneer cubes')).toBeVisible();
   // The total is the server's quote.
   await expect(cart.getByText('To pay')).toBeVisible();
-  await cart.getByRole('button', { name: /Check out/ }).click();
+  await page.getByTestId('cart-checkout').click();
 
   await expect(page).toHaveURL(new RegExp(`/order-online/${seed.slug}/checkout$`));
   await page.getByLabel('Name').fill('Asha Rao');
@@ -105,7 +107,7 @@ test('Razorpay: the order is created first, then paid and verified (gateway stub
 
   await open(page, `/order-online/${seed.slug}`);
   await page.getByRole('button', { name: 'Add Chocolate fudge cake' }).first().click();
-  await expect(page.getByRole('button', { name: /View cart/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /View cart/ })).toBeVisible();
   await open(page, `/order-online/${seed.slug}/checkout`);
   await page.getByLabel('Name').fill('Ravi');
   await page.getByLabel('Mobile number').fill('9876500011');
@@ -130,7 +132,8 @@ test('a closed store can be browsed but not checked out', async ({ page }) => {
   await open(page, `/order-online/${seed.slug}`);
   await expect(page.getByText(/Closed · opens/).first()).toBeVisible();
   await page.getByRole('button', { name: 'Add Masala chai' }).first().click();
-  await expect(page.getByRole('button', { name: /Closed · opens/ }).filter({ visible: true })).toBeVisible();
+  // The cart pill (a link to the full-page cart, CX4) says when it opens.
+  await expect(page.getByRole('link', { name: /Closed · opens/ }).filter({ visible: true })).toBeVisible();
 });
 
 test('QR: order from the table, straight to the tracker, then cancel it while it waits', async ({ page }) => {

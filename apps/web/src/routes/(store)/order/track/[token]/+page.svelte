@@ -33,6 +33,7 @@
     isTableQrOrder,
     paymentLine,
     pollIntervalMs,
+    receiptPath,
     qrPayOpen,
     qrTrackerSteps,
     readyToCollect,
@@ -49,7 +50,9 @@
     trackerPath,
     trackerSteps,
     trackerTitle,
+    trackerWindow,
     trackingExpiredOf,
+    formatDate,
     toPresentedError,
     type ExpiredTracker,
     type QrStepId,
@@ -68,7 +71,7 @@
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import { GuestCallsState } from '$lib/store/guest-calls.svelte';
-  import { money, storeClient } from '$lib/store/customer.svelte';
+  import { customer, loadCustomer, money, storeClient } from '$lib/store/customer.svelte';
   import type { PageData } from './$types';
 
   /**
@@ -312,16 +315,12 @@
   const confirming = $derived(confirmingSince !== null && stillConfirming(order));
   const pay = $derived(order ? paymentLine(order, fmt) : null);
   const billTotal = $derived(order ? fmt(order.pricing.total) : '');
-  // Delivery keeps its own estimate (deferred with delivery); counter and
-  // dine-in orders get "Ready by …" from `estimatedReadyAt` (statusDetail).
+  // CX4 (plan §4.11): a delivery's arrival as the server's window
+  // ("Arriving 8:10–8:25 pm"); counter and dine-in orders keep "Ready by …"
+  // from `estimatedReadyAt` (statusDetail).
   const eta = $derived.by(() => {
-    if (!order || order.isTerminal || order.orderType !== 'delivery') return null;
-    const mins = order.deliveryEstimatedMinutes;
-    if (!mins) return null;
-    return trackerClock(
-      new Date(new Date(order.createdAt).getTime() + mins * 60_000).toISOString(),
-      zone,
-    );
+    if (!order || order.isTerminal || order.orderType !== 'delivery' || !order.deliveryEta) return null;
+    return trackerWindow(order.deliveryEta, zone);
   });
   const expiresIn = $derived.by(() => {
     if (!order?.expiresAt || order.isTerminal || isTableQrOrder(order)) return null;
@@ -469,6 +468,29 @@
 
   const canFeedback = $derived(
     !!order && ['ready', 'serving', 'completed'].includes(order.status) && !order.feedbackSubmitted,
+  );
+
+  // The tracker is the order's detail page (CX4): "Order again" needs to
+  // know whether the guest is signed in (their order comes back with a diff).
+  onMount(() => {
+    if (!customer.resolved) void loadCustomer();
+  });
+
+  /**
+   * "Order again" (CX4): signed in, this order's lines come back on the
+   * ordering page (`?reorder=`, re-priced, with a diff when anything
+   * changed; the API checks the order is the account's); signed out, the
+   * ordering page.
+   */
+  const orderAgainHref = $derived.by(() => {
+    if (!order?.business) return null;
+    const base = `/order-online/${order.business.slug}`;
+    return storePath(customer.user ? `${base}/order?reorder=${encodeURIComponent(order.id)}` : base);
+  });
+
+  /** The printable receipt / tax invoice (CX4). Not before the restaurant accepted it. */
+  const receiptHref = $derived(
+    order && order.status !== 'pending_approval' ? storePath(receiptPath(token)) : null,
   );
 </script>
 
@@ -684,7 +706,10 @@
             {#if confirming}
               {m.store_track_confirming_body()}
             {:else if eta}
-              {m.store_track_eta({ time: eta })}
+              {m.store_track_eta_window({ window: eta })}
+            {:else if order.refund}
+              <!-- CX4: not "contact the restaurant" once it recorded the refund. -->
+              {m.store_track_refund_on_way()}
             {:else}
               {statusDetail(order)}
             {/if}
@@ -783,6 +808,23 @@
             <Alert tone="warning" title={m.store_track_pay_failed()}
               >{m.store_track_pay_failed_body()}</Alert
             >
+          </div>
+        {/if}
+        {#if order.refund}
+          {@const r = order.refund}
+          {@const who = order.business?.name ?? m.store_track_the_restaurant()}
+          <!-- CX4 (plan §4.14): money going back, once the restaurant recorded the refund. -->
+          <div class="py-5" data-testid="tracker-refund">
+            <Alert
+              tone={r.completed ? 'success' : 'info'}
+              title={r.completed
+                ? m.store_track_refund_sent_title({ amount: fmt(r.amount) })
+                : m.store_track_refund_started_title({ amount: fmt(r.amount) })}
+            >
+              {r.completed
+                ? m.store_track_refund_sent_body({ name: who, date: formatDate(r.startedAt, { timeZone: zone }) })
+                : m.store_track_refund_started_body({ name: who, date: formatDate(r.startedAt, { timeZone: zone }) })}
+            </Alert>
           </div>
         {/if}
 
@@ -982,6 +1024,18 @@
               {m.store_track_ref({ number: order.orderNumber })}
             </p>
           </div>
+          {#if receiptHref}
+            <Button
+              variant="outline"
+              size="sm"
+              class="mt-3 gap-1.5 rounded-full"
+              href={receiptHref}
+              data-testid="tracker-receipt"
+            >
+              <Icon name="receipts" size={16} />
+              {order.invoice ? m.store_track_view_invoice() : m.store_track_view_receipt()}
+            </Button>
+          {/if}
           <ul class="mt-3 flex flex-col gap-3">
             {#each order.lines as line, i (i)}
               <li
@@ -1077,13 +1131,15 @@
               >{m.store_track_order_more()}</Button
             >
           {/if}
-          {#if order.isTerminal && order.business && !tableQr}
+          {#if order.isTerminal && orderAgainHref && !tableQr}
             <Button
-              variant="link"
-              class="h-11 px-0"
-              href={storePath(`/order-online/${order.business.slug}`)}
-              >{m.store_account_order_again()}</Button
+              class="mb-2 gap-2 rounded-full"
+              href={orderAgainHref}
+              data-testid="tracker-order-again"
             >
+              <Icon name="history" size={20} />
+              {m.store_account_order_again()}
+            </Button>
           {/if}
           <Button variant="link" class="h-11 px-0 text-muted-foreground" onclick={refresh}
             >{m.store_track_refresh()}</Button

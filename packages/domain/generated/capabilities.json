@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 792,
+  "routeCount": 793,
   "routes": [
     {
       "method": "GET",
@@ -19430,6 +19430,38 @@
         "medium": {
           "ttl": 60000,
           "limit": 5
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/order/track/:trackingToken/receipt",
+      "routePath": "/public/order/track/:trackingToken/receipt",
+      "controller": "CustomerOrderController",
+      "handler": "getOrderReceipt",
+      "file": "src/modules/customer-order/customer-order.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 3,
+          "getTracker": "ip+route-param"
+        },
+        "long": {
+          "ttl": 60000,
+          "limit": 10,
+          "getTracker": "ip+route-param"
         }
       },
       "skipThrottle": false,

@@ -1,19 +1,17 @@
-import type { ReorderResult, StoreMenu } from '@ocopus/client-core';
+import type { ReorderDiff } from '@ocopus/client-core';
 import { m } from '@ocopus/i18n/messages';
 import type { CartState } from './cart-state.svelte';
 
 /**
- * Put a past order's lines in the cart (ONL-FR-55): each line keeps its
- * options (already re-resolved at today's prices by the API) and is checked
- * against this menu. Returns what to tell the customer.
+ * Put a past order's lines in the cart (ONL-FR-55, CX4): the lines of the
+ * reorder diff that are on today's menu, each with its options (already
+ * re-resolved at today's prices by the API) and today's base price. The
+ * guest saw what changed first (`ReorderDialog`) unless nothing did. The
+ * quote prices the cart; nothing here is a total. Returns the status line.
  */
-export function applyReorder(cart: CartState, menu: StoreMenu, result: ReorderResult): string {
-  const items = new Map(menu.categories.flatMap((c) => c.items).map((i) => [i.id, i]));
+export function applyReorder(cart: CartState, diff: ReorderDiff): string {
   let added = 0;
-  let plain = 0;
-  for (const line of result.items) {
-    const item = items.get(line.menuItemId);
-    if (!item || !item.isAvailable) continue;
+  for (const { line, item } of diff.add) {
     const mods = (line.modifiers ?? {}) as {
       size?: { id: string; name: string; price: number };
       spiceLevel?: { id: string; name: string; price: number };
@@ -38,11 +36,6 @@ export function applyReorder(cart: CartState, menu: StoreMenu, result: ReorderRe
       'reorder',
     );
     added += 1;
-    if (line.optionsChanged) plain += 1;
   }
-  const missing = result.unavailable.filter(Boolean);
-  const parts = [added > 0 ? m.store_reorder_added({ count: added }) : m.store_reorder_nothing()];
-  if (plain > 0) parts.push(m.store_reorder_changed({ count: plain }));
-  if (missing.length > 0) parts.push(m.store_reorder_missing({ items: missing.join(', ') }));
-  return parts.join(' ');
+  return added > 0 ? m.store_reorder_in_cart({ count: added }) : m.store_reorder_nothing();
 }

@@ -90,6 +90,7 @@ function setup(
     restaurant: { findUnique: jest.fn().mockResolvedValue(biz) },
     payment: { findFirst: jest.fn().mockResolvedValue(null) },
     delivery: { findFirst: jest.fn().mockResolvedValue(null) },
+    refund: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const orderService = { cancelByCustomer: jest.fn() };
   const service = new CustomerOrderService(

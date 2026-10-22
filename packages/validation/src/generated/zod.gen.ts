@@ -16941,7 +16941,8 @@ export const zCustomerMeControllerOrdersQuery = z.object({
     cursor: z.string(),
     limit: z.string(),
     live: z.string(),
-    business: z.string()
+    business: z.string(),
+    status: z.string()
 });
 
 export const zCustomerMeControllerReorderPath = z.object({
@@ -17283,6 +17284,10 @@ export const zCustomerOrderControllerSubmitFeedbackPath = z.object({
 export const zCustomerOrderControllerCreateCustomerPaymentBody = zCustomerPaymentDto;
 
 export const zCustomerOrderControllerCreateCustomerPaymentPath = z.object({
+    trackingToken: z.string()
+});
+
+export const zCustomerOrderControllerGetOrderReceiptPath = z.object({
     trackingToken: z.string()
 });
 

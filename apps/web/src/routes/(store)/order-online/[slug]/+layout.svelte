@@ -40,7 +40,11 @@
    * Pages that only work while the business takes orders online. The
    * account works either way (CX3): it is the guest's, not the store's.
    */
-  const NEEDS_ORDERING = new Set(['/(store)/order-online/[slug]/checkout']);
+  const NEEDS_ORDERING = new Set([
+    '/(store)/order-online/[slug]/checkout',
+    // The full-page cart (CX4).
+    '/(store)/order-online/[slug]/cart',
+  ]);
   const blocked = $derived(!store && NEEDS_ORDERING.has(page.route.id ?? ''));
   const paths = $derived(business ? businessPaths(business.slug) : null);
 

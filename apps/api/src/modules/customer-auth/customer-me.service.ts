@@ -14,21 +14,60 @@ import {
   type ModifierMenuGroup,
 } from '../order/order-modifier-validation';
 import { roundMoney } from 'src/lib/payments';
+import {
+  orderTrackingExpired,
+  type TrackingRetentionOrder,
+} from 'src/lib/common/utils/order-tracking-retention.util';
 
-/** Orders that are still moving: the account links them to the tracker. */
+/** Orders that have ended (the tracker stops; the list's "Earlier"). */
 const CLOSED_ORDER_STATUSES = ['completed', 'cancelled', 'refunded'];
 
+/**
+ * The account's order filters (CX4, `status=`): still moving, completed, or
+ * cancelled (a refunded order is a cancelled one to the guest).
+ */
+export const ACCOUNT_ORDER_STATUS_FILTERS = [
+  'active',
+  'completed',
+  'cancelled',
+] as const;
+export type AccountOrderStatusFilter =
+  (typeof ACCOUNT_ORDER_STATUS_FILTERS)[number];
+
+function statusWhere(
+  filter: AccountOrderStatusFilter | undefined,
+): Prisma.OrderWhereInput {
+  switch (filter) {
+    case 'active':
+      return { status: { notIn: CLOSED_ORDER_STATUSES } };
+    case 'completed':
+      return { status: 'completed' };
+    case 'cancelled':
+      return { status: { in: ['cancelled', 'refunded'] } };
+    default:
+      return {};
+  }
+}
+
+/**
+ * The tracker link the account may follow for an order: only an order this
+ * account placed itself (the per-restaurant Customer row can be shared
+ * through an unverified phone, and the token is a bearer credential), and
+ * only while the link works. The tracker is the order's detail page in every
+ * state (CX4, plan §4.15), so an ended order keeps its link (and its
+ * receipt) until tracker retention ends it (BE-PUB-08, 30 days).
+ */
 function trackingTokenFor(
-  order: {
-    status: string;
+  order: TrackingRetentionOrder & {
     customerInfo: unknown;
     trackingToken: string | null;
   },
   endCustomerId: string,
+  now: Date,
 ): string | null {
-  if (CLOSED_ORDER_STATUSES.includes(order.status)) return null;
   const info = order.customerInfo as { endCustomerId?: unknown } | null;
   if (!info || info.endCustomerId !== endCustomerId) return null;
+  if (orderTrackingExpired(order, now)) return null;
   // The column, which is what the track routes resolve: an order split off
   // another still carries the source's token in its JSON, but not the column.
   return order.trackingToken ?? null;
@@ -270,7 +309,14 @@ export class CustomerMeService {
    */
   async getOrders(
     endCustomerId: string,
-    opts: { slug?: string; cursor?: string; limit?: number; live?: boolean },
+    opts: {
+      slug?: string;
+      cursor?: string;
+      limit?: number;
+      live?: boolean;
+      status?: AccountOrderStatusFilter;
+    },
+    now: Date = new Date(),
   ) {
     const asked = opts.limit;
     const limit = Math.min(
@@ -337,7 +383,7 @@ export class CustomerMeService {
             // shared through a typed phone, and the token is a credential.
             customerInfo: { path: ['endCustomerId'], equals: endCustomerId },
           }
-        : {}),
+        : statusWhere(opts.status)),
     };
 
     if (opts.cursor) {
@@ -373,6 +419,10 @@ export class CustomerMeService {
         customerId: true,
         customerInfo: true,
         trackingToken: true,
+        // Tracker retention (whether an ended order's link still works).
+        actualCompletionTime: true,
+        timestamps: true,
+        updatedAt: true,
       },
     });
 
@@ -392,13 +442,12 @@ export class CustomerMeService {
         balanceDue: Number(o.balanceDue ?? 0),
         items: o.items,
         pricing: o.pricing,
-        // Open orders link to their tracker (BE-DR-06), but only orders this
-        // account placed: the per-restaurant Customer row can be shared
-        // through an unverified phone, and the token is a bearer credential.
+        // The order's tracker (its detail page and receipt, BE-DR-06, CX4):
+        // only orders this account placed, while the link works.
         trackingToken:
           o.customerId && hidden.has(o.customerId)
             ? null
-            : trackingTokenFor(o, endCustomerId),
+            : trackingTokenFor(o, endCustomerId, now),
         createdAt: o.createdAt,
         estimatedReadyAt: o.estimatedCompletionTime ?? null,
         restaurantId: o.restaurantId,
@@ -577,17 +626,35 @@ export class CustomerMeService {
     ) as OrderItemJson[];
 
     const items: ReorderCartItem[] = [];
-    const unavailable: { name: string }[] = [];
+    const unavailable: ReorderUnavailable[] = [];
 
     for (const it of orderItems) {
       if (it.status === 'cancelled') continue;
       const mi = it.menuItemId ? menuMap.get(it.menuItemId) : undefined;
       if (!mi || mi.isAvailable === false) {
-        unavailable.push({ name: it.name || mi?.name || 'Item' });
+        unavailable.push({
+          name: it.name || mi?.name || 'Item',
+          // Gone from the menu, or on it but not on sale now (86'd).
+          reason: mi ? 'unavailable' : 'removed',
+        });
         continue;
       }
       const quantity = Math.max(1, Math.min(50, Math.floor(it.quantity || 1)));
       const line = reorderLine(mi, menuJson?.modifierGroups, it.modifiers);
+      // CX4 reorder diff: what one unit cost on the past order (its stored
+      // line total over its quantity, options included), beside today's.
+      // Server figures only; the cart is still priced by the quote.
+      const pastQty = Number(it.quantity);
+      const pastTotal = Number(it.totalPrice);
+      const previousUnitPrice =
+        pastQty > 0 && Number.isFinite(pastTotal) && it.totalPrice != null
+          ? roundMoney(pastTotal / pastQty)
+          : undefined;
+      // Only comparable when the same options came back.
+      const priceChanged =
+        previousUnitPrice !== undefined &&
+        !line.optionsChanged &&
+        Math.abs(previousUnitPrice - line.unitPrice) >= 0.005;
       items.push({
         menuItemId: mi.id,
         name: mi.name,
@@ -595,6 +662,8 @@ export class CustomerMeService {
         quantity,
         basePrice: mi.price,
         unitPrice: line.unitPrice,
+        ...(previousUnitPrice !== undefined && { previousUnitPrice }),
+        ...(priceChanged && { priceChanged: true }),
         ...(line.modifiers && { modifiers: line.modifiers }),
         ...(line.optionsChanged && { optionsChanged: true }),
       });
@@ -730,6 +799,7 @@ type OrderItemJson = {
   menuItemId?: string;
   name?: string;
   quantity?: number;
+  totalPrice?: number | string;
   status?: string;
   modifiers?: StoredModifiers;
 };
@@ -742,7 +812,17 @@ type ReorderCartItem = {
   basePrice: number;
   /** Display only: base plus today's option prices. */
   unitPrice: number;
+  /** Display only (CX4 diff): one unit on the past order, options included. */
+  previousUnitPrice?: number;
+  /** Today's unit price differs from the past one (same options). */
+  priceChanged?: boolean;
   modifiers?: ReorderModifiers;
   /** The past options no longer resolve; the customer re-customises. */
   optionsChanged?: boolean;
+};
+
+type ReorderUnavailable = {
+  name: string;
+  /** `removed`: no longer on the menu; `unavailable`: on it, not on sale now. */
+  reason: 'removed' | 'unavailable';
 };

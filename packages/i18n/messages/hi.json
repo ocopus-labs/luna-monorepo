@@ -10553,6 +10553,7 @@
   "store_account_delete_title": "अपना अकाउंट डिलीट करें?",
   "store_account_deletion_body": "तब तक आप साइन इन रहेंगे। इरादा बदल गया?",
   "store_account_deletion_on": "आपका अकाउंट {date} को डिलीट हो जाएगा",
+  "store_account_details": "विवरण",
   "store_account_device_generic": "डिवाइस",
   "store_account_devices": "साइन इन किए डिवाइस",
   "store_account_download": "मेरा डेटा डाउनलोड करें",
@@ -10582,6 +10583,7 @@
   "store_account_points_value": "{points} पॉइंट",
   "store_account_privacy": "प्राइवेसी",
   "store_account_profile": "प्रोफ़ाइल",
+  "store_account_receipt": "रसीद",
   "store_account_refused": "अकाउंट केवल {age} साल या उससे ज़्यादा उम्र के लोगों के लिए हैं, इसलिए हमने यह अकाउंट डिलीट कर दिया है। जहाँ रेस्टोरेंट अनुमति देता है, वहाँ आप अब भी मेहमान के रूप में ऑर्डर कर सकते हैं।",
   "store_account_save_address": "पता सेव करें",
   "store_account_save_failed": "सेव नहीं हुआ। फिर से कोशिश करें।",
@@ -10642,8 +10644,15 @@
   "store_acct_notify_push_body": "फ़ोन की लॉक स्क्रीन पर अपडेट अभी उपलब्ध नहीं हैं।",
   "store_acct_notify_sms": "SMS",
   "store_acct_orders_empty": "अभी कोई ऑर्डर नहीं। साइन इन रहकर किए गए ऑर्डर यहाँ दिखेंगे।",
+  "store_acct_orders_filter_active": "चल रहे",
+  "store_acct_orders_filter_all": "सभी",
+  "store_acct_orders_filter_cancelled": "रद्द",
+  "store_acct_orders_filter_completed": "पूरे हुए",
+  "store_acct_orders_filter_label": "ऑर्डर की स्थिति",
+  "store_acct_orders_filtered_empty": "इस फ़िल्टर से कोई ऑर्डर मेल नहीं खाता।",
   "store_acct_orders_hint": "हर जगह के हर ऑर्डर",
   "store_acct_orders_past": "पहले के",
+  "store_acct_orders_show_all": "सभी ऑर्डर दिखाएँ",
   "store_acct_phone_masked": "फ़ोन •••• {last4}",
   "store_acct_privacy_hint": "डिवाइस, आपका डेटा, अकाउंट हटाएँ",
   "store_acct_privacy_intro": "{name} आपके बारे में क्या रखता है, और आपके नियंत्रण।",
@@ -10723,9 +10732,12 @@
   "store_call_strip_water": "पानी माँगा",
   "store_call_title": "स्टाफ़ को बुलाएँ",
   "store_call_told": "स्टाफ़ को बता दिया गया है",
+  "store_cart_add_more": "और आइटम जोड़ें",
+  "store_cart_browse_menu": "मेन्यू देखें",
   "store_cart_empty": "आपका कार्ट खाली है",
   "store_cart_empty_body": "पहले मेन्यू से कुछ जोड़ें।",
   "store_cart_empty_menu": "शुरू करने के लिए मेन्यू से कुछ जोड़िए।",
+  "store_cart_items": "आपके कार्ट के आइटम",
   "store_cart_label": "कार्ट",
   "store_cart_label_count": [
     {
@@ -10742,6 +10754,8 @@
       }
     }
   ],
+  "store_cart_order_type": "आप इसे कैसे लेंगे",
+  "store_cart_page_title": "आपका कार्ट · {name}",
   "store_check_connection": "अपना इंटरनेट कनेक्शन देखें और फिर से कोशिश करें।",
   "store_check_out": "चेकआउट करें",
   "store_checking": "जाँच रहे हैं…",
@@ -10816,6 +10830,7 @@
   "store_checkout_send": "ऑर्डर रेस्टोरेंट को भेजें",
   "store_checkout_send_failed": "आपका ऑर्डर नहीं भेजा जा सका",
   "store_checkout_sending": "भेज रहे हैं…",
+  "store_checkout_signed_in_as": "{name} के रूप में साइन इन है। यह ऑर्डर आपके खाते में सेव होगा।",
   "store_checkout_sold_out": "कुछ आइटम अभी-अभी खत्म हो गया",
   "store_checkout_still_not_seated": "अभी भी बैठाया नहीं गया है। स्टाफ़ से पूछें, फिर कोशिश करें।",
   "store_checkout_subtitle": "चेकआउट",
@@ -11023,6 +11038,7 @@
   "store_option_more": "विकल्प",
   "store_option_size": "साइज़",
   "store_option_spice": "तीखापन",
+  "store_order_again_card": "फिर से ऑर्डर करें: {items}, {date}, {total}",
   "store_pay_at_end": "आखिर में पेमेंट करें",
   "store_pay_at_pickup": "लेते समय पेमेंट",
   "store_pay_failed": "आपका पेमेंट नहीं हुआ। कोई पैसा नहीं कटा।",
@@ -11077,7 +11093,6 @@
   "store_privacy_why": "क्यों",
   "store_privacy_why_body": "आपका ऑर्डर तैयार करने और परोसने या डिलीवर करने, उसके बारे में आपसे संपर्क करने, वेटिंग लिस्ट में आपकी जगह या बुकिंग बनाए रखने, आपका बिल भेजने और कानून के अनुसार ज़रूरी टैक्स रिकॉर्ड रखने के लिए।",
   "store_privacy_why_campaigns": "ईमेल से ऑफ़र केवल उन्हीं मेहमानों को भेजे जाते हैं जिन्होंने सहमति दी है, और हर ईमेल में अनसब्सक्राइब करने का लिंक होता है।",
-  "store_quick_repeat": "पिछला ऑर्डर दोहराएँ",
   "store_quick_surprise": "कुछ भी सुझाइए",
   "store_quote_busy": "अभी बहुत व्यस्त है। फिर से कोशिश कर रहे हैं…",
   "store_quote_failed": "हम कुल रकम नहीं निकाल पाए।",
@@ -11085,8 +11100,35 @@
   "store_quote_offline": "हम कुल रकम नहीं निकाल पाए। अपना इंटरनेट कनेक्शन जाँचिए।",
   "store_quote_sold_out": "आपके कार्ट की कोई चीज़ अभी-अभी ख़त्म हो गई है। कुल देखने के लिए उसे हटाइए।",
   "store_rail_your_order": "आपका ऑर्डर",
+  "store_receipt_actions": "रसीद के विकल्प",
+  "store_receipt_amount": "राशि",
+  "store_receipt_back": "ऑर्डर पर वापस",
+  "store_receipt_balance_due": "बकाया राशि",
+  "store_receipt_cancelled": "यह ऑर्डर रद्द कर दिया गया था।",
+  "store_receipt_closed_body": "यह रसीद अब उपलब्ध नहीं है। कॉपी चाहिए तो रेस्टोरेंट से पूछें।",
+  "store_receipt_dine_in": "रेस्टोरेंट में",
+  "store_receipt_dine_in_table": "रेस्टोरेंट में · टेबल {table}",
+  "store_receipt_each": "{price} प्रति आइटम",
+  "store_receipt_item": "आइटम",
+  "store_receipt_load_failed": "यह रसीद लोड नहीं हो सकी",
+  "store_receipt_method_online": "ऑनलाइन भुगतान",
+  "store_receipt_not_invoice": "यह रसीद है, टैक्स इनवॉइस नहीं। पूरा भुगतान होने पर रेस्टोरेंट टैक्स इनवॉइस जारी करता है।",
+  "store_receipt_page_title": "रसीद · ऑर्डर {number} · {name}",
+  "store_receipt_paid_by": "{method} से भुगतान",
+  "store_receipt_phone": "फ़ोन",
+  "store_receipt_placed": "ऑर्डर का समय",
+  "store_receipt_points": "पॉइंट से छूट",
+  "store_receipt_print": "प्रिंट करें या PDF सेव करें",
+  "store_receipt_qty": "मात्रा",
+  "store_receipt_refund_started": "रिफ़ंड शुरू",
+  "store_receipt_refunded": "रिफ़ंड किया गया",
+  "store_receipt_thanks": "{name} से ऑर्डर करने के लिए धन्यवाद।",
+  "store_receipt_tip": "टिप",
+  "store_receipt_title": "रसीद",
+  "store_receipt_type": "ऑर्डर का प्रकार",
+  "store_receipt_without": "{item} नहीं",
   "store_recommended_title": "आपके लिए सुझाव",
-  "store_reorder_added": [
+  "store_reorder_add": [
     {
       "declarations": [
         "input count",
@@ -11096,15 +11138,39 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "आपके पिछले ऑर्डर से {count} आइटम जोड़ा गया।",
-        "countPlural=other": "आपके पिछले ऑर्डर से {count} आइटम जोड़े गए।"
+        "countPlural=one": "{count} आइटम कार्ट में जोड़ें",
+        "countPlural=other": "{count} आइटम कार्ट में जोड़ें"
       }
     }
   ],
-  "store_reorder_changed": "{count} आइटम के विकल्प बदल गए हैं; कार्ट में देख लें।",
+  "store_reorder_changed_body": "पिछली बार के बाद {name} पर ये चीज़ें बदली हैं।",
+  "store_reorder_changed_title": "कुछ चीज़ें बदल गई हैं",
   "store_reorder_failed": "आपका पिछला ऑर्डर लोड नहीं हो पाया।",
-  "store_reorder_missing": "उपलब्ध नहीं: {items}।",
+  "store_reorder_in_cart": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आइटम आपके कार्ट में जोड़ा गया।",
+        "countPlural=other": "{count} आइटम आपके कार्ट में जोड़े गए।"
+      }
+    }
+  ],
+  "store_reorder_not_now": "अभी नहीं",
   "store_reorder_nothing": "आपके पिछले ऑर्डर में से अभी कुछ भी उपलब्ध नहीं है।",
+  "store_reorder_options_body": "ये विकल्प अब नहीं मिलते, इसलिए डिश इनके बिना जोड़ी जाएगी।",
+  "store_reorder_options_heading": "विकल्प फिर से चुनें",
+  "store_reorder_price_was_now": "पहले {from}, अब {to}",
+  "store_reorder_prices_heading": "नई कीमतें",
+  "store_reorder_prices_note": "भुगतान से पहले कार्ट में अंतिम कुल राशि दिखती है।",
+  "store_reorder_reason_removed": "अब मेन्यू में नहीं",
+  "store_reorder_reason_unavailable": "अभी उपलब्ध नहीं",
+  "store_reorder_unavailable_heading": "उपलब्ध नहीं",
   "store_rule_choose_max": "ज़्यादा से ज़्यादा {count} चुनें",
   "store_rule_choose_min": "कम से कम {count} चुनें",
   "store_rule_choose_one": "एक चुनें",
@@ -11183,7 +11249,7 @@
   "store_track_declined_detail": "रेस्टोरेंट यह ऑर्डर नहीं ले सका।",
   "store_track_delivery_area": "डिलीवरी का इलाका",
   "store_track_enjoy": "खाने का आनंद लें",
-  "store_track_eta": "{time} तक डिलीवरी होने की उम्मीद",
+  "store_track_eta_window": "{window} के बीच पहुँचेगा",
   "store_track_expired": "इस ऑर्डर की समय-सीमा खत्म हो गई",
   "store_track_expired_detail": "30 मिनट में पेमेंट नहीं हुआ, इसलिए रेस्टोरेंट ने इसे शुरू नहीं किया।",
   "store_track_feedback_failed": "यह नहीं भेजा गया। फिर से कोशिश करें।",
@@ -11235,6 +11301,11 @@
   "store_track_reference": "रेफ़रेंस",
   "store_track_reference_hint": "(वैकल्पिक, UTR)",
   "store_track_refresh": "रीफ़्रेश करें",
+  "store_track_refund_on_way": "आपका पैसा वापस आ रहा है।",
+  "store_track_refund_sent_body": "{name} ने इसे {date} को भेजा। आपके खाते में पहुँचने में 7 कामकाजी दिन तक लग सकते हैं।",
+  "store_track_refund_sent_title": "{amount} का रिफ़ंड भेज दिया गया",
+  "store_track_refund_started_body": "{name} ने इसे {date} को शुरू किया। बैंक में दिखने में आम तौर पर 5–7 कामकाजी दिन लगते हैं।",
+  "store_track_refund_started_title": "{amount} का रिफ़ंड शुरू हो गया",
   "store_track_refunded_order": "इस ऑर्डर का रिफंड हो गया",
   "store_track_report_body": "{amount} · वे जल्द ही कन्फ़र्म करेंगे।",
   "store_track_report_how": "आपने कैसे पेमेंट किया",
@@ -11280,6 +11351,8 @@
   "store_track_upi_alt": "{amount} के लिए UPI QR कोड",
   "store_track_upi_scan": "{amount} का पेमेंट करने के लिए किसी भी UPI ऐप से स्कैन करें। रेस्टोरेंट इसे पेड मार्क कर देगा।",
   "store_track_upi_unavailable": "अभी UPI उपलब्ध नहीं है। काउंटर पर पेमेंट करें।",
+  "store_track_view_invoice": "टैक्स इनवॉइस",
+  "store_track_view_receipt": "रसीद",
   "store_track_waiting_restaurant": "रेस्टोरेंट के आपका ऑर्डर स्वीकार करने का इंतज़ार है",
   "store_track_waiting_staff": "स्टाफ़ के स्वीकार करने का इंतज़ार है। आमतौर पर एक मिनट लगता है।",
   "store_track_you_cancelled": "आपने यह ऑर्डर रद्द किया",

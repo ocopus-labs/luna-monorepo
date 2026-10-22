@@ -9192,7 +9192,9 @@ export interface paths {
         /**
          * The account's orders, newest first. `business` (or the older `slug`)
          *     keeps one business; `live=1` keeps the orders still moving that this
-         *     account placed (CX3: the hub and the live-order pill).
+         *     account placed (CX3: the hub and the live-order pill); `status`
+         *     (`active` | `completed` | `cancelled`, CX4) is the history filter. An
+         *     unknown status is ignored (the whole list).
          */
         get: operations["CustomerMeController_orders"];
         put?: never;
@@ -10203,6 +10205,27 @@ export interface paths {
          *     at the end (BE-QR-03).
          */
         post: operations["CustomerOrderController_createCustomerPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/order/track/{trackingToken}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The printable receipt / tax invoice for the print page (CX4,
+         *     `/track/<token>/receipt`): stored server figures only, no guest
+         *     contact details. The token is the only credential, as for the tracker.
+         */
+        get: operations["CustomerOrderController_getOrderReceipt"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -39084,6 +39107,7 @@ export interface operations {
                 limit: string;
                 live: string;
                 business: string;
+                status: string;
             };
             header?: never;
             path?: never;
@@ -40509,6 +40533,25 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomerOrderController_getOrderReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackingToken: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

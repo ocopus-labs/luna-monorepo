@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { Alert, SegmentedControl } from '@ocopus/ui';
@@ -6,11 +7,16 @@
     ApiError,
     fetchAccountOrders,
     reorder,
+    reorderDiff,
+    type AccountOrder,
     type MenuItem,
     type OnlineOrderType,
+    type ReorderDiff,
   } from '@ocopus/client-core';
   import StoreMenuView from './StoreMenuView.svelte';
   import LiveOrderPill from './LiveOrderPill.svelte';
+  import OrderAgainRow from './OrderAgainRow.svelte';
+  import ReorderDialog from './ReorderDialog.svelte';
   import StoreFooter from './StoreFooter.svelte';
   import StoreHead from './StoreHead.svelte';
   import { businessPaths, guestBusiness } from './business.svelte';
@@ -23,8 +29,9 @@
 
   /**
    * The ordering page (U01; PRD 06 §3): `/<slug>` when it lands on ordering,
-   * and `/<slug>/order` always. Unchanged from before CX2 but for the
-   * header's account button and the rows linking to their dish pages.
+   * and `/<slug>/order` always. CX2 added the header's account button and
+   * the rows linking to their dish pages; CX4 the "Order again" row, the
+   * reorder diff and the cart pill to the full-page cart on phones.
    */
   interface Props {
     /** The announcement this device dismissed (read by the server). */
@@ -45,35 +52,67 @@
   const status = $derived(storeStatus(config.store, config.business.timezone, config.estimatedPrepTime));
   const closed = $derived(!config.store.isOpen);
 
-  let lastOrderId = $state<string | null>(null);
   let reorderNote = $state<string | null>(null);
 
-  // Repeat last order (U01 quick action): signed-in customers with a past order here.
+  /*
+   * "Order again" (CX4, plan §4.4): a signed-in guest's last orders here,
+   * completed ones, newest first. Null while loading (the row's skeleton).
+   */
+  let pastOrders = $state<AccountOrder[] | null | 'error'>([]);
+  function loadPastOrders() {
+    pastOrders = null;
+    fetchAccountOrders(storeClient(), { slug, limit: 3, status: 'completed' })
+      .then((r) => (pastOrders = r.orders))
+      .catch(() => (pastOrders = 'error'));
+  }
   $effect(() => {
     if (!customer.user) {
-      lastOrderId = null;
+      pastOrders = [];
       return;
     }
-    fetchAccountOrders(storeClient(), { slug, limit: 1 })
-      .then((r) => (lastOrderId = r.orders[0]?.id ?? null))
-      .catch(() => (lastOrderId = null));
+    untrack(loadPastOrders);
   });
 
-  async function repeatLast() {
-    if (!lastOrderId) return;
+  /*
+   * The reorder (ONL-FR-55, CX4): the API re-reads the order against today's
+   * menu and prices; the diff says what changed. Nothing changed: straight
+   * into the cart. Anything changed: the dialog first.
+   */
+  let reorderBusy = $state<string | null>(null);
+  let diff = $state<ReorderDiff | null>(null);
+  let diffOpen = $state(false);
+
+  async function startReorder(orderId: string) {
+    reorderBusy = orderId;
+    reorderNote = null;
     try {
-      const result = await reorder(storeClient(), lastOrderId);
-      reorderNote = applyReorder(cart, menu, result);
+      const result = await reorder(storeClient(), orderId);
+      // An order from another business never fills this cart.
+      if (result.slug && result.slug !== slug) return;
+      const next = reorderDiff(result, menu);
+      if (next.clean) {
+        reorderNote = applyReorder(cart, next);
+      } else {
+        diff = next;
+        diffOpen = true;
+      }
     } catch (err) {
       reorderNote = err instanceof ApiError ? toPresentedError(err).message : m.store_reorder_failed();
+    } finally {
+      reorderBusy = null;
     }
   }
 
+  function confirmReorder() {
+    if (diff) reorderNote = applyReorder(cart, diff);
+    diffOpen = false;
+  }
+
   /*
-   * "Order again" from the hub or the account (CX3): `?reorder=<orderId>`
-   * puts that order's lines in this cart (re-priced by the API, checked
-   * against this menu), says what changed, and drops the parameter so a
-   * reload doesn't add them twice. Signed out: sign-in first.
+   * "Order again" from the hub, the account or the tracker (CX3, CX4):
+   * `?reorder=<orderId>` runs the same reorder here, and the parameter is
+   * dropped so a reload doesn't add the lines twice. Signed out: sign-in
+   * first.
    */
   let reorderAsked = $state(page.url.searchParams.get('reorder'));
   $effect(() => {
@@ -87,14 +126,7 @@
     const url = new URL(page.url);
     url.searchParams.delete('reorder');
     void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
-    reorder(storeClient(), id)
-      .then((result) => {
-        if (result.slug && result.slug !== slug) return;
-        reorderNote = applyReorder(cart, menu, result);
-      })
-      .catch((err: unknown) => {
-        reorderNote = err instanceof ApiError ? toPresentedError(err).message : m.store_reorder_failed();
-      });
+    void startReorder(id);
   });
 
   function surprise() {
@@ -104,9 +136,6 @@
   }
 
   const quickActions = $derived([
-    ...(lastOrderId
-      ? [{ id: 'repeat', label: m.store_quick_repeat(), icon: 'history' as const, onSelect: repeatLast }]
-      : []),
     // The owner can turn "Surprise me" off for this surface (GC2).
     ...(config.storefront.quickActions
       ? [{ id: 'surprise', label: m.store_quick_surprise(), icon: 'surprise' as const, onSelect: surprise }]
@@ -158,6 +187,7 @@
   }}
   itemHref={(item) => paths.item(item.id)}
   cartOpenOnArrival={page.url.searchParams.get('cart') === '1'}
+  cartHref={paths.cart}
   ratings={business.home.reviews.dishRatings}
 >
   {#snippet dock()}<LiveOrderPill class="flex w-full justify-center" />{/snippet}
@@ -179,6 +209,14 @@
     {#if reorderNote}
       <Alert tone="info" class="mb-6" role="status">{reorderNote}</Alert>
     {/if}
+    {#if customer.user}
+      <OrderAgainRow
+        orders={pastOrders}
+        busyId={reorderBusy}
+        onReorder={(o) => startReorder(o.id)}
+        onRetry={loadPastOrders}
+      />
+    {/if}
   {/snippet}
   {#snippet notice()}
     {#if closed}
@@ -197,3 +235,11 @@
     />
   {/snippet}
 </StoreMenuView>
+
+<ReorderDialog
+  bind:open={diffOpen}
+  {diff}
+  businessName={config.business.name}
+  currency={config.business.currency}
+  onConfirm={confirmReorder}
+/>

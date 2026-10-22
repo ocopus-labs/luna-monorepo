@@ -5,11 +5,45 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
+  SetMetadata,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../prisma/prisma.service';
 import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
 import { isNoticeAccepted } from './customer-me.service';
 
+/**
+ * Marks the route that places the order (`order-online/:slug/checkout`):
+ * only there does the guard read a customer session when sign-in at
+ * checkout is off (CX4). The payment calls that follow skip it (they never
+ * use the account and would pay 1-2 extra queries each).
+ */
+export const ATTACH_OPTIONAL_CUSTOMER = 'checkout:attachOptionalCustomer';
+export const AttachOptionalCustomer = () =>
+  SetMetadata(ATTACH_OPTIONAL_CUSTOMER, true);
+
+/**
+ * The online checkout's customer gate (and the payment calls that follow it).
+ *
+ * - `authEnabled` on ("sign-in at checkout"): a customer session is required,
+ *   with the notice accepted (18+) and, when asked, a verified phone.
+ *   `req.checkoutSignIn = 'required'`.
+ * - `authEnabled` off: sign-in is never required (`checkoutSignIn =
+ *   'optional'`), but a valid customer session that is present still counts
+ *   (CX4): the order joins that account, so it shows in the hub and
+ *   `/account/orders`. Only a holder who accepted the notice (compliance
+ *   PR-5) **and has a verified phone** is attached: the per-business guest
+ *   record is linked by that verified number, never by a number typed at
+ *   checkout, so a session can't claim someone else's phone at a business
+ *   (and the loyalty and history that build up on it), and identity-gated
+ *   coupons cost a phone OTP per account. Anyone else orders as a guest, as
+ *   before. Nothing here ever refuses the request in this mode.
+ *
+ * The attached session is marked `endCustomerOptional`, so the checkout
+ * falls back to a guest order rather than failing when the account can't be
+ * linked.
+ */
 @Injectable()
 export class CheckoutAuthGuard implements CanActivate {
   private readonly logger = new Logger(CheckoutAuthGuard.name);
@@ -17,12 +51,15 @@ export class CheckoutAuthGuard implements CanActivate {
   constructor(
     private readonly prisma: PrismaService,
     private readonly customerAuth: CustomerAuthGuard,
+    @Optional() private readonly reflector?: Reflector,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<{
       params?: Record<string, string>;
       endCustomer?: { id?: string; phoneNumberVerified?: boolean };
+      endCustomerOptional?: boolean;
+      checkoutSignIn?: 'optional' | 'required';
     }>();
     const slug: string | undefined = req.params?.slug;
     if (!slug) throw new NotFoundException('Restaurant not found');
@@ -44,7 +81,17 @@ export class CheckoutAuthGuard implements CanActivate {
     const requirePhoneVerification =
       onlineOrdering?.requirePhoneVerification === true;
 
-    if (!authEnabled) return true;
+    if (!authEnabled) {
+      // The checkout's idempotency fingerprint leaves the account out in this
+      // mode: a retry whose session changed (expired, signed in elsewhere)
+      // must replay the order its key made, not fork a second one.
+      req.checkoutSignIn = 'optional';
+      if (this.attachesOptionalSession(context)) {
+        await this.attachOptionalSession(context, req);
+      }
+      return true;
+    }
+    req.checkoutSignIn = 'required';
 
     await this.customerAuth.canActivate(context);
     const endCustomer = req.endCustomer;
@@ -78,5 +125,69 @@ export class CheckoutAuthGuard implements CanActivate {
       });
     }
     return true;
+  }
+
+  /** Only the order-placing route reads an optional session (no reflector in unit tests = yes). */
+  private attachesOptionalSession(context: ExecutionContext): boolean {
+    if (!this.reflector) return true;
+    return (
+      this.reflector.getAllAndOverride<boolean>(ATTACH_OPTIONAL_CUSTOMER, [
+        context.getHandler(),
+        context.getClass(),
+      ]) === true
+    );
+  }
+
+  /**
+   * `authEnabled` off: read the customer session if there is one and attach
+   * it when its holder accepted the notice and has a verified phone. Never
+   * throws: no session, an expired one, a lookup failure, a notice still to
+   * accept or no verified phone all leave the request anonymous.
+   */
+  private async attachOptionalSession(
+    context: ExecutionContext,
+    req: {
+      endCustomer?: {
+        id?: string;
+        phoneNumber?: string | null;
+        phoneNumberVerified?: boolean;
+      };
+      endCustomerOptional?: boolean;
+    },
+  ): Promise<void> {
+    const anonymous = () => {
+      delete req.endCustomer;
+      delete (req as { endCustomerSession?: unknown }).endCustomerSession;
+    };
+    try {
+      await this.customerAuth.canActivate(context);
+    } catch {
+      anonymous();
+      return;
+    }
+    const ec = req.endCustomer;
+    // A Google-only account (no phone) or an unverified one orders as a guest:
+    // the guest record is never linked by a typed number here.
+    if (!ec?.id || !ec.phoneNumber || ec.phoneNumberVerified === false) {
+      anonymous();
+      return;
+    }
+    let holder: {
+      ageConfirmedAt: Date | null;
+      noticeVersion: string | null;
+    } | null;
+    try {
+      holder = await this.prisma.endCustomer.findUnique({
+        where: { id: ec.id },
+        select: { ageConfirmedAt: true, noticeVersion: true },
+      });
+    } catch {
+      holder = null;
+    }
+    if (!holder || !isNoticeAccepted(holder)) {
+      anonymous();
+      return;
+    }
+    req.endCustomerOptional = true;
   }
 }

@@ -33,7 +33,11 @@ import {
   UpdateOnlineOrderingSettingsDto,
   OnlineOrderingSettingsResponseDto,
 } from './dto';
-import { CheckoutAuthGuard, OptionalCustomerAuthGuard } from '../customer-auth';
+import {
+  AttachOptionalCustomer,
+  CheckoutAuthGuard,
+  OptionalCustomerAuthGuard,
+} from '../customer-auth';
 import { OnlineStripeIntentDto } from 'src/modules/payment';
 
 /** One throttle bucket per guest device at a store (QA P0-2). */
@@ -89,6 +93,9 @@ export class OnlineOrderController {
   // customer-auth / phone-verification settings.
   @Post('order-online/:slug/checkout')
   @UseGuards(CheckoutAuthGuard)
+  // CX4: with sign-in at checkout off, a present (verified) session still
+  // attaches the order to the account; only this route reads it.
+  @AttachOptionalCustomer()
   @AllowAnonymous()
   // QA P0-2: per guest device (3 / 10 s), with per-IP ceilings sized for a
   // carrier NAT (60 / min, 400 / h). Checkout is idempotent on its key.
@@ -107,9 +114,19 @@ export class OnlineOrderController {
   async checkout(
     @Param('slug') slug: string,
     @Body() dto: OnlineOrderCheckoutDto,
-    @Req() req: { endCustomer?: Record<string, unknown> },
+    @Req()
+    req: {
+      endCustomer?: Record<string, unknown>;
+      endCustomerOptional?: boolean;
+      checkoutSignIn?: 'optional' | 'required';
+    },
   ) {
-    return this.onlineOrderService.checkout(slug, dto, req.endCustomer);
+    // CX4: with sign-in at checkout off, a session that is present still
+    // attaches the order to the account (CheckoutAuthGuard marks it optional).
+    return this.onlineOrderService.checkout(slug, dto, req.endCustomer, {
+      optionalSession: req.endCustomerOptional === true,
+      signInOptional: req.checkoutSignIn === 'optional',
+    });
   }
 
   /**

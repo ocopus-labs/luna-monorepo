@@ -10553,6 +10553,7 @@
   "store_account_delete_title": "Delete your account?",
   "store_account_deletion_body": "You stay signed in until then. Changed your mind?",
   "store_account_deletion_on": "Your account will be deleted on {date}",
+  "store_account_details": "Details",
   "store_account_device_generic": "Device",
   "store_account_devices": "Signed-in devices",
   "store_account_download": "Download my data",
@@ -10582,6 +10583,7 @@
   "store_account_points_value": "{points} pts",
   "store_account_privacy": "Privacy",
   "store_account_profile": "Profile",
+  "store_account_receipt": "Receipt",
   "store_account_refused": "Accounts are for people aged {age} or older, so we have deleted this one. You can still order as a guest where the restaurant allows it.",
   "store_account_save_address": "Save address",
   "store_account_save_failed": "That didn’t save. Try again.",
@@ -10642,8 +10644,15 @@
   "store_acct_notify_push_body": "Updates on your phone’s lock screen are not available yet.",
   "store_acct_notify_sms": "SMS",
   "store_acct_orders_empty": "No orders yet. Orders you place while signed in show up here.",
+  "store_acct_orders_filter_active": "Active",
+  "store_acct_orders_filter_all": "All",
+  "store_acct_orders_filter_cancelled": "Cancelled",
+  "store_acct_orders_filter_completed": "Completed",
+  "store_acct_orders_filter_label": "Order status",
+  "store_acct_orders_filtered_empty": "No orders match this filter.",
   "store_acct_orders_hint": "Every order, from every place",
   "store_acct_orders_past": "Earlier",
+  "store_acct_orders_show_all": "Show all orders",
   "store_acct_phone_masked": "Phone •••• {last4}",
   "store_acct_privacy_hint": "Devices, your data, delete account",
   "store_acct_privacy_intro": "What {name} keeps about you, and your controls.",
@@ -10723,9 +10732,12 @@
   "store_call_strip_water": "Water requested",
   "store_call_title": "Call staff",
   "store_call_told": "Staff have been told",
+  "store_cart_add_more": "Add more items",
+  "store_cart_browse_menu": "Browse the menu",
   "store_cart_empty": "Your cart is empty",
   "store_cart_empty_body": "Add something from the menu first.",
   "store_cart_empty_menu": "Add something from the menu to get started.",
+  "store_cart_items": "Items in your cart",
   "store_cart_label": "Cart",
   "store_cart_label_count": [
     {
@@ -10742,6 +10754,8 @@
       }
     }
   ],
+  "store_cart_order_type": "How you'll get it",
+  "store_cart_page_title": "Your cart · {name}",
   "store_check_connection": "Check your connection and try again.",
   "store_check_out": "Check out",
   "store_checking": "Checking…",
@@ -10816,6 +10830,7 @@
   "store_checkout_send": "Send order to the restaurant",
   "store_checkout_send_failed": "We couldn’t send your order",
   "store_checkout_sending": "Sending…",
+  "store_checkout_signed_in_as": "Signed in as {name}. This order will be saved to your account.",
   "store_checkout_sold_out": "Something just sold out",
   "store_checkout_still_not_seated": "Still not seated. Ask the staff, then try again.",
   "store_checkout_subtitle": "Checkout",
@@ -11023,6 +11038,7 @@
   "store_option_more": "Options",
   "store_option_size": "Size",
   "store_option_spice": "Spice level",
+  "store_order_again_card": "Order again: {items}, {date}, {total}",
   "store_pay_at_end": "Pay at the end",
   "store_pay_at_pickup": "Pay at pickup",
   "store_pay_failed": "Your payment didn’t go through. Nothing was charged.",
@@ -11077,7 +11093,6 @@
   "store_privacy_why": "Why",
   "store_privacy_why_body": "To prepare and serve or deliver your order, reach you about it, keep your place or booking, send your bill, and keep the tax records the law requires.",
   "store_privacy_why_campaigns": "Offers by email go only to guests who agreed, and every one has an unsubscribe link.",
-  "store_quick_repeat": "Repeat last order",
   "store_quick_surprise": "Surprise me",
   "store_quote_busy": "Busy right now. Trying again…",
   "store_quote_failed": "We couldn’t work out the total.",
@@ -11085,8 +11100,35 @@
   "store_quote_offline": "We couldn’t work out the total. Check your connection.",
   "store_quote_sold_out": "Something in your cart just sold out. Remove it to see your total.",
   "store_rail_your_order": "Your order",
+  "store_receipt_actions": "Receipt actions",
+  "store_receipt_amount": "Amount",
+  "store_receipt_back": "Back to order",
+  "store_receipt_balance_due": "Balance due",
+  "store_receipt_cancelled": "This order was cancelled.",
+  "store_receipt_closed_body": "This receipt is no longer available. Ask the restaurant if you need a copy.",
+  "store_receipt_dine_in": "Dine-in",
+  "store_receipt_dine_in_table": "Dine-in · Table {table}",
+  "store_receipt_each": "{price} each",
+  "store_receipt_item": "Item",
+  "store_receipt_load_failed": "We couldn't load this receipt",
+  "store_receipt_method_online": "online payment",
+  "store_receipt_not_invoice": "This is a receipt, not a tax invoice. The restaurant issues the tax invoice once the order is paid in full.",
+  "store_receipt_page_title": "Receipt · Order {number} · {name}",
+  "store_receipt_paid_by": "Paid by {method}",
+  "store_receipt_phone": "Phone",
+  "store_receipt_placed": "Placed",
+  "store_receipt_points": "Points redeemed",
+  "store_receipt_print": "Print or save as PDF",
+  "store_receipt_qty": "Qty",
+  "store_receipt_refund_started": "Refund started",
+  "store_receipt_refunded": "Refunded",
+  "store_receipt_thanks": "Thank you for ordering from {name}.",
+  "store_receipt_tip": "Tip",
+  "store_receipt_title": "Receipt",
+  "store_receipt_type": "Order type",
+  "store_receipt_without": "no {item}",
   "store_recommended_title": "Recommended for you",
-  "store_reorder_added": [
+  "store_reorder_add": [
     {
       "declarations": [
         "input count",
@@ -11096,15 +11138,39 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "Added {count} item from your last order.",
-        "countPlural=other": "Added {count} items from your last order."
+        "countPlural=one": "Add {count} item to cart",
+        "countPlural=other": "Add {count} items to cart"
       }
     }
   ],
-  "store_reorder_changed": "{count} had options that changed; check them in your cart.",
+  "store_reorder_changed_body": "Here is what's different at {name} since you last ordered this.",
+  "store_reorder_changed_title": "A few things changed",
   "store_reorder_failed": "We couldn’t load your last order.",
-  "store_reorder_missing": "Not available: {items}.",
+  "store_reorder_in_cart": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} item added to your cart.",
+        "countPlural=other": "{count} items added to your cart."
+      }
+    }
+  ],
+  "store_reorder_not_now": "Not now",
   "store_reorder_nothing": "Nothing from your last order is available now.",
+  "store_reorder_options_body": "These options aren't offered any more, so the dish is added without them.",
+  "store_reorder_options_heading": "Choose options again",
+  "store_reorder_price_was_now": "was {from}, now {to}",
+  "store_reorder_prices_heading": "New prices",
+  "store_reorder_prices_note": "Your cart shows the final total before you pay.",
+  "store_reorder_reason_removed": "No longer on the menu",
+  "store_reorder_reason_unavailable": "Not available right now",
+  "store_reorder_unavailable_heading": "Not available",
   "store_rule_choose_max": "Choose up to {count}",
   "store_rule_choose_min": "Choose at least {count}",
   "store_rule_choose_one": "Choose one",
@@ -11183,7 +11249,7 @@
   "store_track_declined_detail": "The restaurant couldn’t take this order.",
   "store_track_delivery_area": "Delivery area",
   "store_track_enjoy": "Enjoy your meal",
-  "store_track_eta": "Estimated delivery by {time}",
+  "store_track_eta_window": "Arriving {window}",
   "store_track_expired": "This order expired",
   "store_track_expired_detail": "It wasn’t paid within 30 minutes, so the restaurant didn’t start it.",
   "store_track_feedback_failed": "That didn’t send. Try again.",
@@ -11235,6 +11301,11 @@
   "store_track_reference": "Reference",
   "store_track_reference_hint": "(optional, the UTR)",
   "store_track_refresh": "Refresh",
+  "store_track_refund_on_way": "Your money is on its way back.",
+  "store_track_refund_sent_body": "{name} sent it on {date}. It can take up to 7 working days to reach your account.",
+  "store_track_refund_sent_title": "Refund of {amount} sent",
+  "store_track_refund_started_body": "{name} started it on {date}. Banks usually take 5–7 working days to show it.",
+  "store_track_refund_started_title": "Refund of {amount} started",
   "store_track_refunded_order": "This order was refunded",
   "store_track_report_body": "{amount} · they’ll confirm it shortly.",
   "store_track_report_how": "How you paid",
@@ -11280,6 +11351,8 @@
   "store_track_upi_alt": "UPI QR code for {amount}",
   "store_track_upi_scan": "Scan with any UPI app to pay {amount}. The restaurant will mark it paid.",
   "store_track_upi_unavailable": "UPI isn’t available right now. Pay at the counter.",
+  "store_track_view_invoice": "Tax invoice",
+  "store_track_view_receipt": "Receipt",
   "store_track_waiting_restaurant": "Waiting for the restaurant to accept your order",
   "store_track_waiting_staff": "Waiting for staff to accept it. This usually takes a minute.",
   "store_track_you_cancelled": "You cancelled this order",

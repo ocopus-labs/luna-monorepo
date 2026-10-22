@@ -84,7 +84,7 @@
         >{/if}
     </div>
   {:else}
-    <div class="flex flex-col gap-3" aria-busy="true" aria-label={m.store_bill_working()}>
+    <div class="flex flex-col gap-3" role="status" aria-busy="true" aria-label={m.store_bill_working()}>
       {#each [0, 1, 2] as i (i)}
         <div class="flex justify-between">
           <Skeleton class="h-4 w-24" /><Skeleton class="h-4 w-16" />

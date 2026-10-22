@@ -10553,6 +10553,7 @@
   "store_account_delete_title": "तुमचे अकाउंट डिलीट करायचे?",
   "store_account_deletion_body": "तोपर्यंत तुम्ही साइन इन राहाल. विचार बदलला?",
   "store_account_deletion_on": "तुमचे अकाउंट {date} रोजी डिलीट होईल",
+  "store_account_details": "तपशील",
   "store_account_device_generic": "डिव्हाइस",
   "store_account_devices": "साइन इन केलेली डिव्हाइस",
   "store_account_download": "माझा डेटा डाउनलोड करा",
@@ -10582,6 +10583,7 @@
   "store_account_points_value": "{points} पॉइंट",
   "store_account_privacy": "गोपनीयता",
   "store_account_profile": "प्रोफाइल",
+  "store_account_receipt": "पावती",
   "store_account_refused": "अकाउंट फक्त {age} वर्षे किंवा त्याहून जास्त वयाच्या लोकांसाठी आहेत, म्हणून आम्ही हे अकाउंट डिलीट केले आहे. रेस्टॉरंट परवानगी देत असेल तिथे तुम्ही अजूनही पाहुणे म्हणून ऑर्डर करू शकता.",
   "store_account_save_address": "पत्ता सेव्ह करा",
   "store_account_save_failed": "सेव्ह झाले नाही. पुन्हा प्रयत्न करा.",
@@ -10642,8 +10644,15 @@
   "store_acct_notify_push_body": "फोनच्या लॉक स्क्रीनवर अपडेट अजून उपलब्ध नाहीत.",
   "store_acct_notify_sms": "SMS",
   "store_acct_orders_empty": "अजून कोणतीही ऑर्डर नाही. साइन इन असताना केलेल्या ऑर्डर इथे दिसतील.",
+  "store_acct_orders_filter_active": "चालू",
+  "store_acct_orders_filter_all": "सर्व",
+  "store_acct_orders_filter_cancelled": "रद्द",
+  "store_acct_orders_filter_completed": "पूर्ण",
+  "store_acct_orders_filter_label": "ऑर्डरची स्थिती",
+  "store_acct_orders_filtered_empty": "या फिल्टरशी जुळणारी कोणतीही ऑर्डर नाही.",
   "store_acct_orders_hint": "प्रत्येक ठिकाणच्या प्रत्येक ऑर्डर",
   "store_acct_orders_past": "आधीच्या",
+  "store_acct_orders_show_all": "सर्व ऑर्डर दाखवा",
   "store_acct_phone_masked": "फोन •••• {last4}",
   "store_acct_privacy_hint": "डिव्हाइस, तुमचा डेटा, खाते हटवा",
   "store_acct_privacy_intro": "{name} तुमच्याबद्दल काय ठेवते, आणि तुमची नियंत्रणे.",
@@ -10723,9 +10732,12 @@
   "store_call_strip_water": "पाणी मागितले",
   "store_call_title": "स्टाफला बोलवा",
   "store_call_told": "स्टाफला कळवले आहे",
+  "store_cart_add_more": "आणखी पदार्थ जोडा",
+  "store_cart_browse_menu": "मेनू पाहा",
   "store_cart_empty": "तुमचे कार्ट रिकामे आहे",
   "store_cart_empty_body": "आधी मेनूमधून काहीतरी जोडा.",
   "store_cart_empty_menu": "सुरुवात करण्यासाठी मेनूमधून काहीतरी जोडा.",
+  "store_cart_items": "तुमच्या कार्टमधील पदार्थ",
   "store_cart_label": "कार्ट",
   "store_cart_label_count": [
     {
@@ -10742,6 +10754,8 @@
       }
     }
   ],
+  "store_cart_order_type": "तुम्ही हे कसे घ्याल",
+  "store_cart_page_title": "तुमचे कार्ट · {name}",
   "store_check_connection": "तुमचे इंटरनेट कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.",
   "store_check_out": "चेकआउट करा",
   "store_checking": "तपासत आहोत…",
@@ -10816,6 +10830,7 @@
   "store_checkout_send": "ऑर्डर रेस्टॉरंटला पाठवा",
   "store_checkout_send_failed": "तुमची ऑर्डर पाठवता आली नाही",
   "store_checkout_sending": "पाठवत आहोत…",
+  "store_checkout_signed_in_as": "{name} म्हणून साइन इन आहे. ही ऑर्डर तुमच्या खात्यात जतन होईल.",
   "store_checkout_sold_out": "काहीतरी आत्ताच संपले",
   "store_checkout_still_not_seated": "अजून बसवलेले नाही. स्टाफला विचारा, मग पुन्हा प्रयत्न करा.",
   "store_checkout_subtitle": "चेकआउट",
@@ -11023,6 +11038,7 @@
   "store_option_more": "पर्याय",
   "store_option_size": "साईज",
   "store_option_spice": "तिखटपणा",
+  "store_order_again_card": "पुन्हा ऑर्डर करा: {items}, {date}, {total}",
   "store_pay_at_end": "शेवटी पेमेंट करा",
   "store_pay_at_pickup": "घेताना पेमेंट",
   "store_pay_failed": "तुमचे पेमेंट झाले नाही. कोणतेही पैसे कापले गेले नाहीत.",
@@ -11077,7 +11093,6 @@
   "store_privacy_why": "का",
   "store_privacy_why_body": "तुमची ऑर्डर तयार करून वाढण्यासाठी किंवा डिलिव्हर करण्यासाठी, त्याबद्दल तुमच्याशी संपर्क करण्यासाठी, वेटिंग लिस्टमधील तुमची जागा किंवा बुकिंग राखण्यासाठी, तुमचे बिल पाठवण्यासाठी आणि कायद्याने आवश्यक असलेल्या कराच्या नोंदी ठेवण्यासाठी.",
   "store_privacy_why_campaigns": "ईमेलद्वारे ऑफर फक्त संमती दिलेल्या पाहुण्यांनाच पाठवल्या जातात, आणि प्रत्येक ईमेलमध्ये अनसबस्क्राइब करण्याची लिंक असते.",
-  "store_quick_repeat": "मागील ऑर्डर पुन्हा करा",
   "store_quick_surprise": "काहीतरी सुचवा",
   "store_quote_busy": "सध्या खूप गर्दी आहे. पुन्हा प्रयत्न करत आहोत…",
   "store_quote_failed": "आम्हाला एकूण रक्कम काढता आली नाही.",
@@ -11085,8 +11100,35 @@
   "store_quote_offline": "आम्हाला एकूण रक्कम काढता आली नाही. तुमचे इंटरनेट कनेक्शन तपासा.",
   "store_quote_sold_out": "तुमच्या कार्टमधील एखादा पदार्थ आत्ताच संपला आहे. एकूण रक्कम पाहण्यासाठी तो काढून टाका.",
   "store_rail_your_order": "तुमची ऑर्डर",
+  "store_receipt_actions": "पावतीचे पर्याय",
+  "store_receipt_amount": "रक्कम",
+  "store_receipt_back": "ऑर्डरवर परत",
+  "store_receipt_balance_due": "बाकी रक्कम",
+  "store_receipt_cancelled": "ही ऑर्डर रद्द करण्यात आली होती.",
+  "store_receipt_closed_body": "ही पावती आता उपलब्ध नाही. प्रत हवी असल्यास रेस्टॉरंटला विचारा.",
+  "store_receipt_dine_in": "रेस्टॉरंटमध्ये",
+  "store_receipt_dine_in_table": "रेस्टॉरंटमध्ये · टेबल {table}",
+  "store_receipt_each": "{price} प्रत्येकी",
+  "store_receipt_item": "पदार्थ",
+  "store_receipt_load_failed": "ही पावती लोड होऊ शकली नाही",
+  "store_receipt_method_online": "ऑनलाइन पेमेंट",
+  "store_receipt_not_invoice": "ही पावती आहे, कर बीजक नाही. पूर्ण पैसे भरल्यावर रेस्टॉरंट कर बीजक देते.",
+  "store_receipt_page_title": "पावती · ऑर्डर {number} · {name}",
+  "store_receipt_paid_by": "{method} ने भरले",
+  "store_receipt_phone": "फोन",
+  "store_receipt_placed": "ऑर्डरची वेळ",
+  "store_receipt_points": "पॉइंट्सची सूट",
+  "store_receipt_print": "प्रिंट करा किंवा PDF जतन करा",
+  "store_receipt_qty": "संख्या",
+  "store_receipt_refund_started": "परतावा सुरू",
+  "store_receipt_refunded": "परत केले",
+  "store_receipt_thanks": "{name} कडून ऑर्डर केल्याबद्दल धन्यवाद.",
+  "store_receipt_tip": "टिप",
+  "store_receipt_title": "पावती",
+  "store_receipt_type": "ऑर्डरचा प्रकार",
+  "store_receipt_without": "{item} नको",
   "store_recommended_title": "तुमच्यासाठी सुचवलेले",
-  "store_reorder_added": [
+  "store_reorder_add": [
     {
       "declarations": [
         "input count",
@@ -11096,15 +11138,39 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "तुमच्या मागच्या ऑर्डरमधून {count} आयटम जोडला.",
-        "countPlural=other": "तुमच्या मागच्या ऑर्डरमधून {count} आयटम जोडले."
+        "countPlural=one": "{count} पदार्थ कार्टमध्ये जोडा",
+        "countPlural=other": "{count} पदार्थ कार्टमध्ये जोडा"
       }
     }
   ],
-  "store_reorder_changed": "{count} आयटमचे पर्याय बदलले आहेत; कार्टमध्ये तपासा.",
+  "store_reorder_changed_body": "मागच्या ऑर्डरनंतर {name} येथे हे बदलले आहे.",
+  "store_reorder_changed_title": "काही गोष्टी बदलल्या आहेत",
   "store_reorder_failed": "तुमची मागील ऑर्डर लोड होऊ शकली नाही.",
-  "store_reorder_missing": "उपलब्ध नाही: {items}.",
+  "store_reorder_in_cart": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} पदार्थ तुमच्या कार्टमध्ये जोडला.",
+        "countPlural=other": "{count} पदार्थ तुमच्या कार्टमध्ये जोडले."
+      }
+    }
+  ],
+  "store_reorder_not_now": "आता नको",
   "store_reorder_nothing": "तुमच्या मागच्या ऑर्डरमधील काहीही आत्ता उपलब्ध नाही.",
+  "store_reorder_options_body": "हे पर्याय आता मिळत नाहीत, म्हणून पदार्थ त्यांच्याशिवाय जोडला जाईल.",
+  "store_reorder_options_heading": "पर्याय पुन्हा निवडा",
+  "store_reorder_price_was_now": "आधी {from}, आता {to}",
+  "store_reorder_prices_heading": "नवीन किमती",
+  "store_reorder_prices_note": "पैसे भरण्यापूर्वी कार्टमध्ये अंतिम एकूण रक्कम दिसते.",
+  "store_reorder_reason_removed": "आता मेनूमध्ये नाही",
+  "store_reorder_reason_unavailable": "सध्या उपलब्ध नाही",
+  "store_reorder_unavailable_heading": "उपलब्ध नाही",
   "store_rule_choose_max": "जास्तीत जास्त {count} निवडा",
   "store_rule_choose_min": "किमान {count} निवडा",
   "store_rule_choose_one": "एक निवडा",
@@ -11183,7 +11249,7 @@
   "store_track_declined_detail": "रेस्टॉरंट ही ऑर्डर घेऊ शकले नाही.",
   "store_track_delivery_area": "डिलिव्हरीचा परिसर",
   "store_track_enjoy": "जेवणाचा आनंद घ्या",
-  "store_track_eta": "{time} पर्यंत डिलिव्हरी अपेक्षित",
+  "store_track_eta_window": "{window} दरम्यान पोहोचेल",
   "store_track_expired": "या ऑर्डरची मुदत संपली",
   "store_track_expired_detail": "30 मिनिटांत पेमेंट झाले नाही, म्हणून रेस्टॉरंटने ती सुरू केली नाही.",
   "store_track_feedback_failed": "हे पाठवले गेले नाही. पुन्हा प्रयत्न करा.",
@@ -11235,6 +11301,11 @@
   "store_track_reference": "रेफरन्स",
   "store_track_reference_hint": "(पर्यायी, UTR)",
   "store_track_refresh": "रिफ्रेश करा",
+  "store_track_refund_on_way": "तुमचे पैसे परत येत आहेत.",
+  "store_track_refund_sent_body": "{name} यांनी तो {date} रोजी पाठवला. तुमच्या खात्यात पोहोचायला 7 कामकाजाच्या दिवसांपर्यंत लागू शकतात.",
+  "store_track_refund_sent_title": "{amount} चा परतावा पाठवला",
+  "store_track_refund_started_body": "{name} यांनी तो {date} रोजी सुरू केला. बँकेत दिसायला साधारण 5–7 कामकाजाचे दिवस लागतात.",
+  "store_track_refund_started_title": "{amount} चा परतावा सुरू झाला",
   "store_track_refunded_order": "या ऑर्डरचा रिफंड झाला",
   "store_track_report_body": "{amount} · ते लवकरच कन्फर्म करतील.",
   "store_track_report_how": "तुम्ही कसे पेमेंट केले",
@@ -11280,6 +11351,8 @@
   "store_track_upi_alt": "{amount} साठी UPI QR कोड",
   "store_track_upi_scan": "{amount} भरण्यासाठी कोणत्याही UPI ॲपने स्कॅन करा. रेस्टॉरंट ते भरले म्हणून नोंदवेल.",
   "store_track_upi_unavailable": "आत्ता UPI उपलब्ध नाही. काउंटरवर पेमेंट करा.",
+  "store_track_view_invoice": "कर बीजक",
+  "store_track_view_receipt": "पावती",
   "store_track_waiting_restaurant": "रेस्टॉरंट तुमची ऑर्डर स्वीकारण्याची वाट पाहत आहोत",
   "store_track_waiting_staff": "स्टाफ स्वीकारण्याची वाट पाहत आहोत. साधारण एक मिनिट लागतो.",
   "store_track_you_cancelled": "तुम्ही ही ऑर्डर रद्द केली",

@@ -353,9 +353,35 @@ describe('CustomerMeService', () => {
         );
       });
 
-      it('is withheld once the order is closed', async () => {
+      it('stays on a closed order while its tracker still works (CX4: the detail page and receipt)', async () => {
+        const now = new Date('2026-10-22T10:00:00Z');
         prisma.order.findMany.mockResolvedValue([
-          orderRow({ endCustomerId: 'ec-1' }, 'completed'),
+          {
+            ...orderRow({ endCustomerId: 'ec-1' }, 'completed'),
+            actualCompletionTime: new Date('2026-10-10T10:00:00Z'),
+            updatedAt: new Date('2026-10-10T10:00:00Z'),
+          },
+        ]);
+        const { orders } = await service.getOrders('ec-1', {}, now);
+        expect(orders[0].trackingToken).toBe('tok-1');
+      });
+
+      it('is withheld once tracker retention ended the link (30 days after the order ended)', async () => {
+        const now = new Date('2026-10-22T10:00:00Z');
+        prisma.order.findMany.mockResolvedValue([
+          {
+            ...orderRow({ endCustomerId: 'ec-1' }, 'cancelled'),
+            timestamps: { cancelledAt: '2026-09-01T10:00:00Z' },
+            updatedAt: new Date('2026-09-01T10:00:00Z'),
+          },
+        ]);
+        const { orders } = await service.getOrders('ec-1', {}, now);
+        expect(orders[0].trackingToken).toBeNull();
+      });
+
+      it('a closed order someone else placed on a shared row never gets one', async () => {
+        prisma.order.findMany.mockResolvedValue([
+          orderRow({ endCustomerId: 'someone-else' }, 'completed'),
         ]);
         const { orders } = await service.getOrders('ec-1', {});
         expect(orders[0].trackingToken).toBeNull();
@@ -422,6 +448,37 @@ describe('CustomerMeService', () => {
       await service.getOrders('ec-1', {});
       const where = prisma.order.findMany.mock.calls[0][0].where;
       expect(where).toEqual({ customerId: { in: ['c-1'] }, deletedAt: null });
+    });
+
+    it.each([
+      ['active', { status: { notIn: ['completed', 'cancelled', 'refunded'] } }],
+      ['completed', { status: 'completed' }],
+      ['cancelled', { status: { in: ['cancelled', 'refunded'] } }],
+    ] as const)(
+      'status=%s filters the history (CX4), still scoped to the caller',
+      async (status, expected) => {
+        await service.getOrders('ec-1', { status });
+        const where = prisma.order.findMany.mock.calls[0][0].where;
+        expect(where).toEqual({
+          customerId: { in: ['c-1'] },
+          deletedAt: null,
+          ...expected,
+        });
+      },
+    );
+
+    it('a status filter also bounds the cursor check', async () => {
+      prisma.order.findFirst.mockResolvedValue(null);
+      await service.getOrders('ec-1', { status: 'completed', cursor: 'o-9' });
+      expect(prisma.order.findFirst).toHaveBeenCalledWith({
+        where: {
+          customerId: { in: ['c-1'] },
+          deletedAt: null,
+          status: 'completed',
+          id: 'o-9',
+        },
+        select: { id: true },
+      });
     });
 
     it('a cursor that is not one of the caller’s orders ends the list', async () => {
@@ -843,9 +900,86 @@ describe('CustomerMeService', () => {
         },
       ]);
       expect(result.unavailable).toEqual([
-        { name: 'Removed Item' },
-        { name: 'Paused Item' },
+        { name: 'Removed Item', reason: 'removed' },
+        { name: 'Paused Item', reason: 'unavailable' },
       ]);
+    });
+
+    it('CX4 diff: the past unit price beside today’s, flagged only when it changed', async () => {
+      prisma.order.findUnique.mockResolvedValue({
+        id: 'o-1',
+        items: [
+          // 200 a unit then, 250 now.
+          { menuItemId: 'm-1', name: 'Paneer', quantity: 2, totalPrice: 400 },
+          // Same price: no flag.
+          { menuItemId: 'm-2', name: 'Chai', quantity: 3, totalPrice: 180 },
+        ],
+        customerId: 'c-1',
+        restaurantId: 'r-1',
+      });
+      prisma.customer.findFirst.mockResolvedValue({
+        restaurant: { slug: 'res-a', name: 'Res A' },
+      });
+      prisma.menuItem.findFirst.mockResolvedValue({
+        categories: {
+          items: [
+            { id: 'm-1', name: 'Paneer', price: 250, isAvailable: true },
+            { id: 'm-2', name: 'Chai', price: 60, isAvailable: true },
+          ],
+        },
+      });
+
+      const result = await service.reorder('ec-1', 'o-1');
+      expect(result.items[0]).toMatchObject({
+        unitPrice: 250,
+        previousUnitPrice: 200,
+        priceChanged: true,
+      });
+      expect(result.items[1]).toMatchObject({
+        unitPrice: 60,
+        previousUnitPrice: 60,
+      });
+      expect(result.items[1]).not.toHaveProperty('priceChanged');
+    });
+
+    it('CX4 diff: options that no longer resolve are flagged as such, not as a price change', async () => {
+      prisma.order.findUnique.mockResolvedValue({
+        id: 'o-1',
+        items: [
+          {
+            menuItemId: 'm-b',
+            name: 'Burger',
+            quantity: 1,
+            totalPrice: 190,
+            modifiers: { size: { id: 's-gone', name: 'Huge' } },
+          },
+        ],
+        customerId: 'c-1',
+        restaurantId: 'r-1',
+      });
+      prisma.customer.findFirst.mockResolvedValue({
+        restaurant: { slug: 'res-a', name: 'Res A' },
+      });
+      prisma.menuItem.findFirst.mockResolvedValue({
+        categories: {
+          items: [
+            {
+              id: 'm-b',
+              name: 'Burger',
+              price: 150,
+              modifiers: { sizes: [{ id: 's-lg', name: 'Large', price: 50 }] },
+            },
+          ],
+          modifierGroups: [],
+        },
+      });
+      const result = await service.reorder('ec-1', 'o-1');
+      expect(result.items[0]).toMatchObject({
+        optionsChanged: true,
+        previousUnitPrice: 190,
+        unitPrice: 150,
+      });
+      expect(result.items[0]).not.toHaveProperty('priceChanged');
     });
 
     const burgerMenu = {

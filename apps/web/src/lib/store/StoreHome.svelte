@@ -8,7 +8,8 @@
   import { i18n } from '$lib/i18n/locale.svelte';
   import { businessPaths, guestBusiness } from './business.svelte';
   import { onlineStore, storeStatus } from './context.svelte';
-  import { customer } from './customer.svelte';
+  import { customer, money } from './customer.svelte';
+  import CartPill, { openCart } from './CartPill.svelte';
   import { pickFeatured } from './featured';
   import { businessJsonLd, businessShare } from './share';
   import StoreHead from './StoreHead.svelte';
@@ -99,8 +100,20 @@
     onSignIn: () => (customer.signInOpen = true),
   }}
   cartCount={store?.cart.count ?? 0}
-  onCart={() => goto(`${paths.order}?cart=1`)}
+  onCart={() => openCart(paths)}
   coverPriority
 />
 
-<LiveOrderPill floating />
+{#if store && store.cart.count > 0}
+  <!-- CX4: the cart pill on the business home too, the live order above it. -->
+  <CartPill
+    count={store.cart.count}
+    amount={m.store_plus_taxes({ amount: money(store.cart.roughSubtotal, home.business.currency) })}
+    href={paths.cart}
+    onWide={() => goto(`${paths.order}?cart=1`)}
+  >
+    {#snippet dock()}<LiveOrderPill class="flex w-full justify-center" />{/snippet}
+  </CartPill>
+{:else}
+  <LiveOrderPill floating />
+{/if}

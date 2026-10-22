@@ -508,6 +508,12 @@
 
           <section aria-labelledby="contact-title" class="py-6">
             <h2 id="contact-title" class="text-lg font-semibold">{m.store_checkout_details()}</h2>
+            {#if customer.user && (config.authEnabled || customer.user.phoneVerified)}
+              <!-- CX4: who this order is saved to (sign-in at checkout on or off). -->
+              <p class="mt-1 text-sm text-muted-foreground" data-testid="checkout-signed-in-as">
+                {m.store_checkout_signed_in_as({ name: customer.user.name || customer.user.email || '' })}
+              </p>
+            {/if}
             <div class="mt-4 flex flex-col gap-4">
               <Field.Root invalid={!!errors.name} required>
                 <Field.Label>{m.store_checkout_name()}</Field.Label>

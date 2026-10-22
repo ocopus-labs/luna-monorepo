@@ -289,13 +289,13 @@ test('online: out by stock shows Sold out, and a stale cart gets the sold-out me
   await page.goto(`/order-online/${f.host.business.slug}`);
   await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: 'Add Coke (can)' }).first().click();
-  await expect(page.getByRole('button', { name: /View cart · 1 item/ })).toBeVisible();
-  // The cans run out while the cart is open.
+  await expect(page.getByRole('link', { name: /View cart · 1 item/ })).toBeVisible();
+  // The cans run out while the cart is open (the full-page cart on a phone, CX4).
   await setOnHand(f.host, f.stock.coke, 0, 'piece');
-  await page.getByRole('button', { name: /View cart · 1 item/ }).click();
-  const cart = page.getByRole('dialog', { name: 'Your order' });
+  await page.getByRole('link', { name: /View cart · 1 item/ }).click();
+  const cart = page.getByRole('main');
   await expect(cart).toContainText(/Coke \(can\) just sold out/);
-  await page.reload();
+  await page.goto(`/order-online/${f.host.business.slug}`);
   await page.waitForLoadState('networkidle');
   // Shown as sold out (the manual sold-out treatment), not offered.
   await expect(page.getByText('Sold out', { exact: true }).first()).toBeVisible();

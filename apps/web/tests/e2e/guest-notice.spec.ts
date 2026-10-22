@@ -64,11 +64,9 @@ test.describe('guest surfaces', () => {
   test('online checkout: the notice is under the contact fields', async ({ page }) => {
     await open(page, `/order-online/${store.slug}`);
     await page.getByRole('button', { name: 'Add Masala chai' }).first().click();
-    await page.getByRole('button', { name: /View cart/ }).click();
-    await page
-      .getByRole('dialog', { name: 'Your order' })
-      .getByRole('button', { name: /Check out/ })
-      .click();
+    // The cart pill opens the full-page cart on a phone (CX4).
+    await page.getByRole('link', { name: /View cart/ }).click();
+    await page.getByTestId('cart-checkout').click();
     await expect(page.locator('[data-guest-notice="online"]')).toHaveText(
       /Spice Route uses your name and phone to manage this order\./,
     );

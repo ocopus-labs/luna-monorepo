@@ -94,6 +94,14 @@ const TOKEN_LINKS: readonly (readonly [short: string, route: string])[] = [
   ['b', '/booking'],
 ];
 
+/**
+ * Pages under a token link: `/track/<token>/receipt` (CX4, the printable
+ * receipt / tax invoice) ↔ `/order/track/<token>/receipt`.
+ */
+const TOKEN_SUBPAGES: Readonly<Record<string, readonly string[]>> = {
+  track: ['receipt'],
+};
+
 function isPlainSegment(segment: string | undefined): segment is string {
   return !!segment && !segment.includes('.') && !RESERVED_SEGMENTS.has(segment);
 }
@@ -116,7 +124,9 @@ export function fromGuestPath(pathname: string): string | null {
   if (!first) return null;
   for (const [short, route] of TOKEN_LINKS) {
     if (first === short) {
-      return second && third === undefined ? `${route}/${second}` : null;
+      if (!second || rest.length) return null;
+      if (third === undefined) return `${route}/${second}`;
+      return TOKEN_SUBPAGES[short]?.includes(third) ? `${route}/${second}/${third}` : null;
     }
   }
   if (!isPlainSegment(first) || rest.length) return null;
@@ -136,17 +146,16 @@ export function fromGuestPath(pathname: string): string | null {
   return null;
 }
 
-/** `/order/track/<token>` → `/track/<token>` and the other token links, else null. */
+/** `/order/track/<token>[/receipt]` → `/track/<token>[/receipt]` and the other token links, else null. */
 function tokenShortPath(parts: readonly string[]): string | null {
   for (const [prefix, route] of TOKEN_LINKS) {
     const routeParts = route.split('/').slice(1);
     const token = parts[routeParts.length];
-    if (
-      parts.length === routeParts.length + 1 &&
-      token &&
-      routeParts.every((p, i) => parts[i] === p)
-    ) {
-      return `/${prefix}/${token}`;
+    if (!token || !routeParts.every((p, i) => parts[i] === p)) continue;
+    if (parts.length === routeParts.length + 1) return `/${prefix}/${token}`;
+    const sub = parts[routeParts.length + 1];
+    if (parts.length === routeParts.length + 2 && sub && TOKEN_SUBPAGES[prefix]?.includes(sub)) {
+      return `/${prefix}/${token}/${sub}`;
     }
   }
   return null;

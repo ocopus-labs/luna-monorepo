@@ -625,12 +625,27 @@ export class OnlineOrderService {
     slug: string,
     dto: OnlineOrderCheckoutDto,
     endCustomer?: Record<string, unknown>,
+    opts: {
+      /**
+       * CX4: the session came along with sign-in at checkout off. The order
+       * joins the account when it can; when the account can't be linked to
+       * this business's guest record (the typed phone belongs to another
+       * account), it is placed as a guest order instead of refused.
+       */
+      optionalSession?: boolean;
+      /**
+       * CX4: the business has sign-in at checkout off. The idempotency
+       * fingerprint then leaves the account out, so a retry whose session
+       * changed in between replays the order its key made.
+       */
+      signInOptional?: boolean;
+    } = {},
   ) {
     // The phone's burst slot is held from the check; a place that fails gives
     // it back (QA P2-11).
     const phoneHold: { release?: () => void } = {};
     try {
-      return await this.doCheckout(slug, dto, endCustomer, phoneHold);
+      return await this.doCheckout(slug, dto, endCustomer, phoneHold, opts);
     } catch (err) {
       phoneHold.release?.();
       throw err;
@@ -642,6 +657,7 @@ export class OnlineOrderService {
     dto: OnlineOrderCheckoutDto,
     endCustomer: Record<string, unknown> | undefined,
     phoneHold: { release?: () => void },
+    opts: { optionalSession?: boolean; signInOptional?: boolean } = {},
   ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
@@ -671,7 +687,13 @@ export class OnlineOrderService {
       ? requestFingerprint({
           // The UI language isn't the order: a retry after a switch replays.
           ...withoutLocale(dto),
-          endCustomerId: endCustomer?.id ?? null,
+          // With sign-in at checkout off the account is a bonus, not part of
+          // the request (CX4): a session that expired or appeared between
+          // attempts must not turn a retry into a second order.
+          endCustomerId:
+            opts.signInOptional || opts.optionalSession
+              ? null
+              : (endCustomer?.id ?? null),
         })
       : null;
     if (idempotencyKey) {
@@ -770,27 +792,46 @@ export class OnlineOrderService {
     // present, use the linker so loyalty/order history stitches together.
     // Resolved before pricing so coupon eligibility (first-order, per-customer
     // limit) can be evaluated against the persisted customer identity.
-    let customer: { id: string };
+    let linked: { id: string } | null = null;
     if (endCustomer) {
-      customer = await this.customerLinker.findOrLinkCustomer({
-        restaurantId: restaurant.id,
-        endCustomer: endCustomer as unknown as EndCustomerSummary,
-        // Google sign-in carries no phone number, so the one typed at checkout
-        // is the only identifier available unless OTP verification is on.
-        contactPhone: dto.customerPhone,
-      });
-    } else {
-      // Match the encrypted-PII lookup/write contract used everywhere else, so
-      // anonymous online orders don't create plaintext, unindexed duplicates.
-      // Both branches key off the canonical form, which is what gets written.
-      customer = await findOrCreateCustomerByPhone(this.prisma, {
+      try {
+        linked = await this.customerLinker.findOrLinkCustomer({
+          restaurantId: restaurant.id,
+          endCustomer: endCustomer as unknown as EndCustomerSummary,
+          // Google sign-in carries no phone number, so the one typed at checkout
+          // is the only identifier available unless OTP verification is on.
+          contactPhone: dto.customerPhone,
+        });
+      } catch (err) {
+        // Sign-in at checkout is off (CX4): the session was a bonus, never a
+        // requirement, so an account that can't be linked here orders as a
+        // guest, exactly as it would have signed out.
+        if (!(opts.optionalSession && err instanceof ConflictException)) {
+          throw err;
+        }
+        this.logger.log(
+          {
+            event: 'checkout.optional_session_unlinked',
+            restaurantId: restaurant.id,
+            endCustomerId: endCustomer.id,
+          },
+          'Signed-in checkout placed as a guest order: account not linkable',
+        );
+        endCustomer = undefined;
+      }
+    }
+    // Match the encrypted-PII lookup/write contract used everywhere else, so
+    // anonymous online orders don't create plaintext, unindexed duplicates.
+    // Both branches key off the canonical form, which is what gets written.
+    const customer: { id: string } =
+      linked ??
+      (await findOrCreateCustomerByPhone(this.prisma, {
         restaurantId: restaurant.id,
         phone: dto.customerPhone,
         name: dto.customerName,
         createdBy: 'online_order',
         email: dto.customerEmail || null,
-      });
-    }
+      }));
 
     // Validate + apply a coupon (server-authoritative). Discount is computed
     // from the server-side subtotal — never a client-supplied amount — so it

@@ -109,6 +109,8 @@ export const handle: Handle = async ({ event, resolve }) => {
   const isTracker =
     path.startsWith('/order/track/') ||
     routeId === '/(store)/order/track/[token]' ||
+    // CX4: its printable receipt (`/track/<token>/receipt` on the guest host).
+    routeId === '/(store)/order/track/[token]/receipt' ||
     // A printed short code opens a table: it isn't sent on either.
     routeId === '/(store)/t/[code]' ||
     path.startsWith('/unsubscribe/') ||
