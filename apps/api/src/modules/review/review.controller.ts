@@ -26,6 +26,7 @@ import {
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { CustomerAuthGuard } from 'src/lib/common/guards/customer-auth.guard';
 import { OptionalCustomerAuthGuard } from 'src/modules/customer-auth';
+import { guestDeviceTracker } from 'src/lib/common/utils/qr-throttle.util';
 import { ReviewService } from './review.service';
 import {
   BusinessReviewService,
@@ -67,11 +68,30 @@ export const REVIEW_MANAGE_ROLES = [
   USER_ROLES.MANAGER,
 ] as const;
 
-/** The guest's tracker review writes (plan §12.2: 1 per 5 s, 3 a minute). */
-const TRACKER_WRITE_THROTTLE = {
-  short: { ttl: 5000, limit: 1 },
-  medium: { ttl: 60000, limit: 3 },
-};
+/**
+ * Guest review writes (plan §12.2: 1 per 5 s, 3 a minute), counted per
+ * review and guest device: the tracking token (or the review id on the
+ * account routes) plus the `qr_did` cookie / `x-device-id`, with the IP in
+ * the key (`guestDeviceTracker`). Guests on one restaurant Wi-Fi share only
+ * the per-IP ceiling (60 a minute), never each other's budget (CX10, the
+ * QA-3 #236 `GUEST_THROTTLE` pattern; CX8 counted these per IP).
+ */
+export const REVIEW_WRITE_LIMITS = {
+  burst: { ttl: 5000, limit: 1 },
+  perMinute: { ttl: 60000, limit: 3 },
+  ipPerMinute: { ttl: 60000, limit: 60 },
+} as const;
+
+function reviewWriteThrottle(param: 'trackingToken' | 'id') {
+  const perReview = guestDeviceTracker(param);
+  return {
+    short: { ...REVIEW_WRITE_LIMITS.burst, getTracker: perReview },
+    medium: { ...REVIEW_WRITE_LIMITS.perMinute, getTracker: perReview },
+    long: { ...REVIEW_WRITE_LIMITS.ipPerMinute },
+  };
+}
+const TRACKER_WRITE_THROTTLE = reviewWriteThrottle('trackingToken');
+const ACCOUNT_WRITE_THROTTLE = reviewWriteThrottle('id');
 
 const READ_THROTTLE = {
   short: { ttl: 2000, limit: 10 },
@@ -144,7 +164,7 @@ export class ReviewController {
   @Put('customer-auth/me/reviews/:id')
   @UseGuards(CustomerAuthGuard)
   @AllowAnonymous()
-  @Throttle(TRACKER_WRITE_THROTTLE)
+  @Throttle(ACCOUNT_WRITE_THROTTLE)
   @ApiOkResponse({ type: OwnReviewDto })
   updateMyVisitReview(
     @Param('id') id: string,
@@ -157,7 +177,7 @@ export class ReviewController {
   @Delete('customer-auth/me/reviews/:id')
   @UseGuards(CustomerAuthGuard)
   @AllowAnonymous()
-  @Throttle(TRACKER_WRITE_THROTTLE)
+  @Throttle(ACCOUNT_WRITE_THROTTLE)
   @ApiOkResponse({ type: ReviewDeletedDto })
   deleteMyVisitReview(
     @Param('id') id: string,

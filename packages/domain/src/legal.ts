@@ -39,9 +39,11 @@ export const END_CUSTOMER_NOTICE_VERSION = '2.0';
  * The per-restaurant guest notice version: `'1.1'` added usage statistics
  * (PostHog plan PR 1); `'1.2'` adds reviews (what is public, what stays with
  * the business) and delivery (address and pin shared with the rider, the
- * rider's live location) (consumer-pages-plan v2 §14.1, CX8).
+ * rider's live location) (consumer-pages-plan v2 §14.1, CX8); `'1.3'` adds
+ * order and booking updates (email to a verified account address, browser
+ * notifications only after the guest turns them on, sealed at rest) (CX10).
  */
-export const GUEST_NOTICE_VERSION = '1.2';
+export const GUEST_NOTICE_VERSION = '1.3';
 
 /**
  * The notice version a guest's usage-statistics choice was asked under
@@ -410,6 +412,9 @@ export const NON_PROVIDER_ENV: readonly string[] = [
   'PLATFORM_',
   'PORT',
   'PRIVACY_ADMIN_EMAIL',
+  // Guest channels waiting on DLT registration, off by default (CX10).
+  'RIDER_SMS_ENABLE',
+  'BOOKING_SMS_ENABLE',
   // Our own retention sweeps (compliance PR-3).
   'RETENTION_',
   'SECURITY_CONTACT_EMAIL',

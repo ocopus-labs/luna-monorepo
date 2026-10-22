@@ -123,8 +123,8 @@ describe('PostHog (PostHog plan PR 1)', () => {
     expect(END_CUSTOMER_NOTICE_VERSION).toBe('2.0');
   });
 
-  it('guest notice 1.2 (CX8: reviews, delivery) does not re-ask the statistics choice', () => {
-    expect(GUEST_NOTICE_VERSION).toBe('1.2');
+  it('guest notice 1.3 (CX10: order and booking updates) does not re-ask the statistics choice', () => {
+    expect(GUEST_NOTICE_VERSION).toBe('1.3');
     expect(GUEST_ANALYTICS_NOTICE_VERSION).not.toBe(GUEST_NOTICE_VERSION);
   });
 });

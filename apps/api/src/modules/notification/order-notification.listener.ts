@@ -11,6 +11,7 @@ import {
   normalizePhone,
 } from 'src/lib/common/utils';
 import { openContact } from 'src/lib/crypto';
+import { guestNotifyAllows, resolveGuestNotifyPrefs } from '@ocopus/domain';
 
 /**
  * Sends transactional SMS to online-ordering customers as their order moves
@@ -45,6 +46,31 @@ export class OrderNotificationListener {
     }
   }
 
+  /**
+   * CX10: the guest's own "order updates by text" switch, when the order was
+   * placed from an account (a guest without one has no switch: texts go as
+   * before). Unreadable → allowed (a transactional text is the safe default).
+   */
+  private async smsAllowed(endCustomerId: unknown): Promise<boolean> {
+    if (!this.prisma || typeof endCustomerId !== 'string' || !endCustomerId) {
+      return true;
+    }
+    try {
+      const row = await this.prisma.endCustomer.findUnique({
+        where: { id: endCustomerId },
+        select: { notifyPrefs: true },
+      });
+      if (!row) return true;
+      return guestNotifyAllows(
+        resolveGuestNotifyPrefs(row.notifyPrefs),
+        'orders',
+        'sms',
+      );
+    } catch {
+      return true;
+    }
+  }
+
   @OnEvent('order.status_changed')
   async handleStatusChanged(event: OrderStatusChangedEvent) {
     try {
@@ -73,6 +99,7 @@ export class OrderNotificationListener {
         locale,
       );
       if (!message) return; // status the customer doesn't need an SMS for
+      if (!(await this.smsAllowed(info.endCustomerId))) return;
 
       await this.notifications.sendSms(event.businessId, phone, message);
       this.logger.log(
@@ -98,6 +125,8 @@ interface CustomerInfo {
   /** The checkout language (i18n PR 4). */
   locale?: string | null;
   trackingToken?: string | null;
+  /** The account that placed it (CX10: its SMS switch). */
+  endCustomerId?: string | null;
 }
 
 /**

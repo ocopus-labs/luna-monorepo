@@ -81,6 +81,7 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   menuItemReviews menu_item_reviews [not null]
   businessReviews business_reviews [not null]
   deliveryFeedback delivery_feedback [not null]
+  guestPushSubscriptions guest_push_subscriptions [not null]
   loyaltyReferrals loyalty_referrals [not null]
   loyaltyPromotions loyalty_promotions [not null]
   invoiceCounters invoice_counters [not null]
@@ -816,12 +817,15 @@ Table end_customers {
   ageConfirmedAt DateTime [note: 'Compliance PR-5: when the holder accepted the notice and declared they
 are 18 or older. NULL = not yet; checkout and loyalty ask first.']
   noticeVersion String [note: '`END_CUSTOMER_NOTICE_VERSION` accepted with that declaration.']
+  notifyPrefs Json [not null, default: '{}', note: 'CX10: notification switches per type and channel (`GuestNotifyPrefs`);
+only the ones turned off are stored, `{}` = everything on.']
   sessions end_customer_sessions [not null]
   accounts end_customer_accounts [not null]
   customerProfiles customers [not null]
   addresses end_customer_addresses [not null]
   menuItemReviews menu_item_reviews [not null]
   businessReviews business_reviews [not null]
+  guestPushSubscriptions guest_push_subscriptions [not null]
 }
 
 Table end_customer_addresses {
@@ -993,6 +997,40 @@ reasons from `DELIVERY_FEEDBACK_REASONS`. No text and no person data; only
 the business\'s managers see it (never public, never the rider\'s score).'
 }
 
+Table guest_push_subscriptions {
+  id String [pk]
+  addressHash String [not null]
+  endCustomerId String
+  orderId String
+  restaurantId String
+  endpoint String [not null]
+  p256dh String [not null]
+  auth String [not null]
+  locale String [note: 'The language the guest turned it on in (a fallback; the order\'s wins).']
+  deviceLabel String [not null, note: '"Chrome on Android": shown in the account\'s device list.']
+  failureCount Int [not null, default: 0]
+  lastUsedAt DateTime [default: `now()`, not null, note: 'Last refresh by the browser or successful send (retention clock).']
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  endCustomer end_customers
+  order orders
+  restaurant restaurants
+
+  indexes {
+    (addressHash, endCustomerId) [unique]
+    (addressHash, orderId) [unique]
+  }
+
+  Note: 'CX10: a guest\'s browser that turned on updates (consumer-pages-plan v2 §10).
+Either an account\'s browser (`endCustomerId`) or one following a single
+order by its tracking link (`orderId` + `restaurantId`), never both (SQL
+CHECK). `endpoint`, `p256dh` and `auth` are encryptField ciphertext; only
+`addressHash` (SHA-256 of the endpoint) is readable. EndCustomer domain,
+but sealed anyway: a push endpoint is a bearer address. Deleted on
+"turn off", on a 404/410 from the push service, after
+`GUEST_PUSH_LIMITS.dropAfterFailures`, and by the `guest-push` sweep.'
+}
+
 Table end_customer_sessions {
   id String [pk]
   endCustomerId String [not null]
@@ -1136,6 +1174,7 @@ a later command adds re-opens it.']
   delivery deliveries
   businessReview business_reviews [note: 'CX8: the guest\'s review of this visit and their private delivery rating.']
   deliveryFeedback delivery_feedback
+  guestPushSubscriptions guest_push_subscriptions [not null]
   appointment appointments
   staffCommissions staff_commissions [not null]
   gatewayAttempt pending_gateway_attempts
@@ -3942,6 +3981,12 @@ Ref: delivery_feedback.orderId - orders.id [delete: Cascade]
 Ref: delivery_feedback.deliveryId - deliveries.id [delete: Set Null]
 
 Ref: delivery_feedback.driverId > delivery_drivers.id [delete: Set Null]
+
+Ref: guest_push_subscriptions.endCustomerId > end_customers.id [delete: Cascade]
+
+Ref: guest_push_subscriptions.orderId > orders.id [delete: Cascade]
+
+Ref: guest_push_subscriptions.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: end_customer_sessions.endCustomerId > end_customers.id [delete: Cascade]
 

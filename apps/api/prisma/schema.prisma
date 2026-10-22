@@ -104,6 +104,7 @@ model Restaurant {
   menuItemReviews         MenuItemReview[]
   businessReviews         BusinessReview[]
   deliveryFeedback        DeliveryFeedback[]
+  guestPushSubscriptions  GuestPushSubscription[]
   loyaltyReferrals        LoyaltyReferral[]
   loyaltyPromotions       LoyaltyPromotion[]
   invoiceCounters         InvoiceCounter[]
@@ -995,6 +996,9 @@ model EndCustomer {
   ageConfirmedAt        DateTime? @map("age_confirmed_at")
   /// `END_CUSTOMER_NOTICE_VERSION` accepted with that declaration.
   noticeVersion         String?   @map("notice_version")
+  /// CX10: notification switches per type and channel (`GuestNotifyPrefs`);
+  /// only the ones turned off are stored, `{}` = everything on.
+  notifyPrefs           Json      @default("{}") @map("notify_prefs")
 
   sessions         EndCustomerSession[]
   accounts         EndCustomerAccount[]
@@ -1002,6 +1006,7 @@ model EndCustomer {
   addresses        EndCustomerAddress[]
   menuItemReviews  MenuItemReview[]
   businessReviews  BusinessReview[]
+  guestPushSubscriptions GuestPushSubscription[]
 
   @@index([phoneNumber])
   @@index([email])
@@ -1209,6 +1214,45 @@ model DeliveryFeedback {
   @@map("delivery_feedback")
 }
 
+/// CX10: a guest's browser that turned on updates (consumer-pages-plan v2 §10).
+/// Either an account's browser (`endCustomerId`) or one following a single
+/// order by its tracking link (`orderId` + `restaurantId`), never both (SQL
+/// CHECK). `endpoint`, `p256dh` and `auth` are encryptField ciphertext; only
+/// `addressHash` (SHA-256 of the endpoint) is readable. EndCustomer domain,
+/// but sealed anyway: a push endpoint is a bearer address. Deleted on
+/// "turn off", on a 404/410 from the push service, after
+/// `GUEST_PUSH_LIMITS.dropAfterFailures`, and by the `guest-push` sweep.
+model GuestPushSubscription {
+  id            String    @id @default(uuid())
+  addressHash   String    @map("address_hash")
+  endCustomerId String?   @map("end_customer_id")
+  orderId       String?   @map("order_id")
+  restaurantId  String?   @map("restaurant_id")
+  endpoint      String
+  p256dh        String
+  auth          String
+  /// The language the guest turned it on in (a fallback; the order's wins).
+  locale        String?
+  /// "Chrome on Android": shown in the account's device list.
+  deviceLabel   String    @map("device_label")
+  failureCount  Int       @default(0) @map("failure_count")
+  /// Last refresh by the browser or successful send (retention clock).
+  lastUsedAt    DateTime  @default(now()) @map("last_used_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  endCustomer EndCustomer? @relation(fields: [endCustomerId], references: [id], onDelete: Cascade)
+  order       Order?       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  restaurant  Restaurant?  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([addressHash, endCustomerId])
+  @@unique([addressHash, orderId])
+  @@index([endCustomerId])
+  @@index([restaurantId, orderId])
+  @@index([lastUsedAt])
+  @@map("guest_push_subscriptions")
+}
+
 model EndCustomerSession {
   id            String   @id @default(uuid())
   endCustomerId String   @map("end_customer_id")
@@ -1386,6 +1430,7 @@ model Order {
   /// CX8: the guest's review of this visit and their private delivery rating.
   businessReview          BusinessReview?
   deliveryFeedback        DeliveryFeedback?
+  guestPushSubscriptions  GuestPushSubscription[]
   appointment             Appointment?
   staffCommissions        StaffCommission[]
   gatewayAttempt          PendingGatewayAttempt?

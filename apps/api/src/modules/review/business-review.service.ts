@@ -6,8 +6,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
+import { emitGuestReviewReplied } from 'src/lib/events/guest.events';
 import {
   DEFAULT_REVIEW_VISIBILITY,
   DELIVERY_FEEDBACK_REASONS,
@@ -181,7 +184,10 @@ export function orderDishes(items: unknown): {
 export class BusinessReviewService {
   private readonly logger = new Logger(BusinessReviewService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly events?: EventEmitter2,
+  ) {}
 
   // ==================== Tracker (token holder = author) ====================
 
@@ -367,8 +373,9 @@ export class BusinessReviewService {
     ]);
 
     // Dish thumbs: only dishes on this order, once each (last one wins).
+    // `null` clears a dish's thumb (an edit that un-taps it, CX10).
     const onOrder = new Set(orderDishes(order.items).map((d) => d.menuItemId));
-    const dishes = new Map<string, Thumbs>();
+    const dishes = new Map<string, Thumbs | null>();
     for (const d of dto.dishes ?? []) {
       if (!onOrder.has(d.menuItemId)) {
         throw new BadRequestException({
@@ -428,6 +435,19 @@ export class BusinessReviewService {
           });
 
       for (const [menuItemId, thumbs] of dishes) {
+        if (thumbs === null) {
+          // The row goes, so the dish's "liked %" (computed from the rows,
+          // hidden ones excluded) no longer counts it.
+          await tx.menuItemReview.deleteMany({
+            where: {
+              restaurantId,
+              orderId: order.id,
+              menuItemId,
+              kind: 'thumbs',
+            },
+          });
+          continue;
+        }
         const found = await tx.menuItemReview.findFirst({
           where: {
             restaurantId,
@@ -480,7 +500,7 @@ export class BusinessReviewService {
 
     return {
       review: ownReview(saved),
-      dishes: dishes.size,
+      dishes: [...dishes.values()].filter((t) => t !== null).length,
       delivery: !!delivery && !!dto.delivery,
       // The same link after every rating: never chosen by the stars.
       googleReviewUrl: BusinessReviewService.googleReviewUrl(business.settings),
@@ -949,6 +969,10 @@ export class BusinessReviewService {
       );
       return r;
     });
+    // CX10: the author hears it (email + push, their switches permitting);
+    // after commit, never throws. One notice per review: an edited reply
+    // doesn't send again.
+    emitGuestReviewReplied(this.events, restaurantId, saved.id);
     return {
       id: saved.id,
       reply: saved.reply,

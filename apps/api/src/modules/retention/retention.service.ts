@@ -20,6 +20,7 @@ import {
   sweepDeliveryContacts,
   sweepDeliveryFeedback,
   sweepDepartedRecipients,
+  sweepGuestPush,
   sweepGuestReviews,
   sweepNotificationLogs,
   sweepOrderGuestContacts,
@@ -136,6 +137,8 @@ export class RetentionService implements OnModuleInit {
         return sweepGuestReviews(db, now, opts);
       case 'delivery-feedback':
         return sweepDeliveryFeedback(db, now, opts);
+      case 'guest-push':
+        return sweepGuestPush(db, now, opts);
     }
   }
 }

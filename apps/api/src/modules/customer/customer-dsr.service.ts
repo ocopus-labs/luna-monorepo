@@ -202,6 +202,7 @@ export class CustomerDsrService {
       visitReviews,
       dishRatings,
       deliveryRatings,
+      pushDevices,
     ] = await Promise.all([
       // An empty `in` list matches nothing, so no branch per query.
       this.prisma.reservation.findMany({
@@ -299,6 +300,18 @@ export class CustomerDsrService {
           createdAt: true,
         },
       }),
+      // CX10: browsers that turned on updates for these orders by the link
+      // (label and dates; the sealed push address is never exported).
+      this.prisma.guestPushSubscription.findMany({
+        where: { restaurantId: businessId, orderId: { in: orderIds } },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          orderId: true,
+          deviceLabel: true,
+          createdAt: true,
+          lastUsedAt: true,
+        },
+      }),
     ]);
 
     const summary = {
@@ -389,6 +402,7 @@ export class CustomerDsrService {
       visitReviews,
       dishRatings,
       deliveryRatings,
+      pushDevices,
       appointments,
       couponRedemptions: coupons.map((r) => ({
         code: r.coupon.code,
@@ -499,6 +513,8 @@ export class CustomerDsrService {
           data: { comment: null },
         });
         await tx.deliveryFeedback.deleteMany({ where: reviewed });
+        // CX10: browsers that followed these orders by their links.
+        await tx.guestPushSubscription.deleteMany({ where: reviewed });
         // Reservations and waitlist entries hold no customer id: matched by
         // the phone blind index, before eraseCustomerPii nulls it (PR-2).
         const bookings = await redactGuestBookings(tx, {

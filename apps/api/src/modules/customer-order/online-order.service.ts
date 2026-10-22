@@ -29,6 +29,7 @@ import {
   initialEtaWindow,
 } from 'src/modules/delivery/delivery-record';
 import { emitDeliveryUpdated } from 'src/lib/events/delivery.events';
+import { emitGuestOrderPlaced } from 'src/lib/events/guest.events';
 import { normalizePhone } from 'src/lib/common/utils/phone.util';
 import {
   resolveDeliveryCharge,
@@ -1271,6 +1272,10 @@ export class OnlineOrderService {
     if (order.status === 'pending_approval') {
       emitOrderAwaitingApproval(this.events, restaurant.id, order.id);
     }
+    // CX10: the guest's "order sent" email with the receipt link (after
+    // commit, never throws; the listener queues it, the worker checks the
+    // guest's switches and verified email).
+    emitGuestOrderPlaced(this.events, restaurant.id, order.id);
 
     return {
       order: {
