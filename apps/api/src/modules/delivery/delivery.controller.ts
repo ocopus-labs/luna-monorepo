@@ -3,12 +3,14 @@ import {
   Post,
   Get,
   Patch,
+  Put,
   Body,
   Param,
   Query,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { DeliveryService } from './delivery.service';
 import { DeliveryZoneService } from './delivery-zone.service';
 import {
@@ -17,9 +19,28 @@ import {
   CreateZoneDto,
   AssignDeliveryDto,
   UpdateDeliveryStatusDto,
+  ReassignDeliveryDto,
+  ReplaceDeliveryBandsDto,
+  DriversQueryDto,
+  DeliveryBoardResponseDto,
+  RiderLinkResponseDto,
 } from './dto';
-import { BusinessRoles, RequireBusinessFeature } from 'src/lib/common';
+import {
+  BusinessRoles,
+  RequireBusinessFeature,
+  Session,
+  UserSession,
+} from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+
+const MANAGER_UP = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+] as const;
+
+const STAFF_UP = [...MANAGER_UP, USER_ROLES.STAFF] as const;
 
 @Controller('business/:businessId/delivery')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -33,12 +54,7 @@ export class DeliveryController {
   // ==================== DRIVER ENDPOINTS ====================
 
   @Post('drivers')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...MANAGER_UP)
   async createDriver(
     @Param('businessId') businessId: string,
     @Body() dto: CreateDriverDto,
@@ -48,28 +64,20 @@ export class DeliveryController {
   }
 
   @Get('drivers')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-    USER_ROLES.STAFF,
-  )
+  @BusinessRoles(...STAFF_UP)
   async getDrivers(
     @Param('businessId') businessId: string,
-    @Query('status') status?: string,
+    @Query() query: DriversQueryDto,
   ) {
-    const drivers = await this.deliveryService.getDrivers(businessId, status);
+    const drivers = await this.deliveryService.getDrivers(
+      businessId,
+      query.status,
+    );
     return { drivers };
   }
 
   @Patch('drivers/:id')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...MANAGER_UP)
   async updateDriver(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
@@ -82,12 +90,7 @@ export class DeliveryController {
   // ==================== ZONE ENDPOINTS ====================
 
   @Post('zones')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...MANAGER_UP)
   async createZone(
     @Param('businessId') businessId: string,
     @Body() dto: CreateZoneDto,
@@ -97,25 +100,14 @@ export class DeliveryController {
   }
 
   @Get('zones')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-    USER_ROLES.STAFF,
-  )
+  @BusinessRoles(...STAFF_UP)
   async getZones(@Param('businessId') businessId: string) {
     const zones = await this.deliveryZoneService.getZones(businessId);
     return { zones };
   }
 
   @Patch('zones/:id')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...MANAGER_UP)
   async updateZone(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
@@ -125,59 +117,112 @@ export class DeliveryController {
     return { message: 'Delivery zone updated successfully', zone };
   }
 
+  // ==================== DISTANCE BANDS (CX5) ====================
+
+  @Get('bands')
+  @BusinessRoles(...STAFF_UP)
+  async getBands(@Param('businessId') businessId: string) {
+    const bands = await this.deliveryZoneService.getBands(businessId);
+    return { bands };
+  }
+
+  /** The whole list, nearest first (≤ 6); MANAGER+. */
+  @Put('bands')
+  @BusinessRoles(...MANAGER_UP)
+  async replaceBands(
+    @Param('businessId') businessId: string,
+    @Body() dto: ReplaceDeliveryBandsDto,
+    @Session() session: UserSession,
+  ) {
+    const bands = await this.deliveryZoneService.replaceBands(
+      businessId,
+      dto.bands,
+      session?.user?.id ?? null,
+    );
+    return { message: 'Delivery bands saved', bands };
+  }
+
   // ==================== DELIVERY ENDPOINTS ====================
 
   @Post('assign')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...MANAGER_UP)
   async assignDelivery(
     @Param('businessId') businessId: string,
     @Body() dto: AssignDeliveryDto,
+    @Session() session: UserSession,
   ) {
     const delivery = await this.deliveryService.assignDelivery(
       businessId,
       dto.orderId,
       dto.driverId,
+      session?.user?.id ?? null,
     );
     return { message: 'Delivery assigned successfully', delivery };
   }
 
+  /** BE-DLV-03: another driver for an assigned or picked-up delivery. */
+  @Post(':id/reassign')
+  @BusinessRoles(...MANAGER_UP)
+  async reassignDelivery(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() dto: ReassignDeliveryDto,
+    @Session() session: UserSession,
+  ) {
+    const delivery = await this.deliveryService.reassignDelivery(
+      businessId,
+      id,
+      dto.driverId,
+      dto.reason,
+      session?.user?.id ?? null,
+    );
+    return { message: 'Delivery reassigned', delivery };
+  }
+
   @Patch(':id/status')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-    USER_ROLES.STAFF,
-  )
+  @BusinessRoles(...STAFF_UP)
   async updateDeliveryStatus(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: UpdateDeliveryStatusDto,
+    @Session() session: UserSession,
   ) {
     const delivery = await this.deliveryService.updateDeliveryStatus(
       businessId,
       id,
       dto.status,
+      dto.reason,
+      session?.user?.id ?? null,
     );
     return { message: 'Delivery status updated successfully', delivery };
   }
 
+  /**
+   * Plan §12.3: the rider link for this delivery (`/r/<token>` on the guest
+   * host). Each call rotates the token; the URL is only in this response.
+   */
+  @Post(':id/rider-link')
+  @BusinessRoles(...STAFF_UP)
+  @ApiOkResponse({ type: RiderLinkResponseDto })
+  async issueRiderLink(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Session() session: UserSession,
+  ): Promise<RiderLinkResponseDto> {
+    return this.deliveryService.issueRiderLink(
+      businessId,
+      id,
+      session?.user?.id ?? null,
+    );
+  }
+
+  /** BE-DLV-12: the dispatch board (open + the last 12 hours' finished). */
   @Get('active')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-    USER_ROLES.STAFF,
-  )
-  async getActiveDeliveries(@Param('businessId') businessId: string) {
-    const deliveries =
-      await this.deliveryService.getActiveDeliveries(businessId);
-    return { deliveries };
+  @BusinessRoles(...STAFF_UP)
+  @ApiOkResponse({ type: DeliveryBoardResponseDto })
+  async getActiveDeliveries(
+    @Param('businessId') businessId: string,
+  ): Promise<DeliveryBoardResponseDto> {
+    return this.deliveryService.getBoard(businessId);
   }
 }

@@ -38,6 +38,7 @@ import {
   type TableSeatChoice,
 } from '@ocopus/domain';
 import { DeliveryLocationDto } from 'src/modules/delivery/dto/delivery-location.dto';
+import { DeliveryFeeOverrideDto } from 'src/modules/delivery/dto/delivery-fee-override.dto';
 
 export class OrderCustomerAddressDto {
   @IsOptional()
@@ -236,6 +237,16 @@ export class QuoteOrderDto {
   deliveryLocation?: DeliveryLocationDto;
 
   /**
+   * BE-DLV-07: a manager's delivery fee (MANAGER+, else 403
+   * DELIVERY_FEE_OVERRIDE_FORBIDDEN). Replaces the zone/band fee and lets an
+   * out-of-area, unpinned or below-minimum delivery through; audited.
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeliveryFeeOverrideDto)
+  deliveryFeeOverride?: DeliveryFeeOverrideDto;
+
+  /**
    * A manager's approval for a discount above the STAFF cap
    * (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
    * valid for this exact discount and this cashier (BE-POS-03).
@@ -367,6 +378,16 @@ export class CreateOrderDto {
   @ValidateNested()
   @Type(() => DeliveryLocationDto)
   deliveryLocation?: DeliveryLocationDto;
+
+  /**
+   * BE-DLV-07: a manager's delivery fee (MANAGER+, else 403
+   * DELIVERY_FEE_OVERRIDE_FORBIDDEN). Replaces the zone/band fee and lets an
+   * out-of-area, unpinned or below-minimum delivery through; audited.
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeliveryFeeOverrideDto)
+  deliveryFeeOverride?: DeliveryFeeOverrideDto;
 
   /**
    * A manager's approval for a discount above the STAFF cap

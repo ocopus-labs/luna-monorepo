@@ -34,9 +34,7 @@ export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
       'List all deliveries currently in flight (not yet delivered or failed)',
       {},
       async () => {
-        const result = await ctx.deliveryService.getActiveDeliveries(
-          ctx.businessId,
-        );
+        const result = await ctx.deliveryService.getBoard(ctx.businessId);
         await ctx.audit('delivery.list_active', 'delivery', null);
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
@@ -142,7 +140,7 @@ export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
         polygon: z
           .array(z.tuple([z.number(), z.number()]))
           .describe(
-            'Array of [lng, lat] coordinate pairs forming the zone boundary',
+            'Array of [lat, lng] coordinate pairs forming the zone boundary (3–200 points, not crossing itself)',
           ),
         deliveryFee: z.number().min(0).describe('Delivery fee for this zone'),
         minOrderAmount: z
@@ -204,7 +202,7 @@ export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
   if (ctx.hasPermission('operations:update')) {
     server.tool(
       'update-delivery-driver',
-      'Update a delivery driver record (details, status, active flag)',
+      'Update a delivery driver record (details, active flag). Availability is derived by the server.',
       {
         driverId: z.string().describe('The driver UUID'),
         name: z.string().optional().describe('Driver full name'),
@@ -213,10 +211,6 @@ export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
           .string()
           .optional()
           .describe('Vehicle type, e.g. bike, scooter, car'),
-        status: z
-          .string()
-          .optional()
-          .describe('Driver status: available, busy, offline'),
         isActive: z
           .boolean()
           .optional()
@@ -230,7 +224,6 @@ export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
             name: params.name,
             phone: params.phone,
             vehicleType: params.vehicleType,
-            status: params.status,
             isActive: params.isActive,
           },
         );
@@ -281,7 +274,7 @@ export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
           .array(z.tuple([z.number(), z.number()]))
           .optional()
           .describe(
-            'Array of [lng, lat] coordinate pairs forming the zone boundary',
+            'Array of [lat, lng] coordinate pairs forming the zone boundary (3–200 points, not crossing itself)',
           ),
         deliveryFee: z
           .number()

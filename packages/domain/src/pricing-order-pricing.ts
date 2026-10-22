@@ -19,8 +19,17 @@ import { calculateTaxForOrder } from './pricing-tax-calculator';
  *                              of the taxable value (discount and service
  *                              charge allocated pro-rata to line amounts)
  *   7. total                 = taxable value + tax  (never below 0)
- *                              + delivery fee (from the matched delivery zone,
- *                              BE-24; outside the taxable value)
+ *                              + delivery fee (from the matched delivery zone
+ *                              or band, BE-24; outside the items' taxable value)
+ *   8. delivery fee GST      = with `deliveryFeeTaxed` (CX5, plan §4.13): the
+ *                              business's own delivery is part of a composite
+ *                              supply whose principal supply is the restaurant
+ *                              service (CGST Act s.2(30), s.8(a)), so the fee
+ *                              is taxed at the principal supply's rate (the
+ *                              rate carrying the largest share of the taxable
+ *                              value). It is one more line of the tax
+ *                              breakdown (`itemId: 'delivery-fee'`), inside
+ *                              `taxAmount`, and reported as `deliveryFeeTax`.
  *
  * Every line carries its own `taxRate` / `taxCode`, and the pricing carries a
  * `taxContext` (regime, region, place of supply), so a re-price rebuilds the
@@ -85,6 +94,12 @@ export interface PricingInput {
   orderType?: string | null;
   /** Delivery fee from the matched zone (BE-24), added after tax. */
   deliveryFee?: number;
+  /**
+   * CX5 (plan §4.13): tax the delivery fee at the principal supply's rate.
+   * Stored on the pricing (`deliveryFeeTaxed`) so every re-price keeps it.
+   * Never under s.9(5) (the operator pays the GST).
+   */
+  deliveryFeeTaxed?: boolean;
   tax: TaxContext;
 }
 
@@ -103,7 +118,16 @@ export interface PricedOrder {
   total: number;
   taxBreakdown?: TaxBreakdown;
   taxContext: TaxContext;
+  /** CX5: the fee is taxed (carried so a re-price keeps taxing it). */
+  deliveryFeeTaxed?: true;
+  /** CX5: GST on the delivery fee (inside `taxAmount`). */
+  deliveryFeeTax?: number;
+  /** CX5: the rate the fee was taxed at, percent. */
+  deliveryFeeTaxRate?: number;
 }
+
+/** The breakdown line id of the taxed delivery fee (CX5). */
+export const DELIVERY_FEE_TAX_LINE_ID = 'delivery-fee';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -134,6 +158,42 @@ function allocate(amount: number, weights: number[]): number[] {
     shares[last] = round2(shares[last] + drift);
   }
   return shares;
+}
+
+/**
+ * The principal supply's rate (CX5, plan §4.13): lines grouped by rate, the
+ * group with the largest taxable value wins (a tie goes to the higher rate);
+ * its first line's tax code rides along. Pre-discount amounts break a cart
+ * discounted to nothing. Null when there are no lines.
+ */
+export function principalSupplyRate(
+  lines: readonly PricingLine[],
+  taxable: readonly number[],
+): { taxRate: number; taxCode?: string } | null {
+  if (lines.length === 0) return null;
+  const weights = taxable.some((v) => v > 0)
+    ? taxable
+    : lines.map((l) => Math.max(0, l.amount));
+  const groups = new Map<number, { value: number; taxCode?: string }>();
+  lines.forEach((l, i) => {
+    const rate = Number(l.taxRate) || 0;
+    const g = groups.get(rate);
+    if (g) g.value += weights[i] ?? 0;
+    else groups.set(rate, { value: weights[i] ?? 0, taxCode: l.taxCode });
+  });
+  let best: { rate: number; value: number; taxCode?: string } | null = null;
+  for (const [rate, g] of groups) {
+    if (
+      !best ||
+      g.value > best.value + 1e-9 ||
+      (Math.abs(g.value - best.value) <= 1e-9 && rate > best.rate)
+    ) {
+      best = { rate, value: g.value, taxCode: g.taxCode };
+    }
+  }
+  return best
+    ? { taxRate: best.rate, ...(best.taxCode && { taxCode: best.taxCode }) }
+    : null;
 }
 
 export function priceOrder(input: PricingInput): PricedOrder {
@@ -179,6 +239,15 @@ export function priceOrder(input: PricingInput): PricedOrder {
   );
   const taxableTotal = round2(discounted + serviceCharge);
 
+  const deliveryFee = round2(Math.max(0, Number(input.deliveryFee) || 0));
+  // CX5: the fee as one more taxed line at the principal supply's rate.
+  const feeRate =
+    input.deliveryFeeTaxed === true && !operatorPaysTax(input.tax)
+      ? principalSupplyRate(lines, taxable)
+      : null;
+  const taxFee = feeRate !== null && deliveryFee > 0 && feeRate.taxRate > 0;
+  let deliveryFeeTax = 0;
+
   let taxAmount: number;
   let taxBreakdown: TaxBreakdown | undefined;
   if (operatorPaysTax(input.tax)) {
@@ -193,27 +262,49 @@ export function priceOrder(input: PricingInput): PricedOrder {
       regionCode: input.tax.regionCode ?? '',
     };
     taxBreakdown = calculateTaxForOrder(
-      lines.map((l, i) => ({
-        id: l.id,
-        name: l.name,
-        taxCode: l.taxCode,
-        customTaxRate: l.taxRate,
-        taxableValue: taxable[i],
-      })),
+      [
+        ...lines.map((l, i) => ({
+          id: l.id,
+          name: l.name,
+          taxCode: l.taxCode,
+          customTaxRate: l.taxRate,
+          taxableValue: taxable[i],
+        })),
+        ...(taxFee
+          ? [
+              {
+                id: DELIVERY_FEE_TAX_LINE_ID,
+                name: 'Delivery charge',
+                taxCode: feeRate!.taxCode,
+                customTaxRate: feeRate!.taxRate,
+                taxableValue: deliveryFee,
+              },
+            ]
+          : []),
+      ],
       settings,
       input.tax.placeOfSupply,
     );
     taxAmount = round2(taxBreakdown.totalTax);
+    if (taxFee) {
+      const line = taxBreakdown.items.find(
+        (i) => i.itemId === DELIVERY_FEE_TAX_LINE_ID,
+      );
+      deliveryFeeTax = round2(line?.totalTax ?? 0);
+    }
   } else {
+    if (taxFee) deliveryFeeTax = round2((deliveryFee * feeRate!.taxRate) / 100);
     taxAmount = round2(
-      lines.reduce((s, l, i) => s + (taxable[i] * (l.taxRate || 0)) / 100, 0),
+      lines.reduce((s, l, i) => s + (taxable[i] * (l.taxRate || 0)) / 100, 0) +
+        deliveryFeeTax,
     );
   }
 
-  const deliveryFee = round2(Math.max(0, Number(input.deliveryFee) || 0));
   const total = round2(Math.max(0, taxableTotal + taxAmount) + deliveryFee);
+  // Display only: the effective rate over everything that was taxed.
+  const taxedBase = taxableTotal + (taxFee ? deliveryFee : 0);
   const taxRate =
-    taxableTotal > 0 ? Math.round((taxAmount / taxableTotal) * 10000) / 100 : 0;
+    taxedBase > 0 ? Math.round((taxAmount / taxedBase) * 10000) / 100 : 0;
 
   return {
     subtotal,
@@ -231,6 +322,11 @@ export function priceOrder(input: PricingInput): PricedOrder {
     total,
     ...(taxBreakdown && { taxBreakdown }),
     taxContext: input.tax,
+    ...(input.deliveryFeeTaxed === true && {
+      deliveryFeeTaxed: true as const,
+      deliveryFeeTax,
+      deliveryFeeTaxRate: taxFee ? feeRate!.taxRate : 0,
+    }),
   };
 }
 

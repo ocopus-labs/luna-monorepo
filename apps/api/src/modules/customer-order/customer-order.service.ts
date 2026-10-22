@@ -85,6 +85,7 @@ import { currentSessionScope } from 'src/lib/tables/table-release.util';
 import {
   ACCEPTED_OPEN_ORDER_STATUSES,
   deliveryEta,
+  isTerminalDeliveryStatus,
   menuNameTranslations,
   resolveStorefrontSettings,
   orderCallNumber,
@@ -94,6 +95,7 @@ import {
   settingsVersionOf,
 } from '@ocopus/domain';
 import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
+import { guestRiderLocation, trackingExpiresAt } from 'src/modules/delivery';
 import {
   applyCartTax,
   cartServiceCharge,
@@ -1167,10 +1169,21 @@ export class CustomerOrderService {
               longitude: true,
               estimatedMinutes: true,
               pickedUpAt: true,
+              // CX5: link expiry (BE-DLV-08) and the rider's shared point.
+              deliveredAt: true,
+              endedAt: true,
+              updatedAt: true,
+              riderLat: true,
+              riderLng: true,
+              riderLocatedAt: true,
               driver: { select: { name: true, phone: true } },
             },
           })
         : null;
+    // BE-DLV-08: an expired delivery link is no longer handed out.
+    const deliveryLinkExpiry = delivery ? trackingExpiresAt(delivery) : null;
+    const deliveryLinkLive =
+      !!delivery && !(deliveryLinkExpiry && deliveryLinkExpiry <= now);
 
     // CX4: a refund staff recorded on a paid order ("Refund of ₹X started").
     const refund = await this.refundStarted(order);
@@ -1302,7 +1315,9 @@ export class CustomerOrderService {
           ? null
           : (unpaidOrderExpiresAt(order)?.toISOString() ?? null),
         isTerminal: terminal,
-        deliveryTrackingToken: delivery?.trackingToken ?? null,
+        deliveryTrackingToken: deliveryLinkLive
+          ? (delivery?.trackingToken ?? null)
+          : null,
         // The tracker map (brief §3.1, U01): the drop area rounded to 3
         // decimals (~110 m), a neighbourhood, never the exact pin.
         deliveryArea:
@@ -1314,6 +1329,15 @@ export class CustomerOrderService {
             : null,
         deliveryStatus: delivery?.status ?? null,
         deliveryEstimatedMinutes: delivery?.estimatedMinutes ?? null,
+        // CX5: when the delivery ended (delivered, failed or cancelled).
+        deliveryEndedAt:
+          delivery && isTerminalDeliveryStatus(delivery.status)
+            ? (delivery.endedAt ?? delivery.deliveredAt ?? delivery.updatedAt)
+                .toISOString()
+            : null,
+        // CX5 (plan §4.10): the rider's shared point, only while on the way
+        // and under 2 minutes old; cleared when the delivery ends.
+        riderLocation: delivery ? guestRiderLocation(delivery, now) : null,
         // CX4 (plan §4.11): when it should arrive, as a window ("8:10–8:25
         // pm"): ready time (the accept ETA, else placed + usual prep) plus
         // the zone's minutes; from pick-up once the rider has it.

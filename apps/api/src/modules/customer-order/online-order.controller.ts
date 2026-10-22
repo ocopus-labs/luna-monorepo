@@ -39,6 +39,7 @@ import {
   OptionalCustomerAuthGuard,
 } from '../customer-auth';
 import { OnlineStripeIntentDto } from 'src/modules/payment';
+import { DeliveryCheckDto } from 'src/modules/delivery/dto/delivery-queries.dto';
 
 /** One throttle bucket per guest device at a store (QA P0-2). */
 const perGuest = guestDeviceTracker('slug');
@@ -158,6 +159,25 @@ export class OnlineOrderController {
     @Req() req: { endCustomer?: Record<string, unknown> },
   ) {
     return this.onlineOrderService.quote(slug, dto, req.endCustomer);
+  }
+
+  /**
+   * CX5 (plan §12.2): can this pin get a delivery, for how much and when
+   * (the address sheet's live check). Writes nothing; never echoes the pin.
+   * 5 / 2 s per guest device, 30 / min per IP.
+   */
+  @Post('public/business/:slug/delivery/check')
+  @HttpCode(200)
+  @AllowAnonymous()
+  @Throttle({
+    short: { ttl: 2000, limit: 5, getTracker: perGuest },
+    medium: { ttl: 60000, limit: 30 },
+  })
+  async checkDelivery(
+    @Param('slug') slug: string,
+    @Body() dto: DeliveryCheckDto,
+  ) {
+    return this.onlineOrderService.checkDelivery(slug, dto);
   }
 
   @Post('order-online/:slug/coupon/preview')

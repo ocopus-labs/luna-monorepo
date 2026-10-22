@@ -152,6 +152,8 @@ export async function sweepReceiptRecipients(
 }
 
 // ── Delivery contact: redacted 90 days after delivery ────────────────────
+// (CX5: the rider's point and link are cleared at the end already; the sweep
+// also catches any row that ended before that rule.)
 
 export async function sweepDeliveryContacts(
   db: Db,
@@ -165,7 +167,8 @@ export async function sweepDeliveryContacts(
     AND COALESCE("delivered_at", "updated_at") < ${cut}
     AND ("customer_phone" <> ${REDACTED} OR "customer_address" <> ${REDACTED}
          OR "customer_name" IS NOT NULL OR "latitude" IS NOT NULL
-         OR "longitude" IS NOT NULL OR "notes" IS NOT NULL)`;
+         OR "longitude" IS NOT NULL OR "notes" IS NOT NULL
+         OR "rider_lat" IS NOT NULL OR "rider_token" IS NOT NULL)`;
   const o = await runBatched(
     opts,
     () =>
@@ -176,7 +179,9 @@ export async function sweepDeliveryContacts(
     (limit) => db.$executeRaw`
       UPDATE "deliveries" SET "customer_phone" = ${REDACTED},
         "customer_address" = ${REDACTED}, "customer_name" = NULL,
-        "latitude" = NULL, "longitude" = NULL, "notes" = NULL
+        "latitude" = NULL, "longitude" = NULL, "notes" = NULL,
+        "rider_lat" = NULL, "rider_lng" = NULL, "rider_located_at" = NULL,
+        "rider_token" = NULL, "rider_token_expires_at" = NULL
       WHERE "id" IN (SELECT "id" FROM "deliveries" WHERE ${due} LIMIT ${limit})`,
   );
   return result('delivery-contacts', opts, o);

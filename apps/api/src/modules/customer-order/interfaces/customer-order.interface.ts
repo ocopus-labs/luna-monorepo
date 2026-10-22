@@ -12,6 +12,11 @@ export interface OnlineOrderingConfig {
    * still collected on the checkout form (delivery needs it), just unverified.
    */
   requirePhoneVerification: boolean;
+  /**
+   * CX5: the owner's delivery rules (free above, COD rules, delivery hours,
+   * rider link). Read through `deliverySettingsOf`; absent = the defaults.
+   */
+  delivery?: Partial<import('@ocopus/domain').DeliverySettings>;
 }
 
 /**

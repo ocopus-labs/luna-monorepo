@@ -1,23 +1,35 @@
-import { IsString, IsOptional, IsBoolean } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsBoolean,
+  IsIn,
+  IsNotEmpty,
+  MaxLength,
+} from 'class-validator';
+import { DELIVERY_LIMITS, VEHICLE_TYPES } from '@ocopus/domain';
 
+/**
+ * BE-DLV-11: availability (`status`) is server-derived and no longer
+ * settable (D3); a stored `status` in the body is ignored.
+ */
 export class UpdateDriverDto {
-  @IsString()
   @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(DELIVERY_LIMITS.nameMax)
   name?: string;
 
-  @IsString()
   @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(32)
   phone?: string;
 
-  @IsString()
   @IsOptional()
+  @IsIn(VEHICLE_TYPES)
   vehicleType?: string;
 
-  @IsString()
   @IsOptional()
-  status?: string;
-
   @IsBoolean()
-  @IsOptional()
   isActive?: boolean;
 }
