@@ -126,6 +126,27 @@ export function formatDayKey(key: string, options: Pick<DateFormatOptions, 'loca
 }
 
 /**
+ * A date key's short weekday, day number and short month in the UI language
+ * (`{ weekday: 'Sat', day: '24', month: 'Oct' }`), for date strips (CX12).
+ * The day is always Western digits.
+ */
+export function dayKeyParts(
+  key: string,
+  options: Pick<DateFormatOptions, 'locale'> = {},
+): { weekday: string; day: string; month: string } {
+  const match = DATE_KEY.exec(key);
+  if (!match) throw new RangeError(`Invalid date key: ${key}`);
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  const parts = new Intl.DateTimeFormat(locale(options), {
+    timeZone: 'UTC',
+    weekday: 'short',
+    month: 'short',
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return { weekday: get('weekday'), day: String(Number(match[3])), month: get('month') };
+}
+
+/**
  * The device's IANA zone. Account pages have no business, so their times
  * (sessions, consent history) use the device zone and say so (PRD 01 §8).
  */

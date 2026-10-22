@@ -33,6 +33,7 @@
     type ReservationAction,
   } from '@ocopus/domain/browser';
   import {
+    Badge,
     Button,
     ConfirmDialog,
     DateStepper,
@@ -62,6 +63,7 @@
   import { nowTime } from '$lib/tables/format';
   import { reservationStatusLabel } from '$lib/i18n/labels';
   import { inField, useMedia } from '$lib/tables/media.svelte';
+  import OnlineRequests from '$lib/tables/OnlineRequests.svelte';
   import ReservationSheet from '$lib/tables/ReservationSheet.svelte';
   import SeatPicker from '$lib/tables/SeatPicker.svelte';
   import {
@@ -500,6 +502,16 @@
   />
 {:else}
   <div class="flex flex-col gap-6 pb-24 lg:pb-8">
+    <!-- CX12: online booking requests waiting for staff (hidden when none). -->
+    <OnlineRequests
+      {w}
+      canConfirm={r.write}
+      canReject={r.reject}
+      canSpam={r.rejectSpam}
+      readOnly={a.graceReadOnly}
+      onChanged={refresh}
+    />
+
     <!-- Next up -->
     {#if todayList.isPending}
       <Skeleton class="h-[4.5rem] w-full rounded-2xl" />
@@ -734,9 +746,15 @@
                         )}>{b.time}</span
                       >
                       <span class="flex min-w-0 flex-1 flex-col">
-                        <span class="truncate text-[0.9375rem] font-medium text-foreground"
-                          >{b.name}</span
-                        >
+                        <span class="flex min-w-0 items-center gap-2">
+                          <span class="truncate text-[0.9375rem] font-medium text-foreground"
+                            >{b.name}</span
+                          >
+                          {#if b.source === 'online'}
+                            <!-- CX12: booked from the guest pages. -->
+                            <Badge class="shrink-0" data-testid="res-online">{m.tables_online_badge()}</Badge>
+                          {/if}
+                        </span>
                         <span class="truncate text-[0.8125rem] text-muted-foreground tabular-nums">
                           {m.tables_guests_count({ count: String(b.partySize) })} · {b.tableName ??
                             (b.tableId

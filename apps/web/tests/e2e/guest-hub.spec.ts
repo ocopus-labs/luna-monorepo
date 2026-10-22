@@ -224,7 +224,8 @@ test('account: overview, orders with the business filter in the URL, rewards, no
 
   await page.goto(`${GUEST}/account`);
   await expect(page.getByTestId('account-name')).toHaveText('Asha Rao');
-  await expect(page.getByTestId('account-sections').getByRole('link')).toHaveCount(6);
+  // Profile is the page itself; orders, bookings (CX12), reviews, addresses, rewards, notifications, privacy.
+  await expect(page.getByTestId('account-sections').getByRole('link')).toHaveCount(7);
 
   await page.getByTestId('account-sections').getByRole('link', { name: /Orders/ }).click();
   await expect(page).toHaveURL(`${GUEST}/account/orders`);

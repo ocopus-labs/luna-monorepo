@@ -90,6 +90,7 @@
   orderHref={paths.order}
   menuHref={paths.menu}
   reviewsHref={paths.reviews}
+  bookHref={paths.book}
   rating={home.reviews.summary}
   featured={dishes.items}
   {featuredTitle}

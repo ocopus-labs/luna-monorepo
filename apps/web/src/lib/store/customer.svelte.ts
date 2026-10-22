@@ -6,6 +6,7 @@ import {
   createCustomerClient,
   customerSignOut,
   fetchCustomerProfile,
+  forgetBookingDrafts,
   forgetDeliverySpots,
   forgetFollowedOrders,
   formatMoney,
@@ -186,6 +187,12 @@ export async function signOutCustomer(): Promise<void> {
     forgetFollowedOrders(browserStorage());
     // CX7: the "Deliver to" addresses are the person's; a shared phone forgets them.
     forgetDeliverySpots(browserStorage());
+    // CX12: a booking draft kept across sign-in holds a name and a note.
+    try {
+      forgetBookingDrafts(sessionStorage);
+    } catch {
+      // No session storage here.
+    }
     customer.user = null;
   }
 }

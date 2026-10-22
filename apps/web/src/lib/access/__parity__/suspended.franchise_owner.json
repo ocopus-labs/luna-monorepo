@@ -171,7 +171,9 @@
       "read": false,
       "reason": "business_blocked",
       "write": false,
-      "remove": false
+      "remove": false,
+      "reject": false,
+      "rejectSpam": false
     },
     "waitlist": {
       "read": false,
@@ -424,6 +426,11 @@
         "write": false
       },
       "delivery": {
+        "read": false,
+        "reason": "business_blocked",
+        "write": false
+      },
+      "online-bookings": {
         "read": false,
         "reason": "business_blocked",
         "write": false

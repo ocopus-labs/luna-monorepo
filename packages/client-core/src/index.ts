@@ -64,6 +64,7 @@ export {
   formatDate,
   formatDateKey,
   formatDayKey,
+  dayKeyParts,
   zonedDayStart,
   formatDateTime,
   formatTime,
@@ -232,6 +233,7 @@ export * from './customers/display';
 export * from './loyalty/api';
 export * from './coupons/api';
 export * from './reviews/api';
+export * from './bookings/api';
 export * from './campaigns/api';
 export * from './agent';
 export * from './service-requests/api';

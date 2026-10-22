@@ -47,7 +47,7 @@ export function resolveHomeLanding(
 export interface HomeActionAvailability {
   /** Online ordering is on (`ordering.onlineOrdering.enabled`). */
   readonly ordering: boolean;
-  /** Online table bookings are on (CX11; false until then). */
+  /** Online table bookings are on: the `reservations` feature and `settings.onlineBooking.enabled` (CX11/CX12). */
   readonly onlineBookings: boolean;
   /** `storefront.reviews.public`. */
   readonly publicReviews: boolean;

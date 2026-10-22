@@ -58,6 +58,10 @@ export function tablesAccess(context: BusinessContext, set: UiCapabilitySet): Ta
       reason: reservationsRead.allowed ? null : reservationsRead.reason,
       write: allowed('reservations.create'),
       remove: allowed('reservations.remove'),
+      // CX12: the online request queue. Reject is STAFF+; reject as spam
+      // (blocks the guest's phone and device for 30 days) is MANAGER+.
+      reject: allowed('reservations.reject'),
+      rejectSpam: allowed('reservations.reject') && MANAGER_PLUS.has(context.role),
     },
     waitlist: {
       read: waitlistRead.allowed,

@@ -77,8 +77,8 @@
   // tells crawlers and share previews the languages exist.
   const alternates = $derived.by(() => {
     const offered = (page.data.guestLanguages as readonly LunaLocale[] | undefined) ?? [];
-    // Never on the tracker: its URL is a bearer token.
-    if (offered.length < 2 || page.route.id?.includes('/track/')) return [];
+    // Never on a tracker: its URL is a bearer token (orders, bookings).
+    if (offered.length < 2 || page.route.id?.includes('/track/') || page.route.id?.includes('/booking/')) return [];
     const href = (lang: string | null) => {
       const url = new URL(page.url);
       if (lang) url.searchParams.set('lang', lang);

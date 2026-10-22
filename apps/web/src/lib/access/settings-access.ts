@@ -56,6 +56,8 @@ export function settingsAccess(context: BusinessContext, set: UiCapabilitySet): 
     'online-ordering': section('settings.onlineOrdering.read', 'settings.onlineOrdering.write'),
     // CX6: Online store › Delivery, on the same route with `delivery` on (MANAGER+).
     delivery: section('settings.delivery.read', 'settings.delivery.write'),
+    // CX12: Settings › Online bookings (owners and managers, `reservations` on).
+    'online-bookings': section('settings.onlineBooking.read', 'settings.onlineBooking.write'),
     // GC3: the guest pages' look (STOREFRONT_EDITOR_ROLES: owners and managers).
     'guest-pages': section('settings.storefront.read', 'settings.storefront.write'),
     'kitchen-stations': kitchen,
