@@ -77,7 +77,14 @@ function utcStamp(d: Date): string {
 /** The zone's offset from UTC at `instant`, in minutes (IST = +330). */
 export function zoneOffsetMinutes(instant: Date, timeZone: string): number {
   const c = wallClock(instant, timeZone);
-  const asUtc = Date.UTC(c.year, c.month - 1, c.day, c.hour, c.minute, c.second);
+  const asUtc = Date.UTC(
+    c.year,
+    c.month - 1,
+    c.day,
+    c.hour,
+    c.minute,
+    c.second,
+  );
   const exact = Math.floor(instant.getTime() / 1000) * 1000;
   return Math.round((asUtc - exact) / 60_000);
 }

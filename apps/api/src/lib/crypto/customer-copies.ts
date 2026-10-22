@@ -254,14 +254,19 @@ export async function redactGuestBookings(
     | { endCustomerId: string },
 ): Promise<{ reservations: number; waitlist: number }> {
   const none = { reservations: 0, waitlist: 0 };
+  // A business erasing its guest also drops the link to the guest's global
+  // account (as for order reviews); erasing the account itself keeps the
+  // link to its own, anonymised rows.
+  const unlink = !('endCustomerId' in scope);
   const eraseReservations = async (where: Prisma.ReservationWhereInput) => {
     // Reviews first: the reservation filter still matches before its index goes.
     await tx.businessReview?.updateMany({
-      where: {
-        reservation: { is: where },
-        OR: [{ text: { not: null } }, { displayName: { not: null } }],
+      where: { reservation: { is: where } },
+      data: {
+        text: null,
+        displayName: null,
+        ...(unlink && { endCustomerId: null }),
       },
-      data: { text: null, displayName: null },
     });
     return tx.reservation.updateMany({
       where,
@@ -273,6 +278,7 @@ export async function redactGuestBookings(
         specialRequests: null,
         trackingToken: null,
         deviceHash: null,
+        ...(unlink && { endCustomerId: null }),
       },
     });
   };

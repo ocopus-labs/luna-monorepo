@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -11,7 +12,9 @@ import { Prisma } from '@prisma/client';
 import {
   ACTIVE_RESERVATION_STATUSES,
   HOLDING_RESERVATION_STATUSES,
+  USER_ROLES,
   bookingTimeToMinutes,
+  getRoleRank,
   SEATABLE_TABLE_STATUSES,
   TABLE_STATUSES,
   canMoveReservation,
@@ -115,10 +118,13 @@ export class ReservationService {
     // The blind index never leaves the service (compliance PR-2), nor do an
     // online booking's tracker token (the guest's credential) and device
     // hash (CX11).
+    // The global account id stays too: it would link one guest across
+    // businesses; staff see only whether the booking came from an account.
     const {
       phoneIndex: _idx,
       trackingToken: _token,
       deviceHash: _device,
+      endCustomerId: _account,
       ...rest
     } = reservation as Record<string, any>;
     return {
@@ -537,7 +543,8 @@ export class ReservationService {
       id,
       'cancelled',
       userId,
-      { action: 'CANCEL', details: { reason: reason ?? null } },
+      // Whether a reason was given, never its text (it is sent to the guest).
+      { action: 'CANCEL', details: { hasReason: !!reason } },
       { cancellationReason: reason || null },
     );
   }
@@ -553,8 +560,20 @@ export class ReservationService {
     restaurantId: string,
     id: string,
     userId: string,
-    opts: { reason?: string; spam?: boolean },
+    opts: { reason?: string; spam?: boolean; role?: string | null },
   ) {
+    // A spam block stops the guest booking and ordering here for 30 days:
+    // MANAGER+, as for rejecting an online order as spam.
+    if (
+      opts.spam &&
+      (!opts.role || getRoleRank(opts.role) < getRoleRank(USER_ROLES.MANAGER))
+    ) {
+      throw new ForbiddenException({
+        code: 'RESERVATION_SPAM_REQUIRES_MANAGER',
+        message:
+          'Only a manager can reject a booking request as spam. Reject it without spam instead.',
+      });
+    }
     const reservation = await this.prisma.reservation.findFirst({
       where: { id, restaurantId },
       select: {
@@ -611,7 +630,8 @@ export class ReservationService {
         await recordBookingOutbox(tx, restaurantId, id, 'cancelled');
       }
     });
-    if (notify) emitGuestBooking(this.eventEmitter, restaurantId, id, 'cancelled');
+    if (notify)
+      emitGuestBooking(this.eventEmitter, restaurantId, id, 'cancelled');
     if (reservation.tableId) {
       await this.syncTableStatus(reservation.tableId, restaurantId);
     }

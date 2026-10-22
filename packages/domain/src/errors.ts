@@ -1339,6 +1339,12 @@ export const ERROR_CODES = {
     description:
       "The guest can no longer cancel online: past the cut-off before the slot, or the booking is already seated, finished or cancelled. `details.reason` = `cutoff` | `status`; `details.cancelBy` (ISO) for `cutoff`. Suggest calling.",
   },
+  RESERVATION_SPAM_REQUIRES_MANAGER: {
+    httpStatus: 403,
+    area: "tables",
+    description:
+      "Reject as spam blocks the guest's phone and device from booking and ordering here for 30 days, so it needs a MANAGER or above (as for an online order). STAFF can reject without `spam`.",
+  },
   RESERVATION_NOT_ONLINE: {
     httpStatus: 400,
     area: "tables",

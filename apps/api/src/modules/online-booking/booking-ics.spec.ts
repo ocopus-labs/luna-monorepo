@@ -79,7 +79,11 @@ describe('buildBookingIcs', () => {
   });
 
   it('computes zone offsets', () => {
-    expect(zoneOffsetMinutes(new Date('2026-10-24T14:30:00Z'), 'Asia/Kolkata')).toBe(330);
-    expect(zoneOffsetMinutes(new Date('2026-10-24T14:30:00Z'), 'Asia/Kathmandu')).toBe(345);
+    expect(
+      zoneOffsetMinutes(new Date('2026-10-24T14:30:00Z'), 'Asia/Kolkata'),
+    ).toBe(330);
+    expect(
+      zoneOffsetMinutes(new Date('2026-10-24T14:30:00Z'), 'Asia/Kathmandu'),
+    ).toBe(345);
   });
 });

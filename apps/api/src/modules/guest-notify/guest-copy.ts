@@ -1,10 +1,6 @@
 import type { GuestEmailMessage, GuestPushEvent } from '@ocopus/domain';
 import type { NoticeCopy } from 'src/lib/i18n/email-copy';
-import {
-  dateLocaleOf,
-  pick,
-  type ServerLocale,
-} from 'src/lib/i18n/locale';
+import { dateLocaleOf, pick, type ServerLocale } from 'src/lib/i18n/locale';
 
 /**
  * What guests are told (consumer-pages-plan v2 §10, CX10), per language:

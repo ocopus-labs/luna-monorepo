@@ -16,7 +16,10 @@ import {
   type GuestNotifyEventJob,
 } from './guest-notify-queue';
 import { bookingWhen } from './guest-copy';
-import { GuestBookingEvent, bookingOutboxRow } from 'src/lib/events/guest.events';
+import {
+  GuestBookingEvent,
+  bookingOutboxRow,
+} from 'src/lib/events/guest.events';
 
 /**
  * CX11 booking moments through the CX10 pipeline: the outbox row and the
@@ -45,7 +48,9 @@ const EC = 'ec-1';
 const TOKEN = 'b'.repeat(32);
 const STARTS = new Date('2026-10-24T14:30:00Z'); // 20:00 IST
 
-function world(over: { booking?: any; endCustomer?: any; business?: any } = {}) {
+function world(
+  over: { booking?: any; endCustomer?: any; business?: any } = {},
+) {
   const booking =
     over.booking === undefined
       ? {
@@ -68,7 +73,11 @@ function world(over: { booking?: any; endCustomer?: any; business?: any } = {}) 
         over.business === undefined
           ? {
               name: 'Apla Adda',
-              settings: { storefront: { languages: { offered: ['en', 'hi'], default: 'en' } } },
+              settings: {
+                storefront: {
+                  languages: { offered: ['en', 'hi'], default: 'en' },
+                },
+              },
               status: 'active',
               timezone: 'Asia/Kolkata',
             }
@@ -78,7 +87,14 @@ function world(over: { booking?: any; endCustomer?: any; business?: any } = {}) 
     endCustomer: {
       findUnique: jest.fn(async () =>
         over.endCustomer === undefined
-          ? { notifyPrefs: null, email: 'asha@example.com', emailVerified: true, deletionRequestedAt: null }
+          ? {
+              notifyPrefs: null,
+              email: 'asha@example.com',
+              phoneNumber: '+919800000001',
+              phoneNumberVerified: true,
+              emailVerified: true,
+              deletionRequestedAt: null,
+            }
           : over.endCustomer,
       ),
     },
@@ -86,11 +102,19 @@ function world(over: { booking?: any; endCustomer?: any; business?: any } = {}) 
       findMany: jest.fn(async () => [{ id: 'sub-1', addressHash: 'h1' }]),
     },
   };
-  const mail = { sendGuestNotice: jest.fn(async () => ({ suppressed: false })) };
+  const mail = {
+    sendGuestNotice: jest.fn(async () => ({ suppressed: false })),
+  };
   const push = { isChannelOn: jest.fn(() => true), sender: jest.fn() };
   const queue = { addBulk: jest.fn(async () => []) };
   const channels = { sendBookingSms: jest.fn(async () => 'off') };
-  const service = new GuestNotifyService(prisma as any, mail as any, push as any, queue as any, channels as any);
+  const service = new GuestNotifyService(
+    prisma as any,
+    mail as any,
+    push as any,
+    queue as any,
+    channels as any,
+  );
   return { service, prisma, mail, queue, channels };
 }
 
@@ -104,23 +128,38 @@ const job = (event: any): GuestNotifyEventJob => ({
 describe('booking moments (CX11)', () => {
   it('the outbox row and the listener make the same job id', async () => {
     const row = bookingOutboxRow(BIZ, RES, 'confirmed');
-    expect(row).toEqual({ type: 'booking.confirmed', payload: { businessId: BIZ, reservationId: RES } });
+    expect(row).toEqual({
+      type: 'booking.confirmed',
+      payload: { businessId: BIZ, reservationId: RES },
+    });
     const fromOutbox = bookingJobFromOutbox(row.type, row.payload);
     expect(fromOutbox).toEqual({
-      data: { kind: 'booking', event: 'booking_confirmed', businessId: BIZ, reservationId: RES },
+      data: {
+        kind: 'booking',
+        event: 'booking_confirmed',
+        businessId: BIZ,
+        reservationId: RES,
+      },
       jobId: guestNotifyJobId('booking_confirmed', RES),
     });
     const queue = { add: jest.fn(async () => ({})) };
     const listener = new GuestNotifyListener({} as any, queue as any);
     await listener.onBooking(new GuestBookingEvent(BIZ, RES, 'confirmed'));
-    expect(queue.add).toHaveBeenCalledWith('event', fromOutbox!.data, { jobId: fromOutbox!.jobId });
+    expect(queue.add).toHaveBeenCalledWith('event', fromOutbox!.data, {
+      jobId: fromOutbox!.jobId,
+    });
     expect(bookingJobFromOutbox('booking.nope', row.payload)).toBeNull();
-    expect(bookingJobFromOutbox('booking.requested', { businessId: BIZ })).toBeNull();
+    expect(
+      bookingJobFromOutbox('booking.requested', { businessId: BIZ }),
+    ).toBeNull();
   });
 
   it('emails the verified address in the booked language with the slot in the outlet zone', async () => {
     const { service, mail, prisma } = world();
-    const r = await service.handle(job('booking_confirmed'), 'gn-booking_confirmed-res-1');
+    const r = await service.handle(
+      job('booking_confirmed'),
+      'gn-booking_confirmed-res-1',
+    );
     expect(r.email).toBe('sent');
     const [to, copy, lang, opts] = mail.sendGuestNotice.mock.calls[0] as any[];
     expect(to).toBe('asha@example.com');
@@ -129,9 +168,14 @@ describe('booking moments (CX11)', () => {
     expect(when).toMatch(/8:00/);
     expect(JSON.stringify(copy)).toContain(when);
     expect(copy.actions[0].url).toBe(guestBookingUrl(TOKEN));
-    expect(opts).toMatchObject({ fromName: 'Apla Adda', idempotencyKey: 'gn-booking_confirmed-res-1' });
+    expect(opts).toMatchObject({
+      fromName: 'Apla Adda',
+      idempotencyKey: 'gn-booking_confirmed-res-1',
+    });
     // Tenant scope on the booking read.
-    expect(prisma.reservation.findFirst.mock.calls[0][0].where).toEqual({
+    expect(
+      (prisma.reservation.findFirst.mock.calls as any[])[0][0].where,
+    ).toEqual({
       id: RES,
       restaurantId: BIZ,
       source: 'online',
@@ -140,10 +184,17 @@ describe('booking moments (CX11)', () => {
 
   it('pushes to the account browsers without the tracker link in the job', async () => {
     const { service, queue } = world();
-    const r = await service.handle(job('booking_requested'), 'gn-booking_requested-res-1');
+    const r = await service.handle(
+      job('booking_requested'),
+      'gn-booking_requested-res-1',
+    );
     expect(r.push).toBe(1);
-    const jobs = queue.addBulk.mock.calls[0][0] as any[];
-    expect(jobs[0].data).toMatchObject({ reservationId: RES, businessId: BIZ, event: 'booking_requested' });
+    const jobs = (queue.addBulk.mock.calls as any[])[0][0] as any[];
+    expect(jobs[0].data).toMatchObject({
+      reservationId: RES,
+      businessId: BIZ,
+      event: 'booking_requested',
+    });
     expect(JSON.stringify(jobs[0].data)).not.toContain(TOKEN);
     expect(jobs[0].data.content.body).not.toMatch(/9800000001|Asha/);
   });
@@ -153,7 +204,12 @@ describe('booking moments (CX11)', () => {
     const r = await service.handle(job('booking_confirmed'), 'j');
     expect(channels.sendBookingSms).toHaveBeenCalledWith(
       'booking_confirmed',
-      expect.objectContaining({ businessId: BIZ, phone: '+919800000001', locale: 'hi', url: guestBookingUrl(TOKEN) }),
+      expect.objectContaining({
+        businessId: BIZ,
+        phone: '+919800000001',
+        locale: 'hi',
+        url: guestBookingUrl(TOKEN),
+      }),
     );
     expect(r.sms).toBe('off');
   });
@@ -161,18 +217,39 @@ describe('booking moments (CX11)', () => {
   it('a staff cancel is sent with the reason; the guest’s own cancel and a spam reject are not', async () => {
     const staff = world({
       booking: {
-        id: RES, trackingToken: TOKEN, endCustomerId: EC, locale: 'en', partySize: 2, startsAt: STARTS,
-        customerPhone: null, cancellationReason: 'Kitchen closed for a private event', cancelledBy: 'staff', spamAt: null,
+        id: RES,
+        trackingToken: TOKEN,
+        endCustomerId: EC,
+        locale: 'en',
+        partySize: 2,
+        startsAt: STARTS,
+        customerPhone: null,
+        cancellationReason: 'Kitchen closed for a private event',
+        cancelledBy: 'staff',
+        spamAt: null,
       },
     });
     await staff.service.handle(job('booking_cancelled'), 'j');
-    expect(JSON.stringify(staff.mail.sendGuestNotice.mock.calls[0])).toContain('Kitchen closed for a private event');
+    expect(JSON.stringify(staff.mail.sendGuestNotice.mock.calls[0])).toContain(
+      'Kitchen closed for a private event',
+    );
 
-    for (const extra of [{ cancelledBy: 'guest' }, { cancelledBy: 'staff', spamAt: new Date() }]) {
+    for (const extra of [
+      { cancelledBy: 'guest' },
+      { cancelledBy: 'staff', spamAt: new Date() },
+    ]) {
       const w = world({
         booking: {
-          id: RES, trackingToken: TOKEN, endCustomerId: EC, locale: 'en', partySize: 2, startsAt: STARTS,
-          customerPhone: null, cancellationReason: null, spamAt: null, ...extra,
+          id: RES,
+          trackingToken: TOKEN,
+          endCustomerId: EC,
+          locale: 'en',
+          partySize: 2,
+          startsAt: STARTS,
+          customerPhone: null,
+          cancellationReason: null,
+          spamAt: null,
+          ...extra,
         },
       });
       const r = await w.service.handle(job('booking_cancelled'), 'j');
@@ -185,19 +262,42 @@ describe('booking moments (CX11)', () => {
 
   it('respects the switches: no verified email, bookings email off, suspended business', async () => {
     const unverified = world({
-      endCustomer: { notifyPrefs: null, email: 'a@x.com', emailVerified: false, deletionRequestedAt: null },
+      endCustomer: {
+        notifyPrefs: null,
+        email: 'a@x.com',
+        emailVerified: false,
+        deletionRequestedAt: null,
+      },
     });
-    expect((await unverified.service.handle(job('booking_requested'), 'j')).emailReason).toBe('no-verified-email');
+    expect(
+      (await unverified.service.handle(job('booking_requested'), 'j'))
+        .emailReason,
+    ).toBe('no-verified-email');
 
     const off = world({
-      endCustomer: { notifyPrefs: { bookings: { email: false, push: false } }, email: 'a@x.com', emailVerified: true, deletionRequestedAt: null },
+      endCustomer: {
+        notifyPrefs: { bookings: { email: false, push: false } },
+        email: 'a@x.com',
+        emailVerified: true,
+        deletionRequestedAt: null,
+      },
     });
     const r = await off.service.handle(job('booking_requested'), 'j');
     expect(r).toMatchObject({ emailReason: 'prefs', pushReason: 'prefs' });
     expect(off.mail.sendGuestNotice).not.toHaveBeenCalled();
 
-    const suspended = world({ business: { name: 'x', settings: {}, status: 'suspended', timezone: 'Asia/Kolkata' } });
-    expect((await suspended.service.handle(job('booking_requested'), 'j')).emailReason).toBe('business');
+    const suspended = world({
+      business: {
+        name: 'x',
+        settings: {},
+        status: 'suspended',
+        timezone: 'Asia/Kolkata',
+      },
+    });
+    expect(
+      (await suspended.service.handle(job('booking_requested'), 'j'))
+        .emailReason,
+    ).toBe('business');
   });
 
   it('a booking whose tracker was cleared sends nothing', async () => {
@@ -221,10 +321,21 @@ describe('booking moments (CX11)', () => {
         })),
         updateMany: jest.fn(async () => ({ count: 1 })),
       },
-      reservation: { findFirst: jest.fn(async () => ({ trackingToken: TOKEN })) },
+      reservation: {
+        findFirst: jest.fn(async () => ({ trackingToken: TOKEN })),
+      },
     };
-    const push = { isChannelOn: () => true, sender: () => ({ enabled: true, send }) };
-    const service = new GuestNotifyService(prisma, {} as any, push as any, undefined, undefined);
+    const push = {
+      isChannelOn: () => true,
+      sender: () => ({ enabled: true, send }),
+    };
+    const service = new GuestNotifyService(
+      prisma,
+      {} as any,
+      push as any,
+      undefined,
+      undefined,
+    );
     const out = await service.deliver(
       {
         subscriptionId: 'sub-1',
@@ -236,7 +347,12 @@ describe('booking moments (CX11)', () => {
       { made: 0, max: 3 },
     );
     expect(out).toBe('sent');
-    expect(prisma.reservation.findFirst.mock.calls[0][0].where).toEqual({ id: RES, restaurantId: BIZ });
+    expect(
+      (prisma.reservation.findFirst.mock.calls as any[])[0][0].where,
+    ).toEqual({
+      id: RES,
+      restaurantId: BIZ,
+    });
     expect((send.mock.calls[0] as any[])[1].url).toBe(guestBookingUrl(TOKEN));
   });
 });

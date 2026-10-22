@@ -74,7 +74,9 @@ describe('booking reviews (CX11)', () => {
         endCustomerId: 'ec-1',
       },
     });
-    await expect(service.submitBookingReview(TOKEN, { rating: 5 }, {}, LATER)).rejects.toMatchObject({
+    await expect(
+      service.submitBookingReview(TOKEN, { rating: 5 }, {}, LATER),
+    ).rejects.toMatchObject({
       response: { code: 'REVIEW_NOT_ELIGIBLE' },
     });
     expect(prisma.businessReview.create).not.toHaveBeenCalled();
@@ -83,7 +85,9 @@ describe('booking reviews (CX11)', () => {
   it('closes 30 days after the slot', async () => {
     const { service } = setup();
     const late = new Date(STARTS.getTime() + 30 * 86_400_000);
-    await expect(service.submitBookingReview(TOKEN, { rating: 5 }, {}, late)).rejects.toMatchObject({
+    await expect(
+      service.submitBookingReview(TOKEN, { rating: 5 }, {}, late),
+    ).rejects.toMatchObject({
       response: { code: 'REVIEW_WINDOW_CLOSED' },
     });
   });
@@ -91,7 +95,12 @@ describe('booking reviews (CX11)', () => {
   it('stores any rating as given, private by default, tied to the booking and its account', async () => {
     for (const rating of [1, 5]) {
       const { service, prisma } = setup();
-      const r = await service.submitBookingReview(TOKEN, { rating, text: 'ok', displayName: 'Asha' }, {}, LATER);
+      const r = await service.submitBookingReview(
+        TOKEN,
+        { rating, text: 'ok', displayName: 'Asha' },
+        {},
+        LATER,
+      );
       const data = prisma.businessReview.create.mock.calls[0][0].data;
       expect(data).toMatchObject({
         restaurantId: BIZ,
@@ -110,20 +119,36 @@ describe('booking reviews (CX11)', () => {
 
   it('a second send edits the one review', async () => {
     const { service, prisma } = setup({ existing: { id: 'rev-1' } });
-    await service.submitBookingReview(TOKEN, { rating: 2, visibility: 'public', displayName: 'Asha K' }, {}, LATER);
+    await service.submitBookingReview(
+      TOKEN,
+      { rating: 2, visibility: 'public', displayName: 'Asha K' },
+      {},
+      LATER,
+    );
     expect(prisma.businessReview.create).not.toHaveBeenCalled();
     expect(prisma.businessReview.update.mock.calls[0][0]).toMatchObject({
       where: { id: 'rev-1' },
-      data: { rating: 2, visibility: 'public', displayName: 'Asha K', editedAt: LATER },
+      data: {
+        rating: 2,
+        visibility: 'public',
+        displayName: 'Asha K',
+        editedAt: LATER,
+      },
     });
   });
 
   it('a manual (non-online) reservation or a bad token is 404', async () => {
-    const { service } = setup({ booking: { id: 'x', restaurantId: BIZ, source: 'manual' } });
-    await expect(service.bookingReviewState(TOKEN, LATER)).rejects.toMatchObject({
+    const { service } = setup({
+      booking: { id: 'x', restaurantId: BIZ, source: 'manual' },
+    });
+    await expect(
+      service.bookingReviewState(TOKEN, LATER),
+    ).rejects.toMatchObject({
       response: { code: 'BOOKING_NOT_FOUND' },
     });
-    await expect(service.bookingReviewState('short', LATER)).rejects.toMatchObject({
+    await expect(
+      service.bookingReviewState('short', LATER),
+    ).rejects.toMatchObject({
       response: { code: 'BOOKING_NOT_FOUND' },
     });
   });
@@ -173,6 +198,10 @@ describe('booking reviews (CX11)', () => {
       },
     ]);
     const r = await service.myReviews('ec-1', LATER);
-    expect(r.reviews[0]).toMatchObject({ orderNumber: null, visit: 'booking', canEdit: true });
+    expect(r.reviews[0]).toMatchObject({
+      orderNumber: null,
+      visit: 'booking',
+      canEdit: true,
+    });
   });
 });

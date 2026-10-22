@@ -35,9 +35,15 @@ const enabled = /\/pos_test(\?|$)/.test(url);
 const d = enabled ? describe : describe.skip;
 
 const HOURS = Object.fromEntries(
-  ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(
-    (day) => [day, { open: '12:00', close: '23:00', isClosed: false }],
-  ),
+  [
+    'Sunday',
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+  ].map((day) => [day, { open: '12:00', close: '23:00', isClosed: false }]),
 );
 
 d('CX11 online bookings on pos_test', () => {
@@ -55,7 +61,10 @@ d('CX11 online bookings on pos_test', () => {
   const N = 8;
   const guests = Array.from({ length: N + 4 }, (_, i) => ({
     id: randomUUID(),
-    phone: `+9198${run.replace(/[^0-9]/g, '1').padEnd(4, '1').slice(0, 4)}${String(1000 + i).padStart(4, '0')}`,
+    phone: `+9198${run
+      .replace(/[^0-9]/g, '1')
+      .padEnd(4, '1')
+      .slice(0, 4)}${String(1000 + i).padStart(4, '0')}`,
   }));
   // Three days ahead in the outlet's zone: always bookable, never "too soon".
   const date = formatDateOnlyInTz(
@@ -64,7 +73,11 @@ d('CX11 online bookings on pos_test', () => {
   );
   const opts = { dryRun: false, batchSize: 100, maxBatches: 50 };
 
-  const create = (guest: number, time = '20:00', deviceId: string | null = null) =>
+  const create = (
+    guest: number,
+    time = '20:00',
+    deviceId: string | null = null,
+  ) =>
     bookings.create(
       slug,
       { endCustomerId: guests[guest].id },
@@ -128,10 +141,16 @@ d('CX11 online bookings on pos_test', () => {
     if (!prisma) return;
     const ids = [businessId, otherBusinessId];
     await prisma.$executeRaw`DELETE FROM "outbox_events" WHERE "type" LIKE 'booking.%' AND "payload"->>'businessId' IN (${businessId}, ${otherBusinessId})`;
-    await prisma.businessReview.deleteMany({ where: { restaurantId: { in: ids } } });
-    await prisma.reservation.deleteMany({ where: { restaurantId: { in: ids } } });
+    await prisma.businessReview.deleteMany({
+      where: { restaurantId: { in: ids } },
+    });
+    await prisma.reservation.deleteMany({
+      where: { restaurantId: { in: ids } },
+    });
     await prisma.qrBlock.deleteMany({ where: { restaurantId: { in: ids } } });
-    await prisma.endCustomer.deleteMany({ where: { id: { in: guests.map((g) => g.id) } } });
+    await prisma.endCustomer.deleteMany({
+      where: { id: { in: guests.map((g) => g.id) } },
+    });
     await deleteTestAuditRows(prisma, ids);
     await prisma.restaurant.deleteMany({ where: { id: { in: ids } } });
     await prisma.user.deleteMany({ where: { id: ownerId } });
@@ -141,7 +160,9 @@ d('CX11 online bookings on pos_test', () => {
   const outbox = (type: string) =>
     prisma.$queryRaw<{ n: number }[]>`
       SELECT count(*)::int AS n FROM "outbox_events"
-      WHERE "type" = ${type} AND "payload"->>'businessId' = ${businessId}`.then((r) => r[0].n);
+      WHERE "type" = ${type} AND "payload"->>'businessId' = ${businessId}`.then(
+      (r) => r[0].n,
+    );
 
   let firstToken = '';
 
@@ -150,7 +171,9 @@ d('CX11 online bookings on pos_test', () => {
       Array.from({ length: N }, (_, i) => create(i)),
     );
     const ok = results.filter((r) => r.status === 'fulfilled');
-    const failed = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+    const failed = results.filter(
+      (r) => r.status === 'rejected',
+    ) as PromiseRejectedResult[];
     expect(ok).toHaveLength(CAP);
     expect(failed).toHaveLength(N - CAP);
     for (const f of failed) {
@@ -160,14 +183,22 @@ d('CX11 online bookings on pos_test', () => {
       });
     }
     const rows = await prisma.reservation.count({
-      where: { restaurantId: businessId, reservationDate: date, reservationTime: '20:00' },
+      where: {
+        restaurantId: businessId,
+        reservationDate: date,
+        reservationTime: '20:00',
+      },
     });
     expect(rows).toBe(CAP);
     expect(await outbox('booking.requested')).toBe(CAP);
-    firstToken = (ok[0] as PromiseFulfilledResult<{ token: string }>).value.token;
+    firstToken = (ok[0] as PromiseFulfilledResult<{ token: string }>).value
+      .token;
     // The slot now reads full.
     const slots = await bookings.slots(slug, date, 2);
-    expect(slots.slots.find((s) => s.time === '20:00')).toMatchObject({ available: false, reason: 'full' });
+    expect(slots.slots.find((s) => s.time === '20:00')).toMatchObject({
+      available: false,
+      reason: 'full',
+    });
   });
 
   it('one phone racing for several slots on one date: exactly one succeeds', async () => {
@@ -177,7 +208,9 @@ d('CX11 online bookings on pos_test', () => {
     );
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     const limited = results.filter(
-      (r) => r.status === 'rejected' && r.reason.response?.code === 'BOOKING_PHONE_LIMIT',
+      (r) =>
+        r.status === 'rejected' &&
+        r.reason.response?.code === 'BOOKING_PHONE_LIMIT',
     );
     expect(limited).toHaveLength(3);
   });
@@ -190,10 +223,18 @@ d('CX11 online bookings on pos_test', () => {
       where: { trackingToken: made.token },
       select: { id: true },
     });
-    await reservations.reject(businessId, row.id, ownerId, { reason: 'fake', spam: true });
-    const blocks = await prisma.qrBlock.count({ where: { restaurantId: businessId } });
+    await reservations.reject(businessId, row.id, ownerId, {
+      reason: 'fake',
+      spam: true,
+      role: 'manager',
+    });
+    const blocks = await prisma.qrBlock.count({
+      where: { restaurantId: businessId },
+    });
     expect(blocks).toBe(2);
-    await expect(create(g, '18:00')).rejects.toMatchObject({ response: { code: 'BOOKING_BLOCKED' } });
+    await expect(create(g, '18:00')).rejects.toMatchObject({
+      response: { code: 'BOOKING_BLOCKED' },
+    });
     // Another account on the same device is blocked too.
     await expect(create(N + 2, '18:00', device)).rejects.toMatchObject({
       response: { code: 'BOOKING_BLOCKED' },
@@ -243,7 +284,11 @@ d('CX11 online bookings on pos_test', () => {
 
   it('a booking review is one per booking, private by default; trackers are swept after the date', async () => {
     const row = await prisma.reservation.findFirstOrThrow({
-      where: { restaurantId: businessId, status: 'pending', reservationTime: '20:00' },
+      where: {
+        restaurantId: businessId,
+        status: 'pending',
+        reservationTime: '20:00',
+      },
       select: { id: true, trackingToken: true, startsAt: true },
     });
     await prisma.reservation.update({
@@ -251,12 +296,28 @@ d('CX11 online bookings on pos_test', () => {
       data: { status: 'completed' },
     });
     const later = new Date(row.startsAt!.getTime() + 3 * 3_600_000);
-    const first = await reviews.submitBookingReview(row.trackingToken!, { rating: 4 }, {}, later);
+    const first = await reviews.submitBookingReview(
+      row.trackingToken!,
+      { rating: 4 },
+      {},
+      later,
+    );
     expect(first.review.visibility).toBe('private');
-    await reviews.submitBookingReview(row.trackingToken!, { rating: 2, text: 'slow' }, {}, later);
-    const saved = await prisma.businessReview.findMany({ where: { reservationId: row.id } });
+    await reviews.submitBookingReview(
+      row.trackingToken!,
+      { rating: 2, text: 'slow' },
+      {},
+      later,
+    );
+    const saved = await prisma.businessReview.findMany({
+      where: { reservationId: row.id },
+    });
     expect(saved).toHaveLength(1);
-    expect(saved[0]).toMatchObject({ rating: 2, source: 'booking', orderId: null });
+    expect(saved[0]).toMatchObject({
+      rating: 2,
+      source: 'booking',
+      orderId: null,
+    });
 
     // Old trackers: move one booking 61 days into the past and sweep.
     await prisma.reservation.update({

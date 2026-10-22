@@ -427,7 +427,6 @@ export class GuestNotifyService {
         locale: true,
         partySize: true,
         startsAt: true,
-        customerPhone: true,
         cancellationReason: true,
         cancelledBy: true,
         spamAt: true,
@@ -515,15 +514,29 @@ export class GuestNotifyService {
       }
     }
 
-    // The flagged text (off until DLT): the phone is opened only here, never logged.
+    // The flagged text (off until DLT): only to the account's verified phone
+    // (staff can edit a booking's phone; the link must not follow an edit),
+    // never after a deletion request. Never logged.
     if (this.channels) {
       try {
+        const account = booking.endCustomerId
+          ? await this.prisma.endCustomer.findUnique({
+              where: { id: booking.endCustomerId },
+              select: {
+                phoneNumber: true,
+                phoneNumberVerified: true,
+                deletionRequestedAt: true,
+              },
+            })
+          : null;
+        const phone =
+          account?.phoneNumberVerified && !account.deletionRequestedAt
+            ? account.phoneNumber
+            : null;
         result.sms = await this.channels.sendBookingSms(event, {
           businessId: job.businessId,
           businessName: business.name,
-          phone: booking.customerPhone
-            ? decryptField(booking.customerPhone)
-            : null,
+          phone,
           when,
           url: bookingUrl,
           locale,
@@ -615,7 +628,9 @@ export class GuestNotifyService {
     // stores it.
     // A booking's link holds its tracker token too (CX11): rebuilt the same way.
     const stored: PushContent =
-      who.orderId || reservationId ? { ...content, url: '', path: '' } : content;
+      who.orderId || reservationId
+        ? { ...content, url: '', path: '' }
+        : content;
     const subs = await this.prisma.guestPushSubscription.findMany({
       where: { OR: or },
       select: { id: true, addressHash: true },

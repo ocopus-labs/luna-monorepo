@@ -652,8 +652,7 @@ export class BusinessReviewService {
       );
     }
     const restaurantId = booking.restaurantId;
-    const endCustomerId =
-      booking.endCustomerId ?? viewer.endCustomerId ?? null;
+    const endCustomerId = booking.endCustomerId ?? viewer.endCustomerId ?? null;
     await this.assertNotInsider(restaurantId, [
       endCustomerId,
       viewer.endCustomerId,
@@ -704,7 +703,9 @@ export class BusinessReviewService {
   /** `DELETE public/booking/:token/review`: the author removes it (inside the 30 days). */
   async deleteBookingReview(token: string, now: Date = new Date()) {
     const { booking } = await this.trackerBooking(token);
-    if (now.getTime() >= bookingReviewWindowEndsAt(booking.startsAt).getTime()) {
+    if (
+      now.getTime() >= bookingReviewWindowEndsAt(booking.startsAt).getTime()
+    ) {
       BusinessReviewService.eligibilityError('window_closed');
     }
     const removed = await this.prisma.businessReview.deleteMany({
@@ -748,8 +749,7 @@ export class BusinessReviewService {
         },
         orderNumber: r.order?.orderNumber ?? null,
         visit: r.order ? ('order' as const) : ('booking' as const),
-        canEdit:
-          now.getTime() < BusinessReviewService.windowEndOf(r).getTime(),
+        canEdit: now.getTime() < BusinessReviewService.windowEndOf(r).getTime(),
       })),
     };
   }

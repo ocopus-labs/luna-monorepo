@@ -50,10 +50,7 @@ import {
   wallClockMinutesToUtc,
 } from 'src/lib/common/utils/date.util';
 import { publicTimeZone } from 'src/lib/common/utils/public-time-zone.util';
-import {
-  guestBookingPageUrl,
-  guestBookingUrl,
-} from 'src/lib/common/utils/frontend-url.util';
+import { guestBookingPageUrl } from 'src/lib/common/utils/frontend-url.util';
 import { phoneIndexFor, sealText } from 'src/lib/crypto';
 import { isQrBlocked, qrAbuseHash, qrPhoneHash } from 'src/lib/qr-abuse';
 import { publicOutletPin } from 'src/lib/storefront';
@@ -281,12 +278,18 @@ export class OnlineBookingService {
       settings,
       nowMinutes: OnlineBookingService.nowMinutesFor(date, tz, now),
       partySize,
-      load: load.map((l) => ({ time: l.reservationTime, partySize: l.partySize })),
+      load: load.map((l) => ({
+        time: l.reservationTime,
+        partySize: l.partySize,
+      })),
     });
   }
 
   /** `GET public/business/:slug/booking`: what the booking page needs first. */
-  async config(slug: string, now: Date = new Date()): Promise<PublicBookingConfigDto> {
+  async config(
+    slug: string,
+    now: Date = new Date(),
+  ): Promise<PublicBookingConfigDto> {
     const { business, settings, tz } = await this.publicBusiness(slug);
     const today = formatDateOnlyInTz(now, tz);
     const hours = OnlineBookingService.hours(business);
@@ -633,7 +636,10 @@ export class OnlineBookingService {
   }
 
   /** `GET public/booking/:token`: the guest's own booking, nothing else. */
-  async tracker(token: string, now: Date = new Date()): Promise<BookingTrackerDto> {
+  async tracker(
+    token: string,
+    now: Date = new Date(),
+  ): Promise<BookingTrackerDto> {
     const { booking, business, settings, tz } = await this.byToken(token);
     return this.project(booking, business, settings, tz, now);
   }
@@ -643,8 +649,11 @@ export class OnlineBookingService {
    * confirmed only, written conditionally on the status just read (a staff
    * seat in between wins). Frees a table it held today.
    */
-  async cancel(token: string, now: Date = new Date()): Promise<BookingTrackerDto> {
-    const { booking, business, settings, tz } = await this.byToken(token);
+  async cancel(
+    token: string,
+    now: Date = new Date(),
+  ): Promise<BookingTrackerDto> {
+    const { booking, settings, tz } = await this.byToken(token);
     const startsAt = OnlineBookingService.startsAtOf(booking, tz);
     const problem = bookingCancelProblem(
       { status: booking.status, startsAt },
@@ -708,7 +717,10 @@ export class OnlineBookingService {
   }
 
   /** `GET public/booking/:token/ics`: the calendar file, in the outlet's zone. */
-  async ics(token: string, now: Date = new Date()): Promise<{
+  async ics(
+    token: string,
+    now: Date = new Date(),
+  ): Promise<{
     filename: string;
     body: string;
   }> {
@@ -723,8 +735,10 @@ export class OnlineBookingService {
       end: new Date(startsAt.getTime() + minutes * 60_000),
       timeZone: tz,
       summary: `Table for ${booking.partySize} at ${business.name}`,
-      description: `${booking.status === 'confirmed' ? 'Confirmed' : 'Requested'} booking. ${guestBookingUrl(token)}`,
-      url: guestBookingUrl(token),
+      // The business's booking page, never the tracker link: a calendar entry
+      // is synced and shared, and the tracker token is the guest's credential.
+      description: `${booking.status === 'confirmed' ? 'Confirmed' : 'Requested'} booking for ${booking.partySize}. Open it from your account or your booking message to change it.`,
+      url: guestBookingPageUrl(business.slug),
       location: business.name,
       now,
       tentative: booking.status === 'pending',
@@ -752,7 +766,13 @@ export class OnlineBookingService {
         partySize: true,
         trackingToken: true,
         restaurant: {
-          select: { id: true, name: true, slug: true, logo: true, status: true },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            logo: true,
+            status: true,
+          },
         },
       },
     });
@@ -788,7 +808,9 @@ export class OnlineBookingService {
 
   // ==================== Settings › Online bookings ====================
 
-  private async view(restaurantId: string): Promise<OnlineBookingSettingsResponseDto> {
+  private async view(
+    restaurantId: string,
+  ): Promise<OnlineBookingSettingsResponseDto> {
     const row = await this.prisma.restaurant.findUnique({
       where: { id: restaurantId },
       select: { slug: true, settings: true },
@@ -833,10 +855,9 @@ export class OnlineBookingService {
       const changedKeys = (Object.keys(next) as (keyof typeof next)[]).filter(
         (k) => JSON.stringify(current[k]) !== JSON.stringify(next[k]),
       );
-      const saved = bumpSettingsVersions(
-        { ...settings, onlineBooking: next },
-        ['onlineBooking'],
-      );
+      const saved = bumpSettingsVersions({ ...settings, onlineBooking: next }, [
+        'onlineBooking',
+      ]);
       await tx.restaurant.update({
         where: { id: restaurantId },
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Prisma JSON input (CLAUDE.md: never strip these)

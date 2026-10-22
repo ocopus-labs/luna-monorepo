@@ -21,9 +21,15 @@ const BIZ = 'biz-1';
 const TOKEN = 'a'.repeat(32);
 // Every day 12:00–23:00 (Asia/Kolkata).
 const HOURS = Object.fromEntries(
-  ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(
-    (d) => [d, { open: '12:00', close: '23:00', isClosed: false }],
-  ),
+  [
+    'Sunday',
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+  ].map((d) => [d, { open: '12:00', close: '23:00', isClosed: false }]),
 );
 // 2026-10-22 10:00 IST.
 const NOW = new Date('2026-10-22T04:30:00Z');
@@ -82,15 +88,17 @@ function booking(over: Record<string, unknown> = {}) {
   };
 }
 
-function makePrisma(opts: {
-  business?: Record<string, unknown> | null;
-  account?: Record<string, unknown> | null;
-  blocked?: boolean;
-  mine?: number;
-  taken?: { reservationTime: string; partySize: number }[];
-  byToken?: Record<string, unknown> | null;
-  updated?: number;
-} = {}) {
+function makePrisma(
+  opts: {
+    business?: Record<string, unknown> | null;
+    account?: Record<string, unknown> | null;
+    blocked?: boolean;
+    mine?: number;
+    taken?: { reservationTime: string; partySize: number }[];
+    byToken?: Record<string, unknown> | null;
+    updated?: number;
+  } = {},
+) {
   const calls: string[] = [];
   const prisma: any = {
     restaurant: {
@@ -172,14 +180,18 @@ describe('OnlineBookingService.config / slots', () => {
       business({ enabledFeatures: [] }),
     ]) {
       const { prisma } = makePrisma({ business: b });
-      await expect(service(prisma).config('cafe-luna', NOW)).rejects.toMatchObject({
+      await expect(
+        service(prisma).config('cafe-luna', NOW),
+      ).rejects.toMatchObject({
         response: { code: 'BOOKING_NOT_AVAILABLE' },
       });
     }
-    const { prisma } = makePrisma({ business: business({ status: 'suspended' }) });
-    await expect(service(prisma).config('cafe-luna', NOW)).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
+    const { prisma } = makePrisma({
+      business: business({ status: 'suspended' }),
+    });
+    await expect(
+      service(prisma).config('cafe-luna', NOW),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('lists today plus maxDaysAhead in the outlet zone, with open days', async () => {
@@ -194,10 +206,14 @@ describe('OnlineBookingService.config / slots', () => {
 
   it('refuses a party outside the online range and a past date', async () => {
     const { prisma } = makePrisma();
-    await expect(service(prisma).slots('cafe-luna', '2026-10-24', 9, NOW)).rejects.toMatchObject({
+    await expect(
+      service(prisma).slots('cafe-luna', '2026-10-24', 9, NOW),
+    ).rejects.toMatchObject({
       response: { code: 'BOOKING_PARTY_SIZE', details: { min: 1, max: 8 } },
     });
-    await expect(service(prisma).slots('cafe-luna', '2026-10-21', 2, NOW)).rejects.toMatchObject({
+    await expect(
+      service(prisma).slots('cafe-luna', '2026-10-21', 2, NOW),
+    ).rejects.toMatchObject({
       response: { code: 'BOOKING_DATE_INVALID', details: { reason: 'past' } },
     });
   });
@@ -220,7 +236,10 @@ describe('OnlineBookingService.config / slots', () => {
     });
     expect(prisma.reservation.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ restaurantId: BIZ, reservationDate: '2026-10-22' }),
+        where: expect.objectContaining({
+          restaurantId: BIZ,
+          reservationDate: '2026-10-22',
+        }),
       }),
     );
   });
@@ -229,14 +248,23 @@ describe('OnlineBookingService.config / slots', () => {
 describe('OnlineBookingService.create', () => {
   it('requires a verified phone and the accepted notice (Q5: OTP required)', async () => {
     for (const [account, code] of [
-      [{ ...ACCOUNT, phoneNumberVerified: false }, 'PHONE_VERIFICATION_REQUIRED'],
+      [
+        { ...ACCOUNT, phoneNumberVerified: false },
+        'PHONE_VERIFICATION_REQUIRED',
+      ],
       [{ ...ACCOUNT, phoneNumber: null }, 'PHONE_VERIFICATION_REQUIRED'],
       [{ ...ACCOUNT, noticeVersion: null }, 'AGE_CONFIRMATION_REQUIRED'],
       [null, 'PHONE_VERIFICATION_REQUIRED'],
     ] as const) {
       const { prisma } = makePrisma({ account: account as any });
       await expect(
-        service(prisma).create('cafe-luna', { endCustomerId: 'ec-1' }, DTO, { deviceId: null }, NOW),
+        service(prisma).create(
+          'cafe-luna',
+          { endCustomerId: 'ec-1' },
+          DTO,
+          { deviceId: null },
+          NOW,
+        ),
       ).rejects.toMatchObject({ response: { code } });
       expect(prisma.reservation.create).not.toHaveBeenCalled();
     }
@@ -245,8 +273,19 @@ describe('OnlineBookingService.create', () => {
   it('refuses a time that is not on the grid or inside the lead time', async () => {
     const { prisma } = makePrisma();
     await expect(
-      service(prisma).create('cafe-luna', { endCustomerId: 'ec-1' }, { ...DTO, time: '20:10' }, { deviceId: null }, NOW),
-    ).rejects.toMatchObject({ response: { code: 'BOOKING_SLOT_UNAVAILABLE', details: { reason: 'not_offered' } } });
+      service(prisma).create(
+        'cafe-luna',
+        { endCustomerId: 'ec-1' },
+        { ...DTO, time: '20:10' },
+        { deviceId: null },
+        NOW,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'BOOKING_SLOT_UNAVAILABLE',
+        details: { reason: 'not_offered' },
+      },
+    });
     await expect(
       service(prisma).create(
         'cafe-luna',
@@ -255,7 +294,9 @@ describe('OnlineBookingService.create', () => {
         { deviceId: null },
         NOW,
       ),
-    ).rejects.toMatchObject({ response: { details: { reason: 'not_offered' } } });
+    ).rejects.toMatchObject({
+      response: { details: { reason: 'not_offered' } },
+    });
     await expect(
       service(prisma).create(
         'cafe-luna',
@@ -295,14 +336,25 @@ describe('OnlineBookingService.create', () => {
   it('a blocked phone or device gets 403 BOOKING_BLOCKED, checked under the lock', async () => {
     const { prisma, calls } = makePrisma({ blocked: true });
     await expect(
-      service(prisma).create('cafe-luna', { endCustomerId: 'ec-1' }, DTO, { deviceId: 'dev_abcdefghijklmnop' }, NOW),
+      service(prisma).create(
+        'cafe-luna',
+        { endCustomerId: 'ec-1' },
+        DTO,
+        { deviceId: 'dev_abcdefghijklmnop' },
+        NOW,
+      ),
     ).rejects.toMatchObject({ response: { code: 'BOOKING_BLOCKED' } });
-    expect(calls.indexOf('lock')).toBeLessThan(calls.indexOf('qrBlock.findFirst'));
+    expect(calls.indexOf('lock')).toBeLessThan(
+      calls.indexOf('qrBlock.findFirst'),
+    );
     expect(prisma.qrBlock.findFirst).toHaveBeenCalledWith({
       where: expect.objectContaining({
         restaurantId: BIZ,
         OR: [
-          { kind: 'device', valueHash: qrAbuseHash('device', 'dev_abcdefghijklmnop') },
+          {
+            kind: 'device',
+            valueHash: qrAbuseHash('device', 'dev_abcdefghijklmnop'),
+          },
           { kind: 'phone', valueHash: qrPhoneHash('+919800000001') },
         ],
       }),
@@ -314,11 +366,20 @@ describe('OnlineBookingService.create', () => {
   it('caps live online bookings per phone per date (429 BOOKING_PHONE_LIMIT)', async () => {
     const { prisma } = makePrisma({ mine: 1 });
     const err = await service(prisma)
-      .create('cafe-luna', { endCustomerId: 'ec-1' }, DTO, { deviceId: null }, NOW)
+      .create(
+        'cafe-luna',
+        { endCustomerId: 'ec-1' },
+        DTO,
+        { deviceId: null },
+        NOW,
+      )
       .catch((e) => e);
     expect(err).toBeInstanceOf(HttpException);
     expect(err.getStatus()).toBe(429);
-    expect(err.getResponse()).toMatchObject({ code: 'BOOKING_PHONE_LIMIT', details: { max: 1 } });
+    expect(err.getResponse()).toMatchObject({
+      code: 'BOOKING_PHONE_LIMIT',
+      details: { max: 1 },
+    });
     expect(prisma.reservation.count).toHaveBeenCalledWith({
       where: expect.objectContaining({
         restaurantId: BIZ,
@@ -337,8 +398,19 @@ describe('OnlineBookingService.create', () => {
       ],
     });
     await expect(
-      service(prisma).create('cafe-luna', { endCustomerId: 'ec-1' }, DTO, { deviceId: null }, NOW),
-    ).rejects.toMatchObject({ response: { code: 'BOOKING_SLOT_UNAVAILABLE', details: { reason: 'full' } } });
+      service(prisma).create(
+        'cafe-luna',
+        { endCustomerId: 'ec-1' },
+        DTO,
+        { deviceId: null },
+        NOW,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'BOOKING_SLOT_UNAVAILABLE',
+        details: { reason: 'full' },
+      },
+    });
     const lock = calls.indexOf('lock');
     expect(lock).toBeGreaterThan(calls.indexOf('tx:begin'));
     expect(calls.indexOf('reservation.findMany')).toBeGreaterThan(lock);
@@ -348,9 +420,18 @@ describe('OnlineBookingService.create', () => {
     const b = business();
     (b.settings as any).onlineBooking.maxCoversPerSlot = 6;
     (b.settings as any).onlineBooking.maxBookingsPerSlot = 10;
-    const { prisma } = makePrisma({ business: b, taken: [{ reservationTime: '20:00', partySize: 5 }] });
+    const { prisma } = makePrisma({
+      business: b,
+      taken: [{ reservationTime: '20:00', partySize: 5 }],
+    });
     await expect(
-      service(prisma).create('cafe-luna', { endCustomerId: 'ec-1' }, DTO, { deviceId: null }, NOW),
+      service(prisma).create(
+        'cafe-luna',
+        { endCustomerId: 'ec-1' },
+        DTO,
+        { deviceId: null },
+        NOW,
+      ),
     ).rejects.toMatchObject({ response: { details: { reason: 'full' } } });
   });
 
@@ -386,15 +467,24 @@ describe('OnlineBookingService.create', () => {
     expect(data.trackingToken).toMatch(/^[a-f0-9]{32}$/);
     expect(data.confirmedAt).toBeUndefined();
     expect(prisma.outboxEvent.create).toHaveBeenCalledWith({
-      data: { type: 'booking.requested', payload: { businessId: BIZ, reservationId: 'res-new' } },
+      data: {
+        type: 'booking.requested',
+        payload: { businessId: BIZ, reservationId: 'res-new' },
+      },
     });
     // Outbox and audit inside the transaction; audit details carry no PII.
-    expect(calls.indexOf('outboxEvent.create')).toBeLessThan(calls.indexOf('tx:end'));
+    expect(calls.indexOf('outboxEvent.create')).toBeLessThan(
+      calls.indexOf('tx:end'),
+    );
     const audit = prisma.auditLog.create.mock.calls[0][0].data;
     expect(JSON.stringify(audit)).not.toMatch(/Asha|9800000001|high chair/);
     expect(events.emit).toHaveBeenCalledWith(
       GUEST_BOOKING_EVENT,
-      expect.objectContaining({ businessId: BIZ, reservationId: 'res-new', moment: 'requested' }),
+      expect.objectContaining({
+        businessId: BIZ,
+        reservationId: 'res-new',
+        moment: 'requested',
+      }),
     );
     expect(out.token).toBe(data.trackingToken);
   });
@@ -404,26 +494,44 @@ describe('OnlineBookingService.create', () => {
     (b.settings as any).onlineBooking.mode = 'instant';
     const events = { emit: jest.fn() };
     const { prisma } = makePrisma({ business: b });
-    await service(prisma, events).create('cafe-luna', { endCustomerId: 'ec-1' }, DTO, { deviceId: null }, NOW);
+    await service(prisma, events).create(
+      'cafe-luna',
+      { endCustomerId: 'ec-1' },
+      DTO,
+      { deviceId: null },
+      NOW,
+    );
     const data = prisma.reservation.create.mock.calls[0][0].data;
     expect(data.status).toBe('confirmed');
     expect(data.confirmedAt).toEqual(NOW);
     expect(prisma.outboxEvent.create).toHaveBeenCalledTimes(1);
-    expect(prisma.outboxEvent.create.mock.calls[0][0].data.type).toBe('booking.confirmed');
+    expect(prisma.outboxEvent.create.mock.calls[0][0].data.type).toBe(
+      'booking.confirmed',
+    );
     expect(events.emit).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to the account name, then Guest', async () => {
     const { prisma } = makePrisma({ account: { ...ACCOUNT, name: null } });
-    await service(prisma).create('cafe-luna', { endCustomerId: 'ec-1' }, DTO, { deviceId: null }, NOW);
-    expect(prisma.reservation.create.mock.calls[0][0].data.customerName).toBe('Guest');
+    await service(prisma).create(
+      'cafe-luna',
+      { endCustomerId: 'ec-1' },
+      DTO,
+      { deviceId: null },
+      NOW,
+    );
+    expect(prisma.reservation.create.mock.calls[0][0].data.customerName).toBe(
+      'Guest',
+    );
   });
 });
 
 describe('OnlineBookingService tracker / cancel / ics', () => {
   it('404s a malformed or unknown token without touching the database', async () => {
     const { prisma } = makePrisma({ byToken: null });
-    await expect(service(prisma).tracker('nope', NOW)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service(prisma).tracker('nope', NOW)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
     expect(prisma.reservation.findUnique).not.toHaveBeenCalled();
     await expect(service(prisma).tracker(TOKEN, NOW)).rejects.toMatchObject({
       response: { code: 'BOOKING_NOT_FOUND' },
@@ -447,12 +555,19 @@ describe('OnlineBookingService tracker / cancel / ics', () => {
       cancel: { allowed: true, until: '2026-10-24T12:30:00.000Z' },
     });
     const json = JSON.stringify(t);
-    expect(json).not.toMatch(/customerPhone|customerName|phoneIndex|deviceHash|trackingToken|restaurantId|res-1/);
+    expect(json).not.toMatch(
+      /customerPhone|customerName|phoneIndex|deviceHash|trackingToken|restaurantId|res-1/,
+    );
   });
 
   it('hides a spam reject: no reason is shown', async () => {
     const { prisma } = makePrisma({
-      byToken: booking({ status: 'cancelled', cancelledBy: 'staff', cancellationReason: 'x', spamAt: NOW }),
+      byToken: booking({
+        status: 'cancelled',
+        cancelledBy: 'staff',
+        cancellationReason: 'x',
+        spamAt: NOW,
+      }),
     });
     const t = await service(prisma).tracker(TOKEN, NOW);
     expect(t.cancellationReason).toBeNull();
@@ -468,8 +583,13 @@ describe('OnlineBookingService tracker / cancel / ics', () => {
       where: { id: 'res-1', restaurantId: BIZ, status: 'pending' },
       data: { status: 'cancelled', cancelledAt: NOW, cancelledBy: 'guest' },
     });
-    expect(prisma.outboxEvent.create.mock.calls[0][0].data.type).toBe('booking.cancelled');
-    expect(events.emit).toHaveBeenCalledWith(GUEST_BOOKING_EVENT, expect.objectContaining({ moment: 'cancelled' }));
+    expect(prisma.outboxEvent.create.mock.calls[0][0].data.type).toBe(
+      'booking.cancelled',
+    );
+    expect(events.emit).toHaveBeenCalledWith(
+      GUEST_BOOKING_EVENT,
+      expect.objectContaining({ moment: 'cancelled' }),
+    );
   });
 
   it('refuses a cancel past the cut-off or after seating (409 BOOKING_CANCEL_CLOSED)', async () => {
@@ -482,7 +602,9 @@ describe('OnlineBookingService tracker / cancel / ics', () => {
       },
     });
     const seated = makePrisma({ byToken: booking({ status: 'seated' }) });
-    await expect(service(seated.prisma).cancel(TOKEN, NOW)).rejects.toMatchObject({
+    await expect(
+      service(seated.prisma).cancel(TOKEN, NOW),
+    ).rejects.toMatchObject({
       response: { details: { reason: 'status' } },
     });
     expect(prisma.reservation.updateMany).not.toHaveBeenCalled();
@@ -505,11 +627,17 @@ describe('OnlineBookingService tracker / cancel / ics', () => {
     expect(body).toContain('TZOFFSETTO:+0530\r\n');
     expect(body).toContain('STATUS:TENTATIVE');
     expect(body).not.toMatch(/9800000001|Asha/);
+    // Never the tracker credential.
+    expect(body).not.toContain(TOKEN);
   });
 
   it('no .ics for a cancelled booking', async () => {
-    const { prisma } = makePrisma({ byToken: booking({ status: 'cancelled' }) });
-    await expect(service(prisma).ics(TOKEN, NOW)).rejects.toBeInstanceOf(NotFoundException);
+    const { prisma } = makePrisma({
+      byToken: booking({ status: 'cancelled' }),
+    });
+    await expect(service(prisma).ics(TOKEN, NOW)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 });
 
@@ -524,7 +652,13 @@ describe('OnlineBookingService.myBookings', () => {
       startsAt: new Date(startsAt),
       partySize: 2,
       trackingToken: TOKEN,
-      restaurant: { id: BIZ, name: 'Cafe Luna', slug: 'cafe-luna', logo: null, status: 'active' },
+      restaurant: {
+        id: BIZ,
+        name: 'Cafe Luna',
+        slug: 'cafe-luna',
+        logo: null,
+        status: 'active',
+      },
     });
     prisma.reservation.findMany.mockResolvedValueOnce([
       row('far', '2026-11-20T14:30:00Z'),
@@ -533,8 +667,16 @@ describe('OnlineBookingService.myBookings', () => {
       row('cancelled', '2026-10-30T14:30:00Z', 'cancelled'),
     ]);
     const r = await service(prisma).myBookings('ec-1', NOW);
-    expect(prisma.reservation.findMany.mock.calls[0][0].where).toEqual({ endCustomerId: 'ec-1', source: 'online' });
-    expect(r.bookings.map((b) => b.id)).toEqual(['soon', 'far', 'past', 'cancelled']);
+    expect(prisma.reservation.findMany.mock.calls[0][0].where).toEqual({
+      endCustomerId: 'ec-1',
+      source: 'online',
+    });
+    expect(r.bookings.map((b) => b.id)).toEqual([
+      'soon',
+      'far',
+      'past',
+      'cancelled',
+    ]);
     expect(r.bookings[0].upcoming).toBe(true);
     expect(r.bookings[2].upcoming).toBe(false);
   });
@@ -546,16 +688,28 @@ describe('OnlineBookingService settings', () => {
       business: { settings: { versions: { onlineBooking: 3 } } },
     });
     await expect(
-      service(prisma).updateSettings(BIZ, { enabled: true, expectedVersion: 2 }, { userId: 'u1' }),
+      service(prisma).updateSettings(
+        BIZ,
+        { enabled: true, expectedVersion: 2 },
+        { userId: 'u1' },
+      ),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.restaurant.update).not.toHaveBeenCalled();
   });
 
   it('merges, stores only valid values, bumps the version and audits keys only', async () => {
-    const { prisma } = makePrisma({ business: { settings: { versions: { onlineBooking: 1 } }, slug: 's' } });
+    const { prisma } = makePrisma({
+      business: { settings: { versions: { onlineBooking: 1 } }, slug: 's' },
+    });
     await service(prisma).updateSettings(
       BIZ,
-      { enabled: true, mode: 'instant', maxPartySize: 6, note: 'Held 15 min', expectedVersion: 1 },
+      {
+        enabled: true,
+        mode: 'instant',
+        maxPartySize: 6,
+        note: 'Held 15 min',
+        expectedVersion: 1,
+      },
       { userId: 'u1' },
     );
     const saved = prisma.restaurant.update.mock.calls[0][0];
@@ -568,13 +722,17 @@ describe('OnlineBookingService settings', () => {
     });
     expect(saved.data.settings.versions.onlineBooking).toBe(2);
     const audit = prisma.auditLog.create.mock.calls[0][0].data;
-    expect(audit.details.changedKeys).toEqual(expect.arrayContaining(['enabled', 'mode', 'maxPartySize', 'note']));
+    expect(audit.details.changedKeys).toEqual(
+      expect.arrayContaining(['enabled', 'mode', 'maxPartySize', 'note']),
+    );
     expect(JSON.stringify(audit.details)).not.toContain('Held 15 min');
   });
 
   it('rejects a bad slug length without a query', async () => {
     const { prisma } = makePrisma();
-    await expect(service(prisma).config('x'.repeat(200), NOW)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service(prisma).config('x'.repeat(200), NOW),
+    ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.restaurant.findUnique).not.toHaveBeenCalled();
   });
 });

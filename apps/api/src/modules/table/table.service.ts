@@ -59,7 +59,13 @@ function openTableReservations<T>(table: T): T {
   return {
     ...t,
     reservations: t.reservations.map((r: Record<string, unknown>) => {
-      const { phoneIndex: _idx, ...rest } = r;
+      const {
+        phoneIndex: _idx,
+        trackingToken: _token,
+        deviceHash: _device,
+        endCustomerId: _account,
+        ...rest
+      } = r;
       return {
         ...rest,
         customerPhone: openText(r.customerPhone as string | null),

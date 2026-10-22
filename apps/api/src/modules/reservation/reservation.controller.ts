@@ -7,6 +7,7 @@ import {
   Body,
   Param,
   Query,
+  Req,
   HttpCode,
   HttpStatus,
   UsePipes,
@@ -196,8 +197,9 @@ export class ReservationController {
 
   /**
    * Turn down a booking request (CX11). With `spam: true` (online requests
-   * only, else 400 `RESERVATION_NOT_ONLINE`) the guest hears nothing and
-   * their phone and device are blocked here for 30 days.
+   * only, else 400 `RESERVATION_NOT_ONLINE`; MANAGER+, else 403
+   * `RESERVATION_SPAM_REQUIRES_MANAGER`) the guest hears nothing and their
+   * phone and device are blocked here for 30 days.
    */
   @Post(':id/reject')
   @HttpCode(HttpStatus.OK)
@@ -212,12 +214,17 @@ export class ReservationController {
     @Param('id') id: string,
     @Body() body: RejectReservationDto,
     @Session() session: UserSession,
+    @Req() req: { businessUser?: { role?: string } },
   ) {
     const reservation = await this.reservationService.reject(
       businessId,
       id,
       session.user.id,
-      { reason: body?.reason, spam: body?.spam === true },
+      {
+        reason: body?.reason,
+        spam: body?.spam === true,
+        role: req.businessUser?.role ?? null,
+      },
     );
 
     return {

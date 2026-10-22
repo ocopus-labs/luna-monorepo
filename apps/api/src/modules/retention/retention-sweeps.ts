@@ -214,8 +214,12 @@ export async function sweepBookingContacts(
   const day = cutDate.toISOString().slice(0, 10);
   const shared = Prisma.sql`"customer_phone" IS NOT NULL OR "phone_index" IS NOT NULL
     OR "notes" IS NOT NULL OR "customer_name" <> ${RETAINED_GUEST_NAME}`;
+  // CX11: an online booking's staff reason (free text to the guest) and
+  // language go too. `end_customer_id` stays: the booking is in the guest's
+  // own account history, and their account erasure redacts it.
   const resDue = Prisma.sql`"reservation_date" < ${day} AND (${shared}
-    OR "customer_email" IS NOT NULL OR "special_requests" IS NOT NULL)`;
+    OR "customer_email" IS NOT NULL OR "special_requests" IS NOT NULL
+    OR "cancellation_reason" IS NOT NULL OR "locale" IS NOT NULL)`;
   const waitDue = Prisma.sql`COALESCE("seated_at", "joined_at") < ${cut} AND (${shared})`;
 
   const res = await runBatched(
@@ -228,7 +232,8 @@ export async function sweepBookingContacts(
     (limit) => db.$executeRaw`
       UPDATE "reservations" SET "customer_name" = ${RETAINED_GUEST_NAME},
         "customer_phone" = NULL, "customer_email" = NULL, "phone_index" = NULL,
-        "notes" = NULL, "special_requests" = NULL
+        "notes" = NULL, "special_requests" = NULL,
+        "cancellation_reason" = NULL, "locale" = NULL
       WHERE "id" IN (SELECT "id" FROM "reservations" WHERE ${resDue} LIMIT ${limit})`,
   );
   const wait = await runBatched(

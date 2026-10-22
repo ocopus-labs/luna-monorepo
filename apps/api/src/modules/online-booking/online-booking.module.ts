@@ -19,7 +19,12 @@ import {
  * `GuestNotifyModule`.
  */
 @Module({
-  imports: [PrismaModule, BusinessModule, ReservationModule, CustomerAuthModule],
+  imports: [
+    PrismaModule,
+    BusinessModule,
+    ReservationModule,
+    CustomerAuthModule,
+  ],
   controllers: [
     OnlineBookingPublicController,
     OnlineBookingMeController,
