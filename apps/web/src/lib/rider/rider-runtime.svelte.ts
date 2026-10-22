@@ -37,6 +37,8 @@ export class RiderRuntime {
   job = $state<RiderJob | null>(null);
   /** Moves tapped but not confirmed by the server yet. */
   pending = $state(0);
+  /** The last tapped status the server hasn't confirmed: shown at once. */
+  optimistic = $state<string | null>(null);
   /** The last flush couldn't reach the server. */
   waiting = $state(false);
   /** A move the server refused (moved meanwhile, link gone), in words. */
@@ -69,15 +71,15 @@ export class RiderRuntime {
       send: (move) => sendRiderMove(this.#client, this.token, move),
     });
     this.pending = this.#queue.pending().length;
+    this.optimistic = this.#queue.pending().at(-1)?.status ?? null;
   }
 
   /** What the page shows: the server's job with any queued moves applied on top. */
   get view(): RiderJob | null {
     const j = this.job;
     if (!j) return null;
-    const queued = this.#queue.pending();
-    if (queued.length === 0 || this.pending === 0) return j;
-    const status = queued[queued.length - 1]!.status;
+    const status = this.optimistic;
+    if (!status || status === j.status) return j;
     const ended = status === 'delivered' || status === 'failed';
     return {
       ...j,
@@ -138,6 +140,7 @@ export class RiderRuntime {
     this.refused = null;
     this.#queue.enqueue(move);
     this.pending = this.#queue.pending().length;
+    this.optimistic = move.status;
     if ((move.status === 'delivered' || move.status === 'failed') && this.sharing) this.setSharing(false);
     return this.flush();
   }
@@ -146,6 +149,7 @@ export class RiderRuntime {
     clearTimeout(this.#retry);
     const out = await this.#queue.flush();
     this.pending = this.#queue.pending().length;
+    if (this.pending === 0 && out.kind !== 'waiting') this.optimistic = null;
     if (out.kind === 'sent') {
       this.job = out.job;
       this.waiting = false;
@@ -154,6 +158,7 @@ export class RiderRuntime {
       this.#retry = setTimeout(() => void this.flush(), out.retryInMs);
     } else if (out.kind === 'refused') {
       this.waiting = false;
+      this.optimistic = this.#queue.pending().at(-1)?.status ?? null;
       this.refused = toPresentedError(out.error).message;
       if (out.error.code === 'RIDER_LINK_EXPIRED') this.expired = true;
       await this.refresh();

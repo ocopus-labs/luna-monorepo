@@ -217,7 +217,8 @@ test('the delivery journey: pin → quote → pay on delivery → staff → ride
 
   // Checkout: verified phone → pay on delivery is open.
   await guest.goto(`${GUEST}/${seed.slug}/checkout`);
-  await guest.getByRole('textbox', { name: /^Name/ }).fill('Asha Rao');
+  // Signed in: the name is prefilled from the account.
+  await expect(guest.getByRole('textbox', { name: /^Name/ })).toHaveValue('Asha Rao');
   await guest.getByLabel('Mobile number').fill(account.phone.slice(-10));
   const cod = guest.getByRole('radio', { name: /Pay on delivery/ });
   await expect(cod).toBeEnabled({ timeout: 15_000 });
@@ -304,6 +305,8 @@ test('the delivery journey: pin → quote → pay on delivery → staff → ride
   await rider.getByTestId('rider-next').click();
   await rider.getByRole('button', { name: 'Yes, delivered' }).click();
   await expect(rider.getByTestId('rider-unsent')).toContainText('Not sent yet — retrying', { timeout: 15_000 });
+  // Shown at once while it waits: the delivery reads as done on the rider's screen.
+  await expect(rider.getByRole('heading', { level: 1 })).toContainText('Delivered. Thank you!');
   await shot(rider, 'rider-unsent-390');
   const inTransit = await db((c) => c.query<{ status: string }>('select status from deliveries where id = $1', [deliveryId]));
   expect(inTransit.rows[0]!.status).toBe('in_transit');
