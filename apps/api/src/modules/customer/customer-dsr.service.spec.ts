@@ -436,6 +436,9 @@ describe('CustomerDsrService', () => {
           customerPhone: null,
           customerEmail: null,
           phoneIndex: null,
+          specialRequests: null,
+          trackingToken: null,
+          deviceHash: null,
         },
       });
       expect(tx.waitlistEntry.updateMany).toHaveBeenCalledWith({

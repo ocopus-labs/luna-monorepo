@@ -54,11 +54,7 @@ import {
   guestBookingPageUrl,
   guestBookingUrl,
 } from 'src/lib/common/utils/frontend-url.util';
-import {
-  encryptField,
-  isEncryptionEnabled,
-  phoneIndexFor,
-} from 'src/lib/crypto';
+import { phoneIndexFor, sealText } from 'src/lib/crypto';
 import { isQrBlocked, qrAbuseHash, qrPhoneHash } from 'src/lib/qr-abuse';
 import { publicOutletPin } from 'src/lib/storefront';
 import {
@@ -481,7 +477,7 @@ export class OnlineBookingService {
         data: {
           restaurantId,
           customerName: name,
-          customerPhone: isEncryptionEnabled() ? encryptField(phone) : phone,
+          customerPhone: sealText(phone, { untrusted: true }),
           phoneIndex,
           partySize: dto.partySize,
           reservationDate: dto.date,

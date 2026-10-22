@@ -221,6 +221,10 @@ describe('redactGuestBookings (compliance PR-2)', () => {
     customerPhone: null,
     customerEmail: null,
     phoneIndex: null,
+    // CX11: an online booking's note, tracker token and device hash go too.
+    specialRequests: null,
+    trackingToken: null,
+    deviceHash: null,
   };
 
   it('per business: by the customers’ phone indexes, inside that business', async () => {
