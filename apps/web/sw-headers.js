@@ -10,7 +10,8 @@
  */
 export function swHeaders(url, set) {
   const path = (url ?? '').split('?')[0];
-  if (path !== '/service-worker.js') return;
+  // The guest notifications worker (CX10, `static/guest-sw.js`) too.
+  if (path !== '/service-worker.js' && path !== '/guest-sw.js') return;
   set('cache-control', 'no-cache');
   set('service-worker-allowed', '/');
 }

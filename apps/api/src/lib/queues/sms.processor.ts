@@ -11,6 +11,11 @@ export interface SmsJobData {
   to: string;
   body: string;
   notificationLogId?: string;
+  /**
+   * CX10: the DLT template id of a flagged guest text (rider link, bookings).
+   * Carried for the Indian gateway that needs it; Twilio ignores it.
+   */
+  dltTemplateId?: string;
 }
 
 @Processor('sms')

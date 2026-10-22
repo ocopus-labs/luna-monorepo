@@ -129,6 +129,7 @@ function makeMocks(
     businessReview: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     menuItemReview: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     deliveryFeedback: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    guestPushSubscription: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     customer: {
       update: jest.fn().mockResolvedValue({}),
       // The phone blind index the reservation/waitlist redaction matches on.
@@ -215,6 +216,7 @@ function makeMocks(
           { orderId: 'o-1', thumbs: 'down', reasons: ['late'] },
         ]),
     },
+    guestPushSubscription: { findMany: jest.fn().mockResolvedValue([]) },
     campaignRecipient: {
       findMany: jest.fn().mockResolvedValue([
         {

@@ -91,6 +91,13 @@ export const RETENTION = {
   guestReviewYears: 3,
   /** Private delivery ratings (thumbs and quick reasons, no text): deleted after this long (CX8). */
   deliveryFeedbackYears: 2,
+  /**
+   * Guest web push subscriptions (CX10): an account's browser is deleted
+   * this long after it was last reached or refreshed; one that only follows
+   * an order by its link, this long after that order ended.
+   */
+  guestPushIdleDays: 180,
+  guestPushOrderEndDays: 30,
 } as const;
 
 /** The retention sweeps the API runs (`RetentionService`), by id. */
@@ -108,6 +115,7 @@ export const RETENTION_SWEEPS = [
   'business-offboarding',
   'guest-reviews',
   'delivery-feedback',
+  'guest-push',
 ] as const;
 export type RetentionSweepId = (typeof RETENTION_SWEEPS)[number];
 
@@ -188,6 +196,14 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
     data: 'Private delivery ratings (thumbs up or down and quick reasons)',
     rule: `Deleted after ${years(R.deliveryFeedbackYears)}`,
     enforcedBy: sweep('delivery-feedback'),
+  },
+  {
+    id: 'guest-push',
+    data: 'Browser notification addresses a guest turned on (sealed)',
+    rule:
+      `Deleted ${retentionTerm(R.guestPushIdleDays)} after last use; one that follows a single order, ` +
+      `${retentionTerm(R.guestPushOrderEndDays)} after that order ends. Turning updates off deletes it at once`,
+    enforcedBy: sweep('guest-push'),
   },
   {
     id: 'booking-contacts',

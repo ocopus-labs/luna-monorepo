@@ -50,6 +50,7 @@ import { PUSH_FANOUT_QUEUE, PUSH_SEND_QUEUE } from './push-queues';
     PushFanoutProcessor,
     PushSendProcessor,
   ],
-  exports: [PushService],
+  // CX10: the guest notifications reuse the senders (VAPID, one config read).
+  exports: [PushService, PushConfigService],
 })
 export class PushModule {}

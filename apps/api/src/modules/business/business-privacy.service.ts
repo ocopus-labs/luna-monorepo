@@ -54,6 +54,11 @@ export class BusinessPrivacyService {
     if (features.has('qr-ordering') || online.enabled === true) {
       uses.push('reviews');
     }
+    // Notice 1.3 (CX10): order updates by text, email and (once turned on)
+    // browser notifications.
+    if (online.enabled === true || features.has('qr-ordering')) {
+      uses.push('notifications');
+    }
     if (
       online.enabled === true &&
       online.acceptsDelivery === true &&

@@ -29,6 +29,7 @@ export * from './delivery';
 export * from './delivery-rules';
 export * from './delivery-rider';
 export * from './reviews';
+export * from './guest-notify';
 export * from './menu-translations';
 export * from './preferences';
 export * from './tables';

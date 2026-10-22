@@ -14,7 +14,8 @@
     readonly text: string;
     readonly visibility: ReviewVisibility;
     readonly displayName: string;
-    readonly dishes: readonly { readonly menuItemId: string; readonly thumbs: Thumbs }[];
+    /** `thumbs: null` clears a thumb the guest had given before (CX10). */
+    readonly dishes: readonly { readonly menuItemId: string; readonly thumbs: Thumbs | null }[];
     readonly delivery: { readonly thumbs: Thumbs; readonly reasons: readonly DeliveryFeedbackReason[] } | null;
   }
 
@@ -165,9 +166,12 @@
         text: text.trim(),
         visibility,
         displayName: visibility === 'public' ? displayName.trim() : '',
+        // Rated dishes, plus any the guest had rated before and un-tapped now
+        // (sent as null, so the edit clears it and "liked %" follows).
         dishes: dishes
-          .map((d) => ({ menuItemId: d.menuItemId, thumbs: thumbs[d.menuItemId] ?? null }))
-          .filter((d): d is { menuItemId: string; thumbs: Thumbs } => d.thumbs !== null),
+          .map((d) => ({ menuItemId: d.menuItemId, thumbs: thumbs[d.menuItemId] ?? null, had: d.thumbs ?? null }))
+          .filter((d) => d.thumbs !== null || d.had !== null)
+          .map(({ menuItemId, thumbs: t }) => ({ menuItemId, thumbs: t })),
         delivery: deliveryAsked && deliveryThumbs ? { thumbs: deliveryThumbs, reasons: deliveryThumbs === 'down' ? reasons : [] } : null,
       });
       googleUrl = r.googleReviewUrl;

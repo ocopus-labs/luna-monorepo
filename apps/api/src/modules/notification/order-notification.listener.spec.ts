@@ -85,3 +85,68 @@ describe('OrderNotificationListener', () => {
     ).resolves.toBeUndefined();
   });
 });
+
+/**
+ * CX10: the guest's own "orders by SMS" switch (`end_customers.notify_prefs`)
+ * is honoured at send time; a guest without an account or prefs still gets
+ * the text.
+ */
+describe('OrderNotificationListener: the guest SMS switch (CX10)', () => {
+  function withPrisma(endCustomer: unknown) {
+    const sendSms = jest.fn().mockResolvedValue({ id: 'log-1' });
+    const notifications = { sendSms } as unknown as NotificationService;
+    const prisma = {
+      restaurant: { findUnique: jest.fn().mockResolvedValue({ settings: {} }) },
+      endCustomer: { findUnique: jest.fn().mockResolvedValue(endCustomer) },
+    };
+    const listener = new OrderNotificationListener(
+      notifications,
+      prisma as never,
+    );
+    return { listener, sendSms, prisma };
+  }
+  const withAccount = (status: string) =>
+    event(
+      {
+        customerInfo: {
+          phone: '+91 98765 43210',
+          trackingToken: 'tok-1',
+          endCustomerId: 'ec-1',
+        },
+      },
+      status,
+    );
+
+  it('orders.sms switched off → no SMS', async () => {
+    const { listener, sendSms, prisma } = withPrisma({
+      notifyPrefs: { orders: { sms: false } },
+    });
+    await listener.handleStatusChanged(withAccount('ready'));
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(prisma.endCustomer.findUnique).toHaveBeenCalledWith({
+      where: { id: 'ec-1' },
+      select: { notifyPrefs: true },
+    });
+  });
+
+  it('prefs absent (never chosen) → sent', async () => {
+    const { listener, sendSms } = withPrisma({ notifyPrefs: null });
+    await listener.handleStatusChanged(withAccount('ready'));
+    expect(sendSms).toHaveBeenCalledTimes(1);
+  });
+
+  it('another switch off (orders.email) does not stop the SMS', async () => {
+    const { listener, sendSms } = withPrisma({
+      notifyPrefs: { orders: { email: false }, bookings: { sms: false } },
+    });
+    await listener.handleStatusChanged(withAccount('ready'));
+    expect(sendSms).toHaveBeenCalledTimes(1);
+  });
+
+  it('no account on the order → sent without reading prefs', async () => {
+    const { listener, sendSms, prisma } = withPrisma(null);
+    await listener.handleStatusChanged(event({}, 'ready'));
+    expect(sendSms).toHaveBeenCalledTimes(1);
+    expect(prisma.endCustomer.findUnique).not.toHaveBeenCalled();
+  });
+});

@@ -129,6 +129,24 @@ export function riderLinkUrl(token: string): string {
 }
 
 /**
+ * The order tracker for a token (CX10 emails and push): `/track/<token>` on
+ * the guest host, else the app's `/order/track/<token>`.
+ */
+export function guestTrackUrl(token: string): string {
+  return `${guestOrigin()}${guestOriginConfigured() ? '/track/' : '/order/track/'}${encodeURIComponent(token)}`;
+}
+
+/** The printable receipt / tax invoice behind a tracking token (CX4 page). */
+export function guestReceiptUrl(token: string): string {
+  return `${guestTrackUrl(token)}/receipt`;
+}
+
+/** The global account's page on the guest host (`/account/<section>`). */
+export function guestAccountUrl(section?: string): string {
+  return `${guestOrigin()}/account${section ? `/${section}` : ''}`;
+}
+
+/**
  * True when `url` is on a frontend origin or the guest origin. For return
  * addresses a guest page hands us (a payment `returnUrl`): the guest pages
  * may run on either. Same parsing rules as {@link isFrontendUrl}.

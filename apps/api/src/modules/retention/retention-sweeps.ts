@@ -590,3 +590,36 @@ export async function sweepDeliveryFeedback(
   );
   return result('delivery-feedback', opts, o);
 }
+
+// ── Guest push subscriptions: 180 days idle, or 30 days after the order (CX10) ──
+
+export async function sweepGuestPush(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  const idle = utcTimestamp(daysBefore(now, RETENTION.guestPushIdleDays));
+  const ended = utcTimestamp(daysBefore(now, RETENTION.guestPushOrderEndDays));
+  // An account's browser: unused for 180 days. One following an order by its
+  // link: 30 days after that order ended (its last update), or idle as above.
+  const due = Prisma.sql`
+    s."last_used_at" < ${idle}
+    OR (s."order_id" IS NOT NULL
+        AND o."status" IN ('completed', 'cancelled', 'refunded')
+        AND o."updated_at" < ${ended})`;
+  const o = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "guest_push_subscriptions" s
+          LEFT JOIN "orders" o ON o."id" = s."order_id" WHERE ${due}`,
+      ),
+    (limit) => db.$executeRaw`
+      DELETE FROM "guest_push_subscriptions" WHERE "id" IN (
+        SELECT s."id" FROM "guest_push_subscriptions" s
+        LEFT JOIN "orders" o ON o."id" = s."order_id"
+        WHERE ${due} LIMIT ${limit})`,
+  );
+  return result('guest-push', opts, o);
+}

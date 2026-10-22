@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 818,
+  "routeCount": 825,
   "routes": [
     {
       "method": "GET",
@@ -17714,6 +17714,83 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/customer-auth/me/notifications",
+      "routePath": "/customer-auth/me/notifications",
+      "controller": "GuestNotifyPrefsController",
+      "handler": "settings",
+      "file": "src/modules/guest-notify/guest-notify.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/customer-auth/me/notifications",
+      "routePath": "/customer-auth/me/notifications",
+      "controller": "GuestNotifyPrefsController",
+      "handler": "update",
+      "file": "src/modules/guest-notify/guest-notify.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 5
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 30
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/customer-auth/me/notifications/devices/:id",
+      "routePath": "/customer-auth/me/notifications/devices/:id",
+      "controller": "GuestNotifyPrefsController",
+      "handler": "removeDevice",
+      "file": "src/modules/guest-notify/guest-notify.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 5
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/customer-auth/me/orders",
       "routePath": "/customer-auth/me/orders",
       "controller": "CustomerMeController",
@@ -17825,11 +17902,17 @@
       "throttle": {
         "short": {
           "ttl": 5000,
-          "limit": 1
+          "limit": 1,
+          "getTracker": "ip+route-param+guest-device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 3
+          "limit": 3,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "long": {
+          "ttl": 60000,
+          "limit": 60
         }
       },
       "skipThrottle": false,
@@ -17855,11 +17938,17 @@
       "throttle": {
         "short": {
           "ttl": 5000,
-          "limit": 1
+          "limit": 1,
+          "getTracker": "ip+route-param+guest-device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 3
+          "limit": 3,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "long": {
+          "ttl": 60000,
+          "limit": 60
         }
       },
       "skipThrottle": false,
@@ -19526,6 +19615,32 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/public/notifications/unsubscribe/:token",
+      "routePath": "/public/notifications/unsubscribe/:token",
+      "controller": "GuestPushController",
+      "handler": "unsubscribe",
+      "file": "src/modules/guest-notify/guest-notify.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 60000,
+          "limit": 10
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/public/order/:slug",
       "routePath": "/public/order/:slug",
@@ -19884,11 +19999,17 @@
       "throttle": {
         "short": {
           "ttl": 5000,
-          "limit": 1
+          "limit": 1,
+          "getTracker": "ip+route-param+guest-device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 3
+          "limit": 3,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "long": {
+          "ttl": 60000,
+          "limit": 60
         }
       },
       "skipThrottle": false,
@@ -19976,11 +20097,17 @@
       "throttle": {
         "short": {
           "ttl": 5000,
-          "limit": 1
+          "limit": 1,
+          "getTracker": "ip+route-param+guest-device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 3
+          "limit": 3,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "long": {
+          "ttl": 60000,
+          "limit": 60
         }
       },
       "skipThrottle": false,
@@ -20036,11 +20163,109 @@
       "throttle": {
         "short": {
           "ttl": 5000,
-          "limit": 1
+          "limit": 1,
+          "getTracker": "ip+route-param+guest-device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 3
+          "limit": 3,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "long": {
+          "ttl": 60000,
+          "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/public/push/:id",
+      "routePath": "/public/push/:id",
+      "controller": "GuestPushController",
+      "handler": "remove",
+      "file": "src/modules/guest-notify/guest-notify.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 60000,
+          "limit": 10,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 120
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/push/config",
+      "routePath": "/public/push/config",
+      "controller": "GuestPushController",
+      "handler": "config",
+      "file": "src/modules/guest-notify/guest-notify.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 10
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 300
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/public/push/subscribe",
+      "routePath": "/public/push/subscribe",
+      "controller": "GuestPushController",
+      "handler": "subscribe",
+      "file": "src/modules/guest-notify/guest-notify.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 60000,
+          "limit": 5,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 120
         }
       },
       "skipThrottle": false,

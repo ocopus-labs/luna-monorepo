@@ -21,6 +21,8 @@ export interface BillingNoticeData {
   actions: BillingNoticeAction[];
   /** The recipient's language (`<html lang>`, footer); default English. */
   lang?: ServerLocale;
+  /** A small line after the buttons ("why you got this", CX10 guest emails). */
+  note?: string;
 }
 
 function esc(value: string): string {
@@ -36,6 +38,7 @@ export function billingNoticeTemplate(
   data: BillingNoticeData,
   config: Partial<TemplateConfig> = {},
 ): { subject: string; html: string; text: string } {
+  const note = data.note?.trim() || null;
   const body = [
     `<h1>${esc(data.heading)}</h1>`,
     ...data.paragraphs.map((p) => `<p>${esc(p)}</p>`),
@@ -43,6 +46,9 @@ export function billingNoticeTemplate(
       (a) =>
         `<p><a class="button" href="${esc(a.url)}">${esc(a.label)}</a></p>`,
     ),
+    ...(note
+      ? [`<p style="font-size:13px;line-height:20px;margin-top:24px;opacity:0.75">${esc(note)}</p>`]
+      : []),
   ].join('\n');
   const text = [
     data.heading,
@@ -50,6 +56,7 @@ export function billingNoticeTemplate(
     ...data.paragraphs,
     '',
     ...data.actions.map((a) => `${a.label}: ${a.url}`),
+    ...(note ? ['', note] : []),
   ].join('\n');
   return {
     subject: data.subject,

@@ -27,6 +27,13 @@ export class NotificationService {
     to: string,
     body: string,
     recipientId?: string,
+    /**
+     * CX10: `logBody` is what the history row keeps when the text carries a
+     * credential (a rider link: only its hash is stored anywhere else);
+     * `dltTemplateId` is the DLT-registered template the provider must name
+     * (Indian SMS; the flagged guest channels).
+     */
+    opts: { logBody?: string; dltTemplateId?: string } = {},
   ) {
     const log = await this.prisma.notificationLog.create({
       data: {
@@ -38,7 +45,7 @@ export class NotificationService {
         // row, and notifications/history only needs a recognisable suffix
         // (BE-CUS-29).
         recipient: maskPhone(to),
-        body,
+        body: opts.logBody ?? body,
         status: 'pending',
       },
     });
@@ -49,6 +56,7 @@ export class NotificationService {
       to,
       body,
       notificationLogId: log.id,
+      ...(opts.dltTemplateId && { dltTemplateId: opts.dltTemplateId }),
     });
 
     this.logger.log(`SMS queued: ${log.id} → ${maskPhone(to)}`);

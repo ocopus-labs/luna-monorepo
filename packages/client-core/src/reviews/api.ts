@@ -216,7 +216,8 @@ export interface TrackerReviewInput {
   readonly text?: string;
   readonly visibility: ReviewVisibility;
   readonly displayName?: string;
-  readonly dishes?: readonly { readonly menuItemId: string; readonly thumbs: Thumbs }[];
+  /** `thumbs: null` clears a dish's thumb on an edit (CX10). */
+  readonly dishes?: readonly { readonly menuItemId: string; readonly thumbs: Thumbs | null }[];
   readonly delivery?: { readonly thumbs: Thumbs; readonly reasons?: readonly DeliveryFeedbackReason[] };
 }
 

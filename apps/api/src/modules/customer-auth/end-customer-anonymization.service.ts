@@ -129,6 +129,8 @@ export class EndCustomerAnonymizationService {
             marketingOptIn: false,
             ageConfirmedAt: null,
             noticeVersion: null,
+            // CX10: the notification switches go with the account.
+            notifyPrefs: {},
           },
         });
 
@@ -236,6 +238,13 @@ export class EndCustomerAnonymizationService {
 
         // 2b. Saved addresses are the account's own PII.
         await tx.endCustomerAddress.deleteMany({ where: { endCustomerId } });
+        // 2c. CX10: the account's push browsers (sealed endpoints) and any
+        // browser that followed one of its orders by the link.
+        await tx.guestPushSubscription.deleteMany({
+          where: profileOrderIds.length
+            ? { OR: [{ endCustomerId }, { orderId: { in: profileOrderIds } }] }
+            : { endCustomerId },
+        });
 
         // 3. Delete auth artifacts (sessions, OAuth/password accounts). Both
         // cascade on account delete, but the account row is retained, so remove

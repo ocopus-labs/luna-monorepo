@@ -4259,6 +4259,31 @@ export const zGuestHomeResponseDto = z.object({
     storefront: z.record(z.string(), z.unknown())
 });
 
+export const zGuestNotifyChannelsDto = z.object({
+    email: z.boolean().optional(),
+    push: z.boolean().optional(),
+    sms: z.boolean().optional()
+});
+
+export const zGuestNotifyEmailChannelDto = z.object({
+    address: z.string().nullable(),
+    available: z.boolean()
+});
+
+export const zGuestNotifyPrefsDto = z.object({
+    bookings: zGuestNotifyChannelsDto,
+    orders: zGuestNotifyChannelsDto,
+    reviewReplies: zGuestNotifyChannelsDto
+});
+
+export const zGuestNotifyPushChannelDto = z.object({
+    available: z.boolean()
+});
+
+export const zGuestNotifyUnsubscribedDto = z.object({
+    type: z.enum(['reviewReplies'])
+});
+
 export const zGuestPrivacyBusinessDto = z.object({
     locality: z.string().nullable(),
     name: z.string(),
@@ -4268,6 +4293,48 @@ export const zGuestPrivacyBusinessDto = z.object({
 export const zGuestPrivacyContactDto = z.object({
     email: z.string().nullable(),
     phone: z.string().nullable()
+});
+
+export const zGuestPushConfigDto = z.object({
+    enabled: z.boolean(),
+    vapidPublicKey: z.string().nullable()
+});
+
+export const zGuestPushDeviceDto = z.object({
+    createdAt: z.string(),
+    deviceLabel: z.string(),
+    id: z.string(),
+    lastUsedAt: z.string()
+});
+
+export const zGuestNotifySettingsDto = z.object({
+    devices: z.array(zGuestPushDeviceDto),
+    email: zGuestNotifyEmailChannelDto,
+    prefs: zGuestNotifyPrefsDto,
+    push: zGuestNotifyPushChannelDto
+});
+
+export const zGuestPushKeysDto = z.object({
+    auth: z.string().max(100).regex(/^[A-Za-z0-9_=-]+$/),
+    p256dh: z.string().max(200).regex(/^[A-Za-z0-9_=-]+$/)
+});
+
+export const zGuestPushRemovedDto = z.object({
+    removed: z.boolean()
+});
+
+export const zGuestPushSubscribeDto = z.object({
+    deviceLabel: z.string().max(60).optional(),
+    endpoint: z.string().max(2048),
+    keys: zGuestPushKeysDto,
+    locale: z.string().max(10).optional(),
+    refresh: z.boolean().optional(),
+    trackingToken: z.string().max(200).optional()
+});
+
+export const zGuestPushSubscriptionDto = z.object({
+    id: z.string(),
+    scope: z.enum(['account', 'order'])
 });
 
 export const zGuestServiceRequestDto = z.object({
@@ -11123,6 +11190,10 @@ export const zUpdateGroupDto = z.object({
     sortOrder: z.number().optional()
 });
 
+export const zUpdateGuestNotifyDto = z.object({
+    prefs: zGuestNotifyPrefsDto
+});
+
 export const zUpdateInventoryItemDto = z.object({
     barcode: z.string().max(100).optional(),
     barcodeFormat: z.string().max(50).optional(),
@@ -17611,6 +17682,18 @@ export const zCustomerMeControllerAcceptNoticeBody = zEndCustomerNoticeDto;
 
 export const zCustomerMeControllerAcceptNoticeResponse = zEndCustomerNoticeResponseDto;
 
+export const zGuestNotifyPrefsControllerSettingsResponse = zGuestNotifySettingsDto;
+
+export const zGuestNotifyPrefsControllerUpdateBody = zUpdateGuestNotifyDto;
+
+export const zGuestNotifyPrefsControllerUpdateResponse = zGuestNotifySettingsDto;
+
+export const zGuestNotifyPrefsControllerRemoveDevicePath = z.object({
+    id: z.string()
+});
+
+export const zGuestNotifyPrefsControllerRemoveDeviceResponse = zGuestPushRemovedDto;
+
 export const zCustomerMeControllerOrdersQuery = z.object({
     slug: z.string(),
     cursor: z.string(),
@@ -17970,6 +18053,12 @@ export const zDeliveryPublicControllerTrackDeliveryPath = z.object({
     token: z.string()
 });
 
+export const zGuestPushControllerUnsubscribePath = z.object({
+    token: z.string()
+});
+
+export const zGuestPushControllerUnsubscribeResponse = zGuestNotifyUnsubscribedDto;
+
 export const zCustomerOrderControllerCreatePaymentCheckoutBody = zCreatePaymentCheckoutDto;
 
 export const zCustomerOrderControllerCreatePaymentCheckoutPath = z.object({
@@ -18085,6 +18174,22 @@ export const zServiceRequestPublicControllerCancelPath = z.object({
 });
 
 export const zServiceRequestPublicControllerCancelResponse = zCancelServiceRequestResponseDto;
+
+export const zGuestPushControllerConfigResponse = zGuestPushConfigDto;
+
+export const zGuestPushControllerSubscribeBody = zGuestPushSubscribeDto;
+
+export const zGuestPushControllerSubscribeResponse = zGuestPushSubscriptionDto;
+
+export const zGuestPushControllerRemovePath = z.object({
+    id: z.string()
+});
+
+export const zGuestPushControllerRemoveQuery = z.object({
+    trackingToken: z.string().max(200).optional()
+});
+
+export const zGuestPushControllerRemoveResponse = zGuestPushRemovedDto;
 
 export const zPublicQrControllerResolvePath = z.object({
     code: z.string()

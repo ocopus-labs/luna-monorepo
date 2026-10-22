@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   PUSH_EVENTS,
   type AndroidNotificationChannelId,
+  type GuestPushEvent,
   type PushEventKey,
   type PushUrgency,
 } from '@ocopus/domain';
@@ -67,8 +68,11 @@ export interface PushContext {
 }
 
 export interface PushContent {
-  /** `test` for the self-check, `cap_summary` for the cap's summary push. */
-  kind: PushEventKey | 'test' | 'cap_summary';
+  /**
+   * `test` for the self-check, `cap_summary` for the cap's summary push,
+   * `guest:<event>` for a guest's order update (CX10, `GuestPushEvent`).
+   */
+  kind: PushEventKey | 'test' | 'cap_summary' | `guest:${GuestPushEvent}`;
   /** The recipient's language (`en`, `hi`, `mr`): the copy's and Web Push `lang`. */
   lang: ServerLocale;
   title: string;

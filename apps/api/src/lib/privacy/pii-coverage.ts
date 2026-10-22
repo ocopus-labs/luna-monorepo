@@ -87,6 +87,8 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
     // ratings (no person data; exported by order).
     BusinessReview: [r(END_CUSTOMER_EXPORT), r(GUEST_EXPORT)],
     DeliveryFeedback: [r(END_CUSTOMER_EXPORT), r(GUEST_EXPORT)],
+    // CX10: guest push browsers (label and dates; the sealed endpoint never).
+    GuestPushSubscription: [r(END_CUSTOMER_EXPORT), r(GUEST_EXPORT)],
   };
 
 export const DSR_ERASE_MAP: Readonly<Record<string, readonly CoverageRef[]>> = {
@@ -152,6 +154,11 @@ export const DSR_ERASE_MAP: Readonly<Record<string, readonly CoverageRef[]>> = {
     r(END_CUSTOMER_ERASE),
     r(GUEST_ERASE),
     r(RETENTION, 'delivery_feedback'),
+  ],
+  GuestPushSubscription: [
+    r(END_CUSTOMER_ERASE),
+    r(GUEST_ERASE),
+    r(RETENTION, 'guest_push_subscriptions'),
   ],
 };
 

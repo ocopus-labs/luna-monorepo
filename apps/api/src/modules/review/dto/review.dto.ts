@@ -9,6 +9,7 @@ import {
   Max,
   MaxLength,
   ValidateNested,
+  ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
@@ -233,9 +234,14 @@ export class TrackerDishThumbDto {
   @MaxLength(200)
   menuItemId: string;
 
-  @ApiProperty({ enum: THUMBS })
+  /**
+   * `up` / `down`; `null` clears this dish's thumb on an edit (CX10: an
+   * un-tapped thumb is removed and leaves "liked %").
+   */
+  @ApiProperty({ enum: THUMBS, nullable: true })
+  @ValidateIf((_, v) => v !== null)
   @IsIn(THUMBS)
-  thumbs: Thumbs;
+  thumbs: Thumbs | null;
 }
 
 export class TrackerDeliveryFeedbackDto {

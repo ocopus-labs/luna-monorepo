@@ -1498,6 +1498,31 @@ export const ERROR_CODES = {
     description:
       "The server has no credentials for this push channel (VAPID, FCM service account or APNs key), so it would never deliver. Clients hide push when `GET /push/config` says so.",
   },
+  // Guest notifications (CX10, consumer-pages-plan v2 §10).
+  GUEST_PUSH_UNAVAILABLE: {
+    httpStatus: 503,
+    area: "notifications",
+    description:
+      "Browser notifications for guests aren't set up on this server (no VAPID keys). The tracker and the account hide the switch when `GET /public/push/config` says so.",
+  },
+  GUEST_PUSH_NOT_FOUND: {
+    httpStatus: 404,
+    area: "notifications",
+    description:
+      "No such guest notification subscription for this account or this order link (another guest's id answers the same).",
+  },
+  GUEST_PUSH_ORDER_CLOSED: {
+    httpStatus: 409,
+    area: "notifications",
+    description:
+      "The order behind this link has ended (or was never an order a guest follows), so there is nothing left to notify about.",
+  },
+  GUEST_PUSH_SCOPE_REQUIRED: {
+    httpStatus: 400,
+    area: "notifications",
+    description:
+      "Turning on browser notifications needs an order tracking link or a signed-in guest account.",
+  },
   RECIPIENT_PHONE_INVALID: {
     httpStatus: 400,
     area: "notifications",

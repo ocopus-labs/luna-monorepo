@@ -307,6 +307,42 @@ export class MailService implements OnModuleInit {
     return this.sendBillingNotice(email, { ...copy, lang }, idempotencyKey);
   }
 
+  /**
+   * A guest message (CX10): an order, booking or review-reply notice in the
+   * guest's language, sent from the business's name ("Apla Adda via Luna"
+   * is the From display; the address stays MAIL_FROM's). `footerNote` is the
+   * "why you got this" line; `headers` carries List-Unsubscribe for the
+   * non-transactional ones. `MAIL_DELIVERY=off` suppresses it like every
+   * other send.
+   */
+  async sendGuestNotice(
+    email: string,
+    copy: NoticeCopy,
+    lang: ServerLocale,
+    opts: {
+      fromName?: string;
+      footerNote?: string;
+      headers?: Record<string, string>;
+      idempotencyKey?: string;
+    } = {},
+  ): Promise<SendEmailResponse & { suppressed: boolean }> {
+    const template = billingNoticeTemplate(
+      { ...copy, lang, note: opts.footerNote },
+      this.templateConfig,
+    );
+    const suppressed = !this.mailConfigService.deliveryEnabled;
+    const result = await this.send({
+      to: email,
+      subject: template.subject,
+      html: template.html,
+      text: template.text,
+      fromName: opts.fromName,
+      headers: opts.headers,
+      idempotencyKey: opts.idempotencyKey,
+    });
+    return { ...result, suppressed };
+  }
+
   async sendVerificationEmail(
     email: string,
     data: Omit<VerificationEmailData, 'email'>,

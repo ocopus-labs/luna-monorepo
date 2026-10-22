@@ -11,3 +11,4 @@ export * from './settings.events';
 export * from './member.events';
 export * from './usage.events';
 export * from './delivery.events';
+export * from './guest.events';

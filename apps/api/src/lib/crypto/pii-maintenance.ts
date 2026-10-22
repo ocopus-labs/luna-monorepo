@@ -342,6 +342,8 @@ export const ENCRYPTED_COLUMNS: Record<string, Record<string, ColumnKind>> = {
     auth: 'text',
     token_ciphertext: 'text',
   },
+  // CX10: guest browsers that turned updates on (all three sealed).
+  guest_push_subscriptions: { endpoint: 'text', p256dh: 'text', auth: 'text' },
   subscriptions: {
     tax_id: 'text',
     billing_legal_name: 'text',

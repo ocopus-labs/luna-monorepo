@@ -36,6 +36,8 @@ export class EndCustomerDataExportService {
           // The notice accepted and the 18+ declaration (compliance PR-5).
           ageConfirmedAt: true,
           noticeVersion: true,
+          // CX10: the notification switches (only the ones turned off).
+          notifyPrefs: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -182,6 +184,26 @@ export class EndCustomerDataExportService {
           })
         : [];
 
+      // CX10: the browsers with updates on. The address itself is a sealed
+      // bearer credential for the push service: its existence, label and
+      // dates are exported, never the endpoint or keys.
+      const pushDevices = await this.prisma.guestPushSubscription.findMany({
+        where: orderIds.length
+          ? { OR: [{ endCustomerId }, { orderId: { in: orderIds } }] }
+          : { endCustomerId },
+        select: {
+          id: true,
+          orderId: true,
+          restaurantId: true,
+          deviceLabel: true,
+          locale: true,
+          createdAt: true,
+          lastUsedAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 1000,
+      });
+
       // The ledger (compliance PR-4): answered on the spot.
       const request = await recordFulfilledDsr(this.prisma, {
         subjectKind: 'end_customer',
@@ -215,6 +237,7 @@ export class EndCustomerDataExportService {
           count: deliveryRatings.length,
           records: deliveryRatings,
         },
+        pushDevices: { count: pushDevices.length, records: pushDevices },
         couponRedemptions: {
           count: couponUses.length,
           records: couponUses.map((r) => ({
