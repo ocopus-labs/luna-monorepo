@@ -138,8 +138,8 @@
     lastFit = key;
     const pts: [number, number][] = pinned.map((d) => [d.location!.lat, d.location!.lng]);
     if (outlet) pts.push([outlet.lat, outlet.lng]);
-    if (pts.length === 1) map.setView(pts[0]!, 14);
-    else if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [28, 28], maxZoom: 15 });
+    if (pts.length === 1) map.setView(pts[0]!, 14, { animate: false });
+    else if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [28, 28], maxZoom: 15, animate: false });
   });
 </script>
 

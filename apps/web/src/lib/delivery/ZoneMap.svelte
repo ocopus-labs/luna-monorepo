@@ -270,8 +270,10 @@
         points.push([outer.getSouth(), outer.getWest()], [outer.getNorth(), outer.getEast()]);
       } else if (outlet) points.push([outlet.lat, outlet.lng]);
     }
-    if (points.length === 1) map.setView(points[0]!, 14);
-    else if (points.length > 1) map.fitBounds(lib.latLngBounds(points), { padding: [32, 32], maxZoom: 16 });
+    // No animation: a second fit while the first still animates is dropped.
+    if (points.length === 1) map.setView(points[0]!, 14, { animate: false });
+    else if (points.length > 1)
+      map.fitBounds(lib.latLngBounds(points), { padding: [32, 32], maxZoom: 16, animate: false });
   });
 
   function onKey(e: KeyboardEvent) {
