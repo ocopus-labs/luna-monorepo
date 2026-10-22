@@ -1075,7 +1075,6 @@ export class DeliveryService {
     return this.boardItem(businessId, deliveryId);
   }
 
-
   // ==================== Rider link (plan §4.9) ====================
 
   /**
@@ -1256,7 +1255,9 @@ export class DeliveryService {
     // QA-5 P1-1: a rider is only ever told to collect an order paid at the
     // door (cash / card on delivery, or one staff switched to COD), never
     // money the guest chose to pay online.
-    const payAtDoor = isPayAtDoorMethod(orderPaymentMethod(order?.customerInfo));
+    const payAtDoor = isPayAtDoorMethod(
+      orderPaymentMethod(order?.customerInfo),
+    );
     const rules = DeliveryService.deliveryRules(business.settings);
     const contact = (business.contact ?? {}) as Record<string, unknown>;
     const due = Number(order?.balanceDue ?? 0);
@@ -1428,7 +1429,13 @@ export class DeliveryService {
    * still record what the rider collected.
    */
   private async collectAtDoor(
-    row: { id: string; restaurantId: string; orderId: string; driverId: string | null; status: string },
+    row: {
+      id: string;
+      restaurantId: string;
+      orderId: string;
+      driverId: string | null;
+      status: string;
+    },
     collected: RiderCollection | undefined,
   ): Promise<void> {
     const order = await this.prisma.order.findFirst({

@@ -1161,6 +1161,7 @@ export const zArmGatewayAttemptDto = z.object({
 });
 
 export const zAssignDeliveryDto = z.object({
+    convertToCod: z.boolean().optional(),
     driverId: z.string(),
     orderId: z.string()
 });
@@ -3221,6 +3222,7 @@ export const zDeliveryBoardOrderDto = z.object({
     id: z.string(),
     orderNumber: z.string(),
     orderType: z.string(),
+    paymentMethod: z.string().nullable(),
     paymentStatus: z.string(),
     status: z.string()
 });
@@ -3250,6 +3252,7 @@ export const zDeliveryBoardItemDto = z.object({
     customerPhone: z.string().nullable(),
     deliveredAt: z.string().nullable(),
     deliveryFee: z.string(),
+    dispatchBlock: z.string().nullable(),
     driver: zDeliveryBoardDriverDto.nullable(),
     endedAt: z.string().nullable(),
     estimatedMinutes: z.number().nullable(),
@@ -3259,10 +3262,12 @@ export const zDeliveryBoardItemDto = z.object({
     feeTax: z.string(),
     id: z.string(),
     location: zDeliveryBoardPointDto.nullable(),
+    needsAction: z.boolean(),
     notes: z.string().nullable(),
     order: zDeliveryBoardOrderDto,
     orderId: z.string(),
     pickedUpAt: z.string().nullable(),
+    resolution: z.string().nullable(),
     riderLinkActive: z.boolean(),
     riderLinkExpiresAt: z.string().nullable(),
     riderLocation: zDeliveryBoardRiderPointDto.nullable(),
@@ -8626,6 +8631,10 @@ export const zRestoreReviewDto = z.object({
     note: z.string().max(200).optional()
 });
 
+export const zRetryDeliveryDto = z.object({
+    driverId: z.string()
+});
+
 export const zRevealDto = z.object({
     reason: z.string().min(3).max(500)
 });
@@ -8698,6 +8707,12 @@ export const zRiderCollectDto = z.object({
     currency: z.string()
 });
 
+export const zRiderCollectedDto = z.object({
+    amount: z.string(),
+    idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+    method: z.enum(['upi', 'cash'])
+});
+
 export const zRiderLinkResponseDto = z.object({
     expiresAt: z.string(),
     url: z.string()
@@ -8752,6 +8767,7 @@ export const zRiderPickupDto = z.object({
 });
 
 export const zRiderStatusDto = z.object({
+    collected: zRiderCollectedDto.optional(),
     note: z.string().optional(),
     reason: z.enum([
         'other',
@@ -12734,9 +12750,9 @@ export const zAdminMetricsControllerDriftsQuery = z.object({
         'missing_at_dodo'
     ]).optional(),
     sortBy: z.enum([
+        'resolvedAt',
         'lastSeenAt',
-        'firstSeenAt',
-        'resolvedAt'
+        'firstSeenAt'
     ]).optional(),
     page: z.number().gte(1).optional(),
     asOf: z.string().optional(),
@@ -14633,9 +14649,21 @@ export const zDeliveryControllerUpdateZonePath = z.object({
     id: z.string()
 });
 
+export const zDeliveryControllerSwitchToPickupPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
 export const zDeliveryControllerReassignDeliveryBody = zReassignDeliveryDto;
 
 export const zDeliveryControllerReassignDeliveryPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zDeliveryControllerRetryDeliveryBody = zRetryDeliveryDto;
+
+export const zDeliveryControllerRetryDeliveryPath = z.object({
     businessId: z.string(),
     id: z.string()
 });

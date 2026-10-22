@@ -247,10 +247,7 @@ describe('rider collection: amounts and retries (QA-5)', () => {
     const { db, service } = setup([OPEN_DRAWER]);
     await service.recordDeliveryCollection('r-1', collect());
     await expect(
-      service.recordDeliveryCollection(
-        'r-1',
-        collect({ method: 'upi' }),
-      ),
+      service.recordDeliveryCollection('r-1', collect({ method: 'upi' })),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(db.payments).toHaveLength(1);
   });

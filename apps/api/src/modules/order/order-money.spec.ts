@@ -3193,3 +3193,167 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     ]);
   });
 });
+
+describe('QA-5: the order follows its delivery', () => {
+  const deliveryOrder = (overrides: Record<string, unknown> = {}) =>
+    seedOrder({ orderType: 'delivery', orderSource: 'online', ...overrides });
+  /** The order's delivery row, as `OrderService.deliveryUnderWay` reads it. */
+  const withDelivery = (
+    s: ReturnType<typeof setup>,
+    row: { status: string; resolution?: string | null },
+  ) => {
+    s.db.client.delivery = {
+      findFirst: jest.fn(({ where }: any) =>
+        Promise.resolve(
+          where.orderId === 'o-1' && where.restaurantId === 'r-1'
+            ? { resolution: null, ...row }
+            : null,
+        ),
+      ),
+    };
+    return s;
+  };
+
+  it('picked up = kitchen done: serving, every live line served, audited as system', async () => {
+    const s = withDelivery(setup({ orders: [deliveryOrder()] }), {
+      status: 'picked_up',
+    });
+    await s.service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      '',
+      { status: 'serving' } as never,
+      undefined,
+      { deliveryMove: 'picked_up' },
+    );
+    expect(s.order().status).toBe('serving');
+    expect(s.order().items.every((i: any) => i.status === 'served')).toBe(
+      true,
+    );
+    expect(s.order().auditTrail.at(-1)).toMatchObject({
+      performedBy: 'system',
+      details: { trigger: 'delivery_picked_up' },
+    });
+  });
+
+  it('a prepaid delivery stays open while the rider has it, and delivered closes it', async () => {
+    const s = withDelivery(
+      setup({
+        orders: [deliveryOrder({ paymentStatus: 'paid', balanceDue: 0 })],
+        payments: [paidCash(100)],
+      }),
+      { status: 'in_transit' },
+    );
+    // Kitchen done on a settled order would close it; not while held.
+    await s.service.updateOrderStatus('r-1', 'o-1', 'u-1', {
+      status: 'serving',
+    } as never);
+    expect(s.order().status).toBe('serving');
+    await s.service.closeWhenSettled({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      cause: 'payment',
+    });
+    expect(s.order().status).toBe('serving');
+
+    withDelivery(s, { status: 'delivered' });
+    await s.service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      '',
+      { status: 'completed' } as never,
+      undefined,
+      { deliveryMove: 'delivered' },
+    );
+    expect(s.order().status).toBe('completed');
+    expect(s.order().auditTrail.at(-1)).toMatchObject({
+      performedBy: 'system',
+      details: { trigger: 'delivery_delivered' },
+    });
+  });
+
+  it('a failed delivery nobody decided holds a settled order; pickup releases it', async () => {
+    const s = withDelivery(
+      setup({
+        orders: [
+          deliveryOrder({
+            status: 'serving',
+            paymentStatus: 'paid',
+            balanceDue: 0,
+          }),
+        ],
+        payments: [paidCash(100)],
+      }),
+      { status: 'failed' },
+    );
+    await s.service.closeWhenSettled({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      cause: 'settlement',
+    });
+    expect(s.order().status).toBe('serving');
+    withDelivery(s, { status: 'failed', resolution: 'pickup' });
+    await s.service.closeWhenSettled({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      cause: 'settlement',
+    });
+    expect(s.order().status).toBe('completed');
+  });
+
+  it('delivered with money due: kitchen done (on the till), then its payment closes it', async () => {
+    const s = withDelivery(setup({ orders: [deliveryOrder()] }), {
+      status: 'delivered',
+    });
+    await s.service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      '',
+      { status: 'completed' } as never,
+      undefined,
+      { deliveryMove: 'delivered' },
+    );
+    expect(s.order().status).toBe('serving');
+    // Delivered again (a resend) on a kitchen-done unpaid order: no-op, no 409.
+    await expect(
+      s.service.updateOrderStatus(
+        'r-1',
+        'o-1',
+        '',
+        { status: 'completed' } as never,
+        undefined,
+        { deliveryMove: 'delivered' },
+      ),
+    ).resolves.toBeDefined();
+    expect(s.order().status).toBe('serving');
+    await s.payments.createPayment('r-1', 'u-1', {
+      orderId: 'o-1',
+      amount: 100,
+      method: 'card',
+      idempotencyKey: 'till-pay',
+    } as never);
+    await s.service.closeWhenSettled({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      cause: 'payment',
+    });
+    expect(s.order().status).toBe('completed');
+  });
+
+  it('no move for an order not accepted, cancelled or already closed', async () => {
+    for (const status of ['pending_approval', 'cancelled', 'completed']) {
+      const s = withDelivery(setup({ orders: [deliveryOrder({ status })] }), {
+        status: 'picked_up',
+      });
+      await s.service.updateOrderStatus(
+        'r-1',
+        'o-1',
+        '',
+        { status: 'serving' } as never,
+        undefined,
+        { deliveryMove: 'picked_up' },
+      );
+      expect([status, s.order().status]).toEqual([status, status]);
+    }
+  });
+});

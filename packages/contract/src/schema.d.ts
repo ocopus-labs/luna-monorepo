@@ -3882,6 +3882,23 @@ export interface paths {
         patch: operations["DeliveryController_updateZone"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/delivery/{id}/pickup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** QA-5 P1-6: the guest collects a failed delivery from the restaurant. */
+        post: operations["DeliveryController_switchToPickup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/delivery/{id}/reassign": {
         parameters: {
             query?: never;
@@ -3893,6 +3910,23 @@ export interface paths {
         put?: never;
         /** BE-DLV-03: another driver for an assigned or picked-up delivery. */
         post: operations["DeliveryController_reassignDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/delivery/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** QA-5 P1-6: send a failed delivery again with a driver. */
+        post: operations["DeliveryController_retryDelivery"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13241,6 +13275,12 @@ export interface components {
             reference: string;
         };
         AssignDeliveryDto: {
+            /**
+             * @description QA-5: the guest chose to pay online and hasn't; a manager's explicit
+             *     choice to send it as cash on delivery instead (audited). Without it such
+             *     an order is refused (`DELIVERY_AWAITING_ONLINE_PAYMENT`).
+             */
+            convertToCod?: boolean;
             driverId: string;
             orderId: string;
         };
@@ -16111,6 +16151,8 @@ export interface components {
             customerPhone: string | null;
             deliveredAt: string | null;
             deliveryFee: string;
+            /** @description QA-5: why it can't go out yet (`not_accepted`, `awaiting_online_payment`), else null. */
+            dispatchBlock: string | null;
             driver: components["schemas"]["DeliveryBoardDriverDto"] | null;
             endedAt: string | null;
             estimatedMinutes: number | null;
@@ -16120,10 +16162,14 @@ export interface components {
             feeTax: string;
             id: string;
             location: components["schemas"]["DeliveryBoardPointDto"] | null;
+            /** @description QA-5: a failed delivery waiting for staff (cancel, send again, pickup). */
+            needsAction: boolean;
             notes: string | null;
             order: components["schemas"]["DeliveryBoardOrderDto"];
             orderId: string;
             pickedUpAt: string | null;
+            /** @description QA-5: staff's decision on a failed delivery (`pickup`), else null. */
+            resolution: string | null;
             riderLinkActive: boolean;
             riderLinkExpiresAt: string | null;
             /** @description The rider's latest shared point (staff see it whenever it is set). */
@@ -16142,6 +16188,8 @@ export interface components {
             id: string;
             orderNumber: string;
             orderType: string;
+            /** @description QA-5: the guest's checkout method (`cash`, `card`, `online`, …), or null. */
+            paymentMethod: string | null;
             paymentStatus: string;
             status: string;
         };
@@ -21462,6 +21510,9 @@ export interface components {
             /** @description Why the platform restored it (kept in the platform audit row). */
             note?: string;
         };
+        RetryDeliveryDto: {
+            driverId: string;
+        };
         RevealDto: {
             /** @description Why: goes on the platform audit (3 to 500 characters). */
             reason: string;
@@ -21526,6 +21577,14 @@ export interface components {
             amount: string;
             currency: string;
         };
+        RiderCollectedDto: {
+            /** @description Decimal string, ≤ 2 dp (the page pre-fills the balance due). */
+            amount: string;
+            /** @description One per collection, minted by the rider page (UUID). */
+            idempotencyKey: string;
+            /** @enum {string} */
+            method: "upi" | "cash";
+        };
         RiderDropoffDto: {
             address: string;
             location: components["schemas"]["RiderPointDto"] | null;
@@ -21589,6 +21648,8 @@ export interface components {
             lng: number;
         };
         RiderStatusDto: {
+            /** @description With `delivered` on a cash-on-delivery order: what was collected. */
+            collected?: components["schemas"]["RiderCollectedDto"];
             /** @description With `failed`: a short note (scrubbed, ≤ 200). */
             note?: string;
             /**
@@ -25792,7 +25853,7 @@ export interface operations {
                 status?: "open" | "resolved";
                 field?: "status" | "amount" | "plan" | "period_end" | "cancel_at_period_end" | "scheduled_change" | "ledger_mrr" | "missing_at_dodo";
                 /** @description Default `lastSeenAt` (open) or `resolvedAt` (resolved). */
-                sortBy?: "lastSeenAt" | "firstSeenAt" | "resolvedAt";
+                sortBy?: "resolvedAt" | "lastSeenAt" | "firstSeenAt";
                 page?: number;
                 /**
                  * @description Snapshot from the first page's response. Rows created after it are left
@@ -31343,6 +31404,26 @@ export interface operations {
             };
         };
     };
+    DeliveryController_switchToPickup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     DeliveryController_reassignDelivery: {
         parameters: {
             query?: never;
@@ -31356,6 +31437,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReassignDeliveryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeliveryController_retryDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryDeliveryDto"];
             };
         };
         responses: {

@@ -961,3 +961,93 @@ describe('CX7: the delivery tracker map (plan §6.1, §12.2)', () => {
     expect(order.riderLocation).toBeNull();
   });
 });
+
+describe('QA-5: the tracker payment block and review after delivery', () => {
+  const codOrder = (over: Record<string, unknown> = {}) =>
+    orderRow({
+      orderType: 'delivery',
+      status: 'serving',
+      paymentStatus: 'pending',
+      balanceDue: 586.96,
+      customerInfo: { trackingToken: 'tok', paymentMethod: 'cash' },
+      ...over,
+    });
+  const del = (status: string, extra: Record<string, unknown> = {}) => ({
+    trackingToken: 'dtok',
+    status,
+    latitude: null,
+    longitude: null,
+    estimatedMinutes: 20,
+    pickedUpAt: null,
+    deliveredAt: null,
+    endedAt: null,
+    updatedAt: NOW,
+    riderLat: null,
+    riderLng: null,
+    riderLocatedAt: null,
+    resolution: null,
+    driver: { name: 'Ravi', phone: '+919811111111' },
+    ...extra,
+  });
+
+  it('COD on the way: "Pay the rider", never "I’ve already paid"', async () => {
+    const { service, prisma } = setup(codOrder());
+    prisma.delivery.findFirst.mockResolvedValue(del('in_transit'));
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order).toMatchObject({ payRider: true, canSelfReport: false });
+  });
+
+  it('delivered + collected: paid, no rider prompt, reviewable', async () => {
+    const { service, prisma } = setup(
+      codOrder({ status: 'completed', paymentStatus: 'paid', balanceDue: 0 }),
+    );
+    prisma.delivery.findFirst.mockResolvedValue(
+      del('delivered', { deliveredAt: NOW, endedAt: NOW }),
+    );
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order).toMatchObject({
+      paymentStatus: 'paid',
+      payRider: false,
+      canSelfReport: false,
+      canReview: true,
+    });
+  });
+
+  it('delivered while the order is still open is reviewable (P1-4)', async () => {
+    const { service, prisma } = setup(codOrder({ status: 'active' }));
+    prisma.delivery.findFirst.mockResolvedValue(
+      del('delivered', { deliveredAt: NOW, endedAt: NOW }),
+    );
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.canReview).toBe(true);
+  });
+
+  it('failed: no payment prompts; says what happens next', async () => {
+    const online = codOrder({
+      customerInfo: { trackingToken: 'tok', paymentMethod: 'online' },
+    });
+    const { service, prisma } = setup(online);
+    prisma.delivery.findFirst.mockResolvedValue(
+      del('failed', { endedAt: NOW }),
+    );
+    let { order } = await service.getOrderByToken('tok', NOW);
+    expect(order).toMatchObject({
+      payRider: false,
+      canSelfReport: false,
+      deliveryResolution: null,
+    });
+    prisma.delivery.findFirst.mockResolvedValue(
+      del('failed', { endedAt: NOW, resolution: 'pickup' }),
+    );
+    ({ order } = await service.getOrderByToken('tok', NOW));
+    expect(order.deliveryResolution).toBe('pickup');
+  });
+
+  it('pay at pickup waiting for acceptance: no "I’ve already paid"', async () => {
+    const { service } = setup(
+      codOrder({ orderType: 'takeaway', status: 'pending_approval' }),
+    );
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order).toMatchObject({ canSelfReport: false, payRider: false });
+  });
+});

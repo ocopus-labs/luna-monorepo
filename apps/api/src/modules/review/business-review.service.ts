@@ -83,6 +83,8 @@ const TRACKER_ORDER_SELECT = {
   timestamps: true,
   items: true,
   customer: { select: { endCustomerId: true } },
+  // QA-5 P1-4: a delivered delivery makes the order reviewable.
+  delivery: { select: { status: true } },
 } as const;
 
 type TrackerOrder = Prisma.OrderGetPayload<{
@@ -326,7 +328,10 @@ export class BusinessReviewService {
     const mine = new Map(
       thumbs.map((t) => [t.menuItemId, ratingToThumbs(t.rating)]),
     );
-    const eligibility = reviewEligibility(order, now);
+    const eligibility = reviewEligibility(
+      { ...order, deliveryStatus: order.delivery?.status ?? null },
+      now,
+    );
     return {
       canReview: eligibility === 'ok',
       eligibility,
@@ -358,7 +363,10 @@ export class BusinessReviewService {
     now: Date = new Date(),
   ) {
     const { order, business } = await this.trackerOrder(token, now);
-    const eligibility = reviewEligibility(order, now);
+    const eligibility = reviewEligibility(
+      { ...order, deliveryStatus: order.delivery?.status ?? null },
+      now,
+    );
     if (eligibility !== 'ok')
       BusinessReviewService.eligibilityError(eligibility);
     if (!Number.isInteger(dto.rating) || dto.rating < 1 || dto.rating > 5) {

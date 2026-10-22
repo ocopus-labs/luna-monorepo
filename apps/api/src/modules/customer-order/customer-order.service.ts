@@ -96,6 +96,7 @@ import {
   resolveBusinessPalette,
   resolveDisplaySettings,
   reviewEligibility,
+  isPayAtDoorMethod,
   SELF_REPORT_PAYMENT_METHODS,
   settingsVersionOf,
 } from '@ocopus/domain';
@@ -1188,6 +1189,8 @@ export class CustomerOrderService {
               riderLat: true,
               riderLng: true,
               riderLocatedAt: true,
+              // QA-5: staff's decision on a failed delivery (`pickup`).
+              resolution: true,
               driver: { select: { name: true, phone: true } },
             },
           })
@@ -1228,6 +1231,16 @@ export class CustomerOrderService {
     // link) is paid at the counter: the page shows its status and, once
     // synced, its tax invoice; no online payment, report or cancel.
     const isTill = order.orderSource === 'pos';
+    // QA-5 P2-4: an order paid at the door (cash / card on delivery or at
+    // the counter) is paid in person, never "I've already paid" online: a
+    // COD delivery says "Pay the rider ₹X" until the rider records it; a
+    // failed delivery waits for the restaurant; an order not accepted yet
+    // has nothing to pay.
+    const payAtDoor = isPayAtDoorMethod(info.paymentMethod ?? null);
+    // Only a method the guest picked counts for hiding "I've already paid"
+    // (an order without one keeps the old behaviour).
+    const choseAtDoor = !!info.paymentMethod && payAtDoor;
+    const deliveryFailed = delivery?.status === 'failed';
     const upiSettings = settings.upi as {
       enabled?: unknown;
       vpa?: unknown;
@@ -1292,7 +1305,12 @@ export class CustomerOrderService {
         // CX8: a review in `business_reviews` (or the earlier JSON feedback).
         feedbackSubmitted: !!order.businessReview || !!order.feedback,
         // CX8: the post-order sheet may open (served, inside 30 days).
-        canReview: !!order.createdAt && reviewEligibility(order, now) === 'ok',
+        canReview:
+          !!order.createdAt &&
+          reviewEligibility(
+            { ...order, deliveryStatus: delivery?.status ?? null },
+            now,
+          ) === 'ok',
         canCancel: CustomerOrderService.customerCancellable(order, awaiting),
         // BE-QR-03: a table-QR order pays at the end, so only once the
         // restaurant accepted it (nothing to pay on an order it may reject).
@@ -1319,10 +1337,31 @@ export class CustomerOrderService {
         canSelfReport:
           !isQr &&
           !isTill &&
+          !(
+            choseAtDoor &&
+            (order.orderType === 'delivery' ||
+              order.status === 'pending_approval')
+          ) &&
+          !deliveryFailed &&
           unpaid &&
           !terminal &&
           !awaiting &&
           balanceDue > 0,
+        // QA-5 P2-4: "Pay the rider ₹X" (the balance) on a cash-on-delivery
+        // order until it is delivered and collected.
+        payRider:
+          order.orderType === 'delivery' &&
+          payAtDoor &&
+          unpaid &&
+          !terminal &&
+          balanceDue > 0 &&
+          !['delivered', 'failed', 'cancelled'].includes(
+            delivery?.status ?? '',
+          ),
+        // QA-5 P1-6: what happens after a failed delivery: `pickup` (collect
+        // it from the restaurant), else null (the restaurant is deciding).
+        deliveryResolution:
+          delivery?.status === 'failed' ? (delivery.resolution ?? null) : null,
         // OFF-05a (offline-write-brief §7.4): the tax invoice once issued.
         // A sale taken offline is invoiced at sync; its capture day is the
         // date of supply. Only what a printed tax invoice carries anyway.

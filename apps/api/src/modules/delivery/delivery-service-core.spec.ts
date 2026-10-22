@@ -176,20 +176,21 @@ function world(seed: {
       }),
     },
     delivery: {
-      findFirst: jest.fn(
-        ({ where, select }: { where: Row; select?: Row }) =>
-          Promise.resolve(
-            (() => {
-              const r = db.deliveries.find((d) => matches(d, where));
-              if (!r) return null;
-              return select?.order
-                ? {
-                    ...r,
-                    order: { ...(db.orders.find((o) => o.id === r.orderId) ?? {}) },
-                  }
-                : { ...r };
-            })(),
-          ),
+      findFirst: jest.fn(({ where, select }: { where: Row; select?: Row }) =>
+        Promise.resolve(
+          (() => {
+            const r = db.deliveries.find((d) => matches(d, where));
+            if (!r) return null;
+            return select?.order
+              ? {
+                  ...r,
+                  order: {
+                    ...(db.orders.find((o) => o.id === r.orderId) ?? {}),
+                  },
+                }
+              : { ...r };
+          })(),
+        ),
       ),
       findMany: jest.fn(({ where, take }: { where: Row; take?: number }) => {
         const rows = db.deliveries
@@ -1799,11 +1800,14 @@ describe('QA-5: delivery settles and closes the order', () => {
       ),
       recordDeliveryCollection: jest.fn((businessId: string, input: Row) => {
         const seen = payments.find(
-          (p) => p.deliveryId === input.deliveryId && p.key === input.idempotencyKey,
+          (p) =>
+            p.deliveryId === input.deliveryId && p.key === input.idempotencyKey,
         );
         if (seen) {
           if (seen.method !== input.method || seen.amount !== input.amount) {
-            return Promise.reject(new ConflictException('IDEMPOTENCY_KEY_REUSED'));
+            return Promise.reject(
+              new ConflictException('IDEMPOTENCY_KEY_REUSED'),
+            );
           }
           return Promise.resolve({ idempotentReplay: true, payment: seen });
         }
@@ -1821,7 +1825,8 @@ describe('QA-5: delivery settles and closes the order', () => {
           amount: input.amount,
         };
         payments.push(row);
-        order.balanceDue = Math.round((Number(order.balanceDue) - input.amount) * 100) / 100;
+        order.balanceDue =
+          Math.round((Number(order.balanceDue) - input.amount) * 100) / 100;
         order.paymentStatus = order.balanceDue <= 0 ? 'paid' : 'partial';
         return Promise.resolve({ payment: row });
       }),
@@ -1829,10 +1834,25 @@ describe('QA-5: delivery settles and closes the order', () => {
     const moves: Row[] = [];
     const ordersSvc = {
       updateOrderStatus: jest.fn(
-        (businessId: string, orderId: string, staffId: string, dto: Row, _a: unknown, opts: Row) => {
-          moves.push({ businessId, orderId, staffId, status: dto.status, ...opts });
+        (
+          businessId: string,
+          orderId: string,
+          staffId: string,
+          dto: Row,
+          _a: unknown,
+          opts: Row,
+        ) => {
+          moves.push({
+            businessId,
+            orderId,
+            staffId,
+            status: dto.status,
+            ...opts,
+          });
           const order = w.db.orders.find((o) => o.id === orderId)!;
-          if (!['active', 'preparing', 'ready', 'serving'].includes(order.status)) {
+          if (
+            !['active', 'preparing', 'ready', 'serving'].includes(order.status)
+          ) {
             return Promise.resolve({});
           }
           if (opts.deliveryMove === 'picked_up') order.status = 'serving';
@@ -1882,15 +1902,35 @@ describe('QA-5: delivery settles and closes the order', () => {
         orders: [cod({ status: 'serving' })],
         deliveries: [riding({ status: 'in_transit' })],
       });
-      const job = await service.riderMove(TOKEN, 'delivered', undefined, now, collected());
+      const job = await service.riderMove(
+        TOKEN,
+        'delivered',
+        undefined,
+        now,
+        collected(),
+      );
 
       expect(payments).toEqual([
-        expect.objectContaining({ method: 'cash', amount: 586.96, deliveryId: 'del-1', key: 'collect-0001' }),
+        expect.objectContaining({
+          method: 'cash',
+          amount: 586.96,
+          deliveryId: 'del-1',
+          key: 'collect-0001',
+        }),
       ]);
       expect(db.deliveries[0].status).toBe('delivered');
-      expect(db.orders[0]).toMatchObject({ status: 'completed', paymentStatus: 'paid', balanceDue: 0 });
+      expect(db.orders[0]).toMatchObject({
+        status: 'completed',
+        paymentStatus: 'paid',
+        balanceDue: 0,
+      });
       expect(moves).toEqual([
-        expect.objectContaining({ orderId: 'o-1', status: 'completed', deliveryMove: 'delivered', staffId: '' }),
+        expect.objectContaining({
+          orderId: 'o-1',
+          status: 'completed',
+          deliveryMove: 'delivered',
+          staffId: '',
+        }),
       ]);
       expect(job.state).toBe('ended');
       expect(job.order.collect).toBeNull();
@@ -1901,10 +1941,20 @@ describe('QA-5: delivery settles and closes the order', () => {
         orders: [cod({ status: 'serving' })],
         deliveries: [riding({ status: 'in_transit' })],
       });
-      await service.riderMove(TOKEN, 'delivered', undefined, now, collected({ method: 'upi' }));
+      await service.riderMove(
+        TOKEN,
+        'delivered',
+        undefined,
+        now,
+        collected({ method: 'upi' }),
+      );
       expect(paymentsSvc.recordDeliveryCollection).toHaveBeenCalledWith(
         'r-1',
-        expect.objectContaining({ method: 'upi', amount: 586.96, driverId: 'd-1' }),
+        expect.objectContaining({
+          method: 'upi',
+          amount: 586.96,
+          driverId: 'd-1',
+        }),
       );
     });
 
@@ -1913,7 +1963,9 @@ describe('QA-5: delivery settles and closes the order', () => {
         orders: [cod()],
         deliveries: [riding({ status: 'in_transit' })],
       });
-      const err = await service.riderMove(TOKEN, 'delivered', undefined, now).catch((e) => e);
+      const err = await service
+        .riderMove(TOKEN, 'delivered', undefined, now)
+        .catch((e) => e);
       expect(err).toBeInstanceOf(ConflictException);
       expect(responseOf(err)).toMatchObject({
         code: 'DELIVERY_COLLECTION_REQUIRED',
@@ -1926,21 +1978,24 @@ describe('QA-5: delivery settles and closes the order', () => {
     it.each([
       ['under', '500.00'],
       ['over', '600.00'],
-    ])('%s-collection is refused with the expected amount; nothing recorded', async (_, amount) => {
-      const { db, service, payments } = settled({
-        orders: [cod()],
-        deliveries: [riding({ status: 'in_transit' })],
-      });
-      const err = await service
-        .riderMove(TOKEN, 'delivered', undefined, now, collected({ amount }))
-        .catch((e) => e);
-      expect(responseOf(err)).toMatchObject({
-        code: 'DELIVERY_COLLECTION_MISMATCH',
-        details: { expected: '586.96' },
-      });
-      expect(payments).toHaveLength(0);
-      expect(db.deliveries[0].status).toBe('in_transit');
-    });
+    ])(
+      '%s-collection is refused with the expected amount; nothing recorded',
+      async (_, amount) => {
+        const { db, service, payments } = settled({
+          orders: [cod()],
+          deliveries: [riding({ status: 'in_transit' })],
+        });
+        const err = await service
+          .riderMove(TOKEN, 'delivered', undefined, now, collected({ amount }))
+          .catch((e) => e);
+        expect(responseOf(err)).toMatchObject({
+          code: 'DELIVERY_COLLECTION_MISMATCH',
+          details: { expected: '586.96' },
+        });
+        expect(payments).toHaveLength(0);
+        expect(db.deliveries[0].status).toBe('in_transit');
+      },
+    );
 
     it('an offline retry of the same collection replays: one payment, delivered once', async () => {
       const { db, service, payments, paymentsSvc } = settled({
@@ -1949,10 +2004,18 @@ describe('QA-5: delivery settles and closes the order', () => {
       });
       await service.riderMove(TOKEN, 'delivered', undefined, now, collected());
       // The answer was lost; the queue sends it again.
-      const again = await service.riderMove(TOKEN, 'delivered', undefined, now, collected());
+      const again = await service.riderMove(
+        TOKEN,
+        'delivered',
+        undefined,
+        now,
+        collected(),
+      );
       expect(payments).toHaveLength(1);
       expect(paymentsSvc.recordDeliveryCollection).toHaveBeenCalledTimes(2);
-      expect(await paymentsSvc.recordDeliveryCollection.mock.results[1].value).toMatchObject({
+      expect(
+        await paymentsSvc.recordDeliveryCollection.mock.results[1].value,
+      ).toMatchObject({
         idempotentReplay: true,
       });
       expect(db.deliveries[0].status).toBe('delivered');
@@ -1962,7 +2025,9 @@ describe('QA-5: delivery settles and closes the order', () => {
 
     it('paid meanwhile at the till: the collection is refused (DELIVERY_ALREADY_PAID), delivered without one works', async () => {
       const { db, service, payments } = settled({
-        orders: [cod({ paymentStatus: 'paid', balanceDue: 0, status: 'serving' })],
+        orders: [
+          cod({ paymentStatus: 'paid', balanceDue: 0, status: 'serving' }),
+        ],
         deliveries: [riding({ status: 'in_transit' })],
       });
       const err = await service
@@ -1995,7 +2060,9 @@ describe('QA-5: delivery settles and closes the order', () => {
 
     it('an online-pay order is never collected by a rider, and the job never says "Collect"', async () => {
       const { service, payments } = settled({
-        orders: [cod({ customerInfo: { paymentMethod: 'online' }, status: 'serving' })],
+        orders: [
+          cod({ customerInfo: { paymentMethod: 'online' }, status: 'serving' }),
+        ],
         deliveries: [riding({ status: 'in_transit' })],
       });
       expect((await service.riderJob(TOKEN, now)).order.collect).toBeNull();
@@ -2008,7 +2075,14 @@ describe('QA-5: delivery settles and closes the order', () => {
 
     it('prepaid: delivered closes the order with no collection step', async () => {
       const { db, service, payments } = settled({
-        orders: [cod({ paymentStatus: 'paid', balanceDue: 0, status: 'serving', customerInfo: { paymentMethod: 'online' } })],
+        orders: [
+          cod({
+            paymentStatus: 'paid',
+            balanceDue: 0,
+            status: 'serving',
+            customerInfo: { paymentMethod: 'online' },
+          }),
+        ],
         deliveries: [riding({ status: 'in_transit' })],
       });
       expect((await service.riderJob(TOKEN, now)).order.collect).toBeNull();
@@ -2024,7 +2098,10 @@ describe('QA-5: delivery settles and closes the order', () => {
       });
       await service.riderMove(TOKEN, 'picked_up', undefined, now);
       expect(moves).toEqual([
-        expect.objectContaining({ status: 'serving', deliveryMove: 'picked_up' }),
+        expect.objectContaining({
+          status: 'serving',
+          deliveryMove: 'picked_up',
+        }),
       ]);
       expect(db.orders[0].status).toBe('serving');
     });
@@ -2034,9 +2111,18 @@ describe('QA-5: delivery settles and closes the order', () => {
         orders: [cod({ status: 'active' })],
         deliveries: [delivery({ status: 'in_transit' })],
       });
-      await service.updateDeliveryStatus('r-1', 'del-1', 'delivered', undefined, 'staff-1');
+      await service.updateDeliveryStatus(
+        'r-1',
+        'del-1',
+        'delivered',
+        undefined,
+        'staff-1',
+      );
       expect(payments).toHaveLength(0);
-      expect(db.orders[0]).toMatchObject({ status: 'serving', paymentStatus: 'pending' });
+      expect(db.orders[0]).toMatchObject({
+        status: 'serving',
+        paymentStatus: 'pending',
+      });
     });
   });
 
@@ -2046,7 +2132,9 @@ describe('QA-5: delivery settles and closes the order', () => {
         orders: [cod({ status: 'pending_approval' })],
         deliveries: [delivery({ status: 'pending', driverId: null })],
       });
-      const err = await service.assignDelivery('r-1', 'o-1', 'd-2', 'mgr-1').catch((e) => e);
+      const err = await service
+        .assignDelivery('r-1', 'o-1', 'd-2', 'mgr-1')
+        .catch((e) => e);
       expect(err).toBeInstanceOf(ConflictException);
       expect(responseOf(err).code).toBe('DELIVERY_ORDER_NOT_ACCEPTED');
       expect(db.deliveries[0].status).toBe('pending');
@@ -2059,34 +2147,52 @@ describe('QA-5: delivery settles and closes the order', () => {
         deliveries: [delivery({ status: 'assigned' })],
       });
       expect(
-        responseOf(await service.issueRiderLink('r-1', 'del-1', 'mgr-1').catch((e) => e)).code,
+        responseOf(
+          await service.issueRiderLink('r-1', 'del-1', 'mgr-1').catch((e) => e),
+        ).code,
       ).toBe('DELIVERY_ORDER_NOT_ACCEPTED');
       expect(
         responseOf(
-          await service.updateDeliveryStatus('r-1', 'del-1', 'picked_up').catch((e) => e),
+          await service
+            .updateDeliveryStatus('r-1', 'del-1', 'picked_up')
+            .catch((e) => e),
         ).code,
       ).toBe('DELIVERY_ORDER_NOT_ACCEPTED');
     });
 
     it('an unpaid online-pay order is refused; a manager converting it to COD dispatches it (audited)', async () => {
       const { db, service, client } = settled({
-        orders: [cod({ customerInfo: { name: 'Kavya', paymentMethod: 'online' }, balanceDue: 669.9 })],
+        orders: [
+          cod({
+            customerInfo: { name: 'Kavya', paymentMethod: 'online' },
+            balanceDue: 669.9,
+          }),
+        ],
         deliveries: [delivery({ status: 'pending', driverId: null })],
       });
-      client.order.updateMany = jest.fn(({ where, data }: { where: Row; data: Row }) => {
-        const o = db.orders.find((x) => x.id === where.id && x.restaurantId === where.restaurantId);
-        if (!o || !where.paymentStatus.in.includes(o.paymentStatus)) return Promise.resolve({ count: 0 });
-        Object.assign(o, data);
-        return Promise.resolve({ count: 1 });
-      });
-      const err = await service.assignDelivery('r-1', 'o-1', 'd-2', 'mgr-1').catch((e) => e);
+      client.order.updateMany = jest.fn(
+        ({ where, data }: { where: Row; data: Row }) => {
+          const o = db.orders.find(
+            (x) => x.id === where.id && x.restaurantId === where.restaurantId,
+          );
+          if (!o || !where.paymentStatus.in.includes(o.paymentStatus))
+            return Promise.resolve({ count: 0 });
+          Object.assign(o, data);
+          return Promise.resolve({ count: 1 });
+        },
+      );
+      const err = await service
+        .assignDelivery('r-1', 'o-1', 'd-2', 'mgr-1')
+        .catch((e) => e);
       expect(responseOf(err)).toMatchObject({
         code: 'DELIVERY_AWAITING_ONLINE_PAYMENT',
         details: { balanceDue: '669.90', canConvert: true },
       });
       expect(db.deliveries[0].status).toBe('pending');
 
-      const item = await service.assignDelivery('r-1', 'o-1', 'd-2', 'mgr-1', { convertToCod: true });
+      const item = await service.assignDelivery('r-1', 'o-1', 'd-2', 'mgr-1', {
+        convertToCod: true,
+      });
       expect(item.status).toBe('assigned');
       expect(db.orders[0].customerInfo).toMatchObject({
         paymentMethod: 'cash',
@@ -2094,7 +2200,11 @@ describe('QA-5: delivery settles and closes the order', () => {
         name: 'Kavya',
       });
       expect(db.audits).toContainEqual(
-        expect.objectContaining({ action: 'order.converted_to_cod', resourceId: 'o-1', userId: 'mgr-1' }),
+        expect.objectContaining({
+          action: 'order.converted_to_cod',
+          resourceId: 'o-1',
+          userId: 'mgr-1',
+        }),
       );
     });
 
@@ -2132,7 +2242,9 @@ describe('QA-5: delivery settles and closes the order', () => {
         deliveries: [failed()],
       });
       const board = await service.getBoard('r-1');
-      expect(board.deliveries.map((d) => [d.id, d.needsAction])).toEqual([['del-1', true]]);
+      expect(board.deliveries.map((d) => [d.id, d.needsAction])).toEqual([
+        ['del-1', true],
+      ]);
       expect(board.recent).toEqual([]);
     });
 
@@ -2143,7 +2255,11 @@ describe('QA-5: delivery settles and closes the order', () => {
       });
       db.drivers[0].status = 'available';
       const item = await service.retryDelivery('r-1', 'del-1', 'd-2', 'mgr-1');
-      expect(item).toMatchObject({ status: 'assigned', needsAction: false, driver: { id: 'd-2' } });
+      expect(item).toMatchObject({
+        status: 'assigned',
+        needsAction: false,
+        driver: { id: 'd-2' },
+      });
       expect(db.deliveries[0]).toMatchObject({
         status: 'assigned',
         driverId: 'd-2',
@@ -2155,7 +2271,10 @@ describe('QA-5: delivery settles and closes the order', () => {
       expect(db.audits).toContainEqual(
         expect.objectContaining({
           action: 'delivery.sent_again',
-          details: expect.objectContaining({ previousReason: 'Customer not reachable', driverId: 'd-2' }),
+          details: expect.objectContaining({
+            previousReason: 'Customer not reachable',
+            driverId: 'd-2',
+          }),
         }),
       );
     });
@@ -2165,28 +2284,43 @@ describe('QA-5: delivery settles and closes the order', () => {
         orders: [cod({ status: 'serving' })],
         deliveries: [failed()],
       });
-      const err = await service.retryDelivery('r-1', 'del-1', 'd-1', 'mgr-1').catch((e) => e);
+      const err = await service
+        .retryDelivery('r-1', 'del-1', 'd-1', 'mgr-1')
+        .catch((e) => e);
       expect(responseOf(err).code).toBe('DRIVER_BUSY');
       expect(db.deliveries[0].status).toBe('failed');
     });
 
     it('switch to pickup: resolution recorded, out of Needs action, the settled order may close', async () => {
       const { db, service, ordersSvc } = settled({
-        orders: [cod({ status: 'serving', paymentStatus: 'paid', balanceDue: 0 })],
+        orders: [
+          cod({ status: 'serving', paymentStatus: 'paid', balanceDue: 0 }),
+        ],
         deliveries: [failed()],
       });
       const item = await service.switchToPickup('r-1', 'del-1', 'mgr-1');
-      expect(item).toMatchObject({ status: 'failed', resolution: 'pickup', needsAction: false });
+      expect(item).toMatchObject({
+        status: 'failed',
+        resolution: 'pickup',
+        needsAction: false,
+      });
       expect(db.deliveries[0].resolvedAt).toEqual(expect.any(Date));
       expect(ordersSvc.closeWhenSettled).toHaveBeenCalledWith(
         expect.objectContaining({ businessId: 'r-1', orderId: 'o-1' }),
       );
       expect(db.audits).toContainEqual(
-        expect.objectContaining({ action: 'delivery.switched_to_pickup', userId: 'mgr-1' }),
+        expect.objectContaining({
+          action: 'delivery.switched_to_pickup',
+          userId: 'mgr-1',
+        }),
       );
       // Decided once: a second decision is refused.
       expect(
-        responseOf(await service.retryDelivery('r-1', 'del-1', 'd-2', 'mgr-1').catch((e) => e)).code,
+        responseOf(
+          await service
+            .retryDelivery('r-1', 'del-1', 'd-2', 'mgr-1')
+            .catch((e) => e),
+        ).code,
       ).toBe('DELIVERY_NOT_FAILED');
     });
 
@@ -2198,7 +2332,9 @@ describe('QA-5: delivery settles and closes the order', () => {
       const board = await service.getBoard('r-1');
       expect(board.deliveries).toEqual([]);
       expect(
-        responseOf(await service.switchToPickup('r-1', 'del-1', 'mgr-1').catch((e) => e)).code,
+        responseOf(
+          await service.switchToPickup('r-1', 'del-1', 'mgr-1').catch((e) => e),
+        ).code,
       ).toBe('DELIVERY_NOT_FAILED');
     });
 
@@ -2207,12 +2343,12 @@ describe('QA-5: delivery settles and closes the order', () => {
         orders: [cod({ status: 'serving' })],
         deliveries: [failed()],
       });
-      await expect(service.switchToPickup('r-2', 'del-1', 'mgr-1')).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
-      await expect(service.retryDelivery('r-2', 'del-1', 'd-2', 'mgr-1')).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.switchToPickup('r-2', 'del-1', 'mgr-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(
+        service.retryDelivery('r-2', 'del-1', 'd-2', 'mgr-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

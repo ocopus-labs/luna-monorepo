@@ -604,6 +604,39 @@ describe('the tracker sheet state', () => {
     const s = await service.trackerState('tok', NOW);
     expect([s.canReview, s.eligibility]).toEqual([false, 'not_yet']);
   });
+
+  it('QA-5 P1-4: a delivered delivery makes the order reviewable before it closes', async () => {
+    const { service } = setup({
+      order: orderRow({
+        status: 'active',
+        orderType: 'delivery',
+        delivery: { status: 'delivered' },
+      }),
+    });
+    const s = await service.trackerState('tok', NOW);
+    expect([s.canReview, s.eligibility]).toEqual([true, 'ok']);
+    const onTheWay = setup({
+      order: orderRow({
+        status: 'serving',
+        orderType: 'delivery',
+        delivery: { status: 'in_transit' },
+      }),
+    });
+    // `serving` (kitchen done) is already reviewable on its own.
+    expect((await onTheWay.service.trackerState('tok', NOW)).canReview).toBe(
+      true,
+    );
+    const failed = setup({
+      order: orderRow({
+        status: 'active',
+        orderType: 'delivery',
+        delivery: { status: 'failed' },
+      }),
+    });
+    expect((await failed.service.trackerState('tok', NOW)).eligibility).toBe(
+      'not_yet',
+    );
+  });
 });
 
 describe('the author deletes from the tracker', () => {
