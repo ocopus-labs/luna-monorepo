@@ -142,8 +142,8 @@
       <span class="flex min-w-0 items-center gap-1.5 text-foreground">
         <Icon name="delivery" size={16} class="shrink-0 text-muted-foreground" />
         <span class="truncate"
-          >{item.driver.name}{#if item.driver.vehicleType}<span class="text-muted-foreground">
-              · {vehicleWord(item.driver.vehicleType)}</span
+          >{item.driver.name}{#if item.driver.vehicleType}<span class="text-muted-foreground"
+              >{` · ${vehicleWord(item.driver.vehicleType)}`}</span
             >{/if}</span
         >
       </span>

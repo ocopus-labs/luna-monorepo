@@ -41,6 +41,8 @@
     in_transit: 'bg-primary text-primary-foreground',
   };
 
+  let resize: ResizeObserver | null = null;
+
   onMount(() => {
     let cancelled = false;
     void (async () => {
@@ -55,9 +57,14 @@
       L = lib;
       map = m0;
       loading = false;
+      // A resized container (rotation, a viewport change, the panel opening)
+      // would leave Leaflet drawing into its old size: shapes clip away.
+      resize = new ResizeObserver(() => m0.invalidateSize());
+      resize.observe(el);
     })();
     return () => {
       cancelled = true;
+      resize?.disconnect();
       map?.remove();
     };
   });

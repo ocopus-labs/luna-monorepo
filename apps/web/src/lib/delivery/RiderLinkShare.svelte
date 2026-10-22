@@ -1,6 +1,8 @@
 <script lang="ts">
   import {
     callNumber,
+    dateKey,
+    formatDateTime,
     formatTime,
     issueRiderLink,
     type DeliveryBoardItem,
@@ -42,7 +44,13 @@
   });
 
   const tz = $derived(w.page.timezone);
-  const expiry = (iso: string | null) => (iso ? formatTime(iso, { timeZone: tz }) : '');
+  // Today: just the time; a link that runs past midnight says which day.
+  const expiry = (iso: string | null) =>
+    !iso
+      ? ''
+      : dateKey(iso, { timeZone: tz }) === dateKey(Date.now(), { timeZone: tz })
+        ? formatTime(iso, { timeZone: tz })
+        : formatDateTime(iso, { timeZone: tz });
   const call = $derived(callNumber(item.order));
   const shareText = $derived(
     link

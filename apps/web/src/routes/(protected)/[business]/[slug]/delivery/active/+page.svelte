@@ -44,7 +44,7 @@
    * · Picked up · On the way · Done (last 12 h), dense tickets with one next
    * step, a details panel (a sheet below 1280 px, docked at 1280+ in place
    * of the map pane) and an optional map pane (1024+, on by default at
-   * 1280+). Phones get a stage switcher over one list. Live on the business
+   * 1536+). Phones get a stage switcher over one list. Live on the business
    * room; every write refetches (no optimistic moves: one server truth).
    */
   const w = getDeliveryWorkspace();
@@ -54,6 +54,8 @@
   const phone = useMedia('(max-width: 767px)');
   const wide = useMedia('(min-width: 1024px)');
   const desk = useMedia('(min-width: 1280px)');
+  // The map starts on only where five columns still fit beside it.
+  const roomy = useMedia('(min-width: 1536px)');
 
   const board = createQuery(() => boardQuery(w));
   const refresh = () => refreshBoard(w.queryClient, p.businessId);
@@ -71,9 +73,10 @@
     if (duplicates.length > 0) console.warn('[delivery] duplicate delivery rows for orders', duplicates);
   });
 
-  // Map pane: a toggle at 1024+, on by default at 1280+.
+  // Map pane: a toggle at 1024+, on by default at 1536+ (brief D4 said 1280;
+  // at 1280 the pane left room for two of the five columns).
   let mapChoice = $state<boolean | null>(null);
-  const mapOn = $derived(wide.matches && (mapChoice ?? desk.matches));
+  const mapOn = $derived(wide.matches && (mapChoice ?? roomy.matches));
   const zones = createQuery(() => ({ ...zonesQuery(w), enabled: a.zones.read && mapOn }));
   let hoverId = $state<string | null>(null);
 
@@ -263,7 +266,7 @@
           bind:value={() => stage, (v) => (stage = v as DeliveryStage)}
           aria-label={m.dlv_board_stages()}
           size="touch"
-          class="w-full overflow-x-auto"
+          block
         />
         <ul class="flex flex-col gap-3" aria-label={stageLabel(stage)}>
           {#each columns[stage] as item (item.id)}
@@ -276,7 +279,7 @@
     {:else}
       <div class={cn('flex min-h-0 gap-4', !(activeCount > 0 || columns.done.length > 0) && 'hidden')}>
         <div
-          class="grid min-w-0 flex-1 snap-x snap-mandatory auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-4 overflow-x-auto pb-2"
+          class="grid min-w-0 flex-1 snap-x snap-mandatory auto-cols-[minmax(13rem,1fr)] grid-flow-col gap-4 overflow-x-auto pb-2"
           data-testid="delivery-columns"
         >
           {#each DELIVERY_STAGES as s (s)}

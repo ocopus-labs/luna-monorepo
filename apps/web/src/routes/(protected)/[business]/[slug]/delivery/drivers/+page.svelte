@@ -176,8 +176,7 @@
           <span class="flex min-w-0 flex-1 basis-48 flex-col">
             <span class="truncate text-[1rem] font-semibold text-foreground">{d.name}</span>
             <span class="text-[0.8125rem] text-muted-foreground tabular-nums"
-              >{formatDriverPhone(d.phone)}{#if d.vehicleType}
-                · {vehicleWord(d.vehicleType)}{/if}</span
+              >{formatDriverPhone(d.phone)}{d.vehicleType ? ` · ${vehicleWord(d.vehicleType)}` : ''}</span
             >
           </span>
           <span class="flex items-center gap-2 text-[0.875rem] text-foreground">

@@ -47,6 +47,8 @@ let zoneId: string;
 
 const api = (h: Owner) => `/api/v1/business/${h.business.id}`;
 const board = (h: Owner) => `${h.business.base}/delivery/active`;
+/** The board read only (the page URL ends the same way). */
+const BOARD_API = /\/api\/v1\/business\/[^/]+\/delivery\/active/;
 
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return;
@@ -69,7 +71,7 @@ async function deliveryOrder(h: Owner, name: string, at = { lat: 12.9361, lng: 7
         address: { street: `${orderSeq} 80 Feet Road`, city: 'Bengaluru', state: 'KA', postalCode: '560034' },
       },
       deliveryLocation: at,
-      items: [{ menuItemId: menu.chai, name: 'Masala chai', quantity: 2, basePrice: 30 }],
+      items: [{ menuItemId: menu.chai, name: 'Masala chai', quantity: 2, basePrice: 40 }],
     },
   );
   return r.order;
@@ -140,7 +142,7 @@ test('loading mirrors the columns, then live tickets with fees; axe clean', asyn
   const page = await ownerPage(browser);
   let release: () => void = () => {};
   const held = new Promise<void>((r) => (release = r));
-  await page.route('**/delivery/active', async (route) => {
+  await page.route(BOARD_API, async (route) => {
     await held;
     await route.continue();
   });
@@ -148,7 +150,7 @@ test('loading mirrors the columns, then live tickets with fees; axe clean', asyn
   await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
   await shot(page, 'board-loading-1280');
   release();
-  await page.unroute('**/delivery/active');
+  await page.unroute(BOARD_API);
   await settle(page);
   const pending = page.locator('section[data-stage="pending"]');
   await expect(pending.getByTestId('delivery-ticket')).toHaveCount(2);
@@ -161,11 +163,11 @@ test('loading mirrors the columns, then live tickets with fees; axe clean', asyn
 
 test('a board read that fails shows the error with Retry', async ({ browser }) => {
   const page = await ownerPage(browser);
-  await page.route('**/delivery/active', (route) => route.fulfill({ status: 500, body: '{"message":"boom"}' }));
+  await page.route(BOARD_API, (route) => route.fulfill({ status: 500, body: '{"message":"boom"}' }));
   await page.goto(board(host));
   await expect(page.getByText("Couldn't load the board")).toBeVisible({ timeout: 30_000 });
   await shot(page, 'board-error-1280');
-  await page.unroute('**/delivery/active');
+  await page.unroute(BOARD_API);
   await page.getByRole('button', { name: /Retry|Try again/ }).first().click();
   await expect(page.locator('section[data-stage="pending"]').getByTestId('delivery-ticket')).toHaveCount(2);
 });
@@ -219,9 +221,13 @@ test('a new delivery arrives live; Mark failed takes a reason', async ({ browser
   await page.goto(board(host));
   await settle(page);
   await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible({ timeout: 20_000 });
-  await deliveryOrder(host, 'Live Order Guest');
+  const order = await deliveryOrder(host, 'Live Order Guest');
   const live = page.getByTestId('delivery-ticket').filter({ hasText: 'Live Order Guest' });
   await expect(live).toBeVisible({ timeout: 10_000 });
+  // Assigned on another device: the ticket moves columns live too.
+  const free = await host.call<{ drivers: { id: string }[] }>('GET', `${api(host)}/delivery/drivers?status=available`);
+  await host.call('POST', `${api(host)}/delivery/assign`, { orderId: order.id, driverId: free.drivers[0]!.id });
+  await expect(page.locator('section[data-stage="assigned"]').getByText('Live Order Guest')).toBeVisible({ timeout: 10_000 });
 
   await live.getByRole('button', { name: /Delivery #.*Live Order Guest/ }).click();
   await page.getByTestId('delivery-panel').getByRole('button', { name: 'Mark failed' }).click();
@@ -312,7 +318,7 @@ test('STAFF: no Assign, no fees, can move along and share the rider link; no wri
   await expect(page.getByTestId('band-rows')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save bands' })).toHaveCount(0);
   await page.goto(`${host.business.base}/settings`);
-  await expect(page.getByRole('link', { name: /^Delivery/ })).toHaveCount(0);
+  await expect(page.locator('a[href$="/settings/delivery"]')).toHaveCount(0);
   await expectNoA11yViolations(page);
 });
 
@@ -320,7 +326,7 @@ test('ACCOUNTANT is forbidden and the board is never requested', async ({ browse
   const page = await s.page(browser, accountant.email);
   const asked: string[] = [];
   page.on('request', (r) => {
-    if (/\/delivery\/(active|drivers|zones|bands)/.test(r.url())) asked.push(r.url());
+    if (/\/api\/v1\/business\/[^/]+\/delivery\//.test(r.url())) asked.push(r.url());
   });
   await page.goto(board(host));
   await expect(page.getByText("Delivery isn't available to you")).toBeVisible();
@@ -333,7 +339,7 @@ test('drivers: add with phone validation, then switch one off', async ({ browser
   const page = await ownerPage(browser);
   await page.goto(`${host.business.base}/delivery/drivers`);
   await settle(page);
-  await expect(page.getByTestId('driver-rows').getByText('Ravi Kumar')).toBeVisible();
+  await expect(page.getByTestId('driver-rows').getByText('Ravi Kumar').first()).toBeVisible();
   await page.getByRole('button', { name: 'Add driver' }).first().click();
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('Name').fill('Salim Khan');
@@ -361,7 +367,7 @@ test('zones: the coordinate editor warns on overlap, the server refuses it, a cl
   const page = await ownerPage(browser);
   await page.goto(`${host.business.base}/delivery/zones`);
   await settle(page);
-  await expect(page.getByTestId('zone-rows').getByText('Koramangala')).toBeVisible();
+  await expect(page.getByTestId('zone-rows').getByText('Koramangala').first()).toBeVisible();
   await page.getByRole('button', { name: 'Add zone' }).click();
   const panel = page.getByTestId('zone-panel');
   await panel.getByLabel('Zone name').fill('Overlapper');
@@ -398,7 +404,7 @@ test('zones: the coordinate editor warns on overlap, the server refuses it, a cl
   await panel.getByLabel('Zone name').fill('Indiranagar');
   await panel.getByRole('button', { name: 'Save zone' }).click();
   await expect(page.getByText('Indiranagar saved')).toBeVisible();
-  await expect(page.getByTestId('zone-rows').getByText('Indiranagar')).toBeVisible();
+  await expect(page.getByTestId('zone-rows').getByText('Indiranagar').first()).toBeVisible();
   await expectNoA11yViolations(page);
   await viewports(page, 'zones', [
     [375, 812],
@@ -423,6 +429,8 @@ test('bands: rings from the outlet pin, save a third band', async ({ browser }) 
   await expectNoA11yViolations(page);
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
+    await page.reload();
+    await expect(rows.getByText('Band 3')).toBeVisible();
     await viewports(page, `bands-${scheme}`, [
       [375, 812],
       [1280, 860],

@@ -43,7 +43,7 @@
   const call = $derived(callNumber(item.order));
   const ended = $derived(item.stage === 'done');
   const next = $derived(ended ? null : nextDeliveryAction(item.status));
-  const collect = $derived(Number(item.order.balanceDue) > 0 ? item.order.balanceDue : null);
+  const collect = $derived(!ended && Number(item.order.balanceDue) > 0 ? item.order.balanceDue : null);
   const eta = $derived(etaWindow(item.etaFrom, item.etaTo, tz));
   const t = (iso: string | null) => (iso ? formatTime(iso, { timeZone: tz }) : null);
   const timeline = $derived(
