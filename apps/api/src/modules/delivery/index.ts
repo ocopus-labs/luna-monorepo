@@ -2,6 +2,7 @@ export { DeliveryModule } from './delivery.module';
 export {
   DeliveryService,
   guestRiderLocation,
+  guestRiderPosition,
   hashRiderToken,
   trackingExpiresAt,
 } from './delivery.service';

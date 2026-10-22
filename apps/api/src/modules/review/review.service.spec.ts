@@ -183,23 +183,7 @@ describe('ReviewService', () => {
     });
   });
 
-  describe('adminDelete', () => {
-    it('throws when the review is not in this restaurant', async () => {
-      prisma.menuItemReview.findFirst.mockResolvedValue(null);
-      await expect(
-        service.adminDelete(RESTAURANT_ID, 'rev-x'),
-      ).rejects.toBeInstanceOf(NotFoundException);
-      expect(prisma.menuItemReview.delete).not.toHaveBeenCalled();
-    });
-
-    it('deletes an owned review', async () => {
-      prisma.menuItemReview.findFirst.mockResolvedValue({ id: 'rev-1' });
-      prisma.menuItemReview.delete.mockResolvedValue({});
-      const res = await service.adminDelete(RESTAURANT_ID, 'rev-1');
-      expect(res).toEqual({ deleted: true });
-      expect(prisma.menuItemReview.delete).toHaveBeenCalledWith({
-        where: { id: 'rev-1' },
-      });
-    });
+  it('has no hard delete: a dish rating is hidden with a reason instead (CX8)', () => {
+    expect((service as unknown as Record<string, unknown>).adminDelete).toBeUndefined();
   });
 });

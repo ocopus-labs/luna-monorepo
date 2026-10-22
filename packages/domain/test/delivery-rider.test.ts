@@ -7,6 +7,9 @@ import {
   canMoveDelivery,
   canRiderMove,
   deliverySteps,
+  guestRiderView,
+  RIDER_ARRIVING_M,
+  RIDER_GUEST_DECIMALS,
   isRiderTargetStatus,
   riderLocationAccepted,
   riderMoveSettled,
@@ -104,5 +107,36 @@ describe('the guest delivery steps (plan §6.1)', () => {
   it('marks earlier steps done and later ones upcoming', () => {
     const s = deliverySteps({ orderStatus: 'ready', deliveryStatus: 'picked_up' });
     expect(s.map((x) => x.state)).toEqual(['done', 'done', 'current', 'upcoming', 'upcoming']);
+  });
+});
+
+describe('guest view of the rider point (CX8 privacy)', () => {
+  const drop = { lat: 18.52043, lng: 73.85674 };
+
+  it('rounds a far point to 3 decimals (~100 m), never the ~1 m fix', () => {
+    const v = guestRiderView({ lat: 18.530987, lng: 73.871234 }, drop);
+    expect(v).toEqual({ kind: 'point', lat: 18.531, lng: 73.871 });
+    expect(RIDER_GUEST_DECIMALS).toBe(3);
+  });
+
+  it('says arriving instead of a point inside 150 m of the drop pin', () => {
+    // ~0.001 deg latitude ≈ 111 m.
+    expect(guestRiderView({ lat: drop.lat + 0.001, lng: drop.lng }, drop)).toEqual({ kind: 'arriving' });
+    expect(guestRiderView(drop, drop)).toEqual({ kind: 'arriving' });
+    expect(RIDER_ARRIVING_M).toBe(150);
+  });
+
+  it('sends a rounded point just outside 150 m', () => {
+    // ~0.0015 deg latitude ≈ 167 m.
+    const v = guestRiderView({ lat: drop.lat + 0.0015, lng: drop.lng }, drop);
+    expect(v.kind).toBe('point');
+  });
+
+  it('only rounds when there is no drop pin', () => {
+    expect(guestRiderView({ lat: 18.5204321, lng: 73.8567456 }, null)).toEqual({
+      kind: 'point',
+      lat: 18.52,
+      lng: 73.857,
+    });
   });
 });

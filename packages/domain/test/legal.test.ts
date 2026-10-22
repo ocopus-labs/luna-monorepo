@@ -6,6 +6,7 @@ import {
   CONSENT_POLICY_VERSION,
   CONSENT_TYPES,
   END_CUSTOMER_NOTICE_VERSION,
+  GUEST_ANALYTICS_NOTICE_VERSION,
   GUEST_NOTICE_VERSION,
   NOTICE_ACK_CONSENT,
   OPTIONAL_STAFF_CONSENTS,
@@ -118,8 +119,13 @@ describe('PostHog (PostHog plan PR 1)', () => {
   it('dates the staff notice 2.1 to the day PostHog starts, and bumps only the staff and guest notices', () => {
     expect(CONSENT_POLICY_VERSION).toBe('2.1');
     expect(PRIVACY_NOTICE_DATE).toBe(add?.effectiveFrom);
-    expect(GUEST_NOTICE_VERSION).toBe('1.1');
+    expect(GUEST_ANALYTICS_NOTICE_VERSION).toBe('1.1');
     expect(END_CUSTOMER_NOTICE_VERSION).toBe('2.0');
+  });
+
+  it('guest notice 1.2 (CX8: reviews, delivery) does not re-ask the statistics choice', () => {
+    expect(GUEST_NOTICE_VERSION).toBe('1.2');
+    expect(GUEST_ANALYTICS_NOTICE_VERSION).not.toBe(GUEST_NOTICE_VERSION);
   });
 });
 

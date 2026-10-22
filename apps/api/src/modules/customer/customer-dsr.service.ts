@@ -194,7 +194,15 @@ export class CustomerDsrService {
       ]);
 
     const orderIds = orders.map((o) => o.id);
-    const [reservations, waitlist, deliveries, receipts] = await Promise.all([
+    const [
+      reservations,
+      waitlist,
+      deliveries,
+      receipts,
+      visitReviews,
+      dishRatings,
+      deliveryRatings,
+    ] = await Promise.all([
       // An empty `in` list matches nothing, so no branch per query.
       this.prisma.reservation.findMany({
         where: { restaurantId: businessId, phoneIndex: { in: indexes } },
@@ -251,6 +259,44 @@ export class CustomerDsrService {
           recipient: true,
           status: true,
           sentAt: true,
+        },
+      }),
+      // CX8: the reviews written about these orders, and the private
+      // delivery ratings (thumbs and reasons, no person data).
+      this.prisma.businessReview.findMany({
+        where: { restaurantId: businessId, orderId: { in: orderIds } },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          orderId: true,
+          rating: true,
+          text: true,
+          visibility: true,
+          displayName: true,
+          reply: true,
+          createdAt: true,
+          editedAt: true,
+        },
+      }),
+      this.prisma.menuItemReview.findMany({
+        where: { restaurantId: businessId, orderId: { in: orderIds } },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          orderId: true,
+          menuItemId: true,
+          kind: true,
+          rating: true,
+          comment: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.deliveryFeedback.findMany({
+        where: { restaurantId: businessId, orderId: { in: orderIds } },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          orderId: true,
+          thumbs: true,
+          reasons: true,
+          createdAt: true,
         },
       }),
     ]);
@@ -340,6 +386,9 @@ export class CustomerDsrService {
         ...r,
         recipient: openText(r.recipient),
       })),
+      visitReviews,
+      dishRatings,
+      deliveryRatings,
       appointments,
       couponRedemptions: coupons.map((r) => ({
         code: r.coupon.code,
@@ -425,6 +474,31 @@ export class CustomerDsrService {
           },
           data: { feedback: Prisma.DbNull },
         });
+        // CX8: the same orders' reviews: the guest's words and shown name go
+        // (stars stay, unlinked from any person), dish comments go, and the
+        // private delivery ratings are deleted.
+        const reviewedOrderIds = (
+          await tx.order.findMany({
+            where: {
+              restaurantId: businessId,
+              ...(walkIn ? { OR: [{ customerId }, walkIn] } : { customerId }),
+            },
+            select: { id: true },
+          })
+        ).map((o) => o.id);
+        const reviewed = {
+          restaurantId: businessId,
+          orderId: { in: reviewedOrderIds },
+        };
+        await tx.businessReview.updateMany({
+          where: reviewed,
+          data: { text: null, displayName: null, endCustomerId: null },
+        });
+        await tx.menuItemReview.updateMany({
+          where: { ...reviewed, comment: { not: null } },
+          data: { comment: null },
+        });
+        await tx.deliveryFeedback.deleteMany({ where: reviewed });
         // Reservations and waitlist entries hold no customer id: matched by
         // the phone blind index, before eraseCustomerPii nulls it (PR-2).
         const bookings = await redactGuestBookings(tx, {

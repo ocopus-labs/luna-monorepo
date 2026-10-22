@@ -204,6 +204,9 @@ export class BusinessOffboardingService {
     await tx.$executeRaw`UPDATE "appointments" SET "notes" = NULL, "cancellation_reason" = NULL
       WHERE "restaurant_id" = ${id}`;
     await tx.menuItemReview.deleteMany({ where: { restaurantId: id } });
+    // CX8: visit reviews (guest text and names) and private delivery ratings.
+    await tx.businessReview.deleteMany({ where: { restaurantId: id } });
+    await tx.deliveryFeedback.deleteMany({ where: { restaurantId: id } });
     await tx.serviceRequest.deleteMany({ where: { restaurantId: id } });
     await tx.qrBlock.deleteMany({ where: { restaurantId: id } });
 

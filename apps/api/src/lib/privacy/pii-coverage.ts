@@ -82,7 +82,11 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
     EndCustomer: [r(END_CUSTOMER_EXPORT)],
     EndCustomerSession: [r(END_CUSTOMER_EXPORT)],
     EndCustomerAddress: [r(END_CUSTOMER_EXPORT)],
-    MenuItemReview: [r(END_CUSTOMER_EXPORT)],
+    MenuItemReview: [r(END_CUSTOMER_EXPORT), r(GUEST_EXPORT)],
+    // CX8: visit reviews (text, the name shown) and private delivery
+    // ratings (no person data; exported by order).
+    BusinessReview: [r(END_CUSTOMER_EXPORT), r(GUEST_EXPORT)],
+    DeliveryFeedback: [r(END_CUSTOMER_EXPORT), r(GUEST_EXPORT)],
   };
 
 export const DSR_ERASE_MAP: Readonly<Record<string, readonly CoverageRef[]>> = {
@@ -134,7 +138,21 @@ export const DSR_ERASE_MAP: Readonly<Record<string, readonly CoverageRef[]>> = {
   EndCustomerAccount: [r(END_CUSTOMER_ERASE)],
   EndCustomerAddress: [r(END_CUSTOMER_ERASE)],
   EndCustomerVerification: [r(END_CUSTOMER_ERASE)],
-  MenuItemReview: [r(END_CUSTOMER_ERASE)],
+  MenuItemReview: [
+    r(END_CUSTOMER_ERASE),
+    r(GUEST_ERASE),
+    r(RETENTION, 'menu_item_reviews'),
+  ],
+  BusinessReview: [
+    r(END_CUSTOMER_ERASE),
+    r(GUEST_ERASE),
+    r(RETENTION, 'business_reviews'),
+  ],
+  DeliveryFeedback: [
+    r(END_CUSTOMER_ERASE),
+    r(GUEST_ERASE),
+    r(RETENTION, 'delivery_feedback'),
+  ],
 };
 
 /**

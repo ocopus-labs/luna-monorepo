@@ -502,3 +502,72 @@ export async function sweepAuditLogs(
     { businesses: businesses.length, failed },
   );
 }
+
+// ── Guest reviews: deleted 3 years after written / last edited (CX8) ─────
+
+export async function sweepGuestReviews(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  const cut = utcTimestamp(daysBefore(now, RETENTION.guestReviewYears * 365));
+  const visit = Prisma.sql`COALESCE("edited_at", "created_at") < ${cut}`;
+  const dish = Prisma.sql`"updated_at" < ${cut}`;
+  const visits = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "business_reviews" WHERE ${visit}`,
+      ),
+    (limit) => db.$executeRaw`
+      DELETE FROM "business_reviews" WHERE "id" IN (
+        SELECT "id" FROM "business_reviews" WHERE ${visit} LIMIT ${limit})`,
+  );
+  const dishes = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "menu_item_reviews" WHERE ${dish}`,
+      ),
+    (limit) => db.$executeRaw`
+      DELETE FROM "menu_item_reviews" WHERE "id" IN (
+        SELECT "id" FROM "menu_item_reviews" WHERE ${dish} LIMIT ${limit})`,
+  );
+  return result(
+    'guest-reviews',
+    opts,
+    {
+      due: visits.due + dishes.due,
+      affected: visits.affected + dishes.affected,
+      batches: visits.batches + dishes.batches,
+      capped: visits.capped || dishes.capped,
+    },
+    { visits: visits.affected, dishes: dishes.affected },
+  );
+}
+
+// ── Private delivery ratings: deleted after 2 years (CX8) ────────────────
+
+export async function sweepDeliveryFeedback(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  const cut = utcTimestamp(
+    daysBefore(now, RETENTION.deliveryFeedbackYears * 365),
+  );
+  const o = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "delivery_feedback" WHERE "created_at" < ${cut}`,
+      ),
+    (limit) => db.$executeRaw`
+      DELETE FROM "delivery_feedback" WHERE "id" IN (
+        SELECT "id" FROM "delivery_feedback" WHERE "created_at" < ${cut} LIMIT ${limit})`,
+  );
+  return result('delivery-feedback', opts, o);
+}

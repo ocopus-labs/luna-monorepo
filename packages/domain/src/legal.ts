@@ -35,8 +35,21 @@ export const PRIVACY_NOTICE_DATE = '2026-11-22';
 /** The storefront-customer notice version recorded with the age declaration. */
 export const END_CUSTOMER_NOTICE_VERSION = '2.0';
 
-/** The per-restaurant guest notice version (`'1.1'` adds usage statistics). */
-export const GUEST_NOTICE_VERSION = '1.1';
+/**
+ * The per-restaurant guest notice version: `'1.1'` added usage statistics
+ * (PostHog plan PR 1); `'1.2'` adds reviews (what is public, what stays with
+ * the business) and delivery (address and pin shared with the rider, the
+ * rider's live location) (consumer-pages-plan v2 §14.1, CX8).
+ */
+export const GUEST_NOTICE_VERSION = '1.2';
+
+/**
+ * The notice version a guest's usage-statistics choice was asked under
+ * (`ocopus:guest-analytics`). Kept apart from {@link GUEST_NOTICE_VERSION}
+ * so a notice change that doesn't touch statistics (1.2: reviews, delivery)
+ * doesn't ask every guest again; bump it when the `#analytics` part changes.
+ */
+export const GUEST_ANALYTICS_NOTICE_VERSION = '1.1';
 
 /**
  * The staff consent kinds that are optional and withdrawable. Account

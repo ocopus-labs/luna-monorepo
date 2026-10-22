@@ -1115,6 +1115,35 @@ export const ERROR_CODES = {
     description:
       "Feedback for this order was already submitted from the tracker.",
   },
+  REVIEW_NOT_ELIGIBLE: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "A review is taken only once the order reached the guest (ready, served or completed) (CX8).",
+  },
+  REVIEW_WINDOW_CLOSED: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "The 30-day window to review, edit or delete a review of this order has closed (CX8, `REVIEW_WINDOW_DAYS`).",
+  },
+  REVIEW_CONFLICT_OF_INTEREST: {
+    httpStatus: 403,
+    area: "orders",
+    description:
+      "The reviewer is a member of the business's team; insiders can't review their own business (CX8, plan §7.3).",
+  },
+  REVIEW_NOT_FOUND: {
+    httpStatus: 404,
+    area: "orders",
+    description: "No review with this id (or for this order) in this business (CX8).",
+  },
+  REVIEW_DISH_NOT_IN_ORDER: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "A dish rating named a menu item that isn't on this order (CX8). `details.menuItemId`.",
+  },
   INVALID_RETURN_URL: {
     httpStatus: 400,
     area: "payments",

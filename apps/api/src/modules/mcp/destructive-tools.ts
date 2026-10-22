@@ -86,7 +86,8 @@ export const DESTRUCTIVE_TOOL_CASES: DestructiveToolCase[] = [
     permission: 'billing:create_invoice',
   },
   // `send-sms` was here; the tool is removed at launch (BE-CUS-16).
-  { tool: 'delete-review', scope: 'reviews', permission: 'catalog:update' },
+  // `delete-review` was here; removed in CX8 (reviews are hidden with a
+  // listed reason by a person, never deleted by the business).
   {
     tool: 'cancel-purchase-order',
     scope: 'purchase-orders',

@@ -8,6 +8,10 @@ import { McpContext } from '../interfaces';
  *     order. It is a customer-identity action, not a staff action.
  *   - `myReviews` — keyed on an endCustomerId the MCP key does not have.
  *   - `getRestaurantIdBySlug` — cross-tenant slug resolution.
+ *   - Deleting or hiding a review (CX8): reviews are never deleted by the
+ *     business, and a hide needs a listed reason chosen by a person on the
+ *     Reviews page (audited, platform-restorable). No automation may remove
+ *     guests' ratings.
  */
 export function registerReviewTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('reviews')) return;
@@ -81,24 +85,6 @@ export function registerReviewTools(server: McpServer, ctx: McpContext) {
           limit ?? 20,
         );
         await ctx.audit('review.list_item', 'review', menuItemId);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
-  }
-
-  if (ctx.canDestruct() && ctx.hasPermission('catalog:update')) {
-    server.tool(
-      'delete-review',
-      'IRREVERSIBLE. Permanently deletes a customer review. This is a hard delete — the review text and rating cannot be recovered, and the item aggregate is recomputed without it.',
-      { reviewId: z.string().describe('The review UUID to delete') },
-      async ({ reviewId }) => {
-        const result = await ctx.reviewService.adminDelete(
-          ctx.businessId,
-          reviewId,
-        );
-        await ctx.audit('review.delete', 'review', reviewId);
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
         };

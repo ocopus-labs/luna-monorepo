@@ -193,6 +193,21 @@ export class EndCustomerAnonymizationService {
           where: { endCustomerId },
           data: { comment: null },
         });
+        // CX8: the same for visit reviews: their words and the name they
+        // showed go (a public review then reads "Verified guest"); the stars
+        // stay with the anonymised account.
+        await tx.businessReview.updateMany({
+          where: { endCustomerId },
+          data: { text: null, displayName: null },
+        });
+        // Private delivery ratings on their orders (no text, but tied to
+        // the person through the order).
+        const linkedProfileIds = [...linkedIds.values()].flat();
+        if (linkedProfileIds.length) {
+          await tx.deliveryFeedback.deleteMany({
+            where: { order: { customerId: { in: linkedProfileIds } } },
+          });
+        }
 
         // 2b. Saved addresses are the account's own PII.
         await tx.endCustomerAddress.deleteMany({ where: { endCustomerId } });

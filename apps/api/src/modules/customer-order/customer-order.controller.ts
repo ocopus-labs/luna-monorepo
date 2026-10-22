@@ -41,7 +41,6 @@ import {
   CustomerPlaceOrderDto,
   CustomerPaymentDto,
   CustomerQuoteDto,
-  OrderFeedbackDto,
   UpdateOrderingSettingsDto,
   GenerateCustomerPaymentQrDto,
   CreatePaymentCheckoutDto,
@@ -291,19 +290,6 @@ export class CustomerOrderController {
       checkoutUrl: result.checkoutUrl,
       sessionId: result.sessionId,
     };
-  }
-
-  @Post('public/order/track/:trackingToken/feedback')
-  @AllowAnonymous()
-  @Throttle({
-    short: { ttl: 5000, limit: 1 },
-    medium: { ttl: 60000, limit: 3 },
-  })
-  async submitFeedback(
-    @Param('trackingToken') trackingToken: string,
-    @Body() body: OrderFeedbackDto,
-  ) {
-    return this.customerOrderService.submitFeedback(trackingToken, body);
   }
 
   // ==================== PROTECTED ENDPOINTS (business owner/manager) ====================

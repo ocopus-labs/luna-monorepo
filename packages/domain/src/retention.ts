@@ -83,6 +83,14 @@ export const RETENTION = {
   productAnalyticsEventDays: YEAR_DAYS,
   /** Session recordings at PostHog. [legal] */
   sessionRecordingDays: 30,
+  /**
+   * Guest reviews (visit stars and text, dish ratings): deleted this long
+   * after they were written or last edited (CX8). The author can delete one
+   * sooner. [legal]
+   */
+  guestReviewYears: 3,
+  /** Private delivery ratings (thumbs and quick reasons, no text): deleted after this long (CX8). */
+  deliveryFeedbackYears: 2,
 } as const;
 
 /** The retention sweeps the API runs (`RetentionService`), by id. */
@@ -98,6 +106,8 @@ export const RETENTION_SWEEPS = [
   'consent-records',
   'audit-logs',
   'business-offboarding',
+  'guest-reviews',
+  'delivery-feedback',
 ] as const;
 export type RetentionSweepId = (typeof RETENTION_SWEEPS)[number];
 
@@ -165,6 +175,19 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
     data: 'Delivery contact details (name, phone, address, map pin)',
     rule: `Removed ${retentionTerm(R.deliveryContactDays)} after delivery`,
     enforcedBy: sweep('delivery-contacts'),
+  },
+  {
+    id: 'guest-reviews',
+    data: 'Guest reviews (stars, the text and the name shown) and dish ratings',
+    rule: `Deleted ${years(R.guestReviewYears)} after they were written or last edited; the author can delete one sooner`,
+    pendingLegal: true,
+    enforcedBy: sweep('guest-reviews'),
+  },
+  {
+    id: 'delivery-feedback',
+    data: 'Private delivery ratings (thumbs up or down and quick reasons)',
+    rule: `Deleted after ${years(R.deliveryFeedbackYears)}`,
+    enforcedBy: sweep('delivery-feedback'),
   },
   {
     id: 'booking-contacts',

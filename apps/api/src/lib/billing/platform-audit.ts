@@ -36,7 +36,9 @@ export interface PlatformAuditEntry {
     // A sub-processor change announced to owners (compliance PR-5).
     | 'subprocessor'
     // A storefront account refused for age (compliance PR-5).
-    | 'end_customer';
+    | 'end_customer'
+    // A hidden guest review a platform admin restored (CX8).
+    | 'review';
   targetId?: string | null;
   restaurantId?: string | null;
   reason?: string | null;

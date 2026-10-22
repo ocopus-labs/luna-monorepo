@@ -60,8 +60,6 @@ describe('DeliveryService.trackDeliveryPublic', () => {
       'customerName',
       'customerPhone',
       'customerAddress',
-      'latitude',
-      'longitude',
       'notes',
       'driverId',
       'orderId',
@@ -94,9 +92,44 @@ describe('DeliveryService.trackDeliveryPublic', () => {
           vehicleType: 'bike',
           phone: '+919811111111',
           location: null,
+          arriving: false,
         },
       },
       business: { name: 'Apla Adda', slug: 'apla-adda' },
+    });
+    // CX8: the drop pin is read only to measure "arriving", never sent.
+    expect(select.latitude).toBe(true);
+    expect(JSON.stringify(res)).not.toMatch(/latitude|longitude/);
+  });
+
+  describe('CX8: the rider point a guest sees', () => {
+    const PIN = { latitude: 18.5312345, longitude: 73.8512345 };
+    const fresh = new Date(NOW.getTime() - 30_000);
+
+    it('is rounded to 3 decimals (~100 m) far from the drop pin', async () => {
+      const { service } = setup(
+        row({ ...PIN, riderLat: 18.5255432, riderLng: 73.8455432, riderLocatedAt: fresh }),
+      );
+      const res = await service.trackDeliveryPublic('tok', NOW);
+      expect(res.delivery.driver?.location).toEqual({
+        lat: 18.526,
+        lng: 73.846,
+        at: fresh.toISOString(),
+      });
+      expect(res.delivery.driver?.arriving).toBe(false);
+      const json = JSON.stringify(res);
+      expect(json).not.toContain('18.5255432');
+      expect(json).not.toContain('18.5312345');
+    });
+
+    it('is not sent within ~150 m of the drop pin: "arriving" instead', async () => {
+      const { service } = setup(
+        row({ ...PIN, riderLat: 18.5320345, riderLng: 73.8512345, riderLocatedAt: fresh }),
+      );
+      const res = await service.trackDeliveryPublic('tok', NOW);
+      expect(res.delivery.driver?.location).toBeNull();
+      expect(res.delivery.driver?.arriving).toBe(true);
+      expect(JSON.stringify(res)).not.toMatch(/18\.532|73\.851/);
     });
   });
 

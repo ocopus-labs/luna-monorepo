@@ -55,11 +55,19 @@ export class GuestHomeViewDto {
   actions: StorefrontHomeAction[];
 }
 
+export class GuestHomeReviewSummaryDto {
+  /** Average stars of public, not hidden visit reviews; null with none. */
+  average: number | null;
+  count: number;
+}
+
 export class GuestHomeReviewsDto {
   /** Verified visit reviews are public (`/<slug>/reviews`). */
   public: boolean;
   /** Dish ratings show on the menu (only when `public`). */
   dishRatings: boolean;
+  /** The rating line (CX8); null unless `public`. */
+  summary: GuestHomeReviewSummaryDto | null;
 }
 
 export class GuestHomeResponseDto {

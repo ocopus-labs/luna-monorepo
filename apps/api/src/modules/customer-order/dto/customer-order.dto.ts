@@ -416,19 +416,6 @@ export class CustomerQuoteDto {
   items: CustomerOrderItemDto[];
 }
 
-/** Tracker feedback (CUS-28): an integer rating and an optional comment. */
-export class OrderFeedbackDto {
-  @IsInt()
-  @Min(1)
-  @Max(5)
-  rating: number;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(1000)
-  comment?: string;
-}
-
 export class PreviewCouponDto {
   @IsString()
   @MaxLength(40)

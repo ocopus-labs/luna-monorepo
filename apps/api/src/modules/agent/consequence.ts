@@ -183,8 +183,6 @@ const TEMPLATES: Record<string, Template> = {
   // plaintext PII in a place the encrypted customer path never put it.
   'send-sms': () => 'Send an SMS to the customer — it cannot be recalled',
 
-  'delete-review': (i) => `Permanently delete review${named(i, 'reviewId')}`,
-
   'cancel-purchase-order': (i) =>
     `Cancel purchase order${named(i, 'purchaseOrderId', 'poId')}`,
 

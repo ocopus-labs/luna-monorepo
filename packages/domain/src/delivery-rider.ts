@@ -7,6 +7,7 @@
  */
 
 import { canMoveDelivery } from './delivery';
+import { haversineKm } from './delivery-rules';
 
 /**
  * The moves a rider may make: every delivery move except assigning (staff
@@ -73,6 +74,50 @@ export const RIDER_LOCATION_INTERVAL_MS = 15_000;
 
 /** A fix less precise than this (metres) is not sent: it would mislead the guest. */
 export const RIDER_LOCATION_MAX_ACCURACY_M = 500;
+
+/**
+ * The guest's view of the rider's point is rounded to this many decimals
+ * (~110 m of latitude), never the rider's ~1 m fix (CX8 privacy follow-up):
+ * a tracker link can be forwarded, and a precise moving dot near the end of
+ * the trip shows the guest's door.
+ */
+export const RIDER_GUEST_DECIMALS = 3;
+
+/**
+ * Within this many metres of the drop point the guest's tracker stops getting
+ * the rider's point at all and says "Arriving" instead (CX8).
+ */
+export const RIDER_ARRIVING_M = 150;
+
+export type GuestRiderView =
+  | { readonly kind: 'point'; readonly lat: number; readonly lng: number }
+  | { readonly kind: 'arriving' };
+
+const roundTo = (v: number, decimals: number) => {
+  const f = 10 ** decimals;
+  return Math.round(v * f) / f;
+};
+
+/**
+ * What a guest may see of a fresh rider point: rounded to
+ * {@link RIDER_GUEST_DECIMALS}, or just "arriving" once the exact point is
+ * within {@link RIDER_ARRIVING_M} of the drop pin. The distance is measured
+ * on the exact points (server-side only); the guest never gets either.
+ */
+export function guestRiderView(
+  rider: { readonly lat: number; readonly lng: number },
+  drop: { readonly lat: number; readonly lng: number } | null | undefined,
+): GuestRiderView {
+  if (drop && Number.isFinite(drop.lat) && Number.isFinite(drop.lng)) {
+    const metres = haversineKm([rider.lat, rider.lng], [drop.lat, drop.lng]) * 1000;
+    if (metres < RIDER_ARRIVING_M) return { kind: 'arriving' };
+  }
+  return {
+    kind: 'point',
+    lat: roundTo(rider.lat, RIDER_GUEST_DECIMALS),
+    lng: roundTo(rider.lng, RIDER_GUEST_DECIMALS),
+  };
+}
 
 /** Why a rider couldn't deliver (the staff board shows the words). */
 export const RIDER_FAIL_REASONS = ['unreachable', 'wrong_address', 'refused', 'closed', 'other'] as const;
