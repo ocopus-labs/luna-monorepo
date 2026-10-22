@@ -115,6 +115,8 @@ export const handle: Handle = async ({ event, resolve }) => {
     routeId === '/(store)/t/[code]' ||
     // CX7: the rider link's token is a bearer secret (`/r/<token>`, `/rider/<token>`).
     routeId === '/(store)/rider/[token]' ||
+    // CX12: the booking tracker's token is a bearer secret (`/b/<token>`, `/booking/<token>`).
+    routeId === '/(store)/booking/[token]' ||
     path.startsWith('/unsubscribe/') ||
     // The emailed data-export link (its token is in the fragment, but the
     // page still sends no referrer and isn't indexed).

@@ -143,7 +143,10 @@
                 <p class="mt-1 text-sm leading-6 break-words whitespace-pre-line">{r.reply}</p>
               </div>
             {/if}
-            {#if r.orderNumber}
+            {#if r.visit === 'booking'}
+              <!-- CX12: a review of an online table booking (no order behind it). -->
+              <p class="mt-2 text-[0.8125rem] text-muted-foreground" data-testid="my-review-booking">{m.store_acct_reviews_booking()}</p>
+            {:else if r.orderNumber}
               <p class="mt-2 text-[0.8125rem] text-muted-foreground">{m.store_acct_reviews_order({ number: r.orderNumber })}</p>
             {/if}
             {#if r.canEdit}

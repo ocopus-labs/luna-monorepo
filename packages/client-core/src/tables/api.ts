@@ -490,6 +490,8 @@ export interface ReservationFilters {
   readonly search: string | null;
   readonly limit: number;
   readonly offset: number;
+  /** CX12: only bookings from this source (`online` = the online request queue). */
+  readonly source?: 'manual' | 'phone' | 'online' | null;
 }
 
 export function prevDateKey(key: string): string {
@@ -508,6 +510,7 @@ export function reservationQuery(f: ReservationFilters, today: string): Record<s
     if (TABLES_API.reservationSort) q.sort = 'desc';
   }
   if (f.status) q.status = f.status;
+  if (f.source) q.source = f.source;
   if (f.search && TABLES_API.reservationSearch) q.search = f.search;
   if (f.preset !== 'past' && TABLES_API.reservationSort) q.sort = 'asc';
   return q;

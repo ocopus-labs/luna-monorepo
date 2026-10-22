@@ -52,6 +52,8 @@ export function businessPaths(slug: string) {
     account: storePath(`${base}/account`),
     /** Public visit reviews (CX9); 404 unless the owner shows them. */
     reviews: storePath(`${base}/reviews`),
+    /** Book a table (CX12); a calm "not taking bookings" page when it's off. */
+    book: storePath(`${base}/book`),
     item: (id: string) => storePath(`${base}/i/${encodeURIComponent(id)}`),
   };
 }

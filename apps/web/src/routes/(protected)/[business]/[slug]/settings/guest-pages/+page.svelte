@@ -10,8 +10,10 @@
     fetchCatalogItem,
     fetchCatalogCategories,
     fetchCatalogItems,
+    fetchOnlineBookingSettings,
     fetchOnlineStore,
     fetchStorefrontSettings,
+    onlineBookingKeys,
     parseGuestWeekHours,
     saveLogo,
     saveStorefrontSettings,
@@ -141,6 +143,15 @@
     queryFn: () => fetchOnlineStore(ws.client, ws.businessId),
     enabled: access.read,
   }));
+  // CX12: "Book a table" on the home only while online bookings are on.
+  const bookingQuery = createQuery(() => ({
+    queryKey: onlineBookingKeys.settings(ws.businessId),
+    queryFn: () => fetchOnlineBookingSettings(ws.client, ws.businessId),
+    enabled: access.read && ws.access.sections['online-bookings'].read,
+  }));
+  const bookingsOn = $derived(
+    ws.access.sections['online-bookings'].read && (bookingQuery.data?.settings.enabled ?? false),
+  );
   let dishQuery = $state('');
   const searched = createQuery(() => ({
     queryKey: catalogKeys.items(ws.businessId, { limit: 50, offset: 0, q: dishQuery }),
@@ -330,20 +341,23 @@
             : m.settings_guest_home_landing_order_hint(),
     })),
   );
-  /** The actions the home shows today; book joins with online bookings (CX12). */
-  const HOME_ACTION_ROWS: readonly StorefrontHomeAction[] = ['order', 'menu', 'reviews', 'call', 'directions'];
+  /** The home's actions, in page order (book: online table bookings, CX12). */
+  const HOME_ACTION_ROWS: readonly StorefrontHomeAction[] = ['order', 'menu', 'book', 'reviews', 'call', 'directions'];
   const homeActionLabel = (a: StorefrontHomeAction) =>
     a === 'order'
       ? m.settings_guest_home_action_order()
       : a === 'menu'
         ? m.settings_guest_home_action_menu()
-        : a === 'reviews'
+        : a === 'book'
+          ? m.settings_guest_home_action_book()
+          : a === 'reviews'
           ? m.settings_guest_home_action_reviews()
           : a === 'call'
             ? m.settings_guest_home_action_call()
             : m.settings_guest_home_action_directions();
   const homeActionHint = (a: StorefrontHomeAction): string | null => {
     if (a === 'order' && onlineStoreQuery.data && !onlineStoreQuery.data.enabled) return m.settings_guest_home_needs_ordering();
+    if (a === 'book' && !bookingsOn) return m.settings_guest_home_needs_bookings();
     if (a === 'reviews' && !form.draft?.reviews.public) return m.settings_guest_home_needs_reviews();
     if (a === 'call' && !sources?.contact.phone) return m.settings_guest_home_needs_phone();
     if (a === 'directions' && !sources?.address && !sources?.hasMapPin) return m.settings_guest_home_needs_address();
@@ -518,13 +532,13 @@
   const forcedMode = $derived(
     form.draft && form.draft.mode !== 'auto' ? form.draft.mode : null,
   );
-  /** The home's actions guests would get for this draft (CX2; reviews CX9; bookings come later). */
+  /** The home's actions guests would get for this draft (CX2; reviews CX9; bookings CX12). */
   function homeActionsOf(d: GuestDraft): StorefrontHomeAction[] {
     return resolveHomeActions(
       { landing: d.home.landing, hidden: d.home.hidden },
       {
         ordering: onlineStoreQuery.data?.enabled ?? true,
-        onlineBookings: false,
+        onlineBookings: bookingsOn,
         publicReviews: d.reviews.public,
         phone: d.contact.phone && !!sources?.contact.phone,
         location: (d.contact.address && !!sources?.address) || (d.contact.map && !!sources?.hasMapPin),

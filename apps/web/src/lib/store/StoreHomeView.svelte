@@ -47,6 +47,8 @@
     menuHref: string;
     /** `/<slug>/reviews` (CX9); the action and the rating line link there. */
     reviewsHref?: string;
+    /** `/<slug>/book` (CX12): "Book a table" when online bookings are on. */
+    bookHref?: string;
     /** The rating line ("4.6 · 132 verified visits"), public reviews only. */
     rating?: { readonly average: number | null; readonly count: number } | null;
     /** The owner's featured dishes (or suggestions) on sale now; empty hides the row. */
@@ -74,6 +76,7 @@
     orderHref,
     menuHref,
     reviewsHref = '#',
+    bookHref = '#',
     rating = null,
     featured = [],
     featuredTitle,
@@ -214,6 +217,27 @@
               data-testid="home-menu"
             >
               <span class="text-base font-semibold">{m.store_home_menu()}</span>
+              <Icon name="arrow-right" size={20} />
+            </Button>
+          {/if}
+          {#if can.has('book')}
+            <!-- CX12: online table bookings (request or instant, per the owner). -->
+            <Button
+              href={bookHref}
+              size="touch"
+              variant={can.has('order') || can.has('menu') ? 'outline' : 'primary'}
+              class={cn(
+                'h-auto min-h-14 w-full justify-between gap-4 rounded-full px-6 py-3',
+                !can.has('order') &&
+                  !can.has('menu') &&
+                  'bg-foreground text-background hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90',
+              )}
+              data-testid="home-book"
+            >
+              <span class="flex items-center gap-3 text-base font-semibold">
+                <Icon name="reservations" size={20} />
+                {m.store_home_book()}
+              </span>
               <Icon name="arrow-right" size={20} />
             </Button>
           {/if}

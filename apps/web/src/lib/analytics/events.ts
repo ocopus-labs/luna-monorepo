@@ -17,6 +17,7 @@ const AREAS: Readonly<Record<string, SettingsArea>> = {
   'guest-pages': 'guest_pages',
   'online-ordering': 'online_ordering',
   delivery: 'online_ordering',
+  'online-bookings': 'online_ordering',
   'online-apps': 'online_ordering',
   'kitchen-stations': 'kitchen',
   'order-board': 'kitchen',

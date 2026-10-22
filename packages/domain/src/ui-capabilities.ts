@@ -184,6 +184,8 @@ export const UI_CAPABILITIES = {
   'reservations.list': op('reservations', 'GET', RES),
   'reservations.create': op('reservations', 'POST', RES),
   'reservations.remove': op('reservations/:id', 'DELETE', RES),
+  /** CX12: turn down a booking request (STAFF+; reject as spam is MANAGER+ in the service). */
+  'reservations.reject': op('reservations/:id/reject', 'POST', RES),
   'waitlist.list': op('waitlist/active', 'GET', RES),
   'waitlist.create': op('waitlist', 'POST', RES),
 
@@ -355,6 +357,9 @@ export const UI_CAPABILITIES = {
   // Settings › Online store › Delivery (CX6): the same route, with `delivery` on.
   'settings.delivery.read': op('online-ordering/settings', 'GET', DLV),
   'settings.delivery.write': op('online-ordering/settings', 'PUT', DLV),
+  // Settings › Online bookings (CX12): owners and managers, `reservations` on.
+  'settings.onlineBooking.read': op('online-booking/settings', 'GET', ['reservations']),
+  'settings.onlineBooking.write': op('online-booking/settings', 'PUT', ['reservations']),
   // Settings › Guest pages (GC1): owners and managers (STOREFRONT_EDITOR_ROLES).
   'settings.storefront.read': op('storefront/settings'),
   'settings.storefront.write': op('storefront/settings', 'PUT'),

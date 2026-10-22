@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    formatDayKey,
     removeReviewReply,
     replyToReview,
     toPresentedError,
@@ -116,8 +117,20 @@
     </p>
   {/if}
 
-  <!-- A review of an online booking (CX11) has no order to link; CX12 labels it. -->
-  {#if row.orderId && row.orderNumber && row.orderType}
+  <!-- A review of an online booking (CX11) has no order: CX12 names the booking, linking to Reservations. -->
+  {#if row.booking}
+    <a
+      href="{tenant}/tables/reservations?date={row.booking.date}"
+      class="inline-flex min-h-11 items-center self-start text-[0.8125rem] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+      data-testid="review-booking-ref"
+    >
+      {m.reviews_booking({
+        day: formatDayKey(row.booking.date),
+        time: row.booking.time,
+        count: row.booking.partySize,
+      })}
+    </a>
+  {:else if row.orderId && row.orderNumber && row.orderType}
     <a
       href="{tenant}/orders/{row.orderId}"
       class="inline-flex min-h-11 items-center self-start text-[0.8125rem] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"

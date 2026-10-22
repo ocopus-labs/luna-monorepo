@@ -59,6 +59,7 @@ interface Biz {
   settings?: Record<string, unknown>;
   contact?: Record<string, unknown>;
   address?: Record<string, unknown>;
+  features?: string[];
 }
 
 function business(b: Biz = {}) {
@@ -73,7 +74,7 @@ function business(b: Biz = {}) {
     settings: b.settings ?? {},
     currency: 'INR',
     timezone: 'Asia/Kolkata',
-    enabledFeatures: ['online-ordering'],
+    enabledFeatures: b.features ?? ['online-ordering'],
     address: b.address ?? {
       street: '12 MG Road',
       city: 'Pune',
@@ -417,5 +418,49 @@ describe('GuestStorefrontController throttles (GUEST_THROTTLE)', () => {
         headers: { 'x-device-id': 'd'.repeat(20) },
       }),
     ).resolves.toBe(`1.2.3.4|slug:apla-adda|guest:${'d'.repeat(20)}`);
+  });
+});
+
+describe('GuestStorefrontService.home: "Book a table" (CX12)', () => {
+  const bookingOn = { onlineBooking: { enabled: true } };
+
+  it('offered when the reservations feature and Settings › Online bookings are both on', async () => {
+    const { service, prisma } = setup({
+      settings: { ...orderingOn, ...bookingOn },
+      features: ['online-ordering', 'reservations'],
+    });
+    const res = await service.home('apla-adda', NOW);
+    expect(res.home.actions).toEqual(['order', 'menu', 'book', 'directions']);
+    // Still one query keyed on the slug: the feature list rides the same row.
+    const select = prisma.restaurant.findUnique.mock.calls[0][0].select;
+    expect(select.enabledFeatures).toBe(true);
+  });
+
+  it('not offered with the setting on but the reservations feature off', async () => {
+    const { service } = setup({ settings: { ...orderingOn, ...bookingOn } });
+    const res = await service.home('apla-adda', NOW);
+    expect(res.home.actions).not.toContain('book');
+  });
+
+  it('not offered with the feature on but online bookings off (the default)', async () => {
+    const { service } = setup({
+      settings: orderingOn,
+      features: ['online-ordering', 'reservations'],
+    });
+    const res = await service.home('apla-adda', NOW);
+    expect(res.home.actions).not.toContain('book');
+  });
+
+  it('the owner can hide it like any other action', async () => {
+    const { service } = setup({
+      settings: {
+        ...orderingOn,
+        ...bookingOn,
+        storefront: { home: { hidden: ['book'] } },
+      },
+      features: ['online-ordering', 'reservations'],
+    });
+    const res = await service.home('apla-adda', NOW);
+    expect(res.home.actions).not.toContain('book');
   });
 });

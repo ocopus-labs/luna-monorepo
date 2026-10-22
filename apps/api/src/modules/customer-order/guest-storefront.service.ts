@@ -4,6 +4,7 @@ import {
   resolveBusinessPalette,
   resolveHomeActions,
   resolveHomeLanding,
+  resolveOnlineBookingSettings,
   resolveStorefrontSettings,
 } from '@ocopus/domain';
 import { assertBusinessPubliclyUsable } from 'src/lib/common';
@@ -61,6 +62,7 @@ export class GuestStorefrontService {
         timezone: true,
         address: true,
         contact: true,
+        enabledFeatures: true,
       },
     });
     assertBusinessPubliclyUsable(restaurant?.status);
@@ -110,8 +112,11 @@ export class GuestStorefrontService {
         landing: resolveHomeLanding(section.home.landing, ordering),
         actions: resolveHomeActions(section.home, {
           ordering,
-          // Online table bookings arrive with CX11.
-          onlineBookings: false,
+          // CX12: the same rule the booking page answers by (CX11): the
+          // `reservations` feature on and Settings › Online bookings on.
+          onlineBookings:
+            (restaurant.enabledFeatures ?? []).includes('reservations') &&
+            resolveOnlineBookingSettings(settings.onlineBooking).enabled,
           publicReviews: section.reviews.public,
           phone: !!storefront.contact.phone,
           location: !!(storefront.contact.address || storefront.contact.map),

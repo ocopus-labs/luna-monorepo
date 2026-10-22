@@ -19,6 +19,7 @@ export type SettingsSectionId =
   | 'tax'
   | 'online-ordering'
   | 'delivery'
+  | 'online-bookings'
   | 'guest-pages'
   | 'online-apps'
   | 'kitchen-stations'
@@ -229,6 +230,17 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         icon: 'delivery',
         get description() {
           return m.settings_rail_delivery_desc();
+        },
+      },
+      {
+        id: 'online-bookings',
+        get label() {
+          return m.settings_rail_online_bookings();
+        },
+        path: '/online-bookings',
+        icon: 'reservations',
+        get description() {
+          return m.settings_rail_online_bookings_desc();
         },
       },
       {

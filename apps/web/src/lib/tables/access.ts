@@ -36,6 +36,10 @@ export interface TablesAccess {
     readonly reason: CapabilityReason | null;
     readonly write: boolean;
     readonly remove: boolean;
+    /** CX12: turn down an online booking request (STAFF+). */
+    readonly reject: boolean;
+    /** CX12: reject as spam (MANAGER+; blocks the phone and device here for 30 days). */
+    readonly rejectSpam: boolean;
   };
   readonly waitlist: {
     readonly read: boolean;
