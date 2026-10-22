@@ -57,6 +57,10 @@
   const now = useNow(30_000);
   const desk = useMedia('(min-width: 1024px)');
   const refresh = () => refreshWaitlist(queryClient, t.businessId);
+  /** Dial a guest (MANAGER+ only get a full number to call, CX13). */
+  const call = (phone: string) => {
+    window.location.href = `tel:${phone.replace(/[^+\d]/g, '')}`;
+  };
 
   const queue = createQuery(() => waitlistQuery(w));
   const tables = createQuery(() => ({ ...tablesQuery(w), enabled: a.read && a.waitlist.write }));
@@ -387,7 +391,10 @@
                       : m.tables_wait_no_quote()}</span
                   >
                 {/if}
-                {#if e.phone}<span class="text-muted-foreground">· {e.phone}</span>{/if}
+                {#if e.phone || e.phoneMasked}<span
+                    class="text-muted-foreground"
+                    data-testid="wait-phone">· {e.phone ?? e.phoneMasked}</span
+                  >{/if}
                 {#if e.notes}<span class="truncate text-muted-foreground">· “{e.notes}”</span>{/if}
               </span>
             </span>
@@ -426,6 +433,14 @@
                     {/snippet}
                   </DropdownMenu.Trigger>
                   <DropdownMenu.Content align="end">
+                    {#if e.phone}
+                      <!-- CX13 follow-up: the full number (and the call) is MANAGER+ only. -->
+                      <DropdownMenu.Item onSelect={() => call(e.phone!)} data-testid="wait-call"
+                        ><Icon name="phone" size={16} />
+                        {m.tables_res_call({ name: e.name })}</DropdownMenu.Item
+                      >
+                      <DropdownMenu.Separator />
+                    {/if}
                     {#if e.trackingToken}
                       <DropdownMenu.Item onSelect={() => copyLink(e)}
                         ><Icon name="link" size={16} />

@@ -6,6 +6,11 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { OrderStatusChangedEvent } from 'src/lib/events/order.events';
 import { NotificationService } from './notification.service';
 import {
+  SmsComposerRegistry,
+  type SmsComposeResult,
+  type SmsJobData,
+} from './sms-job';
+import {
   guestOrigin,
   primaryFrontendUrl,
   normalizePhone,
@@ -30,7 +35,10 @@ export class OrderNotificationListener {
   constructor(
     private readonly notifications: NotificationService,
     @Optional() private readonly prisma?: PrismaService,
-  ) {}
+    @Optional() smsComposers?: SmsComposerRegistry,
+  ) {
+    smsComposers?.register(['order_status'], (job) => this.composeSms(job));
+  }
 
   /** The business settings blob (guest languages), tenant-scoped; {} on failure. */
   private async storefrontSettings(businessId: string): Promise<unknown> {
@@ -71,13 +79,19 @@ export class OrderNotificationListener {
     }
   }
 
+  /**
+   * Queue the text for a status. The job carries the order id and the
+   * status only: the number, the words and the tracker link (a bearer
+   * credential) are rebuilt by {@link composeSms} when it is sent. The
+   * history row keeps the words with `[tracking link]` in place of the URL.
+   */
   @OnEvent('order.status_changed')
   async handleStatusChanged(event: OrderStatusChangedEvent) {
     try {
       const order = event.order as OrderLike | undefined;
       if (!order || order.orderChannel !== 'online') return;
 
-      // Sealed at rest (compliance PR-2): opened only to send.
+      // Sealed at rest (compliance PR-2): opened only to decide and mask.
       const info = openContact(order.customerInfo) as CustomerInfo;
       const phone = toSendablePhone(info.phone);
       if (!phone) return;
@@ -88,20 +102,24 @@ export class OrderNotificationListener {
         info.locale,
         await this.storefrontSettings(event.businessId),
       );
-      const message = buildMessage(
+      const logBody = buildMessage(
         event.newStatus,
         {
           orderNumber: order.orderNumber,
           orderType: order.orderType,
-          reason: order.cancelReason,
-          trackUrl: trackUrl(info.trackingToken),
+          trackUrl: trackUrl(info.trackingToken) ? TRACK_LINK_PLACEHOLDER : '',
         },
         locale,
       );
-      if (!message) return; // status the customer doesn't need an SMS for
+      if (!logBody) return; // status the customer doesn't need an SMS for
       if (!(await this.smsAllowed(info.endCustomerId))) return;
 
-      await this.notifications.sendSms(event.businessId, phone, message);
+      await this.notifications.queueSms(event.businessId, {
+        recipient: phone,
+        logBody,
+        template: 'order_status',
+        refs: { orderId: event.orderId, status: event.newStatus },
+      });
       this.logger.log(
         `Order SMS queued for #${order.orderNumber} → ${event.newStatus}`,
       );
@@ -110,13 +128,53 @@ export class OrderNotificationListener {
       this.logger.warn(`Order status SMS failed: ${String(err)}`);
     }
   }
+
+  /**
+   * Send time: re-read the order (tenant-scoped), open its contact and build
+   * the text and tracker link for the job's status. A guest who turned
+   * order texts off since it was queued gets nothing.
+   */
+  async composeSms(job: SmsJobData): Promise<SmsComposeResult> {
+    const { orderId, status } = job.refs;
+    if (!this.prisma || !orderId || !status) return { skip: 'bad-job' };
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, restaurantId: job.restaurantId },
+      select: {
+        orderNumber: true,
+        orderChannel: true,
+        orderType: true,
+        customerInfo: true,
+      },
+    });
+    if (!order || order.orderChannel !== 'online') return { skip: 'no-order' };
+    const info = openContact(order.customerInfo) as CustomerInfo;
+    const phone = toSendablePhone(info.phone);
+    if (!phone) return { skip: 'no-phone' };
+    if (!(await this.smsAllowed(info.endCustomerId))) return { skip: 'prefs' };
+    const locale = guestLocale(
+      info.locale,
+      await this.storefrontSettings(job.restaurantId),
+    );
+    const body = buildMessage(
+      status,
+      {
+        orderNumber: order.orderNumber,
+        orderType: order.orderType,
+        trackUrl: trackUrl(info.trackingToken),
+      },
+      locale,
+    );
+    return body ? { to: phone, body } : { skip: 'no-text' };
+  }
 }
+
+/** What the history row shows instead of the tracker URL. */
+export const TRACK_LINK_PLACEHOLDER = '[tracking link]';
 
 interface OrderLike {
   orderNumber: string;
   orderChannel?: string | null;
   orderType?: string | null;
-  cancelReason?: string | null;
   customerInfo?: unknown;
 }
 

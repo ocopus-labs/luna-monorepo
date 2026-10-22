@@ -109,7 +109,7 @@ describe('OrderNotificationListener picks the guest language', () => {
       restaurant: { findUnique: jest.fn().mockResolvedValue({ settings }) },
     };
     const listener = new OrderNotificationListener(
-      { sendSms } as unknown as NotificationService,
+      { queueSms: sendSms } as unknown as NotificationService,
       prisma as never,
     );
     return { listener, sendSms, prisma };
@@ -132,7 +132,7 @@ describe('OrderNotificationListener picks the guest language', () => {
   it('the checkout language when the business offers it', async () => {
     const { listener, sendSms, prisma } = listenerWith(offered);
     await listener.handleStatusChanged(event({ locale: 'mr' }));
-    expect(sendSms.mock.calls[0][2]).toContain('पिकअपसाठी तयार');
+    expect(sendSms.mock.calls[0][1].logBody).toContain('पिकअपसाठी तयार');
     // Tenant-scoped read of the business only.
     expect(prisma.restaurant.findUnique).toHaveBeenCalledWith({
       where: { id: 'biz-1' },
@@ -143,7 +143,7 @@ describe('OrderNotificationListener picks the guest language', () => {
   it('the business guest default when the order has no language', async () => {
     const { listener, sendSms } = listenerWith(offered);
     await listener.handleStatusChanged(event({}));
-    expect(sendSms.mock.calls[0][2]).toContain('पिकअप के लिए तैयार');
+    expect(sendSms.mock.calls[0][1].logBody).toContain('पिकअप के लिए तैयार');
   });
 
   it('English when the business no longer offers that language', async () => {
@@ -151,6 +151,6 @@ describe('OrderNotificationListener picks the guest language', () => {
       storefront: { languages: { offered: ['en'], default: 'en' } },
     });
     await listener.handleStatusChanged(event({ locale: 'mr' }));
-    expect(sendSms.mock.calls[0][2]).toMatch(/ready for pickup/);
+    expect(sendSms.mock.calls[0][1].logBody).toMatch(/ready for pickup/);
   });
 });

@@ -27,9 +27,24 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { MaintenanceService } from 'src/modules/maintenance/maintenance.service';
 import {
+  presentWaitlistsContact,
+  seesFullGuestContact,
+} from 'src/lib/tables/reservation-contact';
+import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import {
   maintenanceSocketMiddleware,
   type MaintenanceSessionResolver,
 } from 'src/lib/common/guards/maintenance.guard';
+
+/**
+ * The two rooms a business's queue goes to (CX follow-up to CX13): MANAGER+
+ * sockets join the contact room and get full phones; STAFF (and any other
+ * role) join the masked room and get `•••• 3210` only. A socket is in one
+ * of them, decided from its membership role on every `join:business`.
+ */
+export function waitlistRoom(businessId: string, fullContact: boolean): string {
+  return `business:${businessId}:${fullContact ? 'contact' : 'masked'}`;
+}
 
 const wsError = (code: string, message: string) => ({
   event: 'error' as const,
@@ -38,7 +53,8 @@ const wsError = (code: string, message: string) => ({
 
 /**
  * Staff-only waitlist stream: `waitlist:updated` carries guest names and
- * phone numbers, so there is no anonymous use. Connections without a staff
+ * phone numbers (full for MANAGER+, last four digits for STAFF, see
+ * {@link waitlistRoom}), so there is no anonymous use. Connections without a staff
  * session are disconnected, and `join:business` requires active membership of
  * that business (BusinessUser, or the franchise fallback). The public
  * `/waitlist/track/<token>` page polls HTTP and never connects here.
@@ -153,7 +169,10 @@ export class WaitlistGateway
       );
     }
 
-    await client.join(`business:${businessId}`);
+    const full = seesFullGuestContact(membership.role);
+    // A role change since an earlier join moves the socket between rooms.
+    await client.leave(waitlistRoom(businessId, !full));
+    await client.join(waitlistRoom(businessId, full));
     this.logger.debug(
       `Client ${client.id} joined business room: ${businessId}`,
     );
@@ -168,13 +187,26 @@ export class WaitlistGateway
     if (typeof businessId !== 'string' || businessId.trim() === '') {
       return wsError('INVALID_BUSINESS_ID', 'A business id is required.');
     }
-    await client.leave(`business:${businessId}`);
+    await client.leave(waitlistRoom(businessId, true));
+    await client.leave(waitlistRoom(businessId, false));
     this.logger.debug(`Client ${client.id} left business room: ${businessId}`);
     return { event: 'left', data: { businessId } };
   }
 
-  emitQueueUpdate(businessId: string, queue: any[]) {
-    this.server.to(`business:${businessId}`).emit('waitlist:updated', queue);
+  /** `queue` is decrypted; each room gets it as its role may read it. */
+  emitQueueUpdate(businessId: string, queue: readonly unknown[]) {
+    this.server
+      .to(waitlistRoom(businessId, true))
+      .emit(
+        'waitlist:updated',
+        presentWaitlistsContact(queue, USER_ROLES.MANAGER),
+      );
+    this.server
+      .to(waitlistRoom(businessId, false))
+      .emit(
+        'waitlist:updated',
+        presentWaitlistsContact(queue, USER_ROLES.STAFF),
+      );
     this.logger.log(
       `Emitted waitlist:updated for business ${businessId} (${queue.length} entries)`,
     );

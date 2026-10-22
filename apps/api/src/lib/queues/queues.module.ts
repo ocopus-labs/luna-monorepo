@@ -27,6 +27,8 @@ import { LoyaltyModule } from 'src/modules/loyalty/loyalty.module';
 import { TwilioSmsProvider } from 'src/modules/notification/providers/twilio-sms.provider';
 import { FirebasePushProvider } from 'src/modules/notification/providers/firebase-push.provider';
 import { NotificationConfigService } from 'src/modules/notification/config/notification.config';
+// The SMS worker rebuilds texts with the composers registered there.
+import { NotificationModule } from 'src/modules/notification/notification.module';
 
 @Module({
   imports: [
@@ -66,8 +68,10 @@ import { NotificationConfigService } from 'src/modules/notification/config/notif
         defaultJobOptions: {
           attempts: 3,
           backoff: { type: 'exponential', delay: 5000 },
-          removeOnComplete: 100,
-          removeOnFail: 500,
+          // Jobs carry ids only now, but ones queued before that held the
+          // number and the words: kept by age too, so they don't linger.
+          removeOnComplete: { age: 24 * 3600, count: 100 },
+          removeOnFail: { age: 7 * 24 * 3600, count: 500 },
         },
       },
       {
@@ -104,6 +108,7 @@ import { NotificationConfigService } from 'src/modules/notification/config/notif
     MailModule,
     SubscriptionModule,
     LoyaltyModule,
+    NotificationModule,
   ],
   providers: [
     EmailProcessor,

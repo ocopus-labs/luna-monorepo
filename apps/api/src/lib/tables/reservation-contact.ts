@@ -55,3 +55,32 @@ export function presentReservationsContact<T>(
 ): T[] {
   return reservations.map((r) => presentReservationContact(r, role));
 }
+
+/**
+ * A waitlist entry (already decrypted) under the same rule: every caller
+ * gets `customerPhoneMasked` (`•••• 3210`, '' without a phone); only
+ * {@link seesFullGuestContact} roles keep `customerPhone`, everyone else gets
+ * it as null. Waitlist entries carry no email. Apply on every staff exit:
+ * the HTTP routes, the `/waitlist` socket room and the assistant's tools.
+ */
+export function presentWaitlistContact<T>(
+  entry: T,
+  role: string | null | undefined,
+): T {
+  if (!entry || typeof entry !== 'object') return entry;
+  const e = entry as Record<string, unknown>;
+  const phone = e.customerPhone;
+  return {
+    ...e,
+    customerPhone: seesFullGuestContact(role) ? (phone ?? null) : null,
+    customerPhoneMasked: maskPhoneLast4(lastFour(phone)),
+  } as T;
+}
+
+/** {@link presentWaitlistContact} over a list. */
+export function presentWaitlistsContact<T>(
+  entries: readonly T[],
+  role: string | null | undefined,
+): T[] {
+  return entries.map((e) => presentWaitlistContact(e, role));
+}

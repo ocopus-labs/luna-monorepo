@@ -129,8 +129,21 @@ describe('WaitlistGateway', () => {
     const client = makeClient();
     await gateway.handleConnection(asSocket(client));
     const res = await gateway.handleJoinBusiness(asSocket(client), 'biz-1');
-    expect(client.join).toHaveBeenCalledWith('business:biz-1');
+    expect(client.join).toHaveBeenCalledWith('business:biz-1:contact');
+    expect(client.leave).toHaveBeenCalledWith('business:biz-1:masked');
     expect(res).toEqual({ event: 'joined', data: { businessId: 'biz-1' } });
+  });
+
+  it('puts a STAFF socket in the masked room (CX13 follow-up)', async () => {
+    const { gateway } = makeGateway({
+      user: { id: 'u1' },
+      businessUser: { id: 'bu1', role: 'staff', permissions: [] },
+    });
+    const client = makeClient();
+    await gateway.handleJoinBusiness(asSocket(client), 'biz-1');
+    expect(client.join).toHaveBeenCalledWith('business:biz-1:masked');
+    expect(client.join).not.toHaveBeenCalledWith('business:biz-1:contact');
+    expect(client.leave).toHaveBeenCalledWith('business:biz-1:contact');
   });
 
   it.each([
@@ -160,7 +173,48 @@ describe('WaitlistGateway', () => {
     expect(prisma.franchiseUser.findFirst).toHaveBeenCalledWith({
       where: { userId: 'u1', franchiseId: 'fr-1', status: 'active' },
     });
-    expect(client.join).toHaveBeenCalledWith('business:biz-1');
+    expect(client.join).toHaveBeenCalledWith('business:biz-1:contact');
     expect(res).toEqual({ event: 'joined', data: { businessId: 'biz-1' } });
+  });
+
+  it('sends the full phone to the contact room and last four to the masked room', () => {
+    const { gateway } = makeGateway();
+    const emits: Record<string, unknown> = {};
+    gateway.server = {
+      to: (room: string) => ({
+        emit: (_event: string, payload: unknown) => {
+          emits[room] = payload;
+        },
+      }),
+    } as unknown as WaitlistGateway['server'];
+    gateway.emitQueueUpdate('biz-1', [
+      { id: 'w1', customerName: 'Asha', customerPhone: '+919876543210' },
+      { id: 'w2', customerName: 'Ravi', customerPhone: null },
+    ]);
+    expect(emits['business:biz-1:contact']).toEqual([
+      expect.objectContaining({
+        customerPhone: '+919876543210',
+        customerPhoneMasked: '•••• 3210',
+      }),
+      expect.objectContaining({ customerPhone: null, customerPhoneMasked: '' }),
+    ]);
+    expect(emits['business:biz-1:masked']).toEqual([
+      expect.objectContaining({
+        customerPhone: null,
+        customerPhoneMasked: '•••• 3210',
+      }),
+      expect.objectContaining({ customerPhone: null, customerPhoneMasked: '' }),
+    ]);
+    expect(JSON.stringify(emits['business:biz-1:masked'])).not.toContain(
+      '98765',
+    );
+  });
+
+  it('leaves both rooms on leave:business', async () => {
+    const { gateway } = makeGateway({ user: { id: 'u1' } });
+    const client = makeClient();
+    await gateway.handleLeaveBusiness(asSocket(client), 'biz-1');
+    expect(client.leave).toHaveBeenCalledWith('business:biz-1:contact');
+    expect(client.leave).toHaveBeenCalledWith('business:biz-1:masked');
   });
 });
