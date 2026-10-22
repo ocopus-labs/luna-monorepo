@@ -4,8 +4,10 @@
     assignDelivery,
     callNumber,
     fetchDeliveryDrivers,
+    formatMoney,
     phoneLastFour,
     reassignDelivery,
+    retryDelivery,
     type DeliveryBoardItem,
     type DeliveryDriver,
   } from '@ocopus/client-core';
@@ -35,7 +37,8 @@
   interface Props {
     open: boolean;
     item: DeliveryBoardItem | null;
-    mode: 'assign' | 'reassign';
+    /** `retry` (QA-5): send a failed delivery again. */
+    mode: 'assign' | 'reassign' | 'retry';
     w: DeliveryWorkspace;
     onDone: () => void;
   }
@@ -49,6 +52,8 @@
   let reason = $state('');
   let busy = $state(false);
   let failure = $state<string | null>(null);
+  /** QA-5: the guest chose to pay online and hasn't; the amount due when asking to switch to COD. */
+  let convertDue = $state<string | null>(null);
 
   async function load() {
     loading = true;
@@ -70,6 +75,7 @@
       chosen = '';
       reason = '';
       failure = null;
+      convertDue = null;
       void load();
     }
   });
@@ -84,29 +90,41 @@
     })),
   );
 
-  async function confirm() {
+  async function confirm(convertToCod = false) {
     if (!item || !chosen) return;
     busy = true;
     failure = null;
     const driver = drivers?.find((d) => d.id === chosen);
     try {
-      if (mode === 'assign') await assignDelivery(w.client, w.page.businessId, item.orderId, chosen);
-      else await reassignDelivery(w.client, w.page.businessId, item.id, chosen, reason);
+      if (mode === 'assign') {
+        await assignDelivery(w.client, w.page.businessId, item.orderId, chosen, { convertToCod });
+      } else if (mode === 'retry') {
+        await retryDelivery(w.client, w.page.businessId, item.id, chosen);
+      } else await reassignDelivery(w.client, w.page.businessId, item.id, chosen, reason);
       open = false;
+      const call = callNumber(item.order);
       toast.success(
         mode === 'assign'
-          ? m.dlv_assigned_toast({ name: driver?.name ?? '', call: callNumber(item.order) })
-          : m.dlv_reassigned_toast({ name: driver?.name ?? '', call: callNumber(item.order) }),
+          ? m.dlv_assigned_toast({ name: driver?.name ?? '', call })
+          : mode === 'retry'
+            ? m.dlv_retry_toast({ name: driver?.name ?? '', call })
+            : m.dlv_reassigned_toast({ name: driver?.name ?? '', call }),
       );
       onDone();
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'DRIVER_BUSY') {
+      if (e instanceof ApiError && e.code === 'DELIVERY_AWAITING_ONLINE_PAYMENT' && mode === 'assign') {
+        // An explicit choice, never automatic: ask before switching to COD.
+        const due = (e.details as { balanceDue?: unknown } | undefined)?.balanceDue;
+        convertDue = formatMoney(typeof due === 'string' ? due : item.order.balanceDue, w.page.currency);
+      } else if (e instanceof ApiError && e.code === 'DRIVER_BUSY') {
         failure = m.dlv_err_driver_busy();
         await load();
       } else if (
         e instanceof ApiError &&
         (e.code === 'DELIVERY_ALREADY_ASSIGNED' ||
           e.code === 'DELIVERY_NOT_REASSIGNABLE' ||
+          e.code === 'DELIVERY_NOT_FAILED' ||
+          e.code === 'DELIVERY_ORDER_NOT_ACCEPTED' ||
           e.code === 'DELIVERY_INVALID_TRANSITION')
       ) {
         open = false;
@@ -126,17 +144,32 @@
     <Dialog.Header>
       <Dialog.Title
         >{item
-          ? mode === 'assign'
-            ? m.dlv_assign_title({ call: callNumber(item.order) })
-            : m.dlv_reassign_title({ call: callNumber(item.order) })
+          ? convertDue
+            ? m.dlv_convert_cod_title()
+            : mode === 'assign'
+              ? m.dlv_assign_title({ call: callNumber(item.order) })
+              : mode === 'retry'
+                ? m.dlv_retry_title({ call: callNumber(item.order) })
+                : m.dlv_reassign_title({ call: callNumber(item.order) })
           : ''}</Dialog.Title
       >
       <Dialog.Description>
-        {mode === 'assign' ? m.dlv_assign_desc() : m.dlv_reassign_desc()}
+        {convertDue
+          ? m.dlv_convert_cod_body({ amount: convertDue })
+          : mode === 'assign'
+            ? m.dlv_assign_desc()
+            : mode === 'retry'
+              ? m.dlv_retry_desc()
+              : m.dlv_reassign_desc()}
       </Dialog.Description>
     </Dialog.Header>
 
     {#if failure}<Alert tone="destructive" role="alert">{failure}</Alert>{/if}
+    {#if convertDue}
+      <div data-testid="delivery-convert-cod">
+        <Alert tone="warning" role="none">{m.dlv_awaiting_online_payment_body()}</Alert>
+      </div>
+    {/if}
 
     {#if loading && !drivers}
       <div class="flex flex-col gap-2" aria-busy="true">
@@ -158,7 +191,7 @@
           >
         {/snippet}
       </EmptyState>
-    {:else if drivers}
+    {:else if drivers && !convertDue}
       <RadioGroup
         variant="card"
         {options}
@@ -177,9 +210,19 @@
 
     <Dialog.Footer>
       <Button variant="outline" onclick={() => (open = false)} disabled={busy}>{m.common_cancel()}</Button>
-      <Button onclick={confirm} loading={busy} disabled={!chosen || busy}
-        >{mode === 'assign' ? m.dlv_action_assign() : m.dlv_action_reassign()}</Button
-      >
+      {#if convertDue}
+        <Button onclick={() => confirm(true)} loading={busy} disabled={!chosen || busy}
+          >{m.dlv_convert_cod_confirm()}</Button
+        >
+      {:else}
+        <Button onclick={() => confirm()} loading={busy} disabled={!chosen || busy}
+          >{mode === 'assign'
+            ? m.dlv_action_assign()
+            : mode === 'retry'
+              ? m.dlv_action_send_again()
+              : m.dlv_action_reassign()}</Button
+        >
+      {/if}
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>

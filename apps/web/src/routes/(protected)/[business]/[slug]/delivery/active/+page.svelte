@@ -5,6 +5,7 @@
     dedupeByOrder,
     deliveryColumns,
     setDeliveryStatus,
+    switchDeliveryToPickup,
     type DeliveryBoardItem,
     type DeliveryStage,
   } from '@ocopus/client-core';
@@ -62,7 +63,17 @@
 
   const columns = $derived(board.data ? deliveryColumns(board.data) : null);
   const activeCount = $derived(
-    columns ? columns.pending.length + columns.assigned.length + columns.picked_up.length + columns.in_transit.length : 0,
+    columns
+      ? columns.needs_action.length +
+          columns.pending.length +
+          columns.assigned.length +
+          columns.picked_up.length +
+          columns.in_transit.length
+      : 0,
+  );
+  // QA-5: "Needs action" shows only while something waits for a decision.
+  const stages = $derived(
+    DELIVERY_STAGES.filter((s) => s !== 'needs_action' || (columns?.needs_action.length ?? 0) > 0),
   );
   const all = $derived(columns ? DELIVERY_STAGES.flatMap((s) => columns[s]) : []);
 
@@ -96,7 +107,7 @@
   // Phones: one stage at a time.
   let stage = $state<DeliveryStage>('pending');
   const stageOptions = $derived(
-    DELIVERY_STAGES.map((s) => ({ value: s, label: stageLabel(s), count: columns ? columns[s].length : null })),
+    stages.map((s) => ({ value: s, label: stageLabel(s), count: columns ? columns[s].length : null })),
   );
 
   // Writes.
@@ -153,9 +164,34 @@
     await move(item, confirmKind, confirmKind === 'failed' ? failReason : undefined);
   }
 
-  // Assign / Reassign (MANAGER+).
+  // QA-5: a failed delivery: the customer collects it (MANAGER+).
+  let pickupFor = $state<DeliveryBoardItem | null>(null);
+  let pickupOpen = $state(false);
+  function pickup(item: DeliveryBoardItem) {
+    pickupFor = item;
+    pickupOpen = true;
+  }
+  async function confirmPickup() {
+    const item = pickupFor;
+    if (!item) return;
+    pickupOpen = false;
+    busy = { ...busy, [item.id]: true };
+    try {
+      await switchDeliveryToPickup(w.client, p.businessId, item.id);
+      toast.success(m.dlv_pickup_toast({ call: callNumber(item.order) }));
+    } catch (e) {
+      toast.error(m.dlv_move_failed(), { description: deliveryWriteMessage(e) });
+    } finally {
+      const { [item.id]: _done, ...rest } = busy;
+      void _done;
+      busy = rest;
+      void refresh();
+    }
+  }
+
+  // Assign / Reassign / Send again (MANAGER+).
   let assignFor = $state<DeliveryBoardItem | null>(null);
-  let assignMode = $state<'assign' | 'reassign'>('assign');
+  let assignMode = $state<'assign' | 'reassign' | 'retry'>('assign');
   let assignOpen = $state(false);
   function assign(item: DeliveryBoardItem) {
     assignFor = item;
@@ -165,6 +201,11 @@
   function reassign(item: DeliveryBoardItem) {
     assignFor = item;
     assignMode = 'reassign';
+    assignOpen = true;
+  }
+  function retry(item: DeliveryBoardItem) {
+    assignFor = item;
+    assignMode = 'retry';
     assignOpen = true;
   }
 </script>
@@ -196,6 +237,8 @@
     onReassign={reassign}
     onAdvance={advance}
     onFail={fail}
+    onRetry={retry}
+    onPickup={pickup}
     onChanged={refresh}
   />
 {/snippet}
@@ -282,7 +325,7 @@
           class="grid min-w-0 flex-1 snap-x snap-mandatory auto-cols-[minmax(13rem,1fr)] grid-flow-col gap-4 overflow-x-auto pb-2"
           data-testid="delivery-columns"
         >
-          {#each DELIVERY_STAGES as s (s)}
+          {#each stages as s (s)}
             {@const list = columns[s]}
             <section class="flex min-w-0 snap-start flex-col gap-3" aria-labelledby="col-{s}" data-stage={s}>
               <h2 id="col-{s}" class="flex items-baseline gap-2 border-b pb-2 text-[0.9375rem] font-semibold text-foreground">
@@ -348,6 +391,14 @@
 {/if}
 
 <AssignDialog bind:open={assignOpen} item={assignFor} mode={assignMode} {w} onDone={refresh} />
+
+<ConfirmDialog
+  bind:open={pickupOpen}
+  title={pickupFor ? m.dlv_pickup_title({ call: callNumber(pickupFor.order) }) : ''}
+  description={m.dlv_pickup_body()}
+  confirmLabel={m.dlv_action_pickup()}
+  onConfirm={confirmPickup}
+/>
 
 <ConfirmDialog
   bind:open={confirmOpen}

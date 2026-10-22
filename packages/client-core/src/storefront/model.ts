@@ -799,6 +799,10 @@ export interface TrackedOrder {
   /** Table QR, once accepted, with the business's UPI set up (WEB-QR-02). */
   readonly canPayUpi: boolean;
   readonly canSelfReport: boolean;
+  /** QA-5: "Pay the rider ₹X" on a cash-on-delivery order until it is delivered. */
+  readonly payRider: boolean;
+  /** QA-5: after a failed delivery, `pickup` (collect it), else null (the restaurant decides). */
+  readonly deliveryResolution: string | null;
   readonly expired: boolean;
   readonly expiresAt: string | null;
   readonly isTerminal: boolean;
@@ -896,6 +900,8 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
     canPayOnline: bool(o.canPayOnline),
     canPayUpi: bool(o.canPayUpi),
     canSelfReport: bool(o.canSelfReport),
+    payRider: bool(o.payRider),
+    deliveryResolution: typeof o.deliveryResolution === 'string' && o.deliveryResolution ? o.deliveryResolution : null,
     expired: bool(o.expired),
     expiresAt: strOrNull(o.expiresAt),
     isTerminal: bool(o.isTerminal),

@@ -1,5 +1,5 @@
 import { ApiError, unwrap } from '@ocopus/contract';
-import type { RiderFailReason, RiderTargetStatus } from '@ocopus/domain/browser';
+import type { RiderCollectMethod, RiderFailReason, RiderTargetStatus } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 import {
   STORAGE_KEYS,
@@ -119,10 +119,35 @@ export async function fetchRiderJob(c: PolicyClient, token: string): Promise<Rid
   return parseRiderJob(await unwrap(c.api.GET('/api/v1/public/rider/{token}', { params: tokenPath(token) })));
 }
 
+/**
+ * QA-5: "Collected ₹X — Cash / UPI", sent with Delivered. The key is minted
+ * once when the rider confirms and kept in the queue, so a resend after a
+ * lost answer replays the same payment on the server.
+ */
+export interface RiderCollected {
+  readonly method: RiderCollectMethod;
+  /** Decimal string, 2 dp (pre-filled with the balance due). */
+  readonly amount: string;
+  readonly idempotencyKey: string;
+}
+
 export interface RiderMove {
   readonly status: RiderTargetStatus;
   readonly reason?: RiderFailReason;
   readonly note?: string;
+  readonly collected?: RiderCollected;
+}
+
+const COLLECT_METHODS = new Set(['cash', 'upi']);
+function collectedOf(v: unknown): RiderCollected | null {
+  const c = v ? obj(v) : null;
+  if (!c || !COLLECT_METHODS.has(str(c.method)) || !str(c.amount) || !str(c.idempotencyKey)) return null;
+  return { method: str(c.method) as RiderCollectMethod, amount: str(c.amount), idempotencyKey: str(c.idempotencyKey) };
+}
+
+/** A fresh collection key (UUID; the server namespaces it per delivery). */
+export function newCollectionKey(): string {
+  return globalThis.crypto.randomUUID();
 }
 
 export async function sendRiderMove(c: PolicyClient, token: string, move: RiderMove): Promise<RiderJob> {
@@ -134,6 +159,13 @@ export async function sendRiderMove(c: PolicyClient, token: string, move: RiderM
           status: move.status,
           ...(move.reason && { reason: move.reason }),
           ...(move.note?.trim() && { note: move.note.trim() }),
+          ...(move.collected && {
+            collected: {
+              method: move.collected.method,
+              amount: move.collected.amount,
+              idempotencyKey: move.collected.idempotencyKey,
+            },
+          }),
         },
       }),
     ),
@@ -226,6 +258,7 @@ export function createRiderQueue(opts: {
               status: target(x.status)!,
               ...(typeof x.reason === 'string' && { reason: x.reason as RiderFailReason }),
               ...(typeof x.note === 'string' && { note: x.note }),
+              ...(collectedOf(x.collected) && { collected: collectedOf(x.collected)! }),
               at: numOrNull(x.at) ?? now(),
               tries: numOrNull(x.tries) ?? 0,
             }))

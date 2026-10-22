@@ -58,13 +58,45 @@ export async function assignDelivery(
   businessId: string,
   orderId: string,
   driverId: string,
+  /** QA-5: a manager's explicit choice to send an unpaid online order as cash on delivery. */
+  opts: { convertToCod?: boolean } = {},
 ): Promise<DeliveryBoardItem | null> {
   return itemOf(
     await unwrap(
       client.api.POST('/api/v1/business/{businessId}/delivery/assign', {
         ...biz(businessId),
-        body: { orderId, driverId },
+        body: { orderId, driverId, ...(opts.convertToCod && { convertToCod: true }) },
       }),
+    ),
+  );
+}
+
+/** QA-5, MANAGER+: send a failed delivery again with a driver. */
+export async function retryDelivery(
+  client: PolicyClient,
+  businessId: string,
+  deliveryId: string,
+  driverId: string,
+): Promise<DeliveryBoardItem | null> {
+  return itemOf(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/delivery/{id}/retry', {
+        ...byId(businessId, deliveryId),
+        body: { driverId },
+      }),
+    ),
+  );
+}
+
+/** QA-5, MANAGER+: the guest collects a failed delivery from the restaurant. */
+export async function switchDeliveryToPickup(
+  client: PolicyClient,
+  businessId: string,
+  deliveryId: string,
+): Promise<DeliveryBoardItem | null> {
+  return itemOf(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/delivery/{id}/pickup', byId(businessId, deliveryId)),
     ),
   );
 }

@@ -43,15 +43,24 @@ const point = (v: unknown): { lat: number; lng: number } | null => {
 
 // ── Board ──────────────────────────────────────────────────────────────
 
-/** The board's columns (brief §3.1): the four live stages, then Done. */
-export const DELIVERY_STAGES = ['pending', 'assigned', 'picked_up', 'in_transit', 'done'] as const;
+/**
+ * The board's columns (brief §3.1): a failed delivery waiting for staff
+ * ("Needs action", QA-5), the four live stages, then Done.
+ */
+export const DELIVERY_STAGES = ['needs_action', 'pending', 'assigned', 'picked_up', 'in_transit', 'done'] as const;
 export type DeliveryStage = (typeof DELIVERY_STAGES)[number];
 
-export function deliveryStage(status: string): DeliveryStage {
+export function deliveryStage(status: string, needsAction = false): DeliveryStage {
+  if (needsAction) return 'needs_action';
   return (ACTIVE_DELIVERY_STATUSES as readonly string[]).includes(status)
     ? (status as DeliveryStage)
     : 'done';
 }
+
+/** QA-5: why a delivery can't go out yet (the board hides the advance buttons). */
+export type DeliveryDispatchBlock = 'not_accepted' | 'awaiting_online_payment';
+const dispatchBlockOf = (v: unknown): DeliveryDispatchBlock | null =>
+  v === 'not_accepted' || v === 'awaiting_online_payment' ? v : null;
 
 /** How far along a status is, for keeping the most advanced duplicate. */
 const PROGRESS: Readonly<Record<string, number>> = {
@@ -73,6 +82,8 @@ export interface DeliveryBoardOrder {
   readonly paymentStatus: string;
   /** Still to collect at the door (decimal string). */
   readonly balanceDue: string;
+  /** The guest's checkout method (`cash`, `card`, `online`, …), or null. */
+  readonly paymentMethod: string | null;
   readonly createdAt: string;
 }
 
@@ -111,6 +122,12 @@ export interface DeliveryBoardItem {
   readonly riderLinkActive: boolean;
   readonly riderLinkExpiresAt: string | null;
   readonly riderLocation: { readonly lat: number; readonly lng: number; readonly at: string } | null;
+  /** QA-5: staff's decision on a failed delivery (`pickup`), else null. */
+  readonly resolution: string | null;
+  /** QA-5: a failed delivery waiting for staff (cancel, send again, pickup). */
+  readonly needsAction: boolean;
+  /** QA-5: why it can't go out yet, else null. */
+  readonly dispatchBlock: DeliveryDispatchBlock | null;
 }
 
 export interface DeliveryBoard {
@@ -136,11 +153,12 @@ export function parseDeliveryBoardItem(v: unknown): DeliveryBoardItem | null {
     isRecord(v.band) && typeof v.band.id === 'string'
       ? { id: v.band.id, maxKm: nn(v.band.maxKm) ?? 0 }
       : null;
+  const needsAction = v.needsAction === true && status === 'failed';
   return {
     id: v.id,
     orderId: s(v.orderId) || s(o.id),
     status,
-    stage: deliveryStage(status),
+    stage: deliveryStage(status, needsAction),
     order: {
       id: s(o.id) || s(v.orderId),
       orderNumber: s(o.orderNumber),
@@ -149,6 +167,7 @@ export function parseDeliveryBoardItem(v: unknown): DeliveryBoardItem | null {
       orderType: s(o.orderType) || 'delivery',
       paymentStatus: s(o.paymentStatus),
       balanceDue: money(o.balanceDue),
+      paymentMethod: sn(o.paymentMethod),
       createdAt: s(o.createdAt) || s(v.createdAt),
     },
     customerName: sn(v.customerName),
@@ -173,6 +192,9 @@ export function parseDeliveryBoardItem(v: unknown): DeliveryBoardItem | null {
     riderLinkActive: v.riderLinkActive === true,
     riderLinkExpiresAt: sn(v.riderLinkExpiresAt),
     riderLocation: riderPoint && rider ? { ...riderPoint, at: s(rider.at) } : null,
+    resolution: sn(v.resolution),
+    needsAction,
+    dispatchBlock: dispatchBlockOf(v.dispatchBlock),
   };
 }
 
@@ -212,18 +234,21 @@ export function parseDeliveryBoard(raw: unknown): DeliveryBoard {
 /** The board's tickets grouped into the five columns, with Done newest first. */
 export function deliveryColumns(board: DeliveryBoard): Record<DeliveryStage, DeliveryBoardItem[]> {
   const out: Record<DeliveryStage, DeliveryBoardItem[]> = {
+    needs_action: [],
     pending: [],
     assigned: [],
     picked_up: [],
     in_transit: [],
     done: [],
   };
-  const live = dedupeByOrder(board.deliveries.filter((d) => !isTerminalDeliveryStatus(d.status)));
+  const live = dedupeByOrder(
+    board.deliveries.filter((d) => d.needsAction || !isTerminalDeliveryStatus(d.status)),
+  );
   const liveOrders = new Set(live.items.map((d) => d.orderId));
   for (const d of live.items) out[d.stage].push(d);
   const ended = [
-    ...board.deliveries.filter((d) => isTerminalDeliveryStatus(d.status)),
-    ...board.recent,
+    ...board.deliveries.filter((d) => !d.needsAction && isTerminalDeliveryStatus(d.status)),
+    ...board.recent.filter((d) => !d.needsAction),
   ].filter((d) => !liveOrders.has(d.orderId));
   const doneSeen = new Set<string>();
   for (const d of ended.sort((a, b) => (b.endedAt ?? b.createdAt).localeCompare(a.endedAt ?? a.createdAt))) {

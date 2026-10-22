@@ -192,3 +192,52 @@ describe('zones, bands, point quote', () => {
     ).toMatchObject({ available: true, zoneName: 'Koramangala', deliveryFee: '40.00', distanceKm: 2.4 });
   });
 });
+
+describe('QA-5: Needs action and dispatch blocks', () => {
+  it('a failed delivery waiting for staff gets its own column, never Done', () => {
+    const board = parseDeliveryBoard({
+      deliveries: [
+        row({
+          id: 'f',
+          orderId: 'of',
+          status: 'failed',
+          needsAction: true,
+          failedReason: 'Customer not reachable',
+        }),
+        row({ id: 'a', orderId: 'oa', status: 'assigned' }),
+      ],
+      recent: [
+        row({
+          id: 'p',
+          orderId: 'op',
+          status: 'failed',
+          resolution: 'pickup',
+          endedAt: '2026-10-22T11:00:00.000Z',
+        }),
+      ],
+    });
+    const cols = deliveryColumns(board);
+    expect(cols.needs_action.map((d) => d.id)).toEqual(['f']);
+    expect(cols.done.map((d) => d.id)).toEqual(['p']);
+    expect(cols.done[0]!.resolution).toBe('pickup');
+    expect(cols.needs_action[0]!.stage).toBe('needs_action');
+  });
+
+  it('parses the dispatch block and the checkout method; unknown values are null', () => {
+    const [blocked, junk] = parseDeliveryBoard({
+      deliveries: [
+        row({
+          id: 'b',
+          dispatchBlock: 'awaiting_online_payment',
+          order: { id: 'o1', paymentMethod: 'online' },
+        }),
+        row({ id: 'j', orderId: 'oj', dispatchBlock: 'nope', needsAction: true }),
+      ],
+    }).deliveries;
+    expect(blocked!.dispatchBlock).toBe('awaiting_online_payment');
+    expect(blocked!.order.paymentMethod).toBe('online');
+    expect(junk!.dispatchBlock).toBeNull();
+    // needsAction only ever on a failed delivery.
+    expect(junk!.needsAction).toBe(false);
+  });
+});
