@@ -554,6 +554,10 @@ export async function fetchReservationStats(client: PolicyClient, businessId: st
 
 export interface ReservationInput {
   readonly customerName: string;
+  /**
+   * On an update, `undefined` leaves the stored value alone (a STAFF form
+   * that only saw `•••• 3210`, CX13); null or '' clears it.
+   */
   readonly customerPhone?: string | null;
   readonly customerEmail?: string | null;
   readonly reservationDate: string;
@@ -568,8 +572,8 @@ function reservationBody(input: ReservationInput, forUpdate: boolean) {
   const opt = (v: string | null | undefined) => (v && v.trim() ? v.trim() : forUpdate ? '' : undefined);
   return {
     customerName: input.customerName.trim(),
-    customerPhone: opt(input.customerPhone),
-    customerEmail: opt(input.customerEmail),
+    customerPhone: input.customerPhone === undefined ? undefined : opt(input.customerPhone),
+    customerEmail: input.customerEmail === undefined ? undefined : opt(input.customerEmail),
     reservationDate: input.reservationDate,
     reservationTime: input.reservationTime,
     partySize: input.partySize,

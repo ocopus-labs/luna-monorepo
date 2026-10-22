@@ -49,6 +49,7 @@
     redeemEnabled: boolean;
     maxPctOfBill: string;
     oncePerDay: boolean;
+    showOnGuestPages: boolean;
   }
 
   const toDraft = (p: LoyaltyProgramme): Draft => ({
@@ -61,6 +62,7 @@
     redeemEnabled: p.redemption.enabled,
     maxPctOfBill: String(p.redemption.maxPctOfBill),
     oncePerDay: p.redemption.oncePerDay,
+    showOnGuestPages: p.showOnGuestPages,
   });
 
   const DEC4 = /^\d+(\.\d{1,4})?$/;
@@ -109,6 +111,7 @@
             maxPctOfBill: Number(d.maxPctOfBill),
             oncePerDay: d.oncePerDay,
           },
+          showOnGuestPages: d.showOnGuestPages,
           expectedVersion: programme.data?.version ?? 0,
         });
         ws.queryClient.setQueryData(settingsKeys.loyalty(ws.businessId), saved);
@@ -211,6 +214,10 @@
               ? m.loyalty_pay_on_daily({ pct: d.maxPctOfBill })
               : m.loyalty_pay_on({ pct: d.maxPctOfBill })
             : m.loyalty_off()}
+        />
+        <ReadOnlyRow
+          label={m.loyalty_show_guest()}
+          value={d.showOnGuestPages ? m.loyalty_on() : m.loyalty_off()}
         />
       </div>
       {#if !ws.access.graceReadOnly}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
@@ -337,6 +344,28 @@
           </Field.Root>
         </div>
       {/if}
+    </SettingsBlock>
+
+    <SettingsBlock
+      id="guest-pages"
+      title={m.loyalty_guest_block()}
+      description={m.loyalty_guest_block_desc()}
+    >
+      <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
+        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <Field.Label class="text-sm font-medium text-foreground"
+            >{m.loyalty_show_guest()}</Field.Label
+          >
+          <Field.Description>
+            {d.showOnGuestPages ? m.loyalty_show_guest_on() : m.loyalty_show_guest_off()}
+          </Field.Description>
+        </div>
+        <Switch
+          bind:checked={() => d.showOnGuestPages, (v) => (form.draft = { ...d, showOnGuestPages: v })}
+          class="mt-0.5"
+          data-testid="loyalty-show-guest"
+        />
+      </Field.Root>
     </SettingsBlock>
   {/if}
 

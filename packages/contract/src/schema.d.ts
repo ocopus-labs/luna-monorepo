@@ -9384,6 +9384,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The guest's own loyalty accounts (CX13): balance, value, tier and
+         *     progress, recent moves and how to earn and use points, per business.
+         *     `business=<slug>` keeps one (the points line on its guest pages).
+         */
         get: operations["CustomerMeController_loyalty"];
         put?: never;
         post?: never;
@@ -17274,6 +17279,90 @@ export interface components {
              */
             landing: "home" | "order";
         };
+        GuestLoyaltyAccountDto: {
+            /** @description The programme is on (earning and redemption run). */
+            active: boolean;
+            businessId: string;
+            /** @description ISO 4217 currency of the business. */
+            currency: string;
+            earn: components["schemas"]["GuestLoyaltyEarnDto"];
+            expiring: components["schemas"]["GuestLoyaltyExpiringDto"] | null;
+            lifetimePoints: number;
+            logo: string | null;
+            name: string;
+            nextTier: components["schemas"]["GuestLoyaltyNextTierDto"] | null;
+            points: number;
+            /** @description The balance at today's redemption rate. */
+            pointsValue: number;
+            /** @description 0–1 from this tier to the next; null at the top tier. */
+            progress: number | null;
+            /** @description Newest first, at most ten. */
+            recent: components["schemas"]["GuestLoyaltyMoveDto"][];
+            redeem: components["schemas"]["GuestLoyaltyRedeemDto"];
+            /** @deprecated */
+            restaurantName: string;
+            /** @deprecated */
+            restaurantSlug: string;
+            /** @description The owner shows points on the guest pages (and the programme is on). */
+            showOnGuestPages: boolean;
+            slug: string;
+            tier: components["schemas"]["GuestLoyaltyTierDto"] | null;
+            /** @deprecated */
+            tierName: string | null;
+        };
+        GuestLoyaltyEarnDto: {
+            /** @description The guest's tier multiplier (1 = none). */
+            multiplier: number;
+            /** @description Points per currency unit spent. */
+            pointsPerUnit: number;
+        };
+        GuestLoyaltyExpiringDto: {
+            /** @description Business-timezone date, YYYY-MM-DD. */
+            on: string;
+            points: number;
+        };
+        GuestLoyaltyMoveDto: {
+            /** @description ISO time. */
+            at: string;
+            id: string;
+            /** @description earned | bonus | used | returned | reversed | expired | adjusted | moved */
+            kind: string;
+            orderNumber: string | null;
+            /** @description Signed points. */
+            points: number;
+        };
+        GuestLoyaltyNextTierDto: {
+            minPoints: number;
+            name: string;
+            /** @description Lifetime points still to earn. */
+            pointsToGo: number;
+        };
+        GuestLoyaltyRedeemDto: {
+            /** @description The balance is enough to use now. */
+            canRedeemNow: boolean;
+            /** @description The business lets points pay part of a bill. */
+            enabled: boolean;
+            /** @description Most of a bill points may pay, in percent. */
+            maxPctOfBill: number;
+            /** @description Fewest points used at once. */
+            minimumPoints: number;
+            /** @description One redemption per day. */
+            oncePerDay: boolean;
+            /** @description Points still needed to reach the minimum (0 when usable). */
+            pointsToMinimum: number;
+            /** @description Currency value of one point. */
+            rate: number;
+        };
+        GuestLoyaltyResponseDto: {
+            loyalty: components["schemas"]["GuestLoyaltyAccountDto"][];
+        };
+        GuestLoyaltyTierDto: {
+            /** @description Lifetime points that reach this tier. */
+            minPoints: number;
+            /** @description Earn multiplier at this tier (1 = none). */
+            multiplier: number;
+            name: string;
+        };
         GuestNotifyChannelsDto: {
             email?: boolean;
             push?: boolean;
@@ -18143,6 +18232,8 @@ export interface components {
             pointsPerUnit: number;
             redemption: components["schemas"]["LoyaltyRedemptionSettingsViewDto"];
             redemptionRate: number;
+            /** @description A signed-in guest sees their points on the guest pages (CX13). */
+            showOnGuestPages: boolean;
             /**
              * @description Save version of this section (BE-SET-02). Send it back as
              *     `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.
@@ -23952,6 +24043,8 @@ export interface components {
             redemption?: components["schemas"]["LoyaltyRedemptionSettingsDto"];
             /** @description Currency value of one point (0–100, ≤ 4 dp). */
             redemptionRate?: number;
+            /** @description "Show points on guest pages" (CX13). Display only. */
+            showOnGuestPages?: boolean;
         };
         UpdateMaintenanceDto: {
             message?: string | null;
@@ -40889,7 +40982,9 @@ export interface operations {
     };
     CustomerMeController_loyalty: {
         parameters: {
-            query?: never;
+            query: {
+                business: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -40900,7 +40995,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["GuestLoyaltyResponseDto"];
+                };
             };
         };
     };

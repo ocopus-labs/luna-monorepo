@@ -501,8 +501,21 @@ export async function reorder(c: PolicyClient, orderId: string): Promise<Reorder
   );
 }
 
-export async function fetchLoyalty(c: PolicyClient): Promise<LoyaltyBalance[]> {
-  return parseLoyalty(await unwrap(c.api.GET('/api/v1/customer-auth/me/loyalty')));
+/**
+ * The signed-in guest's points (CX13). `business` (a slug) keeps one
+ * business, for the points line on its guest pages.
+ */
+export async function fetchLoyalty(
+  c: PolicyClient,
+  opts: { business?: string } = {},
+): Promise<LoyaltyBalance[]> {
+  return parseLoyalty(
+    await unwrap(
+      c.api.GET('/api/v1/customer-auth/me/loyalty', {
+        params: { query: (opts.business ? { business: opts.business } : {}) as never },
+      }),
+    ),
+  );
 }
 
 export async function fetchCustomerSessions(c: PolicyClient): Promise<CustomerSession[]> {

@@ -315,6 +315,13 @@ describe('parseLoyaltyProgramme (customers-brief §2.4)', () => {
     expect(p.version).toBe(3);
   });
 
+  it('"show points on guest pages" defaults on and reads an off (CX13)', () => {
+    expect(parseLoyaltyProgramme({ settings: { enabled: true } }).showOnGuestPages).toBe(true);
+    expect(
+      parseLoyaltyProgramme({ settings: { enabled: true, showOnGuestPages: false } }).showOnGuestPages,
+    ).toBe(false);
+  });
+
   it('defaults the caps as the server does when they are missing', () => {
     expect(parseLoyaltyProgramme({ settings: { enabled: true } }).redemption).toEqual({
       enabled: true,

@@ -4361,6 +4361,73 @@ export const zGuestHomeResponseDto = z.object({
     storefront: z.record(z.string(), z.unknown())
 });
 
+export const zGuestLoyaltyEarnDto = z.object({
+    multiplier: z.number(),
+    pointsPerUnit: z.number()
+});
+
+export const zGuestLoyaltyExpiringDto = z.object({
+    on: z.string(),
+    points: z.number()
+});
+
+export const zGuestLoyaltyMoveDto = z.object({
+    at: z.string(),
+    id: z.string(),
+    kind: z.string(),
+    orderNumber: z.string().nullable(),
+    points: z.number()
+});
+
+export const zGuestLoyaltyNextTierDto = z.object({
+    minPoints: z.number(),
+    name: z.string(),
+    pointsToGo: z.number()
+});
+
+export const zGuestLoyaltyRedeemDto = z.object({
+    canRedeemNow: z.boolean(),
+    enabled: z.boolean(),
+    maxPctOfBill: z.number(),
+    minimumPoints: z.number(),
+    oncePerDay: z.boolean(),
+    pointsToMinimum: z.number(),
+    rate: z.number()
+});
+
+export const zGuestLoyaltyTierDto = z.object({
+    minPoints: z.number(),
+    multiplier: z.number(),
+    name: z.string()
+});
+
+export const zGuestLoyaltyAccountDto = z.object({
+    active: z.boolean(),
+    businessId: z.string(),
+    currency: z.string(),
+    earn: zGuestLoyaltyEarnDto,
+    expiring: zGuestLoyaltyExpiringDto.nullable(),
+    lifetimePoints: z.number(),
+    logo: z.string().nullable(),
+    name: z.string(),
+    nextTier: zGuestLoyaltyNextTierDto.nullable(),
+    points: z.number(),
+    pointsValue: z.number(),
+    progress: z.number().nullable(),
+    recent: z.array(zGuestLoyaltyMoveDto),
+    redeem: zGuestLoyaltyRedeemDto,
+    restaurantName: z.string(),
+    restaurantSlug: z.string(),
+    showOnGuestPages: z.boolean(),
+    slug: z.string(),
+    tier: zGuestLoyaltyTierDto.nullable(),
+    tierName: z.string().nullable()
+});
+
+export const zGuestLoyaltyResponseDto = z.object({
+    loyalty: z.array(zGuestLoyaltyAccountDto)
+});
+
 export const zGuestNotifyChannelsDto = z.object({
     email: z.boolean().optional(),
     push: z.boolean().optional(),
@@ -5051,6 +5118,7 @@ export const zLoyaltySettingsViewDto = z.object({
     pointsPerUnit: z.number(),
     redemption: zLoyaltyRedemptionSettingsViewDto,
     redemptionRate: z.number(),
+    showOnGuestPages: z.boolean(),
     version: z.number()
 });
 
@@ -11494,7 +11562,8 @@ export const zUpdateLoyaltySettingsDto = z.object({
     pointsExpiryDays: z.number().gte(1).lte(3650).nullish(),
     pointsPerUnit: z.number().gte(0).lte(10000).optional(),
     redemption: zLoyaltyRedemptionSettingsDto.optional(),
-    redemptionRate: z.number().gte(0).lte(100).optional()
+    redemptionRate: z.number().gte(0).lte(100).optional(),
+    showOnGuestPages: z.boolean().optional()
 });
 
 export const zUpdateMaintenanceDto = z.object({
@@ -17955,6 +18024,12 @@ export const zCustomerMeControllerSetDefaultAddressPath = z.object({
 export const zOnlineBookingMeControllerMineResponse = zMyBookingsResponseDto;
 
 export const zCustomerMeControllerExportDataResponse = z.record(z.string(), z.unknown());
+
+export const zCustomerMeControllerLoyaltyQuery = z.object({
+    business: z.string()
+});
+
+export const zCustomerMeControllerLoyaltyResponse = zGuestLoyaltyResponseDto;
 
 export const zCustomerMeControllerAcceptNoticeBody = zEndCustomerNoticeDto;
 

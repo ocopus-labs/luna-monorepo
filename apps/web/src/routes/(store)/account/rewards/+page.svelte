@@ -1,17 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Button, Icon, Skeleton } from '@ocopus/ui';
-  import { ApiError, fetchLoyalty, type LoyaltyBalance } from '@ocopus/client-core';
+  import { ApiError, fetchLoyalty, formatPoints, type LoyaltyBalance } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
   import { storePath } from '$lib/guest-host';
   import PlaceTile from '$lib/store/PlaceTile.svelte';
   import { customer, storeClient } from '$lib/store/customer.svelte';
+  import { rewardRowDetail } from '$lib/store/rewards';
 
   /**
-   * Your points at each business (CX3: one row per business; the detail
-   * with history and "how to earn" is CX13). Points are the business's own
-   * and are spent at its checkout. Needs the notice + 18+ first (PR-5).
+   * Your points at each business (CX13, consumer-pages-plan v2 §9): one row
+   * per business, largest balance first, with the tier and what the points
+   * are worth there (the server's figures). A row opens that business's
+   * detail: progress, how to use and earn, and recent activity. Points are
+   * the business's own and are used when paying there. Needs the notice +
+   * 18+ first (PR-5).
    */
   const appName = publicEnv().PUBLIC_APP_NAME;
 
@@ -48,9 +52,13 @@
 
 <div class="mt-6">
   {#if points.state === 'loading'}
-    <ul class="divide-y divide-border" aria-hidden="true">
+    <ul class="divide-y divide-border border-y border-border" aria-hidden="true">
       {#each [0, 1] as i (i)}
-        <li class="flex items-center gap-4 py-3.5"><Skeleton class="size-12 rounded-2xl" /><Skeleton class="h-4 w-40 flex-1" /><Skeleton class="h-4 w-16" /></li>
+        <li class="flex items-center gap-4 py-4">
+          <Skeleton class="size-12 rounded-2xl" />
+          <span class="flex flex-1 flex-col gap-2"><Skeleton class="h-4 w-40" /><Skeleton class="h-3.5 w-28" /></span>
+          <Skeleton class="h-5 w-20" />
+        </li>
       {/each}
     </ul>
   {:else if points.state === 'notice'}
@@ -70,19 +78,23 @@
       <p class="text-[0.9375rem]">{m.store_account_points_empty()}</p>
     </div>
   {:else}
-    <ul class="divide-y divide-border border-t border-border" data-testid="rewards-list">
-      {#each points.value as p (p.restaurantSlug)}
-        <li>
+    <ul class="divide-y divide-border border-y border-border" data-testid="rewards-list">
+      {#each points.value as p (p.slug)}
+        <li data-testid="reward-row" data-slug={p.slug}>
           <a
-            href={storePath(`/order-online/${p.restaurantSlug}`)}
-            class="-mx-2 flex min-h-[4.5rem] items-center gap-4 rounded-2xl px-2 py-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+            href={storePath(`/account/rewards/${encodeURIComponent(p.slug)}`)}
+            class="flex min-h-[4.5rem] items-center gap-4 rounded-sm py-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <PlaceTile name={p.restaurantName} logo={null} />
+            <PlaceTile name={p.name} logo={p.logo} />
             <span class="min-w-0 flex-1">
-              <span class="block truncate font-medium">{p.restaurantName}</span>
-              {#if p.tier}<span class="block text-sm text-muted-foreground">{m.store_acct_rewards_tier({ tier: p.tier })}</span>{/if}
+              <span class="block truncate font-medium">{p.name}</span>
+              <span class="mt-0.5 block truncate text-sm text-muted-foreground tabular-nums">
+                {rewardRowDetail(p)}
+              </span>
             </span>
-            <span class="shrink-0 font-semibold tabular-nums">{m.store_account_points_value({ points: p.points })}</span>
+            <span class="shrink-0 text-right font-semibold tabular-nums" data-testid="reward-points">
+              {formatPoints(p.points)}
+            </span>
             <Icon name="chevron-right" size={20} class="shrink-0 text-muted-foreground" />
           </a>
         </li>

@@ -18707,6 +18707,287 @@
         ],
         "type": "object"
       },
+      "GuestLoyaltyAccountDto": {
+        "properties": {
+          "active": {
+            "description": "The programme is on (earning and redemption run).",
+            "type": "boolean"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "currency": {
+            "description": "ISO 4217 currency of the business.",
+            "type": "string"
+          },
+          "earn": {
+            "$ref": "#/components/schemas/GuestLoyaltyEarnDto"
+          },
+          "expiring": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestLoyaltyExpiringDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "lifetimePoints": {
+            "type": "number"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nextTier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestLoyaltyNextTierDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "points": {
+            "type": "number"
+          },
+          "pointsValue": {
+            "description": "The balance at today's redemption rate.",
+            "type": "number"
+          },
+          "progress": {
+            "description": "0–1 from this tier to the next; null at the top tier.",
+            "nullable": true,
+            "type": "number"
+          },
+          "recent": {
+            "description": "Newest first, at most ten.",
+            "items": {
+              "$ref": "#/components/schemas/GuestLoyaltyMoveDto"
+            },
+            "type": "array"
+          },
+          "redeem": {
+            "$ref": "#/components/schemas/GuestLoyaltyRedeemDto"
+          },
+          "restaurantName": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "restaurantSlug": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "showOnGuestPages": {
+            "description": "The owner shows points on the guest pages (and the programme is on).",
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "tier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestLoyaltyTierDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "tierName": {
+            "deprecated": true,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "name",
+          "slug",
+          "logo",
+          "currency",
+          "active",
+          "showOnGuestPages",
+          "points",
+          "pointsValue",
+          "lifetimePoints",
+          "tier",
+          "nextTier",
+          "progress",
+          "expiring",
+          "earn",
+          "redeem",
+          "recent",
+          "restaurantName",
+          "restaurantSlug",
+          "tierName"
+        ],
+        "type": "object"
+      },
+      "GuestLoyaltyEarnDto": {
+        "properties": {
+          "multiplier": {
+            "description": "The guest's tier multiplier (1 = none).",
+            "type": "number"
+          },
+          "pointsPerUnit": {
+            "description": "Points per currency unit spent.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "pointsPerUnit",
+          "multiplier"
+        ],
+        "type": "object"
+      },
+      "GuestLoyaltyExpiringDto": {
+        "properties": {
+          "on": {
+            "description": "Business-timezone date, YYYY-MM-DD.",
+            "type": "string"
+          },
+          "points": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "points",
+          "on"
+        ],
+        "type": "object"
+      },
+      "GuestLoyaltyMoveDto": {
+        "properties": {
+          "at": {
+            "description": "ISO time.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "earned | bonus | used | returned | reversed | expired | adjusted | moved",
+            "type": "string"
+          },
+          "orderNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "points": {
+            "description": "Signed points.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "kind",
+          "points",
+          "orderNumber"
+        ],
+        "type": "object"
+      },
+      "GuestLoyaltyNextTierDto": {
+        "properties": {
+          "minPoints": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pointsToGo": {
+            "description": "Lifetime points still to earn.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "minPoints",
+          "pointsToGo"
+        ],
+        "type": "object"
+      },
+      "GuestLoyaltyRedeemDto": {
+        "properties": {
+          "canRedeemNow": {
+            "description": "The balance is enough to use now.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "The business lets points pay part of a bill.",
+            "type": "boolean"
+          },
+          "maxPctOfBill": {
+            "description": "Most of a bill points may pay, in percent.",
+            "type": "number"
+          },
+          "minimumPoints": {
+            "description": "Fewest points used at once.",
+            "type": "number"
+          },
+          "oncePerDay": {
+            "description": "One redemption per day.",
+            "type": "boolean"
+          },
+          "pointsToMinimum": {
+            "description": "Points still needed to reach the minimum (0 when usable).",
+            "type": "number"
+          },
+          "rate": {
+            "description": "Currency value of one point.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "rate",
+          "minimumPoints",
+          "maxPctOfBill",
+          "oncePerDay",
+          "canRedeemNow",
+          "pointsToMinimum"
+        ],
+        "type": "object"
+      },
+      "GuestLoyaltyResponseDto": {
+        "properties": {
+          "loyalty": {
+            "items": {
+              "$ref": "#/components/schemas/GuestLoyaltyAccountDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "loyalty"
+        ],
+        "type": "object"
+      },
+      "GuestLoyaltyTierDto": {
+        "properties": {
+          "minPoints": {
+            "description": "Lifetime points that reach this tier.",
+            "type": "number"
+          },
+          "multiplier": {
+            "description": "Earn multiplier at this tier (1 = none).",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "minPoints",
+          "multiplier"
+        ],
+        "type": "object"
+      },
       "GuestNotifyChannelsDto": {
         "properties": {
           "email": {
@@ -21723,6 +22004,10 @@
           "redemptionRate": {
             "type": "number"
           },
+          "showOnGuestPages": {
+            "description": "A signed-in guest sees their points on the guest pages (CX13).",
+            "type": "boolean"
+          },
           "version": {
             "description": "Save version of this section (BE-SET-02). Send it back as\n`expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.",
             "type": "number"
@@ -21734,6 +22019,7 @@
           "redemptionRate",
           "minimumRedemption",
           "redemption",
+          "showOnGuestPages",
           "version"
         ],
         "type": "object"
@@ -41228,6 +41514,10 @@
             "maximum": 100,
             "minimum": 0,
             "type": "number"
+          },
+          "showOnGuestPages": {
+            "description": "\"Show points on guest pages\" (CX13). Display only.",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -72566,12 +72856,29 @@
     "/api/v1/customer-auth/me/loyalty": {
       "get": {
         "operationId": "CustomerMeController_loyalty",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "business",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestLoyaltyResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "The guest's own loyalty accounts (CX13): balance, value, tier and\nprogress, recent moves and how to earn and use points, per business.\n`business=<slug>` keeps one (the points line on its guest pages).",
         "tags": [
           "CustomerMe"
         ]
