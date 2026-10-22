@@ -86,7 +86,10 @@ const orderRow = (overrides: Record<string, unknown> = {}) => ({
       id: 'l-1',
       menuItemId: 'm-1',
       name: 'Paneer tikka',
-      translations: { hi: { name: 'पनीर टिक्का' }, mr: { name: 'पनीर टिक्का' } },
+      translations: {
+        hi: { name: 'पनीर टिक्का' },
+        mr: { name: 'पनीर टिक्का' },
+      },
       quantity: 2,
       basePrice: 180,
       totalPrice: 400,
@@ -128,6 +131,8 @@ const business = (overrides: Record<string, unknown> = {}) => ({
   settings: {
     palette: 'graphite',
     tax: { registrationNumber: '27AAPFU0939F1ZV', legalName: 'Chai Point LLP' },
+    // The owner shows the phone on guest pages (off by default).
+    storefront: { contactVisibility: { phone: true } },
   },
   ...overrides,
 });
@@ -232,7 +237,13 @@ describe('tracker: refund started (CX4, plan §4.14)', () => {
           restaurantId: 'r-1',
           // A failed gateway refund is not money going back.
           status: { in: ['pending', 'completed'] },
-          payment: { orderId: 'o-1', restaurantId: 'r-1' },
+          // Nor one on a deleted or disputed payment (not on the bill).
+          payment: {
+            orderId: 'o-1',
+            restaurantId: 'r-1',
+            deletedAt: null,
+            OR: [{ verification: null }, { verification: { not: 'disputed' } }],
+          },
         },
       }),
     );
@@ -303,7 +314,10 @@ describe('GET public/order/track/:token/receipt (CX4)', () => {
     expect(r.lines).toEqual([
       {
         name: 'Paneer tikka',
-        translations: { hi: { name: 'पनीर टिक्का' }, mr: { name: 'पनीर टिक्का' } },
+        translations: {
+          hi: { name: 'पनीर टिक्का' },
+          mr: { name: 'पनीर टिक्का' },
+        },
         quantity: 2,
         unitPrice: 200,
         totalPrice: 400,
@@ -342,6 +356,32 @@ describe('GET public/order/track/:token/receipt (CX4)', () => {
       address: '12 MG Road, Pune, MH, 411001',
       phone: '020 1234 5678',
     });
+
+    // The phone only when the owner shows it on guest pages (off by default);
+    // the address always on a tax invoice, else per the same setting.
+    const hidden = setup(orderRow({ invoiceNumber: null, invoicedAt: null }), {
+      biz: business({
+        settings: {
+          palette: 'graphite',
+          storefront: { contactVisibility: { address: false } },
+        },
+      }),
+    });
+    const r3 = await hidden.service.getReceiptByToken('tok', NOW);
+    expect(r3.business.phone).toBeNull();
+    expect(r3.business.address).toBeNull();
+    expect(JSON.stringify(r3)).not.toContain('020 1234 5678');
+    const invoiced = setup(orderRow(), {
+      biz: business({
+        settings: {
+          palette: 'graphite',
+          storefront: { contactVisibility: { address: false } },
+        },
+      }),
+    });
+    const r4 = await invoiced.service.getReceiptByToken('tok', NOW);
+    expect(r4.business.address).toBe('12 MG Road, Pune, MH, 411001');
+    expect(r4.business.phone).toBeNull();
 
     const pan = setup(orderRow(), {
       biz: business({ settings: { palette: 'graphite' } }),
@@ -397,13 +437,17 @@ describe('GET public/order/track/:token/receipt (CX4)', () => {
   it('an unknown or deleted token is a 404; nothing else is read', async () => {
     const missing = setup(null);
     expect(
-      (await errorOf(missing.service.getReceiptByToken('nope', NOW))).getStatus(),
+      (
+        await errorOf(missing.service.getReceiptByToken('nope', NOW))
+      ).getStatus(),
     ).toBe(404);
     expect(missing.prisma.payment.findMany).not.toHaveBeenCalled();
 
     const deleted = setup(orderRow({ deletedAt: daysAgo(2) }));
     expect(
-      (await errorOf(deleted.service.getReceiptByToken('tok', NOW))).getStatus(),
+      (
+        await errorOf(deleted.service.getReceiptByToken('tok', NOW))
+      ).getStatus(),
     ).toBe(404);
   });
 
@@ -419,20 +463,24 @@ describe('GET public/order/track/:token/receipt (CX4)', () => {
 
   it('a suspended business is 403, a deleted one 404', async () => {
     const s = setup(orderRow(), { biz: business({ status: 'suspended' }) });
-    expect((await errorOf(s.service.getReceiptByToken('tok', NOW))).getStatus()).toBe(
-      403,
-    );
+    expect(
+      (await errorOf(s.service.getReceiptByToken('tok', NOW))).getStatus(),
+    ).toBe(403);
     const d = setup(orderRow(), { biz: business({ status: 'deleted' }) });
-    expect((await errorOf(d.service.getReceiptByToken('tok', NOW))).getStatus()).toBe(
-      404,
-    );
+    expect(
+      (await errorOf(d.service.getReceiptByToken('tok', NOW))).getStatus(),
+    ).toBe(404);
   });
 
   it('a bill before invoicing has no invoice block; an app order (s.9(5)) never does', async () => {
     const bill = setup(orderRow({ invoiceNumber: null, invoicedAt: null }));
-    expect((await bill.service.getReceiptByToken('tok', NOW)).order.invoice).toBeNull();
+    expect(
+      (await bill.service.getReceiptByToken('tok', NOW)).order.invoice,
+    ).toBeNull();
     const app = setup(orderRow({ taxRegime: 'ecom_9_5' }));
-    expect((await app.service.getReceiptByToken('tok', NOW)).order.invoice).toBeNull();
+    expect(
+      (await app.service.getReceiptByToken('tok', NOW)).order.invoice,
+    ).toBeNull();
   });
 
   it('a refund started shows on the receipt too', async () => {
@@ -451,5 +499,52 @@ describe('GET public/order/track/:token/receipt (CX4)', () => {
       startedAt: '2026-10-21T12:00:00.000Z',
       completed: true,
     });
+  });
+});
+
+describe('tracker: the rider after the order ends (CX4)', () => {
+  const delivery = (status: string) => ({
+    trackingToken: 'dt',
+    status,
+    latitude: null,
+    longitude: null,
+    estimatedMinutes: 20,
+    pickedUpAt: null,
+    driver: { name: 'Sunil', phone: '+919811112222' },
+  });
+
+  it('shows the rider while the delivery is on its way', async () => {
+    const { service } = setup(
+      orderRow({
+        status: 'serving',
+        orderType: 'delivery',
+        actualCompletionTime: null,
+      }),
+      { delivery: delivery('in_transit') },
+    );
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.courier).toEqual({ name: 'Sunil', phone: '+919811112222' });
+  });
+
+  it('drops the rider once delivered or the order ended', async () => {
+    for (const [row, d] of [
+      [
+        orderRow({
+          status: 'serving',
+          orderType: 'delivery',
+          actualCompletionTime: null,
+        }),
+        delivery('delivered'),
+      ],
+      [
+        orderRow({ status: 'completed', orderType: 'delivery' }),
+        delivery('in_transit'),
+      ],
+    ] as const) {
+      const { service } = setup(row, { delivery: d });
+      const { order } = await service.getOrderByToken('tok', NOW);
+      expect(order.courier).toBeNull();
+      expect(JSON.stringify(order)).not.toContain('+919811112222');
+    }
   });
 });

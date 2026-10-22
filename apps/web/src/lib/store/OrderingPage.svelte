@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { Alert, SegmentedControl } from '@ocopus/ui';
@@ -57,16 +58,19 @@
    * "Order again" (CX4, plan §4.4): a signed-in guest's last orders here,
    * completed ones, newest first. Null while loading (the row's skeleton).
    */
-  let pastOrders = $state<AccountOrder[] | null>([]);
+  let pastOrders = $state<AccountOrder[] | null | 'error'>([]);
+  function loadPastOrders() {
+    pastOrders = null;
+    fetchAccountOrders(storeClient(), { slug, limit: 3, status: 'completed' })
+      .then((r) => (pastOrders = r.orders))
+      .catch(() => (pastOrders = 'error'));
+  }
   $effect(() => {
     if (!customer.user) {
       pastOrders = [];
       return;
     }
-    pastOrders = null;
-    fetchAccountOrders(storeClient(), { slug, limit: 3, status: 'completed' })
-      .then((r) => (pastOrders = r.orders))
-      .catch(() => (pastOrders = []));
+    untrack(loadPastOrders);
   });
 
   /*
@@ -206,7 +210,12 @@
       <Alert tone="info" class="mb-6" role="status">{reorderNote}</Alert>
     {/if}
     {#if customer.user}
-      <OrderAgainRow orders={pastOrders} busyId={reorderBusy} onReorder={(o) => startReorder(o.id)} />
+      <OrderAgainRow
+        orders={pastOrders}
+        busyId={reorderBusy}
+        onReorder={(o) => startReorder(o.id)}
+        onRetry={loadPastOrders}
+      />
     {/if}
   {/snippet}
   {#snippet notice()}

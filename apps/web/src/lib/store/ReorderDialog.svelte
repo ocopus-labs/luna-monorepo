@@ -102,7 +102,9 @@
     {/if}
 
     <Dialog.Footer>
-      <Button variant="outline" onclick={() => (open = false)}>{m.store_reorder_not_now()}</Button>
+      <Button variant="outline" onclick={() => (open = false)}>
+        {count > 0 ? m.store_reorder_not_now() : m.common_close()}
+      </Button>
       {#if count > 0}
         <Button onclick={onConfirm} data-testid="reorder-confirm">{m.store_reorder_add({ count })}</Button>
       {/if}

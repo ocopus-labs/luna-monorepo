@@ -633,6 +633,12 @@ export class OnlineOrderService {
        * account), it is placed as a guest order instead of refused.
        */
       optionalSession?: boolean;
+      /**
+       * CX4: the business has sign-in at checkout off. The idempotency
+       * fingerprint then leaves the account out, so a retry whose session
+       * changed in between replays the order its key made.
+       */
+      signInOptional?: boolean;
     } = {},
   ) {
     // The phone's burst slot is held from the check; a place that fails gives
@@ -651,7 +657,7 @@ export class OnlineOrderService {
     dto: OnlineOrderCheckoutDto,
     endCustomer: Record<string, unknown> | undefined,
     phoneHold: { release?: () => void },
-    opts: { optionalSession?: boolean } = {},
+    opts: { optionalSession?: boolean; signInOptional?: boolean } = {},
   ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
@@ -681,7 +687,13 @@ export class OnlineOrderService {
       ? requestFingerprint({
           // The UI language isn't the order: a retry after a switch replays.
           ...withoutLocale(dto),
-          endCustomerId: endCustomer?.id ?? null,
+          // With sign-in at checkout off the account is a bonus, not part of
+          // the request (CX4): a session that expired or appeared between
+          // attempts must not turn a retry into a second order.
+          endCustomerId:
+            opts.signInOptional || opts.optionalSession
+              ? null
+              : (endCustomer?.id ?? null),
         })
       : null;
     if (idempotencyKey) {

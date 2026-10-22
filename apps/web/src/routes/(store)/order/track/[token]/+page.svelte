@@ -1130,7 +1130,7 @@
           {/if}
           {#if order.isTerminal && orderAgainHref && !tableQr}
             <Button
-              class="mb-2 h-11 gap-2 rounded-full"
+              class="mb-2 gap-2 rounded-full"
               href={orderAgainHref}
               data-testid="tracker-order-again"
             >

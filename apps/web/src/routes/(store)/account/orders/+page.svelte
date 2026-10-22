@@ -72,15 +72,13 @@
 </div>
 
 <!-- CX4: the order's state, one tap (a radio group underneath). -->
-<div class="-mx-5 mt-5 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-  <SegmentedControl
-    value={status ?? ''}
-    options={statusOptions}
-    onValueChange={chooseStatus}
-    aria-label={m.store_acct_orders_filter_label()}
-    class="min-w-max"
-  />
-</div>
+<SegmentedControl
+  class="mt-5"
+  value={status ?? ''}
+  options={statusOptions}
+  onValueChange={chooseStatus}
+  aria-label={m.store_acct_orders_filter_label()}
+/>
 
 <div class="mt-6">
   <AccountOrdersList

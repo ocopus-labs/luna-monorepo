@@ -86,6 +86,7 @@ import {
   ACCEPTED_OPEN_ORDER_STATUSES,
   deliveryEta,
   menuNameTranslations,
+  resolveStorefrontSettings,
   orderCallNumber,
   resolveBusinessPalette,
   resolveDisplaySettings,
@@ -1323,7 +1324,8 @@ export class CustomerOrderService {
                   status: order.status,
                   createdAt: order.createdAt,
                   readyBy: order.estimatedCompletionTime ?? null,
-                  prepMinutes: onlineOrderingConfigOf(settings).estimatedPrepTime,
+                  prepMinutes:
+                    onlineOrderingConfigOf(settings).estimatedPrepTime,
                   travelMinutes: delivery.estimatedMinutes ?? null,
                   deliveryStatus: delivery.status ?? null,
                   pickedUpAt: delivery.pickedUpAt ?? null,
@@ -1338,9 +1340,16 @@ export class CustomerOrderService {
         tableBill,
         // Once a rider is assigned: their name and number, as the delivery
         // tracker already shows the token holder (PRD 19 PUB-FR-24).
-        courier: delivery?.driver
-          ? { name: delivery.driver.name, phone: delivery.driver.phone }
-          : null,
+        // Not after the order or the delivery ended (CX4): the rider's
+        // number stays off a link the account now keeps for 30 days.
+        courier:
+          delivery?.driver &&
+          !terminal &&
+          !['delivered', 'failed', 'cancelled', 'returned'].includes(
+            delivery.status ?? '',
+          )
+            ? { name: delivery.driver.name, phone: delivery.driver.phone }
+            : null,
       },
       business: {
         name: business.name,
@@ -1464,7 +1473,14 @@ export class CustomerOrderService {
       where: {
         restaurantId: order.restaurantId,
         status: { in: ['pending', 'completed'] },
-        payment: { orderId: order.id, restaurantId: order.restaurantId },
+        // Only payments the bill counts: not deleted, not a UPI payment
+        // marked not received (OFF-06), as buildOrderReceipt.
+        payment: {
+          orderId: order.id,
+          restaurantId: order.restaurantId,
+          deletedAt: null,
+          OR: [{ verification: null }, { verification: { not: 'disputed' } }],
+        },
       },
       select: { amount: true, status: true, refundedAt: true },
       orderBy: { refundedAt: 'asc' },
@@ -1528,6 +1544,18 @@ export class CustomerOrderService {
     const settings = (business.settings ?? {}) as Record<string, unknown>;
     const contact = (business.contact ?? null) as { phone?: unknown } | null;
     const invoice = CustomerOrderService.publicInvoice(order, business);
+    // What the owner shows on guest pages (Settings › Guest pages): the phone
+    // only when they chose to (it is often a personal mobile); the address
+    // too, except on a tax invoice, which must carry it (CGST Rule 46).
+    const visible = resolveStorefrontSettings(
+      settings.storefront,
+    ).contactVisibility;
+    const phone =
+      visible.phone &&
+      typeof contact?.phone === 'string' &&
+      contact.phone.trim()
+        ? contact.phone.trim()
+        : null;
 
     return {
       business: {
@@ -1536,11 +1564,8 @@ export class CustomerOrderService {
         logo: business.logo,
         legalName: seller.legalName,
         gstin: seller.gstin,
-        address: seller.address,
-        phone:
-          typeof contact?.phone === 'string' && contact.phone.trim()
-            ? contact.phone.trim()
-            : null,
+        address: invoice || visible.address ? seller.address : null,
+        phone,
         palette: resolveBusinessPalette(settings.palette),
         timezone: publicTimeZone(business.timezone),
       },
@@ -1550,7 +1575,8 @@ export class CustomerOrderService {
         orderType: order.orderType,
         status: order.status,
         paymentStatus: order.paymentStatus,
-        tableNumber: order.orderType === 'dine_in' ? receipt.order.tableNumber : null,
+        tableNumber:
+          order.orderType === 'dine_in' ? receipt.order.tableNumber : null,
         currency: receipt.order.currency || 'INR',
         createdAt: order.createdAt.toISOString(),
         // A tax invoice once one is issued (OFF-05a); a bill until then.

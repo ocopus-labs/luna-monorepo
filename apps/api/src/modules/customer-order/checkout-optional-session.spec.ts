@@ -168,11 +168,12 @@ const body = () =>
     idempotencyKey: `chk-opt-${seq}`,
   }) as never;
 
+// The guard attaches an optional session only with a verified phone.
 const session = {
   id: 'ec-1',
   name: 'Asha',
   email: null,
-  phoneNumber: null,
+  phoneNumber: '+919800000099',
 };
 
 /** The `customerInfo` JSON written on the one order (phone sealed; ids readable). */
@@ -196,10 +197,14 @@ describe('online checkout — signed-in order joins the account (CX4)', () => {
 
         await online.checkout('shop', body(), session, {
           optionalSession: !authEnabled,
+          signInOptional: !authEnabled,
         });
 
         expect(linker.findOrLinkCustomer).toHaveBeenCalledWith(
-          expect.objectContaining({ restaurantId: 'r-1', endCustomer: session }),
+          expect.objectContaining({
+            restaurantId: 'r-1',
+            endCustomer: session,
+          }),
         );
         const order = placed(store);
         expect(order.customerId).toBe('cust-linked');
@@ -231,6 +236,7 @@ describe('online checkout — signed-in order joins the account (CX4)', () => {
 
     const result = await online.checkout('shop', body(), session, {
       optionalSession: true,
+      signInOptional: true,
     });
 
     expect(result).toBeTruthy();
@@ -259,8 +265,66 @@ describe('online checkout — signed-in order joins the account (CX4)', () => {
     linker.findOrLinkCustomer.mockRejectedValue(new Error('db down'));
 
     await expect(
-      online.checkout('shop', body(), session, { optionalSession: true }),
+      online.checkout('shop', body(), session, {
+        optionalSession: true,
+        signInOptional: true,
+      }),
     ).rejects.toThrow('db down');
     expect(store.orders).toHaveLength(0);
+  });
+
+  describe('a retry whose session changed replays, never forks a second order (sign-in off)', () => {
+    const fixed = () =>
+      ({
+        items: [
+          { menuItemId: 'm-1', name: 'Burger', quantity: 1, basePrice: 100 },
+        ],
+        orderType: 'takeaway',
+        customerName: 'Asha',
+        customerPhone: '+919800000077',
+        paymentMethod: 'cash',
+        idempotencyKey: 'chk-retry-1',
+      }) as never;
+
+    it('signed in first, signed out on the retry: the same order comes back', async () => {
+      const { store, linker, online } = world(false);
+      linker.findOrLinkCustomer.mockResolvedValue({ id: 'cust-linked' });
+      const first = (await online.checkout('shop', fixed(), session, {
+        optionalSession: true,
+        signInOptional: true,
+      })) as { order?: { id: string } };
+      const retry = (await online.checkout('shop', fixed(), undefined, {
+        signInOptional: true,
+      })) as { order?: { id: string } };
+      expect(store.orders).toHaveLength(1);
+      expect(JSON.stringify(retry)).toContain(store.orders[0].id);
+      expect(JSON.stringify(first)).toContain(store.orders[0].id);
+    });
+
+    it('signed out first, signed in on the retry: the same order comes back', async () => {
+      const { store, linker, online } = world(false);
+      linker.findOrLinkCustomer.mockResolvedValue({ id: 'cust-linked' });
+      await online.checkout('shop', fixed(), undefined, {
+        signInOptional: true,
+      });
+      const retry = await online.checkout('shop', fixed(), session, {
+        optionalSession: true,
+        signInOptional: true,
+      });
+      expect(store.orders).toHaveLength(1);
+      expect(JSON.stringify(retry)).toContain(store.orders[0].id);
+    });
+
+    it('sign-in on keeps the account in the fingerprint (another account = another request)', async () => {
+      const { store, linker, online } = world(true);
+      linker.findOrLinkCustomer.mockResolvedValue({ id: 'cust-linked' });
+      await online.checkout('shop', fixed(), session, {});
+      await expect(
+        online.checkout('shop', fixed(), { ...session, id: 'ec-2' }, {}),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'IDEMPOTENCY_KEY_REUSED' }),
+      });
+      expect(store.orders).toHaveLength(1);
+    });
   });
 });

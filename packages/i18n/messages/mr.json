@@ -10830,6 +10830,7 @@
   "store_checkout_send": "ऑर्डर रेस्टॉरंटला पाठवा",
   "store_checkout_send_failed": "तुमची ऑर्डर पाठवता आली नाही",
   "store_checkout_sending": "पाठवत आहोत…",
+  "store_checkout_signed_in_as": "{name} म्हणून साइन इन आहे. ही ऑर्डर तुमच्या खात्यात जतन होईल.",
   "store_checkout_sold_out": "काहीतरी आत्ताच संपले",
   "store_checkout_still_not_seated": "अजून बसवलेले नाही. स्टाफला विचारा, मग पुन्हा प्रयत्न करा.",
   "store_checkout_subtitle": "चेकआउट",

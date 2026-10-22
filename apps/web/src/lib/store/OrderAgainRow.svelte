@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Icon, Skeleton, Spinner } from '@ocopus/ui';
+  import { Button, ErrorState, Icon, Skeleton, Spinner } from '@ocopus/ui';
   import { formatDate, type AccountOrder } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
   import { money } from './customer.svelte';
@@ -12,13 +12,15 @@
    * anything goes in the cart (`ReorderDialog`).
    */
   interface Props {
-    orders: readonly AccountOrder[] | null;
+    /** Null while loading; `error` when the read failed (with Retry). */
+    orders: readonly AccountOrder[] | null | 'error';
     /** The order being re-read now. */
     busyId: string | null;
     onReorder: (order: AccountOrder) => void;
+    onRetry: () => void;
   }
 
-  let { orders, busyId, onReorder }: Props = $props();
+  let { orders, busyId, onReorder, onRetry }: Props = $props();
 
   /** "2 × Paneer tikka, Masala chai +1". */
   function summary(o: AccountOrder): string {
@@ -41,6 +43,13 @@
       {/each}
     </div>
   </section>
+{:else if orders === 'error'}
+  <section class="mb-8" aria-labelledby="order-again-title">
+    <h2 id="order-again-title" class="font-heading text-[1.0625rem] font-semibold">
+      {m.store_account_order_again()}
+    </h2>
+    <ErrorState level={3} title={m.store_account_failed()} message={m.store_check_connection()} {onRetry} class="mt-3" />
+  </section>
 {:else if orders.length > 0}
   <section class="mb-8" aria-labelledby="order-again-title" data-testid="order-again-row">
     <h2 id="order-again-title" class="font-heading text-[1.0625rem] font-semibold">
@@ -61,6 +70,7 @@
               total: money(o.total, o.currency),
             })}
             disabled={busyId !== null}
+            aria-busy={busyId === o.id}
             onclick={() => onReorder(o)}
           >
             <span class="line-clamp-2 text-[0.9375rem] leading-5 font-medium">{text}</span>

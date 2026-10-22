@@ -10830,6 +10830,7 @@
   "store_checkout_send": "ऑर्डर रेस्टोरेंट को भेजें",
   "store_checkout_send_failed": "आपका ऑर्डर नहीं भेजा जा सका",
   "store_checkout_sending": "भेज रहे हैं…",
+  "store_checkout_signed_in_as": "{name} के रूप में साइन इन है। यह ऑर्डर आपके खाते में सेव होगा।",
   "store_checkout_sold_out": "कुछ आइटम अभी-अभी खत्म हो गया",
   "store_checkout_still_not_seated": "अभी भी बैठाया नहीं गया है। स्टाफ़ से पूछें, फिर कोशिश करें।",
   "store_checkout_subtitle": "चेकआउट",

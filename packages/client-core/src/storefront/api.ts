@@ -534,6 +534,11 @@ export interface CustomerSessionUser {
   readonly name: string;
   readonly email: string | null;
   readonly image: string | null;
+  /**
+   * The account has a verified phone (never the number itself). CX4: with
+   * sign-in at checkout off, only such an account's orders join it.
+   */
+  readonly phoneVerified: boolean;
 }
 
 async function customerAuthFetch(
@@ -569,6 +574,7 @@ export async function getCustomerSession(
     name: String(u.name ?? ''),
     email: typeof u.email === 'string' ? u.email : null,
     image: typeof u.image === 'string' ? u.image : null,
+    phoneVerified: typeof u.phoneNumber === 'string' && !!u.phoneNumber && u.phoneNumberVerified !== false,
   };
 }
 

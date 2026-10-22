@@ -10830,6 +10830,7 @@
   "store_checkout_send": "Send order to the restaurant",
   "store_checkout_send_failed": "We couldn’t send your order",
   "store_checkout_sending": "Sending…",
+  "store_checkout_signed_in_as": "Signed in as {name}. This order will be saved to your account.",
   "store_checkout_sold_out": "Something just sold out",
   "store_checkout_still_not_seated": "Still not seated. Ask the staff, then try again.",
   "store_checkout_subtitle": "Checkout",

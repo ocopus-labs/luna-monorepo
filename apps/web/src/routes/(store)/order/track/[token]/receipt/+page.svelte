@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { invalidateAll } from '$app/navigation';
-  import { Button, EmptyState, ErrorState, Icon, Img, cn } from '@ocopus/ui';
+  import { Button, EmptyState, ErrorState, Icon, Img } from '@ocopus/ui';
   import {
     formatDateTime,
     receiptInvoiceDates,
@@ -88,11 +88,15 @@
   }
 
   // Ink on paper: print in the light palette even when the screen is dark.
+  // Only the call that removed the class restores it (the button and
+  // `beforeprint` both run for one print).
   let wasDark = false;
   function lightForPrint() {
     const root = document.documentElement;
-    wasDark = root.classList.contains('dark');
-    if (wasDark) root.classList.remove('dark');
+    if (root.classList.contains('dark')) {
+      wasDark = true;
+      root.classList.remove('dark');
+    }
   }
   function restoreAfterPrint() {
     if (wasDark) document.documentElement.classList.add('dark');
@@ -118,6 +122,7 @@
 
 {#if !r}
   <main class="flex min-h-dvh items-center justify-center bg-background px-6">
+    <h1 class="sr-only">{m.store_receipt_title()}</h1>
     <div class="w-full max-w-sm">
       {#if data.state === 'expired'}
         <EmptyState icon="history" title={m.store_track_closed()} description={m.store_receipt_closed_body()} level={2} />
@@ -258,7 +263,7 @@
           </div>
         {/if}
         {#if r.pricing.taxNote}
-          <p class="text-xs text-muted-foreground">{r.pricing.taxNote}</p>
+          <div><dd class="text-xs text-muted-foreground">{r.pricing.taxNote}</dd></div>
         {:else if r.pricing.taxLines.length > 0}
           {#each r.pricing.taxLines as t (t.name)}
             <div class="flex justify-between gap-4">
@@ -315,7 +320,7 @@
         </dl>
       {/if}
 
-      <footer class={cn('mt-5 flex flex-col items-center gap-1 text-center text-xs text-muted-foreground')}>
+      <footer class="mt-5 flex flex-col items-center gap-1 text-center text-xs text-muted-foreground">
         {#if !r.order.invoice && r.order.taxRegime !== 'ecom_9_5'}
           <p class="max-w-[22rem] text-pretty">{m.store_receipt_not_invoice()}</p>
         {/if}

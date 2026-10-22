@@ -70,7 +70,7 @@
     </h1>
 
     {#if !ready}
-      <div class="mt-6 flex flex-col gap-5" aria-busy="true" aria-label={m.common_loading()}>
+      <div class="mt-6 flex flex-col gap-5" role="status" aria-busy="true" aria-label={m.common_loading()}>
         {#each [0, 1] as i (i)}
           <div class="flex items-start gap-3">
             <Skeleton class="mt-1 size-4 rounded-sm" />
