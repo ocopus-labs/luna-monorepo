@@ -2164,23 +2164,38 @@ describe('QA-5: delivery settles and closes the order', () => {
       const { db, service, client } = settled({
         orders: [
           cod({
-            customerInfo: { name: 'Kavya', paymentMethod: 'online' },
+            customerInfo: {
+              name: 'Kavya',
+              paymentMethod: 'online',
+              phone: sealText('+919800000009', { untrusted: true }),
+              phoneIndex: 'idx-1',
+            },
             balanceDue: 669.9,
           }),
         ],
         deliveries: [delivery({ status: 'pending', driverId: null })],
       });
-      client.order.updateMany = jest.fn(
-        ({ where, data }: { where: Row; data: Row }) => {
-          const o = db.orders.find(
-            (x) => x.id === where.id && x.restaurantId === where.restaurantId,
-          );
-          if (!o || !where.paymentStatus.in.includes(o.paymentStatus))
-            return Promise.resolve({ count: 0 });
-          Object.assign(o, data);
-          return Promise.resolve({ count: 1 });
-        },
-      );
+      // The convert's SQL patch: values [chosen, orderId, businessId, method].
+      client.$executeRaw = jest.fn((q: { sql: string; values: unknown[] }) => {
+        const [chosen, orderId, biz, method] = q.values;
+        const o = db.orders.find(
+          (x) => x.id === orderId && x.restaurantId === biz,
+        );
+        if (
+          !q.sql.includes('customer_info || jsonb_build_object') ||
+          !o ||
+          !['pending', 'partial'].includes(o.paymentStatus) ||
+          o.customerInfo?.paymentMethod !== method
+        ) {
+          return Promise.resolve(0);
+        }
+        o.customerInfo = {
+          ...o.customerInfo,
+          paymentMethod: 'cash',
+          paymentMethodChosen: chosen,
+        };
+        return Promise.resolve(1);
+      });
       const err = await service
         .assignDelivery('r-1', 'o-1', 'd-2', 'mgr-1')
         .catch((e) => e);
@@ -2194,11 +2209,21 @@ describe('QA-5: delivery settles and closes the order', () => {
         convertToCod: true,
       });
       expect(item.status).toBe('assigned');
+      const sealedPhone = db.orders[0].customerInfo.phone;
       expect(db.orders[0].customerInfo).toMatchObject({
         paymentMethod: 'cash',
         paymentMethodChosen: 'online',
         name: 'Kavya',
+        // The sealed contact is untouched (never opened and re-stored).
+        phone: sealedPhone,
+        phoneIndex: 'idx-1',
       });
+      // Only the two keys are patched, tenant-scoped, never the whole JSON.
+      const patch = client.$executeRaw.mock.calls.at(-1)[0];
+      expect(patch.sql).toContain(
+        "customer_info || jsonb_build_object('paymentMethod', 'cash'",
+      );
+      expect(patch.values).toEqual(['online', 'o-1', 'r-1', 'online']);
       expect(db.audits).toContainEqual(
         expect.objectContaining({
           action: 'order.converted_to_cod',
@@ -2271,10 +2296,8 @@ describe('QA-5: delivery settles and closes the order', () => {
       expect(db.audits).toContainEqual(
         expect.objectContaining({
           action: 'delivery.sent_again',
-          details: expect.objectContaining({
-            previousReason: 'Customer not reachable',
-            driverId: 'd-2',
-          }),
+          // No free-text reason copied into the new audit row.
+          details: { orderId: 'o-1', driverId: 'd-2' },
         }),
       );
     });

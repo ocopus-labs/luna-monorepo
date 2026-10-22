@@ -176,8 +176,14 @@ describe('rider collection: cash (QA-5)', () => {
     ]);
     // Expected cash recomputed: the rider still owes the drawer this cash.
     expect(Number(session.expectedAmount)).toBeCloseTo(1086.96, 2);
+    // No staff user took it: the audit row names none (FK to users).
     expect(db.auditLogs).toContainEqual(
-      expect.objectContaining({ action: 'LATE_CASH', resourceId: 'd-closed' }),
+      expect.objectContaining({
+        action: 'LATE_CASH',
+        resourceId: 'd-closed',
+        userId: null,
+        details: expect.objectContaining({ via: 'rider_link' }),
+      }),
     );
   });
 

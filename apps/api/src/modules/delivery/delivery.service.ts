@@ -537,26 +537,13 @@ export class DeliveryService {
         // reads as cash on delivery everywhere (the rider collects it, the
         // unpaid-online sweep leaves it alone). Conditional on the method
         // and the money read above: a payment landing meanwhile wins.
-        const raw = (order.customerInfo ?? {}) as Record<string, unknown>;
-        const converted = await tx.order.updateMany({
-          where: {
-            id: orderId,
-            restaurantId: businessId,
-            paymentStatus: { in: ['pending', 'partial'] },
-            customerInfo: {
-              path: ['paymentMethod'],
-              equals: paymentMethod ?? '',
-            },
-          },
-          data: {
-            customerInfo: {
-              ...raw,
-              paymentMethod: 'cash',
-              paymentMethodChosen: paymentMethod,
-            } as object,
-          },
-        });
-        if (converted.count !== 1) {
+        // Only the two plain keys are patched in SQL, never the whole JSON
+        // written back: an erasure or sweep that removed the guest's sealed
+        // contact meanwhile must not be undone (PII audit).
+        const converted = await tx.$executeRaw(
+          Prisma.sql`UPDATE orders SET customer_info = customer_info || jsonb_build_object('paymentMethod', 'cash', 'paymentMethodChosen', ${paymentMethod ?? ''}::text) WHERE id = ${orderId} AND restaurant_id = ${businessId} AND payment_status IN ('pending', 'partial') AND customer_info->>'paymentMethod' = ${paymentMethod ?? ''}`,
+        );
+        if (converted !== 1) {
           throw new ConflictException({
             code: 'DELIVERY_ALREADY_PAID',
             message:
@@ -927,7 +914,6 @@ export class DeliveryService {
         orderId: true,
         status: true,
         resolution: true,
-        failedReason: true,
         order: { select: { status: true } },
       },
     });
@@ -1010,13 +996,9 @@ export class DeliveryService {
           action: 'delivery.sent_again',
           resource: 'delivery',
           resourceId: deliveryId,
-          details: {
-            orderId: delivery.orderId,
-            driverId,
-            ...(delivery.failedReason && {
-              previousReason: delivery.failedReason,
-            }),
-          } as object,
+          // The failure's reason is already on its `delivery.status_changed`
+          // row; free text isn't copied again (PII audit).
+          details: { orderId: delivery.orderId, driverId } as object,
         },
       });
     });
