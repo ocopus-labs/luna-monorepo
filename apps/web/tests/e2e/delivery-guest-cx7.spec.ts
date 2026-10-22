@@ -300,6 +300,34 @@ test('the delivery journey: pin → quote → pay on delivery → staff → ride
   await shot(guest, 'tracker-rider-dot-390');
   await expectNoA11yViolations(guest);
 
+  // CX8 privacy: the guest payload carries the rider's point rounded to
+  // ~100 m (3 decimals), never the ~1 m fix the rider sent.
+  const trackUrl = `${GUEST}/api/v1/public/order/track/${trackingToken}`;
+  const far = (await (await guest.request.get(trackUrl)).json()) as {
+    order: { riderLocation: { lat: number; lng: number } | null; riderArriving: boolean };
+  };
+  expect(far.order.riderLocation).toMatchObject({ lat: 12.938, lng: 77.627 });
+  expect(far.order.riderArriving).toBe(false);
+
+  // CX8 privacy: within ~150 m of the drop pin the point stops and the
+  // tracker says "arriving" instead (the dot would show the guest's door).
+  await db((c) =>
+    c.query(
+      `update deliveries set rider_lat = latitude + 0.0006, rider_lng = longitude, rider_located_at = now()
+        where id = $1`,
+      [deliveryId],
+    ),
+  );
+  const near = (await (await guest.request.get(trackUrl)).json()) as typeof far;
+  expect(near.order.riderLocation).toBeNull();
+  expect(near.order.riderArriving).toBe(true);
+  await guest.reload();
+  await expect(guest.getByTestId('rider-arriving')).toContainText('Your rider is arriving');
+  await expect(guest.getByTestId('rider-live')).toBeHidden();
+  await expect(guest.locator('[aria-label="Your rider is here"]')).toBeHidden();
+  await shot(guest, 'tracker-rider-arriving-390');
+  await expectNoA11yViolations(guest);
+
   // Delivered with no network: kept, "Not sent yet", then sent when back online.
   await riderCtx.setOffline(true);
   await rider.getByTestId('rider-next').click();

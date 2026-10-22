@@ -52,7 +52,3 @@ DROP INDEX "devices_one_hub_per_business";
 -- Live outbox rows only, for the poller's claim (outbox_pending_index, perf
 -- PR 1). Prisma 7 has no syntax for a partial index.
 DROP INDEX "outbox_events_pending_idx";
-
--- One thumbs rating per dish per order (reviews_core, CX8). Prisma 7 has no
--- syntax for a partial index.
-DROP INDEX "menu_item_reviews_order_item_thumbs_key";
